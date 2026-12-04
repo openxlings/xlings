@@ -40,7 +40,10 @@ if [[ "$profile" == dev ]]; then
   mcpp build -p xdesk-app
 fi
 mcpp build -p xdev
-find_bin() { find "$PWD/target" -path "*bin/$1" -type f -perm -111 | head -1; }
+# The newest: a restored build state keeps the build directory of an older
+# configuration (another mcpp, another toolchain) beside this one's, and the
+# first one found was that stale program -- every lane then tested it.
+find_bin() { find "$PWD/target" -path "*bin/$1" -type f -perm -111 -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-; }
 xdev="$(find_bin xdev/xdev)"
 test -x "$xdev"
 env_out="${GITHUB_ENV:-/dev/null}"
