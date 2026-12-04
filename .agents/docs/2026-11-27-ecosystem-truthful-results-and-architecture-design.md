@@ -8,7 +8,7 @@
   第九版：实施中报来的 #743（卸载时索引 lib 是沉默的桩）与 #744（包的 shell 补全），§20；
   第十版（2026-12-05）：新报的 #747 到 #751 逐条实测与设计，§21；命令行以 agent 与人同为一等用户
   （mcpplibs.cmdline 0.2.0、`--agent-skill-doc`、语义与启发），§22）。
-  状态：**§15 与 §22.6 的决定已评审，实施中（§19）；§21 的设计与 §22.7 的自审待复核**。
+  状态：**§15 与 §22.6 的决定已评审，实施中（§19）；§21 与 §22 已实现，与设计的出入见 §22.8**。
 - 范围：xlings（解析、安装、doctor、规范）、libxpkg（架构身份表、hook 结果、elfpatch、hook 的接口与环境）、
   xim-pkgindex（架构声明迁移、mesa 的 aarch64 闭包、索引检查、规范文字、recipe 迁到 `spec = "3"`）、
   三个子索引 scode、awesome、d2x（模板声明，不挡发布）、mcpp-index（libxpkg 的版本）、
@@ -2119,3 +2119,47 @@ X19 到 X21 修的是丢 shim 与不真实的结果，放在 #742 的命令行�
 | 简单 | 删除 `xlings agent` 后旧提示词会碰到未知命令 | 同义词提示 `--agent-skill-doc`，不保留第二个入口 |
 | 用户体验、i18n | 说明只有英文 | 说明给 agent 读，与 xlings 的消息同一语言；人读的中文在 docs/zh |
 | 排期 | 每个项目一个 PR，#742 变大，发布推迟 | 修复类（X19 到 X21）排在命令行之前作为检查点，命令行返工不拖住它们 |
+
+### 22.8 实现记录（X25 到 X28，2026-12-05）
+
+实现与 22.3 的写法有出入的地方，逐条写明做法与理由；其余与 22.3 相同。
+
+| 项 | 22.3 的写法 | 实现 | 理由 |
+|---|---|---|---|
+| 一份命令树（第 2 条） | `cmdline::App` 成为唯一的声明，`xlings.cli.model` 从快照派生 | 唯一的声明仍是 `src/cli/spec.cpp` 的 `CommandSpec` 树；`modules/cli` 新增 `xlings.cli.cmdline`，`to_cmdline(tree, version, binder, provider)` 由它造出解析用的 App（别名、层级、尾部参数、注记、同义词都来自声明），`binder` 按路径挂 action | 原则 1 要的是"解析、帮助、补全、说明读同一份"，从声明造 App 同样做到，而 luban 不必先迁移（它也用 `xlings.cli.model`，以后用同一个转换即可），声明的写法与 i18n（描述即键）都不动。手写的 `cmdline::App` 与 `wrap_rc` 删除 |
+| 手工读 argv 的子树（第 2 条） | 先声明，再逐个换成 `ParsedArgs`，删掉 `validate_manual_argv` | 第一步完成：`subos`、`self`、`profile`、`index`、`script` 经转换进了 App，帮助、补全、说明与核对都看得到；用法错误由 cmdline 在读 home 之前报出。`validate_manual_argv` 暂留，只补 cmdline 不查的两项（多出的位置参数、可选值的选项），输出改为与 cmdline 同一格式、退出 2 | 第二步要改写 `subos::run`、`xself::run` 的全部分支，风险与评审面都大，单独做；用户看到的格式已经一致 |
+| 补全（第 2 条） | 换成 cmdline 的引擎，profile 由升级重写 | 不换：xlings 的 `__complete` 引擎读的就是同一份声明，profile 不变。转换已能把实时候选（`completion::Provider`）挂到 App 上，换引擎时只需打开 | profile 里的补全要满足 cmdline 的适配器没有的约束：文件也被 sh/dash 读（只能用 POSIX 语法），词要在 `:`、`=` 处正确切分；为了"一个引擎"重写每个用户的 profile，用户得不到可见的好处。包的补全（第 8 条）用 cmdline 的适配器，两者不冲突 |
+| 封闭集合的校验（第 2 条） | 由解析校验 `values` | 未做：取值仍由各命令自己校验（`--ui-mode`、`--mirror` 等已有） | 逐个核对大小写与现有写法需要单独一轮；不做也不改变今天的行为 |
+| 在碰 home 之前应答（第 3 条） | `--help`、`--version`、`--agent-skill-doc`、`__complete` 先应答 | 用法错误与 `--agent-skill-doc` 在读 Config 之前应答（没有 home 也可用）；`--help` 在操作日志与 home 健康检查之前应答，但读语言设置（帮助会翻译）；`__complete` 本来就在最前 | 帮助的翻译要读 `lang`；读一个设置不写任何东西，也不报 home 的问题 |
+| 嵌套命令的说明（第 4 条） | `xlings-subos-exec` 对应键 `subos.exec` | `build.mcpp` 用 `options::key` 把目录名里前缀之后的 `-` 换成 `.` | 标准布局只认 `self-`；xlings 没有带 `-` 的命令名，所以这个映射没有歧义 |
+| 注记（第 5 条） | `effect` 与范围 | `effect`（openas 的四个词，取各种写法里最强的）与 `scope`（home、subos、host）写在 `spec.cpp` 的一张表里，由 `with_facts_` 填进树；`agent_skills::check` 要求每个可见命令都有这两个键，表里漏了一个，单元测试就失败；`--command-reference-json` 也带上它们 | 声明仍是一处；表比在六十个位置初始化里各加两个字段好审 |
+| 诊断的代码（第 5 条） | agent 模式用 `error[<代码>]: ...` | agent 模式下诊断的第一行以代码开头：`[error] xim.subos_absent: ...`（`diag::show_codes`） | 保留 `log` 已有的级别标签，代码仍是稳定、可分支的第一个词 |
+| 命令组单独出现（第 6 条） | 列出子命令及说明，退出 2 | 照做；`index` 单独出现仍是 `index list` | `index` 的默认动作是既有行为 |
+| 根帮助 | 末行是 agent 的入口 | 根帮助改为从声明生成（以前是 `banner.cpp` 里手写的第二份列表，还列着 `agent`）；`download`、`why`、`interface`、`index`、`profile` 设为 more 级，`--help --all` 列出全部 | 同一个事实只在一处 |
+| 包的补全（第 8 条） | 在 shim 表同步时写适配器，`self doctor --fix` 重建 | 在登记时（`process_xvm_operations_`）由 `xlings.core.xim.completion_adapters` 写进载荷，再按声明的 `files` 放置，随 `use` 移动、随 `remove` 消失；写不了（别的 home、系统层的载荷）只提示，不让安装失败 | 登记里不记协议，同步时无从重建；适配器只依赖程序名与入口词，写进载荷一次即可。被删掉的适配器由 `install --reconfig` 重写 |
+
+测试：`tests/unit/test_cli_agent.cpp`（说明与命令树的核对、注记、用法错误、尾部参数、docs/50 与根说明的退出码表一致；
+需求 CLI-ONE-TREE、CLI-AGENT-SKILLS），`tests/e2e/test_pkg_completion.cpp` 的协议用例（PKG-COMPLETION-PROTOCOL）。
+
+### 22.9 说明的结构：渐进式披露、命令网络与反馈（2026-12-05 补充）
+
+判据仍是本节开头那一条。说明要让 agent 既能用 xlings，也能在出问题时自己分析、向开发者反馈，并能加包、参与开发。
+做法是几条结构上的约定，不加新命令：
+
+1. **三层披露。** 根说明是地图：概念（包、home、活动版本、作用域、SubOS）、场景到入口命令的表、agent 模式与退出码、
+   出问题时怎么办、怎样贡献。命令的说明只讲这一件事：何时用、可照抄的例子、读写与范围、常见的拒绝、相关的命令。
+   全部选项与事实在 `--help`、`--help --all`、`--command-reference-json`。每份不超过 100 行，agent 只往下读任务需要的一层。
+2. **命令网络。** 每份说明以 `Related` 结尾，列出前置、后续、撤销与诊断它的命令；根说明的场景表把任务连到入口命令。
+   网络由测试保证不断：`Related` 里提到的每个命令都在命令树里，例子都能按命令树解析。
+3. **出问题时。** 固定的顺序：读错误的代码与其下的命令；`self doctor`、`self log`、`-v` 看清楚；临时绕过并说明
+   （`self doctor --fix`、`--reconfig`、换版本、`update`）；确认是 xlings 或 recipe 的缺陷时，向用户说明并**询问**是否提 issue、
+   是否附修复的 PR，不经同意不提交；提交时先搜已有 issue，用 `self log <trace> --bundle` 作为不含用户路径与名字的附件，
+   遵守仓库的约定（正文末行 `Authorship: ai-and-human`，由 workflow 打标签；recipe 的问题提到 xim-pkgindex，标题
+   `[xpkg-report]: `），最后输出 issue 与 PR 的地址供用户 review。这一段在根说明里（面向用户机器上的 agent），
+   在 `.agents/skills/xlings-contributing` 的第一步里（面向仓库里的开发）各写一次。
+4. **入口。** 使用：根说明。出问题：根说明的那一节。加包：`index` 的说明（写、`index check`、`config --add-xpkg` 加
+   `install local:<name>` 试装、征得同意后向 xim-pkgindex 提 PR），细节链接到 docs/30 与 docs/specs/xpkg.md。开发 xlings：
+   仓库的 AGENTS.md 与 `.agents/skills/`。仓库内的 `xlings-usage`、`xlings-quickstart` 只指路（一张任务到入口的表），
+   不复述二进制里的说明：同一个事实只在一处。
+5. **不采用。** 一个替用户提交反馈的命令：提交要经人同意，`gh` 已能做，命令行自动提交违背"启发只指路"；
+   把规范全文放进说明：说明给出入口与链接，规范留在 docs 与仓库。
