@@ -2644,9 +2644,9 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
             }
 
             if (payloadOnDisk) {
-                // warn-ok: says why a payload with no registration is removed
                 // The fact, not the outcome: whether the payload goes is
                 // decided by who else uses it, and the summary says which.
+                // warn-ok: says why a payload with no registration is removed
                 log::warn("xlings: '{}' is not registered in subos '{}', but a "
                           "payload is on disk; removing what is left of it here",
                           bareName, subos.empty() ? "default" : subos);
