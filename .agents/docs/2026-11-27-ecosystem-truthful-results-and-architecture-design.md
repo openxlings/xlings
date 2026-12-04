@@ -1843,20 +1843,21 @@ draft PR 只用来取得结果（§11）；结论写回本文，正式的 PR 仍
    项目的 SubOS 在项目目录里可以写成 `--subos _`，与输出里的 "(subos: _)" 一致。一条 `remove` 只有一个结果（§6）：
    不会既说 "removing it for real" 又说 "detached; payload kept"。
 2. **观察有三种结果，写入即观察（#748）。** 读取的结果是 `Present(内容) | Absent | Unreadable(原因)`：
-   - `Absent` 是观察到的空。家里还没有 `subos/default` 时就是它；首个写命令先把 home 布好（`ensure_home_layout`，
-     一个入口，不再只在"系统包装的 xlings"时做）。
+   - `Absent` 是观察到的空。家里还没有 `subos/default` 时就是它；命令自己建了它、写了工作区，它就被观察了（下一条）。
+     （实现时简化：不需要另加"先布好 home"的入口，写入路径本来就建目录。）
    - 指向一个不存在的、具名的 SubOS（例如 `XLINGS_ACTIVE_SUBOS` 写错）时，**写**命令不再静默地不重建，而是在解析作用域时
      报错，给出 `xlings subos list` 与 `xlings subos new <名>`。读命令照常运行，并说明这个 SubOS 不存在。
      原来把它记为"未观察"，要防的正是这种情况。
    - `save_workspace` 已经"为更新而读"，读不了就拒绝写；它写成功以后，作用域的状态就是刚写下的内容（`Present`），
      随后的 shim 表重建据此进行。
    `Unreadable` 的规则不变：不重建，命名文件与修复办法。
-3. **项目条目记身份，不记位置（#749 a）。** 项目工作区的每个条目另存载荷的身份：存储名、版本、载荷内的目录
-   （`{store = "xim-x-okrun", version = "0.7.3", dir = "bin"}`），由读它的 home 经自己的存储查找解析成路径。
-   载荷可能在 home 里，也可能在系统层（`/xlings`）或借来的上游载荷里，查找本来就覆盖这三处。
-   （自审改过：初稿写的是相对 home 的路径 `@xlings/...`，它覆盖不了系统层与上游载荷。）新客户端优先读身份；
-   绝对路径 `path` 照写，给旧客户端读，所以格式不需要升 layout（升 layout 只用于旧客户端会撤销的改动）。
-   一个条目的载荷不在这个 home 里时，它不是"可执行文件不存在"的派发错误，而是
+3. **项目条目按身份解析，不按位置（#749 a）。** 记录的载荷路径本身就含有身份：`.../data/xpkgs/<存储名>/<版本>/<目录>`。
+   派发时路径指向的不是本 home 且已不存在，就在本 home 的存储里按同一身份找，找到就用（环境变量里那个 home 的前缀一并换成本
+   home 的）。不加新字段，文件格式不变，旧客户端照旧读 `path`（实现时简化：初稿要另存一个身份字段，自审时又发现相对 home 的
+   路径覆盖不了系统层；从路径里读出身份两者都不需要；借来的登记有自己的 `sourceHome`，不在此列）。
+   另一半是**不再把 home 的整个数据库写进项目**：安装与卸载的事务从合并视图开始，写回时项目只留与 home 不同的条目
+   （`Config::assign_scope_versions`）；原来每次项目里的安装都把 home 的全部登记连同其绝对路径复制进项目文件，它们比那个 home
+   活得长，还会遮住 home 之后的改动。一个条目的载荷不在这个 home 里时，它不是"可执行文件不存在"的派发错误，而是
    "这个项目记录了 okrun 0.7.3，但这个 home 没有装它：`xlings install okrun@0.7.3`"，或者落回 home 自己的登记。
    `self doctor` 报告载荷不在本 home 的项目条目，`--fix` 去掉它们（它们是派生状态）；第 1 条修好以后，`remove` 也能把包从项目里脱离。
 4. **卸载依据 home 记下的东西（#749 评论）。** `remove` 从 home 的记录（工作区与载荷）和载荷里保存的 recipe
@@ -1871,8 +1872,9 @@ draft PR 只用来取得结果（§11）；结论写回本文，正式的 PR 仍
    - `--list-xpkg`：状态列给出 `refused: namespace 'subos' is xim's`、`unreadable: <原因>`。
    - `--clear-xpkg`：新增选择器 `refused`；`stale` 的含义不变。
    - 建目录：照旧警告。旧客户端加进来的被拒文件由 list 显示，用 clear 清掉，警告不再每次重复。
-   保留的命名空间来自已同步索引的 `index-compat.json`。add 时索引还没同步，就说"保留的命名空间未能检查：索引未同步"，
-   照常加入，之后由 list 与建目录作出决定。读不到不是"没有保留"。
+   add 的判断就是目录的判断：加入后重建目录，目录拒绝这个文件就把它撤回并报错（`overlay_refusal_` 读
+   `PackageCatalog::refused()`，没有第二份规则）。索引还没同步时，目录里没有保留的命名空间，文件被加入，之后由 list 与
+   建目录作出决定。
 6. **覆盖层的寻址（#747）。** `local:` 是覆盖层的选择器：`local:<名>` 取覆盖层里叫这个名字的 recipe，不管它声明了
    什么命名空间（`local` 是保留的命名空间，所以没有二义）。显式的全名 `<命名空间>:<名>` 在覆盖层与索引都有时取索引的，
    与裸名的规则（索引优先于覆盖层）一致。歧义的提示必须给出**不同**的命令（`local:dbpp@0.4.2` 与 `farnaherry:dbpp@0.4.2`）；
@@ -1883,11 +1885,12 @@ draft PR 只用来取得结果（§11）；结论写回本文，正式的 PR 仍
    索引 CI 的候选任务（P14）不再走 `--add-xpkg` 加 `local:`，改为让客户端把 `xim` 索引指向 PR 的 checkout
    （`index_repos` 里 `xim` 的 url 写成 checkout 的路径；consumer 任务经 mcpp 用的就是它，11-27 的记录里
    2026.10.26.1 已支持），安装 `<id>@<版本>`。这样它测的就是用户会拿到的东西，与"文件是否与主线相同"无关。
-7. **索引的新旧按内容的时间说（#751）。** 找不到包的消息与 `xlings update` 的那一行，说的是所选快照的发布时间
-   （`generated_at`："published 2 days ago, mirror CN"），不再只说同步时间；只有同步时间时不说"the index is current"。
-   指针带 `frozen_since` 时，在同一行显示它。与 GLOBAL 比较只在"找不到包、且镜像不是 GLOBAL"这条路径上做，最多等 3 秒，
-   超时就不说——不在每个命令上联网，连不上 GitHub 的机器什么也不少。指针里写 `frozen_since` 是发布方（xim-pkgindex）的事，
-   客户端容忍它不存在。
+7. **索引的新旧按内容的时间说（#751）。** 同步时把所选快照的事实写进索引目录（`.xlings-index-snapshot.json`：
+   `generated_at`、镜像、`frozen_since`）。找不到包的消息说快照的发布时间（"xim's snapshot was published 3 days ago
+   (mirror CN); the CN mirror has held it since ..."），不再说没有依据的"the index is current"；镜像不是 GLOBAL 时给出读
+   GLOBAL 的写法（`xlings config --mirror GLOBAL`，然后 `xlings update`）。`xlings update` 那一行在指针带 `frozen_since`
+   时也说出它。（实现时简化：不在错误路径上联网比较 GLOBAL——消息给出事实与读 GLOBAL 的方法，结果确定、没有隐藏的网络
+   等待。）指针里写 `frozen_since` 是发布方（xim-pkgindex）的事，客户端容忍它不存在。
 
 ### 21.3 任务、验证与关闭
 

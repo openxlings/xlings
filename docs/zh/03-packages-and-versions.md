@@ -152,10 +152,20 @@ xlings config --list-xpkg              # every recipe in the local overlay
 xlings config --remove-xpkg mypkg      # one of them
 xlings config --clear-xpkg all         # all of them
 xlings config --clear-xpkg stale       # those the index has caught up with
+xlings config --clear-xpkg refused     # those the catalog does not take
 ```
 
 `--list-xpkg` 说明每条与已同步索引的关系：`unique`（只有这里有）、`identical`（索引里字节相同）、`modified`、
-`behind`（索引里版本更新）。`stale` 指 `identical` 与 `behind`；`xlings update` 会自动删除 `identical` 的副本。
+`behind`（索引里版本更新）、`refused`（目录不收它：它的命名空间是某个索引保留的）。`stale` 指 `identical` 与 `behind`；
+`xlings update` 会自动删除 `identical` 的副本。`--add-xpkg` 以退出码 2 拒绝不声明任何包的文件，以及目录会拒绝的配方。
+
+本地配方是 `local:<名字>`，不论它声明了什么命名空间。它是某个索引所发布的包（同一命名空间与名字）的修改副本时，全名指索引的，
+`local:<名字>` 指本地副本：
+
+```bash
+xlings install local:dbpp@0.4.2         # 本地配方
+xlings install farnaherry:dbpp@0.4.2    # 索引的
+```
 
 ## 跨 SubOS
 
