@@ -86,6 +86,11 @@ struct Diagnostic {
 // Render and hand to `log::` at the matching level.
 void emit(const Diagnostic& d);
 
+// Agent mode (design 2026-11-27 §22.3 item 5): the first line starts with the
+// diagnostic's code (`xim.subos_absent: no subos named ...`), a stable word
+// a program can branch on; the lines under it are unchanged.
+void show_codes(bool shown);
+
 // Every Diagnostic must offer a way out. Returns the reason when it does not,
 // so the unit test can name the offender.
 [[nodiscard]] std::optional<std::string> validate(const Diagnostic& d);

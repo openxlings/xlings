@@ -1,0 +1,23 @@
+---
+name: xlings-profile
+description: Use when recording the set of active versions as a generation, or going back to a recorded one.
+---
+
+# xlings profile
+
+## Examples
+
+```
+xlings profile list
+xlings profile commit "before upgrading gcc"
+xlings profile rollback 3
+```
+
+## Reads, writes, network
+
+- `commit` records the scope's active versions as a generation; `rollback`
+  makes a recorded generation active again. No network.
+
+## Related
+
+`use`, `list`, `subos rollback` (a root SubOS's generations).

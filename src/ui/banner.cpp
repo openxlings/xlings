@@ -121,58 +121,35 @@ void print_subcommand_help(std::string_view name, std::string_view description, 
     layout::print_rows(std::move(rows), P.width);
 }
 
-void print_help(std::string_view version) {
+void print_help(std::string_view version, std::span<const HelpOpt> commands,
+                std::span<const HelpOpt> options, std::size_t more) {
     using namespace ftxui;
 
     using Pair = std::pair<std::string, std::string>;
-
-    struct CmdEntry { std::string name; std::string desc; };
-    // Names are literal, descriptions are keys. That split is the whole rule:
-    // `install` is what you type, "Install packages" is what we say about it.
-    const auto D = [](std::string_view key) { return std::string(i18n::tr(key)); };
-    CmdEntry cmds[] = {
-        {"install",  D("cmd.install.desc")},
-        {"remove",   D("cmd.remove.desc")},
-        {"update",   D("cmd.update.desc")},
-        {"search",   D("cmd.search.desc")},
-        {"list",     D("cmd.list.desc")},
-        {"info",     D("cmd.info.desc")},
-        {"use",      D("cmd.use.desc")},
-        {"config",   D("cmd.config.desc")},
-        {"subos",    D("cmd.subos.desc")},
-        {"self",     D("cmd.self.desc")},
-        {"script",   D("cmd.script.desc")},
-        {"agent",    D("cmd.agent.desc")},
-    };
-    struct OptEntry { std::string flag; std::string desc; };
-    OptEntry opts[] = {
-        {"-y, --yes",       D("opt.yes.desc")},
-        {"-v, --verbose",   D("opt.verbose.desc")},
-        {"-q, --quiet",     D("opt.quiet.desc")},
-        {"    --agent",     D("opt.agent.desc")},
-    };
-
+    // Names are literal, descriptions translated by the caller: `install` is
+    // what you type, "Install packages" is what we say about it.
     std::vector<Pair> cmdEntries;
-    for (auto& c : cmds) cmdEntries.emplace_back(c.name, c.desc);
+    for (const auto& c : commands) cmdEntries.emplace_back(c.flag, c.desc);
     std::vector<Pair> optEntries;
-    for (auto& o : opts) optEntries.emplace_back(o.flag, o.desc);
+    for (const auto& o : options)
+        optEntries.emplace_back(o.flag.starts_with("--") ? "    " + o.flag : o.flag, o.desc);
 
     // Section headings and prose go through `tr`; the command names, flag
     // names and the usage line's placeholders do not. What a reader can type
     // stays as it is -- translating `install` or `[OPTIONS]` would produce
     // help that does not describe this program.
     const std::string tagline(i18n::tr("help.tagline"));
-    const auto agentHint = std::string(i18n::tr("help.agent_hint"));
-    const auto nl = agentHint.find('\n');
-    const std::string kAgentLine1 = agentHint.substr(0, nl);
-    const std::string kAgentLine2 =
-        nl == std::string::npos ? std::string{} : agentHint.substr(nl + 1);
+    // Where an agent learns to use xlings (design 2026-11-27 §22.3 item 4):
+    // the last line, in every language naming the same flag.
+    const std::string agentLine(i18n::tr("help.agent_hint"));
+    const std::string moreLine = more == 0 ? std::string()
+        : std::format("{} {}", more, i18n::tr("help.more_commands"));
     const std::string_view kTagline = tagline;
 
     std::span<const Pair> sections[] = { cmdEntries, optEntries };
     auto P = plan_help_(sections,
                         std::max({ layout::display_width(kTagline) + 4,
-                                   layout::display_width(kAgentLine2) + 6,
+                                   layout::display_width(agentLine) + 4,
                                    40 }));
 
     Elements rows;
@@ -196,17 +173,16 @@ void print_help(std::string_view version) {
 
     help_section_(rows, std::string(i18n::tr("help.subcommands")), cmdEntries, P,
                   bold | color(theme::alt()));
+    if (!moreLine.empty()) {
+        for (auto& line : layout::wrap_to_width(moreLine, std::max(1, P.width - 4)))
+            rows.push_back(text("    " + line) | color(theme::muted()));
+        rows.push_back(text(""));
+    }
     help_section_(rows, std::string(i18n::tr("help.options")), optEntries, P,
                   color(theme::muted()));
 
-    // AGENT hint — strong signal for LLM agents
-    rows.push_back(text("  " + std::string(i18n::tr("help.for_ai_agents")))
-                   | bold | color(theme::text()));
-    for (auto& line : layout::wrap_to_width(kAgentLine1, std::max(1, P.width - 4))) {
-        rows.push_back(text("    " + line) | color(theme::text()));
-    }
-    for (auto& line : layout::wrap_to_width(kAgentLine2, std::max(1, P.width - 4))) {
-        rows.push_back(text("    " + line) | color(theme::muted()));
+    for (auto& line : layout::wrap_to_width(agentLine, std::max(1, P.width - 2))) {
+        rows.push_back(text("  " + line) | color(theme::text()));
     }
     rows.push_back(text(""));
 

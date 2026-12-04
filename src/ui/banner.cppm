@@ -51,7 +51,11 @@ void print_subcommand_help(std::string_view name,
                            std::span<const HelpOpt> subcmds = {});
 
 // Print styled top-level help text
-void print_help(std::string_view version);
+// The root's help: its commands and options as the declared tree has them
+// (the caller passes them, translated), `more` the commands left for
+// `xlings --help --all`.
+void print_help(std::string_view version, std::span<const HelpOpt> commands,
+                std::span<const HelpOpt> options, std::size_t more = 0);
 
 // Print a styled tip message
 void print_tip(std::string_view message);

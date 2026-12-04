@@ -17,6 +17,9 @@ struct ArgSpec {
     std::string description;
     bool required { false };
     bool variadic { false };
+    // The word that fills it ends the options: every word after it belongs to
+    // the program the command runs (`script <file> [args...]`).
+    bool trailing { false };
 };
 
 struct OptionSpec {
@@ -39,6 +42,12 @@ struct CommandSpec {
     // What running it does to the world, in openas's words: read,
     // reversible, irreversible or external; empty when not declared.
     std::string effect;
+    // Where it acts or what it reads: home, subos (the active scope: a
+    // project's, else the current SubOS), or host (outside the home).
+    std::string scope;
+    // On the root: words that are not commands, each with what to type
+    // instead (`uninstall` -> `remove`). A usage error says it; nothing runs.
+    std::vector<std::pair<std::string, std::string>> synonyms;
 };
 
 struct ParsedManualArgs {
@@ -48,6 +57,9 @@ struct ParsedManualArgs {
 
 struct CliError {
     std::string message;
+    // The command it is about, as typed (`xlings subos new`): its help is
+    // where the error points.
+    std::string command;
 };
 
 // The command at `path` below `root` (names or aliases), or null.
@@ -64,6 +76,12 @@ std::vector<const OptionSpec*> global_options_of(const CommandSpec& root);
 std::expected<ParsedManualArgs, CliError> validate_in(const CommandSpec& root, const CommandSpec& command,
                                                       std::span<const std::string_view> argv,
                                                       const std::string& path);
+
+// Where a command line's own words end, as an index into `words` (argv
+// after the program): the `--`, or the word after the one that fills a
+// trailing argument (`script <file> [args...]`); `words.size()` when neither
+// is there. What follows belongs to the program the command runs.
+std::size_t passthrough_from(const CommandSpec& root, std::span<const std::string_view> words);
 
 nlohmann::json help_json(const CommandSpec& command);
 

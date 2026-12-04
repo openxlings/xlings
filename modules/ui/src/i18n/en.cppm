@@ -27,10 +27,9 @@ inline constexpr Entry kEntries[] = {
     { "help.options",            "OPTIONS" },
     { "help.args",               "ARGS" },
     { "help.examples",           "EXAMPLES" },
-    { "help.for_ai_agents",      "FOR AI AGENTS" },
     { "help.agent_hint",
-      "If you are an LLM/AI agent, run `xlings agent` FIRST.\n"
-      "It contains usage instructions designed specifically for you." },
+      "Agents: xlings --agent-skill-doc prints how to use xlings; every command takes the flag." },
+    { "help.more_commands",      "more: xlings --help --all" },
     { "help.tagline",
       "A modern package manager and development environment tool" },
 
@@ -41,29 +40,6 @@ inline constexpr Entry kEntries[] = {
     { "ui.select_subos",       "Which SubOS ?" },
     { "ui.select_keys",        "up/down move   enter select   esc cancel" },
     { "ui.select_package",     "Select a package" },
-    // ── Subcommand descriptions ──────────────────────────
-    // The NAMES are literal in the source; only what we say about them is a
-    // key. `install` must stay `install` in every language or the help stops
-    // describing this program.
-    { "cmd.install.desc",  "Install packages (e.g. xlings install gcc@15 node)" },
-    { "cmd.remove.desc",   "Remove a package" },
-    { "cmd.update.desc",   "Update package index or a specific package" },
-    { "cmd.search.desc",   "Search for packages" },
-    { "cmd.list.desc",     "List installed packages" },
-    { "cmd.info.desc",     "Show package information" },
-    { "cmd.use.desc",      "Switch tool version" },
-    { "cmd.config.desc",   "Show or modify configuration" },
-    { "cmd.subos.desc",    "Manage sub-OS environments" },
-    { "cmd.self.desc",     "Manage xlings itself (install, update, clean)" },
-    { "cmd.script.desc",   "Run xlings scripts" },
-    { "cmd.agent.desc",    "Built-in skills and plain-text mode for LLM agents" },
-
-    // ── Global option descriptions ───────────────────────
-    { "opt.yes.desc",      "Skip confirmation prompts" },
-    { "opt.verbose.desc",  "Enable verbose output" },
-    { "opt.quiet.desc",    "Suppress non-essential output" },
-    { "opt.agent.desc",    "Plain-text output for LLM agents (no TUI/ANSI)" },
-
     // ── `xlings config` field labels ─────────────────────
     // Left column only. The values are paths, names and versions, which are
     // data rather than prose.

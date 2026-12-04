@@ -83,7 +83,7 @@ std::expected<ParsedManualArgs, CliError> validate_in(const CommandSpec& root, c
     if (!command.children.empty() && !argv.empty() && !argv.front().starts_with('-')) {
         if (const auto* child = child_of_(command, argv.front()))
             return validate_in(root, *child, argv.subspan(1), path + " " + std::string(argv.front()));
-        return std::unexpected(CliError{std::format("unknown subcommand for `{}`: {}", path, argv.front())});
+        return std::unexpected(CliError{std::format("unknown subcommand for `{}`: {}", path, argv.front()), path});
     }
     const auto globals = global_options_of(root);
     const auto required = static_cast<std::size_t>(
@@ -98,7 +98,14 @@ std::expected<ParsedManualArgs, CliError> validate_in(const CommandSpec& root, c
             break;
         }
         if (!token.starts_with('-')) {
+            // The word that fills a trailing argument ends the options: what
+            // follows is the program's (`script x.lua --help`).
+            const auto filling = parsed.positional.size();
+            const ArgSpec* filled = filling < command.arguments.size() ? &command.arguments[filling]
+                : (!command.arguments.empty() && command.arguments.back().variadic ? &command.arguments.back() : nullptr);
             parsed.positional.emplace_back(token);
+            if (filled && filled->trailing)
+                for (++i; i < argv.size(); ++i) parsed.positional.emplace_back(argv[i]);
             continue;
         }
         const auto equals = token.find('=');
@@ -111,18 +118,18 @@ std::expected<ParsedManualArgs, CliError> validate_in(const CommandSpec& root, c
             for (const auto alias : option_aliases(*option))
                 if (!matched && alias == optionName) matched = option;
         if (!matched)
-            return std::unexpected(CliError{std::format("unknown option for `{}`: {}", path, token)});
+            return std::unexpected(CliError{std::format("unknown option for `{}`: {}", path, token), path});
         parsed.options.insert(std::string(optionName));
         const bool requiresValue = matched->syntax.contains('<');
         const bool optionalValue = matched->syntax.contains('[');
         if (equals != std::string_view::npos) {
             if (token.substr(equals + 1).empty())
-                return std::unexpected(CliError{std::format("missing value for option: {}", optionName)});
+                return std::unexpected(CliError{std::format("missing value for option: {}", optionName), path});
             continue;
         }
         if (requiresValue) {
             if (i + 1 >= argv.size() || argv[i + 1].starts_with('-'))
-                return std::unexpected(CliError{std::format("missing value for option: {}", optionName)});
+                return std::unexpected(CliError{std::format("missing value for option: {}", optionName), path});
             ++i;
             continue;
         }
@@ -135,11 +142,45 @@ std::expected<ParsedManualArgs, CliError> validate_in(const CommandSpec& root, c
     }
     const bool variadic = !command.arguments.empty() && command.arguments.back().variadic;
     if (parsed.positional.size() < required)
-        return std::unexpected(CliError{std::format("missing argument for `{}`", path)});
+        return std::unexpected(CliError{std::format("missing argument for `{}`", path), path});
     if (!variadic && parsed.positional.size() > command.arguments.size())
         return std::unexpected(CliError{std::format("surplus positional argument for `{}`: {}", path,
-                                                    parsed.positional[command.arguments.size()])});
+                                                    parsed.positional[command.arguments.size()]), path});
     return parsed;
+}
+
+std::size_t passthrough_from(const CommandSpec& root, std::span<const std::string_view> words) {
+    const CommandSpec* current = &root;
+    const auto globals = global_options_of(root);
+    std::size_t positional = 0;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        const auto word = words[i];
+        if (word == "--") return i;
+        if (word.starts_with('-') && word.size() > 1) {
+            const auto name = word.substr(0, word.find('='));
+            const OptionSpec* matched = nullptr;
+            for (const auto& option : current->options)
+                for (const auto alias : option_aliases(option))
+                    if (!matched && alias == name) matched = &option;
+            for (const auto* option : globals)
+                for (const auto alias : option_aliases(*option))
+                    if (!matched && alias == name) matched = option;
+            // A value given apart (`--ui-mode tui`) is the option's word.
+            if (matched && !word.contains('=') && matched->syntax.contains('<')) ++i;
+            continue;
+        }
+        if (positional == 0)
+            if (const auto* child = child_of_(*current, word)) {
+                current = child;
+                continue;
+            }
+        const auto& arguments = current->arguments;
+        const ArgSpec* filled = positional < arguments.size() ? &arguments[positional]
+            : (!arguments.empty() && arguments.back().variadic ? &arguments.back() : nullptr);
+        ++positional;
+        if (filled && filled->trailing) return i + 1;
+    }
+    return words.size();
 }
 
 nlohmann::json help_json(const CommandSpec& command) {
@@ -148,6 +189,10 @@ nlohmann::json help_json(const CommandSpec& command) {
     value["description"] = command.description;
     // Which help shows it: `--help` (common), `help --all` (more), `help --expert`.
     value["level"] = command.level == Level::Common ? "common" : command.level == Level::More ? "more" : "expert";
+    // What running it does (read, reversible, irreversible, external): an
+    // agent reads it before it runs anything.
+    if (!command.effect.empty()) value["effect"] = command.effect;
+    if (!command.scope.empty()) value["scope"] = command.scope;
     value["arguments"] = nlohmann::json::array();
     value["options"] = nlohmann::json::array();
     value["subcommands"] = nlohmann::json::array();

@@ -1365,3 +1365,12 @@ status = "required"
 [PROJECT-OTHER-HOME]
 text = "a project binding whose payload path names another home resolves the same payload (store, version) in the home that reads it; when that home lacks it, the error names the other home and the install command (#749)"
 status = "required"
+
+[CLI-ONE-TREE]
+text = "the command tree is declared once (src/cli/spec.cpp) and the parser's is made from it: a usage error is said by the parser with the closest name or another manager's verb's command and the help to read, exit 2, before the home is read; a command group named alone lists its commands, exit 2; `help <command>` is its --help; what follows `--` or a trailing argument's word (`script <file>`, `subos exec <name> <command>`) is the program's, --help and -v included"
+status = "required"
+
+[CLI-AGENT-SKILLS]
+text = "every command answers --agent-skill-doc with its sheet (docs/xlings-skills, rendered into the binary), without a home, its arguments not required; the sheets agree with the tree (examples parse, ASCII, at most 100 lines) and every visible command states its effect and scope, in the parser's tree and in --command-reference-json"
+status = "required"
+

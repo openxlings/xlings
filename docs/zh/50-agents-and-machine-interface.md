@@ -19,7 +19,38 @@ xlings subos remove work --agent     # exit 2: a deletion needs -y, said in the 
 xlings subos remove work --agent -y  # the user asked for it: deleted
 ```
 
-每个退出码只有一种含义；SubOS 的见 [10](10-subos.md)，诊断信息格式见 [specs/diagnostics](../specs/diagnostics.md)。
+agent 模式下，错误的第一行写出它的代码（`[error] xim.subos_absent: no subos named 'work'`），其下缩进的各行先是事实，
+再是下一步要运行的命令。诊断信息格式见 [specs/diagnostics](../specs/diagnostics.md)。
+
+## 学会命令：`--agent-skill-doc`
+
+每个命令都用 `--agent-skill-doc` 给出一份写给 agent 的说明：何时用、可照抄的例子、读写什么、常见的拒绝。
+说明编译在二进制里，所以描述的就是正在运行的这个 xlings，也不需要 home、项目或网络。根说明列出每个命令的说明。
+
+```bash
+xlings --agent-skill-doc
+xlings install --agent-skill-doc
+xlings subos exec --agent-skill-doc
+```
+
+`xlings --command-reference-json` 输出命令树，带每个命令的作用（`read`、`reversible`、`irreversible`、`external`）
+与范围（`home`、`subos`、`host`）。用法错误给出最相近的命令或选项和该读的帮助，退出 2；别的包管理器的动词
+（`uninstall`、`add`、`upgrade`）得到 xlings 对应的命令，但不会被执行。
+
+## 退出码
+
+| status | meaning |
+|---|---|
+| 0 | 成功 |
+| 1 | 命令运行了，但失败 |
+| 2 | 用法错误，或在运行前被拒绝（需要确认而没有人能回答） |
+| 13 | 只有所有者能做，或 SubOS 的策略拒绝 |
+| 75 | 请求已排队，等待所有者批准 |
+| 124 | `subos exec --timeout` 超时 |
+| 125 | `subos exec` 或 `subos use` 在进入之前失败 |
+
+除此之外 `subos exec` 以它运行的命令的退出码结束；它的其余退出码见 [10](10-subos.md)。
+一个单元测试核对这张表与根说明里的那张一致。
 
 ## `--json`
 

@@ -37,7 +37,6 @@ import xlings.subos.broker;
 import xlings.subos.policy;
 import xlings.core.subos.sandbox;
 import xlings.capabilities;
-import xlings.agent;
 import xlings.agent.text_renderer;
 import xlings.interface;
 import xlings.core.subos;
@@ -51,6 +50,9 @@ import xlings.core.xvm.commands;
 import xlings.core.profile;
 import xlings.core.utf8;
 import xlings.cli.spec;
+import xlings.cli.cmdline;
+import mcpplibs.cmdline.agent_skills;
+import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
@@ -1877,6 +1879,39 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
     return -1;
 }
 
+// The parser's tree: the declared one (src/cli/spec.cpp), with the agent's
+// sheets -- docs/xlings-skills, rendered into xlings.skills by build.mcpp --
+// answering `--agent-skill-doc` on every command (design 2026-11-27 §22.3
+// item 4). The sheet of a command without its own is its nearest parent's.
+mcpplibs::cmdline::App make_app_(const cli::Binder& bind = {}) {
+    auto app = cli::to_cmdline(spec::root(), Info::VERSION, bind);
+    mcpplibs::cmdline::agent_skills::install_default(app, xlings::skills::sheets);
+    return app;
+}
+
+// The root's help, from the declared tree: the common commands, or with
+// `--all` every one.
+void print_root_help_(bool all) {
+    std::vector<ui::HelpOpt> commands, options;
+    std::size_t more = 0;
+    for (const auto& command : spec::root().children) {
+        if (command.level != spec::Level::Common && !all) { ++more; continue; }
+        commands.push_back({command.name, std::string(i18n::tr(command.description))});
+    }
+    for (const auto& option : spec::root().options)
+        options.push_back({option.syntax, std::string(i18n::tr(option.description))});
+    ui::print_help(Info::VERSION, commands, options, more);
+}
+
+// A usage error the declaration's own check finds where the parser accepts
+// the words (a surplus word, an option's value missing before another
+// option): said as the parser says its own, and exit 2.
+int usage_error_(const spec::CliError& error) {
+    std::println(std::cerr, "xlings: {}", error.message);
+    std::println(std::cerr, "xlings: see '{} --help'", error.command.empty() ? "xlings" : error.command);
+    return 2;
+}
+
 int dispatch_(int argc, char* argv[]) {
     // Tab completion. Handled before anything else so a Tab press does not pay
     // for the event stream, theme, i18n or the capability registry — its
@@ -1961,12 +1996,93 @@ int dispatch_(int argc, char* argv[]) {
     }
     using namespace mcpplibs;
 
+    // `help <command>...` is `<command>... --help` (design 2026-11-27 §22.3
+    // item 6), and `help` alone the root's help.
+    std::vector<std::string> helpWords;
+    std::vector<char*> helpArgv;
+    if (argc >= 2 && std::string_view(argv[1]) == "help") {
+        helpWords.emplace_back(argv[0]);
+        for (int i = 2; i < argc; ++i)
+            if (!std::string_view(argv[i]).starts_with('-')) helpWords.emplace_back(argv[i]);
+        helpWords.emplace_back("--help");
+        for (int i = 2; i < argc; ++i)
+            if (std::string_view(argv[i]).starts_with('-')) helpWords.emplace_back(argv[i]);
+        for (auto& word : helpWords) helpArgv.push_back(word.data());
+        helpArgv.push_back(nullptr);
+        argc = static_cast<int>(helpWords.size());
+        argv = helpArgv.data();
+    }
+
+    // What moved to Luban (design §2) says where it went before the parse
+    // can call it unknown; its implementation is the plumbing `subos
+    // __boot` / `subos __export` (never in the spec, help or completion).
+    if (argc >= 3 && std::string_view(argv[1]) == "subos") {
+        const std::string_view sub = argv[2];
+        // `subos export`'s bootable formats, which `luban export` writes now.
+        static constexpr std::array<std::string_view, 5> moved{"--iso", "--drive", "--qcow2", "--kernel", "--boot"};
+        bool bootable = false;
+        for (int i = 3; i < argc && sub == "export"; ++i)
+            bootable = bootable || std::ranges::find(moved, std::string_view(argv[i])) != moved.end();
+        if (sub == "boot" || bootable) {
+            std::string rest;
+            for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
+            log::error("{}", sub == "boot"
+                ? std::format("a machine's boot entries are Luban's now: luban boot{}", rest)
+                : std::string("an image a machine boots is Luban's now: luban export <name> <file> "
+                              "(.iso, .img, .qcow2); `xlings subos export` writes --rootfs, --tar and --disk"));
+            return 2;
+        }
+    }
+
+    // Where xlings's own words end: at `--`, or after the word that fills a
+    // trailing argument (`script <file> [args...]`, `subos exec <name>
+    // <command...>`). What follows is another program's, `--help` and `-v`
+    // included, and nothing below reads it as xlings's.
+    std::vector<std::string_view> allWords;
+    for (int i = 1; i < argc; ++i) allWords.emplace_back(argv[i]);
+    const int ownEnd = 1 + static_cast<int>(spec::passthrough_from(spec::root(), allWords));
+
+    // Answered before the home is read (design 2026-11-27 §22.3 item 3): a
+    // usage error (with the closest name and the help to read, exit 2) and
+    // the agent's sheet. The declared tree is the parser's (xlings.cli.cmdline).
+    // Plumbing (`subos __boot`) is in no declaration, and is not checked here.
+    const bool plumbingWords = std::ranges::any_of(allWords | std::views::take(ownEnd - 1),
+                                                   [](std::string_view w) { return w.starts_with("__"); });
+    if (argc > 1 && !plumbingWords) {
+        auto early = make_app_();
+        auto words = inject_omitted_values_(argc, argv);
+        auto parsed = early.parse_silent(std::span<const std::string>(words));
+        if (!parsed && parsed.error().is_error()) return early.run(std::span<const std::string>(words));
+        if (parsed) {
+            if (const auto answered = early.answer_flags(*parsed)) return *answered;
+            // A command group named alone (`xlings subos`): its commands,
+            // each with its line, and exit 2 (design §22.3 item 6). `index`
+            // alone lists the indexes.
+            const std::string named = parsed->command_path();
+            std::vector<std::string_view> path;
+            for (const auto part : std::views::split(std::string_view(named), '.'))
+                path.emplace_back(part.begin(), part.end());
+            const auto* group = path.empty() ? nullptr : spec::find(path);
+            if (group && !group->children.empty() && !(path.size() == 1 && path[0] == "index")) {
+                std::string typed = "xlings";
+                for (const auto part : path) typed += " " + std::string(part);
+                std::println(std::cerr, "{}: a subcommand is required", typed);
+                std::size_t width = 0;
+                for (const auto& child : group->children) width = std::max(width, child.name.size());
+                for (const auto& child : group->children)
+                    std::println(std::cerr, "  {:<{}}  {}", child.name, width, child.description);
+                std::println(std::cerr, "xlings: see '{} --help'", typed);
+                return 2;
+            }
+        }
+    }
+
     // Bare `xlings` (no args) used to silently exit 0 because the
     // help branch below requires fargc >= 2 (i.e. at least one arg).
     // Treat it as `xlings --help` instead — much friendlier for first
     // contact and matches what most modern package managers do.
     if (argc <= 1) {
-        ui::print_help(Info::VERSION);
+        print_root_help_(false);
         return 0;
     }
 
@@ -2055,16 +2171,15 @@ int dispatch_(int argc, char* argv[]) {
         return v != nullptr && std::string_view(v) == "1";
     }();
     std::string uiModeFlag;
-    for (int i = 1; i < argc; ++i) {
+    for (int i = 1; i < ownEnd; ++i) {
         std::string_view a { argv[i] };
-        if (a == "--") break;   // another command's flags from here
         if (a == "--verbose" || a == "-v") log::set_level(log::Level::Debug);
         else if (a == "--quiet" || a == "-q") log::set_level(log::Level::Error);
         else if (a == "--agent") agent_mode = true;
         else if (a.starts_with("--ui-mode=")) {
             uiModeFlag = std::string(a.substr(std::string_view{"--ui-mode="}.size()));
         }
-        else if (a == "--ui-mode" && i + 1 < argc) {
+        else if (a == "--ui-mode" && i + 1 < ownEnd) {
             uiModeFlag = std::string(argv[i + 1]);
         }
     }
@@ -2142,6 +2257,7 @@ int dispatch_(int argc, char* argv[]) {
     // still reach the terminal, just without ANSI decoration.
     if (agent_mode) {
         platform::set_env_variable("XLINGS_AGENT_MODE", "1");
+        diag::show_codes(true);
         stream.set_enabled(tui_listener, false);
         log::enable_color(false);
         // One switch for every writer, not just log's own prefixes.
@@ -2177,18 +2293,17 @@ int dispatch_(int argc, char* argv[]) {
     // passed on as it is.
     std::vector<char*> fargv;
     fargv.push_back(argv[0]);
-    for (int i = 1; i < argc; ++i) {
+    for (int i = 1; i < ownEnd; ++i) {
         std::string_view a { argv[i] };
-        if (a == "--") {
-            for (; i < argc; ++i) fargv.push_back(argv[i]);
-            break;
-        }
         if (a == "--verbose" || a == "-v" || a == "--quiet" || a == "-q"
             || a == "--agent" || a.starts_with("--ui-mode")) continue;
         // `--ui-mode tui` (space form): drop the value too.
         if (i > 1 && std::string_view{argv[i - 1]} == "--ui-mode") continue;
         fargv.push_back(argv[i]);
     }
+    // Where the words of another program start in fargv (see ownEnd).
+    const int fEnd = static_cast<int>(fargv.size());
+    for (int i = ownEnd; i < argc; ++i) fargv.push_back(argv[i]);
     int fargc = static_cast<int>(fargv.size());
 
     // Find the first non-flag argument as the command name
@@ -2196,6 +2311,105 @@ int dispatch_(int argc, char* argv[]) {
     for (int i = 1; i < fargc; ++i) {
         std::string_view a { fargv[i] };
         if (!a.starts_with("-")) { cmd = std::string(a); break; }
+    }
+
+    // Help changes nothing and needs no home: answered before the journal
+    // and the home's health check (design 2026-11-27 §22.3 item 3), from the
+    // declared tree, in this frontend's style.
+    if (fargc >= 2) {
+        // Handle -h/--help/--version before cmdline library to avoid
+        // std::format width-specifier crash in GCC 15 C++23 modules.
+        //
+        // No `cmd == "-h"` / `cmd == "--help"` / `cmd == "--version"` branch
+        // here: the loop above only ever assigns `cmd` from an argument that
+        // does NOT start with `-` (see its own comment), so `cmd` can never
+        // hold any of the three -- those three comparisons were dead code,
+        // unreachable on every input. Only `cmd.empty()` (only flags, no
+        // command at all) is a real case, and its own scan over `fargv`
+        // below is what actually answers -h/--help/--version.
+        if (cmd.empty()) {
+            const bool all = std::ranges::any_of(fargv | std::views::drop(1) | std::views::take(fEnd - 1),
+                                                 [](const char* a) { return std::string_view(a) == "--all"; });
+            for (int i = 1; i < fargc; ++i) {
+                std::string_view a { fargv[i] };
+                if (a == "-h" || a == "--help") { print_root_help_(all); return 0; }
+                if (a == "--version") { std::println("xlings {}", Info::VERSION); return 0; }
+            }
+            print_root_help_(all);
+            return 0;
+        }
+
+        // Intercept subcommand help: xlings <cmd> -h/--help
+        // Only xlings's own words: `script x.lua --help` is the script's.
+        bool wantsHelp = false;
+        for (int i = 2; i < fEnd; ++i) {
+            std::string_view a { fargv[i] };
+            if (a == "-h" || a == "--help") { wantsHelp = true; break; }
+        }
+        if (wantsHelp) {
+            using A = ui::HelpArg;
+            using O = ui::HelpOpt;
+
+            std::vector<std::string_view> commandPath;
+            commandPath.push_back(cmd);
+            if (fEnd > 2) {
+                const std::string_view nested{fargv[2]};
+                if (!nested.starts_with('-')) {
+                    auto candidate = commandPath;
+                    candidate.push_back(nested);
+                    if (spec::find(candidate)) commandPath = std::move(candidate);
+                }
+            }
+            if (const auto* command = spec::find(commandPath)) {
+                std::vector<A> arguments;
+                std::vector<O> options;
+                std::vector<O> children;
+                for (const auto& argument : command->arguments) {
+                    arguments.push_back({argument.name,
+                                         std::string(i18n::tr(argument.description)),
+                                         argument.required});
+                }
+                // Descriptions go through `tr` with the ENGLISH TEXT as the
+                // key.
+                //
+                // `spec.cpp` is not touched: `tr` returns the key when no
+                // catalogue has it, so English is the source text and its own
+                // fallback. A language file states only the lines it has
+                // translated, which is the same per-key overlay rule the
+                // themes and the rest of i18n follow -- and it means a
+                // description added to the spec is never missing, only
+                // untranslated.
+                //
+                // The SYNTAX is never translated: `-g, --global` and
+                // `<packages>` are what the user types.
+                for (const auto& option : command->options) {
+                    options.push_back({option.syntax,
+                                       std::string(i18n::tr(option.description))});
+                }
+                for (const auto& child : command->children) {
+                    children.push_back({child.name,
+                                        std::string(i18n::tr(child.description))});
+                }
+                // The FULL path, not the leaf name.
+                //
+                // `command->name` for the nested `use` is just "use", so
+                // `xlings subos use -h` printed a title of `xlings use` and a
+                // usage line of `xlings use [OPTIONS] [name]` -- which is a
+                // real and completely different command (switch tool version).
+                // Anyone copying that line ran the wrong one.
+                std::string fullName;
+                for (const auto& part : commandPath) {
+                    if (!fullName.empty()) fullName += ' ';
+                    fullName += part;
+                }
+                ui::print_subcommand_help(
+                    fullName, i18n::tr(command->description),
+                    arguments, options, children);
+                return 0;
+            }
+
+        }
+
     }
 
     // The operation journal (design §13): one file per operation, which
@@ -2266,121 +2480,15 @@ int dispatch_(int argc, char* argv[]) {
 
     // Special: subos, self, script need raw argc/argv
     if (fargc >= 2) {
-        // Handle -h/--help/--version before cmdline library to avoid
-        // std::format width-specifier crash in GCC 15 C++23 modules.
-        //
-        // No `cmd == "-h"` / `cmd == "--help"` / `cmd == "--version"` branch
-        // here: the loop above only ever assigns `cmd` from an argument that
-        // does NOT start with `-` (see its own comment), so `cmd` can never
-        // hold any of the three -- those three comparisons were dead code,
-        // unreachable on every input. Only `cmd.empty()` (only flags, no
-        // command at all) is a real case, and its own scan over `fargv`
-        // below is what actually answers -h/--help/--version.
-        if (cmd.empty()) {
-            for (int i = 1; i < fargc; ++i) {
-                std::string_view a { fargv[i] };
-                if (a == "-h" || a == "--help") { ui::print_help(Info::VERSION); return 0; }
-                if (a == "--version") { std::println("xlings {}", Info::VERSION); return 0; }
-            }
-            ui::print_help(Info::VERSION);
-            return 0;
-        }
-
-        // agent — dispatched before the generic help interception so it keeps
-        // handling its own -h as plain text. `xlings agent -h` has to print
-        // the skill overview (the list of what is installed and readable),
-        // and the boxed subcommand help rendered from the spec neither is
-        // plain text nor names a single skill. The whole point of this command
-        // family is that a machine reads its output.
-        if (cmd == "agent") return agent::run(fargc, fargv.data());
-
         // Where a change goes (design 2026-10-21 §3.0): this xlings's
         // situation -- host, sandbox, machine, a system booted as itself; the
         // owner, the system's administrator, a user's view; which store -- and
         // what the command touches decide it in one table
-        // (xlings.subos.situation). Help changes nothing: it is answered here.
-        const bool asksHelp = [&] {
-            for (int i = 2; i < fargc; ++i) {
-                const std::string_view a{fargv[i]};
-                if (a == "--") break;
-                if (a == "-h" || a == "--help") return true;
-            }
-            return false;
-        }();
-        if (!asksHelp) {
+        // (xlings.subos.situation). Help changes nothing: it was answered above.
+        {
             std::vector<std::string> words;
             for (int i = 1; i < fargc; ++i) words.emplace_back(fargv[i]);
             if (const int rc = route_(words, argc, argv); rc >= 0) return rc;
-        }
-
-        // Intercept subcommand help: xlings <cmd> -h/--help
-        bool wantsHelp = false;
-        for (int i = 2; i < fargc; ++i) {
-            std::string_view a { fargv[i] };
-            if (a == "-h" || a == "--help") { wantsHelp = true; break; }
-        }
-        if (wantsHelp) {
-            using A = ui::HelpArg;
-            using O = ui::HelpOpt;
-
-            std::vector<std::string_view> commandPath;
-            commandPath.push_back(cmd);
-            if (fargc > 2) {
-                const std::string_view nested{fargv[2]};
-                if (!nested.starts_with('-')) {
-                    auto candidate = commandPath;
-                    candidate.push_back(nested);
-                    if (spec::find(candidate)) commandPath = std::move(candidate);
-                }
-            }
-            if (const auto* command = spec::find(commandPath)) {
-                std::vector<A> arguments;
-                std::vector<O> options;
-                std::vector<O> children;
-                for (const auto& argument : command->arguments) {
-                    arguments.push_back({argument.name,
-                                         std::string(i18n::tr(argument.description)),
-                                         argument.required});
-                }
-                // Descriptions go through `tr` with the ENGLISH TEXT as the
-                // key.
-                //
-                // `spec.cpp` is not touched: `tr` returns the key when no
-                // catalogue has it, so English is the source text and its own
-                // fallback. A language file states only the lines it has
-                // translated, which is the same per-key overlay rule the
-                // themes and the rest of i18n follow -- and it means a
-                // description added to the spec is never missing, only
-                // untranslated.
-                //
-                // The SYNTAX is never translated: `-g, --global` and
-                // `<packages>` are what the user types.
-                for (const auto& option : command->options) {
-                    options.push_back({option.syntax,
-                                       std::string(i18n::tr(option.description))});
-                }
-                for (const auto& child : command->children) {
-                    children.push_back({child.name,
-                                        std::string(i18n::tr(child.description))});
-                }
-                // The FULL path, not the leaf name.
-                //
-                // `command->name` for the nested `use` is just "use", so
-                // `xlings subos use -h` printed a title of `xlings use` and a
-                // usage line of `xlings use [OPTIONS] [name]` -- which is a
-                // real and completely different command (switch tool version).
-                // Anyone copying that line ran the wrong one.
-                std::string fullName;
-                for (const auto& part : commandPath) {
-                    if (!fullName.empty()) fullName += ' ';
-                    fullName += part;
-                }
-                ui::print_subcommand_help(
-                    fullName, i18n::tr(command->description),
-                    arguments, options, children);
-                return 0;
-            }
-
         }
 
         // index — positional dispatch like subos/self, so it validates the
@@ -2391,10 +2499,8 @@ int dispatch_(int argc, char* argv[]) {
                 std::vector<std::string_view> manualArgs;
                 for (int i = 2; i < fargc; ++i) manualArgs.emplace_back(fargv[i]);
                 if (auto validated = spec::validate_manual_argv(*command, manualArgs);
-                    !validated) {
-                    log::error("{}", validated.error().message);
-                    return 2;
-                }
+                    !validated)
+                    return usage_error_(validated.error());
             }
             std::string sub = fargc > 2 ? fargv[2] : "list";
             if (sub == "ls") sub = "list";
@@ -2426,26 +2532,6 @@ int dispatch_(int argc, char* argv[]) {
             return 2;
         }
 
-        // What moved to Luban (design §2) says where it went before the spec
-        // can call it unknown; its implementation is the plumbing `subos
-        // __boot` / `subos __export` (never in the spec, help or completion).
-        if (cmd == "subos" && fargc >= 3) {
-            const std::string_view sub = fargv[2];
-            // `subos export`'s bootable formats, which `luban export` writes now.
-            static constexpr std::array<std::string_view, 5> moved{"--iso", "--drive", "--qcow2", "--kernel", "--boot"};
-            bool bootable = false;
-            for (int i = 3; i < fargc && sub == "export"; ++i)
-                bootable = bootable || std::ranges::find(moved, std::string_view(fargv[i])) != moved.end();
-            if (sub == "boot" || bootable) {
-                std::string rest;
-                for (int i = 3; i < fargc; ++i) rest += std::string(" ") + fargv[i];
-                log::error("{}", sub == "boot"
-                    ? std::format("a machine's boot entries are Luban's now: luban boot{}", rest)
-                    : std::string("an image a machine boots is Luban's now: luban export <name> <file> "
-                                  "(.iso, .img, .qcow2); `xlings subos export` writes --rootfs, --tar and --disk"));
-                return 2;
-            }
-        }
         const bool plumbing = cmd == "subos" && fargc >= 3 && std::string_view(fargv[2]).starts_with("__");
         if ((cmd == "subos" && !plumbing) || cmd == "self" || cmd == "profile") {
             const std::array<std::string_view, 1> path{cmd};
@@ -2453,24 +2539,8 @@ int dispatch_(int argc, char* argv[]) {
                 std::vector<std::string_view> manualArgs;
                 for (int i = 2; i < fargc; ++i) manualArgs.emplace_back(fargv[i]);
                 if (auto validated = spec::validate_manual_argv(
-                        *command, manualArgs); !validated) {
-                    log::error("{}", validated.error().message);
-                    return 2;
-                }
-            }
-        }
-
-        // Detect unknown commands early — show TUI error + help
-        {
-            const bool known = std::ranges::any_of(spec::root().children,
-                [&](const auto& command) {
-                    return command.name == cmd
-                        || std::ranges::find(command.aliases, cmd)
-                            != command.aliases.end();
-                });
-            if (!known && !cmd.starts_with("-")) {
-                log::error("unknown command: {}", cmd);
-                return 1;
+                        *command, manualArgs); !validated)
+                    return usage_error_(validated.error());
             }
         }
 
@@ -2548,388 +2618,266 @@ int dispatch_(int argc, char* argv[]) {
         }
     }
 
-    // cmdline::App stores actions as std::function<void(ParsedArgs&)>, so the
-    // int returns from each action lambda below are silently discarded by the
-    // library on its way through std::function. Capture the lambda's intended
-    // exit code into this shared int and have run() return it after app.run()
-    // completes. Without this every cmd_* return value (1 for failures, 2 for
-    // refused-by-policy, ...) is squashed to 0 — so e.g. CI scripts that branch
-    // on `xlings install` exit code never see install failures.
-    int action_rc = 0;
-    auto wrap_rc = [&action_rc](auto&& fn) {
-        return [fn = std::forward<decltype(fn)>(fn), &action_rc]
-               (const cmdline::ParsedArgs& args) {
-            action_rc = fn(args);
+    // The actions of the commands the parser runs, by their path in the one
+    // declared tree (src/cli/spec.cpp, design 2026-11-27 §22.3 item 2): the
+    // options and arguments they read are the declaration's, so the parse,
+    // the help, the completion and the agent's sheet cannot disagree with them.
+    std::map<std::string_view, std::function<int(const cmdline::ParsedArgs&)>> actions;
+    // install
+    actions["install"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        std::vector<std::string> targets;
+        for (std::size_t i = 0; i < args.positional_count(); ++i) {
+            auto t = args.positional(i);
+            if (!t.empty()) targets.emplace_back(t);
+        }
+        // Friendly hint: `install` treats every positional as an
+        // independent target (multi-package semantic). If the user
+        // wrote two args where the first looks like a bare package
+        // name and the second looks version-like, they probably
+        // meant the combined `name@version` form (single package),
+        // which is the convention the rest of the CLI follows.
+        if (targets.size() == 2
+            && targets[0].find('@') == std::string::npos
+            && !targets[1].empty()
+            && (std::isdigit(static_cast<unsigned char>(targets[1][0]))
+                || targets[1] == "latest"))
+        {
+            log::warn("install: each positional is a separate package; "
+                      "did you mean `{}@{}` (single package) instead "
+                      "of two packages '{}' and '{}'?",
+                      targets[0], targets[1], targets[0], targets[1]);
+        }
+
+        const bool reconfig = args.is_flag_set("reconfig");
+        // --from <dir>: absolute, so a forwarded install (a domain,
+        // the system layer) reads the same directory.
+        std::string from;
+        if (auto dir = args.value("from")) from = std::filesystem::absolute(std::string(*dir)).lexically_normal().string();
+        if (args.is_flag_set("system"))
+            return install_into_system_layer_(targets, args.is_flag_set("yes"), reconfig, from);
+        // --subos <name> (design §9; remove already had it): act on
+        // that subos, set the way `subos runtime` does -- the override
+        // recomputes the cached paths, the variable is what the
+        // activation path re-reads.
+        // The project's own subos (`--subos _` inside a project) is
+        // where this command already acts.
+        if (auto named = args.value("subos"); named && !Config::names_project_subos(*named)) {
+            const std::string name(*named);
+            if (name.empty() || !std::filesystem::is_directory(Config::subos_dir(name))) {
+                log::error("no subos named '{}' (xlings subos list)", name);
+                return 1;
+            }
+            // A Luban system in a prefix domain installs where it lives
+            // (part 3 §3.4): into its domain's store, at its paths.
+            std::vector<std::string> forwarded{"install"};
+            forwarded.insert(forwarded.end(), targets.begin(), targets.end());
+            forwarded.insert(forwarded.end(), {"--subos", name});
+            if (args.is_flag_set("yes")) forwarded.push_back("-y");
+            if (reconfig) forwarded.push_back("--reconfig");
+            if (args.is_flag_set("use")) forwarded.push_back("--use");
+            if (!from.empty()) forwarded.insert(forwarded.end(), {"--from", from});
+            if (auto rc = run_in_domain_(name, forwarded)) return *rc;
+            platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+            (void)Config::set_active_subos_override(name);
+        }
+        if (!from.empty()) {
+            if (auto used = xim::use_bundle(from); !used) {
+                stream.emit(ErrorEvent{
+                    .code = ErrorCode::InvalidInput,
+                    .message = used.error(),
+                    .recoverable = true,
+                    .hint = "a directory written by `xlings download <package>... --to <dir> --with-index`",
+                });
+                return 1;
+            }
+        }
+        if (targets.empty()) return install_from_project_config_(stream, reconfig);
+
+        bool yes = args.is_flag_set("yes");
+        bool global = args.is_flag_set("global");
+        bool useAfter = args.is_flag_set("use");
+        return xim::cmd_install(targets, yes, false, stream, global,
+                                /*cancel=*/nullptr, /*dryRun=*/false,
+                                useAfter, /*allInStore=*/nullptr,
+                                reconfig);
+    };
+    // download -- what an install needs, into a directory a machine
+    // without a network installs from (install --from)
+    actions["download"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        std::vector<std::string> targets;
+        for (std::size_t i = 0; i < args.positional_count(); ++i) {
+            auto t = args.positional(i);
+            if (!t.empty()) targets.emplace_back(t);
+        }
+        return xim::cmd_download(targets, std::string(args.value("to").value_or("")),
+                                 args.is_flag_set("with-index"),
+                                 args.value("host").value_or(""), stream);
+    };
+    // remove
+    // `-g` mirrors install's. Without it, a package installed with
+    // `install -g` from inside a project could not be removed from inside
+    // that project at all: remove resolved the project subos, found the
+    // package registered in the home's, and there was no way to say
+    // otherwise. Scope has to be expressible on both halves of a
+    // reversible pair, or the pair is not reversible.
+    actions["remove"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        if (args.is_flag_set("global")) {
+            Config::set_force_global_scope(true);
+        }
+        std::string target;
+        if (!parse_target_spec_(args, target)) return 1;
+        bool yes = args.is_flag_set("yes");
+        if (auto bound = args.value("older-than")) {
+            return xim::cmd_remove_older_than(target, std::string(*bound), yes,
+                                              args.is_flag_set("dry-run"), stream);
+        }
+        if (args.is_flag_set("dry-run")) {
+            log::error("--dry-run goes with --older-than");
+            return 1;
+        }
+        // Separate from `yes`, deliberately. `-y` says "do not ask me",
+        // which is a statement about prompting; breaking a dependency
+        // link is a different decision and a scripted `remove -y`
+        // should still be stopped by it.
+        bool force = args.is_flag_set("force");
+        bool all = args.is_flag_set("all");
+        // --subos names one subos directly; --all-subos means every
+        // subos that references the target ("*"); neither means "act
+        // on the current subos" (nullopt), the pre-existing default.
+        // --subos wins if both are somehow given.
+        std::optional<std::string> subosScope;
+        if (auto named = args.value("subos")) {
+            subosScope = *named;
+            std::vector<std::string> forwarded{"remove", target, "--subos", std::string(*named)};
+            if (yes) forwarded.push_back("-y");
+            if (force) forwarded.push_back("--force");
+            if (all) forwarded.push_back("--all");
+            if (auto rc = run_in_domain_(std::string(*named), forwarded)) return *rc;
+        } else if (args.is_flag_set("all-subos")) {
+            subosScope = "*";
+        }
+        return xim::cmd_remove(target, yes, stream, force, all, subosScope);
+    };
+    // update
+    actions["update"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        std::string target;
+        if (args.positional_count() > 0) {
+            if (!parse_target_spec_(args, target)) return 1;
+        }
+        bool yes = args.is_flag_set("yes");
+        return xim::cmd_update(target, yes, stream);
+    };
+    // search
+    actions["search"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        const auto category = args.value("category").value_or("");
+        if (args.positional(0).empty() && category.empty()) {
+            log::error("xlings search <keyword>, or --category <name>");
+            return 2;
+        }
+        return xim::cmd_search(std::string(args.positional(0)), stream, std::string(category));
+    };
+    // list
+    actions["list"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        std::string filter;
+        if (args.positional_count() > 0)
+            filter = std::string(args.positional(0));
+        bool show_all = args.is_flag_set("all");
+        return xim::cmd_list(filter, stream, show_all);
+    };
+    // info
+    actions["info"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        std::string target;
+        if (!parse_target_spec_(args, target)) return 1;
+        return xim::cmd_info(target, stream,
+                             args.is_flag_set("all-versions"));
+    };
+    // why — the resolution record, read back
+    actions["why"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        return xim::cmd_why(args.value("package").value_or(""),
+                            args.value("dep").value_or(""), stream);
+    };
+    // use — accepts both `<name> <ver>` (legacy form) and `<name>@<ver>`
+    // (one-shot form, matching install/remove). Bare `<name>` LISTS —
+    // always, at any candidate count — and switches only when a version
+    // is named, or when the user picks one from the inline selector that
+    // `xlings config --interactive true` turns on. It used to switch
+    // silently when the count happened to be 1, which made one command
+    // mean two things depending on state the user could not see; see
+    // xvm::cmd_use_by_name. `--all` widens the candidate set to the
+    // global view (every version every subos has ever installed).
+    actions["use"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        auto n = args.positional_count();
+        if (n == 0) {
+            log::error("missing target argument");
+            return 1;
+        }
+        if (n > 2) {
+            log::error("too many positional arguments (expected 1 or 2, got {})", n);
+            log::error("  hint: use `<name>@<version>` or `<name> <version>`");
+            return 1;
+        }
+        bool show_all = args.is_flag_set("all");
+        bool strict = args.is_flag_set("strict");
+        auto first = std::string(args.positional(0));
+        // Activation is a use site of the package's configuration:
+        // one derived from host facts that changed is made again
+        // (xpkg host_facts).
+        const auto activated = [&stream](const std::string& name, int rc) {
+            if (rc == 0) xim::reconcile_host_facts({}, name, stream);
+            return rc;
         };
+        if (n == 1) {
+            auto at = first.find('@');
+            if (at == std::string::npos)
+                return activated(first, xvm::cmd_use_by_name(first, stream, show_all,
+                                                             strict));
+            return activated(first.substr(0, at),
+                             xvm::cmd_use(first.substr(0, at),
+                                          first.substr(at + 1), stream, strict));
+        }
+        // n == 2: must be `<name> <version>`
+        if (first.find('@') != std::string::npos) {
+            auto bare = first.substr(0, first.find('@'));
+            log::error("ambiguous target: '{}' already includes "
+                       "@<version>, but a separate version '{}' was "
+                       "also given", first,
+                       std::string(args.positional(1)));
+            log::error("  hint: pick one of `{}` or `{} {}`",
+                       first, bare, std::string(args.positional(1)));
+            return 1;
+        }
+        return activated(first, xvm::cmd_use(first, std::string(args.positional(1)),
+                                             stream, strict));
+    };
+    // config
+    actions["config"] = [&stream](const cmdline::ParsedArgs& args) -> int {
+        apply_global_opts_(args);
+        return cmd_config_(args, stream);
+    };
+    // interface — programmatic JSON API (NDJSON over stdio).
+    // See docs/plans/2026-04-25-interface-api-v1.md for full protocol spec.
+    actions["interface"] = [&stream, tui_listener, &registry](const cmdline::ParsedArgs& args) -> int {
+        return interface::run(args, stream, tui_listener, registry);
     };
 
-    auto app = cmdline::App("xlings")
-        .version(std::string(Info::VERSION))
-        .author("d2learn community")
-        .description("A modern package manager and development environment tool")
-
-        // Global options
-        .option("yes").short_name('y').help("Skip confirmation prompts").global()
-        .option("verbose").short_name('v').help("Enable verbose output").global()
-        .option("quiet").short_name('q').help("Suppress non-essential output").global()
-        .option("agent").help("Plain-text output without TUI formatting (for LLM agents)").global()
-        // Declared here as well as scanned by hand above: the scan runs before
-        // the parser exists (the frontend has to be resolved before anything
-        // prints), and the parser rejects options it has never heard of.
-        .option("ui-mode").takes_value().value_name("MODE")
-            .help("Frontend for this run (cli/tui/auto)").global()
-
-        // install
-        .subcommand("install")
-            .description("Install packages (e.g. xlings install gcc@15 node)")
-            .option(cmdline::Option("global").short_name('g').help("Install to global scope (not project-local subos)"))
-            .option(cmdline::Option("use").short_name('u').help("Activate the installed version even if another version is currently active"))
-            .option(cmdline::Option("reconfig").help("Run the configuration step again, even for packages already configured here"))
-            .option(cmdline::Option("subos").takes_value().value_name("NAME").help("Install into this subos instead of the current one"))
-            .option(cmdline::Option("system").help("Install into the system layer (/xlings): every user of this machine gets it"))
-            .option(cmdline::Option("from").takes_value().value_name("DIR").help("Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)"))
-            .arg("packages").help("Package names with optional version")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                std::vector<std::string> targets;
-                for (std::size_t i = 0; i < args.positional_count(); ++i) {
-                    auto t = args.positional(i);
-                    if (!t.empty()) targets.emplace_back(t);
-                }
-                // Friendly hint: `install` treats every positional as an
-                // independent target (multi-package semantic). If the user
-                // wrote two args where the first looks like a bare package
-                // name and the second looks version-like, they probably
-                // meant the combined `name@version` form (single package),
-                // which is the convention the rest of the CLI follows.
-                if (targets.size() == 2
-                    && targets[0].find('@') == std::string::npos
-                    && !targets[1].empty()
-                    && (std::isdigit(static_cast<unsigned char>(targets[1][0]))
-                        || targets[1] == "latest"))
-                {
-                    log::warn("install: each positional is a separate package; "
-                              "did you mean `{}@{}` (single package) instead "
-                              "of two packages '{}' and '{}'?",
-                              targets[0], targets[1], targets[0], targets[1]);
-                }
-
-                const bool reconfig = args.is_flag_set("reconfig");
-                // --from <dir>: absolute, so a forwarded install (a domain,
-                // the system layer) reads the same directory.
-                std::string from;
-                if (auto dir = args.value("from")) from = std::filesystem::absolute(std::string(*dir)).lexically_normal().string();
-                if (args.is_flag_set("system"))
-                    return install_into_system_layer_(targets, args.is_flag_set("yes"), reconfig, from);
-                // --subos <name> (design §9; remove already had it): act on
-                // that subos, set the way `subos runtime` does -- the override
-                // recomputes the cached paths, the variable is what the
-                // activation path re-reads.
-                // The project's own subos (`--subos _` inside a project) is
-                // where this command already acts.
-                if (auto named = args.value("subos"); named && !Config::names_project_subos(*named)) {
-                    const std::string name(*named);
-                    if (name.empty() || !std::filesystem::is_directory(Config::subos_dir(name))) {
-                        log::error("no subos named '{}' (xlings subos list)", name);
-                        return 1;
-                    }
-                    // A Luban system in a prefix domain installs where it lives
-                    // (part 3 §3.4): into its domain's store, at its paths.
-                    std::vector<std::string> forwarded{"install"};
-                    forwarded.insert(forwarded.end(), targets.begin(), targets.end());
-                    forwarded.insert(forwarded.end(), {"--subos", name});
-                    if (args.is_flag_set("yes")) forwarded.push_back("-y");
-                    if (reconfig) forwarded.push_back("--reconfig");
-                    if (args.is_flag_set("use")) forwarded.push_back("--use");
-                    if (!from.empty()) forwarded.insert(forwarded.end(), {"--from", from});
-                    if (auto rc = run_in_domain_(name, forwarded)) return *rc;
-                    platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-                    (void)Config::set_active_subos_override(name);
-                }
-                if (!from.empty()) {
-                    if (auto used = xim::use_bundle(from); !used) {
-                        stream.emit(ErrorEvent{
-                            .code = ErrorCode::InvalidInput,
-                            .message = used.error(),
-                            .recoverable = true,
-                            .hint = "a directory written by `xlings download <package>... --to <dir> --with-index`",
-                        });
-                        return 1;
-                    }
-                }
-                if (targets.empty()) return install_from_project_config_(stream, reconfig);
-
-                bool yes = args.is_flag_set("yes");
-                bool global = args.is_flag_set("global");
-                bool useAfter = args.is_flag_set("use");
-                return xim::cmd_install(targets, yes, false, stream, global,
-                                        /*cancel=*/nullptr, /*dryRun=*/false,
-                                        useAfter, /*allInStore=*/nullptr,
-                                        reconfig);
-            }))
-
-        // download -- what an install needs, into a directory a machine
-        // without a network installs from (install --from)
-        .subcommand("download")
-            .description("Write the archives packages need, and the indexes that name them, to a directory")
-            .option(cmdline::Option("to").takes_value().value_name("DIR").help("The directory they are written to (required)"))
-            .option(cmdline::Option("with-index").help("Also write a snapshot of every index that resolved them"))
-            .option(cmdline::Option("host").takes_value().value_name("OS-ARCH").help("The host they are for (linux-x86_64, macosx-arm64, windows-x86_64); default this one"))
-            .arg("packages").help("Package names with optional version")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                std::vector<std::string> targets;
-                for (std::size_t i = 0; i < args.positional_count(); ++i) {
-                    auto t = args.positional(i);
-                    if (!t.empty()) targets.emplace_back(t);
-                }
-                return xim::cmd_download(targets, std::string(args.value("to").value_or("")),
-                                         args.is_flag_set("with-index"),
-                                         args.value("host").value_or(""), stream);
-            }))
-
-        // remove
-        // `-g` mirrors install's. Without it, a package installed with
-        // `install -g` from inside a project could not be removed from inside
-        // that project at all: remove resolved the project subos, found the
-        // package registered in the home's, and there was no way to say
-        // otherwise. Scope has to be expressible on both halves of a
-        // reversible pair, or the pair is not reversible.
-        .subcommand("remove")
-            .description("Remove a package")
-            .option(cmdline::Option("global").short_name('g').help("Act on the global scope (not the project-local subos)"))
-            .option(cmdline::Option("force").help("Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"))
-            .option(cmdline::Option("all").help("Remove every installed version, not just the active one"))
-            .option(cmdline::Option("all-subos").help("Remove from every subos that has it installed"))
-            .option(cmdline::Option("subos").takes_value().value_name("NAME").help("Act on this subos only, instead of the current one"))
-            .option(cmdline::Option("older-than").takes_value().value_name("VERSION").help("Remove every installed version older than VERSION that nothing uses"))
-            .option(cmdline::Option("dry-run").help("With --older-than: list what would be removed, and change nothing"))
-            .arg("package").required().help("Package to remove (name or name@ver)")
-            .arg("version").help("Optional version (alternative to name@ver form)")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                if (args.is_flag_set("global")) {
-                    Config::set_force_global_scope(true);
-                }
-                std::string target;
-                if (!parse_target_spec_(args, target)) return 1;
-                bool yes = args.is_flag_set("yes");
-                if (auto bound = args.value("older-than")) {
-                    return xim::cmd_remove_older_than(target, std::string(*bound), yes,
-                                                      args.is_flag_set("dry-run"), stream);
-                }
-                if (args.is_flag_set("dry-run")) {
-                    log::error("--dry-run goes with --older-than");
-                    return 1;
-                }
-                // Separate from `yes`, deliberately. `-y` says "do not ask me",
-                // which is a statement about prompting; breaking a dependency
-                // link is a different decision and a scripted `remove -y`
-                // should still be stopped by it.
-                bool force = args.is_flag_set("force");
-                bool all = args.is_flag_set("all");
-                // --subos names one subos directly; --all-subos means every
-                // subos that references the target ("*"); neither means "act
-                // on the current subos" (nullopt), the pre-existing default.
-                // --subos wins if both are somehow given.
-                std::optional<std::string> subosScope;
-                if (auto named = args.value("subos")) {
-                    subosScope = *named;
-                    std::vector<std::string> forwarded{"remove", target, "--subos", std::string(*named)};
-                    if (yes) forwarded.push_back("-y");
-                    if (force) forwarded.push_back("--force");
-                    if (all) forwarded.push_back("--all");
-                    if (auto rc = run_in_domain_(std::string(*named), forwarded)) return *rc;
-                } else if (args.is_flag_set("all-subos")) {
-                    subosScope = "*";
-                }
-                return xim::cmd_remove(target, yes, stream, force, all, subosScope);
-            }))
-
-        // update
-        .subcommand("update")
-            .description("Update package index or a specific package")
-            .arg("package").help("Package to update (omit for index only)")
-            .arg("version").help("Optional version (alternative to name@ver form)")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                std::string target;
-                if (args.positional_count() > 0) {
-                    if (!parse_target_spec_(args, target)) return 1;
-                }
-                bool yes = args.is_flag_set("yes");
-                return xim::cmd_update(target, yes, stream);
-            }))
-
-        // search
-        .subcommand("search")
-            .description("Search for packages")
-            .option(cmdline::Option("category").takes_value().value_name("NAME").help("Only packages in this category (luban-desktop: the desktops)"))
-            .arg("keyword").help("Search keyword")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                const auto category = args.value("category").value_or("");
-                if (args.positional(0).empty() && category.empty()) {
-                    log::error("xlings search <keyword>, or --category <name>");
-                    return 2;
-                }
-                return xim::cmd_search(std::string(args.positional(0)), stream, std::string(category));
-            }))
-
-        // list
-        .subcommand("list")
-            .description("List installed packages")
-            .option(cmdline::Option("all").short_name('a').help("Show packages across all subos (default: current subos only)"))
-            .arg("filter").help("Filter pattern")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                std::string filter;
-                if (args.positional_count() > 0)
-                    filter = std::string(args.positional(0));
-                bool show_all = args.is_flag_set("all");
-                return xim::cmd_list(filter, stream, show_all);
-            }))
-
-        // info
-        .subcommand("info")
-            .description("Show package information")
-            .option(cmdline::Option("all-versions").help("Show every available version"))
-            .arg("package").required().help("Package name (or name@ver)")
-            .arg("version").help("Optional version (alternative to name@ver form)")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                std::string target;
-                if (!parse_target_spec_(args, target)) return 1;
-                return xim::cmd_info(target, stream,
-                                     args.is_flag_set("all-versions"));
-            }))
-
-        // why — the resolution record, read back
-        .subcommand("why")
-            .description("Show why a dependency resolved to the version it did")
-            .arg("package").required().help("Installed package name")
-            .arg("dep").help("Optional dependency name to filter by")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                return xim::cmd_why(args.value("package").value_or(""),
-                                    args.value("dep").value_or(""), stream);
-            }))
-
-        // use — accepts both `<name> <ver>` (legacy form) and `<name>@<ver>`
-        // (one-shot form, matching install/remove). Bare `<name>` LISTS —
-        // always, at any candidate count — and switches only when a version
-        // is named, or when the user picks one from the inline selector that
-        // `xlings config --interactive true` turns on. It used to switch
-        // silently when the count happened to be 1, which made one command
-        // mean two things depending on state the user could not see; see
-        // xvm::cmd_use_by_name. `--all` widens the candidate set to the
-        // global view (every version every subos has ever installed).
-        .subcommand("use")
-            .description("Switch tool version")
-            .option(cmdline::Option("all").short_name('a').help("Show versions across all subos (default: current subos only)"))
-            .option(cmdline::Option("strict").help("Refuse the switch if any program of the current release has no version in the new one"))
-            .arg("target").required().help("Tool name (or name@ver one-shot)")
-            .arg("version").help("Version to switch to (omit to list installed versions)")
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                auto n = args.positional_count();
-                if (n == 0) {
-                    log::error("missing target argument");
-                    return 1;
-                }
-                if (n > 2) {
-                    log::error("too many positional arguments (expected 1 or 2, got {})", n);
-                    log::error("  hint: use `<name>@<version>` or `<name> <version>`");
-                    return 1;
-                }
-                bool show_all = args.is_flag_set("all");
-                bool strict = args.is_flag_set("strict");
-                auto first = std::string(args.positional(0));
-                // Activation is a use site of the package's configuration:
-                // one derived from host facts that changed is made again
-                // (xpkg host_facts).
-                const auto activated = [&stream](const std::string& name, int rc) {
-                    if (rc == 0) xim::reconcile_host_facts({}, name, stream);
-                    return rc;
-                };
-                if (n == 1) {
-                    auto at = first.find('@');
-                    if (at == std::string::npos)
-                        return activated(first, xvm::cmd_use_by_name(first, stream, show_all,
-                                                                     strict));
-                    return activated(first.substr(0, at),
-                                     xvm::cmd_use(first.substr(0, at),
-                                                  first.substr(at + 1), stream, strict));
-                }
-                // n == 2: must be `<name> <version>`
-                if (first.find('@') != std::string::npos) {
-                    auto bare = first.substr(0, first.find('@'));
-                    log::error("ambiguous target: '{}' already includes "
-                               "@<version>, but a separate version '{}' was "
-                               "also given", first,
-                               std::string(args.positional(1)));
-                    log::error("  hint: pick one of `{}` or `{} {}`",
-                               first, bare, std::string(args.positional(1)));
-                    return 1;
-                }
-                return activated(first, xvm::cmd_use(first, std::string(args.positional(1)),
-                                                     stream, strict));
-            }))
-
-        // config
-        .subcommand("config")
-            .description("Show or modify xlings configuration")
-            .option(cmdline::Option("lang").takes_value().value_name("LANG").help("Set language (en/zh)"))
-            .option(cmdline::Option("mirror").takes_value().value_name("MIRROR").help("Set mirror (GLOBAL/CN)"))
-            .option(cmdline::Option("runtime").takes_value().value_name("LIBC@VERSION").help("Pin this home's default runtime (glibc@2.44.3), or follow the newest installed (glibc@latest)"))
-            .option(cmdline::Option("ui-mode").takes_value().value_name("MODE").help("Set UI mode (cli/tui/auto)"))
-            .option(cmdline::Option("theme").takes_value().value_name("THEME").help("Set colour theme (name or path)"))
-            .option(cmdline::Option("interactive").takes_value().value_name("BOOL").help("Inline prompts in tui mode (true/false)"))
-            .option(cmdline::Option("update-notice").takes_value().value_name("BOOL").help("Say when a newer xlings is published (true/false)"))
-            .option(cmdline::Option("add-xpkg").takes_value().value_name("FILE").help("Add xpkg file to package index"))
-            .option(cmdline::Option("list-xpkg").help("List local recipes and how they relate to the synced index"))
-            .option(cmdline::Option("remove-xpkg").takes_value().value_name("NAME").help("Remove one local recipe"))
-            .option(cmdline::Option("clear-xpkg").takes_value().value_name("all|stale|refused").help("Remove local recipes (all; stale = identical/behind the synced index; refused = the catalog does not take them)"))
-            .option(cmdline::Option("index-repo").takes_value().value_name("NS:URL").help("Add/update index repo (e.g. myns:https://...git)"))
-            .option(cmdline::Option("rm-index-repo").takes_value().value_name("NAME").help("Remove an index repo entry"))
-            .option(cmdline::Option("add-archives").takes_value().value_name("DIR").help("Add a directory whose files are taken by content before the network"))
-            .option(cmdline::Option("rm-archives").takes_value().value_name("DIR").help("Remove an archive directory"))
-            .action(wrap_rc([&stream](const cmdline::ParsedArgs& args) -> int {
-                apply_global_opts_(args);
-                return cmd_config_(args, stream);
-            }))
-
-        // interface — programmatic JSON API (NDJSON over stdio).
-        // See docs/plans/2026-04-25-interface-api-v1.md for full protocol spec.
-        .subcommand("interface")
-            .description("Programmatic JSON API for external tools (NDJSON over stdio)")
-            .option(cmdline::Option("args").takes_value().value_name("JSON")
-                .help("Capability arguments as JSON string"))
-            .option(cmdline::Option("args-file").takes_value().value_name("PATH")
-                .help("Read capability arguments from a file (avoids cmd.exe quoting on Windows)"))
-            .option(cmdline::Option("list").help("List all available capabilities with schemas"))
-            .option(cmdline::Option("version").help("Print protocol version and exit"))
-            .arg("capability").help("Capability name to invoke")
-            .action(wrap_rc([&stream, tui_listener, &registry](const cmdline::ParsedArgs& args) -> int {
-                return interface::run(args, stream, tui_listener, registry);
-            }));
-
-    {
-        // app.run returns its own status (1 for parse errors, 0 on
-        // successful dispatch). On successful dispatch, the action
-        // lambda's intended exit code lives in `action_rc` (cmdline lib
-        // discards it on its own). Surface the action's rc when app.run
-        // succeeded so e.g. `xlings install <bad-pkg>` returns non-zero
-        // to scripts and CI.
-        // argv, with a sentinel where an optional value was omitted.
-        auto rewritten = inject_omitted_values_(argc, argv);
-        std::vector<char*> rw;
-        rw.reserve(rewritten.size());
-        for (auto& a : rewritten) rw.push_back(a.data());
-        auto app_rc = app.run(static_cast<int>(rw.size()), rw.data());
-        if (app_rc != 0) return app_rc;
-        return action_rc;
-    }
+    auto app = make_app_([&actions](cmdline::App& command, std::string_view path) {
+        if (const auto found = actions.find(path); found != actions.end()) (void)command.action(found->second);
+    });
+    // argv, with a sentinel where an optional value was omitted.
+    auto rewritten = inject_omitted_values_(argc, argv);
+    std::vector<char*> rw;
+    rw.reserve(rewritten.size());
+    for (auto& a : rewritten) rw.push_back(a.data());
+    return app.run(static_cast<int>(rw.size()), rw.data());
 }
 
 // Top-level catch: any uncaught std::exception (most commonly

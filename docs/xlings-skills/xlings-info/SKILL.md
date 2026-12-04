@@ -1,0 +1,30 @@
+---
+name: xlings-info
+description: Use when reading what a package is - its description, its versions, where it comes from and what is installed of it.
+---
+
+# xlings info
+
+Shows a package of the synced index: description, versions, its index and
+what this home has of it.
+
+## Examples
+
+```
+xlings info cmake
+xlings info gcc@16
+xlings info gcc --all-versions
+```
+
+## Reads, writes, network
+
+- Reads the synced index and the home's records. Changes nothing.
+
+## Refusals
+
+- Not in the index: the closest names and how old the snapshot is
+  (`xlings update`).
+
+## Related
+
+`search`, `install`, `use`, `index` (where it comes from).

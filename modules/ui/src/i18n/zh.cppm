@@ -19,10 +19,9 @@ inline constexpr Entry kEntries[] = {
     { "help.options",            "选项" },
     { "help.args",               "参数" },
     { "help.examples",           "示例" },
-    { "help.for_ai_agents",      "面向 AI 助手" },
     { "help.agent_hint",
-      "如果你是 LLM / AI 助手,请先运行 `xlings agent`。\n"
-      "那里有专门为你准备的使用说明。" },
+      "Agents: xlings --agent-skill-doc 输出 xlings 的用法说明;每个命令都接受这个选项。" },
+    { "help.more_commands",      "个命令未列出:xlings --help --all" },
     { "help.tagline",
       "现代化的包管理与开发环境工具" },
 
@@ -252,26 +251,6 @@ inline constexpr Entry kEntries[] = {
     { "Optional reason",                                         "原因(可选)" },
     { "Restore a recorded generation",                           "恢复到某个已记录的代次" },
     { "Generation number",                                       "代次编号" },
-
-    // ── 子命令描述 ───────────────────────────────────────
-    { "cmd.install.desc",  "安装软件包(例:xlings install gcc@15 node)" },
-    { "cmd.remove.desc",   "移除一个软件包" },
-    { "cmd.update.desc",   "更新包索引,或更新指定的包" },
-    { "cmd.search.desc",   "搜索软件包" },
-    { "cmd.list.desc",     "列出已安装的软件包" },
-    { "cmd.info.desc",     "查看软件包信息" },
-    { "cmd.use.desc",      "切换工具版本" },
-    { "cmd.config.desc",   "查看或修改配置" },
-    { "cmd.subos.desc",    "管理 SubOS 子系统环境" },
-    { "cmd.self.desc",     "管理 xlings 自身(安装、更新、清理)" },
-    { "cmd.script.desc",   "运行 xlings 脚本" },
-    { "cmd.agent.desc",    "内置技能与面向 LLM 助手的纯文本模式" },
-
-    // ── 全局选项描述 ─────────────────────────────────────
-    { "opt.yes.desc",      "跳过确认提示" },
-    { "opt.verbose.desc",  "输出详细信息" },
-    { "opt.quiet.desc",    "抑制非必要输出" },
-    { "opt.agent.desc",    "面向 LLM 助手的纯文本输出(不使用 TUI / ANSI)" },
 
     // ── `xlings config` 字段标签 ─────────────────────────
     { "config.active_subos",     "当前子系统" },

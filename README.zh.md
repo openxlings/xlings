@@ -45,7 +45,7 @@ xlings search gcc                # 搜索包
 xlings list                      # 已安装的包
 ```
 
-用 AI Agent？让它运行 `xlings agent usage` —— xlings 自带一份写给 Agent 的完整使用指南。
+用 AI Agent？让它运行 `xlings --agent-skill-doc` —— 写给 Agent 的使用说明就在二进制里，每个命令都用这个选项给出自己的那一份。
 
 ### Luban OS
 

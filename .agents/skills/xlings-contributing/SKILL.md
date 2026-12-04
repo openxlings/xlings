@@ -61,6 +61,10 @@ tests/
 
 ### Step 1: Issue
 
+- Found while doing something else (a defect of xlings or of a recipe): say what you found and ask
+  the user whether to file it, and whether to propose the fix in a PR; never file unasked. After
+  filing, print the issue's and the PR's URLs for the user to review. `xlings self log <trace>
+  --bundle` is a report's attachment without the user's paths.
 - Check existing issues: `gh issue list`
 - If no issue exists for your change, create one:
   ```bash

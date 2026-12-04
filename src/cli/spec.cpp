@@ -5,8 +5,70 @@ import xlings.libs.json;
 
 namespace xlings::cli::spec {
 
+namespace {
+
+// What each command does to the world (openas: read, reversible,
+// irreversible, external; the strongest any of its forms does) and where
+// (home, subos, host), by its path. An agent reads them before it runs
+// anything (design 2026-11-27 §22.3 item 5); the agent-skill check fails for
+// a visible command missing from this table.
+struct Facts {
+    std::string_view effect;
+    std::string_view scope;
+};
+const std::map<std::string_view, Facts>& facts_() {
+    static const std::map<std::string_view, Facts> value{
+        {"install", {"reversible", "subos"}},     {"download", {"external", "host"}},
+        {"remove", {"irreversible", "subos"}},    {"update", {"reversible", "home"}},
+        {"search", {"read", "home"}},             {"list", {"read", "subos"}},
+        {"info", {"read", "home"}},               {"why", {"read", "subos"}},
+        {"use", {"reversible", "subos"}},         {"config", {"reversible", "home"}},
+        {"subos", {"irreversible", "home"}},
+        {"subos new", {"reversible", "home"}},    {"subos use", {"external", "subos"}},
+        {"subos list", {"read", "home"}},         {"subos remove", {"irreversible", "home"}},
+        {"subos info", {"read", "subos"}},        {"subos stop", {"reversible", "subos"}},
+        {"subos exec", {"external", "subos"}},    {"subos start", {"external", "subos"}},
+        {"subos cp", {"irreversible", "subos"}},  {"subos config", {"reversible", "subos"}},
+        {"subos status", {"read", "subos"}},      {"subos doctor", {"reversible", "subos"}},
+        {"subos requests", {"read", "subos"}},    {"subos approve", {"external", "subos"}},
+        {"subos deny", {"reversible", "subos"}},  {"subos report", {"read", "subos"}},
+        {"subos ps", {"read", "home"}},           {"subos log", {"read", "subos"}},
+        {"subos upgrade", {"reversible", "subos"}}, {"subos rollback", {"reversible", "subos"}},
+        {"subos export", {"external", "host"}},   {"subos diff", {"read", "home"}},
+        {"subos pack", {"external", "host"}},     {"subos runtime", {"reversible", "subos"}},
+        {"self", {"irreversible", "home"}},
+        {"self install", {"reversible", "home"}}, {"self uninstall", {"irreversible", "home"}},
+        {"self init", {"reversible", "home"}},    {"self update", {"external", "home"}},
+        {"self config", {"read", "home"}},        {"self clean", {"irreversible", "home"}},
+        {"self migrate", {"reversible", "home"}}, {"self log", {"read", "home"}},
+        {"self doctor", {"reversible", "home"}},
+        {"script", {"external", "host"}},         {"interface", {"external", "home"}},
+        {"index", {"reversible", "home"}},
+        {"index list", {"read", "home"}},         {"index use", {"reversible", "home"}},
+        {"index check", {"read", "host"}},
+        {"profile", {"reversible", "home"}},
+        {"profile list", {"read", "home"}},       {"profile commit", {"reversible", "home"}},
+        {"profile rollback", {"reversible", "home"}},
+    };
+    return value;
+}
+
+CommandSpec with_facts_(CommandSpec command, const std::string& path = {}) {
+    if (const auto found = facts_().find(path); found != facts_().end()) {
+        command.effect = found->second.effect;
+        command.scope = found->second.scope;
+    }
+    for (auto& child : command.children) {
+        const auto childPath = path.empty() ? child.name : path + " " + child.name;
+        child = with_facts_(std::move(child), childPath);
+    }
+    return command;
+}
+
+}  // namespace
+
 const CommandSpec& root() {
-    static const CommandSpec value{
+    static const CommandSpec value = with_facts_(CommandSpec{
         .name = "xlings",
         .description = "Universal package management and SubOS environments",
         .options = {
@@ -25,7 +87,7 @@ const CommandSpec& root() {
             {"download", "Write the archives packages need, and the indexes that name them, to a directory", {}, {{"packages", "Package names", false, true}},
                 {{"--to <DIR>", "The directory they are written to (required)"},
                  {"--with-index", "Also write a snapshot of every index that resolved them"},
-                 {"--host <OS-ARCH>", "The host they are for (linux-x86_64, macosx-arm64, windows-x86_64); default this one"}}, {}},
+                 {"--host <OS-ARCH>", "The host they are for (linux-x86_64, macosx-arm64, windows-x86_64); default this one"}}, {}, Level::More},
             {"remove", "Remove a package", {}, {{"package", "Package name", true}, {"version", "Optional version", false}},
                 {{"-g, --global", "Use global scope"},
                  {"--force", "Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},
@@ -42,7 +104,7 @@ const CommandSpec& root() {
             {"info", "Show package information", {}, {{"package", "Package name", true}, {"version", "Optional version", false}},
                 {{"--all-versions", "Show every available version"}}, {}},
             {"why", "Show why a dependency resolved to the version it did", {},
-                {{"package", "Installed package name", true}, {"dep", "Optional dependency name", false}}, {}, {}},
+                {{"package", "Installed package name", true}, {"dep", "Optional dependency name", false}}, {}, {}, Level::More},
             {"use", "Switch tool version", {}, {{"target", "Tool name", true}, {"version", "Optional version", false}},
                 {{"-a, --all", "Show every subos"}, {"--strict", "Require a coherent release"}}, {}},
             {"config", "Show or modify configuration", {}, {},
@@ -56,7 +118,7 @@ const CommandSpec& root() {
                 {"stop", "Stop a SubOS's running session", {}, {{"name", "SubOS name", true}}, {}, {}},
                 {"exec", "Run a command in a SubOS from outside it", {},
                     {{"name", "SubOS name (omit with --temp)", false},
-                     {"command", "The command and its arguments, after --", false, true}},
+                     {"command", "The command and its arguments (after --, or from its first word)", false, true, true}},
                     {{"--sandbox [BACKEND]", "Run in the SubOS's sandbox (bwrap, proot or landlock on Linux); --sandbox=dev|private|locked picks a preset"},
                      {"--net <MODE>", "This call only: host, nat, none or proxy (may only tighten)"}, {"--proxy <URL>", "SOCKS5h endpoint for net=proxy"}, {"--observe <LEVEL>", "This call only: off, basic, standard or full"},
                      {"--fetch <ACTION>", "This call only: auto, ask or deny (may only tighten)"},
@@ -152,25 +214,30 @@ const CommandSpec& root() {
                      {"--subos <NAME>", "The latest operation on this subos (a system's own record followed where it links)"}}, {}},
                 {"doctor", "Verify installation", {}, {}, {{"--deep", "Audit package payloads and runtime functionality"}, {"--scope <PACKAGE[@VERSION]>", "Limit deep payload/runtime audit to one local package coordinate"}, {"--subos <NAME>", "Check/repair one specific subos instead of the active one"}, {"--fix", "Repair (implies --deep; walks every subos that owns a finding)"}, {"--dry-run", "Preview repairs without changing detection depth"}, {"--show-ok", "Show all findings, including non-defects"}, {"--all", "Deprecated alias for --show-ok"}, {"--reset-metadata", "Discard unreadable metadata"}, {"--isolation", "Check what this host can isolate SubOS sandboxes with; with --fix, install a root-owned bwrap and its AppArmor profile"}, {"--json", "Machine-readable output (with --isolation)"}}, {}},
             }},
-            {"script", "Run an xlings script", {}, {{"script-file", "Script path", true}, {"args", "Script arguments", false, true}}, {}, {}},
-            {"interface", "Use the NDJSON interface", {}, {{"capability", "Capability name", false}}, {{"--args <JSON>", "Capability arguments"}, {"--args-file <PATH>", "Read capability arguments from a file"}, {"--list", "List capabilities"}, {"--version", "Show protocol version"}}, {}},
+            {"script", "Run an xlings script", {}, {{"script-file", "Script path", true, false, true}, {"args", "Script arguments", false, true}}, {}, {}},
+            {"interface", "Use the NDJSON interface", {}, {{"capability", "Capability name", false}}, {{"--args <JSON>", "Capability arguments"}, {"--args-file <PATH>", "Read capability arguments from a file"}, {"--list", "List capabilities"}, {"--version", "Show protocol version"}}, {}, Level::More},
             {"index", "Inspect, select and check package indexes", {}, {}, {}, {
                 {"list", "List published index snapshots", {"ls"}, {{"name", "Optional index source", false}},
                     {{"--json", "Machine-readable output"}}, {}},
                 {"use", "Pin an index source to a snapshot", {}, {{"name", "Index source", true}, {"version", "Snapshot version, or 'latest'", true}}, {}, {}},
                 {"check", "Check recipes against the xpkg format", {}, {{"path", "A recipe, or an index directory (default: the current directory)", false}},
                     {{"--json", "Every finding, machine-readable"}}, {}},
-            }},
-            {"agent", "Agent integration", {}, {}, {}, {
-                {"skills", "List or show built-in skills", {}, {{"name", "Optional skill name", false}}, {}, {}},
-            }},
+            }, Level::More},
             {"profile", "Manage profile configuration", {}, {}, {}, {
                 {"list", "List recorded generations", {}, {}, {}, {}},
                 {"commit", "Record the active generation", {}, {{"reason", "Optional reason", false}}, {}, {}},
                 {"rollback", "Restore a recorded generation", {}, {{"generation", "Generation number", true}}, {}, {}},
-            }},
+            }, Level::More},
         },
-    };
+        // Another package manager's verbs, and the old `xlings agent`: said,
+        // never run (design 2026-11-27 §22.3 item 6, R2). `rm`, `ls` and `i`
+        // are aliases only where they are declared (`subos rm`).
+        .synonyms = {
+            {"uninstall", "remove"}, {"rm", "remove"}, {"del", "remove"}, {"delete", "remove"},
+            {"add", "install"}, {"i", "install"}, {"upgrade", "update"}, {"show", "info"},
+            {"find", "search"}, {"switch", "use"}, {"ls", "list"}, {"agent", "--agent-skill-doc"},
+        },
+    });
     return value;
 }
 

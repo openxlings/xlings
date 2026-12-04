@@ -1,0 +1,26 @@
+// The build program of xlings: the agent sheets under docs/xlings-skills become
+// the module `xlings.skills`, whose table `--agent-skill-doc` answers from
+// (design 2026-11-27 §22.3 item 4). No file is read at run time: a reader of
+// the binary alone has them. mcpplibs.mplugin.cmdline is re-exported by
+// mcpplibs.cmdline, so its dependency in mcpp.toml is the only one.
+import std;
+import mcpplibs.mplugin.cmdline;
+
+int main() {
+    mcpplibs::mplugin::cmdline::options o;
+    o.app         = "xlings";
+    o.module_name = "xlings.skills";
+    o.name_space  = "xlings::skills";
+    // A nested command's sheet is `xlings-subos-exec`: its key joins the
+    // words with '.' (`subos.exec`), as the parser's paths do. No command of
+    // xlings has a '-' in its name, so every '-' after the prefix is a level.
+    o.key = [](std::string_view directory) -> std::string {
+        constexpr std::string_view prefix = "xlings-";
+        if (!directory.starts_with(prefix)) return {};  // `xlings`: the root
+        std::string key(directory.substr(prefix.size()));
+        for (auto& c : key)
+            if (c == '-') c = '.';
+        return key;
+    };
+    return mcpplibs::mplugin::cmdline::embed(o) ? 0 : 1;
+}
