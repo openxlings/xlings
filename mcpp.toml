@@ -197,8 +197,9 @@ ftxui      = "6.1.9"
 libarchive = "3.8.7"
 
 [dependencies.mcpplibs]
-xpkg = { git = "https://github.com/speak-agent/libxpkg.git", rev = "dc2465296390ad8373a570c57bf73bd11949d771" }
-cmdline = "0.0.2"
+xpkg = { git = "https://github.com/speak-agent/libxpkg.git", rev = "0e8be92731610403c6e9c04fdedc64a79f05a5dc" }
+# PR testing pins cmdline by git rev; the release pins the version (0.3.0).
+cmdline = { git = "https://github.com/mcpplibs/cmdline.git", rev = "30c0892f7906c151b455a93e3430ec05fa4332b9", features = ["agent-skills"] }
 capi.lua = "0.0.3"
 
 [dev-dependencies]

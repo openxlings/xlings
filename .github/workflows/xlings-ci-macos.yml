@@ -29,9 +29,9 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.8.27.5
-  # Must contain the mcpp version pinned in .xlings.json (2026.10.5.3).
-  XIM_PKGINDEX_REF: 81c46155bbcd66826ee590319b35d3b054e37c61
+  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
+  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
 
 jobs:
   build-and-test:
