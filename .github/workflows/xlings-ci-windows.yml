@@ -393,7 +393,20 @@ jobs:
       - name: "E2E-120w: Shim identity across upgrades"
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE\tests\e2e\windows_shim_identity_test.ps1" -Archive "build\release.zip" -LegacyBinary "$env:USERPROFILE\.xlings\bin\xlings.exe"
+          # The legacy binary is a release from before shims hand off to
+          # bin/xlings (#615), pinned with its checksum: the bootstrap moves
+          # on (2026.11.23.1 hands off, and doctor rightly calls that a notice).
+          $legacy = "2026.8.27.5"
+          $zip = Join-Path $env:RUNNER_TEMP "xlings-legacy.zip"
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 180 -OutFile $zip `
+            "https://github.com/openxlings/xlings/releases/download/v$legacy/xlings-$legacy-windows-x86_64.zip"
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne "1E6D5BA4380D3423CE428A1540541A0D40FCDF476F3632AE2513942C8B855524") {
+            throw "the legacy archive is not the one pinned"
+          }
+          $dir = Join-Path $env:RUNNER_TEMP "xlings-legacy"
+          Expand-Archive $zip -DestinationPath $dir -Force
+          $exe = Join-Path $dir "xlings-$legacy-windows-x86_64\bin\xlings.exe"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\windows_shim_identity_test.ps1" -Archive "build\release.zip" -LegacyBinary $exe
 
       - name: "E2E-02: Release Self Install"
         shell: pwsh
