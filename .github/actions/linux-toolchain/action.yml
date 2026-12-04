@@ -123,9 +123,11 @@ runs:
         # (gcc@15.1.0-musl), so a CI build and a release build hash the same
         # -- sharing one key across workflows is wrong on its own terms even
         # though it was not what caused this.
-        key: ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('mcpp.toml', '.xlings.json') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
+        # (and the xlings it brings) laid out is refused by a newer one's materializer.
+        key: ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
         restore-keys: |
-          ${{ inputs.mcpp-cache }}${{ runner.os }}-
+          ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
     - name: Restore mcpp sandbox and project packages
       id: mcpp-restore
       if: inputs.save != 'true'
@@ -138,9 +140,11 @@ runs:
           .mcpp
           !.mcpp/bmi
           !.mcpp/build-cache
-        key: ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('mcpp.toml', '.xlings.json') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
+        # (and the xlings it brings) laid out is refused by a newer one's materializer.
+        key: ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
         restore-keys: |
-          ${{ inputs.mcpp-cache }}${{ runner.os }}-
+          ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
     # An inexact restore (the `restore-keys` fallback) brings BMIs built
     # under a different dependency set. Mixing them with anything rebuilt
     # here fails as `import 'std' has CRC mismatch` — which reads like a
