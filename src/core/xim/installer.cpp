@@ -1774,6 +1774,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
 }
 
 bool is_version_referenced_anywhere_(PackageScope scope, const std::string& target, const std::string& version, const std::filesystem::path& excludePath, bool force);
+VersionUsers version_users_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath);
 
 }  // namespace detail_
 
@@ -1823,88 +1824,69 @@ std::vector<std::string> views_choosing(const std::string& target, const std::st
 
 namespace detail_ {
 
-bool is_version_referenced_anywhere_(PackageScope scope, const std::string& target, const std::string& version, const std::filesystem::path& excludePath, bool force) {
+// A scope's file, named the way a person finds the scope again.
+std::string scope_label_(const std::filesystem::path& configPath) {
+    namespace fs = std::filesystem;
+    const auto dir = configPath.parent_path();
+    std::error_code ec;
+    const auto homeSubos = fs::weakly_canonical(Config::paths().homeDir / "subos", ec);
+    if (fs::weakly_canonical(dir.parent_path(), ec) == homeSubos) return dir.filename().string();
+    const auto project = Config::project_dir();
+    if (!project.empty()) {
+        if (dir.parent_path().filename() == "subos" && dir.parent_path().parent_path().filename() == ".xlings")
+            return std::format("project {} (subos {})", project.string(), dir.filename().string());
+        return std::format("project {}", project.string());
+    }
+    return dir.string();
+}
+
+VersionUsers version_users_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath) {
+    VersionUsers out;
     std::error_code ec;
     auto excludeCanonical = excludePath.empty() ? std::filesystem::path{} : std::filesystem::weakly_canonical(excludePath, ec);
-
-    // Collected across the WHOLE scan before any decision is reported --
-    // not returned on the first hit. `pinned_by`'s own report (see
-    // find_subos_pinning_version, cmd_remove_resolved_) already lists every
-    // unreadable subos it found; this function used to stop at the first
-    // one and warn about only that name, so the decision-time diagnostic
-    // and the follow-up report disagreed about how many subos were even in
-    // question -- one name here, all of them there.
-    std::vector<std::string> unreadable;
-
-    for (auto& configPath : workspace_config_paths_for_scope_(scope)) {
+    for (auto& configPath : workspace_config_paths_for_scope_(PackageScope::Global)) {
         auto canonical = std::filesystem::weakly_canonical(configPath, ec);
-        if (!excludeCanonical.empty() && !ec && canonical == excludeCanonical) {
-            continue;
-        }
-
-        // A subos whose file simply doesn't exist yet has never referenced
-        // anything -- that is the ordinary "never used" state load_subos_
-        // snapshots also treats as empty, not a fault. Only a file that
-        // EXISTS but cannot be turned into a workspace is the controller
-        // ruling's "unreadable" case below.
+        if (!excludeCanonical.empty() && !ec && canonical == excludeCanonical) continue;
+        // A scope whose file does not exist has never referenced anything.
         std::error_code existsEc;
         if (!std::filesystem::exists(configPath, existsEc)) continue;
-
-        // Controller ruling (2026.9.12): an unreadable subos must be
-        // treated as "might still use this payload", not as "does not use
-        // it". Silently reading it the second way is exactly how `xlings
-        // remove` did a FULL removal (payload deleted) while a corrupted
-        // sibling subos was still actively using the same version -- the
-        // corruption made the sibling invisible to this scan instead of
-        // making the scan refuse to guess. Erring toward "still
-        // referenced" only over-retains a payload GC can reclaim later
-        // once the file is fixed; the opposite error deletes something a
-        // live subos needs, with no way back.
-        //
-        // `--force` does NOT override this. Force on `remove <pkg>` means
-        // "remove this package even if this command would otherwise
-        // object" -- it does not mean "delete a payload a DIFFERENT,
-        // unrelated subos may still need". That would be damaging that
-        // other subos's state, not forcing this removal.
-        //
-        // Recorded and the scan CONTINUES: a later subos in this same
-        // pass may still supply a definite match, and even if none does,
-        // every unreadable name found belongs in the one warning below,
-        // not just whichever happened to sort first.
+        // An unreadable scope "might still use it" (the controller ruling of
+        // 2026.9.12, see is_version_referenced_anywhere_): recorded, and the
+        // scan continues.
         auto checkedSws = load_workspace_file_checked_(configPath);
         if (!checkedSws) {
-            unreadable.push_back(configPath.parent_path().filename().string());
+            out.unreadable.push_back(scope_label_(configPath));
             continue;
         }
-        // 0.4.19+: a payload is "referenced" by a subos if EITHER its
-        // active version equals `version` OR `version` appears in that
-        // subos's installed[] set. Pre-0.4.19 the active-only check was
-        // sufficient because installed[] didn't exist; with C2 schema a
-        // user can `xlings remove` the active version while still having
-        // other installed versions, and a payload that only appears in
-        // some other subos's installed[] (but not its active) must still
-        // pin its xpkgs/ directory against GC.
-        //
-        // Stored values are namespaced (`ns:1.0` for non-default repos,
-        // bare for the default one), and which spelling a record got was
-        // decided when it was written. Ask the one place that knows which
-        // spellings name the same record. This used to strip only the
-        // STORED side, so a namespaced query never matched a bare record --
-        // and a payload three subos were using was reported as referenced by
-        // none of them.
-        auto matches = [&](std::string_view stored) {
-            return xvm::version_key_matches(version, stored);
-        };
-        auto& sws = *checkedSws;
-        if (auto it = sws.active.find(target);
-            it != sws.active.end() && matches(it->second)) return true;
-        if (auto it = sws.installed.find(target); it != sws.installed.end()) {
-            for (auto& v : it->second) {
-                if (matches(v)) return true;
-            }
+        // Both spellings of a key name the same record (xvm::version_key_matches);
+        // installed[] pins the payload as hard as active does.
+        auto matches = [&](std::string_view stored) { return xvm::version_key_matches(version, stored); };
+        const auto& sws = *checkedSws;
+        bool uses = false;
+        if (auto it = sws.active.find(target); it != sws.active.end() && matches(it->second)) uses = true;
+        if (auto it = sws.installed.find(target); !uses && it != sws.installed.end())
+            uses = std::ranges::any_of(it->second, matches);
+        if (uses) {
+            auto label = scope_label_(configPath);
+            if (std::ranges::find(out.users, label) == out.users.end()) out.users.push_back(std::move(label));
         }
     }
+    return out;
+}
 
+bool is_version_referenced_anywhere_(PackageScope scope, const std::string& target, const std::string& version, const std::filesystem::path& excludePath, bool force) {
+    (void)scope;
+    // Collected across the WHOLE scan before any decision is reported --
+    // not returned on the first hit, so the decision-time diagnostic and the
+    // report of who keeps the payload name the same scopes. An unreadable
+    // subos must be treated as "might still use this payload", not as "does
+    // not use it": reading it the second way is how `xlings remove` deleted a
+    // payload a corrupted sibling subos was still using. `--force` does NOT
+    // override this -- deleting a payload a DIFFERENT subos may need is
+    // damaging that subos, not forcing this removal.
+    const auto found = version_users_(target, version, excludePath);
+    if (!found.users.empty()) return true;
+    const auto& unreadable = found.unreadable;
     if (unreadable.empty()) return false;
 
     std::string names;
@@ -2016,7 +1998,7 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
     auto applied = prepared->execute();
     if (!applied)
         return std::unexpected(applied.error());
-    Config::versions_mut() = std::move(candidateDb);
+    Config::assign_scope_versions(std::move(candidateDb));
     Config::workspace_mut() = std::move(candidateWorkspace);
     Config::workspace_installed_mut() = std::move(candidateInstalled);
     try {
@@ -2026,7 +2008,7 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
         auto workspace = home::read_json_for_update(workspacePath);
         if (!versions || !workspace ||
             versions->value("versions", nlohmann::json::object()) !=
-                xvm::versions_to_json(Config::versions()))
+                xvm::versions_to_json(Config::scope_versions()))
             throw std::runtime_error("version metadata was not saved");
         const auto persisted = xvm::subos_workspace_from_json(workspace->at("workspace"));
         if (persisted.active != Config::workspace() ||
@@ -2036,7 +2018,7 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
             throw std::runtime_error(sync.root_error);
     } catch (const std::exception& error) {
         std::string failure = error.what();
-        Config::versions_mut() = beforeDb;
+        Config::assign_scope_versions(beforeDb);
         Config::workspace_mut() = beforeWorkspace;
         Config::workspace_installed_mut() = beforeInstalled;
         try {
@@ -2503,7 +2485,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     // whose root refused the new generation say "installed" (design
     // 2026-11-21 #724 §4.5).
     auto roll_back = [&](std::string failure) {
-        Config::versions_mut() = dbBefore;
+        Config::assign_scope_versions(dbBefore);
         Config::workspace_mut() = workspaceBefore;
         Config::workspace_installed_mut() = installedBefore;
         try {
@@ -2520,7 +2502,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             failure += "; root rollback refresh failed: " + sync.root_error;
         return failure;
     };
-    Config::versions_mut() = std::move(candidateDb);
+    Config::assign_scope_versions(std::move(candidateDb));
     Config::workspace_mut() = std::move(candidateWorkspace);
     Config::workspace_installed_mut() = std::move(candidateInstalled);
     try {
@@ -2530,7 +2512,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         auto workspace = home::read_json_for_update(workspacePath);
         if (!versions || !workspace ||
             versions->value("versions", nlohmann::json::object()) !=
-                xvm::versions_to_json(Config::versions()))
+                xvm::versions_to_json(Config::scope_versions()))
             throw std::runtime_error("version metadata was not saved");
         const auto persisted = xvm::subos_workspace_from_json(workspace->at("workspace"));
         if (persisted.active != Config::workspace() ||
@@ -4543,6 +4525,58 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
 }
 
 
+namespace {
+
+// What this scope recorded of an installed package, when no index resolves it
+// (design 2026-11-27 §21.2 item 4, #749): the scope's `configured` record names
+// it ("<ns>:<name>@<version>"), the payload is where the store keeps that
+// identity, and the payload keeps its recipe (§20.1). A removal works from
+// these; the index is not asked about a package it may never have had.
+// `target` is `[<ns>:]<name>`; `version` may be empty or namespaced. Nothing
+// when the records do not name exactly one installed version.
+std::optional<PackageMatch> installed_from_records_(std::string_view target, std::string_view version) {
+    const auto colon = target.find(':');
+    const auto wantNs = colon == std::string_view::npos ? std::string_view{} : target.substr(0, colon);
+    const auto wantName = colon == std::string_view::npos ? target : target.substr(colon + 1);
+    const auto wantVersion = xvm::strip_namespace(std::string(version));
+    std::vector<std::tuple<std::string, std::string, std::string>> found;
+    for (const auto& identity : Config::configured_identities()) {
+        const auto at = identity.rfind('@');
+        if (at == std::string::npos) continue;
+        const auto coordinate = std::string_view(identity).substr(0, at);
+        const auto c = coordinate.find(':');
+        const auto ns = c == std::string_view::npos ? std::string_view{} : coordinate.substr(0, c);
+        const auto name = c == std::string_view::npos ? coordinate : coordinate.substr(c + 1);
+        const auto ver = identity.substr(at + 1);
+        if (name != wantName || (!wantNs.empty() && ns != wantNs)) continue;
+        if (!wantVersion.empty() && ver != wantVersion) continue;
+        found.emplace_back(std::string(ns), std::string(name), ver);
+    }
+    if (found.size() != 1) return std::nullopt;
+    const auto& [ns, name, ver] = found.front();
+    const auto store = Config::paths().dataDir / "xpkgs";
+    const auto payload = store / package_store_name(ns, name) / ver;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(payload, ec)) return std::nullopt;
+    PackageMatch match;
+    match.query = std::string(target);
+    match.rawName = name;
+    match.name = name;
+    match.version = ver;
+    match.namespaceName = ns;
+    match.canonicalName = canonical_package_name(ns, name);
+    match.repoName = "installed";
+    match.storeRoot = store;
+    match.installed = true;
+    // The kept recipe runs the removal's hooks; one that cannot be read is
+    // the hook's failure, named there (uninstall_xpkg_file_), not a reason to
+    // keep the package.
+    if (auto kept = kept_recipe(payload); kept && *kept) match.pkgFile = **kept;
+    return match;
+}
+
+}  // namespace
+
 std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(const std::string& name, bool force) {
     auto platform = detect_platform_();
     auto currentWorkspacePath = Config::workspace_config_path();
@@ -4595,6 +4629,12 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             installDir = (match->storeRoot.empty() ? (Config::paths().dataDir / "xpkgs") : match->storeRoot)
                 / detail_::effective_store_name_(*match)
                 / match->version;
+        } else if (auto recorded = installed_from_records_(targetName, requestedVersion)) {
+            // No index has it, the scope's records do: the removal runs from
+            // them and the payload's kept recipe.
+            resolvedMatch = *recorded;
+            pkgFile = recorded->pkgFile;
+            installDir = recorded->storeRoot / detail_::effective_store_name_(*recorded) / recorded->version;
         } else {
             // The recipe is gone from every index the catalog knows about --
             // deleted upstream, an index repo pointed elsewhere, whatever.
@@ -4799,9 +4839,20 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         log::debug("{}@{} detached from current subos; payload retained",
                   detachTarget, detachVersion);
         // Reported, not just logged at debug: this is the branch whose
-        // silence made a no-op look like a removal (#443).
+        // silence made a no-op look like a removal (#443). Who keeps it is
+        // the same scan's answer (version_users_), named.
+        std::vector<std::string> keptFor;
+        if (borrowedRemoval) keptFor.push_back("the layer that lent it");
+        if (!detachVersion.empty()) {
+            auto found = detail_::version_users_(detachTarget, detachVersion, currentWorkspacePath);
+            keptFor.insert(keptFor.end(), found.users.begin(), found.users.end());
+            for (auto& name : found.unreadable) keptFor.push_back(name + " (unreadable)");
+            for (const auto& user : views_choosing(detachTarget, detachVersion))
+                keptFor.push_back(user + "'s own choice");
+        }
         return UninstallOutcome{
             .detachedOnly = true,
+            .keptFor      = std::move(keptFor),
             .target       = detachTarget,
             .version      = detachVersion,
         };

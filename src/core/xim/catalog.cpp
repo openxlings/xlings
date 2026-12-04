@@ -44,8 +44,12 @@ std::string format_ambiguous_candidates(std::string_view target,
             match.repoName);
     }
     msg += "\nuse one of:\n";
+    // Each line a command that picks THAT candidate: the overlay's copy of a
+    // name an index also has is `local:<name>` (#747 -- two identical lines
+    // offered no choice at all).
     for (auto& match : matches) {
-        msg += std::format("  xlings install {}@{}\n", match.canonicalName, match.version);
+        const auto name = match.repoName == "local" ? "local:" + match.name : match.canonicalName;
+        msg += std::format("  xlings install {}@{}\n", name, match.version);
     }
     return msg;
 }
@@ -589,10 +593,23 @@ std::vector<PackageMatch> PackageCatalog::collect_matches_(const std::string& ta
     std::vector<PackageMatch> primaryMatches;
     std::vector<PackageMatch> subMatches;
 
+    // `local:<name>` selects the overlay's recipe of that name, whatever
+    // namespace it declares (design 2026-11-27 §21.2 item 6, #747): `local` is
+    // reserved, so the selector cannot mean an index's package. A recipe
+    // without a namespace is `local:` already; one that declares
+    // `farnaherry` was unreachable as `local:dbpp`.
+    const bool overlayOnly = parsed.explicitNamespace && parsed.namespaceName == "local";
+    auto lookup = parsed;
+    if (overlayOnly) {
+        lookup.explicitNamespace = false;
+        lookup.namespaceName.clear();
+    }
+
     unreadable_.clear();
     auto collect = [&](const std::vector<RepoState>& repos) {
         for (const auto& repo : repos) {
-            auto matches = build_matches_(repo, parsed, platform, false, &unreadable_);
+            if (overlayOnly && repo.spec.name != "local") continue;
+            auto matches = build_matches_(repo, lookup, platform, false, &unreadable_);
             if (repo.spec.subIndex) {
                 for (auto& match : matches) {
                     subMatches.push_back(std::move(match));
@@ -671,8 +688,12 @@ std::expected<void, std::string> PackageCatalog::rebuild(bool forceRebuild) {
             for (const auto& [ns, by] : owner) {
                 if (by == r.spec.name) continue;
                 for (auto& [package, recipe] : r.index.drop_namespace(ns)) {
-                    log::warn("{} ({}) is not taken: the namespace '{}' is index '{}''s own", package,
-                              recipe.string(), ns, by);
+                    // Said once per process: a command that rebuilds the
+                    // catalog twice (`--add-xpkg`) has one thing to say.
+                    static std::set<std::string> said;
+                    if (said.insert(recipe.string()).second)
+                        log::warn("{} ({}) is not taken: the namespace '{}' is index '{}''s own", package,
+                                  recipe.string(), ns, by);
                     refused_.push_back({package, r.spec.name, recipe, by});
                 }
             }
@@ -868,8 +889,16 @@ std::string PackageCatalog::not_found_(const std::string& target) const {
 
     std::vector<std::string> seen;
     long long freshest = -1;
+    // The default index's snapshot, as its sync recorded it (#751).
+    std::optional<SnapshotFacts> snapshot;
+    std::string snapshotOf;
     auto add = [&](const std::vector<RepoState>& repos) {
         for (const auto& r : repos) {
+            if (!snapshot && r.spec.name == Config::DEFAULT_INDEX_REPO_NAME)
+                if (auto facts = get_repo_snapshot_facts(r.spec.dir)) {
+                    snapshot = std::move(facts);
+                    snapshotOf = r.spec.name;
+                }
             auto rev = get_repo_revision_label(r.spec.dir);
             if (rev.empty()) continue;
             auto label = r.spec.name + "@" + rev;
@@ -883,7 +912,16 @@ std::string PackageCatalog::not_found_(const std::string& target) const {
     };
     add(projectRepos_);
     add(globalRepos_);
-    if (seen.empty()) return std::format("package '{}' not found", target);
+    // The snapshot's age, said wherever it is known (#751).
+    const bool regional = snapshot && !snapshot->mirror.empty() && snapshot->mirror != "GLOBAL";
+    std::string age;
+    if (snapshot && snapshot->publishedAgeSeconds >= 0)
+        age += std::format("\n  {}'s snapshot was published {} ago{}", snapshotOf,
+                           detail_::humanize_age_(snapshot->publishedAgeSeconds),
+                           regional ? std::format(" (mirror {})", snapshot->mirror) : std::string{});
+    if (snapshot && !snapshot->frozenSince.empty())
+        age += std::format("; the {} mirror has held it since {}", snapshot->mirror, snapshot->frozenSince);
+    if (seen.empty()) return std::format("package '{}' not found", target) + age;
 
     std::string where;
     for (std::size_t i = 0; i < seen.size() && i < kMaxNamed; ++i) {
@@ -898,14 +936,22 @@ std::string PackageCatalog::not_found_(const std::string& target) const {
     if (freshest >= 0)
         msg += std::format(", synced {} ago", detail_::humanize_age_(freshest));
 
+    // How old the CONTENT is, not the fetch (#751): a regional pointer held
+    // back for days is "synced 0 seconds ago" all the same, and calling that
+    // index current told a CN user a package published since did not exist.
+    msg += age;
+
     // The advice, only where it can be the explanation. Told to someone who
-    // synced a minute ago it is the noise this message exists to remove.
+    // synced a minute ago, `xlings update` is the noise this message exists
+    // to remove -- and without the snapshot's age nothing says it is current.
     if (freshest < 0 || freshest >= kFreshSeconds) {
         msg += "\n  if it was just published, the index may not carry it yet "
                "— run `xlings update`";
+    } else if (regional) {
+        msg += std::format("\n  if it was published after that, the {} mirror has not caught up: "
+                           "`xlings config --mirror GLOBAL`, then `xlings update`", snapshot->mirror);
     } else {
-        msg += "\n  the index is current, so this name is either wrong or not "
-               "published yet";
+        msg += "\n  the name is wrong, or it was published after this snapshot";
     }
     return msg;
 }
@@ -950,6 +996,37 @@ PackageCatalog::decide_(const std::string& target,
     if (matches.size() == 1) return { .chosen = std::move(matches.front()) };
     matches = prefer_project_scope_(std::move(matches));
     if (matches.size() == 1) return { .chosen = std::move(matches.front()) };
+    // The same package from the overlay and from an index -- a recipe added
+    // with --add-xpkg that declares the namespace an index publishes it in
+    // (#747): the index's, as a bare name gets; the overlay's copy is
+    // `local:<name>`, named in the notice. It was a tie whose two "use one of"
+    // commands were the same command.
+    {
+        // Decided for every match before any is moved: the order the
+        // indexes come in must not decide it.
+        std::vector<bool> shadowed;
+        for (const auto& m : matches)
+            shadowed.push_back(m.repoName == "local"
+                && std::ranges::any_of(matches, [&](const PackageMatch& o) {
+                       return o.repoName != "local" && o.canonicalName == m.canonicalName;
+                   }));
+        std::vector<PackageMatch> kept;
+        std::vector<DemotedCandidate> overlay;
+        for (std::size_t i = 0; i < matches.size(); ++i) {
+            auto& m = matches[i];
+            if (!shadowed[i]) { kept.push_back(std::move(m)); continue; }
+            const auto selector = "local:" + m.name;
+            overlay.push_back({.coordinate = m.version.empty() ? selector : selector + "@" + m.version,
+                               .version = m.version});
+        }
+        matches = std::move(kept);
+        if (!overlay.empty() && matches.size() == 1) {
+            auto chosen = std::move(matches.front());
+            chosen.demoted = std::move(overlay);
+            announce_demotion_(target, chosen);
+            return { .chosen = std::move(chosen) };
+        }
+    }
     if (!detail_::parse_target_(target).explicitNamespace) {
         auto ranked = detail_::prefer_namespace_rank_(matches);
         if (ranked.kept.size() == 1) {

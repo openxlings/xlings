@@ -691,6 +691,28 @@ double Config::probe_resource_server_latency_(const std::string& server) {
     return selected;
 }
 
+[[nodiscard]] bool Config::acts_on_project_() const {
+    return hasProjectConfig_ && !forceGlobalScope_ && activeSubosOverride_.empty();
+}
+
+[[nodiscard]] bool Config::names_project_subos(std::string_view name) {
+    const auto& self = instance_();
+    if (!self.hasProjectConfig_ || self.forceGlobalScope_ || name.empty()) return false;
+    if (self.projectSubosMode_ == ProjectSubosMode::Named) return name == self.projectSubosName_;
+    if (self.projectSubosMode_ == ProjectSubosMode::Anonymous) return name == "_";
+    return false;
+}
+
+[[nodiscard]] std::optional<std::string> Config::absent_named_subos() {
+    const auto& self = instance_();
+    if (self.acts_on_project_()) return std::nullopt;
+    const auto scope = self.resolve_subos_scope_();
+    if (scope.name.empty() || scope.name == "default") return std::nullopt;
+    std::error_code ec;
+    if (std::filesystem::is_directory(scope.root, ec)) return std::nullopt;
+    return scope.name;
+}
+
 [[nodiscard]] SubosScope Config::resolve_subos_scope_() const {
     // An explicit override wins over everything, including a project
     // config. It exists for the case where a command must act on a subos
@@ -700,7 +722,7 @@ double Config::probe_resource_server_latency_(const std::string& server) {
         return {activeSubosOverride_,
                 paths_.homeDir / "subos" / activeSubosOverride_};
     }
-    const bool useProject = hasProjectConfig_ && !forceGlobalScope_;
+    const bool useProject = acts_on_project_();
     if (useProject && projectSubosMode_ == ProjectSubosMode::Named
         && !projectSubosName_.empty()) {
         return {projectSubosName_, project_subos_dir_()};
@@ -1198,7 +1220,7 @@ std::optional<xvm::VInfo> Config::find_vinfo_(const std::string& target) {
     // The overlay merge_versions_into_ performs, restricted to this target:
     // the project's versions and bindings WIN per entry, type and filename
     // are filled from global when the project leaves them empty.
-    if (!forceGlobalScope_ && hasProjectConfig_) {
+    if (acts_on_project_()) {
         if (auto it = projectVersions_.find(target); it != projectVersions_.end()) {
             auto& p = it->second;
             if (!out) out = xvm::VInfo{};
@@ -1427,6 +1449,9 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
 [[nodiscard]] xvm::VersionDB Config::versions() {
     auto& self = instance_();
     self.ensure_global_versions_();
+    // The scope's database: the home's, with the project's over it only when
+    // the command acts on the project (`-g`, an override: the home's alone).
+    if (!self.acts_on_project_()) return self.globalVersions_;
     return merged_versions(self.globalVersions_, self.projectVersions_);
 }
 
@@ -1434,9 +1459,46 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
     return instance_().find_vinfo_(target);
 }
 
+[[nodiscard]] const xvm::VersionDB& Config::scope_versions() { return versions_mut(); }
+
+void Config::assign_scope_versions(xvm::VersionDB merged) {
+    auto& self = instance_();
+    if (!self.acts_on_project_()) {
+        self.ensure_global_versions_();
+        self.globalVersions_ = std::move(merged);
+        return;
+    }
+    self.ensure_global_versions_();
+    xvm::VersionDB own;
+    for (auto& [target, info] : merged) {
+        const auto global = self.globalVersions_.find(target);
+        xvm::VInfo kept;
+        for (auto& [ver, vdata] : info.versions) {
+            const bool home = global != self.globalVersions_.end()
+                && global->second.versions.contains(ver)
+                && xvm::vdata_to_json(global->second.versions.at(ver)) == xvm::vdata_to_json(vdata);
+            if (!home) kept.versions[ver] = std::move(vdata);
+        }
+        for (auto& [name, vermap] : info.bindings) {
+            for (auto& [ver, value] : vermap) {
+                const bool home = global != self.globalVersions_.end()
+                    && global->second.bindings.contains(name)
+                    && global->second.bindings.at(name).contains(ver)
+                    && global->second.bindings.at(name).at(ver) == value;
+                if (!home) kept.bindings[name][ver] = value;
+            }
+        }
+        if (kept.versions.empty() && kept.bindings.empty()) continue;
+        kept.type = info.type;
+        kept.filename = info.filename;
+        own[target] = std::move(kept);
+    }
+    self.projectVersions_ = std::move(own);
+}
+
 [[nodiscard]] xvm::VersionDB& Config::versions_mut() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_versions_();
         return self.globalVersions_;
     }
@@ -1622,7 +1684,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     // asked the project's workspace whether the package was there, got
     // "no", and stopped: the same package, present and absent at once,
     // depending on which half of the scope you read.
-    if (!self.hasProjectConfig_ || self.forceGlobalScope_) {
+    if (!self.acts_on_project_()) {
         return self.globalWorkspace_;
     }
     return merged_workspace(self.globalWorkspace_,
@@ -1645,7 +1707,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     // in the other order names a layer that is being overridden, which is
     // worse than saying nothing -- it sends the user to edit a file that is
     // not in control.
-    if (self.hasProjectConfig_ && !self.forceGlobalScope_) {
+    if (self.acts_on_project_()) {
         if (claims(self.projectSubosWorkspace_)) {
             // NOT `fromProjectManifest`: a bare `xlings install` does not read
             // this file, so offering it as the fix would exit 0 and change
@@ -1681,7 +1743,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] const xvm::Workspace& Config::workspace() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalWorkspace_;
     }
@@ -1692,7 +1754,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] xvm::Workspace& Config::workspace_mut() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalWorkspace_;
     }
@@ -1703,7 +1765,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] const xvm::WorkspaceInstalled& Config::workspace_installed() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalInstalled_;
     }
@@ -1715,7 +1777,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] xvm::WorkspaceInstalled& Config::workspace_installed_mut() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalInstalled_;
     }
@@ -1793,7 +1855,7 @@ std::vector<std::string> Config::list_subos_names() {
 void Config::save_versions() {
     namespace fs = std::filesystem;
     auto& self = instance_();
-    bool useGlobal = self.forceGlobalScope_ || !self.hasProjectConfig_ || self.projectDir_.empty();
+    bool useGlobal = !self.acts_on_project_() || self.projectDir_.empty();
     if (useGlobal) self.ensure_global_versions_();
     auto configPath = useGlobal
         ? self.paths_.homeDir / ".xlings.json"
@@ -2251,7 +2313,7 @@ void Config::forget_known_project(const std::filesystem::path& dir) {
 std::filesystem::path Config::workspace_config_path(bool createDirs) {
     namespace fs = std::filesystem;
     auto& self = instance_();
-    bool useProject = self.hasProjectConfig_ && !self.forceGlobalScope_;
+    bool useProject = self.acts_on_project_();
 
     const auto ensure_project_subos_dirs = [&](const fs::path& projSubosDir) {
         if (!createDirs) return;
@@ -2297,7 +2359,7 @@ std::filesystem::path Config::workspace_config_path(bool createDirs) {
 void Config::save_workspace() {
     namespace fs = std::filesystem;
     auto& self = instance_();
-    bool useProject = self.hasProjectConfig_ && !self.forceGlobalScope_;
+    bool useProject = self.acts_on_project_();
     fs::path subosConfigPath = workspace_config_path(/*createDirs=*/true);
 
     // XLINGS_HOME is a supported explicit scope, not proof that `self
@@ -2362,13 +2424,20 @@ void Config::save_workspace() {
         json["aliases"] = sws.aliases;
     }
     platform::write_file_atomic(subosConfigPath.string(), json.dump(2));
+    // Written is observed (design 2026-11-27 §21.2 item 2). The file was read
+    // for this update above -- an unreadable one throws before here -- and now
+    // holds exactly this state. A subos the command itself created (a home
+    // whose `subos/default` did not exist when it started, #748) was "not
+    // observed" at load; leaving it so made the shim table refuse to rebuild
+    // from the workspace this command had just written.
+    if (!useProject) self.globalWorkspaceObserved_ = true;
 }
 
 // The map `save_workspace` writes for the scope this command acts on -- the
 // same selection as workspace_installed_mut(), so a record always lands next
 // to the installed[] it is checked against.
 std::map<std::string, int>& Config::configured_mut_() {
-    if (forceGlobalScope_ || !hasProjectConfig_) {
+    if (!acts_on_project_()) {
         ensure_global_workspace_();
         return globalConfigured_;
     }
@@ -2376,6 +2445,12 @@ std::map<std::string, int>& Config::configured_mut_() {
         projectSubosMode_ == ProjectSubosMode::Anonymous) return projectSubosConfigured_;
     ensure_global_workspace_();
     return globalConfigured_;
+}
+
+[[nodiscard]] std::vector<std::string> Config::configured_identities() {
+    std::vector<std::string> out;
+    for (const auto& [identity, _] : instance_().configured_mut_()) out.push_back(identity);
+    return out;
 }
 
 [[nodiscard]] std::optional<int> Config::configured_revision(std::string_view identity) {
@@ -2395,7 +2470,7 @@ bool Config::forget_configured(std::string_view identity) {
 
 // The same scope selection as configured_mut_(), for the same reason.
 std::map<std::string, std::string>& Config::aliases_mut_() {
-    if (forceGlobalScope_ || !hasProjectConfig_) {
+    if (!acts_on_project_()) {
         ensure_global_workspace_();
         return globalAliases_;
     }
@@ -2420,7 +2495,7 @@ void Config::mark_alias(const std::string& package, const std::string& alias) {
 // The same scope selection as configured_mut_(): the facts sit beside the
 // record they qualify.
 std::map<std::string, std::map<std::string, std::string>>& Config::host_facts_mut_() {
-    if (forceGlobalScope_ || !hasProjectConfig_) {
+    if (!acts_on_project_()) {
         ensure_global_workspace_();
         return globalHostFacts_;
     }

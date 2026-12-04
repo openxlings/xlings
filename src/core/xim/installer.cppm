@@ -560,6 +560,19 @@ bool is_version_referenced_anywhere_(PackageScope scope,
                                      const std::filesystem::path& excludePath = {},
                                      bool force = false);
 
+// Who uses `target@version`, besides the scope at `excludePath`: each scope
+// named the way a person finds it again (a home subos by its name, a
+// project's by `project <dir>`), and the scopes whose file could not be read.
+// `is_version_referenced_anywhere_` is this scan's verdict, so the decision to
+// keep a payload and the report of who kept it cannot disagree (#749: "another
+// subos still uses it" with no subos named).
+struct VersionUsers {
+    std::vector<std::string> users;
+    std::vector<std::string> unreadable;
+};
+VersionUsers version_users_(const std::string& target, const std::string& version,
+                            const std::filesystem::path& excludePath = {});
+
 std::expected<void, std::string> detach_current_subos_(const std::string& target,
                                                        const std::string& version);
 
@@ -685,6 +698,10 @@ public:
         // True when the version survived because another subos still pins it:
         // the current subos was detached, the registration and payload stayed.
         bool        detachedOnly { false };
+        // With detachedOnly: who keeps the payload -- the scopes that still
+        // use the version, an unreadable one marked so, a user's view that
+        // chose it, the layer that lent it.
+        std::vector<std::string> keptFor;
         std::string target;   // resolved name, as stored in the version DB
         std::string version;  // resolved version, as stored (may be namespaced)
 

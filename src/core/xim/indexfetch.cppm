@@ -73,6 +73,10 @@ struct IndexManifest {
     nlohmann::json              requirements = nlohmann::json::object();
     std::vector<IndexSnapshot>  history;            // newest first; [0] == this
     bool                        history_truncated = false;
+    // When the publisher deliberately holds this pointer back (a regional
+    // mirror it could not update): since when, as it wrote it (#751). Empty
+    // when it does not say.
+    std::string                 frozen_since;
 };
 
 // The requirement `consumer` must meet, or nullopt when unconstrained.

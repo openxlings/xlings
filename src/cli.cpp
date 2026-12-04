@@ -1409,7 +1409,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         return xim::cmd_remove_xpkg(std::string(*name));
     }
 
-    // --clear-xpkg <all|stale>
+    // --clear-xpkg <all|stale|refused>
     if (auto what = args.value("clear-xpkg")) {
         if (!commit_edits()) return 1;
         return xim::cmd_clear_xpkg(std::string(*what));
@@ -2625,7 +2625,9 @@ int dispatch_(int argc, char* argv[]) {
                 // that subos, set the way `subos runtime` does -- the override
                 // recomputes the cached paths, the variable is what the
                 // activation path re-reads.
-                if (auto named = args.value("subos")) {
+                // The project's own subos (`--subos _` inside a project) is
+                // where this command already acts.
+                if (auto named = args.value("subos"); named && !Config::names_project_subos(*named)) {
                     const std::string name(*named);
                     if (name.empty() || !std::filesystem::is_directory(Config::subos_dir(name))) {
                         log::error("no subos named '{}' (xlings subos list)", name);
@@ -2887,7 +2889,7 @@ int dispatch_(int argc, char* argv[]) {
             .option(cmdline::Option("add-xpkg").takes_value().value_name("FILE").help("Add xpkg file to package index"))
             .option(cmdline::Option("list-xpkg").help("List local recipes and how they relate to the synced index"))
             .option(cmdline::Option("remove-xpkg").takes_value().value_name("NAME").help("Remove one local recipe"))
-            .option(cmdline::Option("clear-xpkg").takes_value().value_name("all|stale").help("Remove local recipes (all, or stale = identical/behind the synced index)"))
+            .option(cmdline::Option("clear-xpkg").takes_value().value_name("all|stale|refused").help("Remove local recipes (all; stale = identical/behind the synced index; refused = the catalog does not take them)"))
             .option(cmdline::Option("index-repo").takes_value().value_name("NS:URL").help("Add/update index repo (e.g. myns:https://...git)"))
             .option(cmdline::Option("rm-index-repo").takes_value().value_name("NAME").help("Remove an index repo entry"))
             .option(cmdline::Option("add-archives").takes_value().value_name("DIR").help("Add a directory whose files are taken by content before the network"))

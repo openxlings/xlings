@@ -242,6 +242,7 @@ std::optional<IndexManifest> parse_index_manifest(std::string_view jsonText) {
             m.requirements = j["requires"];
         }
         m.history_truncated = j.value("history_truncated", false);
+        if (auto it = j.find("frozen_since"); it != j.end() && it->is_string()) m.frozen_since = *it;
         if (j.contains("history") && j["history"].is_array()) {
             for (const auto& e : j["history"]) {
                 if (!e.is_object() || !e.contains("artifact")
@@ -795,6 +796,21 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
         std::ofstream v(stage / ".xlings-index-version", std::ios::binary);
         v << snapshot.index_version;
     }
+    // What a "not found" says about this snapshot's age (#751): when it was
+    // PUBLISHED, through which mirror, and whether the pointer was held back.
+    // The sync time says only when it was fetched; a frozen regional pointer
+    // fetched a second ago is still days old.
+    {
+        nlohmann::json facts = {
+            {"index_version", snapshot.index_version},
+            {"generated_at", snapshot.generated_at},
+            {"mirror", mirrorKey.empty() ? std::string("GLOBAL") : std::string(mirrorKey)},
+            {"newest", manifest.index_version},
+        };
+        if (!manifest.frozen_since.empty()) facts["frozen_since"] = manifest.frozen_since;
+        std::ofstream f(stage / ".xlings-index-snapshot.json", std::ios::binary);
+        f << facts.dump(2) << "\n";
+    }
 
     auto backup = fs::path(destIndexDir.string() + ".old." +
                            std::to_string(platform::get_pid()));
@@ -808,9 +824,11 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
         if (platform::atomic_swap_paths(destIndexDir, stage)) {
             // After the exchange, `stage` now holds the OLD tree — drop it.
             fs::remove_all(stage, ec);
-            log::info("[index] updated from artifact {} ({})",
+            log::info("[index] updated from artifact {} ({}){}",
                       snapshot.artifact_name,
-                      snapshot.index_version.empty() ? "?" : snapshot.index_version);
+                      snapshot.index_version.empty() ? "?" : snapshot.index_version,
+                      manifest.frozen_since.empty() ? std::string{}
+                          : std::format("; this mirror has held it since {}", manifest.frozen_since));
             return true;
         }
         // Fallback (non-Linux / kernel without renameat2): manual move-aside.
@@ -835,9 +853,11 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
     // "using old0001 instead of new0003" -- and this line is what the release
     // verification runbook greps to decide which artifact a run actually used
     // (reference_index_publish_lag).
-    log::info("[index] updated from artifact {} ({})",
+    log::info("[index] updated from artifact {} ({}){}",
               snapshot.artifact_name,
-              snapshot.index_version.empty() ? "?" : snapshot.index_version);
+              snapshot.index_version.empty() ? "?" : snapshot.index_version,
+              manifest.frozen_since.empty() ? std::string{}
+                  : std::format("; this mirror has held it since {}", manifest.frozen_since));
     return true;
 }
 

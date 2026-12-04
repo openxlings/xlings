@@ -582,7 +582,7 @@ int cmd_install_step(std::span<const std::string> targets, std::string_view subo
     });
     // The scope, set the way `install --subos` sets it: the override
     // recomputes the cached paths, the variable is what activation re-reads.
-    const bool scoped = !subos.empty();
+    const bool scoped = !subos.empty() && !Config::names_project_subos(subos);
     const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
     std::string prevOverride;
     if (scoped) {
@@ -722,6 +722,24 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                   "avoids the emulation.",
                   platform::build().arch, platform::host().arch,
                   platform::host().str());
+    }
+
+    // A named subos that does not exist (XLINGS_ACTIVE_SUBOS mistyped, a
+    // subos deleted while still the active one) is not created by installing
+    // into it (design 2026-11-27 §21.2 item 2): said before any download, with
+    // the two commands that answer it. The home's `default` is the exception:
+    // a home that has never been laid out gets it from its first install.
+    if (!dryRun) {
+        if (auto missing = Config::absent_named_subos()) {
+            diag::emit({
+                .level   = diag::Level::Error,
+                .code    = "xim.subos_absent",
+                .summary = std::format("subos '{}' does not exist, so nothing was installed", *missing),
+                .actions = { { "see the subos there are", "xlings subos list" },
+                             { "make it", std::format("xlings subos new {}", *missing) } },
+            });
+            return 2;
+        }
     }
 
     // Load the index BEFORE taking the home lock.
@@ -2385,30 +2403,12 @@ int cmd_remove_resolved_(const std::string& target,
         });
     }
 
-    std::vector<std::string> pinnedBy;
-    if (result->detachedOnly)
-        for (const auto& user : views_choosing(result->target, result->version)) pinnedBy.push_back(user + "'s own choice");
-    if (result->detachedOnly) {
-        std::vector<std::string> unreadable;
-        auto pinning = xlings::profile::find_subos_pinning_version(
-            Config::paths().homeDir,
-            result->target.empty() ? displayName : result->target,
-            result->version.empty() ? displayVersion : result->version,
-            &unreadable);
-        std::erase(pinning, subos);
-        pinnedBy.insert(pinnedBy.end(), pinning.begin(), pinning.end());
-        // An unreadable subos is exactly why the payload may have been kept
-        // (is_version_referenced_anywhere_ treats it the same way) --
-        // report it alongside the subos this scan could actually confirm,
-        // marked so the user knows it is a "could not tell" rather than a
-        // "confirmed still using it".
-        std::erase(unreadable, subos);
-        for (auto& name : unreadable) {
-            if (std::ranges::find(pinnedBy, name) == pinnedBy.end()) {
-                pinnedBy.push_back(name + " (unreadable)");
-            }
-        }
-    }
+    // Who keeps the payload: the uninstall's own answer, from the scan that
+    // decided to keep it (one answerer; #749 reported "another subos still
+    // uses it" while the deciding scan had found a project, which this one
+    // could not name).
+    std::vector<std::string> pinnedBy = result->detachedOnly ? result->keptFor : std::vector<std::string>{};
+    std::erase(pinnedBy, subos);
 
     nlohmann::json summaryPayload;
     summaryPayload["subos"] = subos;
@@ -2505,9 +2505,12 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         { "see what is here", "xlings list" },
                         // The only next step the user plausibly wants, and it
                         // is a removal rather than an installation.
+                        // The flag that names the subos, not `subos use`: the
+                        // user asked to remove a package, not to change which
+                        // subos their shell is in.
                         { "remove it there",
-                          std::format("xlings subos use {} && xlings remove {}",
-                                      referencing.front(), bareName) },
+                          std::format("xlings remove {} --subos {}",
+                                      bareName, referencing.front()) },
                         // Task 5: the scripted version of switching to each
                         // referencing subos and removing it there by hand.
                         { "remove it everywhere",
@@ -2642,9 +2645,11 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
 
             if (payloadOnDisk) {
                 // warn-ok: says why a payload with no registration is removed
+                // The fact, not the outcome: whether the payload goes is
+                // decided by who else uses it, and the summary says which.
                 log::warn("xlings: '{}' is not registered in subos '{}', but a "
-                          "payload is on disk; removing it for real",
-                          bareName, subos);
+                          "payload is on disk; removing what is left of it here",
+                          bareName, subos.empty() ? "default" : subos);
             }
         }
     }
@@ -3102,7 +3107,10 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
 }
 
 ScopedSubosOverride::ScopedSubosOverride(std::string name)
-        : active_(!name.empty()) {
+        // The project's own subos (`--subos _` inside a project) is the scope
+        // this command already acts on: no override, or the home's `subos/_`
+        // would be read in its place.
+        : active_(!name.empty() && !Config::names_project_subos(name)) {
     if (!active_) return;
     // Both, and that is not belt-and-braces: the override is what
     // recomputes Config's cached paths/workspace, and XLINGS_ACTIVE_SUBOS is
@@ -3806,6 +3814,28 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     return 0;
 }
 
+namespace {
+
+// Whether the catalog takes an overlay recipe: its own decision, made when it
+// is built (a namespace another index reserves -- PackageCatalog::rebuild),
+// read back for one file. `--add-xpkg`, `--list-xpkg` and `--clear-xpkg` ask
+// this one answer (design 2026-11-27 §21.2 item 5, #750); they used to classify
+// a recipe by comparing files only, and called a refused recipe `unique`.
+std::optional<std::string> overlay_refusal_(PackageCatalog& catalog, const std::filesystem::path& recipe) {
+    std::error_code ec;
+    const auto wanted = std::filesystem::weakly_canonical(recipe, ec);
+    for (const auto& r : catalog.refused()) {
+        if (r.repo != "local") continue;
+        if (std::filesystem::weakly_canonical(r.recipe, ec) != wanted) continue;
+        const auto colon = r.package.find(':');
+        const auto ns = colon == std::string::npos ? r.package : r.package.substr(0, colon);
+        return std::format("the namespace '{}' is index '{}''s own", ns, r.owner);
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
 int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
     namespace fs = std::filesystem;
     auto localRepoDir = Config::global_data_dir() / "xim-pkgindex-local";
@@ -3843,6 +3873,14 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
         log::error("invalid xpkg: {}", pkg.error());
         fs::remove(luaFile);
         return 1;
+    }
+    // A file that loads and declares no package (an empty file does) is not a
+    // recipe: listed later as `unique`, version `-`, it was a recipe of nothing.
+    if (pkg->name.empty()) {
+        log::error("invalid xpkg: {} declares no package (`package = {{ name = ... }}`)",
+                   Config::display_path(fs::path(fileOrUrl)));
+        fs::remove(luaFile);
+        return 2;
     }
 
     // Move to letter subdirectory (build_index expects pkgs/<letter>/<name>.lua)
@@ -3949,12 +3987,28 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
         overlay::save(localRepoDir, entries);
     }
 
-    log::println("add xpkg - {}", luaFile.string());
     // Rebuild index so the new package is immediately available
     auto& catalog = get_catalog();
     // get_catalog() already triggers a rebuild on first call,
     // but the local repo was just modified so we need a fresh rebuild
     catalog.rebuild();
+    // The catalog's verdict on it, now: a recipe it refuses is not added
+    // (it would be warned about on every rebuild and never resolve).
+    if (auto refused = overlay_refusal_(catalog, luaFile)) {
+        overlay::remove_recipe_file(luaFile);
+        auto entries = overlay::load(localRepoDir);
+        entries.erase(name);
+        overlay::save(localRepoDir, entries);
+        catalog.rebuild();
+        diag::emit({
+            .level   = diag::Level::Error,
+            .code    = "xim.overlay_refused",
+            .summary = std::format("{} is not added: {}", name, *refused),
+            .actions = {{"install the index's", std::format("xlings install {}", name)}},
+        });
+        return 2;
+    }
+    log::println("add xpkg - {}", luaFile.string());
     return 0;
 }
 
@@ -3985,10 +4039,20 @@ int cmd_list_xpkg() {
         return "unique";
     };
 
+    // The catalog's verdict first: a recipe it refuses is `refused`, whatever
+    // the comparison with the index's copy says (#750).
+    auto& catalog = get_catalog();
+    std::vector<std::pair<std::string, std::string>> refusals;
     log::println("{:<24} {:<12} {:<10} {}", "name", "version", "status", "source");
     for (auto& item : discovered) {
         auto status = overlay::status_of(item.entry, item.path);
         auto version = item.entry.version.empty() ? "-" : item.entry.version;
+        if (auto refused = overlay_refusal_(catalog, item.path)) {
+            refusals.emplace_back(item.entry.name, *refused);
+            log::println("{:<24} {:<12} {:<10} {}", item.entry.name, version, "refused",
+                         item.entry.source.empty() ? "untracked" : item.entry.source);
+            continue;
+        }
         // "untracked": no provenance record exists for this recipe at all
         // (added before this feature, or dropped into pkgs/ by hand) --
         // distinct from a recorded-but-blank source, which this codebase
@@ -3997,6 +4061,8 @@ int cmd_list_xpkg() {
         log::println("{:<24} {:<12} {:<10} {}", item.entry.name, version,
                      kind_label(status.kind), source);
     }
+    for (const auto& [name, why] : refusals)
+        log::println("{} is refused: {} -- `xlings config --clear-xpkg refused` removes it", name, why);
     return 0;
 }
 
@@ -4033,11 +4099,12 @@ int cmd_remove_xpkg(const std::string& name) {
 }
 
 int cmd_clear_xpkg(const std::string& what) {
-    if (what != "all" && what != "stale") {
+    if (what != "all" && what != "stale" && what != "refused") {
         log::error("'{}' is not a --clear-xpkg category", what);
-        log::error("  hint: use `all` or `stale`");
+        log::error("  hint: use `all`, `stale` or `refused`");
         return 2;
     }
+    auto* catalog = what == "refused" ? &get_catalog() : nullptr;
 
     auto dir = overlay::dir();
     // Same reasoning as `cmd_list_xpkg`: `--clear-xpkg all` (or a `stale`
@@ -4051,7 +4118,9 @@ int cmd_clear_xpkg(const std::string& what) {
     std::vector<std::string> removed;
     for (auto& item : discovered) {
         bool shouldRemove = what == "all";
-        if (!shouldRemove) {
+        if (catalog) {
+            shouldRemove = overlay_refusal_(*catalog, item.path).has_value();
+        } else if (!shouldRemove) {
             auto status = overlay::status_of(item.entry, item.path);
             // Missing joins Identical/Behind here: a tracked entry whose
             // file is already gone is provenance garbage too -- there is

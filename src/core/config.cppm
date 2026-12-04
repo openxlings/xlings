@@ -448,6 +448,15 @@ private:
     // two authorities means.
     [[nodiscard]] SubosScope resolve_subos_scope_() const;
 
+    // Whether this command acts on the project's scope -- its subos, its
+    // workspace, its version database. ONE answer for the directory and the
+    // state (design 2026-11-27 §21.2 item 1): `resolve_subos_scope_()` let an
+    // override (`remove` acting on the subos that has the package, `--subos`)
+    // win while every state accessor still answered the project, so a removal
+    // run inside a project detached the package in the project's file and
+    // rebuilt the other subos's shim table from the project's workspace (#749).
+    [[nodiscard]] bool acts_on_project_() const;
+
     void update_effective_paths_();
 
     Config();
@@ -669,6 +678,16 @@ public:
     // the fallback was written.
     [[nodiscard]] static xvm::VersionDB versions();
     [[nodiscard]] static xvm::VersionDB& versions_mut();
+    // The database the scope writes (`save_versions`): the home's, or the
+    // project's own entries when the command acts on the project.
+    [[nodiscard]] static const xvm::VersionDB& scope_versions();
+    // A transaction's result, read from the merged view `versions()` gives,
+    // assigned to the scope: in a project only the entries that differ from
+    // the home's are the project's. Assigning the merged view whole copied
+    // every registration of the home -- with the home's absolute paths -- into
+    // the project file, where they outlived that home and shadowed the home's
+    // own later changes (#749, design 2026-11-27 §21.2 item 3).
+    static void assign_scope_versions(xvm::VersionDB merged);
     [[nodiscard]] static const xvm::VersionDB& global_versions();
 
     // The ONE target's entry, project layer merged over global exactly as
@@ -821,6 +840,9 @@ public:
     [[nodiscard]] static std::optional<int> configured_revision(std::string_view identity);
     static void mark_configured(const std::string& identity, int revision);
     static bool forget_configured(std::string_view identity);
+    // The scope's `configured` records ("<ns>:<name>@<version>"): what was
+    // installed and configured here, the home's own account of it.
+    [[nodiscard]] static std::vector<std::string> configured_identities();
     // Every namespace's record of "<name>@<version>" (a manifest binding).
     static bool forget_configured_binding(std::string_view binding);
     // The host facts the scope's configuration of a package was derived from
@@ -839,6 +861,13 @@ public:
     [[nodiscard]] static std::string alias_of(std::string_view package);
     static void mark_alias(const std::string& package, const std::string& alias);
     [[nodiscard]] static bool has_project_config();
+    // `name` is the subos of the project this command stands in (`_` for an
+    // anonymous one): `--subos _` inside a project means the project's subos,
+    // as the output's "(subos: _)" says, not a home subos called `_`.
+    [[nodiscard]] static bool names_project_subos(std::string_view name);
+    // The home subos this command acts on, when it is named and its directory
+    // does not exist (`default` excepted: a home's first install makes it).
+    [[nodiscard]] static std::optional<std::string> absent_named_subos();
 
     // Force all version/workspace writes to go to global scope.
     // Used by `install -g` to ensure tools are available outside project context.

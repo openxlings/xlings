@@ -1341,3 +1341,27 @@ status = "required"
 [UPDATE-NOTICE]
 text = "when the index names a newer xlings, the command ends with one line naming it and `xlings self update`, at most once a day, in a terminal only (an agent, a program, a redirected output do not get it); `xlings config --update-notice false` turns it off"
 status = "required"
+
+[SCOPE-ONE-ANSWER]
+text = "a command's scope -- the subos directory and its state (workspace, installed, configured, versions) -- is one answer: a removal run inside a project for a package only a home subos has acts on that subos, rebuilds its shim table from its own workspace (other programs' shims stay), leaves the project's file alone, and names who keeps a payload; `--subos _` inside a project is the project's subos; a project's file holds only what differs from the home's database (#749)"
+status = "required"
+
+[FIRST-INSTALL-SHIM]
+text = "the first install of a home with no subos yet writes the workspace and makes the program's shim (a write is observed); installing into a named subos that does not exist is refused before any download, naming `subos list` and `subos new` (#748)"
+status = "required"
+
+[REMOVE-FROM-RECORDS]
+text = "an installed package is removed from what the scope recorded (`configured`) and the payload's kept recipe when no index resolves it -- a local recipe removed first included (#749)"
+status = "required"
+
+[OVERLAY-ACCEPT]
+text = "--add-xpkg refuses (exit 2) a file that declares no package and a recipe the catalog would refuse (a reserved namespace); --list-xpkg shows such a recipe added before as `refused` with the reason and --clear-xpkg refused removes it; `local:<name>` is the overlay's recipe whatever namespace it declares, the full name the index's (#747, #750)"
+status = "required"
+
+[INDEX-SNAPSHOT-AGE]
+text = "a package the synced index lacks is answered with when the default index's snapshot was published (and its mirror when regional, and the pointer's frozen_since), never 'the index is current' on the strength of the sync time alone (#751)"
+status = "required"
+
+[PROJECT-OTHER-HOME]
+text = "a project binding whose payload path names another home resolves the same payload (store, version) in the home that reads it; when that home lacks it, the error names the other home and the install command (#749)"
+status = "required"

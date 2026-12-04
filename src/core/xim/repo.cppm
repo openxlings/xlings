@@ -244,4 +244,17 @@ std::string get_repo_revision_label(const std::filesystem::path& repoDir);
 // was rewritten to remove.
 long long get_repo_sync_age_seconds(const std::filesystem::path& repoDir);
 
+// The facts the sync recorded about the snapshot an artifact-managed index
+// holds (#751): when it was published (`generated_at`, ISO 8601 UTC), through
+// which mirror, and since when that mirror's pointer was held back. Nothing for
+// a git index or one synced by a client that did not record them.
+struct SnapshotFacts {
+    std::string generatedAt;
+    std::string mirror;
+    std::string frozenSince;
+    // Seconds since `generatedAt`; -1 when it does not parse.
+    long long publishedAgeSeconds = -1;
+};
+std::optional<SnapshotFacts> get_repo_snapshot_facts(const std::filesystem::path& repoDir);
+
 } // namespace xlings::xim

@@ -973,6 +973,32 @@ std::string get_repo_revision_label(const std::filesystem::path& repoDir) {
     return hex ? hash.substr(0, 7) : hash;
 }
 
+std::optional<SnapshotFacts> get_repo_snapshot_facts(const std::filesystem::path& repoDir) {
+    std::ifstream in(repoDir / ".xlings-index-snapshot.json", std::ios::binary);
+    if (!in) return std::nullopt;
+    std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    auto json = nlohmann::json::parse(text, nullptr, false);
+    if (json.is_discarded() || !json.is_object()) return std::nullopt;
+    SnapshotFacts facts;
+    facts.generatedAt = json.value("generated_at", std::string{});
+    facts.mirror = json.value("mirror", std::string{});
+    facts.frozenSince = json.value("frozen_since", std::string{});
+    // `2026-12-03T01:24:00Z` (fractional seconds and an offset of Z only).
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, sec = 0;
+    if (facts.generatedAt.size() >= 19
+        && std::sscanf(facts.generatedAt.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &sec) == 6) {
+        const auto day = std::chrono::year_month_day{std::chrono::year{y}, std::chrono::month{static_cast<unsigned>(mo)},
+                                                     std::chrono::day{static_cast<unsigned>(d)}};
+        if (day.ok()) {
+            const auto at = std::chrono::sys_days{day} + std::chrono::hours{h} + std::chrono::minutes{mi}
+                          + std::chrono::seconds{sec};
+            const auto age = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now() - at).count();
+            facts.publishedAgeSeconds = age < 0 ? 0 : age;
+        }
+    }
+    return facts;
+}
+
 long long get_repo_sync_age_seconds(const std::filesystem::path& repoDir) {
     namespace fs = std::filesystem;
     std::error_code ec;
