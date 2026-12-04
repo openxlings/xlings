@@ -5,8 +5,10 @@
   第五版：§9.6 重写为 hook 接口的重新设计，§2.9 是它的证据，落地顺序随之改变，§12；
   第六版：落地模型、命令的列表形式、索引的模板声明、xpkg 规范化，§9.7 到 §9.9，全方案自审，§17；
   第七版：写入对第六版五项的评审结论，§15 第 19 到 22 项；第八版：实施的拆分、依赖与联调，§19；
-  第九版：实施中报来的 #743（卸载时索引 lib 是沉默的桩）与 #744（包的 shell 补全），§20）。
-  状态：**各项决定已评审（§15），实施中（§19）**。
+  第九版：实施中报来的 #743（卸载时索引 lib 是沉默的桩）与 #744（包的 shell 补全），§20；
+  第十版（2026-12-05）：新报的 #747 到 #751 逐条实测与设计，§21；命令行以 agent 与人同为一等用户
+  （mcpplibs.cmdline 0.2.0、`--agent-skill-doc`、语义与启发），§22）。
+  状态：**§15 与 §22.6 的决定已评审，实施中（§19）；§21 的设计与 §22.7 的自审待复核**。
 - 范围：xlings（解析、安装、doctor、规范）、libxpkg（架构身份表、hook 结果、elfpatch、hook 的接口与环境）、
   xim-pkgindex（架构声明迁移、mesa 的 aarch64 闭包、索引检查、规范文字、recipe 迁到 `spec = "3"`）、
   三个子索引 scode、awesome、d2x（模板声明，不挡发布）、mcpp-index（libxpkg 的版本）、
@@ -1806,3 +1808,311 @@ draft PR 只用来取得结果（§11）；结论写回本文，正式的 PR 仍
 | P13 | 索引 | 静态检查拒绝写 xlings profile；xim-pkgindex#1507 改用声明 | 检查的测试；#1507 在本轮合并后改写 |
 
 关闭：#743、#744 在 xlings 发布并镜像、索引 PR 合并后关闭，评论写明落到了哪些 commit 与规范的哪一节。
+
+## 21. 追加：#747 到 #751（第十版）
+
+2026-11-28 到 12-04 新报的五条。每条都在一个干净的 home 里实测：已发布的 2026.11.23.1 与本方案分支的客户端
+（843ef3c0）各一次，现场在 `/tmp/i747`。"真实"指在本方案的契约下是缺陷，不论报告的分析是否对。
+
+### 21.1 核实
+
+| issue | 报告说的 | 实测 | 结论 |
+|---|---|---|---|
+| #747 | spec 2 的 Shape B（按架构的资源表）条目在同步时被丢掉，候选安装报"不在索引里" | 新 home 里 `--add-xpkg` 主线的 `mcpp.lua` 后装 `local:mcpp@2026.11.27.1`（Shape B，带 `{GLOBAL,CN}`），两个客户端都装上了。Shape B 没有问题。重放 CI 的三步（`update`、`--add-xpkg`、`install local:<名>@<版本>`）发现两个真正的原因：(1) recipe 自己声明了命名空间（dbpp 的 `farnaherry`）时，覆盖层里它叫 `farnaherry:dbpp`，`local:dbpp` 找不到；同一个全名同时在覆盖层与索引里时是"有歧义"，而错误给出的两条"use one of"是**同一条命令**——死路（两个客户端都如此）。(2) mcpp 那次：`--add-xpkg` 的文件与索引的逐字节相同，于是"nothing to add"（退出 0），之后 `local:mcpp` 不存在 | **真实，但不是标题说的**。缺陷在覆盖层的寻址与歧义提示（xlings），以及候选任务假定 `local:` 寻址（索引的 CI） |
+| #748 | 新 home 第一次本地安装后没有程序的 shim，警告"its workspace could not be read" | 复现：home 里只放 `bin/xlings`（没有 `subos/default`），`install xim:jq`：工作区文件写进去了，shim 表却拒绝重建，没有 `jq`。根因：Config 载入时 `subos/default` 还不存在，`read_workspace_file_` 把它记为"未观察"；本命令随后自己建了目录、写了工作区，这个标记不刷新。已有的补偿（`ensure_system_entry_link` 后重读）只覆盖"系统包装的 xlings"一种情形。第二次（无操作的）安装补回了 shim——派生状态会被任何流程重建，但第一次就该对 | **真实**，两个客户端都有 |
+| #749 (b)(c) | 在项目目录里 `remove` 一个只装在 default 的包：报"detached (subos: default)"与"payload kept — another subos still uses it"，default 里 233 个其他程序的 shim 没了 | 复现（default 装 jq、patchelf，项目里装 fd，在项目目录 `remove xim:jq`）：输出同上，但**没有别的 SubOS 用 jq**；default 的工作区里 jq 仍在（"detached"不是事实）；default 的 `bin` 只剩 `fd` 与 `xlings`，patchelf、elfpatch 没了。根因：`ScopedSubosOverride` 让 `resolve_subos_scope_()`（目录）指向 default，而 `Config::workspace()`、`workspace_mut()`、`workspace_installed()` 等只看 `forceGlobalScope_`/`hasProjectConfig_`，仍答项目的 `_`。于是脱离写进了项目的工作区，default 的 shim 表按项目的工作区重建：不在项目里的全被删掉（不认得的旧 shim 不碰，这解释了留下的 103 个） | **真实**，作用域的"两个回答者"；第 (c) 项会丢用户的 shim |
+| #749 (a) | 在项目目录里用 `XLINGS_HOME=<临时>` 运行，项目工作区留下指向临时 home 的绑定，home 删了以后项目里派发到不存在的路径 | 读代码与复现确认：项目的 `.xlings/.xlings.json` 存的是写它的 home 的**绝对**载荷路径（实测文件里是 `/tmp/i747/h748/data/xpkgs/...`）。项目目录不属于任何一个 home，别的 home 一运行就把自己的路径写进去 | **真实**，设计上的：项目状态没有与 home 绑定 |
+| #749 评论 | recipe 先被 `--remove-xpkg` 后，`remove`（含 `--force`）报"不在同步的索引里"，而帮助说 `--force` 覆盖"recipe 不在了" | 分支上复现：载荷里有保存的 recipe（X17 的 `.xpkg/`），`remove jqx` 与 `remove local:jqx --force` 仍先去索引解析，失败 | **真实**，两个客户端都有 |
+| #750 | `--list-xpkg` 把一个因保留命名空间被拒的本地 recipe 报成 `unique`，`--clear-xpkg stale` 删不掉，警告在每次建目录时重复 | 分支上复现，并多一处：`--add-xpkg` 一个**空文件**也接受，列为 `unique`、版本 `-` | **真实**。"目录收不收这个 recipe"只在建目录时决定，add、list、clear 各按文件比较自己分类 |
+| #751 | 区域（CN）指针冻结时没有任何提示 | 读代码确认，并发现一处错误陈述：找不到包时说"the index is current"，依据是**同步**时间（"synced 0 seconds ago"），不是指针的发布时间；冻结两天的 CN 指针刚同步完也被说成"current"。指针里已有 `generated_at`，没有 `frozen_since` | **真实**：功能缺口加一句不真实的结论 |
+
+### 21.2 设计
+
+依据的规则：一个问题一个回答者；"读不到"不是"空"，"不存在"也不是"读不到"；派生状态可由任何流程重建；
+核心返回结构化结果、前端渲染；结果是真实的（§4 C1）。
+
+1. **作用域是一个值（#749 b、c）。** `SubosScope` 成为"这次命令作用在哪里"的唯一回答者：名字、目录、种类
+   （home 的 SubOS 或项目的 SubOS），以及它的状态（工作区、installed、configured、主机事实、别名，和下面第 2 条的
+   观察结果）。今天"用不用项目"的判断写在多处，各自不同：`resolve_subos_scope_()` 先看覆盖；`workspace()`、
+   `workspace_mut()`、`workspace_installed()` 等与 `save_workspace()` 只看 `hasProjectConfig_ && !forceGlobalScope_`。
+   复现里脱离写进了项目、default 的工作区原样未动，就出在 `save_workspace()` 这一处。
+   改后它们都读 `scope().state`；覆盖（`ScopedSubosOverride`）与 `-g` 换掉的是整个值，不是其中的目录。
+   shim 表与根的重建取一个 `Scope`，不再分别取目录和工作区（`plan_shim_table(const Scope&)`），两者在类型上就不会错开。
+   脱离的结果说出实际写到了哪里；"payload kept — another subos still uses it" 列出那些 SubOS，并给出
+   `xlings remove <名> --subos <它>`（今天的提示是 `xlings subos use default && ...`，会改掉用户的活动 SubOS）。
+   项目的 SubOS 在项目目录里可以写成 `--subos _`，与输出里的 "(subos: _)" 一致。一条 `remove` 只有一个结果（§6）：
+   不会既说 "removing it for real" 又说 "detached; payload kept"。
+2. **观察有三种结果，写入即观察（#748）。** 读取的结果是 `Present(内容) | Absent | Unreadable(原因)`：
+   - `Absent` 是观察到的空。家里还没有 `subos/default` 时就是它；首个写命令先把 home 布好（`ensure_home_layout`，
+     一个入口，不再只在"系统包装的 xlings"时做）。
+   - 指向一个不存在的、具名的 SubOS（例如 `XLINGS_ACTIVE_SUBOS` 写错）时，**写**命令不再静默地不重建，而是在解析作用域时
+     报错，给出 `xlings subos list` 与 `xlings subos new <名>`。读命令照常运行，并说明这个 SubOS 不存在。
+     原来把它记为"未观察"，要防的正是这种情况。
+   - `save_workspace` 已经"为更新而读"，读不了就拒绝写；它写成功以后，作用域的状态就是刚写下的内容（`Present`），
+     随后的 shim 表重建据此进行。
+   `Unreadable` 的规则不变：不重建，命名文件与修复办法。
+3. **项目条目记身份，不记位置（#749 a）。** 项目工作区的每个条目另存载荷的身份：存储名、版本、载荷内的目录
+   （`{store = "xim-x-okrun", version = "0.7.3", dir = "bin"}`），由读它的 home 经自己的存储查找解析成路径。
+   载荷可能在 home 里，也可能在系统层（`/xlings`）或借来的上游载荷里，查找本来就覆盖这三处。
+   （自审改过：初稿写的是相对 home 的路径 `@xlings/...`，它覆盖不了系统层与上游载荷。）新客户端优先读身份；
+   绝对路径 `path` 照写，给旧客户端读，所以格式不需要升 layout（升 layout 只用于旧客户端会撤销的改动）。
+   一个条目的载荷不在这个 home 里时，它不是"可执行文件不存在"的派发错误，而是
+   "这个项目记录了 okrun 0.7.3，但这个 home 没有装它：`xlings install okrun@0.7.3`"，或者落回 home 自己的登记。
+   `self doctor` 报告载荷不在本 home 的项目条目，`--fix` 去掉它们（它们是派生状态）；第 1 条修好以后，`remove` 也能把包从项目里脱离。
+4. **卸载依据 home 记下的东西（#749 评论）。** `remove` 从 home 的记录（工作区与载荷）和载荷里保存的 recipe
+   （X17 的 `.xpkg/`）解析已安装的包，不经过目录；hook 用保存的 recipe 运行（X17 已经这样做）。保存的 recipe 读不到时
+   按 X17 的规则：hook 按名字失败，带 `--force` 时撤销照常进行。载荷里根本没有保存的 recipe（很旧的安装），
+   索引里也没有时，不带 `--force` 就报错，说明 recipe 已不在、`--force` 会不运行 hook 而撤销登记；带 `--force` 就撤销。
+   这与 `remove --help` 对 `--force` 的说明一致。错误不再把一个从未来自索引的包说成"不在索引里"。
+5. **本地 recipe：收不收由一处决定（#750、#747 的一部分）。** 加一个函数 `overlay::accept(recipe)`，返回
+   `Taken | Refused{原因} | Identical{上游}`，就是目录建立时用的那一个判断。四处都调用它：
+   - `--add-xpkg`：被拒（保留的命名空间、读不了、不是 recipe——空文件也在此列）时报错并退出 2，文件不加入；
+     与上游相同时照旧说明并退出 0，但给出可用的地址，即上游的全名。
+   - `--list-xpkg`：状态列给出 `refused: namespace 'subos' is xim's`、`unreadable: <原因>`。
+   - `--clear-xpkg`：新增选择器 `refused`；`stale` 的含义不变。
+   - 建目录：照旧警告。旧客户端加进来的被拒文件由 list 显示，用 clear 清掉，警告不再每次重复。
+   保留的命名空间来自已同步索引的 `index-compat.json`。add 时索引还没同步，就说"保留的命名空间未能检查：索引未同步"，
+   照常加入，之后由 list 与建目录作出决定。读不到不是"没有保留"。
+6. **覆盖层的寻址（#747）。** `local:` 是覆盖层的选择器：`local:<名>` 取覆盖层里叫这个名字的 recipe，不管它声明了
+   什么命名空间（`local` 是保留的命名空间，所以没有二义）。显式的全名 `<命名空间>:<名>` 在覆盖层与索引都有时取索引的，
+   与裸名的规则（索引优先于覆盖层）一致。歧义的提示必须给出**不同**的命令（`local:dbpp@0.4.2` 与 `farnaherry:dbpp@0.4.2`）；
+   提示里两条一样，这件事本身就是一处测试应当拦下的缺陷。
+   `local:` 选的是 recipe 的来源，不是另一个包：同一个全名的覆盖 recipe 与索引的是**同一个包**（存储名相同），
+   覆盖层只是换了它的 recipe。所以同一版本已从索引装过时，`install local:<名>@<同版本>` 照常是"已安装"，
+   要按覆盖的 recipe 重新配置就加 `--reconfig`。覆盖层每个名字只有一个文件（`pkgs/<字母>/<名>.lua`），`local:<名>` 不会再有歧义。
+   索引 CI 的候选任务（P14）不再走 `--add-xpkg` 加 `local:`，改为让客户端把 `xim` 索引指向 PR 的 checkout
+   （`index_repos` 里 `xim` 的 url 写成 checkout 的路径；consumer 任务经 mcpp 用的就是它，11-27 的记录里
+   2026.10.26.1 已支持），安装 `<id>@<版本>`。这样它测的就是用户会拿到的东西，与"文件是否与主线相同"无关。
+7. **索引的新旧按内容的时间说（#751）。** 找不到包的消息与 `xlings update` 的那一行，说的是所选快照的发布时间
+   （`generated_at`："published 2 days ago, mirror CN"），不再只说同步时间；只有同步时间时不说"the index is current"。
+   指针带 `frozen_since` 时，在同一行显示它。与 GLOBAL 比较只在"找不到包、且镜像不是 GLOBAL"这条路径上做，最多等 3 秒，
+   超时就不说——不在每个命令上联网，连不上 GitHub 的机器什么也不少。指针里写 `frozen_since` 是发布方（xim-pkgindex）的事，
+   客户端容忍它不存在。
+
+### 21.3 任务、验证与关闭
+
+| 编号 | 仓库 | 任务 | 完成的判据 |
+|---|---|---|---|
+| X19 | xlings | 作用域是一个值（21.2 第 1 条） | e2e `SCOPE-ONE-ANSWER`：在项目目录里 `remove` 一个只在 default 的包：default 的工作区去掉它，项目的文件不变，default 里其他程序的 shim 都在；提示列出仍在用的 SubOS 与 `--subos` 的写法；`--subos _` 在项目里可用 |
+| X20 | xlings | 三种观察结果；写入即观察；首个写命令先布好 home（第 2 条） | e2e `FIRST-INSTALL-SHIM`：只有 `bin/xlings` 的 home 第一次安装就有 shim、没有警告；具名 SubOS 不存在时报错 |
+| X21 | xlings | 卸载依据 home 的记录与保存的 recipe（第 4 条） | e2e：`--add-xpkg`、安装、`--remove-xpkg`、`remove` 成功，不联网、不读目录 |
+| X22 | xlings | 项目条目记载荷的身份、派发与 doctor（第 3 条） | e2e：在项目里用临时 home 安装，删掉临时 home，用真 home 从项目派发：没有指向死路径的错误；doctor 报告并修复；旧客户端读同一文件仍按 `path` 工作 |
+| X23 | xlings | `overlay::accept` 一处决定；`local:` 选择器；歧义给出不同的命令（第 5、6 条） | e2e：保留命名空间在 add 时被拒（退出 2）、空文件被拒、旧的被拒文件在 list 中显示为 refused 并被 `--clear-xpkg refused` 清掉；声明了命名空间的覆盖 recipe 可用 `local:<名>` 安装；歧义提示的命令两两不同 |
+| X24 | xlings | 找不到包时说快照的发布时间与 `frozen_since`，不说没有依据的 "current"；GLOBAL 的比较有界（第 7 条） | 单元：消息的三种情形（有 `generated_at`、有 `frozen_since`、两者都没有）；e2e 用本地指针，不联网 |
+| P14 | 索引 | 候选任务经索引覆盖安装 `<id>@<版本>`，不用 `local:` | 一个声明了命名空间、按 Shape B 写的候选（dbpp 0.4.2）与一个与主线相同的文件（mcpp）在三个平台上都通过 |
+
+关闭：#748、#749、#750 在修复发布后关闭，评论写明根因与 commit。#747 先评论更正诊断（Shape B 没有问题，原因是第 6 条），
+P14 合并、X23 发布后关闭。#751 的客户端部分随 X24 发布后关闭，发布方的 `frozen_since` 留在 xim-pkgindex 的设计里。
+排期（评审结论 R6）：每个项目一个 PR，commit 作为检查点。X19 到 X24 进 xlings #742，P14 进索引 #1477。
+顺序与依赖见 §22.4。
+
+## 22. 命令行：agent 与人同为一等用户（第十版）
+
+一个 agent 拿到 `xlings` 时，手里往往只有这个二进制：没有仓库，读不到 docs/，未必能联网。它的做法与第一次用的人一样：
+运行 `--help`，照着错误往下走。所以判据只有一条，对两种读者相同：**只凭这个二进制，能不能学会用它，并在每个出口知道下一步。**
+mcpp 在它的生态设计 §3.9 里用同一判据升级了 mcpplibs.cmdline，启用了 `--agent-skill-doc`。xlings 与它同一生态，
+做法应当一致。区别只在 xlings 已经有一个由调用方声明的受众通道（`--agent`、`XLINGS_AGENT_MODE`），下面保留它。
+
+### 22.1 现状（实测，分支 843ef3c0，隔离的 home）
+
+| 做什么 | 得到什么 | 缺什么 |
+|---|---|---|
+| 命令树 | 两份声明：`src/cli/spec.cpp`（help、补全、JSON 参考、`agent_reference`）与 `src/cli.cpp` 里的 `cmdline::App`（解析）；`subos`、`self`、`profile`、`agent`、`script`、`interface` 在 App 建立之前手工读 argv，`validate_manual_argv` 另做一遍检查 | 帮助、补全与解析可以不一致；AGENTS.md 的"每个新增都改 spec"是人记着的规则，不是结构保证 |
+| mcpplibs.cmdline | 0.0.2。action 是 `void`，退出码靠一个共享的 int（`wrap_rc`）带出来；`-h` 在 cmdline 之前截住（GCC 15 的 `std::format` 宽度说明崩溃，cmdline 已在 e5fe6e2 修掉） | 0.2.0 已有：action 返回状态、任意深度分发、分组与帮助尾段、内建补全引擎、动作之前应答的选项、`--agent-skill-doc`、带代码与相近名字的用法错误、说明与命令树的核对函数 |
+| 构建工具 | xlings 用 mcpp 2026.10.5.3 构建（`.xlings.json` 与四个平台、发布的 workflow）；cmdline 0.1.0 起用 `build.mcpp` 加再导出的构建包，它自己的 CI 用 mcpp 2026.11.27.1 | 升级 cmdline 先要升 xlings 的构建用 mcpp，整个矩阵要重新验证 |
+| `xlings instal jq` | `[error] unknown command: instal`，退出 1 | 没有相近的名字 |
+| `xlings install jq --globl` | `Error: unknown option: --globl`，退出 1 | 没有相近的选项，也没有指向 `xlings install --help` |
+| `xlings subos lst`、`xlings self doctr` | `unknown subcommand ...`，退出 **2** | 与顶层不一致（1 与 2）；没有相近的名字 |
+| `xlings remove` | `Error: required argument 'package' missing`，退出 1 | 没有下一步 |
+| `xlings help install`、`xlings uninstall jq`、`xlings add jq` | 都是 `unknown command`，退出 1 | 别的包管理器的动词（uninstall、add、upgrade、show）没有指向 xlings 的命令 |
+| `xlings install --agent-skill-doc` | `unknown option` | 没有这个入口 |
+| `xlings agent` | 一段指令，要求"必须先运行 `xlings agent skills usage`"；说明是 `src/agent/skills/*.cppm` 里的 C++ 字符串（usage 114 行；contributing 177 行，讲的是怎样开发 xlings，不是怎样用这个二进制）；根帮助不提 agent | 说明与命令树不相互核对；说明的位置与生态（mcpp）的约定不同 |
+| 补全 | xlings 自己的引擎（`xlings.cli.completion`），候选带说明（主题、`current` 的含义），与 cmdline 0.0.6 的引擎各一份 | 两份引擎；cmdline 的候选回调只返回字符串 |
+| `CommandSpec::effect` | 字段存在（openas 的 read、reversible、irreversible、external），没有一个命令声明它 | agent 不运行就判断不了一个命令会做什么 |
+| 生态 | mcpp 已用 cmdline 0.2.0 与 `docs/mcpp-skills/`、`build.mcpp`、核对测试；mcpp-index 主线的 cmdline 只到 0.1.0 | xlings 需要 cmdline 的新条目 |
+| cmdline 缺的 | 命令别名、三级显示、给命令附加事实的位置、原样传递的尾部参数（`xlings script x.lua --help` 的 `--help` 会被截走）、未知命令的同义词、`help <命令>`、带说明与上下文的补全候选、作为契约的补全协议 | 都是通用能力：放进 cmdline，见它的子设计（下一节） |
+
+### 22.2 原则
+
+1. **一份命令树。** 解析用的那一份就是唯一的声明；帮助、补全、JSON 参考、agent 说明及其核对都从它派生。
+2. **受众是声明的，语义不随受众变。** `--agent` 与 `XLINGS_AGENT_MODE=1` 只改变呈现（纯文本、无颜色与动画）与交互
+   （不等待输入，问题变成以退出 2 结束的、写明回答它的选项的错误）。同一条命令对人与 agent 做同一件事。
+   这与 mcpp 的"没有 agent 模式"不矛盾：两者都只在调用方陈述的通道上有差别，xlings 的通道就是 `--agent`。
+3. **说明随二进制携带，且不可能与它不一致。** 说明在构建时渲染进二进制，由测试与命令树核对。
+4. **每个出口给出下一步。** 用法错误给出原因、最相近的名字、该读的那一级帮助；拒绝给出代码与可照抄的命令。
+5. **启发只指路，不替人做。** 猜到的意图只出现在提示里；一个有副作用的命令绝不执行猜出来的名字或动词。
+6. **通用的能力放进库。** 任何用 cmdline 写的命令行都可能需要、且不需要知道 xlings 领域的能力，在 cmdline 里做；
+   xlings 只声明自己的事实。
+
+### 22.3 设计
+
+1. **cmdline 的子设计（CL1，评审结论 R1 选 a）。** 通用能力写在 cmdline 仓库的
+   `.agents/docs/2026-12-05-generic-cli-capabilities-design.md`，发布为 0.3.0，共八项：
+   G1 命令别名；G2 三级显示（common、more、expert，`--help`、`--help --all`、`--help --all --expert`，与 xlings 今天的
+   用法相同）；G3 注记（`annotate(key, value)` 进快照，库不解释；核对可要求每个可见命令带某些键）；
+   G4 原样传递的尾部参数；G5 未知命令的同义词，只提示（R2）；G6 `help <命令...>` 入口；G7 带说明与上下文的补全候选；
+   G8 把补全协议写成契约（第 8 条要用到它）。
+   放进 cmdline 的判据，以及不放的三类（诊断代码的查询、受众模式、副作用的含义与退出码表），也写在那份子设计里。
+2. **一份命令树。** `cmdline::App` 成为唯一的声明。`xlings.cli.model` 不再自己声明，改为从 `cmdline::snapshot(app)` 派生
+   `help --all --expert`、JSON 参考与 luban 共用的渲染。`effect` 与作用的范围写成注记（G3）。
+   手工读 argv 的子树（`subos`、`self`、`profile`、`index`、`script`、`interface`）声明为 App 的子命令，分两步：
+   先声明，让帮助、补全、说明与核对都看得到它们，action 暂时把 argv 转给现有的 `run()`；再逐个把手工解析换成
+   `ParsedArgs`，删掉 `validate_manual_argv`。`script <文件> [参数...]` 与 `subos exec <名> <命令...>` 用 G4。
+   补全换成 cmdline 的引擎，现有的实时候选（已装的包、SubOS 名、主题）用 G7 的回调，保留说明。
+   luban 的命令行（`luban/os/cli`）也用 `xlings.cli.model` 声明，所以它在同一个 PR 里、在 model 的声明接口删除之前迁过来。
+   **升级跨过的行为变化**都在本 PR 内改正，不绕过：
+   - action 返回状态：删掉 `wrap_rc`。
+   - 用法错误一律写到标准错误、退出 2（R5）。
+   - `values` 由解析校验：逐个列出 `--ui-mode`、`--net`、`--observe`、`--fetch`、`--storage`、`--lang`、`--mirror`、
+     `--clear-xpkg` 等的封闭集合。今天大小写不敏感的（例如 `--mirror cn`）保持不敏感，在声明里写全或在解析前规范化，
+     不因升级而开始拒绝。
+   - 有子命令而不声明位置参数的命令，收到未知的词时报 `unknown-command`。
+   - 补全脚本变成几行的适配器，向 `xlings __complete` 询问；profile 里那份由升级步骤重写。
+   - 构建用的 mcpp 升到 cmdline 要求的版本，是这条线的第一个检查点：四个平台与发布的 workflow 一起改，
+     先让整个矩阵在新 mcpp 上通过，再动命令行。
+3. **在碰 home 之前应答。** 今天的派发在解析之前就读 Config、加载 i18n 与主题、建能力表、开操作日志、做 home 健康检查。
+   `--help`、`--version`、`--agent-skill-doc` 与 `__complete` 的应答不需要 home、项目或网络，所以先静默解析
+   （`parse_silent`）：是这四种之一就应答并退出，之后才初始化 home。
+   - 这一步只对 xlings 这个入口做：argv[0] 是 shim 的派发不经过它。
+   - `--` 之后的词与 G4 的尾部参数不参与判断。
+   - `--home` 等全局选项照常解析。
+   坏掉的 home 不再让 `--help` 先打出警告，agent 在一个还没有 home 的机器上也能读到说明。
+4. **`--agent-skill-doc`。** 说明放在 `docs/xlings-skills/`：根说明是 `xlings/SKILL.md`，各命令是 `xlings-<命令>/SKILL.md`，
+   嵌套命令用 `xlings-subos-exec` 这样的目录名，对应键 `subos.exec`。仓库根的 `build.mcpp` 把它们渲染成模块 `xlings.skills`，
+   `agent_skills::install_default` 在命令树的每一层应答；没有自己说明的子命令应答最近的上级的。每份不超过 100 行，
+   英文、只含 ASCII，与 xlings 的消息一致（人读的中文文档在 docs/zh）。根帮助的末行是 agent 发现它的地方：
+   `Agents: xlings --agent-skill-doc prints how to use xlings; every command takes the flag.`
+   - **每份说明的骨架**（五个问题）：何时用；可照抄的例子；读什么、写什么、是否联网、作用在哪个范围
+     （home、SubOS、项目、系统层；取自注记）；常见的拒绝与补救（诊断代码与它的 actions）；可能等待什么
+     （锁；在 agent 模式下哪个选项回答提示）。
+   - **根说明另有**：日常的循环（search、install、list、use、remove）；作用域模型（home、SubOS、项目，及
+     `--subos`、`-g`——#749 的困惑就出在这里）；agent 模式；给程序的输出（`--json`、`xlings interface`）；退出码表；
+     怎样读一条诊断（代码、actions）；日志在哪里（`xlings self log`）。
+   - **`xlings agent` 直接删除（评审结论 R4）。** 命令与 `src/agent/skills/*.cppm` 都删掉。`--agent` 模式用的
+     纯文本渲染器（`xlings.agent.text_renderer`）不是这个命令，保留。`xlings agent ...` 成为未知命令，
+     由同义词表（G5）提示 `xlings --agent-skill-doc`：旧提示词多一次往返就能找到新入口。
+     `.agents/skills/xlings-usage/SKILL.md` 改为指向 `docs/xlings-skills/`；contributing 的内容本就在
+     `.agents/skills/xlings-contributing`。同一个事实只在一处。
+5. **语义：agent 不运行就能判断。**
+   - 每个可见命令都有 `effect` 注记（read、reversible、irreversible、external）与作用的范围。它们出现在 JSON 参考、
+     说明与 `interface --list` 里；核对要求每个可见命令都带这两个键（G3 的 `required_annotations`）。
+   - 退出码一张表：0 成功；1 运行了但失败；2 用法错误，或在运行前被拒（含 agent 模式下需要确认）；124 超时；
+     `subos exec` 透传程序自己的退出码。表在根说明与 docs/50 里各写一次，由测试核对 docs 的那份。
+   - 诊断：规范（docs/specs/diagnostics.md §2.2）已要求每条诊断带代码与 actions。agent 模式下用稳定的纯文本格式
+     （`error[<代码>]: ...`、`help: ...`），不用 TUI 的框；`--json` 与 interface 的错误事件带同样的代码与提示。
+     不加 `explain` 命令（评审结论 R3，理由见 22.6）。
+   - 一个 agent 要据以分支的查询都有 `--json`：list、info、search、why、`config --list-xpkg`、`subos list`/`info`。
+     今天有的已列在 docs/50，缺的在第三步补齐。
+6. **启发：每个出口的下一步。**
+   - 用法错误：0.2.0 的 `suggestions`（最相近的命令或选项）加上 `see 'xlings <命令> --help'`。
+   - 同义词表（G5，只提示，评审结论 R2）：`uninstall`、`rm`、`del` 对应 remove，`add` 对应 install，`upgrade` 对应
+     update，`show` 对应 info，`find` 对应 search，`switch` 对应 use，`agent` 对应 `--agent-skill-doc`。
+     xlings 自己的缩写（`ls`、`rm`、`i`）是别名（G1）。`rm` 在顶层是同义词提示，在 `subos` 下是别名：别名只在声明它的那一级。
+   - 只有命令组（`xlings subos`）时，列出它的子命令及各自一行说明，退出 2。
+   - 与状态有关的提示：找不到包时给出名字相近的包（与 cmdline 用同一个距离函数 `similar_names`）；
+     歧义时给出两两不同的命令（§21 第 6 条）；作用域与目标不在一处时说明，并给出 `--subos`（§21 第 1 条）；
+     快照的发布时间（§21 第 7 条）。
+7. **核对：说明与二进制不可能不一致。** 一个单元测试调用
+   `agent_skills::check(app, xlings::skills::sheets, {.ascii_only = true, .max_lines = 100, .required_annotations = {"effect", "scope"}})`：
+   每个可见的顶层命令都有说明，每份说明指向一个存在的命令，围栏里以 `xlings ` 开头的例子都能按命令树解析，
+   每个可见命令都有两条注记。帮助的快照测试与 `docs/generated/` 改为从快照生成，"每个新增都改 spec、docs/generated
+   与一个测试"由此变成结构保证。
+8. **包的补全：按协议在安装时自动配置。** §20.2 让包用文件声明补全。用 cmdline 写的程序（mcpp、gitany，以后的 xlings
+   生态工具）都讲同一个补全协议（G8），它们的适配器只依赖程序名，所以宿主可以替它们写，不用运行它们：
+   - **声明**（libxpkg，规范 §7）：
+     `xvm.add("mcpp", { bindir = ..., completion = { protocol = "cmdline" } })`，可选 `entry`（默认 `__complete`）。
+     与按 shell 给文件的写法二选一，两者都写是错误；不认识的协议名也是错误。
+   - **生成**（xlings）：shim 表本来就从程序的登记派生，有 `protocol = "cmdline"` 的登记在同一次同步里得到四份适配器，
+     由 xlings 链接的 cmdline 用 `completions::adapter(shell, 程序名, entry)` 生成，写在 §20.2 的四个目录。
+     于是安装与 `use` 时出现，卸载时消失，`self doctor --fix` 重建，与 shim 同一套机制。适配器在补全时经 shim 询问
+     当时活动的版本，切换版本不需要重写。profile 14 已加载这些目录。
+   - **"自动"在哪里**：用户这一侧，装上就有补全，不用任何手工步骤；recipe 这一侧，一行声明。不在用户的机器上探测
+     （例如运行 `prog __complete`）：注册时运行载荷里的程序，有运行时、架构与超时的问题，§20.2 已经不采用。
+     探测放在索引的 CI：候选与安装任务本来就运行装好的程序，P15 增加一步，用 `__complete` 探测，回答符合协议
+     而 recipe 没有声明时报一条发现，并给出那一行声明。
+   - **兼容**：旧客户端的 `xvm.add` 忽略不认识的 `completion` 键（§20.2 第 4 条）。已装的旧版本的登记里没有这项，
+     要 `install --reconfig`，或者装新版本，才会得到补全：一次修订不移动已装的系统，这里不破例。
+9. **兼容与无感升级。**
+   - `--agent`、`XLINGS_AGENT_MODE`、`interface` 的协议都不变。
+   - `xlings agent` 删除，由同义词提示新入口。
+   - 补全脚本由升级重写。
+   - 用法错误的退出码从 1 变成 2，文字也变了：发布说明写明，`tests/fresh-install` 与 e2e 中断言旧文字的同步改
+     （fresh 套件断言的是已发布的文字）。
+   - 适配器在 Windows 的 PowerShell 上同样由 profile 加载，Windows 的 CI 覆盖它。
+
+### 22.4 任务、仓库与顺序（评审结论 R6：每个项目一个 PR，commit 作为检查点）
+
+| 编号 | 仓库（PR） | 任务 | 完成的判据 |
+|---|---|---|---|
+| CL1 | mcpplibs/cmdline（新 PR） | G1 到 G8，每项一个 commit；发布 0.3.0 | 子设计 §4 的测试；不选用时与 0.2.0 逐字节相同 |
+| M1+M2 | mcpp-index（新 PR，一个） | `xpkg` 0.0.68（M1），`mcpplibs.cmdline` 0.2.0 与 0.3.0（M2） | 每个条目的安装测试 |
+| L14 | libxpkg（#54） | `xvm.add` 的 `completion = { protocol = "cmdline" }` 进登记；规范 §7 | `test_spec3` 用例；与文件写法同时出现时报错 |
+| X19–X24 | xlings（#742） | §21 | §21.3 |
+| X25 | xlings（#742） | 构建用的 mcpp 升级（单独一个检查点）；cmdline 0.3.0；在碰 home 之前应答；`--agent-skill-doc` 与 `docs/xlings-skills/`、`build.mcpp`；根帮助末行；`help <命令>`；用法错误给相近名字并统一退出 2；同义词；删除 `xlings agent` | 单元：说明与命令树的核对；e2e：空目录、没有 home、不联网时 `xlings --agent-skill-doc` 与一个子命令的应答可用；三种用法错误各自的 `help:` 行与退出码 2；`xlings agent` 得到指向新入口的提示 |
+| X26 | xlings（#742） | 手工解析的子树进 App，删掉 `validate_manual_argv`；`xlings.cli.model` 从快照派生；补全换引擎；luban 的命令行同样迁移（原 LB1 并入）；`docs/generated/` 从快照生成 | 补全的快照测试（候选带说明）；`subos`、`self` 的用法错误与顶层同一格式；`xlings script x.lua --help` 把 `--help` 交给脚本；luban 的帮助只按新格式变化 |
+| X27 | xlings（#742） | 每个可见命令的 `effect` 与范围注记及其核对；`--json` 补齐 | 核对测试；docs/50 的表 |
+| X28 | xlings（#742） | 登记里 `protocol = "cmdline"` 的程序随 shim 表得到适配器 | e2e：一个用 cmdline 写的测试程序，装上后 bash 交互 shell 里 `complete -p` 存在、补全给出它的子命令；`use` 切换后仍可用；`remove` 后消失 |
+| P14 | 索引（#1477） | 候选任务经 `index_repos` 指向 checkout 安装 `<id>@<版本>` | §21.3 |
+| P15 | 索引（#1477） | mcpp 等用 cmdline 写的工具声明协议；CI 探测并报出未声明的 | 探测的测试；mcpp 的补全经声明可用 |
+
+顺序：CL1 → 发布 cmdline 0.3.0；L14 → 发布 libxpkg 0.0.68；然后 M1+M2 → xlings #742（X19 到 X28 按上表依次作为检查点；
+X25 的第一个检查点是构建用 mcpp 的升级）→ 发布 N → 镜像 → 索引 #1477（含 P14、P15，下限为 N）→ 子索引。
+代价：发布 N 比只做 §12 的计划晚，#742 的评审面更大；好处是每个仓库一次评审、一次发布，不出现半套的命令行。
+X19 到 X21 修的是丢 shim 与不真实的结果，放在 #742 的命令行检查点之前，即使命令行的部分需要返工，它们也不被耽误。
+
+### 22.5 不采用
+
+- **保留两份声明，用测试核对它们相同。** 这样能发现漂移，但每个新增仍要写两遍；第二份本来就是从第一份能推出来的。
+- **一个专为 agent 的命令族（`xlings agent ...`）承载说明。** 发现它要先知道它，说明也离开了它描述的那个命令；
+  `--agent-skill-doc` 在每个命令上都有，并且是生态（mcpp、gitany）的同一约定。
+- **运行时从磁盘读说明（`install_runtime`）。** 二进制与说明会不一致，没有仓库的机器读不到。
+- **探测调用方是不是 agent**（看终端、看环境里有没有某个 agent 的变量）。受众是声明的；探测错了无从发现。
+- **同义词兼作隐藏别名**（R2）、**`explain` 命令**（R3）、**`xlings agent` 保留一个周期**（R4）：见下节。
+- **在用户的机器上探测补全协议**：见 22.3 第 8 条。
+
+### 22.6 评审结论（2026-12-05）
+
+| 项 | 结论 | 理由 |
+|---|---|---|
+| R1 显示层级与 `effect` 放在哪里 | (a) 在 cmdline 里做通用的别名、层级与注记（CL1），连同其他通用缺口写成 cmdline 的子设计 | 命令行的通用事实属于库；xlings 只声明一次 |
+| R2 别的包管理器的动词 | 只提示，不兼作别名 | 语义只有一份；有副作用的命令不执行猜出的名字 |
+| R3 `explain` | **不做，也不放进 cmdline**（分析见下） | 核心用处已由每条诊断自带的 actions 满足 |
+| R4 `xlings agent` | 直接删除，不保留周期 | 同义词提示新入口，旧提示词多一次往返 |
+| R5 用法错误退出 2 | 统一为 2 | 与 docs/50、mcpp、cmdline 一致 |
+| R6 排期 | 每个项目一个 PR，commit 作为检查点 | 见 22.4 |
+
+**R3 的分析。** `explain` 的用处是把一个诊断代码映射为它的含义与补救。
+- **在 mcpp 里它是必需的。** mcpp 的拒绝以括号里的原因码结尾（`[layer-cycle]`），补救写在文档里，不在消息里；
+  没有仓库的 agent 只能靠 `mcpp explain` 找到补救。
+- **xlings 的诊断形状不同。** 规范要求每条诊断带 actions，即可照抄的下一步（docs/specs/diagnostics.md §2.2），
+  agent 模式、`--json` 与 interface 的错误事件（`code`、`hint`）都带着它，操作日志（`self log`）也保存它。
+  所以 `explain` 要回答的"看到一个代码，不知道怎么办"，在出错的那一刻已经回答了。
+- **剩下的场景很窄。** 只是脱离上下文看到一个代码（别人只贴了一行）。这时 `self log` 里有完整的诊断，
+  docs/specs 与源码里也查得到。
+- **代价不小。** 约 196 个代码要登记、写说明并长期维护，再多一个顶层命令。
+- **通用性。** 诊断代码是应用的语义；cmdline 只拥有自己的用法错误代码，0.2.0 已让它们带上代码与相近名字。
+  一个应用真要"按代码取嵌入的说明"，`agent_skills` 的构建时渲染与按键应答就是这种机制，库不需要新功能。
+- **结论：不做。** 改为保证两件事：每条诊断都带代码与 actions，这是规范，由 `diag` 的类型保证；每个命令的说明列出
+  它常见的代码。
+- **重看的条件：** 出现大量只拿到代码、拿不到 actions 的场景，例如某个出口只输出代码。
+
+### 22.7 自审（多视角）
+
+| 视角 | 发现 | 改法 |
+|---|---|---|
+| 架构 | §21 第 1 条初稿只说"作用域是一个值"，没有指出同一个判断散在多处；复现里脱离写错地方，出在 `save_workspace()` | 写明各处，全部改读同一个值（§21 第 1 条） |
+| 架构、跨平台 | §21 第 3 条初稿用相对 home 的路径，覆盖不了系统层（`/xlings`）与借来的上游载荷 | 改为记载荷的身份，由读它的 home 的存储查找解析 |
+| 正确性 | §21 第 4 条没说"连保存的 recipe 也没有"的旧安装怎么办 | 不带 `--force` 报错并说明，带 `--force` 不运行 hook 而撤销，与帮助一致 |
+| 正确性 | §21 第 5 条：保留的命名空间来自已同步的索引，add 时可能还没有 | 说"未能检查"，照常加入，由 list 与建目录决定；读不到不当作"没有保留" |
+| 一致性 | §21 第 6 条：`local:` 的覆盖 recipe 与索引的是否是同一个包，初稿没说 | 是同一个包，`local:` 选的是 recipe 的来源；同版本已装时用 `--reconfig` |
+| 稳定性 | §21 第 2 条：具名 SubOS 不存在时报错，会不会挡住只读的命令 | 只挡写命令；读命令照常并说明 |
+| CI | P14 依赖客户端能把 `xim` 指向一个路径 | consumer 任务经 mcpp 用的就是它，2026.10.26.1 已支持；P14 先在发布的客户端上确认命令行的写法 |
+| 依赖 | cmdline 0.1.0 起要较新的 mcpp 才能构建，xlings 用的是 2026.10.5.3 | 构建用 mcpp 的升级作为 X25 的第一个检查点，整个矩阵先通过 |
+| 正确性 | cmdline 在 `--` 之前任何位置截走 `--help`：`xlings script x.lua --help` 会打印 xlings 的帮助 | cmdline G4（原样传递的尾部参数） |
+| 用户体验 | cmdline 的补全回调只返回字符串，xlings 现有候选的说明会丢 | cmdline G7 |
+| 架构 | luban 也用 `xlings.cli.model` 声明；model 改为派生后，luban 先要迁移 | luban 的迁移并入 X26，在删除 model 的声明接口之前 |
+| 兼容 | 解析开始校验封闭集合后，今天大小写不敏感的值可能被拒 | 逐个列出，保持今天接受的写法 |
+| 兼容 | 包补全的声明加在新版本的 recipe 里，已装的旧版本得不到 | 写明要 `--reconfig` 或新版本；一次修订不移动已装的系统 |
+| 简单 | 删除 `xlings agent` 后旧提示词会碰到未知命令 | 同义词提示 `--agent-skill-doc`，不保留第二个入口 |
+| 用户体验、i18n | 说明只有英文 | 说明给 agent 读，与 xlings 的消息同一语言；人读的中文在 docs/zh |
+| 排期 | 每个项目一个 PR，#742 变大，发布推迟 | 修复类（X19 到 X21）排在命令行之前作为检查点，命令行返工不拖住它们 |
