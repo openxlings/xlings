@@ -9,6 +9,16 @@
 name = "openkal-coexistence"
 version = "0.1.0"
 
+# The toolchain xlings builds with, stated as the root manifest states it: left
+# to mcpp's default, a newer mcpp chose another gcc and installed it for this
+# alone.
+[toolchain]
+default = "gcc@16.1.0"
+
+[target.x86_64-linux-musl]
+toolchain = "gcc@16.1.0-musl"
+linkage = "static"
+
 [targets.openkal-coexistence]
 kind = "bin"
 main = "src/main.cpp"
