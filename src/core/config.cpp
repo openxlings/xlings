@@ -708,6 +708,9 @@ double Config::probe_resource_server_latency_(const std::string& server) {
     if (self.acts_on_project_()) return std::nullopt;
     const auto scope = self.resolve_subos_scope_();
     if (scope.name.empty() || scope.name == "default") return std::nullopt;
+    // Inside a Luban system the scope is the system itself, named by the
+    // root: not a name somebody typed, and its first install lays it out.
+    if (scope.name == self.root_instance_name_()) return std::nullopt;
     std::error_code ec;
     if (std::filesystem::is_directory(scope.root, ec)) return std::nullopt;
     return scope.name;

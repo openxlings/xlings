@@ -2045,9 +2045,19 @@ int dispatch_(int argc, char* argv[]) {
     // Answered before the home is read (design 2026-11-27 §22.3 item 3): a
     // usage error (with the closest name and the help to read, exit 2) and
     // the agent's sheet. The declared tree is the parser's (xlings.cli.cmdline).
-    // Plumbing (`subos __boot`) is in no declaration, and is not checked here.
-    const bool plumbingWords = std::ranges::any_of(allWords | std::views::take(ownEnd - 1),
-                                                   [](std::string_view w) { return w.starts_with("__"); });
+    // Plumbing (`subos __boot`) is in no declaration, and is not checked here:
+    // a command word in `__`, not a value (`index use __mine 1.0`).
+    const bool plumbingWords = [&] {
+        std::vector<std::string_view> path;
+        for (const auto word : allWords | std::views::take(ownEnd - 1)) {
+            if (word.starts_with('-')) continue;
+            const auto* node = path.empty() ? &spec::root() : spec::find(path);
+            if (!node || node->children.empty()) return false;
+            if (word.starts_with("__")) return true;
+            path.push_back(word);
+        }
+        return false;
+    }();
     if (argc > 1 && !plumbingWords) {
         auto early = make_app_();
         auto words = inject_omitted_values_(argc, argv);

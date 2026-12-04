@@ -235,7 +235,11 @@ std::optional<fs::path> find_test_binary(const fs::path& root, const sel::Test& 
     std::optional<fs::path> newest;
     fs::file_time_type stamp { fs::file_time_type::min() };
     for (fs::recursive_directory_iterator it(root / "target", ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec)) { if (ec) break; continue; }
+        // A dangling link (a runtime library linked from a registry this
+        // machine does not have) is not a binary, and not the end of the walk:
+        // stopping there lost every binary listed after it.
+        std::error_code entry;
+        if (!it->is_regular_file(entry)) continue;
         const auto path = it->path().generic_string();
         if (!path.ends_with(suffix) && (test.member.empty() || !path.ends_with(memberSuffix))) continue;
         const auto time = it->last_write_time(ec);

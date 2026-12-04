@@ -142,6 +142,11 @@ fi
 printf '%s\n' "$*" > "$EXEC_TRACE"
 printf '%s\n' '{"test":"Perf.Measure","status":"pass"}' > "$XTEST_RESULTS_OUT"
 )");
+    // Runtime libraries linked from a registry this machine does not have:
+    // dangling links beside the binary do not hide it.
+    for (int i = 0; i < 16; ++i)
+        fs::create_symlink(fixture.home.root() / "gone" / std::format("lib{}.so.1", i),
+                           fixture.home.root() / std::format("target/fixture/bin/unit/lib{}.so.1", i));
     const auto planned = fixture.run({"ci", "plan", "--lane", "pr", "--discovery", inventory.string()});
     ASSERT_EQ(planned.exit_code, 0) << planned.transcript();
     EXPECT_TRUE(json::parse(planned.out)["include"].empty());

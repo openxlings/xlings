@@ -163,8 +163,8 @@ xlings config --clear-xpkg refused     # those the catalog does not take
 `local:<名字>` 指本地副本：
 
 ```bash
-xlings install local:dbpp@0.4.2         # 本地配方
-xlings install farnaherry:dbpp@0.4.2    # 索引的
+xlings install local:dbpp@0.4.2         # the local recipe
+xlings install farnaherry:dbpp@0.4.2    # the index's
 ```
 
 ## 跨 SubOS

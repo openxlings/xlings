@@ -74,6 +74,7 @@ const CommandSpec& root() {
         .options = {
             {"-h, --help", "Show help for the selected command"},
             {"--version", "Show version"},
+            {"--agent-skill-doc", "Print how an agent uses the selected command"},
             {"-y, --yes", "Skip confirmation prompts", true},
             {"--agent", "Use stable plain-text output", true},
             {"-v, --verbose", "Enable verbose output", true},

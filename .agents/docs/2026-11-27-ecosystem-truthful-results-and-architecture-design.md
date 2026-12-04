@@ -2058,6 +2058,11 @@ mcpp 在它的生态设计 §3.9 里用同一判据升级了 mcpplibs.cmdline，
 | P14 | 索引（#1477） | 候选任务经 `index_repos` 指向 checkout 安装 `<id>@<版本>` | §21.3 |
 | P15 | 索引（#1477） | mcpp 等用 cmdline 写的工具声明协议；CI 探测并报出未声明的 | 探测的测试；mcpp 的补全经声明可用 |
 
+状态（2026-12-05）：CL1 在 mcpplibs/cmdline #18（G1 到 G9，另修相近名字的别名去重）；L14 在 libxpkg #54；X19 到 X28
+在 #742（实现与设计的出入见 22.8）；P14、P15 在 #1477（P15 还删掉了索引里往 xlings profile 写块的 `libs/shell_profile.lua`，
+mcpp 与 gitany 改为声明协议）；M1+M2 在 mcpp-index #979。PR 测试期间 xlings 以 git rev 依赖 cmdline 与 libxpkg，
+发布前换成 0.3.0 与 0.0.68。
+
 顺序：CL1 → 发布 cmdline 0.3.0；L14 → 发布 libxpkg 0.0.68；然后 M1+M2 → xlings #742（X19 到 X28 按上表依次作为检查点；
 X25 的第一个检查点是构建用 mcpp 的升级）→ 发布 N → 镜像 → 索引 #1477（含 P14、P15，下限为 N）→ 子索引。
 代价：发布 N 比只做 §12 的计划晚，#742 的评审面更大；好处是每个仓库一次评审、一次发布，不出现半套的命令行。
@@ -2140,6 +2145,20 @@ X19 到 X21 修的是丢 shim 与不真实的结果，放在 #742 的命令行�
 
 测试：`tests/unit/test_cli_agent.cpp`（说明与命令树的核对、注记、用法错误、尾部参数、docs/50 与根说明的退出码表一致；
 需求 CLI-ONE-TREE、CLI-AGENT-SKILLS），`tests/e2e/test_pkg_completion.cpp` 的协议用例（PKG-COMPLETION-PROTOCOL）。
+
+三平台 CI 第一轮找出的（都已修，各有测试）：
+
+- `--agent-skill-doc` 要写进根的选项：文档里的 `xlings --agent-skill-doc` 要能核对，每个命令都接受它也要经 spec 的一致性检查；
+  它和 `--help` 一样是解析器自己的，转换时跳过。一致性检查还发现：判断"管道命令"（`__` 开头）原来看所有词，
+  `index use __mine 1.0` 这样的值也让早期阶段让路；改为只看命令词。
+- Windows 上放置是硬链接，所有权靠"同一个文件"证明。保留 recipe 时把 `.xpkg/` 里的适配器复制过去，放置出去的链接就
+  不再是它，`remove` 认不出、留下四个文件；改为移动（同一文件），替换在哪一步停下都放回。
+- 在 Luban 系统里，范围是系统自己（`XLINGS_ROOT_INSTANCE`），不是谁敲的名字：§21.2 第 2 条"不存在的命名 subos
+  不装"不适用于它。
+- `remove --force` 在 recipe 离开索引后，现在按记录与载荷里保留的 recipe 照常卸载（X19 到 X24），不再走"没有 recipe"
+  那条路，测试改为断言照常卸载。
+- xdev 找测试程序时遇到悬空的符号链接（运行库指向这台机器没有的 registry）就停止遍历，排在它后面的程序都"没构建"；
+  改为跳过它。
 
 ### 22.9 说明的结构：渐进式披露、命令网络与反馈（2026-12-05 补充）
 

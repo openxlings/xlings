@@ -19,11 +19,13 @@ cl::Level level_of_(spec::Level level) {
     return cl::Level::common;
 }
 
-// The parser's own: `--help` on every command, `--version` on the root (a
-// subcommand's `--version`, `interface --version`, is the command's).
+// The parser's own: `--help` and `--agent-skill-doc` on every command,
+// `--version` on the root (a subcommand's `--version`, `interface --version`,
+// is the command's).
 bool builtin_(const spec::OptionSpec& option, bool root) {
     for (const auto alias : spec::option_aliases(option))
-        if (alias == "--help" || alias == "-h" || (root && alias == "--version")) return true;
+        if (alias == "--help" || alias == "-h" || alias == "--agent-skill-doc" ||
+            (root && alias == "--version")) return true;
     return false;
 }
 

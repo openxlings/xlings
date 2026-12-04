@@ -856,6 +856,15 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
     const auto kept = payload / fs::path(kKeptIndexDir);
     const auto staging = payload / std::format("{}.new-{}", kKeptIndexDir, platform::get_pid());
     fs::remove_all(staging, ec);
+    // What else .xpkg/ holds is not the kept index's (the completion adapters,
+    // written when the package was registered): it goes with it, moved rather
+    // than copied, so that what was placed from it -- a hard link on Windows --
+    // is still the same file. Put back wherever the replacement stops.
+    std::vector<fs::path> moved;
+    const auto put_back = [&](const fs::path& from) {
+        std::error_code undo;
+        for (const auto& name : moved) fs::rename(from / name, kept / name, undo);
+    };
     try {
         const auto recipe = staging / "pkgs" / rel;
         fs::create_directories(recipe.parent_path());
@@ -865,16 +874,17 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
             fs::create_directories(staging / "libs");
             fs::copy_file(from, staging / "libs" / (lib + ".lua"), fs::copy_options::overwrite_existing);
         }
-        // What else .xpkg/ holds is not the kept index's (the completion
-        // adapters, written when the package was registered): it goes with it.
+        std::vector<fs::path> others;
         if (fs::is_directory(kept, ec))
-            for (const auto& entry : fs::directory_iterator(kept)) {
-                const auto name = entry.path().filename();
-                if (name == "pkgs" || name == "libs") continue;
-                fs::copy(entry.path(), staging / name,
-                         fs::copy_options::recursive | fs::copy_options::copy_symlinks);
-            }
+            for (const auto& entry : fs::directory_iterator(kept))
+                if (const auto name = entry.path().filename(); name != "pkgs" && name != "libs")
+                    others.push_back(name);
+        for (const auto& name : others) {
+            fs::rename(kept / name, staging / name);
+            moved.push_back(name);
+        }
     } catch (const std::exception& e) {
+        put_back(staging);
         fs::remove_all(staging, ec);
         return std::unexpected(std::format("cannot keep the recipe in {}: {}", payload.string(), e.what()));
     }
@@ -886,6 +896,7 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
     const bool had = fs::exists(kept, ec);
     if (ec) {
         const auto why = ec.message();
+        put_back(staging);
         fs::remove_all(staging, ec);
         return std::unexpected(std::format("cannot read {}: {}", kept.string(), why));
     }
@@ -893,6 +904,7 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
         fs::rename(kept, previous, ec);
         if (ec) {
             const auto why = ec.message();
+            put_back(staging);
             fs::remove_all(staging, ec);
             return std::unexpected(std::format("cannot replace {}: {}", kept.string(), why));
         }
@@ -902,6 +914,7 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
         const auto why = ec.message();
         std::error_code undo;
         if (had) fs::rename(previous, kept, undo);
+        put_back(staging);
         fs::remove_all(staging, undo);
         return std::unexpected(std::format("cannot keep the recipe at {}: {}", kept.string(), why));
     }

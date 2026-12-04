@@ -55,9 +55,17 @@ XTEST(KeptRecipe, KeepingReplacesEitherLayoutWithTheIndexOfOne, .area = "xim", .
     EXPECT_TRUE(fs::is_regular_file(payload / ".xpkg" / "libs" / "a.lua"));
     EXPECT_FALSE(fs::exists(payload / ".xpkg.lua"));
 
+    // What else .xpkg/ holds (a completion adapter) stays the same file: a
+    // hard link placed from it (Windows) still names it, so removal finds it.
+    const auto adapter = payload / ".xpkg" / "completion" / "bash" / "probe";
+    tk::write_file(adapter, "complete -F _probe probe\n");
+    const auto placed = dir / "placed-probe";
+    fs::create_hard_link(adapter, placed);
+
     // Kept again (a reinstall): the previous copy is replaced, not merged.
     ASSERT_TRUE(xim::keep_recipe(payload, "-- no imports\n", fs::path("p") / "probe.lua", libs));
     EXPECT_FALSE(fs::exists(payload / ".xpkg" / "libs" / "a.lua"));
+    EXPECT_TRUE(fs::equivalent(placed, adapter)) << "the adapter was copied, not carried";
     for (const auto& e : fs::directory_iterator(payload)) {
         EXPECT_FALSE(e.path().filename().string().starts_with(".xpkg.new-")) << e.path();
         EXPECT_FALSE(e.path().filename().string().starts_with(".xpkg.old-")) << e.path();

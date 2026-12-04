@@ -203,7 +203,8 @@ XTEST(RemoveForce, YesReachesTheOneSubosThatHasIt, .area = "xim",
     hc::expect_gone(home, "plain", "1.0.0", "S9b");
 }
 
-// S3: the recipe has left the index: remove --force works from the record.
+// S3: the recipe has left the index: remove --force works from the record and
+// the recipe kept in the payload, as an ordinary removal.
 XTEST(RemoveForce, ARecipeGoneFromTheIndexIsRemovedFromItsRecord, .area = "xim",
       .covers = {"REMOVE-FORCE"}, .requires_ = {"xlings-bin"}) {
     auto r = make_home("remove-force-gone");
@@ -214,6 +215,6 @@ XTEST(RemoveForce, ARecipeGoneFromTheIndexIsRemovedFromItsRecord, .area = "xim",
     fs::remove(hc::index_of(home) / ".xlings-index-cache.json", ec);
     const auto s3 = home.xlings({"remove", "plain", "--force", "-y"});
     EXPECT_EQ(s3.exit_code, 0) << s3.transcript();
-    EXPECT_TRUE(hc::has(s3.transcript(), "no index provides")) << s3.transcript();
+    EXPECT_TRUE(hc::has(s3.transcript(), "plain@1.0.0 removed")) << s3.transcript();
     hc::expect_gone(home, "plain", "1.0.0", "S3");
 }
