@@ -234,18 +234,43 @@ std::optional<fs::path> find_test_binary(const fs::path& root, const sel::Test& 
     const auto memberSuffix = "/bin/" + test.member + "/" + name;
     std::optional<fs::path> newest;
     fs::file_time_type stamp { fs::file_time_type::min() };
-    for (fs::recursive_directory_iterator it(root / "target", ec), end; !ec && it != end; it.increment(ec)) {
-        // A dangling link (a runtime library linked from a registry this
-        // machine does not have) is not a binary, and not the end of the walk:
-        // stopping there lost every binary listed after it.
+    // A build's programs are under target/<triple>/<build>/bin (a fixture's
+    // under target/<dir>/bin): only those are read, not the objects, module
+    // caches, run records and test homes beside them. An entry that cannot be
+    // read -- a dangling link to a runtime library of a registry this machine
+    // does not have -- is not a binary, and not the end of the walk.
+    const auto options = fs::directory_options::skip_permission_denied;
+    for (fs::recursive_directory_iterator it(root / "target", options, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code entry;
+        if (it->is_directory(entry)) {
+            const auto relative = it->path().lexically_relative(root / "target");
+            if (it.depth() >= 2 && std::ranges::find(relative, fs::path("bin")) == relative.end())
+                it.disable_recursion_pending();
+            continue;
+        }
         if (!it->is_regular_file(entry)) continue;
         const auto path = it->path().generic_string();
         if (!path.ends_with(suffix) && (test.member.empty() || !path.ends_with(memberSuffix))) continue;
-        const auto time = it->last_write_time(ec);
-        if (!ec && time > stamp) { newest = it->path(); stamp = time; }
+        const auto time = it->last_write_time(entry);
+        if (!entry && time > stamp) { newest = it->path(); stamp = time; }
     }
     return newest;
+}
+
+// What `mcpp test --no-run --message-format json` built: each test's program.
+std::map<std::string, fs::path> built_programs(std::string_view output) {
+    std::map<std::string, fs::path> programs;
+    std::istringstream in{std::string(output)};
+    for (std::string line; std::getline(in, line);) {
+        if (!line.starts_with('{')) continue;
+        const auto row = json::parse(line, nullptr, false);
+        if (!row.is_object() || !row.contains("test") || !row["test"].is_string() ||
+            !row.contains("program") || !row["program"].is_string()) continue;
+        const auto member = row.value("member", std::string{});
+        const auto test = row["test"].get<std::string>();
+        programs[member.empty() ? test : member + ":" + test] = row["program"].get<std::string>();
+    }
+    return programs;
 }
 
 std::vector<sel::Case> listed_cases(std::string_view output, const std::vector<json>& metadata) {
@@ -559,7 +584,7 @@ int cmd_test(const TestArgs& a) {
         // built once, where a call per binary builds them one after another.
         // A family whose build fails is built a binary at a time, so a
         // failure is the failing binary's.
-        struct Built { int exit_code; long long ms; std::string output; };
+        struct Built { int exit_code; long long ms; std::string output; std::map<std::string, fs::path> programs; };
         std::map<std::string, Built> built;
         if (!a.no_build) {
             const auto build = [&](const sel::Test& test, const std::string& pattern) {
@@ -570,7 +595,7 @@ int cmd_test(const TestArgs& a) {
                 argv.push_back(pattern);
                 const auto run = tk::run({.argv = std::move(argv), .env = tk::inherited_env(), .cwd = root,
                     .timeout = std::chrono::minutes(30)});
-                return Built{run.exit_code, run.elapsed.count(), run.transcript()};
+                return Built{run.exit_code, run.elapsed.count(), run.transcript(), built_programs(run.out)};
             };
             const auto name = [](const sel::Test& test) {
                 return test.id.substr(test.member.empty() ? 0 : test.member.size() + 1);
@@ -603,10 +628,25 @@ int cmd_test(const TestArgs& a) {
                     continue;
                 }
             }
-            const auto binary = find_test_binary(root, test.test);
-            if (!binary) {
+            // The program the build reported, else the newest one found.
+            std::optional<fs::path> binary;
+            if (!a.no_build)
+                if (const auto& programs = built.at(test.test.id).programs; programs.contains(test.test.id))
+                    if (std::error_code e; fs::is_regular_file(programs.at(test.test.id), e)) binary = programs.at(test.test.id);
+            if (!binary) binary = find_test_binary(root, test.test);
+            if (!binary && a.no_build) {
                 std::println(std::cerr, "xdev: no built test binary for {} (build tests before --no-build)", test.test.id);
                 return 2;
+            }
+            if (!binary) {
+                // Built, by mcpp's account, and nowhere to be found: that
+                // test's failure, with what the build said, not the shard's.
+                mcpp_rc = 1;
+                std::println(std::cerr, "xdev: {} was built but its program is not found\n{}", test.test.id,
+                             tail_lines(buildOutput, 25));
+                append_ndjson(out / "mcpp.ndjson", json{{"test", test.test.id}, {"status", "compile_failed"},
+                    {"duration_ms", 0}, {"compile_output", buildOutput}});
+                continue;
             }
             auto current = test.test;
             Scratch scratch;
