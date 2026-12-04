@@ -290,6 +290,9 @@ Json pack(const xpkg::XvmOp& v) {
     j["value"] = v.value;
     j["mode"] = v.mode;
     j["envs"] = v.envs;
+    j["protocol"] = v.protocol;
+    j["entry"] = v.entry;
+    j["program"] = v.program;
     return j;
 }
 xpkg::XvmOp unpack_XvmOp(const Json& j) {
@@ -310,6 +313,10 @@ xpkg::XvmOp unpack_XvmOp(const Json& j) {
     j.at("value").get_to(v.value);
     j.at("mode").get_to(v.mode);
     j.at("envs").get_to(v.envs);
+    // A completion by protocol (libxpkg 0.0.68): absent from an op that has none.
+    v.protocol = j.value("protocol", std::string{});
+    v.entry = j.value("entry", std::string{});
+    v.program = j.value("program", std::string{});
     return v;
 }
 Json pack(const xpkg::InstallRequest& v) {

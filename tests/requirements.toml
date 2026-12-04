@@ -1374,3 +1374,6 @@ status = "required"
 text = "every command answers --agent-skill-doc with its sheet (docs/xlings-skills, rendered into the binary), without a home, its arguments not required; the sheets agree with the tree (examples parse, ASCII, at most 100 lines) and every visible command states its effect and scope, in the parser's tree and in --command-reference-json"
 status = "required"
 
+[PKG-COMPLETION-PROTOCOL]
+text = "a package that declares xvm.add(name, { completion = { protocol = \"cmdline\" } }) gets its four adapters written by the host (cmdline's, naming only the program and the word it answers on) into its payload and placed as declared files: bash completes what the program answers through its shim, and remove takes them away"
+status = "required"

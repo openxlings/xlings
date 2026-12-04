@@ -21,6 +21,7 @@ import xlings.core.xim.catalog;
 import xlings.core.xim.resolver;
 import xlings.core.xim.downloader;
 import xlings.core.xim.archives;
+import xlings.core.xim.completion_adapters;
 import xlings.core.log;
 import xlings.platform;
 import xlings.platform.target;
@@ -2317,6 +2318,12 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         return std::unexpected(std::format("xvm registration refused for {}@{}: {}", node.name, node.version,
                    registration.error().message));
     }
+    // A program that answers the cmdline completion protocol gets its
+    // adapters in its payload before they are placed (design 2026-11-27
+    // §22.3 item 8). One that cannot be written is said, never a failure.
+    for (const auto& file : completion_adapters::write(
+             completion_adapters::declared(xvmOps, node_payload_path(node, dataDir))))
+        log::info("{}: its shell completion could not be written ({})", node.name, file.string());
     const bool declarativeBorrow =
         borrowed && xvmOps.empty() && (node.pkgType == 1 || node.pkgType == 4);
     if (borrowed) {

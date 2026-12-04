@@ -411,7 +411,8 @@ std::vector<std::string> imported_libs(std::string_view text, const std::filesys
 // Keeps `text` at .xpkg/pkgs/<rel> with its libs from `indexLibs` (empty: an
 // index without libs), replacing what the payload kept before in either
 // layout. Written beside and renamed into place: a payload never holds half
-// of one.
+// of one. The rest of .xpkg/ is not the kept index's (the completion adapters
+// the host wrote, .xpkg/completion/) and is carried over as it is.
 std::expected<void, std::string> keep_recipe(const std::filesystem::path& payload,
                                              std::string_view text,
                                              const std::filesystem::path& rel,

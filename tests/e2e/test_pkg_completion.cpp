@@ -180,3 +180,89 @@ XTEST(PkgCompletion, AnUpgradeOfTheProfileKeepsWhatItReplaces, .area = "xim",
     ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
     EXPECT_TRUE(hc::has(tk::read_file(profile), "# an edit of the current version"));
 }
+
+namespace {
+
+// A program that speaks the cmdline completion protocol (version 1): it
+// answers `__complete <words>` with `value<TAB>description` lines and a
+// directive. The recipe declares the protocol; the host writes the adapters.
+constexpr std::string_view kProtocolRecipe = R"LUA(package = {
+    spec = "1", name = "cmdprobe", description = "a program that answers its own completion",
+    type = "package", archs = {"x86_64", "aarch64"}, status = "stable", programs = {"cmdprobe"},
+    xpm = {
+        linux = { ["1.0.0"] = {} },
+        macosx = { ["1.0.0"] = {} },
+        windows = { ["1.0.0"] = {} },
+    },
+}
+import("xim.libxpkg.pkginfo")
+import("xim.libxpkg.xvm")
+function install()
+    local dir = path.join(pkginfo.install_dir(), "bin")
+    os.tryrm(pkginfo.install_dir())
+    os.mkdir(dir)
+    if os.host() == "windows" then
+        io.writefile(path.join(dir, "cmdprobe.cmd"), "@echo build\r\n@echo :0\r\n")
+    else
+        io.writefile(path.join(dir, "cmdprobe"),
+            "#!/bin/sh\n[ \"$1\" = __complete ] || exit 0\nprintf 'build\\tBuild it\\nbench\\tMeasure it\\n:0\\n'\n")
+        os.exec("chmod +x " .. path.join(dir, "cmdprobe"))
+    end
+    return true
+end
+function config()
+    xvm.add("cmdprobe", {
+        bindir = path.join(pkginfo.install_dir(), "bin"),
+        completion = { protocol = "cmdline" },
+    })
+    return true
+end
+function uninstall()
+    xvm.remove("cmdprobe")
+    return true
+end
+)LUA";
+
+}  // namespace
+
+XTEST(PkgCompletion, AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost, .area = "xim",
+      .covers = {"PKG-COMPLETION-PROTOCOL"}, .requires_ = {"xlings-bin"}) {
+    auto home = hc::seeded("pkg-completion-protocol", {{"cmdprobe", std::string(kProtocolRecipe)}});
+    const auto subos = home.dir() / "subos" / "default";
+    const auto install = home.xlings({"install", "cmdprobe", "-y"});
+    ASSERT_EQ(install.exit_code, 0) << install.transcript();
+
+    // Four adapters, each naming the program and the word it answers on.
+    const std::vector<fs::path> placed = {
+        fs::path("usr/share/bash-completion/completions/cmdprobe"),
+        fs::path("usr/share/zsh/site-functions/_cmdprobe"),
+        fs::path("usr/share/fish/vendor_completions.d/cmdprobe.fish"),
+        fs::path("usr/share/powershell/completions/cmdprobe.ps1"),
+    };
+    for (const auto& dst : placed)
+        EXPECT_TRUE(hc::has(read_or_none(subos / dst), "cmdprobe\" __complete")
+                    || hc::has(read_or_none(subos / dst), "cmdprobe' __complete"))
+            << dst << ": " << read_or_none(subos / dst);
+
+    // bash, through the profile: Tab after `cmdprobe b` offers what the
+    // program answers, through its shim.
+    if constexpr (!tk::is_windows) {
+        const auto profile = home.dir() / "config" / "shell" / "xlings-profile.sh";
+        auto env = home.env();
+        env["XLINGS_ACTIVE_SUBOS"] = "default";
+        const auto bash = tk::run({.argv = {"/usr/bin/env", "bash", "--norc", "--noprofile", "-c",
+                                            ". \"$0\" && complete -p cmdprobe && COMP_WORDS=(cmdprobe b) && "
+                                            "COMP_CWORD=1 && _cmdprobe_complete && echo \"offered:${COMPREPLY[*]}\"",
+                                            profile.string()},
+                                   .env = std::move(env)});
+        EXPECT_EQ(bash.exit_code, 0) << bash.transcript();
+        EXPECT_TRUE(hc::has(bash.transcript(), "offered:build bench")) << bash.transcript();
+    }
+
+    const auto remove = home.xlings({"remove", "cmdprobe", "-y"});
+    EXPECT_EQ(remove.exit_code, 0) << remove.transcript();
+    for (const auto& dst : placed) {
+        std::error_code ec;
+        EXPECT_FALSE(fs::exists(fs::symlink_status(subos / dst, ec))) << dst;
+    }
+}

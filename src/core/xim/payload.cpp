@@ -865,6 +865,15 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
             fs::create_directories(staging / "libs");
             fs::copy_file(from, staging / "libs" / (lib + ".lua"), fs::copy_options::overwrite_existing);
         }
+        // What else .xpkg/ holds is not the kept index's (the completion
+        // adapters, written when the package was registered): it goes with it.
+        if (fs::is_directory(kept, ec))
+            for (const auto& entry : fs::directory_iterator(kept)) {
+                const auto name = entry.path().filename();
+                if (name == "pkgs" || name == "libs") continue;
+                fs::copy(entry.path(), staging / name,
+                         fs::copy_options::recursive | fs::copy_options::copy_symlinks);
+            }
     } catch (const std::exception& e) {
         fs::remove_all(staging, ec);
         return std::unexpected(std::format("cannot keep the recipe in {}: {}", payload.string(), e.what()));
