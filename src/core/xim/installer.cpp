@@ -631,7 +631,7 @@ apply_xpkg_xvm_metadata_batch(xvm::VersionDB& db, xvm::Workspace& workspace, xvm
     // A reinstall of the same release -- a revision change, --reconfig, a
     // repair -- registers what its config() registers now: the members the
     // release had and this batch leaves out are withdrawn first, through the
-    // removal path, in this transaction (#754; docs/specs/xpkg.md §6). The
+    // removal path, in this transaction (#754; docs/specs/derived-state.md §6). The
     // guard in apply_registration_batch stays for every other batch: it stops
     // another package or release from rewriting part of this group, not the
     // release from rewriting itself.
