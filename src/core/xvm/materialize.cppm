@@ -46,8 +46,8 @@ std::expected<std::vector<AssetClaim>, std::string> collect_claims(const Version
 std::expected<std::vector<AssetClaim>, std::string> registered_claims(const VersionDB& db,
     const fs::path& subosRoot, const fs::path& libraryRoot, const std::string& home);
 
-// `root`: the SubOS whose record of copies proves the copies among them
-// (empty: no copy is proven).
+// `root`: the SubOS whose record of placed files proves the copies and
+// Windows hard links among them (empty: none is proven by a record).
 std::expected<std::vector<AssetChange>, std::string> obsolete_assets(
     std::span<const AssetClaim> claims, std::span<const AssetClaim> desired, const fs::path& root = {});
 std::expected<void, std::string> append_headers(std::vector<AssetChange>& changes,
@@ -109,7 +109,7 @@ std::expected<Prepared, std::string> prepare_projection_change(
     std::span<const fs::path> releasedSources = {});
 
 // Whether the entry at `destination` is what xlings placed there from
-// `source`: a link to it, the same file (a Windows hard link), or a copy the
+// `source`: a link to it, the same file (a Windows hard link), or a file the
 // root's record names, unchanged. `self doctor` asks it of a declared file
 // that is not a symbolic link, which is how Windows places files.
 bool placed_from(const fs::path& subosRoot, const fs::path& destination, const fs::path& source);
@@ -120,10 +120,12 @@ bool placed_from(const fs::path& subosRoot, const fs::path& destination, const f
 // An entry is placed as a link to its source -- a symbolic link on POSIX; on
 // Windows a junction for a directory, a hard link for a file -- and a file no
 // link can reach (another volume, a filesystem without links, #755) is copied.
-// A link proves itself; a copy is proven by the root's record of copies
-// (`<root>/.placed-copies.json`: destination, source, the copy's size and
-// time), written before the copy is published and pruned at commit to the
-// copies that are there. A copy whose source changed since is replaced.
+// A symbolic link proves itself. A copy, and any file on Windows (a hard link
+// holds the payload's old file once the package is reinstalled), is proven by
+// the root's record of placed files (`<root>/.placed-files.json`: destination,
+// source, the file's size and time), written before the file is published and
+// pruned at commit to the files that are there. One whose source changed
+// since is replaced.
 std::expected<Prepared, std::string> preflight_materialization(
     std::span<const AssetChange> changes, std::span<const AssetClaim> claims,
     const fs::path& subosRoot);

@@ -27,7 +27,7 @@ on `C:` -- a GitHub Windows runner, or a workspace on a second disk -- xlings
 places the files it cannot link as **copies** (since 2026.12.5.3; before, the
 install stopped with "cannot create derived link", #755). Directories are
 junctions, which cross volumes. A copy is recorded in the SubOS
-(`.placed-copies.json`), follows `xlings use`, is replaced when its package is
+(`.placed-files.json`), follows `xlings use`, is replaced when its package is
 reinstalled and goes with the package; one you edit is yours and kept
 ([derived state](specs/derived-state.md) §5). Nothing to set: a home on the
 project's drive (`XLINGS_HOME`) avoids the copies, not a failure.

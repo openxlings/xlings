@@ -37,18 +37,21 @@ std::expected<bool, std::string> present_(const fs::path& path) {
     if (ec) return std::unexpected(path.string() + ": " + ec.message());
     return true;
 }
-// ── Copies ──────────────────────────────────────────────────────────────
+// ── The record of placed files ──────────────────────────────────────────
 //
 // A file placed by copying (platform::place_file: no link reaches its source
 // -- another volume, a filesystem without links, #755) proves nothing by
 // itself: it is neither a link to the source nor the same file object, and
-// equal bytes do not prove whose a file is. The root keeps a record of the
-// copies it was given (`.placed-copies.json`): the destination, the source,
-// and the size and time the copy had. A copy is xlings' own while it is as
-// recorded; one whose size or time changed is someone's edit and is kept, as
-// any entry not proven ours is. The record is written before the copy is
-// published and leaves with it, so a crash leaves a record without a file
-// (nothing), never a file without a record (a user's file in the way).
+// equal bytes do not prove whose a file is. Neither does a Windows hard link
+// once its package is reinstalled: the payload's file is a new object, and
+// the link holds the old one. The root keeps a record of the files it was
+// given that way (`.placed-files.json`): every copy, and every file on
+// Windows -- the destination, the source, and the size and time the file had.
+// Such a file is xlings' own while it is as recorded; one whose size or time
+// changed is someone's edit and is kept, as any entry not proven ours is. The
+// record is written before the file is published and leaves with it, so a
+// crash leaves a record without a file (nothing), never a file without a
+// record (a user's file in the way).
 struct Copy {
     fs::path source;
     std::uintmax_t size { 0 };
@@ -61,7 +64,7 @@ struct Copies {
     std::map<std::string, std::vector<Copy>> at;   // destination, relative to the root
     std::string unreadable;                        // a record there that could not be read
 };
-constexpr std::string_view copies_file_ = ".placed-copies.json";
+constexpr std::string_view copies_file_ = ".placed-files.json";
 
 std::optional<std::pair<std::uintmax_t, std::int64_t>> stat_(const fs::path& path) {
     std::error_code ec;
@@ -210,7 +213,8 @@ std::expected<std::vector<fs::path>, std::string> entries_(const fs::path& path)
 }
 // A directory is linked (a junction on Windows, which crosses volumes); a
 // file is linked where a link reaches its source and copied where none can
-// (platform::place_file). True: it was copied, and needs its record.
+// (platform::place_file). True: it needs its record -- a copy, or any file on
+// Windows, whose hard link stops proving itself when the payload is replaced.
 std::expected<bool, std::string> link_(const fs::path& source, const fs::path& destination) {
     std::error_code ec;
     if (fs::is_directory(source, ec)) {
@@ -225,7 +229,7 @@ std::expected<bool, std::string> link_(const fs::path& source, const fs::path& d
     if (!placed)
         return std::unexpected(std::format("{}: cannot place {}: {}", destination.string(), source.string(), placed.error()));
     if (placed->copied) log::debug("[xvm] copied {} ({})", source.string(), placed->why);
-    return placed->copied;
+    return placed->copied || platform::is_windows;
 }
 std::expected<fs::path, std::string> scratch_(const fs::path& directory) {
     std::random_device random;
@@ -734,10 +738,22 @@ std::expected<void, std::string> Applied::commit() {
     if (const auto& copies = state_->copies; copies.unreadable.empty()) {
         auto kept = copies;
         for (auto it = kept.at.begin(); it != kept.at.end();) {
-            const auto now = stat_(kept.root / fs::path(it->first));
-            std::erase_if(it->second, [&](const Copy& copy) {
-                return !now || copy.size != now->first || copy.time != now->second;
-            });
+            const auto path = kept.root / fs::path(it->first);
+            const auto now = stat_(path);
+            std::vector<Copy> still;
+            for (auto copy : it->second) {
+                if (!now) break;
+                if (copy.size != now->first || copy.time != now->second) {
+                    // A hard link whose source changed in place is still
+                    // that file: its record follows it.
+                    std::error_code ec;
+                    if (!fs::equivalent(path, copy.source, ec) || ec) continue;
+                    copy.size = now->first;
+                    copy.time = copy.sourceTime = now->second;
+                }
+                if (std::ranges::find(still, copy) == still.end()) still.push_back(std::move(copy));
+            }
+            it->second = std::move(still);
             it = it->second.empty() ? kept.at.erase(it) : std::next(it);
         }
         if (kept.at != (state_->recorded ? copies : state_->before).at)

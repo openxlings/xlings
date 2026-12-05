@@ -442,8 +442,8 @@ bool copied_(const fs::path& path) {
 }
 nlohmann::json copies_(const fs::path& scope) {
     std::error_code ec;
-    if (!fs::exists(scope / ".placed-copies.json", ec)) return nlohmann::json::object();
-    return nlohmann::json::parse(tk::read_file(scope / ".placed-copies.json"));
+    if (!fs::exists(scope / ".placed-files.json", ec)) return nlohmann::json::object();
+    return nlohmann::json::parse(tk::read_file(scope / ".placed-files.json"));
 }
 std::expected<void, std::string> apply_(std::span<const m::AssetChange> changes,
                                         std::span<const m::AssetClaim> claims, const fs::path& scope,
@@ -495,12 +495,49 @@ XTEST(XvmMaterialize, AFileNoLinkReachesIsCopiedAndProvenByItsRecord, .area = "x
     ASSERT_TRUE(removed) << removed.error();
     std::error_code ec;
     EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
-    EXPECT_FALSE(fs::exists(scope / ".placed-copies.json", ec));
-    // Where a link is taken, it is a link and nothing is recorded.
+    EXPECT_FALSE(fs::exists(scope / ".placed-files.json", ec));
+    // Where a link is taken, it is a link. A symbolic link proves itself and
+    // is not recorded; a Windows hard link is (see the next case).
     auto linked = apply_(place, {}, scope);
     ASSERT_TRUE(linked) << linked.error();
     EXPECT_FALSE(copied_(destination));
-    EXPECT_FALSE(fs::exists(scope / ".placed-copies.json", ec));
+    EXPECT_EQ(fs::exists(scope / ".placed-files.json", ec), tk::is_windows);
+}
+
+// A reinstall replaces the payload's files with new ones. A symbolic link
+// still names the path; a Windows hard link holds the old file, and only its
+// record says xlings placed it (#754: a revision's reinstall left a withdrawn
+// completion behind on Windows, and refused to place it again).
+XTEST(XvmMaterialize, AFileWhosePayloadWasReplacedIsStillXlingsOwn, .area = "xvm",
+      .covers = {"PLACE-COPY-WHERE-NO-LINK"}) {
+    auto home = tk::Home::isolated("asset-payload-replaced");
+    const auto scope = home.dir() / "subos/default";
+    fs::create_directories(scope);
+    const auto source = home.dir() / "data/xpkgs/demo/1/share/demo.bash";
+    tk::write_file(source, "complete -W one demo\n");
+    const auto destination = scope / "usr/share/bash-completion/completions/demo";
+    const std::vector<m::AssetChange> place{{source, destination}};
+    const std::vector<m::AssetClaim> claims{{source, destination}};
+    ASSERT_TRUE(apply_(place, {}, scope));
+
+    // The package reinstalled: its file is a new one, later.
+    const auto time = fs::last_write_time(source);
+    fs::remove(source);
+    tk::write_file(source, "complete -W one two demo\n");
+    fs::last_write_time(source, time + std::chrono::seconds(10));
+    auto placed = apply_(place, claims, scope);
+    ASSERT_TRUE(placed) << placed.error();
+    EXPECT_EQ(tk::read_file(destination), "complete -W one two demo\n");
+
+    // And again, then removed: still proven, and nothing is left.
+    fs::remove(source);
+    tk::write_file(source, "complete -W three demo\n");
+    fs::last_write_time(source, time + std::chrono::seconds(20));
+    auto removed = apply_(std::vector<m::AssetChange>{{{}, destination, true}}, claims, scope);
+    ASSERT_TRUE(removed) << removed.error();
+    std::error_code ec;
+    EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
+    EXPECT_FALSE(fs::exists(scope / ".placed-files.json", ec));
 }
 
 XTEST(XvmMaterialize, AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed, .area = "xvm",
@@ -526,10 +563,10 @@ XTEST(XvmMaterialize, AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed, .area 
     // A record that cannot be read proves nothing, and a copy that needs it
     // says which file it is and what to do.
     fs::remove(destination);
-    tk::write_file(scope / ".placed-copies.json", "{ not json");
+    tk::write_file(scope / ".placed-files.json", "{ not json");
     const auto unreadable = apply_(std::vector<m::AssetChange>{{source, destination}}, {}, scope);
     ASSERT_FALSE(unreadable);
-    EXPECT_NE(unreadable.error().find(".placed-copies.json"), std::string::npos) << unreadable.error();
+    EXPECT_NE(unreadable.error().find(".placed-files.json"), std::string::npos) << unreadable.error();
     EXPECT_NE(unreadable.error().find("remove it"), std::string::npos) << unreadable.error();
     std::error_code ec;
     EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
@@ -579,5 +616,5 @@ XTEST(XvmMaterialize, ACopyIsRecordedBeforeItIsPublishedAndARollbackTakesBoth, .
     ASSERT_TRUE(applied->rollback());
     std::error_code ec;
     EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
-    EXPECT_FALSE(fs::exists(scope / ".placed-copies.json", ec));
+    EXPECT_FALSE(fs::exists(scope / ".placed-files.json", ec));
 }

@@ -92,7 +92,7 @@ XTEST(CrossVolume, AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage, .area 
     // #755: this install stopped with "cannot create derived link".
     const auto install = in_project({"install", "probe@1.0.0", "-y"});
     ASSERT_EQ(install.exit_code, 0) << install.transcript();
-    const auto record = hc::read_json(subos / ".placed-copies.json");
+    const auto record = hc::read_json(subos / ".placed-files.json");
     for (const auto& dst : placed) {
         EXPECT_NE(read_or_none(subos / dst).find("v1.0.0"), std::string::npos) << dst << install.transcript();
         EXPECT_EQ(fs::hard_link_count(subos / dst, ec), 1u) << dst << ": a copy, not a link";
@@ -118,7 +118,7 @@ XTEST(CrossVolume, AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage, .area 
     const auto remove = in_project({"remove", "probe", "--all", "-y"});
     EXPECT_EQ(remove.exit_code, 0) << remove.transcript();
     for (const auto& dst : placed) EXPECT_FALSE(fs::exists(fs::symlink_status(subos / dst, ec))) << dst;
-    const auto left = fs::exists(subos / ".placed-copies.json", ec) ? hc::read_json(subos / ".placed-copies.json")
+    const auto left = fs::exists(subos / ".placed-files.json", ec) ? hc::read_json(subos / ".placed-files.json")
                                                                    : Json::object();
     EXPECT_TRUE(left.value("copies", Json::object()).empty()) << left.dump();
     fs::remove_all(project, ec);

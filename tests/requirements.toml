@@ -1376,7 +1376,7 @@ status = "required"
 # ── 2026.12.5.3: cross-volume placement, revision reinstalls (#755, #754) ──
 
 [PLACE-COPY-WHERE-NO-LINK]
-text = "a package file no link can reach (another volume, a filesystem without links) is placed as a copy with the source's time and recorded in the SubOS's record of copies before it is published; the copy is xlings' own while it is as recorded (replaced when its source changes, removed with its package, its record gone with it), an edited copy is the user's and kept, and a rolled-back placement leaves neither copy nor record (#755)"
+text = "a package file no link can reach (another volume, a filesystem without links) is placed as a copy with the source's time; a copy, and on Windows any placed file (a hard link holds the old file once the payload is reinstalled), is recorded in the SubOS's record of placed files before it is published and is xlings' own while it is as recorded (replaced when its source changes, removed with its package, its record gone with it); an edited one is the user's and kept, and a rolled-back placement leaves neither file nor record (#755, #754)"
 status = "required"
 
 [PLACE-CROSS-VOLUME]
