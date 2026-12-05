@@ -8,6 +8,13 @@ on:
     branches: [main, master, 'release/**']
   pull_request:
     branches: [main, master, 'release/**']
+  # A run of a branch by hand: the whole matrix, Luban's lanes when asked.
+  workflow_dispatch:
+    inputs:
+      luban:
+        description: Run Luban's tests and jobs too (they are paused)
+        type: boolean
+        default: false
 
 # A newer push to the same PR supersedes the run in flight; main and release
 # branches keep every run (each one is a commit that landed).
@@ -16,6 +23,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # Luban's CI is paused (design 2026-12-05-fix-release-2026.12.5.3 §3.6):
+  # its tests (luban/tests), its jobs and its release artifacts run only when
+  # the repository variable LUBAN_CI is `on`, on a PR labelled `ci:luban`, or
+  # in a run dispatched with `luban`. Off, the tests are left out of every
+  # lane (`xdev --skip-tree luban/tests`) and the report keeps Luban's
+  # requirement IDs declared, not required (`xdev report --declared`). A job
+  # cannot read this env in its `if:`; those repeat the expression.
+  LUBAN_CI: ${{ (vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true) && 'on' || 'off' }}
   # An xim-pkgindex branch whose packages are not published yet (a PR's,
   # while both PRs are in flight; the repository variable is unset when the
   # index PR merges): what CI installs its tools from (tools/ci/xlings_tools.sh)
@@ -199,6 +214,7 @@ jobs:
   # Its own optimized build, beside the others.
   desktop-payloads:
     needs: plan
+    if: vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -297,6 +313,7 @@ jobs:
           state: consume
 
       - name: The fonts Luban OS ships (its layout baselines')
+        if: env.LUBAN_CI == 'on'
         run: bash tools/ci/luban_fonts.sh
 
       - name: Measured durations, as the plan job took them
@@ -311,7 +328,8 @@ jobs:
           shard='${{ matrix.shard }}'
           timings=()
           [[ -f "$RUNNER_TEMP/timings/timings.json" ]] && timings=(--timings "$RUNNER_TEMP/timings/timings.json")
-          "$XDEV" test --lane-config unit --shard "$shard" "${timings[@]}" --out "target/xdev/linux-unit-${shard%%/*}"
+          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
+          "$XDEV" test --lane-config unit --shard "$shard" "${timings[@]}" "${skip[@]}" --out "target/xdev/linux-unit-${shard%%/*}"
 
       - name: Attach the run
         uses: actions/upload-artifact@v4
@@ -360,13 +378,15 @@ jobs:
           state: consume
 
       - name: The fonts Luban OS ships (its layout baselines')
+        if: env.LUBAN_CI == 'on'
         run: bash tools/ci/luban_fonts.sh
 
       - name: The static gates' programs
         run: |
           # Built now, run on the release build once it is attached.
+          luban=(); [[ "$LUBAN_CI" == on ]] && luban=(e2e/test_luban)
           for test in e2e/test_domain_source e2e/test_domain_producer e2e/test_subos_perf e2e/test_home_perf \
-                      unit/test_root_generation_perf e2e/test_luban e2e/test_hook_runtime \
+                      unit/test_root_generation_perf "${luban[@]}" e2e/test_hook_runtime \
                       e2e/test_subos_network; do
             mcpp test --no-run "$test"
           done
@@ -482,6 +502,7 @@ jobs:
       # release client: a development build cannot enter a root.
       - name: Luban OS first use, with the release client
         id: first_use
+        if: env.LUBAN_CI == 'on'
         env:
           XDEV_LANE: linux-luban-os-first-use
           XDEV_LANE_CAPS: linux,posix,pty,xlings-bin,static-xlings,userns,bwrap,sandbox,network
@@ -580,7 +601,8 @@ jobs:
 
       - name: "E2E suite (E2E-02..E2E-42, timed)"
         run: |
-          "$XDEV" test --no-mcpp --suite e2e-shell --tarball build/release.tar.gz \
+          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
+          "$XDEV" test --no-mcpp --suite e2e-shell "${skip[@]}" --tarball build/release.tar.gz \
             --out target/xdev/linux-e2e
 
       - name: Attach the e2e run
@@ -804,7 +826,8 @@ jobs:
           chmod +x "$xdev"
           weights=()
           if [[ -f target/xdev/history/timings.json ]]; then weights+=(--timings target/xdev/history/timings.json); fi
-          matrix="$("$xdev" ci plan --no-mcpp --suite distro --platform linux --lane main --shards "$(python3 tools/ci/lane_matrix.py --count distro)" --require-metadata "${weights[@]}")"
+          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
+          matrix="$("$xdev" ci plan --no-mcpp --suite distro --platform linux --lane main --shards "$(python3 tools/ci/lane_matrix.py --count distro)" --require-metadata "${weights[@]}" "${skip[@]}")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   distro:
@@ -853,7 +876,8 @@ jobs:
 
       - name: Roots, images, boots
         run: |
-          "$XDEV" test --no-mcpp --suite distro --lane main --shard '${{ matrix.shard }}' \
+          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
+          "$XDEV" test --no-mcpp --suite distro --lane main --shard '${{ matrix.shard }}' "${skip[@]}" \
             --require-metadata --out target/xdev/linux-distro-${{ strategy.job-index }}
 
       # The luban-tiny tarball the image scenario exported, for wsl --import.
@@ -962,7 +986,9 @@ jobs:
   # without it the job says so and passes, as the layers only report yet (E4).
   luban-os-ci:
     needs: release
-    if: needs.release.outputs.release_ready == 'true'
+    if: >-
+      needs.release.outputs.release_ready == 'true' && (vars.LUBAN_CI == 'on'
+      || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true)
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.LUBAN_OS_CI_TOKEN }}
@@ -1026,15 +1052,20 @@ jobs:
           if [[ -f target/xdev/history/trend.json ]]; then history+=(--trend target/xdev/history/trend.json); fi
           mkdir -p target/xdev/current-report
           status=0
+          # Luban's IDs: required when its tests ran, declared (a test of
+          # xlings' may name one) while they are paused.
+          luban=(--declared luban/tests/requirements.toml)
+          [[ "$LUBAN_CI" == on ]] && luban=(--requirements luban/tests/requirements.toml)
           "$xdev" report "${args[@]}" "${history[@]}" --summary \
-            --requirements tests/requirements.toml --requirements luban/tests/requirements.toml --fail-uncovered \
+            --requirements tests/requirements.toml "${luban[@]}" --fail-uncovered \
             --write target/xdev/current-report --timings-out target/xdev/current-report/timings.json || status=$?
           python3 - <<'PY' || status=1
           import json
           from pathlib import Path
           report = json.loads(Path('target/xdev/current-report/report.json').read_text())
-          # Windows quoting has its own mandatory Windows gate.
-          elsewhere = {'SUBOS-CMD-WIN-QUOTING'}
+          # Windows quoting and a project on another volume than the home
+          # have their own mandatory Windows gates.
+          elsewhere = {'SUBOS-CMD-WIN-QUOTING', 'PLACE-CROSS-VOLUME'}
           missing = [name for name, evidence in report['requirements'].items()
                      if name not in elsewhere and not evidence['passed_by']]
           assert not missing, f'required behavior lacks passing execution evidence: {missing}'
@@ -1103,6 +1134,7 @@ jobs:
           state: consume
 
       - name: The fonts Luban OS ships (its layout baselines')
+        if: env.LUBAN_CI == 'on'
         run: bash tools/ci/luban_fonts.sh
 
       - name: Measured durations, as the plan job took them
@@ -1117,7 +1149,8 @@ jobs:
           shard='${{ matrix.shard }}'
           timings=()
           [[ -f "$RUNNER_TEMP/timings/timings.json" ]] && timings=(--timings "$RUNNER_TEMP/timings/timings.json")
-          "$XDEV" test --lane-config asan --shard "$shard" "${timings[@]}" --out "target/xdev/linux-asan-${shard%%/*}"
+          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
+          "$XDEV" test --lane-config asan --shard "$shard" "${timings[@]}" "${skip[@]}" --out "target/xdev/linux-asan-${shard%%/*}"
 
       - name: Attach the run
         uses: actions/upload-artifact@v4

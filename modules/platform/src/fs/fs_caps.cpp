@@ -75,23 +75,86 @@ fs::path local_private_dir(std::string_view name) {
     return {};
 }
 
+namespace {
+// What fs_caps measured, per filesystem, for this process.
+struct Known {
+    std::mutex lock;
+    std::map<std::uint64_t, FsCaps> caps;
+};
+Known& known_() {
+    static Known known;
+    return known;
+}
+}  // namespace
+
 FsCaps fs_caps(const fs::path& dir) {
-    static std::mutex lock;
-    static std::map<std::uint64_t, FsCaps> known;
+    auto& known = known_();
     const auto device = native::device_of(dir);
     {
-        std::scoped_lock guard(lock);
+        std::scoped_lock guard(known.lock);
         if (device != 0)
-            if (const auto it = known.find(device); it != known.end()) return it->second;
+            if (const auto it = known.caps.find(device); it != known.caps.end()) return it->second;
     }
     auto caps = probe_fs_caps(dir);
     // An unmeasured answer is not kept: the next directory of that filesystem
     // may be writable.
     if (device != 0 && caps.measured) {
-        std::scoped_lock guard(lock);
-        known.emplace(device, caps);
+        std::scoped_lock guard(known.lock);
+        known.caps.emplace(device, caps);
     }
     return caps;
+}
+
+AssumedFsCaps::AssumedFsCaps(const fs::path& dir, FsCaps caps) : device_(native::device_of(dir)) {
+    auto& known = known_();
+    std::scoped_lock guard(known.lock);
+    if (const auto it = known.caps.find(device_); it != known.caps.end()) previous_ = it->second;
+    known.caps.insert_or_assign(device_, std::move(caps));
+}
+
+AssumedFsCaps::~AssumedFsCaps() {
+    auto& known = known_();
+    std::scoped_lock guard(known.lock);
+    if (previous_) known.caps.insert_or_assign(device_, *previous_);
+    else known.caps.erase(device_);
+}
+
+std::expected<PlacedFile, std::string> place_file(const fs::path& source, const fs::path& destination) {
+    const auto dir = destination.parent_path();
+    const auto caps = fs_caps(dir);
+    PlacedFile placed{.copied = true};
+    std::error_code ec;
+    if constexpr (is_windows) {
+        const auto from = native::device_of(source.parent_path()), to = native::device_of(dir);
+        if (!caps.hard_links) placed.why = "the filesystem of " + dir.string() + " takes no hard links";
+        else if (from != 0 && to != 0 && from != to)
+            placed.why = "a hard link cannot reach " + source.string() + " on another volume";
+        else {
+            fs::create_hard_link(source, destination, ec);
+            if (!ec) return PlacedFile{};
+            placed.why = "the hard link was refused: " + ec.message();
+        }
+    } else {
+        if (!caps.symlinks) placed.why = "the filesystem of " + dir.string() + " takes no symbolic links";
+        else {
+            fs::create_symlink(source, destination, ec);
+            if (!ec) return PlacedFile{};
+            placed.why = "the symbolic link was refused: " + ec.message();
+        }
+    }
+    ec.clear();
+    fs::copy_file(source, destination, fs::copy_options::none, ec);
+    if (ec) return std::unexpected(placed.why + "; the copy failed too: " + ec.message());
+    // The source's time, so a copy says which file it was made from without
+    // reading either (the shims' copies do the same, xself/init.cpp).
+    const auto when = fs::last_write_time(source, ec);
+    if (!ec) fs::last_write_time(destination, when, ec);
+    if (ec) {
+        const auto why = ec.message();
+        fs::remove(destination, ec);
+        return std::unexpected(placed.why + "; the copy's time could not be set: " + why);
+    }
+    return placed;
 }
 
 std::expected<void, std::string> publish_no_replace(const fs::path& from, const fs::path& to, const FsCaps& caps) {

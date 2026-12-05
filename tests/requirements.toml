@@ -1381,3 +1381,29 @@ status = "required"
 [PKG-COMPLETION-PROTOCOL]
 text = "a package that declares xvm.add(name, { completion = { protocol = \"cmdline\" } }) gets its four adapters written by the host (cmdline's, naming only the program and the word it answers on) into its payload and placed as declared files: bash completes what the program answers through its shim, and remove takes them away"
 status = "required"
+
+# ── 2026.12.5.3: cross-volume placement, revision reinstalls (#755, #754) ──
+
+[PLACE-COPY-WHERE-NO-LINK]
+text = "a package file no link can reach (another volume, a filesystem without links) is placed as a copy with the source's time and recorded in the SubOS's record of copies before it is published; the copy is xlings' own while it is as recorded (replaced when its source changes, removed with its package, its record gone with it), an edited copy is the user's and kept, and a rolled-back placement leaves neither copy nor record (#755)"
+status = "required"
+
+[PLACE-CROSS-VOLUME]
+text = "on Windows, a project whose SubOS is on another volume than the home installs a package that places files (its completion) as copies, switches its version and removes it, leaving no file and no record (#755)"
+status = "required"
+
+[REINSTALL-WITHDRAWS-DROPPED]
+text = "a reinstall of the same release whose config() no longer registers a member (an index revision that drops a program or a completion) withdraws that member -- its shim and placed files -- in the same transaction and registers the rest, and a member a later revision adds is active with the release that is (it used to stay inactive, never placed); a batch of another release still may not rewrite part of the group (#754)"
+status = "required"
+
+[OVERLAY-IDENTICAL-NAME]
+text = "--add-xpkg of a recipe identical to one an index ships names it by the namespace the recipe declares (config:<name>), else the index's, and gives that full name to install (#754)"
+status = "required"
+
+[REMOVE-ONE-PACKAGE]
+text = "remove takes one package: a second word that is an installed package and not a version of the first is a usage error (exit 2) naming both ways to say it, and the plan line says the version once (#754)"
+status = "required"
+
+[CI-LUBAN-SWITCH]
+text = "Luban's tests, jobs and release artifacts run only when the switch is on (repository variable LUBAN_CI=on, the PR label ci:luban, or a dispatch with luban=true): off, the lane plan leaves out the tests under luban/tests and the report Luban's requirements"
+status = "required"

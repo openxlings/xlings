@@ -10,6 +10,12 @@
 #
 # `xdev test --lane-config <lane> --shard i/n` runs one machine's share;
 # `python3 tools/ci/lane_matrix.py <lane>` prints the workflow's matrix.
+#
+# Luban's tests (luban/tests) are paused (design 2026-12-05-fix-release-
+# 2026.12.5.3 §3.6): every lane runs with `--skip-tree luban/tests` unless the
+# workflow's LUBAN_CI is on (the repository variable LUBAN_CI=on, the PR label
+# ci:luban, or a dispatch with luban), and the report keeps Luban's
+# requirement IDs declared, not required (`xdev report --declared`).
 
 # A shard costs half a minute to set up (the round's build is reused), so the
 # unit lane is cut fine; its families take most of a shard's time.

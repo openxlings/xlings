@@ -29,6 +29,9 @@ xlings remove broken --force -y
 
 ## Refusals
 
+- One package per command: `xlings remove ripgrep gh`, where `gh` is an
+  installed package and not a version of ripgrep, is a usage error (exit 2)
+  naming `xlings remove ripgrep` and `xlings remove gh`.
 - `xim.remove_absent`: not installed in this scope; the error names the
   scope that has it and the command (`--subos <name>`).
 - Other packages depend on it: they are listed; `--force` removes it anyway.

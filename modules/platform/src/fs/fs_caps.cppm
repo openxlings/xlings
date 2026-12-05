@@ -54,6 +54,36 @@ FsCaps probe_fs_caps(const std::filesystem::path& dir);
 std::expected<void, std::string> publish_no_replace(const std::filesystem::path& from,
                                                     const std::filesystem::path& to, const FsCaps& caps);
 
+// How place_file put a file: a link, or a copy and why no link could be made.
+struct PlacedFile {
+    bool copied { false };
+    std::string why;   // a copy: the link that was not made, and the reason
+};
+
+// A file of a package at `destination` (a name that is not there yet), from
+// `source`: the link this platform makes without privilege -- a symbolic link
+// on POSIX, a hard link on Windows -- where the filesystems take one, else a
+// copy that keeps the source's modification time. A hard link cannot cross
+// volumes (a project on D:, the home on C:), and a filesystem without links
+// (FAT, exFAT) takes none: fs_caps of the destination's directory and the two
+// volumes decide. A link that should have been taken and was refused (NTFS
+// keeps at most 1023 names of one file) is copied too, and the reason said.
+std::expected<PlacedFile, std::string> place_file(const std::filesystem::path& source,
+                                                  const std::filesystem::path& destination);
+
+// What fs_caps answers for the filesystem holding `dir` while this lives, in
+// place of its measurement: how a test stands on a filesystem it is not on.
+class AssumedFsCaps {
+public:
+    AssumedFsCaps(const std::filesystem::path& dir, FsCaps caps);
+    ~AssumedFsCaps();
+    AssumedFsCaps(const AssumedFsCaps&) = delete;
+    AssumedFsCaps& operator=(const AssumedFsCaps&) = delete;
+private:
+    std::uint64_t device_ { 0 };
+    std::optional<FsCaps> previous_;
+};
+
 }  // namespace xlings::platform
 
 // What each system provides for the above (os/fs_linux.cpp, os/fs_macos.cpp,

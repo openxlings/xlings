@@ -261,3 +261,51 @@ XTEST(XdevCli, TrendArtifactsPreserveMemberAndPlatformAndFeedFutureShardPlans,
     const auto matrix = json::parse(plan.out);
     EXPECT_EQ(matrix["include"][0]["estimated_ms"], 4500);
 }
+
+// Luban's CI paused (tests/lanes.toml, design 2026-12-05 §3.6): `--skip-tree`
+// leaves the tests under a tree out of a plan, and `report --declared` keeps
+// that tree's requirement IDs known -- a test elsewhere may name one -- and
+// requires none of them.
+XTEST(XdevCli, ASkippedTreeIsLeftOutAndItsRequirementsAreDeclaredNotRequired,
+      .area = "testkit", .covers = {"CI-LUBAN-SWITCH"}) {
+    Fixture fixture;
+    if (!fixture.binary || !*fixture.binary) GTEST_SKIP() << "set XDEV_BIN to the built xdev";
+    const auto root = fixture.home.root();
+    tk::write_file(root / "tests/unit/kept.cpp", "import std;");
+    tk::write_file(root / "luban/tests/unit/paused.cpp", "import std;");
+    const auto inventory = fixture.discovery({row("unit/kept", "tests/unit/kept.cpp", {test_case("Kept.Case")}),
+                                              row("unit/paused", "luban/tests/unit/paused.cpp", {test_case("Paused.Case")})});
+    const auto tests_of = [&](std::vector<std::string> extra) {
+        std::vector<std::string> args{"ci", "plan", "--platform", "linux", "--discovery", inventory.string()};
+        args.insert(args.end(), extra.begin(), extra.end());
+        const auto planned = fixture.run(args);
+        EXPECT_EQ(planned.exit_code, 0) << planned.transcript();
+        std::set<std::string> ids;
+        for (const auto& shard : json::parse(planned.out)["include"])
+            for (const auto& id : shard["tests"]) ids.insert(id.get<std::string>());
+        return ids;
+    };
+    EXPECT_EQ(tests_of({}), (std::set<std::string>{"unit/kept", "unit/paused"}));
+    EXPECT_EQ(tests_of({"--skip-tree", "luban/tests"}), (std::set<std::string>{"unit/kept"}));
+
+    // A run of the kept tree: its test names its own ID and one of the paused
+    // tree's; another of the paused tree's has no test that ran.
+    tk::write_file(root / "xlings-req.toml", "[KEPT-ID]\ntext = \"kept\"\nstatus = \"required\"\n");
+    tk::write_file(root / "luban-req.toml", "[SHARED-ID]\ntext = \"named by a kept test\"\nstatus = \"required\"\n"
+                                            "[PAUSED-ID]\ntext = \"only its own tree's tests\"\nstatus = \"required\"\n");
+    const auto input = root / "run";
+    tk::write_file(input / "lane.json", json{{"name", "linux-unit"}, {"platform", "linux"}, {"run", "1"},
+        {"declared", json::array()}, {"probes", json::object()}}.dump());
+    tk::write_file(input / "meta.ndjson", json{{"test", "Kept.Case"}, {"area", "fixture"},
+        {"covers", {"KEPT-ID", "SHARED-ID"}}, {"requires", json::array()}}.dump() + "\n");
+    tk::write_file(input / "cases.ndjson", json{{"program", "unit/kept"}, {"test", "Kept.Case"},
+        {"status", "pass"}, {"ms", 1}}.dump() + "\n");
+    const auto required = fixture.run({"report", "--in", input.string(), "--requirements",
+        (root / "xlings-req.toml").string(), "--requirements", (root / "luban-req.toml").string(), "--fail-uncovered"});
+    EXPECT_NE(required.exit_code, 0) << "PAUSED-ID has no test: " << required.transcript();
+    const auto declared = fixture.run({"report", "--in", input.string(), "--requirements",
+        (root / "xlings-req.toml").string(), "--declared", (root / "luban-req.toml").string(), "--fail-uncovered"});
+    EXPECT_EQ(declared.exit_code, 0) << declared.transcript();
+    EXPECT_NE(declared.out.find("2 paused"), std::string::npos) << declared.out;
+    EXPECT_EQ(declared.out.find("unknown IDs in tests\n\nTests naming"), std::string::npos) << declared.out;
+}

@@ -32,6 +32,10 @@ env:
   XLINGS_RELEASE_MIRROR: GLOBAL
   GIT_TERMINAL_PROMPT: '0'
 
+# Luban's CI is paused (xlings-ci-linux.yml, LUBAN_CI): after a release and
+# on the schedule these run only when the repository variable LUBAN_CI is
+# `on` -- a release of xlings alone does not move luban and luban-os in the
+# index, which `index` would wait four hours for. A dispatch always runs.
 jobs:
   # After a release, the suites wait for the published index to carry it:
   # its bump is merged after the release, and a suite that ran before made
@@ -39,7 +43,7 @@ jobs:
   # the previous luban (luban-host asserts it is the release's).
   index:
     name: the published index carries the release
-    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && vars.LUBAN_CI == 'on' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 250
     steps:
@@ -71,6 +75,7 @@ jobs:
     needs: index
     if: >-
       ${{ !cancelled()
+          && (github.event_name == 'workflow_dispatch' || vars.LUBAN_CI == 'on')
           && (needs.index.result == 'success' || needs.index.result == 'skipped')
           && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ${{ matrix.os }}

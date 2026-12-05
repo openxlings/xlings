@@ -156,6 +156,14 @@ A lane may name its own tests (`tests`: any of them in a test's id); the
 `luban-desktop` lane is the desktop's real scenarios (Luban OS design
 2026-10-24 §11), run locally before a release and in CI's e2e families.
 
+Luban's tests are paused in CI (design 2026-12-05-fix-release-2026.12.5.3
+§3.6): `--skip-tree luban/tests` leaves out every test whose source (a C++
+test, a suite's script) is under that tree, in `xdev test` and `xdev ci plan`
+alike, and `xdev report --declared luban/tests/requirements.toml` keeps
+Luban's IDs known -- a test of xlings' may name one -- without requiring
+them. A workflow drops both when its LUBAN_CI is on: the repository variable
+`LUBAN_CI=on`, the PR label `ci:luban`, or a dispatch with `luban`.
+
 The Linux round (`xlings-ci-linux.yml`): `plan` (lints, the matrices) starts
 `release` (the one release build) and `build` (the development build); the
 `unit` shards and `acceptance` (checks, then the static gates
@@ -173,7 +181,8 @@ dropped and built from nothing: reuse makes a round faster, never wrong.
 - Network is opt-in: `XDEV_NETWORK=1`.
 
 
-`xdev report --requirements tests/requirements.toml --requirements luban/tests/requirements.toml --fail-uncovered` 检查需求的测试声明。
+`xdev report --requirements tests/requirements.toml --requirements luban/tests/requirements.toml --fail-uncovered` 检查需求的测试声明
+（Luban 的 CI 暂停时，CI 用 `--declared luban/tests/requirements.toml`：这些编号仍可被引用，但不要求覆盖）。
 报告另外列出执行证据，跳过的测试不能证明需求已验证。发布验收使用 `--fail-unverified`
 检查合并后的各车道记录；隔离需求还要求 `proves=isolation`。JSON 报告中的
 `requirements.<id>.declared_by` 与 `passed_by` 分别给出两种证据。

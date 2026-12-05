@@ -82,6 +82,8 @@ xlings config --remove-xpkg hello
 - **`log.warn` 是给用户看的**：显示在命令的总结之后。进度用 `log.info`（`-v` 时显示）。
 - **依赖**按平台声明（`deps = { runtime = {…}, build = {…} }`）。不带命名空间的名字指同一索引里的同名包。
 - 版本上的 **`revision`**：已发布版本的 payload 或 `config()` 的效果变了就提升它——这是安装该版本时（在任何一个 scope）唯一会响应的信号。
+- **重装登记的是这次 `config()` 注册的全部。** 一个 revision 的 `config()` 不再注册某个程序、库或补全，重装的机器上它连同 shim 与放置的文件一起被撤回；新注册的会加进当前激活的版本。xlings 2026.12.5.3 起如此；更早的客户端遇到前一种会拒绝（`xvm-owned-group-incomplete`），所以在索引的 `requires.xlings.min` 到 2026.12.5.3 之前，revision 只增不减。
+- **`installed()`** 回答安装前机器上有什么：返回非空的版本字符串表示已有，xlings 不执行 `install()`；其他返回（`nil`、`false`、`true`、`""`）都表示没有，`install()` 照常执行。返回版本，而不是 `true`。
 - 已发布版本的资源不可变：新的 payload 用新的资产名，并提升 revision。
 - 版本上的 **`floor`**：新 revision 修复的是每个已装副本都有的缺陷时，把 `floor` 提到这个 revision，使用它的程序才会替换旧副本；否则不写，旧副本继续可用，`xlings install` 时才换成新打包。
 - payload 里没有硬链接（Android 和 FAT 拒绝 `link(2)`）。

@@ -107,11 +107,15 @@ the same locally (`tests/README.md`).
   formal release. Bump `mcpp.toml`, `src/core/config.cppm` and
   `luban/os/service/src/service.cppm` (kVersion) together.
 - After `release.yml` is green: push the assets to the CN mirror from a CN machine
-  (`tools/mirror-latest.sh xlings`, then `luban`, `luban-os`, `xdesk` and `luban-cursors`; verify with GET), then
-  write the release into an xim-pkgindex checkout with `tools/bump_index.py <version> <index>`
-  (xlings, luban, luban-os and xim:xdesk, every platform block and `latest`; all or nothing) and open
-  the index PR; bump `pkgs/luban/cursors.lua` by hand when the theme changed. These four packages have
-  no `autoupdate`: their versions are written by this release only.
+  (`tools/mirror-latest.sh xlings`; verify with GET), then write the release into an xim-pkgindex
+  checkout with `tools/bump_index.py <version> <index>` (xlings, every platform block and `latest`)
+  and open the index PR. These packages have no `autoupdate`: their versions are written by the release only.
+- **Luban's CI and releases are paused** (design `2026-12-05-fix-release-2026.12.5.3-design.md` §3.6):
+  its tests, jobs and artifacts run only with the repository variable `LUBAN_CI=on`, the PR label
+  `ci:luban`, or a dispatch with `luban`. A release with Luban (`release.yml` input `luban`) also
+  mirrors `luban`, `luban-os`, `xdesk` and `luban-cursors` and runs `bump_index.py --luban` (xlings, luban,
+  luban-os, xim:xdesk; all or nothing); bump `pkgs/luban/cursors.lua` by hand when the theme changed.
+  `bin/luban` ships in every xlings archive either way.
 - Never pin a released xlings version in CI (`tests/fresh-install/` follows `latest`).
 
 ## Contributing

@@ -1,7 +1,7 @@
 // xdev -- the project's development tool (design §24.3).
 //
 //   xdev test   [pattern] [--suite NAME]... [--no-mcpp] [--out DIR] [--tarball F]
-//   xdev report [--in DIR]... [--summary] [--requirements FILE]... [--fail-uncovered]
+//   xdev report [--in DIR]... [--summary] [--requirements FILE]... [--declared FILE]... [--fail-uncovered]
 //   xdev ci plan
 //   xdev doctor
 //
@@ -132,7 +132,25 @@ struct TestArgs {
     std::string lane_config;
     fs::path fixture_root;
     fs::path lock_directory;
+    // `--skip-tree DIR`: the tests whose source is under DIR are left out --
+    // C++ tests and suite scripts alike (luban/tests while Luban's CI is
+    // paused; tests/lanes.toml).
+    std::vector<std::string> skip_trees;
 };
+
+bool in_skipped_tree(const TestArgs& a, const fs::path& source) {
+    const auto path = source.generic_string();
+    return std::ranges::any_of(a.skip_trees, [&](const std::string& tree) {
+        return path == tree || path.starts_with(tree + "/");
+    });
+}
+// The script a suite's command runs: its first word that names one.
+fs::path script_of(const std::string& command) {
+    std::istringstream words(command);
+    for (std::string word; words >> word;)
+        if (word.ends_with(".sh") || word.ends_with(".py") || word.ends_with(".ps1")) return word;
+    return {};
+}
 
 // A lane of tests/lanes.toml: how many tests run at once on this machine
 // (`jobs`, 0 = one per processor), what the build is given (`mcpp`) and,
@@ -366,6 +384,7 @@ std::expected<Catalog, std::string> catalog(const TestArgs& args, const fs::path
             }
         }
     }
+    std::erase_if(result.tests, [&](const sel::Test& test) { return in_skipped_tree(args, test.source); });
     const auto timingFile = args.timings.empty() ? root / "tests/ci-timings.json" : args.timings;
     if (fs::exists(timingFile)) {
         const auto timings = json::parse(tk::read_file(timingFile), nullptr, false);
@@ -470,6 +489,10 @@ int run_suites(const TestArgs& a, const fs::path& out, const fs::path& root,
         for (const auto& templ : *c->second.list()) {
             const auto commandIndex = index++;
             if (selected && !selected->contains(std::format("script:{}:{}", suite, commandIndex))) continue;
+            if (in_skipped_tree(a, script_of(templ))) {
+                std::println("xdev: [{}] {} -- left out (--skip-tree)", suite, templ);
+                continue;
+            }
             auto command = templ;
             auto replace_all = [&](std::string_view from, const std::string& to) {
                 for (std::size_t pos; (pos = command.find(from)) != std::string::npos;)
@@ -523,7 +546,8 @@ int run_suites(const TestArgs& a, const fs::path& out, const fs::path& root,
 }
 
 int cmd_report_dirs(const std::vector<fs::path>& dirs, bool summary,
-                    const std::vector<fs::path>& requirements, bool fail_uncovered, bool fail_unverified, const fs::path& write_to,
+                    const std::vector<fs::path>& requirements, const std::vector<fs::path>& declared,
+                    bool fail_uncovered, bool fail_unverified, const fs::path& write_to,
                     const fs::path& trend_from = {}, const fs::path& timings_out = {});
 
 int cmd_test(const TestArgs& a) {
@@ -738,7 +762,7 @@ int cmd_test(const TestArgs& a) {
 
     int rc = cmd_report_dirs({out}, env_or("GITHUB_STEP_SUMMARY").size() > 0
                                         && env_or("XDEV_SUMMARY") == "1",
-                             {}, false, false, out);
+                             {}, {}, false, false, out);
     if (mcpp_rc != 0 && rc == 0) {
         // mcpp itself failed before reporting a test (resolution, build).
         std::println(std::cerr, "xdev: `mcpp test` failed without a failing test record");
@@ -778,12 +802,13 @@ struct Requirement {
     std::string id;
     std::string text;
     std::string kind;     // flow | isolation
-    std::string status;   // required | planned | deferred
+    std::string status;   // required | planned | deferred | paused (`--declared`)
     std::string why;
 };
 
 int cmd_report_dirs(const std::vector<fs::path>& dirs, bool summary,
-                    const std::vector<fs::path>& requirements, bool fail_uncovered, bool fail_unverified, const fs::path& write_to,
+                    const std::vector<fs::path>& requirements, const std::vector<fs::path>& declared,
+                    bool fail_uncovered, bool fail_unverified, const fs::path& write_to,
                     const fs::path& trend_from, const fs::path& timings_out) {
     std::vector<Record> records;
     std::vector<json> lanes;
@@ -918,8 +943,14 @@ int cmd_report_dirs(const std::vector<fs::path>& dirs, bool summary,
     if (!requirements.empty()) {
         // Several files (xlings' tests/requirements.toml, Luban's
         // luban/tests/requirements.toml) are one set: an ID is declared once.
+        // A file given with `--declared` declares its IDs and requires none:
+        // the tests that verify them are not run (Luban's while its CI is
+        // paused), and a test elsewhere may still name one.
+        std::vector<std::pair<fs::path, bool>> files;
+        for (const auto& file : requirements) files.emplace_back(file, false);
+        for (const auto& file : declared) files.emplace_back(file, true);
         std::vector<Requirement> reqs;
-        for (const auto& file : requirements) {
+        for (const auto& [file, paused] : files) {
             auto doc = toml::parse_file(file);
             if (!doc) {
                 std::println(std::cerr, "xdev: {}", doc.error());
@@ -947,6 +978,7 @@ int cmd_report_dirs(const std::vector<fs::path>& dirs, bool summary,
                     std::println(std::cerr, "xdev: {}: unknown kind '{}'", r.id, r.kind);
                     return 2;
                 }
+                if (paused) r.status = "paused";
                 reqs.push_back(std::move(r));
             }
         }
@@ -968,8 +1000,9 @@ int cmd_report_dirs(const std::vector<fs::path>& dirs, bool summary,
             }
         }
         std::vector<const Requirement*> uncovered, unverified, planned, deferred;
-        std::size_t required = 0;
+        std::size_t required = 0, paused = 0;
         for (auto& r : reqs) {
+            if (r.status == "paused") { ++paused; continue; }
             if (r.status == "planned") { planned.push_back(&r); continue; }
             if (r.status == "deferred") { deferred.push_back(&r); continue; }
             ++required;
@@ -979,9 +1012,9 @@ int cmd_report_dirs(const std::vector<fs::path>& dirs, bool summary,
                               {"passed_by", verified_by[r.id]}};
         }
         md += std::format("\n### Requirements\n\n{} required: {} declared, {} undeclared · "
-                          "{} planned · {} deferred · {} unknown IDs in tests\n",
+                          "{} planned · {} deferred · {} paused · {} unknown IDs in tests\n",
                           required, required - uncovered.size(), uncovered.size(),
-                          planned.size(), deferred.size(), unknown.size());
+                          planned.size(), deferred.size(), paused, unknown.size());
         md += std::format("\nExecution evidence: {} verified, {} unverified. Skipped tests do not verify a requirement.\n",
                           required - unverified.size(), unverified.size());
         if (!unverified.empty()) {
@@ -1081,6 +1114,7 @@ bool parse_selection_option(const std::vector<std::string>& args, std::size_t& i
     else if (option == "--discovery") out.discovery = value();
     else if (option == "--timings") out.timings = value();
     else if (option == "--write-discovery") out.write_discovery = value();
+    else if (option == "--skip-tree") out.skip_trees.push_back(value());
     else if (option == "--shard") {
         const auto shard = sel::parse_shard(value());
         if (!shard) throw std::invalid_argument(shard.error());
@@ -1100,11 +1134,14 @@ int usage() {
     std::println(std::cerr,
         "usage: xdev <command>\n"
         "  test   [unit|e2e|perf|pattern] [--lane pr|main|nightly] [--shard i/n] [--changed BASE]\n"
-        "         [-j N] [--lane-config NAME] [--fixture DIR] [--lock-dir DIR] [--suite NAME]... [--no-mcpp|--no-build] [--out DIR] [--tarball FILE] [-- mcpp args]\n"
-        "  report [--in DIR]... [--summary] [--requirements FILE]... [--fail-uncovered] [--fail-unverified]\n"
+        "         [-j N] [--lane-config NAME] [--fixture DIR] [--lock-dir DIR] [--suite NAME]... [--skip-tree DIR]...\n"
+        "         [--no-mcpp|--no-build] [--out DIR] [--tarball FILE] [-- mcpp args]\n"
+        "  report [--in DIR]... [--summary] [--requirements FILE]... [--declared FILE]... [--fail-uncovered]\n"
+        "         [--fail-unverified]\n"
         "         [--trend PREVIOUS.json] [--write DIR] [--timings-out FILE]\n"
         "  ci plan [--lane pr|main|nightly] [--shards N] [--platform OS] [--changed BASE..HEAD]\n"
-        "          [--suite NAME]... [--discovery FILE] [--timings FILE] [--write-discovery FILE] [--require-metadata]\n"
+        "          [--suite NAME]... [--skip-tree DIR]... [--discovery FILE] [--timings FILE] [--write-discovery FILE]\n"
+        "          [--require-metadata]\n"
         "  doctor");
     return 2;
 }
@@ -1175,13 +1212,14 @@ int main(int argc, char** argv) {
     if (cmd == "report") {
         std::vector<fs::path> dirs;
         bool summary = false, fail_uncovered = false, fail_unverified = false;
-        std::vector<fs::path> requirements;
+        std::vector<fs::path> requirements, declared;
         fs::path write_to, trend_from, timings_out;
         for (std::size_t i = 1; i < args.size(); ++i) {
             const auto& x = args[i];
             if (x == "--in" && i + 1 < args.size()) dirs.emplace_back(args[++i]);
             else if (x == "--summary") summary = true;
             else if (x == "--requirements" && i + 1 < args.size()) requirements.emplace_back(args[++i]);
+            else if (x == "--declared" && i + 1 < args.size()) declared.emplace_back(args[++i]);
             else if (x == "--fail-uncovered") fail_uncovered = true;
             else if (x == "--fail-unverified") fail_unverified = true;
             else if (x == "--write" && i + 1 < args.size()) write_to = args[++i];
@@ -1190,7 +1228,12 @@ int main(int argc, char** argv) {
             else { std::println(std::cerr, "xdev report: unknown option {}", x); return 2; }
         }
         if (dirs.empty()) dirs.push_back(repo_root() / "target" / "xdev" / "run");
-        return cmd_report_dirs(dirs, summary, requirements, fail_uncovered, fail_unverified, write_to, trend_from, timings_out);
+        if (requirements.empty() && !declared.empty()) {
+            std::println(std::cerr, "xdev report: --declared goes with --requirements");
+            return 2;
+        }
+        return cmd_report_dirs(dirs, summary, requirements, declared, fail_uncovered, fail_unverified, write_to,
+                               trend_from, timings_out);
     }
     if (cmd == "doctor") return cmd_doctor();
     return usage();

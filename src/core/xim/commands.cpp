@@ -2138,7 +2138,9 @@ int cmd_remove_resolved_(const std::string& target,
                          PackageCatalog& catalog,
                          const std::string& subos,
                          bool payloadlessUninstallProven) {
-    std::string displayName = target;
+    // The name without its version: the version is said once, beside it
+    // (`ripgrep@gh@gh` was the version twice, #754).
+    std::string displayName = target.substr(0, target.find('@'));
     std::string displayVersion;
     if (auto at = resolveTarget.find('@'); at != std::string::npos) {
         displayVersion = resolveTarget.substr(at + 1);
@@ -3916,12 +3918,15 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
         // just made above, if this was the only recipe in it -- a refusal
         // should leave no trace, not an empty `pkgs/<letter>/`.
         overlay::remove_recipe_file(luaFile);
+        // The name it installs by: the namespace the recipe declares
+        // (`config:foo`), else the index's (#754).
+        const auto qualified = std::format("{}:{}", pkg->namespace_.empty() ? repoName : pkg->namespace_, name);
         diag::emit({
             .level   = diag::Level::Note,
             .code    = "xim.overlay_identical",
-            .summary = std::format("{} is identical to {}:{}; nothing to add",
-                                   name, repoName, name),
-            .actions = {{"install it", std::format("xlings install {}", name)}},
+            .summary = std::format("{} is identical to {} in the index '{}'; nothing to add",
+                                   name, qualified, repoName),
+            .actions = {{"install it", std::format("xlings install {}", qualified)}},
         });
         return 0;
     }

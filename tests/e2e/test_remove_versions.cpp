@@ -207,3 +207,35 @@ XTEST(RemoveVersions, OlderThanForgetsAGoneProjectAndStopsOnAnUnreadableOne, .ar
     const auto after = nlohmann::json::parse(tk::read_file(config));
     EXPECT_FALSE(after.contains("knownProjects") && after["knownProjects"].contains(gone)) << after.dump(2);
 }
+
+// `remove` takes one package (#754). A second word that is an installed
+// package and not a version of the first is a second package: a usage error,
+// exit 2, naming both ways to say it -- it used to remove "ripgrep@gh" and
+// answer that it was not found, the plan line saying `ripgrep@gh@gh`.
+XTEST(RemoveVersions, ASecondPackageIsAUsageErrorAndAVersionIsSaidOnce, .area = "xim",
+      .covers = {"REMOVE-ONE-PACKAGE"}, .requires_ = {"xlings-bin"}) {
+    auto home = seeded_home("remove-one-package", [](const fs::path& repo) {
+        write_pkg(repo, "ripgrep", {"1.0.0"}, false);
+        write_pkg(repo, "gh", {"1.0.0"}, false);
+    });
+    for (const auto* t : {"fixture:ripgrep@1.0.0", "fixture:gh@1.0.0"}) {
+        auto r = home.xlings({"install", t, "-y"});
+        ASSERT_EQ(r.exit_code, 0) << t << "\n" << r.transcript();
+    }
+    auto two = home.xlings({"remove", "ripgrep", "gh", "-y"});
+    EXPECT_EQ(two.exit_code, 2) << two.transcript();
+    EXPECT_NE(two.transcript().find("`xlings remove ripgrep` and `xlings remove gh`"), std::string::npos)
+        << two.transcript();
+    EXPECT_TRUE(fs::exists(payload(home, "ripgrep", "1.0.0")));
+    EXPECT_TRUE(fs::exists(payload(home, "gh", "1.0.0")));
+
+    // A version that is not there: the plan line names it once.
+    auto missing = home.xlings({"remove", "ripgrep", "9.9.9", "-y"});
+    EXPECT_EQ(missing.transcript().find("@9.9.9@9.9.9"), std::string::npos) << missing.transcript();
+    EXPECT_TRUE(fs::exists(payload(home, "ripgrep", "1.0.0")));
+
+    // The positional version still removes that version.
+    auto version = home.xlings({"remove", "ripgrep", "1.0.0", "-y"});
+    EXPECT_EQ(version.exit_code, 0) << version.transcript();
+    EXPECT_FALSE(fs::exists(payload(home, "ripgrep", "1.0.0"))) << version.transcript();
+}

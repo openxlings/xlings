@@ -18,6 +18,20 @@ it does not contain code that tries to escape. `xlings subos status <name>` and
 `xlings subos doctor` show what this machine actually gives — the table they
 print comes from the backends' own probes.
 
+## A project on another drive (Windows)
+
+A project's SubOS lives in the project (`<project>/.xlings/subos/_`) and its
+packages' payloads in the home. On Windows a file is placed there as a hard
+link, which cannot reach another volume: with the project on `D:` and the home
+on `C:` -- a GitHub Windows runner, or a workspace on a second disk -- xlings
+places the files it cannot link as **copies** (since 2026.12.5.3; before, the
+install stopped with "cannot create derived link", #755). Directories are
+junctions, which cross volumes. A copy is recorded in the SubOS
+(`.placed-copies.json`), follows `xlings use`, is replaced when its package is
+reinstalled and goes with the package; one you edit is yours and kept
+([derived state](specs/derived-state.md) §5). Nothing to set: a home on the
+project's drive (`XLINGS_HOME`) avoids the copies, not a failure.
+
 ## A Linux SubOS on Windows
 
 A SubOS whose payloads are Linux programs runs in a **carrier**: on Windows, a

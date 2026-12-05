@@ -111,6 +111,16 @@ xlings config --remove-xpkg hello
 - **`revision`** on a version: raise it when the payload or what `config()` does
   changes for a published version — it is the one signal an install of that version
   acts on, here and in every other scope.
+- **A reinstall registers what `config()` registers now.** A revision whose
+  `config()` no longer registers a program, a library or a completion takes it
+  away from every machine that reinstalls (with its shim and placed files); one
+  that registers something new adds it to the active version. Since xlings
+  2026.12.5.3; an older client refuses the first case (`xvm-owned-group-incomplete`),
+  so until the index's `requires.xlings.min` is 2026.12.5.3 a revision only adds.
+- **`installed()`** answers what is on the machine before an install: a non-empty
+  version string means the package is there and xlings does not run `install()`;
+  anything else (`nil`, `false`, `true`, `""`) means it is not, and `install()`
+  runs. Return the version, not `true`.
 - A published version's resource is immutable: a new payload gets a new asset
   name and a raised revision.
 - **`floor`** on a version: when the new revision fixes something every installed
