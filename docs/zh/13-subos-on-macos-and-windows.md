@@ -15,6 +15,14 @@ SubOS 的内容在各平台上相同；不同的是平台能强制什么，以�
 macOS 与 Windows 上，`--sandbox` 让工具不往你真正的 home 里写东西；它拦不住试图逃逸的代码。
 `xlings subos status <name>` 和 `xlings subos doctor` 显示这台机器实际给了什么——它们打印的表来自各后端自己的探测。
 
+## 另一个盘上的项目（Windows）
+
+项目的 SubOS 在项目里（`<project>/.xlings/subos/_`），包的 payload 在 home 里。Windows 上放进去的文件是硬链接，
+硬链接不能跨卷：项目在 `D:`、home 在 `C:`（GitHub 的 Windows runner，或第二块盘上的工作区）时，xlings 把链接不了的文件
+**复制**过去（2026.12.5.3 起；之前安装会停在 "cannot create derived link"，#755）。目录是 junction，可以跨卷。
+复制件记录在 SubOS 里（`.placed-files.json`），跟随 `xlings use`，包重装时被替换，随包移除；你改过的复制件归你，会被保留
+（[派生状态](../specs/derived-state.md) §5）。不需要任何设置：把 home 放在项目所在的盘（`XLINGS_HOME`）可以避免复制，但不放也不会失败。
+
 ## Windows 上的 Linux SubOS
 
 payload 是 Linux 程序的 SubOS 运行在一个**承载（carrier）**里：Windows 上是这个 home 专属的一个 WSL2 发行版，

@@ -422,3 +422,199 @@ XTEST(XvmMaterialize, AnUnrecordedLinkToARegisteredPlacementIsOwnedAndAUserFileI
     EXPECT_NE(refused.error().find("move it aside"), std::string::npos) << refused.error();
     EXPECT_EQ(tk::read_file(scope / "lib/libatomic.so"), "mine");
 }
+
+// ── Copies where no link reaches (#755) ──────────────────────────────────
+
+namespace {
+// The filesystem as one that takes no link: a hard link across volumes on
+// Windows, a FAT or exFAT mount anywhere. Files are placed by copying.
+xlings::platform::FsCaps without_links_() {
+    xlings::platform::FsCaps caps;
+    caps.hard_links = false;
+    caps.symlinks = false;
+    caps.measured = true;
+    return caps;
+}
+// A file of its own: not a link, not a second name of the source.
+bool copied_(const fs::path& path) {
+    std::error_code ec;
+    return fs::is_regular_file(fs::symlink_status(path, ec)) && !ec && fs::hard_link_count(path, ec) == 1;
+}
+nlohmann::json copies_(const fs::path& scope) {
+    std::error_code ec;
+    if (!fs::exists(scope / ".placed-files.json", ec)) return nlohmann::json::object();
+    return nlohmann::json::parse(tk::read_file(scope / ".placed-files.json"));
+}
+std::expected<void, std::string> apply_(std::span<const m::AssetChange> changes,
+                                        std::span<const m::AssetClaim> claims, const fs::path& scope,
+                                        std::size_t* operations = nullptr) {
+    auto prepared = m::preflight_materialization(changes, claims, scope);
+    if (!prepared) return std::unexpected(prepared.error());
+    auto applied = prepared->execute();
+    if (!applied) return std::unexpected(applied.error());
+    if (operations) *operations = applied->proofs().size();
+    return applied->commit();
+}
+}  // namespace
+
+XTEST(XvmMaterialize, AFileNoLinkReachesIsCopiedAndProvenByItsRecord, .area = "xvm",
+      .covers = {"PLACE-COPY-WHERE-NO-LINK"}) {
+    auto home = tk::Home::isolated("asset-copy");
+    const auto scope = home.dir() / "subos/default";
+    fs::create_directories(scope);
+    const auto source = home.dir() / "data/xpkgs/demo/1/share/demo.bash";
+    tk::write_file(source, "complete -W one demo\n");
+    const auto destination = scope / "usr/share/bash-completion/completions/demo";
+    const std::vector<m::AssetChange> place{{source, destination}};
+    const std::vector<m::AssetClaim> claims{{source, destination}};
+    {
+        xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+        auto placed = apply_(place, {}, scope);
+        ASSERT_TRUE(placed) << placed.error();
+        EXPECT_TRUE(copied_(destination));
+        EXPECT_EQ(tk::read_file(destination), "complete -W one demo\n");
+        EXPECT_EQ(fs::last_write_time(destination).time_since_epoch().count(),
+                  fs::last_write_time(source).time_since_epoch().count());
+        const auto record = copies_(scope);
+        ASSERT_TRUE(record["copies"].contains("usr/share/bash-completion/completions/demo")) << record.dump();
+        EXPECT_EQ(fs::path(record["copies"]["usr/share/bash-completion/completions/demo"][0]["source"].get<std::string>()),
+                  source.lexically_normal());
+        // What `self doctor` asks of a declared file that is not a link.
+        EXPECT_TRUE(m::placed_from(scope, destination, source));
+        EXPECT_FALSE(m::placed_from(scope, destination, home.dir() / "data/xpkgs/demo/2/share/demo.bash"));
+
+        // Placed again as it is: nothing to do.
+        std::size_t operations = 99;
+        placed = apply_(place, claims, scope, &operations);
+        ASSERT_TRUE(placed) << placed.error();
+        EXPECT_EQ(operations, 0u);
+    }
+    // Removed with its package, where links are taken again: the copy is
+    // proven by its record, and the record goes with it.
+    auto removed = apply_(std::vector<m::AssetChange>{{{}, destination, true}}, claims, scope);
+    ASSERT_TRUE(removed) << removed.error();
+    std::error_code ec;
+    EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
+    EXPECT_FALSE(fs::exists(scope / ".placed-files.json", ec));
+    // Where a link is taken, it is a link. A symbolic link proves itself and
+    // is not recorded; a Windows hard link is (see the next case).
+    auto linked = apply_(place, {}, scope);
+    ASSERT_TRUE(linked) << linked.error();
+    EXPECT_FALSE(copied_(destination));
+    EXPECT_EQ(fs::exists(scope / ".placed-files.json", ec), tk::is_windows);
+}
+
+// A reinstall replaces the payload's files with new ones. A symbolic link
+// still names the path; a Windows hard link holds the old file, and only its
+// record says xlings placed it (#754: a revision's reinstall left a withdrawn
+// completion behind on Windows, and refused to place it again).
+XTEST(XvmMaterialize, AFileWhosePayloadWasReplacedIsStillXlingsOwn, .area = "xvm",
+      .covers = {"PLACE-COPY-WHERE-NO-LINK"}) {
+    auto home = tk::Home::isolated("asset-payload-replaced");
+    const auto scope = home.dir() / "subos/default";
+    fs::create_directories(scope);
+    const auto source = home.dir() / "data/xpkgs/demo/1/share/demo.bash";
+    tk::write_file(source, "complete -W one demo\n");
+    const auto destination = scope / "usr/share/bash-completion/completions/demo";
+    const std::vector<m::AssetChange> place{{source, destination}};
+    const std::vector<m::AssetClaim> claims{{source, destination}};
+    ASSERT_TRUE(apply_(place, {}, scope));
+
+    // The package reinstalled: its file is a new one, later.
+    const auto time = fs::last_write_time(source);
+    fs::remove(source);
+    tk::write_file(source, "complete -W one two demo\n");
+    fs::last_write_time(source, time + std::chrono::seconds(10));
+    auto placed = apply_(place, claims, scope);
+    ASSERT_TRUE(placed) << placed.error();
+    EXPECT_EQ(tk::read_file(destination), "complete -W one two demo\n");
+
+    // And again, then removed: still proven, and nothing is left.
+    fs::remove(source);
+    tk::write_file(source, "complete -W three demo\n");
+    fs::last_write_time(source, time + std::chrono::seconds(20));
+    auto removed = apply_(std::vector<m::AssetChange>{{{}, destination, true}}, claims, scope);
+    ASSERT_TRUE(removed) << removed.error();
+    std::error_code ec;
+    EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
+    EXPECT_FALSE(fs::exists(scope / ".placed-files.json", ec));
+}
+
+XTEST(XvmMaterialize, AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed, .area = "xvm",
+      .covers = {"PLACE-COPY-WHERE-NO-LINK"}) {
+    auto home = tk::Home::isolated("asset-copy-edited");
+    const auto scope = home.dir() / "subos/default";
+    fs::create_directories(scope);
+    xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+    const auto source = home.dir() / "data/xpkgs/demo/1/lib/libdemo.so";
+    tk::write_file(source, "payload");
+    const auto destination = scope / "lib/libdemo.so";
+    const std::vector<m::AssetClaim> claims{{source, destination}};
+    ASSERT_TRUE(apply_(std::vector<m::AssetChange>{{source, destination}}, {}, scope));
+
+    tk::write_file(destination, "the user's edit of it");
+    EXPECT_FALSE(m::placed_from(scope, destination, source));
+    const std::vector<m::AssetChange> remove{{{}, destination, true}};
+    const auto refused = m::preflight_materialization(remove, claims, scope);
+    ASSERT_FALSE(refused);
+    EXPECT_NE(refused.error().find("move it aside"), std::string::npos) << refused.error();
+    EXPECT_EQ(tk::read_file(destination), "the user's edit of it");
+
+    // A record that cannot be read proves nothing, and a copy that needs it
+    // says which file it is and what to do.
+    fs::remove(destination);
+    tk::write_file(scope / ".placed-files.json", "{ not json");
+    const auto unreadable = apply_(std::vector<m::AssetChange>{{source, destination}}, {}, scope);
+    ASSERT_FALSE(unreadable);
+    EXPECT_NE(unreadable.error().find(".placed-files.json"), std::string::npos) << unreadable.error();
+    EXPECT_NE(unreadable.error().find("remove it"), std::string::npos) << unreadable.error();
+    std::error_code ec;
+    EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
+}
+
+XTEST(XvmMaterialize, ACopyOfASourceThatChangedIsReplaced, .area = "xvm",
+      .covers = {"PLACE-COPY-WHERE-NO-LINK"}) {
+    auto home = tk::Home::isolated("asset-copy-refresh");
+    const auto scope = home.dir() / "subos/default";
+    fs::create_directories(scope);
+    xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+    const auto source = home.dir() / "data/xpkgs/demo/1/share/demo.bash";
+    tk::write_file(source, "complete -W one demo\n");
+    const auto destination = scope / "usr/share/bash-completion/completions/demo";
+    const std::vector<m::AssetChange> place{{source, destination}};
+    const std::vector<m::AssetClaim> claims{{source, destination}};
+    ASSERT_TRUE(apply_(place, {}, scope));
+
+    // The package reinstalled in place: the same path, other bytes, later.
+    tk::write_file(source, "complete -W one two demo\n");
+    fs::last_write_time(source, fs::last_write_time(source) + std::chrono::seconds(10));
+    std::size_t operations = 0;
+    auto replaced = apply_(place, claims, scope, &operations);
+    ASSERT_TRUE(replaced) << replaced.error();
+    EXPECT_EQ(operations, 1u);
+    EXPECT_EQ(tk::read_file(destination), "complete -W one two demo\n");
+    const auto record = copies_(scope)["copies"]["usr/share/bash-completion/completions/demo"];
+    ASSERT_EQ(record.size(), 1u) << record.dump();
+    EXPECT_EQ(record[0]["source_time"].get<std::int64_t>(),
+              static_cast<std::int64_t>(fs::last_write_time(source).time_since_epoch().count()));
+}
+
+XTEST(XvmMaterialize, ACopyIsRecordedBeforeItIsPublishedAndARollbackTakesBoth, .area = "xvm",
+      .covers = {"PLACE-COPY-WHERE-NO-LINK"}) {
+    auto home = tk::Home::isolated("asset-copy-rollback");
+    const auto scope = home.dir() / "subos/default";
+    fs::create_directories(scope);
+    xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+    const auto source = home.dir() / "data/xpkgs/demo/1/share/demo.bash";
+    tk::write_file(source, "complete -W one demo\n");
+    const auto destination = scope / "usr/share/bash-completion/completions/demo";
+    auto prepared = m::preflight_materialization(std::vector<m::AssetChange>{{source, destination}}, {}, scope);
+    ASSERT_TRUE(prepared) << prepared.error();
+    auto applied = prepared->execute();
+    ASSERT_TRUE(applied) << applied.error();
+    EXPECT_TRUE(copies_(scope)["copies"].contains("usr/share/bash-completion/completions/demo"));
+    ASSERT_TRUE(applied->rollback());
+    std::error_code ec;
+    EXPECT_FALSE(fs::exists(fs::symlink_status(destination, ec)));
+    EXPECT_FALSE(fs::exists(scope / ".placed-files.json", ec));
+}

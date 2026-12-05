@@ -567,9 +567,6 @@ status = "required"
 text = "a sandbox presents the host's /bin, /sbin and /lib* where the host's resolve: a merged /usr's links into /usr, a non-merged host's own directories (Alpine, openSUSE Leap 15)"
 status = "required"
 
-[LAYER-BOUNDARY-IN-SYSTEM]
-text = "inside a Luban system, where bwrap cannot start, a home other than the system's builds its catalog and runs its hooks behind a Landlock write fence: the worker writes its scratch, its logs and what it installs, never the layer below or a borrowed payload; on a host without bwrap the boundary still refuses"
-status = "required"
 
 [ATOMIC-REPLACE-SHARED]
 text = "replacing a state file does not fail because another process reads it: xlings' own readers open it shared for deletion and the replacement is a POSIX-semantics rename on Windows; a reader without FILE_SHARE_DELETE is waited for up to about 2 s, then the failure is reported with the old content intact (#715)"
@@ -1057,17 +1054,11 @@ status = "required"
 
 # ── Luban OS: one tray, pointer and keyboard, arrangements, versions (design 2026-10-19 §23) ──
 
-[SUBOS-FROM-NO-SILENT-INSTALLED]
-text = "subos new --from without a version stops when the index cannot be read, and says so when it uses an installed version the index does not list"
-status = "required"
 
 [SUBOS-DOMAIN-RELAYED]
 text = "a command routed into a prefix domain and asked through the interface brings back its data, progress and errors as events (luban history of a domain's system)"
 status = "required"
 
-[SUBOS-INDEX-SNAPSHOT]
-text = "a new system's home starts from a copy of the host's index snapshot; an export carries it; an import uses no network; with no network a system is made, imported and entered from what is here"
-status = "required"
 
 [SUBOS-READONLY-USER]
 text = "inside a system, a user's read-only xlings commands neither switch home nor make anything; the first write makes the user's view without asking (it installs nothing)"
@@ -1380,4 +1371,30 @@ status = "required"
 
 [PKG-COMPLETION-PROTOCOL]
 text = "a package that declares xvm.add(name, { completion = { protocol = \"cmdline\" } }) gets its four adapters written by the host (cmdline's, naming only the program and the word it answers on) into its payload and placed as declared files: bash completes what the program answers through its shim, and remove takes them away"
+status = "required"
+
+# ── 2026.12.5.3: cross-volume placement, revision reinstalls (#755, #754) ──
+
+[PLACE-COPY-WHERE-NO-LINK]
+text = "a package file no link can reach (another volume, a filesystem without links) is placed as a copy with the source's time; a copy, and on Windows any placed file (a hard link holds the old file once the payload is reinstalled), is recorded in the SubOS's record of placed files before it is published and is xlings' own while it is as recorded (replaced when its source changes, removed with its package, its record gone with it); an edited one is the user's and kept, and a rolled-back placement leaves neither file nor record (#755, #754)"
+status = "required"
+
+[PLACE-CROSS-VOLUME]
+text = "on Windows, a project whose SubOS is on another volume than the home installs a package that places files (its completion) as copies, switches its version and removes it, leaving no file and no record (#755)"
+status = "required"
+
+[REINSTALL-WITHDRAWS-DROPPED]
+text = "a reinstall of the same release whose config() no longer registers a member (an index revision that drops a program or a completion) withdraws that member -- its shim and placed files -- in the same transaction and registers the rest, and a member a later revision adds is active with the release that is (it used to stay inactive, never placed); a batch of another release still may not rewrite part of the group (#754)"
+status = "required"
+
+[OVERLAY-IDENTICAL-NAME]
+text = "--add-xpkg of a recipe identical to one an index ships names it by the namespace the recipe declares (config:<name>), else the index's, and gives that full name to install (#754)"
+status = "required"
+
+[REMOVE-ONE-PACKAGE]
+text = "remove takes one package: a second word that is an installed package and not a version of the first is a usage error (exit 2) naming both ways to say it, and the plan line says the version once (#754)"
+status = "required"
+
+[CI-LUBAN-SWITCH]
+text = "Luban's tests, jobs and release artifacts run only when the switch is on (repository variable LUBAN_CI=on, the PR label ci:luban, or a dispatch with luban=true): off, the lane plan leaves out the tests under luban/tests and the report Luban's requirements"
 status = "required"

@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Write a release into the official index: xlings, luban, luban-os and xim:xdesk.
+"""Write a release into the official index: xlings, and with --luban luban, luban-os and xim:xdesk.
 
-    tools/bump_index.py <version> <xim-pkgindex checkout> [--sha256-dir DIR]
+    tools/bump_index.py <version> <xim-pkgindex checkout> [--luban] [--sha256-dir DIR]
+
+Luban's releases are paused (design 2026-12-05-fix-release-2026.12.5.3 §3.6):
+a release made without release.yml's `luban` input has no luban, luban-os or
+xdesk assets, and their recipes stay where they are; --luban writes them too,
+for a release that made them.
 
 Their versions have one writer, this release (xlings design 2026-10-23 part 3, R1):
 each platform block of each recipe gets
@@ -28,12 +33,14 @@ from pathlib import Path
 
 # recipe -> asset prefix, platform block -> {arch in the recipe: asset suffix}.
 # macOS assets say arm64, the index says aarch64.
-RELEASE = {
+XLINGS = {
     "pkgs/x/xlings.lua": ("xlings", {
         "linux": {"x86_64": "linux-x86_64.tar.gz", "aarch64": "linux-aarch64.tar.gz"},
         "macosx": {"aarch64": "macosx-arm64.tar.gz"},
         "windows": {"x86_64": "windows-x86_64.zip"},
     }),
+}
+LUBAN = {
     "pkgs/luban/luban.lua": ("luban", {
         "linux": {"x86_64": "linux-x86_64.tar.gz", "aarch64": "linux-aarch64.tar.gz"},
         "macosx": {"aarch64": "macosx-arm64.tar.gz"},
@@ -57,17 +64,17 @@ def number(version):
     return tuple(int(part) for part in version.split("."))
 
 
-def asset_names(version):
-    for _recipe, (prefix, blocks) in RELEASE.items():
+def asset_names(version, release):
+    for _recipe, (prefix, blocks) in release.items():
         for arches in blocks.values():
             for suffix in arches.values():
                 yield f"{prefix}-{version}-{suffix}"
 
 
-def read_digests(version, sha256_dir):
+def read_digests(version, sha256_dir, release):
     """Every asset's digest, or the names of the ones that are missing."""
     digests, missing = {}, []
-    for asset in asset_names(version):
+    for asset in asset_names(version, release):
         sidecar = asset + ".sha256"
         if sha256_dir:
             path = Path(sha256_dir) / sidecar
@@ -126,11 +133,14 @@ def main(argv=None):
     parser.add_argument("version")
     parser.add_argument("index", type=Path)
     parser.add_argument("--sha256-dir", help="read <asset>.sha256 here instead of from the GitHub release")
+    parser.add_argument("--luban", action="store_true",
+                        help="also luban, luban-os and xim:xdesk (a release made with release.yml's luban input)")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", args.version):
         raise SystemExit(f"not a release version: {args.version}")
 
-    digests, missing = read_digests(args.version, args.sha256_dir)
+    release = {**XLINGS, **LUBAN} if args.luban else XLINGS
+    digests, missing = read_digests(args.version, args.sha256_dir, release)
     if missing:
         print(f"bump_index: {len(missing)} sidecar(s) of {args.version} missing; nothing written:", file=sys.stderr)
         for name in missing:
@@ -138,7 +148,7 @@ def main(argv=None):
         return 1
 
     updates = {}
-    for recipe, (prefix, blocks) in RELEASE.items():
+    for recipe, (prefix, blocks) in release.items():
         path = args.index / recipe
         before = path.read_text(encoding="utf-8")
         after = with_version(before, recipe, args.version, blocks, digests, prefix)

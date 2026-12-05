@@ -8,6 +8,13 @@ on:
     branches: [main, master, 'release/**']
   pull_request:
     branches: [main, master, 'release/**']
+  # A run of a branch by hand: Luban's tests and builds when asked.
+  workflow_dispatch:
+    inputs:
+      luban:
+        description: Run Luban's tests and builds too (they are paused)
+        type: boolean
+        default: false
 
 # A newer push to the same PR supersedes the run in flight; main and release
 # branches keep every run (each one is a commit that landed).
@@ -16,6 +23,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # Luban's CI is paused (design 2026-12-05-fix-release-2026.12.5.3 §3.6):
+  # its tests and builds run only when the repository variable LUBAN_CI is
+  # `on`, on a PR labelled `ci:luban`, or in a run dispatched with `luban`
+  # (xlings-ci-linux.yml says the rest).
+  LUBAN_CI: ${{ (vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true) && 'on' || 'off' }}
   GIT_TERMINAL_PROMPT: 0
   MACOSX_DEPLOYMENT_TARGET: "14.0"
   # CI runs on github.com; force GLOBAL mirror so xim doesn't try gitee
@@ -285,10 +297,12 @@ jobs:
         run: |
           mcpp build
           mcpp build -p luban-tool
-          mcpp build -p xbus-tool
-          # The Luban OS app (a window): built on every platform, its headless
-          # tests (SDL's offscreen driver) find it beside bin/xlings.
-          mcpp build -p luban-os
+          # The Luban OS app (a window) and xbus, for Luban's tests: its
+          # headless tests (SDL's offscreen driver) find it beside bin/xlings.
+          if [[ "$LUBAN_CI" == on ]]; then
+            mcpp build -p xbus-tool
+            mcpp build -p luban-os
+          fi
           mcpp build -p xdev
           # A member's binary lands under the root's target/ or the member's
           # own, depending on the mcpp version.
@@ -302,8 +316,13 @@ jobs:
           XTEST_META_OUT="$GITHUB_WORKSPACE/target/xdev/macos-xdev/meta.ndjson" \
           XTEST_RESULTS_OUT="$GITHUB_WORKSPACE/target/xdev/macos-xdev/cases.ndjson" \
             mcpp test -p xdev
-          mcpp test --no-run --message-format json
-          "$xdev" test --no-build --out target/xdev/macos-unit
+          # One build of every test (mcpp's patterns cannot leave a tree out);
+          # Luban's are not run while its CI is paused.
+          # Plain output: the JSON form's records name every source of every
+          # test, and none of a compiler's errors.
+          mcpp test --no-run
+          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
+          "$xdev" test --no-build "${skip[@]}" --out target/xdev/macos-unit
 
       # A separate step, `if: failure()`, and not an `|| { ... }` on one
       # command.
@@ -450,3 +469,15 @@ jobs:
         with:
           name: xlings-macosx-arm64
           path: build/release.tar.gz
+
+      # What each test did (cases, logs, the report), as the Linux lanes
+      # attach theirs: a failure is read from here, not from the job log.
+      - name: Attach the unit run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdev-macos-unit
+          path: |
+            target/xdev/
+            target/xtest-artifacts/
+          if-no-files-found: ignore

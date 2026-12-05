@@ -846,11 +846,22 @@ apply_registration_batch(
         //   unknown         -- an entry with no group metadata, written before
         //                      providers were recorded. Treated as the same
         //                      provider, so old homes keep today's behaviour.
+        //   this release    -- not a contest: the release is registering
+        //                      again (a revision, --reconfig) and is the one
+        //                      active. A member the new config() adds joins
+        //                      it; it used to stay inactive, so a revision
+        //                      that added a completion never placed it on a
+        //                      machine that had the package active (#754).
         const auto contested_by =
             [&](const std::string& memberTarget)
             -> std::optional<std::string> {
             const auto activeIt = candidateWorkspace.find(memberTarget);
             if (activeIt == candidateWorkspace.end()) return std::nullopt;
+            // The active entry is the very one this batch registers (its
+            // group was reset above, so it is asked by key): this release.
+            if (const auto mine = group.members.find(memberTarget);
+                mine != group.members.end() && mine->second == activeIt->second)
+                return std::nullopt;
             const auto dbIt = candidateDb.find(memberTarget);
             if (dbIt == candidateDb.end()) return std::string{};
             const auto verIt = dbIt->second.versions.find(activeIt->second);
@@ -1026,4 +1037,56 @@ apply_registration_batch(
     return registered;
 }
 
+std::vector<std::pair<std::string, std::string>>
+members_left_out(const VersionDB& db, const RegistrationBatch& batch) {
+    std::set<detail_::RegistrationExactKey> named;
+    for (const auto& node : batch.nodes) named.emplace(node.target, node.version);
+    const auto ours = [&](const VData& data) {
+        return data.bindingGroup && data.bindingGroup->provider == batch.provider
+            && data.bindingGroup->providerVersion == batch.providerVersion;
+    };
+    // The groups of this release the batch registers again: one whose root
+    // it names, or one of whose members it names. A group it does not touch
+    // is not its to rewrite.
+    std::vector<BindingGroupRef> touched;
+    for (const auto& [target, info] : db)
+        for (const auto& [version, data] : info.versions) {
+            if (!ours(data)) continue;
+            const auto& group = *data.bindingGroup;
+            if (!named.contains({target, version}) && !named.contains({group.rootTarget, group.rootVersion}))
+                continue;
+            if (std::ranges::none_of(touched, [&](const auto& seen) {
+                    return detail_::same_registration_group_(seen, group); }))
+                touched.push_back(group);
+        }
+    const auto inTouched = [&](const BindingGroupRef& group) {
+        return std::ranges::any_of(touched, [&](const auto& seen) {
+            return detail_::same_registration_group_(seen, group); });
+    };
+    // Its members as apply_registration_batch counts them -- every entry of
+    // the group, and the members its root records -- less what the batch
+    // names. A registration borrowed from another home (sourceHome) is that
+    // home's, and stays.
+    std::set<detail_::RegistrationExactKey> left;
+    const auto leave = [&](const std::string& target, const std::string& version) {
+        const auto info = db.find(target);
+        if (info == db.end()) return;
+        const auto data = info->second.versions.find(version);
+        if (data == info->second.versions.end() || !data->second.sourceHome.empty()) return;
+        if (!named.contains({target, version})) left.emplace(target, version);
+    };
+    for (const auto& [target, info] : db)
+        for (const auto& [version, data] : info.versions)
+            if (ours(data) && inTouched(*data.bindingGroup)) leave(target, version);
+    for (const auto& group : touched) {
+        const auto rootInfo = db.find(group.rootTarget);
+        if (rootInfo == db.end()) continue;
+        const auto root = rootInfo->second.versions.find(group.rootVersion);
+        if (root == rootInfo->second.versions.end() || !root->second.bindingGroup
+            || !detail_::same_registration_group_(*root->second.bindingGroup, group))
+            continue;
+        for (const auto& [target, version] : root->second.bindingMembers) leave(target, version);
+    }
+    return {left.begin(), left.end()};
+}
 }

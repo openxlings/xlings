@@ -150,6 +150,9 @@ struct XpkgXvmMetadataResult {
     // Legacy component members this batch could not re-register and detached
     // instead of refusing over. See apply_registration_batch.
     std::vector<xvm::DetachedLegacyMember> detachedLegacy;
+    // Members of this release a reinstall no longer registers, withdrawn
+    // before the batch (xvm::members_left_out).
+    std::vector<xvm::RemovedVersion> withdrawn;
     std::vector<XpkgFilesystemEffect> effects;
 };
 

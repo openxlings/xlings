@@ -1,10 +1,13 @@
 # Derived state
 
-> Status: in force since xlings 2026.11.23.1. Implemented in
-> `src/core/xim/host_facts.cpp` (host facts), `src/core/xim/install_state.cpp`
-> (the configured verdict), `src/core/xim/installer.cpp` (removal),
-> `src/core/xself/doctor.cpp` and `src/core/xself/repair.cpp` (repair), and
-> `src/core/profile.cpp` (the store's references, [store roots](store-roots.md)).
+> Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3.
+> Implemented in `src/core/xim/host_facts.cpp` (host facts),
+> `src/core/xim/install_state.cpp` (the configured verdict),
+> `src/core/xim/installer.cpp` (removal, a release registered again),
+> `src/core/xself/doctor.cpp` and `src/core/xself/repair.cpp` (repair),
+> `src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
+> `src/core/xvm/materialize.cpp` and `modules/platform` `place_file` (placement),
+> and `src/core/xvm/registration.cpp` (a release's members).
 
 Much of a home is derived: payload directories, shims, sysroot links, the
 records of which package was configured where, the link farms a recipe
@@ -28,6 +31,8 @@ held.
 | A configuration generated from the host | the host files its `config()` read | install, activation, entering a SubOS, `self doctor` | §3 |
 | The recipe a payload keeps | the install it ran for | the removal, which runs that copy | §4.1 |
 | The shell profile | the client's profile version | `self init`, every upgrade | §4.2 |
+| A file placed in a SubOS by copying, or on Windows | the source it was placed from, and the file as placed | every projection change of that SubOS | §5 |
+| A release's registered members | the `config()` that registered them | every registration of that release | §6 |
 
 ## 2. Removal and repair report what the disk says
 
@@ -154,4 +159,72 @@ A package does not write into the profile. It declares its shell completion
 `usr/share/powershell/completions/<name>.ps1`, moved by `xlings use`,
 withdrawn with the release and rebuilt by `self doctor --fix`. The profile
 (version 14) loads those directories (#744).
+
+## 5. What a SubOS places: a link, or a recorded file
+
+A package's files are placed into a SubOS (`usr/include`, `lib`, the files a
+recipe declares, shell completions) as links to its payload: symbolic links
+on Linux and macOS; on Windows a junction for a directory and a hard link for
+a file, which need no privilege. A symbolic link proves itself: it names the
+payload's path. A hard link is the payload's file only until the package is
+reinstalled, which writes new files: the link then holds the old one.
+
+A hard link cannot reach another volume, and a filesystem without links
+(FAT, exFAT) takes none. A project's SubOS is in the project
+(`<project>/.xlings/subos/_`), so a project on `D:` with the home on `C:` --
+the GitHub Windows runner's layout, and a common one -- has every file placed
+across volumes (#755). Where the filesystem of the destination, and the two
+volumes, allow no link, the file is **copied**, with the source's
+modification time.
+
+A copy proves nothing by itself: equal bytes do not say whose a file is. The
+SubOS keeps a record of the files it was given that a link does not prove --
+every copy, and every file on Windows --, `<subos>/.placed-files.json`: for
+each destination (relative to the SubOS), the source and the size and time
+the file had. A regular file there is xlings' own when the record names it
+with that source and it still has that size and time; one that changed is
+the user's edit and is kept, as any entry not proven xlings' is ("move it
+aside and retry"). A hard link whose source changed in place (the same file)
+keeps its record, brought up to date at the next change.
+
+- The record is written before the copy is published, and a rollback takes
+  both back: a crash leaves a record without a file (nothing), never a file
+  without a record (a user's file in the way of the next install).
+- A copy does not follow its source, nor does a hard link a reinstalled
+  payload. When the source is not what the file was placed from (its size or
+  time differ), the projection replaces the file.
+- Commit keeps in the record the copies that are there as placed; a removal
+  takes the copy and its entry.
+- A record that cannot be read proves no copy; a placement that needs it
+  stops, naming the file and its fix (remove it: the copies it named are
+  placed again).
+
+The record is derived state: deleting it makes its files the user's until
+they are moved aside, never deletes them. A client before 2026.12.5.3 places
+no copy and reads no record; a Windows hard link it placed is proven only
+while its package's payload is the one it was made from (a reinstall of that
+package after the upgrade cannot prove it, and asks to move it aside once).
+
+## 6. A release's registration is its last `config()`'s
+
+A package's `config()` registers programs, libraries, files and completions
+as members of its release (provider and version). A reinstall of the same
+release -- a raised `revision`, `--reconfig`, a repair -- registers what that
+`config()` registers now:
+
+- A member the release had and this `config()` does not register is
+  withdrawn first, in the same transaction, through the removal path: its
+  shim, its placed files, its activation (#754). It used to be refused
+  (`xvm-owned-group-incomplete`), asking for a removal and an install by hand
+  on every machine that had the package.
+- A member it registers for the first time joins the release where the
+  release is active. It used to stay inactive, so a revision that added a
+  completion registered it and never placed it.
+- Another release still cannot rewrite part of this one's group: that
+  refusal is about ownership, not about the release rewriting itself.
+- A member another home lends this one (an install from the system layer)
+  is that home's, and stays.
+
+An index keeps a revision additive while its `requires.xlings.min` is older
+than 2026.12.5.3: an older client refuses a reinstall that drops a member.
 

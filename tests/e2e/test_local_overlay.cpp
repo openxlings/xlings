@@ -164,3 +164,28 @@ XTEST(LocalOverlay, ProvenanceVerbsAndTheGcOfWhatTheIndexCaughtUpWith, .area = "
     r = run({"info", "make"});
     EXPECT_FALSE(hc::has_nocase(r.transcript(), "namespace priority")) << r.transcript();
 }
+
+// A recipe identical to the index's is named by the namespace it declares,
+// and the install it suggests is that full name (#754): `config:<name>`, not
+// the index's `xim:<name>`.
+XTEST(LocalOverlay, AnIdenticalRecipeIsNamedByTheNamespaceItDeclares, .area = "xim",
+      .covers = {"OVERLAY-IDENTICAL-NAME"}, .requires_ = {"xlings-bin"}) {
+    const auto declared = replaced(local_only("cfgprobe", "a namespaced config"), "type = \"config\",",
+                                   "type = \"config\", namespace = \"config\",");
+    auto home = hc::seeded("overlay-identical-name", {{"make", std::string(kMake)}, {"cfgprobe", declared}});
+    const auto run = [&](std::vector<std::string> args) {
+        return home.xlings(std::move(args), {{"XLINGS_NON_INTERACTIVE", "1"}});
+    };
+    ASSERT_EQ(run({"update"}).exit_code, 0);
+
+    auto r = run({"config", "--add-xpkg", hc::recipe_file(hc::index_of(home), "cfgprobe").string()});
+    EXPECT_EQ(r.exit_code, 0) << r.transcript();
+    EXPECT_TRUE(hc::has(r.transcript(), "identical to config:cfgprobe")) << r.transcript();
+    EXPECT_TRUE(hc::has(r.transcript(), "xlings install config:cfgprobe")) << r.transcript();
+    EXPECT_FALSE(hc::has(r.transcript(), "xim:cfgprobe")) << r.transcript();
+
+    // Without a declared namespace it is the index's.
+    r = run({"config", "--add-xpkg", hc::recipe_file(hc::index_of(home), "make").string()});
+    EXPECT_TRUE(hc::has(r.transcript(), "identical to xim:make")) << r.transcript();
+    EXPECT_TRUE(hc::has(r.transcript(), "xlings install xim:make")) << r.transcript();
+}

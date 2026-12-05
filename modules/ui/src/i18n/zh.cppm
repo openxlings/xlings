@@ -59,6 +59,7 @@ inline constexpr Entry kEntries[] = {
     { "Remove a package",                                        "移除一个软件包" },
     { "Package name",                                            "软件包名" },
     { "Optional version",                                        "版本(可选)" },
+    { "One of its versions (one package: a second is a usage error)", "它的一个版本（一次一个包：第二个包是用法错误）" },
     { "Remove even if installed packages depend on it",          "即使有已安装的包依赖它也移除" },
     { "Update package index or package",                         "更新包索引,或更新指定的包" },
     { "Optional package",                                        "软件包(可选)" },

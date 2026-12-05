@@ -128,6 +128,15 @@ apply_registration_batch(
     const RegistrationBatch& batch,
     std::vector<DetachedLegacyMember>* detached = nullptr);
 
+// The members of a release's registration that a batch of the SAME release
+// leaves out: for each node the batch names that this release already owns,
+// the other members of that node's group (#754). A reinstall registers what
+// its config() registers now, so these are withdrawn before the batch is
+// applied (xim's apply_xpkg_xvm_metadata_batch); apply_registration_batch
+// still refuses them as IncompleteOwnedGroup for any batch that has not.
+std::vector<std::pair<std::string, std::string>>
+members_left_out(const VersionDB& db, const RegistrationBatch& batch);
+
 }  // namespace xlings::xvm
 
 namespace xlings::xvm::detail_ {

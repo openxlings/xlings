@@ -7,6 +7,16 @@ on:
         description: 'Release version (e.g., 0.2.0). Leave empty to use version from core/config.cppm'
         required: false
         type: string
+      # Luban's releases are paused (design 2026-12-05-fix-release-2026.12.5.3
+      # §3.6): without this a release is xlings' alone -- bin/luban still in
+      # each xlings archive, but no Luban OS app, xdesk, pointer theme or
+      # luban-* payloads, mirrors or index versions. tools/bump_index.py
+      # writes xlings only unless given --luban.
+      luban:
+        description: 'Also release Luban (the Luban OS app, xdesk, the pointer theme, luban-* payloads)'
+        required: false
+        type: boolean
+        default: false
 
 env:
   GIT_TERMINAL_PROMPT: 0
@@ -300,6 +310,7 @@ jobs:
       # this xlings as its own payload -- the index's xim:luban-os depends on
       # the index's glibc and X11, which an install patches it onto.
       - name: Build the Luban OS app (luban_os_release)
+        if: inputs.luban
         run: |
           bash tools/ci/xlings_tools.sh patchelf
           mcpp build -p luban-os --profile dist
@@ -314,6 +325,7 @@ jobs:
           bash luban/tools/cursors_release.sh
 
       - name: Upload the Luban OS app
+        if: inputs.luban
         uses: actions/upload-artifact@v4
         with:
           name: luban-os-linux-x86_64
@@ -646,6 +658,7 @@ jobs:
       # The Luban OS app for macOS (part 4 §8.1): its own payload, the
       # system's frameworks only (luban/tools/luban_os_release.sh checks).
       - name: Build the Luban OS app (luban_os_release, macOS)
+        if: inputs.luban
         env:
           MACOSX_DEPLOYMENT_TARGET: '14.0'
         run: |
@@ -653,6 +666,7 @@ jobs:
           bash luban/tools/luban_os_release.sh
 
       - name: Upload the Luban OS app (macOS)
+        if: inputs.luban
         uses: actions/upload-artifact@v4
         with:
           name: luban-os-macosx-arm64
@@ -852,6 +866,7 @@ jobs:
 
       # The Luban OS app for Windows (part 4 §8.2): its own payload.
       - name: Build the Luban OS app (luban_os_release, Windows)
+        if: inputs.luban
         shell: pwsh
         run: |
           mcpp build -p luban-os --profile dist
@@ -859,6 +874,7 @@ jobs:
           & "$env:GITHUB_WORKSPACE\luban\tools\luban_os_release.ps1"
 
       - name: Upload the Luban OS app (Windows)
+        if: inputs.luban
         uses: actions/upload-artifact@v4
         with:
           name: luban-os-windows-x86_64
@@ -877,6 +893,7 @@ jobs:
       # luban as its own payload (xim:luban): bin/luban of each xlings
       # archive, before the sidecars so it gets its own.
       - name: luban's payloads (luban_release)
+        if: inputs.luban
         run: bash luban/tools/luban_release.sh artifacts artifacts/luban
       - name: Generate source-bound sidecars
         run: bash tools/gen_release_sidecars.sh artifacts sidecars
@@ -885,6 +902,7 @@ jobs:
           name: xlings-release-sidecars
           path: sidecars/*.sha256
       - uses: actions/upload-artifact@v4
+        if: inputs.luban
         with:
           name: luban
           path: artifacts/luban/luban-*
@@ -1127,11 +1145,14 @@ jobs:
           rc=0
           bash tools/mirror_xlings_res.sh "${{ steps.version.outputs.version }}" || rc=1
           # luban, the Luban OS app, xdesk and the pointer theme beside it
-          # (xlings-res/luban, luban-os, xdesk, luban-cursors).
-          bash tools/mirror_res.sh luban "${{ steps.version.outputs.version }}" || rc=1
-          bash tools/mirror_res.sh luban-os "${{ steps.version.outputs.version }}" || rc=1
-          bash tools/mirror_res.sh xdesk "${{ steps.version.outputs.version }}" || rc=1
-          bash tools/mirror_res.sh luban-cursors "${{ steps.version.outputs.version }}" || rc=1
+          # (xlings-res/luban, luban-os, xdesk, luban-cursors), when this
+          # release made them.
+          if [[ "${{ inputs.luban }}" == true ]]; then
+            bash tools/mirror_res.sh luban "${{ steps.version.outputs.version }}" || rc=1
+            bash tools/mirror_res.sh luban-os "${{ steps.version.outputs.version }}" || rc=1
+            bash tools/mirror_res.sh xdesk "${{ steps.version.outputs.version }}" || rc=1
+            bash tools/mirror_res.sh luban-cursors "${{ steps.version.outputs.version }}" || rc=1
+          fi
           exit $rc
 
       - name: Report mirror outcome

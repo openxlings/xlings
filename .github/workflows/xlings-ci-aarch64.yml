@@ -21,6 +21,11 @@ on:
   pull_request:
     branches: [ main, 'release/**' ]
   workflow_dispatch:
+    inputs:
+      luban:
+        description: Run Luban's images too (paused, xlings-ci-linux.yml)
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -93,6 +98,8 @@ jobs:
   luban-images:
     name: luban images (aarch64, UEFI)
     needs: cross-build-and-run
+    # Luban's CI is paused (xlings-ci-linux.yml, LUBAN_CI).
+    if: vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     env:

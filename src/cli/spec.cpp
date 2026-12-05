@@ -89,7 +89,7 @@ const CommandSpec& root() {
                 {{"--to <DIR>", "The directory they are written to (required)"},
                  {"--with-index", "Also write a snapshot of every index that resolved them"},
                  {"--host <OS-ARCH>", "The host they are for (linux-x86_64, macosx-arm64, windows-x86_64); default this one"}}, {}, Level::More},
-            {"remove", "Remove a package", {}, {{"package", "Package name", true}, {"version", "Optional version", false}},
+            {"remove", "Remove a package", {}, {{"package", "Package name", true}, {"version", "One of its versions (one package: a second is a usage error)", false}},
                 {{"-g, --global", "Use global scope"},
                  {"--force", "Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},
                  {"--all", "Remove every installed version, not just the active one"},

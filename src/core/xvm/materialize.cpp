@@ -1,6 +1,7 @@
 module xlings.core.xvm.materialize;
 
 import std;
+import xlings.libs.json;
 import xlings.observe;
 import xlings.platform;
 import xlings.core.log;
@@ -36,7 +37,127 @@ std::expected<bool, std::string> present_(const fs::path& path) {
     if (ec) return std::unexpected(path.string() + ": " + ec.message());
     return true;
 }
-bool refers_(const fs::path& path, const fs::path& source, const fs::path& original) {
+// ── The record of placed files ──────────────────────────────────────────
+//
+// A file placed by copying (platform::place_file: no link reaches its source
+// -- another volume, a filesystem without links, #755) proves nothing by
+// itself: it is neither a link to the source nor the same file object, and
+// equal bytes do not prove whose a file is. Neither does a Windows hard link
+// once its package is reinstalled: the payload's file is a new object, and
+// the link holds the old one. The root keeps a record of the files it was
+// given that way (`.placed-files.json`): every copy, and every file on
+// Windows -- the destination, the source, and the size and time the file had.
+// Such a file is xlings' own while it is as recorded; one whose size or time
+// changed is someone's edit and is kept, as any entry not proven ours is. The
+// record is written before the file is published and leaves with it, so a
+// crash leaves a record without a file (nothing), never a file without a
+// record (a user's file in the way).
+struct Copy {
+    fs::path source;
+    std::uintmax_t size { 0 };
+    std::int64_t time { 0 };         // the copy's last write, in the file clock's ticks
+    std::int64_t sourceTime { 0 };   // the source's, when it was copied
+    bool operator==(const Copy&) const = default;
+};
+struct Copies {
+    fs::path root;
+    std::map<std::string, std::vector<Copy>> at;   // destination, relative to the root
+    std::string unreadable;                        // a record there that could not be read
+};
+constexpr std::string_view copies_file_ = ".placed-files.json";
+
+std::optional<std::pair<std::uintmax_t, std::int64_t>> stat_(const fs::path& path) {
+    std::error_code ec;
+    const auto status = fs::symlink_status(path, ec);
+    if (ec || !fs::is_regular_file(status)) return std::nullopt;
+    const auto size = fs::file_size(path, ec);
+    if (ec) return std::nullopt;
+    const auto time = fs::last_write_time(path, ec);
+    if (ec) return std::nullopt;
+    return std::pair{size, static_cast<std::int64_t>(time.time_since_epoch().count())};
+}
+// A source as a copy of it was made: through its links (a payload's
+// libfoo.so -> libfoo.so.1 is copied as the file it names).
+std::optional<std::pair<std::uintmax_t, std::int64_t>> source_stat_(const fs::path& path) {
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec) || ec) return std::nullopt;
+    const auto size = fs::file_size(path, ec);
+    if (ec) return std::nullopt;
+    const auto time = fs::last_write_time(path, ec);
+    if (ec) return std::nullopt;
+    return std::pair{size, static_cast<std::int64_t>(time.time_since_epoch().count())};
+}
+std::string key_(const Copies& copies, const fs::path& destination) {
+    if (copies.root.empty()) return {};
+    const auto relative = normal_(destination).lexically_relative(copies.root);
+    if (relative.empty() || *relative.begin() == "..") return {};
+    return relative.generic_string();
+}
+// The record proving `path` -- the entry at `original`, or that entry parked
+// aside -- is the copy of `source` placed there, unchanged.
+const Copy* copy_of_(const Copies& copies, const fs::path& path, const fs::path& source, const fs::path& original) {
+    const auto found = copies.at.find(key_(copies, original));
+    if (found == copies.at.end()) return nullptr;
+    const auto now = stat_(path);
+    if (!now) return nullptr;
+    const auto wanted = normal_(source);
+    for (const auto& copy : found->second)
+        if (copy.source == wanted && copy.size == now->first && copy.time == now->second) return &copy;
+    return nullptr;
+}
+Copies read_copies_(const fs::path& root) {
+    Copies copies{.root = normal_(root)};
+    const auto file = copies.root / copies_file_;
+    if (auto there = present_(file); there && !*there) return copies;
+    std::ifstream in(file, std::ios::binary);
+    const auto doc = in ? nlohmann::json::parse(std::string(std::istreambuf_iterator<char>(in), {}), nullptr, false)
+                        : nlohmann::json();
+    if (!doc.is_object() || !doc.contains("copies") || !doc["copies"].is_object()) {
+        copies.unreadable = file.string() + ": the record of copied files cannot be read";
+        return copies;
+    }
+    const auto& recorded = doc["copies"];
+    for (auto entry = recorded.begin(); entry != recorded.end(); ++entry) {
+        const auto& records = entry.value();
+        if (!records.is_array()) continue;
+        for (const auto& record : records) {
+            if (!record.is_object() || !record.contains("source") || !record["source"].is_string()) continue;
+            copies.at[entry.key()].push_back({
+                .source = normal_(fs::path(record["source"].get<std::string>())),
+                .size = record.value("size", std::uintmax_t{0}),
+                .time = record.value("time", std::int64_t{0}),
+                .sourceTime = record.value("source_time", std::int64_t{0}),
+            });
+        }
+    }
+    return copies;
+}
+std::expected<void, std::string> write_copies_(const Copies& copies) {
+    if (!copies.unreadable.empty())
+        return std::unexpected(copies.unreadable + "; remove it and retry (a copy it named is placed again)");
+    const auto file = copies.root / copies_file_;
+    std::error_code ec;
+    if (copies.at.empty()) {
+        if (!fs::remove(file, ec) && ec) return std::unexpected(file.string() + ": cannot remove: " + ec.message());
+        return {};
+    }
+    auto doc = nlohmann::json::object();
+    auto& at = doc["copies"] = nlohmann::json::object();
+    for (const auto& [destination, records] : copies.at) {
+        auto& list = at[destination] = nlohmann::json::array();
+        for (const auto& copy : records)
+            list.push_back({{"source", copy.source.string()}, {"size", copy.size},
+                            {"time", copy.time}, {"source_time", copy.sourceTime}});
+    }
+    try {
+        platform::write_file_atomic(file.string(), doc.dump(2) + "\n");
+    } catch (const std::exception& error) {
+        return std::unexpected(file.string() + ": cannot write the record of copied files: " + error.what());
+    }
+    return {};
+}
+
+bool refers_(const fs::path& path, const fs::path& source, const fs::path& original, const Copies& copies) {
     std::error_code ec;
     const auto target = platform::read_symlink(path, ec);
     if (!ec) {
@@ -46,12 +167,26 @@ bool refers_(const fs::path& path, const fs::path& source, const fs::path& origi
     if (normal_(source) == original) return false;
     ec.clear();
     // File object identity proves a hard link or directory junction. Byte
-    // equality of an unknown regular file does not prove ownership.
-    return fs::equivalent(path, source, ec) && !ec;
-
+    // equality of an unknown regular file does not prove ownership: a copy
+    // is proven by its record.
+    if (fs::equivalent(path, source, ec) && !ec) return true;
+    return copy_of_(copies, path, source, original) != nullptr;
+}
+// Placed from `source` and still what `source` is: a link, the same file, or
+// a copy made from the source as it is now. A copy of a source that changed
+// since (a package reinstalled in place) is ours and out of date.
+bool current_(const fs::path& path, const fs::path& source, const fs::path& original, const Copies& copies) {
+    if (!refers_(path, source, original, copies)) return false;
+    std::error_code ec;
+    if (!platform::read_symlink(path, ec).empty() && !ec) return true;
+    ec.clear();
+    if (fs::equivalent(path, source, ec) && !ec) return true;
+    const auto* copy = copy_of_(copies, path, source, original);
+    const auto now = source_stat_(source);
+    return copy && now && now->first == copy->size && now->second == copy->sourceTime;
 }
 std::optional<fs::path> owner_(const fs::path& path, const fs::path& original,
-                              std::span<const AssetClaim> claims) {
+                              std::span<const AssetClaim> claims, const Copies& copies) {
     for (const auto& claim : claims) {
         const auto destination = normal_(claim.destination);
         auto source = claim.source;
@@ -59,7 +194,7 @@ std::optional<fs::path> owner_(const fs::path& path, const fs::path& original,
             if (!claim.descendants || !below_(destination, original)) continue;
             source /= original.lexically_relative(destination);
         }
-        if (refers_(path, source, original)) return normal_(source);
+        if (refers_(path, source, original, copies)) return normal_(source);
     }
     return std::nullopt;
 }
@@ -76,16 +211,25 @@ std::expected<std::vector<fs::path>, std::string> entries_(const fs::path& path)
     std::ranges::sort(result);
     return result;
 }
-std::expected<void, std::string> link_(const fs::path& source, const fs::path& destination) {
+// A directory is linked (a junction on Windows, which crosses volumes); a
+// file is linked where a link reaches its source and copied where none can
+// (platform::place_file). True: it needs its record -- a copy, or any file on
+// Windows, whose hard link stops proving itself when the payload is replaced.
+std::expected<bool, std::string> link_(const fs::path& source, const fs::path& destination) {
     std::error_code ec;
-    if constexpr (platform::is_windows) {
-        if (fs::is_directory(source, ec)) {
+    if (fs::is_directory(source, ec)) {
+        if constexpr (platform::is_windows) {
             if (!platform::create_directory_link(destination.string(), source.string()))
                 return std::unexpected("cannot create directory link " + destination.string());
-        } else fs::create_hard_link(source, destination, ec);
-    } else fs::create_symlink(source, destination, ec);
-    if (ec) return std::unexpected(destination.string() + ": cannot create derived link: " + ec.message());
-    return {};
+        } else fs::create_symlink(source, destination, ec);
+        if (ec) return std::unexpected(destination.string() + ": cannot create derived link: " + ec.message());
+        return false;
+    }
+    auto placed = platform::place_file(source, destination);
+    if (!placed)
+        return std::unexpected(std::format("{}: cannot place {}: {}", destination.string(), source.string(), placed.error()));
+    if (placed->copied) log::debug("[xvm] copied {} ({})", source.string(), placed->why);
+    return placed->copied || platform::is_windows;
 }
 std::expected<fs::path, std::string> scratch_(const fs::path& directory) {
     std::random_device random;
@@ -112,8 +256,14 @@ struct Done {
     std::vector<fs::path> directories;
     bool published { false };
 };
+// A copy made in a staging entry: where it is now, and where it is published.
+struct Made {
+    fs::path staged;
+    Proof proof;
+};
 std::expected<void, std::string> build_tree_(const fs::path& source, const fs::path& destination,
-    const fs::path& published, std::vector<Proof>& proof, std::vector<fs::path>& directories, int depth = 0) {
+    const fs::path& published, std::vector<Proof>& proof, std::vector<fs::path>& directories,
+    std::vector<Made>& copied, int depth = 0) {
     if (depth > 64) return std::unexpected(source.string() + ": directory asset exceeds 64 levels");
     std::error_code ec;
     if (!fs::create_directory(destination, ec) || ec)
@@ -125,17 +275,18 @@ std::expected<void, std::string> build_tree_(const fs::path& source, const fs::p
         const auto to = destination / entry.filename();
         const auto final = published / entry.filename();
         if (fs::is_directory(entry, ec) && !fs::is_symlink(entry, ec)) {
-            auto built = build_tree_(entry, to, final, proof, directories, depth + 1);
+            auto built = build_tree_(entry, to, final, proof, directories, copied, depth + 1);
             if (!built) return built;
         } else {
             auto linked = link_(entry, to);
-            if (!linked) return linked;
+            if (!linked) return std::unexpected(linked.error());
             proof.push_back({entry, final});
+            if (*linked) copied.push_back({to, {entry, final}});
         }
     }
     return {};
 }
-std::expected<void, std::string> clear_tree_(Done& done, const fs::path& at) {
+std::expected<void, std::string> clear_tree_(Done& done, const fs::path& at, const Copies& copies) {
     std::error_code ec;
     const auto& destination = done.operation.change.destination;
     for (const auto& proof : done.tree | std::views::reverse) {
@@ -143,7 +294,7 @@ std::expected<void, std::string> clear_tree_(Done& done, const fs::path& at) {
         auto present = present_(entry);
         if (!present) return std::unexpected(present.error());
         if (!*present) continue;
-        if (!refers_(entry, proof.source, proof.destination))
+        if (!refers_(entry, proof.source, proof.destination, copies))
             return std::unexpected(entry.string() + ": derived tree contains changed or user-owned data; preserved");
         if (!fs::remove(entry, ec) || ec) return std::unexpected(entry.string() + ": cannot remove owned link");
     }
@@ -161,26 +312,36 @@ std::expected<void, std::string> clear_tree_(Done& done, const fs::path& at) {
     return {};
 }
 std::expected<void, std::string> unlink_proven_(const fs::path& path, const fs::path& source,
-                                              const fs::path& original) {
+                                              const fs::path& original, const Copies& copies) {
     auto present = present_(path);
     if (!present) return std::unexpected(present.error());
     if (!*present) return {};
-    if (!refers_(path, source, original)) return std::unexpected(path.string() + ": changed or user-owned entry preserved");
+    if (!refers_(path, source, original, copies))
+        return std::unexpected(path.string() + ": changed or user-owned entry preserved");
     std::error_code ec;
     if (!fs::remove(path, ec) || ec) return std::unexpected(path.string() + ": cannot remove derived entry: " + ec.message());
     return {};
 }
+std::expected<std::vector<AssetChange>, std::string> obsolete_(
+    std::span<const AssetClaim> claims, std::span<const AssetClaim> desired, const Copies& copies);
 }
 
 struct Prepared::State {
     fs::path root;
     std::vector<AssetClaim> claims;
     std::vector<Operation> operations;
+    Copies copies;
 };
 struct Applied::State {
     std::vector<Done> done;
     std::vector<Proof> proof;
     std::vector<fs::path> newDirectories;
+    // The record of copies as it was (restored by a rollback) and as this
+    // transaction has written it (every copy it made, and the ones it
+    // replaced, until commit keeps only what is there).
+    Copies before;
+    Copies copies;
+    bool recorded { false };
     bool finished { false };
 };
 
@@ -268,8 +429,17 @@ std::expected<std::vector<AssetClaim>, std::string> registered_claims(const Vers
     return collect_claims(db, every, subosRoot, libraryRoot, home, ClaimSource::Recorded);
 }
 
+bool placed_from(const fs::path& subosRoot, const fs::path& destination, const fs::path& source) {
+    return !source.empty() && refers_(destination, source, normal_(destination), read_copies_(subosRoot));
+}
+
 std::expected<std::vector<AssetChange>, std::string> obsolete_assets(
-    std::span<const AssetClaim> claims, std::span<const AssetClaim> desired) {
+    std::span<const AssetClaim> claims, std::span<const AssetClaim> desired, const fs::path& root) {
+    return obsolete_(claims, desired, root.empty() ? Copies{} : read_copies_(root));
+}
+namespace {
+std::expected<std::vector<AssetChange>, std::string> obsolete_(
+    std::span<const AssetClaim> claims, std::span<const AssetClaim> desired, const Copies& copies) {
     std::vector<AssetChange> result;
     std::set<fs::path> visited;
     const auto inspect = [&](const auto& self, const fs::path& entry, int depth)
@@ -279,7 +449,7 @@ std::expected<std::vector<AssetChange>, std::string> obsolete_assets(
         auto present = present_(entry);
         if (!present) return std::unexpected(present.error());
         if (!*present) return {};
-        const auto owner = owner_(entry, entry, claims);
+        const auto owner = owner_(entry, entry, claims, copies);
         if (owner) {
             const bool retained = std::ranges::any_of(desired, [&](const auto& next) {
                 return normal_(next.destination) == normal_(entry)
@@ -307,6 +477,7 @@ std::expected<std::vector<AssetChange>, std::string> obsolete_assets(
     }
     return result;
 }
+}  // namespace
 std::expected<void, std::string> append_headers(std::vector<AssetChange>& changes,
     const HeaderAsset& asset, const fs::path& includeRoot, bool remove) {
     if (asset.sourceDir.empty()) return {};
@@ -325,6 +496,8 @@ std::expected<Prepared, std::string> preflight_materialization(
     Prepared result;
     result.state_->root = normal_(subosRoot);
     result.state_->claims.assign(claims.begin(), claims.end());
+    result.state_->copies = read_copies_(subosRoot);
+    const auto& copies = result.state_->copies;
     std::map<fs::path, Operation> operations;
     for (auto change : changes) {
         change.destination = normal_(change.destination);
@@ -349,7 +522,7 @@ std::expected<Prepared, std::string> preflight_materialization(
     for (const auto& [destination, operation] : operations) {
         auto exists = present_(destination);
         if (!exists) return std::unexpected(exists.error());
-        if (!*exists || owner_(destination, destination, claims)) continue;
+        if (!*exists || owner_(destination, destination, claims, copies)) continue;
         std::error_code ec;
         if (fs::is_directory(destination, ec) && !fs::is_symlink(destination, ec) && !ec)
             containers.push_back(destination);
@@ -368,13 +541,13 @@ std::expected<Prepared, std::string> preflight_materialization(
             if (!entries) return std::unexpected(entries.error());
             if (entries->empty()) return std::unexpected(at.string() + ": unobserved empty directory preserved");
             for (const auto& entry : *entries) {
-                auto owned = owner_(entry, entry, claims);
+                auto owned = owner_(entry, entry, claims, copies);
                 if (owned) {
                     bool belongs = false;
                     for (const auto& claim : claims) {
                         if (normal_(claim.destination) != container || !claim.descendants) continue;
                         const auto oldSource = claim.source / entry.lexically_relative(container);
-                        if (refers_(entry, oldSource, entry)) { belongs = true; break; }
+                        if (refers_(entry, oldSource, entry, copies)) { belongs = true; break; }
                     }
                     if (belongs) oldLeaves.push_back({*owned, entry, true});
                     continue;
@@ -454,14 +627,14 @@ std::expected<Prepared, std::string> preflight_materialization(
             if (!exists) return std::unexpected(exists.error());
             if (!*exists) continue;
             platform::read_symlink(parent, ec);
-            const bool linked = !ec || fs::is_symlink(parent, ec) || owner_(parent, parent, claims).has_value();
+            const bool linked = !ec || fs::is_symlink(parent, ec) || owner_(parent, parent, claims, copies).has_value();
             if (!linked) {
                 ec.clear();
                 if (!fs::is_directory(parent, ec) || ec)
                     return std::unexpected(parent.string() + ": asset parent is not a directory");
                 continue;
             }
-            auto source = owner_(parent, parent, claims);
+            auto source = owner_(parent, parent, claims, copies);
             if (!source) return std::unexpected(parent.string() + ": parent link " + unobserved_);
             if (!fs::is_directory(*source, ec) || ec)
                 return std::unexpected(parent.string() + ": declared parent source is unreadable");
@@ -474,8 +647,8 @@ std::expected<Prepared, std::string> preflight_materialization(
         auto exists = present_(destination);
         if (!exists) return std::unexpected(exists.error());
         if (*exists) {
-            if (!operation.change.remove && refers_(destination, operation.change.source, destination) && !operation.unwrap) continue;
-            auto owner = owner_(destination, destination, claims);
+            if (!operation.change.remove && current_(destination, operation.change.source, destination, copies) && !operation.unwrap) continue;
+            auto owner = owner_(destination, destination, claims, copies);
             if (!owner) return std::unexpected(destination.string() + ": " + unobserved_);
             operation.previous = *owner;
         } else if (operation.change.remove) continue;
@@ -502,10 +675,10 @@ std::expected<void, std::string> Applied::rollback() {
                 if (done.operation.unwrap) {
                     // Removing only the exact links we created preserves any
                     // concurrently added regular file or directory.
-                    auto cleared = clear_tree_(done, change.destination);
+                    auto cleared = clear_tree_(done, change.destination, state_->copies);
                     if (!cleared) { failed(cleared.error()); continue; }
                 } else {
-                    auto removed = unlink_proven_(change.destination, change.source, change.destination);
+                    auto removed = unlink_proven_(change.destination, change.source, change.destination, state_->copies);
                     if (!removed) { failed(removed.error()); continue; }
                 }
             }
@@ -518,8 +691,8 @@ std::expected<void, std::string> Applied::rollback() {
         auto pending = present_(staged);
         if (!pending) failed(pending.error());
         else if (*pending && staged != done.backup) {
-            auto removed = done.operation.unwrap ? clear_tree_(done, staged)
-                                                  : unlink_proven_(staged, change.source, change.destination);
+            auto removed = done.operation.unwrap ? clear_tree_(done, staged, state_->copies)
+                                                  : unlink_proven_(staged, change.source, change.destination, state_->copies);
             if (!removed) failed(removed.error());
         }
         std::error_code ec;
@@ -530,6 +703,9 @@ std::expected<void, std::string> Applied::rollback() {
         std::error_code ec;
         if (fs::is_directory(directory, ec) && !fs::is_symlink(directory, ec)) fs::remove(directory, ec);
     }
+    // The copies this transaction recorded went with it.
+    if (state_->recorded)
+        if (auto restored = write_copies_(state_->before); !restored) failed(restored.error());
     state_->finished = true;
     if (!failures.empty()) return std::unexpected(std::move(failures));
     return {};
@@ -543,7 +719,8 @@ std::expected<void, std::string> Applied::commit() {
     std::string failures;
     for (auto& done : state_->done) {
         if (!done.backup.empty()) {
-            auto removed = unlink_proven_(done.backup, *done.operation.previous, done.operation.change.destination);
+            auto removed = unlink_proven_(done.backup, *done.operation.previous, done.operation.change.destination,
+                                          state_->copies);
             if (!removed) {
                 if (!failures.empty()) failures += "; ";
                 failures += removed.error();
@@ -556,12 +733,46 @@ std::expected<void, std::string> Applied::commit() {
             failures += done.stage.string() + ": owned staging cleanup failed: " + ec.message();
         }
     }
+    // The record keeps the copies that are there, as they were placed: a copy
+    // this transaction replaced or removed, or one gone since, leaves it.
+    if (const auto& copies = state_->copies; copies.unreadable.empty()) {
+        auto kept = copies;
+        for (auto it = kept.at.begin(); it != kept.at.end();) {
+            const auto path = kept.root / fs::path(it->first);
+            const auto now = stat_(path);
+            std::vector<Copy> still;
+            for (auto copy : it->second) {
+                if (!now) break;
+                if (copy.size != now->first || copy.time != now->second) {
+                    // A hard link whose source changed in place is still
+                    // that file: its record follows it.
+                    std::error_code ec;
+                    if (!fs::equivalent(path, copy.source, ec) || ec) continue;
+                    copy.size = now->first;
+                    copy.time = copy.sourceTime = now->second;
+                }
+                if (std::ranges::find(still, copy) == still.end()) still.push_back(std::move(copy));
+            }
+            it->second = std::move(still);
+            it = it->second.empty() ? kept.at.erase(it) : std::next(it);
+        }
+        if (kept.at != (state_->recorded ? copies : state_->before).at)
+            if (auto written = write_copies_(kept); !written) {
+                if (!failures.empty()) failures += "; ";
+                failures += written.error();
+            }
+    }
     if (!failures.empty()) return std::unexpected("materialization committed; recovery entries retained: " + failures);
     return {};
 }
 
 std::expected<Applied, std::string> Prepared::execute() {
     Applied result;
+    // The record as it is now: another transaction may have written it since
+    // the preflight read it.
+    result.state_->before = read_copies_(state_->root);
+    result.state_->copies = result.state_->before;
+    auto& copies = result.state_->copies;
     const auto fail = [&](const std::string& reason) -> std::expected<Applied, std::string> {
         auto restored = result.rollback();
         return std::unexpected(reason + (restored ? std::string{} : "; rollback: " + restored.error()));
@@ -600,17 +811,19 @@ std::expected<Applied, std::string> Prepared::execute() {
         auto current = present_(change.destination);
         if (!current) return fail(current.error());
         if (*current) {
-            if (!operation.previous || !refers_(change.destination, *operation.previous, change.destination)) {
+            if (!operation.previous || !refers_(change.destination, *operation.previous, change.destination, copies)) {
                 // Earlier directory conversion in this transaction owns these
                 // leaf links. The proof is local to Applied, never a cache.
                 const auto created = std::ranges::find_if(result.state_->proof, [&](const Proof& proof) {
-                    return proof.destination == change.destination && refers_(change.destination, proof.source, change.destination);
+                    return proof.destination == change.destination
+                        && refers_(change.destination, proof.source, change.destination, copies);
                 });
                 if (created == result.state_->proof.end())
                     return fail(change.destination.string() + ": ownership changed after preflight; entry preserved");
                 operation.previous = created->source;
             }
-            if (!change.remove && !operation.unwrap && refers_(change.destination, change.source, change.destination)) continue;
+            if (!change.remove && !operation.unwrap && current_(change.destination, change.source, change.destination, copies))
+                continue;
         } else if (change.remove) continue;
         else if (operation.previous) return fail(change.destination.string() + ": owned entry disappeared after preflight");
         auto createdParents = parents(change.destination);
@@ -621,10 +834,30 @@ std::expected<Applied, std::string> Prepared::execute() {
         auto& done = result.state_->done.back();
         const auto entry = done.stage / "entry";
         if (!change.remove) {
-            auto created = operation.unwrap
-                ? build_tree_(change.source, entry, change.destination, done.tree, done.directories)
-                : link_(change.source, entry);
-            if (!created) return fail(created.error());
+            std::vector<Made> copied;
+            if (operation.unwrap) {
+                auto built = build_tree_(change.source, entry, change.destination, done.tree, done.directories, copied);
+                if (!built) return fail(built.error());
+            } else {
+                auto linked = link_(change.source, entry);
+                if (!linked) return fail(linked.error());
+                if (*linked) copied.push_back({entry, {change.source, change.destination}});
+            }
+            // Recorded before it is published: see Copies.
+            for (const auto& made : copied) {
+                const auto copy = stat_(made.staged);
+                const auto source = source_stat_(made.proof.source);
+                const auto key = key_(copies, made.proof.destination);
+                if (!copy || !source || key.empty())
+                    return fail(made.staged.string() + ": the copy of " + made.proof.source.string() + " cannot be recorded");
+                copies.at[key].push_back({normal_(made.proof.source), copy->first, copy->second, source->second});
+            }
+            // A failed write changed nothing on disk (written atomically): the
+            // rollback restores the record only once one was written.
+            if (!copied.empty()) {
+                if (auto written = write_copies_(copies); !written) return fail(written.error());
+                result.state_->recorded = true;
+            }
         }
         if (operation.previous) {
             if (!change.remove) {
@@ -633,7 +866,7 @@ std::expected<Applied, std::string> Prepared::execute() {
                 if (*exchanged) {
                     done.backup = entry;
                     done.published = true;
-                    if (!refers_(entry, *operation.previous, change.destination))
+                    if (!refers_(entry, *operation.previous, change.destination, copies))
                         return fail(change.destination.string() + ": foreign entry raced publication; restoring it");
                 }
             }
@@ -641,7 +874,7 @@ std::expected<Applied, std::string> Prepared::execute() {
                 done.backup = done.stage / "previous";
                 auto parked = platform::rename_no_replace(change.destination, done.backup);
                 if (!parked) return fail(parked.error());
-                if (!refers_(done.backup, *operation.previous, change.destination))
+                if (!refers_(done.backup, *operation.previous, change.destination, copies))
                     return fail(change.destination.string() + ": foreign entry raced publication; restoring it");
             }
         }
@@ -704,7 +937,7 @@ std::expected<Prepared, std::string> prepare_projection_change(
 
     auto retained = *desired;
     retained.insert(retained.end(), kept->begin(), kept->end());
-    auto obsolete = obsolete_assets(*leaving, retained);
+    auto obsolete = obsolete_assets(*leaving, retained, subosRoot);
     if (!obsolete) return std::unexpected(obsolete.error());
     auto changes = std::move(*obsolete);
     for (const auto& claim : *desired) changes.push_back({claim.source, claim.destination, false});

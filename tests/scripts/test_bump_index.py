@@ -3,7 +3,8 @@
 
 xlings, luban, luban-os and xim:xdesk have one writer of their versions: this
 release. The entries it writes are the ones written by hand before it, byte for
-byte; it writes all four recipes or none; a second run changes nothing.
+byte; it writes all four recipes or none (--luban), or xlings alone while
+Luban's releases are paused; a second run changes nothing.
 """
 from pathlib import Path
 import hashlib
@@ -68,9 +69,9 @@ def sidecars(work, version, skip=None):
     return out
 
 
-def run(work, version, sha):
-    return subprocess.run([sys.executable, str(TOOL), version, str(work / "idx"), "--sha256-dir", str(sha)],
-                          capture_output=True, text=True)
+def run(work, version, sha, luban=True):
+    return subprocess.run([sys.executable, str(TOOL), version, str(work / "idx"), "--sha256-dir", str(sha)]
+                          + (["--luban"] if luban else []), capture_output=True, text=True)
 
 
 def expected(version_old, version_new):
@@ -131,6 +132,28 @@ def test_macos_arm64_assets_are_the_index_aarch64():
         text = (work / "idx/pkgs/luban/luban-os.lua").read_text()
         mac = text[text.index("        macosx = {"):text.index("        windows = {")]
         assert f'aarch64 = "{digest("luban-os", "macosx", "aarch64", NEW)}"' in mac, mac
+
+
+def test_without_luban_it_writes_xlings_alone():
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        index_at(work / "idx", OLD)
+        before = {p: (work / "idx" / p).read_text() for p in RECIPES}
+        sha = work / "sha"
+        sha.mkdir()
+        # A release made without Luban: xlings' assets only.
+        for platform, arches in RECIPES["pkgs/x/xlings.lua"][1].items():
+            for arch in arches:
+                name = f"xlings-{NEW}-{ASSET[(platform, arch)]}"
+                (sha / f"{name}.sha256").write_text(f"{digest('xlings', platform, arch, NEW)}  {name}\n")
+        result = run(work, NEW, sha, luban=False)
+        assert result.returncode == 0, result.stderr
+        assert (work / "idx/pkgs/x/xlings.lua").read_text() == expected(OLD, NEW)["pkgs/x/xlings.lua"]
+        for path in RECIPES:
+            if path != "pkgs/x/xlings.lua":
+                assert (work / "idx" / path).read_text() == before[path], path
+        # The same assets with --luban: theirs are missing, nothing more is written.
+        assert run(work, NEW, sha).returncode != 0
 
 
 def test_an_older_version_is_added_without_moving_latest():

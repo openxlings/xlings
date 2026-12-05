@@ -628,6 +628,29 @@ apply_xpkg_xvm_metadata_batch(xvm::VersionDB& db, xvm::Workspace& workspace, xvm
         });
     }
 
+    // A reinstall of the same release -- a revision change, --reconfig, a
+    // repair -- registers what its config() registers now: the members the
+    // release had and this batch leaves out are withdrawn first, through the
+    // removal path, in this transaction (#754; docs/specs/derived-state.md §6). The
+    // guard in apply_registration_batch stays for every other batch: it stops
+    // another package or release from rewriting part of this group, not the
+    // release from rewriting itself.
+    std::vector<xvm::RemovedVersion> withdrawn;
+    if (const auto left = xvm::members_left_out(candidateDb, registration.batch); !left.empty()) {
+        std::vector<xvm::RemovalOperation> operations;
+        for (const auto& [target, version] : left)
+            operations.push_back({.op = "remove", .name = target, .version = version});
+        auto result = xvm::apply_removal_batch(candidateDb, candidateWorkspace, candidateInstalled,
+                                               operations, {}, {});
+        if (!result) {
+            return std::unexpected(XpkgXvmMetadataError{
+                std::in_place_type<xvm::RemovalError>,
+                std::move(result.error()),
+            });
+        }
+        withdrawn = std::move(result->removed);
+    }
+
     std::vector<xvm::RegisteredMember> registered;
     std::vector<xvm::DetachedLegacyMember> detachedLegacy;
     if (!registration.batch.nodes.empty()
@@ -655,6 +678,7 @@ apply_xpkg_xvm_metadata_batch(xvm::VersionDB& db, xvm::Workspace& workspace, xvm
         .removal = std::move(*removal),
         .registered = std::move(registered),
         .detachedLegacy = std::move(detachedLegacy),
+        .withdrawn = std::move(withdrawn),
         .effects = registration.effects,
     };
 }
@@ -2372,18 +2396,22 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     }
     auto metadata = apply_xpkg_xvm_metadata_batch(
         candidateDb, candidateWorkspace, candidateInstalled, xvmOps, removal, *registration);
+    // Either failure stops the configuration: nothing was applied, and there
+    // is no result to read on (a removal's failure was logged and the empty
+    // result read on).
     if (!metadata) {
         if (std::holds_alternative<xvm::RemovalError>(metadata.error()))
-            log::error(
-                "{}",
-                xvm::render(xvm::describe(std::get<xvm::RemovalError>(metadata.error()), node.name),
-                            true));
-        else
             return std::unexpected(std::format("{}",
-                       xvm::render(xvm::describe(std::get<xvm::RegistrationError>(metadata.error()),
-                                                 node.name),
+                       xvm::render(xvm::describe(std::get<xvm::RemovalError>(metadata.error()), node.name),
                                    true)));
+        return std::unexpected(std::format("{}",
+                   xvm::render(xvm::describe(std::get<xvm::RegistrationError>(metadata.error()),
+                                             node.name),
+                               true)));
     }
+    for (const auto& member : metadata->withdrawn)
+        log::debug("{}: its recipe no longer registers {}@{}; withdrawn", node.name, member.target,
+                   member.version);
     if (!node.sourceHome.empty()) {
         for (const auto& member : metadata->registered) {
             auto target = candidateDb.find(member.target);

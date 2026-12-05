@@ -16,6 +16,7 @@ module;
 #include <pwd.h>
 #include <sched.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -125,7 +126,7 @@ const std::map<std::string, Meta, std::less<>>& registry() { return registry_mut
 
 namespace {
 
-constexpr std::array<std::string_view, 19> kCapabilities {
+constexpr std::array<std::string_view, 20> kCapabilities {
     "linux", "macos", "windows", "posix",
     "xlings-bin",   // a built binary to drive
     "pty",          // pseudo-terminals (agent contract scan)
@@ -142,7 +143,24 @@ constexpr std::array<std::string_view, 19> kCapabilities {
     "qemu",         // qemu-system for this architecture
     "kvm",          // /dev/kvm is usable (a boot finishes in seconds, not minutes)
     "static-xlings",// the xlings under test has no loader (a release build): it can enter a root
+    "other-volume", // XDEV_OTHER_VOLUME: a directory on another volume than the test homes
 };
+
+// The volume a path is on: its device (POSIX), its volume's serial (Windows);
+// 0 when it cannot be told.
+std::uint64_t volume_of(const fs::path& path) {
+#if defined(_WIN32)
+    wchar_t root[MAX_PATH] {};
+    DWORD serial = 0;
+    if (!::GetVolumePathNameW(path.wstring().c_str(), root, MAX_PATH)) return 0;
+    if (!::GetVolumeInformationW(root, nullptr, 0, &serial, nullptr, nullptr, nullptr, 0)) return 0;
+    return serial;
+#else
+    struct ::stat st {};
+    if (::stat(path.c_str(), &st) != 0) return 0;
+    return static_cast<std::uint64_t>(st.st_dev);
+#endif
+}
 
 // An ELF file with no PT_INTERP: what a static release build is. A build
 // linked to its toolchain's runtime cannot be a root's session client.
@@ -200,6 +218,18 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
     if (cap == "xlings-bin") {
         if (xlings_binary().empty())
             return "no xlings binary (set XLINGS_BIN or run `mcpp build`)";
+        return std::nullopt;
+    }
+    if (cap == "other-volume") {
+        // A project on D: and the home on C: is a GitHub Windows runner's
+        // layout and a common one (#755): the lane names the other volume.
+        const auto other = env_or("XDEV_OTHER_VOLUME");
+        std::error_code ec;
+        if (other.empty() || !fs::is_directory(other, ec))
+            return "XDEV_OTHER_VOLUME names no directory on another volume than the test homes";
+        const auto there = volume_of(other), here = volume_of(fs::temp_directory_path());
+        if (there == 0 || here == 0 || there == here)
+            return "XDEV_OTHER_VOLUME is on the volume of the test homes (" + fs::temp_directory_path().string() + ")";
         return std::nullopt;
     }
     if (cap == "network") {

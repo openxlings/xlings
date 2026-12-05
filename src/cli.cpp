@@ -2737,6 +2737,30 @@ int dispatch_(int argc, char* argv[]) {
         if (args.is_flag_set("global")) {
             Config::set_force_global_scope(true);
         }
+        // `remove <package> [version]` takes one package. A second word that
+        // is an installed package and not a version of the first is a second
+        // package (#754): read as a version, it removed "ripgrep@gh" and
+        // answered that it was not found. Said as a usage error, with the two
+        // ways to say what was meant.
+        if (args.positional_count() == 2) {
+            const auto first = std::string(args.positional(0));
+            const auto bare_ = [](std::string word) {
+                word = word.substr(0, word.find('@'));
+                const auto colon = word.find(':');
+                return colon == std::string::npos ? word : word.substr(colon + 1);
+            };
+            const auto second = bare_(std::string(args.positional(1)));
+            const auto& db = Config::versions();
+            if (first.find('@') == std::string::npos && db.contains(second)
+                && !xvm::has_version(db, bare_(first), second)) {
+                return usage_error_({
+                    .message = std::format(
+                        "'{0}' is an installed package, not a version of {1}; remove takes one package: "
+                        "`xlings remove {1}` and `xlings remove {0}`, or one version: `xlings remove {1}@<version>`",
+                        second, first),
+                    .command = "xlings remove"});
+            }
+        }
         std::string target;
         if (!parse_target_spec_(args, target)) return 1;
         bool yes = args.is_flag_set("yes");
