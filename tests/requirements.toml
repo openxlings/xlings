@@ -1358,6 +1358,10 @@ status = "required"
 text = "--add-xpkg refuses (exit 2) a file that declares no package and a recipe the catalog would refuse (a reserved namespace); --list-xpkg shows such a recipe added before as `refused` with the reason and --clear-xpkg refused removes it; `local:<name>` is the overlay's recipe whatever namespace it declares, the full name the index's (#747, #750)"
 status = "required"
 
+[OVERLAY-HOST-LIBS]
+text = "a local recipe (--add-xpkg) of spec 3 that imports a lib of the primary index at its top level is read, taken by the catalog and installed, its hooks running with the primary index's libs -- the read and the hooks get the same index (libxpkg 0.0.69 LoaderContext::pkgindex_dir)"
+status = "required"
+
 [INDEX-SNAPSHOT-AGE]
 text = "a package the synced index lacks is answered with when the default index's snapshot was published (and its mirror when regional, and the pointer's frozen_since), never 'the index is current' on the strength of the sync time alone (#751)"
 status = "required"

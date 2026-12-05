@@ -1,6 +1,6 @@
 # The xpkg format
 
-> Status: in force. This is the specification of libxpkg 0.0.68.
+> Status: in force. This is the specification of libxpkg 0.0.69.
 > Source: libxpkg `docs/spec/xpkg.md` (https://github.com/openxlings/libxpkg),
 > where it is edited. A copy, byte for byte the one of the libxpkg version
 > xlings builds with, is xlings `docs/specs/xpkg.md`
@@ -410,7 +410,10 @@ its own:
   signature, what holds after, the version that added it and what differs by
   platform). A module that is not in the interface is an error, not a stub.
 - `import("xim.pkgindex.<lib>")` runs the index's `libs/<lib>.lua` in an
-  environment of the same rules and gives what it returns.
+  environment of the same rules and gives what it returns. A recipe in no
+  index with libs of its own (one given by path, a host's local overlay)
+  reads the libs of the index the host names, when it is read and in its
+  hooks alike.
 - The modules: `fs` (files), `system` (programs and the install's
   directories), `pkginfo` (what is installed), `path` (path strings), `log`,
   `xvm`, `subos`, `pkgmanager`, `elfpatch`, `json`, `base64`.

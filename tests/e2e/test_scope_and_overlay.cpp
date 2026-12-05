@@ -201,6 +201,41 @@ XTEST(ScopeOneAnswer, TheOverlayTakesOrRefusesByTheCatalogsDecision, .area = "xi
     EXPECT_EQ(index.transcript().find("ambiguous"), std::string::npos) << index.transcript();
 }
 
+// A local recipe is in an index without libs (the overlay): one of spec 3 that
+// imports a lib of the primary index at its top level is read with the primary
+// index's libs, as its hooks run -- not refused as "not in an index" at the
+// read while its hooks would have found them (xim-pkgindex#1477's registration
+// test with 2026.12.5.1).
+XTEST(ScopeOneAnswer, ALocalRecipeReadsThePrimaryIndexLibs, .area = "xim",
+      .covers = {"OVERLAY-HOST-LIBS"}, .requires_ = {"xlings-bin"}) {
+    auto home = fixture_home("overlay-host-libs", {});
+    tk::write_file(home.root() / "primary" / "libs" / "probelib.lua",
+                   "local M = {}\nfunction M.word() return 'primary' end\nreturn M\n");
+    tk::write_file(home.root() / "loose.lua", R"LUA(
+package = {
+    spec = "3", name = "loose", type = "package", archs = {"x86_64", "aarch64"},
+    xpm = { linux = { ["1.0.0"] = {} }, macosx = { ["1.0.0"] = {} }, windows = { ["1.0.0"] = {} } },
+}
+import("xim.libxpkg.fs")
+import("xim.libxpkg.path")
+import("xim.libxpkg.pkginfo")
+import("xim.pkgindex.probelib")
+local word = probelib.word()
+function install()
+    fs.mkdir(pkginfo.install_dir())
+    fs.write(path.join(pkginfo.install_dir(), "word"), probelib.word())
+    return true
+end
+)LUA");
+    auto added = home.xlings({"config", "--add-xpkg", (home.root() / "loose.lua").string()});
+    ASSERT_EQ(added.exit_code, 0) << added.transcript();
+    auto installed = home.xlings({"install", "local:loose", "-y"});
+    ASSERT_EQ(installed.exit_code, 0) << installed.transcript();
+    const auto word = home.dir() / "data" / "xpkgs" / "local-x-loose" / "1.0.0" / "word";
+    ASSERT_TRUE(fs::exists(word)) << installed.transcript();
+    EXPECT_EQ(tk::read_file(word), "primary");
+}
+
 // #751: a package the synced index does not have is answered with how old the
 // snapshot is and, through a regional mirror, how to read the global one --
 // never "the index is current" on the strength of a fresh fetch.

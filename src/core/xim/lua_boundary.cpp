@@ -1023,7 +1023,10 @@ std::expected<xpkg::Package, std::string> metadata(const fs::path& package,
         (**p).needs["pid"] = subos::policy::Need::Must;
     }
     const auto absolute_package = fs::absolute(package);
-    auto w = launch(**p, absolute_package, {}, false, {}, false, layer_only);
+    // The index whose libs the recipe's top level imports is read there.
+    xpkg::ExecutionContext reads;
+    reads.pkgindex_dir = context.pkgindex_dir;
+    auto w = launch(**p, absolute_package, reads, false, {}, false, layer_only);
     if (!w)
         return std::unexpected(w.error());
     return xpkg::load_package(absolute_package, context,
@@ -1033,7 +1036,8 @@ std::expected<xpkg::Package, std::string> metadata(const fs::path& package,
                                       {{"operation", "metadata"},
                                        {"package", invocation.package.generic_string()},
                                        {"platform", invocation.context.platform},
-                                       {"arch", invocation.context.arch}});
+                                       {"arch", invocation.context.arch},
+                                       {"pkgindex_dir", invocation.context.pkgindex_dir}});
                                   if (!answer)
                                       return std::unexpected(answer.error());
                                   try {
@@ -1054,7 +1058,7 @@ std::expected<xpkg::PackageIndex, std::string> build_index(const fs::path& repo,
     if (!layer_required)
         return std::unexpected(layer_required.error());
     if (!*p && !*layer_required)
-        return xpkg::build_index(repo, ns, output);
+        return xpkg::build_index(repo, ns, context, output);
     const bool layer_only = !*p;
     if (!*p)
         p->emplace(minimum_layer_policy());
@@ -1254,7 +1258,8 @@ int worker_main(int argc, char* argv[]) {
                 auto result =
                     xpkg::load_package(request.at("package").get<std::string>(),
                                        {.platform = request.at("platform").get<std::string>(),
-                                        .arch = request.at("arch").get<std::string>()});
+                                        .arch = request.at("arch").get<std::string>(),
+                                        .pkgindex_dir = request.value("pkgindex_dir", std::string{})});
                 if (!result)
                     throw std::runtime_error(result.error());
                 answer["value"] = lua_protocol::encode(*result);
