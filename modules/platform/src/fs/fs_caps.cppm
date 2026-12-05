@@ -65,9 +65,10 @@ struct PlacedFile {
 // on POSIX, a hard link on Windows -- where the filesystems take one, else a
 // copy that keeps the source's modification time. A hard link cannot cross
 // volumes (a project on D:, the home on C:), and a filesystem without links
-// (FAT, exFAT) takes none: fs_caps of the destination's directory and the two
-// volumes decide. A link that should have been taken and was refused (NTFS
-// keeps at most 1023 names of one file) is copied too, and the reason said.
+// (FAT, exFAT) takes none: the two volumes, and what fs_caps already knows of
+// the destination's filesystem (no probe is made here), decide; a link the
+// filesystem refuses (FAT, NTFS's 1023 names of one file) is copied too, and
+// the reason said.
 std::expected<PlacedFile, std::string> place_file(const std::filesystem::path& source,
                                                   const std::filesystem::path& destination);
 

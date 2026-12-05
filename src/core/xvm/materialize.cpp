@@ -752,8 +752,10 @@ std::expected<void, std::string> Applied::commit() {
 
 std::expected<Applied, std::string> Prepared::execute() {
     Applied result;
-    result.state_->before = state_->copies;
-    result.state_->copies = state_->copies;
+    // The record as it is now: another transaction may have written it since
+    // the preflight read it.
+    result.state_->before = read_copies_(state_->root);
+    result.state_->copies = result.state_->before;
     auto& copies = result.state_->copies;
     const auto fail = [&](const std::string& reason) -> std::expected<Applied, std::string> {
         auto restored = result.rollback();

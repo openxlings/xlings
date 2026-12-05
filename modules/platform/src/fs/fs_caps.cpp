@@ -121,12 +121,21 @@ AssumedFsCaps::~AssumedFsCaps() {
 
 std::expected<PlacedFile, std::string> place_file(const fs::path& source, const fs::path& destination) {
     const auto dir = destination.parent_path();
-    const auto caps = fs_caps(dir);
+    // What is known of the destination's filesystem (measured, or assumed by a
+    // test), never a probe here: a placement is on the path of every `use`,
+    // and a link that cannot be made says so by failing.
+    std::optional<FsCaps> known;
+    {
+        auto& cache = known_();
+        std::scoped_lock guard(cache.lock);
+        if (const auto device = native::device_of(dir); device != 0)
+            if (const auto it = cache.caps.find(device); it != cache.caps.end()) known = it->second;
+    }
     PlacedFile placed{.copied = true};
     std::error_code ec;
     if constexpr (is_windows) {
         const auto from = native::device_of(source.parent_path()), to = native::device_of(dir);
-        if (!caps.hard_links) placed.why = "the filesystem of " + dir.string() + " takes no hard links";
+        if (known && !known->hard_links) placed.why = "the filesystem of " + dir.string() + " takes no hard links";
         else if (from != 0 && to != 0 && from != to)
             placed.why = "a hard link cannot reach " + source.string() + " on another volume";
         else {
@@ -135,7 +144,7 @@ std::expected<PlacedFile, std::string> place_file(const fs::path& source, const 
             placed.why = "the hard link was refused: " + ec.message();
         }
     } else {
-        if (!caps.symlinks) placed.why = "the filesystem of " + dir.string() + " takes no symbolic links";
+        if (known && !known->symlinks) placed.why = "the filesystem of " + dir.string() + " takes no symbolic links";
         else {
             fs::create_symlink(source, destination, ec);
             if (!ec) return PlacedFile{};
