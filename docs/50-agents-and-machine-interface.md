@@ -21,8 +21,45 @@ xlings subos remove work --agent     # exit 2: a deletion needs -y, said in the 
 xlings subos remove work --agent -y  # the user asked for it: deleted
 ```
 
-Exit codes mean one thing each; the SubOS ones are in [10](10-subos.md), and the
-diagnostic format in [specs/diagnostics](specs/diagnostics.md).
+In agent mode an error's first line names its code
+(`[error] xim.subos_absent: no subos named 'work'`); the indented lines under it are
+facts, then the commands that are the next step. The format of a diagnostic is
+[specs/diagnostics](specs/diagnostics.md).
+
+## Learning the commands: `--agent-skill-doc`
+
+Every command answers `--agent-skill-doc` with a sheet written for agents: when
+to use it, examples to copy, what it reads and writes, its usual refusals. The
+sheets are built into the binary, so they describe the xlings that runs, and
+they need no home, project or network. The root's lists every command's.
+
+```bash
+xlings --agent-skill-doc
+xlings install --agent-skill-doc
+xlings subos exec --agent-skill-doc
+```
+
+`xlings --command-reference-json` prints the command tree with each command's
+effect (`read`, `reversible`, `irreversible`, `external`) and scope (`home`,
+`subos`, `host`). A usage error names the closest command or option and the
+help to read, and exits 2; another package manager's verb (`uninstall`, `add`,
+`upgrade`) is answered with xlings's command, never run.
+
+## Exit status
+
+| status | meaning |
+|---|---|
+| 0 | success |
+| 1 | the command ran and failed |
+| 2 | a usage error, or refused before anything ran (a confirmation nobody could give) |
+| 13 | only the owner can do it, or the SubOS's policy refuses |
+| 75 | a request is queued for the owner's approval |
+| 124 | `subos exec --timeout` ran out |
+| 125 | `subos exec` or `subos use` failed before entering |
+
+`subos exec` otherwise exits with the status of the command it ran; the rest of
+its codes are in [10](10-subos.md). A unit test holds this table to the one the
+root sheet prints.
 
 ## `--json`
 

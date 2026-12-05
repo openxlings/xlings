@@ -334,6 +334,52 @@ std::span<const std::string_view> executable_extensions_() {
     }
 }
 
+// A binding recorded by ANOTHER home (#749, design 2026-11-27 §21.2 item 3): a
+// project's workspace is a directory of its own, not a home's, and a run with
+// XLINGS_HOME=<other> writes that home's payload paths into it. The payload's
+// identity is in the path -- the store and the version after `data/xpkgs/` --
+// so the home reading it resolves that identity in its OWN store. `home` is the
+// home the recorded path names (empty when it is not a store path); `rebased`
+// the registration over this home's payload, when this home has it.
+struct OtherHome_ {
+    std::filesystem::path home;
+    std::optional<VData> rebased;
+};
+
+OtherHome_ recorded_by_other_home_(const VData& vdata, const std::string& xlings_home) {
+    namespace fs = std::filesystem;
+    OtherHome_ out;
+    // A borrowed registration names its layer on purpose (`sourceHome`).
+    if (vdata.path.empty() || !vdata.sourceHome.empty()) return out;
+    const fs::path recorded(expand_path(vdata.path, xlings_home));
+    std::error_code ec;
+    if (fs::exists(recorded, ec)) return out;
+    std::vector<fs::path> parts(recorded.begin(), recorded.end());
+    for (std::size_t i = 0; i + 1 < parts.size(); ++i) {
+        if (parts[i] != "data" || parts[i + 1] != "xpkgs") continue;
+        fs::path home;
+        for (std::size_t j = 0; j < i; ++j) home /= parts[j];
+        if (fs::weakly_canonical(home, ec) == fs::weakly_canonical(xlings_home, ec)) return out;
+        out.home = home;
+        fs::path mine = fs::path(xlings_home) / "data" / "xpkgs";
+        for (std::size_t j = i + 2; j < parts.size(); ++j) mine /= parts[j];
+        if (!fs::exists(mine, ec)) return out;
+        const auto from = home.string();
+        const auto rebase = [&](std::string& value) {
+            if (value.starts_with(from)) value = xlings_home + value.substr(from.size());
+        };
+        VData mineData = vdata;
+        mineData.path = mine.string();
+        rebase(mineData.includedir);
+        rebase(mineData.libdir);
+        rebase(mineData.fileSrc);
+        for (auto& [_, value] : mineData.envs) rebase(value);
+        out.rebased = std::move(mineData);
+        return out;
+    }
+    return out;
+}
+
 std::filesystem::path resolve_executable(const std::string& program_name,
                                          const std::string& path,
                                          const std::string& xlings_home) {
@@ -1146,6 +1192,10 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         log::error("xlings: no path info for {} {}", program_name, resolved_version);
         return 1;
     }
+    // Recorded by another home: this home's own copy of the same payload, or
+    // an error that says whose path it was (below), never a dead path.
+    const auto otherHome = recorded_by_other_home_(*vdata, xlings_home);
+    if (otherHome.rebased) vdata = &*otherHome.rebased;
 
     // Full resolution succeeded under the stats stamped above: hand the
     // next dispatch of this program the answer. Stored under those SAME
@@ -1402,6 +1452,12 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     }
 
     auto exe_path = resolve_executable(exec_name, vdata->path, xlings_home);
+    if (exe_path.empty() && !otherHome.home.empty()) {
+        log::error("xlings: {} {} is recorded here by another home ({}), and this home does not have it",
+                   program_name, resolved_version, otherHome.home.string());
+        log::error("  hint: install it in this home: xlings install {}@{}", program_name, resolved_version);
+        return 1;
+    }
     if (exe_path.empty()) {
         log::error("xlings: executable '{}' not found", exec_name);
         log::error("  path: {}", expand_path(vdata->path, xlings_home));

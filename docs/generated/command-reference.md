@@ -6,21 +6,29 @@
          --xlings <path-to-xlings> --write
 -->
 
+`xlings --help` lists the common commands; `(more)` marks what `xlings --help --all` adds.
+Effect is what a command may do to the world (`read`, `reversible`, `irreversible`,
+`external`), scope where (`home`, `subos`, `host`). Every command answers `--agent-skill-doc`.
+
 ## `xlings`
 
 Universal package management and SubOS environments
 
-Options: `-h, --help` — Show help for the selected command; `--version` — Show version; `-y, --yes` — Skip confirmation prompts; `--agent` — Use stable plain-text output; `-v, --verbose` — Enable verbose output; `-q, --quiet` — Suppress non-essential output; `--ui-mode <MODE>` — Frontend for this run (cli/tui/auto); `--home <DIR>` — Use this home for this run only, as XLINGS_HOME does
+Options: `-h, --help` — Show help for the selected command; `--version` — Show version; `--agent-skill-doc` — Print how an agent uses the selected command; `-y, --yes` — Skip confirmation prompts; `--agent` — Use stable plain-text output; `-v, --verbose` — Enable verbose output; `-q, --quiet` — Suppress non-essential output; `--ui-mode <MODE>` — Frontend for this run (cli/tui/auto); `--home <DIR>` — Use this home for this run only, as XLINGS_HOME does
 
 ## `xlings install [packages]...`
 
 Install packages
 
+Effect: `reversible`; scope: `subos`
+
 Options: `-g, --global` — Use global scope; `-u, --use` — Activate installed version; `--reconfig` — Run the configuration step again, even where it already ran; `--subos <NAME>` — Install into this subos instead of the current one; `--system` — Install into the system layer (/xlings): every user of this machine gets it; `--from <DIR>` — Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)
 
-## `xlings download [packages]...`
+## `xlings download [packages]...` (more)
 
 Write the archives packages need, and the indexes that name them, to a directory
+
+Effect: `external`; scope: `host`
 
 Options: `--to <DIR>` — The directory they are written to (required); `--with-index` — Also write a snapshot of every index that resolved them; `--host <OS-ARCH>` — The host they are for (linux-x86_64, macosx-arm64, windows-x86_64); default this one
 
@@ -28,15 +36,21 @@ Options: `--to <DIR>` — The directory they are written to (required); `--with-
 
 Remove a package
 
+Effect: `irreversible`; scope: `subos`
+
 Options: `-g, --global` — Use global scope; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this subos only, instead of the current one; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --older-than: list what would be removed, and change nothing
 
 ## `xlings update [package] [version]`
 
 Update package index or package
 
+Effect: `reversible`; scope: `home`
+
 ## `xlings search [keyword]`
 
 Search for packages
+
+Effect: `read`; scope: `home`
 
 Options: `--category <NAME>` — Only packages in this category (luban-desktop: the desktops)
 
@@ -44,21 +58,29 @@ Options: `--category <NAME>` — Only packages in this category (luban-desktop: 
 
 List installed packages
 
+Effect: `read`; scope: `subos`
+
 Options: `-a, --all` — Show every subos
 
 ## `xlings info <package> [version]`
 
 Show package information
 
+Effect: `read`; scope: `home`
+
 Options: `--all-versions` — Show every available version
 
-## `xlings why <package> [dep]`
+## `xlings why <package> [dep]` (more)
 
 Show why a dependency resolved to the version it did
+
+Effect: `read`; scope: `subos`
 
 ## `xlings use <target> [version]`
 
 Switch tool version
+
+Effect: `reversible`; scope: `subos`
 
 Options: `-a, --all` — Show every subos; `--strict` — Require a coherent release
 
@@ -66,15 +88,21 @@ Options: `-a, --all` — Show every subos; `--strict` — Require a coherent rel
 
 Show or modify configuration
 
-Options: `--lang <LANG>` — Set language; `--mirror <MIRROR>` — Set mirror; `--runtime <LIBC@VERSION>` — Pin this home's default runtime (glibc@2.44.3), or follow the newest installed (glibc@latest); `--ui-mode <MODE>` — Set UI mode (cli/tui/auto); `--theme <THEME>` — Set colour theme (name, path, or list); `--interactive <BOOL>` — Inline prompts in tui mode; `--add-xpkg <FILE>` — Add package recipe; `--list-xpkg` — List local recipes and how they relate to the synced index; `--remove-xpkg <NAME>` — Remove one local recipe; `--clear-xpkg <all|stale>` — Remove local recipes (all, or stale = identical/behind the synced index); `--index-repo <NS:URL>` — Add index repository; `--rm-index-repo <NAME>` — Remove index repository; `--add-archives <DIR>` — Add a directory whose files are taken by content before the network; `--rm-archives <DIR>` — Remove an archive directory
+Effect: `reversible`; scope: `home`
+
+Options: `--lang <LANG>` — Set language; `--mirror <MIRROR>` — Set mirror; `--runtime <LIBC@VERSION>` — Pin this home's default runtime (glibc@2.44.3), or follow the newest installed (glibc@latest); `--ui-mode <MODE>` — Set UI mode (cli/tui/auto); `--theme <THEME>` — Set colour theme (name, path, or list); `--interactive <BOOL>` — Inline prompts in tui mode; `--update-notice <BOOL>` — Say when a newer xlings is published; `--add-xpkg <FILE>` — Add package recipe; `--list-xpkg` — List local recipes and how they relate to the synced index; `--remove-xpkg <NAME>` — Remove one local recipe; `--clear-xpkg <all|stale|refused>` — Remove local recipes (all; stale = identical/behind the synced index; refused = the catalog does not take them); `--index-repo <NS:URL>` — Add index repository; `--rm-index-repo <NAME>` — Remove index repository; `--add-archives <DIR>` — Add a directory whose files are taken by content before the network; `--rm-archives <DIR>` — Remove an archive directory
 
 ## `xlings subos`
 
 Manage SubOS environments
 
+Effect: `irreversible`; scope: `home`
+
 ## `xlings subos new <name>`
 
 Create a SubOS
+
+Effect: `reversible`; scope: `home`
 
 Options: `--sandbox [PRESET]` — Declare its isolation once: dev (default), private or locked; `--storage <MODE>` — shared, tmpfs or image; `--image-size <SIZE>` — Image size; `--from <SOURCE>` — Fork source; `--runtime <SPEC>` — Runtime binding, e.g. glibc@2.44; `--rootfs` — Make it a root: entered, exported or booted as /; `--proxy <URL>` — Its network goes only through this SOCKS5h proxy, from the first entry; `--domain <HOME>` — Build a rootfs at this logical home prefix in an owned namespace; `--domain-if-possible <HOME>` — As --domain where this host can build in a private namespace; otherwise in this home's prefix, said once; `--carrier <NAME>` — Where it runs: local, wsl2 (Windows) or vz (macOS); default chosen by what it is; `--abi <ABI>` — native (this machine's programs) or linux; `--dry-run` — With --from: what it would be made of (each layer, its index, its manifest), nothing made; `--offline-from <DIR>` — Payloads and an index to make it from first (DIR/payloads, DIR/index): no network for what they hold
 
@@ -82,11 +110,15 @@ Options: `--sandbox [PRESET]` — Declare its isolation once: dev (default), pri
 
 Enter a SubOS
 
+Effect: `external`; scope: `subos`
+
 Options: `--global` — Persist the active SubOS; `--shell [KIND]` — Emit shell activation code; `--sandbox [BACKEND]` — Enable sandbox (bwrap, proot or landlock on Linux); --sandbox=dev|private|locked picks a preset; `--net <MODE>` — This call only: host, nat, none or proxy (may only tighten); `--proxy <URL>` — SOCKS5h endpoint for net=proxy; `--observe <LEVEL>` — This call only: off, basic, standard or full; `--fetch <ACTION>` — This call only: auto, ask or deny (may only tighten); `--allow <GRANT>` — This call only: grant from the policy's grants_allowed; `--no-degrade` — Refuse to enter when anything asked for is missing; `--mount <HOST[:INSIDE][:ro|rw]>` — This call only: map a host path into the SubOS; repeatable; `--cmd <COMMAND>` — Run one command; `--keep` — Keep the session after the shell exits; `--no-keep` — End the session with the shell; `--ttl <SECONDS>` — Session idle timeout; `--gpu` — Expose GPU devices (bwrap only); `--persist <MODE>` — A root's state after this session: all, home (only /home stays) or none; `--user <NAME>` — A root: log in as this user this once (root, or one of its users)
 
 ## `xlings subos list`
 
 List SubOS environments
+
+Effect: `read`; scope: `home`
 
 Options: `--all` — Also list the Luban systems (luban ls lists them as systems)
 
@@ -94,17 +126,25 @@ Options: `--all` — Also list the Luban systems (luban ls lists them as systems
 
 Remove a SubOS
 
+Effect: `irreversible`; scope: `home`
+
 ## `xlings subos info [name]`
 
 Show SubOS details
+
+Effect: `read`; scope: `subos`
 
 ## `xlings subos stop <name>`
 
 Stop a SubOS's running session
 
+Effect: `reversible`; scope: `subos`
+
 ## `xlings subos exec [name] [command]...`
 
 Run a command in a SubOS from outside it
+
+Effect: `external`; scope: `subos`
 
 Options: `--sandbox [BACKEND]` — Run in the SubOS's sandbox (bwrap, proot or landlock on Linux); --sandbox=dev|private|locked picks a preset; `--net <MODE>` — This call only: host, nat, none or proxy (may only tighten); `--proxy <URL>` — SOCKS5h endpoint for net=proxy; `--observe <LEVEL>` — This call only: off, basic, standard or full; `--fetch <ACTION>` — This call only: auto, ask or deny (may only tighten); `--allow <GRANT>` — This call only: grant from the policy's grants_allowed; `--no-degrade` — Refuse to run when anything asked for is missing; `--publish <HOST:SANDBOX>` — With net=nat: publish a TCP port; repeatable; `--mount <HOST[:INSIDE][:ro|rw]>` — This call only: map a host path into the SubOS; repeatable; `--cwd <DIR>` — Working directory inside; `--user <NAME>` — A root: run as this user (root, or one of its users); `--env <K=V>` — Set a variable; repeatable; `--timeout <DURATION>` — End the command after DURATION (90, 30s, 10m, 2h); exits 124; `--json` — Print the result as JSON on stderr when the command ends; `--temp` — Use a throwaway SubOS, removed afterwards (its audit is kept); `--from <SOURCE>` — With --temp: fork it from this SubOS or package
 
@@ -112,15 +152,21 @@ Options: `--sandbox [BACKEND]` — Run in the SubOS's sandbox (bwrap, proot or l
 
 Start a SubOS session that runs without a terminal
 
+Effect: `external`; scope: `subos`
+
 Options: `--sandbox [BACKEND]` — Sandbox backend (bwrap, proot or landlock); --sandbox=dev|private|locked picks a preset; `--net <MODE>` — host, nat, none or proxy (may only tighten); `--proxy <URL>` — SOCKS5h endpoint for net=proxy; `--observe <LEVEL>` — This call only: off, basic, standard or full; `--allow <GRANT>` — Grant from the policy's grants_allowed; `--no-degrade` — Refuse to start when anything asked for is missing; `--publish <HOST:SANDBOX>` — With net=nat: publish a TCP port; repeatable; `--mount <HOST[:INSIDE][:ro|rw]>` — This call only: map a host path into the SubOS; repeatable; `--ttl <DURATION>` — End after DURATION idle (90, 30s, 10m, 2h); default: until stop
 
 ## `xlings subos cp <src> <dst>`
 
 Copy files into or out of a SubOS
 
+Effect: `irreversible`; scope: `subos`
+
 ## `xlings subos config <name>`
 
 Show or change what a SubOS may do (its policy)
+
+Effect: `reversible`; scope: `subos`
 
 Options: `--sandbox <PRESET>` — Start from a preset (dev, private, locked) or a policy package (ns:name[@version]); `--policy-upgrade` — Move to the newest version of the selected policy package; `--net <MODE>` — host, nat, none or proxy; `--proxy <URL>` — SOCKS5h endpoint for net=proxy; `--tz <ZONE>` — A neutral identity's time zone: utc, proxy (the proxy's exit) or a name such as Asia/Tokyo; `--fetch <ACTION>` — Installing a missing package from inside: auto, ask or deny; `--index-update <ACTION>` — Updating the index from inside: auto, ask or deny; `--observe <LEVEL>` — off, basic, standard or full; `--allow <GRANT>` — Grant display, audio, camera, gpu, ssh-agent, dbus or host-loopback; `--disallow <GRANT>` — Withdraw a grant; `--grants-allowed <LIST>` — Grants a single call may add; `--env-pass <NAME>` — Let this host variable in; NAME* for a prefix; `--mount <HOST[:INSIDE][:ro|rw]>` — Map a host path into the SubOS, every time it is entered; `--unmount <PATH>` — Stop mapping it; `--no-degrade` — Refuse to enter when anything asked for is missing; `--degrade` — Enter and report what is missing; `--reset` — Remove the policy file; `--json` — Machine-readable output
 
@@ -128,11 +174,15 @@ Options: `--sandbox <PRESET>` — Start from a preset (dev, private, locked) or 
 
 Show what a SubOS asks for and what this host gives it
 
+Effect: `read`; scope: `subos`
+
 Options: `--json` — Machine-readable output
 
 ## `xlings subos doctor [name]`
 
 Check each SubOS: policy, entry on this host, policy package, sessions
+
+Effect: `reversible`; scope: `subos`
 
 Options: `--json` — Machine-readable output; `--fix` — Re-install a selected policy package whose payload is missing
 
@@ -140,19 +190,27 @@ Options: `--json` — Machine-readable output; `--fix` — Re-install a selected
 
 List what a SubOS's sandbox asked for and is waiting on
 
+Effect: `read`; scope: `subos`
+
 Options: `--json` — One JSON object per request
 
 ## `xlings subos approve <name> <id>`
 
 Run a request a SubOS's sandbox is waiting on
 
+Effect: `external`; scope: `subos`
+
 ## `xlings subos deny <name> <id>`
 
 Refuse a request a SubOS's sandbox is waiting on
 
+Effect: `reversible`; scope: `subos`
+
 ## `xlings subos report [name]`
 
 Summarise what happened in a SubOS: sessions, programs, permissions, files
+
+Effect: `read`; scope: `subos`
 
 Options: `--session <ID>` — Only this session; `--json` — Machine-readable output
 
@@ -160,11 +218,15 @@ Options: `--session <ID>` — Only this session; `--json` — Machine-readable o
 
 List running SubOS sessions
 
+Effect: `read`; scope: `home`
+
 Options: `--json` — One JSON object per session
 
 ## `xlings subos log [name]`
 
 Show a SubOS's audit events
+
+Effect: `read`; scope: `subos`
 
 Options: `--kind <KIND>` — Only this kind (ops, lifecycle, perm, exec, net, fs); repeatable; `--session <ID>` — Only this session; `-n, --lines <N>` — Show the last N events (default 50); `-f, --follow` — Keep printing new events; `--json` — One JSON object per event
 
@@ -172,11 +234,15 @@ Options: `--kind <KIND>` — Only this kind (ops, lifecycle, perm, exec, net, fs
 
 Move a SubOS made from an edition to its newest version (your packages stay yours)
 
+Effect: `reversible`; scope: `subos`
+
 Options: `--to <VERSION>` — This version of the edition, or the package that replaces it (ns:name[@version]); `--dry-run` — Show the plan only
 
 ## `xlings subos rollback <name>`
 
 Move a root SubOS back to an earlier generation
+
+Effect: `reversible`; scope: `subos`
 
 Options: `--to <N>` — This generation (default: the one before); `--list` — List the generations
 
@@ -184,15 +250,21 @@ Options: `--to <N>` — This generation (default: the one before); `--list` — 
 
 Export a root SubOS as a directory or a tarball (an image a machine boots: luban export)
 
+Effect: `external`; scope: `host`
+
 Options: `--rootfs <DIR>` — A root directory (chroot, bwrap, nspawn); `--tar <FILE>` — A root tarball (docker import, podman import, wsl --import); `--disk <FILE>` — An ext4 filesystem image; `--size <SIZE>` — Disk size (default 4G); `--with-data` — Include /root, /home, /var, /srv, /opt
 
 ## `xlings subos diff <a> <b>`
 
 Compare the packages of two SubOS
 
+Effect: `read`; scope: `home`
+
 ## `xlings subos pack <name>`
 
 Pack a SubOS's declaration as a subos-type xpkg
+
+Effect: `external`; scope: `host`
 
 Options: `--as <NS:NAME@VERSION>` — The package it becomes; `--out <DIR>` — Where the tarball goes
 
@@ -200,17 +272,25 @@ Options: `--as <NS:NAME@VERSION>` — The package it becomes; `--out <DIR>` — 
 
 Rebind a SubOS to another runtime
 
+Effect: `reversible`; scope: `subos`
+
 ## `xlings self`
 
 Manage xlings itself
+
+Effect: `irreversible`; scope: `home`
 
 ## `xlings self install`
 
 Install xlings
 
+Effect: `reversible`; scope: `home`
+
 ## `xlings self uninstall`
 
 Uninstall xlings
+
+Effect: `irreversible`; scope: `home`
 
 Options: `-y, --yes` — Skip confirmation; `--keep-data` — Keep data; `--dry-run` — Preview
 
@@ -218,11 +298,15 @@ Options: `-y, --yes` — Skip confirmation; `--keep-data` — Keep data; `--dry-
 
 Initialize directories
 
+Effect: `reversible`; scope: `home`
+
 Options: `--home <DIR>` — Initialize DIR and select it as this user's home; `--force` — Replace a home already selected (nothing is moved or deleted)
 
 ## `xlings self update`
 
 Update xlings
+
+Effect: `external`; scope: `home`
 
 Options: `--user` — Install into this home even when xlings is a system package's
 
@@ -230,9 +314,13 @@ Options: `--user` — Install into this home even when xlings is a system packag
 
 Show configuration
 
+Effect: `read`; scope: `home`
+
 ## `xlings self clean`
 
 Clean cache
+
+Effect: `irreversible`; scope: `home`
 
 Options: `--dry-run` — Preview
 
@@ -240,9 +328,13 @@ Options: `--dry-run` — Preview
 
 Migrate old layout
 
+Effect: `reversible`; scope: `home`
+
 ## `xlings self log [trace]`
 
 What an operation did: the latest ones, or one by its trace
+
+Effect: `read`; scope: `home`
 
 Options: `--bundle [FILE]` — The operation and its side files in one file, the home's paths and the user's name taken out; `--json` — The journal's lines as they are; `--subos <NAME>` — The latest operation on this subos (a system's own record followed where it links)
 
@@ -250,25 +342,35 @@ Options: `--bundle [FILE]` — The operation and its side files in one file, the
 
 Verify installation
 
+Effect: `reversible`; scope: `home`
+
 Options: `--deep` — Audit package payloads and runtime functionality; `--scope <PACKAGE[@VERSION]>` — Limit deep payload/runtime audit to one local package coordinate; `--subos <NAME>` — Check/repair one specific subos instead of the active one; `--fix` — Repair (implies --deep; walks every subos that owns a finding); `--dry-run` — Preview repairs without changing detection depth; `--show-ok` — Show all findings, including non-defects; `--all` — Deprecated alias for --show-ok; `--reset-metadata` — Discard unreadable metadata; `--isolation` — Check what this host can isolate SubOS sandboxes with; with --fix, install a root-owned bwrap and its AppArmor profile; `--json` — Machine-readable output (with --isolation)
 
 ## `xlings script <script-file> [args]...`
 
 Run an xlings script
 
-## `xlings interface [capability]`
+Effect: `external`; scope: `host`
+
+## `xlings interface [capability]` (more)
 
 Use the NDJSON interface
 
+Effect: `external`; scope: `home`
+
 Options: `--args <JSON>` — Capability arguments; `--args-file <PATH>` — Read capability arguments from a file; `--list` — List capabilities; `--version` — Show protocol version
 
-## `xlings index`
+## `xlings index` (more)
 
-Inspect and select package index snapshots
+Inspect, select and check package indexes
+
+Effect: `reversible`; scope: `home`
 
 ## `xlings index list [name]`
 
 List published index snapshots
+
+Effect: `read`; scope: `home`
 
 Options: `--json` — Machine-readable output
 
@@ -276,26 +378,36 @@ Options: `--json` — Machine-readable output
 
 Pin an index source to a snapshot
 
-## `xlings agent`
+Effect: `reversible`; scope: `home`
 
-Agent integration
+## `xlings index check [path]`
 
-## `xlings agent skills [name]`
+Check recipes against the xpkg format
 
-List or show built-in skills
+Effect: `read`; scope: `host`
 
-## `xlings profile`
+Options: `--json` — Every finding, machine-readable
+
+## `xlings profile` (more)
 
 Manage profile configuration
+
+Effect: `reversible`; scope: `home`
 
 ## `xlings profile list`
 
 List recorded generations
 
+Effect: `read`; scope: `home`
+
 ## `xlings profile commit [reason]`
 
 Record the active generation
 
+Effect: `reversible`; scope: `home`
+
 ## `xlings profile rollback <generation>`
 
 Restore a recorded generation
+
+Effect: `reversible`; scope: `home`

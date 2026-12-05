@@ -1,0 +1,41 @@
+---
+name: xlings-remove
+description: Use when removing a package, one version or every version, from the active scope, one SubOS or every SubOS.
+---
+
+# xlings remove
+
+Removes a package from the scope. A payload another scope still uses stays
+in the store and the output names who keeps it.
+
+## Examples
+
+```
+xlings remove ninja -y
+xlings remove gcc@11 -y
+xlings remove gcc --all -y
+xlings remove jq -g -y
+xlings remove jq --subos work -y
+xlings remove jq --all-subos -y
+xlings remove gcc --older-than 16 --dry-run
+xlings remove broken --force -y
+```
+
+## Reads, writes, network
+
+- Writes the scope's records and shims; deletes payloads nothing else uses;
+  runs the package's uninstall hook. No network.
+- Scope: as install (`-g`, `--subos`, `--all-subos`).
+
+## Refusals
+
+- `xim.remove_absent`: not installed in this scope; the error names the
+  scope that has it and the command (`--subos <name>`).
+- Other packages depend on it: they are listed; `--force` removes it anyway.
+- `xim.uninstall_hook_failed`, `xim.uninstall_recipe_unavailable`: the hook
+  failed or its recipe is gone; `--force` removes without it.
+- `cli.needs_confirmation`: agent mode without `-y`; exit 2.
+
+## Related
+
+`list` (what is installed where), `use` (keep another version), `subos list` (other scopes), `self doctor --fix` (a half-removed package).

@@ -10,7 +10,6 @@ import std;
 import mcpplibs.cmdline;
 import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
-import xlings.agent;
 import xlings.interface;
 import xlings.core.subos;
 import xlings.core.xself;

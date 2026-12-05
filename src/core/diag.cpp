@@ -63,6 +63,12 @@ void append_row_(std::string& out, std::string_view label,
     return out;
 }
 
+namespace {
+bool gShowCodes_ = false;
+}  // namespace
+
+void show_codes(bool shown) { gShowCodes_ = shown; }
+
 void emit(const Diagnostic& d) {
     // The invariants are checked HERE, not only in the unit test.
     //
@@ -81,7 +87,7 @@ void emit(const Diagnostic& d) {
                    d.code.empty() ? "<no code>" : d.code, *why);
     }
 
-    const auto text = render(d);
+    const auto text = gShowCodes_ && !d.code.empty() ? d.code + ": " + render(d) : render(d);
     switch (d.level) {
         case Level::Error: log::error("{}", text); break;
         case Level::Warn:  log::warn("{}",  text); break;

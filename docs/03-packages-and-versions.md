@@ -178,12 +178,24 @@ xlings config --list-xpkg              # every recipe in the local overlay
 xlings config --remove-xpkg mypkg      # one of them
 xlings config --clear-xpkg all         # all of them
 xlings config --clear-xpkg stale       # those the index has caught up with
+xlings config --clear-xpkg refused     # those the catalog does not take
 ```
 
 `--list-xpkg` says how each relates to the synced index: `unique` (only here),
 `identical` (the index has the same bytes), `modified`, `behind` (the index has
-a newer version). `stale` is `identical` and `behind`; `xlings update` removes
-the `identical` ones on its own.
+a newer version), `refused` (the catalog does not take it: its namespace is one
+an index reserves). `stale` is `identical` and `behind`; `xlings update` removes
+the `identical` ones on its own. `--add-xpkg` refuses, with exit status 2, a file
+that declares no package and a recipe the catalog would refuse.
+
+A local recipe is `local:<name>`, whatever namespace it declares. When it is a
+changed copy of a package an index publishes (same namespace and name), the full
+name is the index's and `local:<name>` the local copy:
+
+```bash
+xlings install local:dbpp@0.4.2         # the local recipe
+xlings install farnaherry:dbpp@0.4.2    # the index's
+```
 
 ## Across SubOS
 

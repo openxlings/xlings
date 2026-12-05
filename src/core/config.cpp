@@ -46,6 +46,17 @@ file_stat_(const std::filesystem::path& p) {
 // The `configured` record of a subos file (#632). Anything that is not a
 // non-negative integer is dropped: a record that cannot be read proves nothing,
 // and a missing entry only means "configure it", the safe direction.
+// The top-level `aliases` of a subos file: package -> alias (§7.3). A value
+// that is not a string is not an alias, and is dropped.
+std::map<std::string, std::string> aliases_from_json_(const nlohmann::json& doc) {
+    std::map<std::string, std::string> out;
+    auto it = doc.find("aliases");
+    if (it == doc.end() || !it->is_object()) return out;
+    for (auto entry = it->begin(); entry != it->end(); ++entry)
+        if (entry->is_string() && !entry->get<std::string>().empty()) out[entry.key()] = entry->get<std::string>();
+    return out;
+}
+
 std::map<std::string, int> configured_from_json_(const nlohmann::json& doc) {
     std::map<std::string, int> out;
     auto it = doc.find("configured");
@@ -459,6 +470,7 @@ Config::read_workspace_file_(const std::filesystem::path& path) {
         }
         sws.configured = configured_from_json_(json);
         sws.hostFacts = xvm::subos_host_facts_from_json(json);
+        sws.aliases = aliases_from_json_(json);
         return sws;
     } catch (...) {}
     return std::nullopt;
@@ -679,6 +691,31 @@ double Config::probe_resource_server_latency_(const std::string& server) {
     return selected;
 }
 
+[[nodiscard]] bool Config::acts_on_project_() const {
+    return hasProjectConfig_ && !forceGlobalScope_ && activeSubosOverride_.empty();
+}
+
+[[nodiscard]] bool Config::names_project_subos(std::string_view name) {
+    const auto& self = instance_();
+    if (!self.hasProjectConfig_ || self.forceGlobalScope_ || name.empty()) return false;
+    if (self.projectSubosMode_ == ProjectSubosMode::Named) return name == self.projectSubosName_;
+    if (self.projectSubosMode_ == ProjectSubosMode::Anonymous) return name == "_";
+    return false;
+}
+
+[[nodiscard]] std::optional<std::string> Config::absent_named_subos() {
+    const auto& self = instance_();
+    if (self.acts_on_project_()) return std::nullopt;
+    const auto scope = self.resolve_subos_scope_();
+    if (scope.name.empty() || scope.name == "default") return std::nullopt;
+    // Inside a Luban system the scope is the system itself, named by the
+    // root: not a name somebody typed, and its first install lays it out.
+    if (scope.name == self.root_instance_name_()) return std::nullopt;
+    std::error_code ec;
+    if (std::filesystem::is_directory(scope.root, ec)) return std::nullopt;
+    return scope.name;
+}
+
 [[nodiscard]] SubosScope Config::resolve_subos_scope_() const {
     // An explicit override wins over everything, including a project
     // config. It exists for the case where a command must act on a subos
@@ -688,7 +725,7 @@ double Config::probe_resource_server_latency_(const std::string& server) {
         return {activeSubosOverride_,
                 paths_.homeDir / "subos" / activeSubosOverride_};
     }
-    const bool useProject = hasProjectConfig_ && !forceGlobalScope_;
+    const bool useProject = acts_on_project_();
     if (useProject && projectSubosMode_ == ProjectSubosMode::Named
         && !projectSubosName_.empty()) {
         return {projectSubosName_, project_subos_dir_()};
@@ -984,6 +1021,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
                 projectSubosInstalled_ = std::move(sws.installed);
                 projectSubosConfigured_ = std::move(sws.configured);
                 projectSubosHostFacts_ = std::move(sws.hostFacts);
+                projectSubosAliases_ = std::move(sws.aliases);
             } else {
                 projectSubosMode_ = ProjectSubosMode::Anonymous;
                 if (hasProjectStateJson && projectStateJson.contains("workspace") &&
@@ -993,12 +1031,14 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
                     projectSubosInstalled_ = std::move(sws.installed);
                     projectSubosConfigured_ = configured_from_json_(projectStateJson);
                     projectSubosHostFacts_ = xvm::subos_host_facts_from_json(projectStateJson);
+                    projectSubosAliases_ = aliases_from_json_(projectStateJson);
                 } else {
                     auto sws = load_workspace_from_file_(project_subos_dir_() / ".xlings.json");
                     projectSubosWorkspace_ = std::move(sws.active);
                     projectSubosInstalled_ = std::move(sws.installed);
                     projectSubosConfigured_ = std::move(sws.configured);
                     projectSubosHostFacts_ = std::move(sws.hostFacts);
+                    projectSubosAliases_ = std::move(sws.aliases);
                 }
             }
         }
@@ -1183,7 +1223,7 @@ std::optional<xvm::VInfo> Config::find_vinfo_(const std::string& target) {
     // The overlay merge_versions_into_ performs, restricted to this target:
     // the project's versions and bindings WIN per entry, type and filename
     // are filled from global when the project leaves them empty.
-    if (!forceGlobalScope_ && hasProjectConfig_) {
+    if (acts_on_project_()) {
         if (auto it = projectVersions_.find(target); it != projectVersions_.end()) {
             auto& p = it->second;
             if (!out) out = xvm::VInfo{};
@@ -1218,12 +1258,14 @@ void Config::load_global_workspace_() {
         globalInstalled_.clear();
         globalConfigured_.clear();
         globalHostFacts_.clear();
+        globalAliases_.clear();
         return;
     }
     globalWorkspace_ = std::move(sws->active);
     globalInstalled_ = std::move(sws->installed);
     globalConfigured_ = std::move(sws->configured);
     globalHostFacts_ = std::move(sws->hostFacts);
+    globalAliases_ = std::move(sws->aliases);
 }
 
 void Config::reload_state_() {
@@ -1323,6 +1365,8 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
         if (tui.contains("interactive") && tui["interactive"].is_boolean())
             tuiInteractive_ = tui["interactive"].get<bool>();
     }
+    if (json.contains("updateNotice") && json["updateNotice"].is_boolean())
+        updateNotice_ = json["updateNotice"].get<bool>();
 }
 
 [[nodiscard]] const std::string& Config::lang() { return instance_().lang_; }
@@ -1408,6 +1452,9 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
 [[nodiscard]] xvm::VersionDB Config::versions() {
     auto& self = instance_();
     self.ensure_global_versions_();
+    // The scope's database: the home's, with the project's over it only when
+    // the command acts on the project (`-g`, an override: the home's alone).
+    if (!self.acts_on_project_()) return self.globalVersions_;
     return merged_versions(self.globalVersions_, self.projectVersions_);
 }
 
@@ -1415,9 +1462,46 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
     return instance_().find_vinfo_(target);
 }
 
+[[nodiscard]] const xvm::VersionDB& Config::scope_versions() { return versions_mut(); }
+
+void Config::assign_scope_versions(xvm::VersionDB merged) {
+    auto& self = instance_();
+    if (!self.acts_on_project_()) {
+        self.ensure_global_versions_();
+        self.globalVersions_ = std::move(merged);
+        return;
+    }
+    self.ensure_global_versions_();
+    xvm::VersionDB own;
+    for (auto& [target, info] : merged) {
+        const auto global = self.globalVersions_.find(target);
+        xvm::VInfo kept;
+        for (auto& [ver, vdata] : info.versions) {
+            const bool home = global != self.globalVersions_.end()
+                && global->second.versions.contains(ver)
+                && xvm::vdata_to_json(global->second.versions.at(ver)) == xvm::vdata_to_json(vdata);
+            if (!home) kept.versions[ver] = std::move(vdata);
+        }
+        for (auto& [name, vermap] : info.bindings) {
+            for (auto& [ver, value] : vermap) {
+                const bool home = global != self.globalVersions_.end()
+                    && global->second.bindings.contains(name)
+                    && global->second.bindings.at(name).contains(ver)
+                    && global->second.bindings.at(name).at(ver) == value;
+                if (!home) kept.bindings[name][ver] = value;
+            }
+        }
+        if (kept.versions.empty() && kept.bindings.empty()) continue;
+        kept.type = info.type;
+        kept.filename = info.filename;
+        own[target] = std::move(kept);
+    }
+    self.projectVersions_ = std::move(own);
+}
+
 [[nodiscard]] xvm::VersionDB& Config::versions_mut() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_versions_();
         return self.globalVersions_;
     }
@@ -1603,7 +1687,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     // asked the project's workspace whether the package was there, got
     // "no", and stopped: the same package, present and absent at once,
     // depending on which half of the scope you read.
-    if (!self.hasProjectConfig_ || self.forceGlobalScope_) {
+    if (!self.acts_on_project_()) {
         return self.globalWorkspace_;
     }
     return merged_workspace(self.globalWorkspace_,
@@ -1626,7 +1710,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     // in the other order names a layer that is being overridden, which is
     // worse than saying nothing -- it sends the user to edit a file that is
     // not in control.
-    if (self.hasProjectConfig_ && !self.forceGlobalScope_) {
+    if (self.acts_on_project_()) {
         if (claims(self.projectSubosWorkspace_)) {
             // NOT `fromProjectManifest`: a bare `xlings install` does not read
             // this file, so offering it as the fix would exit 0 and change
@@ -1662,7 +1746,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] const xvm::Workspace& Config::workspace() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalWorkspace_;
     }
@@ -1673,7 +1757,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] xvm::Workspace& Config::workspace_mut() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalWorkspace_;
     }
@@ -1684,7 +1768,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] const xvm::WorkspaceInstalled& Config::workspace_installed() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalInstalled_;
     }
@@ -1696,7 +1780,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 
 [[nodiscard]] xvm::WorkspaceInstalled& Config::workspace_installed_mut() {
     auto& self = instance_();
-    if (self.forceGlobalScope_ || !self.hasProjectConfig_) {
+    if (!self.acts_on_project_()) {
         self.ensure_global_workspace_();
         return self.globalInstalled_;
     }
@@ -1774,7 +1858,7 @@ std::vector<std::string> Config::list_subos_names() {
 void Config::save_versions() {
     namespace fs = std::filesystem;
     auto& self = instance_();
-    bool useGlobal = self.forceGlobalScope_ || !self.hasProjectConfig_ || self.projectDir_.empty();
+    bool useGlobal = !self.acts_on_project_() || self.projectDir_.empty();
     if (useGlobal) self.ensure_global_versions_();
     auto configPath = useGlobal
         ? self.paths_.homeDir / ".xlings.json"
@@ -1912,12 +1996,15 @@ std::expected<void, std::string> rmw_home_config_locked_(
         const std::function<bool(nlohmann::json&)>& mutate) {
     constexpr auto kTimeout = std::chrono::seconds{2};
 
-    const auto savedTimeout =
-        utils::get_env_or_default(std::string(xvm::lock_timeout_env()));
-    platform::set_env_variable(std::string(xvm::lock_timeout_env()), "");
+    // Put back as it was: set to its value, or not set at all -- an unset
+    // variable must not come back as an empty one (#594).
+    const std::string timeoutEnv(xvm::lock_timeout_env());
+    const bool timeoutWasSet = utils::env_is_set(timeoutEnv);
+    const auto savedTimeout = utils::get_env_or_default(timeoutEnv);
+    platform::set_env_variable(timeoutEnv, "");
     auto lock = xvm::acquire_state_lock(homeDir, kTimeout);
-    platform::set_env_variable(std::string(xvm::lock_timeout_env()),
-                               savedTimeout);
+    if (timeoutWasSet) platform::set_env_variable(timeoutEnv, savedTimeout);
+    else platform::unset_env_variable(timeoutEnv);
     if (!lock) return std::unexpected(lock.error());
 
     nlohmann::json json = nlohmann::json::object();
@@ -2024,6 +2111,31 @@ Config::record_verified_version(const std::string& version) {
                                        json["verifiedBy"] = version;
                                        return true;
                                    });
+}
+
+bool Config::update_notice() { return instance_().updateNotice_.value_or(true); }
+
+std::string Config::update_notice_said() {
+    namespace fs = std::filesystem;
+    const auto configPath = instance_().paths_.homeDir / ".xlings.json";
+    std::error_code ec;
+    if (!fs::exists(configPath, ec)) return {};
+    try {
+        const auto json = nlohmann::json::parse(platform::read_file_to_string(configPath.string()), nullptr, false);
+        if (json.is_object() && json.contains("updateNoticeSaid") && json["updateNoticeSaid"].is_string())
+            return json["updateNoticeSaid"].get<std::string>();
+    } catch (...) {}
+    return {};
+}
+
+void Config::mark_update_notice_said(std::string_view key) {
+    auto& self = instance_();
+    const auto configPath = self.paths_.homeDir / ".xlings.json";
+    std::string value(key);
+    (void)rmw_home_config_locked_(self.paths_.homeDir, configPath, [&](nlohmann::json& json) {
+        json["updateNoticeSaid"] = value;
+        return true;
+    });
 }
 
 void Config::mark_hint_seen(std::string_view id) {
@@ -2180,10 +2292,31 @@ void Config::register_known_project(const std::filesystem::path& dir) {
     }
 }
 
+void Config::forget_known_project(const std::filesystem::path& dir) {
+    namespace fs = std::filesystem;
+    auto& self = instance_();
+    auto configPath = self.paths_.homeDir / ".xlings.json";
+    if (!fs::exists(configPath)) return;
+    nlohmann::json json;
+    try {
+        json = nlohmann::json::parse(platform::read_file_to_string(configPath.string()), nullptr, false);
+    } catch (...) { return; }
+    // Never replace a document that could not be parsed (as register_known_project).
+    if (json.is_discarded() || !json.is_object()) return;
+    auto it = json.find("knownProjects");
+    if (it == json.end() || !it->is_object() || !it->contains(dir.string())) return;
+    it->erase(dir.string());
+    platform::write_string_to_file(configPath.string(), json.dump(2));
+    xlings::restamp_versions_db_if_equal(self.paths_.homeDir, json);
+    if (const auto after = file_stat_(configPath)) {
+        self.remember_known_projects_(json, after->first, after->second);
+    }
+}
+
 std::filesystem::path Config::workspace_config_path(bool createDirs) {
     namespace fs = std::filesystem;
     auto& self = instance_();
-    bool useProject = self.hasProjectConfig_ && !self.forceGlobalScope_;
+    bool useProject = self.acts_on_project_();
 
     const auto ensure_project_subos_dirs = [&](const fs::path& projSubosDir) {
         if (!createDirs) return;
@@ -2229,7 +2362,7 @@ std::filesystem::path Config::workspace_config_path(bool createDirs) {
 void Config::save_workspace() {
     namespace fs = std::filesystem;
     auto& self = instance_();
-    bool useProject = self.hasProjectConfig_ && !self.forceGlobalScope_;
+    bool useProject = self.acts_on_project_();
     fs::path subosConfigPath = workspace_config_path(/*createDirs=*/true);
 
     // XLINGS_HOME is a supported explicit scope, not proof that `self
@@ -2259,6 +2392,7 @@ void Config::save_workspace() {
         sws.installed = self.projectSubosInstalled_;
         sws.configured = self.projectSubosConfigured_;
         sws.hostFacts = self.projectSubosHostFacts_;
+        sws.aliases = self.projectSubosAliases_;
     } else if (useProject) {
         // Reachable only via the third save-path branch above (project
         // mode without a subos mode, currently unreachable in practice
@@ -2274,6 +2408,7 @@ void Config::save_workspace() {
         sws.installed = self.globalInstalled_;
         sws.configured = self.globalConfigured_;
         sws.hostFacts = self.globalHostFacts_;
+        sws.aliases = self.globalAliases_;
     }
     json["workspace"] = xvm::subos_workspace_to_json(sws);
     if (sws.configured.empty()) {
@@ -2286,14 +2421,26 @@ void Config::save_workspace() {
     } else {
         json["host_facts"] = sws.hostFacts;
     }
+    if (sws.aliases.empty()) {
+        json.erase("aliases");
+    } else {
+        json["aliases"] = sws.aliases;
+    }
     platform::write_file_atomic(subosConfigPath.string(), json.dump(2));
+    // Written is observed (design 2026-11-27 §21.2 item 2). The file was read
+    // for this update above -- an unreadable one throws before here -- and now
+    // holds exactly this state. A subos the command itself created (a home
+    // whose `subos/default` did not exist when it started, #748) was "not
+    // observed" at load; leaving it so made the shim table refuse to rebuild
+    // from the workspace this command had just written.
+    if (!useProject) self.globalWorkspaceObserved_ = true;
 }
 
 // The map `save_workspace` writes for the scope this command acts on -- the
 // same selection as workspace_installed_mut(), so a record always lands next
 // to the installed[] it is checked against.
 std::map<std::string, int>& Config::configured_mut_() {
-    if (forceGlobalScope_ || !hasProjectConfig_) {
+    if (!acts_on_project_()) {
         ensure_global_workspace_();
         return globalConfigured_;
     }
@@ -2301,6 +2448,12 @@ std::map<std::string, int>& Config::configured_mut_() {
         projectSubosMode_ == ProjectSubosMode::Anonymous) return projectSubosConfigured_;
     ensure_global_workspace_();
     return globalConfigured_;
+}
+
+[[nodiscard]] std::vector<std::string> Config::configured_identities() {
+    std::vector<std::string> out;
+    for (const auto& [identity, _] : instance_().configured_mut_()) out.push_back(identity);
+    return out;
 }
 
 [[nodiscard]] std::optional<int> Config::configured_revision(std::string_view identity) {
@@ -2318,10 +2471,34 @@ bool Config::forget_configured(std::string_view identity) {
     return instance_().configured_mut_().erase(std::string(identity)) > 0;
 }
 
+// The same scope selection as configured_mut_(), for the same reason.
+std::map<std::string, std::string>& Config::aliases_mut_() {
+    if (!acts_on_project_()) {
+        ensure_global_workspace_();
+        return globalAliases_;
+    }
+    if (projectSubosMode_ == ProjectSubosMode::Named ||
+        projectSubosMode_ == ProjectSubosMode::Anonymous) return projectSubosAliases_;
+    ensure_global_workspace_();
+    return globalAliases_;
+}
+
+std::string Config::alias_of(std::string_view package) {
+    const auto& aliases = instance_().aliases_mut_();
+    const auto it = aliases.find(std::string(package));
+    return it == aliases.end() ? std::string{} : it->second;
+}
+
+void Config::mark_alias(const std::string& package, const std::string& alias) {
+    auto& aliases = instance_().aliases_mut_();
+    if (alias.empty()) aliases.erase(package);
+    else aliases[package] = alias;
+}
+
 // The same scope selection as configured_mut_(): the facts sit beside the
 // record they qualify.
 std::map<std::string, std::map<std::string, std::string>>& Config::host_facts_mut_() {
-    if (forceGlobalScope_ || !hasProjectConfig_) {
+    if (!acts_on_project_()) {
         ensure_global_workspace_();
         return globalHostFacts_;
     }

@@ -15,7 +15,8 @@ modules/            linked into xlings, one per responsibility
   platform/         the OS boundary: every system header and call
   i18n/             the i18n mechanism: tr, the language, catalogues by domain, pick, the glossary
   ui/               theme, xlings' catalogues
-  cli/              the command model: one declared tree, help by level, completion
+  cli/              the command model: one declared tree, help by level, completion, and the
+                    parser (mcpplibs.cmdline) made from it
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
   subos/            the SubOS core: model, policy, intent, sandbox, views, session
   confine/          sandbox implementations (bwrap, proot, landlock, home redirect)

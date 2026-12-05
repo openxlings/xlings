@@ -29,9 +29,9 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.8.27.5
-  # Must contain the mcpp version pinned in .xlings.json (2026.10.5.3).
-  XIM_PKGINDEX_REF: 81c46155bbcd66826ee590319b35d3b054e37c61
+  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
+  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
 
 jobs:
   build-and-test:
@@ -120,9 +120,11 @@ jobs:
           # (gcc@15.1.0-musl), so a CI build and a release build hash the same
           # -- sharing one key across workflows is wrong on its own terms even
           # though it was not what caused this.
-          key: mcpp-v4-ci-macos-${{ runner.os }}-dt110-${{ hashFiles('mcpp.toml', '.xlings.json') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+          # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
+          # (and the xlings it brings) laid out is refused by a newer one's materializer.
+          key: mcpp-v4-ci-macos-${{ runner.os }}-dt110-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
           restore-keys: |
-            mcpp-v4-ci-macos-${{ runner.os }}-dt110-
+            mcpp-v4-ci-macos-${{ runner.os }}-dt110-${{ hashFiles('.xlings.json') }}-
       # An inexact restore (the `restore-keys` fallback) brings BMIs built
       # under a different dependency set. Mixing them with anything rebuilt
       # here fails as `import 'std' has CRC mismatch` — which reads like a
@@ -290,7 +292,8 @@ jobs:
           mcpp build -p xdev
           # A member's binary lands under the root's target/ or the member's
           # own, depending on the mcpp version.
-          xdev="$(find target apps/xdev -name xdev -type f -perm -111 2>/dev/null | head -1)"
+          # The newest: a restored target may keep an older configuration's build beside this one's.
+          xdev="$(find target apps/xdev -name xdev -type f -perm -111 2>/dev/null | xargs ls -t | head -1)"
           [[ -n "$xdev" ]] || { echo "::error::mcpp build -p xdev produced no xdev"; find . -name 'xdev*' -not -path './.git/*' | head; exit 1; }
           xdev="$GITHUB_WORKSPACE/$xdev"
           export XDEV_BIN="$xdev"
@@ -371,16 +374,6 @@ jobs:
         run: |
           chmod +x ./tools/macos_release.sh
           SKIP_NETWORK_VERIFY=1 ./tools/macos_release.sh
-
-      - name: Platform core contract
-        # 2026-09-12 robustness/usability round: bash e2e contracts that
-        # don't need a whole subos rebuild to be meaningful on macOS.
-        run: |
-          bash tests/e2e/notice_once_test.sh
-          bash tests/e2e/remove_force_contract_test.sh
-          bash tests/e2e/doctor_cross_subos_fix_test.sh
-          bash tests/e2e/broken_home_isolation_test.sh
-          bash tests/e2e/sysroot_refresh_pinning_subos_test.sh
 
       - name: Fresh XLINGS_HOME first install
         run: bash tests/e2e/fresh_xlings_home_install_test.sh

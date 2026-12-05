@@ -45,8 +45,8 @@ xlings search gcc                # search packages
 xlings list                      # what is installed
 ```
 
-Using an AI agent? Tell it to run `xlings agent usage` — a complete guide
-written for agents ships with xlings.
+Using an AI agent? Tell it to run `xlings --agent-skill-doc` — the guide for
+agents is in the binary, and every command answers the flag with its own.
 
 ### Luban OS
 

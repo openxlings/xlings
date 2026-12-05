@@ -28,9 +28,9 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.8.27.5
-  # Must contain the mcpp version pinned in .xlings.json (2026.10.5.3).
-  XIM_PKGINDEX_REF: 81c46155bbcd66826ee590319b35d3b054e37c61
+  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
+  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
 
 jobs:
   build-and-test:
@@ -120,9 +120,11 @@ jobs:
           # (gcc@15.1.0-musl), so a CI build and a release build hash the same
           # -- sharing one key across workflows is wrong on its own terms even
           # though it was not what caused this.
-          key: mcpp-v4-ci-windows-${{ runner.os }}-${{ hashFiles('mcpp.toml', '.xlings.json') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+          # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
+          # (and the xlings it brings) laid out is refused by a newer one's materializer.
+          key: mcpp-v4-ci-windows-${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
           restore-keys: |
-            mcpp-v4-ci-windows-${{ runner.os }}-
+            mcpp-v4-ci-windows-${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
       # An inexact restore (the `restore-keys` fallback) brings BMIs built
       # under a different dependency set. Mixing them with anything rebuilt
       # here fails as `import 'std' has CRC mismatch` — which reads like a
@@ -293,7 +295,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # A member's binary lands under the root's target\ or the member's
           # own, depending on the mcpp version.
-          $xdev = Get-ChildItem target, apps\xdev -Recurse -Filter xdev.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          # The newest: a restored target may keep an older configuration's build beside this one's.
+          $xdev = Get-ChildItem target, apps\xdev -Recurse -Filter xdev.exe -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $xdev) { Write-Host "::error::mcpp build -p xdev produced no xdev.exe under target/"; exit 1 }
           $env:XDEV_BIN = $xdev.FullName
           New-Item -ItemType Directory -Force target/xdev/windows-xdev | Out-Null
@@ -391,7 +394,20 @@ jobs:
       - name: "E2E-120w: Shim identity across upgrades"
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE\tests\e2e\windows_shim_identity_test.ps1" -Archive "build\release.zip" -LegacyBinary "$env:USERPROFILE\.xlings\bin\xlings.exe"
+          # The legacy binary is a release from before shims hand off to
+          # bin/xlings (#615), pinned with its checksum: the bootstrap moves
+          # on (2026.11.23.1 hands off, and doctor rightly calls that a notice).
+          $legacy = "2026.8.27.5"
+          $zip = Join-Path $env:RUNNER_TEMP "xlings-legacy.zip"
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 180 -OutFile $zip `
+            "https://github.com/openxlings/xlings/releases/download/v$legacy/xlings-$legacy-windows-x86_64.zip"
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne "1E6D5BA4380D3423CE428A1540541A0D40FCDF476F3632AE2513942C8B855524") {
+            throw "the legacy archive is not the one pinned"
+          }
+          $dir = Join-Path $env:RUNNER_TEMP "xlings-legacy"
+          Expand-Archive $zip -DestinationPath $dir -Force
+          $exe = Join-Path $dir "xlings-$legacy-windows-x86_64\bin\xlings.exe"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\windows_shim_identity_test.ps1" -Archive "build\release.zip" -LegacyBinary $exe
 
       - name: "E2E-02: Release Self Install"
         shell: pwsh

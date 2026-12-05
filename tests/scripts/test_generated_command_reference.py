@@ -23,7 +23,10 @@ lines = ["# Generated Command Reference", "",
          "     Regenerate with:",
          "       python3 tests/scripts/test_generated_command_reference.py \\",
          "         --xlings <path-to-xlings> --write",
-         "-->", ""]
+         "-->", "",
+         "`xlings --help` lists the common commands; `(more)` marks what `xlings --help --all` adds.",
+         "Effect is what a command may do to the world (`read`, `reversible`, `irreversible`,",
+         "`external`), scope where (`home`, `subos`, `host`). Every command answers `--agent-skill-doc`.", ""]
 
 def walk(node, path):
     current = path + ([] if node["name"] == "xlings" else [node["name"]])
@@ -34,7 +37,12 @@ def walk(node, path):
          + ("..." if item.get("variadic") else ""))
         for item in node["arguments"])
     usage = name + ((" " + arguments) if arguments else "")
-    lines.extend([f"## `{usage}`", "", node["description"], ""])
+    level = node.get("level")
+    lines.extend([f"## `{usage}`" + (f" ({level})" if level and level != "common" and current else ""),
+                  "", node["description"], ""])
+    # What it does to the world and where (design 2026-11-27 §22.3 item 5).
+    if node.get("effect"):
+        lines.extend([f"Effect: `{node['effect']}`; scope: `{node.get('scope', '')}`", ""])
     if node["options"]:
         rendered = "; ".join(
             f"`{item['syntax']}` — {item['description']}"
@@ -76,7 +84,8 @@ def assert_help(node, path):
 
 assert_help(spec, [])
 
-for command, expected_code in ((["no-such-command"], 1),
+# A usage error exits 2 at every depth (design 2026-11-27 §22.6 R5).
+for command, expected_code in ((["no-such-command"], 2),
                                (["self", "doctor", "--bogus"], 2)):
     result = subprocess.run([args.xlings, *command], text=True,
                             capture_output=True)
