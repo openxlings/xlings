@@ -2060,8 +2060,9 @@ mcpp 在它的生态设计 §3.9 里用同一判据升级了 mcpplibs.cmdline，
 
 状态（2026-12-05）：CL1 在 mcpplibs/cmdline #18（G1 到 G9，另修相近名字的别名去重）；L14 在 libxpkg #54；X19 到 X28
 在 #742（实现与设计的出入见 22.8）；P14、P15 在 #1477（P15 还删掉了索引里往 xlings profile 写块的 `libs/shell_profile.lua`，
-mcpp 与 gitany 改为声明协议）；M1+M2 在 mcpp-index #979。PR 测试期间 xlings 以 git rev 依赖 cmdline 与 libxpkg，
-发布前换成 0.3.0 与 0.0.68。
+mcpp 与 gitany 改为声明协议）；M1+M2 在 mcpp-index #979。PR 测试期间 xlings 以 git rev 依赖 cmdline 与 libxpkg；
+两者发布（cmdline v0.3.0、libxpkg 0.0.68，发布的树与测过的 rev 相同）并进入 mcpp-index 后，xlings 改按版本依赖，
+随发布 2026.12.5.1。
 
 顺序：CL1 → 发布 cmdline 0.3.0；L14 → 发布 libxpkg 0.0.68；然后 M1+M2 → xlings #742（X19 到 X28 按上表依次作为检查点；
 X25 的第一个检查点是构建用 mcpp 的升级）→ 发布 N → 镜像 → 索引 #1477（含 P14、P15，下限为 N）→ 子索引。

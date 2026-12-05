@@ -17,7 +17,6 @@ kind = "lib"
 [dependencies]
 libs = { path = "../libs" }   # json
 
-# The parser the declared tree is turned into (xlings.cli.cmdline). PR testing
-# pins it by git rev, as the root manifest does; the release pins 0.3.0.
+# The parser the declared tree is turned into (xlings.cli.cmdline).
 [dependencies.mcpplibs]
-cmdline = { git = "https://github.com/mcpplibs/cmdline.git", rev = "6679a4f3fe83ef5ef1c0bce62f45c96c08b576c8", features = ["agent-skills"] }
+cmdline = { version = "0.3.0", features = ["agent-skills"] }

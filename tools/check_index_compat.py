@@ -29,7 +29,7 @@ CAPABILITIES = [
     # libxpkg 0.0.68: the hook interface of spec 3 and the landing model (with
     # it, an entry's strip); an index's recipe template declared in
     # index-compat.json (below).
-    (re.compile(r'\bspec\s*=\s*["\']3["\']'),    "2026.11.28.1",
+    (re.compile(r'\bspec\s*=\s*["\']3["\']'),    "2026.12.5.1",
      "xpkg spec 3"),
     (re.compile(r'(?m)^local\s+\w+\s*=\s*\(os\.arch\s+and\s+os\.arch\(\)\)'),
      "2026.10.8.1", "process architecture in catalog metadata"),
@@ -86,7 +86,7 @@ def main() -> int:
 
     needed, why = "", []
     if compat.is_file() and "template" in (doc.get("recipes") or {}):
-        needed = "2026.11.28.1"
+        needed = "2026.12.5.1"
         why.append((Path("index-compat.json"), "a recipe template (recipes.template)", needed))
     for recipe in sorted((tree / "pkgs").rglob("*.lua")):
         text = recipe.read_text(encoding="utf-8", errors="replace")

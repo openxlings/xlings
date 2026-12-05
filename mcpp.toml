@@ -80,7 +80,7 @@ members = [
 
 [package]
 name = "xlings"
-version = "2026.11.23.1"
+version = "2026.12.5.1"
 description = "Universal package management infrastructure tool with SubOS isolation"
 license = "Apache-2.0"
 repo = "https://github.com/openxlings/xlings"
@@ -197,9 +197,8 @@ ftxui      = "6.1.9"
 libarchive = "3.8.7"
 
 [dependencies.mcpplibs]
-xpkg = { git = "https://github.com/speak-agent/libxpkg.git", rev = "0e8be92731610403c6e9c04fdedc64a79f05a5dc" }
-# PR testing pins cmdline by git rev; the release pins the version (0.3.0).
-cmdline = { git = "https://github.com/mcpplibs/cmdline.git", rev = "6679a4f3fe83ef5ef1c0bce62f45c96c08b576c8", features = ["agent-skills"] }
+xpkg = "0.0.68"
+cmdline = { version = "0.3.0", features = ["agent-skills"] }
 capi.lua = "0.0.3"
 
 [dev-dependencies]
