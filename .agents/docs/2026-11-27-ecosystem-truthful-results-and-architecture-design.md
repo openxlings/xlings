@@ -2200,7 +2200,26 @@ X19 到 X21 修的是丢 shim 与不真实的结果，放在 #742 的命令行�
   （2026.11.23.1）拒绝替换已放置的 `lib/libasan.so`；用旧 mcpp 铺的 registry 也同样拒绝 `usr/include/asm`（见 22.8）。
   在一个新的 mcpp home 里先后装 16.1.0 与 16.2.0 都成功，没有复现：目前看是恢复的缓存状态所致。再出现时先取
   `~/.mcpp/log/mcpp.log` 与那个文件的放置记录，确认是缓存丢了记录还是放置的所有权判断有缺口，再按反馈流程询问是否报告。
-- cmdline 0.3.0 与 xpkg 0.0.68 的 CN 镜像已在 GitCode（mcpp-res，校验一致）；mcpp-index #979 合入后另开一个小 PR 把这两条
-  url 写成 `{ GLOBAL, CN }`。
+- cmdline 0.3.0 与 xpkg 0.0.68 的 CN 镜像已在 GitCode（mcpp-res，校验一致）；mcpp-index #980 把这两条 url 写成
+  `{ GLOBAL, CN }`，并按替换载荷的约定各带 `revision = 1`（更新守卫拒绝没有 revision 的 url 变更；docs/cn-mirror.md 补了这一句）。
+
+### 22.11 发布之后的真实验证（2026.12.5.1 → 2026.12.5.2，2026-12-05）
+
+索引 #1477 第一次用发布的客户端（2026.12.5.1）跑 CI，找到客户端的一处缺口和索引一侧的若干问题：
+
+- **客户端（2026.12.5.2）**：`xlings config --add-xpkg` 一个在顶层 `import("xim.pkgindex.<lib>")` 的 spec 3 recipe，读取时报
+  "this recipe is not in an index, which has no libs"；它的 hook 却能找到主索引的 libs（`pkgindex_root_for`）。读与跑用的不是同一个
+  索引：libxpkg 的 `LoaderContext` 没有地方说"宿主给的索引"（执行器的 `ReadTarget` 在 0.0.68 已有）。在没有策略的 home（常见情形）
+  里，覆盖层的目录在进程内构建，这样的 recipe 还会被静默跳过。修法：libxpkg 0.0.69 给 `LoaderContext` 加 `pkgindex_dir`，进程内的
+  `build_index(repo, ns, context, output)` 用它读每个 recipe；xlings 在 `load_native_recipe` 与索引构建里传 `pkgindex_root_for`，
+  Lua worker 的请求带上它并只读挂载。e2e `OVERLAY-HOST-LIBS`。
+- **索引一侧**（都在 #1477）：计划任务的输出超过 GitHub 的 1 MiB（覆盖列表按平台只给一次）；updater 把写成字符串的条目
+  （`"XLINGS_RES"`）当成"不是表"，架构迁移被守卫拒绝（xpkgindex-update#18）；`project-graph` 依赖一个索引里没有的
+  `webkit2gtk`；合并 main 后 gitany 的一个条目有两个 `revision`；consumer 脚本里 `${VAR:?…}` 的撇号让整个文件解析失败；
+  pnpm 的 Linux 条目只有 x86_64，aarch64 主机被拒绝（真实），测试改为只在 x86_64 上装它；保留命名空间的 recipe 被
+  `--add-xpkg` 拒绝（#750，真实），注册测试改为断言这个拒绝；被编辑的 recipe 的 verify 测试读的是安装任务已删掉的载荷
+  （旧客户端的 remove 留下了它），步骤改为先重新安装；被依赖着的包的卸载被拒绝（真实），测试按 harness 的规则跳过。
+- 共同的一点：旧客户端在几处"顺手放过"（未知依赖、残留载荷、拒绝的命名空间），新客户端说出真实结果后，依赖这些放过的
+  测试与 recipe 才暴露出来。
 - gitany `mirror` 的说明与解析不一致（说明写 `owner/repo`，解析读 `org` 与 `repo`；`file` 是资产名、`path` 才是本地文件；
   资产步骤不会自动建 release）。属于 gitany 仓库，询问后再报。

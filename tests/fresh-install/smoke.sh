@@ -87,6 +87,17 @@ bootstrap() {
     command -v xlings >/dev/null || fail "xlings is not on PATH after quick_install"
     ok "xlings $(tool_version xlings) installed at $XLINGS_HOME_DIR"
 
+    # xlings ships minos=14.0 macOS binaries. The floor is asserted of the file
+    # a user gets (the build asserts it too), here: the core suite ends with
+    # `self uninstall`, so a step after the suite finds no file.
+    if [ "$(uname -s)" = Darwin ] && [ "${FROM_PREVIOUS_RELEASE:-0}" != 1 ]; then
+        local bin; bin="$(readlink -f "$XLINGS_HOME_DIR/subos/current/bin/xlings")"
+        otool -l "$bin" | grep -A4 LC_BUILD_VERSION | grep -q "minos 14.0" \
+            || fail "$bin does not declare minos 14.0:
+$(otool -l "$bin" | grep -A4 LC_BUILD_VERSION)"
+        ok "the installed xlings declares the macOS 14 floor"
+    fi
+
     # Runners reach github.com but not the gitee/gitcode endpoints, so force
     # GLOBAL rather than letting region detection guess.
     run "config mirror"  xlings config --mirror GLOBAL

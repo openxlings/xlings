@@ -1,6 +1,7 @@
 module xlings.core.xim.index;
 
 import xlings.core.xim.lua_boundary;
+import xlings.core.xim.hook_context;
 import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
@@ -173,9 +174,13 @@ namespace xlings::xim {
 
 std::expected<xpkg::Package, std::string>
 load_native_recipe(const std::filesystem::path& path, const std::string& formal_provider) {
+    // The index whose libs a recipe imports at its top level: its own, else the
+    // primary index -- the one its hooks get (pkgindex_root_for), so a local
+    // recipe that runs with the primary index's libs is also read with them.
     return lua_boundary::metadata(path, {
         .platform = std::string(platform::build_os()),
         .arch = std::string(platform::build_arch()),
+        .pkgindex_dir = pkgindex_root_for(path),
     }, formal_provider);
 }
 
@@ -315,9 +320,13 @@ std::expected<void, std::string> IndexManager::rebuild() {
     const auto label = defaultNamespace_.empty()
         ? repoDir_.filename().string() : defaultNamespace_;
     BuildTranscript_ transcript(label);
+    // Each recipe is read with the index its hooks get for libs: this one's,
+    // else the primary's (an overlay has none) -- pkgindex_root_for of a recipe
+    // in it.
     auto result = lua_boundary::build_index(repoDir_, defaultNamespace_,
         {.platform = std::string(platform::build_os()),
-         .arch = std::string(platform::build_arch())},
+         .arch = std::string(platform::build_arch()),
+         .pkgindex_dir = pkgindex_root_for(repoDir_ / "pkgs" / "_" / "_.lua")},
         [&transcript](std::string_view text) { transcript.feed(text); });
     transcript.finish();
     if (transcript.steps() > 0) {
