@@ -65,8 +65,10 @@ the same locally (`tests/README.md`).
   and external tools' output go to logs under `<home>/logs/`.
 - **The command tree is designed** (`src/cli/spec.cpp`, `luban.cli`): a capability is
   configuration first; a new top-level command is discussed first; plumbing starts
-  with `__` and is never in help or completion; every addition updates the spec,
-  `docs/generated/`, and a test.
+  with `__` and is never in help or completion; every addition updates the spec
+  (with its effect and scope), its agent sheet (`docs/xlings-skills/xlings-<command>/SKILL.md`,
+  what `--agent-skill-doc` prints, at most 100 lines), `docs/generated/`, and a test.
+  The parser is built from the same tree (`xlings.cli.cmdline`); a usage error exits 2.
 - **"Could not read" is never "empty".** A broken file stops only what needs it and
   is named with its fix (`docs/specs/upgrade-and-compatibility.md`).
 - **A SubOS's home is user data**: only a confirmed SubOS deletion removes it
