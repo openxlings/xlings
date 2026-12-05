@@ -2223,3 +2223,49 @@ X19 到 X21 修的是丢 shim 与不真实的结果，放在 #742 的命令行�
   测试与 recipe 才暴露出来。
 - gitany `mirror` 的说明与解析不一致（说明写 `owner/repo`，解析读 `org` 与 `repo`；`file` 是资产名、`path` 才是本地文件；
   资产步骤不会自动建 release）。属于 gitany 仓库，询问后再报。
+
+### 22.12 2026.12.5.2 之后：索引 CI 与真实验证（2026-12-05）
+
+索引 #1477 的 CI 换成 2026.12.5.2 客户端后，又找到几处问题，都在索引一侧（都在 #1477 修复）：
+
+- **配方测试用错了名字**：`fontconfig-user-moyingji` 声明了 `namespace = "config"`，配方测试却按 `xim:` 去装。客户端不认识这个名字，于是刷新索引；
+  安装步骤放进索引的 PR 版 recipe 被换回发布版，后面的 `mcpp-short-cmd` 测到的是发布版 mcpp。改为用安装步骤注册时的名字，
+  `config` 命名空间按安装步骤的规则跳过。
+- **Windows 的程序探测把窗口程序当成卡死**：探测给每个声明的程序 30 秒退出，Dev-C++ 这样的窗口程序不会自己退出。现在超时后、停掉进程树之前，
+  先读树里各映像的 PE 子系统：有 GUI 子系统的映像（conhost、WerFault 除外），结果就是 `window`，算通过；控制台程序没退出仍算卡死。
+  自测用 `pythonw.exe` 作为控制台 shim 的子进程。
+- **project-graph**：Windows 安装器是 NSIS（Tauri），`/SILENT` 是 Inno Setup 的参数，所以向导被打开，安装等了 20 分钟。
+  安装和卸载都改为 `/S`。
+- **rust**：不管 `installed()` 怎么回答，宿主都会运行 `install()`。结果 `rustup-init` 装在了机器原有的工具链上，卸载时又执行
+  `rustup self uninstall -y`（runner 上 exit 1）；在用户机器上，这会删掉用户自己的 `~/.cargo`。改为：机器上已有 rustup 时直接用，卸载时不碰；
+  只有 `install()` 自己运行了 `rustup-init`，才在载荷里留标记，卸载时才卸。
+- **wsl-ubuntu**：`wsl --install` 是机器级功能，需要管理员权限和重启，托管 runner 上做不了。recipe 先回到 main 的版本；
+  以后用 `system.admin_step` 声明这一步，卸载前先确认它装了什么。
+- **汇总门 `required`**：`RESULTS: ${{ toJSON(needs) }}` 带着计划任务的 matrix、overlays、files；这个 PR 的计划超过一个环境变量能装的
+  128 KiB，步骤的 bash 起不来（"Argument list too long"），所以不管各任务结果如何，门都失败。现在改为把 needs 写进文件（带引号的 heredoc），
+  门从标准输入读；测试用 200 KB 的计划运行这个步骤的脚本。
+- **保留命名空间的 recipe**：内容与索引中的副本相同时，客户端在读命名空间之前就回答 "nothing to add"（exit 0）。注册测试改为两种结果都接受：
+  两种情况下 recipe 都不会进入覆盖层。
+
+合入与真实验证（#1477 squash 为 `3618c31f`，索引快照 `3618c31f` 要求 xlings >= 2026.12.5.1）：
+
+- **升级**：一个由 2026.11.23.1 建立、装有 jq、ripgrep、patchelf 的 home。旧客户端 `xlings update` 退回上一个快照，并提示
+  `upgrade to 2026.12.5.2: xlings self update`，已装的程序照常可用；`xlings self update` 装上 2026.12.5.2；再 `xlings update`
+  得到 `3618c31f`，旧程序照常；`self doctor` 为 OK（"set up by 2026.11.23.1; last verified by 2026.12.5.2"）；spec 3 的 gh、fd
+  安装并运行；旧客户端装的 ripgrep 与新装的 gh 都能卸载干净；切到 CN 镜像同样得到 `3618c31f`，并能装上 ripgrep 16.0.0。
+- **CN 镜像缺 aarch64 资源**：#1477 带来的 Linux aarch64 图形闭包（mesa、libglvnd、expat、freetype、fontconfig、libdrm、libffi、
+  libllvm、各 libX*、libxshmfence 1.3.2-r1、wayland、elfutils）以及 aarch64-linux-musl-gcc 15.1.0，在 GitHub 上都有，GitCode 上
+  返回 404，几个 `.sha256` 也缺。`tools/res/graphics/publish.sh` 会尝试 CN 一侧，但把 CN 失败只当作警告（GitCode 在连续几次上传后
+  返回 401），而索引 CI 不检查条目里的 CN 地址是否真有文件。合入后用 gitany 补齐（21 个 release，40 个文件，sha256 与 recipe 一致），
+  逐个 GET 验证。后续：发布脚本在 CN 未验证通过时失败；或由索引 CI 对改动条目的 CN 地址做一次限速的 GET 检查。
+- **`xlings remove ripgrep gh`**：`remove` 的第二个位置参数是版本，所以 `gh` 被当成 ripgrep 的版本，计划行显示为 `ripgrep@gh@gh`
+  （版本拼了两次）。`install` 接受多个包而 `remove` 只接受一个，这一点不一致；显示重复是一个小缺陷。
+
+客户端留作后续的三处：
+
+- 按 revision 重装时，如果新 revision 少注册了旧 revision 有的成员（例如 completion），客户端会以 `xvm-owned-group-incomplete` 拒绝，
+  要用户先 remove 再装，这和"无感升级"相悖。注册属于包（§6 "Registrations belong to the package"），按 revision 重装应当整体替换
+  这个包的注册组。
+- `installed()`：宿主会调用它，但不管它怎么回答都运行 `install()`。规范只写了它"问的是什么"，没写宿主拿答案做什么；要么在规范里写明，
+  要么让宿主依据答案行事。
+- "is identical to xim:<name>" 用的是索引名，而这个 recipe 声明了自己的命名空间（`config:<name>`）。
