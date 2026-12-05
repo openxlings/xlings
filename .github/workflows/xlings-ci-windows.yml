@@ -324,7 +324,10 @@ jobs:
           Remove-Item Env:XTEST_META_OUT, Env:XTEST_RESULTS_OUT
           # One build of every test (mcpp's patterns cannot leave a tree out);
           # Luban's are not run while its CI is paused.
-          mcpp test --no-run --message-format json
+          # Plain output: the JSON form's records name every source of every
+          # test (14 MB, past what the job log keeps) and none of a compiler's
+          # errors.
+          mcpp test --no-run
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $skip = @(); if ($env:LUBAN_CI -ne 'on') { $skip = @('--skip-tree', 'luban/tests') }
           & $xdev.FullName test --no-build @skip --out target/xdev/windows-unit
@@ -475,6 +478,18 @@ jobs:
         with:
           name: xlings-windows-x86_64
           path: build/release.zip
+
+      # What each test did (cases, logs, the report), as the Linux lanes
+      # attach theirs: a failure is read from here, not from the job log.
+      - name: Attach the unit run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdev-windows-unit
+          path: |
+            target/xdev/
+            target/xtest-artifacts/
+          if-no-files-found: ignore
 
       # The Luban OS app built above, for the WSL 2 lane's window tests.
       - name: Attach the Luban OS app

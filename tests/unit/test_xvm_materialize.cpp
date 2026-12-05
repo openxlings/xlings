@@ -473,7 +473,8 @@ XTEST(XvmMaterialize, AFileNoLinkReachesIsCopiedAndProvenByItsRecord, .area = "x
         ASSERT_TRUE(placed) << placed.error();
         EXPECT_TRUE(copied_(destination));
         EXPECT_EQ(tk::read_file(destination), "complete -W one demo\n");
-        EXPECT_EQ(fs::last_write_time(destination), fs::last_write_time(source));
+        EXPECT_EQ(fs::last_write_time(destination).time_since_epoch().count(),
+                  fs::last_write_time(source).time_since_epoch().count());
         const auto record = copies_(scope);
         ASSERT_TRUE(record["copies"].contains("usr/share/bash-completion/completions/demo")) << record.dump();
         EXPECT_EQ(fs::path(record["copies"]["usr/share/bash-completion/completions/demo"][0]["source"].get<std::string>()),

@@ -815,3 +815,19 @@ status = "required"
 [LUBAN-MACHINE-SHARED-FRAMES]
 text = "a desktop's frames go by reference through memory both sides map -- a machine's ivshmem device (its BAR mapped in the guest through sysfs, the file behind it on the host), a desktop's frames file bound into its sandbox -- only the rectangle and the offset crossing the channel (opensal 0.7 Region); without it, frames go on the channel as before (design 2026-10-24 §5.4, J57)"
 status = "required"
+
+# Luban systems' behaviours that xlings' code carries (a home inside a system,
+# a system made from an edition), verified by Luban's tests: they pause with
+# them (design 2026-12-05-fix-release-2026.12.5.3 §9.2).
+
+[LAYER-BOUNDARY-IN-SYSTEM]
+text = "inside a Luban system, where bwrap cannot start, a home other than the system's builds its catalog and runs its hooks behind a Landlock write fence: the worker writes its scratch, its logs and what it installs, never the layer below or a borrowed payload; on a host without bwrap the boundary still refuses"
+status = "required"
+
+[SUBOS-FROM-NO-SILENT-INSTALLED]
+text = "subos new --from without a version stops when the index cannot be read, and says so when it uses an installed version the index does not list"
+status = "required"
+
+[SUBOS-INDEX-SNAPSHOT]
+text = "a new system's home starts from a copy of the host's index snapshot; an export carries it; an import uses no network; with no network a system is made, imported and entered from what is here"
+status = "required"

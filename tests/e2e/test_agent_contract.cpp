@@ -87,7 +87,8 @@ XTEST(AgentContract, NoCommandWaitsForInput,
 }
 
 XTEST(AgentContract, AMissingConfirmationRefusesWithExit2AndDeletesNothing,
-      .area = "cli", .cost = tk::Cost::Medium, .covers = {"EXIT-2-CONFIRM", "AGENT-NO-PROMPT"},
+      .area = "cli", .cost = tk::Cost::Medium,
+      .covers = {"EXIT-2-CONFIRM", "AGENT-NO-PROMPT", "UX-AGENT-NO-PROMPT"},
       .requires_ = {"pty", "xlings-bin"}) {
     auto home = tk::Home::isolated("agent-confirm");
     fs::create_directories(home.dir() / "subos" / "default");
@@ -95,6 +96,8 @@ XTEST(AgentContract, AMissingConfirmationRefusesWithExit2AndDeletesNothing,
     auto r = agent_on_pty(home, {"subos", "remove", "box"});
     EXPECT_FALSE(r.timed_out) << r.transcript();
     EXPECT_EQ(r.exit_code, 2) << r.transcript();
+    // The answer is spelled: the flag that gives it.
+    EXPECT_NE(r.transcript().find("-y"), std::string::npos) << r.transcript();
     EXPECT_TRUE(fs::exists(home.dir() / "subos" / "box"));
     EXPECT_EQ(agent_on_pty(home, {"subos", "remove", "box", "-y"}).exit_code, 0);
     EXPECT_FALSE(fs::exists(home.dir() / "subos" / "box"));

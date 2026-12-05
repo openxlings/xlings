@@ -567,9 +567,6 @@ status = "required"
 text = "a sandbox presents the host's /bin, /sbin and /lib* where the host's resolve: a merged /usr's links into /usr, a non-merged host's own directories (Alpine, openSUSE Leap 15)"
 status = "required"
 
-[LAYER-BOUNDARY-IN-SYSTEM]
-text = "inside a Luban system, where bwrap cannot start, a home other than the system's builds its catalog and runs its hooks behind a Landlock write fence: the worker writes its scratch, its logs and what it installs, never the layer below or a borrowed payload; on a host without bwrap the boundary still refuses"
-status = "required"
 
 [ATOMIC-REPLACE-SHARED]
 text = "replacing a state file does not fail because another process reads it: xlings' own readers open it shared for deletion and the replacement is a POSIX-semantics rename on Windows; a reader without FILE_SHARE_DELETE is waited for up to about 2 s, then the failure is reported with the old content intact (#715)"
@@ -1057,17 +1054,11 @@ status = "required"
 
 # ── Luban OS: one tray, pointer and keyboard, arrangements, versions (design 2026-10-19 §23) ──
 
-[SUBOS-FROM-NO-SILENT-INSTALLED]
-text = "subos new --from without a version stops when the index cannot be read, and says so when it uses an installed version the index does not list"
-status = "required"
 
 [SUBOS-DOMAIN-RELAYED]
 text = "a command routed into a prefix domain and asked through the interface brings back its data, progress and errors as events (luban history of a domain's system)"
 status = "required"
 
-[SUBOS-INDEX-SNAPSHOT]
-text = "a new system's home starts from a copy of the host's index snapshot; an export carries it; an import uses no network; with no network a system is made, imported and entered from what is here"
-status = "required"
 
 [SUBOS-READONLY-USER]
 text = "inside a system, a user's read-only xlings commands neither switch home nor make anything; the first write makes the user's view without asking (it installs nothing)"

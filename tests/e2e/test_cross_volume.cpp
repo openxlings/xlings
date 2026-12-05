@@ -69,9 +69,10 @@ std::string read_or_none(const fs::path& file) {
 }  // namespace
 
 XTEST(CrossVolume, AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage, .area = "xvm",
-      .covers = {"PLACE-CROSS-VOLUME"}, .requires_ = {"xlings-bin", "other-volume", "windows"}) {
+      .covers = {"PLACE-CROSS-VOLUME"}, .requires_ = {"xlings-bin", "other-volume"}) {
     // Windows: a file is placed as a hard link, which cannot cross volumes.
     // A POSIX symbolic link does, so elsewhere this layout needs nothing.
+    if constexpr (!tk::is_windows) GTEST_SKIP() << "a symbolic link crosses volumes";
     auto home = hc::seeded("cross-volume", {{"probe", std::string(kRecipe)}});
     const char* other = std::getenv("XDEV_OTHER_VOLUME");   // the capability says it is there
     ASSERT_NE(other, nullptr);

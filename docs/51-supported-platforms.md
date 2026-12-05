@@ -74,6 +74,12 @@ filesystem allows. It does not assume anything from the platform.
 | NFSv3, some FUSE and SMB mounts (no atomic rename flags) | entries are published as hard links, and directories by a rename onto a free name. They are never placed over an existing entry. `xlings self doctor` says so |
 | FAT, exFAT (no symbolic links) | not a home: making one there is refused, naming the filesystem and what to do (`XLINGS_HOME` elsewhere) |
 
+A project is wherever its directory is. Its SubOS (`<project>/.xlings/subos/_`)
+gets its packages' files as links where a link reaches the home -- a symbolic
+link; on Windows a hard link, which needs the same volume -- and as recorded
+copies where none does: a project on another drive than the home, or on a
+filesystem without links ([derived state](specs/derived-state.md) §5).
+
 ## Versions
 
 Releases are dated: `YYYY.M.D.N`, `N` from 1 (`.0` is reserved for a formal

@@ -318,7 +318,9 @@ jobs:
             mcpp test -p xdev
           # One build of every test (mcpp's patterns cannot leave a tree out);
           # Luban's are not run while its CI is paused.
-          mcpp test --no-run --message-format json
+          # Plain output: the JSON form's records name every source of every
+          # test, and none of a compiler's errors.
+          mcpp test --no-run
           skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
           "$xdev" test --no-build "${skip[@]}" --out target/xdev/macos-unit
 
@@ -467,3 +469,15 @@ jobs:
         with:
           name: xlings-macosx-arm64
           path: build/release.tar.gz
+
+      # What each test did (cases, logs, the report), as the Linux lanes
+      # attach theirs: a failure is read from here, not from the job log.
+      - name: Attach the unit run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdev-macos-unit
+          path: |
+            target/xdev/
+            target/xtest-artifacts/
+          if-no-files-found: ignore

@@ -61,6 +61,8 @@ xlings 会实测 home 所在的文件系统，并按那个文件系统允许的�
 | NFSv3、部分 FUSE 与 SMB 挂载（没有原子 rename 标志） | 条目以硬链接发布，目录改名到一个空闲的名字；都不会覆盖已有的条目。`xlings self doctor` 会说明 |
 | FAT、exFAT（没有符号链接） | 不能作为 home：在那里建 home 会被拒绝，并写明文件系统和怎么做（把 `XLINGS_HOME` 设到别处） |
 
+项目在它的目录所在之处。项目的 SubOS（`<project>/.xlings/subos/_`）里，包的文件在链接能到达 home 时是链接——符号链接；Windows 上是硬链接，要求同一个卷——到达不了时是有记录的复制件：项目与 home 不在同一个盘，或在没有链接的文件系统上（[派生状态](../specs/derived-state.md) §5）。
+
 ## 版本
 
 发布按日期编号：`YYYY.M.D.N`，`N` 从 1 开始（`.0` 保留给正式版本）。`luban` 与它旁边的 xlings 一起发布，版本相同。
