@@ -16,8 +16,8 @@ case "$(uname -m)" in
     *) skip "no glibc family for $(uname -m)" ;;
 esac
 
-# The fixture: a recipe whose install hook copies glibc's getconf (it needs
-# glibc 2.34), points its PT_INTERP at the standard path, and runs it. Each
+# The fixture: a recipe whose install hook copies the environment's glibc's
+# getconf, points its PT_INTERP at the standard path, and runs it. Each
 # step has to say when it did not happen: system.exec fails the hook when the
 # program fails (os.exec only returns a status), and the interpreter is
 # checked as rewritten -- without patchelf set_interpreter changes nothing and
@@ -73,13 +73,32 @@ hook_logs() {
 
 step "the fixture index is read" ok -- X update
 
+# What the program needs moves with the environment's glibc, so it is read from
+# the program, not assumed: the newest GLIBC_ version its references name
+# (2.44's getconf names GLIBC_2.36, and GLIBC_ABI_DT_RELR, which 2.36 brought).
+step "the environment's glibc" ok -- X install -y xim:glibc
+program="$(ls -d "$XLINGS_HOME"/data/xpkgs/xim-x-glibc/*/bin/getconf 2>/dev/null | sort -V | tail -1)"
+need=""
+[[ -n "$program" ]] && need="$("$HM_PYTHON" - "$program" <<'PY'
+import re, sys
+data = open(sys.argv[1], "rb").read()
+names = re.findall(rb"\x00GLIBC_(2\.[0-9]+(?:\.[0-9]+)?)\x00", data)
+need = {tuple(int(x) for x in n.split(b".")) for n in names}
+if b"\x00GLIBC_ABI_DT_RELR\x00" in data:
+    need.add((2, 36))
+print(".".join(map(str, max(need))) if need else "")
+PY
+)"
+check "the glibc the program needs is read (${need:-none})" -- test -n "$need"
+
 host_glibc="$( (getconf GNU_LIBC_VERSION 2>/dev/null || true) | awk '{print $2}')"
 older=false
-if [[ -n "$host_glibc" && -e "$std" ]] && [[ "$(printf '%s\n2.34\n' "$host_glibc" | sort -V | head -1)" != 2.34 ]]; then
+if [[ -n "$host_glibc" && -n "$need" && -e "$std" ]] \
+    && [[ "$(printf '%s\n%s\n' "$host_glibc" "$need" | sort -V | head -1)" != "$need" ]]; then
     older=true
 fi
 if [[ -e "$std" ]]; then form=present; elif [[ -e "$(dirname "$std")" ]]; then form=merge; else form=link; fi
-record "this host's standard path: $form (glibc ${host_glibc:-none})" true 0 ""
+record "this host's standard path: $form (glibc ${host_glibc:-none}; the program needs ${need:-?})" true 0 ""
 
 if [[ "$older" == true ]]; then
     # The host's own runtime, kept (取舍 1): the failure names it.
