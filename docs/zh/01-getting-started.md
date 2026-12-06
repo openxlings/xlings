@@ -15,7 +15,7 @@ irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_i
 ```
 
 安装脚本把 home 放在 `~/.xlings`（Windows 为 `%USERPROFILE%\.xlings`），并把它的 `bin/` 加入 shell 的 PATH。
-机器上的其他东西都不变。
+机器上的其他东西都不变。没有人能回答的地方（CI、智能体的 shell）同一行也能用：没有终端时不提问，直接安装。
 
 在中国大陆，镜像设置让下载走 GitCode 而不是 GitHub：
 

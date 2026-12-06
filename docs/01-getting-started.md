@@ -16,7 +16,8 @@ irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_i
 
 The installer puts the home in `~/.xlings` (`%USERPROFILE%\.xlings` on
 Windows) and adds its `bin/` to your shell's PATH. Nothing else on the machine
-changes.
+changes. Where nobody can answer (CI, an agent's shell), the same line works:
+with no terminal it installs without asking.
 
 From China, the mirror makes downloads come from GitCode instead of GitHub:
 
