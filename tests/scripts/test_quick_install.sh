@@ -118,6 +118,22 @@ if grep -q $'\033' <<<"$output"; then
   fail "NO_COLOR=1 output still carries ANSI escapes"
 fi
 
+# --- a pipe with no terminal installs non-interactively ---------------------
+# `curl | bash` in CI or an agent's shell: stdin is the script, and /dev/tty is
+# there and readable by its mode, but with no controlling terminal opening it
+# fails (ENXIO). The installer redirected `self install` from it and failed on
+# every attempt unless XLINGS_NON_INTERACTIVE=1 was set. `setsid` makes the
+# session with no terminal; the variable is removed.
+if command -v setsid >/dev/null 2>&1; then
+  rm -rf "$install_home"
+  set +e
+  output=$(cat "$SCRIPT" | setsid -w env -u XLINGS_NON_INTERACTIVE HOME="$root/fakehome" XLINGS_HOME="$install_home" \
+             NO_COLOR=1 XLINGS_VERSION="$VERSION" XLINGS_BASE_URL="http://127.0.0.1:$port" bash 2>&1); status=$?
+  set -e
+  [[ $status -eq 0 && -x "$install_home/bin/xlings" ]] \
+    || { echo "$output"; fail "piped with no terminal, the installer did not install"; }
+fi
+
 # --- a tampered sidecar must stop it ---------------------------------------
 python3 - "$root/good.sha256" "$serve/$asset.sha256" <<'PY'
 import sys, pathlib
