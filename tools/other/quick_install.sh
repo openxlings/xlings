@@ -370,8 +370,11 @@ log_info "Running installer..."
 cd "$EXTRACT_DIR"
 chmod +x bin/xlings
 # Pipe mode (curl|bash): redirect stdin for the install command only (NOT exec, which
-# would hijack bash's own stdin and prevent it from reading remaining script lines)
-if [[ -z "${XLINGS_NON_INTERACTIVE:-}" ]] && ! [[ -t 0 ]] && [[ -r /dev/tty ]]; then
+# would hijack bash's own stdin and prevent it from reading remaining script lines).
+# The terminal is the one /dev/tty OPENS to: without a controlling terminal (CI, an
+# agent's shell) the file is there and readable by its mode, but opening it fails
+# (ENXIO), and the install then runs non-interactively.
+if [[ -z "${XLINGS_NON_INTERACTIVE:-}" ]] && ! [[ -t 0 ]] && { : < /dev/tty; } 2>/dev/null; then
   ./bin/xlings self install < /dev/tty
 else
   ./bin/xlings self install
