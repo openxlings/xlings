@@ -142,6 +142,32 @@ bool contained_(const std::filesystem::path& p, const std::filesystem::path& roo
     return !rel.empty() && *rel.begin() != "..";
 }
 
+std::expected<void, ExtractError>
+copy_archive_file_(const std::filesystem::path& target,
+                   const std::filesystem::path& path,
+                   std::filesystem::copy_options options) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    auto failed = [&](std::string_view step) {
+        return std::unexpected(ExtractError{
+            write_failure_kind(ec),
+            std::format("copying linked file {} to {}: {}: {}",
+                        target.string(), path.string(), step, ec.message())});
+    };
+    fs::create_directories(path.parent_path(), ec);
+    if (ec) return failed("create_directories");
+    fs::copy_file(target, path, options, ec);
+    if (ec) return failed("copy_file");
+    const auto status = fs::status(target, ec);
+    if (ec) return failed("status");
+    fs::permissions(path, status.permissions(), ec);
+    if (ec) return failed("permissions");
+    auto mtime = fs::last_write_time(target, ec);
+    if (!ec) fs::last_write_time(path, mtime, ec);
+    if (ec) return failed("last_write_time");
+    return {};
+}
+
 // A hard-link entry materialised as a copy of the file it links to. The
 // target is an earlier entry of the same archive (tar stores the first
 // occurrence as the file and later ones as links to it), so it is on disk;
@@ -162,22 +188,46 @@ copy_linked_file_(const std::filesystem::path& target,
                         "extracted earlier from this archive",
                         path.string(), target.string())});
     }
-    auto failed = [&](std::string_view step) {
+    return copy_archive_file_(target, path, fs::copy_options::overwrite_existing);
+}
+
+struct DeferredFileLink {
+    std::filesystem::path path;
+    std::filesystem::path relativeTarget;
+};
+
+// Only files written by this extraction can stand in for a link. Resolving
+// after the last entry also covers archives that list links before the file
+// they name. Neither the source nor the destination may traverse a link.
+std::expected<void, ExtractError>
+copy_symbolic_file_(const DeferredFileLink& link,
+                    const std::filesystem::path& root,
+                    const std::unordered_set<std::filesystem::path>& regularFiles) {
+    namespace fs = std::filesystem;
+    auto refuse = [&](std::string_view reason) {
         return std::unexpected(ExtractError{
-            write_failure_kind(ec),
-            std::format("copying {} to {} for a refused hard link: {}: {}",
-                        target.string(), path.string(), step, ec.message())});
+            ExtractErrorKind::LocalWriteFailure,
+            std::format("cannot create symbolic link {} -> {}: the destination cannot create "
+                        "symbolic links, and {}", link.path.string(), link.relativeTarget.string(), reason)});
     };
-    fs::create_directories(path.parent_path(), ec);
-    if (ec) return failed("create_directories");
-    fs::copy_file(target, path, fs::copy_options::overwrite_existing, ec);
-    if (ec) return failed("copy_file");
-    fs::permissions(path, fs::status(target).permissions(), ec);
-    if (ec) return failed("permissions");
-    auto mtime = fs::last_write_time(target, ec);
-    if (!ec) fs::last_write_time(path, mtime, ec);
-    if (ec) return failed("last_write_time");
-    return {};
+    const auto has_colon = [](const fs::path& path) {
+        return path.native().find(static_cast<fs::path::value_type>(':')) != fs::path::string_type::npos;
+    };
+    const auto relativePath = link.path.lexically_relative(root);
+    if (relativePath.empty() || *relativePath.begin() == ".." || has_colon(relativePath))
+        return refuse("the link path is outside the permitted extraction paths");
+    if (link.relativeTarget.empty() || link.relativeTarget.has_root_path() || has_colon(link.relativeTarget))
+        return refuse("its target is not a relative file path");
+    const auto parent = link.path.parent_path();
+    const auto target = (parent / link.relativeTarget).lexically_normal();
+    std::error_code ec;
+    if (!regularFiles.contains(target)
+        || fs::symlink_status(target, ec).type() != fs::file_type::regular
+        || fs::weakly_canonical(target, ec) != target || ec)
+        return refuse("its target is not a regular file from this archive inside the extraction directory");
+    if (fs::weakly_canonical(parent, ec) != parent || ec)
+        return refuse("the link's parent path traverses a symbolic link");
+    return copy_archive_file_(target, link.path, fs::copy_options::none);
 }
 
 // Read each block of an entry's payload from `src` and write to `dst`.
@@ -302,6 +352,12 @@ extract_archive_detailed(const std::filesystem::path& archive,
     auto canonicalDest = fs::weakly_canonical(destDir, ec);
     if (ec) canonicalDest = destDir;  // fall back if canonicalization fails
 
+    bool copyFileSymlinks = false;
+    if (options.copyFileSymlinksWhenUnavailable) {
+        const auto caps = platform::fs_caps(canonicalDest);
+        copyFileSymlinks = caps.measured && !caps.symlinks;
+    }
+
     struct archive* src = ::archive_read_new();
     struct archive* dst = ::archive_write_disk_new();
 
@@ -380,6 +436,8 @@ extract_archive_detailed(const std::filesystem::path& archive,
     std::string refusal;
     // The symbolic links written, for `settle_directory_links_` below.
     std::vector<fs::path> symlinks;
+    std::vector<detail_::DeferredFileLink> deferredFileLinks;
+    std::unordered_set<fs::path> regularFiles;
     // What `strip` drops, as far as the members read so far name it: every
     // member begins with the same components. Archives with several top-level
     // directories would be merged into one, a file of one replacing a file of
@@ -442,7 +500,17 @@ extract_archive_detailed(const std::filesystem::path& archive,
             }
             *safeRel = std::move(*kept);
         }
-        auto rebased = (canonicalDest / *safeRel).lexically_normal().string();
+        const auto entryPath = (canonicalDest / *safeRel).lexically_normal();
+        const auto entryType = ::archive_entry_filetype(entry);
+        if (copyFileSymlinks) {
+            regularFiles.erase(entryPath);
+            if (entryType == AE_IFLNK) {
+                const auto* target = ::archive_entry_symlink_w(entry);
+                deferredFileLinks.push_back({entryPath, target ? fs::path(target) : fs::path{}});
+                continue;
+            }
+        }
+        auto rebased = entryPath.string();
         ::archive_entry_set_pathname(entry, rebased.c_str());
 
         // Hardlinks may carry inner paths that point to other archive
@@ -540,12 +608,23 @@ extract_archive_detailed(const std::filesystem::path& archive,
             cleanup();
             return std::unexpected(std::move(err));
         }
-        if (::archive_entry_filetype(entry) == AE_IFLNK)
-            symlinks.push_back((canonicalDest / *safeRel).lexically_normal());
+        if (entryType == AE_IFLNK)
+            symlinks.push_back(entryPath);
+        if (copyFileSymlinks && entryType == AE_IFREG && hardlink.empty())
+            regularFiles.insert(entryPath);
     }
 
     cleanup();
+    for (const auto& link : deferredFileLinks) {
+        if (auto copied = detail_::copy_symbolic_file_(link, canonicalDest, regularFiles); !copied)
+            return std::unexpected(std::move(copied).error());
+    }
     detail_::settle_directory_links_(symlinks);
+    if (!deferredFileLinks.empty() && options.onNote) {
+        options.onNote(std::format(
+            "the destination cannot create symbolic links. {} linked file(s) were copied instead",
+            deferredFileLinks.size()));
+    }
     if (copiedLinks > 0 && options.onNote) {
         options.onNote(std::format(
             "the filesystem refused hard links ({}); {} linked file(s) were copied instead",

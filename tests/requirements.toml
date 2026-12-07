@@ -576,6 +576,10 @@ status = "required"
 text = "a symbolic link of an archive whose text names a directory is traversed after extraction, whatever the order of the archive's entries: on Windows it is made as a directory link once the directory exists"
 status = "required"
 
+[EXTRACT-FILE-LINK-COPY]
+text = "when a package is unpacked where symbolic links cannot be created, a relative file link can be copied from a regular file written by that extraction, regardless of entry order"
+status = "required"
+
 [HOME-OWN-NAME]
 text = "a home reached by another name (a symbolic link to it) is the home it was created as while that path still names it: the links of a runtime generation, a payload's interpreter and search path, and every path the run writes for later name the home's own path, so removing the other name leaves the home working; a home that was moved or copied has the name it is reached by"
 status = "required"

@@ -917,6 +917,7 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus,
                                 const std::string& name) {
     ExtractOptions options;
+    options.copyFileSymlinksWhenUnavailable = platform::is_windows;
     if (onStatus) {
         options.onProgress = [&onStatus, name](const ExtractProgress& p) {
             const auto fraction = static_cast<float>(p.consumed) / static_cast<float>(p.total);

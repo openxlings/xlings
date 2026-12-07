@@ -14,6 +14,7 @@ import xlings.testkit;
 
 import std;
 import xlings.core.xim.extract;
+import xlings.platform;
 
 namespace fs = std::filesystem;
 namespace tk = xlings::testkit;
@@ -73,4 +74,57 @@ XTEST(ExtractLinks, ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries,
     EXPECT_FALSE(ec) << ec.message();
     // A link that names nothing stays the link the archive holds.
     EXPECT_TRUE(fs::is_symlink(*r / "inc/nothing"));
+}
+
+XTEST(ExtractLinks, FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks,
+      .area = "xim", .covers = {"EXTRACT-FILE-LINK-COPY"}) {
+    auto home = tk::Home::isolated("extract-file-links");
+    xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
+    const auto archive = home.root() / "file-links.tar";
+    {
+        std::ofstream out(archive, std::ios::binary);
+        out << ustar_entry("sub/alias", '2', "../source", "")
+            << ustar_entry("source", '0', "", "the archived bytes\n")
+            << ustar_entry("other", '2', "source", "")
+            << std::string(1024, '\0');
+    }
+    std::string note;
+    xlings::xim::ExtractOptions options;
+    options.copyFileSymlinksWhenUnavailable = true;
+    options.onNote = [&](std::string_view text) { note = text; };
+    auto r = xlings::xim::extract_archive_detailed(archive, home.root() / "out", options);
+    ASSERT_TRUE(r.has_value()) << r.error().message;
+    for (const auto& alias : {"sub/alias", "other"}) {
+        EXPECT_EQ(fs::symlink_status(*r / alias).type(), fs::file_type::regular);
+        EXPECT_EQ(tk::read_file(*r / alias), "the archived bytes\n");
+    }
+    EXPECT_NE(note.find("2 linked file(s)"), std::string::npos);
+}
+
+XTEST(ExtractLinks, FileLinkCopiesRequireAnArchivedRegularFile,
+      .area = "xim", .covers = {"EXTRACT-FILE-LINK-COPY"}) {
+    auto home = tk::Home::isolated("extract-file-link-rejections");
+    xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
+    xlings::xim::ExtractOptions options;
+    options.copyFileSymlinksWhenUnavailable = true;
+    for (const auto& target : {"dir", "missing", "../outside", "preexisting"}) {
+        SCOPED_TRACE(target);
+        const auto archive = home.root() / (std::format("rejected-{}.tar", target == std::string_view("../outside")
+                                                                         ? "outside" : target));
+        const auto dest = archive.parent_path() / archive.stem();
+        fs::create_directory(dest);
+        std::ofstream(home.root() / "outside") << "outside the extraction";
+        std::ofstream(dest / "preexisting") << "not from the archive";
+        {
+            std::ofstream out(archive, std::ios::binary);
+            out << ustar_entry("dir/", '5', "", "")
+                << ustar_entry("alias", '2', target, "")
+                << std::string(1024, '\0');
+        }
+        auto r = xlings::xim::extract_archive_detailed(archive, dest, options);
+        ASSERT_FALSE(r.has_value());
+        EXPECT_EQ(r.error().kind, xlings::xim::ExtractErrorKind::LocalWriteFailure);
+        EXPECT_NE(r.error().message.find("not a regular file from this archive"), std::string::npos);
+        EXPECT_FALSE(fs::exists(dest / "alias"));
+    }
 }
