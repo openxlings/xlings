@@ -192,6 +192,12 @@ linkage = "static"
 [target.aarch64-linux-musl]
 linkage = "static"
 
+# Cross-verification while mcpp-index#1011 is open (design 2026-12-11 §26: git + branch): compat.*
+# from its branch, where compat.libarchive builds on macOS in a graph with mcpplibs.os. Removed when
+# the index publishes it.
+[indices]
+compat = { url = "https://github.com/mcpplibs/mcpp-index.git", rev = "f1b6b5a2fe5bfb0db529404cfedfafbf54d7b551" }
+
 [dependencies]
 libs     = { path = "modules/libs" }
 runtime  = { path = "modules/runtime" }
@@ -216,6 +222,8 @@ cmdline = { version = "0.3.0", features = ["agent-skills"] }
 capi.lua = "0.0.3"
 # The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
 mwrap.libc = "17.0.0.1"
+# libarchive as modules, its constants as C++ constants (D25).
+mwrap.libarchive = "3.8.7.1"
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1, X1).

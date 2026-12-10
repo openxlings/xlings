@@ -1,8 +1,3 @@
-module;
-
-#include <ctime>
-#include <cstdio>
-
 export module xlings.core.profile;
 
 import std;

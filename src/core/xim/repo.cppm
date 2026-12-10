@@ -1,6 +1,3 @@
-module;
-#include <ctime>
-
 export module xlings.core.xim.repo;
 
 import std;

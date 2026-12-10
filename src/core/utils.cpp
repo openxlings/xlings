@@ -1,5 +1,3 @@
-module;
-#include <cstdlib>
 module xlings.core.utils;
 
 import std;

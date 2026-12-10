@@ -7,13 +7,13 @@ module;
 // Whether it does depends on what else the TU imports, so it is not something
 // a reader can predict from this file -- naming the stream removes the
 // deduction rather than relying on the current import set.
-#include <cstdio>
 
 module xlings.core.xim.commands;
 
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import mcpplibs.mwrap.libc.macros;
 import xlings.observe;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
@@ -67,6 +67,8 @@ import xlings.core.destructive_log;
 import xlings.core.utils;
 import xlings.core.admin_steps;
 import xlings.core.abi;
+
+using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::xim {
 
@@ -376,18 +378,18 @@ int cmd_why(const std::string& target, const std::string& dep,
         // what else the TU imports -- this file compiled under clang until an
         // unrelated import was added to it. Naming the stream removes the
         // deduction entirely.
-        std::println(stdout, "{}", json.value("package", std::string{}));
+        std::println(stdout(), "{}", json.value("package", std::string{}));
         for (const auto& d : json.value("deps", nlohmann::json::array())) {
             const auto spec = d.value("spec", std::string{});
             if (!dep.empty() && spec.find(dep) == std::string::npos) continue;
-            std::println(stdout, "  {}", spec);
-            std::println(stdout, "    resolved  {}   (source: {})",
+            std::println(stdout(), "  {}", spec);
+            std::println(stdout(), "    resolved  {}   (source: {})",
                          d.value("version", std::string{}),
                          d.value("source", std::string{}));
-            std::println(stdout, "    payload   {}",
+            std::println(stdout(), "    payload   {}",
                          Config::display_path(d.value("install_dir", std::string{})));
             for (const auto& l : d.value("libdirs", nlohmann::json::array())) {
-                std::println(stdout, "    libdir    {}",
+                std::println(stdout(), "    libdir    {}",
                              Config::display_path(l.get<std::string>()));
             }
         }

@@ -1,9 +1,7 @@
-module;
-#include <cstdio>
-
 module xlings.core.config;
 
 import std;
+import mcpplibs.mwrap.libc.macros;
 import xlings.libs.json;
 import xlings.core.log;
 import xlings.platform;
@@ -16,6 +14,8 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.home_config;
 import xlings.subos.situation;
+
+using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings {
 
@@ -2550,19 +2550,19 @@ std::filesystem::path Config::home_locator_path(const std::filesystem::path& raw
 
 void Config::print_paths() {
     auto& p = paths();
-    std::println(stdout, "XLINGS_HOME:     {}", p.homeDir.string());
+    std::println(stdout(), "XLINGS_HOME:     {}", p.homeDir.string());
     if (p.rawHomeDir != p.homeDir)
-        std::println(stdout, "  selected by:   {}", home_locator_path(p.rawHomeDir).string());
+        std::println(stdout(), "  selected by:   {}", home_locator_path(p.rawHomeDir).string());
     if (!p.previousHome.empty())
-        std::println(stdout, "  previous home: {}", p.previousHome.string());
-    std::println(stdout, "XLINGS_DATA:     {}", display_path(p.dataDir));
+        std::println(stdout(), "  previous home: {}", p.previousHome.string());
+    std::println(stdout(), "XLINGS_DATA:     {}", display_path(p.dataDir));
     if (has_project_config() && !project_index_repos().empty()) {
-        std::println(stdout, "XLINGS_DATA_PROJECT: {}", display_path(project_data_dir()));
+        std::println(stdout(), "XLINGS_DATA_PROJECT: {}", display_path(project_data_dir()));
     }
-    std::println(stdout, "XLINGS_SUBOS:    {}", display_path(p.subosDir));
-    std::println(stdout, "  activeSubos:   {}", p.activeSubos);
-    std::println(stdout, "  selfContained: {}", p.selfContained);
-    std::println(stdout, "  bin:           {}", display_path(p.binDir));
+    std::println(stdout(), "XLINGS_SUBOS:    {}", display_path(p.subosDir));
+    std::println(stdout(), "  activeSubos:   {}", p.activeSubos);
+    std::println(stdout(), "  selfContained: {}", p.selfContained);
+    std::println(stdout(), "  bin:           {}", display_path(p.binDir));
 }
 
 } // namespace xlings

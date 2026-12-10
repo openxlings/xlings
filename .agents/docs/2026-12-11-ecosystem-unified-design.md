@@ -1286,6 +1286,7 @@ X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 | U3 | `process` 不能在伪终端上启动程序，没有作业控制 | `spawn_options` 的终端与进程组 | 封装模块的运行器（POSIX） |
 | U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 封装模块的 `send_with_descriptors` |
 | U3 | `process` 的单元不是一个没有控制终端的会话：子程序要问人时会等在终端上，而不是立刻失败 | `spawn_options` 的"自己的会话" | `platform.stream` 的 POSIX 宿主单元（`src/os/host/stream_posix.cpp`） |
+| U3 | `process` 启动的程序默认得到的是本程序启动时的环境（openkal 在启动时记下 envp），本程序之后设的变量（`setenv`）不在里面 | 默认得到当时的环境，或一个"取当前环境"的调用 | `platform_impl::live_environment()` 与 `with_live_environment`，需求 `PLATFORM-SPAWN-LIVE-ENV` |
 | U3 | `process` 的标准错误不能直接写到一个文件 | `stdio` 加"到文件" | `platform.duplex` 用一个读线程把它抄进日志 |
 | U3 | 文件身份（`identity_of`）与锁（`fs::lock`）和 xlings 已经写下的记录、老版本拿的锁是否一致未核对 | 核对后写进 `mcpplibs.os` 的说明 | 宿主单元里的 `file_identity`、`FileLock` |
 

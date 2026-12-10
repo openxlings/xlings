@@ -17,8 +17,6 @@
 // Refs: .agents/docs/2026-05-22-subos-sandbox-gpu-passthrough.md
 module;
 
-#include <cctype>
-
 export module xlings.subos.gpu;
 
 import std;

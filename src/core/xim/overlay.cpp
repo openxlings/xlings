@@ -1,6 +1,3 @@
-module;
-#include <ctime>
-
 module xlings.core.xim.overlay;
 
 import std;

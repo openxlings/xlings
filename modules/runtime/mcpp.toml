@@ -24,3 +24,7 @@ kind = "lib"
 
 [dependencies]
 libs = { path = "../libs" }
+
+[dependencies.mcpplibs]
+# The platform constants (design 2026-12-11 §9: no preprocessor branches).
+os = "0.4.10"
