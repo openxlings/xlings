@@ -83,7 +83,8 @@ extern const int f_getfl, f_setfl;
 extern const int wnohang;
 extern const int sigint, sigkill, sigterm;
 extern const int eperm, eacces, eintr;
-extern const int af_unix, af_inet, sock_stream, sock_dgram, sock_cloexec;
+extern const int af_unix, af_inet, sock_stream, sock_dgram;
+extern const int sock_cloexec;  // 0 where the system has no such flag (macOS)
 extern const int msg_nosignal;
 
 // A wait status read (WIFEXITED, WEXITSTATUS, WIFSIGNALED, WTERMSIG).

@@ -26,7 +26,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 sources = ["src/sys/posix.cpp", "src/sys/linux.cpp"]
 
 [target.macos.build]
-sources = ["src/sys/posix.cpp"]
+sources = ["src/sys/posix.cpp", "src/sys/macos.cpp"]
 
 [dependencies]
 mcpplibs.mtest = "0.11.3"

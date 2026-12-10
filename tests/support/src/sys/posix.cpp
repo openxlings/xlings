@@ -36,7 +36,6 @@ const int wnohang = WNOHANG;
 const int sigint = SIGINT, sigkill = SIGKILL, sigterm = SIGTERM;
 const int eperm = EPERM, eacces = EACCES, eintr = EINTR;
 const int af_unix = AF_UNIX, af_inet = AF_INET, sock_stream = SOCK_STREAM, sock_dgram = SOCK_DGRAM;
-const int sock_cloexec = SOCK_CLOEXEC;
 const int msg_nosignal = MSG_NOSIGNAL;
 
 bool exited(int status) { return WIFEXITED(status); }

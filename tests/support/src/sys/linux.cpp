@@ -10,12 +10,20 @@ module;
 #include <linux/seccomp.h>
 #include <sys/ioctl.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 module xlings.test.support.sys;
 
 import std;
+
+namespace xlings::test::sys::posix {
+
+// A socket made close-on-exec at once (Linux's SOCK_CLOEXEC; macOS has no such type flag).
+const int sock_cloexec = SOCK_CLOEXEC;
+
+}  // namespace xlings::test::sys::posix
 
 namespace xlings::test::sys::linux {
 
