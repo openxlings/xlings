@@ -211,7 +211,7 @@ ftxui      = { version = "7.0.3", features = ["modules"] }
 libarchive = "3.8.7"
 
 [dependencies.mcpplibs]
-xpkg = "0.0.69"
+xpkg = { git = "https://github.com/speak-agent/libxpkg.git", branch = "eco/split" }   # 0.0.70 (P1-P3, the declarative elfpatch fix); a version once it is published
 cmdline = { version = "0.3.0", features = ["agent-skills"] }
 capi.lua = "0.0.3"
 # The C standard library's macros (stdout, errno), as functions (a named module exports no macro).

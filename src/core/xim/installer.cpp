@@ -4219,8 +4219,10 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // tool (the tools table); nothing to relocate passes, tool or not.
             // This replaces the fail-closed guess of part 2 §2.4 G1b, which
             // refused a payload that linked the xlings glibc whether or not
-            // anything in it needed relocating.
-            auto epResult = executor.apply_elfpatch_auto();
+            // anything in it needed relocating. The node's context goes with
+            // it: a recipe with no install hook (spec 3's declarative install,
+            // placed above) ran no hook that could have handed it over.
+            auto epResult = executor.apply_elfpatch_auto(ctx);
             if (epResult.elfpatch && epResult.elfpatch->outcome == "failed") {
                 const auto& ep = *epResult.elfpatch;
                 const auto why = std::format("its ELF files could not be relocated: {}", ep.reason);
