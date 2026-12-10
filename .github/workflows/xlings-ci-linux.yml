@@ -207,6 +207,25 @@ jobs:
         if: failure()
         run: bash tools/ci/diagnose_mcpp.sh
 
+  # The image line (design 2026-12-11 §8, §9.2, X0): xlings built as an openkal
+  # image. Allowed to fail until X5c makes it required; its summary is the gap
+  # list (what does not build yet, and where it goes).
+  image:
+    needs: plan
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          sandbox: 'false'
+
+      - name: Build the image (x86_64-openkal)
+        run: bash tools/ci/image_trial.sh x86_64-openkal
+
   # The Luban OS app's, xdesk's and the pointer theme's release payloads, as
   # release.yml makes them (a glibc program, the system's loader, no RPATH,
   # its NEEDED checked; every shape in the theme): a release must not be the
