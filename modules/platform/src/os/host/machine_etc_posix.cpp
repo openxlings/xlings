@@ -1,19 +1,19 @@
+// xlings.platform:machine_etc on Linux and macOS: a machine's /etc written through descriptors
+// anchored at its root (the manifest selects this unit).
 module;
-#if !defined(_WIN32)
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/file.h>
 #include <errno.h>
-#endif
 module xlings.platform;
 import std;
+import mcpplibs.os;
 import :machine_etc;
 
 namespace xlings::platform::machine_etc {
 namespace {
 namespace fs = std::filesystem;
-#if !defined(_WIN32)
 struct Fd {
     int value { -1 };
     explicit Fd(int fd) : value{fd} {}
@@ -94,47 +94,37 @@ std::expected<void, std::string> write_bytes(int fd, std::string_view bytes, con
     if (::fsync(fd) < 0) return std::unexpected(failure("cannot sync file", path));
     return {};
 }
-#endif
 }
 
 Directory::Directory(int descriptor) : descriptor_{descriptor} {}
 Directory::Directory(Directory&& other) noexcept : descriptor_{std::exchange(other.descriptor_, -1)} {}
 Directory& Directory::operator=(Directory&& other) noexcept {
     if (this != &other) {
-#if !defined(_WIN32)
         if (descriptor_ >= 0) ::close(descriptor_);
-#endif
         descriptor_ = std::exchange(other.descriptor_, -1);
     }
     return *this;
 }
 Directory::~Directory() {
-#if !defined(_WIN32)
     if (descriptor_ >= 0) ::close(descriptor_);
-#endif
 }
 std::expected<Directory, std::string> Directory::open(const fs::path& root, bool create) {
-#if !defined(_WIN32)
     std::error_code ec;
     auto absolute = fs::absolute(root, ec);
     if (ec) return std::unexpected("cannot resolve machine directory: " + ec.message());
-#if defined(__APPLE__)
-    // These fixed OS aliases precede the caller-owned tree, never a user alias.
-    if (absolute == "/tmp" || absolute.string().starts_with("/tmp/")) absolute = "/private" / absolute.relative_path();
-    if (absolute == "/var" || absolute.string().starts_with("/var/")) absolute = "/private" / absolute.relative_path();
-#endif
+    if constexpr (mcpplibs::os::is_macos) {
+        // These fixed OS aliases precede the caller-owned tree, never a user alias.
+        if (absolute == "/tmp" || absolute.string().starts_with("/tmp/")) absolute = "/private" / absolute.relative_path();
+        if (absolute == "/var" || absolute.string().starts_with("/var/")) absolute = "/private" / absolute.relative_path();
+    }
     Fd anchor{::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
     if (anchor.value < 0) return std::unexpected(failure("cannot open filesystem root", root));
     auto fd = walk(anchor.value, absolute.relative_path(), create);
     if (!fd) return std::unexpected(fd.error());
     return Directory{*fd};
-#else
-    return std::unexpected("anchored machine /etc writes are unsupported on Windows");
-#endif
 }
 std::expected<bool, std::string> Directory::ensure_directory(const fs::path& relative,
                                                             std::optional<unsigned> mode) {
-#if !defined(_WIN32)
     auto parts = components(relative);
     if (!parts) return std::unexpected(parts.error());
     if (parts->empty()) return true;
@@ -151,24 +141,16 @@ std::expected<bool, std::string> Directory::ensure_directory(const fs::path& rel
     if (!opened) return std::unexpected(opened.error());
     Fd child{*opened};
     return true;
-#else
-    return std::unexpected("anchored machine /etc writes are unsupported on Windows");
-#endif
 }
 std::expected<bool, std::string> Directory::link_missing(const fs::path& relative, const fs::path& target) {
-#if !defined(_WIN32)
     auto fd = parent(descriptor_, relative, true);
     if (!fd) return std::unexpected(fd.error());
     Fd holder{*fd};
     if (::symlinkat(target.c_str(), holder.value, relative.filename().c_str()) == 0) return true;
     if (errno == EEXIST) return false;
     return std::unexpected(failure("cannot create factory link", relative));
-#else
-    return std::unexpected("anchored machine /etc writes are unsupported on Windows");
-#endif
 }
 std::expected<bool, std::string> Directory::write_missing(const fs::path& relative, std::string_view bytes) {
-#if !defined(_WIN32)
     auto fd = parent(descriptor_, relative, true);
     if (!fd) return std::unexpected(fd.error());
     Fd holder{*fd};
@@ -180,13 +162,9 @@ std::expected<bool, std::string> Directory::write_missing(const fs::path& relati
     auto written = write_bytes(file.value, bytes, relative);
     if (!written) return std::unexpected(written.error());
     return true;
-#else
-    return std::unexpected("anchored machine /etc writes are unsupported on Windows");
-#endif
 }
 std::expected<std::optional<std::string>, std::string>
 Directory::read_regular(const fs::path& relative, bool singleLink) const {
-#if !defined(_WIN32)
     auto fd = parent(descriptor_, relative, false);
     if (!fd) return std::unexpected(fd.error());
     Fd holder{*fd};
@@ -198,13 +176,9 @@ Directory::read_regular(const fs::path& relative, bool singleLink) const {
     auto bytes = read_bytes(file.value, relative, singleLink);
     if (!bytes) return std::unexpected(bytes.error());
     return std::optional<std::string>{std::move(*bytes)};
-#else
-    return std::unexpected("anchored machine /etc reads are unsupported on Windows");
-#endif
 }
 std::expected<std::vector<std::string>, std::string>
 Directory::append_named(const fs::path& relative, std::span<const std::pair<std::string, std::string>> rows) {
-#if !defined(_WIN32)
     auto fd = parent(descriptor_, relative, false);
     if (!fd) return std::unexpected(fd.error());
     Fd holder{*fd};
@@ -230,8 +204,5 @@ Directory::append_named(const fs::path& relative, std::span<const std::pair<std:
         if (!written) return std::unexpected(written.error());
     }
     return added;
-#else
-    return std::unexpected("anchored machine /etc writes are unsupported on Windows");
-#endif
 }
 }

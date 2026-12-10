@@ -1,6 +1,7 @@
+// xlings.platform:network on Linux: the proxy network sessions' sockets (the manifest selects this
+// unit for Linux; elsewhere host/network_none.cpp answers that they need Linux).
 module;
 
-#if defined(__linux__)
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
@@ -10,7 +11,6 @@ module;
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#endif
 
 module xlings.platform;
 
@@ -19,7 +19,6 @@ import :network;
 import std;
 
 namespace xlings::platform::network {
-#if defined(__linux__)
 namespace {
 std::string error_text_() { return std::strerror(errno); }
 bool retry_() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; }
@@ -124,16 +123,4 @@ std::expected<std::optional<std::size_t>, std::string> send(int fd, std::string_
     return std::unexpected(error_text_());
 }
 bool shutdown_write(int fd) { return ::shutdown(fd, SHUT_WR) == 0; }
-#else
-std::expected<std::vector<Address>, std::string> resolve_proxy(std::string_view, std::uint16_t) { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<void, std::string> enable_loopback() { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<int, std::string> listen_loopback(std::uint16_t) { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<std::uint16_t, std::string> bound_port(int) { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<std::optional<int>, std::string> accept(int) { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<Connecting, std::string> connect_to(const Address&) { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<std::optional<bool>, std::string> connected(int) { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<std::optional<std::size_t>, std::string> receive(int, std::span<char>) { return std::unexpected("proxy network sessions need Linux"); }
-std::expected<std::optional<std::size_t>, std::string> send(int, std::string_view) { return std::unexpected("proxy network sessions need Linux"); }
-bool shutdown_write(int) { return false; }
-#endif
 }  // namespace xlings::platform::network

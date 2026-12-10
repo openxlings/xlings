@@ -3,6 +3,7 @@ module;
 
 #include <sys/stat.h>
 #include <sys/clonefile.h>
+#include <unistd.h>
 
 module xlings.platform;
 
@@ -31,6 +32,14 @@ namespace xlings::platform_impl {
 
 bool clone_file(const std::filesystem::path& from, const std::filesystem::path& to) {
     return ::clonefile(from.c_str(), to.c_str(), CLONE_NOFOLLOW) == 0;
+}
+
+}  // namespace xlings::platform_impl
+
+namespace xlings::platform_impl {
+
+void close_descriptors_from(int first, long limit) {
+    for (int fd = first; fd < limit; ++fd) ::close(fd);
 }
 
 }  // namespace xlings::platform_impl

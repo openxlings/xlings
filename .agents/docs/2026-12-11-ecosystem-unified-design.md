@@ -1267,8 +1267,8 @@ CI 发现没跟上的一方。
 - **守住它**：覆盖整棵树的头文件 lint（§13.4）把测试树算在内：测试树里只有那一个封装模块的实现单元可以
   `#include`，任何文件不写 `#if`/`#ifdef`/`#define`。
 
-X1 转换时找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的）。每一项在 xlings 里的替代写在 `tools/ci/tests.py`
-或测试的封装模块里，带着缺口的编号，缺口发布后删掉：
+X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的）。每一项在 xlings 里的替代写在 `tools/ci/tests.py`
+、测试的封装模块或 `platform` 的宿主单元里，带着缺口的编号，缺口发布后删掉：
 
 | 缺口 | 现在 | 要的 | xlings 里的替代 |
 |---|---|---|---|
@@ -1279,6 +1279,9 @@ X1 转换时找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 | U2 | 测试程序不认识的选项被忽略，照常跑全部用例 | 不认识的选项是用法错误（退出码 2），`--help` 打印用法 | 无 |
 | U3 | `process` 不能在伪终端上启动程序，没有作业控制 | `spawn_options` 的终端与进程组 | 封装模块的运行器（POSIX） |
 | U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 封装模块的 `send_with_descriptors` |
+| U3 | `process` 的单元不是一个没有控制终端的会话：子程序要问人时会等在终端上，而不是立刻失败 | `spawn_options` 的"自己的会话" | `platform.stream` 的 POSIX 宿主单元（`src/os/host/stream_posix.cpp`） |
+| U3 | `process` 的标准错误不能直接写到一个文件 | `stdio` 加"到文件" | `platform.duplex` 用一个读线程把它抄进日志 |
+| U3 | 文件身份（`identity_of`）与锁（`fs::lock`）和 xlings 已经写下的记录、老版本拿的锁是否一致未核对 | 核对后写进 `mcpplibs.os` 的说明 | 宿主单元里的 `file_identity`、`FileLock` |
 
 ### 16.2 CI
 

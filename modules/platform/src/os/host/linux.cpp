@@ -52,3 +52,12 @@ bool clone_file(const std::filesystem::path& from, const std::filesystem::path& 
 }
 
 }  // namespace xlings::platform_impl
+
+namespace xlings::platform_impl {
+
+void close_descriptors_from(int first, long limit) {
+    if (::syscall(SYS_close_range, static_cast<unsigned>(first), ~0u, 0) == 0) return;
+    for (int fd = first; fd < limit; ++fd) ::close(fd);
+}
+
+}  // namespace xlings::platform_impl

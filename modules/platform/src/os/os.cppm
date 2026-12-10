@@ -215,6 +215,10 @@ namespace platform_impl {
     // false where the file system cannot, and nothing is left at `to`.
     export bool clone_file(const std::filesystem::path& from, const std::filesystem::path& to);
 
+    // In a child between fork and exec: every descriptor from `first` up closed (close_range where
+    // the kernel has it, else one by one below `limit`). Linux and macOS only.
+    export void close_descriptors_from(int first, long limit);
+
     // ─── Who this program runs as ───
     // Only the primitives live here; all policy (sudo parsing, chown-back) is in platform.cppm.
 
