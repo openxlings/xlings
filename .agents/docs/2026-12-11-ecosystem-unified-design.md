@@ -1290,7 +1290,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 
 | 编号 | 事项 | 何时 |
 |---|---|---|
-| V1 | xlings 的依赖在 openkal-musl 上能否构建：tinyhttps、mbedtls、cmdline、json 已有先例；ftxui、libarchive、lua、xpkg 未验证 | X0 |
+| V1 | xlings 的依赖在 openkal-musl 上能否构建：tinyhttps、mbedtls、cmdline、json 已有先例；ftxui、libarchive、lua、xpkg 未验证。**结论（X0，mcpp 2026.12.7.2、openkal-platform 0.32.3）**：都能编译并链接进一个镜像——capi.lua 与 lua、cmdline、ftxui、nlohmann.json、libarchive 与它的五个压缩库、tinyhttps 与 mbedtls、xpkg。xlings 自己的构建停在 `modules/platform`（系统头文件），它由 X2a 换成 `mcpplibs.os`；第三方一侧没有缺口 | X0 |
 | V2 | 各系统的 openkal 实现对"授权启动"强制到什么程度（文件、网络），够不够做钩子沙箱的第一后端 | X3d |
 | V3 | 身份与所有者在 openkal-musl 上的行为，宿主之门需要的最小动词集 | X2b |
 | V4 | 现在的 shim 转发为什么约 115 ms；新的分发能否进预算 | X5b |
@@ -1309,7 +1309,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 | V17 | cmdline 从 0.3.0 到 0.5.0 跨过 0.4.x 的帮助渲染变化：`--help`、`docs/generated/`、agent 手册、断言发布文本的套件各差多少 | X2c |
 | V18 | 分发时应用变量多出的时间（今天经 shim 已约 115 ms，V4）；进 R9 的预算 | X3h、X5b |
 | V19 | 现有十来处 `--json` 里哪些与规则不同（写 stderr 的、每行一个对象的），收齐时谁受影响 | X3c |
-| V20 | mcpp-index 里的 `marzer.tomlplusplus` 能否在 openkal-musl 上构建；不能时用哪个 TOML 库 | X0 |
+| V20 | mcpp-index 里的 `marzer.tomlplusplus` 能否在 openkal-musl 上构建；不能时用哪个 TOML 库。**结论（X0）**：3.4.0 能构建，用它 | X0 |
 | V21 | 轻量环境的 kit 的边界：今天的会话代码里"一次运行"与"长驻、判定"能否干净分开 | X3d |
 | V22 | `sandbox` 档位经分发启动时每次多出的时间；三个系统上各能强制到什么程度，做不到的那一档怎样说 | X3i |
 | V23 | mcpp 的分支依赖：`mcpp.lock` 记不记解析到的提交、怎样更新；CI 里按它算的缓存会不会用到旧的。**结论（U0）**：记，写成 `git+<url>#branch=<分支>@<提交>`；之后的构建一直用这个提交，`mcpp update <包>` 才重新解析。所以拆分分支的 CI 在构建前对分支依赖运行 `mcpp update`，并把 `mcpp.lock` 里解析到的提交写进运行摘要；通过的一组写回联调清单。缓存按锁里的提交算，不会用到旧的 | U0 |
