@@ -9,11 +9,10 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace platform = xlings::platform;
 
 namespace {
 
-bool read_exact(platform::TcpStream& connection, std::span<char> output) {
+bool read_exact(xlings::platform::TcpStream& connection, std::span<char> output) {
     while (!output.empty()) {
         const auto read = connection.receive(output, std::chrono::seconds(3));
         if (!read || *read == 0) return false;
@@ -23,14 +22,14 @@ bool read_exact(platform::TcpStream& connection, std::span<char> output) {
 }
 
 struct ProxyFixture {
-    platform::LoopbackListener listener;
+    xlings::platform::LoopbackListener listener;
     std::jthread worker;
     std::mutex mutex;
     std::vector<std::string> domains;
     std::atomic<unsigned> connections { 0 };
     std::string error;
     ProxyFixture() {
-        auto opened = platform::LoopbackListener::open();
+        auto opened = xlings::platform::LoopbackListener::open();
         if (!opened) throw std::runtime_error(opened.error());
         listener = std::move(*opened);
         worker = std::jthread([this](std::stop_token stop) {
@@ -106,7 +105,7 @@ Suite SubosNetworkE2E__ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit{"
         expect(fatal(eq(proxy.domains.size(), 1)));
         expect(eq(proxy.domains.front(), "must-not-resolve-on-host.invalid"));
     }
-    auto host = platform::LoopbackListener::open();
+    auto host = xlings::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(host))) << host.error();
     // Clearing ALL_PROXY/NO_PROXY changes client behavior, not the namespace.
     const auto refused = box.home.xlings({"subos", "exec", "box", "--", "/usr/bin/curl", "--noproxy", "*",
@@ -182,7 +181,7 @@ Suite SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.Nat
     const auto args = std::vector<std::string>{"subos", "exec", "box", "--sandbox=private", "--",
                                                "/bin/sh", "-c", "tail -n +3 /proc/net/dev"};
     tk::RunResult run;
-    if (platform::is_root()) {
+    if (xlings::platform::is_root()) {
         run = box.home.xlings(args);
     } else {
         // Named `xlings`: a binary of another name runs as the shim of that
@@ -198,7 +197,7 @@ Suite SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.Nat
             o.cwd = "/";
             return tk::run(o);
         };
-        const auto owner = std::format("{}:{}", platform::user_ids().uid, platform::user_ids().gid);
+        const auto owner = std::format("{}:{}", xlings::platform::user_ids().uid, xlings::platform::user_ids().gid);
         expect(fatal(eq(sudo({"chown", "-R", "0:0", box.home.root().string()}).exit_code, 0)));
         std::vector<std::string> argv{"env"};
         for (const auto& [key, value] : box.home.env()) argv.push_back(key + "=" + value);

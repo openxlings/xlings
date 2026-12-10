@@ -12,7 +12,6 @@ import luban.test.support.os;
 using namespace mcpplibs::mtest;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace platform = xlings::platform;
 using Json = nlohmann::json;
 
 export namespace luban_os_e2e {

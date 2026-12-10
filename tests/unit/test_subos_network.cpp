@@ -13,7 +13,6 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace network = xlings::subos::network;
-namespace platform = xlings::platform;
 namespace tk = xlings::test;
 namespace policy = xlings::subos::policy;
 namespace spec = xlings::subos::spec;
@@ -63,20 +62,20 @@ Suite SubosNetwork__BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGat
 }};
 
 Suite SubosNetwork__AuditRefusalPrecedesAnyDialOfTheDeclaredProxy{"SubosNetwork.AuditRefusalPrecedesAnyDialOfTheDeclaredProxy", tag{"area:subos"}, only{mcpplibs::mtest::platform::linux}, [] {
-    auto upstream = platform::LoopbackListener::open();
+    auto upstream = xlings::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(upstream))) << upstream.error();
     auto resolved = network::resolve_proxy("socks5h://127.0.0.1:" + std::to_string(upstream->port()));
     expect(fatal(static_cast<bool>(resolved))) << resolved.error();
     network::Relay relay{std::move(*resolved)};
-    const auto listening = platform::network::listen_loopback(0);
+    const auto listening = xlings::platform::network::listen_loopback(0);
     expect(fatal(static_cast<bool>(listening))) << listening.error();
-    struct Owned { int fd; ~Owned() { platform::close_fd(fd); } } listener{*listening};
-    const auto port = platform::network::bound_port(listener.fd);
+    struct Owned { int fd; ~Owned() { xlings::platform::close_fd(fd); } } listener{*listening};
+    const auto port = xlings::platform::network::bound_port(listener.fd);
     expect(fatal(static_cast<bool>(port)));
     std::atomic<bool> done { false };
     std::string clientError;
     std::jthread client([&] {
-        auto socket = platform::TcpStream::connect_loopback(*port);
+        auto socket = xlings::platform::TcpStream::connect_loopback(*port);
         if (!socket) { clientError = socket.error(); done = true; return; }
         const std::string greeting{'\5', '\1', '\0'};
         if (!socket->send_all(greeting, std::chrono::seconds(2))) { clientError = "send greeting"; done = true; return; }
@@ -96,7 +95,7 @@ Suite SubosNetwork__AuditRefusalPrecedesAnyDialOfTheDeclaredProxy{"SubosNetwork.
     std::vector<network::Event> events;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!done && std::chrono::steady_clock::now() < deadline) {
-        auto accepted = platform::network::accept(listener.fd);
+        auto accepted = xlings::platform::network::accept(listener.fd);
         expect(fatal(static_cast<bool>(accepted)));
         if (accepted->has_value()) expect(fatal(static_cast<bool>(relay.add(**accepted))));
         relay.tick([&](const auto& event) { events.push_back(event); return false; });

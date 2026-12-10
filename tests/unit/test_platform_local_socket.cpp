@@ -11,14 +11,13 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace platform = xlings::platform;
 using namespace std::chrono_literals;
 
 namespace {
 
 // A short directory: a socket path has ~100 bytes.
 fs::path short_dir(std::string_view name) {
-    const auto dir = fs::temp_directory_path() / std::format("xl-{}-{}", name, platform::current_pid());
+    const auto dir = fs::temp_directory_path() / std::format("xl-{}-{}", name, xlings::platform::current_pid());
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;
@@ -33,7 +32,7 @@ bool present(const fs::path& path) {
     return false;
 }
 
-std::string read_line(platform::LocalStream& s) {
+std::string read_line(xlings::platform::LocalStream& s) {
     std::string got;
     std::array<char, 256> buf{};
     const auto until = std::chrono::steady_clock::now() + 5s;
@@ -50,14 +49,14 @@ std::string read_line(platform::LocalStream& s) {
 Suite PlatformLocalSocket__TwoEndsTalkAndAClosedEndIsSeen{"PlatformLocalSocket.TwoEndsTalkAndAClosedEndIsSeen", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto dir = short_dir("sock");
     const auto path = dir / "t.sock";
-    auto listener = platform::LocalListener::listen(path);
+    auto listener = xlings::platform::LocalListener::listen(path);
     expect(fatal(static_cast<bool>(listener.has_value()))) << listener.error();
     expect(static_cast<bool>(present(path)));
     if constexpr (tk::is_posix) {
         const auto perms = fs::status(path).permissions();
         expect(eq(perms & (fs::perms::group_all | fs::perms::others_all), fs::perms::none)) << "owner-only";
     }
-    auto client = platform::LocalStream::connect(path);
+    auto client = xlings::platform::LocalStream::connect(path);
     expect(fatal(static_cast<bool>(client.has_value()))) << client.error();
     auto accepted = listener->accept(2s);
     expect(fatal(static_cast<bool>(accepted.has_value() && accepted->has_value()))) << (accepted ? "timed out" : accepted.error());
@@ -65,7 +64,7 @@ Suite PlatformLocalSocket__TwoEndsTalkAndAClosedEndIsSeen{"PlatformLocalSocket.T
 
     expect(fatal(static_cast<bool>(client->send_all("{\"hello\":1}\n", 2s).has_value())));
     const std::array<std::intptr_t, 2> handles{listener->native(), server.native()};
-    const auto ready = platform::wait_readable(handles, 2s);
+    const auto ready = xlings::platform::wait_readable(handles, 2s);
     expect(fatal(eq(ready, std::vector<std::size_t>{1}))) << "the stream, not the listener";
     expect(eq(read_line(server), "{\"hello\":1}\n"));
     expect(fatal(static_cast<bool>(server.send_all("{\"raise\":{}}\n", 2s).has_value())));
@@ -82,7 +81,7 @@ Suite PlatformLocalSocket__TwoEndsTalkAndAClosedEndIsSeen{"PlatformLocalSocket.T
 
     listener->close();
     expect(!static_cast<bool>(present(path))) << "the socket file goes with its listener";
-    expect(!static_cast<bool>(platform::LocalStream::connect(path, 200ms).has_value()));
+    expect(!static_cast<bool>(xlings::platform::LocalStream::connect(path, 200ms).has_value()));
     fs::remove_all(dir);
 }};
 
@@ -92,11 +91,11 @@ Suite PlatformLocalSocket__ALeftSocketFileIsReplacedAndALongPathIsSaid{"Platform
     // A listener that crashed leaves its socket file behind; the next one (it
     // holds the lock that says the old one is gone) listens there anyway.
     std::ofstream(path) << "stale";
-    auto again = platform::LocalListener::listen(path);
+    auto again = xlings::platform::LocalListener::listen(path);
     expect(fatal(static_cast<bool>(again.has_value()))) << again.error();
-    expect(static_cast<bool>(platform::LocalStream::connect(path).has_value()));
-    const auto longPath = dir / std::string(platform::local_socket_path_max() + 10, 'x');
-    auto tooLong = platform::LocalListener::listen(longPath);
+    expect(static_cast<bool>(xlings::platform::LocalStream::connect(path).has_value()));
+    const auto longPath = dir / std::string(xlings::platform::local_socket_path_max() + 10, 'x');
+    auto tooLong = xlings::platform::LocalListener::listen(longPath);
     expect(fatal(!static_cast<bool>(tooLong.has_value())));
     expect(ne(tooLong.error().find("longer than"), std::string::npos)) << tooLong.error();
     fs::remove_all(dir);
@@ -106,9 +105,9 @@ Suite PlatformLocalSocket__ALockIsHeldByOneAndFreedWithIt{"PlatformLocalSocket.A
     const auto dir = short_dir("lock");
     const auto path = dir / "tray.lock";
     std::string error;
-    platform::FileLock held;
+    xlings::platform::FileLock held;
     expect(fatal(static_cast<bool>(held.try_acquire(path, error)))) << error;
-    platform::FileLock other;
+    xlings::platform::FileLock other;
     expect(!static_cast<bool>(other.try_acquire(path, error)));
     expect(static_cast<bool>(error.empty())) << "held by another is not an error: " << error;
     held.release();
@@ -124,7 +123,7 @@ Suite PlatformLocalSocket__AProgramStartedApartRunsWithItsOutputLogged{"Platform
     const auto log = dir / "out.log";
     const std::vector<std::string> argv = tk::is_windows ? std::vector<std::string>{"cmd.exe", "/c", "echo started-apart"}
                                                          : std::vector<std::string>{"/bin/sh", "-c", "echo started-apart"};
-    const auto pid = platform::spawn_detached(argv, log);
+    const auto pid = xlings::platform::spawn_detached(argv, log);
     expect(fatal(static_cast<bool>(pid.has_value())));
     expect(gt(*pid, 0));
     std::string got;

@@ -9,7 +9,6 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
-namespace platform = xlings::platform;
 namespace session = xlings::subos::session;
 using Json = nlohmann::json;
 
@@ -20,50 +19,50 @@ struct Init {
     int pid { -1 };
 
     explicit Init(std::vector<std::string> args = {}) {
-        const auto pair = platform::unix_pair();
+        const auto pair = xlings::platform::unix_pair();
         if (!pair) throw std::runtime_error("cannot create the session control socket");
-        pid = platform::fork_process();
+        pid = xlings::platform::fork_process();
         if (pid == 0) {
-            platform::close_fd((*pair)[0]);
-            platform::reset_signals();
+            xlings::platform::close_fd((*pair)[0]);
+            xlings::platform::reset_signals();
             for (const auto* name : {"XLINGS_SESSION_ROOT_VIEW", "XLINGS_SESSION_LANDLOCK_RW",
                                      "XLINGS_SESSION_NET_TRACE", "XLINGS_SESSION_TRACE"})
-                platform::unset_env_variable(name);
-            platform::set_env_variable(std::string(session::kControlFdEnv), std::to_string((*pair)[1]));
-            platform::set_env_variable(std::string(session::kTtlEnv), "0");
-            platform::exit_now(session::session_init(args));
+                xlings::platform::unset_env_variable(name);
+            xlings::platform::set_env_variable(std::string(session::kControlFdEnv), std::to_string((*pair)[1]));
+            xlings::platform::set_env_variable(std::string(session::kTtlEnv), "0");
+            xlings::platform::exit_now(session::session_init(args));
         }
-        platform::close_fd((*pair)[1]);
+        xlings::platform::close_fd((*pair)[1]);
         if (pid < 0) {
-            platform::close_fd((*pair)[0]);
+            xlings::platform::close_fd((*pair)[0]);
             throw std::runtime_error("cannot start session-init");
         }
         fd = (*pair)[0];
     }
 
     ~Init() {
-        platform::close_fd(fd);
+        xlings::platform::close_fd(fd);
         if (pid > 0) {
-            platform::send_signal(pid, platform::sig::kill);
-            (void)platform::wait_process(pid, true);
+            xlings::platform::send_signal(pid, xlings::platform::sig::kill);
+            (void)xlings::platform::wait_process(pid, true);
         }
     }
 
     std::optional<Json> reply(int timeoutMs) const {
-        platform::PollFd watched{fd};
-        if (platform::poll_fds(std::span(&watched, 1), timeoutMs) <= 0) return std::nullopt;
-        auto message = platform::receive_message(fd);
+        xlings::platform::PollFd watched{fd};
+        if (xlings::platform::poll_fds(std::span(&watched, 1), timeoutMs) <= 0) return std::nullopt;
+        auto message = xlings::platform::receive_message(fd);
         if (!message) return std::nullopt;
-        platform::close_fds(message->fds);
+        xlings::platform::close_fds(message->fds);
         return Json::parse(message->data);
     }
 
     bool exec(int id, std::vector<std::string> argv) const {
-        const int null = platform::open_null();
+        const int null = xlings::platform::open_null();
         const int stdio[]{null, null, null};
-        const bool sent = platform::send_message(fd,
+        const bool sent = xlings::platform::send_message(fd,
             Json{{"op", "exec"}, {"id", id}, {"argv", argv}, {"cwd", "/"}}.dump(), stdio);
-        platform::close_fd(null);
+        xlings::platform::close_fd(null);
         return sent;
     }
 };
@@ -72,28 +71,28 @@ struct Init {
 
 Suite SessionMessages__PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation{"SessionMessages.PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux sequenced packet sockets").str());
-    const auto sockets = platform::unix_pair();
-    const auto pipe = platform::make_pipe();
+    const auto sockets = xlings::platform::unix_pair();
+    const auto pipe = xlings::platform::make_pipe();
     expect(fatal(static_cast<bool>(sockets)));
     expect(fatal(static_cast<bool>(pipe)));
     struct Close {
         std::vector<int> fds;
-        ~Close() { platform::close_fds(fds); }
+        ~Close() { xlings::platform::close_fds(fds); }
     } channels{{(*sockets)[0], (*sockets)[1], (*pipe)[0], (*pipe)[1]}};
-    expect(fatal(static_cast<bool>(platform::write_fd((*pipe)[1], "marker"))));
+    expect(fatal(static_cast<bool>(xlings::platform::write_fd((*pipe)[1], "marker"))));
     const int descriptor[]{(*pipe)[0]};
-    expect(fatal(static_cast<bool>(platform::send_message((*sockets)[0], "small", descriptor))));
+    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "small", descriptor))));
     const std::string large(64 * 1024, 'x');
-    expect(fatal(static_cast<bool>(platform::send_message((*sockets)[0], large))));
-    auto first = platform::receive_message((*sockets)[1]);
+    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], large))));
+    auto first = xlings::platform::receive_message((*sockets)[1]);
     expect(fatal(static_cast<bool>(first)));
     expect(eq(first->data, "small"));
     expect(fatal(eq(first->fds.size(), 1)));
     Close received{first->fds};
     char marker[6];
-    expect(fatal(static_cast<bool>(platform::read_exact(first->fds[0], marker, sizeof(marker)))));
+    expect(fatal(static_cast<bool>(xlings::platform::read_exact(first->fds[0], marker, sizeof(marker)))));
     expect(eq(std::string(marker, sizeof(marker)), "marker"));
-    const auto second = platform::receive_message((*sockets)[1]);
+    const auto second = xlings::platform::receive_message((*sockets)[1]);
     expect(fatal(static_cast<bool>(second)));
     expect(eq(second->data, large));
     const auto fdCount = [] {
@@ -103,15 +102,15 @@ Suite SessionMessages__PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTr
     };
     const auto before = fdCount();
     for (int i = 0; i != 16; ++i) {
-        expect(fatal(static_cast<bool>(platform::send_message((*sockets)[0], "too large", descriptor))));
-        expect(!static_cast<bool>(platform::receive_message((*sockets)[1], 4)));
+        expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "too large", descriptor))));
+        expect(!static_cast<bool>(xlings::platform::receive_message((*sockets)[1], 4)));
     }
     const std::vector<int> tooMany(9, (*pipe)[0]);
-    expect(fatal(static_cast<bool>(platform::send_message((*sockets)[0], "fds", tooMany))));
-    expect(!static_cast<bool>(platform::receive_message((*sockets)[1])));
+    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "fds", tooMany))));
+    expect(!static_cast<bool>(xlings::platform::receive_message((*sockets)[1])));
     expect(eq(fdCount(), before));
-    expect(fatal(static_cast<bool>(platform::send_message((*sockets)[0], "last"))));
-    const auto last = platform::receive_message((*sockets)[1]);
+    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "last"))));
+    const auto last = xlings::platform::receive_message((*sockets)[1]);
     expect(fatal(static_cast<bool>(last)));
     expect(eq(last->data, "last"));
 }};
@@ -148,15 +147,15 @@ Suite SessionWakeup__AColdChildExitsWithoutWaitingForTheControlPollTick{"Session
         if (text.empty() || (close != std::string::npos && close + 2 < text.size() && text[close + 2] == 'Z')) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    platform::PollFd watched{init.fd};
+    xlings::platform::PollFd watched{init.fd};
     // Keep the control peer open without sending traffic. The child's exit
     // must wake init instead of waiting its 200 ms tick.
-    expect(fatal(gt(platform::poll_fds(std::span(&watched, 1), 100), 0)));
+    expect(fatal(gt(xlings::platform::poll_fds(std::span(&watched, 1), 100), 0)));
     expect(static_cast<bool>(watched.closed));
-    const auto status = platform::wait_process(init.pid, true);
+    const auto status = xlings::platform::wait_process(init.pid, true);
     init.pid = -1;
     expect(fatal(static_cast<bool>(status)));
-    expect(eq(platform::exit_code(*status), 7));
+    expect(eq(xlings::platform::exit_code(*status), 7));
 }};
 
 Suite SessionWakeup__JoinedChildrenReportCompletionSignalsAndExecFailureImmediately{"SessionWakeup.JoinedChildrenReportCompletionSignalsAndExecFailureImmediately", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {
@@ -177,7 +176,7 @@ Suite SessionWakeup__JoinedChildrenReportCompletionSignalsAndExecFailureImmediat
     const auto signaled = init.reply(150);
     expect(fatal(static_cast<bool>(signaled)));
     expect(eq((*signaled)["id"], 2));
-    expect(eq((*signaled)["signal"], platform::sig::terminate));
+    expect(eq((*signaled)["signal"], xlings::platform::sig::terminate));
 
     expect(fatal(static_cast<bool>(init.exec(3, {"/xlings-wakeup-test/no-such-program"}))));
     const auto failure = init.reply(2000);

@@ -10,7 +10,6 @@ namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
 namespace worker = xlings::platform::worker;
-namespace platform = xlings::platform;
 
 Suite PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformWorker.RecipeCaptureIncludesBothStreamsAndExecChildren", [] {
     if constexpr (!tk::is_posix)
@@ -22,14 +21,14 @@ Suite PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformW
         worker::OutputCapture capture(log);
         std::cout << "recipe stdout\n";
         std::cerr << "recipe stderr\n";
-        const auto pid = platform::fork_process();
+        const auto pid = xlings::platform::fork_process();
         if (pid == 0) {
-            (void)platform::exec_path(
+            (void)xlings::platform::exec_path(
                 {"/bin/sh", "-c", "printf child_stdout; printf child_stderr >&2"}, home.env());
-            platform::exit_now(127);
+            xlings::platform::exit_now(127);
         }
-        if (auto status = platform::wait_process(pid, true))
-            code = platform::exit_code(*status);
+        if (auto status = xlings::platform::wait_process(pid, true))
+            code = xlings::platform::exit_code(*status);
     }
     expect(eq(code, 0));
     const auto text = tk::read_file(log);

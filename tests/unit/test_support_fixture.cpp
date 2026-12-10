@@ -14,12 +14,11 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fixture = xlings::test::fixture;
-namespace platform = xlings::platform;
 namespace http = xlings::platform::loopback_http;
 
 namespace {
 std::expected<std::string, std::string> fetch(std::uint16_t port, std::string request) {
-    auto connection = platform::TcpStream::connect_loopback(port);
+    auto connection = xlings::platform::TcpStream::connect_loopback(port);
     if (!connection) return std::unexpected(connection.error());
     auto sent = connection->send_all(request, std::chrono::seconds(2));
     if (!sent) return std::unexpected(sent.error());
@@ -57,7 +56,7 @@ Suite TestFixture__RealLoopbackServerServesExactBytesAndStopsWithItsOwner{"TestF
     expect(static_cast<bool>(head->ends_with("\r\n\r\n")));
     expect(ne(head->find("Content-Length: 14\r\n"), std::string::npos));
     server->stop();
-    expect(!static_cast<bool>(platform::TcpStream::connect_loopback(port, std::chrono::milliseconds(200))));
+    expect(!static_cast<bool>(xlings::platform::TcpStream::connect_loopback(port, std::chrono::milliseconds(200))));
 }};
 
 Suite TestFixture__RejectsTraversalMalformedPathsAndSymlinkEscapes{"TestFixture.RejectsTraversalMalformedPathsAndSymlinkEscapes", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
@@ -84,7 +83,7 @@ Suite TestFixture__ConcurrentOwnersReserveDifferentPortsAndSlowRequestsCannotBlo
     expect(fatal(static_cast<bool>(first))) << first.error();
     expect(fatal(static_cast<bool>(second))) << second.error();
     expect(ne(first->port(), second->port()));
-    auto slow = platform::TcpStream::connect_loopback(first->port());
+    auto slow = xlings::platform::TcpStream::connect_loopback(first->port());
     expect(fatal(static_cast<bool>(slow))) << slow.error();
     expect(fatal(static_cast<bool>(slow->send_all("GET /", std::chrono::seconds(1)))));
     const auto started = std::chrono::steady_clock::now();
@@ -132,7 +131,7 @@ Suite LoopbackHttp__RejectsExternalAddressesAndMalformedSourcesBeforeWriting{"Lo
         "HTTP/1.1 302 Found\r\nLocation: https://example.com\r\nContent-Length: 0\r\n\r\n",
         "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nx",
         "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"}) {
-        auto listener = platform::LoopbackListener::open();
+        auto listener = xlings::platform::LoopbackListener::open();
         expect(fatal(static_cast<bool>(listener)));
         std::jthread owner([&](std::stop_token stop) {
             while (!stop.stop_requested()) {
@@ -154,7 +153,7 @@ Suite LoopbackHttp__RejectsExternalAddressesAndMalformedSourcesBeforeWriting{"Lo
 
 Suite LoopbackHttp__CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline{"LoopbackHttp.CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("loopback-cancel");
-    auto listener = platform::LoopbackListener::open();
+    auto listener = xlings::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(listener)));
     std::jthread owner([&](std::stop_token stop) {
         while (!stop.stop_requested()) {

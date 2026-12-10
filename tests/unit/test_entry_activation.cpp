@@ -46,7 +46,6 @@ Suite EntryActivation__AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExis
 namespace {
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
-namespace platform = xlings::platform;
 constexpr auto childMode = "XLINGS_TEST_BORROWED_ENTRY_CHILD";
 
 int check_borrowed_entry(std::string_view mode) {
@@ -65,7 +64,7 @@ int check_borrowed_entry(std::string_view mode) {
     const auto entry = home / "bin" / filename;
     const auto payload = home / "data/xpkgs/xim-x-xlings/2.0.0/bin" / filename;
     const auto before = tk::read_file(entry);
-    const auto identity = platform::file_identity(entry);
+    const auto identity = xlings::platform::file_identity(entry);
     if (!identity)
         return 4;
     const auto sourceHome = mode == "same" ? home : home / "missing-source-home";
@@ -74,7 +73,7 @@ int check_borrowed_entry(std::string_view mode) {
     if (!xlings::xself::replace_entry_binary(payload, entry, "xim:xlings@2.0.0", "2.0.0",
                                              {"xim:xlings", sourceHome}))
         return 6;
-    const auto after = platform::file_identity(entry);
+    const auto after = xlings::platform::file_identity(entry);
     if (!after || *after != *identity || tk::read_file(entry) != before)
         return 7;
     return 0;
@@ -86,7 +85,7 @@ struct BorrowedEntryChild {
         if (!mode || !*mode)
             return;
         const auto selected = std::string(mode);
-        platform::unset_env_variable(childMode);
+        xlings::platform::unset_env_variable(childMode);
         try {
             std::_Exit(check_borrowed_entry(selected));
         } catch (const std::exception& error) {
@@ -113,7 +112,7 @@ void expect_borrowed_entry_preserved(std::string_view mode) {
     environment[childMode] = std::string(mode);
     environment.erase("XLINGS_SUBOS_MODE");
     environment.erase("XLINGS_PROJECT_DIR");
-    const auto result = tk::run({.argv = {platform::get_executable_path().string()},
+    const auto result = tk::run({.argv = {xlings::platform::get_executable_path().string()},
                                  .env = std::move(environment),
                                  .cwd = isolated.root()});
     expect(eq(result.exit_code, 0)) << result.transcript();

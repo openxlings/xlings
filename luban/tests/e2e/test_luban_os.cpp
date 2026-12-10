@@ -14,7 +14,6 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
-namespace platform = xlings::platform;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;
@@ -843,7 +842,7 @@ expect edition desktop
 expect name desktop-1
 click card:tiny
 expect edition tiny
-)", core.string(), nano.string(), artifact_file(std::string("quick-start-") + std::string(platform::OS_NAME) + ".bmp").string()),
+)", core.string(), nano.string(), artifact_file(std::string("quick-start-") + std::string(xlings::platform::OS_NAME) + ".bmp").string()),
                         {}, {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto said_core = read_state(core)["quick_start"]["said"].get<std::string>();

@@ -26,13 +26,12 @@ namespace cap = xlings::test::cap;
 namespace wl = opensal::wlr::wayland;
 namespace wlr = opensal::wlr;
 namespace wire = opensal::wire;
-namespace platform = xlings::platform;
 namespace fs = std::filesystem;
 
 namespace {
 fs::path temp_dir_(std::string_view what) {
     static int n = 0;
-    auto d = fs::temp_directory_path() / std::format("{}-{}-{}", what, platform::current_pid(), ++n);
+    auto d = fs::temp_directory_path() / std::format("{}-{}-{}", what, xlings::platform::current_pid(), ++n);
     fs::create_directories(d);
     return d;
 }
@@ -226,8 +225,8 @@ struct Compositor {
 
     // Reads what is there (bytes and descriptors), handles every whole message.
     bool pump(int timeout_ms) {
-        std::array<platform::PollFd, 1> p{{{.fd = fd}}};
-        platform::poll_fds(p, timeout_ms);
+        std::array<xlings::platform::PollFd, 1> p{{{.fd = fd}}};
+        xlings::platform::poll_fds(p, timeout_ms);
         if (!p[0].readable && !p[0].closed) return true;
         char buf[65536];
         const auto n = px::receive_with_descriptors(fd, buf, sizeof buf, fds);
@@ -298,9 +297,9 @@ struct Compositor {
         } else if (iface == "zwlr_data_control_offer_v1" && e.opcode == 0) {    // receive: the desktop's text
             (void)r.str();
             if (const int out = take_fd(); out >= 0) {
-                (void)platform::write_all(out, desktop_text);
+                (void)xlings::platform::write_all(out, desktop_text);
                 std::vector<int> done{out};
-                platform::close_fds(done);
+                xlings::platform::close_fds(done);
             }
         } else if (iface == "zwlr_screencopy_manager_v1" && e.opcode == 0) {   // capture_output
             const auto frame = r.u();
@@ -409,11 +408,11 @@ struct Provider {
         while (!done()) {
             if (std::chrono::steady_clock::now() > end) return false;
             c.pump(10);
-            std::array<platform::PollFd, 1> p{{{.fd = in}}};
-            platform::poll_fds(p, 10);
+            std::array<xlings::platform::PollFd, 1> p{{{.fd = in}}};
+            xlings::platform::poll_fds(p, 10);
             if (p[0].readable) {
                 std::array<char, 65536> buf{};
-                auto n = platform::read_some(in, buf);
+                auto n = xlings::platform::read_some(in, buf);
                 if (!n || *n == 0) return done();
                 d.feed(std::string_view(buf.data(), *n));
                 for (;;) {
@@ -435,9 +434,9 @@ Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.T
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         const auto dir = temp_dir_("luban-wlr");
         const auto socket = dir / "wayland-0";
-        const int listener = platform::unix_listen_stream(socket);
+        const int listener = xlings::platform::unix_listen_stream(socket);
         expect(fatal(ge(listener, 0)));
-        auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
+        auto to_bridge = xlings::platform::make_pipe(), from_bridge = xlings::platform::make_pipe();
         expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
         std::vector<std::string> log;
         std::atomic<int> code { -1 };
@@ -446,7 +445,7 @@ Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.T
                                 .log = [&](std::string_view s) { log.emplace_back(s); }});
         });
         Compositor c;
-        c.fd = platform::unix_accept(listener);
+        c.fd = xlings::platform::unix_accept(listener);
         expect(fatal(ge(c.fd, 0)));
         Provider p{(*from_bridge)[0], (*to_bridge)[1]};
 
@@ -457,7 +456,7 @@ Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.T
             for (const auto& m : p.got) std::println(std::cerr, "got {}", m.kind);
             for (const auto& [id, i] : c.objects) std::println(std::cerr, "object {} {}", id, i);
             std::vector<int> close{p.out};
-            platform::close_fds(close);
+            xlings::platform::close_fds(close);
             bridge.join();
             fail((std::ostringstream{} << "no frame").str());
         }
@@ -487,7 +486,7 @@ Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.T
         // The keyboard is an evdev keymap; keys are evdev codes with the modifiers beside them.
         expect(fatal(static_cast<bool>(p.until([&] { return !c.keymap.empty(); }, c))));
         expect(ne(c.keymap.find("evdev"), std::string::npos));
-        auto event = [&](const opensal::Event& e) { expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))))); };
+        auto event = [&](const opensal::Event& e) { expect(fatal(static_cast<bool>(xlings::platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))))); };
         event(opensal::Key{true, 0xffe1, opensal::Shift});     // Shift down
         event(opensal::Key{true, 'a', opensal::Shift});
         event(opensal::Key{true, 'a', opensal::Shift, true});  // a repeat: the compositor's own
@@ -502,13 +501,13 @@ Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.T
         expect(eq(c.motions.back(), (std::pair<std::uint32_t, std::uint32_t>{10, 20})));
         // The provider closing the stream ends it.
         std::vector<int> close{p.out};
-        platform::close_fds(close);
+        xlings::platform::close_fds(close);
         const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (code == -1 && std::chrono::steady_clock::now() < end) c.pump(10);
         bridge.join();
         expect(eq(code, 0));
         std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
-        platform::close_fds(rest);
+        xlings::platform::close_fds(rest);
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
@@ -529,28 +528,28 @@ Suite LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCo
             f.seekp(kSize - 1);
             f.put('\0');
         }
-        platform::set_env_variable("OPENSAL_REGION", frames.string());
-        platform::set_env_variable("OPENSAL_REGION_SIZE", std::to_string(kSize));
-        const int listener = platform::unix_listen_stream(socket);
+        xlings::platform::set_env_variable("OPENSAL_REGION", frames.string());
+        xlings::platform::set_env_variable("OPENSAL_REGION_SIZE", std::to_string(kSize));
+        const int listener = xlings::platform::unix_listen_stream(socket);
         expect(fatal(ge(listener, 0)));
-        auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
+        auto to_bridge = xlings::platform::make_pipe(), from_bridge = xlings::platform::make_pipe();
         expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
         std::atomic<int> code { -1 };
         std::thread bridge([&] { code = wlr::bridge({.in = (*to_bridge)[0], .out = (*from_bridge)[1], .socket = socket, .max_fps = 100}); });
         Compositor c;
-        c.fd = platform::unix_accept(listener);
+        c.fd = xlings::platform::unix_accept(listener);
         expect(fatal(ge(c.fd, 0)));
         Provider p{(*from_bridge)[0], (*to_bridge)[1]};
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('h') >= 1; }, c))));
         using I = opensal::Interface;
         expect(static_cast<bool>(opensal::has(static_cast<opensal::Interfaces>(std::stoul(p.got[0].payload)), I::Region))) << "it says it writes a region";
         // The window takes the region: the rows go there.
-        expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Mode | I::Region))))));
+        expect(fatal(static_cast<bool>(xlings::platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Mode | I::Region))))));
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('r') >= 1; }, c))));
         expect(eq(p.count('f'), 0u)) << "no pixels on the stream";
         const auto r = wire::decode_region_frame(std::ranges::find(p.got, 'r', &wire::Message::kind)->payload);
         expect(fatal(static_cast<bool>(r)));
-        auto mapped = platform::map_shared_file(frames, kSize);
+        auto mapped = xlings::platform::map_shared_file(frames, kSize);
         expect(fatal(static_cast<bool>(mapped)));
         // Pixel (5, 3) of the compositor's picture: blue 5, green 3, red 7.
         if (r->rect.x == 0 && r->rect.y == 0 && r->rect.width == 64) {
@@ -559,16 +558,16 @@ Suite LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCo
             expect(eq(px[1], 3));
             expect(eq(px[2], 7));
         }
-        platform::release_shared_memory(*mapped);
+        xlings::platform::release_shared_memory(*mapped);
         std::vector<int> close{p.out};
-        platform::close_fds(close);
+        xlings::platform::close_fds(close);
         const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (code == -1 && std::chrono::steady_clock::now() < end) c.pump(10);
         bridge.join();
-        platform::unset_env_variable("OPENSAL_REGION");
-        platform::unset_env_variable("OPENSAL_REGION_SIZE");
+        xlings::platform::unset_env_variable("OPENSAL_REGION");
+        xlings::platform::unset_env_variable("OPENSAL_REGION_SIZE");
         std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
-        platform::close_fds(rest);
+        xlings::platform::close_fds(rest);
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
@@ -581,9 +580,9 @@ Suite LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACo
         // window to draw it, sends its image ('C'), and captures frames without it.
         const auto dir = temp_dir_("luban-wlr-cursor");
         const auto socket = dir / "wayland-0";
-        const int listener = platform::unix_listen_stream(socket);
+        const int listener = xlings::platform::unix_listen_stream(socket);
         expect(fatal(ge(listener, 0)));
-        auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
+        auto to_bridge = xlings::platform::make_pipe(), from_bridge = xlings::platform::make_pipe();
         expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
         std::atomic<int> code { -1 };
         std::thread bridge([&] {
@@ -591,7 +590,7 @@ Suite LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACo
         });
         Compositor c;
         c.cursor = true;
-        c.fd = platform::unix_accept(listener);
+        c.fd = xlings::platform::unix_accept(listener);
         expect(fatal(ge(c.fd, 0)));
         Provider p{(*from_bridge)[0], (*to_bridge)[1]};
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('f') >= 1; }, c))));
@@ -602,7 +601,7 @@ Suite LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACo
         expect(eq(c.overlays.front(), 1)) << "the pointer in the frames until the window says it draws it";
         // The window draws pointers, images too.
         const auto provided = I::Surface | I::Mode | I::Pointer | I::Keyboard | I::Cursor | I::CursorImage;
-        expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 0", provided))))));
+        expect(fatal(static_cast<bool>(xlings::platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 0", provided))))));
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('C') >= 1 && p.count('f') >= 3; }, c))));
         const auto image = wire::decode_cursor_image(std::ranges::find(p.got, 'C', &wire::Message::kind)->payload);
         expect(fatal(static_cast<bool>(image)));
@@ -622,13 +621,13 @@ Suite LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACo
         c.send(c.cursor_session, 0, wl::Args{});                       // enter
         expect(static_cast<bool>(p.until([&] { return p.count('C') > images; }, c))) << "the image again after it came back";
         std::vector<int> close{p.out};
-        platform::close_fds(close);
+        xlings::platform::close_fds(close);
         const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (code == -1 && std::chrono::steady_clock::now() < end) c.pump(10);
         bridge.join();
         expect(eq(code, 0));
         std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
-        platform::close_fds(rest);
+        xlings::platform::close_fds(rest);
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
@@ -639,7 +638,7 @@ Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsThe
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         const auto dir = temp_dir_("luban-wlr-shell");
         const auto socket = dir / "wayland-0";
-        const int listener = platform::unix_listen_stream(socket);
+        const int listener = xlings::platform::unix_listen_stream(socket);
         expect(fatal(ge(listener, 0)));
         // Its applications: one plain, one in a terminal (the default terminal a
         // script that says what it was asked to run).
@@ -653,7 +652,7 @@ Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsThe
         fs::permissions(dir / "bin" / "xdg-terminal-exec", fs::perms::owner_all);
         const std::map<std::string, std::string> env{{"PATH", (dir / "bin").string() + ":/usr/bin:/bin"}, {"HOME", dir.string()},
                                                      {"XDG_DATA_DIRS", (dir / "share").string()}};
-        auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
+        auto to_bridge = xlings::platform::make_pipe(), from_bridge = xlings::platform::make_pipe();
         expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
         std::vector<std::string> log;
         std::atomic<int> code { -1 };
@@ -663,13 +662,13 @@ Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsThe
         });
         Compositor c;
         c.toplevels = true;
-        c.fd = platform::unix_accept(listener);
+        c.fd = xlings::platform::unix_accept(listener);
         expect(fatal(ge(c.fd, 0)));
         Provider p{(*from_bridge)[0], (*to_bridge)[1]};
         using I = opensal::Interface;
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('h') >= 1; }, c))));
         expect(static_cast<bool>(opensal::has(std::stoul(p.got[0].payload), I::Shell))) << "it asks the window to be its shell";
-        expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Shell))))));
+        expect(fatal(static_cast<bool>(xlings::platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Shell))))));
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('a') >= 1 && p.count('w') >= 1; }, c)))) << "its lists, once the window is its shell";
         auto apps = wire::decode_applications(std::ranges::find(p.got, 'a', &wire::Message::kind)->payload);
         expect(fatal(static_cast<bool>(apps)));
@@ -681,7 +680,7 @@ Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsThe
         expect(eq((*windows)[0].app_id, "foot"));
         expect(static_cast<bool>((*windows)[0].minimized));
         // Started by its id, with the session's environment; a terminal's through the default terminal.
-        auto event = [&](const opensal::Event& e) { expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))))); };
+        auto event = [&](const opensal::Event& e) { expect(fatal(static_cast<bool>(xlings::platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))))); };
         event(opensal::Launch{"marker"});
         event(opensal::Launch{"top"});
         event(opensal::Activate{(*windows)[0].id});
@@ -694,13 +693,13 @@ Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsThe
         expect(eq(c.unminimized, std::vector<std::uint32_t>{Compositor::kWindow})) << "a minimized window is shown again";
         expect(eq(c.activated, std::vector<std::uint32_t>{Compositor::kWindow}));
         std::vector<int> close{p.out};
-        platform::close_fds(close);
+        xlings::platform::close_fds(close);
         const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (code == -1 && std::chrono::steady_clock::now() < end) c.pump(10);
         bridge.join();
         expect(eq(code, 0));
         std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
-        platform::close_fds(rest);
+        xlings::platform::close_fds(rest);
         fs::remove_all(dir, ec);
     }
 }};
@@ -710,24 +709,24 @@ Suite LubanWlr__ACompositorWithoutScreencopyIsSaidSo{"LubanWlr.ACompositorWithou
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Linux").str());
         const auto dir = temp_dir_("luban-wlr");
         const auto socket = dir / "wayland-0";
-        const int listener = platform::unix_listen_stream(socket);
+        const int listener = xlings::platform::unix_listen_stream(socket);
         expect(fatal(ge(listener, 0)));
-        auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
+        auto to_bridge = xlings::platform::make_pipe(), from_bridge = xlings::platform::make_pipe();
         std::vector<std::string> log;
         std::atomic<int> code { -1 };
         std::thread bridge([&] {
             code = wlr::bridge({.in = (*to_bridge)[0], .out = (*from_bridge)[1], .socket = socket,
                                 .log = [&](std::string_view s) { log.emplace_back(s); }});
         });
-        const int fd = platform::unix_accept(listener);
+        const int fd = xlings::platform::unix_accept(listener);
         // Only a shm and an output: nothing to take the picture with.
         wl::Decoder d;
         for (int i = 0; i < 500 && code == -1; ++i) {
-            std::array<platform::PollFd, 1> pf{{{.fd = fd}}};
-            platform::poll_fds(pf, 10);
+            std::array<xlings::platform::PollFd, 1> pf{{{.fd = fd}}};
+            xlings::platform::poll_fds(pf, 10);
             if (!pf[0].readable) continue;
             std::array<char, 4096> buf{};
-            auto n = platform::read_some(fd, buf);
+            auto n = xlings::platform::read_some(fd, buf);
             if (!n || !*n) break;
             d.feed(std::string_view(buf.data(), *n));
             while (auto e = d.next()) {
@@ -735,10 +734,10 @@ Suite LubanWlr__ACompositorWithoutScreencopyIsSaidSo{"LubanWlr.ACompositorWithou
                 wl::Reader r((*e)->body);
                 if ((*e)->object == 1 && (*e)->opcode == 1) {
                     const auto reg = r.u();
-                    platform::write_all(fd, wl::message(reg, 0, wl::Args{}.u(1).str("wl_shm").u(1)));
-                    platform::write_all(fd, wl::message(reg, 0, wl::Args{}.u(2).str("wl_output").u(4)));
+                    xlings::platform::write_all(fd, wl::message(reg, 0, wl::Args{}.u(1).str("wl_shm").u(1)));
+                    xlings::platform::write_all(fd, wl::message(reg, 0, wl::Args{}.u(2).str("wl_output").u(4)));
                 } else if ((*e)->object == 1 && (*e)->opcode == 0) {
-                    platform::write_all(fd, wl::message(r.u(), 0, wl::Args{}.u(1)));
+                    xlings::platform::write_all(fd, wl::message(r.u(), 0, wl::Args{}.u(1)));
                 }
             }
         }
@@ -747,7 +746,7 @@ Suite LubanWlr__ACompositorWithoutScreencopyIsSaidSo{"LubanWlr.ACompositorWithou
         expect(fatal(!static_cast<bool>(log.empty())));
         expect(ne(log.back().find("screencopy"), std::string::npos));
         std::vector<int> rest{fd, listener, (*to_bridge)[0], (*to_bridge)[1], (*from_bridge)[0], (*from_bridge)[1]};
-        platform::close_fds(rest);
+        xlings::platform::close_fds(rest);
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
@@ -759,7 +758,7 @@ Suite LubanWlr__ANativeSessionIsGivenTheStream{"LubanWlr.ANativeSessionIsGivenTh
     // end: what the provider sends reaches it, what it writes reaches the
     // provider, and nothing stands between.
     const auto dir = temp_dir_("luban-wlr-native");
-    auto to = platform::make_pipe(), from = platform::make_pipe();
+    auto to = xlings::platform::make_pipe(), from = xlings::platform::make_pipe();
     expect(fatal(static_cast<bool>(to && from)));
     const wlr::Session s{.id = "echo", .name = "echo", .exec = "cat", .native = true};
     std::atomic<int> code { -1 };
@@ -768,22 +767,22 @@ Suite LubanWlr__ANativeSessionIsGivenTheStream{"LubanWlr.ANativeSessionIsGivenTh
                                 {.env = {{"PATH", "/usr/bin:/bin"}}, .runtime_root = dir});
     });
     const std::string hello("h\0\0\0\x02" "15", 7);
-    expect(fatal(static_cast<bool>(platform::write_all((*to)[1], hello))));
+    expect(fatal(static_cast<bool>(xlings::platform::write_all((*to)[1], hello))));
     std::vector<int> sent{(*to)[1]};
-    platform::close_fds(sent);
+    xlings::platform::close_fds(sent);
     session.join();
     expect(eq(code, 0));
     std::vector<int> ours{(*from)[1], (*to)[0]};
-    platform::close_fds(ours);
+    xlings::platform::close_fds(ours);
     std::string got;
     std::array<char, 64> buf{};
-    while (auto n = platform::read_some((*from)[0], buf)) {
+    while (auto n = xlings::platform::read_some((*from)[0], buf)) {
         if (!*n) break;
         got.append(buf.data(), *n);
     }
     expect(eq(got, hello));
     std::vector<int> rest{(*from)[0]};
-    platform::close_fds(rest);
+    xlings::platform::close_fds(rest);
     std::error_code ec;
     fs::remove_all(dir, ec);
 }};
@@ -798,9 +797,9 @@ Suite LubanWlr__TheDesktopsClipboardAndTheWindowsAreOne{"LubanWlr.TheDesktopsCli
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         const auto dir = temp_dir_("luban-wlr-clipboard");
         const auto socket = dir / "wayland-0";
-        const int listener = platform::unix_listen_stream(socket);
+        const int listener = xlings::platform::unix_listen_stream(socket);
         expect(fatal(ge(listener, 0)));
-        auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
+        auto to_bridge = xlings::platform::make_pipe(), from_bridge = xlings::platform::make_pipe();
         expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
         std::atomic<int> code { -1 };
         std::thread bridge([&] {
@@ -808,7 +807,7 @@ Suite LubanWlr__TheDesktopsClipboardAndTheWindowsAreOne{"LubanWlr.TheDesktopsCli
         });
         Compositor c;
         c.clipboard = true;
-        c.fd = platform::unix_accept(listener);
+        c.fd = xlings::platform::unix_accept(listener);
         expect(fatal(ge(c.fd, 0)));
         Provider p{(*from_bridge)[0], (*to_bridge)[1]};
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('f') >= 1 && c.dc_device != 0; }, c))));
@@ -823,36 +822,36 @@ Suite LubanWlr__TheDesktopsClipboardAndTheWindowsAreOne{"LubanWlr.TheDesktopsCli
         expect(fatal(static_cast<bool>(p.until([&] { return p.count('b') >= 1; }, c))));
         expect(eq(std::ranges::find(p.got, 'b', &wire::Message::kind)->payload, "from the desktop"));
         // The window's clipboard: the desktop's selection, offered as text.
-        expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('E', wire::encode_event(opensal::ClipboardText{"from the window"}))))));
+        expect(fatal(static_cast<bool>(xlings::platform::write_all(p.out, wire::encode('E', wire::encode_event(opensal::ClipboardText{"from the window"}))))));
         expect(fatal(static_cast<bool>(p.until([&] { return c.selected != 0; }, c))));
         const auto& mimes = c.source_mimes[c.selected];
         expect(ne(std::ranges::find(mimes, std::string("text/plain;charset=utf-8")), mimes.end()));
         // A program pastes: the source is asked, and writes the window's text.
-        auto pipe = platform::make_pipe();
+        auto pipe = xlings::platform::make_pipe();
         expect(fatal(static_cast<bool>(pipe)));
         c.send_fd(c.selected, 0, wl::Args{}.str("text/plain;charset=utf-8"), (*pipe)[1]);
         std::vector<int> mine{(*pipe)[1]};
-        platform::close_fds(mine);
+        xlings::platform::close_fds(mine);
         std::string pasted;
         const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (std::chrono::steady_clock::now() < end) {
             c.pump(10);
-            std::array<platform::PollFd, 1> rp{{{.fd = (*pipe)[0]}}};
-            platform::poll_fds(rp, 10);
+            std::array<xlings::platform::PollFd, 1> rp{{{.fd = (*pipe)[0]}}};
+            xlings::platform::poll_fds(rp, 10);
             if (!rp[0].readable && !rp[0].closed) continue;
             std::array<char, 256> buf{};
-            auto n = platform::read_some((*pipe)[0], buf);
+            auto n = xlings::platform::read_some((*pipe)[0], buf);
             if (!n || *n == 0) break;
             pasted.append(buf.data(), *n);
         }
         expect(eq(pasted, "from the window"));
         std::vector<int> close{p.out, (*pipe)[0]};
-        platform::close_fds(close);
+        xlings::platform::close_fds(close);
         const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (code == -1 && std::chrono::steady_clock::now() < stop) c.pump(10);
         bridge.join();
         std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
-        platform::close_fds(rest);
+        xlings::platform::close_fds(rest);
         std::error_code ec;
         fs::remove_all(dir, ec);
     }

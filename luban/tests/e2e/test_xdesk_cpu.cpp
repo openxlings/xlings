@@ -16,7 +16,6 @@ using namespace mcpplibs::mtest;
 namespace libc = mcpplibs::mwrap::libc::macros;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
-namespace platform = xlings::platform;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;
