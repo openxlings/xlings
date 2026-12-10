@@ -1284,11 +1284,12 @@ X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 | U2 | 能力的判定只回答真假，跳过的理由是"its test does not hold" | 判定带理由，跳过时写出 | 无；夹具的 `probe()` 有理由，未接到 mtest |
 | U2 | 测试程序不认识的选项被忽略，照常跑全部用例 | 不认识的选项是用法错误（退出码 2），`--help` 打印用法 | 无 |
 | U3 | `process` 不能在伪终端上启动程序，没有作业控制 | `spawn_options` 的终端与进程组 | 封装模块的运行器（POSIX） |
+| U1 | 项目索引的 `rev`（`[indices] x = { url, rev }`、`mcpp index pin`）不生效：mcpp 不把它交给 xlings，索引总是取默认分支的最新提交，也不报错；于是索引的分支不能像依赖那样按 git + 提交交叉验证 | mcpp 把 `rev`/`tag` 写进 xlings 的 `index_repos`，xlings 的索引仓库按它取出（取不到时报错） | 无：索引的修复（mcpp-index#1011）要发布后 xlings 的 CI 才用得到 |
 | U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 封装模块的 `send_with_descriptors` |
 | U3 | `process` 的单元不是一个没有控制终端的会话：子程序要问人时会等在终端上，而不是立刻失败 | `spawn_options` 的"自己的会话" | `platform.stream` 的 POSIX 宿主单元（`src/os/host/stream_posix.cpp`） |
 | U3 | `process` 启动的程序默认得到的是本程序启动时的环境（openkal 在启动时记下 envp），本程序之后设的变量（`setenv`）不在里面 | 默认得到当时的环境，或一个"取当前环境"的调用 | `platform_impl::live_environment()` 与 `with_live_environment`，需求 `PLATFORM-SPAWN-LIVE-ENV` |
 | U3 | `process` 的标准错误不能直接写到一个文件 | `stdio` 加"到文件" | `platform.duplex` 用一个读线程把它抄进日志 |
-| U3 | 文件身份（`identity_of`）与锁（`fs::lock`）和 xlings 已经写下的记录、老版本拿的锁是否一致未核对 | 核对后写进 `mcpplibs.os` 的说明 | 宿主单元里的 `file_identity`、`FileLock` |
+| U3 | 锁不一致（已核对）：`fs::lock` 在 Linux 上是 OFD 记录锁（`F_OFD_SETLK`），xlings 与它的老版本用 `flock`，Linux 上两种锁互不排斥，升级时新老两个 xlings 会同时以为自己拿到了锁；文件身份（`identity_of`）与槽位记录里写下的设备号是否同一编码未核对 | `mcpplibs.os` 写明锁的种类；xlings 的过渡是一段时间里同时拿两种锁，之后只拿 `fs::lock` | 宿主单元里的 `FileLock`、`file_identity` |
 
 ### 16.2 CI
 

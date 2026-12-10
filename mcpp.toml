@@ -192,12 +192,6 @@ linkage = "static"
 [target.aarch64-linux-musl]
 linkage = "static"
 
-# Cross-verification while mcpp-index#1011 is open (design 2026-12-11 §26: git + branch): compat.*
-# from its branch, where compat.libarchive builds on macOS in a graph with mcpplibs.os. Removed when
-# the index publishes it.
-[indices]
-compat = { url = "https://github.com/mcpplibs/mcpp-index.git", rev = "f1b6b5a2fe5bfb0db529404cfedfafbf54d7b551" }
-
 [dependencies]
 libs     = { path = "modules/libs" }
 runtime  = { path = "modules/runtime" }
