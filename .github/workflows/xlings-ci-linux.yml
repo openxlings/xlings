@@ -709,6 +709,10 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: archlinux:latest
+    # The tools from the published index: switching to a branch's needs git and Python, which the
+    # image has neither of (its package manager is the subject, not a tool source).
+    env:
+      XLINGS_TOOLS_INDEX_REF: ""
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -727,7 +731,9 @@ jobs:
       - name: Python (tools/ci/tests.py)
         run: |
           bash tools/ci/xlings_tools.sh python
-          echo "${XLINGS_TOOLS_HOME:-${RUNNER_TEMP:-/tmp}/xlings-tools}/subos/current/bin" >> "$GITHUB_PATH"
+          dir="${RUNNER_TEMP:-/tmp}/python-bin"
+          mkdir -p "$dir" && ln -sf "${XLINGS_TOOLS_HOME:-${RUNNER_TEMP:-/tmp}/xlings-tools}/subos/current/bin/python3" "$dir/python3"
+          echo "$dir" >> "$GITHUB_PATH"
 
       - name: Package, install, use
         run: |
