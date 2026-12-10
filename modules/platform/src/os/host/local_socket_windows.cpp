@@ -139,7 +139,7 @@ std::expected<void, std::string> LocalStream::send_all(std::string_view bytes, s
         const auto ready = wait_socket(socket, true, deadline);
         if (!ready) return std::unexpected(ready.error());
         if (!*ready) return std::unexpected("the other end did not read in time");
-        const int flags = xlings::platform_impl::send_without_sigpipe();
+        constexpr int flags = 0;   // Winsock raises no SIGPIPE
         const auto length = static_cast<int>(std::min<std::size_t>(bytes.size(), std::numeric_limits<int>::max()));
         const auto sent = ::send(socket, bytes.data(), length, flags);
         if (sent > 0) { bytes.remove_prefix(static_cast<std::size_t>(sent)); continue; }
