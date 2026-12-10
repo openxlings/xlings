@@ -1,11 +1,9 @@
 module;
 #include <cstdio>
 #if defined(_WIN32)
-#define NOMINMAX
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
-#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
 #include <cerrno>

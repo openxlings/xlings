@@ -1,15 +1,10 @@
 module;
-#if defined(_WIN32)
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#endif
 module xlings.platform;
 import :fs_caps;
 import std;
 
 // Windows's side of fs_caps (fs/fs_caps.cppm).
-#if defined(_WIN32)
 namespace xlings::platform_impl {
 
 // MoveFileExW without MOVEFILE_REPLACE_EXISTING refuses an existing name on
@@ -57,4 +52,3 @@ std::vector<std::filesystem::path> runtime_dirs() {
 }
 
 }  // namespace xlings::platform_impl
-#endif

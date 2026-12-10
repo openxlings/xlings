@@ -1,8 +1,7 @@
-module;
-
 export module xlings.platform.target;
 
 import std;
+import mcpplibs.os;
 
 // "Which OS and architecture is this?" -- asked once, in one place.
 //
@@ -47,29 +46,17 @@ inline bool operator==(const Target& lhs, const Target& rhs) {
 // Per-OS arch spelling, matching release asset naming: Linux and Windows use
 // the GNU/uname-m token `aarch64`, Apple uses its own `arm64`.
 constexpr std::string_view build_os() {
-#if defined(_WIN32)
-    return "windows";
-#elif defined(__APPLE__)
-    return "macosx";
-#else
-    return "linux";
-#endif
+    if constexpr (mcpplibs::os::is_windows) return "windows";
+    else if constexpr (mcpplibs::os::is_macos) return "macosx";
+    else if constexpr (mcpplibs::os::is_linux) return "linux";
+    else return mcpplibs::os::name(mcpplibs::os::PLATFORM);   // an image: what it runs on is host()
 }
 
 constexpr std::string_view build_arch() {
-#if defined(__aarch64__) || defined(_M_ARM64)
-  #if defined(__APPLE__)
-    return "arm64";
-  #else
-    return "aarch64";
-  #endif
-#elif defined(__x86_64__) || defined(_M_X64)
-    return "x86_64";
-#elif defined(__i386__) || defined(_M_IX86)
-    return "x86";
-#else
-    return "unknown";
-#endif
+    if constexpr (mcpplibs::os::ARCH == mcpplibs::os::architecture::aarch64) return mcpplibs::os::is_macos ? "arm64" : "aarch64";
+    else if constexpr (mcpplibs::os::ARCH == mcpplibs::os::architecture::x86_64) return "x86_64";
+    else if constexpr (mcpplibs::os::ARCH == mcpplibs::os::architecture::riscv64) return "riscv64";
+    else return "unknown";
 }
 
 // The ABI of this process. Compile-time, and deliberately so.

@@ -4,6 +4,7 @@
 module;
 
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
@@ -11,8 +12,11 @@ module;
 #include <sys/file.h>
 #include <sys/select.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 module xlings.platform;
@@ -363,3 +367,284 @@ void FileLock::release() {
 
 } // namespace xlings::platform_impl
 
+// ── xlings.platform: what platform.cpp asks of the system (descriptors, programs, files, time) ──
+
+namespace xlings::platform {
+
+bool is_quota_exceeded(std::error_code ec) {
+    return ec.category() == std::generic_category() && ec.value() == EDQUOT;
+}
+
+int dup_stdout_fd() {
+        return ::dup(1);
+    }
+
+bool write_fd(int fd, std::string_view data) {
+        if (fd < 0) return false;
+        const char* p = data.data();
+        std::size_t remaining = data.size();
+        while (remaining > 0) {
+            ssize_t n = ::write(fd, p, remaining);
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                return false;
+            }
+            if (n == 0) return false;
+            p += n;
+            remaining -= static_cast<std::size_t>(n);
+        }
+        return true;
+    }
+
+void close_fd(int fd) {
+        if (fd < 0) return;
+        ::close(fd);
+    }
+
+void divert_stderr_lines(std::function<bool(std::string_view)> divert, std::function<void(std::string_view)> sink) {
+        std::fflush(stderr);
+        // Close-on-exec, both: a program started after this (a machine's
+        // supervisor, detached) must not hold the original stderr -- whoever
+        // reads it would wait for it after this process is gone.
+        const int saved = ::fcntl(2, F_DUPFD_CLOEXEC, 3);
+        if (saved < 0) return;
+        int fds[2];
+        if (::pipe(fds) != 0) { ::close(saved); return; }
+        (void)::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+        (void)::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+        if (::dup2(fds[1], 2) < 0) { ::close(fds[0]); ::close(fds[1]); ::close(saved); return; }
+        ::close(fds[1]);
+        std::thread([read_end = fds[0], saved, divert = std::move(divert), sink = std::move(sink)] {
+            std::string pending;
+            char buf[4096];
+            for (;;) {
+                const auto n = ::read(read_end, buf, sizeof buf);
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) break;
+                pending.append(buf, static_cast<std::size_t>(n));
+                for (auto nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
+                    const std::string line = pending.substr(0, nl + 1);
+                    pending.erase(0, nl + 1);
+                    if (divert(line)) sink(line);
+                    else (void)write_fd(saved, line);
+                }
+                // A line not yet ended and long: as it is.
+                if (pending.size() > 65536) { (void)write_fd(saved, pending); pending.clear(); }
+            }
+            if (!pending.empty()) (void)write_fd(saved, pending);
+        }).detach();
+    }
+
+StdoutCapture::StdoutCapture(std::function<void(std::string_view)> onLine) {
+        std::fflush(stdout);
+        savedFd_ = dup_stdout_fd();
+        if (savedFd_ < 0) return;  // best-effort: leave fd 1 untouched
+
+        int fds[2];
+        if (::pipe(fds) != 0) {
+            close_fd(savedFd_);
+            savedFd_ = -1;
+            return;
+        }
+        if (::dup2(fds[1], 1) < 0) {
+            ::close(fds[0]);
+            ::close(fds[1]);
+            close_fd(savedFd_);
+            savedFd_ = -1;
+            return;
+        }
+        ::close(fds[1]);
+        pipeRead_ = fds[0];
+
+        // EOF on pipeRead_ (a zero-length read) is the signal that fd 1 was
+        // handed back to the real terminal in the destructor -- that closes
+        // the pipe's last write-end reference, which is what unblocks this
+        // read() without any cooperative cancellation.
+        reader_ = std::thread([this, onLine = std::move(onLine)]() {
+            std::string buf;
+            char chunk[4096];
+            for (;;) {
+                ssize_t n = ::read(pipeRead_, chunk, sizeof(chunk));
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) break;
+                for (int i = 0; i < n; ++i) {
+                    char c = chunk[i];
+                    if (c == '\n' || c == '\r') {
+                        if (!buf.empty()) { onLine(buf); buf.clear(); }
+                    } else {
+                        buf.push_back(c);
+                    }
+                }
+            }
+            if (!buf.empty()) onLine(buf);
+        });
+    }
+
+StdoutCapture::~StdoutCapture() {
+        if (savedFd_ < 0) return;
+        std::fflush(stdout);
+        ::dup2(savedFd_, 1);
+        close_fd(savedFd_);
+        if (reader_.joinable()) reader_.join();
+        if (pipeRead_ >= 0) close_fd(pipeRead_);
+    }
+
+int exec_replace_interactive_shell() {
+        std::cout.flush();
+        std::cerr.flush();
+        for (const auto& shell : shell_candidates()) {
+            ::execl(shell.c_str(), shell.c_str(), "-i",
+                    static_cast<char*>(nullptr));
+        }
+        return 127;  // only reached when every candidate failed to exec
+    }
+
+int run_shell_command(std::string_view command, bool interactive) {
+        std::cout.flush();
+        std::cerr.flush();
+        const auto candidates = shell_candidates();
+        const auto pid = ::fork();
+        if (pid < 0) return 127;
+        if (pid == 0) {
+            for (const auto& shell : candidates) {
+                // Built through the same helper the unit test pins, so what is
+                // asserted about the argv is what the child actually execs.
+                const auto argv = shell_command_argv(shell, command, interactive);
+                std::vector<char*> raw;
+                raw.reserve(argv.size() + 1);
+                for (const auto& arg : argv) {
+                    raw.push_back(const_cast<char*>(arg.c_str()));
+                }
+                raw.push_back(nullptr);
+                ::execv(shell.c_str(), raw.data());
+            }
+            ::_exit(127);
+        }
+        int status = 0;
+        if (::waitpid(pid, &status, 0) < 0) return 127;
+        if (WIFEXITED(status)) return WEXITSTATUS(status);
+        if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+        return 127;
+    }
+
+bool is_elevated() {
+    return platform_impl::is_root();
+}
+
+int run_elevated(const std::vector<std::string>& argv) {
+    if (argv.empty()) return 127;
+    if (is_elevated()) return run_argv(argv);
+    std::vector<std::string> withSudo{"sudo", "--"};
+    withSudo.insert(withSudo.end(), argv.begin(), argv.end());
+    return run_argv(withSudo);
+}
+
+int run_argv(const std::vector<std::string>& argv) {
+        if (argv.empty()) return 127;
+        std::cout.flush();
+        std::cerr.flush();
+        std::vector<char*> raw;
+        for (const auto& a : argv) raw.push_back(const_cast<char*>(a.c_str()));
+        raw.push_back(nullptr);
+        const auto pid = ::fork();
+        if (pid < 0) return 126;
+        if (pid == 0) {
+            ::execvp(raw[0], raw.data());
+            ::_exit(errno == ENOENT ? 127 : 126);
+        }
+        int status = 0;
+        if (::waitpid(pid, &status, 0) < 0) return 126;
+        if (WIFEXITED(status)) return WEXITSTATUS(status);
+        if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+        return 126;
+    }
+
+std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return std::unexpected(std::error_code(errno, std::generic_category()));
+    std::string content;
+    std::array<char, 65536> buffer{};
+    for (;;) {
+        const auto want = std::min<std::size_t>(buffer.size(), limit - content.size());
+        if (want == 0) break;
+        const auto got = ::read(fd, buffer.data(), want);
+        if (got < 0) {
+            if (errno == EINTR) continue;
+            const int err = errno;
+            ::close(fd);
+            return std::unexpected(std::error_code(err, std::generic_category()));
+        }
+        if (got == 0) break;
+        content.append(buffer.data(), static_cast<std::size_t>(got));
+    }
+    ::close(fd);
+    return content;
+}
+
+bool sync_file(const std::filesystem::path& path) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool ok = ::fsync(fd) == 0;
+    ::close(fd);
+    return ok;
+}
+
+void sync_directory(const std::filesystem::path& dir) {
+    const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return;
+    ::fsync(fd);
+    ::close(fd);
+}
+
+std::tm local_time(std::time_t t) {
+    std::tm tm{};
+    ::localtime_r(&t, &tm);
+    return tm;
+}
+
+}  // namespace xlings::platform
+
+namespace xlings::platform_impl {
+
+int system_status_code(int raw) {
+    if (WIFEXITED(raw)) return WEXITSTATUS(raw);
+    if (WIFSIGNALED(raw)) return 128 + WTERMSIG(raw);
+    return raw;
+}
+
+std::FILE* create_new_file(const std::filesystem::path& path, bool& taken) {
+    taken = false;
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    if (fd < 0) {
+        taken = errno == EEXIST;
+        return nullptr;
+    }
+    std::FILE* fp = ::fdopen(fd, "wb");
+    if (!fp) {
+        ::close(fd);
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+    return fp;
+}
+
+bool flush_to_disk(std::FILE* fp) { return ::fsync(::fileno(fp)) == 0; }
+
+std::error_code replace_file(const std::filesystem::path& from, const std::filesystem::path& to) {
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+    return ec;
+}
+
+}  // namespace xlings::platform_impl
+
+namespace xlings::platform {
+
+std::expected<bool, std::string> read_only_mount(const std::filesystem::path& path) {
+    struct statvfs status {};
+    if (::statvfs(path.c_str(), &status) != 0)
+        return std::unexpected(path.string() + ": cannot observe mount flags: " + std::strerror(errno));
+    return (status.f_flag & ST_RDONLY) != 0;
+}
+
+}  // namespace xlings::platform

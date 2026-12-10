@@ -196,6 +196,25 @@ namespace platform_impl {
     export std::optional<int> handoff_exec(const std::filesystem::path& target,
                                            int argc, char* argv[]);
 
+    // ─── What platform.cpp builds on ───
+
+    // A status std::system returned, as the command's exit code (128 + n for signal n).
+    export int system_status_code(int raw);
+
+    // A file made at `path` only if nothing is there, open for writing, not inherited by programs
+    // this one starts; null with `taken` set when the name exists.
+    export std::FILE* create_new_file(const std::filesystem::path& path, bool& taken);
+
+    // What was written through `fp` on the disk (fsync, _commit).
+    export bool flush_to_disk(std::FILE* fp);
+
+    // `to` replaced by `from` in one step; on Windows also while readers hold `to` (#715).
+    export std::error_code replace_file(const std::filesystem::path& from, const std::filesystem::path& to);
+
+    // `to` made a copy of the regular file `from` that shares its blocks (FICLONE, clonefile);
+    // false where the file system cannot, and nothing is left at `to`.
+    export bool clone_file(const std::filesystem::path& from, const std::filesystem::path& to);
+
     // ─── Who this program runs as ───
     // Only the primitives live here; all policy (sudo parsing, chown-back) is in platform.cppm.
 

@@ -5,7 +5,9 @@
 // applies. The manifest selects this unit for the openkal targets.
 module;
 
+#include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 module xlings.platform;
 
@@ -161,5 +163,131 @@ void FileLock::release() {
     delete held_(handle_);
     handle_ = -1;
 }
+
+}  // namespace xlings::platform_impl
+
+// ── xlings.platform: what platform.cpp asks of the system, in an image ──
+// Programs and files through mcpplibs.os; descriptors of this process's own streams are not
+// openkal's, so a capture or a diversion of them does nothing here.
+
+namespace xlings::platform {
+
+bool is_quota_exceeded(std::error_code) { return false; }
+
+int dup_stdout_fd() { return -1; }
+bool write_fd(int fd, std::string_view data) {
+    if (fd != 1 && fd != 2) return false;
+    std::FILE* stream = fd == 1 ? stdout : stderr;
+    return std::fwrite(data.data(), 1, data.size(), stream) == data.size() && std::fflush(stream) == 0;
+}
+void close_fd(int) {}
+void divert_stderr_lines(std::function<bool(std::string_view)>, std::function<void(std::string_view)>) {}
+
+StdoutCapture::StdoutCapture(std::function<void(std::string_view)>) {}
+StdoutCapture::~StdoutCapture() {}
+
+int exec_replace_interactive_shell() { return 127; }
+
+namespace {
+// A program run with this one's streams, waited for: its exit code, 127 when it was not found,
+// 126 when it could not be started.
+int run_inherited_(os::process::spawn_options o) {
+    o.in = os::process::stdio::inherit;
+    o.out = os::process::stdio::inherit;
+    o.err = os::process::stdio::inherit;
+    auto child = os::process::process::spawn(o);
+    if (!child) return child.error().code == os::errc::not_found ? 127 : 126;
+    auto status = child->wait();
+    return status ? status->shell_code() : 126;
+}
+}  // namespace
+
+int run_shell_command(std::string_view command, bool interactive) {
+    std::cout.flush();
+    std::cerr.flush();
+    for (const auto& shell : shell_candidates()) {
+        auto argv = shell_command_argv(shell, command, interactive);
+        os::process::spawn_options o;
+        o.program = argv.front();
+        o.args.assign(argv.begin() + 1, argv.end());
+        if (const int code = run_inherited_(o); code != 127) return code;
+    }
+    return 127;
+}
+
+bool is_elevated() { return false; }
+
+int run_elevated(const std::vector<std::string>& argv) {
+    if (argv.empty()) return 127;
+    return 126;   // an image asks no system for administrator rights (the host door's, §9.3)
+}
+
+int run_argv(const std::vector<std::string>& argv) {
+    if (argv.empty()) return 127;
+    std::cout.flush();
+    std::cerr.flush();
+    os::process::spawn_options o;
+    o.program = argv.front();
+    o.args.assign(argv.begin() + 1, argv.end());
+    return run_inherited_(o);
+}
+
+std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
+    auto content = os::fs::read(path);
+    if (!content) {
+        if (content.error().code == os::errc::not_found)
+            return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
+        return std::unexpected(std::make_error_code(std::errc::io_error));
+    }
+    if (content->size() > limit) content->resize(limit);
+    return std::move(*content);
+}
+
+bool sync_file(const std::filesystem::path& path) { return os::fs::sync(path).has_value(); }
+
+void sync_directory(const std::filesystem::path& dir) { (void)os::fs::sync(dir); }
+
+std::optional<ChangeStamp> change_stamp(const std::filesystem::path&) { return std::nullopt; }
+
+std::tm local_time(std::time_t t) {
+    std::tm tm{};
+    ::localtime_r(&t, &tm);
+    return tm;
+}
+
+}  // namespace xlings::platform
+
+namespace xlings::platform_impl {
+
+int system_status_code(int raw) { return raw; }
+
+std::FILE* create_new_file(const std::filesystem::path& path, bool& taken) {
+    std::error_code ec;
+    taken = std::filesystem::exists(std::filesystem::symlink_status(path, ec));
+    if (taken) return nullptr;
+    return std::fopen(path.string().c_str(), "wbx");   // C11: fails when the name exists
+}
+
+bool flush_to_disk(std::FILE* fp) { return std::fflush(fp) == 0; }
+
+std::error_code replace_file(const std::filesystem::path& from, const std::filesystem::path& to) {
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+    return ec;
+}
+
+}  // namespace xlings::platform_impl
+
+namespace xlings::platform {
+
+std::expected<bool, std::string> read_only_mount(const std::filesystem::path& path) {
+    return std::unexpected(path.string() + ": read-only namespace mount proof is not openkal's");
+}
+
+}  // namespace xlings::platform
+
+namespace xlings::platform_impl {
+
+bool clone_file(const std::filesystem::path&, const std::filesystem::path&) { return false; }
 
 }  // namespace xlings::platform_impl

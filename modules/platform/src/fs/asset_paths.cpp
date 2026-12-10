@@ -1,16 +1,3 @@
-module;
-#if defined(__linux__)
-#include <cerrno>
-#include <fcntl.h>
-#include <linux/fs.h>
-#include <sys/ioctl.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-#elif defined(__APPLE__)
-#include <cerrno>
-#include <stdio.h>
-#include <sys/clonefile.h>
-#endif
 module xlings.platform;
 import :asset_paths;
 import :fs_caps;
@@ -29,29 +16,6 @@ std::expected<bool, std::string> exchange_paths(const std::filesystem::path& fir
         std::error_code(error, is_windows ? std::system_category() : std::generic_category()).message());
 }
 
-namespace {
-
-// One regular file: shared blocks where the filesystem can, else a copy.
-bool clone_file_(const std::filesystem::path& from, const std::filesystem::path& to) {
-#if defined(__linux__)
-    const int in = ::open(from.c_str(), O_RDONLY | O_CLOEXEC);
-    if (in < 0) return false;
-    const int out = ::open(to.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-    if (out < 0) { ::close(in); return false; }
-    const bool cloned = ::ioctl(out, FICLONE, in) == 0;
-    ::close(out);
-    ::close(in);
-    if (!cloned) { std::error_code ec; std::filesystem::remove(to, ec); }
-    return cloned;
-#elif defined(__APPLE__)
-    return ::clonefile(from.c_str(), to.c_str(), CLONE_NOFOLLOW) == 0;
-#else
-    (void)from; (void)to;
-    return false;
-#endif
-}
-
-}  // namespace
 
 std::expected<std::size_t, std::string> copy_tree(const std::filesystem::path& from,
                                                   const std::filesystem::path& to) {
@@ -91,7 +55,7 @@ std::expected<std::size_t, std::string> copy_tree(const std::filesystem::path& f
         }
         if (!fs::is_regular_file(status)) continue;   // a socket or a device is not content
         if (fs::exists(fs::symlink_status(target, ec))) fs::remove(target, ec);
-        if (clone_file_(entry.path(), target)) {
+        if (platform_impl::clone_file(entry.path(), target)) {
             ++cloned;
         } else if (!fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing, ec) || ec) {
             return fail(entry.path(), ec);

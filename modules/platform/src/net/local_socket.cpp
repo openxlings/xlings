@@ -1,10 +1,8 @@
 module;
 
 #if defined(_WIN32)
-#define NOMINMAX
 #include <winsock2.h>
 #include <afunix.h>
-#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #pragma comment(lib, "ws2_32.lib")
 #else

@@ -1379,7 +1379,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 
 | 编号 | 事项 | 何时 |
 |---|---|---|
-| V1 | xlings 的依赖在 openkal-musl 上能否构建：tinyhttps、mbedtls、cmdline、json 已有先例；ftxui、libarchive、lua、xpkg 未验证。**结论（X0，mcpp 2026.12.7.2、openkal-platform 0.32.3）**：都能编译并链接进一个镜像——capi.lua 与 lua、cmdline、ftxui、nlohmann.json、libarchive 与它的五个压缩库、tinyhttps 与 mbedtls、xpkg。xlings 自己的构建停在 `modules/platform`（系统头文件），它由 X2a 换成 `mcpplibs.os`；第三方一侧没有缺口 | X0 |
+| V1 | xlings 的依赖在 openkal-musl 上能否构建：tinyhttps、mbedtls、cmdline、json 已有先例；ftxui、libarchive、lua、xpkg 未验证。**结论（X0，mcpp 2026.12.7.2、openkal-platform 0.32.3）**：都能编译并链接进一个镜像——capi.lua 与 lua、cmdline、ftxui、nlohmann.json、libarchive 与它的五个压缩库、tinyhttps 与 mbedtls、xpkg。xlings 自己的构建停在 `modules/platform`（系统头文件），它由 X2a 换成 `mcpplibs.os`；第三方一侧没有缺口。X2a 的 os 区域之后（ftxui 7.0.3 也在镜像里编译），它停在 `PATH_SEPARATOR`、`OS_NAME` 这两个构建所为的系统的常量，即镜像线要改成询问 `host()` 的地方（X5c） | X0 |
 | V2 | 各系统的 openkal 实现对"授权启动"强制到什么程度（文件、网络），够不够做钩子沙箱的第一后端 | X3d |
 | V3 | 身份与所有者在 openkal-musl 上的行为，宿主之门需要的最小动词集 | X2b |
 | V4 | 现在的 shim 转发为什么约 115 ms；新的分发能否进预算 | X5b |

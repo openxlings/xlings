@@ -237,8 +237,8 @@ namespace platform {
     // on to re-read the environment and exec `/bin/sh`.
     export std::string resolve_shell();
 
-    // Replace this process with an interactive shell. POSIX only, and it does
-    // not return on success.
+    // Replace this process with an interactive shell. It does not return on
+    // success; where nothing replaces a process (Windows, an image) it answers 127.
     //
     // This is not an optimisation. exec(2) hands the terminal to the shell
     // outright: it becomes the foreground process group leader, job control
@@ -252,9 +252,7 @@ namespace platform {
     // Windows has no exec, so `subos use` there really does have to park on
     // WaitForSingleObject; that is a genuine platform difference and the only
     // reason the two families diverge here.
-#if !defined(_WIN32)
     export int exec_replace_interactive_shell();
-#endif
 
     // Run one command through a shell and return its exit code. Used for
     // `--cmd` on every platform, and for interactive entry on Windows.

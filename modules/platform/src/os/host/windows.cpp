@@ -2,9 +2,15 @@
 // runtime. The manifest selects this unit for Windows.
 module;
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#include <time.h>
 #include <windows.h>
+#include <shellapi.h>
 #include <winioctl.h>
 
 module xlings.platform;
@@ -448,3 +454,415 @@ void FileLock::release() {
 
 } // namespace xlings::platform_impl
 
+// ── xlings.platform: what platform.cpp asks of the system (descriptors, programs, files, time) ──
+
+namespace xlings::platform {
+
+namespace {
+
+// FILE_RENAME_INFO as SetFileInformationByHandle reads it for
+// FileRenameInfoEx (winbase.h for _WIN32_WINNT >= WIN10_RS1; ntifs.h
+// FILE_RENAME_INFORMATION): a DWORD of flags in a union with the BOOLEAN
+// ReplaceIfExists, then RootDirectory, FileNameLength in bytes without a
+// terminator, and the name. Spelled here because the toolchain's headers
+// default to an older _WIN32_WINNT and then declare neither the union nor
+// the flags; the layout is the same either way (HANDLE alignment pads the
+// BOOLEAN to the DWORD's size).
+struct RenameInfoEx {
+    DWORD flags;
+    HANDLE root_directory;
+    DWORD file_name_length;
+    WCHAR file_name[1];
+};
+// FILE_INFO_BY_HANDLE_CLASS: FileRenameInfoEx is the 23rd enumerator (22),
+// after FileDispositionInfoEx (21) -- minwinbase.h.
+constexpr auto kFileRenameInfoEx = static_cast<FILE_INFO_BY_HANDLE_CLASS>(22);
+constexpr DWORD kRenameReplaceIfExists = 0x00000001;   // FILE_RENAME_FLAG_REPLACE_IF_EXISTS
+constexpr DWORD kRenamePosixSemantics = 0x00000002;    // FILE_RENAME_FLAG_POSIX_SEMANTICS
+
+// One rename of `from` over `to` with POSIX semantics: the name is replaced
+// even while other handles (opened with FILE_SHARE_DELETE) hold the old file,
+// and they keep reading the old content. nullopt when this system or file
+// system does not offer it (before Windows 10 1709: ERROR_INVALID_PARAMETER;
+// FAT, some network shares: ERROR_NOT_SUPPORTED, ERROR_INVALID_FUNCTION), so
+// the caller falls back to MoveFileExW; otherwise ERROR_SUCCESS or the error.
+std::optional<DWORD> posix_rename_(const std::filesystem::path& from, const std::filesystem::path& to) {
+    HANDLE h = ::CreateFileW(from.c_str(), DELETE | SYNCHRONIZE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return std::nullopt;
+    const auto name = std::filesystem::absolute(to).wstring();
+    const auto nameBytes = name.size() * sizeof(WCHAR);
+    std::vector<std::byte> buffer(sizeof(RenameInfoEx) + nameBytes);
+    auto* info = reinterpret_cast<RenameInfoEx*>(buffer.data());
+    info->flags = kRenameReplaceIfExists | kRenamePosixSemantics;
+    info->root_directory = nullptr;
+    info->file_name_length = static_cast<DWORD>(nameBytes);
+    std::memcpy(info->file_name, name.c_str(), nameBytes + sizeof(WCHAR));
+    const BOOL ok = ::SetFileInformationByHandle(h, kFileRenameInfoEx, info, static_cast<DWORD>(buffer.size()));
+    const DWORD err = ok ? ERROR_SUCCESS : ::GetLastError();
+    ::CloseHandle(h);
+    if (err == ERROR_INVALID_PARAMETER || err == ERROR_NOT_SUPPORTED || err == ERROR_INVALID_FUNCTION
+        || err == ERROR_CALL_NOT_IMPLEMENTED)
+        return std::nullopt;
+    return err;
+}
+
+DWORD replace_once_(const std::filesystem::path& from, const std::filesystem::path& to) {
+    if (auto done = posix_rename_(from, to)) return *done;
+    if (::MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return ERROR_SUCCESS;
+    return ::GetLastError();
+}
+
+// Replace `to` with `from` (#715). Another process holding `to` open without
+// FILE_SHARE_DELETE -- a reader through std::ifstream or _wfopen, an
+// antivirus scan, the search indexer -- makes the replacement fail with a
+// sharing violation or access denied for as long as it holds it, usually
+// milliseconds. That is retried for a bounded time; a target that cannot be
+// replaced however long one waits (a directory, a read-only file) is not.
+DWORD windows_replace_(const std::filesystem::path& from, const std::filesystem::path& to) {
+    using namespace std::chrono;
+    const auto deadline = steady_clock::now() + seconds(2);
+    auto pause = milliseconds(1);
+    for (;;) {
+        const DWORD err = replace_once_(from, to);
+        if (err != ERROR_SHARING_VIOLATION && err != ERROR_ACCESS_DENIED) return err;
+        const DWORD attributes = ::GetFileAttributesW(to.c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES
+            && (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY)) != 0)
+            return err;
+        if (steady_clock::now() + pause > deadline) return err;
+        std::this_thread::sleep_for(pause);
+        pause = std::min(pause * 2, milliseconds(20));
+    }
+}
+
+}  // namespace
+
+bool is_quota_exceeded(std::error_code ec) {
+    (void)ec;
+    return false;
+}
+
+int dup_stdout_fd() {
+        return ::_dup(1);
+    }
+
+bool write_fd(int fd, std::string_view data) {
+        if (fd < 0) return false;
+        const char* p = data.data();
+        std::size_t remaining = data.size();
+        while (remaining > 0) {
+            unsigned int chunk = static_cast<unsigned int>(
+                std::min<std::size_t>(remaining, 1u << 20));
+            int n = ::_write(fd, p, chunk);
+            if (n <= 0) return false;
+            p += n;
+            remaining -= static_cast<std::size_t>(n);
+        }
+        return true;
+    }
+
+void close_fd(int fd) {
+        if (fd < 0) return;
+        ::_close(fd);
+    }
+
+void divert_stderr_lines(std::function<bool(std::string_view)> divert, std::function<void(std::string_view)> sink) {
+        (void)divert;
+        (void)sink;
+    }
+
+StdoutCapture::StdoutCapture(std::function<void(std::string_view)> onLine) {
+        std::fflush(stdout);
+        savedFd_ = dup_stdout_fd();
+        if (savedFd_ < 0) return;  // best-effort: leave fd 1 untouched
+
+        int fds[2];
+        if (::_pipe(fds, 1u << 16, _O_BINARY) != 0) {
+            close_fd(savedFd_);
+            savedFd_ = -1;
+            return;
+        }
+        if (::_dup2(fds[1], 1) != 0) {
+            ::_close(fds[0]);
+            ::_close(fds[1]);
+            close_fd(savedFd_);
+            savedFd_ = -1;
+            return;
+        }
+        ::_close(fds[1]);
+        pipeRead_ = fds[0];
+
+        // EOF on pipeRead_ (a zero-length read) is the signal that fd 1 was
+        // handed back to the real terminal in the destructor -- that closes
+        // the pipe's last write-end reference, which is what unblocks this
+        // read() without any cooperative cancellation.
+        reader_ = std::thread([this, onLine = std::move(onLine)]() {
+            std::string buf;
+            char chunk[4096];
+            for (;;) {
+                int n = ::_read(pipeRead_, chunk, sizeof(chunk));
+                if (n <= 0) break;
+                for (int i = 0; i < n; ++i) {
+                    char c = chunk[i];
+                    if (c == '\n' || c == '\r') {
+                        if (!buf.empty()) { onLine(buf); buf.clear(); }
+                    } else {
+                        buf.push_back(c);
+                    }
+                }
+            }
+            if (!buf.empty()) onLine(buf);
+        });
+    }
+
+StdoutCapture::~StdoutCapture() {
+        if (savedFd_ < 0) return;
+        std::fflush(stdout);
+        ::_dup2(savedFd_, 1);
+        close_fd(savedFd_);
+        if (reader_.joinable()) reader_.join();
+        if (pipeRead_ >= 0) close_fd(pipeRead_);
+    }
+
+// Windows has no exec: `subos use` runs the shell as a child (run_shell_command).
+int exec_replace_interactive_shell() { return 127; }
+
+int run_shell_command(std::string_view command, bool interactive) {
+        std::cout.flush();
+        std::cerr.flush();
+        for (const auto& shell : shell_candidates()) {
+            auto argv = shell_command_argv(shell, command, interactive);
+            std::string commandLine;
+            if (shell.find("cmd") != std::string::npos && !interactive) {
+                // cmd.exe does not use CRT backslash escaping for the source
+                // following /c. /s deliberately strips this one outer quote
+                // pair and leaves quotes/metacharacters inside the command to
+                // cmd's own grammar.
+                commandLine = shell_quote(shell)
+                    + " /d /s /c \"" + std::string(command) + "\"";
+            } else {
+                for (const auto& arg : argv) {
+                    if (!commandLine.empty()) commandLine += ' ';
+                    commandLine += shell_quote(arg);
+                }
+            }
+            STARTUPINFOA startup{};
+            startup.cb = sizeof(startup);
+            PROCESS_INFORMATION process{};
+            if (!::CreateProcessA(nullptr, commandLine.data(), nullptr, nullptr,
+                                  TRUE, 0, nullptr, nullptr,
+                                  &startup, &process)) {
+                continue;
+            }
+            ::WaitForSingleObject(process.hProcess, INFINITE);
+            DWORD exitCode = 127;
+            ::GetExitCodeProcess(process.hProcess, &exitCode);
+            ::CloseHandle(process.hThread);
+            ::CloseHandle(process.hProcess);
+            return static_cast<int>(exitCode);
+        }
+        return 127;
+    }
+
+bool is_elevated() {
+    HANDLE token = nullptr;
+    if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    TOKEN_ELEVATION elevation{};
+    DWORD size = 0;
+    const bool ok = ::GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size);
+    ::CloseHandle(token);
+    return ok && elevation.TokenIsElevated != 0;
+}
+
+int run_elevated(const std::vector<std::string>& argv) {
+    if (argv.empty()) return 127;
+    if (is_elevated()) return run_argv(argv);
+    std::wstring parameters;
+    for (std::size_t i = 1; i < argv.size(); ++i) {
+        if (!parameters.empty()) parameters += L' ';
+        parameters += std::filesystem::path(shell_quote(argv[i])).wstring();
+    }
+    const auto file = std::filesystem::path(argv[0]).wstring();
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = L"runas";
+    info.lpFile = file.c_str();
+    info.lpParameters = parameters.c_str();
+    info.nShow = SW_HIDE;
+    if (!::ShellExecuteExW(&info) || !info.hProcess) {
+        auto err = ::GetLastError();
+        return (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) ? 127 : 126;
+    }
+    ::WaitForSingleObject(info.hProcess, INFINITE);
+    DWORD exitCode = 126;
+    ::GetExitCodeProcess(info.hProcess, &exitCode);
+    ::CloseHandle(info.hProcess);
+    return static_cast<int>(exitCode);
+}
+
+int run_argv(const std::vector<std::string>& argv) {
+        if (argv.empty()) return 127;
+        std::cout.flush();
+        std::cerr.flush();
+        // The program is created directly: its argv reaches it as given, by
+        // the rules it splits its command line with. Through cmd.exe (as
+        // std::system did for shims) `&` ran the rest as a command and `%`,
+        // `^` and `"` were rewritten. Only a command script needs cmd.exe,
+        // and gets what it can receive intact or nothing.
+        const auto wide = [](std::string_view s) {
+            std::wstring w;
+            if (s.empty()) return w;
+            const int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+            w.resize(static_cast<std::size_t>(n));
+            ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+            return w;
+        };
+        std::wstring application;
+        std::wstring commandLine;
+        if (is_command_script(argv.front())) {
+            if (!command_script_problem(argv).empty()) return 126;
+            std::error_code ec;
+            if (!std::filesystem::exists(std::filesystem::path(wide(argv.front())), ec)) return 127;
+            std::array<wchar_t, MAX_PATH> systemDir{};
+            const UINT n = ::GetSystemDirectoryW(systemDir.data(), static_cast<UINT>(systemDir.size()));
+            if (n == 0 || n >= systemDir.size()) return 126;
+            application = std::wstring(systemDir.data(), n) + L"\\cmd.exe";
+            commandLine = L"cmd.exe " + wide(windows_script_command_line(argv));
+        } else {
+            commandLine = wide(windows_command_line(argv));
+            // A path names the file to run, so nothing is searched for (and
+            // `/` separators are accepted); a bare name is searched as before.
+            if (const std::filesystem::path program(wide(argv.front())); program.is_absolute())
+                application = std::filesystem::path(program).make_preferred().wstring();
+        }
+        // This process's standard handles, explicitly and inheritable (as
+        // handoff_exec does): a redirected stdout -- a pipe from CI or a
+        // caller capturing the output -- is otherwise not guaranteed to reach
+        // the child.
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        startup.dwFlags = STARTF_USESTDHANDLES;
+        startup.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
+        startup.hStdOutput = ::GetStdHandle(STD_OUTPUT_HANDLE);
+        startup.hStdError = ::GetStdHandle(STD_ERROR_HANDLE);
+        for (HANDLE h : {startup.hStdInput, startup.hStdOutput, startup.hStdError})
+            if (h != nullptr && h != INVALID_HANDLE_VALUE)
+                ::SetHandleInformation(h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        PROCESS_INFORMATION process{};
+        if (!::CreateProcessW(application.empty() ? nullptr : application.c_str(), commandLine.data(),
+                              nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &process)) {
+            auto err = ::GetLastError();
+            return (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) ? 127 : 126;
+        }
+        ::WaitForSingleObject(process.hProcess, INFINITE);
+        DWORD exitCode = 127;
+        ::GetExitCodeProcess(process.hProcess, &exitCode);
+        ::CloseHandle(process.hThread);
+        ::CloseHandle(process.hProcess);
+        return static_cast<int>(exitCode);
+    }
+
+std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
+    // Every share mode: a writer replacing the file (write_file_atomic) or
+    // deleting it is never refused because this reader has it open (#715).
+    HANDLE h = ::CreateFileW(path.c_str(), GENERIC_READ,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        const auto err = ::GetLastError();
+        if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND)
+            return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
+        return std::unexpected(std::error_code(static_cast<int>(err), std::system_category()));
+    }
+    std::string content;
+    std::array<char, 65536> buffer{};
+    for (;;) {
+        const auto want = static_cast<DWORD>(std::min<std::size_t>(buffer.size(), limit - content.size()));
+        if (want == 0) break;
+        DWORD got = 0;
+        if (!::ReadFile(h, buffer.data(), want, &got, nullptr)) {
+            const auto err = ::GetLastError();
+            ::CloseHandle(h);
+            return std::unexpected(std::error_code(static_cast<int>(err), std::system_category()));
+        }
+        if (got == 0) break;
+        content.append(buffer.data(), got);
+    }
+    ::CloseHandle(h);
+    return content;
+}
+
+bool sync_file(const std::filesystem::path& path) {
+    const int fd = ::_wopen(path.wstring().c_str(), _O_RDWR | _O_BINARY);
+    if (fd < 0) return false;
+    const bool ok = ::_commit(fd) == 0;
+    ::_close(fd);
+    return ok;
+}
+
+void sync_directory(const std::filesystem::path& dir) {
+    (void)dir;  // no directory-handle fsync equivalent on Windows
+}
+
+std::tm local_time(std::time_t t) {
+    std::tm tm{};
+    ::localtime_s(&tm, &t);
+    return tm;
+}
+
+std::optional<ChangeStamp> change_stamp(const std::filesystem::path& path) {
+    (void)path;
+    return std::nullopt;
+}
+
+}  // namespace xlings::platform
+
+namespace xlings::platform_impl {
+
+int system_status_code(int raw) { return raw; }
+
+std::FILE* create_new_file(const std::filesystem::path& path, bool& taken) {
+    taken = false;
+    const int fd = ::_wopen(path.wstring().c_str(),
+        _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY | _O_NOINHERIT, _S_IREAD | _S_IWRITE);
+    if (fd < 0) {
+        taken = errno == EEXIST;
+        return nullptr;
+    }
+    std::FILE* fp = ::_fdopen(fd, "wb");
+    if (!fp) {
+        ::_close(fd);
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+    return fp;
+}
+
+bool flush_to_disk(std::FILE* fp) { return ::_commit(::_fileno(fp)) == 0; }
+
+std::error_code replace_file(const std::filesystem::path& from, const std::filesystem::path& to) {
+    if (const DWORD err = xlings::platform::windows_replace_(from, to); err != ERROR_SUCCESS)
+        return std::error_code(static_cast<int>(err), std::system_category());
+    return {};
+}
+
+}  // namespace xlings::platform_impl
+
+namespace xlings::platform {
+
+std::expected<bool, std::string> read_only_mount(const std::filesystem::path& path) {
+    return std::unexpected(path.string() + ": read-only namespace mount proof is unavailable on Windows");
+}
+
+}  // namespace xlings::platform
+
+namespace xlings::platform_impl {
+
+// No block sharing through a plain call here (ReFS block cloning is an ioctl on open handles).
+bool clone_file(const std::filesystem::path&, const std::filesystem::path&) { return false; }
+
+}  // namespace xlings::platform_impl

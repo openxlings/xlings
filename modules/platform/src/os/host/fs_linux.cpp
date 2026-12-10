@@ -1,5 +1,4 @@
 module;
-#if defined(__linux__)
 #include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -7,13 +6,11 @@ module;
 #include <sys/sysmacros.h>
 #include <sys/vfs.h>
 #include <unistd.h>
-#endif
 module xlings.platform;
 import :fs_caps;
 import std;
 
 // Linux's side of fs_caps (fs/fs_caps.cppm).
-#if defined(__linux__)
 namespace xlings::platform_impl {
 
 int rename_no_replace_native(const std::filesystem::path& from, const std::filesystem::path& to) {
@@ -84,4 +81,3 @@ std::vector<std::filesystem::path> runtime_dirs() {
 }
 
 }  // namespace xlings::platform_impl
-#endif

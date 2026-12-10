@@ -1,18 +1,15 @@
 module;
-#if defined(__APPLE__)
 #include <cerrno>
 #include <stdio.h>
 #include <sys/mount.h>
 #include <sys/param.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#endif
 module xlings.platform;
 import :fs_caps;
 import std;
 
 // macOS's side of fs_caps (fs/fs_caps.cppm).
-#if defined(__APPLE__)
 namespace xlings::platform_impl {
 
 int rename_no_replace_native(const std::filesystem::path& from, const std::filesystem::path& to) {
@@ -52,4 +49,3 @@ std::vector<std::filesystem::path> runtime_dirs() {
 }
 
 }  // namespace xlings::platform_impl
-#endif

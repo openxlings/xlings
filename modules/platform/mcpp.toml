@@ -51,16 +51,18 @@ sources = ["src/*.cppm", "src/*.cpp", "src/fs/*.cpp*", "src/isolation/*.cpp*", "
 # What this build is for (src/os/system), and what the host door will answer for xlings.platform:os
 # (src/os/host): one unit per target, the names declared once in src/os/os.cppm.
 [target.linux.build]
-sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/linux.cpp"]
+sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/linux.cpp", "src/os/host/fs_linux.cpp"]
 
 [target.macos.build]
-sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/macos.cpp"]
+sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_macos.cpp"]
 
 # Loopback TCP fixtures use Winsock on Windows; run_elevated / is_elevated use shell32 and advapi32.
 # bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
 [target.windows.build]
-sources = ["src/os/system/native.cppm", "src/os/host/windows.cpp"]
+sources = ["src/os/system/native.cppm", "src/os/host/windows.cpp", "src/os/host/fs_windows.cpp"]
 ldflags = ["-lws2_32", "-lshell32", "-ladvapi32", "-lbcrypt"]
+# Windows' headers as the units read them: no min/max macros, the lean set.
+cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 
 [target.'cfg(os = "openkal")'.build]
-sources = ["src/os/system/openkal.cppm", "src/os/host/openkal.cpp"]
+sources = ["src/os/system/openkal.cppm", "src/os/host/openkal.cpp", "src/os/host/fs_openkal.cpp"]
