@@ -1069,8 +1069,12 @@ runs = {
 | 归档、Lua、终端界面 | `libarchive`、`capi.lua`、`ftxui` | 不变；在 openkal-musl 上的构建由 X0 核对（V1） |
 | 没有对应的库的（例如 ELF 读取） | `modules/libs` | 留在用它的那个仓库；第二个使用者出现时提成库 |
 
+**用最新的版本。** 拆分分支上的库依赖取 mcpp-index 里的最新发布，工具（mcpp 等）取 xim 索引里的最新发布；每个
+checkpoint 开始前升一次，升级带来的变化在那个 checkpoint 里处理，不钉在一个旧版本上绕开。xlings 的 `.xlings.json`
+（之后是 `xlings.toml`）与 CI 里的 mcpp 随之更新。
+
 **头文件收在封装模块里，封装模块优先来自 mwrap**（原则 20，D25）。次序是：mcpp-index 里有模块形态的（`nlohmann.json`、
-`mcpplibs.*`）直接 `import`；头文件形态的库用它的 mwrap 封装（`mcpplibs.mwrap.<库>`）；mcpp-index 里还没有 mwrap 的，按
+`mcpplibs.*`）直接 `import`；同一个库有两种模块形态时（手写的 `mcpplibs.capi.lua` 与 mwrap 的 `mcpplibs.mwrap.lua`）用 mwrap 的那个；头文件形态的库用它的 mwrap 封装（`mcpplibs.mwrap.<库>`）；mcpp-index 里还没有 mwrap 的，按
 mcpp-index 的 mwrap 规范（`docs/mwrap.md`：仓库 `mcpplibs/<库>-m`，包 `mcpplibs.mwrap.<库>`，保留上游的名字与命名空间，宏映射在
 `<根>.macros`，实现依赖 `compat.<库>`）新建并发布，三个仓库与生态里别的项目一起复用（任务 U7）；只有不可复用的（内核接口、
 一个程序自己的平台后端）才是项目里的封装模块，每个库一个。
@@ -1079,7 +1083,8 @@ mcpp-index 的 mwrap 规范（`docs/mwrap.md`：仓库 `mcpplibs/<库>-m`，包 
 |---|---|---|
 | libarchive（`compat.libarchive`） | `src/core/xim` 的 3 个文件 | `mcpplibs.mwrap.libarchive`（mcpp-index 已有） |
 | C 标准库（`<cstdio>`、`<ctime>`、`<cstdlib>`、`<clocale>`） | `src/` 与 `modules/` 的几十处 | `import std` 给出的名字；宏（`stdout`、`EOF`、`errno`）用 `mcpplibs.mwrap.libc`（已有，它不链接任何东西，实现是目标的 C 库） |
-| Lua（`capi.lua`）、mbedtls、zlib、xz、zstd | 经 `mcpplibs.capi.lua` 与 tinyhttps，xlings 不直接读 | 不变；直接用到时是 `mcpplibs.mwrap.lua`、`.mbedtls`、`.zlib` 等（已有） |
+| Lua | libxpkg 与 xlings 经 `mcpplibs.capi.lua`（一份手写的 C API 封装，名字改成了 `lua::getfield` 这样） | `mcpplibs.mwrap.lua`（已有，lua-m）：上游的名字原样（`lua_getfield`、`luaL_newstate`），宏在 `.macros`；libxpkg（P2）与 xlings（X2a）换过去，`capi.lua` 不再被生态内的仓库依赖 |
+| mbedtls、zlib、xz、zstd | 经 tinyhttps 与 libarchive 的 `compat.*`，产品代码不直接读 | 产品代码直接用到时是 `mcpplibs.mwrap.mbedtls`、`.zlib`、`.xz`、`.zstd`（已有） |
 | ftxui（`compat.ftxui`） | `src/ui` 的 13 个文件、`src/core` 的若干个 | mcpp-index 没有：新建 `mcpplibs/ftxui-m`（`mcpplibs.mwrap.ftxui`，U7） |
 | Luban 的图形栈：SDL3、Dear ImGui、FreeType、HarfBuzz、libpng | `luban/os/window`、`xdesk` 的 `native/` | `mcpplibs.mwrap.sdl3`、`.imgui`、`.freetype`、`.harfbuzz`、`.libpng`（已有） |
 | Luban 的图形栈：xkbcommon、pixman、wayland-server、wlroots、nanosvg | `xdesk` 的 `native/` | mcpp-index 没有：U7 按 mwrap 规范新建；wlroots 若只有 xdesk 一个使用者且封装不划算，留作 xdesk 的封装模块，理由写进清单 |
@@ -2197,6 +2202,8 @@ flowchart LR
   base = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }
   ```
 
+- **依赖与工具用最新的发布**（§13.4）：每个 checkpoint 开始前，库依赖升到 mcpp-index 的最新版本，mcpp 升到 xim 索引
+  的最新版本。
 - **main 照常前进。** main 上的事（#762、修复发布）在每个 checkpoint 开始前合进拆分分支；冲突在分支上解决。
 - **可复现。** 分支依赖会动，所以每次 CI 在运行摘要里写出各仓库解析到的提交；"一起通过"的一组提交记在 xlings
   分支的联调清单 `tools/train.toml`（仓库、分支、提交）里，各道闸按清单判定。`mcpp.lock` 对分支依赖记下什么、
