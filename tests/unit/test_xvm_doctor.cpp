@@ -4,14 +4,7 @@
 // Split out of the former single 12.7k-line test_main.cpp. Section order
 // and contents are unchanged; only the file boundary is new.
 
-#include <gtest/gtest.h>
-#include <iomanip>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
-#if !defined(_WIN32)
-#include <unistd.h>  // geteuid — AtomicWriteTest skips permission cases as root
-#endif
+
 
 import std;
 import xlings.i18n;
@@ -57,6 +50,11 @@ import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 // These fixtures store absolute payload paths, so there is no `${XLINGS_HOME}`
 // to expand and the home is genuinely irrelevant here. Named rather than
 // written as `{}` at 50 call sites so that "no home" reads as a decision.
@@ -166,63 +164,63 @@ xlings::xvm::VersionDB dangling_edge_db_() {
 
 }  // namespace
 
-TEST(XvmDanglingEdge, TheRefusalIsReproducedBeforeAnythingIsFixed) {
+Suite XvmDanglingEdge__TheRefusalIsReproducedBeforeAnythingIsFixed{"XvmDanglingEdge.TheRefusalIsReproducedBeforeAnythingIsFixed", [] {
     const auto db = dangling_edge_db_();
     // This is the user-visible symptom: a version that resolved on 0.4.68.
     auto plan = xlings::xvm::plan_use_switch(db, {}, "gcc", "15.1.0", kNoHome);
-    ASSERT_FALSE(plan.has_value())
+    expect(fatal(!static_cast<bool>(plan.has_value())))
         << "the failing state under test no longer reproduces";
-    EXPECT_EQ(plan.error().code, "xvm-binding-version-missing");
-}
+    expect(eq(plan.error().code, "xvm-binding-version-missing"));
+}};
 
-TEST(XvmDanglingEdge, DoctorReportsIt) {
+Suite XvmDanglingEdge__DoctorReportsIt{"XvmDanglingEdge.DoctorReportsIt", [] {
     const auto db = dangling_edge_db_();
     const auto findings = xlings::xvm::inspect_binding_state(db, {});
 
     const auto it = std::ranges::find_if(findings, [](const auto& f) {
         return f.code == "xvm-legacy-edge-dangling";
     });
-    ASSERT_NE(it, findings.end())
+    expect(fatal(ne(it, findings.end())))
         << "a state that blocks `use` was invisible to doctor";
-    EXPECT_EQ(it->target, "gcc");
-    EXPECT_EQ(it->version, "15.1.0");
-    EXPECT_FALSE(it->hint.empty())
+    expect(eq(it->target, "gcc"));
+    expect(eq(it->version, "15.1.0"));
+    expect(!static_cast<bool>(it->hint.empty()))
         << "a finding the user cannot act on is not an improvement";
-}
+}};
 
-TEST(XvmDanglingEdge, PruningDropsOnlyTheEdgeThatNamesNothing) {
+Suite XvmDanglingEdge__PruningDropsOnlyTheEdgeThatNamesNothing{"XvmDanglingEdge.PruningDropsOnlyTheEdgeThatNamesNothing", [] {
     auto db = dangling_edge_db_();
     const auto plan = xlings::xvm::plan_dangling_edge_pruning(db);
-    ASSERT_EQ(plan.edges.size(), 1u) << "healthy edges must not be touched";
-    EXPECT_EQ(plan.edges[0].target, "gcc");
-    EXPECT_EQ(plan.edges[0].version, "15.1.0");
-    EXPECT_EQ(plan.edges[0].peerTarget, "xim-gnu-gcc");
-    EXPECT_EQ(plan.edges[0].peerVersion, "15.1.0");
+    expect(fatal(eq(plan.edges.size(), 1u))) << "healthy edges must not be touched";
+    expect(eq(plan.edges[0].target, "gcc"));
+    expect(eq(plan.edges[0].version, "15.1.0"));
+    expect(eq(plan.edges[0].peerTarget, "xim-gnu-gcc"));
+    expect(eq(plan.edges[0].peerVersion, "15.1.0"));
 
-    EXPECT_EQ(xlings::xvm::apply_dangling_edge_pruning(db, plan), 1u);
+    expect(eq(xlings::xvm::apply_dangling_edge_pruning(db, plan), 1u));
     // The 16.1.0 edges survive in both directions.
-    EXPECT_EQ(db.at("gcc").bindings.at("xim-gnu-gcc").at("16.1.0"), "16.1.0");
-    EXPECT_EQ(db.at("xim-gnu-gcc").bindings.at("gcc").at("16.1.0"), "16.1.0");
-    EXPECT_FALSE(db.at("gcc").bindings.at("xim-gnu-gcc").contains("15.1.0"));
-}
+    expect(eq(db.at("gcc").bindings.at("xim-gnu-gcc").at("16.1.0"), "16.1.0"));
+    expect(eq(db.at("xim-gnu-gcc").bindings.at("gcc").at("16.1.0"), "16.1.0"));
+    expect(!static_cast<bool>(db.at("gcc").bindings.at("xim-gnu-gcc").contains("15.1.0")));
+}};
 
-TEST(XvmDanglingEdge, AfterPruningTheSwitchWorksAgain) {
+Suite XvmDanglingEdge__AfterPruningTheSwitchWorksAgain{"XvmDanglingEdge.AfterPruningTheSwitchWorksAgain", [] {
     auto db = dangling_edge_db_();
     xlings::xvm::apply_dangling_edge_pruning(
         db, xlings::xvm::plan_dangling_edge_pruning(db));
 
     auto plan = xlings::xvm::plan_use_switch(db, {}, "gcc", "15.1.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
     // gcc@15.1.0 stands alone once the edge to the missing anchor is gone --
     // which is what 0.4.68 did, and what the user expects.
-    EXPECT_EQ(plan->members.size(), 1u);
-    EXPECT_EQ(plan->members.at("gcc"), "15.1.0");
+    expect(eq(plan->members.size(), 1u));
+    expect(eq(plan->members.at("gcc"), "15.1.0"));
     // 16.1.0 still resolves as a release, so pruning did not flatten
     // everything into standalone entries.
     auto still = xlings::xvm::plan_use_switch(db, {}, "gcc", "16.1.0", kNoHome);
-    ASSERT_TRUE(still.has_value()) << still.error().what;
-    EXPECT_EQ(still->members.size(), 2u);
-}
+    expect(fatal(static_cast<bool>(still.has_value()))) << still.error().what;
+    expect(eq(still->members.size(), 2u));
+}};
 
 // An edge recorded under a version that is not registered is pruned too.
 //
@@ -239,7 +237,7 @@ TEST(XvmDanglingEdge, AfterPruningTheSwitchWorksAgain) {
 // present and succeeded with them removed. Nothing reported them, no repair
 // touched them, and `--fix` reacted to the failing install by removing the
 // package.
-TEST(XvmDanglingEdge, EdgesKeyedAtAnUnregisteredOwnerVersionArePruned) {
+Suite XvmDanglingEdge__EdgesKeyedAtAnUnregisteredOwnerVersionArePruned{"XvmDanglingEdge.EdgesKeyedAtAnUnregisteredOwnerVersionArePruned", [] {
     auto db = dangling_edge_db_();
     db["gcc"].bindings["ghost"]["9.9.9"] = "9.9.9";  // owner version absent
 
@@ -248,18 +246,18 @@ TEST(XvmDanglingEdge, EdgesKeyedAtAnUnregisteredOwnerVersionArePruned) {
         return edge.target == "gcc" && edge.version == "9.9.9"
             && edge.peerTarget == "ghost";
     });
-    EXPECT_TRUE(pruned) << "left an edge that blocks every future install of "
+    expect(static_cast<bool>(pruned)) << "left an edge that blocks every future install of "
                            "its owner";
 
     xlings::xvm::apply_dangling_edge_pruning(db, plan);
     const auto edgeIt = db.at("gcc").bindings.find("ghost");
-    EXPECT_TRUE(edgeIt == db.at("gcc").bindings.end()
-                || !edgeIt->second.contains("9.9.9"));
-}
+    expect(static_cast<bool>(edgeIt == db.at("gcc").bindings.end()
+                || !edgeIt->second.contains("9.9.9")));
+}};
 
 // ...and a healthy edge under a registered owner version is untouched, so the
 // widened rule cannot start eating live releases.
-TEST(XvmDanglingEdge, EdgesUnderARegisteredOwnerVersionSurvive) {
+Suite XvmDanglingEdge__EdgesUnderARegisteredOwnerVersionSurvive{"XvmDanglingEdge.EdgesUnderARegisteredOwnerVersionSurvive", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].type = "program";
     db["gcc"].versions["16.1.0"].path = "/pkg/gcc/16.1.0/bin";
@@ -272,10 +270,10 @@ TEST(XvmDanglingEdge, EdgesUnderARegisteredOwnerVersionSurvive) {
     db["gcc"].bindings["g++"]["15.1.0"] = "15.1.0";
     db["g++"].bindings["gcc"]["15.1.0"] = "15.1.0";
 
-    EXPECT_TRUE(xlings::xvm::plan_dangling_edge_pruning(db).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::plan_dangling_edge_pruning(db).empty()));
+}};
 
-TEST(XvmDanglingEdge, AHealthyDatabaseYieldsNoPruning) {
+Suite XvmDanglingEdge__AHealthyDatabaseYieldsNoPruning{"XvmDanglingEdge.AHealthyDatabaseYieldsNoPruning", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].type = "program";
     db["gcc"].versions["16.1.0"].path = "/pkg/gcc/16.1.0/bin";
@@ -284,8 +282,8 @@ TEST(XvmDanglingEdge, AHealthyDatabaseYieldsNoPruning) {
     db["gcc"].bindings["g++"]["16.1.0"] = "16.1.0";
     db["g++"].bindings["gcc"]["16.1.0"] = "16.1.0";
 
-    EXPECT_TRUE(xlings::xvm::plan_dangling_edge_pruning(db).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::plan_dangling_edge_pruning(db).empty()));
+}};
 
 // ============================================================
 // inspect_binding_state — name the entry that made `use` refuse
@@ -334,16 +332,16 @@ bool has_code_(const std::vector<xlings::xvm::BindingFinding>& findings,
 
 }  // namespace
 
-TEST(XvmInspect, CleanStateReportsNothing) {
+Suite XvmInspect__CleanStateReportsNothing{"XvmInspect.CleanStateReportsNothing", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}});
     const xlings::xvm::Workspace ws{{"gcc", "15.1.0"}, {"g++", "15.1.0"}};
 
-    EXPECT_TRUE(xlings::xvm::inspect_binding_state(db, ws).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::inspect_binding_state(db, ws).empty()));
+}};
 
-TEST(XvmInspect, NamesTheCorruptFieldAndItsEntry) {
+Suite XvmInspect__NamesTheCorruptFieldAndItsEntry{"XvmInspect.NamesTheCorruptFieldAndItsEntry", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0", {{"gcc", "15.1.0"}});
     db.at("gcc").versions.at("15.1.0").bindingIntegrityIssues = {
@@ -353,17 +351,17 @@ TEST(XvmInspect, NamesTheCorruptFieldAndItsEntry) {
     const auto findings =
         xlings::xvm::inspect_binding_state(db, {{"gcc", "15.1.0"}});
 
-    ASSERT_FALSE(findings.empty());
+    expect(fatal(!static_cast<bool>(findings.empty())));
     const auto& first = findings.front();
-    EXPECT_EQ(first.code, "xvm-binding-metadata-corrupt");
-    EXPECT_EQ(first.target, "gcc");
+    expect(eq(first.code, "xvm-binding-metadata-corrupt"));
+    expect(eq(first.target, "gcc"));
     // The JSON Pointer is the whole point: it is what turns "your state is
     // bad" into something a user can actually go and look at.
-    EXPECT_EQ(first.field, "/bindingGroup/rootVersion");
-    EXPECT_FALSE(first.hint.empty());
-}
+    expect(eq(first.field, "/bindingGroup/rootVersion"));
+    expect(!static_cast<bool>(first.hint.empty()));
+}};
 
-TEST(XvmInspect, ReportsAReleaseWithAMissingMember) {
+Suite XvmInspect__ReportsAReleaseWithAMissingMember{"XvmInspect.ReportsAReleaseWithAMissingMember", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}});
@@ -372,11 +370,11 @@ TEST(XvmInspect, ReportsAReleaseWithAMissingMember) {
     const auto findings =
         xlings::xvm::inspect_binding_state(db, {{"gcc", "15.1.0"}});
 
-    EXPECT_TRUE(has_code_(findings, "xvm-binding-version-missing"))
+    expect(static_cast<bool>(has_code_(findings, "xvm-binding-version-missing")))
         << "a dangling member must be named, not just make `use` refuse";
-}
+}};
 
-TEST(XvmInspect, ReportsAnIncoherentActiveRelease) {
+Suite XvmInspect__ReportsAnIncoherentActiveRelease{"XvmInspect.ReportsAnIncoherentActiveRelease", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}});
@@ -388,27 +386,27 @@ TEST(XvmInspect, ReportsAnIncoherentActiveRelease) {
     const auto findings = xlings::xvm::inspect_binding_state(
         db, {{"gcc", "15.1.0"}, {"g++", "16.1.0"}});
 
-    EXPECT_TRUE(has_code_(findings, "xvm-active-group-incoherent"));
+    expect(static_cast<bool>(has_code_(findings, "xvm-active-group-incoherent")));
     const auto incoherent = std::ranges::find_if(findings, [](const auto& f) {
         return f.code == "xvm-active-group-incoherent";
     });
-    EXPECT_NE(incoherent->hint.find("xlings use"), std::string::npos)
+    expect(ne(incoherent->hint.find("xlings use"), std::string::npos))
         << "the hint has to name the command that fixes it";
-}
+}};
 
-TEST(XvmInspect, ReportsAnActiveVersionThatIsNotRegistered) {
+Suite XvmInspect__ReportsAnActiveVersionThatIsNotRegistered{"XvmInspect.ReportsAnActiveVersionThatIsNotRegistered", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0", {{"gcc", "15.1.0"}});
 
     const auto findings =
         xlings::xvm::inspect_binding_state(db, {{"gcc", "99.0.0"}});
 
-    EXPECT_TRUE(has_code_(findings, "xvm-active-version-missing"));
-}
+    expect(static_cast<bool>(has_code_(findings, "xvm-active-version-missing")));
+}};
 
 // A target is a program name, not a package: the hint must not send the user
 // to `xlings install c++`, which installs nothing they meant.
-TEST(XvmInspect, TheUnregisteredActiveHintDoesNotTreatTheTargetAsAPackage) {
+Suite XvmInspect__TheUnregisteredActiveHintDoesNotTreatTheTargetAsAPackage{"XvmInspect.TheUnregisteredActiveHintDoesNotTreatTheTargetAsAPackage", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:llvm", "23.1.3", {{"c++", "23.1.3"}});
 
@@ -418,16 +416,16 @@ TEST(XvmInspect, TheUnregisteredActiveHintDoesNotTreatTheTargetAsAPackage) {
     const auto missing = std::ranges::find_if(findings, [](const auto& f) {
         return f.code == "xvm-active-version-missing";
     });
-    ASSERT_NE(missing, findings.end());
-    EXPECT_EQ(missing->hint.find("xlings install c++"), std::string::npos) << missing->hint;
-    EXPECT_NE(missing->hint.find("xlings self doctor --fix"), std::string::npos) << missing->hint;
-}
+    expect(fatal(ne(missing, findings.end())));
+    expect(eq(missing->hint.find("xlings install c++"), std::string::npos)) << missing->hint;
+    expect(ne(missing->hint.find("xlings self doctor --fix"), std::string::npos)) << missing->hint;
+}};
 
 // The user's home (mcpp design 2026-10-17): gcc's `c++@16.1.0` active and in
 // installed[], its registration gone, llvm's `c++@23.1.3` registered. The
 // scope repair -- doctor's and every metadata transaction's -- drops exactly
 // the two references into nothing and leaves everything registered alone.
-TEST(XvmInspect, ScopeReferenceRepairDropsOnlyWhatHasNoRegistration) {
+Suite XvmInspect__ScopeReferenceRepairDropsOnlyWhatHasNoRegistration{"XvmInspect.ScopeReferenceRepairDropsOnlyWhatHasNoRegistration", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:llvm", "23.1.3", {{"c++", "23.1.3"}, {"clang", "23.1.3"}});
 
@@ -436,23 +434,23 @@ TEST(XvmInspect, ScopeReferenceRepairDropsOnlyWhatHasNoRegistration) {
         {"c++", {"23.1.3", "16.1.0"}}, {"clang", {"23.1.3"}}};
     const auto plan = xlings::xvm::plan_scope_reference_repair(db, active, installed);
 
-    EXPECT_EQ(plan.deactivate, std::vector<std::string>{"c++"});
-    ASSERT_EQ(plan.dropInstalled.size(), 1u);
-    EXPECT_EQ(plan.dropInstalled[0], std::make_pair(std::string("c++"), std::string("16.1.0")));
+    expect(eq(plan.deactivate, std::vector<std::string>{"c++"}));
+    expect(fatal(eq(plan.dropInstalled.size(), 1u)));
+    expect(eq(plan.dropInstalled[0], std::make_pair(std::string("c++"), std::string("16.1.0"))));
 
     xlings::xvm::SubosWorkspace scope{.active = active, .installed = installed};
-    EXPECT_EQ(xlings::xvm::apply_subos_metadata_repair(scope, plan), 2u);
-    EXPECT_FALSE(scope.active.contains("c++"));
-    EXPECT_EQ(scope.active.at("clang"), "23.1.3");
-    EXPECT_EQ(scope.installed.at("c++"), std::vector<std::string>{"23.1.3"});
+    expect(eq(xlings::xvm::apply_subos_metadata_repair(scope, plan), 2u));
+    expect(!static_cast<bool>(scope.active.contains("c++")));
+    expect(eq(scope.active.at("clang"), "23.1.3"));
+    expect(eq(scope.installed.at("c++"), std::vector<std::string>{"23.1.3"}));
 
     // A coherent scope plans nothing: the normalization is free where nothing
     // is wrong.
-    EXPECT_TRUE(xlings::xvm::plan_scope_reference_repair(db, scope.active, scope.installed)
-                    .deactivate.empty());
-}
+    expect(static_cast<bool>(xlings::xvm::plan_scope_reference_repair(db, scope.active, scope.installed)
+                    .deactivate.empty()));
+}};
 
-TEST(XvmInspect, ABrokenReleaseIsReportedOncePerRelease) {
+Suite XvmInspect__ABrokenReleaseIsReportedOncePerRelease{"XvmInspect.ABrokenReleaseIsReportedOncePerRelease", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}, {"gcc-ar", "15.1.0"}});
@@ -462,12 +460,12 @@ TEST(XvmInspect, ABrokenReleaseIsReportedOncePerRelease) {
 
     // Five members short one member is one problem. Reporting it per member
     // buries everything else in the output.
-    EXPECT_EQ(std::ranges::count_if(findings, [](const auto& f) {
+    expect(eq(std::ranges::count_if(findings, [](const auto& f) {
                   return f.code == "xvm-binding-version-missing";
-              }), 1);
-}
+              }), 1));
+}};
 
-TEST(XvmInspect, LegacyStateWithoutGroupsIsNotFlagged) {
+Suite XvmInspect__LegacyStateWithoutGroupsIsNotFlagged{"XvmInspect.LegacyStateWithoutGroupsIsNotFlagged", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1.0.0"].path = "/pkg";
@@ -475,11 +473,10 @@ TEST(XvmInspect, LegacyStateWithoutGroupsIsNotFlagged) {
 
     // Pre-0.4.70 databases carry no group metadata at all. They are not
     // broken, and doctor must not tell users otherwise.
-    EXPECT_TRUE(
-        xlings::xvm::inspect_binding_state(db, {{"tool", "1.0.0"}}).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::inspect_binding_state(db, {{"tool", "1.0.0"}}).empty()));
+}};
 
-TEST(XvmInspect, DeactivationTakesDownEveryMemberOfAnIncoherentRelease) {
+Suite XvmInspect__DeactivationTakesDownEveryMemberOfAnIncoherentRelease{"XvmInspect.DeactivationTakesDownEveryMemberOfAnIncoherentRelease", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}, {"gcc-ar", "15.1.0"}});
@@ -492,23 +489,23 @@ TEST(XvmInspect, DeactivationTakesDownEveryMemberOfAnIncoherentRelease) {
 
     // Leaving the agreeing members active would just swap one incoherent
     // state for another, so the whole release comes down.
-    EXPECT_TRUE(plan.targets.contains("gcc"));
-    EXPECT_TRUE(plan.targets.contains("g++"));
-    EXPECT_TRUE(plan.targets.contains("gcc-ar"));
-    EXPECT_NE(plan.targets.at("gcc").find("pkgindex:gcc@"), std::string::npos)
+    expect(static_cast<bool>(plan.targets.contains("gcc")));
+    expect(static_cast<bool>(plan.targets.contains("g++")));
+    expect(static_cast<bool>(plan.targets.contains("gcc-ar")));
+    expect(ne(plan.targets.at("gcc").find("pkgindex:gcc@"), std::string::npos))
         << "the plan must say which release the target belonged to";
-}
+}};
 
-TEST(XvmInspect, DeactivationLeavesACoherentWorkspaceAlone) {
+Suite XvmInspect__DeactivationLeavesACoherentWorkspaceAlone{"XvmInspect.DeactivationLeavesACoherentWorkspaceAlone", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}});
     const xlings::xvm::Workspace ws{{"gcc", "15.1.0"}, {"g++", "15.1.0"}};
 
-    EXPECT_TRUE(xlings::xvm::plan_incoherent_deactivation(db, ws).targets.empty());
-}
+    expect(static_cast<bool>(xlings::xvm::plan_incoherent_deactivation(db, ws).targets.empty()));
+}};
 
-TEST(XvmInspect, DeactivationIgnoresUnresolvableReleases) {
+Suite XvmInspect__DeactivationIgnoresUnresolvableReleases{"XvmInspect.DeactivationIgnoresUnresolvableReleases", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}});
@@ -516,12 +513,11 @@ TEST(XvmInspect, DeactivationIgnoresUnresolvableReleases) {
 
     // A release that does not resolve is a different problem, and repairing
     // it means dropping stored metadata. --fix must not do that silently.
-    EXPECT_TRUE(
-        xlings::xvm::plan_incoherent_deactivation(db, {{"gcc", "15.1.0"}})
-            .targets.empty());
-}
+    expect(static_cast<bool>(xlings::xvm::plan_incoherent_deactivation(db, {{"gcc", "15.1.0"}})
+            .targets.empty()));
+}};
 
-TEST(XvmInspect, DeactivationLeavesUngroupedTargetsAlone) {
+Suite XvmInspect__DeactivationLeavesUngroupedTargetsAlone{"XvmInspect.DeactivationLeavesUngroupedTargetsAlone", [] {
     xlings::xvm::VersionDB db;
     inspect_group_(db, "pkgindex:gcc", "15.1.0",
                    {{"gcc", "15.1.0"}, {"g++", "15.1.0"}});
@@ -534,8 +530,8 @@ TEST(XvmInspect, DeactivationLeavesUngroupedTargetsAlone) {
     const auto plan = xlings::xvm::plan_incoherent_deactivation(db, ws);
 
     // An unrelated single package must not be collateral damage.
-    EXPECT_FALSE(plan.targets.contains("editor"));
-}
+    expect(!static_cast<bool>(plan.targets.contains("editor")));
+}};
 
 // ============================================================
 // XvmUserError — every failure kind is explainable
@@ -553,23 +549,23 @@ void expect_every_kind_described_(const std::vector<Kind>& kinds,
     std::set<std::string_view> codes;
     for (const auto kind : kinds) {
         const auto described = xlings::xvm::describe_kind(kind);
-        EXPECT_NE(described.code, xlings::xvm::kUnclassifiedCode)
+        expect(ne(described.code, xlings::xvm::kUnclassifiedCode))
             << label << " kind " << static_cast<int>(kind)
             << " has no user-facing description";
-        EXPECT_FALSE(described.hint.empty())
+        expect(!static_cast<bool>(described.hint.empty()))
             << label << " kind " << static_cast<int>(kind) << " has no hint";
-        EXPECT_TRUE(described.code.starts_with("xvm-"))
+        expect(static_cast<bool>(described.code.starts_with("xvm-")))
             << "code should be namespaced: " << described.code;
-        EXPECT_TRUE(codes.insert(described.code).second)
+        expect(static_cast<bool>(codes.insert(described.code).second))
             << "duplicate code " << described.code
             << " — codes are searchable identifiers and must be unique";
     }
-    EXPECT_EQ(codes.size(), kinds.size());
+    expect(eq(codes.size(), kinds.size()));
 }
 
 }  // namespace
 
-TEST(XvmUserError, EveryRegistrationKindHasACodeAndHint) {
+Suite XvmUserError__EveryRegistrationKindHasACodeAndHint{"XvmUserError.EveryRegistrationKindHasACodeAndHint", [] {
     using K = xlings::xvm::RegistrationErrorKind;
     expect_every_kind_described_<K>(
         {K::InvalidBatchIdentity, K::InvalidNodeIdentity, K::InvalidNodePayload,
@@ -581,18 +577,18 @@ TEST(XvmUserError, EveryRegistrationKindHasACodeAndHint) {
          K::InvalidHeader, K::HeaderGroupNotFound, K::HeaderAmbiguous,
          K::BindingValidationFailed},
         "RegistrationErrorKind");
-}
+}};
 
-TEST(XvmUserError, EveryRemovalKindHasACodeAndHint) {
+Suite XvmUserError__EveryRemovalKindHasACodeAndHint{"XvmUserError.EveryRemovalKindHasACodeAndHint", [] {
     using K = xlings::xvm::RemovalErrorKind;
     expect_every_kind_described_<K>(
         {K::VersionNotFound, K::AmbiguousVersion, K::AsymmetricEdge,
          K::SelectionInvalid, K::ProviderRequired, K::ProviderMismatch,
          K::ProviderVersionNotFound, K::VersionMismatch},
         "RemovalErrorKind");
-}
+}};
 
-TEST(XvmUserError, EveryBindingKindHasACodeAndHint) {
+Suite XvmUserError__EveryBindingKindHasACodeAndHint{"XvmUserError.EveryBindingKindHasACodeAndHint", [] {
     using K = xlings::xvm::BindingErrorKind;
     expect_every_kind_described_<K>(
         {K::InvalidGraph, K::TargetNotFound, K::VersionNotFound,
@@ -603,9 +599,9 @@ TEST(XvmUserError, EveryBindingKindHasACodeAndHint) {
          K::PartialProviderMetadata, K::ProviderMetadataInLegacyGraph,
          K::MetadataIntegrityIssue},
         "BindingErrorKind");
-}
+}};
 
-TEST(XvmUserError, RenderCarriesEveryFieldTheUserNeeds) {
+Suite XvmUserError__RenderCarriesEveryFieldTheUserNeeds{"XvmUserError.RenderCarriesEveryFieldTheUserNeeds", [] {
     const xlings::xvm::RegistrationError error{
         .kind = xlings::xvm::RegistrationErrorKind::OwnershipConflict,
         .path = "/nodes/2",
@@ -617,16 +613,16 @@ TEST(XvmUserError, RenderCarriesEveryFieldTheUserNeeds) {
     const auto rendered = xlings::xvm::render(
         xlings::xvm::describe(error, "pkgindex:gcc@15.1.0"), true);
 
-    EXPECT_NE(rendered.find("owned by 'pkgindex:llvm@20.1.7'"), std::string::npos);
-    EXPECT_NE(rendered.find("xvm-ownership-conflict"), std::string::npos);
-    EXPECT_NE(rendered.find("pkgindex:gcc@15.1.0"), std::string::npos);
-    EXPECT_NE(rendered.find("gcc@15.1.0"), std::string::npos);
-    EXPECT_NE(rendered.find("/nodes/2"), std::string::npos);
-    EXPECT_NE(rendered.find("uninstall that package first"), std::string::npos);
-    EXPECT_NE(rendered.find("nothing was changed"), std::string::npos);
-}
+    expect(ne(rendered.find("owned by 'pkgindex:llvm@20.1.7'"), std::string::npos));
+    expect(ne(rendered.find("xvm-ownership-conflict"), std::string::npos));
+    expect(ne(rendered.find("pkgindex:gcc@15.1.0"), std::string::npos));
+    expect(ne(rendered.find("gcc@15.1.0"), std::string::npos));
+    expect(ne(rendered.find("/nodes/2"), std::string::npos));
+    expect(ne(rendered.find("uninstall that package first"), std::string::npos));
+    expect(ne(rendered.find("nothing was changed"), std::string::npos));
+}};
 
-TEST(XvmUserError, NothingWasChangedIsOnlyClaimedWhenAsked) {
+Suite XvmUserError__NothingWasChangedIsOnlyClaimedWhenAsked{"XvmUserError.NothingWasChangedIsOnlyClaimedWhenAsked", [] {
     const xlings::xvm::RemovalError error{
         .kind = xlings::xvm::RemovalErrorKind::AmbiguousVersion,
         .target = "cc",
@@ -636,12 +632,11 @@ TEST(XvmUserError, NothingWasChangedIsOnlyClaimedWhenAsked) {
 
     // The line is a promise about stored state, so it must never appear
     // unless the caller vouched for it.
-    EXPECT_EQ(xlings::xvm::render(xlings::xvm::describe(error), false)
-                  .find("nothing was changed"),
-              std::string::npos);
-}
+    expect(eq(xlings::xvm::render(xlings::xvm::describe(error), false)
+                  .find("nothing was changed"), std::string::npos));
+}};
 
-TEST(XvmUserError, PeerOfAnAsymmetricEdgeIsShown) {
+Suite XvmUserError__PeerOfAnAsymmetricEdgeIsShown{"XvmUserError.PeerOfAnAsymmetricEdgeIsShown", [] {
     const xlings::xvm::RemovalError error{
         .kind = xlings::xvm::RemovalErrorKind::AsymmetricEdge,
         .target = "gcc",
@@ -653,10 +648,9 @@ TEST(XvmUserError, PeerOfAnAsymmetricEdgeIsShown) {
 
     // Without the peer the message names only one side of a two-sided
     // problem, which is not enough to go look at anything.
-    EXPECT_NE(xlings::xvm::render(xlings::xvm::describe(error), true)
-                  .find("peer g++@15.1.0"),
-              std::string::npos);
-}
+    expect(ne(xlings::xvm::render(xlings::xvm::describe(error), true)
+                  .find("peer g++@15.1.0"), std::string::npos));
+}};
 
 // ============================================================
 // attach_legacy_header_dir — keep `xlings use` able to swap headers
@@ -698,42 +692,39 @@ xlings::xvm::VersionDB db_with_(const std::string& target,
 
 }  // namespace
 
-TEST(LegacyHeaderDir, SetsIncludedirOnThePackageVersion) {
+Suite LegacyHeaderDir__SetsIncludedirOnThePackageVersion{"LegacyHeaderDir.SetsIncludedirOnThePackageVersion", [] {
     auto db = db_with_("gcc", "15.1.0");
     const std::vector<xlings::xim::XpkgFilesystemEffect> effects{
         header_effect_("/xpkgs/gcc/15.1.0/include"),
     };
 
-    EXPECT_EQ(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 1u);
-    EXPECT_EQ(db.at("gcc").versions.at("15.1.0").includedir,
-              "/xpkgs/gcc/15.1.0/include");
-}
+    expect(eq(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 1u));
+    expect(eq(db.at("gcc").versions.at("15.1.0").includedir, "/xpkgs/gcc/15.1.0/include"));
+}};
 
-TEST(LegacyHeaderDir, DoesNotCreateAPhantomTarget) {
+Suite LegacyHeaderDir__DoesNotCreateAPhantomTarget{"LegacyHeaderDir.DoesNotCreateAPhantomTarget", [] {
     xlings::xvm::VersionDB db;
     const std::vector<xlings::xim::XpkgFilesystemEffect> effects{
         header_effect_("/xpkgs/headers-only/1.0/include"),
     };
 
-    EXPECT_EQ(
-        xlings::xim::attach_legacy_header_dir(db, "headers-only", "1.0", effects),
-        0u);
-    EXPECT_TRUE(db.empty()) << "a headers op invented a target entry";
-}
+    expect(eq(xlings::xim::attach_legacy_header_dir(db, "headers-only", "1.0", effects), 0u));
+    expect(static_cast<bool>(db.empty())) << "a headers op invented a target entry";
+}};
 
-TEST(LegacyHeaderDir, DoesNotCreateAPhantomVersion) {
+Suite LegacyHeaderDir__DoesNotCreateAPhantomVersion{"LegacyHeaderDir.DoesNotCreateAPhantomVersion", [] {
     auto db = db_with_("gcc", "16.1.0");
     const std::vector<xlings::xim::XpkgFilesystemEffect> effects{
         header_effect_("/xpkgs/gcc/15.1.0/include"),
     };
 
-    EXPECT_EQ(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 0u);
-    EXPECT_FALSE(db.at("gcc").versions.contains("15.1.0"))
+    expect(eq(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 0u));
+    expect(!static_cast<bool>(db.at("gcc").versions.contains("15.1.0")))
         << "a headers op invented a version entry";
-    EXPECT_EQ(db.at("gcc").versions.size(), 1u);
-}
+    expect(eq(db.at("gcc").versions.size(), 1u));
+}};
 
-TEST(LegacyHeaderDir, LastHeadersEffectWins) {
+Suite LegacyHeaderDir__LastHeadersEffectWins{"LegacyHeaderDir.LastHeadersEffectWins", [] {
     auto db = db_with_("gcc", "15.1.0");
     const std::vector<xlings::xim::XpkgFilesystemEffect> effects{
         header_effect_("/first/include"),
@@ -742,11 +733,11 @@ TEST(LegacyHeaderDir, LastHeadersEffectWins) {
 
     // Matches the pre-batch behavior: the installer assigned per op, so the
     // last `headers` op of a recipe was the one that stuck.
-    EXPECT_EQ(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 1u);
-    EXPECT_EQ(db.at("gcc").versions.at("15.1.0").includedir, "/second/include");
-}
+    expect(eq(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 1u));
+    expect(eq(db.at("gcc").versions.at("15.1.0").includedir, "/second/include"));
+}};
 
-TEST(LegacyHeaderDir, IgnoresNonHeaderEffects) {
+Suite LegacyHeaderDir__IgnoresNonHeaderEffects{"LegacyHeaderDir.IgnoresNonHeaderEffects", [] {
     auto db = db_with_("gcc", "15.1.0");
     const std::vector<xlings::xim::XpkgFilesystemEffect> effects{
         {
@@ -760,9 +751,9 @@ TEST(LegacyHeaderDir, IgnoresNonHeaderEffects) {
         },
     };
 
-    EXPECT_EQ(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 0u);
-    EXPECT_TRUE(db.at("gcc").versions.at("15.1.0").includedir.empty());
-}
+    expect(eq(xlings::xim::attach_legacy_header_dir(db, "gcc", "15.1.0", effects), 0u));
+    expect(static_cast<bool>(db.at("gcc").versions.at("15.1.0").includedir.empty()));
+}};
 
 // ============================================================
 // Sysroot ownership: what xlings put there vs what it found
@@ -792,57 +783,56 @@ xlings::xvm::VersionDB owned_db_() {
 
 }  // namespace
 
-TEST(XvmSysrootOwnership, ALinkIntoThePayloadStoreIsOurs) {
+Suite XvmSysrootOwnership__ALinkIntoThePayloadStoreIsOurs{"XvmSysrootOwnership.ALinkIntoThePayloadStoreIsOurs", [] {
     const std::vector<xlings::xvm::SysrootEntry> entries{
         {.path = "usr/include/demo.h",
          .linkTarget = "/home/u/.xlings/data/xpkgs/xim-x-demo/1.0.0/include/demo.h"},
     };
     const auto findings = xlings::xvm::inspect_sysroot_ownership(
         owned_db_(), {{"demo.files.1", "1.0.0"}}, entries, kPayloadRoot);
-    EXPECT_TRUE(findings.empty())
+    expect(static_cast<bool>(findings.empty()))
         << "a materialized asset was reported as someone else's";
-}
+}};
 
-TEST(XvmSysrootOwnership, ARealFileWhereALinkWasDeclaredIsDrift) {
+Suite XvmSysrootOwnership__ARealFileWhereALinkWasDeclaredIsDrift{"XvmSysrootOwnership.ARealFileWhereALinkWasDeclaredIsDrift", [] {
     // Declared, but what is on disk is not our link -- something replaced it.
     const std::vector<xlings::xvm::SysrootEntry> entries{
         {.path = "usr/include/demo.h", .linkTarget = ""},
     };
     const auto findings = xlings::xvm::inspect_sysroot_ownership(
         owned_db_(), {{"demo.files.1", "1.0.0"}}, entries, kPayloadRoot);
-    ASSERT_EQ(findings.size(), 1u);
-    EXPECT_EQ(findings[0].code, "xvm-sysroot-drift");
+    expect(fatal(eq(findings.size(), 1u)));
+    expect(eq(findings[0].code, "xvm-sysroot-drift"));
     // Drift is actionable and current, so it is not a mere notice.
-    EXPECT_EQ(findings[0].severity, xlings::xvm::BindingSeverity::Broken);
-    EXPECT_NE(findings[0].hint.find("xlings use demo.files.1"),
-              std::string::npos);
-}
+    expect(eq(findings[0].severity, xlings::xvm::BindingSeverity::Broken));
+    expect(ne(findings[0].hint.find("xlings use demo.files.1"), std::string::npos));
+}};
 
-TEST(XvmSysrootOwnership, AnUnclaimedEntryIsANoticeNotABreak) {
+Suite XvmSysrootOwnership__AnUnclaimedEntryIsANoticeNotABreak{"XvmSysrootOwnership.AnUnclaimedEntryIsANoticeNotABreak", [] {
     const std::vector<xlings::xvm::SysrootEntry> entries{
         {.path = "usr/include/stdio.h", .linkTarget = ""},
     };
     const auto findings = xlings::xvm::inspect_sysroot_ownership(
         owned_db_(), {}, entries, kPayloadRoot);
-    ASSERT_EQ(findings.size(), 1u);
-    EXPECT_EQ(findings[0].code, "xvm-sysroot-unmanaged");
+    expect(fatal(eq(findings.size(), 1u)));
+    expect(eq(findings[0].code, "xvm-sysroot-unmanaged"));
     // The host image accounts for most of these. Counting them broken would
     // paint every installation red.
-    EXPECT_EQ(findings[0].severity, xlings::xvm::BindingSeverity::Notice);
-}
+    expect(eq(findings[0].severity, xlings::xvm::BindingSeverity::Notice));
+}};
 
-TEST(XvmSysrootOwnership, ALinkPointingOutsideTheStoreIsNotOurs) {
+Suite XvmSysrootOwnership__ALinkPointingOutsideTheStoreIsNotOurs{"XvmSysrootOwnership.ALinkPointingOutsideTheStoreIsNotOurs", [] {
     // Same shape as ours, different destination -- e.g. a hand-made alias.
     const std::vector<xlings::xvm::SysrootEntry> entries{
         {.path = "etc/ssl/cert.pem", .linkTarget = "/etc/ssl/certs/ca.crt"},
     };
     const auto findings = xlings::xvm::inspect_sysroot_ownership(
         owned_db_(), {}, entries, kPayloadRoot);
-    ASSERT_EQ(findings.size(), 1u);
-    EXPECT_EQ(findings[0].code, "xvm-sysroot-unmanaged");
-}
+    expect(fatal(eq(findings.size(), 1u)));
+    expect(eq(findings[0].code, "xvm-sysroot-unmanaged"));
+}};
 
-TEST(XvmSysrootOwnership, AnInactiveVersionDoesNotClaimTheDestination) {
+Suite XvmSysrootOwnership__AnInactiveVersionDoesNotClaimTheDestination{"XvmSysrootOwnership.AnInactiveVersionDoesNotClaimTheDestination", [] {
     // Only the active selection can be drifting: an inactive version's
     // assets are not supposed to be materialized at all.
     const std::vector<xlings::xvm::SysrootEntry> entries{
@@ -850,9 +840,9 @@ TEST(XvmSysrootOwnership, AnInactiveVersionDoesNotClaimTheDestination) {
     };
     const auto findings = xlings::xvm::inspect_sysroot_ownership(
         owned_db_(), {}, entries, kPayloadRoot);
-    ASSERT_EQ(findings.size(), 1u);
-    EXPECT_EQ(findings[0].code, "xvm-sysroot-unmanaged");
-}
+    expect(fatal(eq(findings.size(), 1u)));
+    expect(eq(findings[0].code, "xvm-sysroot-unmanaged"));
+}};
 
 // ============================================================
 // Cross-subos: whose finding is this, and what are the others pointing at
@@ -879,41 +869,41 @@ xlings::xvm::VersionDB shared_db_() {
 
 }  // namespace
 
-TEST(XvmSubosOwnership, ActiveHereIsOwnedHere) {
+Suite XvmSubosOwnership__ActiveHereIsOwnedHere{"XvmSubosOwnership.ActiveHereIsOwnedHere", [] {
     const xlings::xvm::Workspace here{{"gcc", "15.1.0"}};
     const std::vector<xlings::xvm::SubosRef> others{
         {.subos = "build", .active = {{"gcc", "15.1.0"}}},
     };
     const auto v = xlings::xvm::subos_ownership(here, {}, others,
                                                 "gcc", "15.1.0");
-    EXPECT_TRUE(v.ownedHere);
-    EXPECT_EQ(v.otherSubos, std::vector<std::string>{"build"});
-}
+    expect(static_cast<bool>(v.ownedHere));
+    expect(eq(v.otherSubos, std::vector<std::string>{"build"}));
+}};
 
 // installed[] is the per-subos opt-in list. A version stays this subos's
 // business while some *other* version of the same target is the active one --
 // otherwise `--fix` would decline to repair anything a user had switched away
 // from.
-TEST(XvmSubosOwnership, InstalledButInactiveIsStillOwnedHere) {
+Suite XvmSubosOwnership__InstalledButInactiveIsStillOwnedHere{"XvmSubosOwnership.InstalledButInactiveIsStillOwnedHere", [] {
     const xlings::xvm::Workspace here{{"gcc", "16.1.0"}};
     const xlings::xvm::WorkspaceInstalled hereInstalled{
         {"gcc", {"15.1.0", "16.1.0"}}};
     const auto v = xlings::xvm::subos_ownership(here, hereInstalled, {},
                                                 "gcc", "15.1.0");
-    EXPECT_TRUE(v.ownedHere);
-}
+    expect(static_cast<bool>(v.ownedHere));
+}};
 
-TEST(XvmSubosOwnership, AnotherSubosOwnsItAndThisOneDoesNot) {
+Suite XvmSubosOwnership__AnotherSubosOwnsItAndThisOneDoesNot{"XvmSubosOwnership.AnotherSubosOwnsItAndThisOneDoesNot", [] {
     const std::vector<xlings::xvm::SubosRef> others{
         {.subos = "web", .installed = {{"node", {"22.17.1"}}}},
         {.subos = "api", .active = {{"node", "22.17.1"}}},
     };
     const auto v = xlings::xvm::subos_ownership({}, {}, others,
                                                 "node", "22.17.1");
-    EXPECT_FALSE(v.ownedHere);
+    expect(!static_cast<bool>(v.ownedHere));
     // Sorted, so the reported "go fix it there" command is stable across runs.
-    EXPECT_EQ(v.otherSubos, (std::vector<std::string>{"api", "web"}));
-}
+    expect(eq(v.otherSubos, (std::vector<std::string>{"api", "web"})));
+}};
 
 // The compatibility case, and the reason "unclaimed" is not "not mine".
 //
@@ -922,49 +912,48 @@ TEST(XvmSubosOwnership, AnotherSubosOwnsItAndThisOneDoesNot) {
 // everyone. That cohort is precisely who the migration repair exists for; a
 // judgment of "belongs to nobody, so leave it alone" would switch the whole
 // feature off for them.
-TEST(XvmSubosOwnership, NobodyClaimsALegacyInactiveVersion) {
+Suite XvmSubosOwnership__NobodyClaimsALegacyInactiveVersion{"XvmSubosOwnership.NobodyClaimsALegacyInactiveVersion", [] {
     const std::vector<xlings::xvm::SubosRef> others{
         {.subos = "build", .active = {{"gcc", "16.1.0"}}},
     };
     const auto v = xlings::xvm::subos_ownership({{"gcc", "16.1.0"}}, {}, others,
                                                 "gcc", "15.1.0");
-    EXPECT_FALSE(v.ownedHere);
-    EXPECT_TRUE(v.otherSubos.empty())
+    expect(!static_cast<bool>(v.ownedHere));
+    expect(static_cast<bool>(v.otherSubos.empty()))
         << "an unclaimed version must not be attributed to another subos";
-}
+}};
 
-TEST(XvmSubosReferences, AnotherSubosPointingAtAnUnregisteredVersionIsReported) {
+Suite XvmSubosReferences__AnotherSubosPointingAtAnUnregisteredVersionIsReported{"XvmSubosReferences.AnotherSubosPointingAtAnUnregisteredVersionIsReported", [] {
     const std::vector<xlings::xvm::SubosRef> others{
         {.subos = "build", .active = {{"gcc", "14.2.0"}}},
     };
     const auto findings =
         xlings::xvm::inspect_subos_references(shared_db_(), others);
-    ASSERT_EQ(findings.size(), 1u);
-    EXPECT_EQ(findings[0].code, "xvm-subos-active-missing");
-    EXPECT_EQ(findings[0].severity, xlings::xvm::BindingSeverity::Broken);
+    expect(fatal(eq(findings.size(), 1u)));
+    expect(eq(findings[0].code, "xvm-subos-active-missing"));
+    expect(eq(findings[0].severity, xlings::xvm::BindingSeverity::Broken));
     // Naming the subos is the whole point: the user is standing in a
     // different one and has no other way to learn where to go.
-    EXPECT_NE(findings[0].summary.find("build"), std::string::npos);
-    EXPECT_NE(findings[0].hint.find("xlings subos use build"),
-              std::string::npos);
-}
+    expect(ne(findings[0].summary.find("build"), std::string::npos));
+    expect(ne(findings[0].hint.find("xlings subos use build"), std::string::npos));
+}};
 
 // Nothing dispatches through installed[], so a stale entry there does not
 // break that subos. It does keep a payload pinned against removal, which is
 // worth saying once and not worth painting the run red for.
-TEST(XvmSubosReferences, ADanglingInstalledEntryIsANoticeNotABreak) {
+Suite XvmSubosReferences__ADanglingInstalledEntryIsANoticeNotABreak{"XvmSubosReferences.ADanglingInstalledEntryIsANoticeNotABreak", [] {
     const std::vector<xlings::xvm::SubosRef> others{
         {.subos = "web", .installed = {{"node", {"22.17.1", "18.0.0"}}}},
     };
     const auto findings =
         xlings::xvm::inspect_subos_references(shared_db_(), others);
-    ASSERT_EQ(findings.size(), 1u);
-    EXPECT_EQ(findings[0].code, "xvm-subos-installed-dangling");
-    EXPECT_EQ(findings[0].severity, xlings::xvm::BindingSeverity::Notice);
-    EXPECT_EQ(findings[0].version, "18.0.0");
-}
+    expect(fatal(eq(findings.size(), 1u)));
+    expect(eq(findings[0].code, "xvm-subos-installed-dangling"));
+    expect(eq(findings[0].severity, xlings::xvm::BindingSeverity::Notice));
+    expect(eq(findings[0].version, "18.0.0"));
+}};
 
-TEST(XvmSubosReferences, ConsistentSubosProduceNothing) {
+Suite XvmSubosReferences__ConsistentSubosProduceNothing{"XvmSubosReferences.ConsistentSubosProduceNothing", [] {
     const std::vector<xlings::xvm::SubosRef> others{
         {.subos = "build",
          .active = {{"gcc", "15.1.0"}},
@@ -973,20 +962,18 @@ TEST(XvmSubosReferences, ConsistentSubosProduceNothing) {
          .active = {{"node", "22.17.1"}},
          .installed = {{"node", {"22.17.1"}}}},
     };
-    EXPECT_TRUE(
-        xlings::xvm::inspect_subos_references(shared_db_(), others).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::inspect_subos_references(shared_db_(), others).empty()));
+}};
 
 // An empty active pointer is how a subos records "nothing selected". It is
 // not a dangling reference, and reporting it would fire on every subos that
 // has ever had a package removed.
-TEST(XvmSubosReferences, AnEmptyActivePointerIsNotADanglingReference) {
+Suite XvmSubosReferences__AnEmptyActivePointerIsNotADanglingReference{"XvmSubosReferences.AnEmptyActivePointerIsNotADanglingReference", [] {
     const std::vector<xlings::xvm::SubosRef> others{
         {.subos = "build", .active = {{"gcc", ""}}},
     };
-    EXPECT_TRUE(
-        xlings::xvm::inspect_subos_references(shared_db_(), others).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::inspect_subos_references(shared_db_(), others).empty()));
+}};
 
 // ------------------------------------------------- reading them off disk
 
@@ -994,7 +981,7 @@ TEST(XvmSubosReferences, AnEmptyActivePointerIsNotADanglingReference) {
 // three slightly different notions of what counts as readable, which is how a
 // subos could pin a payload for the GC and be invisible to the reference
 // count in the same run.
-TEST(SubosSnapshots, ReadsEverySubosAndSkipsWhatIsNotOne) {
+Suite SubosSnapshots__ReadsEverySubosAndSkipsWhatIsNotOne{"SubosSnapshots.ReadsEverySubosAndSkipsWhatIsNotOne", [] {
     namespace fs = std::filesystem;
     auto home = fs::temp_directory_path() / "xlings_subos_snapshot_test";
     std::error_code ec;
@@ -1017,28 +1004,28 @@ TEST(SubosSnapshots, ReadsEverySubosAndSkipsWhatIsNotOne) {
     write_subos("current", R"({"workspace":{"gcc":"15.1.0"}})");
 
     const auto snapshots = xlings::profile::load_subos_snapshots(home);
-    ASSERT_EQ(snapshots.size(), 2u);
-    EXPECT_EQ(snapshots[0].name, "build");
-    EXPECT_EQ(snapshots[1].name, "default");
-    EXPECT_EQ(snapshots[0].workspace.active.at("node"), "22.17.1");
-    EXPECT_EQ(snapshots[1].workspace.installed.at("gcc").front(), "15.1.0");
-    EXPECT_EQ(snapshots[1].dir, home / "subos" / "default");
+    expect(fatal(eq(snapshots.size(), 2u)));
+    expect(eq(snapshots[0].name, "build"));
+    expect(eq(snapshots[1].name, "default"));
+    expect(eq(snapshots[0].workspace.active.at("node"), "22.17.1"));
+    expect(eq(snapshots[1].workspace.installed.at("gcc").front(), "15.1.0"));
+    expect(eq(snapshots[1].dir, home / "subos" / "default"));
 
     // Both users of the walk agree, which is the property that was missing.
     const auto referencing =
         xlings::profile::find_subos_referencing(home, "gcc");
-    EXPECT_EQ(referencing, std::vector<std::string>{"default"});
+    expect(eq(referencing, std::vector<std::string>{"default"}));
 
     fs::remove_all(home, ec);
-}
+}};
 
-TEST(SubosSnapshots, AHomeWithNoSubosDirectoryIsEmptyNotAnError) {
+Suite SubosSnapshots__AHomeWithNoSubosDirectoryIsEmptyNotAnError{"SubosSnapshots.AHomeWithNoSubosDirectoryIsEmptyNotAnError", [] {
     namespace fs = std::filesystem;
     auto home = fs::temp_directory_path() / "xlings_subos_snapshot_absent";
     std::error_code ec;
     fs::remove_all(home, ec);
-    EXPECT_TRUE(xlings::profile::load_subos_snapshots(home).empty());
-}
+    expect(static_cast<bool>(xlings::profile::load_subos_snapshots(home).empty()));
+}};
 
 // ============================================================
 // xvm/owner — which PACKAGE does a versions-DB entry belong to
@@ -1059,48 +1046,39 @@ std::string coord_or_empty_(std::string_view path) {
 
 }  // namespace
 
-TEST(XvmOwner, RecoversThePackageFromTheStoreLayout) {
+Suite XvmOwner__RecoversThePackageFromTheStoreLayout{"XvmOwner.RecoversThePackageFromTheStoreLayout", [] {
     // Every one of these is a real entry from the home this was measured on.
-    EXPECT_EQ(coord_or_empty_("/h/.xlings/data/xpkgs/xim-x-llvm/20.1.7"),
-              "xim:llvm@20.1.7");
-    EXPECT_EQ(coord_or_empty_("/h/.xlings/data/xpkgs/config-x-virtualbox/7.2.8"),
-              "config:virtualbox@7.2.8");
-    EXPECT_EQ(coord_or_empty_("/h/.xlings/data/xpkgs/local-x-mcpp/0.0.27/bin"),
-              "local:mcpp@0.0.27");
-    EXPECT_EQ(coord_or_empty_(
-                  "/h/.xlings/data/xpkgs/fromsource-x-freetype/2.13.2"),
-              "fromsource:freetype@2.13.2");
-    EXPECT_EQ(coord_or_empty_("/h/.xlings/data/xpkgs/xim-x-musl-gcc/15.1.0"),
-              "xim:musl-gcc@15.1.0");
-    EXPECT_EQ(coord_or_empty_(
-                  "/h/.xlings/data/xpkgs/xim-x-aarch64-linux-musl-gcc/15.1.0"),
-              "xim:aarch64-linux-musl-gcc@15.1.0");
-}
+    expect(eq(coord_or_empty_("/h/.xlings/data/xpkgs/xim-x-llvm/20.1.7"), "xim:llvm@20.1.7"));
+    expect(eq(coord_or_empty_("/h/.xlings/data/xpkgs/config-x-virtualbox/7.2.8"), "config:virtualbox@7.2.8"));
+    expect(eq(coord_or_empty_("/h/.xlings/data/xpkgs/local-x-mcpp/0.0.27/bin"), "local:mcpp@0.0.27"));
+    expect(eq(coord_or_empty_(
+                  "/h/.xlings/data/xpkgs/fromsource-x-freetype/2.13.2"), "fromsource:freetype@2.13.2"));
+    expect(eq(coord_or_empty_("/h/.xlings/data/xpkgs/xim-x-musl-gcc/15.1.0"), "xim:musl-gcc@15.1.0"));
+    expect(eq(coord_or_empty_(
+                  "/h/.xlings/data/xpkgs/xim-x-aarch64-linux-musl-gcc/15.1.0"), "xim:aarch64-linux-musl-gcc@15.1.0"));
+}};
 
 // The record that nothing else can identify: written on Windows, read here.
-TEST(XvmOwner, ReadsAPathRecordedWithForeignSeparators) {
-    EXPECT_EQ(coord_or_empty_("/h/.xlings\\data\\xpkgs\\xim-x-llvm\\20.1.7/bin"),
-              "xim:llvm@20.1.7");
-    EXPECT_EQ(coord_or_empty_("C:\\Users\\me\\.xlings\\data\\xpkgs\\xim-x-gcc\\16.1.0"),
-              "xim:gcc@16.1.0");
-}
+Suite XvmOwner__ReadsAPathRecordedWithForeignSeparators{"XvmOwner.ReadsAPathRecordedWithForeignSeparators", [] {
+    expect(eq(coord_or_empty_("/h/.xlings\\data\\xpkgs\\xim-x-llvm\\20.1.7/bin"), "xim:llvm@20.1.7"));
+    expect(eq(coord_or_empty_("C:\\Users\\me\\.xlings\\data\\xpkgs\\xim-x-gcc\\16.1.0"), "xim:gcc@16.1.0"));
+}};
 
 // A home that itself lives under a directory called `xpkgs` must not confuse
 // the outer name for the store.
-TEST(XvmOwner, UsesTheInnermostStoreComponent) {
-    EXPECT_EQ(coord_or_empty_("/srv/xpkgs/home/.xlings/data/xpkgs/xim-x-cmake/3.29.0"),
-              "xim:cmake@3.29.0");
-}
+Suite XvmOwner__UsesTheInnermostStoreComponent{"XvmOwner.UsesTheInnermostStoreComponent", [] {
+    expect(eq(coord_or_empty_("/srv/xpkgs/home/.xlings/data/xpkgs/xim-x-cmake/3.29.0"), "xim:cmake@3.29.0"));
+}};
 
-TEST(XvmOwner, RefusesPathsThatAreNotStorePayloads) {
-    EXPECT_EQ(coord_or_empty_(""), "");
-    EXPECT_EQ(coord_or_empty_("/usr/local/bin"), "");
-    EXPECT_EQ(coord_or_empty_("/h/.xlings/data/xpkgs"), "");
+Suite XvmOwner__RefusesPathsThatAreNotStorePayloads{"XvmOwner.RefusesPathsThatAreNotStorePayloads", [] {
+    expect(eq(coord_or_empty_(""), ""));
+    expect(eq(coord_or_empty_("/usr/local/bin"), ""));
+    expect(eq(coord_or_empty_("/h/.xlings/data/xpkgs"), ""));
     // No version component after the store dir.
-    EXPECT_EQ(coord_or_empty_("/h/.xlings/data/xpkgs/xim-x-llvm"), "");
-}
+    expect(eq(coord_or_empty_("/h/.xlings/data/xpkgs/xim-x-llvm"), ""));
+}};
 
-TEST(XvmOwner, CandidatesPreferTheRecordedProviderThenThePayloadPath) {
+Suite XvmOwner__CandidatesPreferTheRecordedProviderThenThePayloadPath{"XvmOwner.CandidatesPreferTheRecordedProviderThenThePayloadPath", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["nm"];
     info.type = "program";
@@ -1109,8 +1087,8 @@ TEST(XvmOwner, CandidatesPreferTheRecordedProviderThenThePayloadPath) {
 
     // Owner-less: the payload path is the only thing that knows the package.
     auto candidates = xlings::xvm::owner_candidates(db, "nm", "20.1.7");
-    ASSERT_FALSE(candidates.empty());
-    EXPECT_EQ(candidates.front().canonical(), "xim:llvm@20.1.7");
+    expect(fatal(!static_cast<bool>(candidates.empty())));
+    expect(eq(candidates.front().canonical(), "xim:llvm@20.1.7"));
 
     // With a provider recorded, that wins -- it is authoritative.
     data.bindingGroup = xlings::xvm::BindingGroupRef{
@@ -1121,14 +1099,14 @@ TEST(XvmOwner, CandidatesPreferTheRecordedProviderThenThePayloadPath) {
         .rootVersion = "20.1.7",
     };
     candidates = xlings::xvm::owner_candidates(db, "nm", "20.1.7");
-    ASSERT_FALSE(candidates.empty());
-    EXPECT_EQ(candidates.front().canonical(), "xim:llvm-tools@20.1.7");
-}
+    expect(fatal(!static_cast<bool>(candidates.empty())));
+    expect(eq(candidates.front().canonical(), "xim:llvm-tools@20.1.7"));
+}};
 
 // The namespace rides on the version key in the DB and on the front of a
 // coordinate on the command line. A candidate built from the entry itself has
 // to move it.
-TEST(XvmOwner, MovesTheNamespaceOffTheVersionKey) {
+Suite XvmOwner__MovesTheNamespaceOffTheVersionKey{"XvmOwner.MovesTheNamespaceOffTheVersionKey", [] {
     xlings::xvm::VersionDB db;
     db["mcpp"].type = "program";
     db["mcpp"].versions["local:0.0.27"].path = "/somewhere/else";
@@ -1138,6 +1116,6 @@ TEST(XvmOwner, MovesTheNamespaceOffTheVersionKey) {
     const auto found = std::ranges::any_of(candidates, [](const auto& c) {
         return c.canonical() == "local:mcpp@0.0.27";
     });
-    EXPECT_TRUE(found) << "the entry-derived candidate kept the namespace on "
+    expect(static_cast<bool>(found)) << "the entry-derived candidate kept the namespace on "
                           "the version, which parses as a version nothing has";
-}
+}};

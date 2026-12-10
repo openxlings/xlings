@@ -1,0 +1,106 @@
+"""CI's runs of the tests (tools/ci/tests.py) keep what a job promises.
+
+A job states the capabilities it has, the cases that must pass on it, and how many cases must run.
+A case skipped for a capability the job promises fails the job instead of passing quietly; Luban's
+cases are left out unless the switch is on (LUBAN_CI, CI-LUBAN-SWITCH). The mtest engine here is a
+stand-in that records what it was asked and writes the report a test names, so this checks the
+wrapper and not the engine.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+FAKE_MTEST = r'''
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_ARGS"], "w") as f:
+    json.dump(args, f)
+out = args[args.index("--report-json") + 1]
+with open(out, "w") as f:
+    json.dump({"cases": json.loads(os.environ["FAKE_CASES"])}, f)
+sys.exit(int(os.environ.get("FAKE_STATUS", "0")))
+'''
+
+
+def run(cases, *wrapper_args, env=None, status=0):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        (tmp / "fake_mtest.py").write_text(FAKE_MTEST)
+        if os.name == "nt":
+            (bin_dir / "mtest.cmd").write_text(f'@"{sys.executable}" "{tmp / "fake_mtest.py"}" %*\n')
+        else:
+            launcher = bin_dir / "mtest"
+            launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{tmp / "fake_mtest.py"}" "$@"\n')
+            launcher.chmod(0o755)
+        e = {k: v for k, v in os.environ.items() if k not in ("LUBAN_CI", "GITHUB_RUN_ID", "GITHUB_STEP_SUMMARY")}
+        e.update({"PATH": str(bin_dir) + os.pathsep + e.get("PATH", ""), "FAKE_ARGS": str(tmp / "args.json"),
+                  "FAKE_CASES": json.dumps(cases), "FAKE_STATUS": str(status)})
+        e.update(env or {})
+        r = subprocess.run([sys.executable, str(ROOT / "tools/ci/tests.py"), "run", "--out", str(tmp / "out"),
+                            *wrapper_args], env=e, capture_output=True, text=True)
+        return r.returncode, json.loads((tmp / "args.json").read_text()), r.stdout + r.stderr
+
+
+PASS = {"id": "A.Passes", "status": "pass"}
+
+
+def test_luban_cases_are_left_out_unless_the_switch_is_on():
+    _, args, _ = run([PASS], "--", "--set", "cxx")
+    assert args[args.index("--exclude-tag") + 1] == "luban", args
+    _, args, _ = run([PASS], "--", "--set", "cxx", env={"LUBAN_CI": "on"})
+    assert "--exclude-tag" not in args, args
+
+
+def test_a_run_joins_the_group_of_its_ci_run():
+    _, args, _ = run([PASS], "--", "--set", "cxx", env={"GITHUB_RUN_ID": "42"})
+    assert args[args.index("--group") + 1] == "42", args
+
+
+def test_a_skip_for_a_promised_capability_fails_the_job():
+    skipped = {"id": "B.NeedsASandbox", "status": "skip",
+               "reason": "missing capability: sandbox (its test does not hold)"}
+    code, _, out = run([PASS, skipped], "--caps", "sandbox,network", "--", "--set", "cxx")
+    assert code == 1 and "B.NeedsASandbox" in out, out
+    code, _, out = run([PASS, skipped], "--caps", "network", "--", "--set", "cxx")
+    assert code == 0, out
+
+
+def test_a_promised_case_must_run_and_pass():
+    code, _, out = run([PASS], "--pass", "C.Elsewhere", "--", "--set", "cxx")
+    assert code == 1 and "C.Elsewhere" in out, out
+    code, _, out = run([PASS], "--pass", "A.Passes", "--", "--set", "cxx")
+    assert code == 0, out
+
+
+def test_the_count_of_cases_that_ran_is_held():
+    code, _, out = run([PASS], "--count", "2", "--", "--set", "cxx")
+    assert code == 1, out
+    code, _, out = run([PASS, {"id": "D.Too", "status": "pass"}], "--count", "2", "--", "--set", "cxx")
+    assert code == 0, out
+
+
+def test_the_engines_own_failure_is_the_jobs():
+    code, _, _ = run([PASS], "--", "--set", "cxx", status=1)
+    assert code == 1
+
+
+if __name__ == "__main__":
+    failures = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print(f"ok   {name}")
+            except AssertionError as error:
+                print(f"FAIL {name}: {error}", file=sys.stderr)
+                failures += 1
+    if failures:
+        raise SystemExit(f"{failures} CI test-run contract(s) failed")
+    print("CI test runs: ok")

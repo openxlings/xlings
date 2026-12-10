@@ -2,18 +2,19 @@
 // directory of its own. Two flat archives (no wrapper directory) installed one
 // after the other used to merge into one shared tree, and a recipe moving
 // `lib/` from beside its archive took the other package's `lib/` with it.
-#include <gtest/gtest.h>
-import xlings.testkit;
-import xlings.testkit.fixture;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.fixture;
 import std;
 import xlings.libs.json;
 import xlings.libs.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 
@@ -64,14 +65,13 @@ std::set<std::string> files_(const fs::path& dir) {
 
 }  // namespace
 
-XTEST(ExtractOwnDir, AFlatArchiveSeesOnlyItsOwnFiles, .area = "xim",
-      .covers = {"EXTRACT-OWN-DIR"}, .requires_ = {"xlings-bin"}) {
+Suite ExtractOwnDir__AFlatArchiveSeesOnlyItsOwnFiles{"ExtractOwnDir.AFlatArchiveSeesOnlyItsOwnFiles", tag{"area:xim"}, clause{"EXTRACT-OWN-DIR"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("extract-own-dir");
     const auto root = home.root() / "fixture";
     const auto primary = root / "primary", index = root / "index", served = root / "served";
     fs::create_directories(served);
     auto server = tk::fixture::Server::start(served);
-    ASSERT_TRUE(server) << server.error();
+    expect(fatal(static_cast<bool>(server))) << server.error();
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     tk::write_file(primary / "pkgs" / "p" / "patchelf.lua", R"LUA(
 package = {
@@ -98,17 +98,17 @@ end
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     for (const auto* name : {"fixture:flata@1.0.0", "fixture:flatb@1.0.0"}) {
         const auto r = home.xlings({"install", name, "-y"});
-        ASSERT_EQ(r.exit_code, 0) << r.transcript();
+        expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     }
     const auto store = home.dir() / "data" / "xpkgs";
-    EXPECT_EQ(files_(store / "fixture-x-flata" / "1.0.0" / "lib"), (std::set<std::string>{"libflata.so"}));
-    EXPECT_EQ(files_(store / "fixture-x-flatb" / "1.0.0" / "lib"), (std::set<std::string>{"libflatb.so"}));
+    expect(eq(files_(store / "fixture-x-flata" / "1.0.0" / "lib"), (std::set<std::string>{"libflata.so"})));
+    expect(eq(files_(store / "fixture-x-flatb" / "1.0.0" / "lib"), (std::set<std::string>{"libflatb.so"})));
     // And nothing of either is left for the next package.
     std::error_code ec;
     for (const auto& e : fs::recursive_directory_iterator(home.dir() / "data" / "runtimedir", ec))
-        EXPECT_NE(e.path().filename(), "lib") << e.path();
-}
+        expect(ne(e.path().filename(), "lib")) << e.path();
+}};

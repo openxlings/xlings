@@ -2,25 +2,25 @@
 // capability does. The heartbeat slept in 500 ms slices and was joined at the
 // end of every call, so `interface payload_status` -- about 40 ms of work --
 // took 517 ms on every invocation mcpp made.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
 
-XTEST(InterfaceSession, ACallEndsWhenItsCapabilityDoes, .area = "interface",
-      .covers = {"IFACE-CALL-ENDS"}, .requires_ = {"xlings-bin", "posix"}) {
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
+
+Suite InterfaceSession__ACallEndsWhenItsCapabilityDoes{"InterfaceSession.ACallEndsWhenItsCapabilityDoes", tag{"area:interface"}, clause{"IFACE-CALL-ENDS"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("iface-call-ends");
-    ASSERT_EQ(home.xlings({"interface", "--version"}).exit_code, 0);   // warm the home
+    expect(fatal(eq(home.xlings({"interface", "--version"}).exit_code, 0)));   // warm the home
     std::chrono::milliseconds best { std::chrono::hours(1) };
     for (int i = 0; i < 3; ++i) {
         auto r = home.xlings({"interface", "payload_status", "--args", R"({"targets":[]})"});
-        ASSERT_NE(r.out.find(R"("kind":"result")"), std::string::npos) << r.transcript();
+        expect(fatal(ne(r.out.find(R"("kind":"result")"), std::string::npos))) << r.transcript();
         best = std::min(best, r.elapsed);
     }
     // Below the old fixed half-second with room for an unoptimized build on a
     // shared runner; the floor it guards is the 500 ms sleep, not a budget.
-    EXPECT_LT(best.count(), 450) << "a call held open after its capability returned";
-}
+    expect(lt(best.count(), 450)) << "a call held open after its capability returned";
+}};

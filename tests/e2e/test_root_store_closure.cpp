@@ -1,7 +1,4 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.platform;
 import xlings.libs.json;
@@ -16,7 +13,11 @@ import xlings.subos.home_view;
 import xlings.subos.policy;
 import xlings.subos.broker;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace p = xlings::platform;
 namespace session = xlings::subos::session;
@@ -63,7 +64,7 @@ struct NamespaceProbe {
 
 std::string backend() {
     for (const auto& candidate :
-         {std::string(std::getenv("XDEV_BWRAP") ? std::getenv("XDEV_BWRAP") : ""),
+         {std::string(std::getenv("XLINGS_TEST_BWRAP") ? std::getenv("XLINGS_TEST_BWRAP") : ""),
           std::string("/usr/lib/xlings/bwrap"), std::string("/usr/bin/bwrap"),
           std::string("/usr/local/bin/bwrap")}) {
         if (!candidate.empty() && fs::exists(candidate) &&
@@ -238,19 +239,16 @@ struct RunningView {
 };
 } // namespace
 
-XTEST(RootStoreClosureIsolation, BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"ROOT-STORE-CLOSURE"},
-      .requires_ = {"linux", "bwrap", "xlings-bin"}, .resources = {"sandbox"},
-      .proves = "isolation") {
+Suite RootStoreClosureIsolation__BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply{"RootStoreClosureIsolation.BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, [] {
     if constexpr (!tk::is_linux)
-        GTEST_SKIP() << "Linux mount namespaces";
+        skip((std::ostringstream{} << "Linux mount namespaces").str());
     if (const auto why = tk::probe("bwrap"))
-        GTEST_SKIP() << *why;
+        skip((std::ostringstream{} << *why).str());
     const auto bwrap = backend();
-    ASSERT_FALSE(bwrap.empty());
+    expect(fatal(!static_cast<bool>(bwrap.empty())));
     RunningView running;
-    ASSERT_NO_THROW(running.setup());
-    ASSERT_EQ(running.start(bwrap, false), 0)
+    expect(fatal(nothrow([&] { running.setup(); })));
+    expect(fatal(eq(running.start(bwrap, false), 0)))
         << tk::read_file(running.home.dir() / "logs/subos/box/session.log")
         << tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson");
     const auto visible = running.home.dir() / "data/xpkgs/fixture-x-old-visible/1.0.0";
@@ -259,59 +257,51 @@ XTEST(RootStoreClosureIsolation, BrokerSuccessPublishesNewPayloadAndProjectionBe
     tk::write_file(visible / ".xlings-resolution.json",
                    R"({"package":"fixture:old-visible@1.0.0","deps":[]})");
     const auto reply = running.install();
-    ASSERT_EQ(reply.value("exit", -1), 0)
+    expect(fatal(eq(reply.value("exit", -1), 0)))
         << reply << tk::read_file(running.home.root() / "broker.log");
     const auto inspected = session::join({running.home.dir()}, "box",
                                          {.argv = {p::get_executable_path().string()}, .cwd = "/"});
-    ASSERT_EQ(inspected.exit_code, 0) << inspected.error;
+    expect(fatal(eq(inspected.exit_code, 0))) << inspected.error;
     const auto result = Json::parse(tk::read_file(running.home.root() / "results/result.json"));
-    EXPECT_TRUE(result["visible"].get<bool>());
-    EXPECT_EQ(result["visible_content"].get<std::string>(), "replacement at the same payload path");
-    EXPECT_FALSE(result["hidden"].get<bool>());
-    EXPECT_FALSE(result["writable"].get<bool>());
-    EXPECT_TRUE(result["added"].get<bool>());
-    EXPECT_TRUE(result["projected"].get<bool>());
-    EXPECT_NE(result["root_pointer"].get<std::string>(),
-              "root.gen/" + std::to_string(running.generation));
-    EXPECT_EQ(
-        tk::read_file(running.home.dir() / "data/xpkgs/fixture-x-other-scope/9.0.0/private.txt"),
-        "other scope must stay hidden");
+    expect(static_cast<bool>(result["visible"].get<bool>()));
+    expect(eq(result["visible_content"].get<std::string>(), "replacement at the same payload path"));
+    expect(!static_cast<bool>(result["hidden"].get<bool>()));
+    expect(!static_cast<bool>(result["writable"].get<bool>()));
+    expect(static_cast<bool>(result["added"].get<bool>()));
+    expect(static_cast<bool>(result["projected"].get<bool>()));
+    expect(ne(result["root_pointer"].get<std::string>(), "root.gen/" + std::to_string(running.generation)));
+    expect(eq(tk::read_file(running.home.dir() / "data/xpkgs/fixture-x-other-scope/9.0.0/private.txt"), "other scope must stay hidden"));
     const auto removed = running.command({"remove", "old-visible@fixture:1.0.0", "-y", "--force"});
-    ASSERT_EQ(removed.value("exit", -1), 0)
+    expect(fatal(eq(removed.value("exit", -1), 0)))
         << removed << tk::read_file(running.home.root() / "broker.log");
     const auto afterRemoval = session::join(
         {running.home.dir()}, "box", {.argv = {p::get_executable_path().string()}, .cwd = "/"});
-    ASSERT_EQ(afterRemoval.exit_code, 0) << afterRemoval.error;
+    expect(fatal(eq(afterRemoval.exit_code, 0))) << afterRemoval.error;
     const auto retired = Json::parse(tk::read_file(running.home.root() / "results/result.json"));
-    EXPECT_FALSE(retired["visible"].get<bool>())
+    expect(!static_cast<bool>(retired["visible"].get<bool>()))
         << "withdrawing a replacement must not reveal its previous mount";
-    EXPECT_FALSE(retired["hidden"].get<bool>());
-    EXPECT_TRUE(retired["added"].get<bool>());
-    EXPECT_EQ(tk::read_file(running.home.root() / "parked-old-payload/bin/old-visible"),
-              "old visible sentinel");
-}
+    expect(!static_cast<bool>(retired["hidden"].get<bool>()));
+    expect(static_cast<bool>(retired["added"].get<bool>()));
+    expect(eq(tk::read_file(running.home.root() / "parked-old-payload/bin/old-visible"), "old visible sentinel"));
+}};
 
-XTEST(RootStoreClosureIsolation, FailedNamespaceRefreshReturns125AndEndsTheSession, .area = "subos",
-      .cost = tk::Cost::Medium, .covers = {"ROOT-STORE-CLOSURE", "ROOT-REFRESH-FAIL"},
-      .requires_ = {"linux", "bwrap", "xlings-bin"}, .resources = {"sandbox"},
-      .proves = "isolation") {
+Suite RootStoreClosureIsolation__FailedNamespaceRefreshReturns125AndEndsTheSession{"RootStoreClosureIsolation.FailedNamespaceRefreshReturns125AndEndsTheSession", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, clause{"isolation:ROOT-REFRESH-FAIL"}, [] {
     if constexpr (!tk::is_linux)
-        GTEST_SKIP() << "Linux mount namespaces";
+        skip((std::ostringstream{} << "Linux mount namespaces").str());
     if (const auto why = tk::probe("bwrap"))
-        GTEST_SKIP() << *why;
+        skip((std::ostringstream{} << *why).str());
     RunningView running;
-    ASSERT_NO_THROW(running.setup());
-    ASSERT_EQ(running.start(backend(), true), 0)
+    expect(fatal(nothrow([&] { running.setup(); })));
+    expect(fatal(eq(running.start(backend(), true), 0)))
         << tk::read_file(running.home.dir() / "logs/subos/box/session.log")
         << tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson");
     const auto reply = running.install();
-    EXPECT_EQ(reply.value("exit", -1), 125) << reply;
-    EXPECT_FALSE(reply.value("error", "").empty());
+    expect(eq(reply.value("exit", -1), 125)) << reply;
+    expect(!static_cast<bool>(reply.value("error", "").empty()));
     for (int attempt = 0; attempt < 100 && session::find({running.home.dir()}, "box"); ++attempt)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    EXPECT_FALSE(session::find({running.home.dir()}, "box"));
-    EXPECT_FALSE(fs::exists(running.home.dir() / "run/subos/box/session.json"));
-    EXPECT_NE(tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson")
-                  .find("root-refresh-failed"),
-              std::string::npos);
-}
+    expect(!static_cast<bool>(session::find({running.home.dir()}, "box")));
+    expect(!static_cast<bool>(fs::exists(running.home.dir() / "run/subos/box/session.json")));
+    expect(ne(tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson")
+                  .find("root-refresh-failed"), std::string::npos));
+}};

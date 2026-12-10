@@ -18,8 +18,7 @@
 #      unit that makes the call, so they are parsed once, by one unit, and a
 #      partition's interface reads the same on every platform.
 #
-# modules/testkit, tests/ and luban/tests/ are outside the product (see
-# lint_platform_headers.sh).
+# tests/ and luban/tests/ have no preprocessor at all (lint_test_tree.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -33,7 +32,7 @@ while IFS= read -r hit; do
     bad=$((bad + 1)) ;;
   esac
 done < <(grep -rnE --include='*.cpp' --include='*.cppm' "$branch" src modules apps luban 2>/dev/null \
-           | grep -v '^modules/platform/' | grep -v '^modules/testkit/' | grep -v '^luban/tests/' || true)
+           | grep -v '^modules/platform/' | grep -v '^luban/tests/' || true)
 
 while IFS= read -r hit; do
   echo "::error::system header in a platform interface unit (move it to the .cpp that calls it): $hit"

@@ -10,7 +10,6 @@
 # Needs WSL 2 (the CI lane enables it with Vampire/setup-wsl) and the Linux
 # build of the same commit for the host machine: $env:XLINGS_CARRIER_GUEST_XLINGS
 # names its bin/xlings, with bin/luban beside it.
-# xtest: covers=PLATFORM-CAPS,CARRIER-WSL2-LUBAN,HOOK-RUNTIME-CONTRACT,CARRIER-RELAY-EVENTS,CARRIER-GUEST-CURRENT requires=windows,wsl2,network
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

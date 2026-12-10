@@ -4,20 +4,19 @@
 // never had it; a corrupted pinning subos is named and does not block the
 // rewrite here (E2E-105 of 2026.9.12, #586, once
 // sysroot_refresh_pinning_subos_test.sh; #592).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -86,8 +85,7 @@ std::vector<fs::path> dangling(const fs::path& dir) {
 // source. On Windows it is a hard link, which nothing proves xlings' once the
 // file it shared is deleted: the refresh preserves it as unobserved
 // (design 2026-11-27 §19.6, the row about this test).
-XTEST(SysrootRefreshPinning, ARewriteReachesEverySubosThatPinsTheVersionAndNoOther, .area = "xvm",
-      .covers = {"SYSROOT-REFRESH-PINNING"}, .requires_ = {"xlings-bin", "posix"}) {
+Suite SysrootRefreshPinning__ARewriteReachesEverySubosThatPinsTheVersionAndNoOther{"SysrootRefreshPinning.ARewriteReachesEverySubosThatPinsTheVersionAndNoOther", tag{"area:xvm"}, clause{"SYSROOT-REFRESH-PINNING"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = hc::seeded("sysroot-refresh-pinning", {{"libfixture", std::string(kLibfixture)}});
     const auto marker = home.root() / "relocate-marker";
     {
@@ -98,8 +96,8 @@ XTEST(SysrootRefreshPinning, ARewriteReachesEverySubosThatPinsTheVersionAndNoOth
         std::error_code ec;
         fs::remove(hc::index_of(home) / ".xlings-index-cache.json", ec);
     }
-    ASSERT_EQ(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0);
-    ASSERT_EQ(hc::in(home, "default", {"subos", "new", "bystander"}).exit_code, 0);
+    expect(fatal(eq(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0)));
+    expect(fatal(eq(hc::in(home, "default", {"subos", "new", "bystander"}).exit_code, 0)));
     const auto subos = home.dir() / "subos";
     const auto lib_default = subos / "default" / "lib" / "libfixture.so.1";
     const auto lib_other = subos / "other" / "lib" / "libfixture.so.1";
@@ -109,33 +107,33 @@ XTEST(SysrootRefreshPinning, ARewriteReachesEverySubosThatPinsTheVersionAndNoOth
 
     // S1: installed in default, pinned (and used) in other.
     const auto s1 = hc::in(home, "default", {"install", "libfixture@1.0.0", "-u", "-y"});
-    ASSERT_EQ(s1.exit_code, 0) << s1.transcript();
+    expect(fatal(eq(s1.exit_code, 0))) << s1.transcript();
     hc::edit_workspace(home, "other", [](Json& ws) {
         ws["libfixture"] = Json{{"installed", Json::array({"1.0.0"})}};
         ws["libfixture.so.1"] = Json{{"installed", Json::array({"1.0.0"})}};
     });
     const auto use = hc::in(home, "other", {"use", "libfixture", "1.0.0"});
-    ASSERT_EQ(use.exit_code, 0) << use.transcript();
-    EXPECT_EQ(lib_gen(lib_default), "gen1");
-    EXPECT_EQ(lib_gen(lib_other), "gen1");
-    EXPECT_FALSE(fs::exists(lib_bystander)) << "bystander never had it";
+    expect(fatal(eq(use.exit_code, 0))) << use.transcript();
+    expect(eq(lib_gen(lib_default), "gen1"));
+    expect(eq(lib_gen(lib_other), "gen1"));
+    expect(!static_cast<bool>(fs::exists(lib_bystander))) << "bystander never had it";
 
     // S2: the rewrite -- remove detaches (other still uses it), the payload
     // is gone, the reinstall lays out and registers gen2.
     tk::write_file(marker, "");
     const auto rm = hc::in(home, "default", {"remove", "libfixture", "-y"});
-    ASSERT_EQ(rm.exit_code, 0) << rm.transcript();
-    EXPECT_TRUE(hc::has_nocase(rm.transcript(), "still used by other")) << rm.transcript();
+    expect(fatal(eq(rm.exit_code, 0))) << rm.transcript();
+    expect(static_cast<bool>(hc::has_nocase(rm.transcript(), "still used by other"))) << rm.transcript();
     fs::remove_all(payload);
     const auto s2 = hc::in(home, "default", {"install", "libfixture@1.0.0", "-u", "-y"});
-    ASSERT_EQ(s2.exit_code, 0) << s2.transcript();
-    EXPECT_EQ(lib_gen(lib_default), "gen2");
+    expect(fatal(eq(s2.exit_code, 0))) << s2.transcript();
+    expect(eq(lib_gen(lib_default), "gen2"));
 
     // S3: other followed it, nothing dangles; S4: bystander still has nothing.
-    EXPECT_TRUE(dangling(subos / "other" / "lib").empty());
-    EXPECT_EQ(lib_gen(lib_other), "gen2") << s2.transcript();
-    EXPECT_NE(tk::read_file(hdr_other).find("FIXTURE_GEN \"gen2\""), std::string::npos);
-    EXPECT_FALSE(fs::exists(lib_bystander)) << "the refresh pushed it into a subos that never had it";
+    expect(static_cast<bool>(dangling(subos / "other" / "lib").empty()));
+    expect(eq(lib_gen(lib_other), "gen2")) << s2.transcript();
+    expect(ne(tk::read_file(hdr_other).find("FIXTURE_GEN \"gen2\""), std::string::npos));
+    expect(!static_cast<bool>(fs::exists(lib_bystander))) << "the refresh pushed it into a subos that never had it";
 
     // S5: other's workspace cannot be read: removal and the next rewrite name
     // it (`doctor --subos other`), and default's own sysroot still follows.
@@ -143,11 +141,11 @@ XTEST(SysrootRefreshPinning, ARewriteReachesEverySubosThatPinsTheVersionAndNoOth
     fs::remove(marker);
     fs::remove_all(payload);
     const auto rm2 = hc::in(home, "default", {"remove", "libfixture", "-y"});
-    ASSERT_EQ(rm2.exit_code, 0) << rm2.transcript();
-    EXPECT_TRUE(hc::has(rm2.transcript(), "doctor --subos other")) << rm2.transcript();
+    expect(fatal(eq(rm2.exit_code, 0))) << rm2.transcript();
+    expect(static_cast<bool>(hc::has(rm2.transcript(), "doctor --subos other"))) << rm2.transcript();
     const auto s5 = hc::in(home, "default", {"install", "libfixture@1.0.0", "-u", "-y"});
-    ASSERT_EQ(s5.exit_code, 0) << s5.transcript();
-    EXPECT_TRUE(hc::has(s5.transcript(), "doctor --subos other")) << s5.transcript();
-    EXPECT_EQ(lib_gen(lib_default), "gen1");
-    EXPECT_FALSE(fs::exists(lib_bystander));
-}
+    expect(fatal(eq(s5.exit_code, 0))) << s5.transcript();
+    expect(static_cast<bool>(hc::has(s5.transcript(), "doctor --subos other"))) << s5.transcript();
+    expect(eq(lib_gen(lib_default), "gen1"));
+    expect(!static_cast<bool>(fs::exists(lib_bystander)));
+}};

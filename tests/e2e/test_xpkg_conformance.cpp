@@ -3,16 +3,17 @@
 // an install is an index of its own, its package is installed, and the case's
 // outcome and payload hold -- the same expectations libxpkg checks through
 // its executor, decided by the same code (mcpplibs.xpkg.conformance).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 import mcpplibs.xpkg.conformance;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace cf = mcpplibs::xpkg::conformance;
 
@@ -22,12 +23,11 @@ std::string repo_name(std::size_t i) { return std::format("case{}", i); }
 
 }  // namespace
 
-XTEST(XpkgConformance, EveryCaseInstalledThroughXlingsEndsAsItSays, .area = "xim",
-      .covers = {"XPKG-CONFORMANCE"}, .requires_ = {"xlings-bin"}) {
+Suite XpkgConformance__EveryCaseInstalledThroughXlingsEndsAsItSays{"XpkgConformance.EveryCaseInstalledThroughXlingsEndsAsItSays", tag{"area:xim"}, clause{"XPKG-CONFORMANCE"}, cap::xlings_bin, [] {
     std::vector<const cf::Case*> cases;
     for (const auto& c : cf::cases())
         if (!c.install.empty()) cases.push_back(&c);
-    ASSERT_GE(cases.size(), 8u);
+    expect(fatal(ge(cases.size(), 8u)));
 
     auto home = tk::Home::isolated("xpkg-conformance");
     const auto primary = home.root() / "primary";
@@ -63,25 +63,26 @@ function config() return true end
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"),
                   fs::copy_options::overwrite_existing);
     const auto init = home.xlings({"self", "init"});
-    ASSERT_EQ(init.exit_code, 0) << init.transcript();
+    expect(fatal(eq(init.exit_code, 0))) << init.transcript();
 
     for (std::size_t i = 0; i < cases.size(); ++i) {
         const auto& c = *cases[i];
-        SCOPED_TRACE(std::format("case {} ({}): {}", c.name, c.chapter, c.summary));
+        mcpplibs::mtest::test(std::format("{}", std::format("case {} ({}): {}", c.name, c.chapter, c.summary))) = [&] {
         const auto target = std::format("{}:{}@1.0.0", repo_name(i), c.package);
         const auto r = home.xlings({"install", target, "-y"});
         const auto out = r.transcript();
         const auto payload = home.dir() / "data" / "xpkgs" / std::format("{}-x-{}", repo_name(i), c.package) / "1.0.0";
         if (c.install == "installed") {
-            EXPECT_EQ(r.exit_code, 0) << out;
-            for (const auto& problem : cf::unmet(c.payload, payload)) ADD_FAILURE() << problem << "\n" << out;
+            expect(eq(r.exit_code, 0)) << out;
+            for (const auto& problem : cf::unmet(c.payload, payload)) expect(false) << problem << "\n" << out;
         } else {
-            EXPECT_NE(r.exit_code, 0) << out;
-            if (c.install == "refused") EXPECT_NE(out.find("spec"), std::string::npos) << out;
+            expect(ne(r.exit_code, 0)) << out;
+            if (c.install == "refused") expect(ne(out.find("spec"), std::string::npos)) << out;
             const auto stamp = payload / ".xpkg-install.json";
             std::error_code ec;
             if (fs::exists(stamp, ec))
-                EXPECT_NE(tk::read_file(stamp).find("\"incomplete\": true"), std::string::npos) << out;
+                expect(ne(tk::read_file(stamp).find("\"incomplete\": true"), std::string::npos)) << out;
         }
+    };
     }
-}
+}};

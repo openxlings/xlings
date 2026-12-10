@@ -7,14 +7,16 @@
 // for 30 minutes. The template also said "installed, but 'luban-core' still
 // resolves to subos:0.1.0 -- `xlings use` to switch": the same version, under
 // its namespaced key.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.platform.target;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -72,16 +74,14 @@ end
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
     auto initialized = home.xlings({"self", "init"});
-    EXPECT_EQ(initialized.exit_code, 0) << initialized.transcript();
+    expect(eq(initialized.exit_code, 0)) << initialized.transcript();
     return home;
 }
 
 }  // namespace
 
-XTEST(SubosNewTemplate, AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"UX-NO-HANG", "UX-ONE-PLAN"}, .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "a rootfs SubOS is a Linux root";
+Suite SubosNewTemplate__AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs{"SubosNewTemplate.AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs", tag{"area:subos"}, tag{"medium"}, clause{"UX-NO-HANG"}, clause{"UX-ONE-PLAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-new-template");
     // Whatever this machine's own bwrap can do, the home's says yes: the
     // host check is the other test's subject, not this one's.
@@ -96,24 +96,22 @@ XTEST(SubosNewTemplate, AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHan
     run.env = {{"XLINGS_TOOLS_SEARCH", "home"}};
     run.timeout = std::chrono::seconds(90);
     auto created = home.xlings(run);
-    ASSERT_FALSE(created.timed_out) << "subos new did not finish:\n" << created.transcript();
-    ASSERT_EQ(created.exit_code, 0) << created.transcript();
-    EXPECT_EQ(count(created.out, "Packages to install"), 1u)
+    expect(fatal(!static_cast<bool>(created.timed_out))) << "subos new did not finish:\n" << created.transcript();
+    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
+    expect(eq(count(created.out, "Packages to install"), 1u))
         << "one plan: the declared packages; the templates are plumbing\n" << created.out;
-    EXPECT_EQ(count(created.out, "still resolves to"), 0u) << created.out;
-    EXPECT_EQ(count(created.out, "subos created"), 1u) << created.out;
-    EXPECT_TRUE(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello/1.0.0/bin/hello"));
+    expect(eq(count(created.out, "still resolves to"), 0u)) << created.out;
+    expect(eq(count(created.out, "subos created"), 1u)) << created.out;
+    expect(static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello/1.0.0/bin/hello")));
     const auto made = Json::parse(tk::read_file(home.dir() / "config/subos/box/instance.json"));
-    EXPECT_EQ(made["edition"]["ref"], "fixture:t-top@1.0.0") << made.dump();
-    EXPECT_EQ(made["edition"]["chain"], Json::array({"fixture:t-base@1.0.0"})) << made.dump();
-    EXPECT_EQ(made["edition"]["packages"]["fixture:hello"], "1.0.0") << made.dump();
-}
+    expect(eq(made["edition"]["ref"], "fixture:t-top@1.0.0")) << made.dump();
+    expect(eq(made["edition"]["chain"], Json::array({"fixture:t-base@1.0.0"}))) << made.dump();
+    expect(eq(made["edition"]["packages"]["fixture:hello"], "1.0.0")) << made.dump();
+}};
 
-XTEST(SubosNewTemplate, AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"UX-PREFLIGHT"}, .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "a rootfs SubOS is a Linux root";
-    if (tk::current_user() == "root") GTEST_SKIP() << "root is not who the user-namespace restriction is for";
+Suite SubosNewTemplate__AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched{"SubosNewTemplate.AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched", tag{"area:subos"}, tag{"medium"}, clause{"UX-PREFLIGHT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
+    if (tk::current_user() == "root") skip((std::ostringstream{} << "root is not who the user-namespace restriction is for").str());
     auto home = fixture_home("subos-new-preflight");
     // The only bwrap this home can see fails the way Ubuntu's AppArmor
     // restriction makes it fail.
@@ -123,27 +121,26 @@ XTEST(SubosNewTemplate, AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched,
     // Nobody at a terminal (an agent): the one-time setup cannot be asked.
     auto created = home.xlings({"subos", "new", "box", "--from", "fixture:t-top@1.0.0"},
                                {{"XLINGS_TOOLS_SEARCH", "home"}}, std::chrono::seconds(90));
-    ASSERT_FALSE(created.timed_out) << created.transcript();
+    expect(fatal(!static_cast<bool>(created.timed_out))) << created.transcript();
     std::ifstream sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
     std::string restricted;
     std::getline(sysctl, restricted);
     if (restricted == "1") {
-        EXPECT_FALSE(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello"))
+        expect(!static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello")))
             << "the declared packages were fetched for a root this host cannot run\n" << created.transcript();
-        EXPECT_EQ(created.exit_code, 2) << "a question nobody can answer: exit 2\n" << created.transcript();
-        EXPECT_NE(created.transcript().find("one-time setup"), std::string::npos) << created.transcript();
-        EXPECT_NE(created.transcript().find("-y"), std::string::npos) << "the answer, spelled\n" << created.transcript();
+        expect(eq(created.exit_code, 2)) << "a question nobody can answer: exit 2\n" << created.transcript();
+        expect(ne(created.transcript().find("one-time setup"), std::string::npos)) << created.transcript();
+        expect(ne(created.transcript().find("-y"), std::string::npos)) << "the answer, spelled\n" << created.transcript();
     } else {
         // Nothing the setup lifts: said before the download, and the root is
         // still made (an export does not need to enter it).
-        EXPECT_NE(created.transcript().find("cannot enter a root yet"), std::string::npos)
+        expect(ne(created.transcript().find("cannot enter a root yet"), std::string::npos))
             << "the cause, first\n" << created.transcript();
     }
-}
+}};
 
-XTEST(SubosNewTemplate, AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefusedFirst,
-      .area = "luban", .cost = tk::Cost::Medium, .covers = {"LUBAN-ABI", "LUBAN-EDITION-MIN-CLIENT", "LUBAN-EDITION-RECORD"}, .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "a rootfs SubOS is a Linux root";
+Suite SubosNewTemplate__AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefusedFirst{"SubosNewTemplate.AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefusedFirst", tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-ABI"}, clause{"LUBAN-EDITION-MIN-CLIENT"}, clause{"LUBAN-EDITION-RECORD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-new-abi");
     const auto bwrap = home.dir() / "data/xpkgs/xim-x-bwrap/0.11.2/bin/bwrap";
     tk::write_file(bwrap, "#!/bin/sh\nexit 0\n");
@@ -167,39 +164,37 @@ XTEST(SubosNewTemplate, AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefus
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
     // An edition that uses what a newer client reads says so: refused first.
     auto newer = home.xlings({"subos", "new", "n", "--from", "fixture:newer@1.0.0"}, env);
-    EXPECT_NE(newer.exit_code, 0) << newer.transcript();
-    EXPECT_NE(newer.transcript().find("needs xlings >= 9999.1.1.1"), std::string::npos) << newer.transcript();
-    EXPECT_NE(newer.transcript().find("xlings self update"), std::string::npos) << newer.transcript();
-    EXPECT_FALSE(fs::exists(home.dir() / "subos/n")) << "half-made";
+    expect(ne(newer.exit_code, 0)) << newer.transcript();
+    expect(ne(newer.transcript().find("needs xlings >= 9999.1.1.1"), std::string::npos)) << newer.transcript();
+    expect(ne(newer.transcript().find("xlings self update"), std::string::npos)) << newer.transcript();
+    expect(!static_cast<bool>(fs::exists(home.dir() / "subos/n"))) << "half-made";
     auto refused = home.xlings({"subos", "new", "a", "--from", "fixture:abi-other@1.0.0"}, env);
-    EXPECT_NE(refused.exit_code, 0) << refused.transcript();
-    EXPECT_NE(refused.transcript().find("built for " + other), std::string::npos) << refused.transcript();
-    EXPECT_FALSE(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello")) << "fetched for a root it then refused";
-    EXPECT_FALSE(fs::exists(home.dir() / "subos/a")) << "half-made";
+    expect(ne(refused.exit_code, 0)) << refused.transcript();
+    expect(ne(refused.transcript().find("built for " + other), std::string::npos)) << refused.transcript();
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello"))) << "fetched for a root it then refused";
+    expect(!static_cast<bool>(fs::exists(home.dir() / "subos/a"))) << "half-made";
     // libc is a choice: musl is made (luban-tiny-musl), one the index has no
     // payloads for is refused, naming it.
     auto musl = home.xlings({"subos", "new", "b", "--from", "fixture:abi-musl@1.0.0"}, env);
-    EXPECT_EQ(musl.exit_code, 0) << musl.transcript();
+    expect(eq(musl.exit_code, 0)) << musl.transcript();
     auto uclibc = home.xlings({"subos", "new", "b2", "--from", "fixture:abi-uclibc@1.0.0"}, env);
-    EXPECT_NE(uclibc.exit_code, 0);
-    EXPECT_NE(uclibc.transcript().find("libc=uclibc"), std::string::npos) << uclibc.transcript();
+    expect(ne(uclibc.exit_code, 0));
+    expect(ne(uclibc.transcript().find("libc=uclibc"), std::string::npos)) << uclibc.transcript();
     auto made = home.xlings({"subos", "new", "c", "--from", "fixture:abi-here@1.0.0"}, env);
-    ASSERT_EQ(made.exit_code, 0) << made.transcript();
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     const auto instance = Json::parse(tk::read_file(home.dir() / "config/subos/c/instance.json"));
-    EXPECT_EQ(instance["root_abi"]["arch"], host);
-    EXPECT_EQ(instance["root_abi"]["libc"], "gnu");
+    expect(eq(instance["root_abi"]["arch"], host));
+    expect(eq(instance["root_abi"]["libc"], "gnu"));
     // The edition layer, as it resolved: what an upgrade diffs against.
-    EXPECT_EQ(instance["edition"]["ref"], "fixture:abi-here@1.0.0") << instance.dump();
-    EXPECT_TRUE(instance["edition"]["chain"].empty()) << instance.dump();
-    EXPECT_EQ(instance["edition"]["packages"]["fixture:hello"], "1.0.0") << instance.dump();
-    EXPECT_EQ(instance["boot"]["kernel"], "xim:linux-kernel-virt") << "a hint for an image, recorded";
-    EXPECT_FALSE(fs::exists(home.dir() / "data/xpkgs/xim-x-linux-kernel-virt")) << "never installed into the root";
-}
+    expect(eq(instance["edition"]["ref"], "fixture:abi-here@1.0.0")) << instance.dump();
+    expect(static_cast<bool>(instance["edition"]["chain"].empty())) << instance.dump();
+    expect(eq(instance["edition"]["packages"]["fixture:hello"], "1.0.0")) << instance.dump();
+    expect(eq(instance["boot"]["kernel"], "xim:linux-kernel-virt")) << "a hint for an image, recorded";
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/xim-x-linux-kernel-virt"))) << "never installed into the root";
+}};
 
-XTEST(SubosNewTemplate, AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes,
-      .area = "luban", .cost = tk::Cost::Medium, .covers = {"LUBAN-UPGRADE", "LUBAN-EDITION-RECORD"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "a rootfs SubOS is a Linux root";
+Suite SubosNewTemplate__AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes{"SubosNewTemplate.AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes", tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-UPGRADE"}, clause{"LUBAN-EDITION-RECORD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-upgrade");
     const auto bwrap = home.dir() / "data/xpkgs/xim-x-bwrap/0.11.2/bin/bwrap";
     tk::write_file(bwrap, "#!/bin/sh\nexit 0\n");
@@ -252,37 +247,37 @@ end
     edition({{"1.0.0", v1}, {"2.0.0", v2}});
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
     auto made = home.xlings({"subos", "new", "u", "--from", "fixture:ed@1.0.0"}, env);
-    ASSERT_EQ(made.exit_code, 0) << made.transcript();
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     auto record = [&] { return Json::parse(tk::read_file(home.dir() / "config/subos/u/instance.json"))["edition"]; };
-    EXPECT_EQ(record()["ref"], "fixture:ed@1.0.0");
+    expect(eq(record()["ref"], "fixture:ed@1.0.0"));
 
     // The plan: lib follows the edition, added comes, old stays (said).
     auto dry = home.xlings({"subos", "upgrade", "u", "--dry-run"}, env);
-    ASSERT_EQ(dry.exit_code, 0) << dry.transcript();
-    EXPECT_NE(dry.out.find("fixture:ed@1.0.0 -> fixture:ed@2.0.0"), std::string::npos) << dry.transcript();
-    EXPECT_NE(dry.out.find("upgrade  fixture:lib 1.0.0 -> 2.0.0"), std::string::npos) << dry.transcript();
-    EXPECT_NE(dry.out.find("add      fixture:added@1.0.0"), std::string::npos) << dry.transcript();
-    EXPECT_NE(dry.out.find("fixture:old (the edition no longer has it"), std::string::npos) << dry.transcript();
-    EXPECT_EQ(record()["ref"], "fixture:ed@1.0.0") << "a dry run changes nothing";
+    expect(fatal(eq(dry.exit_code, 0))) << dry.transcript();
+    expect(ne(dry.out.find("fixture:ed@1.0.0 -> fixture:ed@2.0.0"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.out.find("upgrade  fixture:lib 1.0.0 -> 2.0.0"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.out.find("add      fixture:added@1.0.0"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.out.find("fixture:old (the edition no longer has it"), std::string::npos)) << dry.transcript();
+    expect(eq(record()["ref"], "fixture:ed@1.0.0")) << "a dry run changes nothing";
 
     // Nobody to ask: nothing changes, the exact flag is given.
     auto unasked = home.xlings({"subos", "upgrade", "u"}, env);
-    EXPECT_EQ(unasked.exit_code, 2) << unasked.transcript();
-    EXPECT_NE(unasked.transcript().find("-y"), std::string::npos) << unasked.transcript();
-    EXPECT_EQ(record()["ref"], "fixture:ed@1.0.0");
+    expect(eq(unasked.exit_code, 2)) << unasked.transcript();
+    expect(ne(unasked.transcript().find("-y"), std::string::npos)) << unasked.transcript();
+    expect(eq(record()["ref"], "fixture:ed@1.0.0"));
 
     auto done = home.xlings({"subos", "upgrade", "u", "-y"}, env);
-    ASSERT_EQ(done.exit_code, 0) << done.transcript();
-    EXPECT_EQ(record()["ref"], "fixture:ed@2.0.0") << record().dump();
-    EXPECT_EQ(record()["packages"]["fixture:lib"], "2.0.0") << record().dump();
-    EXPECT_EQ(record()["packages"]["fixture:added"], "1.0.0") << record().dump();
-    EXPECT_TRUE(fs::exists(home.dir() / "data/xpkgs/fixture-x-old/1.0.0")) << "dropped by the edition, kept here";
-    EXPECT_NE(tk::read_file(home.dir() / "subos/u/usr/share/factory/etc/motd").find("ed 2.0.0"), std::string::npos)
+    expect(fatal(eq(done.exit_code, 0))) << done.transcript();
+    expect(eq(record()["ref"], "fixture:ed@2.0.0")) << record().dump();
+    expect(eq(record()["packages"]["fixture:lib"], "2.0.0")) << record().dump();
+    expect(eq(record()["packages"]["fixture:added"], "1.0.0")) << record().dump();
+    expect(static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/fixture-x-old/1.0.0"))) << "dropped by the edition, kept here";
+    expect(ne(tk::read_file(home.dir() / "subos/u/usr/share/factory/etc/motd").find("ed 2.0.0"), std::string::npos))
         << "the edition's files are the new one's";
     auto again = home.xlings({"subos", "upgrade", "u", "-y"}, env);
-    ASSERT_EQ(again.exit_code, 0) << again.transcript();
-    EXPECT_NE(again.out.find("up to date"), std::string::npos) << again.transcript();
-    EXPECT_EQ(record()["brought"]["fixture:lib"], Json::array({"1.0.0"})) << "what it moved on from: " << record().dump();
+    expect(fatal(eq(again.exit_code, 0))) << again.transcript();
+    expect(ne(again.out.find("up to date"), std::string::npos)) << again.transcript();
+    expect(eq(record()["brought"]["fixture:lib"], Json::array({"1.0.0"}))) << "what it moved on from: " << record().dump();
 
     // The next edition moves lib again: lib 1.0.0, still here, is what the
     // edition brought before -- not a version the user chose.
@@ -291,19 +286,19 @@ end
                   {"packages", {"fixture:lib@3.0.0", "fixture:added@1.0.0"}}, {"workspace", Json::object()}};
     edition({{"1.0.0", v1}, {"2.0.0", v2}, {"3.0.0", v3}});
     auto second = home.xlings({"subos", "upgrade", "u", "--dry-run"}, env);
-    ASSERT_EQ(second.exit_code, 0) << second.transcript();
-    EXPECT_NE(second.out.find("upgrade  fixture:lib 2.0.0 -> 3.0.0"), std::string::npos) << second.transcript();
-    EXPECT_EQ(second.out.find("keep     fixture:lib"), std::string::npos) << second.transcript();
+    expect(fatal(eq(second.exit_code, 0))) << second.transcript();
+    expect(ne(second.out.find("upgrade  fixture:lib 2.0.0 -> 3.0.0"), std::string::npos)) << second.transcript();
+    expect(eq(second.out.find("keep     fixture:lib"), std::string::npos)) << second.transcript();
     // A record from before the edition kept what it brought: the versions
     // older than the one it last brought are taken for its own.
     auto instance = Json::parse(tk::read_file(home.dir() / "config/subos/u/instance.json"));
     instance["edition"].erase("brought");
     tk::write_file(home.dir() / "config/subos/u/instance.json", instance.dump());
     auto older = home.xlings({"subos", "upgrade", "u", "-y"}, env);
-    ASSERT_EQ(older.exit_code, 0) << older.transcript();
-    EXPECT_NE(older.out.find("upgrade  fixture:lib 2.0.0 -> 3.0.0"), std::string::npos) << older.transcript();
-    EXPECT_EQ(record()["packages"]["fixture:lib"], "3.0.0") << record().dump();
-    EXPECT_EQ(record()["brought"]["fixture:lib"], Json::array({"1.0.0", "2.0.0"})) << record().dump();
+    expect(fatal(eq(older.exit_code, 0))) << older.transcript();
+    expect(ne(older.out.find("upgrade  fixture:lib 2.0.0 -> 3.0.0"), std::string::npos)) << older.transcript();
+    expect(eq(record()["packages"]["fixture:lib"], "3.0.0")) << record().dump();
+    expect(eq(record()["brought"]["fixture:lib"], Json::array({"1.0.0", "2.0.0"}))) << record().dump();
 
     // An unpinned package (an agent) is at the index's newest when made:
     // not an upgrade until the index has a newer one.
@@ -311,17 +306,17 @@ end
         Json{{"subos_kind", "rootfs"}, {"abi", host + "-linux-gnu"}, {"packages", {"fixture:lib"}},
              {"workspace", Json::object()}}));
     auto fresh = home.xlings({"subos", "new", "un", "--from", "fixture:unpinned@1.0.0"}, env);
-    ASSERT_EQ(fresh.exit_code, 0) << fresh.transcript();
+    expect(fatal(eq(fresh.exit_code, 0))) << fresh.transcript();
     auto current = home.xlings({"subos", "upgrade", "un", "--dry-run"}, env);
-    ASSERT_EQ(current.exit_code, 0) << current.transcript();
-    EXPECT_NE(current.out.find("up to date"), std::string::npos) << current.transcript();
+    expect(fatal(eq(current.exit_code, 0))) << current.transcript();
+    expect(ne(current.out.find("up to date"), std::string::npos)) << current.transcript();
 
     // An environment not made from an edition says so.
-    ASSERT_EQ(home.xlings({"subos", "new", "plain"}, env).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "plain"}, env).exit_code, 0)));
     auto none = home.xlings({"subos", "upgrade", "plain"}, env);
-    EXPECT_NE(none.exit_code, 0);
-    EXPECT_NE(none.transcript().find("has no edition to upgrade from"), std::string::npos) << none.transcript();
-}
+    expect(ne(none.exit_code, 0));
+    expect(ne(none.transcript().find("has no edition to upgrade from"), std::string::npos)) << none.transcript();
+}};
 
 // A home an older client filled: its payloads carry no resolution record (the
 // evidence a root scope checks), and a record of one points at a runtime this
@@ -329,10 +324,8 @@ end
 // migrates what it can prove and reinstalls what it cannot -- instead of
 // failing every node that needs one and telling the user to run
 // `install --reconfig`.
-XTEST(SubosNewTemplate, AnOlderClientsPayloadsAreMigratedNotRefused,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"UPGRADE-OLD-HOME-LUBAN"}, .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "a rootfs SubOS is a Linux root";
+Suite SubosNewTemplate__AnOlderClientsPayloadsAreMigratedNotRefused{"SubosNewTemplate.AnOlderClientsPayloadsAreMigratedNotRefused", tag{"area:subos"}, tag{"medium"}, clause{"UPGRADE-OLD-HOME-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     // A root with a loader cache (an ldconfig) is one whose every payload is
     // checked against its resolution record when the root is refreshed.
     auto home = fixture_home("subos-new-old-payloads", [](const fs::path& repo) {
@@ -394,27 +387,25 @@ end
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
 
     auto installed = home.xlings({"install", "fixture:tool@1.0.0", "-y"}, env);
-    ASSERT_EQ(installed.exit_code, 0) << installed.transcript();
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     const auto payload = home.dir() / "data/xpkgs/fixture-x-tool/1.0.0";
-    ASSERT_TRUE(fs::exists(payload / ".xlings-resolution.json"));
+    expect(fatal(static_cast<bool>(fs::exists(payload / ".xlings-resolution.json"))));
     fs::remove(payload / ".xlings-resolution.json");   // as an older client left it
 
     auto made = home.xlings({"subos", "new", "box", "--from", "fixture:t-libc@1.0.0", "-y"}, env);
     const auto out = made.transcript();
-    EXPECT_EQ(made.exit_code, 0) << out;
-    EXPECT_EQ(out.find("--reconfig"), std::string::npos) << out;
-    EXPECT_EQ(out.find("missing checked runtime resolution"), std::string::npos) << out;
-    EXPECT_TRUE(fs::exists(payload / ".xlings-resolution.json")) << out;
-}
+    expect(eq(made.exit_code, 0)) << out;
+    expect(eq(out.find("--reconfig"), std::string::npos)) << out;
+    expect(eq(out.find("missing checked runtime resolution"), std::string::npos)) << out;
+    expect(static_cast<bool>(fs::exists(payload / ".xlings-resolution.json"))) << out;
+}};
 
 // A payload recorded against another runtime than the root's (zlib built
 // against glibc 2.44, a root of 2.44.3) is reinstalled against the root's, in
 // place -- unless a subos still uses it with the old runtime, which is a real
 // conflict and is said before anything changes.
-XTEST(SubosNewTemplate, APayloadBuiltAgainstAnotherRuntimeIsRebuiltOrTheConflictNamed,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"UPGRADE-OLD-HOME-LUBAN"}, .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "a rootfs SubOS is a Linux root";
+Suite SubosNewTemplate__APayloadBuiltAgainstAnotherRuntimeIsRebuiltOrTheConflictNamed{"SubosNewTemplate.APayloadBuiltAgainstAnotherRuntimeIsRebuiltOrTheConflictNamed", tag{"area:subos"}, tag{"medium"}, clause{"UPGRADE-OLD-HOME-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-new-rebind", [](const fs::path& repo) {
         tk::write_file(repo / "pkgs/l/libr.lua", R"LUA(
 package = { spec = '1', name = 'libr', archs = {'x86_64', 'aarch64'}, programs = {'libr'},
@@ -459,7 +450,7 @@ end
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
     for (const auto* t : {"fixture:libr@1.0.0", "fixture:libr@2.0.0", "fixture:zz@1.0.0"}) {
         auto r = home.xlings({"install", t, "-y"}, env);
-        ASSERT_EQ(r.exit_code, 0) << t << "\n" << r.transcript();
+        expect(fatal(eq(r.exit_code, 0))) << t << "\n" << r.transcript();
     }
     const auto store = home.dir() / "data/xpkgs";
     const auto record = store / "fixture-x-zz/1.0.0/.xlings-resolution.json";
@@ -474,30 +465,28 @@ end
 
     // default still uses zz with libr 1.0.0: a conflict, said before anything is made.
     old_record();
-    ASSERT_EQ(home.xlings({"use", "libr", "1.0.0"}, env).exit_code, 0);
+    expect(fatal(eq(home.xlings({"use", "libr", "1.0.0"}, env).exit_code, 0)));
     auto refused = home.xlings({"subos", "new", "conflict", "--from", "fixture:t-zz@1.0.0", "-y"}, env);
-    EXPECT_NE(refused.exit_code, 0) << refused.transcript();
-    EXPECT_NE(refused.transcript().find("which subos 'default' still uses"), std::string::npos)
+    expect(ne(refused.exit_code, 0)) << refused.transcript();
+    expect(ne(refused.transcript().find("which subos 'default' still uses"), std::string::npos))
         << refused.transcript();
-    EXPECT_NE(Json::parse(tk::read_file(record))["deps"][0]["version"], "2.0.0");
+    expect(ne(Json::parse(tk::read_file(record))["deps"][0]["version"], "2.0.0"));
 
     // default has moved to 2.0.0: zz is rebuilt against it, in place.
-    ASSERT_EQ(home.xlings({"use", "libr", "2.0.0"}, env).exit_code, 0);
+    expect(fatal(eq(home.xlings({"use", "libr", "2.0.0"}, env).exit_code, 0)));
     auto made = home.xlings({"subos", "new", "box", "--from", "fixture:t-zz@1.0.0", "-y"}, env);
-    EXPECT_EQ(made.exit_code, 0) << made.transcript();
-    EXPECT_NE(made.transcript().find("built against libr 1.0.0"), std::string::npos) << made.transcript();
-    EXPECT_EQ(Json::parse(tk::read_file(record))["deps"][0]["version"], "2.0.0") << made.transcript();
-}
+    expect(eq(made.exit_code, 0)) << made.transcript();
+    expect(ne(made.transcript().find("built against libr 1.0.0"), std::string::npos)) << made.transcript();
+    expect(eq(Json::parse(tk::read_file(record))["deps"][0]["version"], "2.0.0")) << made.transcript();
+}};
 
 // What `luban new` says (Luban design 2026-10-12 §5): the edition once, not
 // one `[1/1] installed` per template; a package whose dependency failed is
 // one line under the cause, not an error each; an unfinished environment is
 // finished by running the same command again -- never by a pasted
 // `xlings install` of every package.
-XTEST(SubosNewTemplate, TheEditionIsOneLineAndTheSameCommandFinishesWhatFailed,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"LUBAN-NEW-OUTPUT", "LUBAN-NEW-RERUN"}, .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "a rootfs SubOS is a Linux root";
+Suite SubosNewTemplate__TheEditionIsOneLineAndTheSameCommandFinishesWhatFailed{"SubosNewTemplate.TheEditionIsOneLineAndTheSameCommandFinishesWhatFailed", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-NEW-OUTPUT"}, clause{"LUBAN-NEW-RERUN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     fs::path gate;
     auto home = fixture_home("subos-new-rerun", [&](const fs::path& repo) {
         gate = repo.parent_path() / "base-fails";
@@ -543,38 +532,36 @@ end
     tk::write_file(gate, "1");
     auto failed = home.xlings(make, env);
     const auto out = failed.transcript();
-    EXPECT_NE(failed.exit_code, 0) << out;
-    EXPECT_NE(out.find("from fixture:t-rerun@1.0.0 <- fixture:t-base@1.0.0"), std::string::npos) << out;
-    EXPECT_EQ(out.find("installed fixture:t-"), std::string::npos) << "a template is plumbing\n" << out;
-    EXPECT_EQ(out.find("root generation"), std::string::npos) << out;
-    EXPECT_NE(out.find("base cannot be built here"), std::string::npos) << out;
-    EXPECT_NE(out.find("2 package(s) not installed because fixture:base@1.0.0 failed"), std::string::npos) << out;
-    EXPECT_EQ(count(out, "its dependency"), 0u) << "the cascade is one line\n" << out;
-    EXPECT_NE(out.find("the same command again finishes it"), std::string::npos) << out;
-    EXPECT_EQ(out.find("xlings install -y --subos"), std::string::npos) << out;
+    expect(ne(failed.exit_code, 0)) << out;
+    expect(ne(out.find("from fixture:t-rerun@1.0.0 <- fixture:t-base@1.0.0"), std::string::npos)) << out;
+    expect(eq(out.find("installed fixture:t-"), std::string::npos)) << "a template is plumbing\n" << out;
+    expect(eq(out.find("root generation"), std::string::npos)) << out;
+    expect(ne(out.find("base cannot be built here"), std::string::npos)) << out;
+    expect(ne(out.find("2 package(s) not installed because fixture:base@1.0.0 failed"), std::string::npos)) << out;
+    expect(eq(count(out, "its dependency"), 0u)) << "the cascade is one line\n" << out;
+    expect(ne(out.find("the same command again finishes it"), std::string::npos)) << out;
+    expect(eq(out.find("xlings install -y --subos"), std::string::npos)) << out;
 
     // Another edition under the same name is not a re-run.
     auto other = home.xlings({"subos", "new", "dev", "--from", "fixture:t-top@1.0.0", "-y"}, env);
-    EXPECT_NE(other.exit_code, 0) << other.transcript();
-    EXPECT_NE(other.transcript().find("was being made from fixture:t-rerun@1.0.0"), std::string::npos)
+    expect(ne(other.exit_code, 0)) << other.transcript();
+    expect(ne(other.transcript().find("was being made from fixture:t-rerun@1.0.0"), std::string::npos))
         << other.transcript();
 
     fs::remove(gate);
     auto finished = home.xlings(make, env);
-    EXPECT_EQ(finished.exit_code, 0) << finished.transcript();
-    EXPECT_NE(finished.transcript().find("finishing 'dev'"), std::string::npos) << finished.transcript();
+    expect(eq(finished.exit_code, 0)) << finished.transcript();
+    expect(ne(finished.transcript().find("finishing 'dev'"), std::string::npos)) << finished.transcript();
     const auto instance = Json::parse(tk::read_file(home.dir() / "config/subos/dev/instance.json"));
-    EXPECT_FALSE(instance.contains("making")) << instance.dump();
-    EXPECT_EQ(instance["edition"]["ref"], "fixture:t-rerun@1.0.0") << instance.dump();
-    EXPECT_EQ(instance["edition"]["packages"]["fixture:onbase-a"], "1.0.0") << instance.dump();
-}
+    expect(!static_cast<bool>(instance.contains("making"))) << instance.dump();
+    expect(eq(instance["edition"]["ref"], "fixture:t-rerun@1.0.0")) << instance.dump();
+    expect(eq(instance["edition"]["packages"]["fixture:onbase-a"], "1.0.0")) << instance.dump();
+}};
 
 // What a template would make, read and not made (design 2026-10-18 §5.3):
 // each layer of its chain with its index and its manifest as written, the
 // packages merged, as data and as lines; nothing in the home changes.
-XTEST(SubosNewTemplate, ADryRunSaysWhatTheChainIsAndMakesNothing,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"LUBAN-FROM-CHAIN"},
-      .requires_ = {"linux", "xlings-bin"}) {
+Suite SubosNewTemplate__ADryRunSaysWhatTheChainIsAndMakesNothing{"SubosNewTemplate.ADryRunSaysWhatTheChainIsAndMakesNothing", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-FROM-CHAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = fixture_home("subos-dry-run", [](const fs::path& repo) {
         tk::write_file(repo / "pkgs/t/t-luban.lua", template_recipe("t-luban",
             Json{{"subos_kind", "rootfs"}, {"from", "fixture:t-top@1.0.0"}, {"packages", Json::array()},
@@ -583,7 +570,7 @@ XTEST(SubosNewTemplate, ADryRunSaysWhatTheChainIsAndMakesNothing,
     });
     auto plan = home.xlings({"interface", "subos_command", "--args",
                              R"({"argv":["new","box","--from","fixture:t-luban@1.0.0","--dry-run"]})"});
-    ASSERT_EQ(plan.exit_code, 0) << plan.transcript();
+    expect(fatal(eq(plan.exit_code, 0))) << plan.transcript();
     Json data;
     std::istringstream in(plan.out);
     for (std::string line; std::getline(in, line);) {
@@ -591,16 +578,16 @@ XTEST(SubosNewTemplate, ADryRunSaysWhatTheChainIsAndMakesNothing,
         if (j.is_object() && j.value("dataKind", "") == "subos_plan")
             data = j["payload"].is_string() ? Json::parse(j["payload"].get<std::string>()) : j["payload"];
     }
-    ASSERT_TRUE(data.is_object()) << plan.out;
-    ASSERT_EQ(data["layers"].size(), 3u) << data.dump();
-    EXPECT_EQ(data["layers"][0]["ref"], "fixture:t-luban@1.0.0");
-    EXPECT_EQ(data["layers"][0]["index"], "fixture");
-    EXPECT_EQ(data["layers"][0]["manifest"]["luban"]["settings"]["desktop"], "lxqt") << "the manifest as written";
-    EXPECT_EQ(data["layers"][2]["ref"], "fixture:t-base@1.0.0");
-    EXPECT_EQ(data["packages"], Json::array({"fixture:hello@1.0.0"}));
-    EXPECT_FALSE(fs::exists(home.dir() / "subos/box")) << "nothing was made";
+    expect(fatal(static_cast<bool>(data.is_object()))) << plan.out;
+    expect(fatal(eq(data["layers"].size(), 3u))) << data.dump();
+    expect(eq(data["layers"][0]["ref"], "fixture:t-luban@1.0.0"));
+    expect(eq(data["layers"][0]["index"], "fixture"));
+    expect(eq(data["layers"][0]["manifest"]["luban"]["settings"]["desktop"], "lxqt")) << "the manifest as written";
+    expect(eq(data["layers"][2]["ref"], "fixture:t-base@1.0.0"));
+    expect(eq(data["packages"], Json::array({"fixture:hello@1.0.0"})));
+    expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box"))) << "nothing was made";
     auto text = home.xlings({"subos", "new", "box", "--from", "fixture:t-luban@1.0.0", "--dry-run"});
-    EXPECT_EQ(text.exit_code, 0) << text.transcript();
-    EXPECT_NE(text.transcript().find("fixture:t-top@1.0.0"), std::string::npos) << text.transcript();
-    EXPECT_NE(home.xlings({"subos", "new", "box", "--dry-run"}).exit_code, 0) << "nothing to read";
-}
+    expect(eq(text.exit_code, 0)) << text.transcript();
+    expect(ne(text.transcript().find("fixture:t-top@1.0.0"), std::string::npos)) << text.transcript();
+    expect(ne(home.xlings({"subos", "new", "box", "--dry-run"}).exit_code, 0)) << "nothing to read";
+}};

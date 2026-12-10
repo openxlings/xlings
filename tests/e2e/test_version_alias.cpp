@@ -2,15 +2,16 @@
 // `ref` that is no version -- `lts` -- installs the version it names, followed
 // through a chain; the request is remembered, and `update` moves the package
 // along its alias, not along `latest`. A version asked for afterwards ends it.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -47,8 +48,7 @@ std::string alias_(const tk::Home& home) {
 
 }  // namespace
 
-XTEST(VersionAlias, AnAliasInstallsIsRememberedAndUpdateFollowsIt, .area = "xim",
-      .covers = {"VERSION-ALIAS"}, .requires_ = {"xlings-bin"}) {
+Suite VersionAlias__AnAliasInstallsIsRememberedAndUpdateFollowsIt{"VersionAlias.AnAliasInstallsIsRememberedAndUpdateFollowsIt", tag{"area:xim"}, clause{"VERSION-ALIAS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("version-alias");
     const auto primary = home.root() / "primary", index = home.root() / "index";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -65,34 +65,34 @@ XTEST(VersionAlias, AnAliasInstallsIsRememberedAndUpdateFollowsIt, .area = "xim"
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto payload = [&](std::string_view v) {
         return home.dir() / "data" / "xpkgs" / "fixture-x-tool" / std::string(v);
     };
 
     const auto lts = home.xlings({"install", "fixture:tool@lts", "-y"});
-    ASSERT_EQ(lts.exit_code, 0) << lts.transcript();
-    EXPECT_TRUE(fs::exists(payload("2.0.0"))) << lts.transcript();
-    EXPECT_FALSE(fs::exists(payload("3.0.0"))) << lts.transcript();
-    EXPECT_EQ(alias_(home), "lts");
+    expect(fatal(eq(lts.exit_code, 0))) << lts.transcript();
+    expect(static_cast<bool>(fs::exists(payload("2.0.0")))) << lts.transcript();
+    expect(!static_cast<bool>(fs::exists(payload("3.0.0")))) << lts.transcript();
+    expect(eq(alias_(home), "lts"));
 
     // The index moves `lts`; `update` follows it, not `latest`.
     recipe_(index, "['1.0.0'] = {}, ['2.0.0'] = {}, ['2.1.0'] = {}, ['3.0.0'] = {},", "2.1.0", "3.0.0");
     const auto moved = home.xlings({"update", "fixture:tool", "-y"});
-    ASSERT_EQ(moved.exit_code, 0) << moved.transcript();
-    EXPECT_TRUE(fs::exists(payload("2.1.0"))) << moved.transcript();
-    EXPECT_FALSE(fs::exists(payload("3.0.0"))) << moved.transcript();
-    EXPECT_EQ(alias_(home), "lts") << moved.transcript();
+    expect(fatal(eq(moved.exit_code, 0))) << moved.transcript();
+    expect(static_cast<bool>(fs::exists(payload("2.1.0")))) << moved.transcript();
+    expect(!static_cast<bool>(fs::exists(payload("3.0.0")))) << moved.transcript();
+    expect(eq(alias_(home), "lts")) << moved.transcript();
 
     // A chain of aliases ends at a version.
     const auto stable = home.xlings({"install", "fixture:tool@stable", "-y"});
-    ASSERT_EQ(stable.exit_code, 0) << stable.transcript();
-    EXPECT_EQ(alias_(home), "stable");
+    expect(fatal(eq(stable.exit_code, 0))) << stable.transcript();
+    expect(eq(alias_(home), "stable"));
 
     // A version asked for ends the alias: `update` follows `latest` again.
-    ASSERT_EQ(home.xlings({"install", "fixture:tool@1.0.0", "-y"}).exit_code, 0);
-    EXPECT_EQ(alias_(home), "");
+    expect(fatal(eq(home.xlings({"install", "fixture:tool@1.0.0", "-y"}).exit_code, 0)));
+    expect(eq(alias_(home), ""));
     const auto latest = home.xlings({"update", "fixture:tool", "-y"});
-    ASSERT_EQ(latest.exit_code, 0) << latest.transcript();
-    EXPECT_TRUE(fs::exists(payload("3.0.0"))) << latest.transcript();
-}
+    expect(fatal(eq(latest.exit_code, 0))) << latest.transcript();
+    expect(static_cast<bool>(fs::exists(payload("3.0.0")))) << latest.transcript();
+}};

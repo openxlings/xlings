@@ -9,14 +9,19 @@
 // Kept in its own translation unit so this test surface can be iterated
 // on without recompiling the multi-thousand-line test_main.cpp.
 
-#include <gtest/gtest.h>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
 
 import std;
 import xlings.libs.json;
 
+import xlings.test.support.sys;
+import mcpplibs.os;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace os = mcpplibs::os;
+namespace sys = xlings::test::sys;
+namespace cap = xlings::test::cap;
 namespace {
 
 // Resolve once on first call and cache the absolute path. mcpp places binaries
@@ -24,11 +29,7 @@ namespace {
 std::string find_xlings_binary_() {
     namespace fs = std::filesystem;
     static const std::string cached = []() -> std::string {
-#ifdef _WIN32
-        const char* exe = "xlings.exe";
-#else
-        const char* exe = "xlings";
-#endif
+        const char* exe = os::is_windows ? "xlings.exe" : "xlings";
         auto absolute_or_original = [](const fs::path& path) -> std::string {
             std::error_code ec;
             auto abs = fs::absolute(path, ec);
@@ -79,48 +80,36 @@ std::pair<std::string, int> run_xlings_(
     if (bin.empty()) return std::pair<std::string, int>{"", -1};
 
     if (!xlings_home.empty()) {
-#ifdef _WIN32
-        _putenv_s("XLINGS_HOME", xlings_home.c_str());
+        xlings::test::set_env("XLINGS_HOME", xlings_home);
         // XLINGS_PROJECT_DIR is auto-set by xlings whenever it loads a
         // project config (config.cppm). It can leak in from the user's
         // shell (e.g., running xlings in the repo before the test) and
         // would override the `cd <neutral_cwd>` isolation below by
         // forcing the spawned binary to use the leaked project root.
-        _putenv_s("XLINGS_PROJECT_DIR", "");
+        xlings::test::unset_env("XLINGS_PROJECT_DIR");
         // Same leak, one level down: a shell inside a subos exports which
         // subos it is in, and the spawned binary obeys it over the test
         // home's own choice.
-        _putenv_s("XLINGS_ACTIVE_SUBOS", "");
-#else
-        ::setenv("XLINGS_HOME", xlings_home.c_str(), 1);
-        ::unsetenv("XLINGS_PROJECT_DIR");
-        ::unsetenv("XLINGS_ACTIVE_SUBOS");
-#endif
+        xlings::test::unset_env("XLINGS_ACTIVE_SUBOS");
     }
 
-#ifdef _WIN32
-    // Reroute any --args <JSON-with-quotes> through --args-file <tmp>.
-    std::filesystem::path args_tmp;
-    for (size_t i = 0; i + 1 < args.size(); ++i) {
-        if (args[i] == "--args" && args[i + 1].find('"') != std::string::npos) {
-            args_tmp = std::filesystem::temp_directory_path() / ("xlings-iface-args-" +
-                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
-            std::ofstream(args_tmp) << args[i + 1];
-            args[i] = "--args-file";
-            args[i + 1] = args_tmp.string();
-            break;
+    if constexpr (os::is_windows) {
+        // Reroute any --args <JSON-with-quotes> through --args-file <tmp>.
+        std::filesystem::path args_tmp;
+        for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+            if (args[i] == "--args" && args[i + 1].find('"') != std::string::npos) {
+                args_tmp = std::filesystem::temp_directory_path() / ("xlings-iface-args-" +
+                    std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
+                std::ofstream(args_tmp) << args[i + 1];
+                args[i] = "--args-file";
+                args[i + 1] = args_tmp.string();
+                break;
+            }
         }
     }
-#endif
 
     std::string cmd = "\"" + bin + "\"";
-    for (auto& a : args) {
-#ifdef _WIN32
-        cmd += " \"" + a + "\"";
-#else
-        cmd += " '" + a + "'";
-#endif
-    }
+    for (auto& a : args) cmd += os::is_windows ? " \"" + a + "\"" : " '" + a + "'";
 
     // Run from a clean directory so the spawned xlings doesn't walk up
     // and pick up an unrelated project-scope `.xlings.json` (e.g. the
@@ -130,40 +119,13 @@ std::pair<std::string, int> run_xlings_(
     // returns "no project". XLINGS_HOME (set above) still routes the
     // spawned binary to the sandbox global config.
     auto neutral_cwd = std::filesystem::temp_directory_path().string();
-#ifdef _WIN32
-    cmd = "cd /D \"" + neutral_cwd + "\" && " + cmd;
-#else
-    cmd = "cd \"" + neutral_cwd + "\" && " + cmd;
-#endif
-#ifdef _WIN32
-    cmd += " 2>NUL";
-#else
-    cmd += " 2>/dev/null";
-#endif
+    cmd = (os::is_windows ? "cd /D \"" : "cd \"") + neutral_cwd + "\" && " + cmd;
+    cmd += os::is_windows ? " 2>NUL" : " 2>/dev/null";
 
-#ifdef _WIN32
-    // cmd.exe /c, per its parsing rules, strips ONE pair of outer quotes
-    // when there are >2 quotes in the command, garbling our `"path" "arg"
-    // "arg"` shape. Wrap the whole command in an extra pair so the strip
-    // removes only those wrappers and leaves the per-token quoting intact.
-    std::string wrapped = "\"" + cmd + "\"";
-    auto* fp = _popen(wrapped.c_str(), "r");
-#else
-    auto* fp = popen(cmd.c_str(), "r");
-#endif
-    if (!fp) return std::pair<std::string, int>{"", -1};
-    std::string out;
-    char buf[4096];
-    while (auto n = std::fread(buf, 1, sizeof(buf), fp)) {
-        out.append(buf, buf + n);
-    }
-#ifdef _WIN32
-    int rc = _pclose(fp);
-    return std::pair<std::string, int>{out, rc};
-#else
-    int rc = pclose(fp);
-    return std::pair<std::string, int>{out, WIFEXITED(rc) ? WEXITSTATUS(rc) : -1};
-#endif
+    // The system's command interpreter runs it (on Windows cmd.exe, whose quoting the binding
+    // keeps); its output and its exit code.
+    auto reply = sys::shell_output(cmd);
+    return std::pair<std::string, int>{std::move(reply.out), reply.code};
 }
 
 std::vector<nlohmann::json> parse_ndjson_(const std::string& s) {
@@ -189,18 +151,17 @@ std::string make_sandbox_home_() {
 }  // namespace
 
 // ─── Protocol skeleton ──────────────────────────────────────
-
-TEST(InterfaceProtocol, VersionFlagPrintsProtocolVersion) {
+Suite InterfaceProtocol__VersionFlagPrintsProtocolVersion{"InterfaceProtocol.VersionFlagPrintsProtocolVersion", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--version"}, home);
-    ASSERT_EQ(rc, 0) << "xlings interface --version exit non-zero, out=" << out;
+    expect(fatal(eq(rc, 0))) << "xlings interface --version exit non-zero, out=" << out;
     auto j = nlohmann::json::parse(out, nullptr, false);
-    ASSERT_FALSE(j.is_discarded()) << "non-JSON output: " << out;
-    ASSERT_TRUE(j.contains("protocol_version"));
-    EXPECT_EQ(j["protocol_version"].get<std::string>(), "1.20");
+    expect(fatal(!static_cast<bool>(j.is_discarded()))) << "non-JSON output: " << out;
+    expect(fatal(static_cast<bool>(j.contains("protocol_version"))));
+    expect(eq(j["protocol_version"].get<std::string>(), "1.20"));
     // 1.11: a client that relies on the currency fields or the binding-state
     // summary checks for them here before it uses this xlings.
-    ASSERT_TRUE(j.contains("features"));
+    expect(fatal(static_cast<bool>(j.contains("features"))));
     const auto& features = j["features"];
     // 1.12: a reader of index namespaces and of a system's plan, the same.
     // 1.13: diagnostics that read only. 1.14: a recipe's extensions and status
@@ -219,123 +180,121 @@ TEST(InterfaceProtocol, VersionFlagPrintsProtocolVersion) {
                                 "package_extensions", "domain_relayed", "installed_only", "user_views", "needs_root", "subos_env", "install_into_subos",
                                 "package_versions", "domain_check", "store_roots",
                                 "step_outcomes", "hook_notices", "update_available", "machine_rule"})
-        EXPECT_NE(std::ranges::find(features, nlohmann::json(feature)), features.end()) << feature;
+        expect(ne(std::ranges::find(features, nlohmann::json(feature)), features.end())) << feature;
     std::filesystem::remove_all(home);
-}
+}};
 
-TEST(InterfaceProtocol, ListEmitsAllCapabilitiesWithSchema) {
+Suite InterfaceProtocol__ListEmitsAllCapabilitiesWithSchema{"InterfaceProtocol.ListEmitsAllCapabilitiesWithSchema", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--list"}, home);
-    ASSERT_EQ(rc, 0) << "rc=" << rc << " out=" << out;
+    expect(fatal(eq(rc, 0))) << "rc=" << rc << " out=" << out;
     auto j = nlohmann::json::parse(out, nullptr, false);
-    ASSERT_FALSE(j.is_discarded()) << "non-JSON: " << out;
-    ASSERT_TRUE(j.contains("protocol_version"));
-    ASSERT_TRUE(j.contains("capabilities"));
-    ASSERT_TRUE(j["capabilities"].is_array());
-    EXPECT_GE(j["capabilities"].size(), 9u)
+    expect(fatal(!static_cast<bool>(j.is_discarded()))) << "non-JSON: " << out;
+    expect(fatal(static_cast<bool>(j.contains("protocol_version"))));
+    expect(fatal(static_cast<bool>(j.contains("capabilities"))));
+    expect(fatal(static_cast<bool>(j["capabilities"].is_array())));
+    expect(ge(j["capabilities"].size(), 9u))
         << "expected at least 9 capabilities (search/install/remove/...)";
     for (auto& c : j["capabilities"]) {
-        EXPECT_TRUE(c.contains("name"));
-        EXPECT_TRUE(c.contains("description"));
-        EXPECT_TRUE(c.contains("inputSchema"));
-        EXPECT_TRUE(c.contains("destructive"));
+        expect(static_cast<bool>(c.contains("name")));
+        expect(static_cast<bool>(c.contains("description")));
+        expect(static_cast<bool>(c.contains("inputSchema")));
+        expect(static_cast<bool>(c.contains("destructive")));
     }
     std::filesystem::remove_all(home);
-}
+}};
 
-TEST(InterfaceProtocol, SystemStatusEmitsResultLine) {
+Suite InterfaceProtocol__SystemStatusEmitsResultLine{"InterfaceProtocol.SystemStatusEmitsResultLine", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "system_status", "--args", "{}"}, home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << "no NDJSON output";
+    expect(fatal(!static_cast<bool>(events.empty()))) << "no NDJSON output";
     auto& last = events.back();
-    ASSERT_TRUE(last.contains("kind"));
-    EXPECT_EQ(last["kind"].get<std::string>(), "result");
-    ASSERT_TRUE(last.contains("exitCode"));
-    EXPECT_EQ(last["exitCode"].get<int>(), 0);
+    expect(fatal(static_cast<bool>(last.contains("kind"))));
+    expect(eq(last["kind"].get<std::string>(), "result"));
+    expect(fatal(static_cast<bool>(last.contains("exitCode"))));
+    expect(eq(last["exitCode"].get<int>(), 0));
     std::filesystem::remove_all(home);
-}
+}};
 
-TEST(InterfaceProtocol, DataEventWiredAsKindData) {
+Suite InterfaceProtocol__DataEventWiredAsKindData{"InterfaceProtocol.DataEventWiredAsKindData", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "system_status", "--args", "{}"}, home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     auto events = parse_ndjson_(out);
     bool found_data = false;
     for (auto& e : events) {
         if (e.contains("kind") && e["kind"].get<std::string>() == "data") {
-            ASSERT_TRUE(e.contains("dataKind"));
-            ASSERT_TRUE(e.contains("payload"));
-            EXPECT_FALSE(e["dataKind"].get<std::string>().empty());
+            expect(fatal(static_cast<bool>(e.contains("dataKind"))));
+            expect(fatal(static_cast<bool>(e.contains("payload"))));
+            expect(!static_cast<bool>(e["dataKind"].get<std::string>().empty()));
             found_data = true;
             break;
         }
     }
-    EXPECT_TRUE(found_data) << "no kind:\"data\" event in: " << out;
+    expect(static_cast<bool>(found_data)) << "no kind:\"data\" event in: " << out;
     std::filesystem::remove_all(home);
-}
+}};
 
-TEST(InterfaceProtocol, NoCapabilityArgEmitsResultExitOne) {
+Suite InterfaceProtocol__NoCapabilityArgEmitsResultExitOne{"InterfaceProtocol.NoCapabilityArgEmitsResultExitOne", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface"}, home);
     std::filesystem::remove_all(home);
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << out;
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
     auto& last = events.back();
-    EXPECT_EQ(last["kind"].get<std::string>(), "result");
-    EXPECT_EQ(last["exitCode"].get<int>(), 1);
-}
+    expect(eq(last["kind"].get<std::string>(), "result"));
+    expect(eq(last["exitCode"].get<int>(), 1));
+}};
 
 // ─── Error model (enum strings since 2026-04-26) ───────────
-
-TEST(InterfaceProtocol, UnknownCapabilityEmitsErrorThenResult) {
+Suite InterfaceProtocol__UnknownCapabilityEmitsErrorThenResult{"InterfaceProtocol.UnknownCapabilityEmitsErrorThenResult", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "no_such_capability_xyz"}, home);
     std::filesystem::remove_all(home);
     auto events = parse_ndjson_(out);
-    ASSERT_GE(events.size(), 2u) << "expected error + result lines, got: " << out;
+    expect(fatal(ge(events.size(), 2u))) << "expected error + result lines, got: " << out;
     bool saw_error = false;
     for (auto& e : events) {
         if (e.contains("kind") && e["kind"].get<std::string>() == "error") {
-            ASSERT_TRUE(e["code"].is_string()) << "code field must be enum string in: " << out;
-            EXPECT_EQ(e["code"].get<std::string>(), "E_NOT_FOUND");
-            EXPECT_FALSE(e["recoverable"].get<bool>());
-            EXPECT_TRUE(e.contains("hint")) << "expected remediation hint";
+            expect(fatal(static_cast<bool>(e["code"].is_string()))) << "code field must be enum string in: " << out;
+            expect(eq(e["code"].get<std::string>(), "E_NOT_FOUND"));
+            expect(!static_cast<bool>(e["recoverable"].get<bool>()));
+            expect(static_cast<bool>(e.contains("hint"))) << "expected remediation hint";
             saw_error = true;
         }
     }
-    EXPECT_TRUE(saw_error);
+    expect(static_cast<bool>(saw_error));
     auto& last = events.back();
-    EXPECT_EQ(last["kind"].get<std::string>(), "result");
-    EXPECT_EQ(last["exitCode"].get<int>(), 1);
-}
+    expect(eq(last["kind"].get<std::string>(), "result"));
+    expect(eq(last["exitCode"].get<int>(), 1));
+}};
 
 // ─── Capability surface coverage ────────────────────────────
-
-TEST(InterfaceProtocol, ListIncludesSubosEnvAndRepos) {
+Suite InterfaceProtocol__ListIncludesSubosEnvAndRepos{"InterfaceProtocol.ListIncludesSubosEnvAndRepos", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--list"}, home);
     std::filesystem::remove_all(home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     auto j = nlohmann::json::parse(out, nullptr, false);
-    ASSERT_FALSE(j.is_discarded());
+    expect(fatal(!static_cast<bool>(j.is_discarded())));
     std::set<std::string> names;
     for (auto& c : j["capabilities"]) names.insert(c["name"].get<std::string>());
     for (auto* expected : {"list_subos", "list_subos_shims", "create_subos",
                            "switch_subos", "remove_subos", "env",
                            "list_repos", "add_repo", "remove_repo"}) {
-        EXPECT_TRUE(names.count(expected) == 1)
+        expect(static_cast<bool>(names.count(expected) == 1))
             << "missing capability: " << expected;
     }
-}
+}};
 
-TEST(InterfaceProtocol, EnvCapabilityReturnsHomeAndPaths) {
+Suite InterfaceProtocol__EnvCapabilityReturnsHomeAndPaths{"InterfaceProtocol.EnvCapabilityReturnsHomeAndPaths", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "env", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
     std::filesystem::remove_all(home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     nlohmann::json data;
     for (auto& e : events) {
         if (e.value("kind", "") == "data" && e.value("dataKind", "") == "env") {
@@ -343,35 +302,34 @@ TEST(InterfaceProtocol, EnvCapabilityReturnsHomeAndPaths) {
             break;
         }
     }
-    ASSERT_FALSE(data.is_null()) << "no kind:data dataKind:env event in: " << out;
-    EXPECT_EQ(data["xlingsHome"].get<std::string>(), home);
-    EXPECT_TRUE(data.contains("activeSubos"));
-    EXPECT_TRUE(data.contains("binDir"));
-    EXPECT_TRUE(data.contains("subosDir"));
-    EXPECT_TRUE(data.contains("dataDir"));
-    EXPECT_EQ(events.back().value("exitCode", -1), 0);
-}
+    expect(fatal(!static_cast<bool>(data.is_null()))) << "no kind:data dataKind:env event in: " << out;
+    expect(eq(data["xlingsHome"].get<std::string>(), home));
+    expect(static_cast<bool>(data.contains("activeSubos")));
+    expect(static_cast<bool>(data.contains("binDir")));
+    expect(static_cast<bool>(data.contains("subosDir")));
+    expect(static_cast<bool>(data.contains("dataDir")));
+    expect(eq(events.back().value("exitCode", -1), 0));
+}};
 
 // ─── SubOS lifecycle ────────────────────────────────────────
-
-TEST(InterfaceProtocol, ListSubosEmitsSubosListDataKind) {
+Suite InterfaceProtocol__ListSubosEmitsSubosListDataKind{"InterfaceProtocol.ListSubosEmitsSubosListDataKind", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
     std::filesystem::remove_all(home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     bool found = false;
     for (auto& e : events) {
         if (e.value("kind", "") == "data" && e.value("dataKind", "") == "subos_list") {
-            ASSERT_TRUE(e["payload"].contains("entries"));
-            EXPECT_TRUE(e["payload"]["entries"].is_array());
+            expect(fatal(static_cast<bool>(e["payload"].contains("entries"))));
+            expect(static_cast<bool>(e["payload"]["entries"].is_array()));
             found = true;
         }
     }
-    EXPECT_TRUE(found) << "no subos_list dataKind in: " << out;
-}
+    expect(static_cast<bool>(found)) << "no subos_list dataKind in: " << out;
+}};
 
-TEST(InterfaceProtocol, SubosLifecycleCreateSwitchRemove) {
+Suite InterfaceProtocol__SubosLifecycleCreateSwitchRemove{"InterfaceProtocol.SubosLifecycleCreateSwitchRemove", [] {
     auto home = make_sandbox_home_();
 
     // Fresh sandbox has no .xlings.json, so "default" doesn't exist as a
@@ -380,41 +338,41 @@ TEST(InterfaceProtocol, SubosLifecycleCreateSwitchRemove) {
     {
         auto [out, rc] = run_xlings_(
             {"interface", "create_subos", "--args", R"({"name":"default"})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
 
     {
         auto [out, rc] = run_xlings_(
             {"interface", "create_subos", "--args", R"({"name":"iface_test_subos"})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
-    EXPECT_TRUE(std::filesystem::exists(
-        std::filesystem::path(home) / "subos" / "iface_test_subos"));
+    expect(static_cast<bool>(std::filesystem::exists(
+        std::filesystem::path(home) / "subos" / "iface_test_subos")));
 
     {
         auto [out, rc] = run_xlings_(
             {"interface", "switch_subos", "--args", R"({"name":"iface_test_subos"})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
 
     // env reflects the switch
     {
         auto [out, rc] = run_xlings_({"interface", "env", "--args", "{}"}, home);
         auto events = parse_ndjson_(out);
-        EXPECT_EQ(rc, 0);
+        expect(eq(rc, 0));
         nlohmann::json data;
         for (auto& e : events)
             if (e.value("kind", "") == "data" && e.value("dataKind", "") == "env")
                 data = e["payload"];
-        ASSERT_FALSE(data.is_null());
-        EXPECT_EQ(data["activeSubos"].get<std::string>(), "iface_test_subos");
+        expect(fatal(!static_cast<bool>(data.is_null())));
+        expect(eq(data["activeSubos"].get<std::string>(), "iface_test_subos"));
     }
 
     // switch back to default before removing
     {
         auto [out, rc] = run_xlings_(
             {"interface", "switch_subos", "--args", R"({"name":"default"})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
 
     // Without the user's confirmation nothing is deleted, and the agent is
@@ -422,7 +380,7 @@ TEST(InterfaceProtocol, SubosLifecycleCreateSwitchRemove) {
     {
         auto [out, rc] = run_xlings_(
             {"interface", "remove_subos", "--args", R"({"name":"iface_test_subos"})"}, home);
-        EXPECT_EQ(rc, 2) << out;
+        expect(eq(rc, 2)) << out;
         const auto events = parse_ndjson_(out);
         bool informed = false;
         for (const auto& e : events) {
@@ -433,101 +391,99 @@ TEST(InterfaceProtocol, SubosLifecycleCreateSwitchRemove) {
                     && hint.find("user") != std::string::npos
                     && message.find("nothing was removed") != std::string::npos;
         }
-        EXPECT_TRUE(informed) << out;
+        expect(static_cast<bool>(informed)) << out;
     }
-    EXPECT_TRUE(std::filesystem::exists(
-        std::filesystem::path(home) / "subos" / "iface_test_subos"));
+    expect(static_cast<bool>(std::filesystem::exists(
+        std::filesystem::path(home) / "subos" / "iface_test_subos")));
 
     {
         auto [out, rc] = run_xlings_(
             {"interface", "remove_subos", "--args",
              R"({"name":"iface_test_subos","yes":true})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
-    EXPECT_FALSE(std::filesystem::exists(
-        std::filesystem::path(home) / "subos" / "iface_test_subos"));
+    expect(!static_cast<bool>(std::filesystem::exists(
+        std::filesystem::path(home) / "subos" / "iface_test_subos")));
 
     std::filesystem::remove_all(home);
-}
+}};
 
-TEST(InterfaceProtocol, RemoveSubosRefusesDefault) {
+Suite InterfaceProtocol__RemoveSubosRefusesDefault{"InterfaceProtocol.RemoveSubosRefusesDefault", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_(
         {"interface", "remove_subos", "--args", R"({"name":"default"})"}, home);
     auto events = parse_ndjson_(out);
     std::filesystem::remove_all(home);
-    ASSERT_FALSE(events.empty()) << out;
-    EXPECT_NE(events.back().value("exitCode", 0), 0)
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
+    expect(ne(events.back().value("exitCode", 0), 0))
         << "remove_subos default should fail with non-zero exit";
-}
+}};
 
-TEST(InterfaceProtocol, ListSubosShimsEmitsShimsArray) {
+Suite InterfaceProtocol__ListSubosShimsEmitsShimsArray{"InterfaceProtocol.ListSubosShimsEmitsShimsArray", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos_shims", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
     std::filesystem::remove_all(home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     bool found = false;
     for (auto& e : events) {
         if (e.value("kind", "") == "data" && e.value("dataKind", "") == "subos_shims") {
-            ASSERT_TRUE(e["payload"].contains("shims"));
-            EXPECT_TRUE(e["payload"]["shims"].is_array());
-            ASSERT_TRUE(e["payload"].contains("binDir"));
+            expect(fatal(static_cast<bool>(e["payload"].contains("shims"))));
+            expect(static_cast<bool>(e["payload"]["shims"].is_array()));
+            expect(fatal(static_cast<bool>(e["payload"].contains("binDir"))));
             found = true;
         }
     }
-    EXPECT_TRUE(found) << "no subos_shims dataKind in: " << out;
-}
+    expect(static_cast<bool>(found)) << "no subos_shims dataKind in: " << out;
+}};
 
 // ─── dataKind rename (info_panel → system_info) ────────────
-
-TEST(InterfaceProtocol, SystemStatusEmitsSystemInfoDataKind) {
+Suite InterfaceProtocol__SystemStatusEmitsSystemInfoDataKind{"InterfaceProtocol.SystemStatusEmitsSystemInfoDataKind", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "system_status", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
     std::filesystem::remove_all(home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     bool found_new = false;
     for (auto& e : events) {
         if (e.value("kind", "") == "data" && e.value("dataKind", "") == "system_info") {
             found_new = true;
         }
     }
-    EXPECT_TRUE(found_new)
+    expect(static_cast<bool>(found_new))
         << "expected dataKind:\"system_info\" (renamed from info_panel) in: " << out;
-}
+}};
 
 // ─── Repo lifecycle ─────────────────────────────────────────
-
-TEST(InterfaceProtocol, RepoListBaselineHasDefault) {
+Suite InterfaceProtocol__RepoListBaselineHasDefault{"InterfaceProtocol.RepoListBaselineHasDefault", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_repos", "--args", "{}"}, home);
     std::filesystem::remove_all(home);
-    EXPECT_EQ(rc, 0) << out;
+    expect(eq(rc, 0)) << out;
     auto events = parse_ndjson_(out);
     bool found = false;
     for (auto& e : events) {
         if (e.value("kind", "") == "data" && e.value("dataKind", "") == "repo_list") {
-            ASSERT_TRUE(e["payload"].contains("repos"));
-            EXPECT_TRUE(e["payload"]["repos"].is_array());
+            expect(fatal(static_cast<bool>(e["payload"].contains("repos"))));
+            expect(static_cast<bool>(e["payload"]["repos"].is_array()));
             found = true;
         }
     }
-    EXPECT_TRUE(found);
-}
+    expect(static_cast<bool>(found));
+}};
 
-TEST(InterfaceProtocol, RepoAddListUpdateRemove) {
+Suite InterfaceProtocol__RepoAddListUpdateRemove{"InterfaceProtocol.RepoAddListUpdateRemove", [] {
     auto home = make_sandbox_home_();
 
     {
         auto [out, rc] = run_xlings_({"interface", "add_repo", "--args",
             R"({"name":"myns","url":"https://example.com/x.git"})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
 
     {
         auto [out, rc] = run_xlings_({"interface", "list_repos", "--args", "{}"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
         auto events = parse_ndjson_(out);
         bool saw_myns = false;
         for (auto& e : events) {
@@ -537,21 +493,21 @@ TEST(InterfaceProtocol, RepoAddListUpdateRemove) {
                     std::string url   = r.value("url",   std::string{});
                     std::string scope = r.value("scope", std::string{});
                     if (name == "myns") {
-                        EXPECT_EQ(url,   "https://example.com/x.git");
-                        EXPECT_EQ(scope, "global");
+                        expect(eq(url, "https://example.com/x.git"));
+                        expect(eq(scope, "global"));
                         saw_myns = true;
                     }
                 }
             }
         }
-        EXPECT_TRUE(saw_myns) << out;
+        expect(static_cast<bool>(saw_myns)) << out;
     }
 
     // update URL by re-adding same name
     {
         auto [out, rc] = run_xlings_({"interface", "add_repo", "--args",
             R"({"name":"myns","url":"https://newurl.com/y.git"})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
     {
         auto [out, _rc] = run_xlings_({"interface", "list_repos", "--args", "{}"}, home);
@@ -561,7 +517,7 @@ TEST(InterfaceProtocol, RepoAddListUpdateRemove) {
                 for (auto& r : e["payload"]["repos"]) {
                     std::string name = r.value("name", std::string{});
                     std::string url  = r.value("url",  std::string{});
-                    if (name == "myns") EXPECT_EQ(url, "https://newurl.com/y.git");
+                    if (name == "myns") expect(eq(url, "https://newurl.com/y.git"));
                 }
             }
         }
@@ -570,34 +526,33 @@ TEST(InterfaceProtocol, RepoAddListUpdateRemove) {
     {
         auto [out, rc] = run_xlings_({"interface", "remove_repo", "--args",
             R"({"name":"myns"})"}, home);
-        EXPECT_EQ(rc, 0) << out;
+        expect(eq(rc, 0)) << out;
     }
 
     std::filesystem::remove_all(home);
-}
+}};
 
-TEST(InterfaceProtocol, RemoveRepoNonexistentEmitsNotFound) {
+Suite InterfaceProtocol__RemoveRepoNonexistentEmitsNotFound{"InterfaceProtocol.RemoveRepoNonexistentEmitsNotFound", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "remove_repo", "--args",
         R"({"name":"never_existed"})"}, home);
     std::filesystem::remove_all(home);
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << out;
-    EXPECT_NE(events.back().value("exitCode", 0), 0);
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
+    expect(ne(events.back().value("exitCode", 0), 0));
     bool saw_err = false;
     for (auto& e : events) {
         if (e.value("kind", "") == "error") {
             std::string code = e.value("code", std::string{});
-            EXPECT_EQ(code, "E_NOT_FOUND");
+            expect(eq(code, "E_NOT_FOUND"));
             saw_err = true;
         }
     }
-    EXPECT_TRUE(saw_err);
-}
+    expect(static_cast<bool>(saw_err));
+}};
 
 // ─── plan_install (dry-run) ────────────────────────────────
-
-TEST(InterfaceProtocol, PlanInstallMissingPackageEmitsStructuredError) {
+Suite InterfaceProtocol__PlanInstallMissingPackageEmitsStructuredError{"InterfaceProtocol.PlanInstallMissingPackageEmitsStructuredError", [] {
     auto home = make_sandbox_home_();
 
     // #374: plan_install for a resolution that fails (catalog not loadable in
@@ -610,60 +565,60 @@ TEST(InterfaceProtocol, PlanInstallMissingPackageEmitsStructuredError) {
     auto [out, _rc] = run_xlings_({"interface", "plan_install", "--args",
         R"({"targets":["xim:nonexistent_pkg_xyz"]})"}, home);
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << out;
-    EXPECT_EQ(events.back().value("kind", ""), "result");
-    EXPECT_NE(events.back().value("exitCode", 0), 0) << out;
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
+    expect(eq(events.back().value("kind", ""), "result"));
+    expect(ne(events.back().value("exitCode", 0), 0)) << out;
 
     bool saw_err = false;
     for (auto& e : events) {
         if (e.value("kind", "") == "error") {
-            EXPECT_EQ(e.value("code", std::string{}), "E_NOT_FOUND") << out;
+            expect(eq(e.value("code", std::string{}), "E_NOT_FOUND")) << out;
             saw_err = true;
         }
     }
-    EXPECT_TRUE(saw_err)
+    expect(static_cast<bool>(saw_err))
         << "non-zero plan_install exit produced no error event (issue #374): " << out;
 
     // A dry run installs nothing, so it reports no install_targets.
     for (auto& e : events) {
-        EXPECT_NE(e.value("dataKind", std::string{}), "install_targets") << out;
+        expect(ne(e.value("dataKind", std::string{}), "install_targets")) << out;
     }
 
     std::filesystem::remove_all(home);
-}
+}};
 
 // Protocol 1.1: every top-level install reports, per request, what it
 // resolved to -- on the failure paths too, including one that stops before
 // anything resolves. A client reads the entry for its request instead of
 // inferring "nothing happened" from an event that never came.
-TEST(InterfaceProtocol, InstallPackagesReportsEveryRequestEvenWhenNothingResolves) {
+Suite InterfaceProtocol__InstallPackagesReportsEveryRequestEvenWhenNothingResolves{"InterfaceProtocol.InstallPackagesReportsEveryRequestEvenWhenNothingResolves", [] {
     auto home = make_sandbox_home_();
     auto [out, _rc] = run_xlings_({"interface", "install_packages", "--args",
         R"({"targets":["xim:nonexistent_pkg_xyz"],"yes":true})"}, home);
     std::filesystem::remove_all(home);
 
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << out;
-    EXPECT_NE(events.back().value("exitCode", 0), 0) << out;
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
+    expect(ne(events.back().value("exitCode", 0), 0)) << out;
 
     int reports = 0;
     for (auto& e : events) {
         if (e.value("dataKind", std::string{}) != "install_targets") continue;
         ++reports;
-        ASSERT_TRUE(e["payload"].is_object()) << out;
+        expect(fatal(static_cast<bool>(e["payload"].is_object()))) << out;
         const auto& targets = e["payload"]["targets"];
-        ASSERT_TRUE(targets.is_array()) << out;
-        ASSERT_EQ(targets.size(), 1u) << out;
+        expect(fatal(static_cast<bool>(targets.is_array()))) << out;
+        expect(fatal(eq(targets.size(), 1u))) << out;
         const auto& t = targets[0];
-        EXPECT_EQ(t.value("request", std::string{}), "xim:nonexistent_pkg_xyz");
-        EXPECT_EQ(t.value("status", std::string{}), "failed");
-        EXPECT_EQ(t.value("payload_dir", std::string{"?"}), "");
-        EXPECT_EQ(t.value("version", std::string{"?"}), "");
-        EXPECT_TRUE(t.contains("revision") && t["revision"].is_number_integer());
-        EXPECT_TRUE(t.contains("namespace") && t.contains("name"));
+        expect(eq(t.value("request", std::string{}), "xim:nonexistent_pkg_xyz"));
+        expect(eq(t.value("status", std::string{}), "failed"));
+        expect(eq(t.value("payload_dir", std::string{"?"}), ""));
+        expect(eq(t.value("version", std::string{"?"}), ""));
+        expect(static_cast<bool>(t.contains("revision") && t["revision"].is_number_integer()));
+        expect(static_cast<bool>(t.contains("namespace") && t.contains("name")));
     }
-    EXPECT_EQ(reports, 1) << "exactly one install_targets per invocation: " << out;
-}
+    expect(eq(reports, 1)) << "exactly one install_targets per invocation: " << out;
+}};
 
 // #464: a params object that does not satisfy the capability's own declared
 // `required` must not exit 0.
@@ -674,7 +629,7 @@ TEST(InterfaceProtocol, InstallPackagesReportsEveryRequestEvenWhenNothingResolve
 // install_plan event -- byte-identical to the legitimate and common answer
 // "this target needs nothing installed". A caller reading that as an empty
 // plan is reading it correctly; there was nothing else to read.
-TEST(InterfaceProtocol, MissingRequiredFieldIsRefusedNotAnsweredEmpty) {
+Suite InterfaceProtocol__MissingRequiredFieldIsRefusedNotAnsweredEmpty{"InterfaceProtocol.MissingRequiredFieldIsRefusedNotAnsweredEmpty", [] {
     auto home = make_sandbox_home_();
     // The exact shape from the issue: `packages` where the schema says
     // `targets`.
@@ -683,25 +638,24 @@ TEST(InterfaceProtocol, MissingRequiredFieldIsRefusedNotAnsweredEmpty) {
     std::filesystem::remove_all(home);
 
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << out;
-    EXPECT_EQ(events.back().value("kind", ""), "result");
-    EXPECT_NE(events.back().value("exitCode", 0), 0)
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
+    expect(eq(events.back().value("kind", ""), "result"));
+    expect(ne(events.back().value("exitCode", 0), 0))
         << "a request missing a declared-required field exited 0: " << out;
-    EXPECT_NE(rc, 0) << out;
+    expect(ne(rc, 0)) << out;
 
     bool saw = false;
     for (auto& e : events) {
         if (e.value("kind", "") == "error") {
-            EXPECT_EQ(e.value("code", std::string{}), "E_INVALID_INPUT") << out;
+            expect(eq(e.value("code", std::string{}), "E_INVALID_INPUT")) << out;
             // Naming the field is the whole point -- "invalid input" without
             // it sends the caller back to guess which key was wrong.
-            EXPECT_NE(e.value("message", std::string{}).find("targets"),
-                      std::string::npos) << out;
+            expect(ne(e.value("message", std::string{}).find("targets"), std::string::npos)) << out;
             saw = true;
         }
     }
-    EXPECT_TRUE(saw) << "no structured error for a missing required field: " << out;
-}
+    expect(static_cast<bool>(saw)) << "no structured error for a missing required field: " << out;
+}};
 
 // Malformed params are refused for EVERY capability, not only the ones that
 // declare `required`.
@@ -711,74 +665,74 @@ TEST(InterfaceProtocol, MissingRequiredFieldIsRefusedNotAnsweredEmpty) {
 // the whole index instead of the package that was asked for, `list_packages`
 // lists everything instead of filtering. The request did not happen and the
 // answer looks like a legitimate one.
-TEST(InterfaceProtocol, MalformedParamsAreRefusedEvenWithoutRequired) {
+Suite InterfaceProtocol__MalformedParamsAreRefusedEvenWithoutRequired{"InterfaceProtocol.MalformedParamsAreRefusedEvenWithoutRequired", [] {
     auto home = make_sandbox_home_();
     for (const char* bad : {"{not json", "[1,2]", "\"a string\""}) {
         auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", bad}, home);
-        EXPECT_NE(rc, 0) << "list_subos accepted " << bad << ": " << out;
+        expect(ne(rc, 0)) << "list_subos accepted " << bad << ": " << out;
         auto events = parse_ndjson_(out);
-        ASSERT_FALSE(events.empty()) << out;
-        EXPECT_NE(events.back().value("exitCode", 0), 0) << out;
+        expect(fatal(!static_cast<bool>(events.empty()))) << out;
+        expect(ne(events.back().value("exitCode", 0), 0)) << out;
         bool saw = false;
         for (auto& e : events) {
             if (e.value("kind", "") == "error") {
-                EXPECT_EQ(e.value("code", std::string{}), "E_INVALID_INPUT") << out;
+                expect(eq(e.value("code", std::string{}), "E_INVALID_INPUT")) << out;
                 saw = true;
             }
         }
-        EXPECT_TRUE(saw) << "no structured error for malformed params: " << out;
+        expect(static_cast<bool>(saw)) << "no structured error for malformed params: " << out;
     }
     std::filesystem::remove_all(home);
-}
+}};
 
 // An explicitly empty `--args` means what its absence means. A client writing
 // `--args ""` is saying "no parameters", and the default when the flag is
 // absent is already `{}` -- refusing one spelling and accepting the other
 // would be a compatibility break for nothing.
-TEST(InterfaceProtocol, ExplicitlyEmptyArgsMeansNoParameters) {
+Suite InterfaceProtocol__ExplicitlyEmptyArgsMeansNoParameters{"InterfaceProtocol.ExplicitlyEmptyArgsMeansNoParameters", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", ""}, home);
     std::filesystem::remove_all(home);
-    EXPECT_EQ(rc, 0) << out;
+    expect(eq(rc, 0)) << out;
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << out;
-    EXPECT_EQ(events.back().value("exitCode", -1), 0) << out;
-}
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
+    expect(eq(events.back().value("exitCode", -1), 0)) << out;
+}};
 
 // Unknown fields stay accepted: this is `required` plus the top-level type,
 // not full JSON Schema validation. Tightening beyond the published contract
 // is a separate decision with its own blast radius.
-TEST(InterfaceProtocol, UnknownFieldsAreStillAccepted) {
+Suite InterfaceProtocol__UnknownFieldsAreStillAccepted{"InterfaceProtocol.UnknownFieldsAreStillAccepted", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args",
                                   R"({"nosuchfield":1})"}, home);
     std::filesystem::remove_all(home);
-    EXPECT_EQ(rc, 0) << out;
-}
+    expect(eq(rc, 0)) << out;
+}};
 
 // The same gate, from the other side: a capability that declares no `required`
 // must still answer a well-formed request. The validation is the published
 // schema, not a new policy.
-TEST(InterfaceProtocol, CapabilityWithoutRequiredStillAcceptsEmptyParams) {
+Suite InterfaceProtocol__CapabilityWithoutRequiredStillAcceptsEmptyParams{"InterfaceProtocol.CapabilityWithoutRequiredStillAcceptsEmptyParams", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", "{}"}, home);
     std::filesystem::remove_all(home);
-    EXPECT_EQ(rc, 0) << out;
+    expect(eq(rc, 0)) << out;
     auto events = parse_ndjson_(out);
-    ASSERT_FALSE(events.empty()) << out;
-    EXPECT_EQ(events.back().value("exitCode", -1), 0) << out;
-}
+    expect(fatal(!static_cast<bool>(events.empty()))) << out;
+    expect(eq(events.back().value("exitCode", -1), 0)) << out;
+}};
 
 // Every capability that PUBLISHES a `required` list must enforce it. Asserting
 // the property rather than a list of capability names: a capability added
 // tomorrow is covered without anyone remembering to extend this test, which is
 // exactly how the original gap survived across 12 capabilities.
-TEST(InterfaceProtocol, EveryDeclaredRequiredIsEnforced) {
+Suite InterfaceProtocol__EveryDeclaredRequiredIsEnforced{"InterfaceProtocol.EveryDeclaredRequiredIsEnforced", [] {
     auto home = make_sandbox_home_();
     auto [listOut, listRc] = run_xlings_({"interface", "--list"}, home);
-    ASSERT_EQ(listRc, 0) << listOut;
+    expect(fatal(eq(listRc, 0))) << listOut;
     auto j = nlohmann::json::parse(listOut, nullptr, false);
-    ASSERT_FALSE(j.is_discarded()) << listOut;
+    expect(fatal(!static_cast<bool>(j.is_discarded()))) << listOut;
 
     int checked = 0;
     for (auto& c : j["capabilities"]) {
@@ -790,36 +744,36 @@ TEST(InterfaceProtocol, EveryDeclaredRequiredIsEnforced) {
         // nothing is executed, because validation happens before dispatch.
         auto name = c["name"].get<std::string>();
         auto [out, rc] = run_xlings_({"interface", name, "--args", "{}"}, home);
-        EXPECT_NE(rc, 0) << name << " accepted {} despite declaring required: " << out;
+        expect(ne(rc, 0)) << name << " accepted {} despite declaring required: " << out;
         auto events = parse_ndjson_(out);
-        ASSERT_FALSE(events.empty()) << name << ": " << out;
-        EXPECT_NE(events.back().value("exitCode", 0), 0) << name << ": " << out;
+        expect(fatal(!static_cast<bool>(events.empty()))) << name << ": " << out;
+        expect(ne(events.back().value("exitCode", 0), 0)) << name << ": " << out;
         ++checked;
     }
     std::filesystem::remove_all(home);
     // A zero here would mean the loop proved nothing -- the shape of
     // "not measured is never agreement".
-    EXPECT_GT(checked, 0) << "no capability declared `required`; test is vacuous";
-}
+    expect(gt(checked, 0)) << "no capability declared `required`; test is vacuous";
+}};
 
-TEST(InterfaceProtocol, PlanInstallShowsUpInCapabilityList) {
+Suite InterfaceProtocol__PlanInstallShowsUpInCapabilityList{"InterfaceProtocol.PlanInstallShowsUpInCapabilityList", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--list"}, home);
     std::filesystem::remove_all(home);
-    ASSERT_EQ(rc, 0) << out;
+    expect(fatal(eq(rc, 0))) << out;
     auto j = nlohmann::json::parse(out, nullptr, false);
     bool found_plan = false;
     for (auto& c : j["capabilities"]) {
         if (c["name"].get<std::string>() == "plan_install") {
-            EXPECT_FALSE(c["destructive"].get<bool>())
+            expect(!static_cast<bool>(c["destructive"].get<bool>()))
                 << "plan_install must be non-destructive (read-only preflight)";
             found_plan = true;
         }
     }
-    EXPECT_TRUE(found_plan) << "plan_install missing from --list";
-}
+    expect(static_cast<bool>(found_plan)) << "plan_install missing from --list";
+}};
 
-TEST(InterfaceProtocol, AddRepoInvalidEmitsInvalidInput) {
+Suite InterfaceProtocol__AddRepoInvalidEmitsInvalidInput{"InterfaceProtocol.AddRepoInvalidEmitsInvalidInput", [] {
     auto home = make_sandbox_home_();
     auto [out, _rc] = run_xlings_({"interface", "add_repo", "--args",
         R"({"name":"x","url":""})"}, home);
@@ -829,9 +783,9 @@ TEST(InterfaceProtocol, AddRepoInvalidEmitsInvalidInput) {
     for (auto& e : events) {
         if (e.value("kind", "") == "error") {
             std::string code = e.value("code", std::string{});
-            EXPECT_EQ(code, "E_INVALID_INPUT");
+            expect(eq(code, "E_INVALID_INPUT"));
             saw_err = true;
         }
     }
-    EXPECT_TRUE(saw_err) << out;
-}
+    expect(static_cast<bool>(saw_err)) << out;
+}};

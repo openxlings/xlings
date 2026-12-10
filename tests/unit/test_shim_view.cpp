@@ -6,12 +6,6 @@
 // Split from test_xvm_shim.cpp's territory because these tests need no
 // shim on disk — they test the READ layer dispatch sits on.
 
-#include <gtest/gtest.h>
-#include <cstdio>
-#ifndef _WIN32
-#include <unistd.h>  // getpid
-#endif
-
 import std;
 import xlings.libs.json;
 import xlings.platform;
@@ -21,6 +15,11 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.shim_view;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 
 namespace {
@@ -44,19 +43,18 @@ constexpr std::string_view kHomeConfig = R"({
 // AbortAtVersions capture is only allowed to abort a SORTED stream, so a
 // fixture in any other order would test the degraded path, not the fast one.
 
-class ShimViewTest : public ::testing::Test {
-protected:
+struct ShimViewTest {
     std::filesystem::path home_;
 
-    void SetUp() override {
+    void SetUp() {
         home_ = fs::temp_directory_path()
-              / "xlings_shim_view_test" / std::to_string(::getpid())
-              / ::testing::UnitTest::GetInstance()->current_test_info()->name();
+              / "xlings_shim_view_test" / std::to_string(xlings::platform::get_pid())
+              / xlings::test::case_slug();
         std::error_code ec;
         fs::remove_all(home_, ec);
         fs::create_directories(home_);
     }
-    void TearDown() override {
+    void TearDown() {
         std::error_code ec;
         fs::remove_all(home_, ec);
     }
@@ -106,43 +104,58 @@ protected:
 };
 
 // ── Partial capture ─────────────────────────────────────────────────
+struct ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest : ShimViewTest { void body_(); };
 
-TEST_F(ShimViewTest, AbortCaptureStopsAtVersionsAndKeepsTheRest) {
+                                                                       
+
+Suite ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest_case{"ShimViewTest.AbortCaptureStopsAtVersionsAndKeepsTheRest", [] { ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest f; xlings::test::run_fixture(f); }};
+
+                                                                       
+
+void ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest::body_() {
     writeHomeConfig(kHomeConfig);
     // The proof the early stop needs: a DB stamp naming this config's stat,
     // which only xlings's own writers produce.
     writeVersionsDbWrapper(R"({})");
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(cap, nullptr);
-    EXPECT_TRUE(cap->ok);
-    EXPECT_TRUE(cap->truncated);
+    expect(fatal(ne(cap, nullptr)));
+    expect(static_cast<bool>(cap->ok));
+    expect(static_cast<bool>(cap->truncated));
     // Everything that sorts before `versions`.
-    EXPECT_EQ(cap->json.value("activeSubos", ""), "default");
-    EXPECT_EQ(cap->json.value("mirror", ""), "CN");
-    EXPECT_EQ(cap->json.value("lang", ""), "zh");
-    EXPECT_TRUE(cap->json.contains("dbIndex"));
-    EXPECT_TRUE(cap->json.contains("knownProjects"));
+    expect(eq(cap->json.value("activeSubos", ""), "default"));
+    expect(eq(cap->json.value("mirror", ""), "CN"));
+    expect(eq(cap->json.value("lang", ""), "zh"));
+    expect(static_cast<bool>(cap->json.contains("dbIndex")));
+    expect(static_cast<bool>(cap->json.contains("knownProjects")));
     // The heavy key and everything after it are absent by design.
-    EXPECT_FALSE(cap->json.contains("versions"));
-    EXPECT_FALSE(cap->json.contains("xim"));
+    expect(!static_cast<bool>(cap->json.contains("versions")));
+    expect(!static_cast<bool>(cap->json.contains("xim")));
 }
 
-TEST_F(ShimViewTest, SkipCaptureLosesOnlyVersions) {
+struct ShimViewTest__SkipCaptureLosesOnlyVersions : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__SkipCaptureLosesOnlyVersions_case{"ShimViewTest.SkipCaptureLosesOnlyVersions", [] { ShimViewTest__SkipCaptureLosesOnlyVersions f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__SkipCaptureLosesOnlyVersions::body_() {
     writeHomeConfig(kHomeConfig);
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::SkipVersions);
-    ASSERT_NE(cap, nullptr);
-    EXPECT_TRUE(cap->ok);
-    EXPECT_FALSE(cap->truncated);
-    EXPECT_EQ(cap->json.value("activeSubos", ""), "default");
+    expect(fatal(ne(cap, nullptr)));
+    expect(static_cast<bool>(cap->ok));
+    expect(!static_cast<bool>(cap->truncated));
+    expect(eq(cap->json.value("activeSubos", ""), "default"));
     // `xim` sorts after `versions`: the CLI's index config needs it, so the
     // skip must be of `versions` alone.
-    EXPECT_TRUE(cap->json.contains("xim"));
-    EXPECT_FALSE(cap->json.contains("versions"));
+    expect(static_cast<bool>(cap->json.contains("xim")));
+    expect(!static_cast<bool>(cap->json.contains("versions")));
 }
 
-TEST_F(ShimViewTest, NestedStructureSurvivesTheCapture) {
+struct ShimViewTest__NestedStructureSurvivesTheCapture : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__NestedStructureSurvivesTheCapture_case{"ShimViewTest.NestedStructureSurvivesTheCapture", [] { ShimViewTest__NestedStructureSurvivesTheCapture f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__NestedStructureSurvivesTheCapture::body_() {
     writeHomeConfig(R"({
       "activeSubos": "dev",
       "index_repos": [{"name": "xim", "url": "https://a"}, {"name": "b", "url": "https://b"}],
@@ -152,22 +165,30 @@ TEST_F(ShimViewTest, NestedStructureSurvivesTheCapture) {
     })");
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(cap, nullptr);
-    EXPECT_TRUE(cap->ok);
-    ASSERT_TRUE(cap->json.contains("index_repos"));
-    ASSERT_TRUE(cap->json["index_repos"].is_array());
-    EXPECT_EQ(cap->json["index_repos"].size(), 2u);
-    EXPECT_EQ(cap->json["index_repos"][0]["name"], "xim");
-    EXPECT_EQ(cap->json["index_repos"][1]["url"], "https://b");
-    ASSERT_TRUE(cap->json["subos"].is_object());
-    EXPECT_EQ(cap->json["subos"]["default"]["role"], "global");
-    EXPECT_TRUE(cap->json["tui"]["interactive"] == true);
-    EXPECT_FALSE(cap->json.contains("versions"));
+    expect(fatal(ne(cap, nullptr)));
+    expect(static_cast<bool>(cap->ok));
+    expect(fatal(static_cast<bool>(cap->json.contains("index_repos"))));
+    expect(fatal(static_cast<bool>(cap->json["index_repos"].is_array())));
+    expect(eq(cap->json["index_repos"].size(), 2u));
+    expect(eq(cap->json["index_repos"][0]["name"], "xim"));
+    expect(eq(cap->json["index_repos"][1]["url"], "https://b"));
+    expect(fatal(static_cast<bool>(cap->json["subos"].is_object())));
+    expect(eq(cap->json["subos"]["default"]["role"], "global"));
+    expect(static_cast<bool>(cap->json["tui"]["interactive"] == true));
+    expect(!static_cast<bool>(cap->json.contains("versions")));
 }
 
 // An unsorted file must NOT abort: "everything before `versions` is
 // captured" only holds while the writer's (sorted) key order holds.
-TEST_F(ShimViewTest, UnsortedFileDegradesToFullLexInsteadOfAbort) {
+struct ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort : ShimViewTest { void body_(); };
+
+                                                                    
+                                                                    
+Suite ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort_case{"ShimViewTest.UnsortedFileDegradesToFullLexInsteadOfAbort", [] { ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort f; xlings::test::run_fixture(f); }};
+
+                                                                    
+                                                                    
+void ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort::body_() {
     writeHomeConfig(R"({
       "versions": {"x": {"type": "program", "versions": {"1": {}}}},
       "activeSubos": "default",
@@ -175,13 +196,13 @@ TEST_F(ShimViewTest, UnsortedFileDegradesToFullLexInsteadOfAbort) {
     })");
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(cap, nullptr);
-    EXPECT_TRUE(cap->ok);
+    expect(fatal(ne(cap, nullptr)));
+    expect(static_cast<bool>(cap->ok));
     // Degraded: the parse ran on, so nothing but `versions` is missing.
-    EXPECT_FALSE(cap->truncated);
-    EXPECT_EQ(cap->json.value("activeSubos", ""), "default");
-    EXPECT_TRUE(cap->json.contains("xim"));
-    EXPECT_FALSE(cap->json.contains("versions"));
+    expect(!static_cast<bool>(cap->truncated));
+    expect(eq(cap->json.value("activeSubos", ""), "default"));
+    expect(static_cast<bool>(cap->json.contains("xim")));
+    expect(!static_cast<bool>(cap->json.contains("versions")));
 }
 
 // A key appended AFTER `versions` (a hand edit, a script's json.dump) is
@@ -189,7 +210,21 @@ TEST_F(ShimViewTest, UnsortedFileDegradesToFullLexInsteadOfAbort) {
 // xlings's own sorted dump, the capture must lex on and keep it. Measured
 // before this guard: `mirror`/`lang` read as empty where 2026.9.30.1 read
 // CN/zh.
-TEST_F(ShimViewTest, AppendedKeyAfterVersionsIsCaptured) {
+struct ShimViewTest__AppendedKeyAfterVersionsIsCaptured : ShimViewTest { void body_(); };
+
+                                                                         
+                                                                      
+                                                                          
+                                                                          
+         
+Suite ShimViewTest__AppendedKeyAfterVersionsIsCaptured_case{"ShimViewTest.AppendedKeyAfterVersionsIsCaptured", [] { ShimViewTest__AppendedKeyAfterVersionsIsCaptured f; xlings::test::run_fixture(f); }};
+
+                                                                         
+                                                                      
+                                                                          
+                                                                          
+         
+void ShimViewTest__AppendedKeyAfterVersionsIsCaptured::body_() {
     writeHomeConfig(R"({
       "activeSubos": "default",
       "versions": {"x": {"type": "program", "versions": {"1": {}}}},
@@ -198,132 +233,198 @@ TEST_F(ShimViewTest, AppendedKeyAfterVersionsIsCaptured) {
     })");
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(cap, nullptr);
-    EXPECT_TRUE(cap->ok);
-    EXPECT_FALSE(cap->truncated);
-    EXPECT_EQ(cap->json.value("mirror", ""), "CN");
-    EXPECT_EQ(cap->json.value("lang", ""), "zh");
-    EXPECT_FALSE(cap->json.contains("versions"));
+    expect(fatal(ne(cap, nullptr)));
+    expect(static_cast<bool>(cap->ok));
+    expect(!static_cast<bool>(cap->truncated));
+    expect(eq(cap->json.value("mirror", ""), "CN"));
+    expect(eq(cap->json.value("lang", ""), "zh"));
+    expect(!static_cast<bool>(cap->json.contains("versions")));
 }
 
 // The stamp is the proof, so a stale one (the config changed since xlings
 // last dumped it) must not license the early stop.
-TEST_F(ShimViewTest, AbortOnlyWithMatchingStamp) {
+struct ShimViewTest__AbortOnlyWithMatchingStamp : ShimViewTest { void body_(); };
+
+                                                                          
+                                                   
+Suite ShimViewTest__AbortOnlyWithMatchingStamp_case{"ShimViewTest.AbortOnlyWithMatchingStamp", [] { ShimViewTest__AbortOnlyWithMatchingStamp f; xlings::test::run_fixture(f); }};
+
+                                                                          
+                                                   
+void ShimViewTest__AbortOnlyWithMatchingStamp::body_() {
     writeHomeConfig(kHomeConfig);
     writeVersionsDbWrapper(R"({})", "999999:1");
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(cap, nullptr);
-    EXPECT_TRUE(cap->ok);
-    EXPECT_FALSE(cap->truncated);
-    EXPECT_TRUE(cap->json.contains("xim"));
-    EXPECT_EQ(cap->json.value("mirror", ""), "CN");
+    expect(fatal(ne(cap, nullptr)));
+    expect(static_cast<bool>(cap->ok));
+    expect(!static_cast<bool>(cap->truncated));
+    expect(static_cast<bool>(cap->json.contains("xim")));
+    expect(eq(cap->json.value("mirror", ""), "CN"));
 }
 
-TEST_F(ShimViewTest, MalformedConfigIsNotOkAndNotAnException) {
+struct ShimViewTest__MalformedConfigIsNotOkAndNotAnException : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__MalformedConfigIsNotOkAndNotAnException_case{"ShimViewTest.MalformedConfigIsNotOkAndNotAnException", [] { ShimViewTest__MalformedConfigIsNotOkAndNotAnException f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__MalformedConfigIsNotOkAndNotAnException::body_() {
     writeHomeConfig("{\"activeSubos\": ");
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(cap, nullptr);
-    EXPECT_FALSE(cap->ok);
+    expect(fatal(ne(cap, nullptr)));
+    expect(!static_cast<bool>(cap->ok));
 }
 
-TEST_F(ShimViewTest, MissingFileYieldsNullCapture) {
+struct ShimViewTest__MissingFileYieldsNullCapture : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__MissingFileYieldsNullCapture_case{"ShimViewTest.MissingFileYieldsNullCapture", [] { ShimViewTest__MissingFileYieldsNullCapture f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__MissingFileYieldsNullCapture::body_() {
     auto cap = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    EXPECT_EQ(cap, nullptr);
+    expect(eq(cap, nullptr));
 }
 
-TEST_F(ShimViewTest, MemoServesSameFileAndInvalidatesOnChange) {
+struct ShimViewTest__MemoServesSameFileAndInvalidatesOnChange : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__MemoServesSameFileAndInvalidatesOnChange_case{"ShimViewTest.MemoServesSameFileAndInvalidatesOnChange", [] { ShimViewTest__MemoServesSameFileAndInvalidatesOnChange f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__MemoServesSameFileAndInvalidatesOnChange::body_() {
     writeHomeConfig(kHomeConfig);
     auto first = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
     auto second = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(first, nullptr);
-    EXPECT_EQ(first.get(), second.get());
+    expect(fatal(ne(first, nullptr)));
+    expect(eq(first.get(), second.get()));
 
     // A rewrite (mtime moves) must be re-parsed, not served from the memo.
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     writeHomeConfig(R"({"activeSubos": "other", "versions": {}})");
     auto third = xlings::home_config_capture(
         home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
-    ASSERT_NE(third, nullptr);
-    EXPECT_NE(first.get(), third.get());
-    EXPECT_EQ(third->json.value("activeSubos", ""), "other");
+    expect(fatal(ne(third, nullptr)));
+    expect(ne(first.get(), third.get()));
+    expect(eq(third->json.value("activeSubos", ""), "other"));
 }
 
 // ── versions DB file: preference and fallback ───────────────────────
+struct ShimViewTest__VersionsDbFileWinsWhenStampMatches : ShimViewTest { void body_(); };
 
-TEST_F(ShimViewTest, VersionsDbFileWinsWhenStampMatches) {
+                                                                       
+
+Suite ShimViewTest__VersionsDbFileWinsWhenStampMatches_case{"ShimViewTest.VersionsDbFileWinsWhenStampMatches", [] { ShimViewTest__VersionsDbFileWinsWhenStampMatches f; xlings::test::run_fixture(f); }};
+
+                                                                       
+
+void ShimViewTest__VersionsDbFileWinsWhenStampMatches::body_() {
     writeHomeConfig(kHomeConfig);
     writeVersionsDbWrapper(R"({"solo": {"type": "program", "versions": {"2.0": {}}}})");
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
-    EXPECT_TRUE(root->contains("solo"));
-    EXPECT_FALSE(root->contains("mcpp"));
+    expect(fatal(ne(root, std::nullopt)));
+    expect(static_cast<bool>(root->contains("solo")));
+    expect(!static_cast<bool>(root->contains("mcpp")));
 }
 
 // THE dual-write-window case: a client that has never heard of the DB file
 // (every client ≤2026.9.30.1) rewrote the home config's `versions` field
 // and left file + stamp behind. The config's stat no longer matches the
 // stamp, so the file -- now the STALE copy -- must be bypassed.
-TEST_F(ShimViewTest, StaleStampFallsBackToHomeConfig) {
+struct ShimViewTest__StaleStampFallsBackToHomeConfig : ShimViewTest { void body_(); };
+
+                                                                           
+                                                                         
+                                                                        
+                                                                
+Suite ShimViewTest__StaleStampFallsBackToHomeConfig_case{"ShimViewTest.StaleStampFallsBackToHomeConfig", [] { ShimViewTest__StaleStampFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
+
+                                                                           
+                                                                         
+                                                                        
+                                                                
+void ShimViewTest__StaleStampFallsBackToHomeConfig::body_() {
     writeHomeConfig(kHomeConfig);
     // The file's stamp names a config stat that no longer holds: the
     // fixture rewrites the config after stamping by hand.
     writeVersionsDbWrapper(R"({"solo": {"type": "program", "versions": {"2.0": {}}}})",
                            "999999:1");
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
-    EXPECT_TRUE(root->contains("mcpp"));
-    EXPECT_FALSE(root->contains("solo"));
+    expect(fatal(ne(root, std::nullopt)));
+    expect(static_cast<bool>(root->contains("mcpp")));
+    expect(!static_cast<bool>(root->contains("solo")));
 }
 
-TEST_F(ShimViewTest, MissingStampOrFormatFallsBackToHomeConfig) {
+struct ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig_case{"ShimViewTest.MissingStampOrFormatFallsBackToHomeConfig", [] { ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig::body_() {
     writeHomeConfig(kHomeConfig);
     // An old-shape file: a bare versions map, no wrapper. Written by the
     // first released layout of data/versions.json; treat it as stale.
     writeVersionsDb(R"({"solo": {"type": "program", "versions": {"2.0": {}}}})");
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
-    EXPECT_TRUE(root->contains("mcpp"));
+    expect(fatal(ne(root, std::nullopt)));
+    expect(static_cast<bool>(root->contains("mcpp")));
 }
 
-TEST_F(ShimViewTest, CorruptDbFileFallsBackToHomeConfig) {
+struct ShimViewTest__CorruptDbFileFallsBackToHomeConfig : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__CorruptDbFileFallsBackToHomeConfig_case{"ShimViewTest.CorruptDbFileFallsBackToHomeConfig", [] { ShimViewTest__CorruptDbFileFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__CorruptDbFileFallsBackToHomeConfig::body_() {
     writeHomeConfig(kHomeConfig);
     writeVersionsDb("{ not json ");
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
-    EXPECT_TRUE(root->contains("mcpp"));
+    expect(fatal(ne(root, std::nullopt)));
+    expect(static_cast<bool>(root->contains("mcpp")));
 }
 
-TEST_F(ShimViewTest, AbsentDbFileReadsHomeConfigField) {
+struct ShimViewTest__AbsentDbFileReadsHomeConfigField : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__AbsentDbFileReadsHomeConfigField_case{"ShimViewTest.AbsentDbFileReadsHomeConfigField", [] { ShimViewTest__AbsentDbFileReadsHomeConfigField f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__AbsentDbFileReadsHomeConfigField::body_() {
     writeHomeConfig(kHomeConfig);
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
-    EXPECT_TRUE(root->contains("mcpp"));
+    expect(fatal(ne(root, std::nullopt)));
+    expect(static_cast<bool>(root->contains("mcpp")));
 }
 
-TEST_F(ShimViewTest, ReadableHomeWithoutVersionsIsObservedEmpty) {
+struct ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty_case{"ShimViewTest.ReadableHomeWithoutVersionsIsObservedEmpty", [] { ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty::body_() {
     writeHomeConfig(R"({"activeSubos": "default"})");
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
-    EXPECT_TRUE(root->is_object());
-    EXPECT_TRUE(root->empty());
+    expect(fatal(ne(root, std::nullopt)));
+    expect(static_cast<bool>(root->is_object()));
+    expect(static_cast<bool>(root->empty()));
 }
 
-TEST_F(ShimViewTest, UnreadableEverywhereIsNulloptNeverEmpty) {
+struct ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty_case{"ShimViewTest.UnreadableEverywhereIsNulloptNeverEmpty", [] { ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty::body_() {
     // A home whose config exists but cannot be parsed: no observed state,
     // not an empty database.
     writeHomeConfig("{ broken");
     auto root = xlings::load_versions_json(home_);
-    EXPECT_EQ(root, std::nullopt);
+    expect(eq(root, std::nullopt));
 }
 
 // ── dbIndex codec ───────────────────────────────────────────────────
+struct ShimViewTest__ProgramIndexMapsNamesToFilenameStems : ShimViewTest { void body_(); };
 
-TEST_F(ShimViewTest, ProgramIndexMapsNamesToFilenameStems) {
+                                                                       
+
+Suite ShimViewTest__ProgramIndexMapsNamesToFilenameStems_case{"ShimViewTest.ProgramIndexMapsNamesToFilenameStems", [] { ShimViewTest__ProgramIndexMapsNamesToFilenameStems f; xlings::test::run_fixture(f); }};
+
+                                                                       
+
+void ShimViewTest__ProgramIndexMapsNamesToFilenameStems::body_() {
     xlings::xvm::VersionDB db;
     xlings::xvm::VInfo mcpp;
     mcpp.filename = "mcpp";
@@ -335,39 +436,57 @@ TEST_F(ShimViewTest, ProgramIndexMapsNamesToFilenameStems) {
     db["7zip"] = std::move(sevenzip);
 
     auto idx = xlings::xvm::program_index_to_json(db);
-    ASSERT_TRUE(idx.is_object());
-    EXPECT_EQ(idx["mcpp"], "mcpp");
-    EXPECT_EQ(idx["7zip"], "7z");
+    expect(fatal(static_cast<bool>(idx.is_object())));
+    expect(eq(idx["mcpp"], "mcpp"));
+    expect(eq(idx["7zip"], "7z"));
 }
 
 // ── find_vinfo: the one-target answer ───────────────────────────────
+struct ShimViewTest__HomeKnowsProgramViaIndexAndStem : ShimViewTest { void body_(); };
 
-TEST_F(ShimViewTest, HomeKnowsProgramViaIndexAndStem) {
+                                                                       
+
+Suite ShimViewTest__HomeKnowsProgramViaIndexAndStem_case{"ShimViewTest.HomeKnowsProgramViaIndexAndStem", [] { ShimViewTest__HomeKnowsProgramViaIndexAndStem f; xlings::test::run_fixture(f); }};
+
+                                                                       
+
+void ShimViewTest__HomeKnowsProgramViaIndexAndStem::body_() {
     writeHomeConfig(kHomeConfig);
-    EXPECT_TRUE(xlings::xvm::home_knows_program(home_, "mcpp"));
-    EXPECT_TRUE(xlings::xvm::home_knows_program(home_, "gcc"));
+    expect(static_cast<bool>(xlings::xvm::home_knows_program(home_, "mcpp")));
+    expect(static_cast<bool>(xlings::xvm::home_knows_program(home_, "gcc")));
     // `7zz` is the DB KEY (index hit); `7z` is the FILENAME stem of that
     // key -- the same stem comparison the slow path performs. Both must
     // answer yes, and a name the index has never heard of must not.
-    EXPECT_TRUE(xlings::xvm::home_knows_program(home_, "7zz"));
-    EXPECT_TRUE(xlings::xvm::home_knows_program(home_, "7z"));
-    EXPECT_FALSE(xlings::xvm::home_knows_program(home_, "absent"));
+    expect(static_cast<bool>(xlings::xvm::home_knows_program(home_, "7zz")));
+    expect(static_cast<bool>(xlings::xvm::home_knows_program(home_, "7z")));
+    expect(!static_cast<bool>(xlings::xvm::home_knows_program(home_, "absent")));
 }
 
-TEST_F(ShimViewTest, HomeKnowsProgramFallsBackToVersionsDbFile) {
+struct ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile_case{"ShimViewTest.HomeKnowsProgramFallsBackToVersionsDbFile", [] { ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile::body_() {
     // A migrated home: dbIndex absent from the config (older client wrote
     // it), the DB file carries the answer. The index miss must fall
     // through to the real database.
     writeHomeConfig(R"({"activeSubos": "default", "versions": {
       "mcpp": {"type": "program", "filename": "mcpp", "versions": {"1.0": {}}}}})");
     writeVersionsDbWrapper(R"({"mcpp": {"type": "program", "filename": "mcpp", "versions": {"1.0": {}}}})");
-    EXPECT_TRUE(xlings::xvm::home_knows_program(home_, "mcpp"));
-    EXPECT_FALSE(xlings::xvm::home_knows_program(home_, "nope"));
+    expect(static_cast<bool>(xlings::xvm::home_knows_program(home_, "mcpp")));
+    expect(!static_cast<bool>(xlings::xvm::home_knows_program(home_, "nope")));
 }
 
 // ── shim view cache ─────────────────────────────────────────────────
+struct ShimViewTest__ViewStoreLoadRoundTrip : ShimViewTest { void body_(); };
 
-TEST_F(ShimViewTest, ViewStoreLoadRoundTrip) {
+                                                                       
+
+Suite ShimViewTest__ViewStoreLoadRoundTrip_case{"ShimViewTest.ViewStoreLoadRoundTrip", [] { ShimViewTest__ViewStoreLoadRoundTrip f; xlings::test::run_fixture(f); }};
+
+                                                                       
+
+void ShimViewTest__ViewStoreLoadRoundTrip::body_() {
     xlings::xvm::ShimView view;
     view.workspace["mcpp"] = "1.0";
     view.installed["mcpp"] = {"1.0", "0.9"};
@@ -386,15 +505,18 @@ TEST_F(ShimViewTest, ViewStoreLoadRoundTrip) {
 
     xlings::xvm::store_shim_view(home_, "", "mcpp", fp, view);
     auto loaded = xlings::xvm::load_shim_view(home_, "", "mcpp", fp);
-    ASSERT_NE(loaded, std::nullopt);
-    EXPECT_EQ(loaded->workspace.at("mcpp"), "1.0");
-    ASSERT_EQ(loaded->installed.at("mcpp").size(), 2u);
-    ASSERT_EQ(loaded->slice.count("mcpp"), 1u);
-    EXPECT_EQ(loaded->slice.at("mcpp").versions.at("1.0").path,
-              "/store/mcpp/1.0/bin");
+    expect(fatal(ne(loaded, std::nullopt)));
+    expect(eq(loaded->workspace.at("mcpp"), "1.0"));
+    expect(fatal(eq(loaded->installed.at("mcpp").size(), 2u)));
+    expect(fatal(eq(loaded->slice.count("mcpp"), 1u)));
+    expect(eq(loaded->slice.at("mcpp").versions.at("1.0").path, "/store/mcpp/1.0/bin"));
 }
 
-TEST_F(ShimViewTest, ViewMissesOnAnyFingerprintMismatch) {
+struct ShimViewTest__ViewMissesOnAnyFingerprintMismatch : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__ViewMissesOnAnyFingerprintMismatch_case{"ShimViewTest.ViewMissesOnAnyFingerprintMismatch", [] { ShimViewTest__ViewMissesOnAnyFingerprintMismatch f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__ViewMissesOnAnyFingerprintMismatch::body_() {
     xlings::xvm::ShimView view;
     view.workspace["mcpp"] = "1.0";
     std::map<std::string, xlings::xvm::ShimViewStat> fp;
@@ -403,25 +525,25 @@ TEST_F(ShimViewTest, ViewMissesOnAnyFingerprintMismatch) {
 
     auto changed = fp;
     changed["/inputs/home"] = xlings::xvm::ShimViewStat{11, 100};
-    EXPECT_EQ(xlings::xvm::load_shim_view(home_, "", "mcpp", changed),
-              std::nullopt);
+    expect(eq(xlings::xvm::load_shim_view(home_, "", "mcpp", changed), std::nullopt));
 
     auto extra = fp;
     extra["/inputs/subos"] = xlings::xvm::ShimViewStat{1, 1};
-    EXPECT_EQ(xlings::xvm::load_shim_view(home_, "", "mcpp", extra),
-              std::nullopt);
+    expect(eq(xlings::xvm::load_shim_view(home_, "", "mcpp", extra), std::nullopt));
 
     auto fewer = fp;
     fewer.clear();
-    EXPECT_EQ(xlings::xvm::load_shim_view(home_, "", "mcpp", fewer),
-              std::nullopt);
+    expect(eq(xlings::xvm::load_shim_view(home_, "", "mcpp", fewer), std::nullopt));
 
     // Identical fingerprint: hit.
-    EXPECT_NE(xlings::xvm::load_shim_view(home_, "", "mcpp", fp),
-              std::nullopt);
+    expect(ne(xlings::xvm::load_shim_view(home_, "", "mcpp", fp), std::nullopt));
 }
 
-TEST_F(ShimViewTest, ViewMissesOnWrongProgramContextOrGarbage) {
+struct ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage_case{"ShimViewTest.ViewMissesOnWrongProgramContextOrGarbage", [] { ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage::body_() {
     xlings::xvm::ShimView view;
     view.workspace["mcpp"] = "1.0";
     std::map<std::string, xlings::xvm::ShimViewStat> fp;
@@ -431,26 +553,22 @@ TEST_F(ShimViewTest, ViewMissesOnWrongProgramContextOrGarbage) {
 
     // Same bytes, different program name: the file is keyed by name, and a
     // mismatch is a miss, never a hit from a file that happens to parse.
-    EXPECT_EQ(xlings::xvm::load_shim_view(home_, "", "gcc", fp),
-              std::nullopt);
+    expect(eq(xlings::xvm::load_shim_view(home_, "", "gcc", fp), std::nullopt));
 
     // Different project context: different cache key, miss.
-    EXPECT_EQ(xlings::xvm::load_shim_view(home_, "deadbeef", "mcpp", fp),
-              std::nullopt);
+    expect(eq(xlings::xvm::load_shim_view(home_, "deadbeef", "mcpp", fp), std::nullopt));
 
     // Corrupt the cache file: miss, not an exception.
     auto cachePath = home_ / ".shim-view" / "mcpp.json";
     xlings::platform::write_string_to_file(cachePath.string(), "{ oops");
-    EXPECT_EQ(xlings::xvm::load_shim_view(home_, "", "mcpp", fp),
-              std::nullopt);
+    expect(eq(xlings::xvm::load_shim_view(home_, "", "mcpp", fp), std::nullopt));
 
     // A program name is one path component; anything carrying a separator
     // is refused outright, on store as well as load.
     xlings::xvm::store_shim_view(home_, "", "../evil", fp, view);
     std::error_code ec;
-    EXPECT_FALSE(fs::is_regular_file(home_ / ".shim-view" / "..", ec));
-    EXPECT_EQ(xlings::xvm::load_shim_view(home_, "", "../evil", fp),
-              std::nullopt);
+    expect(!static_cast<bool>(fs::is_regular_file(home_ / ".shim-view" / "..", ec)));
+    expect(eq(xlings::xvm::load_shim_view(home_, "", "../evil", fp), std::nullopt));
 }
 
 // ── save-side dual write ────────────────────────────────────────────
@@ -460,14 +578,32 @@ TEST_F(ShimViewTest, ViewMissesOnWrongProgramContextOrGarbage) {
 // file's wrapped `versions` IS the versions map, so versions_from_json
 // consumes it unchanged and the fallback in load_versions_json stays
 // lossless.
-TEST_F(ShimViewTest, VersionsDbRootShapeIsTheVersionsMap) {
+struct ShimViewTest__VersionsDbRootShapeIsTheVersionsMap : ShimViewTest { void body_(); };
+
+                                                                       
+  
+                                                                           
+                                                                        
+                                                                       
+                                                                     
+            
+Suite ShimViewTest__VersionsDbRootShapeIsTheVersionsMap_case{"ShimViewTest.VersionsDbRootShapeIsTheVersionsMap", [] { ShimViewTest__VersionsDbRootShapeIsTheVersionsMap f; xlings::test::run_fixture(f); }};
+
+                                                                       
+  
+                                                                           
+                                                                        
+                                                                       
+                                                                     
+            
+void ShimViewTest__VersionsDbRootShapeIsTheVersionsMap::body_() {
     writeHomeConfig(kHomeConfig);
     writeVersionsDbWrapper(dumpOf(R"({"solo": {"type": "program", "versions": {"2.0": {}}}})"));
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
+    expect(fatal(ne(root, std::nullopt)));
     auto db = xlings::xvm::versions_from_json(*root);
-    ASSERT_EQ(db.count("solo"), 1u);
-    EXPECT_EQ(db["solo"].type, "program");
+    expect(fatal(eq(db.count("solo"), 1u)));
+    expect(eq(db["solo"].type, "program"));
 }
 
 // The cache never stores a view resolved from a file written within the
@@ -476,7 +612,23 @@ TEST_F(ShimViewTest, VersionsDbRootShapeIsTheVersionsMap) {
 // into a stale hit. The suppression lives in the dispatcher; here the
 // ENCODING side is pinned: a stat pair round-trips through the fingerprint
 // JSON, and the explicit "absent" mark reads back as the same sentinel.
-TEST_F(ShimViewTest, FingerprintAbsentMarkRoundTrips) {
+struct ShimViewTest__FingerprintAbsentMarkRoundTrips : ShimViewTest { void body_(); };
+
+                                                                        
+                                                                    
+                                                                          
+                                                                      
+                                                                           
+                                                                        
+Suite ShimViewTest__FingerprintAbsentMarkRoundTrips_case{"ShimViewTest.FingerprintAbsentMarkRoundTrips", [] { ShimViewTest__FingerprintAbsentMarkRoundTrips f; xlings::test::run_fixture(f); }};
+
+                                                                        
+                                                                    
+                                                                          
+                                                                      
+                                                                           
+                                                                        
+void ShimViewTest__FingerprintAbsentMarkRoundTrips::body_() {
     xlings::xvm::ShimView view;
     view.workspace["mcpp"] = "1.0";
     std::map<std::string, xlings::xvm::ShimViewStat> fp;
@@ -488,12 +640,12 @@ TEST_F(ShimViewTest, FingerprintAbsentMarkRoundTrips) {
     // The absent mark is visible in the file as a word, not magic numbers.
     auto raw = xlings::platform::read_file_to_string(
         (home_ / ".shim-view" / "mcpp.json").string());
-    EXPECT_NE(raw.find("\"absent\""), std::string::npos);
+    expect(ne(raw.find("\"absent\""), std::string::npos));
 
     // And a load whose fingerprint carries the same sentinel hits.
     auto loaded = xlings::xvm::load_shim_view(home_, "", "mcpp", fp);
-    ASSERT_NE(loaded, std::nullopt);
-    EXPECT_EQ(loaded->workspace.at("mcpp"), "1.0");
+    expect(fatal(ne(loaded, std::nullopt)));
+    expect(eq(loaded->workspace.at("mcpp"), "1.0"));
 }
 
 }  // namespace
@@ -505,7 +657,25 @@ TEST_F(ShimViewTest, FingerprintAbsentMarkRoundTrips) {
 // re-stamp it -- reproduced: it did, the next save_versions loaded the
 // stale copy and wrote it back, and the older client's record vanished from
 // both files.
-TEST_F(ShimViewTest, RestampSkipsWhenVersionsDiffer) {
+struct ShimViewTest__RestampSkipsWhenVersionsDiffer : ShimViewTest { void body_(); };
+
+                                                                       
+
+                                                                
+                                                                         
+                                                                       
+                                                                            
+              
+Suite ShimViewTest__RestampSkipsWhenVersionsDiffer_case{"ShimViewTest.RestampSkipsWhenVersionsDiffer", [] { ShimViewTest__RestampSkipsWhenVersionsDiffer f; xlings::test::run_fixture(f); }};
+
+                                                                       
+
+                                                                
+                                                                         
+                                                                       
+                                                                            
+              
+void ShimViewTest__RestampSkipsWhenVersionsDiffer::body_() {
     writeHomeConfig(kHomeConfig);
     writeVersionsDbWrapper(R"({"solo": {"type": "program", "versions": {"2.0": {}}}})");
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -516,14 +686,18 @@ TEST_F(ShimViewTest, RestampSkipsWhenVersionsDiffer) {
 
     xlings::restamp_versions_db_if_equal(home_, written);
 
-    EXPECT_EQ(nlohmann::json::parse(readVersionsDb())["stamp"], before);
+    expect(eq(nlohmann::json::parse(readVersionsDb())["stamp"], before));
     auto root = xlings::load_versions_json(home_);
-    ASSERT_NE(root, std::nullopt);
-    EXPECT_TRUE(root->contains("mcpp"));   // the config, not the stale DB
-    EXPECT_FALSE(root->contains("solo"));
+    expect(fatal(ne(root, std::nullopt)));
+    expect(static_cast<bool>(root->contains("mcpp")));   // the config, not the stale DB
+    expect(!static_cast<bool>(root->contains("solo")));
 }
 
-TEST_F(ShimViewTest, RestampAppliesWhenVersionsEqual) {
+struct ShimViewTest__RestampAppliesWhenVersionsEqual : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__RestampAppliesWhenVersionsEqual_case{"ShimViewTest.RestampAppliesWhenVersionsEqual", [] { ShimViewTest__RestampAppliesWhenVersionsEqual f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__RestampAppliesWhenVersionsEqual::body_() {
     writeHomeConfig(kHomeConfig);
     auto written = nlohmann::json::parse(kHomeConfig);
     writeVersionsDbWrapper(written["versions"].dump());
@@ -535,15 +709,18 @@ TEST_F(ShimViewTest, RestampAppliesWhenVersionsEqual) {
 
     std::error_code sec, tec;
     const auto cfg = home_ / ".xlings.json";
-    EXPECT_EQ(nlohmann::json::parse(readVersionsDb())["stamp"].get<std::string>(),
-              xlings::versions_db_stamp(fs::file_size(cfg, sec),
-                                        fs::last_write_time(cfg, tec)));
+    expect(eq(nlohmann::json::parse(readVersionsDb())["stamp"].get<std::string>(), xlings::versions_db_stamp(fs::file_size(cfg, sec),
+                                        fs::last_write_time(cfg, tec))));
 }
 
-TEST_F(ShimViewTest, RestampLeavesCorruptDbAlone) {
+struct ShimViewTest__RestampLeavesCorruptDbAlone : ShimViewTest { void body_(); };
+
+Suite ShimViewTest__RestampLeavesCorruptDbAlone_case{"ShimViewTest.RestampLeavesCorruptDbAlone", [] { ShimViewTest__RestampLeavesCorruptDbAlone f; xlings::test::run_fixture(f); }};
+
+void ShimViewTest__RestampLeavesCorruptDbAlone::body_() {
     writeHomeConfig(kHomeConfig);
     writeVersionsDb("{not json");
     auto written = nlohmann::json::parse(kHomeConfig);
     xlings::restamp_versions_db_if_equal(home_, written);
-    EXPECT_EQ(readVersionsDb(), "{not json");
+    expect(eq(readVersionsDb(), "{not json"));
 }

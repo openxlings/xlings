@@ -17,11 +17,14 @@
 // The documented contract was already "pass --yes for non-interactive use"
 // (the agent skill says ALWAYS). Refusing to guess is what turns that from
 // advice into something the tool enforces.
-#include <gtest/gtest.h>
-
 import std;
 import xlings.runtime;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 using xlings::EventStream;
 using xlings::PromptEvent;
 
@@ -51,17 +54,17 @@ PromptEvent confirm_(std::string id, std::string def) {
 
 }  // namespace
 
-TEST(PromptRefusal, NonInteractiveReturnsCannotAskNotTheDefault) {
+Suite PromptRefusal__NonInteractiveReturnsCannotAskNotTheDefault{"PromptRefusal.NonInteractiveReturnsCannotAskNotTheDefault", [] {
     EventStream stream;
     stream.set_interactive(false);
 
     // Both directions, because the old bug was invisible in one of them: an
     // install that auto-answers "y" looks like it works.
-    EXPECT_TRUE(nobody_to_ask(stream.prompt(confirm_("confirm_install", "y"))));
-    EXPECT_TRUE(nobody_to_ask(stream.prompt(confirm_("confirm_remove", "n"))));
-}
+    expect(static_cast<bool>(nobody_to_ask(stream.prompt(confirm_("confirm_install", "y")))));
+    expect(static_cast<bool>(nobody_to_ask(stream.prompt(confirm_("confirm_remove", "n")))));
+}};
 
-TEST(PromptRefusal, CannotAskIsDistinctFromCancelled) {
+Suite PromptRefusal__CannotAskIsDistinctFromCancelled{"PromptRefusal.CannotAskIsDistinctFromCancelled", [] {
     // A cancel is the user's answer; nobody-to-ask is the absence of one, and
     // callers must react differently. These were both encoded in one string
     // ("" vs a sentinel), which is precisely how "cancelled" ended up standing
@@ -75,14 +78,14 @@ TEST(PromptRefusal, CannotAskIsDistinctFromCancelled) {
     interactive.on_event([&](const xlings::Event& e) {
         if (auto* p = std::get_if<PromptEvent>(&e)) interactive.respond(p->id, "");
     });
-    EXPECT_TRUE(cancelled(interactive.prompt(confirm_("confirm_remove", "n"))));
+    expect(static_cast<bool>(cancelled(interactive.prompt(confirm_("confirm_remove", "n")))));
 
     EventStream silent;
     silent.set_interactive(false);
-    EXPECT_TRUE(nobody_to_ask(silent.prompt(confirm_("confirm_remove", "n"))));
-}
+    expect(static_cast<bool>(nobody_to_ask(silent.prompt(confirm_("confirm_remove", "n")))));
+}};
 
-TEST(PromptRefusal, NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer) {
+Suite PromptRefusal__NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer{"PromptRefusal.NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer", [] {
     EventStream stream;
     int prompts = 0;
     stream.on_event([&](const xlings::Event& e) {
@@ -93,10 +96,10 @@ TEST(PromptRefusal, NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer) {
     (void)stream.prompt(confirm_("confirm_remove", "n"));
     // Emitting it would either deadlock (nothing responds) or train consumers
     // to answer on the user's behalf, which is the bug.
-    EXPECT_EQ(prompts, 0);
-}
+    expect(eq(prompts, 0));
+}};
 
-TEST(PromptRefusal, RegisteredResponderOutranksNonInteractivity) {
+Suite PromptRefusal__RegisteredResponderOutranksNonInteractivity{"PromptRefusal.RegisteredResponderOutranksNonInteractivity", [] {
     EventStream stream;
     stream.set_interactive(false);
     // An explicit auto-responder IS somebody answering -- just not a human.
@@ -104,13 +107,13 @@ TEST(PromptRefusal, RegisteredResponderOutranksNonInteractivity) {
     stream.register_auto_responder("confirm_",
         [](const PromptEvent&) { return std::string("y"); });
 
-    EXPECT_EQ(chosen_or_empty(stream.prompt(confirm_("confirm_remove", "n"))), "y");
-}
+    expect(eq(chosen_or_empty(stream.prompt(confirm_("confirm_remove", "n"))), "y"));
+}};
 
-TEST(PromptRefusal, InteractiveStreamsStillPromptNormally) {
+Suite PromptRefusal__InteractiveStreamsStillPromptNormally{"PromptRefusal.InteractiveStreamsStillPromptNormally", [] {
     EventStream stream;
     // Default is interactive: a terminal session must be unaffected.
-    EXPECT_TRUE(stream.interactive());
+    expect(static_cast<bool>(stream.interactive()));
 
     std::string asked;
     stream.on_event([&](const xlings::Event& e) {
@@ -119,6 +122,6 @@ TEST(PromptRefusal, InteractiveStreamsStillPromptNormally) {
             stream.respond(p->id, "y");
         }
     });
-    EXPECT_EQ(chosen_or_empty(stream.prompt(confirm_("confirm_install", "y"))), "y");
-    EXPECT_EQ(asked, "confirm_install");
-}
+    expect(eq(chosen_or_empty(stream.prompt(confirm_("confirm_install", "y"))), "y"));
+    expect(eq(asked, "confirm_install"));
+}};

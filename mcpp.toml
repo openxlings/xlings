@@ -23,9 +23,7 @@
 #                luban command), host (the programs on the host: luban/host/luban
 #                is the luban binary, luban/host/luban-os the app); xlings never
 #                imports them (tools/lint_layer_deps.sh)
-#   testkit   -> libs: end-to-end test library (dev-dependency only)
 #   apps/gui  the GUI binary's library half (apps/ is xlings' programs)
-#   apps/xdev the development tool (never linked into xlings)
 #
 # `apps/` holds what becomes a binary; `modules/` holds what gets linked into
 # one, a package per responsibility (not per file). `src/` is what has not
@@ -73,9 +71,9 @@ members = [
     "luban/host/luban",
     "luban/host/luban-os",
     "luban/xdesk/app",
-    "modules/testkit",
+    "tests/support",
+    "luban/tests/support",
     "apps/gui",
-    "apps/xdev",
 ]
 
 [package]
@@ -86,9 +84,6 @@ license = "Apache-2.0"
 repo = "https://github.com/openxlings/xlings"
 
 [build]
-# modules/testkit/include holds xtest.hpp (the XTEST macro). Only test sources
-# include it; it is here because test TUs are compiled with the root's flags.
-include_dirs = ["modules/testkit/include"]
 # Minimum supported macOS for produced binaries (mcpp 0.0.50+ honors
 # this; the MACOSX_DEPLOYMENT_TARGET env in CI/release remains as the
 # second line of assurance and covers older bootstrap mcpp versions).
@@ -118,11 +113,15 @@ files = ["docs/res/xlings.rc"]
 # manifest is declared here as well to make sure editing it relinks.
 extra-inputs = ["docs/res/xlings.exe.manifest"]
 
-# Luban's tests are Luban's (luban/tests, design 2026-10-20 WuXian §16.3):
-# found beside xlings' and named the same way (unit/test_luban_cli), so a
-# test's name does not say which directory holds it.
+# The tests: one program per directory of tests, named by its path from the repository's root
+# (tests/unit, tests/e2e, luban/tests/unit, luban/tests/e2e): a program is planned and linked once,
+# and mtest divides its cases among workers (design 2026-12-11 §16.1, X1). The globs start at the
+# root (`tests*`, `luban*`) so that a program's name says which tree holds it; Luban's tests are
+# Luban's (design 2026-10-20 WuXian §16.3).
 [test]
-discover = ["tests/**/*.cpp", "luban/tests/**/*.cpp"]
+programs = "directory"
+discover = ["tests*/**/*.cpp", "luban*/tests/**/*.cpp", "!tests/support/**", "!luban/tests/support/**",
+            "!tests/e2e/runtime/**", "!tests/fixtures/**", "!tests/e2e/fixtures/**"]
 
 [targets.xlings]
 kind = "bin"
@@ -211,7 +210,15 @@ cmdline = { version = "0.3.0", features = ["agent-skills"] }
 capi.lua = "0.0.3"
 
 [dev-dependencies]
-testkit = { path = "modules/testkit" }
+# The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1, X1).
+mcpplibs.mtest = "0.11.3"
+# The tests branch on mcpplibs.os' platform constants (`if constexpr`, never the preprocessor) and
+# take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc; the system calls
+# below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).
+mcpplibs.os = "0.4.10"
+mcpplibs.mwrap.libc = "17.0.0.1"
+test-support = { path = "tests/support" }
+luban-test-support = { path = "luban/tests/support" }
 # Tests drive Luban's own modules (stage-0, the luban command); the xlings
 # binary itself never links them.
 luban-system = { path = "luban/os/system" }
@@ -233,9 +240,6 @@ cursorkit  = { path = "luban/kits/cursor" }
 telemetry  = { path = "luban/kits/telemetry" }
 i18nkit    = { path = "luban/kits/i18n" }
 xbus       = { path = "luban/services/xbus" }
-
-[dev-dependencies.compat]
-gtest = "1.15.2"
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the
 # instrumented build is several times slower and only the unit suite runs

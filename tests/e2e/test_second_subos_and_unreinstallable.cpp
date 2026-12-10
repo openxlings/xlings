@@ -3,20 +3,19 @@
 // removed and could not reinstall fails the fix, names the command that
 // finishes it and withholds verifiedBy (E2E-108, once
 // doctor_removed_not_reinstalled_test.sh). Contracts of 2026.9.12; #592.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -55,37 +54,35 @@ end
 
 }  // namespace
 
-XTEST(SecondSubosInstall, APayloadOnDiskIsRegisteredInTheSecondSubosToo, .area = "xim",
-      .covers = {"SECOND-SUBOS-INSTALL"}, .requires_ = {"xlings-bin"}) {
+Suite SecondSubosInstall__APayloadOnDiskIsRegisteredInTheSecondSubosToo{"SecondSubosInstall.APayloadOnDiskIsRegisteredInTheSecondSubosToo", tag{"area:xim"}, clause{"SECOND-SUBOS-INSTALL"}, cap::xlings_bin, [] {
     auto home = hc::seeded("second-subos-install", {{"libfixture", std::string(kLibfixture)}});
-    ASSERT_EQ(hc::in(home, "default", {"install", "libfixture@1.0.0", "-y"}).exit_code, 0);
-    ASSERT_TRUE(fs::is_directory(home.dir() / "data" / "xpkgs" / "xim-x-libfixture" / "1.0.0"));
-    ASSERT_EQ(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0);
+    expect(fatal(eq(hc::in(home, "default", {"install", "libfixture@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(static_cast<bool>(fs::is_directory(home.dir() / "data" / "xpkgs" / "xim-x-libfixture" / "1.0.0"))));
+    expect(fatal(eq(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0)));
 
     const auto r = hc::in(home, "other", {"install", "libfixture@1.0.0", "-y"});
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_FALSE(hc::has_nocase(r.transcript(), "is not installed in this subos")) << r.transcript();
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(!static_cast<bool>(hc::has_nocase(r.transcript(), "is not installed in this subos"))) << r.transcript();
 
     const auto ws = hc::read_json(home.dir() / "subos" / "other" / ".xlings.json");
-    ASSERT_TRUE(ws.is_object() && ws.contains("workspace")) << ws.dump();
+    expect(fatal(static_cast<bool>(ws.is_object() && ws.contains("workspace")))) << ws.dump();
     const auto& entry = ws["workspace"].value("libfixture", Json());
     const auto active = entry.is_object() ? entry.value("active", std::string{})
                                           : entry.is_string() ? entry.get<std::string>() : std::string{};
-    EXPECT_EQ(active, "1.0.0") << ws.dump();
+    expect(eq(active, "1.0.0")) << ws.dump();
     bool installed = entry.is_string() && entry.get<std::string>() == "1.0.0";
     if (entry.is_object() && entry.contains("installed"))
         for (const auto& v : entry["installed"]) installed = installed || v == "1.0.0";
-    EXPECT_TRUE(installed) << ws.dump();
+    expect(static_cast<bool>(installed)) << ws.dump();
 
     // config() ran for "other": its shim, its library link, its header.
     const auto other = home.dir() / "subos" / "other";
-    EXPECT_TRUE(hc::has_shim(other / "bin", "libfixture"));
-    EXPECT_TRUE(fs::exists(other / "lib" / "libfixture.so.1"));
-    EXPECT_TRUE(fs::exists(other / "usr" / "include" / "fixture.h"));
-}
+    expect(static_cast<bool>(hc::has_shim(other / "bin", "libfixture")));
+    expect(static_cast<bool>(fs::exists(other / "lib" / "libfixture.so.1")));
+    expect(static_cast<bool>(fs::exists(other / "usr" / "include" / "fixture.h")));
+}};
 
-XTEST(DoctorRemovedNotReinstalled, AFixThatCouldNotPutAPackageBackFails, .area = "self",
-      .covers = {"DOCTOR-REMOVED-NOT-REINSTALLED"}, .requires_ = {"xlings-bin"}) {
+Suite DoctorRemovedNotReinstalled__AFixThatCouldNotPutAPackageBackFails{"DoctorRemovedNotReinstalled.AFixThatCouldNotPutAPackageBackFails", tag{"area:self"}, clause{"DOCTOR-REMOVED-NOT-REINSTALLED"}, cap::xlings_bin, [] {
     // install() succeeds once, then never again: its marker lies outside the
     // payload, where no removal reaches.
     hc::Program unfixable{ .name = "unfixable", .guard = "if os.isfile(\"@MARKER@\") then return false end",
@@ -102,25 +99,25 @@ XTEST(DoctorRemovedNotReinstalled, AFixThatCouldNotPutAPackageBackFails, .area =
         fs::remove(hc::index_of(home) / ".xlings-index-cache.json", ec);
     }
     const auto run = [&](std::vector<std::string> args) { return hc::in(home, "default", std::move(args)); };
-    ASSERT_EQ(run({"install", "unfixable@1.0.0", "-y"}).exit_code, 0);
-    ASSERT_TRUE(fs::exists(marker));
+    expect(fatal(eq(run({"install", "unfixable@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(static_cast<bool>(fs::exists(marker))));
     const auto payload = home.dir() / "data" / "xpkgs" / "xim-x-unfixable" / "1.0.0";
-    ASSERT_TRUE(fs::exists(payload / "bin" / "unfixable"));
+    expect(fatal(static_cast<bool>(fs::exists(payload / "bin" / "unfixable"))));
     fs::remove_all(payload);
 
     const auto deep = run({"self", "doctor", "--deep"});
-    EXPECT_NE(deep.exit_code, 0) << deep.transcript();
-    EXPECT_TRUE(hc::has(deep.transcript(), "unfixable")) << deep.transcript();
+    expect(ne(deep.exit_code, 0)) << deep.transcript();
+    expect(static_cast<bool>(hc::has(deep.transcript(), "unfixable"))) << deep.transcript();
 
     const auto fix = run({"self", "doctor", "--fix", "-y"});
-    EXPECT_NE(fix.exit_code, 0) << fix.transcript();
-    EXPECT_TRUE(hc::has_nocase(fix.transcript(), "REMOVED but could not reinstall")) << fix.transcript();
-    EXPECT_TRUE(hc::has(fix.transcript(), "xlings install unfixable@1.0.0")
-                || hc::has(fix.transcript(), "xlings install xim:unfixable@1.0.0")) << fix.transcript();
-    EXPECT_TRUE(hc::verified_by(home).empty());
-    EXPECT_FALSE(hc::registered(home, "unfixable", "1.0.0")) << "the removal of R3 did not happen";
+    expect(ne(fix.exit_code, 0)) << fix.transcript();
+    expect(static_cast<bool>(hc::has_nocase(fix.transcript(), "REMOVED but could not reinstall"))) << fix.transcript();
+    expect(static_cast<bool>(hc::has(fix.transcript(), "xlings install unfixable@1.0.0")
+                || hc::has(fix.transcript(), "xlings install xim:unfixable@1.0.0"))) << fix.transcript();
+    expect(static_cast<bool>(hc::verified_by(home).empty()));
+    expect(!static_cast<bool>(hc::registered(home, "unfixable", "1.0.0"))) << "the removal of R3 did not happen";
 
     const auto again = run({"self", "doctor", "--fix", "-y"});
     hc::expect_survives("a second --fix", again);
-    EXPECT_FALSE(hc::has_nocase(again.transcript(), "REMOVED but could not reinstall")) << again.transcript();
-}
+    expect(!static_cast<bool>(hc::has_nocase(again.transcript(), "REMOVED but could not reinstall"))) << again.transcript();
+}};

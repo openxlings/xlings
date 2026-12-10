@@ -1,11 +1,24 @@
 // xdesk under the Luban OS window, for the tests that drive it (design
 // 2026-10-19 §17): the binary, a client in one colour, a session of three.
-#pragma once
+// (converted from xdesk_support.hpp: a header shared by test files becomes a module, design D25)
+export module luban.test.support.xdesk;
 
-namespace luban_os_e2e {
+import std;
+import xlings.libs.json;
+import xlings.platform;
+import mcpplibs.mtest;
+import xlings.test.support;
+import luban.test.support.os;
+using namespace mcpplibs::mtest;
+namespace tk = xlings::test;
+namespace fs = std::filesystem;
+namespace platform = xlings::platform;
+using Json = nlohmann::json;
+
+export namespace luban_os_e2e {
 
 // xdesk (luban/xdesk/app), built beside the app; XDESK_BIN names another.
-inline std::optional<fs::path> xdesk_binary() {
+std::optional<fs::path> xdesk_binary() {
     if (const char* forced = std::getenv("XDESK_BIN"); forced && *forced) return fs::path(forced);
     const auto app = app_binary();
     if (!app) return std::nullopt;
@@ -19,7 +32,7 @@ inline std::optional<fs::path> xdesk_binary() {
 // in shared memory), so where xdesk puts a window is read off the picture;
 // with --log it also takes text (text-input-v3) and the clipboard, and says
 // what it got.
-inline fs::path colour_client(const tk::Home& home) {
+fs::path colour_client(const tk::Home& home) {
     const auto file = home.root() / "client.py";
     tk::write_file(file, R"PY(# A Wayland client in one colour: xdg-shell over the plain wire, its pixels
 # in shared memory. Closes when asked. argv: RRGGBB [--log FILE] [--copy TEXT] [--cursor 1]
@@ -193,14 +206,14 @@ for obj, op, body in it:
 
 // A desktop whose tour was given (design 2026-10-21 §8.1): what a test starts
 // from unless it is the tour's -- the tour's card would cover what it looks at.
-inline void toured(const tk::Home& home) {
+void toured(const tk::Home& home) {
     const auto state = home.root() / ".config" / "xdesk" / "state.json";
     if (fs::exists(state)) return;
     fs::create_directories(state.parent_path());
     std::ofstream(state) << R"({"toured": true})";
 }
 
-inline tk::RunResult xdesk_with(const tk::Home& home, std::string_view profile, std::string_view script,
+tk::RunResult xdesk_with(const tk::Home& home, std::string_view profile, std::string_view script,
                                 std::map<std::string, std::string> env = {}, bool tour = false) {
     if (!tour) toured(home);
     const auto runtime = home.root() / "run";
@@ -223,14 +236,14 @@ inline constexpr std::array<int, 3> kRed { 0xc0, 0x40, 0x40 }, kGreen { 0x40, 0x
 
 // A window's colour as drawn: within a few steps of it per channel (a fade
 // that has not quite ended on a slow machine darkened 192 to 189).
-inline bool near_colour(const std::array<int, 3>& got, const std::array<int, 3>& want, int steps = 6) {
+bool near_colour(const std::array<int, 3>& got, const std::array<int, 3>& want, int steps = 6) {
     for (int i = 0; i < 3; ++i)
         if (got[i] < want[i] - steps || got[i] > want[i] + steps) return false;
     return true;
 }
 
 // Where a colour is on a picture: its bounding box (x0, y0, x1, y1), -1s for none.
-inline std::array<int, 4> box_of(const Image& img, const std::array<int, 3>& colour) {
+std::array<int, 4> box_of(const Image& img, const std::array<int, 3>& colour) {
     std::array<int, 4> b{-1, -1, -1, -1};
     for (int y = 0; y < img.height; ++y)
         for (int x = 0; x < img.width; ++x)
@@ -340,13 +353,13 @@ private:
 };
 
 // A window's entry in the state, by its title (the colour client's title is its colour).
-inline Json window_titled(const Json& state, std::string_view title) {
+Json window_titled(const Json& state, std::string_view title) {
     for (const auto& w : state["windows"])
         if (w.value("title", std::string{}) == title) return w;
     return Json();
 }
 
-inline std::array<double, 4> rect_of(const Json& w) {
+std::array<double, 4> rect_of(const Json& w) {
     if (!w.is_object() || !w.contains("rect")) throw std::runtime_error("no window, or no place for it: " + w.dump());
     const auto& r = w["rect"];
     return {r[0].get<double>(), r[1].get<double>(), r[2].get<double>(), r[3].get<double>()};

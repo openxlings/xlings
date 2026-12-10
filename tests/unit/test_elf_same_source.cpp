@@ -2,11 +2,14 @@
 //
 // Each case here is one row of the table in
 // .agents/docs/2026-08-05-dependency-resolution-single-source.md §6.4.
-#include <gtest/gtest.h>
-
 import std;
 import xlings.core.elf_same_source;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace ec = xlings::elfcheck;
 
 namespace {
@@ -66,40 +69,39 @@ const ec::CoreDirProbe GLIBC_CORE_DIR = [](const std::filesystem::path& path) {
 };
 }  // namespace
 
-TEST(PayloadOf, TakesProviderAndVersionAndStopsThere) {
-    EXPECT_EQ(ec::payload_of(glibc("2.39", "lib64/ld-linux-x86-64.so.2")),
-              glibc("2.39"));
-    EXPECT_EQ(ec::payload_of(glibc("2.44", "lib64")), glibc("2.44"));
+Suite PayloadOf__TakesProviderAndVersionAndStopsThere{"PayloadOf.TakesProviderAndVersionAndStopsThere", [] {
+    expect(eq(ec::payload_of(glibc("2.39", "lib64/ld-linux-x86-64.so.2")), glibc("2.39")));
+    expect(eq(ec::payload_of(glibc("2.44", "lib64")), glibc("2.44")));
     // Already a payload directory: idempotent.
-    EXPECT_EQ(ec::payload_of(glibc("2.39")), glibc("2.39"));
-}
+    expect(eq(ec::payload_of(glibc("2.39")), glibc("2.39")));
+}};
 
-TEST(PayloadOf, IsEmptyOutsideAStore) {
-    EXPECT_EQ(ec::payload_of("$ORIGIN"), "");
-    EXPECT_EQ(ec::payload_of("/home/u/.xlings/subos/default/lib"), "");
-    EXPECT_EQ(ec::payload_of("/usr/lib/x86_64-linux-gnu"), "");
-    EXPECT_EQ(ec::payload_of(""), "");
-}
+Suite PayloadOf__IsEmptyOutsideAStore{"PayloadOf.IsEmptyOutsideAStore", [] {
+    expect(eq(ec::payload_of("$ORIGIN"), ""));
+    expect(eq(ec::payload_of("/home/u/.xlings/subos/default/lib"), ""));
+    expect(eq(ec::payload_of("/usr/lib/x86_64-linux-gnu"), ""));
+    expect(eq(ec::payload_of(""), ""));
+}};
 
-TEST(ProviderOf, IsTheStoreDirectoryName) {
-    EXPECT_EQ(ec::provider_of(glibc("2.39")), "xim-x-glibc");
-    EXPECT_EQ(ec::provider_of(STORE + "/local-x-gcc/16.1.0"), "local-x-gcc");
-    EXPECT_EQ(ec::provider_of(""), "");
-}
+Suite ProviderOf__IsTheStoreDirectoryName{"ProviderOf.IsTheStoreDirectoryName", [] {
+    expect(eq(ec::provider_of(glibc("2.39")), "xim-x-glibc"));
+    expect(eq(ec::provider_of(STORE + "/local-x-gcc/16.1.0"), "local-x-gcc"));
+    expect(eq(ec::provider_of(""), ""));
+}};
 
 // Separators are normalized to FIND the split point; the result is sliced out
 // of the caller's own spelling. Both helpers must make that choice the same
 // way, because their results are compared against each other -- one normalized
 // slice and one original slice make a single store two different strings, and
 // that comparison would fail silently and only on Windows.
-TEST(PayloadOf, AcceptsWindowsSeparators) {
+Suite PayloadOf__AcceptsWindowsSeparators{"PayloadOf.AcceptsWindowsSeparators", [] {
     const std::string store = R"(C:\Users\ci\.xlings\data\xpkgs)";
     const std::string payload = store + R"(\xim-x-glibc\2.44)";
     const std::string core = payload + R"(\lib64\libc.so.6)";
 
-    EXPECT_EQ(ec::payload_of(core), payload);
-    EXPECT_EQ(ec::provider_of(payload), "xim-x-glibc");
-    EXPECT_EQ(ec::store_root_of(core), store);
+    expect(eq(ec::payload_of(core), payload));
+    expect(eq(ec::provider_of(payload), "xim-x-glibc"));
+    expect(eq(ec::store_root_of(core), store));
 
     // The invariant itself, so a future divergence fails HERE rather than
     // inside whatever compares the two: a core file's payload always starts
@@ -107,14 +109,14 @@ TEST(PayloadOf, AcceptsWindowsSeparators) {
     for (const auto& spelling : {core, std::string(
              "C:/Users/ci/.xlings/data/xpkgs"
              "/xim-x-glibc/2.44/lib64/libc.so.6")}) {
-        EXPECT_TRUE(ec::payload_of(spelling)
-                        .starts_with(ec::store_root_of(spelling)))
+        expect(static_cast<bool>(ec::payload_of(spelling)
+                        .starts_with(ec::store_root_of(spelling))))
             << "payload_of and store_root_of disagree on: " << spelling;
     }
-}
+}};
 
 // The case that motivated all of this, measured on a real binary.
-TEST(SameSource, LoaderFromOnePayloadAndLibcFromAnotherIsAViolation) {
+Suite SameSource__LoaderFromOnePayloadAndLibcFromAnotherIsAViolation{"SameSource.LoaderFromOnePayloadAndLibcFromAnotherIsAViolation", [] {
     std::vector<std::string> rpath{
         STORE + "/local-x-gcc/16.1.0/lib64",
         glibc("2.44", "lib64"),
@@ -122,41 +124,41 @@ TEST(SameSource, LoaderFromOnePayloadAndLibcFromAnotherIsAViolation) {
     };
     auto f = ec::check("gcc", glibc("2.39", "lib64/ld-linux-x86-64.so.2"),
                        rpath, GLIBC_CORE_DIR);
-    EXPECT_TRUE(f.violated);
-    EXPECT_EQ(f.reason, ec::Finding::Reason::PayloadMismatch);
-    EXPECT_EQ(f.provider, "xim-x-glibc");
-    EXPECT_EQ(gen(f.interpPayload), gen(glibc("2.39")));
-    EXPECT_EQ(gen(f.rpathPayload), gen(glibc("2.44")));
+    expect(static_cast<bool>(f.violated));
+    expect(eq(f.reason, ec::Finding::Reason::PayloadMismatch));
+    expect(eq(f.provider, "xim-x-glibc"));
+    expect(eq(gen(f.interpPayload), gen(glibc("2.39"))));
+    expect(eq(gen(f.rpathPayload), gen(glibc("2.44"))));
     // Both paths must appear: the reader should not need LD_DEBUG.
     auto msg = ec::describe(f);
-    EXPECT_TRUE(names(msg, glibc("2.39"))) << msg;
-    EXPECT_TRUE(names(msg, glibc("2.44"))) << msg;
-}
+    expect(static_cast<bool>(names(msg, glibc("2.39")))) << msg;
+    expect(static_cast<bool>(names(msg, glibc("2.44")))) << msg;
+}};
 
-TEST(SameSource, AgreementPasses) {
+Suite SameSource__AgreementPasses{"SameSource.AgreementPasses", [] {
     std::vector<std::string> rpath{
         STORE + "/local-x-gcc/16.1.0/lib64",
         glibc("2.44", "lib64"),
     };
-    EXPECT_FALSE(ec::check("gcc", glibc("2.44", "lib64/ld-linux-x86-64.so.2"),
-                           rpath, GLIBC_CORE_DIR).violated);
-}
+    expect(!static_cast<bool>(ec::check("gcc", glibc("2.44", "lib64/ld-linux-x86-64.so.2"),
+                           rpath, GLIBC_CORE_DIR).violated));
+}};
 
 // A shared library does not choose a loader; the program that loads it does.
-TEST(SameSource, NoInterpreterSkips) {
+Suite SameSource__NoInterpreterSkips{"SameSource.NoInterpreterSkips", [] {
     std::vector<std::string> rpath{glibc("2.44", "lib64")};
-    EXPECT_FALSE(ec::check("libfoo.so.1", "", rpath).violated);
-}
+    expect(!static_cast<bool>(ec::check("libfoo.so.1", "", rpath).violated));
+}};
 
-TEST(SameSource, ProviderAbsentFromRunpathPasses) {
+Suite SameSource__ProviderAbsentFromRunpathPasses{"SameSource.ProviderAbsentFromRunpathPasses", [] {
     std::vector<std::string> rpath{STORE + "/xim-x-binutils/2.42/lib"};
-    EXPECT_FALSE(ec::check("tool", glibc("2.39", "lib64/ld-linux-x86-64.so.2"),
-                           rpath).violated);
-}
+    expect(!static_cast<bool>(ec::check("tool", glibc("2.39", "lib64/ld-linux-x86-64.so.2"),
+                           rpath).violated));
+}};
 
 // The loader uses the first directory that actually contains the SONAME.
 // A later same-source entry cannot wash out an earlier mismatching libc.
-TEST(SameSource, FirstCoreRuntimeEntryDeterminesResult) {
+Suite SameSource__FirstCoreRuntimeEntryDeterminesResult{"SameSource.FirstCoreRuntimeEntryDeterminesResult", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto mismatchDir = tree.payload("2.39") / "lib64";
@@ -168,10 +170,10 @@ TEST(SameSource, FirstCoreRuntimeEntryDeterminesResult) {
         mismatchDir.string(),
         loaderDir.string(),
     };
-    EXPECT_TRUE(ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
+    expect(static_cast<bool>(ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                           (loaderDir / "ld-linux-x86-64.so.2").string(),
-                          rpath).violated);
-}
+                          rpath).violated));
+}};
 
 // The loader stops at the first directory that has a soname. A complete glibc
 // lib dir ahead on the path therefore answers EVERY core soname, and a
@@ -182,7 +184,7 @@ TEST(SameSource, FirstCoreRuntimeEntryDeterminesResult) {
 // binaries whose own glibc lib dir preceded a subos farm that had since moved
 // to another glibc. Every one of them ran; re-evaluated by the loader's rule,
 // 0 of 151 were splits. The same predicate refused installs.
-TEST(SameSource, ACompleteFirstDirectoryAnswersEveryCoreSoname) {
+Suite SameSource__ACompleteFirstDirectoryAnswersEveryCoreSoname{"SameSource.ACompleteFirstDirectoryAnswersEveryCoreSoname", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto laterDir = tree.payload("2.39") / "lib64";
@@ -198,15 +200,15 @@ TEST(SameSource, ACompleteFirstDirectoryAnswersEveryCoreSoname) {
     const auto f = ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_FALSE(f.violated)
+    expect(!static_cast<bool>(f.violated))
         << "the later 2.39 copies are behind a complete 2.44 dir and are never "
            "opened: " << ec::describe(f);
-}
+}};
 
 // ...and the half of the old rule that was TRUE stays: when the first
 // directory is incomplete, the soname it lacks IS taken from the next directory
 // that has it, and that one has to come from the interpreter's payload.
-TEST(SameSource, AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay) {
+Suite SameSource__AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay{"SameSource.AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto laterDir = tree.payload("2.39") / "lib64";
@@ -220,17 +222,17 @@ TEST(SameSource, AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay) {
     const auto f = ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(f.violated);
-    EXPECT_EQ(f.reason, ec::Finding::Reason::PayloadMismatch);
-    EXPECT_NE(f.corePath.find("libc.so.6"), std::string::npos)
+    expect(static_cast<bool>(f.violated));
+    expect(eq(f.reason, ec::Finding::Reason::PayloadMismatch));
+    expect(ne(f.corePath.find("libc.so.6"), std::string::npos))
         << "the finding must name the soname actually taken from 2.39";
-}
+}};
 
 // The exact shape measured on the real home: interp 2.39, RUNPATH lists the
 // binary's own 2.39 lib dir, then the subos farm -- a symlink farm that now
 // points at 2.44. The farm is a real directory of real symlinks, because a
 // directory of touched files is not the shape this check runs against.
-TEST(SameSource, OwnGlibcAheadOfADriftedFarmIsNotASplit) {
+Suite SameSource__OwnGlibcAheadOfADriftedFarmIsNotASplit{"SameSource.OwnGlibcAheadOfADriftedFarmIsNotASplit", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto own = tree.payload("2.39") / "lib64";
@@ -242,12 +244,12 @@ TEST(SameSource, OwnGlibcAheadOfADriftedFarmIsNotASplit) {
     TempTree::touch(drifted / "libc.so.6");
     std::error_code ec2;
     fs::create_directories(farm, ec2);
-    ASSERT_FALSE(ec2) << ec2.message();
+    expect(fatal(!static_cast<bool>(ec2))) << ec2.message();
     fs::create_symlink(drifted / "ld-linux-x86-64.so.2",
                        farm / "ld-linux-x86-64.so.2", ec2);
-    ASSERT_FALSE(ec2) << ec2.message();
+    expect(fatal(!static_cast<bool>(ec2))) << ec2.message();
     fs::create_symlink(drifted / "libc.so.6", farm / "libc.so.6", ec2);
-    ASSERT_FALSE(ec2) << ec2.message();
+    expect(fatal(!static_cast<bool>(ec2))) << ec2.message();
 
     std::vector<std::string> rpath{
         (tree.payload("2.39") / "bin").string(),   // no core files: skipped
@@ -256,26 +258,26 @@ TEST(SameSource, OwnGlibcAheadOfADriftedFarmIsNotASplit) {
     };
     const auto f = ec::check((tree.payload("2.39") / "bin" / "gcc").string(),
                              (own / "ld-linux-x86-64.so.2").string(), rpath);
-    EXPECT_FALSE(f.violated) << ec::describe(f);
+    expect(!static_cast<bool>(f.violated)) << ec::describe(f);
 
     // Reversed, the farm answers libc.so.6 first and the split is real.
     std::vector<std::string> reversed{farm.string(), own.string()};
-    EXPECT_TRUE(ec::check((tree.payload("2.39") / "bin" / "gcc").string(),
+    expect(static_cast<bool>(ec::check((tree.payload("2.39") / "bin" / "gcc").string(),
                           (own / "ld-linux-x86-64.so.2").string(),
-                          reversed).violated);
-}
+                          reversed).violated));
+}};
 
-TEST(SameSource, RelativeAndNonStoreEntriesAreIgnored) {
+Suite SameSource__RelativeAndNonStoreEntriesAreIgnored{"SameSource.RelativeAndNonStoreEntriesAreIgnored", [] {
     std::vector<std::string> rpath{
         "$ORIGIN", "$ORIGIN/../lib",
         "/home/u/.xlings/subos/default/lib",
         "/opt/vendor/lib",
     };
-    EXPECT_FALSE(ec::check("gcc", glibc("2.39", "lib64/ld-linux-x86-64.so.2"),
-                           rpath).violated);
-}
+    expect(!static_cast<bool>(ec::check("gcc", glibc("2.39", "lib64/ld-linux-x86-64.so.2"),
+                           rpath).violated));
+}};
 
-TEST(SameSource, PayloadLoaderWithHostCoreRuntimeViolates) {
+Suite SameSource__PayloadLoaderWithHostCoreRuntimeViolates{"SameSource.PayloadLoaderWithHostCoreRuntimeViolates", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto hostLib = tree.root / "host" / "lib";
@@ -286,12 +288,12 @@ TEST(SameSource, PayloadLoaderWithHostCoreRuntimeViolates) {
     auto finding = ec::check((tree.payload("2.44") / "bin" / "tool").string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(finding.violated);
-    EXPECT_EQ(finding.reason, ec::Finding::Reason::PayloadMismatch);
-    EXPECT_TRUE(names(ec::describe(finding), (hostLib / "libc.so.6").string()));
-}
+    expect(static_cast<bool>(finding.violated));
+    expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
+    expect(static_cast<bool>(names(ec::describe(finding), (hostLib / "libc.so.6").string())));
+}};
 
-TEST(SameSource, HostLoaderWithPayloadLibcIsAViolation) {
+Suite SameSource__HostLoaderWithPayloadLibcIsAViolation{"SameSource.HostLoaderWithPayloadLibcIsAViolation", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "libc.so.6");
@@ -300,35 +302,35 @@ TEST(SameSource, HostLoaderWithPayloadLibcIsAViolation) {
     auto finding = ec::check((tree.root / "bin" / "python").string(),
                              "/lib64/ld-linux-x86-64.so.2", rpath);
 
-    EXPECT_TRUE(finding.violated);
-    EXPECT_EQ(finding.reason, ec::Finding::Reason::HostLoaderPayloadCore);
+    expect(static_cast<bool>(finding.violated));
+    expect(eq(finding.reason, ec::Finding::Reason::HostLoaderPayloadCore));
     auto message = ec::describe(finding);
-    EXPECT_TRUE(names(message, "/lib64/ld-linux-x86-64.so.2")) << message;
-    EXPECT_TRUE(names(message, payloadLib.string())) << message;
-}
+    expect(static_cast<bool>(names(message, "/lib64/ld-linux-x86-64.so.2"))) << message;
+    expect(static_cast<bool>(names(message, payloadLib.string()))) << message;
+}};
 
-TEST(SameSource, HostLoaderWithOrdinaryPayloadLibraryPasses) {
+Suite SameSource__HostLoaderWithOrdinaryPayloadLibraryPasses{"SameSource.HostLoaderWithOrdinaryPayloadLibraryPasses", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "libX11.so.6");
 
     std::vector<std::string> rpath{payloadLib.string()};
-    EXPECT_FALSE(ec::check((tree.root / "bin" / "viewer").string(),
-                           "/lib64/ld-linux-x86-64.so.2", rpath).violated);
-}
+    expect(!static_cast<bool>(ec::check((tree.root / "bin" / "viewer").string(),
+                           "/lib64/ld-linux-x86-64.so.2", rpath).violated));
+}};
 
-TEST(SameSource, PayloadLoaderAndMatchingPayloadLibcPass) {
+Suite SameSource__PayloadLoaderAndMatchingPayloadLibcPass{"SameSource.PayloadLoaderAndMatchingPayloadLibcPass", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "libc.so.6");
 
     std::vector<std::string> rpath{payloadLib.string()};
-    EXPECT_FALSE(ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
+    expect(!static_cast<bool>(ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                            (payloadLib / "ld-linux-x86-64.so.2").string(),
-                           rpath).violated);
-}
+                           rpath).violated));
+}};
 
-TEST(SameSource, FilesystemAliasesOfOnePayloadStillPass) {
+Suite SameSource__FilesystemAliasesOfOnePayloadStillPass{"SameSource.FilesystemAliasesOfOnePayloadStillPass", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "ld-linux-x86-64.so.2");
@@ -340,12 +342,12 @@ TEST(SameSource, FilesystemAliasesOfOnePayloadStillPass) {
                         / "lib64";
 
     std::vector<std::string> rpath{payloadLib.string()};
-    EXPECT_FALSE(ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
+    expect(!static_cast<bool>(ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                            (aliasLib / "ld-linux-x86-64.so.2").string(),
-                           rpath).violated);
-}
+                           rpath).violated));
+}};
 
-TEST(SameSource, PayloadLoaderAndDifferentPayloadLibcViolate) {
+Suite SameSource__PayloadLoaderAndDifferentPayloadLibcViolate{"SameSource.PayloadLoaderAndDifferentPayloadLibcViolate", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -356,11 +358,11 @@ TEST(SameSource, PayloadLoaderAndDifferentPayloadLibcViolate) {
     auto finding = ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(finding.violated);
-    EXPECT_EQ(finding.reason, ec::Finding::Reason::PayloadMismatch);
-}
+    expect(static_cast<bool>(finding.violated));
+    expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
+}};
 
-TEST(SameSource, DifferentProvidersStillCannotSplitLoaderAndLibc) {
+Suite SameSource__DifferentProvidersStillCannotSplitLoaderAndLibc{"SameSource.DifferentProvidersStillCannotSplitLoaderAndLibc", [] {
     TempTree tree;
     const auto loaderDir = tree.root / "data" / "xpkgs"
                          / "vendor-a-x-glibc" / "2.44" / "lib64";
@@ -373,11 +375,11 @@ TEST(SameSource, DifferentProvidersStillCannotSplitLoaderAndLibc) {
     auto finding = ec::check((loaderDir.parent_path() / "bin" / "tool").string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(finding.violated);
-    EXPECT_EQ(finding.reason, ec::Finding::Reason::PayloadMismatch);
-}
+    expect(static_cast<bool>(finding.violated));
+    expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
+}};
 
-TEST(SameSource, OriginIsResolvedRelativeToTestedElf) {
+Suite SameSource__OriginIsResolvedRelativeToTestedElf{"SameSource.OriginIsResolvedRelativeToTestedElf", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -389,11 +391,11 @@ TEST(SameSource, OriginIsResolvedRelativeToTestedElf) {
     auto finding = ec::check(binary.string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(finding.violated);
-    EXPECT_EQ(finding.reason, ec::Finding::Reason::PayloadMismatch);
-}
+    expect(static_cast<bool>(finding.violated));
+    expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
+}};
 
-TEST(SameSource, SubosSymlinkResolvingToPayloadLibcViolates) {
+Suite SameSource__SubosSymlinkResolvingToPayloadLibcViolates{"SameSource.SubosSymlinkResolvingToPayloadLibcViolates", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -408,12 +410,12 @@ TEST(SameSource, SubosSymlinkResolvingToPayloadLibcViolates) {
     auto finding = ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(finding.violated);
-    EXPECT_EQ(finding.reason, ec::Finding::Reason::PayloadMismatch);
-    EXPECT_TRUE(names(ec::describe(finding), subosLib.string()));
-}
+    expect(static_cast<bool>(finding.violated));
+    expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
+    expect(static_cast<bool>(names(ec::describe(finding), subosLib.string())));
+}};
 
-TEST(SameSource, SubosDirectoryCannotMixLoaderAndLibcSources) {
+Suite SameSource__SubosDirectoryCannotMixLoaderAndLibcSources{"SameSource.SubosDirectoryCannotMixLoaderAndLibcSources", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -432,18 +434,18 @@ TEST(SameSource, SubosDirectoryCannotMixLoaderAndLibcSources) {
     auto finding = ec::check((tree.payload("2.44") / "bin" / "gcc").string(),
                              (loaderDir / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(finding.violated);
-    EXPECT_EQ(finding.reason, ec::Finding::Reason::PayloadMismatch);
-    EXPECT_TRUE(names(ec::describe(finding), subosLib.string()));
-    EXPECT_TRUE(names(ec::describe(finding), libcDir.string()));
-}
+    expect(static_cast<bool>(finding.violated));
+    expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
+    expect(static_cast<bool>(names(ec::describe(finding), subosLib.string())));
+    expect(static_cast<bool>(names(ec::describe(finding), libcDir.string())));
+}};
 
 // A PT_INTERP inside a SubOS lib dir is our own loader reached through a view.
 // Measured on a real home: classifying it as the HOST's loader produced 143 of
 // 145 "loader/libc split" findings, every one of them a payload loader paired
 // with a libc from the same payload. The RUNPATH side already resolved through
 // symlinks; resolving only one side is what made them disagree.
-TEST(SameSource, InterpThroughASubosViewIsNotTheHostLoader) {
+Suite SameSource__InterpThroughASubosViewIsNotTheHostLoader{"SameSource.InterpThroughASubosViewIsNotTheHostLoader", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-interp-view-{}", std::chrono::steady_clock::now()
@@ -465,16 +467,16 @@ TEST(SameSource, InterpThroughASubosViewIsNotTheHostLoader) {
     std::vector<std::string> rpath{subosLib.string()};
     const auto f = ec::check(root.string() + "/bin/tool", interp, rpath);
 
-    EXPECT_FALSE(f.violated)
+    expect(!static_cast<bool>(f.violated))
         << "a payload loader and its own payload libc, both reached through "
            "the SubOS view, are one build: " << ec::describe(f);
-    EXPECT_EQ(f.reason, ec::Finding::Reason::None);
+    expect(eq(f.reason, ec::Finding::Reason::None));
 
     fs::remove_all(root);
-}
+}};
 
 // The reverse rule still has to fire for a genuine host interpreter.
-TEST(SameSource, ARealHostInterpWithAPayloadCoreStillViolates) {
+Suite SameSource__ARealHostInterpWithAPayloadCoreStillViolates{"SameSource.ARealHostInterpWithAPayloadCoreStillViolates", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-host-interp-{}", std::chrono::steady_clock::now()
@@ -487,17 +489,17 @@ TEST(SameSource, ARealHostInterpWithAPayloadCoreStillViolates) {
     const auto f = ec::check(root.string() + "/bin/tool",
                              "/lib64/ld-linux-x86-64.so.2", rpath);
 
-    EXPECT_TRUE(f.violated);
-    EXPECT_EQ(f.reason, ec::Finding::Reason::HostLoaderPayloadCore);
+    expect(static_cast<bool>(f.violated));
+    expect(eq(f.reason, ec::Finding::Reason::HostLoaderPayloadCore));
 
     fs::remove_all(root);
-}
+}};
 
 // glibc and musl are not each other's core runtime. A musl cross-compiler bakes
 // its own libdir into RUNPATH, so glibc binaries it produces carry a musl loader
 // on a path they never resolve libc through -- `libc.so.6` is not in there under
 // any name. Comparing across families reported that as a loader/libc split.
-TEST(SameSource, AMuslLoaderIsNotAGlibcBinarysLibc) {
+Suite SameSource__AMuslLoaderIsNotAGlibcBinarysLibc{"SameSource.AMuslLoaderIsNotAGlibcBinarysLibc", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto glibcLib = tree.payload("2.39") / "lib64";
@@ -511,8 +513,8 @@ TEST(SameSource, AMuslLoaderIsNotAGlibcBinarysLibc) {
     const auto f = ec::check((tree.root / "bin" / "rigged").string(),
                              (glibcLib / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_FALSE(f.violated) << ec::describe(f);
-}
+    expect(!static_cast<bool>(f.violated)) << ec::describe(f);
+}};
 
 // The shape a real musl payload actually has, which the two tests above do not
 // model: `ld-musl-x86_64.so.1` is a SYMLINK to `libc.so` -- on musl the loader
@@ -527,7 +529,7 @@ TEST(SameSource, AMuslLoaderIsNotAGlibcBinarysLibc) {
 //
 // `touch`ing a plain file instead of the symlink is what hid this: the fixture
 // was not shaped like the thing it stands for.
-TEST(SameSource, AMuslLoaderSymlinkedToLibcIsStillMusl) {
+Suite SameSource__AMuslLoaderSymlinkedToLibcIsStillMusl{"SameSource.AMuslLoaderSymlinkedToLibcIsStillMusl", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto glibcLib = tree.payload("2.44") / "lib64";
@@ -539,18 +541,18 @@ TEST(SameSource, AMuslLoaderSymlinkedToLibcIsStillMusl) {
     TempTree::touch(muslLib / "libc.so");
     std::error_code ec2;
     fs::create_symlink("libc.so", muslLib / "ld-musl-x86_64.so.1", ec2);
-    ASSERT_FALSE(ec2) << ec2.message();
+    expect(fatal(!static_cast<bool>(ec2))) << ec2.message();
 
     std::vector<std::string> rpath{muslLib.string(), glibcLib.string()};
     const auto f = ec::check((tree.root / "bin" / "node").string(),
                              (glibcLib / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_FALSE(f.violated) << ec::describe(f);
-}
+    expect(!static_cast<bool>(f.violated)) << ec::describe(f);
+}};
 
 // ...and the same across the other direction, so this is a family rule rather
 // than a musl exemption.
-TEST(SameSource, AGlibcLoaderIsNotAMuslBinarysLibc) {
+Suite SameSource__AGlibcLoaderIsNotAMuslBinarysLibc{"SameSource.AGlibcLoaderIsNotAMuslBinarysLibc", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto muslLib = tree.root / "data" / "xpkgs" / "xim-x-musl" / "1.2.5" / "lib";
@@ -563,12 +565,12 @@ TEST(SameSource, AGlibcLoaderIsNotAMuslBinarysLibc) {
     const auto f = ec::check((tree.root / "bin" / "tool").string(),
                              (muslLib / "ld-musl-x86_64.so.1").string(),
                              rpath);
-    EXPECT_FALSE(f.violated) << ec::describe(f);
-}
+    expect(!static_cast<bool>(f.violated)) << ec::describe(f);
+}};
 
 // Within one family the rule is unchanged: a payload glibc loader with the
 // host's glibc libc is still the crash-before-main case (measured on godot).
-TEST(SameSource, WithinAFamilyAHostLibcStillViolates) {
+Suite SameSource__WithinAFamilyAHostLibcStillViolates{"SameSource.WithinAFamilyAHostLibcStillViolates", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto payloadLib = tree.payload("2.39") / "lib64";
@@ -580,9 +582,9 @@ TEST(SameSource, WithinAFamilyAHostLibcStillViolates) {
     const auto f = ec::check((tree.root / "bin" / "godot").string(),
                              (payloadLib / "ld-linux-x86-64.so.2").string(),
                              rpath);
-    EXPECT_TRUE(f.violated);
-    EXPECT_EQ(f.reason, ec::Finding::Reason::PayloadMismatch);
-}
+    expect(static_cast<bool>(f.violated));
+    expect(eq(f.reason, ec::Finding::Reason::PayloadMismatch));
+}};
 
 // ── the per-command scan cache ───────────────────────────────────────
 //
@@ -621,7 +623,7 @@ struct CacheTree {
 
 }  // namespace
 
-TEST(PayloadScanCache, RepeatedScanOfAnUnchangedPayloadIsAHit) {
+Suite PayloadScanCache__RepeatedScanOfAnUnchangedPayloadIsAHit{"PayloadScanCache.RepeatedScanOfAnUnchangedPayloadIsAHit", [] {
     CacheTree tree;
     tree.write_stamp("{\"version\":\"1.0.0\"}\n");
 
@@ -630,22 +632,22 @@ TEST(PayloadScanCache, RepeatedScanOfAnUnchangedPayloadIsAHit) {
     cache.scan(tree.payload());
     cache.scan(tree.payload());
 
-    EXPECT_EQ(cache.misses(), 1u);
-    EXPECT_EQ(cache.hits(), 2u);
-}
+    expect(eq(cache.misses(), 1u));
+    expect(eq(cache.hits(), 2u));
+}};
 
 // The one that matters: a reinstall must be seen.
 //
 // The stamp is rewritten by every install (installer.cpp's
 // write_payload_stamp), so a changed stamp is exactly the signal that the
 // payload under it is not the one that was scanned.
-TEST(PayloadScanCache, RewritingTheInstallStampInvalidates) {
+Suite PayloadScanCache__RewritingTheInstallStampInvalidates{"PayloadScanCache.RewritingTheInstallStampInvalidates", [] {
     CacheTree tree;
     tree.write_stamp("{\"version\":\"1.0.0\"}\n");
 
     ec::PayloadScanCache cache{".xpkg-install.json"};
     cache.scan(tree.payload());
-    ASSERT_EQ(cache.misses(), 1u);
+    expect(fatal(eq(cache.misses(), 1u)));
 
     // A different size is enough; a same-size rewrite is covered by the write
     // time, which the filesystem updates. Asserting on size alone would pass
@@ -653,22 +655,22 @@ TEST(PayloadScanCache, RewritingTheInstallStampInvalidates) {
     tree.write_stamp("{\"version\":\"1.0.0\",\"registered\":3}\n");
 
     cache.scan(tree.payload());
-    EXPECT_EQ(cache.misses(), 2u) << "a reinstalled payload was served from cache";
-    EXPECT_EQ(cache.hits(), 0u);
-}
+    expect(eq(cache.misses(), 2u)) << "a reinstalled payload was served from cache";
+    expect(eq(cache.hits(), 0u));
+}};
 
 // A payload with no stamp at all -- installed before stamps existed -- must
 // still be cacheable, and must still notice a change. The directory's own
 // write time carries it: adding or removing an entry updates it, and an
 // install writes its stamp through a rename, which does too.
-TEST(PayloadScanCache, UnstampedPayloadFallsBackToTheDirectory) {
+Suite PayloadScanCache__UnstampedPayloadFallsBackToTheDirectory{"PayloadScanCache.UnstampedPayloadFallsBackToTheDirectory", [] {
     CacheTree tree;
 
     ec::PayloadScanCache cache{".xpkg-install.json"};
     cache.scan(tree.payload());
     cache.scan(tree.payload());
-    EXPECT_EQ(cache.misses(), 1u);
-    EXPECT_EQ(cache.hits(), 1u);
+    expect(eq(cache.misses(), 1u));
+    expect(eq(cache.hits(), 1u));
 
     // Sleep past the filesystem's timestamp granularity before touching the
     // directory. Without this the test is a coin flip on filesystems with
@@ -677,11 +679,11 @@ TEST(PayloadScanCache, UnstampedPayloadFallsBackToTheDirectory) {
     std::ofstream(tree.payload() / "new-file") << "x";
 
     cache.scan(tree.payload());
-    EXPECT_EQ(cache.misses(), 2u) << "a changed payload directory was served from cache";
-}
+    expect(eq(cache.misses(), 2u)) << "a changed payload directory was served from cache";
+}};
 
 // Two different payloads are two entries, not one shared verdict.
-TEST(PayloadScanCache, KeyedPerPayloadNotGlobally) {
+Suite PayloadScanCache__KeyedPerPayloadNotGlobally{"PayloadScanCache.KeyedPerPayloadNotGlobally", [] {
     CacheTree tree;
     const auto other = tree.root / "data" / "xpkgs" / "xim-x-other" / "2.0.0";
     std::filesystem::create_directories(other);
@@ -689,10 +691,10 @@ TEST(PayloadScanCache, KeyedPerPayloadNotGlobally) {
     ec::PayloadScanCache cache{".xpkg-install.json"};
     cache.scan(tree.payload());
     cache.scan(other);
-    EXPECT_EQ(cache.misses(), 2u);
-    EXPECT_EQ(cache.hits(), 0u);
+    expect(eq(cache.misses(), 2u));
+    expect(eq(cache.hits(), 0u));
 
     cache.scan(tree.payload());
     cache.scan(other);
-    EXPECT_EQ(cache.hits(), 2u);
-}
+    expect(eq(cache.hits(), 2u));
+}};

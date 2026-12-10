@@ -14,20 +14,23 @@
 //
 // The read loop is exercised over a socketpair whose far end plays the
 // terminal: replying immediately, after >50ms, fragmented, or not at all.
-#include <gtest/gtest.h>
-
 // POSIX-only: exercises socketpair(2) and the POSIX-only helpers
 // (parse_terminal_bg_is_light / read_terminal_query_reply). On Windows the
 // background query goes through windows.cppm's own stub, so there is nothing
-// to test here.
-#if !defined(_WIN32)
+// to test here: the manifest leaves this file out of Windows' tests
+// (mcpp.toml `[target.windows.test]`).
 
-#include <sys/socket.h>
-#include <unistd.h>
 
 import std;
 import xlings.platform;
 
+import xlings.test.support.sys;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace px = xlings::test::sys::posix;
+namespace cap = xlings::test::cap;
 using xlings::platform::parse_terminal_bg_is_light;
 using xlings::platform::read_terminal_query_reply;
 
@@ -52,7 +55,7 @@ std::string osc_reply_bel(int gray8) {
 
 void write_all(int fd, std::string_view s) {
     while (!s.empty()) {
-        auto n = ::write(fd, s.data(), s.size());
+        auto n = px::write(fd, s.data(), s.size());
         if (n <= 0) break;
         s.remove_prefix(static_cast<std::size_t>(n));
     }
@@ -61,73 +64,79 @@ void write_all(int fd, std::string_view s) {
 }  // namespace
 
 // ── Pure parser ────────────────────────────────────────────────
-
-TEST(TerminalQueryParse, DarkBackground) {
+Suite TerminalQueryParse__DarkBackground{"TerminalQueryParse.DarkBackground", [] {
     // 0x17 gray (Tabby's #171717) -> luma well below the mid threshold.
     auto r = parse_terminal_bg_is_light("\033]11;rgb:1717/1717/1717\033\\");
-    ASSERT_TRUE(r.has_value());
-    EXPECT_FALSE(*r);  // dark
-}
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(!static_cast<bool>(*r));  // dark
+}};
 
-TEST(TerminalQueryParse, LightBackground) {
+Suite TerminalQueryParse__LightBackground{"TerminalQueryParse.LightBackground", [] {
     auto r = parse_terminal_bg_is_light("\033]11;rgb:eeee/eeee/eeee\033\\");
-    ASSERT_TRUE(r.has_value());
-    EXPECT_TRUE(*r);  // light
-}
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(static_cast<bool>(*r));  // light
+}};
 
-TEST(TerminalQueryParse, BelTerminator) {
+Suite TerminalQueryParse__BelTerminator{"TerminalQueryParse.BelTerminator", [] {
     auto r = parse_terminal_bg_is_light("\033]11;rgb:ffff/ffff/ffff\a");
-    ASSERT_TRUE(r.has_value());
-    EXPECT_TRUE(*r);
-}
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(static_cast<bool>(*r));
+}};
 
-TEST(TerminalQueryParse, LeadingGarbageBeforeReply) {
+Suite TerminalQueryParse__LeadingGarbageBeforeReply{"TerminalQueryParse.LeadingGarbageBeforeReply", [] {
     // Unrelated bytes before the OSC reply must not defeat parsing.
     auto r = parse_terminal_bg_is_light("junk\033[2;1R\033]11;rgb:0000/0000/0000\033\\");
-    ASSERT_TRUE(r.has_value());
-    EXPECT_FALSE(*r);
-}
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(!static_cast<bool>(*r));
+}};
 
-TEST(TerminalQueryParse, MalformedHexRejected) {
-    EXPECT_FALSE(parse_terminal_bg_is_light("\033]11;rgb:zzzz/0000/0000\033\\").has_value());
-}
+Suite TerminalQueryParse__MalformedHexRejected{"TerminalQueryParse.MalformedHexRejected", [] {
+    expect(!static_cast<bool>(parse_terminal_bg_is_light("\033]11;rgb:zzzz/0000/0000\033\\").has_value()));
+}};
 
-TEST(TerminalQueryParse, NoRgbRejected) {
-    EXPECT_FALSE(parse_terminal_bg_is_light("\033[2;1R").has_value());
-    EXPECT_FALSE(parse_terminal_bg_is_light("").has_value());
-}
+Suite TerminalQueryParse__NoRgbRejected{"TerminalQueryParse.NoRgbRejected", [] {
+    expect(!static_cast<bool>(parse_terminal_bg_is_light("\033[2;1R").has_value()));
+    expect(!static_cast<bool>(parse_terminal_bg_is_light("").has_value()));
+}};
 
-TEST(TerminalQueryParse, TruncatedReplyRejected) {
+Suite TerminalQueryParse__TruncatedReplyRejected{"TerminalQueryParse.TruncatedReplyRejected", [] {
     // "rgb:" present but not enough channel bytes follow.
-    EXPECT_FALSE(parse_terminal_bg_is_light("\033]11;rgb:1717/17").has_value());
-}
+    expect(!static_cast<bool>(parse_terminal_bg_is_light("\033]11;rgb:1717/17").has_value()));
+}};
 
 // ── Framed read loop over a socketpair ─────────────────────────
 
-class FramedRead : public ::testing::Test {
-protected:
+struct FramedRead {
     int rd() const { return sv[0]; }  // our (reader) end
     int wr() const { return sv[1]; }  // terminal (writer) end
 
-    void SetUp() override {
-        ASSERT_EQ(0, ::socketpair(AF_UNIX, SOCK_STREAM, 0, sv));
+    void SetUp() {
+        expect(fatal(eq(0, px::socket_pair(sv))));
     }
-    void TearDown() override {
-        if (sv[0] >= 0) ::close(sv[0]);
-        if (sv[1] >= 0) ::close(sv[1]);
+    void TearDown() {
+        if (sv[0] >= 0) px::close(sv[0]);
+        if (sv[1] >= 0) px::close(sv[1]);
     }
     int sv[2] { -1, -1 };
 };
 
-TEST_F(FramedRead, ImmediateCompleteReply) {
+struct FramedRead__ImmediateCompleteReply : FramedRead { void body_(); };
+
+Suite FramedRead__ImmediateCompleteReply_case{"FramedRead.ImmediateCompleteReply", [] { FramedRead__ImmediateCompleteReply f; xlings::test::run_fixture(f); }};
+
+void FramedRead__ImmediateCompleteReply::body_() {
     write_all(wr(), osc_reply_st(0x17));
     auto buf = read_terminal_query_reply(rd(), std::chrono::milliseconds{500});
     auto r = parse_terminal_bg_is_light(buf);
-    ASSERT_TRUE(r.has_value());
-    EXPECT_FALSE(*r);
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(!static_cast<bool>(*r));
 }
 
-TEST_F(FramedRead, DelayedReplyPast50ms) {
+struct FramedRead__DelayedReplyPast50ms : FramedRead { void body_(); };
+
+Suite FramedRead__DelayedReplyPast50ms_case{"FramedRead.DelayedReplyPast50ms", [] { FramedRead__DelayedReplyPast50ms f; xlings::test::run_fixture(f); }};
+
+void FramedRead__DelayedReplyPast50ms::body_() {
     std::string payload = osc_reply_st(0xee);
     std::thread t([&] {
         std::this_thread::sleep_for(std::chrono::milliseconds{120});
@@ -136,11 +145,15 @@ TEST_F(FramedRead, DelayedReplyPast50ms) {
     auto buf = read_terminal_query_reply(rd(), std::chrono::milliseconds{800});
     t.join();
     auto r = parse_terminal_bg_is_light(buf);
-    ASSERT_TRUE(r.has_value());
-    EXPECT_TRUE(*r);  // light — old 50ms impl would have missed this
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(static_cast<bool>(*r));  // light — old 50ms impl would have missed this
 }
 
-TEST_F(FramedRead, FragmentedAcrossReads) {
+struct FramedRead__FragmentedAcrossReads : FramedRead { void body_(); };
+
+Suite FramedRead__FragmentedAcrossReads_case{"FramedRead.FragmentedAcrossReads", [] { FramedRead__FragmentedAcrossReads f; xlings::test::run_fixture(f); }};
+
+void FramedRead__FragmentedAcrossReads::body_() {
     std::thread t([&] {
         write_all(wr(), "\033]11;rgb:");
         std::this_thread::sleep_for(std::chrono::milliseconds{30});
@@ -153,34 +166,45 @@ TEST_F(FramedRead, FragmentedAcrossReads) {
     auto buf = read_terminal_query_reply(rd(), std::chrono::milliseconds{800});
     t.join();
     auto r = parse_terminal_bg_is_light(buf);
-    ASSERT_TRUE(r.has_value());
-    EXPECT_TRUE(*r);
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(static_cast<bool>(*r));
 }
 
-TEST_F(FramedRead, BelTerminatedReply) {
+struct FramedRead__BelTerminatedReply : FramedRead { void body_(); };
+
+Suite FramedRead__BelTerminatedReply_case{"FramedRead.BelTerminatedReply", [] { FramedRead__BelTerminatedReply f; xlings::test::run_fixture(f); }};
+
+void FramedRead__BelTerminatedReply::body_() {
     write_all(wr(), osc_reply_bel(0xff));
     auto buf = read_terminal_query_reply(rd(), std::chrono::milliseconds{500});
     auto r = parse_terminal_bg_is_light(buf);
-    ASSERT_TRUE(r.has_value());
-    EXPECT_TRUE(*r);
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(static_cast<bool>(*r));
 }
 
-TEST_F(FramedRead, StopsAtCprFence) {
+struct FramedRead__StopsAtCprFence : FramedRead { void body_(); };
+
+Suite FramedRead__StopsAtCprFence_case{"FramedRead.StopsAtCprFence", [] { FramedRead__StopsAtCprFence f; xlings::test::run_fixture(f); }};
+
+void FramedRead__StopsAtCprFence::body_() {
     // Everything the terminal sends is consumed up to and including the CPR,
     // so nothing is left to leak back into the shell.
     write_all(wr(), osc_reply_st(0x40));
     auto buf = read_terminal_query_reply(rd(), std::chrono::milliseconds{500});
-    EXPECT_NE(buf.find('R'), std::string::npos);  // consumed through CPR
+    expect(ne(buf.find('R'), std::string::npos));  // consumed through CPR
 }
 
-TEST_F(FramedRead, NoResponseReturnsWithinDeadline) {
+struct FramedRead__NoResponseReturnsWithinDeadline : FramedRead { void body_(); };
+
+Suite FramedRead__NoResponseReturnsWithinDeadline_case{"FramedRead.NoResponseReturnsWithinDeadline", [] { FramedRead__NoResponseReturnsWithinDeadline f; xlings::test::run_fixture(f); }};
+
+void FramedRead__NoResponseReturnsWithinDeadline::body_() {
     // Terminal answers neither OSC-11 nor DSR: must return bounded, not hang.
     auto t0 = std::chrono::steady_clock::now();
     auto buf = read_terminal_query_reply(rd(), std::chrono::milliseconds{150});
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - t0);
-    EXPECT_LT(elapsed.count(), 600);  // bounded by the deadline (+slack)
-    EXPECT_FALSE(parse_terminal_bg_is_light(buf).has_value());
+    expect(lt(elapsed.count(), 600));  // bounded by the deadline (+slack)
+    expect(!static_cast<bool>(parse_terminal_bg_is_light(buf).has_value()));
 }
 
-#endif  // !defined(_WIN32)

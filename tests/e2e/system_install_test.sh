@@ -10,7 +10,6 @@
 #   4. a home that has never been laid out is told it has no entry, and the
 #      first install links it to the system binary, so what it installs runs.
 #
-# xtest: covers=HOME-SYSTEM-MODE,DEPLOY-S-ENTRY requires=sudo,network
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 

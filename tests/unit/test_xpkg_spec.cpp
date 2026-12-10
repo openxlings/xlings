@@ -3,14 +3,7 @@
 // Split out of the former single 12.7k-line test_main.cpp. Section order
 // and contents are unchanged; only the file boundary is new.
 
-#include <gtest/gtest.h>
-#include <iomanip>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
-#if !defined(_WIN32)
-#include <unistd.h>  // geteuid — AtomicWriteTest skips permission cases as root
-#endif
+
 
 import std;
 import xlings.i18n;
@@ -54,6 +47,11 @@ import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -129,49 +127,47 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // through to V1 semantics silently. For spec "2" that meant skipping the
 // fail-closed arch gate, i.e. installing the wrong architecture without a
 // word, which is worse than refusing.
-
-TEST(XpkgSpecGate, AbsentSpecIsV1AndSupported) {
+Suite XpkgSpecGate__AbsentSpecIsV1AndSupported{"XpkgSpecGate.AbsentSpecIsV1AndSupported", [] {
     const auto support = xlings::xim::xpkg_spec_support("");
-    EXPECT_TRUE(support.supported);
-    EXPECT_EQ(support.declared, 1);
-}
+    expect(static_cast<bool>(support.supported));
+    expect(eq(support.declared, 1));
+}};
 
-TEST(XpkgSpecGate, ImplementedRevisionsAreSupported) {
+Suite XpkgSpecGate__ImplementedRevisionsAreSupported{"XpkgSpecGate.ImplementedRevisionsAreSupported", [] {
     for (const auto* spec : {"1", "2", "3"}) {
         const auto support = xlings::xim::xpkg_spec_support(spec);
-        EXPECT_TRUE(support.supported) << "spec " << spec;
+        expect(static_cast<bool>(support.supported)) << "spec " << spec;
     }
-    EXPECT_EQ(xlings::xim::xpkg_spec_support("2").declared, 2);
-}
+    expect(eq(xlings::xim::xpkg_spec_support("2").declared, 2));
+}};
 
-TEST(XpkgSpecGate, NewerRevisionIsRefusedNotDowngraded) {
+Suite XpkgSpecGate__NewerRevisionIsRefusedNotDowngraded{"XpkgSpecGate.NewerRevisionIsRefusedNotDowngraded", [] {
     const auto support = xlings::xim::xpkg_spec_support("4");
-    EXPECT_FALSE(support.supported);
+    expect(!static_cast<bool>(support.supported));
     // Reported, not zero: the caller distinguishes "too new, go update" from
     // "we could not read this at all".
-    EXPECT_EQ(support.declared, 4);
-}
+    expect(eq(support.declared, 4));
+}};
 
-TEST(XpkgSpecGate, UnreadableSpecIsRefusedRatherThanAssumed) {
+Suite XpkgSpecGate__UnreadableSpecIsRefusedRatherThanAssumed{"XpkgSpecGate.UnreadableSpecIsRefusedRatherThanAssumed", [] {
     // A value we cannot parse is exactly the case where guessing V1 is
     // unsafe -- "2.1" plainly asks for something, we just cannot tell what.
     for (const auto* spec : {"2.1", "v2", "abc", "0", "-1", " 2", "2 "}) {
         const auto support = xlings::xim::xpkg_spec_support(spec);
-        EXPECT_FALSE(support.supported) << "spec '" << spec << "'";
-        EXPECT_EQ(support.declared, 0) << "spec '" << spec << "'";
+        expect(!static_cast<bool>(support.supported)) << "spec '" << spec << "'";
+        expect(eq(support.declared, 0)) << "spec '" << spec << "'";
     }
-}
+}};
 
-TEST(XpkgSpecGate, TheCapMatchesWhatIsActuallyImplemented) {
+Suite XpkgSpecGate__TheCapMatchesWhatIsActuallyImplemented{"XpkgSpecGate.TheCapMatchesWhatIsActuallyImplemented", [] {
     // A guard on the constant itself: bumping it without implementing the
     // revision is the failure mode this whole gate exists to prevent. The
     // revisions are libxpkg's to run; the client's cap is the one libxpkg
     // states, and the landing of spec "3" (the host's part) is tested with
     // the installer.
-    EXPECT_EQ(xlings::xim::max_supported_xpkg_spec, mcpplibs::xpkg::kHighestSpec);
-    EXPECT_EQ(xlings::xim::max_supported_xpkg_spec, 3);
-    EXPECT_TRUE(xlings::xim::xpkg_spec_support("3").supported);
-    EXPECT_FALSE(
-        xlings::xim::xpkg_spec_support(
-            std::to_string(xlings::xim::max_supported_xpkg_spec + 1)).supported);
-}
+    expect(eq(xlings::xim::max_supported_xpkg_spec, mcpplibs::xpkg::kHighestSpec));
+    expect(eq(xlings::xim::max_supported_xpkg_spec, 3));
+    expect(static_cast<bool>(xlings::xim::xpkg_spec_support("3").supported));
+    expect(!static_cast<bool>(xlings::xim::xpkg_spec_support(
+            std::to_string(xlings::xim::max_supported_xpkg_spec + 1)).supported));
+}};

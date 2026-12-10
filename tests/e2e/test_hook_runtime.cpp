@@ -6,23 +6,24 @@
 // in it: with the root's own link, which the guest makes at its probe (a),
 // and without it, in the worker that gives the hook the environment's
 // runtime (b). What only the host machine had is in every PR's Linux CI.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.carrier.wsl2;
 import xlings.platform.target;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
 
-fs::path fake_wsl() { return fs::path(__FILE__).parent_path().parent_path() / "fixtures/carrier/fake-wsl.sh"; }
+fs::path fake_wsl() { return fs::path(std::source_location::current().file_name()).parent_path().parent_path() / "fixtures/carrier/fake-wsl.sh"; }
 
 std::string outer_bwrap() {
-    for (const auto* env : {"XDEV_BWRAP"})
+    for (const auto* env : {"XLINGS_TEST_BWRAP"})
         if (const char* v = std::getenv(env); v && *v) return v;
     for (const auto* candidate : {"/usr/lib/xlings/bwrap", "/usr/bin/bwrap", "/usr/local/bin/bwrap"})
         if (fs::exists(candidate)) return candidate;
@@ -61,9 +62,7 @@ end
 
 }  // namespace
 
-XTEST(HookRuntime, AHostMachineLikeRootRunsAHooksDownloadedProgram, .area = "xim", .cost = tk::Cost::Slow,
-      .covers = {"HOOK-RUNTIME-CONTRACT", "CARRIER-GUEST-CURRENT"},
-      .requires_ = {"linux", "xlings-bin", "static-xlings", "bwrap", "userns", "network"}) {
+Suite HookRuntime__AHostMachineLikeRootRunsAHooksDownloadedProgram{"HookRuntime.AHostMachineLikeRootRunsAHooksDownloadedProgram", tag{"area:xim"}, tag{"slow"}, clause{"HOOK-RUNTIME-CONTRACT"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::bwrap, cap::userns, cap::network, [] {
     const bool arm = std::string_view(xlings::platform::build_arch()) != "x86_64";
     const std::string stdDir = arm ? "lib" : "lib64";
     const std::string standard = arm ? "/lib/ld-linux-aarch64.so.1" : "/lib64/ld-linux-x86-64.so.2";
@@ -71,10 +70,10 @@ XTEST(HookRuntime, AHostMachineLikeRootRunsAHooksDownloadedProgram, .area = "xim
     // The guest's static programs, from the index (as an image gets them).
     auto tools = tk::Home::isolated("hookrt-tools");
     auto fetched = tools.xlings({"install", "-y", "xim:busybox", "xim:bwrap"}, {}, std::chrono::minutes(10));
-    ASSERT_EQ(fetched.exit_code, 0) << fetched.transcript();
+    expect(fatal(eq(fetched.exit_code, 0))) << fetched.transcript();
     const auto busybox = find_in(tools.dir() / "data/xpkgs", "busybox");
     const auto bwrap = find_in(tools.dir() / "data/xpkgs", "bwrap");
-    ASSERT_TRUE(busybox && bwrap) << fetched.transcript();
+    expect(fatal(static_cast<bool>(busybox && bwrap))) << fetched.transcript();
 
     // The host machine's root: the carrier image, imported by the stand-in
     // wsl.exe as a directory.
@@ -89,18 +88,18 @@ XTEST(HookRuntime, AHostMachineLikeRootRunsAHooksDownloadedProgram, .area = "xim
         {"XLINGS_CARRIER_GUEST_BWRAP", bwrap->string()},
     };
     auto made = home.xlings({"subos", "new", "box", "--carrier", "wsl2"}, env, std::chrono::minutes(5));
-    ASSERT_EQ(made.exit_code, 0) << made.transcript();
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     const auto root = wsl / "distros" / xlings::carrier::wsl2::distro_name(home.dir());
     // (a) Its probe linked the standard directory to the home's runtime, and
     // busybox's applets in the root (not in the root of the process that ran
     // the probe, which here is this host's).
-    ASSERT_TRUE(fs::is_symlink(root / stdDir)) << made.transcript();
-    EXPECT_EQ(fs::read_symlink(root / "bin/cp"), "/bin/busybox") << made.transcript();
+    expect(fatal(static_cast<bool>(fs::is_symlink(root / stdDir)))) << made.transcript();
+    expect(eq(fs::read_symlink(root / "bin/cp"), "/bin/busybox")) << made.transcript();
     tk::write_file(root / "etc/resolv.conf", tk::read_file("/etc/resolv.conf"));
     write_fixture_index(root / "xlings/hmfix", standard);
 
     const auto bw = outer_bwrap();
-    ASSERT_FALSE(bw.empty());
+    expect(fatal(!static_cast<bool>(bw.empty())));
     const auto inside = [&](std::vector<std::string> argv) {
         std::vector<std::string> command{bw, "--unshare-user", "--uid", "0", "--gid", "0", "--bind", root.string(), "/",
                                          "--dev", "/dev", "--proc", "/proc", "--clearenv",
@@ -114,11 +113,11 @@ XTEST(HookRuntime, AHostMachineLikeRootRunsAHooksDownloadedProgram, .area = "xim
     };
     // Nothing of this host in it.
     auto host = inside({"/bin/busybox", "sh", "-c", "test ! -e /usr/lib/x86_64-linux-gnu && test ! -e /etc/ld.so.cache && echo bare"});
-    ASSERT_NE(host.out.find("bare"), std::string::npos) << host.transcript();
+    expect(fatal(ne(host.out.find("bare"), std::string::npos))) << host.transcript();
 
-    ASSERT_EQ(inside({"/xlings/bin/xlings", "config", "--index-repo", "hmfix:/xlings/hmfix"}).exit_code, 0);
+    expect(fatal(eq(inside({"/xlings/bin/xlings", "config", "--index-repo", "hmfix:/xlings/hmfix"}).exit_code, 0)));
     auto linked = inside({"/xlings/bin/xlings", "install", "-y", "hmfix:hookrt@1.0.0"});
-    EXPECT_EQ(linked.exit_code, 0) << linked.transcript();
+    expect(eq(linked.exit_code, 0)) << linked.transcript();
 
     // (b) Without the link: the hook runs in a worker that gives it the
     // environment's runtime -- where a worker can start in this root
@@ -131,6 +130,6 @@ XTEST(HookRuntime, AHostMachineLikeRootRunsAHooksDownloadedProgram, .area = "xim
         return;
     }
     auto worker = inside({"/xlings/bin/xlings", "install", "-y", "hmfix:hookrt@1.0.1"});
-    EXPECT_EQ(worker.exit_code, 0) << worker.transcript();
-    EXPECT_FALSE(fs::exists(fs::symlink_status(root / stdDir))) << "the worker's runtime is the hook's, not the root's";
-}
+    expect(eq(worker.exit_code, 0)) << worker.transcript();
+    expect(!static_cast<bool>(fs::exists(fs::symlink_status(root / stdDir)))) << "the worker's runtime is the hook's, not the root's";
+}};

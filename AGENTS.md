@@ -9,16 +9,16 @@ Design records live in `.agents/docs/` (the current architecture:
 ## Layout and layers
 
 ```
-modules/   shared libraries (libs, runtime, platform, home, i18n, ui, cli, subos, confine, carrier, image, testkit)
+modules/   shared libraries (libs, runtime, platform, home, i18n, ui, cli, subos, confine, carrier, image)
 luban/     specs/ (opensal, openhal, openas, opencaps, openwx, openbus), kits/ (libraries: their
            in-process implementations, reusable components), services/ (base services with a process
            and a protocol: xbus), xdesk/ (the desktop: base, layout, compositor, app) -- independent
            projects kept here -- apps/ (programs inside a system), os/ (Luban OS: stage-0, service,
            vm, the luban command, compat, the app's window), host/ (luban and luban-os, the programs
            on the host), tests/ (Luban's tests and requirements.toml), tools/ (Luban's release scripts)
-apps/      xlings' programs on the host (gui, xdev)
+apps/      xlings' programs on the host (gui)
 src/       the xlings frontend and core still being moved into modules/
-tests/     unit/ and e2e/ (C++, XTEST + testkit), legacy e2e/*.sh, requirements.toml
+tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings.test.support), e2e/*.sh, requirements.toml
 ```
 
 Imports go downward only (`tools/lint_layer_deps.sh`): `luban/` -> `modules/`;
@@ -39,18 +39,20 @@ mcpp build                     # xlings; `mcpp build --workspace` for every pack
 XLINGS_TEST_MIRROR=CN mcpp test [pattern]   # set the mirror when testing from China
 ```
 
-New tests are C++ (`modules/testkit`, `XTEST`, `Home::isolated`); every test
-`covers` a requirement ID in `tests/requirements.toml` (Luban's: `luban/tests/`). Tests use an isolated
-home and never touch the user's. Release builds: `tools/{linux,macos}_release.sh`,
-`tools/windows_release.ps1`. How CI splits the tests over machines (shards, workers,
-one build reused per round) is `tests/lanes.toml`; `xdev test -j N --shard i/n` does
-the same locally (`tests/README.md`).
+Tests are mcpplibs.mtest programs (`tests/support`, `Home::isolated`); every case covers a
+requirement ID of `tests/requirements.toml` with `clause{"ID"}` (Luban's: `luban/tests/`). Tests use
+an isolated home and never touch the user's. Release builds: `tools/{linux,macos}_release.sh`,
+`tools/windows_release.ps1`. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
+`mtest run --set cxx --shard i/n` runs what one CI machine runs (`tests/README.md`). The test tree has
+no preprocessor and no header (`tools/lint_test_tree.sh`): platforms are `if constexpr` over
+mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.support.sys`.
 
 ## Rules the code is checked against
 
 - **System headers and calls live in `modules/platform`** (plus the desktop
   backends). Branch with `if constexpr (platform::is_windows)`, not `#if`; an `#if`
-  elsewhere needs `// platform-if-ok: <why>`.
+  elsewhere needs `// platform-if-ok: <why>`. Everything is designed to build for
+  `<arch>-openkal` too (the ok image is the preferred distribution; design principle 21).
 - **C headers stay in their binding modules**: a library's header is read in one
   module that exports the names used (macros as constants) and is imported
   everywhere else (`xdesk.native.*`, `luban.desktop.imgui`; `tools/lint_c_headers.sh`).

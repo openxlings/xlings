@@ -16,13 +16,15 @@
 // reclassified as a mismatch and reinstalled forever. A predicate that only
 // ever said "foreign" would pass the interesting-looking test below and fail
 // every one of the negatives.
-
-#include <gtest/gtest.h>
-
 import std;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.types;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace xvm = xlings::xvm;
 
 namespace {
@@ -44,21 +46,21 @@ std::string store_path(std::string_view ns, std::string_view name,
 
 // mcpp#533 exactly: two packages, same short name, same upstream version, two
 // namespaces. Mesa always pulls in the first, so the second was never built.
-TEST(PayloadOwnership, SameShortNameInAnotherNamespaceIsAnotherPackage) {
+Suite PayloadOwnership__SameShortNameInAnotherNamespaceIsAnotherPackage{"PayloadOwnership.SameShortNameInAnotherNamespaceIsAnotherPackage", [] {
     const auto ximPayload = store_path("xim", "libdrm", "2.4.123");
 
-    EXPECT_TRUE(xvm::payload_path_names_another_package(ximPayload, "compat",
-                                                        "libdrm"));
+    expect(static_cast<bool>(xvm::payload_path_names_another_package(ximPayload, "compat",
+                                                        "libdrm")));
     // …and the coordinate recovered from it names the real owner, which is
     // what the diagnostic prints.
     auto coord = xvm::coordinate_from_payload_path(ximPayload);
-    ASSERT_TRUE(coord.has_value());
-    EXPECT_EQ(coord->canonical(), "xim:libdrm@2.4.123");
-}
+    expect(fatal(static_cast<bool>(coord.has_value())));
+    expect(eq(coord->canonical(), "xim:libdrm@2.4.123"));
+}};
 
 // The whole ecosystem shape, not one instance: these short names each occupy
 // two or more namespaces in a real store today.
-TEST(PayloadOwnership, EveryCrossNamespaceShortNameCollisionIsCaught) {
+Suite PayloadOwnership__EveryCrossNamespaceShortNameCollisionIsCaught{"PayloadOwnership.EveryCrossNamespaceShortNameCollisionIsCaught", [] {
     struct Row {
         const char* owner;
         const char* asker;
@@ -70,33 +72,33 @@ TEST(PayloadOwnership, EveryCrossNamespaceShortNameCollisionIsCaught) {
         {"compat", "xim", "libffi"},  {"fromsource", "xim", "libpng"},
     };
     for (const auto& r : rows) {
-        SCOPED_TRACE(std::format("{} asking about {}:{}", r.owner, r.asker,
-                                 r.name));
-        EXPECT_TRUE(xvm::payload_path_names_another_package(
-            store_path(r.owner, r.name, "1.0.0"), r.asker, r.name));
+        mcpplibs::mtest::test(std::format("{}", std::format("{} asking about {}:{}", r.owner, r.asker,
+                                 r.name))) = [&] {
+        expect(static_cast<bool>(xvm::payload_path_names_another_package(
+            store_path(r.owner, r.name, "1.0.0"), r.asker, r.name)));
+    };
     }
     // Denominator: the loop above must actually have run.
-    EXPECT_EQ(std::size(rows), 6u);
-}
+    expect(eq(std::size(rows), 6u));
+}};
 
 // ─── the cases that must stay accepted ──────────────────────────────────────
-
-TEST(PayloadOwnership, OwnPayloadIsNotForeign) {
-    EXPECT_FALSE(xvm::payload_path_names_another_package(
-        store_path("compat", "libdrm", "2.4.123"), "compat", "libdrm"));
-}
+Suite PayloadOwnership__OwnPayloadIsNotForeign{"PayloadOwnership.OwnPayloadIsNotForeign", [] {
+    expect(!static_cast<bool>(xvm::payload_path_names_another_package(
+        store_path("compat", "libdrm", "2.4.123"), "compat", "libdrm")));
+}};
 
 // A different VERSION of the same package is that package's own business. The
 // caller has already resolved a version through the DB; this predicate answers
 // identity only.
-TEST(PayloadOwnership, DifferentVersionOfTheSamePackageIsNotForeign) {
-    EXPECT_FALSE(xvm::payload_path_names_another_package(
-        store_path("compat", "libdrm", "2.4.100"), "compat", "libdrm"));
-}
+Suite PayloadOwnership__DifferentVersionOfTheSamePackageIsNotForeign{"PayloadOwnership.DifferentVersionOfTheSamePackageIsNotForeign", [] {
+    expect(!static_cast<bool>(xvm::payload_path_names_another_package(
+        store_path("compat", "libdrm", "2.4.100"), "compat", "libdrm")));
+}};
 
 // The compatibility guarantee. Anything that does not parse as a store
 // coordinate proves nothing, so the caller keeps its previous behaviour.
-TEST(PayloadOwnership, UnparseablePathsProveNothing) {
+Suite PayloadOwnership__UnparseablePathsProveNothing{"PayloadOwnership.UnparseablePathsProveNothing", [] {
     const char* paths[] = {
         "",
         "/usr/local/bin/tool",              // installed outside the store
@@ -104,45 +106,42 @@ TEST(PayloadOwnership, UnparseablePathsProveNothing) {
         "relative/path/without/xpkgs",
     };
     for (const auto* p : paths) {
-        SCOPED_TRACE(p);
-        EXPECT_FALSE(
-            xvm::payload_path_names_another_package(p, "compat", "libdrm"));
+        mcpplibs::mtest::test(std::format("{}", p)) = [&] {
+        expect(!static_cast<bool>(xvm::payload_path_names_another_package(p, "compat", "libdrm")));
+    };
     }
-    EXPECT_EQ(std::size(paths), 4u);
-}
+    expect(eq(std::size(paths), 4u));
+}};
 
 // An unnamespaced payload (`<store>/xpkgs/<name>/<version>`) is its own
 // identity, and asking about it from a namespace is a genuine mismatch —
 // but asking about it as unnamespaced is not.
-TEST(PayloadOwnership, UnnamespacedPayloadsCompareOnTheEmptyNamespace) {
+Suite PayloadOwnership__UnnamespacedPayloadsCompareOnTheEmptyNamespace{"PayloadOwnership.UnnamespacedPayloadsCompareOnTheEmptyNamespace", [] {
     const auto bare = store_path("", "libdrm", "2.4.123");
-    EXPECT_FALSE(xvm::payload_path_names_another_package(bare, "", "libdrm"));
-    EXPECT_TRUE(xvm::payload_path_names_another_package(bare, "compat",
-                                                        "libdrm"));
-}
+    expect(!static_cast<bool>(xvm::payload_path_names_another_package(bare, "", "libdrm")));
+    expect(static_cast<bool>(xvm::payload_path_names_another_package(bare, "compat",
+                                                        "libdrm")));
+}};
 
 // Windows-written records reach a Linux reader with backslashes, and that
 // record is exactly the one nothing else can identify — so the predicate must
 // not start guessing there either.
-TEST(PayloadOwnership, SeparatorStyleDoesNotChangeTheAnswer) {
+Suite PayloadOwnership__SeparatorStyleDoesNotChangeTheAnswer{"PayloadOwnership.SeparatorStyleDoesNotChangeTheAnswer", [] {
     const std::string win =
         R"(C:\Users\u\.xlings\data\xpkgs\xim-x-libdrm\2.4.123)";
-    EXPECT_TRUE(
-        xvm::payload_path_names_another_package(win, "compat", "libdrm"));
-    EXPECT_FALSE(xvm::payload_path_names_another_package(win, "xim", "libdrm"));
-}
+    expect(static_cast<bool>(xvm::payload_path_names_another_package(win, "compat", "libdrm")));
+    expect(!static_cast<bool>(xvm::payload_path_names_another_package(win, "xim", "libdrm")));
+}};
 
 // A payload path pointing INTO the package (a bindir) still identifies it:
 // coordinate_from_payload_path keeps the two components after `xpkgs` and
 // discards the rest, and the DB stores bindirs.
-TEST(PayloadOwnership, BindirPathsStillIdentifyTheOwner) {
+Suite PayloadOwnership__BindirPathsStillIdentifyTheOwner{"PayloadOwnership.BindirPathsStillIdentifyTheOwner", [] {
     const auto bindir =
         store_path("xim", "libdrm", "2.4.123") + "/bin";
-    EXPECT_TRUE(
-        xvm::payload_path_names_another_package(bindir, "compat", "libdrm"));
-    EXPECT_FALSE(
-        xvm::payload_path_names_another_package(bindir, "xim", "libdrm"));
-}
+    expect(static_cast<bool>(xvm::payload_path_names_another_package(bindir, "compat", "libdrm")));
+    expect(!static_cast<bool>(xvm::payload_path_names_another_package(bindir, "xim", "libdrm")));
+}};
 
 // ── recorded_owner: only what a record proves ────────────────────────────
 //
@@ -150,18 +149,17 @@ TEST(PayloadOwnership, BindirPathsStillIdentifyTheOwner) {
 // catalog. Dispatch and `use` print on the error path with no catalog loaded,
 // and 218 of 338 program names on a measured home are not package names -- so
 // what they print has to come from a record or not be printed at all.
-
-TEST(RecordedOwner, ThePayloadPathNamesThePackageNotTheProgram) {
+Suite RecordedOwner__ThePayloadPathNamesThePackageNotTheProgram{"RecordedOwner.ThePayloadPathNamesThePackageNotTheProgram", [] {
     xlings::xvm::VersionDB db;
     db["g++"].versions["11.5.0"].path =
         "/home/u/.xlings/data/xpkgs/xim-x-gcc/11.5.0/bin";
     const auto owner = xlings::xvm::recorded_owner(db, "g++", "11.5.0");
-    ASSERT_TRUE(owner.has_value());
-    EXPECT_EQ(owner->canonical(), "xim:gcc@11.5.0")
+    expect(fatal(static_cast<bool>(owner.has_value())));
+    expect(eq(owner->canonical(), "xim:gcc@11.5.0"))
         << "`xlings install g++@11.5.0` cannot run; the path says who can";
-}
+}};
 
-TEST(RecordedOwner, TheRecordedProviderWinsOverThePath) {
+Suite RecordedOwner__TheRecordedProviderWinsOverThePath{"RecordedOwner.TheRecordedProviderWinsOverThePath", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["slang"].versions["0.1.3"];
     data.path = "/home/u/.xlings/data/xpkgs/xim-x-d2x/0.1.3/bin";
@@ -170,17 +168,17 @@ TEST(RecordedOwner, TheRecordedProviderWinsOverThePath) {
         .group = "d2x", .rootTarget = "d2x", .rootVersion = "0.1.3",
     };
     const auto owner = xlings::xvm::recorded_owner(db, "slang", "0.1.3");
-    ASSERT_TRUE(owner.has_value());
-    EXPECT_EQ(owner->canonical(), "xim:d2x@0.1.3");
-}
+    expect(fatal(static_cast<bool>(owner.has_value())));
+    expect(eq(owner->canonical(), "xim:d2x@0.1.3"));
+}};
 
-TEST(RecordedOwner, NoRecordIsNoAnswerNotAGuess) {
+Suite RecordedOwner__NoRecordIsNoAnswerNotAGuess{"RecordedOwner.NoRecordIsNoAnswerNotAGuess", [] {
     xlings::xvm::VersionDB db;
     // A self-managed tool: registered, but its path is not a store path.
     db["tool"].versions["1.0"].path = "/opt/self-managed/tool";
-    EXPECT_FALSE(xlings::xvm::recorded_owner(db, "tool", "1.0").has_value())
+    expect(!static_cast<bool>(xlings::xvm::recorded_owner(db, "tool", "1.0").has_value()))
         << "the target's own name is the guess owner_candidates offers; "
            "recorded_owner must not";
-    EXPECT_FALSE(xlings::xvm::recorded_owner(db, "absent", "1.0").has_value());
-    EXPECT_FALSE(xlings::xvm::recorded_owner(db, "tool", "9.9").has_value());
-}
+    expect(!static_cast<bool>(xlings::xvm::recorded_owner(db, "absent", "1.0").has_value()));
+    expect(!static_cast<bool>(xlings::xvm::recorded_owner(db, "tool", "9.9").has_value()));
+}};

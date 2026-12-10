@@ -5,10 +5,7 @@
 //
 // XLINGS_INTENT_GOLDEN_WRITE=1 rewrites the golden; a change to it is a
 // change to what a sandbox IS and is reviewed as one.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.libs.sha256;
@@ -19,7 +16,11 @@ import xlings.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace pol = xlings::subos::policy;
 namespace sp = xlings::subos::spec;
@@ -30,7 +31,7 @@ using xlings::subos::HomeView;
 namespace {
 
 fs::path golden_path() {
-    return fs::path(__FILE__).parent_path().parent_path() / "fixtures/intent-eq/golden.tsv";
+    return fs::path(std::source_location::current().file_name()).parent_path().parent_path() / "fixtures/intent-eq/golden.tsv";
 }
 
 caps::Caps host(int which) {
@@ -209,13 +210,12 @@ std::vector<Case> cases() {
 
 }  // namespace
 
-XTEST(IntentEq, TheCompiledSandboxIsByteIdenticalToTheRecordedGolden,
-      .area = "subos", .covers = {"INTENT-EQ"}, .requires_ = {"posix"}) {
+Suite IntentEq__TheCompiledSandboxIsByteIdenticalToTheRecordedGolden{"IntentEq.TheCompiledSandboxIsByteIdenticalToTheRecordedGolden", tag{"area:subos"}, clause{"INTENT-EQ"}, except{mcpplibs::mtest::platform::windows}, [] {
     // One line per case: its name, a summary, and the sha256 of everything
     // it compiled to (description, argv, environment). A difference prints
     // the whole of what it compiles to now.
     const auto all = cases();
-    ASSERT_GE(all.size(), 500u);
+    expect(fatal(ge(all.size(), 500u)));
     std::vector<std::string> lines;
     for (const auto& c : all)
         lines.push_back(std::format("{}\t{}\t{}", c.name, summary(c.result), xlings::sha256::hex(c.result.dump())));
@@ -223,18 +223,18 @@ XTEST(IntentEq, TheCompiledSandboxIsByteIdenticalToTheRecordedGolden,
         fs::create_directories(golden_path().parent_path());
         std::ofstream out(golden_path(), std::ios::binary);
         for (const auto& l : lines) out << l << '\n';
-        GTEST_SKIP() << "golden written: " << golden_path().string();
+        skip((std::ostringstream{} << "golden written: " << golden_path().string()).str());
     }
     std::ifstream in(golden_path(), std::ios::binary);
-    ASSERT_TRUE(in) << "no golden at " << golden_path().string() << " (XLINGS_INTENT_GOLDEN_WRITE=1)";
+    expect(fatal(static_cast<bool>(in))) << "no golden at " << golden_path().string() << " (XLINGS_INTENT_GOLDEN_WRITE=1)";
     std::vector<std::string> golden;
     for (std::string l; std::getline(in, l);) golden.push_back(l);
-    ASSERT_EQ(golden.size(), lines.size());
+    expect(fatal(eq(golden.size(), lines.size())));
     int differing = 0;
     for (std::size_t i = 0; i != lines.size(); ++i) {
         if (lines[i] == golden[i]) continue;
-        if (++differing <= 3) ADD_FAILURE() << "case differs\n  golden: " << golden[i] << "\n  now:    "
+        if (++differing <= 3) expect(false) << "case differs\n  golden: " << golden[i] << "\n  now:    "
                                             << lines[i] << "\n  " << all[i].result.dump();
     }
-    EXPECT_EQ(differing, 0);
-}
+    expect(eq(differing, 0));
+}};

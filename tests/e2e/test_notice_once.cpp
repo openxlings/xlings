@@ -6,20 +6,19 @@
 // notice is for a terminal only, so the commands run on a pseudo-terminal --
 // without one the notice's own gate would pass this whether or not the
 // once-only logic works.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -42,17 +41,16 @@ std::size_t count(std::string_view text, std::string_view needle) {
 
 }  // namespace
 
-XTEST(NoticeOnce, AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet, .area = "cli",
-      .covers = {"NOTICE-ONCE"}, .requires_ = {"pty", "xlings-bin"}) {
+Suite NoticeOnce__AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet{"NoticeOnce.AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet", tag{"area:cli"}, clause{"NOTICE-ONCE"}, cap::pty, cap::xlings_bin, [] {
     auto home = hc::seeded("notice-once", {});
     const auto config = home.dir() / ".xlings.json";
 
     // I0: `self init` alone records no client version: nothing to compare, so
     // nothing is announced, on either run.
-    ASSERT_FALSE(hc::read_json(config).contains("version")) << tk::read_file(config);
+    expect(fatal(!static_cast<bool>(hc::read_json(config).contains("version")))) << tk::read_file(config);
     for (int run = 0; run < 2; ++run) {
         const auto r = on_terminal(home, {"list"});
-        EXPECT_EQ(count(r.out, "xlings is now"), 0u) << "run " << run << "\n" << r.out;
+        expect(eq(count(r.out, "xlings is now"), 0u)) << "run " << run << "\n" << r.out;
     }
 
     // A client far older than this one set the home up, and nothing has
@@ -63,23 +61,22 @@ XTEST(NoticeOnce, AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet, .area = "cli
 
     // I1: the mismatch is said on the first command, not on the next.
     const auto first = on_terminal(home, {"list"});
-    EXPECT_LE(count(first.out, "xlings is now"), 1u) << first.out;
+    expect(le(count(first.out, "xlings is now"), 1u)) << first.out;
     const auto second = on_terminal(home, {"list"});
-    EXPECT_EQ(count(second.out, "xlings is now"), 0u) << second.out;
+    expect(eq(count(second.out, "xlings is now"), 0u)) << second.out;
 
     // I2: a converging `--fix` stamps verifiedBy, which silences the notice.
     const auto fix = home.xlings({"self", "doctor", "--fix", "-y"});
-    ASSERT_EQ(fix.exit_code, 0) << "nothing is installed: no findings\n" << fix.transcript();
-    EXPECT_EQ(hc::verified_by(home), std::string(xlings::Info::VERSION));
+    expect(fatal(eq(fix.exit_code, 0))) << "nothing is installed: no findings\n" << fix.transcript();
+    expect(eq(hc::verified_by(home), std::string(xlings::Info::VERSION)));
     const auto quiet = on_terminal(home, {"list"});
-    EXPECT_EQ(count(quiet.out, "xlings is now"), 0u) << quiet.out;
-    EXPECT_EQ(count(quiet.out, "self doctor --fix"), 0u) << "the old hint's command line\n" << quiet.out;
-}
+    expect(eq(count(quiet.out, "xlings is now"), 0u)) << quiet.out;
+    expect(eq(count(quiet.out, "self doctor --fix"), 0u)) << "the old hint's command line\n" << quiet.out;
+}};
 
 // I3: the per-process hint is deleted, not merely unreached.
-XTEST(NoticeOnce, TheOldPerProcessHintIsNotInTheBinary, .area = "cli",
-      .covers = {"NOTICE-ONCE"}, .requires_ = {"xlings-bin"}) {
+Suite NoticeOnce__TheOldPerProcessHintIsNotInTheBinary{"NoticeOnce.TheOldPerProcessHintIsNotInTheBinary", tag{"area:cli"}, clause{"NOTICE-ONCE"}, cap::xlings_bin, [] {
     const auto binary = tk::read_file(tk::xlings_binary());
-    ASSERT_FALSE(binary.empty());
-    EXPECT_EQ(binary.find("packages installed by the previous client"), std::string::npos);
-}
+    expect(fatal(!static_cast<bool>(binary.empty())));
+    expect(eq(binary.find("packages installed by the previous client"), std::string::npos));
+}};

@@ -16,7 +16,6 @@
 # The table itself (modules/subos/src/sandbox/tools.cpp) names the tools; a
 # line that spells a name for another reason (a package list, a JSON key, an
 # argv handed to elevation::run below) says so with `tool-ok: <why>`.
-# xtest: covers=TOOL-RESOLVE requires=
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -2,26 +2,27 @@
 // its English, each word it shows has its Chinese, the catalogues check
 // clean, and xlings' words go through the same mechanism (xlings.i18n is
 // the kit with xlings' default domain).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import i18n;
 import xdesk.words;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 
-XTEST(XdeskWords, EveryWordTheDesktopShowsHasItsChineseAndTheCataloguesCheckClean, .area = "luban", .covers = {"XDESK-WORDS"}) {
+Suite XdeskWords__EveryWordTheDesktopShowsHasItsChineseAndTheCataloguesCheckClean{"XdeskWords.EveryWordTheDesktopShowsHasItsChineseAndTheCataloguesCheckClean", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WORDS"}, [] {
     xdesk::words::register_words();
-    EXPECT_TRUE(i18n::check("xdesk").empty()) << i18n::check("xdesk").front();
+    expect(static_cast<bool>(i18n::check("xdesk").empty())) << i18n::check("xdesk").front();
     // Every literal the desktop gives i18n::tr or trf, in its Chinese table.
     std::set<std::string, std::less<>> zh;
     for (const auto& e : i18n::catalogue("xdesk", "zh")) zh.emplace(e.key);
     const std::regex call(R"re(i18n::trf?\(\s*"((?:[^"\\]|\\.)*)")re");
     std::vector<std::string> missing;
     const auto root = fs::current_path() / "luban" / "xdesk";
-    ASSERT_TRUE(fs::exists(root)) << "run from the repository's root";
+    expect(fatal(static_cast<bool>(fs::exists(root)))) << "run from the repository's root";
     for (const auto& e : fs::recursive_directory_iterator(root)) {
         if (!e.is_regular_file() || (e.path().extension() != ".cpp" && e.path().extension() != ".cppm")) continue;
         std::ifstream in(e.path());
@@ -34,14 +35,14 @@ XTEST(XdeskWords, EveryWordTheDesktopShowsHasItsChineseAndTheCataloguesCheckClea
             if (!zh.contains(key)) missing.push_back(std::format("{}: {}", e.path().filename().string(), key));
         }
     }
-    EXPECT_TRUE(missing.empty()) << missing.size() << " without Chinese, the first: " << missing.front();
+    expect(static_cast<bool>(missing.empty())) << missing.size() << " without Chinese, the first: " << missing.front();
     // The language: Chinese read as Chinese, English as itself.
     i18n::set_language("zh-CN");
-    EXPECT_TRUE(xdesk::words::chinese());
-    EXPECT_EQ(i18n::tr("Apps"), "应用");
-    EXPECT_EQ(i18n::trf("Workspace {}", 3), "工作区 3");
+    expect(static_cast<bool>(xdesk::words::chinese()));
+    expect(eq(i18n::tr("Apps"), "应用"));
+    expect(eq(i18n::trf("Workspace {}", 3), "工作区 3"));
     i18n::set_language("en");
-    EXPECT_FALSE(xdesk::words::chinese());
-    EXPECT_EQ(i18n::tr("Apps"), "Apps");
+    expect(!static_cast<bool>(xdesk::words::chinese()));
+    expect(eq(i18n::tr("Apps"), "Apps"));
     i18n::set_language("");
-}
+}};

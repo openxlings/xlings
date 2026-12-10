@@ -1,32 +1,31 @@
 // xdesk under the Luban OS window (Luban OS design 2026-10-19 §17): its
 // arrangements, its pointer and keys, its menus and drags, its settings,
 // driven headless through the app as test_luban_os.cpp drives the app.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
+import xlings.test.support;
+import luban.test.support.xdesk;
+import luban.test.support.os;
 import std;
 import xlings.libs.json;
 import xlings.platform;
 import xbus.router;
 import xbus.node;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace platform = xlings::platform;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "luban_os_support.hpp"
-#include "xdesk_support.hpp"
-
 using namespace luban_os_e2e;
 
-XTEST(LubanOs, XdeskIsADesktopAtTheWindowsSize, .area = "luban",
-      .covers = {"XDESK-COMPOSITOR", "LUBAN-OS-INTERACTION"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+Suite LubanOs__XdeskIsADesktopAtTheWindowsSize{"LubanOs.XdeskIsADesktopAtTheWindowsSize", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     const auto xdesk = xdesk_binary();
-    if (!xdesk) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+    if (!xdesk) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -45,27 +44,26 @@ sleep 500
 frames 2
 screenshot {}
 state {}
-)", shot.string(), artifact("xdesk-classic.bmp").string(), st.string(), small.string(), st_small.string()),
+)", shot.string(), artifact_file("xdesk-classic.bmp").string(), st.string(), small.string(), st_small.string()),
                         {"--desktop-exec", xdesk->string(), "--profile", "classic"},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // Its own picture -- the desktop's background -- at the size it was asked.
-    EXPECT_EQ(read_state(st)["desktop"]["texture"], Json::array({1100, 700}));
+    expect(eq(read_state(st)["desktop"]["texture"], Json::array({1100, 700})));
     for (const auto& [img, state] : {std::pair{read_ppm(shot), read_state(st)}, std::pair{read_ppm(small), read_state(st_small)}}) {
         const auto d = rect(state, "desktop");
         const auto px = img.at(static_cast<int>(d[0]) + 40, static_cast<int>(d[1]) + 40);
-        EXPECT_NEAR(px[0], 0x1b, 2) << state.dump();
-        EXPECT_NEAR(px[1], 0x1e, 2);
-        EXPECT_NEAR(px[2], 0x25, 2);
+        expect(near(px[0], 0x1b, 2)) << state.dump();
+        expect(near(px[1], 0x1e, 2));
+        expect(near(px[2], 0x25, 2));
     }
-}
+}};
 
-XTEST(LubanOs, XdeskClassicTilesWindowsAndScrollsToTheFocusedOne, .area = "luban",
-      .covers = {"XDESK-COMPOSITOR", "XDESK-LAYOUT"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskClassicTilesWindowsAndScrollsToTheFocusedOne{"LubanOs.XdeskClassicTilesWindowsAndScrollsToTheFocusedOne", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-tile");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto three = home.root() / "three.ppm", left = home.root() / "left.ppm";
     auto r = xdesk_with(home, "classic", std::format(R"(wait desktop
 waitfor desktop.texture.0 1100
@@ -76,26 +74,25 @@ key Super+Left
 key Super+Left
 sleep 1000
 screenshot {}
-)", three.string(), artifact("xdesk-classic-three.bmp").string(), left.string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+)", three.string(), artifact_file("xdesk-classic-three.bmp").string(), left.string()));
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // Three halves: the last two shown, the newest (focused) on the right.
     const auto a = read_ppm(three);
-    EXPECT_EQ(a.at(275, 400), kGreen);
-    EXPECT_EQ(a.at(825, 400), kBlue);
+    expect(eq(a.at(275, 400), kGreen));
+    expect(eq(a.at(825, 400), kBlue));
     // The focus two to the left: the strip scrolled back to the first.
     const auto b = read_ppm(left);
-    EXPECT_EQ(b.at(275, 400), kRed);
-    EXPECT_EQ(b.at(825, 400), kGreen);
-}
+    expect(eq(b.at(275, 400), kRed));
+    expect(eq(b.at(825, 400), kGreen));
+}};
 
 // A stacked window is resized by Super with the right button anywhere, and
 // by its border (design 2026-10-20 §8, G10: it could not be).
-XTEST(LubanOs, XdeskStackedWindowsResizeBySuperRightDragAndByTheirBorders, .area = "luban",
-      .covers = {"XDESK-RESIZE"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskStackedWindowsResizeBySuperRightDragAndByTheirBorders{"LubanOs.XdeskStackedWindowsResizeBySuperRightDragAndByTheirBorders", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-RESIZE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-resize");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -118,14 +115,14 @@ screenshot {}
                         {"--desktop-exec", xdesk_binary()->string(), "--profile", "xdesk",
                          "--autostart", std::format("python3 {} c04040", client)},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto a = box_of(read_ppm(before), kRed), b = box_of(read_ppm(corner), kRed);
-    ASSERT_GE(a[0], 0) << "no red window";
+    expect(fatal(ge(a[0], 0))) << "no red window";
     // Pressed right of and below its middle: the bottom-right corner follows.
-    EXPECT_EQ(b[0], a[0]);
-    EXPECT_EQ(b[1], a[1]);
-    EXPECT_NEAR(b[2] - a[2], 100, 2);
-    EXPECT_NEAR(b[3] - a[3], 20, 2);
+    expect(eq(b[0], a[0]));
+    expect(eq(b[1], a[1]));
+    expect(near(b[2] - a[2], 100, 2));
+    expect(near(b[3] - a[3], 20, 2));
     // Its left border, dragged 80 to the left: 80 wider, the right edge kept.
     r = run_script(home, std::format(R"(wait desktop
 waitfor desktop.texture.0 1100
@@ -142,21 +139,20 @@ screenshot {}
                    {"--desktop-exec", xdesk_binary()->string(), "--profile", "xdesk",
                     "--autostart", std::format("python3 {} c04040", client)},
                    {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto c = box_of(read_ppm(before), kRed), d = box_of(read_ppm(border), kRed);
-    EXPECT_NEAR(c[0] - d[0], 80, 2) << "the left border followed the pointer";
-    EXPECT_EQ(d[2], c[2]) << "the right edge stayed";
-}
+    expect(near(c[0] - d[0], 80, 2)) << "the left border followed the pointer";
+    expect(eq(d[2], c[2])) << "the right edge stayed";
+}};
 
 // The WuXian view's zoom is a view (design 2026-10-20 §9.1, G11; WuXian
 // §3.2): zoomed out to 77 % a click reaches the window, in its own
 // coordinates, and the view stays. The canvas session of before starts there.
-XTEST(LubanOs, XdeskCanvasZoomedWindowsTakeClicksAndTheViewStays, .area = "luban",
-      .covers = {"XDESK-CANVAS", "WUXIAN-VIEWS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskCanvasZoomedWindowsTakeClicksAndTheViewStays{"LubanOs.XdeskCanvasZoomedWindowsTakeClicksAndTheViewStays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CANVAS"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-canvas-zoom");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -180,34 +176,33 @@ screenshot {}
                         {"--desktop-exec", xdesk_binary()->string(), "--profile", "canvas",
                          "--autostart", std::format("python3 {} c04040 --log {}", client, log.string())},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto a = box_of(read_ppm(zoomed), kRed), b = box_of(read_ppm(after), kRed), w = box_of(read_ppm(whole), kRed);
-    ASSERT_GE(a[0], 0) << "no red window";
-    ASSERT_GE(w[0], 0) << "no red window in the workspace view";
-    EXPECT_EQ(a, b) << "a click changes nothing of the view";
+    expect(fatal(ge(a[0], 0))) << "no red window";
+    expect(fatal(ge(w[0], 0))) << "no red window in the workspace view";
+    expect(eq(a, b)) << "a click changes nothing of the view";
     const double zoom = double(a[2] - a[0]) / double(w[2] - w[0]);
-    EXPECT_LT(zoom, 0.95) << "the WuXian view shows the workspace smaller";
-    EXPECT_GE(zoom, 0.5) << "and its windows still take the pointer";
+    expect(lt(zoom, 0.95)) << "the WuXian view shows the workspace smaller";
+    expect(ge(zoom, 0.5)) << "and its windows still take the pointer";
     const auto said = tk::read_file(log);
-    EXPECT_NE(said.find("button 272"), std::string::npos) << "the window got the click\n" << said;
+    expect(ne(said.find("button 272"), std::string::npos)) << "the window got the click\n" << said;
     // In its own coordinates: the point clicked, unzoomed.
     std::istringstream in(said.substr(said.find("button 272")));
     std::string word;
     int code = 0;
     double x = 0, y = 0;
     in >> word >> code >> word >> x >> y;
-    EXPECT_NEAR(x, (550 - a[0]) / zoom, 6) << said;
-}
+    expect(near(x, (550 - a[0]) / zoom, 6)) << said;
+}};
 
 // A client that draws to whole cells (foot) is told it is tiled and takes
 // the size given (design 2026-10-20 §7.1, G4): side by side, two such windows
 // are the gap apart -- 4 pixels -- with nothing of their own between.
-XTEST(LubanOs, XdeskTiledClientsTakeTheirSizeAndSitTheGapApart, .area = "luban",
-      .covers = {"XDESK-TILE-SIZES"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskTiledClientsTakeTheirSizeAndSitTheGapApart{"LubanOs.XdeskTiledClientsTakeTheirSizeAndSitTheGapApart", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-TILE-SIZES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-cells");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -222,7 +217,7 @@ screenshot {}
                          "--autostart", std::format("python3 {} c04040 --cells 9x19", client),
                          "--autostart", std::format("sh -c 'sleep 0.6; exec python3 {} 40c040 --cells 9x19'", client)},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto img = read_ppm(two);
     const int y = 400;
     int red_end = -1, green_start = -1;
@@ -230,21 +225,20 @@ screenshot {}
         if (img.at(x, y) == kRed) red_end = x;
         if (img.at(x, y) == kGreen && green_start < 0) green_start = x;
     }
-    ASSERT_GE(red_end, 0) << "no red window at row " << y;
-    ASSERT_GT(green_start, red_end) << "no green window right of it";
-    EXPECT_EQ(green_start - red_end - 1, 4) << "between them only the gap (a short client left its own strip)";
-}
+    expect(fatal(ge(red_end, 0))) << "no red window at row " << y;
+    expect(fatal(gt(green_start, red_end))) << "no green window right of it";
+    expect(eq(green_start - red_end - 1, 4)) << "between them only the gap (a short client left its own strip)";
+}};
 
 // Super+O (design 2026-10-20 WuXian §3.2): the WuXian view -- the workspace
 // smaller on the plane, its three windows in it; zoomed out below half,
 // windows are pictures: a click selects one and the view stays, twice goes
 // in at 100 %; Super+O again: the workspace view, as it was.
-XTEST(LubanOs, XdeskCanvasShowsEveryWindowInItsOverviewAClickSelectsTwiceGoesIn, .area = "luban",
-      .covers = {"XDESK-COMPOSITOR", "XDESK-LAYOUT", "XDESK-CANVAS", "WUXIAN-VIEWS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskCanvasShowsEveryWindowInItsOverviewAClickSelectsTwiceGoesIn{"LubanOs.XdeskCanvasShowsEveryWindowInItsOverviewAClickSelectsTwiceGoesIn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-CANVAS"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-canvas");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto start = home.root() / "start.ppm", all = home.root() / "wuxian.ppm", small = home.root() / "small.ppm",
                once = home.root() / "once.ppm", in = home.root() / "in.ppm", back = home.root() / "back.ppm";
     std::string out;
@@ -269,40 +263,39 @@ screenshot {}
 key Super+o
 sleep 1500
 screenshot {}
-)", start.string(), all.string(), artifact("xdesk-wuxian-view.bmp").string(), out, small.string(), once.string(), in.string(),
+)", start.string(), all.string(), artifact_file("xdesk-wuxian-view.bmp").string(), out, small.string(), once.string(), in.string(),
                                                      back.string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto s0 = box_of(read_ppm(start), kGreen);
-    ASSERT_GE(s0[0], 0) << "no green window";
+    expect(fatal(ge(s0[0], 0))) << "no green window";
     // The WuXian view: the three side by side, green in the middle, the
     // workspace smaller than the screen (the plane around it).
     const auto a = read_ppm(all);
     std::set<std::array<int, 3>> seen;
     for (int x = 0; x < 1100; x += 6) seen.insert(a.at(x, 350));
-    EXPECT_TRUE(seen.contains(kRed) && seen.contains(kGreen) && seen.contains(kBlue));
-    EXPECT_EQ(a.at(550, 350), kGreen);
-    EXPECT_NE(a.at(3, 350), kRed) << "the workspace is smaller than the screen";
+    expect(static_cast<bool>(seen.contains(kRed) && seen.contains(kGreen) && seen.contains(kBlue)));
+    expect(eq(a.at(550, 350), kGreen));
+    expect(ne(a.at(3, 350), kRed)) << "the workspace is smaller than the screen";
     // Below half: a click selects -- the view stays.
     const auto g = box_of(read_ppm(small), kGreen);
-    EXPECT_LT(g[2] - g[0], (s0[2] - s0[0]) / 2) << "zoomed out below half";
-    EXPECT_EQ(box_of(read_ppm(once), kGreen), g) << "a click does not move the view";
+    expect(lt(g[2] - g[0], (s0[2] - s0[0]) / 2)) << "zoomed out below half";
+    expect(eq(box_of(read_ppm(once), kGreen), g)) << "a click does not move the view";
     // Twice: in at 100 %, green in the middle.
     const auto i = box_of(read_ppm(in), kGreen);
-    EXPECT_EQ(read_ppm(in).at(550, 350), kGreen);
-    EXPECT_NEAR(i[2] - i[0], s0[2] - s0[0], 3) << "its own size";
+    expect(eq(read_ppm(in).at(550, 350), kGreen));
+    expect(near(i[2] - i[0], s0[2] - s0[0], 3)) << "its own size";
     // Back to the workspace view: as it was.
-    EXPECT_EQ(box_of(read_ppm(back), kGreen), s0);
-}
+    expect(eq(box_of(read_ppm(back), kGreen), s0));
+}};
 
 // Alt+Tab in the WuXian view (design 2026-10-21 §8.3, J14): every window
 // gathered on the switchers' own layer, over a dimmed output -- the
 // workspace's plate and label under them, not over them.
-XTEST(LubanOs, XdeskAltTabInWuxianGathersOverADimmedPlane, .area = "luban",
-      .covers = {"XDESK-HIGHLIGHT", "WUXIAN-VIEWS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskAltTabInWuxianGathersOverADimmedPlane{"LubanOs.XdeskAltTabInWuxianGathersOverADimmedPlane", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-HIGHLIGHT"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-wuxian-tab");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto plane = home.root() / "plane.ppm", held = home.root() / "held.ppm";
     auto r = xdesk_with(home, "xdesk", std::format(R"(wait desktop
 waitfor desktop.texture.0 1100
@@ -317,21 +310,20 @@ screenshot {}
 screenshot {}
 keyup Alt
 sleep 1500
-)", plane.string(), held.string(), artifact("xdesk-wuxian-alt-tab.bmp").string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+)", plane.string(), held.string(), artifact_file("xdesk-wuxian-alt-tab.bmp").string()));
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto a = read_ppm(plane), b = read_ppm(held);
-    for (const auto& c : {kRed, kGreen, kBlue}) EXPECT_GE(box_of(b, c)[0], 0) << "every window shown whole, as it is";
+    for (const auto& c : {kRed, kGreen, kBlue}) expect(ge(box_of(b, c)[0], 0)) << "every window shown whole, as it is";
     // Away from the windows: darker than the plane was.
     const auto sum = [](const std::array<int, 3>& p) { return p[0] + p[1] + p[2]; };
-    EXPECT_LT(sum(b.at(4, 4)), sum(a.at(4, 4))) << "the output dimmed under the gathered windows";
-}
+    expect(lt(sum(b.at(4, 4)), sum(a.at(4, 4)))) << "the output dimmed under the gathered windows";
+}};
 
-XTEST(LubanOs, XdeskSwitchesArrangementsAndComesBackToTheSameLayout, .area = "luban",
-      .covers = {"XDESK-COMPOSITOR", "XDESK-ARRANGEMENTS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskSwitchesArrangementsAndComesBackToTheSameLayout{"LubanOs.XdeskSwitchesArrangementsAndComesBackToTheSameLayout", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-ARRANGEMENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-arrangements");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto split = home.root() / "split.ppm", whole = home.root() / "whole.ppm", back = home.root() / "back.ppm";
     // Tiled: blue joins green's column (Super+[); stacked (Super+m): blue the
     // whole output (Super+f), then free again; back to tiling (Super+m): the
@@ -353,26 +345,25 @@ key Super+m
 sleep 1000
 screenshot {}
 screenshot {}
-)", split.string(), whole.string(), back.string(), artifact("xdesk-arrangements-back.bmp").string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+)", split.string(), whole.string(), back.string(), artifact_file("xdesk-arrangements-back.bmp").string()));
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // Two columns: red, then green above blue.
     const auto a = read_ppm(split);
-    EXPECT_EQ(a.at(275, 400), kRed);
-    EXPECT_EQ(a.at(825, 250), kGreen);
-    EXPECT_EQ(a.at(825, 600), kBlue);
-    EXPECT_EQ(read_ppm(whole).at(275, 400), kBlue) << "stacked, Super+f is the whole output";
+    expect(eq(a.at(275, 400), kRed));
+    expect(eq(a.at(825, 250), kGreen));
+    expect(eq(a.at(825, 600), kBlue));
+    expect(eq(read_ppm(whole).at(275, 400), kBlue)) << "stacked, Super+f is the whole output";
     const auto c = read_ppm(back);
-    EXPECT_EQ(c.at(275, 400), kRed);
-    EXPECT_EQ(c.at(825, 250), kGreen);
-    EXPECT_EQ(c.at(825, 600), kBlue);
-}
+    expect(eq(c.at(275, 400), kRed));
+    expect(eq(c.at(825, 250), kGreen));
+    expect(eq(c.at(825, 600), kBlue));
+}};
 
-XTEST(LubanOs, TheHostDrawsTheDesktopsPointerAsItSaysIt, .area = "luban",
-      .covers = {"LUBAN-OS-POINTER", "XDESK-COMPOSITOR"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__TheHostDrawsTheDesktopsPointerAsItSaysIt{"LubanOs.TheHostDrawsTheDesktopsPointerAsItSaysIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-pointer");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -397,22 +388,21 @@ state {}
                         {"--desktop-session", "xdesk", "--desktop-exec", xdesk_binary()->string(), "--profile", "classic",
                          "--autostart", std::format("python3 {} c04040 --cursor 1", client)},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto a = read_state(panel)["pointer"], b = read_state(over)["pointer"], c = read_state(back)["pointer"];
-    EXPECT_EQ(a["said"], "default") << a.dump();
-    EXPECT_EQ(a["shape"], "default") << a.dump();
-    EXPECT_FALSE(a["host_arrow"].get<bool>()) << "an xdesk that asks draws no arrow of the host's own";
-    EXPECT_EQ(b["shape"], "custom") << b.dump();
-    EXPECT_EQ(b["size"], Json::array({8, 8})) << b.dump();
-    EXPECT_EQ(c["shape"], "default") << c.dump();
-}
+    expect(eq(a["said"], "default")) << a.dump();
+    expect(eq(a["shape"], "default")) << a.dump();
+    expect(!static_cast<bool>(a["host_arrow"].get<bool>())) << "an xdesk that asks draws no arrow of the host's own";
+    expect(eq(b["shape"], "custom")) << b.dump();
+    expect(eq(b["size"], Json::array({8, 8}))) << b.dump();
+    expect(eq(c["shape"], "default")) << c.dump();
+}};
 
-XTEST(LubanOs, AShakenPointerGrowsInTheDesktopsAccentAndShrinksBack, .area = "luban",
-      .covers = {"CURSOR-LOCATE", "CURSOR-SHAKE"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__AShakenPointerGrowsInTheDesktopsAccentAndShrinksBack{"LubanOs.AShakenPointerGrowsInTheDesktopsAccentAndShrinksBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-LOCATE"}, clause{"CURSOR-SHAKE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-pointer-shake");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -433,22 +423,21 @@ state {}
 )", still.string(), strokes, shaken.string(), after.string()),
                         {"--desktop-session", "xdesk", "--desktop-exec", xdesk_binary()->string(), "--profile", "xdesk"},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto a = read_state(still)["pointer"], b = read_state(shaken)["pointer"], c = read_state(after)["pointer"];
     // xdesk said how (its settings' defaults: grow and colour, 4 times, the accent).
-    EXPECT_EQ(a["locate"]["mode"], "grow-color") << a.dump();
-    EXPECT_EQ(a["locate"]["max"], 4) << a.dump();
-    EXPECT_EQ(a["locate"]["color"], "5e9cff") << a.dump();
-    EXPECT_EQ(a["drawn"], "default@1") << a.dump();
+    expect(eq(a["locate"]["mode"], "grow-color")) << a.dump();
+    expect(eq(a["locate"]["max"], 4)) << a.dump();
+    expect(eq(a["locate"]["color"], "5e9cff")) << a.dump();
+    expect(eq(a["drawn"], "default@1")) << a.dump();
     const auto drawn = b["drawn"].get<std::string>();
-    ASSERT_TRUE(drawn.starts_with("default@")) << b.dump();
-    EXPECT_GT(std::stod(drawn.substr(8)), 1.0) << "shaken, it grows: " << b.dump();
-    EXPECT_EQ(c["drawn"], "default@1") << "still, it is its size again: " << c.dump();
-}
+    expect(fatal(static_cast<bool>(drawn.starts_with("default@")))) << b.dump();
+    expect(gt(std::stod(drawn.substr(8)), 1.0)) << "shaken, it grows: " << b.dump();
+    expect(eq(c["drawn"], "default@1")) << "still, it is its size again: " << c.dump();
+}};
 
-XTEST(LubanOs, AWindowThatDrawsNoPointerGetsXdesksInItsFrames, .area = "luban",
-      .covers = {"LUBAN-OS-POINTER", "XDESK-COMPOSITOR"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__AWindowThatDrawsNoPointerGetsXdesksInItsFrames{"LubanOs.AWindowThatDrawsNoPointerGetsXdesksInItsFrames", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-soft-pointer");
     // A pointer theme of one shape: an 8x8 green square, its hotspot the corner.
     const auto icons = home.root() / "icons";
@@ -465,26 +454,25 @@ XTEST(LubanOs, AWindowThatDrawsNoPointerGetsXdesksInItsFrames, .area = "luban",
     // it into the frames, where the pointer is.
     const auto shot = home.root() / "soft.ppm";
     tk::RunOptions o;
-    o.argv = {"python3", (fs::path(__FILE__).parent_path() / "luban_desktop_client.py").string(), "--exec", "{move:200,150}",
+    o.argv = {"python3", (fs::path(std::source_location::current().file_name()).parent_path() / "luban_desktop_client.py").string(), "--exec", "{move:200,150}",
               shot.string(), "--", xdesk_binary()->string(), "--profile", "classic"};
     o.env = home.env();
     o.env["XDG_RUNTIME_DIR"] = runtime.string();
     o.env["XCURSOR_PATH"] = icons.string();
     const auto r = tk::run(o);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(read_ppm(shot).at(203, 153), (std::array<int, 3>{0x00, 0xff, 0x00})) << "the pointer, drawn where it is";
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(read_ppm(shot).at(203, 153), (std::array<int, 3>{0x00, 0xff, 0x00}))) << "the pointer, drawn where it is";
+}};
 
 // Super+m held: the rules as cards, the other one lit; Super let go chooses
 // it -- and the session after starts as it was left (design 2026-10-19
 // §17.5; 2026-10-20 WuXian §3.14). A wuxian.json that cannot be read is kept
 // beside, and WuXian starts anew.
-XTEST(LubanOs, XdeskChoosesArrangementsHeldWithSuperAndKeepsThem, .area = "luban",
-      .covers = {"XDESK-ARRANGEMENTS", "XDESK-COMPOSITOR", "WUXIAN-STATE"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskChoosesArrangementsHeldWithSuperAndKeepsThem{"LubanOs.XdeskChoosesArrangementsHeldWithSuperAndKeepsThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-ARRANGEMENTS"}, clause{"XDESK-COMPOSITOR"}, clause{"WUXIAN-STATE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-chooser");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -509,10 +497,10 @@ screenshot {}
 screenshot {}
 keyup Super
 sleep 2000
-)", held.string(), artifact("xdesk-chooser.bmp").string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(read_ppm(held).at(550, 380), kRed) << "the chooser over the desktop while Super is held";
-    EXPECT_EQ(rule(), "stack") << "tile's other: chosen on letting Super go";
+)", held.string(), artifact_file("xdesk-chooser.bmp").string()));
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(ne(read_ppm(held).at(550, 380), kRed)) << "the chooser over the desktop while Super is held";
+    expect(eq(rule(), "stack")) << "tile's other: chosen on letting Super go";
     // The next session starts as it was left: stack's other is tile.
     r = session(R"(wait desktop
 waitfor desktop.texture.0 1100
@@ -520,29 +508,28 @@ sleep 1500
 key Super+m
 sleep 2000
 )");
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(rule(), "tile");
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(rule(), "tile"));
     // Unreadable: started as new, the file it could not read kept beside it.
     tk::write_file(kept, "{\"wuxian\": [");
     r = session(R"(wait desktop
 waitfor desktop.texture.0 1100
 sleep 2500
 )");
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     bool aside = false;
     for (const auto& f : fs::directory_iterator(kept.parent_path()))
         if (f.path().filename().string().starts_with("wuxian.json.before-") && tk::read_file(f.path()) == "{\"wuxian\": [") aside = true;
-    EXPECT_TRUE(aside) << "the file it could not read is kept";
-    EXPECT_TRUE(Json::parse(tk::read_file(kept)).is_object()) << "and WuXian is kept anew";
-}
+    expect(static_cast<bool>(aside)) << "the file it could not read is kept";
+    expect(static_cast<bool>(Json::parse(tk::read_file(kept)).is_object())) << "and WuXian is kept anew";
+}};
 
 // A window's title bar, the other button: its menu (design 2026-10-19 §18.1).
-XTEST(LubanOs, XdeskTitleBarMenuActsOnItsWindow, .area = "luban",
-      .covers = {"XDESK-WINDOW-MENU", "XDESK-COMPOSITOR"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskTitleBarMenuActsOnItsWindow{"LubanOs.XdeskTitleBarMenuActsOnItsWindow", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WINDOW-MENU"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-menu");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -561,13 +548,13 @@ screenshot {}
 click 420 271
 sleep 1200
 screenshot {}
-)", menu.string(), artifact("xdesk-window-menu.bmp").string(), closed.string()),
+)", menu.string(), artifact_file("xdesk-window-menu.bmp").string(), closed.string()),
                         {"--desktop-exec", xdesk_binary()->string(), "--profile", "classic", "--autostart",
                          std::format("python3 {} c04040", client)},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(read_ppm(menu).at(420, 120), kRed) << "the menu where the button was pressed";
-    EXPECT_NE(read_ppm(closed).at(550, 400), kRed) << "Close closed it";
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(ne(read_ppm(menu).at(420, 120), kRed)) << "the menu where the button was pressed";
+    expect(ne(read_ppm(closed).at(550, 400), kRed)) << "Close closed it";
 
     // An application's rule (kept in state.json): it opens on workspace 2.
     tk::write_file(home.root() / ".config" / "xdesk" / "state.json",
@@ -584,20 +571,19 @@ screenshot {}
                    {"--desktop-exec", xdesk_binary()->string(), "--profile", "classic", "--autostart",
                     std::format("python3 {} c04040 --app-id luban-test-red", client)},
                    {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(read_ppm(one).at(550, 400), kRed) << "not on the first workspace";
-    EXPECT_EQ(read_ppm(two).at(550, 400), kRed) << "on the second, as its rule says";
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(ne(read_ppm(one).at(550, 400), kRed)) << "not on the first workspace";
+    expect(eq(read_ppm(two).at(550, 400), kRed)) << "on the second, as its rule says";
+}};
 
 // A window dragged by its title (design 2026-10-20 WuXian §3.8): the
 // arrangement frozen, a preview where it would land, and there it goes when
 // let go -- red over the top of green is red above green in green's column.
-XTEST(LubanOs, XdeskDraggedWindowLandsWhereItsPreviewWas, .area = "luban",
-      .covers = {"XDESK-DRAG-SNAP", "XDESK-COMPOSITOR", "WUXIAN-DRAG"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskDraggedWindowLandsWhereItsPreviewWas{"LubanOs.XdeskDraggedWindowLandsWhereItsPreviewWas", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, clause{"XDESK-COMPOSITOR"}, clause{"WUXIAN-DRAG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-drag");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -615,32 +601,31 @@ screenshot {}
 release 820 150
 sleep 1200
 screenshot {}
-)", during.string(), artifact("xdesk-drag-preview.bmp").string(), after.string()),
+)", during.string(), artifact_file("xdesk-drag-preview.bmp").string(), after.string()),
                         {"--desktop-exec", xdesk_binary()->string(), "--profile", "classic",
                          "--autostart", std::format("python3 {} c04040", client),
                          "--autostart", std::format("sh -c 'sleep 0.6; exec python3 {} 40c040'", client)},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // While dragged: green's top half shows where red would go (the accent
     // over green, see-through); nothing moves -- green where it is, red's own
     // place kept (design 2026-10-20 WuXian §3.8).
     const auto d = read_ppm(during);
-    EXPECT_NE(d.at(1000, 250), kGreen) << "a preview over the top of green";
-    EXPECT_NE(d.at(300, 600), kGreen) << "green does not move while red is dragged";
-    EXPECT_NE(d.at(1000, 600), kRed) << "green's bottom half is green's still";
-    EXPECT_NE(d.at(150, 600), kGreen) << "red's place is kept";
+    expect(ne(d.at(1000, 250), kGreen)) << "a preview over the top of green";
+    expect(ne(d.at(300, 600), kGreen)) << "green does not move while red is dragged";
+    expect(ne(d.at(1000, 600), kRed)) << "green's bottom half is green's still";
+    expect(ne(d.at(150, 600), kGreen)) << "red's place is kept";
     // Let go: one column, red above green.
     const auto a = read_ppm(after);
-    EXPECT_EQ(a.at(550, 200), kRed);
-    EXPECT_EQ(a.at(550, 600), kGreen);
-}
+    expect(eq(a.at(550, 200), kRed));
+    expect(eq(a.at(550, 600), kGreen));
+}};
 
-XTEST(LubanOs, XdeskLauncherStartsWhatIsTypedAndThePanelSwitchesWorkspaces, .area = "luban",
-      .covers = {"XDESK-COMPOSITOR", "XDESK-SHELL", "XDESK-APPS", "WUXIAN-WORKSPACES"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskLauncherStartsWhatIsTypedAndThePanelSwitchesWorkspaces{"LubanOs.XdeskLauncherStartsWhatIsTypedAndThePanelSwitchesWorkspaces", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-SHELL"}, clause{"XDESK-APPS"}, clause{"WUXIAN-WORKSPACES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-launcher");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run", data = home.root() / "share";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -664,8 +649,8 @@ key Super+1
 sleep 1500
 screenshot {}
 screenshot {}
-)", bar.string(), artifact("xdesk-status-bar.bmp").string()), args, env);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+)", bar.string(), artifact_file("xdesk-status-bar.bmp").string()), args, env);
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto teal = std::array<int, 3>{0x3f, 0xbf, 0xb0};   // workspace 2's colour (openwx::color_for(2))
     int chip = -1;
     {
@@ -674,7 +659,7 @@ screenshot {}
             for (int y = 6; y < 24; ++y)
                 if (img.at(x, y) == teal) { chip = x + 3; break; }
     }
-    ASSERT_GE(chip, 0) << "no shape of workspace 2's colour on the status bar";
+    expect(fatal(ge(chip, 0))) << "no shape of workspace 2's colour on the status bar";
     const auto open = home.root() / "open.ppm", started = home.root() / "started.ppm", other = home.root() / "other.ppm";
     r = run_script(home, std::format(R"(wait desktop
 waitfor desktop.texture.0 1100
@@ -692,26 +677,25 @@ screenshot {}
 click {} 15
 sleep 800
 screenshot {}
-)", open.string(), artifact("xdesk-launcher.bmp").string(), started.string(), artifact("xdesk-launched.bmp").string(), chip,
+)", open.string(), artifact_file("xdesk-launcher.bmp").string(), started.string(), artifact_file("xdesk-launched.bmp").string(), chip,
                                      other.string()), args, env);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // The launcher is up, its first row chosen (the accent's blue).
     const auto a = read_ppm(open);
-    EXPECT_NE(a.at(550, 210), (std::array<int, 3>{0x1b, 0x1e, 0x25})) << "no launcher over the desktop";
+    expect(ne(a.at(550, 210), (std::array<int, 3>{0x1b, 0x1e, 0x25}))) << "no launcher over the desktop";
     // Enter started it: green fills the output under the panel.
     const auto b = read_ppm(started);
-    EXPECT_EQ(b.at(550, 400), kGreen);
+    expect(eq(b.at(550, 400), kGreen));
     // Workspace 2 from the status bar (kept from the session before): empty.
     const auto c = read_ppm(other);
-    EXPECT_NE(c.at(550, 400), kGreen);
-}
+    expect(ne(c.at(550, 400), kGreen));
+}};
 
-XTEST(LubanOs, XdeskGivesTheHostsInputMethodAndClipboardToItsWindows, .area = "luban",
-      .covers = {"XDESK-COMPOSITOR", "XDESK-TEXT-CLIPBOARD", "LUBAN-CLIPBOARD-SESSION"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskGivesTheHostsInputMethodAndClipboardToItsWindows{"LubanOs.XdeskGivesTheHostsInputMethodAndClipboardToItsWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-TEXT-CLIPBOARD"}, clause{"LUBAN-CLIPBOARD-SESSION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-text");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run", got = home.root() / "client.log", st = home.root() / "text.json";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -731,16 +715,16 @@ state {}
                          std::format("sh -c 'sleep 2; exec python3 {} c04040 --log {} --copy from-the-guest --copy-after commit'",
                                      colour_client(home).string(), got.string())},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript() << tk::read_file(got);
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript() << tk::read_file(got);
     const auto log = tk::read_file(got);
     // The host's clipboard reached the window as its selection...
-    EXPECT_NE(log.find("paste from-the-host"), std::string::npos) << log;
+    expect(ne(log.find("paste from-the-host"), std::string::npos)) << log;
     // ...what the input method committed reached it as text (a caret was asked for)...
-    EXPECT_NE(log.find("commit 你好"), std::string::npos) << log;
-    EXPECT_NE(log.find("commit abc"), std::string::npos) << log;
-    EXPECT_EQ(log.find("commit a\n"), std::string::npos) << "a character arrived twice (as a key too)\n" << log;
+    expect(ne(log.find("commit 你好"), std::string::npos)) << log;
+    expect(ne(log.find("commit abc"), std::string::npos)) << log;
+    expect(eq(log.find("commit a\n"), std::string::npos)) << "a character arrived twice (as a key too)\n" << log;
     // ...and what it copied is the host's clipboard.
-    EXPECT_EQ(read_state(st)["clipboard"], "from-the-guest");
+    expect(eq(read_state(st)["clipboard"], "from-the-guest"));
     // A copy made while the window is not in use (a program in the
     // background) stays in the desktop: the host's clipboard is as it was (§8.2).
     const auto st2 = home.root() / "text2.json";
@@ -754,17 +738,16 @@ state {}
                    {"--desktop-exec", xdesk_binary()->string(), "--profile", "classic", "--autostart",
                     std::format("sh -c 'sleep 2; exec python3 {} c04040 --copy from-the-background'", colour_client(home).string())},
                    {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(read_state(st2)["clipboard"], "from-the-host");
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(read_state(st2)["clipboard"], "from-the-host"));
+}};
 
 
-XTEST(LubanOs, XdeskTakesAPersonsSettingsOverItsProfiles, .area = "luban", .covers = {"XDESK-CONFIG"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskTakesAPersonsSettingsOverItsProfiles{"LubanOs.XdeskTakesAPersonsSettingsOverItsProfiles", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-settings");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run", config = home.root() / "config", shot = home.root() / "set.ppm";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -774,16 +757,15 @@ XTEST(LubanOs, XdeskTakesAPersonsSettingsOverItsProfiles, .area = "luban", .cove
     auto r = run_script(home, std::format("wait desktop\nwaitfor desktop.texture.0 1100\nsleep 500\nframes 2\nscreenshot {}\n", shot.string()),
                         {"--desktop-exec", xdesk_binary()->string(), "--profile", "classic"},
                         {{"XDG_RUNTIME_DIR", runtime.string()}, {"XDG_CONFIG_HOME", config.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(read_ppm(shot).at(550, 400), (std::array<int, 3>{0x20, 0x30, 0x40}));
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(read_ppm(shot).at(550, 400), (std::array<int, 3>{0x20, 0x30, 0x40})));
+}};
 
-XTEST(LubanOs, XdeskDrawsForTheScreensDensityAndThePointerLandsWhereItIs, .area = "luban",
-      .covers = {"XDESK-COMPOSITOR", "LUBAN-OS-INTERACTION"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskDrawsForTheScreensDensityAndThePointerLandsWhereItIs{"LubanOs.XdeskDrawsForTheScreensDensityAndThePointerLandsWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-density");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run", st = home.root() / "density.json";
     const auto open = home.root() / "open.ppm", closed = home.root() / "closed.ppm";
     fs::create_directories(runtime);
@@ -802,17 +784,17 @@ click 1079 51
 sleep 1000
 frames 2
 screenshot {}
-)", st.string(), open.string(), artifact("xdesk-density-2.bmp").string(), closed.string()),
+)", st.string(), open.string(), artifact_file("xdesk-density-2.bmp").string(), closed.string()),
                         {"--density", "2", "--desktop-exec", xdesk_binary()->string(), "--profile", "classic", "--autostart",
                          std::format("python3 {} c04040", colour_client(home).string())},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(read_state(st)["desktop"]["texture"], Json::array({2200, 1400}));
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(read_state(st)["desktop"]["texture"], Json::array({2200, 1400})));
     const auto a = read_ppm(open);
-    EXPECT_EQ(a.at(550, 400), kRed);                                 // the window, at the window's size
-    EXPECT_NE(a.at(550, 15), (std::array<int, 3>{0x1b, 0x1e, 0x25})) << "no panel across the top";
-    EXPECT_NE(read_ppm(closed).at(550, 400), kRed) << "the click did not reach the close button";
-}
+    expect(eq(a.at(550, 400), kRed));                                 // the window, at the window's size
+    expect(ne(a.at(550, 15), (std::array<int, 3>{0x1b, 0x1e, 0x25}))) << "no panel across the top";
+    expect(ne(read_ppm(closed).at(550, 400), kRed)) << "the click did not reach the close button";
+}};
 
 namespace {
 // A window of a colour on the picture, dimmed or not: a good part of it
@@ -833,12 +815,11 @@ bool tinted_(const Image& img, int channel) {
 // nothing shown; held, every window of the workspace where it is to the
 // others, fitted, the chosen one as it is and the rest dimmed; Tab by
 // recency, and letting Alt go focuses it, the windows back in their places.
-XTEST(LubanOs, XdeskAltTabGoesBackQuicklyAndHeldShowsEveryWindowWhereItIs, .area = "luban",
-      .covers = {"XDESK-SWITCHERS", "XDESK-HIGHLIGHT"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskAltTabGoesBackQuicklyAndHeldShowsEveryWindowWhereItIs{"LubanOs.XdeskAltTabGoesBackQuicklyAndHeldShowsEveryWindowWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, clause{"XDESK-HIGHLIGHT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-alt-tab");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto quick = home.root() / "quick.ppm", spread = home.root() / "spread.ppm", lit = home.root() / "lit.ppm",
                chosen = home.root() / "chosen.ppm";
     auto r = xdesk_with(home, "classic", std::format(R"(wait desktop
@@ -860,43 +841,42 @@ sleep 300
 screenshot {}
 sleep 2000
 screenshot {}
-)", quick.string(), spread.string(), artifact("xdesk-alt-tab.bmp").string(), lit.string(), chosen.string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+)", quick.string(), spread.string(), artifact_file("xdesk-alt-tab.bmp").string(), lit.string(), chosen.string()));
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // Blue was focused; Alt+Tab went to green, and left of green is red.
     const auto a = read_ppm(quick);
-    EXPECT_EQ(a.at(275, 400), kRed);
-    EXPECT_EQ(a.at(825, 400), kGreen);
+    expect(eq(a.at(275, 400), kRed));
+    expect(eq(a.at(825, 400), kGreen));
     // Held: every window as it is, fitted, over a dimmed output; green (the
     // one before red) chosen: its own outline lit, nothing drawn around it
     // (design 2026-10-21 §8.2, J15).
     const auto b = read_ppm(spread);
     const auto g = box_of(b, kGreen);
-    ASSERT_GE(g[0], 0) << "the chosen window is shown as it is";
-    EXPECT_LT(g[2] - g[0], 540) << "fitted: smaller than its column";
-    EXPECT_GE(box_of(b, kRed)[0], 0) << "red shown as it is, not dimmed";
-    EXPECT_GE(box_of(b, kBlue)[0], 0) << "blue shown as it is, not dimmed";
-    EXPECT_NE(b.at(g[0] - 1, (g[1] + g[3]) / 2), kGreen) << "the chosen one's outline on its own edge";
+    expect(fatal(ge(g[0], 0))) << "the chosen window is shown as it is";
+    expect(lt(g[2] - g[0], 540)) << "fitted: smaller than its column";
+    expect(ge(box_of(b, kRed)[0], 0)) << "red shown as it is, not dimmed";
+    expect(ge(box_of(b, kBlue)[0], 0)) << "blue shown as it is, not dimmed";
+    expect(ne(b.at(g[0] - 1, (g[1] + g[3]) / 2), kGreen)) << "the chosen one's outline on its own edge";
     // Tab: blue; Alt let go: blue focused, its outline lit where it is and
     // faded -- the others never dimmed and lit again.
     const auto l = read_ppm(lit);
-    EXPECT_EQ(l.at(825, 400), kBlue) << "the one chosen";
-    EXPECT_EQ(l.at(275, 400), kGreen) << "the others as they are while it is lit";
+    expect(eq(l.at(825, 400), kBlue)) << "the one chosen";
+    expect(eq(l.at(275, 400), kGreen)) << "the others as they are while it is lit";
     const auto c = read_ppm(chosen);
-    EXPECT_EQ(c.at(275, 400), kGreen);
-    EXPECT_EQ(c.at(825, 400), kBlue);
-    EXPECT_GT(box_of(l, kBlue)[0], box_of(c, kBlue)[0]) << "the outline lit over its edge, then faded";
-}
+    expect(eq(c.at(275, 400), kGreen));
+    expect(eq(c.at(825, 400), kBlue));
+    expect(gt(box_of(l, kBlue)[0], box_of(c, kBlue)[0])) << "the outline lit over its edge, then faded";
+}};
 
 // Super+Tab by application (design 2026-10-20 §10.1): a press goes to the
 // application used before, its most recent window; Super+` to the
 // application's other window; held on one, its windows are spread below,
 // the others not shown, and an arrow chooses among them.
-XTEST(LubanOs, XdeskSuperTabGoesByApplicationAndSpreadsItsWindows, .area = "luban",
-      .covers = {"XDESK-SWITCHERS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskSuperTabGoesByApplicationAndSpreadsItsWindows{"LubanOs.XdeskSuperTabGoesByApplicationAndSpreadsItsWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-super-tab");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -926,44 +906,43 @@ key Left
 keyup Super
 sleep 1200
 screenshot {}
-)", byapp.string(), other.string(), open.string(), artifact("xdesk-super-tab.bmp").string(), chosen.string()),
+)", byapp.string(), other.string(), open.string(), artifact_file("xdesk-super-tab.bmp").string(), chosen.string()),
                         {"--desktop-exec", xdesk_binary()->string(), "--profile", "classic",
                          "--autostart", std::format("python3 {} c04040 --app-id term", client),
                          "--autostart", std::format("sh -c 'sleep 0.6; exec python3 {} 40c040 --app-id term'", client),
                          "--autostart", std::format("sh -c 'sleep 1.2; exec python3 {} 4040c0 --app-id files'", client)},
                         {{"XDG_RUNTIME_DIR", runtime.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // From blue (files) to term's most recent, green; left of it, red.
     const auto a = read_ppm(byapp);
-    EXPECT_TRUE(near_colour(a.at(275, 400), kRed)) << "kRed at (275, 400)";
-    EXPECT_TRUE(near_colour(a.at(825, 400), kGreen)) << "kGreen at (825, 400)";
+    expect(static_cast<bool>(near_colour(a.at(275, 400), kRed))) << "kRed at (275, 400)";
+    expect(static_cast<bool>(near_colour(a.at(825, 400), kGreen))) << "kGreen at (825, 400)";
     // Super+`: from red to term's other window, green; right of it, blue.
     const auto b = read_ppm(other);
-    EXPECT_TRUE(near_colour(b.at(275, 400), kGreen)) << "kGreen at (275, 400)";
-    EXPECT_TRUE(near_colour(b.at(825, 400), kBlue)) << "kBlue at (825, 400)";
+    expect(static_cast<bool>(near_colour(b.at(275, 400), kGreen))) << "kGreen at (275, 400)";
+    expect(static_cast<bool>(near_colour(b.at(825, 400), kBlue))) << "kBlue at (825, 400)";
     // Held on term: green and red spread below the row, blue not shown.
     const auto c = read_ppm(open);
-    EXPECT_GE(box_of(c, kGreen)[0], 0) << "term's most recent window, as it is";
-    EXPECT_TRUE(tinted_(c, 0)) << "term's other window";
-    EXPECT_FALSE(tinted_(c, 2)) << "files' window is not shown";
+    expect(ge(box_of(c, kGreen)[0], 0)) << "term's most recent window, as it is";
+    expect(static_cast<bool>(tinted_(c, 0))) << "term's other window";
+    expect(!static_cast<bool>(tinted_(c, 2))) << "files' window is not shown";
     // Left: red, chosen on letting Super go.
     const auto d = read_ppm(chosen);
-    EXPECT_TRUE(near_colour(d.at(275, 400), kRed)) << "kRed at (275, 400)";
-    EXPECT_TRUE(near_colour(d.at(825, 400), kGreen)) << "kGreen at (825, 400)";
-}
+    expect(static_cast<bool>(near_colour(d.at(275, 400), kRed))) << "kRed at (275, 400)";
+    expect(static_cast<bool>(near_colour(d.at(825, 400), kGreen))) << "kGreen at (825, 400)";
+}};
 
 // A second window on a running desktop is another display of it (design
 // 2026-10-20 §11): it mirrors the first -- the same picture at the first's
 // size, whatever its own, said in its title -- its input is the desktop's;
 // when the first goes the desktop goes on, this window the primary.
-XTEST(LubanOs, ASecondWindowMirrorsTheDesktopAndGoesOnWhenTheFirstCloses, .area = "luban",
-      .covers = {"LUBAN-DISPLAYS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__ASecondWindowMirrorsTheDesktopAndGoesOnWhenTheFirstCloses{"LubanOs.ASecondWindowMirrorsTheDesktopAndGoesOnWhenTheFirstCloses", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAYS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto first = tk::Home::isolated("luban-os-display-1");
     auto second = tk::Home::isolated("luban-os-display-2");
-    ASSERT_EQ(first.xlings({"self", "init"}).exit_code, 0);
-    ASSERT_EQ(second.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(first.xlings({"self", "init"}).exit_code, 0)));
+    expect(fatal(eq(second.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = first.root() / "run";
     fs::create_directories(runtime);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace);
@@ -989,7 +968,7 @@ sleep 7000
                           {{"XDG_RUNTIME_DIR", runtime.string()}, {"OPENSAL_DISPLAYS", socket.string()}});
     });
     for (int k = 0; k < 100 && !fs::exists(socket); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    ASSERT_TRUE(fs::exists(socket)) << "xdesk listens for other displays";
+    expect(fatal(static_cast<bool>(fs::exists(socket)))) << "xdesk listens for other displays";
     std::this_thread::sleep_for(std::chrono::seconds(2));
     const auto mirror = second.root() / "mirror.json", shot = second.root() / "mirror.ppm", primary = second.root() / "primary.json";
     auto two = run_script(second, std::format(R"(wait desktop
@@ -1007,53 +986,52 @@ sleep 6000
 resize 900 600
 sleep 1500
 state {}
-)", mirror.string(), shot.string(), artifact("xdesk-mirror.bmp").string(), primary.string()),
+)", mirror.string(), shot.string(), artifact_file("xdesk-mirror.bmp").string(), primary.string()),
                           {"--desktop-exec", "python3", relay.string(), socket.string()});
     const auto r1 = one.get();
-    ASSERT_EQ(two.exit_code, 0) << two.transcript();
-    ASSERT_EQ(r1.exit_code, 0) << r1.transcript();
+    expect(fatal(eq(two.exit_code, 0))) << two.transcript();
+    expect(fatal(eq(r1.exit_code, 0))) << r1.transcript();
     // A mirror: the first window's picture (its red window), at its size, not this one's.
     const auto m = Json::parse(tk::read_file(mirror));
-    EXPECT_EQ(m["desktop"]["texture"][0], 1100) << m.dump();
-    EXPECT_NE(m["window"]["title"].get<std::string>().find("mirroring display 1"), std::string::npos) << m["window"]["title"];
-    EXPECT_GE(box_of(read_ppm(shot), kRed)[0], 0) << "the desktop's window, shown in the second";
+    expect(eq(m["desktop"]["texture"][0], 1100)) << m.dump();
+    expect(ne(m["window"]["title"].get<std::string>().find("mirroring display 1"), std::string::npos)) << m["window"]["title"];
+    expect(ge(box_of(read_ppm(shot), kRed)[0], 0)) << "the desktop's window, shown in the second";
     // Its keys are the desktop's: Super+m there arranged the workspace (WuXian keeps it).
     const auto state = Json::parse(tk::read_file(first.root() / ".config" / "xdesk" / "wuxian.json"));
-    EXPECT_EQ(state["workspaces"][0]["rule"], "stack") << state.dump();
+    expect(eq(state["workspaces"][0]["rule"], "stack")) << state.dump();
     // The first closed: the desktop went on, this window its primary at its own size.
     const auto p = Json::parse(tk::read_file(primary));
-    EXPECT_NE(p["desktop"]["texture"][0], 1100) << p.dump();
-    EXPECT_EQ(p["window"]["title"].get<std::string>().find("mirroring"), std::string::npos) << p["window"]["title"];
-}
+    expect(ne(p["desktop"]["texture"][0], 1100)) << p.dump();
+    expect(eq(p["window"]["title"].get<std::string>().find("mirroring"), std::string::npos)) << p["window"]["title"];
+}};
 
 // The keys the documents list are the desktop's own table (design
 // 2026-10-20 §12.4): generated, so they are what the desktop does.
 // XDESK_KEYS_WRITE=1 writes them again.
-XTEST(LubanOs, XdesksKeysDocumentIsItsOwnTable, .area = "luban", .covers = {"XDESK-KEYS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdesksKeysDocumentIsItsOwnTable{"LubanOs.XdesksKeysDocumentIsItsOwnTable", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-KEYS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     for (const auto zh : {false, true}) {
         tk::RunOptions o;
         o.argv = {xdesk_binary()->string(), "--keys-markdown", zh ? "zh" : "en"};
         const auto r = tk::run(o);
-        ASSERT_EQ(r.exit_code, 0) << r.transcript();
+        expect(fatal(eq(r.exit_code, 0))) << r.transcript();
         const auto doc = zh ? std::string("# xdesk 的快捷键\n\n<!-- 由 `xdesk --keys-markdown zh` 生成，请勿手改。键位测试在 XDESK_KEYS_WRITE=1 时重写它。 -->\n\n")
                             : std::string("# xdesk's keys\n\n<!-- Generated from `xdesk --keys-markdown en`; do not edit by hand. The keys test rewrites it with XDESK_KEYS_WRITE=1. -->\n\n");
         const auto file = fs::current_path() / "docs" / "generated" / (zh ? "xdesk-keys.zh.md" : "xdesk-keys.md");
         if (const char* w = std::getenv("XDESK_KEYS_WRITE"); w && std::string_view(w) == "1") tk::write_file(file, doc + r.out);
-        EXPECT_EQ(tk::read_file(file), doc + r.out) << file << " is not the desktop's table: XDESK_KEYS_WRITE=1 writes it again";
+        expect(eq(tk::read_file(file), doc + r.out)) << file << " is not the desktop's table: XDESK_KEYS_WRITE=1 writes it again";
     }
-}
+}};
 
 // The settings and the control socket (design 2026-10-20 §11.4, §12.3,
 // §12.4): a key given to an action at the keys page, or by `xdesk msg`,
 // is what the desktop answers to and what keys.json keeps; a page's choice
 // takes effect at once.
-XTEST(LubanOs, XdesksSettingsAndControlSocketChangeWhatItDoes, .area = "luban", .covers = {"XDESK-KEYS", "XDESK-SETTINGS"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdesksSettingsAndControlSocketChangeWhatItDoes{"LubanOs.XdesksSettingsAndControlSocketChangeWhatItDoes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-KEYS"}, clause{"XDESK-SETTINGS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-settings");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     const auto settings = home.root() / "settings.ppm", maximized = home.root() / "maximized.ppm";
     auto session = std::async(std::launch::async, [&] {
@@ -1087,7 +1065,7 @@ key Super+Shift+x
 sleep 1000
 key Escape
 sleep 600
-)", maximized.string(), settings.string(), artifact("xdesk-settings.bmp").string()));
+)", maximized.string(), settings.string(), artifact_file("xdesk-settings.bmp").string()));
     });
     // The control socket, as `xdesk msg` uses it.
     fs::path control;
@@ -1097,7 +1075,7 @@ sleep 600
             if (e.path().filename().string().starts_with("xdesk-") && e.path().extension() == ".sock") control = e.path();
         if (control.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    ASSERT_FALSE(control.empty()) << "no control socket in " << runtime;
+    expect(fatal(!static_cast<bool>(control.empty()))) << "no control socket in " << runtime;
     const auto display = control.stem().string().substr(6);
     auto msg = [&](std::vector<std::string> args) {
         tk::RunOptions o;
@@ -1108,28 +1086,28 @@ sleep 600
     };
     std::this_thread::sleep_for(std::chrono::seconds(2));
     const auto bound = msg({"keys", "bind", "maximize", "Super+Shift+m"});
-    EXPECT_EQ(bound.exit_code, 0) << bound.transcript();
+    expect(eq(bound.exit_code, 0)) << bound.transcript();
     const auto bad = msg({"keys", "bind", "nothing", "Super+Shift+m"});
-    EXPECT_NE(bad.exit_code, 0);
-    EXPECT_NE(bad.out.find("no action 'nothing'"), std::string::npos) << bad.out;
+    expect(ne(bad.exit_code, 0));
+    expect(ne(bad.out.find("no action 'nothing'"), std::string::npos)) << bad.out;
     const auto list = msg({"keys", "list"});
-    ASSERT_EQ(list.exit_code, 0) << list.transcript();
+    expect(fatal(eq(list.exit_code, 0))) << list.transcript();
     const auto listed = Json::parse(list.out, nullptr, false);
-    ASSERT_TRUE(listed.is_object()) << list.out;
+    expect(fatal(static_cast<bool>(listed.is_object()))) << list.out;
     bool found = false;
     for (const auto& a : listed["actions"])
         if (a["action"] == "maximize") {
             found = true;
-            EXPECT_EQ(a["keys"], Json::array({"Super+Shift+M"})) << a.dump();
-            EXPECT_TRUE(a["changed"].get<bool>());
+            expect(eq(a["keys"], Json::array({"Super+Shift+M"}))) << a.dump();
+            expect(static_cast<bool>(a["changed"].get<bool>()));
         }
-    EXPECT_TRUE(found) << list.out;
+    expect(static_cast<bool>(found)) << list.out;
     const auto r = session.get();
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // Super+Shift+M, as bound: blue (focused) over the whole width.
     const auto m = read_ppm(maximized);
-    EXPECT_EQ(m.at(100, 400), kBlue);
-    EXPECT_EQ(m.at(1000, 400), kBlue);
+    expect(eq(m.at(100, 400), kBlue));
+    expect(eq(m.at(1000, 400), kBlue));
     // The settings, a window of their own (design 2026-10-24 §9.6): their
     // card's colour on the screen, beside the windows.
     const auto s = read_ppm(settings);
@@ -1137,26 +1115,25 @@ sleep 600
     for (int y = 100; y < s.height; y += 7)
         for (int x = 0; x < s.width; x += 7)
             if (s.at(x, y) == std::array<int, 3>{0x1e, 0x22, 0x2b}) ++card;   // the classic theme's card
-    EXPECT_GT(card, 200) << "the settings' window is shown";
+    expect(gt(card, 200)) << "the settings' window is shown";
     // The layout page's first choice: this workspace stacked, kept (wuxian.json).
     const auto state = Json::parse(tk::read_file(home.root() / ".config" / "xdesk" / "wuxian.json"));
-    EXPECT_EQ(state["workspaces"][0]["rule"], "stack") << state.dump();
+    expect(eq(state["workspaces"][0]["rule"], "stack")) << state.dump();
     // The keys page: maximize given Super+Shift+X, kept in keys.json.
     const auto keys = Json::parse(tk::read_file(home.root() / ".config" / "xdesk" / "keys.json"));
-    EXPECT_EQ(keys["maximize"], Json::array({"Super+Shift+x"})) << keys.dump();
-}
+    expect(eq(keys["maximize"], Json::array({"Super+Shift+x"}))) << keys.dump();
+}};
 
 // What the desktop is (design 2026-10-21 §8.11): `xdesk msg state` -- its
 // output, view, workspaces and windows, the overlays (the hint where it is
 // drawn: inside the output after a resize, J10), the launcher's
 // applications, the frames' parts; `debug hud`; `subscribe` tells what
 // happens, a line each.
-XTEST(LubanOs, XdeskSaysWhatItIsAndWhatHappens, .area = "luban", .covers = {"XDESK-STATE"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskSaysWhatItIsAndWhatHappens{"LubanOs.XdeskSaysWhatItIsAndWhatHappens", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-STATE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-state");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto runtime = home.root() / "run";
     auto session = std::async(std::launch::async, [&] {
         return xdesk_with(home, "classic", R"(wait desktop
@@ -1175,7 +1152,7 @@ sleep 2500
             if (e.path().filename().string().starts_with("xdesk-") && e.path().extension() == ".sock") control = e.path();
         if (control.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    ASSERT_FALSE(control.empty()) << "no control socket in " << runtime;
+    expect(fatal(!static_cast<bool>(control.empty()))) << "no control socket in " << runtime;
     const auto display = control.stem().string().substr(6);
     auto msg = [&](std::vector<std::string> args, std::chrono::milliseconds timeout = std::chrono::seconds(20)) {
         tk::RunOptions o;
@@ -1188,54 +1165,53 @@ sleep 2500
     std::this_thread::sleep_for(std::chrono::milliseconds(4500));
     auto subscribed = std::async(std::launch::async, [&] { return msg({"subscribe"}, std::chrono::seconds(6)); });
     const auto st = msg({"state"});
-    ASSERT_EQ(st.exit_code, 0) << st.transcript();
+    expect(fatal(eq(st.exit_code, 0))) << st.transcript();
     const auto s = Json::parse(st.out, nullptr, false);
-    ASSERT_TRUE(s.is_object()) << st.out;
-    EXPECT_EQ(s["output"]["size"], Json::array({900, 520})) << s["output"].dump();
-    EXPECT_EQ(s["view"], "workspace");
-    EXPECT_EQ(s["windows"].size(), 3u) << s["windows"].dump();
-    EXPECT_EQ(std::ranges::count_if(s["windows"], [](const Json& w) { return w.value("focused", false); }), 1) << s["windows"].dump();
-    EXPECT_TRUE(s["apps"].is_array());
-    EXPECT_GT(s["frames"]["count"].get<double>(), 0) << s["frames"].dump();
+    expect(fatal(static_cast<bool>(s.is_object()))) << st.out;
+    expect(eq(s["output"]["size"], Json::array({900, 520}))) << s["output"].dump();
+    expect(eq(s["view"], "workspace"));
+    expect(eq(s["windows"].size(), 3u)) << s["windows"].dump();
+    expect(eq(std::ranges::count_if(s["windows"], [](const Json& w) { return w.value("focused", false); }), 1)) << s["windows"].dump();
+    expect(static_cast<bool>(s["apps"].is_array()));
+    expect(gt(s["frames"]["count"].get<double>(), 0)) << s["frames"].dump();
     // The first session's tour: inside the output after the resize (J10).
-    ASSERT_TRUE(s.contains("tour")) << "the first session's tour";
+    expect(fatal(static_cast<bool>(s.contains("tour")))) << "the first session's tour";
     const auto tr = s["tour"]["rect"];
-    EXPECT_LE(tr[1].get<double>() + tr[3].get<double>(), 520) << s["tour"].dump();
-    EXPECT_LE(tr[0].get<double>() + tr[2].get<double>(), 900) << s["tour"].dump();
+    expect(le(tr[1].get<double>() + tr[3].get<double>(), 520)) << s["tour"].dump();
+    expect(le(tr[0].get<double>() + tr[2].get<double>(), 900)) << s["tour"].dump();
     // Ended early: the keys' hint instead -- inside the output too.
-    ASSERT_EQ(msg({R"({"tour": "end"})"}).exit_code, 0);
+    expect(fatal(eq(msg({R"({"tour": "end"})"}).exit_code, 0)));
     const auto after = Json::parse(msg({"state"}).out, nullptr, false);
     const auto& hint = after["overlays"]["hint"];
-    ASSERT_TRUE(hint.value("shown", false)) << "the keys' hint once the tour is ended\n" << after["overlays"].dump();
+    expect(fatal(static_cast<bool>(hint.value("shown", false)))) << "the keys' hint once the tour is ended\n" << after["overlays"].dump();
     const auto r = hint["rect"];
-    EXPECT_LE(r[1].get<double>() + r[3].get<double>(), 520) << "the hint inside the output after the resize (J10)\n" << hint.dump();
-    EXPECT_LE(r[0].get<double>() + r[2].get<double>(), 900) << hint.dump();
+    expect(le(r[1].get<double>() + r[3].get<double>(), 520)) << "the hint inside the output after the resize (J10)\n" << hint.dump();
+    expect(le(r[0].get<double>() + r[2].get<double>(), 900)) << hint.dump();
     const auto on = msg({"debug", "hud", "on"});
-    EXPECT_EQ(on.exit_code, 0) << on.transcript();
-    EXPECT_TRUE(Json::parse(msg({"state"}).out, nullptr, false)["hud"].get<bool>());
+    expect(eq(on.exit_code, 0)) << on.transcript();
+    expect(static_cast<bool>(Json::parse(msg({"state"}).out, nullptr, false)["hud"].get<bool>()));
     // Alone, toggled and said (J76); a wrong request gets its own usage.
     const auto toggled = msg({"debug", "hud"});
-    EXPECT_EQ(toggled.exit_code, 0) << toggled.transcript();
-    EXPECT_FALSE(Json::parse(toggled.out, nullptr, false)["hud"].get<bool>()) << toggled.out;
+    expect(eq(toggled.exit_code, 0)) << toggled.transcript();
+    expect(!static_cast<bool>(Json::parse(toggled.out, nullptr, false)["hud"].get<bool>())) << toggled.out;
     const auto wrong = msg({"debug"});
-    EXPECT_EQ(wrong.exit_code, 2);
-    EXPECT_TRUE(wrong.err.starts_with("usage: xdesk msg debug hud")) << wrong.err;
+    expect(eq(wrong.exit_code, 2));
+    expect(static_cast<bool>(wrong.err.starts_with("usage: xdesk msg debug hud"))) << wrong.err;
     const auto run = session.get();
-    ASSERT_EQ(run.exit_code, 0) << run.transcript();
+    expect(fatal(eq(run.exit_code, 0))) << run.transcript();
     const auto events = subscribed.get().out;
-    EXPECT_NE(events.find(R"("event":"focus")"), std::string::npos) << "Alt+Tab focused another window\n" << events;
-}
+    expect(ne(events.find(R"("event":"focus")"), std::string::npos)) << "Alt+Tab focused another window\n" << events;
+}};
 
 // Covered items and collapsing (design 2026-10-21 §8.4, §8.5): in a stacked
 // workspace a maximized window covers the others -- each has a bookmark on
 // it, and choosing one raises and focuses it; in the WuXian view Super+S
 // collapses the workspace to its label and back.
-XTEST(LubanOs, XdeskBookmarksCoveredWindowsAndCollapsesAWorkspace, .area = "luban",
-      .covers = {"WUXIAN-BOOKMARKS", "WUXIAN-COLLAPSE"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskBookmarksCoveredWindowsAndCollapsesAWorkspace{"LubanOs.XdeskBookmarksCoveredWindowsAndCollapsesAWorkspace", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-BOOKMARKS"}, clause{"WUXIAN-COLLAPSE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-bookmarks");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     tk::write_file(home.root() / ".config" / "xdesk" / "wuxian.json", R"({"wuxian": 1, "workspaces": [{"id": 1, "rule": "stack"}]})");
     const auto runtime = home.root() / "run";
     auto session = std::async(std::launch::async, [&] {
@@ -1259,7 +1235,7 @@ sleep 3000
             if (e.path().filename().string().starts_with("xdesk-") && e.path().extension() == ".sock") control = e.path();
         if (control.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    ASSERT_FALSE(control.empty()) << "no control socket in " << runtime;
+    expect(fatal(!static_cast<bool>(control.empty()))) << "no control socket in " << runtime;
     const auto display = control.stem().string().substr(6);
     auto msg = [&](std::vector<std::string> args) {
         tk::RunOptions o;
@@ -1273,23 +1249,23 @@ sleep 3000
     // The newest maximized over the two before it: both covered, each a bookmark on it.
     std::this_thread::sleep_for(std::chrono::milliseconds(6500));
     auto s = state();
-    ASSERT_TRUE(s.is_object());
-    ASSERT_EQ(s["windows"].size(), 3u) << s["windows"].dump();
-    ASSERT_EQ(s["bookmarks"].size(), 2u) << s["bookmarks"].dump() << "\n" << s["windows"].dump();
+    expect(fatal(static_cast<bool>(s.is_object())));
+    expect(fatal(eq(s["windows"].size(), 3u))) << s["windows"].dump();
+    expect(fatal(eq(s["bookmarks"].size(), 2u))) << s["bookmarks"].dump() << "\n" << s["windows"].dump();
     for (const auto& b : s["bookmarks"]) {
         const auto t = b["tab"];
-        EXPECT_GE(t[0].get<double>(), 0);
-        EXPECT_LE(t[0].get<double>() + t[2].get<double>(), s["output"]["size"][0].get<double>()) << "on the output: " << b.dump();
+        expect(ge(t[0].get<double>(), 0));
+        expect(le(t[0].get<double>() + t[2].get<double>(), s["output"]["size"][0].get<double>())) << "on the output: " << b.dump();
     }
     const auto chosen = s["bookmarks"][0]["window"].get<double>();
     // Chosen (as a click chooses it; `xdesk msg bookmark` is an agent's way): raised and focused.
     const auto answer = msg({"bookmark", "0"});
-    EXPECT_EQ(answer.exit_code, 0) << answer.transcript();
+    expect(eq(answer.exit_code, 0)) << answer.transcript();
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     s = state();
     const auto focused = std::ranges::find_if(s["windows"], [](const Json& w) { return w.value("focused", false); });
-    ASSERT_NE(focused, s["windows"].end());
-    EXPECT_EQ((*focused)["id"].get<double>(), chosen) << "the bookmark's window, raised and focused";
+    expect(fatal(ne(focused, s["windows"].end())));
+    expect(eq((*focused)["id"].get<double>(), chosen)) << "the bookmark's window, raised and focused";
     // The WuXian view: Super+S collapses the workspace to its label, and back.
     const auto until = [&](auto&& ok) {
         for (int k = 0; k < 120; ++k) {
@@ -1302,23 +1278,23 @@ sleep 3000
     const auto collapsed = [](const Json& j) {
         return !j["workspaces"].empty() && j["workspaces"][0].value("collapsed", false);
     };
-    ASSERT_TRUE(until(collapsed)) << s["workspaces"].dump();
-    EXPECT_EQ(s["view"], "wuxian");
-    EXPECT_TRUE(std::ranges::none_of(s["windows"], [](const Json& w) { return w.value("visible", false); })) << "its windows not shown";
-    EXPECT_TRUE(until([&](const Json& j) { return !collapsed(j); })) << s["workspaces"].dump();
+    expect(fatal(static_cast<bool>(until(collapsed)))) << s["workspaces"].dump();
+    expect(eq(s["view"], "wuxian"));
+    expect(static_cast<bool>(std::ranges::none_of(s["windows"], [](const Json& w) { return w.value("visible", false); }))) << "its windows not shown";
+    expect(static_cast<bool>(until([&](const Json& j) { return !collapsed(j); }))) << s["workspaces"].dump();
     const auto run = session.get();
-    ASSERT_EQ(run.exit_code, 0) << run.transcript();
-}
+    expect(fatal(eq(run.exit_code, 0))) << run.transcript();
+}};
 
 // The desktop on the bus (design 2026-10-22 §7, B6): its state and its
 // control as the socket's, what happens as a topic, and its process's
 // telemetry -- the frames' parts as metrics, a profile of a frame's spans.
 // A patient node: the router here comes after the desktop has started.
-XTEST(LubanOs, XdeskIsOnTheBus, .area = "luban", .covers = {"XDESK-BUS"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskIsOnTheBus{"LubanOs.XdeskIsOnTheBus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-BUS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-bus");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const xbus::Address at{"local", (home.root() / "bus.sock").string()};
     auto session = std::async(std::launch::async, [&] {
         return xdesk_with(home, "classic", R"(wait desktop
@@ -1330,19 +1306,19 @@ sleep 4000
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(2500));
     xbus::Router router({.root = "host/test", .listen = {at}});
-    ASSERT_TRUE(router.listen().has_value());
+    expect(fatal(static_cast<bool>(router.listen().has_value())));
     std::atomic<bool> stop{false};
     std::jthread loop([&] { router.run(stop); });
     auto n = xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
-    ASSERT_TRUE(n.has_value()) << n.error();
+    expect(fatal(static_cast<bool>(n.has_value()))) << n.error();
     auto& bus = **n;
     std::vector<xbus::Resolved> desk;
     for (int k = 0; k < 80 && desk.empty(); ++k) {
         desk = bus.resolve("**", "xdesk.state@1").value_or(std::vector<xbus::Resolved>{});
         if (desk.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    ASSERT_EQ(desk.size(), 1u) << "xdesk joined the bus that came after it";
-    EXPECT_EQ(desk.front().path, "host/test/service/xdesk/state");
+    expect(fatal(eq(desk.size(), 1u))) << "xdesk joined the bus that came after it";
+    expect(eq(desk.front().path, "host/test/service/xdesk/state"));
     std::mutex m;
     std::string events;
     bus.subscribe("**/topic/xdesk/events", [&](const xbus::Message& msg) {
@@ -1351,51 +1327,50 @@ sleep 4000
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(2500));
     const auto st = bus.call("service/xdesk/state");
-    ASSERT_TRUE(st.has_value()) << st.error().message;
+    expect(fatal(static_cast<bool>(st.has_value()))) << st.error().message;
     const auto s = Json::parse(st->front(), nullptr, false);
-    ASSERT_TRUE(s.is_object()) << st->front();
-    EXPECT_EQ(s["windows"].size(), 3u) << s.dump();
+    expect(fatal(static_cast<bool>(s.is_object()))) << st->front();
+    expect(eq(s["windows"].size(), 3u)) << s.dump();
     // The socket's requests, the same answers.
     const auto hud = bus.call("service/xdesk/control", R"({"debug": "hud", "on": true})");
-    ASSERT_TRUE(hud.has_value()) << hud.error().message;
-    EXPECT_NE(hud->front().find("true"), std::string::npos) << hud->front();
-    EXPECT_TRUE(Json::parse(bus.call("service/xdesk/state")->front())["hud"].get<bool>());
+    expect(fatal(static_cast<bool>(hud.has_value()))) << hud.error().message;
+    expect(ne(hud->front().find("true"), std::string::npos)) << hud->front();
+    expect(static_cast<bool>(Json::parse(bus.call("service/xdesk/state")->front())["hud"].get<bool>()));
     // Its telemetry: the frames by their parts, a profile, the state in a dump.
     std::vector<xbus::Resolved> told;
     for (const auto& e : bus.resolve("**", "openbus.telemetry@0.1").value_or(std::vector<xbus::Resolved>{}))
         if (e.name == "xdesk") told.push_back(e);
-    ASSERT_EQ(told.size(), 1u);
+    expect(fatal(eq(told.size(), 1u)));
     auto ask = [&](std::string_view request) {
         const auto r = bus.call(told.front().path, request);
         std::string text;
         if (r) for (const auto& p : *r) text += p;
         return Json::parse(text, nullptr, false);
     };
-    EXPECT_EQ(ask("profile on")["profiling"], true);
+    expect(eq(ask("profile on")["profiling"], true));
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     const auto metrics = ask("metrics")["metrics"];
-    EXPECT_GT(metrics["counters"].value("xdesk.frames", 0u), 0u) << metrics.dump();
-    EXPECT_GT(metrics["histograms"]["xdesk.frame.compose_ns"].value("count", 0u), 0u) << metrics.dump();
+    expect(gt(metrics["counters"].value("xdesk.frames", 0u), 0u)) << metrics.dump();
+    expect(gt(metrics["histograms"]["xdesk.frame.compose_ns"].value("count", 0u), 0u)) << metrics.dump();
     const auto trace = ask("trace");
-    EXPECT_TRUE(std::ranges::any_of(trace["traceEvents"], [](const Json& e) { return e["name"] == "compose" && e["cat"] == "xdesk"; }))
+    expect(static_cast<bool>(std::ranges::any_of(trace["traceEvents"], [](const Json& e) { return e["name"] == "compose" && e["cat"] == "xdesk"; })))
         << "a frame's spans while profiling";
     (void)ask("profile off");
     const auto dump = ask("dump");
-    EXPECT_EQ(dump["program"], "xdesk");
-    EXPECT_EQ(dump["state"]["xdesk.state"]["windows"].size(), 3u) << dump["state"].dump().substr(0, 400);
+    expect(eq(dump["program"], "xdesk"));
+    expect(eq(dump["state"]["xdesk.state"]["windows"].size(), 3u)) << dump["state"].dump().substr(0, 400);
     const auto run = session.get();
     stop = true;
-    ASSERT_EQ(run.exit_code, 0) << run.transcript();
+    expect(fatal(eq(run.exit_code, 0))) << run.transcript();
     std::lock_guard l(m);
-    EXPECT_NE(events.find(R"("event":"focus")"), std::string::npos) << "Alt+Tab focused another window, told on the topic\n" << events;
-}
+    expect(ne(events.find(R"("event":"focus")"), std::string::npos)) << "Alt+Tab focused another window, told on the topic\n" << events;
+}};
 
 // The renderer (design 2026-10-20 WuXian §7.2): the GPU when one draws, else
 // software -- and every step that fails says why, as the log and the About
 // page say it. CI has no GPU: each failure is made to happen.
-XTEST(LubanOs, XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy, .area = "luban", .covers = {"GPU-SELECT"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite LubanOs__XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy{"LubanOs.XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"GPU-SELECT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("xdesk-renderer");
     const auto runtime = home.root() / "run";
     fs::create_directories(runtime);
@@ -1417,16 +1392,16 @@ XTEST(LubanOs, XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy, .area = "luban", .c
         return at == std::string::npos ? std::string{} : r.err.substr(at, r.err.find('\n', at) - at);
     };
     const auto chosen = start({{"XDESK_RENDERER", "pixman"}});
-    EXPECT_NE(said(chosen).find("software (pixman): XDESK_RENDERER=pixman"), std::string::npos) << chosen.transcript();
+    expect(ne(said(chosen).find("software (pixman): XDESK_RENDERER=pixman"), std::string::npos)) << chosen.transcript();
     const auto none = start({{"XDESK_RENDER_NODES", (home.root() / "no-such-node").string()}});
-    EXPECT_NE(said(none).find("no render node"), std::string::npos) << none.transcript();
+    expect(ne(said(none).find("no render node"), std::string::npos)) << none.transcript();
     // A node that opens and is no GPU: EGL and GLES do not start on it.
     const auto not_gpu = start({{"XDESK_RENDER_NODES", "/dev/null"}});
-    EXPECT_NE(said(not_gpu).find("EGL and GLES did not start on /dev/null"), std::string::npos) << not_gpu.transcript();
+    expect(ne(said(not_gpu).find("EGL and GLES did not start on /dev/null"), std::string::npos)) << not_gpu.transcript();
     // One that cannot be opened.
     const auto closed = home.root() / "closed";
     tk::write_file(closed, "");
     fs::permissions(closed, fs::perms::none, fs::perm_options::replace);
     const auto refused = start({{"XDESK_RENDER_NODES", closed.string()}});
-    if (!std::ifstream(closed)) EXPECT_NE(said(refused).find("cannot be opened"), std::string::npos) << refused.transcript();
-}
+    if (!std::ifstream(closed)) expect(ne(said(refused).find("cannot be opened"), std::string::npos)) << refused.transcript();
+}};

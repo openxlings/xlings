@@ -5,22 +5,20 @@
 // invariant: on the existing (non-root) path every helper returns exactly
 // the historical behavior, so Linux-non-root / macOS / Windows are
 // unaffected. The sudo-gated behavior is covered by the e2e test.
-#include <gtest/gtest.h>
-#include <cstdlib>
 
 import std;
 import xlings.platform;
 
+import mcpplibs.os;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace {
 
-// Portable env set/unset — POSIX setenv/unsetenv don't exist on Windows.
-#if defined(_WIN32)
-inline int set_env_(const char* k, const char* v) { return _putenv_s(k, v); }
-inline int unset_env_(const char* k) { return _putenv_s(k, ""); }  // "" removes it
-#else
-inline int set_env_(const char* k, const char* v) { return ::setenv(k, v, 1); }
-inline int unset_env_(const char* k) { return ::unsetenv(k); }
-#endif
+void set_env_(const char* k, const char* v) { xlings::test::set_env(k, v); }
+void unset_env_(const char* k) { xlings::test::unset_env(k); }
 
 // RAII helper: set/restore a set of environment variables around a test.
 struct EnvGuard {
@@ -44,33 +42,32 @@ struct EnvGuard {
 };
 
 // ── Non-root invariants (the CI runtime) ────────────────────────────
-
-TEST(Identity, NonRootIsNotRoot) {
+Suite Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", [] {
     // CI / dev runs unprivileged. If this ever fails, the test runner is
     // root and the rest of the suite's assumptions don't hold.
-    EXPECT_FALSE(xlings::platform::is_root());
-}
+    expect(!static_cast<bool>(xlings::platform::is_root()));
+}};
 
-TEST(Identity, ElevationIsRequiredExactlyWhenNotRoot) {
+Suite Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequiredExactlyWhenNotRoot", [] {
     // Privileged steps run through platform::run_elevated, which runs them
     // directly when this process already has the rights (sudo is often
     // absent in minimal root containers) and asks otherwise.
-    if constexpr (xlings::platform::is_posix)
-        EXPECT_EQ(xlings::platform::is_elevated(), xlings::platform::is_root());
-    EXPECT_EQ(xlings::platform::run_elevated({}), 127) << "an empty argv names no program";
-}
+    if constexpr (mcpplibs::os::is_posix)
+        expect(eq(xlings::platform::is_elevated(), xlings::platform::is_root()));
+    expect(eq(xlings::platform::run_elevated({}), 127)) << "an empty argv names no program";
+}};
 
-TEST(Identity, SudoInvokerGatedOnRoot) {
+Suite Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {
     // Even with SUDO_* present, a non-root process has no demotion target:
     // sudo_invoker() must gate on is_root() and return nullopt.
     EnvGuard env;
     env.set("SUDO_UID", "1000");
     env.set("SUDO_GID", "1000");
     env.set("SUDO_USER", "alice");
-    EXPECT_FALSE(xlings::platform::sudo_invoker().has_value());
-}
+    expect(!static_cast<bool>(xlings::platform::sudo_invoker().has_value()));
+}};
 
-TEST(Identity, ChownToInvokerIsNoOpWhenNonRoot) {
+Suite Identity__ChownToInvokerIsNoOpWhenNonRoot{"Identity.ChownToInvokerIsNoOpWhenNonRoot", [] {
     // Must be a harmless no-op off the sudo path (no throw, no effect).
     auto dir = std::filesystem::temp_directory_path()
              / ("xlings-id-test-" + std::to_string(
@@ -78,65 +75,63 @@ TEST(Identity, ChownToInvokerIsNoOpWhenNonRoot) {
     std::filesystem::create_directories(dir);
     auto f = dir / "file.txt";
     std::ofstream(f) << "x";
-    EXPECT_NO_THROW(xlings::platform::chown_to_invoker(dir));
+    expect(nothrow([&] { xlings::platform::chown_to_invoker(dir); }));
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-}
+}};
 
 // ── Pure SUDO_* parsing (platform-independent) ──────────────────────
-
-TEST(Identity, ParseSudoEnvWellFormed) {
+Suite Identity__ParseSudoEnvWellFormed{"Identity.ParseSudoEnvWellFormed", [] {
     EnvGuard env;
     env.set("SUDO_UID", "1000");
     env.set("SUDO_GID", "1001");
     env.set("SUDO_USER", "bob");
     auto inv = xlings::platform::parse_sudo_env();
-    ASSERT_TRUE(inv.has_value());
-    EXPECT_EQ(inv->uid, 1000u);
-    EXPECT_EQ(inv->gid, 1001u);
-    EXPECT_EQ(inv->user, "bob");
-}
+    expect(fatal(static_cast<bool>(inv.has_value())));
+    expect(eq(inv->uid, 1000u));
+    expect(eq(inv->gid, 1001u));
+    expect(eq(inv->user, "bob"));
+}};
 
-TEST(Identity, ParseSudoEnvMissingReturnsNullopt) {
+Suite Identity__ParseSudoEnvMissingReturnsNullopt{"Identity.ParseSudoEnvMissingReturnsNullopt", [] {
     EnvGuard env;
     env.unset("SUDO_UID");
     env.unset("SUDO_GID");
-    EXPECT_FALSE(xlings::platform::parse_sudo_env().has_value());
-}
+    expect(!static_cast<bool>(xlings::platform::parse_sudo_env().has_value()));
+}};
 
-TEST(Identity, ParseSudoEnvMalformedReturnsNullopt) {
+Suite Identity__ParseSudoEnvMalformedReturnsNullopt{"Identity.ParseSudoEnvMalformedReturnsNullopt", [] {
     EnvGuard env;
     env.set("SUDO_UID", "not-a-number");
     env.set("SUDO_GID", "1000");
-    EXPECT_FALSE(xlings::platform::parse_sudo_env().has_value());
-}
+    expect(!static_cast<bool>(xlings::platform::parse_sudo_env().has_value()));
+}};
 
-TEST(Identity, ParseSudoEnvTrailingGarbageRejected) {
+Suite Identity__ParseSudoEnvTrailingGarbageRejected{"Identity.ParseSudoEnvTrailingGarbageRejected", [] {
     EnvGuard env;
     env.set("SUDO_UID", "1000x");
     env.set("SUDO_GID", "1000");
-    EXPECT_FALSE(xlings::platform::parse_sudo_env().has_value());
-}
+    expect(!static_cast<bool>(xlings::platform::parse_sudo_env().has_value()));
+}};
 
-TEST(Identity, ParseSudoEnvUserOptional) {
+Suite Identity__ParseSudoEnvUserOptional{"Identity.ParseSudoEnvUserOptional", [] {
     // Numeric ids are sufficient; SUDO_USER may legitimately be absent.
     EnvGuard env;
     env.set("SUDO_UID", "1000");
     env.set("SUDO_GID", "1000");
     env.unset("SUDO_USER");
     auto inv = xlings::platform::parse_sudo_env();
-    ASSERT_TRUE(inv.has_value());
-    EXPECT_TRUE(inv->user.empty());
-}
+    expect(fatal(static_cast<bool>(inv.has_value())));
+    expect(static_cast<bool>(inv->user.empty()));
+}};
 
 // ── target_home() ───────────────────────────────────────────────────
-
-TEST(Identity, TargetHomeIsHomeWhenNonSudo) {
+Suite Identity__TargetHomeIsHomeWhenNonSudo{"Identity.TargetHomeIsHomeWhenNonSudo", [] {
     // Off the sudo path, target_home() must equal the ordinary home so rc
     // file placement is unchanged for the common case.
     const char* home = std::getenv("HOME");
-    if (!home) GTEST_SKIP() << "HOME unset in this environment";
-    EXPECT_EQ(xlings::platform::target_home(), std::string(home));
-}
+    if (!home) skip((std::ostringstream{} << "HOME unset in this environment").str());
+    expect(eq(xlings::platform::target_home(), std::string(home)));
+}};
 
 } // namespace

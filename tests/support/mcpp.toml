@@ -1,33 +1,44 @@
-# The test library, as its own package (design §24.3).
+# The support of xlings' tests (design 2026-12-11 §16.1, X1): find the binary
+# under test, give it a home that is not the developer's, run it with an
+# environment the case chose rather than one it inherited, and state what a
+# case needs of the machine as mtest capabilities (`xlings::test::cap`).
 #
-# What every end-to-end test needs and every test used to write for itself:
-# find the binary under test, give it a home that is not the developer's, run
-# it with an environment the test chose rather than one it inherited, and
-# say why a test did not run. `tests/unit/test_interface_protocol.cpp` and the
-# 161 shell scripts each carry their own copy of those four things, and the
-# copies disagree -- one inherits XLINGS_ACTIVE_SUBOS from whoever runs it,
-# which is how a developer inside a subos sees a failure CI never does.
-#
-# Linked by tests only (`[dev-dependencies]` of the root). It depends on the
-# JSON and generic platform modules, without the product adapters: tests drive the product through the
-# binary, the same way a user does, so a test cannot reach around the
-# interface it is checking.
-#
-# gtest is NOT a dependency of the module. The `XTEST` macro and the result
-# listener live in `include/xlings/xtest.hpp`, because a macro cannot be
-# exported from a module and a listener must be registered by the test binary.
+# Linked by tests only (`[dev-dependencies]` of the root). Tests drive the
+# product through the binary, the same way a user does, so a test cannot reach
+# around the interface it is checking. Cases, expectations and the runner are
+# mcpplibs.mtest's. The system interfaces a test drives directly come from
+# xlings.test.support.sys, the one file of the test tree that reads a system
+# header (design 2026-12-11 principle 20, D25).
 [package]
 namespace = "xlings"
-name      = "testkit"
+name      = "test-support"
 version   = "0.1.0"
 
-[targets.testkit]
+[targets.test-support]
 kind = "lib"
 
-[dependencies]
-libs = { path = "../libs" }
-platform = { path = "../platform" }
+# The support's modules, and the system binding's implementation for each target (src/sys.cppm):
+# a target's own unit is chosen here, never by a preprocessor branch.
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
 
-# own_arguments() splits this process's command line with CommandLineToArgvW.
+[target.linux.build]
+sources = ["src/sys/posix.cpp", "src/sys/linux.cpp"]
+
+[target.macos.build]
+sources = ["src/sys/posix.cpp"]
+
+[dependencies]
+mcpplibs.mtest = "0.11.3"
+# The platform's constants, the environment, programs and the standard streams (design 2026-12-11
+# §9): what the support and the tests branch on and use.
+mcpplibs.os = "0.4.10"
+# The C standard library's macros (errno) as names: the tests read no C header (D25).
+mcpplibs.mwrap.libc = "17.0.0.1"
+libs = { path = "../../modules/libs" }
+platform = { path = "../../modules/platform" }
+
+# Windows' headers as the binding reads them (src/sys/windows.cpp).
 [target.windows.build]
-ldflags = ["-lshell32"]
+sources  = ["src/sys/windows.cpp"]
+cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]

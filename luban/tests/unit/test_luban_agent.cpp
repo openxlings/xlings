@@ -3,16 +3,17 @@
 // command on pipes keeps its bytes as written (an NDJSON stream: no echo, no
 // changed line ends), its standard error apart, its input closed when the
 // host says so, and its exit code; one on a terminal passes its exit code.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.platform;
 import luban.vm;
 import luban.vm.protocol;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace platform = xlings::platform;
 namespace proto = luban::vm::protocol;
 using Json = nlohmann::json;
@@ -52,12 +53,11 @@ Seen read_until_exit_(int fd, proto::Decoder& d, std::uint32_t channel) {
 
 }  // namespace
 
-XTEST(LubanAgent, ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode, .area = "luban",
-      .covers = {"CARRIER-VZ-HELPER"}, .requires_ = {"linux"}) {
+Suite LubanAgent__ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode{"LubanAgent.ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-VZ-HELPER"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto pair = platform::unix_stream_pair();
-    ASSERT_TRUE(pair);
+    expect(fatal(static_cast<bool>(pair)));
     const int pid = platform::fork_process();
-    ASSERT_GE(pid, 0);
+    expect(fatal(ge(pid, 0)));
     if (pid == 0) {
         std::vector<int> theirs{(*pair)[0]};
         platform::close_fds(theirs);
@@ -77,25 +77,25 @@ XTEST(LubanAgent, ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode, .are
             if (auto n = platform::read_some(fd, buf); n && *n > 0) d.feed(std::string_view(buf.data(), *n));
         for (auto f = d.next(); f && *f; f = d.next()) up = up || (**f).type == 'H';
     }
-    ASSERT_TRUE(up) << "the agent did not say hello";
+    expect(fatal(static_cast<bool>(up))) << "the agent did not say hello";
 
-    ASSERT_TRUE(platform::write_all(fd, proto::encode_json('O', 1, Json{
-        {"argv", {"/bin/sh", "-c", "printf '{\"kind\":\"a\"}\\n'; printf 'warned\\n' >&2; cat; exit 7"}}, {"pipes", true}})));
-    ASSERT_TRUE(platform::write_all(fd, proto::encode('D', 1, "line one\nline two\n")));
-    ASSERT_TRUE(platform::write_all(fd, proto::encode('F', 1)));
+    expect(fatal(static_cast<bool>(platform::write_all(fd, proto::encode_json('O', 1, Json{
+        {"argv", {"/bin/sh", "-c", "printf '{\"kind\":\"a\"}\\n'; printf 'warned\\n' >&2; cat; exit 7"}}, {"pipes", true}})))));
+    expect(fatal(static_cast<bool>(platform::write_all(fd, proto::encode('D', 1, "line one\nline two\n")))));
+    expect(fatal(static_cast<bool>(platform::write_all(fd, proto::encode('F', 1)))));
     const auto piped = read_until_exit_(fd, d, 1);
-    ASSERT_TRUE(piped.code) << piped.out << piped.err;
-    EXPECT_EQ(*piped.code, 7);
-    EXPECT_EQ(piped.out, "{\"kind\":\"a\"}\nline one\nline two\n") << "no echo, no changed line ends";
-    EXPECT_EQ(piped.err, "warned\n");
+    expect(fatal(static_cast<bool>(piped.code))) << piped.out << piped.err;
+    expect(eq(*piped.code, 7));
+    expect(eq(piped.out, "{\"kind\":\"a\"}\nline one\nline two\n")) << "no echo, no changed line ends";
+    expect(eq(piped.err, "warned\n"));
 
-    ASSERT_TRUE(platform::write_all(fd, proto::encode_json('O', 2, Json{{"argv", {"/bin/sh", "-c", "exit 3"}}, {"rows", 24}, {"cols", 80}})));
+    expect(fatal(static_cast<bool>(platform::write_all(fd, proto::encode_json('O', 2, Json{{"argv", {"/bin/sh", "-c", "exit 3"}}, {"rows", 24}, {"cols", 80}})))));
     const auto tty = read_until_exit_(fd, d, 2);
-    ASSERT_TRUE(tty.code);
-    EXPECT_EQ(*tty.code, 3);
+    expect(fatal(static_cast<bool>(tty.code)));
+    expect(eq(*tty.code, 3));
 
     platform::send_signal(pid, platform::sig::kill);
     (void)platform::wait_process(pid, true);
     std::vector<int> rest{fd};
     platform::close_fds(rest);
-}
+}};

@@ -1,15 +1,16 @@
 // The guest agent on a relay's standard input and output (luban
 // __agent-stdio), reached through luban.vm's Client over a child process:
 // the path a PC's Luban OS window takes to the host machine's sandboxes.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import luban.vm;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -28,19 +29,18 @@ std::optional<fs::path> luban_binary() {
 // (part 4 §8.2): luban's agent on a relay's standard input and output, a
 // command on pipes (its bytes as written) and one on a terminal, each with
 // its exit code -- here with luban itself as the relay, as wsl.exe runs it there.
-XTEST(LubanRelay, TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal, .area = "luban",
-      .covers = {"CARRIER-WSL2-LUBAN"}, .requires_ = {"linux", "xlings-bin"}) {
+Suite LubanRelay__TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal{"LubanRelay.TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-WSL2-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
-    if (!bin) GTEST_SKIP() << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)";
+    if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto client = luban::vm::Client::through({bin->string(), "__agent-stdio"});
-    ASSERT_TRUE(client) << client.error();
+    expect(fatal(static_cast<bool>(client))) << client.error();
     std::map<std::uint32_t, std::string> out;
     std::map<std::uint32_t, int> code;
     bool up = false;
     const auto pump = [&](std::uint32_t until) {
         for (int i = 0; i < 200 && !(until ? code.contains(until) : up); ++i) {
             auto frames = client->poll(100);
-            ASSERT_TRUE(frames) << "the relay ended";
+            expect(fatal(static_cast<bool>(frames))) << "the relay ended";
             for (const auto& [type, body] : *frames) {
                 if (type == 'H') up = true;
                 if (type == 'D') out[body.first] += body.second;
@@ -49,18 +49,18 @@ XTEST(LubanRelay, TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal, .area
         }
     };
     pump(0);
-    ASSERT_TRUE(up) << "the agent did not say hello";
-    ASSERT_TRUE(client->open_command(1, {"/bin/sh", "-c", "printf 'first\\n'; cat; exit 5"}, 0, 0, Json::object(), true));
-    ASSERT_TRUE(client->send(1, "typed\n"));
-    ASSERT_TRUE(client->end_input(1));
+    expect(fatal(static_cast<bool>(up))) << "the agent did not say hello";
+    expect(fatal(static_cast<bool>(client->open_command(1, {"/bin/sh", "-c", "printf 'first\\n'; cat; exit 5"}, 0, 0, Json::object(), true))));
+    expect(fatal(static_cast<bool>(client->send(1, "typed\n"))));
+    expect(fatal(static_cast<bool>(client->end_input(1))));
     pump(1);
-    ASSERT_TRUE(code.contains(1));
-    EXPECT_EQ(code[1], 5);
-    EXPECT_EQ(out[1], "first\ntyped\n");
-    ASSERT_TRUE(client->open_command(2, {"/bin/sh", "-c", "tty >/dev/null && echo on-a-terminal; exit 3"}, 24, 80, Json::object(), false));
+    expect(fatal(static_cast<bool>(code.contains(1))));
+    expect(eq(code[1], 5));
+    expect(eq(out[1], "first\ntyped\n"));
+    expect(fatal(static_cast<bool>(client->open_command(2, {"/bin/sh", "-c", "tty >/dev/null && echo on-a-terminal; exit 3"}, 24, 80, Json::object(), false))));
     pump(2);
-    ASSERT_TRUE(code.contains(2));
-    EXPECT_EQ(code[2], 3);
-    EXPECT_NE(out[2].find("on-a-terminal"), std::string::npos) << out[2];
-}
+    expect(fatal(static_cast<bool>(code.contains(2))));
+    expect(eq(code[2], 3));
+    expect(ne(out[2].find("on-a-terminal"), std::string::npos)) << out[2];
+}};
 

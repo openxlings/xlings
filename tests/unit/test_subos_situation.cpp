@@ -1,11 +1,12 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.subos.situation;
 import xlings.subos.broker;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace sit = xlings::subos::situation;
 namespace broker = xlings::subos::broker;
 
@@ -20,38 +21,38 @@ sit::Touch touch(std::vector<std::string> argv) { return broker::classify(argv, 
 
 }  // namespace
 
-XTEST(SubosSituation, WhereAndWhoAndWhichStore, .area = "subos", .covers = {"SUBOS-SITUATION"}) {
+Suite SubosSituation__WhereAndWhoAndWhichStore{"SubosSituation.WhereAndWhoAndWhichStore", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, [] {
     const auto host = sit::from({}, "/home/user/.xlings");
-    EXPECT_EQ(host.place, sit::Place::Host);
-    EXPECT_EQ(host.who, sit::Who::Owner);
-    EXPECT_EQ(host.store, sit::Store::Personal);
+    expect(eq(host.place, sit::Place::Host));
+    expect(eq(host.who, sit::Who::Owner));
+    expect(eq(host.store, sit::Store::Personal));
 
     const auto sandbox = sit::from({.mode = "sandbox", .writable = false, .broker = true}, "/home/user/.xlings");
-    EXPECT_EQ(sandbox.place, sit::Place::Sandbox);
-    EXPECT_EQ(sandbox.who, sit::Who::Admin);
-    EXPECT_EQ(sandbox.store, sit::Store::Shared);
-    EXPECT_EQ(sit::from({.mode = "sandbox", .writable = true}, "/root/.mcpp").store, sit::Store::Own)
+    expect(eq(sandbox.place, sit::Place::Sandbox));
+    expect(eq(sandbox.who, sit::Who::Admin));
+    expect(eq(sandbox.store, sit::Store::Shared));
+    expect(eq(sit::from({.mode = "sandbox", .writable = true}, "/root/.mcpp").store, sit::Store::Own))
         << "a home of the sandbox's own is written there";
 
     const auto user = sit::from(machine(false), "/home/user/.xlings");
-    EXPECT_EQ(user.place, sit::Place::Machine);
-    EXPECT_EQ(user.who, sit::Who::User);
-    EXPECT_EQ(user.store, sit::Store::Shared);
-    EXPECT_EQ(user.system, "m");
-    EXPECT_EQ(user.system_home, "/home/user/.xlings");
+    expect(eq(user.place, sit::Place::Machine));
+    expect(eq(user.who, sit::Who::User));
+    expect(eq(user.store, sit::Store::Shared));
+    expect(eq(user.system, "m"));
+    expect(eq(user.system_home, "/home/user/.xlings"));
 
     // `sudo` cleared the environment: the root record and the kernel say it.
     const auto admin = sit::from(machine(true), "/home/user/.xlings");
-    EXPECT_EQ(admin.who, sit::Who::Admin);
+    expect(eq(admin.who, sit::Who::Admin));
 
     // Booted as itself, its store its own.
     const auto installed = sit::from({.record = sit::RootRecord{"/xlings", "pc"}, .root = true, .writable = true},
                                      "/xlings");
-    EXPECT_EQ(installed.place, sit::Place::System);
-    EXPECT_EQ(installed.store, sit::Store::Own);
-}
+    expect(eq(installed.place, sit::Place::System));
+    expect(eq(installed.store, sit::Store::Own));
+}};
 
-XTEST(SubosSituation, OneTableSaysWhereAChangeGoes, .area = "subos", .covers = {"SUBOS-SITUATION", "SUBOS-SUDO-SCOPE"}) {
+Suite SubosSituation__OneTableSaysWhereAChangeGoes{"SubosSituation.OneTableSaysWhereAChangeGoes", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, clause{"SUBOS-SUDO-SCOPE"}, [] {
     using sit::Way;
     const auto host = sit::from({}, "/home/user/.xlings");
     const auto user = sit::from(machine(false), "/home/user/.xlings");
@@ -77,22 +78,22 @@ XTEST(SubosSituation, OneTableSaysWhereAChangeGoes, .area = "subos", .covers = {
         const auto t = touch(r.argv);
         std::string line;
         for (const auto& w : r.argv) line += w + " ";
-        EXPECT_EQ(sit::route(host, t), r.host) << line << "host";
-        EXPECT_EQ(sit::route(user, t), r.user) << line << "a user in a machine";
-        EXPECT_EQ(sit::route(admin, t), r.admin) << line << "sudo in a machine";
-        EXPECT_EQ(sit::route(old_host, t), r.old_host) << line << "sudo in a machine of an older host";
-        EXPECT_EQ(sit::route(own, t), r.own) << line << "root in a system with its own store";
-        EXPECT_EQ(sit::route(own_user, t), r.own_user) << line << "a user in a system with its own store";
-        EXPECT_EQ(sit::route(sandbox, t), r.sandbox) << line << "a sandbox";
+        expect(eq(sit::route(host, t), r.host)) << line << "host";
+        expect(eq(sit::route(user, t), r.user)) << line << "a user in a machine";
+        expect(eq(sit::route(admin, t), r.admin)) << line << "sudo in a machine";
+        expect(eq(sit::route(old_host, t), r.old_host)) << line << "sudo in a machine of an older host";
+        expect(eq(sit::route(own, t), r.own)) << line << "root in a system with its own store";
+        expect(eq(sit::route(own_user, t), r.own_user)) << line << "a user in a system with its own store";
+        expect(eq(sit::route(sandbox, t), r.sandbox)) << line << "a sandbox";
     }
-}
+}};
 
-XTEST(SubosSituation, TheRootRecordNamesTheStoreAndTheSystem, .area = "subos", .covers = {"SUBOS-SITUATION"}) {
+Suite SubosSituation__TheRootRecordNamesTheStoreAndTheSystem{"SubosSituation.TheRootRecordNamesTheStoreAndTheSystem", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, [] {
     const auto r = sit::parse_root_record("/home/user/.xlings/subos/desk/root/usr\n");
-    ASSERT_TRUE(r.has_value());
-    EXPECT_EQ(r->home.generic_string(), "/home/user/.xlings");
-    EXPECT_EQ(r->name, "desk");
-    EXPECT_FALSE(sit::parse_root_record("relative/subos/x/root/usr"));
-    EXPECT_FALSE(sit::parse_root_record("/xlings/subos/x/usr"));
-    EXPECT_FALSE(sit::parse_root_record(""));
-}
+    expect(fatal(static_cast<bool>(r.has_value())));
+    expect(eq(r->home.generic_string(), "/home/user/.xlings"));
+    expect(eq(r->name, "desk"));
+    expect(!static_cast<bool>(sit::parse_root_record("relative/subos/x/root/usr")));
+    expect(!static_cast<bool>(sit::parse_root_record("/xlings/subos/x/usr")));
+    expect(!static_cast<bool>(sit::parse_root_record("")));
+}};

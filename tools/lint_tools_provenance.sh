@@ -7,7 +7,6 @@
 # The index is a checkout of openxlings/xim-pkgindex: XLINGS_PROVENANCE_INDEX
 # (a directory), else a shallow clone of XLINGS_PROVENANCE_INDEX_REF (default
 # main). The table is read from the source, so no build is needed.
-# xtest: covers=TOOLS-PROVENANCE requires=network
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

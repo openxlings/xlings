@@ -1,9 +1,6 @@
 // Every external program the SubOS code runs comes from one table
 // (xlings.subos.tools), and a tarball is written in-process (part 3 §6.4).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.subos.home_view;
 import xlings.subos.ports;
@@ -11,96 +8,95 @@ import xlings.subos.tools;
 import xlings.core.xim.extract;
 import xlings.platform;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace tools = xlings::subos::tools;
 using xlings::subos::HomeView;
 using xlings::subos::Ports;
 
-XTEST(SubosTools, APayloadComesFromTheHomeAndAnUnknownNameFromNowhere,
-      .area = "subos", .covers = {"TOOL-RESOLVE"}, .requires_ = {"posix"}) {
+Suite SubosTools__APayloadComesFromTheHomeAndAnUnknownNameFromNowhere{"SubosTools.APayloadComesFromTheHomeAndAnUnknownNameFromNowhere", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-payload");
     const HomeView view{home.dir()};
-    EXPECT_TRUE(tools::candidates("no-such-tool", view, Ports{}).empty());
-    EXPECT_EQ(tools::install_hint("pasta"), "xlings install passt");
+    expect(static_cast<bool>(tools::candidates("no-such-tool", view, Ports{}).empty()));
+    expect(eq(tools::install_hint("pasta"), "xlings install passt"));
 
     const auto pasta = home.dir() / "data/xpkgs/xim-x-passt/2025.01/bin/pasta";
     tk::write_file(pasta, "#!/bin/sh\n");
     auto found = tools::first("pasta", view, Ports{});
-    ASSERT_TRUE(found);
-    EXPECT_EQ(found->bin, pasta);
-    EXPECT_EQ(found->source, tools::Source::Payload) << "the home's payload before the machine's";
-    EXPECT_EQ(tools::to_string(found->source), "payload");
+    expect(fatal(static_cast<bool>(found)));
+    expect(eq(found->bin, pasta));
+    expect(eq(found->source, tools::Source::Payload)) << "the home's payload before the machine's";
+    expect(eq(tools::to_string(found->source), "payload"));
 
     // mkfs.ext4 lives in sbin in e2fsprogs.
     const auto mkfs = home.dir() / "data/xpkgs/xim-x-e2fsprogs/1.47/sbin/mkfs.ext4";
     tk::write_file(mkfs, "#!/bin/sh\n");
     auto fs_tool = tools::first("mkfs.ext4", view, Ports{});
-    ASSERT_TRUE(fs_tool);
-    EXPECT_EQ(fs_tool->bin, mkfs);
+    expect(fatal(static_cast<bool>(fs_tool)));
+    expect(eq(fs_tool->bin, mkfs));
 
     // A tool whose program has another name in its payload: the GL qemu is
     // qemu-system-x86_64 in xim:qemu-system-gl, and only the package's.
-    EXPECT_TRUE(tools::candidates("qemu-system-gl", view, Ports{}).empty());
+    expect(static_cast<bool>(tools::candidates("qemu-system-gl", view, Ports{}).empty()));
     const auto gl = home.dir() / "data/xpkgs/xim-x-qemu-system-gl/9.2.4/bin/qemu-system-x86_64";
     tk::write_file(gl, "#!/bin/sh\n");
     auto gl_tool = tools::first("qemu-system-gl", view, Ports{});
-    ASSERT_TRUE(gl_tool);
-    EXPECT_EQ(gl_tool->bin, gl);
-    EXPECT_EQ(gl_tool->source, tools::Source::Payload);
-}
+    expect(fatal(static_cast<bool>(gl_tool)));
+    expect(eq(gl_tool->bin, gl));
+    expect(eq(gl_tool->source, tools::Source::Payload));
+}};
 
-XTEST(SubosTools, AMachineBinaryThatIsAnotherHomesShimIsNotATool,
-      .area = "subos", .covers = {"TOOL-RESOLVE"}, .requires_ = {"linux"}) {
+Suite SubosTools__AMachineBinaryThatIsAnotherHomesShimIsNotATool{"SubosTools.AMachineBinaryThatIsAnotherHomesShimIsNotATool", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("tools-shim");
     const HomeView view{home.dir()};
     auto machine = tools::candidates("curl", view, Ports{});
-    if (machine.empty()) GTEST_SKIP() << "no /usr/bin/curl on this machine";
-    EXPECT_EQ(machine.front().source, tools::Source::Host);
-    EXPECT_EQ(tools::to_string(machine.front().source), "system");
+    if (machine.empty()) skip((std::ostringstream{} << "no /usr/bin/curl on this machine").str());
+    expect(eq(machine.front().source, tools::Source::Host));
+    expect(eq(tools::to_string(machine.front().source), "system"));
     Ports shims;
     shims.shim_owner = [](const fs::path&) -> std::optional<fs::path> { return fs::path("/elsewhere"); };
-    EXPECT_TRUE(tools::candidates("curl", view, shims).empty());
-}
+    expect(static_cast<bool>(tools::candidates("curl", view, shims).empty()));
+}};
 
 // The three layers (the aarch64 design §2.1): every tool is a package of the
 // index unless the operating system itself is the tool, and then it says
 // why; no hint ever names a machine's package manager.
-XTEST(SubosTools, EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich,
-      .area = "subos", .covers = {"TOOLS-PROVENANCE"}) {
+Suite SubosTools__EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich{"SubosTools.EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, [] {
     for (const auto& tool : tools::known()) {
         if (tool.package.empty()) {
-            EXPECT_FALSE(tool.os.empty()) << tool.name << ": no package and no reason the OS provides it";
-            EXPECT_TRUE(tools::install_hint(tool.name).empty()) << tool.name;
+            expect(!static_cast<bool>(tool.os.empty())) << tool.name << ": no package and no reason the OS provides it";
+            expect(static_cast<bool>(tools::install_hint(tool.name).empty())) << tool.name;
         } else {
-            EXPECT_TRUE(tool.os.empty()) << tool.name << ": a package and the OS's at once";
-            EXPECT_EQ(tools::install_hint(tool.name), "xlings install " + std::string(tool.package)) << tool.name;
+            expect(static_cast<bool>(tool.os.empty())) << tool.name << ": a package and the OS's at once";
+            expect(eq(tools::install_hint(tool.name), "xlings install " + std::string(tool.package))) << tool.name;
         }
-        EXPECT_TRUE(tool.platform.empty() || tool.platform == "linux" || tool.platform == "linux-x86_64" ||
-                    tool.platform == "macos" || tool.platform == "windows") << tool.name;
+        expect(static_cast<bool>(tool.platform.empty() || tool.platform == "linux" || tool.platform == "linux-x86_64" ||
+                    tool.platform == "macos" || tool.platform == "windows")) << tool.name;
     }
     for (const auto gone : {"cp", "xorriso", "qemu-img", "mksquashfs", "xclip"})
-        EXPECT_TRUE(std::ranges::none_of(tools::known(), [&](const auto& t) { return t.name == gone; }))
+        expect(static_cast<bool>(std::ranges::none_of(tools::known(), [&](const auto& t) { return t.name == gone; })))
             << gone << " is written in process, or another tool covers it";
-    EXPECT_EQ(tools::install_hint("qemu-system-x86_64"), "xlings install qemu-system");
-    EXPECT_EQ(tools::install_hint("qemu-system-aarch64"), "xlings install qemu-system");
-    EXPECT_EQ(tools::install_hint("wl-copy"), "xlings install wl-clipboard");
-    EXPECT_EQ(tools::install_hint("qemu-system-gl"), "xlings install qemu-system-gl");
-}
+    expect(eq(tools::install_hint("qemu-system-x86_64"), "xlings install qemu-system"));
+    expect(eq(tools::install_hint("qemu-system-aarch64"), "xlings install qemu-system"));
+    expect(eq(tools::install_hint("wl-copy"), "xlings install wl-clipboard"));
+    expect(eq(tools::install_hint("qemu-system-gl"), "xlings install qemu-system-gl"));
+}};
 
 // What a failed relocation says (design 2026-11-27 §9.3): how to get the tool
 // elfpatch names, from this table -- a package, or what macOS provides.
-XTEST(SubosTools, TheRelocationToolsSayHowToGetThem,
-      .area = "subos", .covers = {"ELFPATCH-OUTCOME"}) {
-    EXPECT_EQ(tools::how_to_get("patchelf"), "xlings install patchelf");
+Suite SubosTools__TheRelocationToolsSayHowToGetThem{"SubosTools.TheRelocationToolsSayHowToGetThem", tag{"area:subos"}, clause{"ELFPATCH-OUTCOME"}, [] {
+    expect(eq(tools::how_to_get("patchelf"), "xlings install patchelf"));
     const auto mac = tools::how_to_get("install_name_tool");
-    EXPECT_NE(mac.find("the operating system's"), std::string::npos) << mac;
-    EXPECT_NE(mac.find("xcode-select --install"), std::string::npos) << mac;
-    EXPECT_TRUE(tools::how_to_get("no-such-tool").empty());
-}
+    expect(ne(mac.find("the operating system's"), std::string::npos)) << mac;
+    expect(ne(mac.find("xcode-select --install"), std::string::npos)) << mac;
+    expect(static_cast<bool>(tools::how_to_get("no-such-tool").empty()));
+}};
 
-XTEST(SubosTools, ATreeIsCopiedInProcessWithLinksModesAndTimes,
-      .area = "subos", .covers = {"TOOLS-PROVENANCE"}, .requires_ = {"posix"}) {
+Suite SubosTools__ATreeIsCopiedInProcessWithLinksModesAndTimes{"SubosTools.ATreeIsCopiedInProcessWithLinksModesAndTimes", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-copy-tree");
     const auto from = home.root() / "from";
     tk::write_file(from / "usr/bin/tool", "#!/bin/sh\necho tool\n");
@@ -112,20 +108,18 @@ XTEST(SubosTools, ATreeIsCopiedInProcessWithLinksModesAndTimes,
     tk::write_file(to / "already", "kept");
     auto copied = xlings::platform::copy_tree(from, to);
     fs::permissions(from / "etc/ro", fs::perms::owner_all);
-    ASSERT_TRUE(copied) << copied.error();
-    EXPECT_EQ(tk::read_file(to / "usr/bin/tool"), "#!/bin/sh\necho tool\n");
-    EXPECT_EQ(fs::status(to / "usr/bin/tool").permissions() & fs::perms::all,
-              fs::perms::owner_all | fs::perms::group_read);
-    EXPECT_TRUE(fs::is_symlink(to / "bin"));
-    EXPECT_EQ(fs::read_symlink(to / "bin"), fs::path("usr/bin"));
-    EXPECT_EQ(tk::read_file(to / "already"), "kept") << "merged into, not replaced";
-    EXPECT_EQ(fs::status(to / "etc/ro").permissions() & fs::perms::owner_write, fs::perms::none)
+    expect(fatal(static_cast<bool>(copied))) << copied.error();
+    expect(eq(tk::read_file(to / "usr/bin/tool"), "#!/bin/sh\necho tool\n"));
+    expect(eq(fs::status(to / "usr/bin/tool").permissions() & fs::perms::all, fs::perms::owner_all | fs::perms::group_read));
+    expect(static_cast<bool>(fs::is_symlink(to / "bin")));
+    expect(eq(fs::read_symlink(to / "bin"), fs::path("usr/bin")));
+    expect(eq(tk::read_file(to / "already"), "kept")) << "merged into, not replaced";
+    expect(eq(fs::status(to / "etc/ro").permissions() & fs::perms::owner_write, fs::perms::none))
         << "a read-only directory's mode is applied after its contents";
     fs::permissions(to / "etc/ro", fs::perms::owner_all);
-}
+}};
 
-XTEST(SubosTools, ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries,
-      .area = "subos", .covers = {"TOOL-RESOLVE"}, .requires_ = {"posix"}) {
+Suite SubosTools__ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries{"SubosTools.ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-tar");
     const auto tree = home.root() / "tree";
     tk::write_file(tree / "usr/bin/hello", "#!/bin/sh\necho hello\n");
@@ -133,21 +127,21 @@ XTEST(SubosTools, ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries,
     tk::write_file(tree / "etc/hostname", "luban\n");
     const auto archive = home.root() / "out.tar.gz";
     auto written = xlings::xim::write_tar_gz(tree, archive, xlings::xim::ArchiveOwner::Root);
-    ASSERT_TRUE(written) << written.error();
+    expect(fatal(static_cast<bool>(written))) << written.error();
 
     const auto back = home.root() / "back";
     auto extracted = xlings::xim::extract_archive(archive, back);
-    ASSERT_TRUE(extracted) << extracted.error();
-    EXPECT_EQ(tk::read_file(back / "usr/bin/hello"), "#!/bin/sh\necho hello\n");
-    EXPECT_TRUE(fs::is_symlink(back / "bin")) << "a link is stored as a link";
-    EXPECT_EQ(fs::read_symlink(back / "bin"), fs::path("usr/bin"));
+    expect(fatal(static_cast<bool>(extracted))) << extracted.error();
+    expect(eq(tk::read_file(back / "usr/bin/hello"), "#!/bin/sh\necho hello\n"));
+    expect(static_cast<bool>(fs::is_symlink(back / "bin"))) << "a link is stored as a link";
+    expect(eq(fs::read_symlink(back / "bin"), fs::path("usr/bin")));
 
     // Who the entries belong to, as the tar format records it: 0/0.
     const fs::path tar = fs::exists("/usr/bin/tar") ? "/usr/bin/tar" : "/bin/tar";
     if (fs::exists(tar)) {
         auto listed = tk::run({.argv = {tar.string(), "--numeric-owner", "-tvzf", archive.string()},
                                .env = {{"PATH", "/usr/bin:/bin"}}});
-        ASSERT_EQ(listed.exit_code, 0) << listed.transcript();
+        expect(fatal(eq(listed.exit_code, 0))) << listed.transcript();
         std::istringstream lines(listed.out);
         int entries = 0;
         for (std::string line; std::getline(lines, line);) {
@@ -158,10 +152,10 @@ XTEST(SubosTools, ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries,
             std::istringstream fields(line);
             std::vector<std::string> f;
             for (std::string w; fields >> w && f.size() < 4;) f.push_back(w);
-            ASSERT_GE(f.size(), 3u) << line;
-            if (f[1].find('/') != std::string::npos) EXPECT_EQ(f[1], "0/0") << line;
-            else EXPECT_TRUE(f.size() == 4 && f[2] == "0" && f[3] == "0") << line;
+            expect(fatal(ge(f.size(), 3u))) << line;
+            if (f[1].find('/') != std::string::npos) expect(eq(f[1], "0/0")) << line;
+            else expect(static_cast<bool>(f.size() == 4 && f[2] == "0" && f[3] == "0")) << line;
         }
-        EXPECT_GE(entries, 5);
+        expect(ge(entries, 5));
     }
-}
+}};

@@ -14,7 +14,6 @@
 #   0. (first, when the recipe made its bwrap setuid) a setuid bwrap enters but
 #      cannot forbid nested user namespaces: the doctor is not satisfied, and a
 #      policy that needs it refuses before the entry, with the fix.
-# xtest: covers=F12,DOC-ISOLATION,PROXY-NET-RESTRICTED-HOST,PRIVATE-USERNS-RESTRICTED-HOST requires=linux,xlings-bin,sudo,network
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 

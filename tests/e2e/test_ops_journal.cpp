@@ -2,16 +2,17 @@
 // operation, the processes it runs append to it under the trace they inherit,
 // credentials never reach it, and `self log` reads it back -- the bundle
 // without the home's paths or the user's name.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.observe;
 import xlings.core.xself.oplog;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -35,68 +36,66 @@ std::vector<Json> lines(const fs::path& f) {
 
 }  // namespace
 
-XTEST(OpsJournal, AnOperationIsOneFileItsChildrenJoin, .area = "self", .covers = {"OPS-JOURNAL"},
-      .requires_ = {"xlings-bin"}) {
+Suite OpsJournal__AnOperationIsOneFileItsChildrenJoin{"OpsJournal.AnOperationIsOneFileItsChildrenJoin", tag{"area:self"}, clause{"OPS-JOURNAL"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("ops-journal");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     auto made = home.xlings({"subos", "new", "probe", "--proxy", "socks5h://me:secret@127.0.0.1:1080"},
                             {{"XLINGS_TRACE_ID", "feedfacecafe0001"}});
     // Whatever the command answered, the journal has its start and its end.
     auto child = home.xlings({"subos", "list"}, {{"XLINGS_TRACE_ID", "feedfacecafe0001"}});
     std::optional<fs::path> mine;
     for (const auto& f : journals(home)) if (f.stem() == "feedfacecafe0001") mine = f;
-    ASSERT_TRUE(mine) << "no journal for the trace";
+    expect(fatal(static_cast<bool>(mine))) << "no journal for the trace";
     const auto ls = lines(*mine);
-    ASSERT_FALSE(ls.empty());
+    expect(fatal(!static_cast<bool>(ls.empty())));
     int ends = 0;
     for (const auto& l : ls) {
-        EXPECT_EQ(l.value("trace", ""), "feedfacecafe0001");
+        expect(eq(l.value("trace", ""), "feedfacecafe0001"));
         if (l.value("line", "") == "end") ++ends;
     }
-    EXPECT_EQ(ends, 2) << "two processes of one operation";
+    expect(eq(ends, 2)) << "two processes of one operation";
     const auto text = tk::read_file(*mine);
-    EXPECT_EQ(text.find("secret"), std::string::npos) << "a credential reached the journal";
-    EXPECT_NE(text.find("***@127.0.0.1"), std::string::npos) << text;
+    expect(eq(text.find("secret"), std::string::npos)) << "a credential reached the journal";
+    expect(ne(text.find("***@127.0.0.1"), std::string::npos)) << text;
 
     // A read-only command, or a dry run, changes nothing and records nothing
     // of its own (it joins the operation it is a step of, above).
     const auto before = journals(home).size();
-    EXPECT_EQ(home.xlings({"subos", "list"}).exit_code, 0);
+    expect(eq(home.xlings({"subos", "list"}).exit_code, 0));
     (void)home.xlings({"self", "uninstall", "--dry-run"});
-    EXPECT_EQ(journals(home).size(), before) << "a read-only command or a dry run left a journal";
+    expect(eq(journals(home).size(), before)) << "a read-only command or a dry run left a journal";
 
     auto listed = home.xlings({"self", "log"});
-    EXPECT_EQ(listed.exit_code, 0) << listed.transcript();
-    EXPECT_NE(listed.out.find("feedfacecafe"), std::string::npos) << listed.transcript();
+    expect(eq(listed.exit_code, 0)) << listed.transcript();
+    expect(ne(listed.out.find("feedfacecafe"), std::string::npos)) << listed.transcript();
     auto shown = home.xlings({"self", "log", "feedface"});
-    EXPECT_EQ(shown.exit_code, 0) << shown.transcript();
-    EXPECT_NE(shown.out.find("subos new probe"), std::string::npos) << shown.transcript();
+    expect(eq(shown.exit_code, 0)) << shown.transcript();
+    expect(ne(shown.out.find("subos new probe"), std::string::npos)) << shown.transcript();
     const auto bundleFile = home.root() / "op.bundle.ndjson";
     auto bundled = home.xlings({"self", "log", "feedface", "--bundle", bundleFile.string()});
-    EXPECT_EQ(bundled.exit_code, 0) << bundled.transcript();
-    EXPECT_EQ(tk::read_file(bundleFile).find(home.dir().string()), std::string::npos) << "the home's path is in the bundle";
-}
+    expect(eq(bundled.exit_code, 0)) << bundled.transcript();
+    expect(eq(tk::read_file(bundleFile).find(home.dir().string()), std::string::npos)) << "the home's path is in the bundle";
+}};
 
-XTEST(OpsJournal, CredentialsAndPathsAreTakenOut, .area = "self", .covers = {"OPS-JOURNAL"}) {
+Suite OpsJournal__CredentialsAndPathsAreTakenOut{"OpsJournal.CredentialsAndPathsAreTakenOut", tag{"area:self"}, clause{"OPS-JOURNAL"}, [] {
     namespace ops = xlings::observe::ops;
     const std::vector<std::string> argv{"install", "--token", "abc", "--password=x", "https://u:p@host/x", "plain",
                                         "--env", "PLAIN=v", "--env=K=v2", "API_SECRET=s", "a=b"};
     const auto r = ops::redact_argv(argv);
-    EXPECT_EQ(r, (std::vector<std::string>{"install", "--token", "***", "--password=***", "https://***@host/x", "plain",
-                                           "--env", "PLAIN=***", "--env=K=***", "API_SECRET=***", "a=b"}));
+    expect(eq(r, (std::vector<std::string>{"install", "--token", "***", "--password=***", "https://***@host/x", "plain",
+                                           "--env", "PLAIN=***", "--env=K=***", "API_SECRET=***", "a=b"})));
     const auto b = xlings::xself::redact_for_bundle("/home/someone/.xlings/x /home/someone/y someone", "/home/someone/.xlings",
                                                     "/home/someone", "someone");
-    EXPECT_EQ(b, "$XLINGS_HOME/x ~/y user");  // privacy-ok: the fixture of the redaction itself
-}
+    expect(eq(b, "$XLINGS_HOME/x ~/y user"));  // privacy-ok: the fixture of the redaction itself
+}};
 
 // What a system's own xlings recorded is found from the operation that made
 // it (design 2026-10-21 §7.4): `self log` follows a link line into the other
 // home's journal of the same trace, and `--subos` names the latest operation
 // on a subos (`luban status <name> --log`).
-XTEST(OpsJournal, ALinkLeadsToTheSystemsOwnRecord, .area = "self", .covers = {"OPS-LINK"},
-      .requires_ = {"xlings-bin"}) {
+Suite OpsJournal__ALinkLeadsToTheSystemsOwnRecord{"OpsJournal.ALinkLeadsToTheSystemsOwnRecord", tag{"area:self"}, clause{"OPS-LINK"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("ops-link");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto domain = home.root() / "domain-home";
     const std::string trace = "feedfacecafe0002";
     const auto outer = home.dir() / "logs" / "ops" / "2026-10-21" / (trace + ".ndjson");
@@ -115,10 +114,10 @@ XTEST(OpsJournal, ALinkLeadsToTheSystemsOwnRecord, .area = "self", .covers = {"O
         Json{{"line", "cancelled"}, {"ts", "2026-10-21T10:00:05Z"}, {"trace", trace}, {"proc", "bbbbbbbb"},
              {"by", "SIGTERM"}}.dump() + "\n");
     auto shown = home.xlings({"self", "log", "--subos", "desk"});
-    ASSERT_EQ(shown.exit_code, 0) << shown.transcript();
-    EXPECT_NE(shown.out.find("subos new desk"), std::string::npos) << shown.out;
-    EXPECT_NE(shown.out.find("↳ in"), std::string::npos) << shown.out;
-    EXPECT_NE(shown.out.find("interface subos_command"), std::string::npos) << "the system's own part, shown in place\n" << shown.out;
-    EXPECT_NE(shown.out.find("cancelled"), std::string::npos) << shown.out;
-    EXPECT_NE(shown.out.find("exit 130"), std::string::npos) << shown.out;
-}
+    expect(fatal(eq(shown.exit_code, 0))) << shown.transcript();
+    expect(ne(shown.out.find("subos new desk"), std::string::npos)) << shown.out;
+    expect(ne(shown.out.find("↳ in"), std::string::npos)) << shown.out;
+    expect(ne(shown.out.find("interface subos_command"), std::string::npos)) << "the system's own part, shown in place\n" << shown.out;
+    expect(ne(shown.out.find("cancelled"), std::string::npos)) << shown.out;
+    expect(ne(shown.out.find("exit 130"), std::string::npos)) << shown.out;
+}};

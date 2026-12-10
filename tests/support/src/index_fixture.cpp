@@ -1,10 +1,10 @@
-module xlings.testkit.index_fixture;
+module xlings.test.support.index_fixture;
 import std;
-import xlings.testkit.fixture;
+import xlings.test.support.fixture;
 import xlings.libs.json;
 import xlings.libs.sha256;
 
-namespace xlings::testkit::index_fixture {
+namespace xlings::test::index_fixture {
 namespace {
 namespace fs = std::filesystem;
 void write(const fs::path& file, std::string_view data) {

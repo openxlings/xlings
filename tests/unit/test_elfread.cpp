@@ -16,18 +16,20 @@
 //     XLINGS_ELFREAD_ORACLE + XLINGS_ELFREAD_STORE. Skipped when unset, which
 //     is CI; run locally it is the only test that can catch this parser being
 //     self-consistently wrong.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import mcpplibs.xpkg;
 import xlings.libs.elfread;
 import xlings.platform;
 import xlings.platform.target;
 
+import mcpplibs.os;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace er = xlings::elfread;
-namespace tk = xlings::testkit;
+namespace tk = xlings::test;
 
 namespace {
 
@@ -42,7 +44,7 @@ struct TempDir {
 
 }  // namespace
 
-TEST(ElfRead, ReadsInterpreterAndRunpath) {
+Suite ElfRead__ReadsInterpreterAndRunpath{"ElfRead.ReadsInterpreterAndRunpath", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "exe", {
         .interp  = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -50,13 +52,13 @@ TEST(ElfRead, ReadsInterpreterAndRunpath) {
     });
 
     auto info = er::read(file);
-    ASSERT_TRUE(info.has_value());
-    EXPECT_EQ(info->interpreter, "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2");
-    EXPECT_TRUE(info->fromRunpath);
-    ASSERT_EQ(info->searchPaths.size(), 2u);
-    EXPECT_EQ(info->searchPaths[0], "/store/node/18/lib");
-    EXPECT_EQ(info->searchPaths[1], "/store/glibc/2.39/lib64");
-}
+    expect(fatal(static_cast<bool>(info.has_value())));
+    expect(eq(info->interpreter, "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2"));
+    expect(static_cast<bool>(info->fromRunpath));
+    expect(fatal(eq(info->searchPaths.size(), 2u)));
+    expect(eq(info->searchPaths[0], "/store/node/18/lib"));
+    expect(eq(info->searchPaths[1], "/store/glibc/2.39/lib64"));
+}};
 
 // RUNPATH wins over RPATH, and the loser is not appended.
 //
@@ -64,7 +66,7 @@ TEST(ElfRead, ReadsInterpreterAndRunpath) {
 // were calibrated against that reader. Concatenating the two -- the obvious
 // "be thorough" mistake -- would make every binary carrying both tags report
 // search paths the loader never consults.
-TEST(ElfRead, RunpathWinsOverRpathAndDoesNotConcatenate) {
+Suite ElfRead__RunpathWinsOverRpathAndDoesNotConcatenate{"ElfRead.RunpathWinsOverRpathAndDoesNotConcatenate", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "both", {
         .interp  = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -73,13 +75,13 @@ TEST(ElfRead, RunpathWinsOverRpathAndDoesNotConcatenate) {
     });
 
     auto info = er::read(file);
-    ASSERT_TRUE(info.has_value());
-    ASSERT_EQ(info->searchPaths.size(), 1u);
-    EXPECT_EQ(info->searchPaths[0], "/modern/runpath");
-    EXPECT_TRUE(info->fromRunpath);
-}
+    expect(fatal(static_cast<bool>(info.has_value())));
+    expect(fatal(eq(info->searchPaths.size(), 1u)));
+    expect(eq(info->searchPaths[0], "/modern/runpath"));
+    expect(static_cast<bool>(info->fromRunpath));
+}};
 
-TEST(ElfRead, FallsBackToRpathWhenNoRunpath) {
+Suite ElfRead__FallsBackToRpathWhenNoRunpath{"ElfRead.FallsBackToRpathWhenNoRunpath", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "legacy", {
         .interp = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -87,49 +89,49 @@ TEST(ElfRead, FallsBackToRpathWhenNoRunpath) {
     });
 
     auto info = er::read(file);
-    ASSERT_TRUE(info.has_value());
-    EXPECT_FALSE(info->fromRunpath);
-    ASSERT_EQ(info->searchPaths.size(), 2u);
-    EXPECT_EQ(info->searchPaths[0], "/legacy/a");
-}
+    expect(fatal(static_cast<bool>(info.has_value())));
+    expect(!static_cast<bool>(info->fromRunpath));
+    expect(fatal(eq(info->searchPaths.size(), 2u)));
+    expect(eq(info->searchPaths[0], "/legacy/a"));
+}};
 
 // A shared library or a static executable has no PT_INTERP. The old reader
 // expressed this as "patchelf exited non-zero, so the string is empty"; this
 // one has to say the same thing, because the caller skips on an empty
 // interpreter and a change here would silently widen or narrow the audit.
-TEST(ElfRead, NoInterpreterIsReadNotAnError) {
+Suite ElfRead__NoInterpreterIsReadNotAnError{"ElfRead.NoInterpreterIsReadNotAnError", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "lib.so", {
         .runpath = "/store/somewhere/lib",
     });
 
     auto info = er::read(file);
-    ASSERT_TRUE(info.has_value()) << "a library is readable; it just has no interpreter";
-    EXPECT_TRUE(info->interpreter.empty());
-    ASSERT_EQ(info->searchPaths.size(), 1u);
-}
+    expect(fatal(static_cast<bool>(info.has_value()))) << "a library is readable; it just has no interpreter";
+    expect(static_cast<bool>(info->interpreter.empty()));
+    expect(fatal(eq(info->searchPaths.size(), 1u)));
+}};
 
-TEST(ElfRead, NonElfIsNullopt) {
+Suite ElfRead__NonElfIsNullopt{"ElfRead.NonElfIsNullopt", [] {
     TempDir tmp;
     const auto file = tmp.root / "script.sh";
     std::ofstream(file) << "#!/bin/sh\necho hello\n";
 
-    EXPECT_FALSE(er::is_elf(file));
-    EXPECT_FALSE(er::read(file).has_value());
-}
+    expect(!static_cast<bool>(er::is_elf(file)));
+    expect(!static_cast<bool>(er::read(file).has_value()));
+}};
 
-TEST(ElfRead, MissingFileIsNullopt) {
+Suite ElfRead__MissingFileIsNullopt{"ElfRead.MissingFileIsNullopt", [] {
     TempDir tmp;
-    EXPECT_FALSE(er::read(tmp.root / "does-not-exist").has_value());
-    EXPECT_FALSE(er::is_elf(tmp.root / "does-not-exist"));
-}
+    expect(!static_cast<bool>(er::read(tmp.root / "does-not-exist").has_value()));
+    expect(!static_cast<bool>(er::is_elf(tmp.root / "does-not-exist")));
+}};
 
 // Truncation must not produce a plausible answer.
 //
 // The failure this guards is specific: reading a string field without checking
 // that it is NUL-terminated inside the file yields whatever trailing bytes
 // exist, which formats as a path and compares as a path and is not one.
-TEST(ElfRead, TruncatedFileDoesNotInventFields) {
+Suite ElfRead__TruncatedFileDoesNotInventFields{"ElfRead.TruncatedFileDoesNotInventFields", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "truncated", {
         .interp  = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -142,15 +144,15 @@ TEST(ElfRead, TruncatedFileDoesNotInventFields) {
     // Either "cannot read it" or "read it and found nothing" is acceptable.
     // Returning a path that is not in the file is not.
     if (info) {
-        EXPECT_TRUE(info->interpreter.empty()
-                    || info->interpreter.starts_with("/store/glibc/"));
+        expect(static_cast<bool>(info->interpreter.empty()
+                    || info->interpreter.starts_with("/store/glibc/")));
         for (const auto& p : info->searchPaths) {
-            EXPECT_TRUE(p.starts_with("/store/")) << "invented entry: " << p;
+            expect(static_cast<bool>(p.starts_with("/store/"))) << "invented entry: " << p;
         }
     }
-}
+}};
 
-TEST(ElfRead, DynamicWithoutStrtabYieldsNoPaths) {
+Suite ElfRead__DynamicWithoutStrtabYieldsNoPaths{"ElfRead.DynamicWithoutStrtabYieldsNoPaths", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "nostrtab", {
         .interp = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -158,43 +160,42 @@ TEST(ElfRead, DynamicWithoutStrtabYieldsNoPaths) {
     });
 
     auto info = er::read(file);
-    ASSERT_TRUE(info.has_value());
-    EXPECT_FALSE(info->interpreter.empty());
-    EXPECT_TRUE(info->searchPaths.empty());
-}
+    expect(fatal(static_cast<bool>(info.has_value())));
+    expect(!static_cast<bool>(info->interpreter.empty()));
+    expect(static_cast<bool>(info->searchPaths.empty()));
+}};
 
 // The libraries it names, in the order the loader loads them (a Luban
 // system's self-check resolves each, design 2026-10-16 L §11).
-TEST(ElfRead, NeededIsEveryLibraryInOrder) {
-    const auto dir = std::filesystem::temp_directory_path() / std::format("elfread-needed-{}", ::testing::UnitTest::GetInstance()->random_seed());
+Suite ElfRead__NeededIsEveryLibraryInOrder{"ElfRead.NeededIsEveryLibraryInOrder", [] {
+    const auto dir = std::filesystem::temp_directory_path() / std::format("elfread-needed-{}", mcpplibs::mtest::seed());
     std::filesystem::create_directories(dir);
     const auto file = tk::write_elf(dir / "prog", {.interp = "/lib64/ld-linux-x86-64.so.2", .runpath = "$ORIGIN/../lib",
                                                      .needed = {"libz.so.1", "libc.so.6"}});
     const auto info = er::read(file);
-    ASSERT_TRUE(info);
-    EXPECT_EQ(info->needed, (std::vector<std::string>{"libz.so.1", "libc.so.6"}));
-    EXPECT_EQ(info->searchPaths, (std::vector<std::string>{"$ORIGIN/../lib"}));
+    expect(fatal(static_cast<bool>(info)));
+    expect(eq(info->needed, (std::vector<std::string>{"libz.so.1", "libc.so.6"})));
+    expect(eq(info->searchPaths, (std::vector<std::string>{"$ORIGIN/../lib"})));
     const auto none = er::read(tk::write_elf(dir / "static", {.interp = "/lib/ld-musl-x86_64.so.1"}));
-    ASSERT_TRUE(none);
-    EXPECT_TRUE(none->needed.empty());
+    expect(fatal(static_cast<bool>(none)));
+    expect(static_cast<bool>(none->needed.empty()));
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
-}
+}};
 
 // The machine a file is for, and the one table that names it (design
 // 2026-11-27 §5.1): every architecture this client is built for is in
 // libxpkg's table, and on Linux this test binary's own header names the host.
-XTEST(ElfRead, ReadsTheMachineAndTheClassAndTheTableNamesThem,
-      .area = "xim", .covers = {"ARCH-IDENTITY"}) {
+Suite ElfRead__ReadsTheMachineAndTheClassAndTheTableNamesThem{"ElfRead.ReadsTheMachineAndTheClassAndTheTableNamesThem", tag{"area:xim"}, clause{"ARCH-IDENTITY"}, [] {
     namespace xp = mcpplibs::xpkg;
     TempDir tmp;
     auto arm = er::read(tk::write_elf(tmp.root / "arm", {.machine = 183}));
-    ASSERT_TRUE(arm.has_value());
-    EXPECT_EQ(arm->machine, 183);
-    EXPECT_EQ(arm->bits, 64);
+    expect(fatal(static_cast<bool>(arm.has_value())));
+    expect(eq(arm->machine, 183));
+    expect(eq(arm->bits, 64));
     const auto* id = xp::find_arch_by_elf(arm->machine, arm->bits);
-    ASSERT_NE(id, nullptr);
-    EXPECT_EQ(id->name, "aarch64");
+    expect(fatal(ne(id, nullptr)));
+    expect(eq(id->name, "aarch64"));
 
     // A 32-bit header (ELFCLASS32, EM_ARM) with no program headers.
     std::string header(52, '\0');
@@ -202,24 +203,24 @@ XTEST(ElfRead, ReadsTheMachineAndTheClassAndTheTableNamesThem,
     header[4] = 1; header[5] = 1; header[6] = 1; header[18] = 40;
     std::ofstream(tmp.root / "arm32", std::ios::binary) << header;
     auto arm32 = er::read(tmp.root / "arm32");
-    ASSERT_TRUE(arm32.has_value());
-    EXPECT_EQ(arm32->bits, 32);
+    expect(fatal(static_cast<bool>(arm32.has_value())));
+    expect(eq(arm32->bits, 32));
     id = xp::find_arch_by_elf(arm32->machine, arm32->bits);
-    ASSERT_NE(id, nullptr);
-    EXPECT_EQ(id->name, "arm");
+    expect(fatal(ne(id, nullptr)));
+    expect(eq(id->name, "arm"));
 
     // Every spelling platform::build_arch() has.
     for (std::string_view arch : {"x86_64", "aarch64", "arm64", "x86"})
-        EXPECT_NE(xp::find_arch(arch), nullptr) << arch;
-    EXPECT_NE(xp::find_arch(xlings::platform::build_arch()), nullptr);
-    if constexpr (xlings::platform::is_linux) {
+        expect(ne(xp::find_arch(arch), nullptr)) << arch;
+    expect(ne(xp::find_arch(xlings::platform::build_arch()), nullptr));
+    if constexpr (mcpplibs::os::is_linux) {
         auto self = er::read(xlings::platform::get_executable_path());
-        ASSERT_TRUE(self.has_value());
+        expect(fatal(static_cast<bool>(self.has_value())));
         const auto* host = xp::find_arch_by_elf(self->machine, self->bits);
-        ASSERT_NE(host, nullptr);
-        EXPECT_EQ(std::string(host->name), xp::normalize_arch(xlings::platform::build_arch()));
+        expect(fatal(ne(host, nullptr)));
+        expect(eq(std::string(host->name), xp::normalize_arch(xlings::platform::build_arch())));
     }
-}
+}};
 
 // ── the oracle ───────────────────────────────────────────────────────
 //
@@ -232,12 +233,12 @@ XTEST(ElfRead, ReadsTheMachineAndTheClassAndTheTableNamesThem,
 //   XLINGS_ELFREAD_ORACLE=/path/to/patchelf \
 //   XLINGS_ELFREAD_STORE=$HOME/.xlings/data/xpkgs \
 //     mcpp test
-TEST(ElfRead, AgreesWithPatchelfOverARealStore) {
+Suite ElfRead__AgreesWithPatchelfOverARealStore{"ElfRead.AgreesWithPatchelfOverARealStore", [] {
     const char* oracle = std::getenv("XLINGS_ELFREAD_ORACLE");
     const char* store  = std::getenv("XLINGS_ELFREAD_STORE");
     if (!oracle || !store) {
-        GTEST_SKIP() << "set XLINGS_ELFREAD_ORACLE and XLINGS_ELFREAD_STORE "
-                        "to cross-check against real patchelf";
+        skip((std::ostringstream{} << "set XLINGS_ELFREAD_ORACLE and XLINGS_ELFREAD_STORE "
+                        "to cross-check against real patchelf").str());
     }
 
     const auto trim = [](std::string v) {
@@ -274,9 +275,9 @@ TEST(ElfRead, AgreesWithPatchelfOverARealStore) {
 
         const auto path = it->path().string();
         auto info = er::read(it->path());
-        ASSERT_TRUE(info.has_value()) << "elfread refused a real ELF: " << path;
+        expect(fatal(static_cast<bool>(info.has_value()))) << "elfread refused a real ELF: " << path;
 
-        EXPECT_EQ(info->interpreter, ask("--print-interpreter", path))
+        expect(eq(info->interpreter, ask("--print-interpreter", path)))
             << "interpreter disagreement on " << path;
 
         std::string joined;
@@ -284,15 +285,15 @@ TEST(ElfRead, AgreesWithPatchelfOverARealStore) {
             if (!joined.empty()) joined += ':';
             joined += p;
         }
-        EXPECT_EQ(joined, ask("--print-rpath", path))
+        expect(eq(joined, ask("--print-rpath", path)))
             << "rpath disagreement on " << path;
 
         if (!info->interpreter.empty()) ++withInterp;
         ++checked;
     }
 
-    EXPECT_GT(checked, 0) << "no ELF found under " << store;
-    EXPECT_GT(withInterp, 0)
+    expect(gt(checked, 0)) << "no ELF found under " << store;
+    expect(gt(withInterp, 0))
         << "sampled " << checked << " ELFs and none had an interpreter — "
            "the comparison never exercised the interesting path";
-}
+}};

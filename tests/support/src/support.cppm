@@ -1,6 +1,8 @@
-export module xlings.testkit;
+export module xlings.test.support;
 
 import std;
+import mcpplibs.mtest;
+import mcpplibs.os;
 import xlings.libs.json;
 
 // End-to-end test support (design §24.3, checkpoint T1).
@@ -15,59 +17,23 @@ import xlings.libs.json;
 //   which environment `run()` starts from NOTHING and adds what the test
 //                     names. Inheriting is what let XLINGS_ACTIVE_SUBOS from a
 //                     developer's shell decide which subos a unit test saw.
-//   why it did not run `check_requirements()`: a missing capability is a skip
-//                     on a developer machine and a FAILURE on a CI lane that
-//                     declared it (XDEV_LANE_CAPS). A lane that silently skips
-//                     its own subject is F13 in the design.
-export namespace xlings::testkit {
+//   why it did not run a case states what it needs as mtest attributes:
+//                     `only{platform::linux}` for a place, a capability of
+//                     `xlings::test::cap` for the rest (X1, design 2026-12-11
+//                     §16.1). The program answers it and lists the reason of a
+//                     skip; a CI job that must run a capability's cases states
+//                     it in mtest's host requirements, so it cannot skip them.
+export namespace xlings::test {
 
 namespace fs = std::filesystem;
 
-// The platform, as constants for `if constexpr`. Spelled like
-// xlings::platform's, and not imported from it: the tool that measures the
-// product does not share its modules.
-#if defined(_WIN32)
-inline constexpr bool is_windows = true;
-#else
-inline constexpr bool is_windows = false;
-#endif
-#if defined(__APPLE__)
-inline constexpr bool is_macos = true;
-#else
-inline constexpr bool is_macos = false;
-#endif
-#if defined(__linux__)
-inline constexpr bool is_linux = true;
-#else
-inline constexpr bool is_linux = false;
-#endif
-inline constexpr bool is_posix = !is_windows;
-
-// ── Metadata ─────────────────────────────────────────────────────────
-
-enum class Cost { Fast, Medium, Slow };
-
-struct Meta {
-    std::string area;                    // "subos", "xim", "testkit", ...
-    Cost cost { Cost::Fast };
-    std::vector<std::string> covers;     // requirement IDs (tests/requirements.toml)
-    std::vector<std::string> requires_;  // capabilities, see `capability_names()`
-    std::vector<std::string> resources;  // exclusive locks: "sandbox", "port:8080", ...
-    // "flow" for a test that runs the fake provider: it proves the path is
-    // wired, not that anything is isolated. Isolation requirement IDs are only
-    // covered by "isolation" tests (design §24.4).
-    std::string proves { "flow" };
-};
-
-std::string_view to_string(Cost c);
-
-// Static registration; returns true so it can initialise a namespace-scope
-// bool. Every registered test is written to $XTEST_META_OUT (NDJSON) at exit,
-// whether or not it ran -- the coverage map needs the tests a filter skipped.
-bool register_meta(std::string_view test, Meta meta);
-
-// The registry, for xdev and for testkit's own tests.
-const std::map<std::string, Meta, std::less<>>& registry();
+// The platform, as constants for `if constexpr`: mcpplibs.os' (design 2026-12-11 §9), the same
+// the tests branch on, and not xlings::platform's -- the tool that measures the product does not
+// share its modules.
+inline constexpr bool is_windows = mcpplibs::os::is_windows;
+inline constexpr bool is_macos = mcpplibs::os::is_macos;
+inline constexpr bool is_linux = mcpplibs::os::is_linux;
+inline constexpr bool is_posix = mcpplibs::os::is_posix;
 
 // ── Capabilities ─────────────────────────────────────────────────────
 
@@ -82,23 +48,11 @@ std::optional<std::string> probe(std::string_view capability);
 // For the tools around the tests (xdev): this process's environment, and
 // what std::system's return value means, without their own system headers.
 void set_env(const std::string& name, const std::string& value);
+// Removes a variable from this process's environment.
+void unset_env(const std::string& name);
 // The command's exit code, or 128 + the signal that ended it; -1 when the
 // shell itself could not run.
 int system_exit_code(int raw);
-
-// The capabilities this lane promised, from XDEV_LANE_CAPS (comma separated).
-bool lane_declares(std::string_view capability);
-
-struct Verdict {
-    bool fail { false };     // true: report as a failure, false: a skip
-    std::string reason;
-};
-
-// nullopt = run the test. The lane's declarations come from XDEV_LANE_CAPS;
-// the second form takes them explicitly (the rule itself is tested that way).
-std::optional<Verdict> check_requirements(const Meta& meta);
-std::optional<Verdict> check_requirements(const Meta& meta,
-                                          std::span<const std::string> lane_caps);
 
 // ── Processes ────────────────────────────────────────────────────────
 
@@ -157,7 +111,9 @@ public:
     // next to it. `name` only makes the directory recognisable.
     // Its default index/payloads use an owned loopback HTTP fixture. Only an
     // XTEST explicitly requiring network selects the real mirror.
-    static Home isolated(std::string_view name);
+    // `network`: the real mirror (a case that declares cap::network); else the
+    // owned loopback fixture.
+    static Home isolated(std::string_view name, bool network = false);
 
     Home(Home&&) noexcept;
     Home& operator=(Home&&) noexcept;
@@ -193,17 +149,8 @@ private:
 
 // ── Failure capture ──────────────────────────────────────────────────
 
-// Installed by xtest.hpp: whether the running test has failed, and its name.
-using FailureProbe = bool (*)();
-using NameProbe = std::string (*)();
-void set_probes(FailureProbe failed, NameProbe name);
-
 // Where failure artefacts go: $XTEST_ARTIFACTS, else target/xtest-artifacts.
 fs::path artifacts_dir();
-
-// Write the result line for one finished test to $XTEST_RESULTS_OUT.
-void record_result(std::string_view test, std::string_view status,
-                   long long elapsed_ms, std::string_view message);
 
 // This process's arguments, argv[0] first, as the system split them: on
 // Windows CommandLineToArgvW over the command line it was created with (the
@@ -250,4 +197,66 @@ struct ElfOptions {
 };
 fs::path write_elf(const fs::path& path, const ElfOptions& options);
 
-}  // namespace xlings::testkit
+// ── Capabilities (mtest) ─────────────────────────────────────────────
+
+// What a case may need of the machine beyond its place, answered once per
+// process by probe(). A case names them as attributes:
+//   Suite s{"name", cap::sandbox, [] { ... }};
+namespace cap {
+inline const mcpplibs::mtest::capability xlings_bin{"xlings-bin", {.test = [] { return !probe("xlings-bin"); }}};
+inline const mcpplibs::mtest::capability pty{"pty", {.test = [] { return !probe("pty"); }}};
+inline const mcpplibs::mtest::capability userns{"userns", {.test = [] { return !probe("userns"); }}};
+inline const mcpplibs::mtest::capability mntns_owner{"mntns-owner", {.test = [] { return !probe("mntns-owner"); }}};
+inline const mcpplibs::mtest::capability bwrap{"bwrap", {.test = [] { return !probe("bwrap"); }}};
+inline const mcpplibs::mtest::capability sandbox{"sandbox", {.test = [] { return !probe("sandbox"); }}};
+inline const mcpplibs::mtest::capability network{"network", {.test = [] { return !probe("network"); }}};
+inline const mcpplibs::mtest::capability root{"root", {.test = [] { return !probe("root"); }}};
+inline const mcpplibs::mtest::capability sudo{"sudo", {.test = [] { return !probe("sudo"); }}};
+inline const mcpplibs::mtest::capability pasta{"pasta", {.test = [] { return !probe("pasta"); }}};
+inline const mcpplibs::mtest::capability landlock{"landlock", {.test = [] { return !probe("landlock"); }}};
+inline const mcpplibs::mtest::capability docker{"docker", {.test = [] { return !probe("docker"); }}};
+inline const mcpplibs::mtest::capability qemu{"qemu", {.test = [] { return !probe("qemu"); }}};
+inline const mcpplibs::mtest::capability kvm{"kvm", {.test = [] { return !probe("kvm"); }}};
+inline const mcpplibs::mtest::capability static_xlings{"static-xlings", {.test = [] { return !probe("static-xlings"); }}};
+inline const mcpplibs::mtest::capability other_volume{"other-volume", {.test = [] { return !probe("other-volume"); }}};
+}  // namespace cap
+
+// ── Fixtures ─────────────────────────────────────────────────────────
+
+// A case of a fixture type: SetUp, the body, then TearDown whatever the body
+// did (a fatal expectation ends the body by an exception).
+template <class F>
+void run_fixture(F& f) {
+    if constexpr (requires { f.SetUp(); }) f.SetUp();
+    struct after {
+        F& f;
+        ~after() { if constexpr (requires { f.TearDown(); }) f.TearDown(); }
+    } guard{f};
+    f.body_();
+}
+
+// A program-wide environment: made before the first case of the program and
+// torn down after the last (SetUp and TearDown, when the type has them).
+template <class E>
+struct global_environment {
+    E env;
+    global_environment() { if constexpr (requires { env.SetUp(); }) env.SetUp(); }
+    ~global_environment() { if constexpr (requires { env.TearDown(); }) env.TearDown(); }
+};
+
+// The running case's identifier as a file name ('/' and ':' replaced), for
+// a directory of its own.
+inline std::string case_slug() {
+    auto name = mcpplibs::mtest::current_case();
+    for (auto& c : name) if (c == '/' || c == '\\' || c == ':' || c == ' ') c = '_';
+    return name.empty() ? std::string("case") : name;
+}
+
+// What this process writes to its standard output or error between the two
+// calls, for a case that checks a function's printing.
+void capture_stdout();
+std::string captured_stdout();
+void capture_stderr();
+std::string captured_stderr();
+
+}  // namespace xlings::test

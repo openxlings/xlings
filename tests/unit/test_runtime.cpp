@@ -4,14 +4,7 @@
 // Split out of the former single 12.7k-line test_main.cpp. Section order
 // and contents are unchanged; only the file boundary is new.
 
-#include <gtest/gtest.h>
-#include <iomanip>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
-#if !defined(_WIN32)
-#include <unistd.h>  // geteuid — AtomicWriteTest skips permission cases as root
-#endif
+
 
 import std;
 import xlings.i18n;
@@ -55,6 +48,13 @@ import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
+import mcpplibs.os;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace os = mcpplibs::os;
+namespace cap = xlings::test::cap;
 // `prompt()` returns a variant of three outcomes (see EventStream::Outcome).
 // These tests are about the round trip and not about the variant, so the value
 // is pulled out once here.
@@ -134,53 +134,64 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // Profile generation tests
 // ============================================================
 
-class ProfileTest : public ::testing::Test {
-protected:
+struct ProfileTest {
     std::filesystem::path testDir_;
 
-    void SetUp() override {
+    void SetUp() {
         testDir_ = std::filesystem::temp_directory_path() / "xlings_profile_test";
         std::filesystem::create_directories(testDir_);
     }
 
-    void TearDown() override {
+    void TearDown() {
         std::error_code ec;
         std::filesystem::remove_all(testDir_, ec);
     }
 };
 
-TEST_F(ProfileTest, LoadCurrentEmpty) {
+struct ProfileTest__LoadCurrentEmpty : ProfileTest { void body_(); };
+
+Suite ProfileTest__LoadCurrentEmpty_case{"ProfileTest.LoadCurrentEmpty", [] { ProfileTest__LoadCurrentEmpty f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__LoadCurrentEmpty::body_() {
     // No profile file → returns generation 0
     auto gen = xlings::profile::load_current(testDir_);
-    EXPECT_EQ(gen.number, 0);
-    EXPECT_TRUE(gen.packages.empty());
+    expect(eq(gen.number, 0));
+    expect(static_cast<bool>(gen.packages.empty()));
 }
 
-TEST_F(ProfileTest, CommitAndLoadRoundTrip) {
+struct ProfileTest__CommitAndLoadRoundTrip : ProfileTest { void body_(); };
+
+Suite ProfileTest__CommitAndLoadRoundTrip_case{"ProfileTest.CommitAndLoadRoundTrip", [] { ProfileTest__CommitAndLoadRoundTrip f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__CommitAndLoadRoundTrip::body_() {
     std::map<std::string, std::string> packages = {
         {"gcc", "15.1.0"},
         {"node", "22.0.0"},
     };
     int rc = xlings::profile::commit(testDir_, packages, "install gcc+node");
-    EXPECT_EQ(rc, 0);
+    expect(eq(rc, 0));
 
     auto gen = xlings::profile::load_current(testDir_);
-    EXPECT_EQ(gen.number, 1);
-    EXPECT_EQ(gen.packages.size(), 2u);
-    EXPECT_EQ(gen.packages["gcc"], "15.1.0");
-    EXPECT_EQ(gen.packages["node"], "22.0.0");
+    expect(eq(gen.number, 1));
+    expect(eq(gen.packages.size(), 2u));
+    expect(eq(gen.packages["gcc"], "15.1.0"));
+    expect(eq(gen.packages["node"], "22.0.0"));
 
     // Second commit
     packages["python"] = "3.12.0";
     rc = xlings::profile::commit(testDir_, packages, "add python");
-    EXPECT_EQ(rc, 0);
+    expect(eq(rc, 0));
 
     gen = xlings::profile::load_current(testDir_);
-    EXPECT_EQ(gen.number, 2);
-    EXPECT_EQ(gen.packages.size(), 3u);
+    expect(eq(gen.number, 2));
+    expect(eq(gen.packages.size(), 3u));
 }
 
-TEST_F(ProfileTest, ListGenerations) {
+struct ProfileTest__ListGenerations : ProfileTest { void body_(); };
+
+Suite ProfileTest__ListGenerations_case{"ProfileTest.ListGenerations", [] { ProfileTest__ListGenerations f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__ListGenerations::body_() {
     std::map<std::string, std::string> p1 = {{"gcc", "15.1.0"}};
     std::map<std::string, std::string> p2 = {{"gcc", "15.1.0"}, {"node", "22.0.0"}};
 
@@ -188,14 +199,18 @@ TEST_F(ProfileTest, ListGenerations) {
     xlings::profile::commit(testDir_, p2, "add node");
 
     auto gens = xlings::profile::list_generations(testDir_);
-    EXPECT_EQ(gens.size(), 2u);
-    EXPECT_EQ(gens[0].number, 1);
-    EXPECT_EQ(gens[0].packages.size(), 1u);
-    EXPECT_EQ(gens[1].number, 2);
-    EXPECT_EQ(gens[1].packages.size(), 2u);
+    expect(eq(gens.size(), 2u));
+    expect(eq(gens[0].number, 1));
+    expect(eq(gens[0].packages.size(), 1u));
+    expect(eq(gens[1].number, 2));
+    expect(eq(gens[1].packages.size(), 2u));
 }
 
-TEST_F(ProfileTest, Rollback) {
+struct ProfileTest__Rollback : ProfileTest { void body_(); };
+
+Suite ProfileTest__Rollback_case{"ProfileTest.Rollback", [] { ProfileTest__Rollback f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__Rollback::body_() {
     std::map<std::string, std::string> p1 = {{"gcc", "15.1.0"}};
     std::map<std::string, std::string> p2 = {{"gcc", "15.1.0"}, {"node", "22.0.0"}};
 
@@ -203,48 +218,64 @@ TEST_F(ProfileTest, Rollback) {
     xlings::profile::commit(testDir_, p2, "add node");
 
     auto selection = xlings::profile::rollback(testDir_, 1);
-    ASSERT_TRUE(selection.has_value()) << selection.error();
+    expect(fatal(static_cast<bool>(selection.has_value()))) << selection.error();
 
     // rollback hands the selection back so the caller can apply it through
     // the real switch path. Returning it *is* the fix: this used to write a
     // .workspace.xvm.yaml that nothing read, so no version ever moved.
-    ASSERT_EQ(selection->size(), 1u);
-    EXPECT_EQ(selection->at("gcc"), "15.1.0");
+    expect(fatal(eq(selection->size(), 1u)));
+    expect(eq(selection->at("gcc"), "15.1.0"));
 
     auto gen = xlings::profile::load_current(testDir_);
-    EXPECT_EQ(gen.number, 1);
-    EXPECT_EQ(gen.packages.size(), 1u);
-    EXPECT_EQ(gen.packages["gcc"], "15.1.0");
+    expect(eq(gen.number, 1));
+    expect(eq(gen.packages.size(), 1u));
+    expect(eq(gen.packages["gcc"], "15.1.0"));
 }
 
-TEST_F(ProfileTest, RollbackToGenerationZeroSelectsNothing) {
+struct ProfileTest__RollbackToGenerationZeroSelectsNothing : ProfileTest { void body_(); };
+
+Suite ProfileTest__RollbackToGenerationZeroSelectsNothing_case{"ProfileTest.RollbackToGenerationZeroSelectsNothing", [] { ProfileTest__RollbackToGenerationZeroSelectsNothing f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__RollbackToGenerationZeroSelectsNothing::body_() {
     xlings::profile::commit(testDir_, {{"gcc", "15.1.0"}}, "install gcc");
     auto selection = xlings::profile::rollback(testDir_, 0);
-    ASSERT_TRUE(selection.has_value()) << selection.error();
-    EXPECT_TRUE(selection->empty());
-    EXPECT_EQ(xlings::profile::load_current(testDir_).number, 0);
+    expect(fatal(static_cast<bool>(selection.has_value()))) << selection.error();
+    expect(static_cast<bool>(selection->empty()));
+    expect(eq(xlings::profile::load_current(testDir_).number, 0));
 }
 
-TEST_F(ProfileTest, RollbackNoLongerWritesTheUnreadWorkspaceYaml) {
+struct ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml : ProfileTest { void body_(); };
+
+Suite ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml_case{"ProfileTest.RollbackNoLongerWritesTheUnreadWorkspaceYaml", [] { ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml::body_() {
     // It recorded the intent here and stopped. Nothing in the tree read the
     // file, which is exactly why `profile rollback` changed no versions.
     xlings::profile::commit(testDir_, {{"gcc", "15.1.0"}}, "install gcc");
-    ASSERT_TRUE(xlings::profile::rollback(testDir_, 1).has_value());
-    EXPECT_FALSE(std::filesystem::exists(
-        testDir_ / "xvm" / ".workspace.xvm.yaml"));
+    expect(fatal(static_cast<bool>(xlings::profile::rollback(testDir_, 1).has_value())));
+    expect(!static_cast<bool>(std::filesystem::exists(
+        testDir_ / "xvm" / ".workspace.xvm.yaml")));
 }
 
-TEST_F(ProfileTest, RollbackNonexistentFails) {
+struct ProfileTest__RollbackNonexistentFails : ProfileTest { void body_(); };
+
+Suite ProfileTest__RollbackNonexistentFails_case{"ProfileTest.RollbackNonexistentFails", [] { ProfileTest__RollbackNonexistentFails f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__RollbackNonexistentFails::body_() {
     auto selection = xlings::profile::rollback(testDir_, 99);
-    ASSERT_FALSE(selection.has_value());
-    EXPECT_NE(selection.error().find("99"), std::string::npos)
+    expect(fatal(!static_cast<bool>(selection.has_value())));
+    expect(ne(selection.error().find("99"), std::string::npos))
         << "the error has to name the generation: " << selection.error();
 }
 
-TEST_F(ProfileTest, FindSubosReferencingEmpty) {
+struct ProfileTest__FindSubosReferencingEmpty : ProfileTest { void body_(); };
+
+Suite ProfileTest__FindSubosReferencingEmpty_case{"ProfileTest.FindSubosReferencingEmpty", [] { ProfileTest__FindSubosReferencingEmpty f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__FindSubosReferencingEmpty::body_() {
     // No subos dir → empty result
     auto refs = xlings::profile::find_subos_referencing(testDir_, "gcc");
-    EXPECT_TRUE(refs.empty());
+    expect(static_cast<bool>(refs.empty()));
 }
 
 // ── who still pins a specific version ───────────────────────────────
@@ -268,7 +299,11 @@ void write_subos_ws_(const std::filesystem::path& home,
 
 } // namespace
 
-TEST_F(ProfileTest, FindSubosPinningVersionNamesOnlyTheMatchingVersion) {
+struct ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion : ProfileTest { void body_(); };
+
+Suite ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion_case{"ProfileTest.FindSubosPinningVersionNamesOnlyTheMatchingVersion", [] { ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion::body_() {
     write_subos_ws_(testDir_, "dev",
         R"({"workspace":{"glibc":{"active":"2.39","installed":["2.39"]}}})");
     write_subos_ws_(testDir_, "old",
@@ -277,86 +312,107 @@ TEST_F(ProfileTest, FindSubosPinningVersionNamesOnlyTheMatchingVersion) {
     auto refs = xlings::profile::find_subos_pinning_version(
         testDir_, "glibc", "2.39");
 
-    ASSERT_EQ(refs.size(), 1u);
-    EXPECT_EQ(refs[0], "dev");
+    expect(fatal(eq(refs.size(), 1u)));
+    expect(eq(refs[0], "dev"));
 }
 
 // A subos that merely has the version in installed[] (opted in, not active)
 // pins the payload just as hard — the removal path counts both.
-TEST_F(ProfileTest, FindSubosPinningVersionCountsInstalledNotJustActive) {
+struct ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive : ProfileTest { void body_(); };
+
+                                                                            
+                                                                
+Suite ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive_case{"ProfileTest.FindSubosPinningVersionCountsInstalledNotJustActive", [] { ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive f; xlings::test::run_fixture(f); }};
+
+                                                                            
+                                                                
+void ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive::body_() {
     write_subos_ws_(testDir_, "dev",
         R"({"workspace":{"glibc":{"active":"2.35","installed":["2.35","2.39"]}}})");
 
     auto refs = xlings::profile::find_subos_pinning_version(
         testDir_, "glibc", "2.39");
 
-    ASSERT_EQ(refs.size(), 1u);
-    EXPECT_EQ(refs[0], "dev");
+    expect(fatal(eq(refs.size(), 1u)));
+    expect(eq(refs[0], "dev"));
 }
 
 // Stored values are namespaced for non-primary index repos; the removal path
 // strips the namespace before comparing, so this must agree with it or the
 // message would omit a subos that really is holding the payload.
-TEST_F(ProfileTest, FindSubosPinningVersionMatchesNamespacedStoredValues) {
+struct ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues : ProfileTest { void body_(); };
+
+                                                                             
+                                                                           
+                                                                 
+Suite ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues_case{"ProfileTest.FindSubosPinningVersionMatchesNamespacedStoredValues", [] { ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues f; xlings::test::run_fixture(f); }};
+
+                                                                             
+                                                                           
+                                                                 
+void ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues::body_() {
     write_subos_ws_(testDir_, "dev",
         R"({"workspace":{"mcpp":{"active":"local:0.0.1","installed":["local:0.0.1"]}}})");
 
     auto refs = xlings::profile::find_subos_pinning_version(
         testDir_, "mcpp", "0.0.1");
 
-    ASSERT_EQ(refs.size(), 1u);
-    EXPECT_EQ(refs[0], "dev");
+    expect(fatal(eq(refs.size(), 1u)));
+    expect(eq(refs[0], "dev"));
 }
 
-TEST_F(ProfileTest, FindSubosPinningVersionIsEmptyWhenNobodyPinsIt) {
+struct ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt : ProfileTest { void body_(); };
+
+Suite ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt_case{"ProfileTest.FindSubosPinningVersionIsEmptyWhenNobodyPinsIt", [] { ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt f; xlings::test::run_fixture(f); }};
+
+void ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt::body_() {
     write_subos_ws_(testDir_, "dev",
         R"({"workspace":{"glibc":{"active":"2.35","installed":["2.35"]}}})");
 
-    EXPECT_TRUE(xlings::profile::find_subos_pinning_version(
-        testDir_, "glibc", "2.39").empty());
+    expect(static_cast<bool>(xlings::profile::find_subos_pinning_version(
+        testDir_, "glibc", "2.39").empty()));
 }
 
 // ============================================================
 // Log system extended tests
 // ============================================================
-
-TEST(LogTest, GetLevelReturnsSetValue) {
+Suite LogTest__GetLevelReturnsSetValue{"LogTest.GetLevelReturnsSetValue", [] {
     xlings::log::set_level(xlings::log::Level::Debug);
-    EXPECT_EQ(xlings::log::get_level(), xlings::log::Level::Debug);
+    expect(eq(xlings::log::get_level(), xlings::log::Level::Debug));
 
     xlings::log::set_level(xlings::log::Level::Warn);
-    EXPECT_EQ(xlings::log::get_level(), xlings::log::Level::Warn);
+    expect(eq(xlings::log::get_level(), xlings::log::Level::Warn));
 
     // Restore
     xlings::log::set_level(xlings::log::Level::Info);
-}
+}};
 
-TEST(LogTest, LevelStringMatchesLevel) {
+Suite LogTest__LevelStringMatchesLevel{"LogTest.LevelStringMatchesLevel", [] {
     xlings::log::set_level(xlings::log::Level::Debug);
-    EXPECT_EQ(xlings::log::level_string(), "debug");
+    expect(eq(xlings::log::level_string(), "debug"));
 
     xlings::log::set_level(xlings::log::Level::Info);
-    EXPECT_EQ(xlings::log::level_string(), "info");
+    expect(eq(xlings::log::level_string(), "info"));
 
     xlings::log::set_level(xlings::log::Level::Warn);
-    EXPECT_EQ(xlings::log::level_string(), "warn");
+    expect(eq(xlings::log::level_string(), "warn"));
 
     xlings::log::set_level(xlings::log::Level::Error);
-    EXPECT_EQ(xlings::log::level_string(), "error");
+    expect(eq(xlings::log::level_string(), "error"));
 
     // Restore
     xlings::log::set_level(xlings::log::Level::Info);
-}
+}};
 
-TEST(LogTest, EnableColorToggle) {
+Suite LogTest__EnableColorToggle{"LogTest.EnableColorToggle", [] {
     // Should not crash and should be toggleable
     xlings::log::enable_color(false);
     xlings::log::info("no color test");
     xlings::log::enable_color(true);
     xlings::log::info("color test");
-}
+}};
 
-TEST(LogTest, LevelFiltering) {
+Suite LogTest__LevelFiltering{"LogTest.LevelFiltering", [] {
     namespace fs = std::filesystem;
     // Use a unique file name to avoid conflicts with other log tests
     auto tmpFile = fs::temp_directory_path() / "xlings_test_log_filter2.txt";
@@ -383,75 +439,73 @@ TEST(LogTest, LevelFiltering) {
         // On some platforms the file might not be created if ofstream has issues
         // Skip rather than fail hard
         xlings::log::set_level(savedLevel);
-        GTEST_SKIP() << "Could not open log file for reading";
+        skip((std::ostringstream{} << "Could not open log file for reading").str());
     }
     std::string content((std::istreambuf_iterator<char>(f)),
                         std::istreambuf_iterator<char>());
     f.close();
 
-    EXPECT_EQ(content.find("should_not_appear"), std::string::npos);
-    EXPECT_NE(content.find("warn_visible"), std::string::npos);
-    EXPECT_NE(content.find("error_visible"), std::string::npos);
+    expect(eq(content.find("should_not_appear"), std::string::npos));
+    expect(ne(content.find("warn_visible"), std::string::npos));
+    expect(ne(content.find("error_visible"), std::string::npos));
 
     fs::remove(tmpFile, ec);
     xlings::log::set_level(savedLevel);
-}
+}};
 
 // ═══════════════════════════════════════════════════════════════
 //  EventStream tests
 // ═══════════════════════════════════════════════════════════════
-
-TEST(Event, ProgressEventConstruction) {
+Suite Event__ProgressEventConstruction{"Event.ProgressEventConstruction", [] {
     xlings::ProgressEvent e{
         .phase = "downloading",
         .percent = 0.5f,
         .message = "Downloading gcc-15..."
     };
-    EXPECT_EQ(e.phase, "downloading");
-    EXPECT_FLOAT_EQ(e.percent, 0.5f);
-    EXPECT_EQ(e.message, "Downloading gcc-15...");
-}
+    expect(eq(e.phase, "downloading"));
+    expect(near(e.percent, 0.5f, 1e-9));
+    expect(eq(e.message, "Downloading gcc-15..."));
+}};
 
-TEST(Event, PromptEventConstruction) {
+Suite Event__PromptEventConstruction{"Event.PromptEventConstruction", [] {
     xlings::PromptEvent e{
         .id = "p1",
         .question = "Override existing?",
         .options = {"y", "n"},
         .defaultValue = "n"
     };
-    EXPECT_EQ(e.id, "p1");
-    EXPECT_EQ(e.options.size(), 2);
-    EXPECT_EQ(e.defaultValue, "n");
-}
+    expect(eq(e.id, "p1"));
+    expect(eq(e.options.size(), 2));
+    expect(eq(e.defaultValue, "n"));
+}};
 
-TEST(Event, VariantHoldsTypes) {
+Suite Event__VariantHoldsTypes{"Event.VariantHoldsTypes", [] {
     xlings::Event ev = xlings::LogEvent{xlings::LogLevel::info, "hello"};
-    EXPECT_TRUE(std::holds_alternative<xlings::LogEvent>(ev));
+    expect(static_cast<bool>(std::holds_alternative<xlings::LogEvent>(ev)));
 
     ev = xlings::ErrorEvent{.code = xlings::ErrorCode::Network,
                              .message = "fail", .recoverable = true};
     auto& err = std::get<xlings::ErrorEvent>(ev);
-    EXPECT_TRUE(err.code == xlings::ErrorCode::Network);
-    EXPECT_TRUE(err.recoverable);
-}
+    expect(static_cast<bool>(err.code == xlings::ErrorCode::Network));
+    expect(static_cast<bool>(err.recoverable));
+}};
 
-TEST(Event, CompletedEvent) {
+Suite Event__CompletedEvent{"Event.CompletedEvent", [] {
     xlings::Event ev = xlings::CompletedEvent{.success = true, .summary = "done"};
     auto& c = std::get<xlings::CompletedEvent>(ev);
-    EXPECT_TRUE(c.success);
-}
+    expect(static_cast<bool>(c.success));
+}};
 
-TEST(Event, DataEvent) {
+Suite Event__DataEvent{"Event.DataEvent", [] {
     xlings::Event ev = xlings::DataEvent{.kind = "search_results", .json = R"({"count":3})"};
     auto& d = std::get<xlings::DataEvent>(ev);
-    EXPECT_EQ(d.kind, "search_results");
-}
+    expect(eq(d.kind, "search_results"));
+}};
 
 // ============================================================
 // EventStream tests
 // ============================================================
-
-TEST(EventStream, EmitAndConsume) {
+Suite EventStream__EmitAndConsume{"EventStream.EmitAndConsume", [] {
     xlings::EventStream stream;
     std::vector<xlings::Event> received;
 
@@ -462,12 +516,12 @@ TEST(EventStream, EmitAndConsume) {
     stream.emit(xlings::LogEvent{xlings::LogLevel::info, "hello"});
     stream.emit(xlings::ProgressEvent{"downloading", 0.5f, "..."});
 
-    ASSERT_EQ(received.size(), 2);
-    EXPECT_TRUE(std::holds_alternative<xlings::LogEvent>(received[0]));
-    EXPECT_TRUE(std::holds_alternative<xlings::ProgressEvent>(received[1]));
-}
+    expect(fatal(eq(received.size(), 2)));
+    expect(static_cast<bool>(std::holds_alternative<xlings::LogEvent>(received[0])));
+    expect(static_cast<bool>(std::holds_alternative<xlings::ProgressEvent>(received[1])));
+}};
 
-TEST(EventStream, MultipleConsumers) {
+Suite EventStream__MultipleConsumers{"EventStream.MultipleConsumers", [] {
     xlings::EventStream stream;
     int count_a = 0, count_b = 0;
 
@@ -476,11 +530,11 @@ TEST(EventStream, MultipleConsumers) {
 
     stream.emit(xlings::LogEvent{xlings::LogLevel::info, "test"});
 
-    EXPECT_EQ(count_a, 1);
-    EXPECT_EQ(count_b, 1);
-}
+    expect(eq(count_a, 1));
+    expect(eq(count_b, 1));
+}};
 
-TEST(EventStream, PromptAndRespond) {
+Suite EventStream__PromptAndRespond{"EventStream.PromptAndRespond", [] {
     xlings::EventStream stream;
     std::string captured_question;
 
@@ -498,11 +552,11 @@ TEST(EventStream, PromptAndRespond) {
         .defaultValue = "n"
     }));
 
-    EXPECT_EQ(captured_question, "Override?");
-    EXPECT_EQ(answer, "y");
-}
+    expect(eq(captured_question, "Override?"));
+    expect(eq(answer, "y"));
+}};
 
-TEST(EventStream, PromptDefaultOnEmpty) {
+Suite EventStream__PromptDefaultOnEmpty{"EventStream.PromptDefaultOnEmpty", [] {
     xlings::EventStream stream;
 
     stream.on_event([&](const xlings::Event& e) {
@@ -517,10 +571,10 @@ TEST(EventStream, PromptDefaultOnEmpty) {
         .options = {},
         .defaultValue = "yes"
     }));
-    EXPECT_EQ(answer, "yes");
-}
+    expect(eq(answer, "yes"));
+}};
 
-TEST(EventStream, PromptBlocksUntilRespond) {
+Suite EventStream__PromptBlocksUntilRespond{"EventStream.PromptBlocksUntilRespond", [] {
     xlings::EventStream stream;
     std::atomic<bool> promptReturned { false };
     std::string answer;
@@ -538,16 +592,16 @@ TEST(EventStream, PromptBlocksUntilRespond) {
     });
 
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    EXPECT_FALSE(promptReturned.load());
+    expect(!static_cast<bool>(promptReturned.load()));
 
     stream.respond("p_async", "confirmed");
 
     taskThread.join();
-    EXPECT_TRUE(promptReturned.load());
-    EXPECT_EQ(answer, "confirmed");
-}
+    expect(static_cast<bool>(promptReturned.load()));
+    expect(eq(answer, "confirmed"));
+}};
 
-TEST(EventStream, ConcurrentPromptsFromMultipleTasks) {
+Suite EventStream__ConcurrentPromptsFromMultipleTasks{"EventStream.ConcurrentPromptsFromMultipleTasks", [] {
     xlings::EventStream stream;
     std::string answer1, answer2;
 
@@ -568,9 +622,9 @@ TEST(EventStream, ConcurrentPromptsFromMultipleTasks) {
     t1.join();
     t2.join();
 
-    EXPECT_EQ(answer1, "ans_a");
-    EXPECT_EQ(answer2, "ans_b");
-}
+    expect(eq(answer1, "ans_a"));
+    expect(eq(answer2, "ans_b"));
+}};
 
 // ============================================================
 // ─── Mock Capabilities for testing ───
@@ -635,34 +689,33 @@ public:
 // ============================================================
 // ─── Capability Tests ───
 // ============================================================
-
-TEST(Capability, RegistryRegisterAndGet) {
+Suite Capability__RegistryRegisterAndGet{"Capability.RegistryRegisterAndGet", [] {
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockSearchCapability>());
     reg.register_capability(std::make_unique<MockInstallCapability>());
 
     auto* search = reg.get("search_packages");
-    ASSERT_NE(search, nullptr);
-    EXPECT_EQ(search->spec().name, "search_packages");
-    EXPECT_FALSE(search->spec().destructive);
+    expect(fatal(ne(search, nullptr)));
+    expect(eq(search->spec().name, "search_packages"));
+    expect(!static_cast<bool>(search->spec().destructive));
 
     auto* install = reg.get("install_package");
-    ASSERT_NE(install, nullptr);
-    EXPECT_TRUE(install->spec().destructive);
+    expect(fatal(ne(install, nullptr)));
+    expect(static_cast<bool>(install->spec().destructive));
 
-    EXPECT_EQ(reg.get("nonexistent"), nullptr);
-}
+    expect(eq(reg.get("nonexistent"), nullptr));
+}};
 
-TEST(Capability, RegistryListAll) {
+Suite Capability__RegistryListAll{"Capability.RegistryListAll", [] {
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockSearchCapability>());
     reg.register_capability(std::make_unique<MockInstallCapability>());
 
     auto specs = reg.list_all();
-    EXPECT_EQ(specs.size(), 2);
-}
+    expect(eq(specs.size(), 2));
+}};
 
-TEST(Capability, ExecuteWithEventStream) {
+Suite Capability__ExecuteWithEventStream{"Capability.ExecuteWithEventStream", [] {
     xlings::EventStream stream;
     std::vector<xlings::Event> events;
     stream.on_event([&](const xlings::Event& e) { events.push_back(e); });
@@ -670,14 +723,14 @@ TEST(Capability, ExecuteWithEventStream) {
     MockSearchCapability search;
     auto result = search.execute(R"({"query":"gcc"})", stream);
 
-    ASSERT_EQ(events.size(), 3);
-    EXPECT_TRUE(std::holds_alternative<xlings::LogEvent>(events[0]));
-    EXPECT_TRUE(std::holds_alternative<xlings::DataEvent>(events[1]));
-    EXPECT_TRUE(std::holds_alternative<xlings::CompletedEvent>(events[2]));
-    EXPECT_EQ(result, R"({"count":2})");
-}
+    expect(fatal(eq(events.size(), 3)));
+    expect(static_cast<bool>(std::holds_alternative<xlings::LogEvent>(events[0])));
+    expect(static_cast<bool>(std::holds_alternative<xlings::DataEvent>(events[1])));
+    expect(static_cast<bool>(std::holds_alternative<xlings::CompletedEvent>(events[2])));
+    expect(eq(result, R"({"count":2})"));
+}};
 
-TEST(Capability, ExecuteWithPrompt) {
+Suite Capability__ExecuteWithPrompt{"Capability.ExecuteWithPrompt", [] {
     xlings::EventStream stream;
     stream.on_event([&](const xlings::Event& e) {
         if (auto* p = std::get_if<xlings::PromptEvent>(&e)) {
@@ -687,10 +740,10 @@ TEST(Capability, ExecuteWithPrompt) {
 
     MockInstallCapability install;
     auto result = install.execute(R"({"name":"gcc"})", stream);
-    EXPECT_EQ(result, R"({"status":"ok"})");
-}
+    expect(eq(result, R"({"status":"ok"})"));
+}};
 
-TEST(Capability, ExecutePromptCancelled) {
+Suite Capability__ExecutePromptCancelled{"Capability.ExecutePromptCancelled", [] {
     xlings::EventStream stream;
     stream.on_event([&](const xlings::Event& e) {
         if (auto* p = std::get_if<xlings::PromptEvent>(&e)) {
@@ -700,8 +753,8 @@ TEST(Capability, ExecutePromptCancelled) {
 
     MockInstallCapability install;
     auto result = install.execute(R"({"name":"gcc"})", stream);
-    EXPECT_EQ(result, R"({"status":"cancelled"})");
-}
+    expect(eq(result, R"({"status":"cancelled"})"));
+}};
 
 // ============================================================
 // ─── TaskManager Tests ───
@@ -757,25 +810,25 @@ std::string status_name_(xlings::task::TaskStatus s) {
 
 }  // namespace
 
-TEST(TaskManager, SubmitAndComplete) {
+Suite TaskManager__SubmitAndComplete{"TaskManager.SubmitAndComplete", [] {
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockSearchCapability>());
 
     xlings::task::TaskManager tm { reg };
     auto tid = tm.submit("search_packages", R"({"query":"gcc"})");
-    EXPECT_FALSE(tid.empty());
+    expect(!static_cast<bool>(tid.empty()));
 
     wait_until_([&] {
         return tm.info(tid).status == xlings::task::TaskStatus::completed;
     });
 
     auto taskInfo = tm.info(tid);
-    EXPECT_EQ(taskInfo.status, xlings::task::TaskStatus::completed)
+    expect(eq(taskInfo.status, xlings::task::TaskStatus::completed))
         << "stuck in " << status_name_(taskInfo.status);
-    EXPECT_EQ(taskInfo.capabilityName, "search_packages");
-}
+    expect(eq(taskInfo.capabilityName, "search_packages"));
+}};
 
-TEST(TaskManager, EventsRetrieval) {
+Suite TaskManager__EventsRetrieval{"TaskManager.EventsRetrieval", [] {
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockSearchCapability>());
 
@@ -787,13 +840,13 @@ TEST(TaskManager, EventsRetrieval) {
     });
 
     auto evts = tm.events(tid);
-    EXPECT_GE(evts.size(), 3);  // LogEvent + DataEvent + CompletedEvent
+    expect(ge(evts.size(), 3));  // LogEvent + DataEvent + CompletedEvent
 
     auto evts2 = tm.events(tid, evts.size());
-    EXPECT_EQ(evts2.size(), 0);
-}
+    expect(eq(evts2.size(), 0));
+}};
 
-TEST(TaskManager, PromptHandling) {
+Suite TaskManager__PromptHandling{"TaskManager.PromptHandling", [] {
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockInstallCapability>());
 
@@ -814,7 +867,7 @@ TEST(TaskManager, PromptHandling) {
         return true;
     });
 
-    ASSERT_TRUE(foundPrompt)
+    expect(fatal(static_cast<bool>(foundPrompt)))
         << "never reached waiting_prompt; last status "
         << status_name_(tm.info(tid).status);
     tm.respond(tid, promptId, "y");
@@ -823,12 +876,12 @@ TEST(TaskManager, PromptHandling) {
         return tm.info(tid).status == xlings::task::TaskStatus::completed;
     });
 
-    EXPECT_EQ(tm.info(tid).status, xlings::task::TaskStatus::completed)
+    expect(eq(tm.info(tid).status, xlings::task::TaskStatus::completed))
         << "responded to prompt " << promptId << " but the task stayed in "
         << status_name_(tm.info(tid).status);
-}
+}};
 
-TEST(TaskManager, ConcurrentTasks) {
+Suite TaskManager__ConcurrentTasks{"TaskManager.ConcurrentTasks", [] {
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockSearchCapability>());
 
@@ -839,13 +892,13 @@ TEST(TaskManager, ConcurrentTasks) {
 
     wait_until_([&] { return !tm.has_active_tasks(); });
 
-    EXPECT_FALSE(tm.has_active_tasks());
-    EXPECT_EQ(tm.info(t1).status, xlings::task::TaskStatus::completed);
-    EXPECT_EQ(tm.info(t2).status, xlings::task::TaskStatus::completed);
-    EXPECT_EQ(tm.info(t3).status, xlings::task::TaskStatus::completed);
-}
+    expect(!static_cast<bool>(tm.has_active_tasks()));
+    expect(eq(tm.info(t1).status, xlings::task::TaskStatus::completed));
+    expect(eq(tm.info(t2).status, xlings::task::TaskStatus::completed));
+    expect(eq(tm.info(t3).status, xlings::task::TaskStatus::completed));
+}};
 
-TEST(TaskManager, InfoAll) {
+Suite TaskManager__InfoAll{"TaskManager.InfoAll", [] {
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockSearchCapability>());
 
@@ -854,14 +907,13 @@ TEST(TaskManager, InfoAll) {
     tm.submit("search_packages", R"({})");
 
     auto all = tm.info_all();
-    EXPECT_EQ(all.size(), 2);
-}
+    expect(eq(all.size(), 2));
+}};
 
 // ============================================================
 // ─── Integration Tests: EventStream + Capability + TaskManager ───
 // ============================================================
-
-TEST(Integration, TuiPathSynchronous) {
+Suite Integration__TuiPathSynchronous{"Integration.TuiPathSynchronous", [] {
     // Simulate CLI/TUI path: synchronous call, consumer handles events directly
     xlings::EventStream stream;
     std::vector<std::string> rendered;
@@ -887,13 +939,13 @@ TEST(Integration, TuiPathSynchronous) {
     MockSearchCapability search;
     search.execute(R"({})", stream);
 
-    ASSERT_EQ(rendered.size(), 3);
-    EXPECT_EQ(rendered[0], "log:Searching...");
-    EXPECT_EQ(rendered[1], "data:search_results");
-    EXPECT_EQ(rendered[2], "completed:Found 2 packages");
-}
+    expect(fatal(eq(rendered.size(), 3)));
+    expect(eq(rendered[0], "log:Searching..."));
+    expect(eq(rendered[1], "data:search_results"));
+    expect(eq(rendered[2], "completed:Found 2 packages"));
+}};
 
-TEST(Integration, AgentPathConcurrentWithPrompt) {
+Suite Integration__AgentPathConcurrentWithPrompt{"Integration.AgentPathConcurrentWithPrompt", [] {
     // Simulate Agent path: concurrent tasks + prompt handling
     xlings::capability::Registry reg;
     reg.register_capability(std::make_unique<MockInstallCapability>());
@@ -922,78 +974,77 @@ TEST(Integration, AgentPathConcurrentWithPrompt) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
-    EXPECT_TRUE(installDone);
-    EXPECT_EQ(tm.info(tSearch).status, xlings::task::TaskStatus::completed);
+    expect(static_cast<bool>(installDone));
+    expect(eq(tm.info(tSearch).status, xlings::task::TaskStatus::completed));
 
     // Verify event stream contents
     auto searchEvents = tm.events(tSearch);
-    EXPECT_GE(searchEvents.size(), 3);
+    expect(ge(searchEvents.size(), 3));
 
     auto installEvents = tm.events(tInstall);
-    EXPECT_GE(installEvents.size(), 2);  // ProgressEvent + PromptEvent + CompletedEvent
-}
+    expect(ge(installEvents.size(), 2));  // ProgressEvent + PromptEvent + CompletedEvent
+}};
 
 // ═══════════════════════════════════════════════════════════════
 //  Phase 3: Real Capability implementations
 // ═══════════════════════════════════════════════════════════════
-
-TEST(Capabilities, BuildRegistryPopulatesAll) {
+Suite Capabilities__BuildRegistryPopulatesAll{"Capabilities.BuildRegistryPopulatesAll", [] {
     auto reg = xlings::capabilities::build_registry();
     auto specs = reg.list_all();
-    EXPECT_GE(specs.size(), 8);
+    expect(ge(specs.size(), 8));
 
-    EXPECT_NE(reg.get("search_packages"), nullptr);
-    EXPECT_NE(reg.get("install_packages"), nullptr);
-    EXPECT_NE(reg.get("remove_package"), nullptr);
-    EXPECT_NE(reg.get("update_packages"), nullptr);
-    EXPECT_NE(reg.get("list_packages"), nullptr);
-    EXPECT_NE(reg.get("package_info"), nullptr);
-    EXPECT_NE(reg.get("use_version"), nullptr);
-    EXPECT_NE(reg.get("system_status"), nullptr);
-}
+    expect(ne(reg.get("search_packages"), nullptr));
+    expect(ne(reg.get("install_packages"), nullptr));
+    expect(ne(reg.get("remove_package"), nullptr));
+    expect(ne(reg.get("update_packages"), nullptr));
+    expect(ne(reg.get("list_packages"), nullptr));
+    expect(ne(reg.get("package_info"), nullptr));
+    expect(ne(reg.get("use_version"), nullptr));
+    expect(ne(reg.get("system_status"), nullptr));
+}};
 
-TEST(Capabilities, SpecsHaveRequiredFields) {
+Suite Capabilities__SpecsHaveRequiredFields{"Capabilities.SpecsHaveRequiredFields", [] {
     auto reg = xlings::capabilities::build_registry();
     auto specs = reg.list_all();
     for (auto& s : specs) {
-        EXPECT_FALSE(s.name.empty()) << "capability has empty name";
-        EXPECT_FALSE(s.description.empty()) << s.name << " has empty description";
-        EXPECT_FALSE(s.inputSchema.empty()) << s.name << " has empty inputSchema";
+        expect(!static_cast<bool>(s.name.empty())) << "capability has empty name";
+        expect(!static_cast<bool>(s.description.empty())) << s.name << " has empty description";
+        expect(!static_cast<bool>(s.inputSchema.empty())) << s.name << " has empty inputSchema";
     }
-}
+}};
 
-TEST(Capabilities, DestructiveFlags) {
+Suite Capabilities__DestructiveFlags{"Capabilities.DestructiveFlags", [] {
     auto reg = xlings::capabilities::build_registry();
-    EXPECT_FALSE(reg.get("search_packages")->spec().destructive);
-    EXPECT_FALSE(reg.get("list_packages")->spec().destructive);
-    EXPECT_FALSE(reg.get("package_info")->spec().destructive);
-    EXPECT_FALSE(reg.get("system_status")->spec().destructive);
-    EXPECT_TRUE(reg.get("install_packages")->spec().destructive);
-    EXPECT_TRUE(reg.get("remove_package")->spec().destructive);
-    EXPECT_TRUE(reg.get("update_packages")->spec().destructive);
-    EXPECT_TRUE(reg.get("use_version")->spec().destructive);
-}
+    expect(!static_cast<bool>(reg.get("search_packages")->spec().destructive));
+    expect(!static_cast<bool>(reg.get("list_packages")->spec().destructive));
+    expect(!static_cast<bool>(reg.get("package_info")->spec().destructive));
+    expect(!static_cast<bool>(reg.get("system_status")->spec().destructive));
+    expect(static_cast<bool>(reg.get("install_packages")->spec().destructive));
+    expect(static_cast<bool>(reg.get("remove_package")->spec().destructive));
+    expect(static_cast<bool>(reg.get("update_packages")->spec().destructive));
+    expect(static_cast<bool>(reg.get("use_version")->spec().destructive));
+}};
 
-TEST(Capabilities, RegistryListAllSpecs) {
+Suite Capabilities__RegistryListAllSpecs{"Capabilities.RegistryListAllSpecs", [] {
     auto reg = xlings::capabilities::build_registry();
     auto specs = reg.list_all();
     for (auto& s : specs) {
         auto parsed = nlohmann::json::parse(s.inputSchema, nullptr, false);
-        EXPECT_FALSE(parsed.is_discarded()) << s.name << " has invalid inputSchema";
+        expect(!static_cast<bool>(parsed.is_discarded())) << s.name << " has invalid inputSchema";
     }
-}
+}};
 
-TEST(Capabilities, SearchSpecSchema) {
+Suite Capabilities__SearchSpecSchema{"Capabilities.SearchSpecSchema", [] {
     auto reg = xlings::capabilities::build_registry();
     auto* cap = reg.get("search_packages");
-    ASSERT_NE(cap, nullptr);
+    expect(fatal(ne(cap, nullptr)));
     auto s = cap->spec();
-    EXPECT_EQ(s.name, "search_packages");
+    expect(eq(s.name, "search_packages"));
     auto schema = nlohmann::json::parse(s.inputSchema);
     // A keyword, or a category (luban-desktop) with none (design 2026-10-18 §5.3).
-    EXPECT_TRUE(schema["properties"].contains("keyword"));
-    EXPECT_TRUE(schema["properties"].contains("category"));
-}
+    expect(static_cast<bool>(schema["properties"].contains("keyword")));
+    expect(static_cast<bool>(schema["properties"].contains("category")));
+}};
 
 // ═══════════════════════════════════════════════════════════════
 //  Archive extraction (libarchive-backed in-process)
@@ -1038,12 +1089,9 @@ struct ExtractFixture {
     // against that glibc. Scope: POSIX only (the var is harmless on
     // Windows, and `env` isn't available there).
     static int host_sys_(const char* cmd) {
-#if defined(_WIN32)
-        return std::system(cmd);
-#else
-        std::string wrapped = std::string("env -u LD_LIBRARY_PATH ") + cmd;
+        if constexpr (os::is_windows) return std::system(cmd);
+        const std::string wrapped = std::string("env -u LD_LIBRARY_PATH ") + cmd;
         return std::system(wrapped.c_str());
-#endif
     }
 
     template <class F>
@@ -1086,11 +1134,8 @@ with zipfile.ZipFile("fixture_utf8.zip", "w", zipfile.ZIP_DEFLATED) as z:
 )PY";
         auto out = tmp / "fixture_utf8.zip";
         int rc = run_in_(tmp, [] {
-#ifdef _WIN32
-            return host_sys_("python make_utf8_zip.py");
-#else
-            return host_sys_("python3 make_utf8_zip.py || python make_utf8_zip.py");
-#endif
+            return host_sys_(os::is_windows ? "python make_utf8_zip.py"
+                                            : "python3 make_utf8_zip.py || python make_utf8_zip.py");
         });
         if (rc != 0) throw std::runtime_error("failed to create utf8 zip fixture");
         return out;
@@ -1114,90 +1159,85 @@ bool file_has_(const std::filesystem::path& p, std::string_view expected) {
 }
 } // namespace
 
-TEST(Extract, TarGzRoundTrip) {
+Suite Extract__TarGzRoundTrip{"Extract.TarGzRoundTrip", [] {
     ExtractFixture fx;
     auto archive = fx.make_tar_gz();
     auto out = fx.tmp / "out_targz";
 
     auto r = xlings::xim::extract_archive(archive, out);
-    ASSERT_TRUE(r.has_value()) << "extract failed: " << (r ? "" : r.error());
+    expect(fatal(static_cast<bool>(r.has_value()))) << "extract failed: " << (r ? "" : r.error());
 
     // Use the canonicalized path returned by extract_archive — on Windows
     // (and macOS) `out` and the resolved path can differ once symlinks /
     // 8.3 short names are walked.
     auto root = *r;
-    EXPECT_TRUE(std::filesystem::exists(root / "src/hello.txt"));
-    EXPECT_TRUE(std::filesystem::exists(root / "src/sub/nested.txt"));
-    EXPECT_TRUE(file_has_(root / "src/hello.txt", "hello-from-fixture"));
-    EXPECT_TRUE(file_has_(root / "src/sub/nested.txt", "deeply-nested-content"));
-}
+    expect(static_cast<bool>(std::filesystem::exists(root / "src/hello.txt")));
+    expect(static_cast<bool>(std::filesystem::exists(root / "src/sub/nested.txt")));
+    expect(static_cast<bool>(file_has_(root / "src/hello.txt", "hello-from-fixture")));
+    expect(static_cast<bool>(file_has_(root / "src/sub/nested.txt", "deeply-nested-content")));
+}};
 
-TEST(Extract, ZipRoundTrip) {
+Suite Extract__ZipRoundTrip{"Extract.ZipRoundTrip", [] {
     // zip command may not be installed everywhere; skip cleanly if so.
     if (std::system("command -v zip >/dev/null 2>&1") != 0) {
-        GTEST_SKIP() << "zip not available on this host";
+        skip((std::ostringstream{} << "zip not available on this host").str());
     }
     ExtractFixture fx;
     auto archive = fx.make_zip();
     auto out = fx.tmp / "out_zip";
 
     auto r = xlings::xim::extract_archive(archive, out);
-    ASSERT_TRUE(r.has_value()) << "extract failed: " << (r ? "" : r.error());
+    expect(fatal(static_cast<bool>(r.has_value()))) << "extract failed: " << (r ? "" : r.error());
 
     auto root = *r;
-    EXPECT_TRUE(std::filesystem::exists(root / "src/hello.txt"));
-    EXPECT_TRUE(file_has_(root / "src/hello.txt", "hello-from-fixture"));
-}
+    expect(static_cast<bool>(std::filesystem::exists(root / "src/hello.txt")));
+    expect(static_cast<bool>(file_has_(root / "src/hello.txt", "hello-from-fixture")));
+}};
 
-TEST(Extract, ZipUtf8PathRoundTrip) {
-#ifdef _WIN32
-    if (std::system("python --version >NUL 2>NUL") != 0) {
-        GTEST_SKIP() << "python not available on this host";
+Suite Extract__ZipUtf8PathRoundTrip{"Extract.ZipUtf8PathRoundTrip", [] {
+    if (std::system(os::is_windows ? "python --version >NUL 2>NUL"
+                                   : "command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1") != 0) {
+        skip("python not available on this host");
     }
-#else
-    if (std::system("command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1") != 0) {
-        GTEST_SKIP() << "python not available on this host";
-    }
-#endif
     ExtractFixture fx;
     auto archive = fx.make_utf8_zip();
     auto out = fx.tmp / "out_zip_utf8";
 
     auto r = xlings::xim::extract_archive(archive, out);
-    ASSERT_TRUE(r.has_value()) << "extract failed: " << (r ? "" : r.error());
+    expect(fatal(static_cast<bool>(r.has_value()))) << "extract failed: " << (r ? "" : r.error());
 
     auto root = *r;
     auto expected = root / "utf8/.github/ISSUE_TEMPLATE/bug-report---问题.md";
-    EXPECT_TRUE(std::filesystem::exists(expected));
-    EXPECT_TRUE(file_has_(expected, "unicode-path-fixture"));
-}
+    expect(static_cast<bool>(std::filesystem::exists(expected)));
+    expect(static_cast<bool>(file_has_(expected, "unicode-path-fixture")));
+}};
 
-TEST(Extract, TarXzRoundTrip) {
+Suite Extract__TarXzRoundTrip{"Extract.TarXzRoundTrip", [] {
     // Confirms that the .tar.xz path used by node / llvm packages works
     // through the libarchive-backed extractor (the original popen-tar
     // path was the source of the ollama-install hang bug).
     if (std::system("command -v xz >/dev/null 2>&1") != 0) {
-        GTEST_SKIP() << "xz not available on this host";
+        skip((std::ostringstream{} << "xz not available on this host").str());
     }
     ExtractFixture fx;
     auto archive = fx.make_tar_xz();
     auto out = fx.tmp / "out_tarxz";
 
     auto r = xlings::xim::extract_archive(archive, out);
-    ASSERT_TRUE(r.has_value()) << "extract failed: " << (r ? "" : r.error());
+    expect(fatal(static_cast<bool>(r.has_value()))) << "extract failed: " << (r ? "" : r.error());
 
     auto root = *r;
-    EXPECT_TRUE(std::filesystem::exists(root / "src/hello.txt"));
-    EXPECT_TRUE(std::filesystem::exists(root / "src/sub/nested.txt"));
-}
+    expect(static_cast<bool>(std::filesystem::exists(root / "src/hello.txt")));
+    expect(static_cast<bool>(std::filesystem::exists(root / "src/sub/nested.txt")));
+}};
 
-TEST(Extract, MissingArchiveReturnsError) {
+Suite Extract__MissingArchiveReturnsError{"Extract.MissingArchiveReturnsError", [] {
     ExtractFixture fx;
     auto r = xlings::xim::extract_archive(fx.tmp / "no-such.tar.gz", fx.tmp / "out");
-    EXPECT_FALSE(r.has_value());
-}
+    expect(!static_cast<bool>(r.has_value()));
+}};
 
-TEST(Extract, InvalidArchiveIsClassifiedAndEvictedWithSidecar) {
+Suite Extract__InvalidArchiveIsClassifiedAndEvictedWithSidecar{"Extract.InvalidArchiveIsClassifiedAndEvictedWithSidecar", [] {
     ExtractFixture fx;
     auto archive = fx.tmp / "truncated.tar.gz";
     auto sidecar = std::filesystem::path(archive.string() + ".meta");
@@ -1206,16 +1246,15 @@ TEST(Extract, InvalidArchiveIsClassifiedAndEvictedWithSidecar) {
 
     auto result = xlings::xim::extract_archive_detailed(
         archive, fx.tmp / "invalid-out");
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(result.error().kind,
-              xlings::xim::ExtractErrorKind::InvalidInputArchive);
-    EXPECT_TRUE(xlings::xim::evict_invalid_archive_cache_(
-        archive, result.error()));
-    EXPECT_FALSE(std::filesystem::exists(archive));
-    EXPECT_FALSE(std::filesystem::exists(sidecar));
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xim::ExtractErrorKind::InvalidInputArchive));
+    expect(static_cast<bool>(xlings::xim::evict_invalid_archive_cache_(
+        archive, result.error())));
+    expect(!static_cast<bool>(std::filesystem::exists(archive)));
+    expect(!static_cast<bool>(std::filesystem::exists(sidecar)));
+}};
 
-TEST(Extract, LocalWriteFailureDoesNotEvictValidInput) {
+Suite Extract__LocalWriteFailureDoesNotEvictValidInput{"Extract.LocalWriteFailureDoesNotEvictValidInput", [] {
     ExtractFixture fx;
     auto archive = fx.make_tar_gz();
     auto invalidDestination = fx.tmp / "destination-is-a-file";
@@ -1223,15 +1262,14 @@ TEST(Extract, LocalWriteFailureDoesNotEvictValidInput) {
 
     auto result = xlings::xim::extract_archive_detailed(
         archive, invalidDestination);
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(result.error().kind,
-              xlings::xim::ExtractErrorKind::LocalWriteFailure);
-    EXPECT_FALSE(xlings::xim::evict_invalid_archive_cache_(
-        archive, result.error()));
-    EXPECT_TRUE(std::filesystem::exists(archive));
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xim::ExtractErrorKind::LocalWriteFailure));
+    expect(!static_cast<bool>(xlings::xim::evict_invalid_archive_cache_(
+        archive, result.error())));
+    expect(static_cast<bool>(std::filesystem::exists(archive)));
+}};
 
-TEST(Extract, RejectsPathTraversal) {
+Suite Extract__RejectsPathTraversal{"Extract.RejectsPathTraversal", [] {
     // Build a tarball containing an entry with "../escape.txt". libarchive
     // with ARCHIVE_EXTRACT_SECURE_NODOTDOT must refuse to extract the
     // escape entry — we expect either an error, or successful extraction
@@ -1248,19 +1286,17 @@ TEST(Extract, RejectsPathTraversal) {
     auto archive = fx.tmp / "ptraversal.tar.gz";
     std::string cmd = std::format("cd {} && tar czf {} -C {} .",
         fx.tmp.string(), archive.string(), stage.string());
-#if !defined(_WIN32)
-    cmd = "env -u LD_LIBRARY_PATH sh -c " + std::string("'") + cmd + "'";
-#endif
-    ASSERT_EQ(std::system(cmd.c_str()), 0);
+    if constexpr (!os::is_windows) cmd = "env -u LD_LIBRARY_PATH sh -c " + std::string("'") + cmd + "'";
+    expect(fatal(eq(std::system(cmd.c_str()), 0)));
 
     auto out = fx.tmp / "out_ptrav";
     auto r = xlings::xim::extract_archive(archive, out);
-    ASSERT_TRUE(r.has_value()) << r.error();
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error();
 
     // Confirm nothing landed outside `out`.
-    EXPECT_FALSE(fs::exists(fx.tmp / "escape.txt"));
-    EXPECT_FALSE(fs::exists(out.parent_path() / "escape.txt"));
-}
+    expect(!static_cast<bool>(fs::exists(fx.tmp / "escape.txt")));
+    expect(!static_cast<bool>(fs::exists(out.parent_path() / "escape.txt")));
+}};
 
 // ── Hard-link entries (X1) ──────────────────────────────────────────
 //
@@ -1286,20 +1322,16 @@ std::filesystem::path make_hard_link_tar_(const ExtractFixture& fx) {
 }
 } // namespace
 
-TEST(Extract, HardLinkEntryIsALinkWhereLinksAreAllowed) {
-#if defined(_WIN32)
-    GTEST_SKIP() << "the fixture is made with POSIX tar";
-#endif
+Suite Extract__HardLinkEntryIsALinkWhereLinksAreAllowed{"Extract.HardLinkEntryIsALinkWhereLinksAreAllowed", [] {
+    if constexpr (os::is_windows) skip("the fixture is made with POSIX tar");
     ExtractFixture fx;
     auto r = xlings::xim::extract_archive_detailed(make_hard_link_tar_(fx), fx.tmp / "out_auto");
-    ASSERT_TRUE(r.has_value()) << r.error().message;
-    EXPECT_EQ(std::filesystem::hard_link_count(*r / "src/b.txt"), 2u);
-}
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
+    expect(eq(std::filesystem::hard_link_count(*r / "src/b.txt"), 2u));
+}};
 
-TEST(Extract, HardLinkEntryBecomesACopyWithTheSamePermissionsAndTime) {
-#if defined(_WIN32)
-    GTEST_SKIP() << "the fixture is made with POSIX tar";
-#endif
+Suite Extract__HardLinkEntryBecomesACopyWithTheSamePermissionsAndTime{"Extract.HardLinkEntryBecomesACopyWithTheSamePermissionsAndTime", [] {
+    if constexpr (os::is_windows) skip("the fixture is made with POSIX tar");
     namespace fs = std::filesystem;
     ExtractFixture fx;
     std::vector<std::string> notes;
@@ -1308,71 +1340,69 @@ TEST(Extract, HardLinkEntryBecomesACopyWithTheSamePermissionsAndTime) {
     options.onNote = [&](std::string_view n) { notes.emplace_back(n); };
     auto r = xlings::xim::extract_archive_detailed(make_hard_link_tar_(fx), fx.tmp / "out_copy",
                                                    options);
-    ASSERT_TRUE(r.has_value()) << r.error().message;
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
     const auto a = *r / "src/a.txt", b = *r / "src/b.txt";
-    ASSERT_TRUE(fs::is_regular_file(b));
-    EXPECT_EQ(fs::hard_link_count(b), 1u);
-    EXPECT_TRUE(file_has_(b, "linked-content"));
-    EXPECT_EQ(fs::status(b).permissions(), fs::status(a).permissions());
-    EXPECT_EQ(fs::last_write_time(b), fs::last_write_time(a));
+    expect(fatal(static_cast<bool>(fs::is_regular_file(b))));
+    expect(eq(fs::hard_link_count(b), 1u));
+    expect(static_cast<bool>(file_has_(b, "linked-content")));
+    expect(eq(fs::status(b).permissions(), fs::status(a).permissions()));
+    expect(eq(fs::last_write_time(b), fs::last_write_time(a)));
     // Forced copies are not refusals: nothing to report.
-    EXPECT_TRUE(notes.empty());
-}
+    expect(static_cast<bool>(notes.empty()));
+}};
 
-TEST(Extract, AHardLinkToASymlinkIsNotCopiedThroughIt) {
-#if defined(_WIN32)
-    GTEST_SKIP() << "the fixture is made with POSIX tar and ln";
-#endif
+Suite Extract__AHardLinkToASymlinkIsNotCopiedThroughIt{"Extract.AHardLinkToASymlinkIsNotCopiedThroughIt", [] {
+    if constexpr (os::is_windows) skip("the fixture is made with POSIX tar and ln");
     // A copy reads the file the link names. If that is a symlink, the copy
     // would read whatever it points at -- possibly outside the destination.
     ExtractFixture fx;
     namespace fs = std::filesystem;
     fs::create_symlink("hello.txt", fx.tmp / "src/sym");
-    ASSERT_EQ(ExtractFixture::run_in_(fx.tmp, [] {
+    expect(fatal(eq(ExtractFixture::run_in_(fx.tmp, [] {
         return ExtractFixture::host_sys_("ln -P src/sym src/hl && tar czf symlink-link.tar.gz src");
-    }), 0);
+    }), 0)));
     xlings::xim::ExtractOptions options;
     options.hardLinks = xlings::xim::ExtractOptions::HardLinks::Copy;
     auto r = xlings::xim::extract_archive_detailed(fx.tmp / "symlink-link.tar.gz",
                                                    fx.tmp / "out_symlink_link", options);
-    ASSERT_FALSE(r.has_value());
-    EXPECT_EQ(r.error().kind, xlings::xim::ExtractErrorKind::InvalidInputArchive);
-}
+    expect(fatal(!static_cast<bool>(r.has_value())));
+    expect(eq(r.error().kind, xlings::xim::ExtractErrorKind::InvalidInputArchive));
+}};
 
-TEST(Extract, WriteFailuresAreClassifiedByErrno) {
+Suite Extract__WriteFailuresAreClassifiedByErrno{"Extract.WriteFailuresAreClassifiedByErrno", [] {
     using K = xlings::xim::ExtractErrorKind;
     auto kind = [](std::errc e) { return xlings::xim::write_failure_kind(std::make_error_code(e)); };
-    EXPECT_EQ(kind(std::errc::no_space_on_device), K::NoSpace);
-    EXPECT_EQ(kind(std::errc::permission_denied), K::PermissionDenied);
-    EXPECT_EQ(kind(std::errc::operation_not_permitted), K::PermissionDenied);
-    EXPECT_EQ(kind(std::errc::read_only_file_system), K::PermissionDenied);
-    EXPECT_EQ(kind(std::errc::io_error), K::LocalWriteFailure);
+    expect(eq(kind(std::errc::no_space_on_device), K::NoSpace));
+    expect(eq(kind(std::errc::permission_denied), K::PermissionDenied));
+    expect(eq(kind(std::errc::operation_not_permitted), K::PermissionDenied));
+    expect(eq(kind(std::errc::read_only_file_system), K::PermissionDenied));
+    expect(eq(kind(std::errc::io_error), K::LocalWriteFailure));
 
     auto refused = [](std::errc e) { return xlings::xim::hard_link_refused(std::make_error_code(e)); };
-    EXPECT_TRUE(refused(std::errc::permission_denied));    // Android app sandbox
-    EXPECT_TRUE(refused(std::errc::operation_not_permitted));
-    EXPECT_TRUE(refused(std::errc::cross_device_link));
-    EXPECT_TRUE(refused(std::errc::too_many_links));
-    EXPECT_TRUE(refused(std::errc::operation_not_supported));
-    EXPECT_FALSE(refused(std::errc::no_space_on_device));
-    EXPECT_FALSE(refused(std::errc::no_such_file_or_directory));
-}
+    expect(static_cast<bool>(refused(std::errc::permission_denied)));    // Android app sandbox
+    expect(static_cast<bool>(refused(std::errc::operation_not_permitted)));
+    expect(static_cast<bool>(refused(std::errc::cross_device_link)));
+    expect(static_cast<bool>(refused(std::errc::too_many_links)));
+    expect(static_cast<bool>(refused(std::errc::operation_not_supported)));
+    expect(!static_cast<bool>(refused(std::errc::no_space_on_device)));
+    expect(!static_cast<bool>(refused(std::errc::no_such_file_or_directory)));
+}};
 
-TEST(Extract, ProgressIsMonotonicAndEndsAtTheWholeArchive) {
+Suite Extract__ProgressIsMonotonicAndEndsAtTheWholeArchive{"Extract.ProgressIsMonotonicAndEndsAtTheWholeArchive", [] {
     ExtractFixture fx;
     auto archive = fx.make_tar_gz();
     std::vector<xlings::xim::ExtractProgress> seen;
     xlings::xim::ExtractOptions options;
     options.onProgress = [&](const xlings::xim::ExtractProgress& p) { seen.push_back(p); };
     auto r = xlings::xim::extract_archive_detailed(archive, fx.tmp / "out_progress", options);
-    ASSERT_TRUE(r.has_value()) << r.error().message;
-    ASSERT_FALSE(seen.empty());
-    EXPECT_LE(seen.size(), 101u);
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
+    expect(fatal(!static_cast<bool>(seen.empty())));
+    expect(le(seen.size(), 101u));
     for (std::size_t i = 1; i < seen.size(); ++i)
-        EXPECT_GE(seen[i].consumed, seen[i - 1].consumed);
-    EXPECT_EQ(seen.back().total, std::filesystem::file_size(archive));
-    EXPECT_EQ(seen.back().consumed, seen.back().total);
-}
+        expect(ge(seen[i].consumed, seen[i - 1].consumed));
+    expect(eq(seen.back().total, std::filesystem::file_size(archive)));
+    expect(eq(seen.back().consumed, seen.back().total));
+}};
 
 // ═══════════════════════════════════════════════════════════════
 //  TUI: theme icon byte sequences
@@ -1409,47 +1439,47 @@ constexpr IconSlot kThemeIconSlots[] = {
 };
 } // namespace
 
-TEST(ThemeIcons, AllByteSequencesAreCanonical) {
+Suite ThemeIcons__AllByteSequencesAreCanonical{"ThemeIcons.AllByteSequencesAreCanonical", [] {
     // Every slot must equal its expected UTF-8 byte sequence exactly.
     for (auto& slot : kThemeIconSlots) {
-        EXPECT_EQ(std::string_view{slot.value}, slot.expected)
+        expect(eq(std::string_view{slot.value}, slot.expected))
             << "icon::" << slot.name << " drifted from canonical bytes";
     }
-}
+}};
 
-TEST(ThemeIcons, NoPlatformAsciiFallback) {
+Suite ThemeIcons__NoPlatformAsciiFallback{"ThemeIcons.NoPlatformAsciiFallback", [] {
     // Each icon's leading byte must have bit 7 set — i.e. it is a
     // multi-byte UTF-8 sequence, not an ASCII fallback. Catches
     // `#ifdef _WIN32 "+" #else "✓"` slipping back in for any slot.
     for (auto& slot : kThemeIconSlots) {
         std::string_view s{slot.value};
-        ASSERT_FALSE(s.empty()) << "icon::" << slot.name << " is empty";
-        EXPECT_TRUE(static_cast<unsigned char>(s[0]) & 0x80)
+        expect(fatal(!static_cast<bool>(s.empty()))) << "icon::" << slot.name << " is empty";
+        expect(static_cast<bool>(static_cast<unsigned char>(s[0]) & 0x80))
             << "icon::" << slot.name << " is single-byte ASCII (\""
             << s << "\")";
     }
-}
+}};
 
-TEST(ThemeIcons, AllAreThreeByteBmpUtf8) {
+Suite ThemeIcons__AllAreThreeByteBmpUtf8{"ThemeIcons.AllAreThreeByteBmpUtf8", [] {
     // Belt-and-braces: every slot is a well-formed 3-byte BMP UTF-8
     // sequence (lead byte 0xE0..0xEF, followed by two continuation
     // bytes 0x80..0xBF). Rules out 4-byte SMP code points (which many
     // monospace fonts can't render) and malformed sequences.
     for (auto& slot : kThemeIconSlots) {
         std::string_view s{slot.value};
-        ASSERT_EQ(s.size(), 3u) << "icon::" << slot.name
+        expect(fatal(eq(s.size(), 3u))) << "icon::" << slot.name
                                  << " is " << s.size() << " bytes, expected 3";
         auto b0 = static_cast<unsigned char>(s[0]);
         auto b1 = static_cast<unsigned char>(s[1]);
         auto b2 = static_cast<unsigned char>(s[2]);
-        EXPECT_TRUE(b0 >= 0xE0 && b0 <= 0xEF)
+        expect(static_cast<bool>(b0 >= 0xE0 && b0 <= 0xEF))
             << "icon::" << slot.name << " lead byte not 3-byte UTF-8";
-        EXPECT_TRUE((b1 & 0xC0) == 0x80)
+        expect(static_cast<bool>((b1 & 0xC0) == 0x80))
             << "icon::" << slot.name << " byte 1 not a continuation";
-        EXPECT_TRUE((b2 & 0xC0) == 0x80)
+        expect(static_cast<bool>((b2 & 0xC0) == 0x80))
             << "icon::" << slot.name << " byte 2 not a continuation";
     }
-}
+}};
 
 // ═══════════════════════════════════════════════════════════════
 //  Proxy: env-driven proxy resolution for the downloader
@@ -1479,19 +1509,9 @@ struct EnvScope {
     }
     void set_(const char* val) {
         if (!val) { clear_(); return; }
-#ifdef _WIN32
-        _putenv_s(name.c_str(), val);
-#else
-        ::setenv(name.c_str(), val, 1);
-#endif
+        xlings::test::set_env(name, val);
     }
-    void clear_() {
-#ifdef _WIN32
-        _putenv_s(name.c_str(), "");
-#else
-        ::unsetenv(name.c_str());
-#endif
-    }
+    void clear_() { xlings::test::unset_env(name); }
 };
 
 // Wipe every proxy-related env var so each test starts from a clean slate.
@@ -1511,84 +1531,75 @@ struct ProxyEnvSandbox {
 };
 } // namespace
 
-TEST(Proxy, NoEnvMeansDirect) {
+Suite Proxy__NoEnvMeansDirect{"Proxy.NoEnvMeansDirect", [] {
     ProxyEnvSandbox sandbox;
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://example.com/foo"), "");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("http://example.com/foo"),  "");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/foo"), ""));
+    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/foo"), ""));
+}};
 
-TEST(Proxy, HttpsProxyUsedForHttpsScheme) {
+Suite Proxy__HttpsProxyUsedForHttpsScheme{"Proxy.HttpsProxyUsedForHttpsScheme", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://example.com/x"),
-              "http://127.0.0.1:7890");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "http://127.0.0.1:7890"));
+}};
 
-TEST(Proxy, HttpProxyUsedForHttpScheme) {
+Suite Proxy__HttpProxyUsedForHttpScheme{"Proxy.HttpProxyUsedForHttpScheme", [] {
     ProxyEnvSandbox sandbox;
     EnvScope http("HTTP_PROXY", "http://127.0.0.1:7890");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("http://example.com/x"),
-              "http://127.0.0.1:7890");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/x"), "http://127.0.0.1:7890"));
+}};
 
-TEST(Proxy, LowercaseEnvAlsoAccepted) {
+Suite Proxy__LowercaseEnvAlsoAccepted{"Proxy.LowercaseEnvAlsoAccepted", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("https_proxy", "http://10.0.0.1:8080");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://example.com/x"),
-              "http://10.0.0.1:8080");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "http://10.0.0.1:8080"));
+}};
 
-TEST(Proxy, AllProxyFallback) {
+Suite Proxy__AllProxyFallback{"Proxy.AllProxyFallback", [] {
     ProxyEnvSandbox sandbox;
     EnvScope all("ALL_PROXY", "socks5://127.0.0.1:1080");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://example.com/x"),
-              "socks5://127.0.0.1:1080");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("http://example.com/x"),
-              "socks5://127.0.0.1:1080");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "socks5://127.0.0.1:1080"));
+    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/x"), "socks5://127.0.0.1:1080"));
+}};
 
-TEST(Proxy, HttpsProxyTakesPrecedenceOverHttpProxy) {
+Suite Proxy__HttpsProxyTakesPrecedenceOverHttpProxy{"Proxy.HttpsProxyTakesPrecedenceOverHttpProxy", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://https-proxy:1");
     EnvScope http("HTTP_PROXY",   "http://http-proxy:2");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://example.com/x"),
-              "http://https-proxy:1");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("http://example.com/x"),
-              "http://http-proxy:2");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "http://https-proxy:1"));
+    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/x"), "http://http-proxy:2"));
+}};
 
-TEST(Proxy, NoProxyExactHostExempt) {
+Suite Proxy__NoProxyExactHostExempt{"Proxy.NoProxyExactHostExempt", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
     EnvScope np("NO_PROXY", "localhost,internal.example");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://localhost:9000/x"), "");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://internal.example/x"), "");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://other.example.com/x"),
-              "http://127.0.0.1:7890");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://localhost:9000/x"), ""));
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://internal.example/x"), ""));
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://other.example.com/x"), "http://127.0.0.1:7890"));
+}};
 
-TEST(Proxy, NoProxySuffixMatchExempt) {
+Suite Proxy__NoProxySuffixMatchExempt{"Proxy.NoProxySuffixMatchExempt", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
     EnvScope np("NO_PROXY", ".internal.example,corp.local");
     // dot-prefixed suffix: matches both bare and prefixed
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://api.internal.example/x"), "");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://internal.example/x"), "");
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://api.internal.example/x"), ""));
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://internal.example/x"), ""));
     // bare suffix without dot: still suffix-matches subdomains
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://node1.corp.local/x"), "");
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://node1.corp.local/x"), ""));
     // unrelated host still goes through proxy
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://github.com/x"),
-              "http://127.0.0.1:7890");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://github.com/x"), "http://127.0.0.1:7890"));
+}};
 
-TEST(Proxy, NoProxyWildcardExemptsAll) {
+Suite Proxy__NoProxyWildcardExemptsAll{"Proxy.NoProxyWildcardExemptsAll", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
     EnvScope np("NO_PROXY", "*");
-    EXPECT_EQ(xlings::tinyhttps::resolve_proxy("https://anything.example/x"), "");
-}
+    expect(eq(xlings::tinyhttps::resolve_proxy("https://anything.example/x"), ""));
+}};
 
-TEST(ThemeIcons, InfoPanelEmitsIconBytesToStdout) {
+Suite ThemeIcons__InfoPanelEmitsIconBytesToStdout{"ThemeIcons.InfoPanelEmitsIconBytesToStdout", [] {
     // Render the same panel that `xlings config` uses, capture the bytes
     // that ftxui actually wrote to stdout, and confirm the canonical icon
     // and box-drawing UTF-8 sequences survive end-to-end. This is the
@@ -1604,11 +1615,11 @@ TEST(ThemeIcons, InfoPanelEmitsIconBytesToStdout) {
         {"data dir",  "/tmp/xlings"},
     };
 
-    testing::internal::CaptureStdout();
+    xlings::test::capture_stdout();
     ui::print_info_panel("Test Panel", fields);
-    auto output = testing::internal::GetCapturedStdout();
+    auto output = xlings::test::captured_stdout();
 
-    ASSERT_FALSE(output.empty())
+    expect(fatal(!static_cast<bool>(output.empty())))
         << "print_info_panel emitted no bytes — ftxui rendering path broken";
 
     // The package icon ◆ (U+25C6, E2 97 86) is the title bullet;
@@ -1618,7 +1629,7 @@ TEST(ThemeIcons, InfoPanelEmitsIconBytesToStdout) {
     auto has = [&](std::string_view needle) {
         return output.find(needle) != std::string::npos;
     };
-    EXPECT_TRUE(has("\xe2\x97\x86") || has("\xe2\x94\x80") || has("\xe2\x94\x82"))
+    expect(static_cast<bool>(has("\xe2\x97\x86") || has("\xe2\x94\x80") || has("\xe2\x94\x82")))
         << "info_panel output contains no canonical UTF-8 sequences "
            "(◆ ─ │). Hex prefix: "
         << [&] {
@@ -1634,9 +1645,9 @@ TEST(ThemeIcons, InfoPanelEmitsIconBytesToStdout) {
 
     // Negative check: long runs of '?' would indicate that the rendering
     // layer or stdout capture downconverted UTF-8 to replacement chars.
-    EXPECT_EQ(output.find("?????"), std::string::npos)
+    expect(eq(output.find("?????"), std::string::npos))
         << "info_panel output contains run of '?' — possible encoding loss";
-}
+}};
 
 // ============================================================
 // subos GPU passthrough (--gpu) tests
@@ -1649,7 +1660,7 @@ bool contains_triple(const std::vector<std::string>& argv,
                      std::string_view src,
                      std::string_view dst)
 {
-    for (size_t i = 0; i + 2 < argv.size(); ++i) {
+    for (std::size_t i = 0; i + 2 < argv.size(); ++i) {
         if (argv[i] == flag && argv[i + 1] == src && argv[i + 2] == dst)
             return true;
     }
@@ -1658,23 +1669,23 @@ bool contains_triple(const std::vector<std::string>& argv,
 
 }  // namespace
 
-TEST(SubosGpu, EmptyHostStillBindsSys) {
+Suite SubosGpu__EmptyHostStillBindsSys{"SubosGpu.EmptyHostStillBindsSys", [] {
     auto args = xlings::subos::gpu::passthrough_args(
         [](const std::string&) { return false; });
     // No /dev/* bindings, but /sys --ro-bind must always be present.
-    EXPECT_EQ(args.size(), 3u);
-    EXPECT_TRUE(contains_triple(args, "--ro-bind", "/sys", "/sys"));
-}
+    expect(eq(args.size(), 3u));
+    expect(static_cast<bool>(contains_triple(args, "--ro-bind", "/sys", "/sys")));
+}};
 
-TEST(SubosGpu, BindsNvidiactlWhenPresent) {
+Suite SubosGpu__BindsNvidiactlWhenPresent{"SubosGpu.BindsNvidiactlWhenPresent", [] {
     auto args = xlings::subos::gpu::passthrough_args(
         [](const std::string& p) { return p == "/dev/nvidiactl"; });
-    EXPECT_TRUE(contains_triple(args, "--dev-bind",
-                                "/dev/nvidiactl", "/dev/nvidiactl"));
-    EXPECT_TRUE(contains_triple(args, "--ro-bind", "/sys", "/sys"));
-}
+    expect(static_cast<bool>(contains_triple(args, "--dev-bind",
+                                "/dev/nvidiactl", "/dev/nvidiactl")));
+    expect(static_cast<bool>(contains_triple(args, "--ro-bind", "/sys", "/sys")));
+}};
 
-TEST(SubosGpu, EnumeratesPerGpuNodesUpTo16) {
+Suite SubosGpu__EnumeratesPerGpuNodesUpTo16{"SubosGpu.EnumeratesPerGpuNodesUpTo16", [] {
     int probe_count = 0;
     auto args = xlings::subos::gpu::passthrough_args(
         [&](const std::string& p) {
@@ -1686,83 +1697,82 @@ TEST(SubosGpu, EnumeratesPerGpuNodesUpTo16) {
             }
             return false;
         });
-    EXPECT_EQ(probe_count, 16);
+    expect(eq(probe_count, 16));
     // All 16 must appear as --dev-bind triples.
     for (int i = 0; i < 16; ++i) {
         auto path = "/dev/nvidia" + std::to_string(i);
-        EXPECT_TRUE(contains_triple(args, "--dev-bind", path, path))
+        expect(static_cast<bool>(contains_triple(args, "--dev-bind", path, path)))
             << "missing --dev-bind for " << path;
     }
-}
+}};
 
-TEST(SubosGpu, BindsDriWhenPresent) {
+Suite SubosGpu__BindsDriWhenPresent{"SubosGpu.BindsDriWhenPresent", [] {
     auto args = xlings::subos::gpu::passthrough_args(
         [](const std::string& p) { return p == "/dev/dri"; });
-    EXPECT_TRUE(contains_triple(args, "--dev-bind",
-                                "/dev/dri", "/dev/dri"));
-}
+    expect(static_cast<bool>(contains_triple(args, "--dev-bind",
+                                "/dev/dri", "/dev/dri")));
+}};
 
 // WSL2: the GPU is /dev/dxg and there is NO DRM node for it, so a host where
 // only this exists is a host with a GPU. Before /dev/dxg was in the list, such
 // a sandbox got the /sys-only degradation -- byte-identical to the output for a
 // machine with no GPU at all.
-TEST(SubosGpu, BindsDxgWhenPresent) {
+Suite SubosGpu__BindsDxgWhenPresent{"SubosGpu.BindsDxgWhenPresent", [] {
     auto args = xlings::subos::gpu::passthrough_args(
         [](const std::string& p) { return p == "/dev/dxg"; });
-    EXPECT_TRUE(contains_triple(args, "--dev-bind",
-                                "/dev/dxg", "/dev/dxg"));
+    expect(static_cast<bool>(contains_triple(args, "--dev-bind",
+                                "/dev/dxg", "/dev/dxg")));
     // And it must not be mistaken for the no-GPU case: /sys plus one bind.
-    EXPECT_GT(args.size(), 3u);
-}
+    expect(gt(args.size(), 3u));
+}};
 
-TEST(SubosGpu, FullHostBindsAllKnownNodes) {
+Suite SubosGpu__FullHostBindsAllKnownNodes{"SubosGpu.FullHostBindsAllKnownNodes", [] {
     auto args = xlings::subos::gpu::passthrough_args(
         [](const std::string&) { return true; });
     for (auto path : {"/dev/nvidiactl", "/dev/nvidia-uvm",
                       "/dev/nvidia-uvm-tools", "/dev/nvidia-modeset",
                       "/dev/dri", "/dev/dxg"}) {
-        EXPECT_TRUE(contains_triple(args, "--dev-bind", path, path))
+        expect(static_cast<bool>(contains_triple(args, "--dev-bind", path, path)))
             << "missing --dev-bind for " << path;
     }
-    EXPECT_TRUE(contains_triple(args, "--ro-bind", "/sys", "/sys"));
-}
+    expect(static_cast<bool>(contains_triple(args, "--ro-bind", "/sys", "/sys")));
+}};
 
 // ============================================================
 // downloader archive-filename sniff (P1 helper for the cmd-install
 // silent-failure fix — see .agents/docs/2026-05-22-cmd-install-silent-failure-analysis.md)
 // ============================================================
-
-TEST(DownloaderArchiveSniff, RecognisesCommonArchiveExtensions) {
+Suite DownloaderArchiveSniff__RecognisesCommonArchiveExtensions{"DownloaderArchiveSniff.RecognisesCommonArchiveExtensions", [] {
     using xlings::xim::looks_like_archive_filename_;
-    EXPECT_TRUE(looks_like_archive_filename_("foo.tar.gz"));
-    EXPECT_TRUE(looks_like_archive_filename_("foo.tar.xz"));
-    EXPECT_TRUE(looks_like_archive_filename_("foo.tar.bz2"));
-    EXPECT_TRUE(looks_like_archive_filename_("foo.tar.zst"));
-    EXPECT_TRUE(looks_like_archive_filename_("foo.tgz"));
-    EXPECT_TRUE(looks_like_archive_filename_("foo.zip"));
-}
+    expect(static_cast<bool>(looks_like_archive_filename_("foo.tar.gz")));
+    expect(static_cast<bool>(looks_like_archive_filename_("foo.tar.xz")));
+    expect(static_cast<bool>(looks_like_archive_filename_("foo.tar.bz2")));
+    expect(static_cast<bool>(looks_like_archive_filename_("foo.tar.zst")));
+    expect(static_cast<bool>(looks_like_archive_filename_("foo.tgz")));
+    expect(static_cast<bool>(looks_like_archive_filename_("foo.zip")));
+}};
 
-TEST(DownloaderArchiveSniff, RejectsNonArchiveExtensions) {
+Suite DownloaderArchiveSniff__RejectsNonArchiveExtensions{"DownloaderArchiveSniff.RejectsNonArchiveExtensions", [] {
     using xlings::xim::looks_like_archive_filename_;
-    EXPECT_FALSE(looks_like_archive_filename_("README.md"));
-    EXPECT_FALSE(looks_like_archive_filename_("install.sh"));
-    EXPECT_FALSE(looks_like_archive_filename_("config.json"));
-    EXPECT_FALSE(looks_like_archive_filename_("binary.exe"));
-    EXPECT_FALSE(looks_like_archive_filename_(""));
-}
+    expect(!static_cast<bool>(looks_like_archive_filename_("README.md")));
+    expect(!static_cast<bool>(looks_like_archive_filename_("install.sh")));
+    expect(!static_cast<bool>(looks_like_archive_filename_("config.json")));
+    expect(!static_cast<bool>(looks_like_archive_filename_("binary.exe")));
+    expect(!static_cast<bool>(looks_like_archive_filename_("")));
+}};
 
-TEST(DownloaderArchiveSniff, IsCaseSensitiveSuffixMatch) {
+Suite DownloaderArchiveSniff__IsCaseSensitiveSuffixMatch{"DownloaderArchiveSniff.IsCaseSensitiveSuffixMatch", [] {
     using xlings::xim::looks_like_archive_filename_;
     // Recipes in xim-pkgindex use lower-case; we mirror that to avoid
     // accepting weird upstream conventions like "Foo.TAR.GZ" silently.
-    EXPECT_FALSE(looks_like_archive_filename_("foo.TAR.GZ"));
-    EXPECT_FALSE(looks_like_archive_filename_("foo.Tar.Gz"));
-}
+    expect(!static_cast<bool>(looks_like_archive_filename_("foo.TAR.GZ")));
+    expect(!static_cast<bool>(looks_like_archive_filename_("foo.Tar.Gz")));
+}};
 
-TEST(DownloaderArchiveSniff, WorksWithFullPaths) {
+Suite DownloaderArchiveSniff__WorksWithFullPaths{"DownloaderArchiveSniff.WorksWithFullPaths", [] {
     using xlings::xim::looks_like_archive_filename_;
     // The downloader passes the full destFile path. The function should
     // look at the basename only, ignoring directory components.
-    EXPECT_TRUE(looks_like_archive_filename_("/var/tmp/runtimedir/llvm-20.1.7-linux-x86_64.tar.gz"));
-    EXPECT_FALSE(looks_like_archive_filename_("/path/to/tar.gz/file.lua"));  // tar.gz only in dir name
-}
+    expect(static_cast<bool>(looks_like_archive_filename_("/var/tmp/runtimedir/llvm-20.1.7-linux-x86_64.tar.gz")));
+    expect(!static_cast<bool>(looks_like_archive_filename_("/path/to/tar.gz/file.lua")));  // tar.gz only in dir name
+}};

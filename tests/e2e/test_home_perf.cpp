@@ -8,15 +8,16 @@
 // and each command has a budget, asserted in the static performance lane
 // (XLINGS_PERF_BUDGETS=1), the only place it runs. A failure carries the
 // command's XLINGS_TRACE=timing lines, which name the phase.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -58,14 +59,13 @@ struct Timing { std::string command; long long ms; std::string trace; };
 
 }  // namespace
 
-XTEST(HomePerf, ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds, .area = "xim",
-      .cost = tk::Cost::Slow, .covers = {"PERF-LARGE-HOME"}, .requires_ = {"xlings-bin"}) {
+Suite HomePerf__ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds{"HomePerf.ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds", tag{"area:xim"}, tag{"slow"}, clause{"PERF-LARGE-HOME"}, cap::xlings_bin, [] {
     // Only where its timings mean something: generating the home takes
     // minutes on an unoptimised build, and a suite that runs everything
     // (`mcpp test`, the root lane) has a per-binary limit.
     const char* lane = std::getenv("XLINGS_PERF_BUDGETS");
     if (!lane || std::string_view(lane) != "1")
-        GTEST_SKIP() << "the static performance lane's (XLINGS_PERF_BUDGETS=1)";
+        skip((std::ostringstream{} << "the static performance lane's (XLINGS_PERF_BUDGETS=1)").str());
     auto home = tk::Home::isolated("home-perf");
     const auto repo = home.root() / "index";
     const auto primary = home.root() / "primary";
@@ -79,19 +79,19 @@ XTEST(HomePerf, ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds, .area = "
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // The home: every package at 1.0.0 (active) and 2.0.0, in two plans.
     for (const auto* version : {"1.0.0", "2.0.0"}) {
         std::vector<std::string> args{"install", "-y"};
         for (int i = 0; i < kPackages; ++i) args.push_back(std::format("fixture:{}@{}", pkg(i), version));
         auto made = home.xlings(args, {}, std::chrono::minutes(10));
-        ASSERT_EQ(made.exit_code, 0) << made.transcript();
+        expect(fatal(eq(made.exit_code, 0))) << made.transcript();
         std::cout << std::format("generated {} x {} programs at {} in {} ms\n", kPackages, kProgramsEach,
                                  version, made.elapsed.count());
     }
     for (int i = 0; i < kPackages; ++i)
-        ASSERT_EQ(home.xlings({"use", pkg(i), "1.0.0"}).exit_code, 0);
+        expect(fatal(eq(home.xlings({"use", pkg(i), "1.0.0"}).exit_code, 0)));
     // Known projects: their routes are rebuilt with every change.
     auto state = Json::parse(tk::read_file(home.dir() / ".xlings.json"));
     for (int i = 0; i < kProjects; ++i) {
@@ -120,12 +120,12 @@ XTEST(HomePerf, ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds, .area = "
         std::string line;
         for (const auto& a : c.args) line += (line.empty() ? "" : " ") + a;
         // doctor reports findings with a non-zero code; it ran is what counts.
-        if (c.args[0] != "self") EXPECT_EQ(r.exit_code, 0) << line << "\n" << r.transcript();
+        if (c.args[0] != "self") expect(eq(r.exit_code, 0)) << line << "\n" << r.transcript();
         timings.push_back({line, r.elapsed.count(), r.err});
         std::cout << Json{{"perf", line}, {"ms", r.elapsed.count()}, {"budget_ms", c.budgetMs}}.dump() << '\n';
     }
     for (std::size_t i = 0; i < cases.size(); ++i) {
-        EXPECT_LE(timings[i].ms, cases[i].budgetMs)
+        expect(le(timings[i].ms, cases[i].budgetMs))
             << timings[i].command << " took " << timings[i].ms << " ms\n" << timings[i].trace;
     }
-}
+}};

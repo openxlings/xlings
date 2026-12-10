@@ -1,126 +1,57 @@
-module;
-
-#include <cstdio>
-#include <cstdlib>
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <shellapi.h>
-#else
-#include <cerrno>
-#include <csignal>
-#include <cstring>
-#include <fcntl.h>
-#include <poll.h>
-#include <pwd.h>
-#include <sched.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <termios.h>
-#include <unistd.h>
-#if defined(__linux__)
-#include <linux/nsfs.h>
-#endif
-#if defined(__APPLE__)
-#include <crt_externs.h>
-#define XTEST_ENVIRON (*_NSGetEnviron())
-#else
-// glibc and musl declare environ in <unistd.h> under _GNU_SOURCE
-#define XTEST_ENVIRON environ
-#endif
-#endif
-
-module xlings.testkit;
+module xlings.test.support;
 
 import std;
+import xlings.test.support.sys;
+import mcpplibs.os;
+import mcpplibs.mtest;
 import xlings.libs.json;
-import xlings.testkit.index_fixture;
+import xlings.test.support.index_fixture;
 
-namespace xlings::testkit {
+namespace sys = xlings::test::sys;
+namespace os = mcpplibs::os;
+
+namespace xlings::test {
 
 namespace {
+
+// EACH PROCESS OF A TEST PROGRAM HAS A TEMPORARY DIRECTORY OF ITS OWN. mtest runs the cases of one
+// program in several processes at once, and a case that names a fixed path under the system's
+// temporary directory (a fixture's "xlings-extract-test") would meet the same case of another
+// process there. TMPDIR (TMP and TEMP on Windows) names this process's directory from its start, for
+// it and the programs it starts; what is left in it at the end goes, except the homes a failed case
+// kept (`xtest-*`, Home::~Home).
+struct ProcessTemp {
+    fs::path dir;
+    ProcessTemp() {
+        std::error_code ec;
+        const auto base = fs::temp_directory_path(ec);
+        if (ec) return;
+        const auto pid = mcpplibs::os::process::self()
+                             .transform([](const mcpplibs::os::process::program& p) { return p.id; })
+                             .value_or(0);
+        dir = base / std::format("xtest-proc-{}", pid);
+        fs::remove_all(dir, ec);
+        if (!fs::create_directories(dir, ec) || ec) { dir.clear(); return; }
+        for (const char* name : {"TMPDIR", "TMP", "TEMP"}) sys::set_env(name, dir.string());
+    }
+    ~ProcessTemp() {
+        if (dir.empty()) return;
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(dir, ec))
+            if (!entry.path().filename().string().starts_with("xtest-")) fs::remove_all(entry.path(), ec);
+        fs::remove(dir, ec);   // only when nothing was kept
+    }
+};
+ProcessTemp g_process_temp;
+
 
 std::string env_or(const char* name, std::string fallback = {}) {
     if (const char* v = std::getenv(name); v && *v) return v;
     return fallback;
 }
 
-std::vector<std::string> split_csv(std::string_view s) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    while (start <= s.size()) {
-        auto end = s.find(',', start);
-        if (end == std::string_view::npos) end = s.size();
-        auto item = s.substr(start, end - start);
-        while (!item.empty() && item.front() == ' ') item.remove_prefix(1);
-        while (!item.empty() && item.back() == ' ') item.remove_suffix(1);
-        if (!item.empty()) out.emplace_back(item);
-        start = end + 1;
-    }
-    return out;
-}
-
-// Never destroyed: the meta writer runs during static destruction, and on
-// libc++ a function-local static destroyed before it turns the last write into
-// `mutex lock failed: Invalid argument` (macOS).
-std::map<std::string, Meta, std::less<>>& registry_mut() {
-    static auto* r = new std::map<std::string, Meta, std::less<>>();
-    return *r;
-}
-
-FailureProbe g_failed = nullptr;
-NameProbe g_name = nullptr;
-
-std::mutex& out_mutex() {
-    static auto* m = new std::mutex();
-    return *m;
-}
-
-void append_line(const std::string& path, const std::string& line) {
-    std::lock_guard lock(out_mutex());
-    std::ofstream f(path, std::ios::app | std::ios::binary);
-    f << line << '\n';
-}
-
-// Written once, at exit, so a filtered run still lists every test it holds.
-struct MetaWriter {
-    ~MetaWriter() {
-        auto path = env_or("XTEST_META_OUT");
-        if (path.empty()) return;
-        for (auto& [name, m] : registry_mut()) {
-            nlohmann::json j;
-            j["test"] = name;
-            j["area"] = m.area;
-            j["cost"] = std::string(to_string(m.cost));
-            j["covers"] = m.covers;
-            j["requires"] = m.requires_;
-            j["resources"] = m.resources;
-            j["proves"] = m.proves;
-            append_line(path, j.dump());
-        }
-    }
-};
-MetaWriter g_meta_writer;
 
 }  // namespace
-
-std::string_view to_string(Cost c) {
-    switch (c) {
-    case Cost::Medium: return "medium";
-    case Cost::Slow:   return "slow";
-    default:           return "fast";
-    }
-}
-
-bool register_meta(std::string_view test, Meta meta) {
-    registry_mut().insert_or_assign(std::string(test), std::move(meta));
-    return true;
-}
-
-const std::map<std::string, Meta, std::less<>>& registry() { return registry_mut(); }
 
 // ── Capabilities ─────────────────────────────────────────────────────
 
@@ -143,24 +74,8 @@ constexpr std::array<std::string_view, 20> kCapabilities {
     "qemu",         // qemu-system for this architecture
     "kvm",          // /dev/kvm is usable (a boot finishes in seconds, not minutes)
     "static-xlings",// the xlings under test has no loader (a release build): it can enter a root
-    "other-volume", // XDEV_OTHER_VOLUME: a directory on another volume than the test homes
+    "other-volume", // XLINGS_TEST_OTHER_VOLUME: a directory on another volume than the test homes
 };
-
-// The volume a path is on: its device (POSIX), its volume's serial (Windows);
-// 0 when it cannot be told.
-std::uint64_t volume_of(const fs::path& path) {
-#if defined(_WIN32)
-    wchar_t root[MAX_PATH] {};
-    DWORD serial = 0;
-    if (!::GetVolumePathNameW(path.wstring().c_str(), root, MAX_PATH)) return 0;
-    if (!::GetVolumeInformationW(root, nullptr, 0, &serial, nullptr, nullptr, nullptr, 0)) return 0;
-    return serial;
-#else
-    struct ::stat st {};
-    if (::stat(path.c_str(), &st) != 0) return 0;
-    return static_cast<std::uint64_t>(st.st_dev);
-#endif
-}
 
 // An ELF file with no PT_INTERP: what a static release build is. A build
 // linked to its toolchain's runtime cannot be a root's session client.
@@ -223,29 +138,26 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
     if (cap == "other-volume") {
         // A project on D: and the home on C: is a GitHub Windows runner's
         // layout and a common one (#755): the lane names the other volume.
-        const auto other = env_or("XDEV_OTHER_VOLUME");
+        const auto other = env_or("XLINGS_TEST_OTHER_VOLUME");
         std::error_code ec;
         if (other.empty() || !fs::is_directory(other, ec))
-            return "XDEV_OTHER_VOLUME names no directory on another volume than the test homes";
-        const auto there = volume_of(other), here = volume_of(fs::temp_directory_path());
+            return "XLINGS_TEST_OTHER_VOLUME names no directory on another volume than the test homes";
+        const auto there = sys::volume_of(other), here = sys::volume_of(fs::temp_directory_path());
         if (there == 0 || here == 0 || there == here)
-            return "XDEV_OTHER_VOLUME is on the volume of the test homes (" + fs::temp_directory_path().string() + ")";
+            return "XLINGS_TEST_OTHER_VOLUME is on the volume of the test homes (" + fs::temp_directory_path().string() + ")";
         return std::nullopt;
     }
     if (cap == "network") {
-        if (env_or("XDEV_NETWORK") == "1" || lane_declares("network"))
-            return std::nullopt;
-        return "network is opt-in (XDEV_NETWORK=1); runs are hermetic by default";
+        if (env_or("XLINGS_TEST_NETWORK") == "1") return std::nullopt;
+        return "network is opt-in (XLINGS_TEST_NETWORK=1); runs are hermetic by default";
     }
-#if defined(_WIN32)
-    return "not available on Windows";
-#else
+    if constexpr (is_windows) return "not available on Windows";
     if (cap == "root") {
-        if (::geteuid() == 0) return std::nullopt;
+        if (os::posix::effective_user() == 0) return std::nullopt;
         return "not running as root";
     }
     if (cap == "sudo") {
-        if (::geteuid() == 0 || quiet_ok({"sudo", "-n", "true"})) return std::nullopt;
+        if (os::posix::effective_user() == 0 || quiet_ok({"sudo", "-n", "true"})) return std::nullopt;
         return "no non-interactive sudo";
     }
     if (cap == "userns") {
@@ -260,25 +172,12 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
         // (NS_GET_USERNS). In a user namespace nested under another process's,
         // the owner is outside this process's view and the kernel answers EPERM;
         // GitHub's Linux runners answer it.
-#if defined(__linux__)
-        const int mnt = ::open("/proc/self/ns/mnt", O_RDONLY | O_CLOEXEC);
-        if (mnt < 0) return std::string("cannot open /proc/self/ns/mnt: ") + std::strerror(errno);
-        const int owner = ::ioctl(mnt, NS_GET_USERNS);
-        const int why = errno;
-        ::close(mnt);
-        if (owner >= 0) {
-            ::close(owner);
-            return std::nullopt;
-        }
-        return std::string("the owner of this process's mount namespace is not visible from it "
-                           "(NS_GET_USERNS: ") + std::strerror(why) + "), as in a user namespace nested under another process's";
-#else
-        return "mount namespaces are Linux-only";
-#endif
+        if constexpr (!is_linux) return "mount namespaces are Linux-only";
+        else return sys::linux::mount_namespace_owner_hidden();
     }
     if (cap == "bwrap") {
         if constexpr (!is_linux) return "bwrap is Linux-only";
-        for (const auto& candidate : {env_or("XDEV_BWRAP"),
+        for (const auto& candidate : {env_or("XLINGS_TEST_BWRAP"),
                                       std::string("/usr/lib/xlings/bwrap"),
                                       std::string("/usr/bin/bwrap"),
                                       std::string("/usr/local/bin/bwrap")}) {
@@ -298,10 +197,7 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
     }
     if (cap == "landlock") {
         if constexpr (!is_linux) return "Landlock is Linux-only";
-#if defined(__linux__)
-        // landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
-        if (::syscall(444, nullptr, 0, 1u) >= 1) return std::nullopt;
-#endif
+        else if (sys::linux::landlock_abi() >= 1) return std::nullopt;
         return "the kernel has no Landlock, or it is not in the LSM list";
     }
     if (cap == "docker") {
@@ -318,7 +214,7 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
         return "qemu-system is not installed (xlings install qemu-system)";
     }
     if (cap == "kvm") {
-        if (::access("/dev/kvm", R_OK | W_OK) == 0) return std::nullopt;
+        if (sys::posix::can_read_write("/dev/kvm")) return std::nullopt;
         return "/dev/kvm is not usable by this user";
     }
     if (cap == "sandbox") {
@@ -327,7 +223,6 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
         else return std::nullopt;
     }
     return "unknown capability";
-#endif
 }
 
 }  // namespace
@@ -345,38 +240,6 @@ std::optional<std::string> probe(std::string_view capability) {
     std::lock_guard lock(m);
     cache.insert_or_assign(std::string(capability), result);
     return result;
-}
-
-bool lane_declares(std::string_view capability) {
-    static const auto caps = split_csv(env_or("XDEV_LANE_CAPS"));
-    return std::ranges::find(caps, capability) != caps.end();
-}
-
-std::optional<Verdict> check_requirements(const Meta& meta) {
-    static const auto caps = split_csv(env_or("XDEV_LANE_CAPS"));
-    return check_requirements(meta, caps);
-}
-
-std::optional<Verdict> check_requirements(const Meta& meta,
-                                          std::span<const std::string> lane_caps) {
-    auto declared = [&](std::string_view cap) {
-        return std::ranges::find(lane_caps, cap) != lane_caps.end();
-    };
-    for (const auto& cap : meta.requires_) {
-        if (std::ranges::find(kCapabilities, std::string_view(cap)) == kCapabilities.end()) {
-            return Verdict{ .fail = true,
-                            .reason = "unknown capability '" + cap + "' in requires" };
-        }
-        if (auto why = probe(cap)) {
-            if (declared(cap)) {
-                return Verdict{ .fail = true,
-                                .reason = "this lane declares '" + cap
-                                          + "' (XDEV_LANE_CAPS) but it is missing: " + *why };
-            }
-            return Verdict{ .fail = false, .reason = "requires " + cap + ": " + *why };
-        }
-    }
-    return std::nullopt;
 }
 
 // ── Processes ────────────────────────────────────────────────────────
@@ -403,340 +266,24 @@ std::string RunResult::transcript() const {
     return s;
 }
 
-#if !defined(_WIN32)
-
-namespace {
-
-std::string resolve_program(const std::string& prog,
-                            const std::map<std::string, std::string>& env) {
-    if (prog.find('/') != std::string::npos) return prog;
-    std::string path = "/usr/bin:/bin";
-    if (auto it = env.find("PATH"); it != env.end()) path = it->second;
-    std::size_t start = 0;
-    while (start <= path.size()) {
-        auto end = path.find(':', start);
-        if (end == std::string::npos) end = path.size();
-        auto dir = path.substr(start, end - start);
-        if (!dir.empty()) {
-            auto candidate = dir + "/" + prog;
-            if (::access(candidate.c_str(), X_OK) == 0) return candidate;
-        }
-        start = end + 1;
-    }
-    return prog;
-}
-
-void set_nonblock(int fd) {
-    int flags = ::fcntl(fd, F_GETFL, 0);
-    ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-}
-
-}  // namespace
-
 RunResult run(const RunOptions& o) {
+    const auto reply = sys::run({.argv = o.argv, .env = o.env, .cwd = o.cwd, .timeout = o.timeout,
+                                 .stdin_data = o.stdin_data, .pty = o.pty, .pty_background = o.pty_background,
+                                 .pty_columns = o.pty_columns, .stopped_code = kStoppedByTerminal});
     RunResult r;
-    if (o.argv.empty()) { r.err = "testkit::run: empty argv"; return r; }
-
-    auto program = resolve_program(o.argv[0], o.env);
-    std::vector<std::string> env_strings;
-    for (auto& [k, v] : o.env) env_strings.push_back(k + "=" + v);
-    std::vector<char*> envp;
-    for (auto& s : env_strings) envp.push_back(s.data());
-    envp.push_back(nullptr);
-    std::vector<std::string> argv_copy = o.argv;
-    std::vector<char*> argv;
-    for (auto& s : argv_copy) argv.push_back(s.data());
-    argv.push_back(nullptr);
-    auto cwd = o.cwd.empty() ? fs::temp_directory_path() : o.cwd;
-    auto cwd_s = cwd.string();
-
-    int in_pipe[2] = {-1, -1}, out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
-    int master = -1;
-    std::string slave_name;
-    if (o.pty) {
-        master = ::posix_openpt(O_RDWR | O_NOCTTY);
-        if (master < 0 || ::grantpt(master) != 0 || ::unlockpt(master) != 0) {
-            r.err = std::format("testkit::run: no pty: {}", std::strerror(errno));
-            if (master >= 0) ::close(master);
-            return r;
-        }
-        slave_name = ::ptsname(master);
-        ::fcntl(master, F_SETFD, FD_CLOEXEC);
-    } else {
-        if (::pipe(in_pipe) != 0 || ::pipe(out_pipe) != 0 || ::pipe(err_pipe) != 0) {
-            r.err = std::format("testkit::run: pipe: {}", std::strerror(errno));
-            return r;
-        }
-        for (int fd : {in_pipe[1], out_pipe[0], err_pipe[0]})
-            ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-    }
-
-    const auto started = std::chrono::steady_clock::now();
-    pid_t pid = ::fork();
-    if (pid < 0) {
-        r.err = std::format("testkit::run: fork: {}", std::strerror(errno));
-        return r;
-    }
-    if (pid == 0) {
-        if (o.pty) {
-            ::setsid();
-            int slave = ::open(slave_name.c_str(), O_RDWR);
-            if (slave < 0) ::_exit(126);
-            ::ioctl(slave, TIOCSCTTY, 0);
-            if (o.pty_columns > 0) {
-                struct winsize ws{};
-                ws.ws_row = 24;
-                ws.ws_col = o.pty_columns;
-                ::ioctl(slave, TIOCSWINSZ, &ws);
-            }
-            ::dup2(slave, 0); ::dup2(slave, 1); ::dup2(slave, 2);
-            if (slave > 2) ::close(slave);
-            if (o.pty_background) {
-                // This process keeps the terminal's foreground; the program
-                // runs in a group of its own, as a shell's background job.
-                pid_t job = ::fork();
-                if (job < 0) ::_exit(126);
-                if (job == 0) {
-                    ::setpgid(0, 0);
-                    if (::chdir(cwd_s.c_str()) != 0) ::_exit(126);
-                    ::execve(program.c_str(), argv.data(), envp.data());
-                    ::_exit(127);
-                }
-                ::setpgid(job, job);
-                int st = 0;
-                while (::waitpid(job, &st, WUNTRACED) < 0 && errno == EINTR) {}
-                if (WIFSTOPPED(st)) {
-                    std::fprintf(stderr, "testkit: the job was stopped by signal %d\n", WSTOPSIG(st));
-                    ::kill(-job, SIGKILL);
-                    ::_exit(kStoppedByTerminal);
-                }
-                ::_exit(WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
-            }
-        } else {
-            ::setpgid(0, 0);
-            ::dup2(in_pipe[0], 0);
-            ::dup2(out_pipe[1], 1);
-            ::dup2(err_pipe[1], 2);
-            for (int fd : {in_pipe[0], out_pipe[1], err_pipe[1]}) if (fd > 2) ::close(fd);
-        }
-        if (::chdir(cwd_s.c_str()) != 0) ::_exit(126);
-        ::execve(program.c_str(), argv.data(), envp.data());
-        std::fprintf(stderr, "testkit: exec %s: %s\n", program.c_str(), std::strerror(errno));
-        ::_exit(127);
-    }
-
-    std::vector<int> readers;
-    if (o.pty) {
-        if (!o.stdin_data.empty())
-            (void)::write(master, o.stdin_data.data(), o.stdin_data.size());
-        set_nonblock(master);
-        readers = {master};
-    } else {
-        ::close(in_pipe[0]); ::close(out_pipe[1]); ::close(err_pipe[1]);
-        if (!o.stdin_data.empty())
-            (void)::write(in_pipe[1], o.stdin_data.data(), o.stdin_data.size());
-        ::close(in_pipe[1]);
-        set_nonblock(out_pipe[0]);
-        set_nonblock(err_pipe[0]);
-        readers = {out_pipe[0], err_pipe[0]};
-    }
-
-    const auto deadline = started + o.timeout;
-    std::optional<std::chrono::steady_clock::time_point> drain_until;
-    int status = 0;
-    bool reaped = false;
-    std::array<char, 8192> buf{};
-    auto open_count = [&] {
-        return std::ranges::count_if(readers, [](int fd) { return fd >= 0; });
-    };
-
-    while (true) {
-        if (!reaped) {
-            pid_t w = ::waitpid(pid, &status, WNOHANG);
-            if (w == pid) {
-                reaped = true;
-                // Grandchildren may hold the pipes; read what is there, then stop.
-                drain_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-            }
-        }
-        auto now = std::chrono::steady_clock::now();
-        if (!reaped && now >= deadline) {
-            r.timed_out = true;
-            ::kill(-pid, SIGKILL);
-            ::kill(pid, SIGKILL);
-            ::waitpid(pid, &status, 0);
-            reaped = true;
-            drain_until = now + std::chrono::milliseconds(200);
-        }
-        if (open_count() == 0 && reaped) break;
-        if (drain_until && now >= *drain_until) break;
-
-        std::vector<pollfd> pfds;
-        for (int fd : readers) if (fd >= 0) pfds.push_back({fd, POLLIN, 0});
-        if (pfds.empty()) {
-            ::usleep(10 * 1000);
-            continue;
-        }
-        ::poll(pfds.data(), pfds.size(), 50);
-        for (auto& p : pfds) {
-            if (!(p.revents & (POLLIN | POLLHUP | POLLERR))) continue;
-            ssize_t n = ::read(p.fd, buf.data(), buf.size());
-            auto& sink = (o.pty || p.fd == out_pipe[0]) ? r.out : r.err;
-            if (n > 0) {
-                sink.append(buf.data(), static_cast<std::size_t>(n));
-            } else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
-                // EOF, or EIO on a pty whose last slave closed.
-                for (auto& fd : readers) if (fd == p.fd) { ::close(fd); fd = -1; }
-            }
-        }
-    }
-    for (int fd : readers) if (fd >= 0) ::close(fd);
-
-    r.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - started);
-    if (!r.timed_out) {
-        if (WIFEXITED(status)) r.exit_code = WEXITSTATUS(status);
-        else if (WIFSIGNALED(status)) r.signal = WTERMSIG(status);
-    }
+    r.exit_code = reply.exit_code;
+    r.signal = reply.signal;
+    r.timed_out = reply.timed_out;
+    r.out = reply.out;
+    r.err = reply.err;
+    r.elapsed = reply.elapsed;
     return r;
 }
-
-#else  // _WIN32
-
-namespace {
-
-std::wstring widen(std::string_view s) {
-    if (s.empty()) return {};
-    int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    std::wstring w(static_cast<std::size_t>(n), L'\0');
-    ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-    return w;
-}
-
-// The MSVC CRT's argv rules: backslashes are literal unless they precede a
-// quote, where they double.
-std::wstring quote_arg(const std::wstring& arg) {
-    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) return arg;
-    std::wstring q = L"\"";
-    std::size_t backslashes = 0;
-    for (wchar_t c : arg) {
-        if (c == L'\\') { ++backslashes; continue; }
-        if (c == L'"') q.append(backslashes * 2 + 1, L'\\');
-        else q.append(backslashes, L'\\');
-        backslashes = 0;
-        q.push_back(c);
-    }
-    q.append(backslashes * 2, L'\\');
-    q.push_back(L'"');
-    return q;
-}
-
-void drain(HANDLE h, std::string& sink) {
-    std::array<char, 8192> buf{};
-    DWORD n = 0;
-    while (::ReadFile(h, buf.data(), static_cast<DWORD>(buf.size()), &n, nullptr) && n > 0)
-        sink.append(buf.data(), n);
-}
-
-}  // namespace
-
-RunResult run(const RunOptions& o) {
-    RunResult r;
-    if (o.argv.empty()) { r.err = "testkit::run: empty argv"; return r; }
-    if (o.pty) { r.err = "testkit::run: pty is POSIX-only"; return r; }
-
-    SECURITY_ATTRIBUTES sa{ sizeof(sa), nullptr, TRUE };
-    HANDLE in_r{}, in_w{}, out_r{}, out_w{}, err_r{}, err_w{};
-    ::CreatePipe(&in_r, &in_w, &sa, 0);
-    ::CreatePipe(&out_r, &out_w, &sa, 0);
-    ::CreatePipe(&err_r, &err_w, &sa, 0);
-    ::SetHandleInformation(in_w, HANDLE_FLAG_INHERIT, 0);
-    ::SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
-    ::SetHandleInformation(err_r, HANDLE_FLAG_INHERIT, 0);
-
-    std::wstring cmdline;
-    for (auto& a : o.argv) {
-        if (!cmdline.empty()) cmdline.push_back(L' ');
-        cmdline += quote_arg(widen(a));
-    }
-    std::wstring env_block;
-    for (auto& [k, v] : o.env) {
-        env_block += widen(k + "=" + v);
-        env_block.push_back(L'\0');
-    }
-    env_block.push_back(L'\0');
-    auto cwd = (o.cwd.empty() ? fs::temp_directory_path() : o.cwd).wstring();
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = in_r;
-    si.hStdOutput = out_w;
-    si.hStdError = err_w;
-    PROCESS_INFORMATION pi{};
-
-    HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
-
-    const auto started = std::chrono::steady_clock::now();
-    BOOL ok = ::CreateProcessW(nullptr, cmdline.data(), nullptr, nullptr, TRUE,
-                               CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
-                               env_block.data(), cwd.c_str(), &si, &pi);
-    ::CloseHandle(in_r); ::CloseHandle(out_w); ::CloseHandle(err_w);
-    if (!ok) {
-        r.err = std::format("testkit::run: CreateProcess failed ({})", ::GetLastError());
-        ::CloseHandle(in_w); ::CloseHandle(out_r); ::CloseHandle(err_r); ::CloseHandle(job);
-        return r;
-    }
-    ::AssignProcessToJobObject(job, pi.hProcess);
-    ::ResumeThread(pi.hThread);
-
-    std::thread t_out([&] { drain(out_r, r.out); });
-    std::thread t_err([&] { drain(err_r, r.err); });
-    if (!o.stdin_data.empty()) {
-        DWORD written = 0;
-        ::WriteFile(in_w, o.stdin_data.data(), static_cast<DWORD>(o.stdin_data.size()), &written, nullptr);
-    }
-    ::CloseHandle(in_w);
-
-    auto wait = ::WaitForSingleObject(pi.hProcess, static_cast<DWORD>(o.timeout.count()));
-    if (wait == WAIT_TIMEOUT) {
-        r.timed_out = true;
-        ::TerminateJobObject(job, 1);
-        ::WaitForSingleObject(pi.hProcess, INFINITE);
-    }
-    DWORD code = 0;
-    ::GetExitCodeProcess(pi.hProcess, &code);
-    ::CloseHandle(job);   // kills any grandchild still holding the pipes
-    t_out.join();
-    t_err.join();
-    ::CloseHandle(out_r); ::CloseHandle(err_r);
-    ::CloseHandle(pi.hProcess); ::CloseHandle(pi.hThread);
-
-    r.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - started);
-    if (!r.timed_out) r.exit_code = static_cast<int>(code);
-    return r;
-}
-
-#endif
 
 std::optional<HeldFile> HeldFile::open(const fs::path& path, bool share_delete) {
     HeldFile held;
-#if defined(_WIN32)
-    const DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | (share_delete ? FILE_SHARE_DELETE : 0);
-    HANDLE h = ::CreateFileW(path.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING,
-                             FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return std::nullopt;
-    held.handle_ = reinterpret_cast<std::intptr_t>(h);
-#else
-    (void)share_delete;
-    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return std::nullopt;
-    held.handle_ = fd;
-#endif
+    held.handle_ = sys::hold_open(path, share_delete);
+    if (held.handle_ == -1) return std::nullopt;
     return held;
 }
 
@@ -754,98 +301,21 @@ HeldFile::~HeldFile() { close(); }
 
 void HeldFile::close() {
     if (handle_ == -1) return;
-#if defined(_WIN32)
-    ::CloseHandle(reinterpret_cast<HANDLE>(handle_));
-#else
-    ::close(static_cast<int>(handle_));
-#endif
+    sys::hold_close(handle_);
     handle_ = -1;
 }
 
 std::string HeldFile::read_all() const {
-    std::string out;
-    if (handle_ == -1) return out;
-    std::array<char, 8192> buf{};
-#if defined(_WIN32)
-    HANDLE h = reinterpret_cast<HANDLE>(handle_);
-    LARGE_INTEGER zero{};
-    ::SetFilePointerEx(h, zero, nullptr, FILE_BEGIN);
-    DWORD n = 0;
-    while (::ReadFile(h, buf.data(), static_cast<DWORD>(buf.size()), &n, nullptr) && n > 0)
-        out.append(buf.data(), n);
-#else
-    off_t at = 0;
-    for (;;) {
-        const auto n = ::pread(static_cast<int>(handle_), buf.data(), buf.size(), at);
-        if (n <= 0) break;
-        out.append(buf.data(), static_cast<std::size_t>(n));
-        at += n;
-    }
-#endif
-    return out;
+    if (handle_ == -1) return {};
+    return sys::hold_read(handle_);
 }
 
-std::vector<std::string> own_arguments() {
-    std::vector<std::string> out;
-#if defined(_WIN32)
-    int count = 0;
-    LPWSTR* args = ::CommandLineToArgvW(::GetCommandLineW(), &count);
-    for (int i = 0; args && i < count; ++i) {
-        const std::wstring_view w(args[i]);
-        std::string narrow;
-        if (!w.empty()) {
-            const int n = ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()),
-                                                nullptr, 0, nullptr, nullptr);
-            narrow.resize(static_cast<std::size_t>(n));
-            ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()),
-                                  narrow.data(), n, nullptr, nullptr);
-        }
-        out.push_back(std::move(narrow));
-    }
-    if (args) ::LocalFree(args);
-#elif defined(__APPLE__)
-    char** argv = *_NSGetArgv();
-    for (int i = 0; i < *_NSGetArgc(); ++i) out.emplace_back(argv[i]);
-#else
-    std::ifstream in("/proc/self/cmdline", std::ios::binary);
-    std::string text{std::istreambuf_iterator<char>(in), {}};
-    for (std::size_t start = 0; start < text.size();) {
-        const auto end = text.find('\0', start);
-        out.push_back(text.substr(start, end - start));
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-#endif
-    return out;
-}
+std::vector<std::string> own_arguments() { return os::env::arguments(); }
 
 std::map<std::string, std::string> inherited_env() {
     std::map<std::string, std::string> e;
-#if defined(_WIN32)
-    wchar_t* block = ::GetEnvironmentStringsW();
-    for (wchar_t* p = block; p && *p; p += std::wcslen(p) + 1) {
-        std::wstring w(p);
-        auto eq = w.find(L'=', 1);   // "=C:=C:\" entries start with '='
-        if (eq == std::wstring::npos) continue;
-        auto narrow = [](const std::wstring& ws) {
-            int n = ::WideCharToMultiByte(CP_UTF8, 0, ws.data(), static_cast<int>(ws.size()),
-                                          nullptr, 0, nullptr, nullptr);
-            std::string out(static_cast<std::size_t>(n), '\0');
-            ::WideCharToMultiByte(CP_UTF8, 0, ws.data(), static_cast<int>(ws.size()),
-                                  out.data(), n, nullptr, nullptr);
-            return out;
-        };
-        e[narrow(w.substr(0, eq))] = narrow(w.substr(eq + 1));
-    }
-    if (block) ::FreeEnvironmentStringsW(block);
-#else
-    for (char** p = XTEST_ENVIRON; p && *p; ++p) {
-        std::string_view kv(*p);
-        auto eq = kv.find('=');
-        if (eq == std::string_view::npos) continue;
-        e[std::string(kv.substr(0, eq))] = std::string(kv.substr(eq + 1));
-    }
-#endif
+    for (const auto& [name, value] : os::env::assignments(os::env::variables()))
+        if (value) e[name] = *value;
     return e;
 }
 
@@ -1035,23 +505,14 @@ std::filesystem::path write_elf_(const std::filesystem::path& path, const ElfOpt
 fs::path write_elf(const fs::path& path, const ElfOptions& options) { return write_elf_(path, options); }
 
 std::string current_user() {
-#if defined(_WIN32)
-    return env_or("USERNAME", "user");
-#else
-    if (auto u = env_or("USER"); !u.empty()) return u;
-    if (auto* pw = ::getpwuid(::getuid()); pw && pw->pw_name) return pw->pw_name;
+    if (auto u = sys::user_name(); !u.empty()) return u;
     return "user";
-#endif
 }
 
-Home Home::isolated(std::string_view name) {
+Home Home::isolated(std::string_view name, bool network) {
     static std::atomic<int> counter{0};
     Home h;
-#if defined(_WIN32)
-    auto pid = static_cast<long>(::GetCurrentProcessId());
-#else
-    auto pid = static_cast<long>(::getpid());
-#endif
+    const auto pid = os::process::self().transform([](const os::process::program& p) { return p.id; }).value_or(0);
     h.root_ = fs::temp_directory_path()
               / std::format("xtest-{}-{}-{}", name, pid, counter++);
     std::error_code ec;
@@ -1062,12 +523,6 @@ Home Home::isolated(std::string_view name) {
     // The mirror the shell suite uses, for the same reason (AGENTS.md: an
     // unreachable mirror looks like the command under test hanging).
     const auto mirror = env_or("XLINGS_TEST_MIRROR", "GLOBAL");
-    bool network = false;
-    if (g_name) {
-        const auto found = registry().find(g_name());
-        network = found != registry().end()
-            && std::ranges::find(found->second.requires_, "network") != found->second.requires_.end();
-    }
     write_file(h.dir_ / ".xlings.json", network
         ? nlohmann::json{{"mirror", mirror}}.dump(2) : index_fixture::config(mirror));
     return h;
@@ -1090,12 +545,16 @@ Home& Home::operator=(Home&& o) noexcept {
 
 Home::~Home() {
     if (root_.empty()) return;
-    const bool failed = g_failed && g_failed();
+    // A fatal expectation, a skip or an exception is unwinding the case.
+    // (mtest has no query for a non-fatal failure yet: an mtest gap of X1.)
+    const bool failed = std::uncaught_exceptions() > 0;
     std::error_code ec;
     if (failed) {
         // Keep what explains the failure: the home's config, logs and state.
         // Payloads are left out -- they are large and say nothing new.
-        auto test = g_name ? g_name() : std::string("unknown");
+        auto test = mcpplibs::mtest::current_case();
+        for (auto& c : test) if (c == '/' || c == '\\' || c == ':') c = '_';
+        if (test.empty()) test = "unknown";
         auto dest = artifacts_dir() / test;
         fs::create_directories(dest, ec);
         for (auto rel : {".xlings.json", "logs", "state", "config"}) {
@@ -1169,7 +628,7 @@ RunResult Home::xlings(RunOptions o) const {
 bool Home::seed_sandbox_backend() const {
     // Elsewhere the sandbox is home-redirect and needs no binary.
     if constexpr (!is_linux) return true;
-    for (const auto& candidate : {env_or("XDEV_BWRAP"),
+    for (const auto& candidate : {env_or("XLINGS_TEST_BWRAP"),
                                   std::string("/usr/lib/xlings/bwrap"),
                                   std::string("/usr/bin/bwrap"),
                                   std::string("/usr/local/bin/bwrap")}) {
@@ -1185,32 +644,10 @@ bool Home::seed_sandbox_backend() const {
 
 // ── Failure capture and results ──────────────────────────────────────
 
-void set_probes(FailureProbe failed, NameProbe name) {
-    g_failed = failed;
-    g_name = name;
-}
-
 fs::path artifacts_dir() {
     if (auto e = env_or("XTEST_ARTIFACTS"); !e.empty()) return e;
     std::error_code ec;
     return fs::absolute("target/xtest-artifacts", ec);
-}
-
-void record_result(std::string_view test, std::string_view status,
-                   long long elapsed_ms, std::string_view message) {
-    auto path = env_or("XTEST_RESULTS_OUT");
-    if (path.empty()) return;
-    nlohmann::json j;
-    j["test"] = test;
-    j["status"] = status;
-    j["ms"] = elapsed_ms;
-    if (!message.empty()) j["message"] = message;
-    if (auto it = registry_mut().find(test); it != registry_mut().end()) {
-        j["area"] = it->second.area;
-        j["covers"] = it->second.covers;
-        j["proves"] = it->second.proves;
-    }
-    append_line(path, j.dump());
 }
 
 std::string read_file(const fs::path& path) {
@@ -1225,26 +662,37 @@ void write_file(const fs::path& path, std::string_view content) {
     f.write(content.data(), static_cast<std::streamsize>(content.size()));
 }
 
-}  // namespace xlings::testkit
+// ── Captured output ──────────────────────────────────────────────────
 
-namespace xlings::testkit {
+namespace {
+// What this process writes to its standard output and error, while a case asks (mcpplibs.os).
+mcpplibs::os::stdio::capture g_capture[2];
 
-void set_env(const std::string& name, const std::string& value) {
-#if defined(_WIN32)
-    ::_putenv_s(name.c_str(), value.c_str());
-#else
-    ::setenv(name.c_str(), value.c_str(), 1);
-#endif
+void begin_capture(int which) {
+    std::fflush(nullptr);
+    auto c = os::stdio::capture::begin(which == 1 ? os::stdio::stream::output : os::stdio::stream::error);
+    if (c) g_capture[which - 1] = std::move(*c);
 }
 
-int system_exit_code(int raw) {
-#if defined(_WIN32)
-    return raw;
-#else
-    if (raw == -1) return -1;
-    if (WIFEXITED(raw)) return WEXITSTATUS(raw);
-    return 128 + (WIFSIGNALED(raw) ? WTERMSIG(raw) : 0);
-#endif
+std::string end_capture(int which) {
+    std::fflush(nullptr);
+    return g_capture[which - 1].text();
 }
+}  // namespace
 
-}  // namespace xlings::testkit
+void capture_stdout() { begin_capture(1); }
+std::string captured_stdout() { return end_capture(1); }
+void capture_stderr() { begin_capture(2); }
+std::string captured_stderr() { return end_capture(2); }
+
+}  // namespace xlings::test
+
+namespace xlings::test {
+
+void set_env(const std::string& name, const std::string& value) { sys::set_env(name, value); }
+
+void unset_env(const std::string& name) { sys::unset_env(name); }
+
+int system_exit_code(int raw) { return sys::system_exit_code(raw); }
+
+}  // namespace xlings::test

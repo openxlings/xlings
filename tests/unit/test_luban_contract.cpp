@@ -2,17 +2,18 @@
 // a Luban test cannot check without importing xlings' frontend, which
 // luban/ never does -- an ISO written in-process the way a machine's image
 // needs it, and luban released as the xlings it drives.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.image;
 import xlings.core.xim.extract;
 import xlings.core.config;
 import luban.cli;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace image = xlings::image;
 
@@ -49,7 +50,7 @@ fs::path iso_of(tk::Home& home, std::string_view boot, bool info_table) {
     const auto iso = home.root() / "t.iso";
     auto written = xlings::xim::write_archive(tree, iso, xlings::xim::ArchiveFormat::Iso9660,
                                               xlings::xim::ArchiveOptions{.boot = std::string(boot), .boot_info_table = info_table});
-    EXPECT_TRUE(written) << written.error();
+    expect(static_cast<bool>(written)) << written.error();
     return iso;
 }
 
@@ -59,68 +60,66 @@ fs::path iso_of(tk::Home& home, std::string_view boot, bool info_table) {
 // (no xorriso): an El Torito EFI entry, and the hybrid GPT whose EFI system
 // partition is that same FAT image -- the layout xorriso's
 // -efi-boot-part --efi-boot-image --protective-msdos-label writes.
-XTEST(LubanImage, AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne, .area = "luban",
-      .covers = {"LUBAN-ISO-UEFI", "LUBAN-ISO-HYBRID"}) {
+Suite LubanImage__AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne{"LubanImage.AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
     auto home = tk::Home::isolated("luban-iso-bios");
     const auto iso = iso_of(home, "boot/limine/limine-bios-cd.bin", true);
     const auto before = fs::file_size(iso);
     auto efi = image::iso_find(iso, "boot/limine/limine-uefi-cd.bin");
-    ASSERT_TRUE(efi) << efi.error();
-    EXPECT_EQ(efi->bytes, 1474560u);
-    EXPECT_EQ(read_at(iso, efi->lba * 2048, 4096), pattern(4096, 'E')) << "the extent the Joliet tree names";
-    EXPECT_FALSE(image::iso_find(iso, "boot/limine/nothing.bin"));
-    EXPECT_FALSE(image::iso_find(iso, "boot/limine")) << "a directory is not a file";
+    expect(fatal(static_cast<bool>(efi))) << efi.error();
+    expect(eq(efi->bytes, 1474560u));
+    expect(eq(read_at(iso, efi->lba * 2048, 4096), pattern(4096, 'E'))) << "the extent the Joliet tree names";
+    expect(!static_cast<bool>(image::iso_find(iso, "boot/limine/nothing.bin")));
+    expect(!static_cast<bool>(image::iso_find(iso, "boot/limine"))) << "a directory is not a file";
 
     auto hybrid = image::make_iso_hybrid(iso, *efi, /*bios=*/true);
-    ASSERT_TRUE(hybrid) << hybrid.error();
+    expect(fatal(static_cast<bool>(hybrid))) << hybrid.error();
     auto entries = image::iso_boot_entries(iso);
-    ASSERT_TRUE(entries) << entries.error();
-    ASSERT_EQ(entries->size(), 2u);
-    EXPECT_EQ((*entries)[0].platform, 0x00) << "the default entry stays BIOS";
-    EXPECT_EQ((*entries)[0].sectors, 4);
-    EXPECT_EQ((*entries)[1].platform, 0xEF);
-    EXPECT_EQ((*entries)[1].lba, efi->lba);
-    EXPECT_EQ((*entries)[1].sectors, 1474560 / 512);
+    expect(fatal(static_cast<bool>(entries))) << entries.error();
+    expect(fatal(eq(entries->size(), 2u)));
+    expect(eq((*entries)[0].platform, 0x00)) << "the default entry stays BIOS";
+    expect(eq((*entries)[0].sectors, 4));
+    expect(eq((*entries)[1].platform, 0xEF));
+    expect(eq((*entries)[1].lba, efi->lba));
+    expect(eq((*entries)[1].sectors, 1474560 / 512));
 
-    EXPECT_EQ(fs::file_size(iso), before + 64 * 512) << "room for the backup table";
+    expect(eq(fs::file_size(iso), before + 64 * 512)) << "room for the backup table";
     auto parts = image::read_gpt(iso);
-    ASSERT_TRUE(parts) << parts.error();
+    expect(fatal(static_cast<bool>(parts))) << parts.error();
     const auto esp = std::ranges::find_if(*parts, [](const auto& p) { return p.type == image::kEspType; });
-    ASSERT_NE(esp, parts->end());
-    EXPECT_EQ(esp->first, efi->lba * 4) << "the EFI system partition is the El Torito image";
-    EXPECT_EQ(esp->last, efi->lba * 4 + 1474560 / 512 - 1);
+    expect(fatal(ne(esp, parts->end())));
+    expect(eq(esp->first, efi->lba * 4)) << "the EFI system partition is the El Torito image";
+    expect(eq(esp->last, efi->lba * 4 + 1474560 / 512 - 1));
     for (const auto& p : *parts) {
-        EXPECT_GE(p.first, 64u);
-        EXPECT_LT(p.last, before / 512) << p.name << ": inside the image's own data";
+        expect(ge(p.first, 64u));
+        expect(lt(p.last, before / 512)) << p.name << ": inside the image's own data";
     }
-    EXPECT_EQ(read_at(iso, 32768 + 1, 5), "CD001") << "still an ISO 9660 image";
+    expect(eq(read_at(iso, 32768 + 1, 5), "CD001")) << "still an ISO 9660 image";
     if (have("sfdisk")) {
         auto listed = tk::run({.argv = {"/bin/sh", "-c", "sfdisk -d '" + iso.string() + "'"},
                                .env = {{"PATH", "/usr/sbin:/sbin:/usr/bin:/bin"}}});
-        EXPECT_EQ(listed.exit_code, 0) << listed.transcript();
-        EXPECT_NE(listed.out.find("type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B"), std::string::npos) << listed.out;
+        expect(eq(listed.exit_code, 0)) << listed.transcript();
+        expect(ne(listed.out.find("type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B"), std::string::npos)) << listed.out;
     }
-}
+}};
 
-XTEST(LubanImage, AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage, .area = "luban",
-      .covers = {"LUBAN-ISO-UEFI", "LUBAN-ISO-HYBRID"}) {
+Suite LubanImage__AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage{"LubanImage.AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
     auto home = tk::Home::isolated("luban-iso-efi");
     const auto iso = iso_of(home, "boot/limine/limine-uefi-cd.bin", false);
     auto efi = image::iso_find(iso, "boot/limine/limine-uefi-cd.bin");
-    ASSERT_TRUE(efi) << efi.error();
-    EXPECT_EQ(read_at(iso, efi->lba * 2048, 64), pattern(64, 'E')) << "no boot-info table patched into a FAT image";
+    expect(fatal(static_cast<bool>(efi))) << efi.error();
+    expect(eq(read_at(iso, efi->lba * 2048, 64), pattern(64, 'E'))) << "no boot-info table patched into a FAT image";
     auto hybrid = image::make_iso_hybrid(iso, *efi, /*bios=*/false);
-    ASSERT_TRUE(hybrid) << hybrid.error();
+    expect(fatal(static_cast<bool>(hybrid))) << hybrid.error();
     auto entries = image::iso_boot_entries(iso);
-    ASSERT_TRUE(entries) << entries.error() << " (the validation checksum is recomputed)";
-    ASSERT_EQ(entries->size(), 1u);
-    EXPECT_EQ((*entries)[0].platform, 0xEF);
-    EXPECT_EQ((*entries)[0].lba, efi->lba);
-    EXPECT_EQ((*entries)[0].sectors, 1474560 / 512);
-    EXPECT_TRUE(image::read_gpt(iso));
-}
+    expect(fatal(static_cast<bool>(entries))) << entries.error() << " (the validation checksum is recomputed)";
+    expect(fatal(eq(entries->size(), 1u)));
+    expect(eq((*entries)[0].platform, 0xEF));
+    expect(eq((*entries)[0].lba, efi->lba));
+    expect(eq((*entries)[0].sectors, 1474560 / 512));
+    expect(static_cast<bool>(image::read_gpt(iso)));
+}};
 
-XTEST(LubanCli, LubanIsReleasedAsTheXlingsItDrives, .area = "luban", .covers = {"LUBAN-TOOL-SHIPPED"}) {
-    EXPECT_EQ(luban::cli::kVersion, xlings::Info::VERSION)
+Suite LubanCli__LubanIsReleasedAsTheXlingsItDrives{"LubanCli.LubanIsReleasedAsTheXlingsItDrives", tag{"area:luban"}, clause{"LUBAN-TOOL-SHIPPED"}, [] {
+    expect(eq(luban::cli::kVersion, xlings::Info::VERSION))
         << "bump luban/os/cli/src/cli.cppm kVersion with mcpp.toml and src/core/config.cppm";
-}
+}};

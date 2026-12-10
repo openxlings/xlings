@@ -2,21 +2,23 @@
 // and a still desktop, measured in CPU time -- xdesk's and the window's
 // together -- on the lane that has the machine to itself (`cpu`), with the
 // software renderer CI has. A miss says what was measured and the budget.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
+import xlings.test.support;
+import luban.test.support.xdesk;
+import luban.test.support.os;
 import std;
 import xlings.libs.json;
 import xlings.platform;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mwrap.libc;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace libc = mcpplibs::mwrap::libc::macros;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace platform = xlings::platform;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "luban_os_support.hpp"
-#include "xdesk_support.hpp"
-
 using namespace luban_os_e2e;
 
 namespace {
@@ -67,12 +69,11 @@ Measured timed_(const tk::Home& home, std::string_view profile, std::string_view
 
 }  // namespace
 
-XTEST(XdeskPerf, TheOverviewTenTimesStaysWithinItsCpuBudget, .area = "luban", .cost = tk::Cost::Medium,
-      .covers = {"XDESK-PERF"}, .requires_ = {"linux", "xlings-bin"}, .resources = {"cpu"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite XdeskPerf__TheOverviewTenTimesStaysWithinItsCpuBudget{"XdeskPerf.TheOverviewTenTimesStaysWithinItsCpuBudget", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"XDESK-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("xdesk-perf-overview");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // The same session twice: once still, once with the overview ten times;
     // the difference is what the overview cost.
     const std::string settle = "wait desktop\nwaitfor desktop.texture.0 1100\nsleep 3000\n";
@@ -81,27 +82,26 @@ XTEST(XdeskPerf, TheOverviewTenTimesStaysWithinItsCpuBudget, .area = "luban", .c
     std::string still = settle;
     for (int k = 0; k < 10; ++k) still += "sleep 400\n";
     const auto a = timed_(home, "canvas", still);
-    ASSERT_EQ(a.run.exit_code, 0) << a.run.transcript();
+    expect(fatal(eq(a.run.exit_code, 0))) << a.run.transcript();
     const auto b = timed_(home, "canvas", toggles);
-    ASSERT_EQ(b.run.exit_code, 0) << b.run.transcript();
-    ASSERT_GE(a.cpu, 0) << a.run.err;
-    ASSERT_GE(b.cpu, 0) << b.run.err;
+    expect(fatal(eq(b.run.exit_code, 0))) << b.run.transcript();
+    expect(fatal(ge(a.cpu, 0))) << a.run.err;
+    expect(fatal(ge(b.cpu, 0))) << b.run.err;
     const double overview = b.cpu - a.cpu;
-    std::println(stderr, "xdesk perf: a still session {:.2f} s of CPU, with the overview ten times {:.2f} s: {:.2f} s for the overview",
+    std::println(libc::stderr(), "xdesk perf: a still session {:.2f} s of CPU, with the overview ten times {:.2f} s: {:.2f} s for the overview",
                  a.cpu, b.cpu, overview);
-    EXPECT_LE(overview, 2.0) << "the overview ten times took " << overview << " s of CPU (budget 2 s)";
-    EXPECT_LE(a.cpu, 6.0) << "a still session of 7 s took " << a.cpu << " s of CPU";
-}
+    expect(le(overview, 2.0)) << "the overview ten times took " << overview << " s of CPU (budget 2 s)";
+    expect(le(a.cpu, 6.0)) << "a still session of 7 s took " << a.cpu << " s of CPU";
+}};
 
 // A still desktop draws nothing, and a minimized window is sent nothing --
 // however much changes meanwhile; restored, all of it at once (design
 // 2026-10-20 §13.2, §13.3).
-XTEST(XdeskPerf, AStillDesktopSendsNoFramesAndAHiddenWindowNone, .area = "luban", .cost = tk::Cost::Medium,
-      .covers = {"XDESK-PERF"}, .requires_ = {"linux", "xlings-bin"}, .resources = {"cpu"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    if (!xdesk_binary()) GTEST_SKIP() << "no xdesk beside luban-os (mcpp build -p xdesk-app)";
+Suite XdeskPerf__AStillDesktopSendsNoFramesAndAHiddenWindowNone{"XdeskPerf.AStillDesktopSendsNoFramesAndAHiddenWindowNone", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"XDESK-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("xdesk-perf-still");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto a = home.root() / "a.json", b = home.root() / "b.json", c = home.root() / "c.json", d = home.root() / "d.json";
     // After the first session's hint has gone (8 s): then nothing changes.
     // Minimized, a second for it to reach xdesk (a frame already on its way
@@ -122,10 +122,10 @@ restore
 sleep 1500
 state {}
 )", a.string(), b.string(), c.string(), d.string(), (home.root() / "e.json").string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto frames = [](const fs::path& f) { return read_state(f)["perf"]["desktop_frames"].get<int>(); };
     // At most one: the panel's clock may turn its minute in those two seconds.
-    EXPECT_LE(frames(b) - frames(a), 1) << "a still desktop sent frames";
-    EXPECT_EQ(frames(d), frames(c)) << "a minimized window was sent frames (the overview opened meanwhile)";
-    EXPECT_GT(frames(home.root() / "e.json"), frames(d)) << "restored: the desktop as it is now";
-}
+    expect(le(frames(b) - frames(a), 1)) << "a still desktop sent frames";
+    expect(eq(frames(d), frames(c))) << "a minimized window was sent frames (the overview opened meanwhile)";
+    expect(gt(frames(home.root() / "e.json"), frames(d))) << "restored: the desktop as it is now";
+}};

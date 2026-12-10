@@ -3,6 +3,7 @@
   "projectScope": false,
   "mirror": "GLOBAL",
   "workspace": {
-    "mcpp": "2026.12.9.1"
+    "mcpp": "2026.12.9.1",
+    "mtest": "0.11.3"
   }
 }

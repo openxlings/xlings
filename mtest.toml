@@ -1,0 +1,293 @@
+# How xlings' tests are run, selected, divided and judged (design 2026-12-11 §16.1, X1).
+#
+# The C++ tests are mcpplibs.mtest programs that `mcpp test` builds (tests/**, luban/tests/**):
+# each case states its kind, places, capabilities, clauses and resources in code. This file
+# states what code cannot: the shell suites, the sets CI runs, the requirement ledgers and the
+# hosts a case must pass on. `mtest run`, `mtest gate` and `mtest report` read it; `mcpp test`
+# builds and runs the same programs.
+
+[project]
+store = ".mtest"
+jobs  = 0
+
+[host]
+kind = "mcpp"
+
+# The shell suite of the release: one program per script, run against the release tarball
+# ($XLINGS_TARBALL) by tests/e2e/run_one.sh, which gives a script the tarball when its row in
+# run_all.sh asks for it and answers 77 (a skip) for a script that is not in the suite.
+[discover.e2e-shell]
+globs     = ["tests/e2e/*_test.sh"]
+command   = ["bash", "tests/e2e/run_one.sh", "{name}"]
+kind      = "e2e"
+timeout   = "20m"
+skip_exit = 77
+tags      = ["shell"]
+
+# The requirements: every `required` ID of the ledgers is covered by a passing case's clause
+# (`clause{"ID"}`), over a set that runs every case (`full`). An isolation ID is covered only by a
+# case that runs a real sandbox: such a case states `clause{"isolation:ID"}` beside the ID.
+[ledger.requirements]
+command  = ["python3", "tools/ci/requirement_ids.py", "tests/requirements.toml", "--kind", "flow"]
+evidence = "clauses"
+
+[ledger.isolation]
+command  = ["python3", "tools/ci/requirement_ids.py", "tests/requirements.toml", "--kind", "isolation", "--prefix", "isolation:"]
+evidence = "clauses"
+
+[ledger.luban]
+command  = ["python3", "tools/ci/requirement_ids.py", "luban/tests/requirements.toml", "--luban"]
+evidence = "clauses"
+
+# The sets CI runs (tests/README.md). Luban's tests are left out unless LUBAN_CI is on
+# (design 2026-12-05 §3.6): their cases carry the tag `luban`, and CI adds `--exclude-tag luban`
+# unless LUBAN_CI is on (tools/ci/tests.py).
+# The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
+[sets.cxx]
+programs = ["tests/unit", "tests/e2e", "luban/tests/unit", "luban/tests/e2e"]
+
+[sets.unit]
+kinds = ["unit"]
+
+[sets.e2e]
+kinds        = ["e2e"]
+exclude_tags = ["shell"]
+
+[sets.shell]
+tags = ["shell"]
+
+# The desktop's cases (a virtual display, the compositor): those tagged `desktop`.
+[sets.desktop]
+tags = ["desktop"]
+
+# `mtest ci plan`: a selection divided among CI's hosts by each host's history.
+[ci.plan]
+hosts      = ["linux", "macos", "windows"]
+shard      = "15m"
+max_shards = 8
+unknown    = "30s"
+
+[retry]
+flaky = 2
+
+[store]
+keep_days = 30
+keep_runs = 200
+
+# The suites of scripts that are not the release's shell suite (they were tests/suites.toml): one
+# program per command, level 0 (its exit status is its result), tagged with its suite; a job runs
+# one with `mtest run --tag suite:<name>`. {xlings} is $XLINGS_BIN, {tarball} $XLINGS_TARBALL.
+
+[programs."contract-scripts/test_quick_install"]
+command = ["bash", "-c", "bash tests/scripts/test_quick_install.sh"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_release_candidate_gate"]
+command = ["bash", "-c", "python3 tests/scripts/test_release_candidate_gate.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_index_pointer_history"]
+command = ["bash", "-c", "python3 tests/scripts/test_index_pointer_history.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_bump_index"]
+command = ["bash", "-c", "python3 tests/scripts/test_bump_index.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_version_consistency"]
+command = ["bash", "-c", "python3 tests/scripts/test_version_consistency.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_windows_header_hygiene"]
+command = ["bash", "-c", "python3 tests/scripts/test_windows_header_hygiene.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_selector_contrast"]
+command = ["bash", "-c", "python3 tests/scripts/test_selector_contrast.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_docs"]
+command = ["bash", "-c", "python3 tests/scripts/test_docs.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_generated_command_reference"]
+command = ["bash", "-c", "python3 tests/scripts/test_generated_command_reference.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_generated_xpkg_hook_api"]
+command = ["bash", "-c", "python3 tests/scripts/test_generated_xpkg_hook_api.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_cli_spec_parity"]
+command = ["bash", "-c", "python3 tests/scripts/test_cli_spec_parity.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_ci_tests"]
+command = ["bash", "-c", "python3 tests/scripts/test_ci_tests.py"]
+tags = ["suite:contract-scripts"]
+
+[programs."contract-scripts/test_i18n_coverage"]
+command = ["bash", "-c", "python3 tests/scripts/test_i18n_coverage.py"]
+env = { XLINGS_BIN = "${XLINGS_BIN}" }
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."lint/no_xlings_version_pin_check"]
+command = ["bash", "-c", "bash tests/fresh-install/no_xlings_version_pin_check.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_subos_remove_all"]
+command = ["bash", "-c", "bash tools/lint_subos_remove_all.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_platform_headers"]
+command = ["bash", "-c", "bash tools/lint_platform_headers.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_platform_branches"]
+command = ["bash", "-c", "bash tools/lint_platform_branches.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_layer_deps"]
+command = ["bash", "-c", "bash tools/lint_layer_deps.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_compat"]
+command = ["bash", "-c", "bash tools/lint_compat.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_i18n"]
+command = ["bash", "-c", "bash tools/lint_i18n.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/luban_os_icon"]
+command = ["bash", "-c", "python3 luban/tools/luban_os_icon.py --check"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_tool_resolve"]
+command = ["bash", "-c", "bash tools/lint_tool_resolve.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_host_deps"]
+command = ["bash", "-c", "bash tools/lint_host_deps.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_tools_provenance"]
+command = ["bash", "-c", "bash tools/lint_tools_provenance.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_test_tree"]
+command = ["bash", "-c", "bash tools/lint_test_tree.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_privacy"]
+command = ["bash", "-c", "bash tools/lint_privacy.sh"]
+tags = ["suite:lint"]
+
+[programs."isolation-fix/isolation_doctor_fix_test"]
+command = ["bash", "-c", "bash tests/e2e/isolation_doctor_fix_test.sh"]
+tags = ["suite:isolation-fix"]
+# platforms: linux
+
+[programs."isolation-fix/system_install_test"]
+command = ["bash", "-c", "bash tests/e2e/system_install_test.sh"]
+tags = ["suite:isolation-fix"]
+# platforms: linux
+
+[programs."isolation-fix/system_layer_test"]
+command = ["bash", "-c", "bash tests/e2e/system_layer_test.sh"]
+tags = ["suite:isolation-fix"]
+# platforms: linux
+
+[programs."distro/rootfs_instance_test"]
+command = ["bash", "-c", "bash tests/e2e/rootfs_instance_test.sh"]
+tags = ["suite:distro"]
+# platforms: linux
+
+[programs."distro/rootfs_image_test"]
+command = ["bash", "-c", "bash tests/e2e/rootfs_image_test.sh"]
+tags = ["suite:distro"]
+# platforms: linux
+
+[programs."distro/rootfs_boot_test"]
+command = ["bash", "-c", "bash tests/e2e/rootfs_boot_test.sh"]
+tags = ["suite:distro"]
+# platforms: linux
+
+[programs."distro/luban_image_test"]
+command = ["bash", "-c", "bash luban/tests/e2e/luban_image_test.sh"]
+tags = ["suite:distro"]
+# platforms: linux
+
+[programs."aur/aur_package_test"]
+command = ["bash", "-c", "bash tests/e2e/aur_package_test.sh ${XLINGS_TARBALL}"]
+tags = ["suite:aur"]
+# platforms: linux
+
+# What the scripts cover: the clauses of their one case (a script states none itself). An ID of
+# kind "isolation" is covered by a script that runs a real sandbox, written `isolation:<ID>`.
+
+[cases."luban/tests/e2e/luban_carrier_test.sh"]
+clauses = ["CARRIER-WSL2-LUBAN"]
+
+[cases."distro/luban_image_test"]
+clauses = ["LUBAN-ISO", "LUBAN-DRIVE", "LUBAN-TRY", "LUBAN-BOOT-PROFILE", "LUBAN-ISO-UEFI", "LUBAN-ISO-HYBRID", "LUBAN-QCOW2", "LUBAN-MACHINE-DESKTOP", "LAYER-BOUNDARY-IN-SYSTEM", "LUBAN-MACHINE-NETWORK", "LUBAN-RUN-MACHINE", "LUBAN-MACHINE-POWEROFF", "LUBAN-MACHINE-SUDO"]
+
+[cases."luban/tests/e2e/luban_init_test.sh"]
+clauses = ["LUBAN-INIT", "LUBAN-TOOL-SHIPPED"]
+
+[cases."aur/aur_package_test"]
+clauses = ["DEPLOY-S-AUR"]
+
+[cases."tests/e2e/fat_home_test.sh"]
+clauses = ["ATOMIC-PUBLICATION"]
+
+[cases."isolation-fix/isolation_doctor_fix_test"]
+clauses = ["F12", "DOC-ISOLATION", "PROXY-NET-RESTRICTED-HOST", "PRIVATE-USERNS-RESTRICTED-HOST"]
+
+[cases."tests/e2e/nfs_home_test.sh"]
+clauses = ["ATOMIC-PUBLICATION"]
+
+[cases."distro/rootfs_boot_test"]
+clauses = ["BOOT-STAGE0", "BOOT-ONCE-FALLBACK", "BOOT-NOW", "EXPORT-DISK", "ROOT-SAME-TREE", "LUBAN-TINY", "PERF-STAGE0"]
+
+[cases."distro/rootfs_image_test"]
+clauses = ["EXPORT-OCI", "DOM-BOOTSTRAP", "ROOT-LIBSEARCH", "ROOT-SURVIVES-GLIBC", "DOM-ELFPATCH-FAILCLOSED", "DOM-LAYOUTS", "DOM-BUILD-INSIDE", "ROOT-SELF-UPDATE"]
+
+[cases."distro/rootfs_instance_test"]
+clauses = ["ROOT-PROJECT", "INST-ROOTFS", "ISO-ROOTFS", "isolation:ISO-ROOTFS", "ROOT-NO-HOST", "ROOT-ROLE-TABLE", "ROOT-ROLLBACK", "LUBAN-TINY", "LUBAN-CORE", "LUBAN-FROM-CHAIN", "ECO-HOST-INDEPENDENT", "SHIM-NO-SHELL", "DOM-PREFIX", "PERM-FETCH-LAYER", "ROOT-ETC-FACTORY", "ROOT-LIBSEARCH", "LUBAN-DESKTOP-RENDER"]
+
+[cases."isolation-fix/system_install_test"]
+clauses = ["HOME-SYSTEM-MODE", "DEPLOY-S-ENTRY"]
+
+[cases."isolation-fix/system_layer_test"]
+clauses = ["DEPLOY-M-SYSTEM", "HOME-LAYER-RESOLVE"]
+
+[cases."lint/lint_layer_deps"]
+clauses = ["LAYOUT-DEPS", "LAYOUT-SPECS", "LUBAN-ARCH-DEPS"]
+
+[cases."lint/lint_host_deps"]
+clauses = ["HOST-DEPS-T0"]
+
+[cases."lint/lint_tool_resolve"]
+clauses = ["TOOL-RESOLVE"]
+
+[cases."lint/lint_tools_provenance"]
+clauses = ["TOOLS-PROVENANCE"]
+
+[cases."contract-scripts/test_ci_tests"]
+clauses = ["CI-LUBAN-SWITCH"]
+
+[cases."wsl/wsl_import"]
+clauses = ["EXPORT-WSL"]

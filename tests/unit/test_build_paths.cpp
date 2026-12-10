@@ -2,18 +2,19 @@
 // pkg-config files and libtool archives name no path of the machine it was
 // built on; this home, the payload, the system's directories and variables
 // are fine.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.core.xim.build_paths;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace bp = xlings::xim::build_paths;
 
-XTEST(BuildPaths, ABuildMachinePathIsFoundAndThisHomesAreNot, .area = "xim", .covers = {"PAYLOAD-BUILD-PATH"}) {
+Suite BuildPaths__ABuildMachinePathIsFoundAndThisHomesAreNot{"BuildPaths.ABuildMachinePathIsFoundAndThisHomesAreNot", tag{"area:xim"}, clause{"PAYLOAD-BUILD-PATH"}, [] {
     auto home = tk::Home::isolated("build-paths");
     const auto payload = home.dir() / "data" / "xpkgs" / "xim-x-probe" / "1.0.0";
     tk::write_elf(payload / "bin" / "built-elsewhere", { .runpath = std::string("/home/builder/work/probe/lib") });
@@ -30,19 +31,19 @@ XTEST(BuildPaths, ABuildMachinePathIsFoundAndThisHomesAreNot, .area = "xim", .co
     tk::write_file(payload / "lib" / "libprobe.la", "libdir='/usr/lib'\ndependency_libs=' -L/usr/lib64'\n");
 
     const auto report = bp::scan(payload, {home.dir()});
-    ASSERT_EQ(report.files, 2u);
+    expect(fatal(eq(report.files, 2u)));
     std::set<std::string> paths;
     for (const auto& f : report.examples) paths.insert(f.path);
-    EXPECT_EQ(paths, (std::set<std::string>{"/home/builder/work/probe/lib", "/tmp/build-1234/probe"}));
+    expect(eq(paths, (std::set<std::string>{"/home/builder/work/probe/lib", "/tmp/build-1234/probe"})));
     const auto line = bp::describe(report, payload);
-    EXPECT_NE(line.find("2 file(s) name a path of the machine the payload was built on"), std::string::npos) << line;
-    EXPECT_NE(line.find("rule P"), std::string::npos) << line;
+    expect(ne(line.find("2 file(s) name a path of the machine the payload was built on"), std::string::npos)) << line;
+    expect(ne(line.find("rule P"), std::string::npos)) << line;
 
     // A libtool archive of another home, and a placeholder a build pads with.
     tk::write_file(payload / "lib" / "libother.la", "libdir='/Users/someone/.xlings/data/xpkgs/x/lib'\n");
     tk::write_elf(payload / "bin" / "padded", { .runpath = std::string("/nonexistent/xlings-use-rpath-not-default-search") });
-    EXPECT_EQ(bp::scan(payload, {home.dir()}).files, 3u);
-    EXPECT_TRUE(bp::describe({}, payload).empty());
+    expect(eq(bp::scan(payload, {home.dir()}).files, 3u));
+    expect(static_cast<bool>(bp::describe({}, payload).empty()));
 
     // A drive path is one path, the build machine's (a Windows runner's
     // checkout) found as such; this payload's, in either case, is not.
@@ -52,8 +53,8 @@ XTEST(BuildPaths, ABuildMachinePathIsFoundAndThisHomesAreNot, .area = "xim", .co
     for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     tk::write_file(payload / "lib" / "pkgconfig" / "self.pc", "prefix=" + upper + "\n");
     const auto drives = bp::scan(payload, {home.dir()});
-    EXPECT_EQ(drives.files, upper.starts_with('/') ? 5u : 4u);
+    expect(eq(drives.files, upper.starts_with('/') ? 5u : 4u));
     std::set<std::string> named;
     for (const auto& f : bp::scan(payload / "lib" / "pkgconfig", {home.dir()}).examples) named.insert(f.path);
-    EXPECT_TRUE(named.contains("D:/a/probe/install"));
-}
+    expect(static_cast<bool>(named.contains("D:/a/probe/install")));
+}};

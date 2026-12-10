@@ -1,12 +1,13 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.platform;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::testkit;
+namespace tk = xlings::test;
 namespace p = xlings::platform;
 
 namespace {
@@ -35,34 +36,33 @@ struct RuntimeDir {
 
 }  // namespace
 
-XTEST(PlatformFsType, TheMountTableNamesTheFilesystemByItsDevice,
-      .area = "platform", .covers = {"PLATFORM-FS-TYPE"}) {
-    EXPECT_EQ(p::mount_table_type(kMachine, 0, 21), "9p");
-    EXPECT_EQ(p::mount_table_type(kMachine, 0, 22), "9p");
-    EXPECT_EQ(p::mount_table_type(kMachine, 0, 23), "virtiofs") << "a bind of a share is the share's";
-    EXPECT_EQ(p::mount_table_type(kMachine, 0, 25), "overlay") << "optional fields before the dash are skipped";
-    EXPECT_EQ(p::mount_table_type(kMachine, 0, 24), "ext4") << "the last line of a device: a mount over another";
-    EXPECT_EQ(p::mount_table_type(kMachine, 0, 99), "") << "no line, no guess";
-    EXPECT_EQ(p::mount_table_type("", 0, 21), "");
-    EXPECT_EQ(p::mount_table_type("garbage line\n1 2 0:21 / /\n", 0, 21), "") << "a line cut short names nothing";
-}
+Suite PlatformFsType__TheMountTableNamesTheFilesystemByItsDevice{"PlatformFsType.TheMountTableNamesTheFilesystemByItsDevice", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
+    expect(eq(p::mount_table_type(kMachine, 0, 21), "9p"));
+    expect(eq(p::mount_table_type(kMachine, 0, 22), "9p"));
+    expect(eq(p::mount_table_type(kMachine, 0, 23), "virtiofs")) << "a bind of a share is the share's";
+    expect(eq(p::mount_table_type(kMachine, 0, 25), "overlay")) << "optional fields before the dash are skipped";
+    expect(eq(p::mount_table_type(kMachine, 0, 24), "ext4")) << "the last line of a device: a mount over another";
+    expect(eq(p::mount_table_type(kMachine, 0, 99), "")) << "no line, no guess";
+    expect(eq(p::mount_table_type("", 0, 21), ""));
+    expect(eq(p::mount_table_type("garbage line\n1 2 0:21 / /\n", 0, 21), "")) << "a line cut short names nothing";
+}};
 
-XTEST(PlatformFsType, AnotherMachinesFilesystemIsRemote, .area = "platform", .covers = {"PLATFORM-FS-TYPE"}) {
+Suite PlatformFsType__AnotherMachinesFilesystemIsRemote{"PlatformFsType.AnotherMachinesFilesystemIsRemote", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
     for (const auto* type : {"9p", "virtiofs", "nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse", "fuse.sshfs"})
-        EXPECT_TRUE(p::remote_type(type)) << type;
+        expect(static_cast<bool>(p::remote_type(type))) << type;
     for (const auto* type : {"ext4", "xfs", "btrfs", "tmpfs", "overlay", "apfs", "NTFS", ""})
-        EXPECT_FALSE(p::remote_type(type)) << type;
-}
+        expect(!static_cast<bool>(p::remote_type(type))) << type;
+}};
 
-XTEST(PlatformFsType, TheHomesFilesystemIsNamedHere, .area = "platform", .covers = {"PLATFORM-FS-TYPE"}) {
+Suite PlatformFsType__TheHomesFilesystemIsNamedHere{"PlatformFsType.TheHomesFilesystemIsNamedHere", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
     auto home = tk::Home::isolated("fs-type");
     const auto caps = p::probe_fs_caps(home.root());
-    EXPECT_FALSE(caps.type.empty());
-    if constexpr (tk::is_linux) EXPECT_FALSE(caps.type.starts_with("0x")) << "the mount table names it: " << caps.type;
-}
+    expect(!static_cast<bool>(caps.type.empty()));
+    if constexpr (tk::is_linux) expect(!static_cast<bool>(caps.type.starts_with("0x"))) << "the mount table names it: " << caps.type;
+}};
 
-XTEST(PlatformFsType, ALocalPrivateDirectoryIsOnlyTheUsers, .area = "platform", .covers = {"PLATFORM-FS-TYPE"}) {
-    if constexpr (!tk::is_posix) GTEST_SKIP() << "owner-only modes are POSIX's";
+Suite PlatformFsType__ALocalPrivateDirectoryIsOnlyTheUsers{"PlatformFsType.ALocalPrivateDirectoryIsOnlyTheUsers", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
+    if constexpr (!tk::is_posix) skip((std::ostringstream{} << "owner-only modes are POSIX's").str());
     auto home = tk::Home::isolated("fs-private");
     const auto runtime = home.root() / "runtime";
     fs::create_directories(runtime);
@@ -70,30 +70,29 @@ XTEST(PlatformFsType, ALocalPrivateDirectoryIsOnlyTheUsers, .area = "platform", 
     RuntimeDir env(runtime);
     if constexpr (tk::is_linux) {
         const auto dir = p::local_private_dir("xlings-lua/default");
-        EXPECT_EQ(dir, runtime / "xlings-lua/default");
-        EXPECT_TRUE(fs::is_directory(dir));
+        expect(eq(dir, runtime / "xlings-lua/default"));
+        expect(static_cast<bool>(fs::is_directory(dir)));
         // A runtime directory others may enter is passed over.
         fs::permissions(runtime, fs::perms::owner_all | fs::perms::others_exec, fs::perm_options::replace);
         const auto next = p::local_private_dir("xlings-lua/default");
-        EXPECT_NE(next, runtime / "xlings-lua/default");
+        expect(ne(next, runtime / "xlings-lua/default"));
         if (!next.empty())
-            EXPECT_EQ((fs::status(next.parent_path().parent_path()).permissions() & (fs::perms::group_all | fs::perms::others_all)),
-                      fs::perms::none);
+            expect(eq((fs::status(next.parent_path().parent_path()).permissions() & (fs::perms::group_all | fs::perms::others_all)), fs::perms::none));
     }
-}
+}};
 
-XTEST(PlatformEnvList, AnEmptyXdgListKeepsWhatItMeant, .area = "platform", .covers = {"PLATFORM-ENV-LIST-DEFAULT"}) {
+Suite PlatformEnvList__AnEmptyXdgListKeepsWhatItMeant{"PlatformEnvList.AnEmptyXdgListKeepsWhatItMeant", tag{"area:platform"}, clause{"PLATFORM-ENV-LIST-DEFAULT"}, [] {
     if constexpr (tk::is_windows) {
-        EXPECT_EQ(p::list_default("XDG_DATA_DIRS"), "");
+        expect(eq(p::list_default("XDG_DATA_DIRS"), ""));
         return;
     }
-    EXPECT_EQ(p::list_default("XDG_DATA_DIRS"), "/usr/local/share:/usr/share");
-    EXPECT_EQ(p::list_default("XDG_CONFIG_DIRS"), "/etc/xdg");
-    EXPECT_EQ(p::list_default("LD_LIBRARY_PATH"), "");
-    EXPECT_EQ(p::prepend_to_list("XDG_DATA_DIRS", "/s/share", "", ':'), "/s/share:/usr/local/share:/usr/share");
-    EXPECT_EQ(p::prepend_to_list("XDG_DATA_DIRS", "/s/share", "/opt/share", ':'), "/s/share:/opt/share")
+    expect(eq(p::list_default("XDG_DATA_DIRS"), "/usr/local/share:/usr/share"));
+    expect(eq(p::list_default("XDG_CONFIG_DIRS"), "/etc/xdg"));
+    expect(eq(p::list_default("LD_LIBRARY_PATH"), ""));
+    expect(eq(p::prepend_to_list("XDG_DATA_DIRS", "/s/share", "", ':'), "/s/share:/usr/local/share:/usr/share"));
+    expect(eq(p::prepend_to_list("XDG_DATA_DIRS", "/s/share", "/opt/share", ':'), "/s/share:/opt/share"))
         << "a value that is set is the session's";
-    EXPECT_EQ(p::prepend_to_list("XDG_CONFIG_DIRS", "/s/xdg", "", ':'), "/s/xdg:/etc/xdg");
-    EXPECT_EQ(p::prepend_to_list("LD_LIBRARY_PATH", "/s/lib", "", ':'), "/s/lib");
-    EXPECT_EQ(p::prepend_to_list("LD_LIBRARY_PATH", "/s/lib", "/o/lib", ':'), "/s/lib:/o/lib");
-}
+    expect(eq(p::prepend_to_list("XDG_CONFIG_DIRS", "/s/xdg", "", ':'), "/s/xdg:/etc/xdg"));
+    expect(eq(p::prepend_to_list("LD_LIBRARY_PATH", "/s/lib", "", ':'), "/s/lib"));
+    expect(eq(p::prepend_to_list("LD_LIBRARY_PATH", "/s/lib", "/o/lib", ':'), "/s/lib:/o/lib"));
+}};

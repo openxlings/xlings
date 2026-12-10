@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""CI's runs of the tests, through the mtest engine (design 2026-12-11 §16.1, X1).
+
+  tests.py run --out DIR [--caps a,b,...] [--pass CASE ...] [--count N] [--no-host] -- <mtest run arguments>
+  tests.py gate --host SYSTEM --in DIR [--in DIR ...] [--set full]   (each DIR a job's attached store)
+
+`run` runs `mtest run <arguments>` with its report written into DIR (report.json, report.md,
+junit.xml), leaves Luban's cases out unless LUBAN_CI is on (`--exclude-tag luban`), and then holds
+the run to what the job promised:
+
+  --caps   capabilities this job has: a case skipped for a missing capability named here fails
+           the job (a job must not silently skip its own subject)
+  --pass   cases that must have run and passed (identifiers)
+  --count  the number of cases that must have run, all passing
+  --no-host  the job has no build of the C++ tests and runs only programs mtest.toml names (the
+           scripts): mtest is not to ask mcpp for its programs. mtest 0.11.3 always asks its host
+           when mtest.toml names one, so the run reads a copy of mtest.toml without `[host]` (the
+           gap U2 of design 2026-12-11 asks mtest for `run --no-host`; this goes with it)
+
+The step summary gets mtest's markdown. The exit status is mtest's, or 1 when a promise fails.
+
+Every run joins the group of this CI run (`--group $GITHUB_RUN_ID`). `gate` takes each job's store
+in (`mtest ci collect`), writes the group's report (`mtest ci report`), and judges the group:
+failures, budgets and the requirement ledgers (`mtest gate`), and every program of mtest.toml against
+the hosts that ran it (`mtest ci coverage`). `--host` names the system whose CI the group is: an ID
+another system proves (`hosts` in tests/requirements.toml) is left to that system's gate.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def summary(text):
+    path = os.environ.get('GITHUB_STEP_SUMMARY')
+    if path:
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write(text + '\n')
+
+
+def without_host(text):
+    """mtest.toml without its `[host]` table."""
+    out, skipping = [], False
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith('['):
+            skipping = stripped == '[host]'
+        if not skipping:
+            out.append(line)
+    return ''.join(out)
+
+
+def run(args, rest):
+    config = Path('mtest.toml')
+    if args.no_host and config.exists():
+        original = config.read_text(encoding='utf-8')
+        config.write_text(without_host(original), encoding='utf-8')
+        try:
+            return run_engine(args, rest)
+        finally:
+            config.write_text(original, encoding='utf-8')
+    return run_engine(args, rest)
+
+
+def run_engine(args, rest):
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    cmd = ['mtest', 'run', *rest, '--report-json', str(out / 'report.json'),
+           '--md', str(out / 'report.md'), '--junit', str(out / 'junit.xml')]
+    if os.environ.get('LUBAN_CI', 'off') != 'on' and '--tag' not in rest:
+        cmd += ['--exclude-tag', 'luban']
+    if os.environ.get('GITHUB_RUN_ID') and '--group' not in rest:
+        cmd += ['--group', os.environ['GITHUB_RUN_ID']]
+    print('+', ' '.join(cmd), flush=True)
+    status = subprocess.call(cmd)
+    report = out / 'report.json'
+    if (out / 'report.md').exists():
+        summary((out / 'report.md').read_text(encoding='utf-8', errors='replace'))
+    if not report.exists():
+        print(f'::error::mtest wrote no report ({report})')
+        return status or 1
+    cases = json.loads(report.read_text(encoding='utf-8')).get('cases', [])
+    problems = []
+    caps = [c for c in (args.caps or '').split(',') if c]
+    for c in cases:
+        reason = c.get('reason') or c.get('message') or ''
+        if c.get('status') == 'skip':
+            for cap in caps:
+                if f'missing capability: {cap}' in reason or f'requires {cap}' in reason:
+                    problems.append(f"{c['id']}: skipped for {cap}, which this job promises ({reason})")
+    for want in args.passes or []:
+        hit = [c for c in cases if c.get('id') == want]
+        if len(hit) != 1 or hit[0].get('status') != 'pass':
+            problems.append(f'{want}: must run and pass here ({hit[0].get("status") if hit else "not run"})')
+    if args.count is not None:
+        ran = [c for c in cases if c.get('status') != 'skip']
+        if len(ran) != args.count or any(c.get('status') != 'pass' for c in ran):
+            problems.append(f'{args.count} case(s) must run and pass; {len(ran)} ran: '
+                            + ', '.join(f"{c['id']}={c.get('status')}" for c in ran))
+    for p in problems:
+        print(f'::error::{p}')
+    if problems:
+        summary('### Promises this job did not keep\n\n' + '\n'.join(f'- {p}' for p in problems))
+    return status if status else (1 if problems else 0)
+
+
+def gate(args):
+    group = os.environ.get('GITHUB_RUN_ID', '')
+    if args.host:
+        os.environ['XLINGS_GATE_HOST'] = args.host
+    status = 0
+    for d in args.ins or []:
+        for store in sorted(Path(d).rglob('.mtest')) or [Path(d)]:
+            cmd = ['mtest', 'ci', 'collect', '--from', str(store)]
+            print('+', ' '.join(cmd), flush=True)
+            status |= subprocess.call(cmd)
+    grp = ['--group', group] if group else []
+    for cmd in (['mtest', 'ci', 'report', *grp],
+                ['mtest', 'gate', *grp, '--set', args.set or 'full'],
+                ['mtest', 'ci', 'coverage', *grp]):
+        print('+', ' '.join(cmd), flush=True)
+        status |= subprocess.call(cmd)
+    return 1 if status else 0
+
+
+def main():
+    argv = sys.argv[1:]
+    rest = []
+    if '--' in argv:
+        i = argv.index('--')
+        argv, rest = argv[:i], argv[i + 1:]
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest='cmd', required=True)
+    r = sub.add_parser('run')
+    r.add_argument('--out', required=True)
+    r.add_argument('--caps')
+    r.add_argument('--pass', dest='passes', action='append')
+    r.add_argument('--count', type=int)
+    r.add_argument('--no-host', action='store_true')
+    g = sub.add_parser('gate')
+    g.add_argument('--in', dest='ins', action='append')
+    g.add_argument('--set')
+    g.add_argument('--host')
+    a = p.parse_args(argv)
+    sys.exit(run(a, rest) if a.cmd == 'run' else gate(a))
+
+
+if __name__ == '__main__':
+    main()

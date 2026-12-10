@@ -10,14 +10,16 @@
 // in the order cmd_install and the resolver apply them: the active-version
 // pin, the target parser, and the catalog's version selection, with the
 // fallback to the unpinned target when the pinned one selects nothing.
-
-#include <gtest/gtest.h>
-
 import std;
 import mcpplibs.xpkg;
 import xlings.core.xim.catalog;
 import xlings.core.xim.resolver;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 
@@ -67,7 +69,7 @@ std::vector<Vector> load_vectors_(const fs::path& file) {
         if (line.empty() || line.front() == '#') continue;
         const auto columns = split_(line, '\t');
         if (columns.size() != 4) {
-            ADD_FAILURE() << file.string() << ":" << number
+            expect(false) << file.string() << ":" << number
                           << ": expected 4 tab-separated columns, got "
                           << columns.size();
             continue;
@@ -112,21 +114,21 @@ std::string resolve_(const Vector& v) {
 
 }  // namespace
 
-TEST(SemverVectors, EveryVectorResolvesAsStated) {
+Suite SemverVectors__EveryVectorResolvesAsStated{"SemverVectors.EveryVectorResolvesAsStated", [] {
     const auto file = vectors_file_();
-    ASSERT_FALSE(file.empty())
+    expect(fatal(!static_cast<bool>(file.empty())))
         << "tests/data/semver-vectors.tsv not found from " << fs::current_path();
 
     const auto vectors = load_vectors_(file);
     // A floor, so a file that parsed to nothing cannot pass.
-    ASSERT_GE(vectors.size(), 40u) << "too few vectors read from " << file;
+    expect(fatal(ge(vectors.size(), 40u))) << "too few vectors read from " << file;
 
     for (const auto& v : vectors) {
-        EXPECT_EQ(resolve_(v), v.expected)
+        expect(eq(resolve_(v), v.expected))
             << file.filename().string() << ":" << v.line
             << "  request '" << v.request << "'"
             << (v.active.empty() ? std::string{} : ", active " + v.active)
             << " -> expected "
             << (v.expected.empty() ? std::string("none") : v.expected);
     }
-}
+}};

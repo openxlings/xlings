@@ -30,7 +30,7 @@ base = [
     "xlings.observe",
     "xlings.cli.model",
     "xlings.runtime.cancellation",
-    "xlings.testkit", "xlings.testkit.*",
+    "xlings.test.support", "xlings.test.support.*",
 ]
 shared = [
     "xlings.subos.root_etc", "xlings.subos.rootfs", "xlings.subos.boot", "xlings.subos.root_check",

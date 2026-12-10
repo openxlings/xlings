@@ -17,7 +17,6 @@
 # And the tree of /usr is the same in the bwrap instance, the container and
 # the booted machine.
 #
-# xtest: covers=BOOT-STAGE0,BOOT-ONCE-FALLBACK,BOOT-NOW,EXPORT-DISK,ROOT-SAME-TREE,LUBAN-TINY,PERF-STAGE0 requires=linux,qemu,bwrap,docker,network
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rootfs_lib.sh"

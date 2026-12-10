@@ -1,17 +1,19 @@
 # Requirement IDs and their status (design §24.4).
 #
 # Every ID here names a behaviour the SubOS design (or a finding it fixes)
-# promises. Tests claim IDs with `covers = {...}` in their XTEST metadata;
-# `xdev report --requirements tests/requirements.toml --fail-uncovered`
-# fails when
-#   - a `required` ID has no test, or
-#   - a test names an ID this file does not declare (a typo would otherwise
-#     cover nothing and look like coverage).
+# promises. A case covers an ID with `clause{"ID"}` (a script, with its
+# `[cases]` row of mtest.toml); mtest's ledgers (`[ledger.*]` of mtest.toml,
+# tools/ci/requirement_ids.py) fail the gate when a `required` ID has no
+# passing case. How a run is selected, divided and judged is mtest's, and its
+# own requirements are kept in its repository.
 #
 # kind   = "flow"       any test covers it
-#        = "isolation"  only a test with `proves = "isolation"` (one that runs
-#                       a real sandbox) covers it; the fake provider proves
-#                       that the path is wired, not that anything is isolated
+#        = "isolation"  only a case that runs a real sandbox covers it, by
+#                       stating `clause{"isolation:ID"}` beside the ID; the
+#                       fake provider proves that the path is wired, not that
+#                       anything is isolated
+# hosts  = [...]        the systems whose CI proves it (a Windows-only path); the
+#                       gate of another system leaves it to theirs
 # status = "required"   built; must be covered
 #        = "planned"    designed, its checkpoint has not landed yet; the
 #                       commit that lands it flips the status
@@ -157,7 +159,8 @@ status = "required"
 
 [TK-META]
 text = "XTEST metadata is registered before tests run"
-status = "required"
+status = "deferred"
+why = "X1: a case's attributes are mtest's (the program lists them with --list); no registry of xlings' own remains"
 
 # ── findings (design §1) ────────────────────────────────────────────
 
@@ -215,7 +218,8 @@ status = "required"
 
 [F13]
 text = "a lane that declares a capability fails when it is missing"
-status = "required"
+status = "deferred"
+why = "X1: mtest's host requirements (mtest.toml [ci.coverage] hosts) fail a CI job that skips the cases it must run"
 
 [F14]
 text = "a system install's shared config is not world-writable"
@@ -243,6 +247,7 @@ status = "required"
 [SUBOS-CMD-WIN-QUOTING]
 text = "Windows: cmd.exe quoting is not rewritten by the PowerShell path"
 status = "required"
+hosts = ["windows"]
 
 # ── exit codes (design §12.2, §13.3) ───────────────────────────────
 
@@ -778,26 +783,13 @@ status = "required"
 text = "policy declares a minimum client; unsupported clients refuse and doctor explains compatibility"
 status = "required"
 
-[REPORT-EXECUTION-EVIDENCE]
-text = "report distinguishes declaration coverage from passed evidence; skipped tests cannot verify requirements"
-status = "required"
 
-[CI-TEST-SELECTION]
-text = "ci plan and test share real discovery, transitive change impact, capability selection and deterministic duration-aware shards without duplicates or omissions"
-status = "required"
 
-[CI-RESOURCE-LOCKS]
-text = "test resources are locked across concurrent runners with deterministic acquisition and automatic release"
-status = "required"
 
 [TEST-HTTP-FIXTURE]
 text = "local HTTP fixtures serve owned test data on loopback without external network access"
 status = "required"
 
-[CI-TRENDS]
-text = "Reports retain per-platform execution trends, flag intermittent results, and export measured shard weights"
-kind = "flow"
-status = "required"
 
 [ROOT-STORE-CLOSURE]
 text = "Root sessions expose only checked runtime payloads and immutable generations, with synchronous broker refresh; a link one payload keeps into another (libglvnd's glx-vendor) is that payload's, checked when it is in the closure"
@@ -1386,6 +1378,7 @@ status = "required"
 [PLACE-CROSS-VOLUME]
 text = "on Windows, a project whose SubOS is on another volume than the home installs a package that places files (its completion) as copies, switches its version and removes it, leaving no file and no record (#755)"
 status = "required"
+hosts = ["windows"]
 
 [REINSTALL-WITHDRAWS-DROPPED]
 text = "a reinstall of the same release whose config() no longer registers a member (an index revision that drops a program or a completion) withdraws that member -- its shim and placed files -- in the same transaction and registers the rest, and a member a later revision adds is active with the release that is (it used to stay inactive, never placed); a batch of another release still may not rewrite part of the group (#754)"

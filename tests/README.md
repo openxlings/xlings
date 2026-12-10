@@ -1,51 +1,86 @@
 # xlings tests
 
-Design: `.agents/docs/2026-10-05-subos-architecture-design.md` §24.
+Every test is an mcpplibs.mtest program (design `.agents/docs/2026-12-11-ecosystem-unified-design.md`
+§16.1, checkpoint X1): a case states in code what it is, where it runs, what it needs of the machine
+and which requirement it covers; `mcpp test` builds and runs the programs, and the `mtest` engine
+(`xlings install mtest`) runs, divides, stores, reports and gates them by `mtest.toml`.
 
 ## Layout
 
 | Path | What | Runs with |
 |---|---|---|
-| `tests/unit/test_*.cpp` | gtest unit tests (and testkit's own tests) | `mcpp test` |
-| `tests/e2e/test_*.cpp` | end-to-end tests in C++: drive the built binary through `modules/testkit` | `mcpp test` |
-| `tests/e2e/*_test.sh`, `*.ps1` | legacy end-to-end scripts | `tests/e2e/run_all.sh`, or `xdev test --suite e2e-shell` |
-| `luban/tests/{unit,e2e}/` | Luban's tests, the same kinds, named the same way (`unit/test_luban_cli`); its requirements in `luban/tests/requirements.toml` | `mcpp test` (`[test] discover`) |
-| `tests/scripts/` | contract scripts (Python / shell) | `xdev test --suite contract-scripts` |
-| `tests/suites.toml` | the legacy suites xdev knows | `xdev test --suite <name>` |
+| `tests/unit/test_*.cpp` | unit cases | `mcpp test unit/...` |
+| `tests/e2e/test_*.cpp` | end-to-end cases in C++: they drive the built binary through `tests/support` | `mcpp test e2e/...` |
+| `tests/e2e/*_test.sh`, `*.ps1` | the shell suite of the release, one program per script (`tests/e2e/run_one.sh`) | `mtest run --set shell` (with `XLINGS_TARBALL`) |
+| `luban/tests/{unit,e2e}/` | Luban's cases, the same kinds; its requirements in `luban/tests/requirements.toml` | `mcpp test` |
+| `tests/support/` | the support of the cases (`xlings.test.support`): the binary under test, isolated homes, runs, capabilities | linked by the tests |
+| `tests/scripts/` | contract scripts (Python / shell) | `mtest.toml` programs |
+| `tests/requirements.toml` | the requirement ledger: each `required` ID is covered by a passing case's `clause{"ID"}` | `mtest gate --set full` |
 | `tests/fresh-install/`, `tests/candidate-install/` | install-path suites | their workflows |
-| [luban-os/luban-os-ci](https://github.com/luban-os/luban-os-ci) | Luban's layers L2-L6: xlings in a system (machines), package checks, the desktop, budgets, released versions -- scenarios as data, driving the built programs only | `./run.sh <layer> --bin <a static build>` on a KVM Linux, or its `layers.yml` (xlings' Linux CI dispatches L2) |
 
-New tests are written in C++. A script leaves `tests/suites.toml` when it is
-ported.
-
-## Writing an end-to-end test
+## Writing a case
 
 ```cpp
-#include <gtest/gtest.h>
-import xlings.testkit;          // before the header (mcpp scans imports in the source)
-#include "xlings/xtest.hpp"
 import std;
+import mcpplibs.mtest;
+import mcpplibs.os;
+import xlings.test.support;
 
-namespace tk = xlings::testkit;
+using namespace mcpplibs::mtest;
+namespace os = mcpplibs::os;
+namespace tk = xlings::test;
+namespace cap = xlings::test::cap;
 
-XTEST(SubosExec, ExitCodeIsTheCommands,
-      .area = "subos", .covers = {"EXIT-CMD"},
-      .requires_ = {"linux", "xlings-bin", "sandbox"}, .resources = {"sandbox"}) {
+Suite SubosExec__ExitCodeIsTheCommands{"SubosExec.ExitCodeIsTheCommands",
+    tag{"area:subos"}, clause{"EXIT-CMD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin,
+    cap::sandbox, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("exec");      // temp dir, never under $HOME
     auto r = home.xlings({"subos", "new", "box"});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+}};
 ```
 
-- `Home::isolated()` gives a fresh home; every run starts from an environment
-  the test names (`Home::env()` plus what it adds) — nothing is inherited.
-- `requires_` names capabilities (`xdev doctor` lists them). Missing on a
-  developer machine: the test is skipped and says why. Missing on a CI lane
-  that declared it in `XDEV_LANE_CAPS`: the test fails.
-- `covers` names requirement IDs; `proves = "isolation"` marks a test that
-  runs a real sandbox (a fake provider only proves the flow).
-- A failed test keeps its home and copies its config/logs/state to
-  `target/xtest-artifacts/<Suite.Name>/`.
+- `Home::isolated()` gives a fresh home; every run starts from an environment the case names
+  (`Home::env()` plus what it adds) — nothing is inherited. `Home::isolated(name, true)` uses the
+  real mirror (a case that states `cap::network`).
+- Places are `only{mcpplibs::mtest::platform::...}` and `except{...}`; what a case needs of the
+  machine beyond its place is a capability of `xlings::test::cap` (`xlings_bin`, `sandbox`, `bwrap`,
+  `pty`, `network`, ...). Missing: the case is skipped and says why. A CI job that must run a
+  capability's cases promises it (`tools/ci/tests.py run --caps`), so it cannot skip them.
+- No preprocessor and no header (design principles 20, 21; `tools/lint_test_tree.sh`): a branch on
+  the platform is `if constexpr` over mcpplibs.os' constants (`os::is_windows`, `os::ARCH`), and a
+  name only one system has is called inside such a branch. The system calls a test makes below
+  mcpplibs.os come from `xlings.test.support.sys` (`sys::posix`, `sys::linux`, and what every system
+  has: the environment written, a program run on a pseudo-terminal), declared on every system and
+  defined per target by the manifest; the C library's macros come from `mcpplibs.mwrap.libc`
+  (`libc::errno()`). A file that only one system's tests have is left out of the others by the
+  manifest (`[target.<system>.test] discover = ["!..."]`).
+- Cases of one program run in several processes at once. Each process has a temporary directory of
+  its own (TMPDIR); a case that changes process-wide state (the log level, the environment) sets
+  what it needs first rather than counting on the order cases run in.
+- A loop over items is a nested case per item (`mcpplibs::mtest::test(name) = [&] { ... };`), so a
+  failure names its item.
+- `clause{"ID"}` covers a requirement ID; a case that runs a real sandbox also states
+  `tag{"proves:isolation"}` and `clause{"isolation:ID"}` (the isolation ledger).
+- A failure that unwinds a case (a fatal expectation) keeps its home and copies its
+  config, logs and state to `target/xtest-artifacts/<case>/`; `XTEST_KEEP=1` keeps every home.
+
+## Runs
+
+```bash
+mcpp test                                  # every program, built and run
+mcpp test unit/test_cli_model              # one program
+mtest run --set cxx --shard 1/6            # what CI's first unit machine runs (the C++ programs)
+mtest run --set shell                      # the release's shell suite (XLINGS_TARBALL=...)
+mtest gate --set full                      # failures, budgets and the requirement ledgers
+mtest report                               # the last run
+```
+
+Sets, ledgers and CI's hosts are `mtest.toml`; CI runs them through `tools/ci/tests.py`, which
+holds a job to what it promises (`--caps`, `--pass`, `--count`) and gates a CI run's group (`gate`).
+Luban's tests are paused in CI (design 2026-12-05-fix-release-2026.12.5.3 §3.6): their cases carry
+the tag `luban` and a run leaves them out, and their ledger, unless LUBAN_CI is on (the repository
+variable `LUBAN_CI=on`, the PR label `ci:luban`, or a dispatch with `luban`).
 
 ## A window (the Luban OS app)
 
@@ -110,80 +145,11 @@ Run one locally against a build of your own (a static xlings, luban and
 luban-init in a throwaway home's `bin/`): source `lib.sh` and `luban.sh` and
 call the suite. They check what is said and what happens, not internals.
 
-## xdev
-
-```bash
-mcpp build && mcpp build -p xdev
-XDEV=$(find target -path '*/bin/xdev/xdev' | head -1)
-
-$XDEV doctor                              # what this machine can test
-$XDEV test                                # all C++ tests, one report
-$XDEV test test_testkit                   # a pattern, passed to mcpp test
-$XDEV test --no-mcpp --suite contract-scripts
-$XDEV report                              # re-render target/xdev/run
-```
-
-The report (terminal, `target/xdev/run/report.{md,json}`, and the GitHub step
-summary in CI) lists pass/fail/skip for test binaries, XTEST cases and legacy
-scripts, failures with their output, skips grouped by reason, the slowest
-tests and the lane's capabilities.
-
-## Parallel runs
-
-Building the test binaries costs more than running them, so the tests are
-split in ways that combine:
-
-| | what | how |
-|---|---|---|
-| family | the binaries one `mcpp test --no-run <prefix>` builds together, in parallel, on the library built once (`unit/test_subos_*`) | always, when xdev builds |
-| jobs | tests running at once on one machine; a test's `.resources` keeps conflicting ones apart, and one that holds `cpu` (a timing a busy machine would falsify) runs after the others, alone | `-j N` |
-| shard | one machine's share; it takes whole families, so it builds only what it runs | `--shard i/n` (`ci plan --shards n` prints the plan) |
-| reuse | one build feeding many machines: the development build is made once per round and taken by every test lane; the static release build by every system lane | `.github/actions/linux-build`, the release job |
-| cache | a round starts from the last round's build and rebuilds only what changed (`tools/ci/build_state.sh settle`: unchanged files and package payloads get one old time, changed ones the present) -- the development, instrumented and release-candidate builds alike; a published release is built from nothing. Pushes (main, release/**) keep a state; a pull request starts from its base's | `.github/actions/linux-build` |
-
-`tests/lanes.toml` holds CI's choice per lane (shards, jobs, the build's
-profile); `xdev test --lane-config unit --shard 2/4` runs one machine's share
-of it, and the workflow's matrix comes from the same file
-(`tools/ci/lane_matrix.py`). Changing how CI spends machines is an edit there.
-
-```bash
-$XDEV test -j 8                           # this machine, 8 at a time
-$XDEV test --lane-config unit --shard 1/4 # what CI's first unit machine runs
-$XDEV test --lane-config luban-desktop    # the Luban OS desktop's scenarios, before a release
-```
-
-A lane may name its own tests (`tests`: any of them in a test's id); the
-`luban-desktop` lane is the desktop's real scenarios (Luban OS design
-2026-10-24 §11), run locally before a release and in CI's e2e families.
-
-Luban's tests are paused in CI (design 2026-12-05-fix-release-2026.12.5.3
-§3.6): `--skip-tree luban/tests` leaves out every test whose source (a C++
-test, a suite's script) is under that tree, in `xdev test` and `xdev ci plan`
-alike, and `xdev report --declared luban/tests/requirements.toml` keeps
-Luban's IDs known -- a test of xlings' may name one -- without requiring
-them. A workflow drops both when its LUBAN_CI is on: the repository variable
-`LUBAN_CI=on`, the PR label `ci:luban`, or a dispatch with `luban`.
-
-The Linux round (`xlings-ci-linux.yml`): `plan` (lints, the matrices) starts
-`release` (the one release build) and `build` (the development build); the
-`unit` shards and `acceptance` (checks, then the static gates
-on the release build as soon as it is attached) take `build`'s, and on main the
-`asan` shards take `build-asan`'s; the system lanes start from the release
-build, and `report` reads every lane. A restored build that does not build is
-dropped and built from nothing: reuse makes a round faster, never wrong.
-
 ## Local runs
 
-- Run from a clean environment: a shell inside a subos exports
-  `XLINGS_ACTIVE_SUBOS`, which some older unit tests still inherit.
-- Inside China set `XLINGS_TEST_MIRROR=CN` (AGENTS.md: an unreachable mirror
-  looks like the command under test hanging).
-- Network is opt-in: `XDEV_NETWORK=1`.
-
-
-`xdev report --requirements tests/requirements.toml --requirements luban/tests/requirements.toml --fail-uncovered` 检查需求的测试声明
-（Luban 的 CI 暂停时，CI 用 `--declared luban/tests/requirements.toml`：这些编号仍可被引用，但不要求覆盖）。
-报告另外列出执行证据，跳过的测试不能证明需求已验证。发布验收使用 `--fail-unverified`
-检查合并后的各车道记录；隔离需求还要求 `proves=isolation`。JSON 报告中的
-`requirements.<id>.declared_by` 与 `passed_by` 分别给出两种证据。
-`xdev test --out` 必须选择空目录，避免覆盖已有现场或用户文件。
+- Run from a clean environment: a shell inside a subos exports `XLINGS_ACTIVE_SUBOS`
+  (`mtest run --env XLINGS_ACTIVE_SUBOS=` gives the programs none).
+- Inside China set `XLINGS_TEST_MIRROR=CN` (AGENTS.md: an unreachable mirror looks like the command
+  under test hanging).
+- Network is opt-in: `XLINGS_TEST_NETWORK=1`. Other volumes and bwrap: `XLINGS_TEST_OTHER_VOLUME`,
+  `XLINGS_TEST_BWRAP`.

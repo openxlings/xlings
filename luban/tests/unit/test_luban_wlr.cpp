@@ -3,17 +3,10 @@
 // this test plays -- the Wayland wire as the protocols' XML defines it, the
 // shared memory as the kernel gives it -- so what is checked is the bridge's
 // side of each protocol, not a particular compositor.
-#include <gtest/gtest.h>
 // The compositor this test plays needs POSIX's descriptor passing and shared
 // memory; the bridge runs in a Linux guest. The encoding tests run everywhere.
-#if !defined(_WIN32)
-#include <sys/mman.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#endif
-import xlings.testkit;
-#include "xlings/xtest.hpp"
 
+import xlings.test.support;
 import std;
 import opensal;
 import opensal.wire;
@@ -22,6 +15,13 @@ import xlings.platform;
 import opensal.wlr.wayland;
 import opensal.wlr;
 
+import xlings.test.support.sys;
+import mcpplibs.os;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace px = xlings::test::sys::posix;
+namespace cap = xlings::test::cap;
 namespace wl = opensal::wlr::wayland;
 namespace wlr = opensal::wlr;
 namespace wire = opensal::wire;
@@ -37,48 +37,48 @@ fs::path temp_dir_(std::string_view what) {
 }
 }  // namespace
 
-XTEST(LubanWlr, TheWaylandWireIsWordsAndPaddedStrings, .area = "luban", .covers = {"LUBAN-DESKTOP-WLR"}) {
+Suite LubanWlr__TheWaylandWireIsWordsAndPaddedStrings{"LubanWlr.TheWaylandWireIsWordsAndPaddedStrings", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     const auto m = wl::message(7, 3, wl::Args{}.u(42).i(-1).fixed(1.5).str("wl_shm"));
     // header 8 + u 4 + i 4 + fixed 4 + string (4 + "wl_shm\0" padded to 8)
-    ASSERT_EQ(m.size(), 32u);
+    expect(fatal(eq(m.size(), 32u)));
     wl::Decoder d;
     d.feed(m.substr(0, 10));
-    ASSERT_TRUE(d.next().has_value());
-    EXPECT_FALSE(d.next()->has_value());           // half a message is nothing yet
+    expect(fatal(static_cast<bool>(d.next().has_value())));
+    expect(!static_cast<bool>(d.next()->has_value()));           // half a message is nothing yet
     d.feed(m.substr(10));
     auto e = d.next();
-    ASSERT_TRUE(e && *e);
-    EXPECT_EQ((*e)->object, 7u);
-    EXPECT_EQ((*e)->opcode, 3);
+    expect(fatal(static_cast<bool>(e && *e)));
+    expect(eq((*e)->object, 7u));
+    expect(eq((*e)->opcode, 3));
     wl::Reader r((*e)->body);
-    EXPECT_EQ(r.u(), 42u);
-    EXPECT_EQ(r.i(), -1);
-    EXPECT_DOUBLE_EQ(r.fixed(), 1.5);
-    EXPECT_EQ(r.str(), "wl_shm");
-    EXPECT_TRUE(r.ok());
+    expect(eq(r.u(), 42u));
+    expect(eq(r.i(), -1));
+    expect(near(r.fixed(), 1.5, 1e-9));
+    expect(eq(r.str(), "wl_shm"));
+    expect(static_cast<bool>(r.ok()));
     r.u();
-    EXPECT_FALSE(r.ok());                          // past the end
+    expect(!static_cast<bool>(r.ok()));                          // past the end
     // A size that is not words is not Wayland.
     wl::Decoder bad;
     bad.feed(std::string("\x01\x00\x00\x00\x00\x00\x05\x00", 8));
-    EXPECT_FALSE(bad.next().has_value());
-}
+    expect(!static_cast<bool>(bad.next().has_value()));
+}};
 
-XTEST(LubanWlr, ASessionIsAFreedesktopSessionFile, .area = "luban", .covers = {"LUBAN-DESKTOP-WLR"}) {
+Suite LubanWlr__ASessionIsAFreedesktopSessionFile{"LubanWlr.ASessionIsAFreedesktopSessionFile", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     auto s = wlr::parse_session("[Desktop Entry]\nName=Luban Desktop (labwc)\nExec=labwc\n"
                                 "X-Opensal-Interfaces=surface pointer keyboard mode\n[Other]\nExec=nope\n", "labwc-desktop");
-    ASSERT_TRUE(s);
-    EXPECT_EQ(s->exec, "labwc");
-    EXPECT_EQ(s->name, "Luban Desktop (labwc)");
+    expect(fatal(static_cast<bool>(s)));
+    expect(eq(s->exec, "labwc"));
+    expect(eq(s->name, "Luban Desktop (labwc)"));
     using I = opensal::Interface;
-    EXPECT_EQ(s->interfaces, I::Surface | I::Pointer | I::Keyboard | I::Mode);
-    EXPECT_FALSE(s->native);
+    expect(eq(s->interfaces, I::Surface | I::Pointer | I::Keyboard | I::Mode));
+    expect(!static_cast<bool>(s->native));
     // A session that speaks opensal.wire itself is given the stream.
     auto native = wlr::parse_session("[Desktop Entry]\nExec=xdesk --profile classic\nX-Opensal-Native=true\n", "xdesk-classic");
-    ASSERT_TRUE(native);
-    EXPECT_TRUE(native->native);
-    EXPECT_FALSE(wlr::parse_session("[Desktop Entry]\nName=x\n", "x"));                  // no Exec
-    EXPECT_FALSE(wlr::parse_session("[Desktop Entry]\nExec=x\nHidden=true\n", "x"));      // hidden
+    expect(fatal(static_cast<bool>(native)));
+    expect(static_cast<bool>(native->native));
+    expect(!static_cast<bool>(wlr::parse_session("[Desktop Entry]\nName=x\n", "x")));                  // no Exec
+    expect(!static_cast<bool>(wlr::parse_session("[Desktop Entry]\nExec=x\nHidden=true\n", "x")));      // hidden
     // The more specific directory's file of a name wins; the list is by name.
     const auto root = temp_dir_("luban-wlr-sessions");
     fs::create_directories(root / "a" / "wayland-sessions");
@@ -88,50 +88,49 @@ XTEST(LubanWlr, ASessionIsAFreedesktopSessionFile, .area = "luban", .covers = {"
     std::ofstream(root / "b" / "wayland-sessions" / "two.desktop") << "[Desktop Entry]\nExec=two\n";
     const std::vector<fs::path> dirs{root / "a" / "wayland-sessions", root / "b" / "wayland-sessions"};
     // $XDG_DATA_DIRS: absolute POSIX paths, `:` between them (a freedesktop list).
-    if constexpr (!platform::is_windows) {
+    if constexpr (!mcpplibs::os::is_windows) {
         const auto from_env = wlr::session_dirs({{"XDG_DATA_DIRS", (root / "a").string() + ":" + (root / "b").string()}});
-        ASSERT_GE(from_env.size(), 2u);
-        EXPECT_EQ(from_env[0], dirs[0]);
-        EXPECT_EQ(from_env[1], dirs[1]);
+        expect(fatal(ge(from_env.size(), 2u)));
+        expect(eq(from_env[0], dirs[0]));
+        expect(eq(from_env[1], dirs[1]));
     }
     const auto all = wlr::sessions({dirs[0], dirs[1]});
-    ASSERT_EQ(all.size(), 2u);
-    EXPECT_EQ(all[0].exec, "first");
-    EXPECT_EQ(all[1].id, "two");
-    EXPECT_EQ(wlr::find_session("two", {dirs[0], dirs[1]})->exec, "two");
+    expect(fatal(eq(all.size(), 2u)));
+    expect(eq(all[0].exec, "first"));
+    expect(eq(all[1].id, "two"));
+    expect(eq(wlr::find_session("two", {dirs[0], dirs[1]})->exec, "two"));
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
-XTEST(LubanWlr, ASessionsApplicationsAreItsDesktopEntries, .area = "luban", .covers = {"LUBAN-DESKTOP-SHELL"}) {
+Suite LubanWlr__ASessionsApplicationsAreItsDesktopEntries{"LubanWlr.ASessionsApplicationsAreItsDesktopEntries", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
     // A session without a shell of its own uses the window's.
     using I = opensal::Interface;
     auto bare = wlr::parse_session("[Desktop Entry]\nExec=labwc\nX-Luban-Shell=none\nX-Opensal-Interfaces=surface\n", "compositor");
-    ASSERT_TRUE(bare);
-    EXPECT_EQ(bare->interfaces, I::Surface | I::Shell);
+    expect(fatal(static_cast<bool>(bare)));
+    expect(eq(bare->interfaces, I::Surface | I::Shell));
     auto own = wlr::parse_session("[Desktop Entry]\nExec=labwc\nX-Luban-Shell=own\n", "labwc");
-    ASSERT_TRUE(own);
-    EXPECT_FALSE(opensal::has(own->interfaces, I::Shell));
+    expect(fatal(static_cast<bool>(own)));
+    expect(!static_cast<bool>(opensal::has(own->interfaces, I::Shell)));
     // Exec's words: quoted ones whole, field codes dropped, %% a percent.
-    EXPECT_EQ(wlr::exec_argv(R"(foot --title "a \"b\" c" %U 100%%)"),
-              (std::vector<std::string>{"foot", "--title", "a \"b\" c", "100%"}));
+    expect(eq(wlr::exec_argv(R"(foot --title "a \"b\" c" %U 100%%)"), (std::vector<std::string>{"foot", "--title", "a \"b\" c", "100%"})));
     auto app = wlr::parse_application("[Desktop Entry]\nType=Application\nName=Htop\nExec=htop\nTerminal=true\n", "htop");
-    ASSERT_TRUE(app);
-    EXPECT_TRUE(app->terminal);
-    EXPECT_EQ(app->argv, std::vector<std::string>{"htop"});
-    EXPECT_FALSE(wlr::parse_application("[Desktop Entry]\nType=Application\nExec=x\nNoDisplay=true\n", "x"));
-    EXPECT_FALSE(wlr::parse_application("[Desktop Entry]\nType=Link\nExec=x\n", "x"));
+    expect(fatal(static_cast<bool>(app)));
+    expect(static_cast<bool>(app->terminal));
+    expect(eq(app->argv, std::vector<std::string>{"htop"}));
+    expect(!static_cast<bool>(wlr::parse_application("[Desktop Entry]\nType=Application\nExec=x\nNoDisplay=true\n", "x")));
+    expect(!static_cast<bool>(wlr::parse_application("[Desktop Entry]\nType=Link\nExec=x\n", "x")));
     // The user's own first, then the session's data dirs.
-    if constexpr (!platform::is_windows) {
+    if constexpr (!mcpplibs::os::is_windows) {
         const auto dirs = wlr::application_dirs({{"HOME", "/home/u"}, {"XDG_DATA_DIRS", "/opt/share"}});
-        ASSERT_GE(dirs.size(), 2u);
-        EXPECT_EQ(dirs[0], fs::path("/home/u/.local/share/applications"));
-        EXPECT_EQ(dirs[1], fs::path("/opt/share/applications"));
-        EXPECT_EQ(dirs.size(), 2u) << "the data dirs it names, without the defaults";
+        expect(fatal(ge(dirs.size(), 2u)));
+        expect(eq(dirs[0], fs::path("/home/u/.local/share/applications")));
+        expect(eq(dirs[1], fs::path("/opt/share/applications")));
+        expect(eq(dirs.size(), 2u)) << "the data dirs it names, without the defaults";
     }
-}
+}};
 
-XTEST(LubanWlr, OneApplicationAloneIsRunByASessionThatSaysHow, .area = "luban", .covers = {"LUBAN-APP-WINDOW"}) {
+Suite LubanWlr__OneApplicationAloneIsRunByASessionThatSaysHow{"LubanWlr.OneApplicationAloneIsRunByASessionThatSaysHow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-APP-WINDOW"}, [] {
     // `luban run --display window` (T0): the command, one word, given to the
     // first session that runs one application alone; no shell of the window's.
     const auto root = temp_dir_("luban-wlr-app");
@@ -144,38 +143,37 @@ XTEST(LubanWlr, OneApplicationAloneIsRunByASessionThatSaysHow, .area = "luban", 
            "X-Opensal-Interfaces=surface pointer keyboard mode\n";
     const std::vector<fs::path> dirs{root / "wayland-sessions"};
     auto app = wlr::resolve_session("app:/usr/bin/gimp --new 'a b'", dirs);
-    ASSERT_TRUE(app);
-    EXPECT_EQ(app->exec, R"(luban-compositor -S '/usr/bin/gimp --new '\''a b'\''')");
-    EXPECT_EQ(app->name, "gimp") << "the window is titled by the program";
-    EXPECT_FALSE(opensal::has(app->interfaces, opensal::Interface::Shell));
-    EXPECT_EQ(wlr::resolve_session("compositor", dirs)->exec, "luban-compositor") << "a session by its id, as before";
-    EXPECT_FALSE(wlr::resolve_session("app:", dirs));
+    expect(fatal(static_cast<bool>(app)));
+    expect(eq(app->exec, R"(luban-compositor -S '/usr/bin/gimp --new '\''a b'\''')"));
+    expect(eq(app->name, "gimp")) << "the window is titled by the program";
+    expect(!static_cast<bool>(opensal::has(app->interfaces, opensal::Interface::Shell)));
+    expect(eq(wlr::resolve_session("compositor", dirs)->exec, "luban-compositor")) << "a session by its id, as before";
+    expect(!static_cast<bool>(wlr::resolve_session("app:", dirs)));
     std::filesystem::remove(root / "wayland-sessions" / "compositor.desktop");
-    EXPECT_FALSE(wlr::resolve_session("app:gimp", dirs)) << "nothing here runs one application";
+    expect(!static_cast<bool>(wlr::resolve_session("app:gimp", dirs))) << "nothing here runs one application";
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
-XTEST(LubanWlr, AKeysymIsTheEvdevKeyThatTypesIt, .area = "luban", .covers = {"LUBAN-DESKTOP-WLR"}) {
-    EXPECT_EQ(opensal::keys::evdev_key('a')->code, 30u);
-    EXPECT_FALSE(opensal::keys::evdev_key('a')->shift);
-    EXPECT_EQ(opensal::keys::evdev_key('A')->code, 30u);
-    EXPECT_TRUE(opensal::keys::evdev_key('A')->shift);
-    EXPECT_EQ(opensal::keys::evdev_key('1')->code, 2u);
-    EXPECT_EQ(opensal::keys::evdev_key('0')->code, 11u);
-    EXPECT_EQ(opensal::keys::evdev_key('!')->code, 2u);
-    EXPECT_TRUE(opensal::keys::evdev_key('!')->shift);
-    EXPECT_EQ(opensal::keys::evdev_key(0xff0d)->code, 28u);   // Return
-    EXPECT_EQ(opensal::keys::evdev_key(0xffbe)->code, 59u);   // F1
-    EXPECT_EQ(opensal::keys::evdev_key(0xffc9)->code, 88u);   // F12
-    EXPECT_EQ(opensal::keys::evdev_key(0xffe3)->code, 29u);   // Control_L
-    EXPECT_FALSE(opensal::keys::evdev_key(0x01000123));       // nothing the keymap has
-    EXPECT_EQ(opensal::keys::modifier_of(0xffe1), static_cast<std::uint32_t>(opensal::Shift));
-    EXPECT_EQ(opensal::keys::xkb_mods(opensal::Shift | opensal::Ctrl | opensal::Alt | opensal::Super), 1u | 4u | 8u | 64u);
-    EXPECT_EQ(opensal::keys::evdev_button(opensal::Button::Right), 0x111u);
-}
+Suite LubanWlr__AKeysymIsTheEvdevKeyThatTypesIt{"LubanWlr.AKeysymIsTheEvdevKeyThatTypesIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+    expect(eq(opensal::keys::evdev_key('a')->code, 30u));
+    expect(!static_cast<bool>(opensal::keys::evdev_key('a')->shift));
+    expect(eq(opensal::keys::evdev_key('A')->code, 30u));
+    expect(static_cast<bool>(opensal::keys::evdev_key('A')->shift));
+    expect(eq(opensal::keys::evdev_key('1')->code, 2u));
+    expect(eq(opensal::keys::evdev_key('0')->code, 11u));
+    expect(eq(opensal::keys::evdev_key('!')->code, 2u));
+    expect(static_cast<bool>(opensal::keys::evdev_key('!')->shift));
+    expect(eq(opensal::keys::evdev_key(0xff0d)->code, 28u));   // Return
+    expect(eq(opensal::keys::evdev_key(0xffbe)->code, 59u));   // F1
+    expect(eq(opensal::keys::evdev_key(0xffc9)->code, 88u));   // F12
+    expect(eq(opensal::keys::evdev_key(0xffe3)->code, 29u));   // Control_L
+    expect(!static_cast<bool>(opensal::keys::evdev_key(0x01000123)));       // nothing the keymap has
+    expect(eq(opensal::keys::modifier_of(0xffe1), static_cast<std::uint32_t>(opensal::Shift)));
+    expect(eq(opensal::keys::xkb_mods(opensal::Shift | opensal::Ctrl | opensal::Alt | opensal::Super), 1u | 4u | 8u | 64u));
+    expect(eq(opensal::keys::evdev_button(opensal::Button::Right), 0x111u));
+}};
 
-#if !defined(_WIN32)
 namespace {
 
 // The compositor's side: a socket, the globals, one output of 64x32, a
@@ -216,29 +214,13 @@ struct Compositor {
     // An event with a descriptor beside it.
     void send_fd(std::uint32_t object, std::uint16_t opcode, const wl::Args& a, int descriptor) {
         const auto m = wl::message(object, opcode, a);
-        iovec iov{const_cast<char*>(m.data()), m.size()};
-        alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))];
-        msghdr msg{};
-        msg.msg_iov = &iov;
-        msg.msg_iovlen = 1;
-        msg.msg_control = control;
-        msg.msg_controllen = sizeof control;
-        cmsghdr* c = CMSG_FIRSTHDR(&msg);
-        c->cmsg_level = SOL_SOCKET;
-        c->cmsg_type = SCM_RIGHTS;
-        c->cmsg_len = CMSG_LEN(sizeof(int));
-        std::memcpy(CMSG_DATA(c), &descriptor, sizeof(int));
-        (void)::sendmsg(fd, &msg, MSG_NOSIGNAL);
+        (void)px::send_with_descriptors(fd, m, std::span(&descriptor, 1), px::msg_nosignal);
     }
 
     // The bridge may be gone (the end of a test): no SIGPIPE, nothing asserted.
     void send(std::uint32_t object, std::uint16_t opcode, const wl::Args& a) {
         const auto m = wl::message(object, opcode, a);
-#if defined(MSG_NOSIGNAL)
-        (void)::send(fd, m.data(), m.size(), MSG_NOSIGNAL);
-#else
-        (void)::send(fd, m.data(), m.size(), 0);
-#endif
+        (void)px::send(fd, m.data(), m.size(), px::msg_nosignal);
     }
 
     // Reads what is there (bytes and descriptors), handles every whole message.
@@ -247,22 +229,8 @@ struct Compositor {
         platform::poll_fds(p, timeout_ms);
         if (!p[0].readable && !p[0].closed) return true;
         char buf[65536];
-        iovec iov{buf, sizeof buf};
-        alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int) * 8)];
-        msghdr msg{};
-        msg.msg_iov = &iov;
-        msg.msg_iovlen = 1;
-        msg.msg_control = control;
-        msg.msg_controllen = sizeof control;
-        const auto n = ::recvmsg(fd, &msg, 0);
+        const auto n = px::receive_with_descriptors(fd, buf, sizeof buf, fds);
         if (n <= 0) return false;
-        for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c))
-            if (c->cmsg_type == SCM_RIGHTS)
-                for (std::size_t k = 0; k < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int); ++k) {
-                    int f;
-                    std::memcpy(&f, CMSG_DATA(c) + k * sizeof(int), sizeof f);
-                    fds.push_back(f);
-                }
         decoder.feed(std::string_view(buf, static_cast<std::size_t>(n)));
         for (;;) {
             auto e = decoder.next();
@@ -354,8 +322,8 @@ struct Compositor {
         } else if (iface == "ext_image_copy_capture_manager_v1" && e.opcode == 1) {    // create_pointer_cursor_session
             const auto session = r.u();
             const auto source = r.u(), pointer = r.u();
-            EXPECT_EQ(objects[source], "ext_image_capture_source_v1");
-            EXPECT_EQ(objects[pointer], "wl_pointer");
+            expect(eq(objects[source], "ext_image_capture_source_v1"));
+            expect(eq(objects[pointer], "wl_pointer"));
             objects[session] = "ext_image_copy_capture_cursor_session_v1";
             cursor_session = session;
             send(session, 0, wl::Args{});                          // enter
@@ -372,18 +340,18 @@ struct Compositor {
             cursor_buffer = r.u();
         } else if (iface == "ext_image_copy_capture_frame_v1" && e.opcode == 3 && cursor_buffer) {   // capture
             // Once: a second capture waits for the image to change, which it does not.
-            auto* p = static_cast<std::uint8_t*>(::mmap(nullptr, 64, PROT_READ | PROT_WRITE, MAP_SHARED, pools[buffers[cursor_buffer]], 0));
-            ASSERT_NE(p, MAP_FAILED);
+            auto* p = static_cast<std::uint8_t*>(px::map_shared(pools[buffers[cursor_buffer]], 64, true));
+            expect(fatal(ne(p, nullptr)));
             for (int i = 0; i < 64; ++i) p[i] = static_cast<std::uint8_t>(i);
-            ::munmap(p, 64);
+            px::unmap(p, 64);
             cursor_buffer = 0;
             send(e.object, 3, wl::Args{});                         // ready
         } else if (iface == "zwlr_screencopy_frame_v1" && (e.opcode == 0 || e.opcode == 2)) {   // copy
             pool_fd = pools[buffers[r.u()]];
             // The pattern: each pixel's blue is its column, green its row; the
             // fourth byte left 0, as XRGB allows.
-            auto* p = static_cast<std::uint8_t*>(::mmap(nullptr, Stride * H, PROT_READ | PROT_WRITE, MAP_SHARED, pool_fd, 0));
-            ASSERT_NE(p, MAP_FAILED);
+            auto* p = static_cast<std::uint8_t*>(px::map_shared(pool_fd, Stride * H, true));
+            expect(fatal(ne(p, nullptr)));
             for (std::uint32_t y = 0; y < H; ++y)
                 for (std::uint32_t x = 0; x < W; ++x) {
                     p[y * Stride + x * 4 + 0] = static_cast<std::uint8_t>(x);
@@ -391,7 +359,7 @@ struct Compositor {
                     p[y * Stride + x * 4 + 2] = 7;
                     p[y * Stride + x * 4 + 3] = 0;
                 }
-            ::munmap(p, Stride * H);
+            px::unmap(p, Stride * H);
             ++frames;
             if (e.opcode == 2) send(e.object, 4, wl::Args{}.u(0).u(4).u(W).u(2));   // damage: rows 4-5
             send(e.object, 1, wl::Args{}.u(0));
@@ -405,8 +373,8 @@ struct Compositor {
             const auto size = r.u();
             if (f >= 0) {
                 keymap.resize(size);
-                ::pread(f, keymap.data(), size, 0);
-                ::close(f);
+                px::pread(f, keymap.data(), size, 0);
+                px::close(f);
             }
         } else if (iface == "zwp_virtual_keyboard_v1" && e.opcode == 1) {          // key
             r.u();
@@ -461,14 +429,14 @@ struct Provider {
 
 }  // namespace
 
-XTEST(LubanWlr, TheBridgeShowsTheCompositorsOutputAndGivesItTheInput, .area = "luban", .covers = {"LUBAN-DESKTOP-WLR"}) {
-    if constexpr (!platform::is_linux) GTEST_SKIP() << "wl_shm needs memfd (Linux)";
+Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.TheBridgeShowsTheCompositorsOutputAndGivesItTheInput", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
     const auto dir = temp_dir_("luban-wlr");
     const auto socket = dir / "wayland-0";
     const int listener = platform::unix_listen_stream(socket);
-    ASSERT_GE(listener, 0);
+    expect(fatal(ge(listener, 0)));
     auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
-    ASSERT_TRUE(to_bridge && from_bridge);
+    expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
     std::vector<std::string> log;
     std::atomic<int> code { -1 };
     std::thread bridge([&] {
@@ -477,7 +445,7 @@ XTEST(LubanWlr, TheBridgeShowsTheCompositorsOutputAndGivesItTheInput, .area = "l
     });
     Compositor c;
     c.fd = platform::unix_accept(listener);
-    ASSERT_GE(c.fd, 0);
+    expect(fatal(ge(c.fd, 0)));
     Provider p{(*from_bridge)[0], (*to_bridge)[1]};
 
     // It asks for what it can use, says its size, then sends the whole output once.
@@ -489,65 +457,65 @@ XTEST(LubanWlr, TheBridgeShowsTheCompositorsOutputAndGivesItTheInput, .area = "l
         std::vector<int> close{p.out};
         platform::close_fds(close);
         bridge.join();
-        FAIL() << "no frame";
+        fail((std::ostringstream{} << "no frame").str());
     }
-    ASSERT_EQ(p.got[0].kind, 'h');
+    expect(fatal(eq(p.got[0].kind, 'h')));
     using I = opensal::Interface;
-    EXPECT_EQ(p.got[0].payload, std::to_string(I::Surface | I::Mode | I::Keyboard | I::Pointer));
+    expect(eq(p.got[0].payload, std::to_string(I::Surface | I::Mode | I::Keyboard | I::Pointer)));
     const auto size = std::ranges::find(p.got, 's', &wire::Message::kind);
-    ASSERT_NE(size, p.got.end());
-    EXPECT_EQ(size->payload, "64 32");
+    expect(fatal(ne(size, p.got.end())));
+    expect(eq(size->payload, "64 32"));
     const auto first = std::ranges::find(p.got, 'f', &wire::Message::kind);
     auto frame = wire::decode_frame(first->payload);
-    ASSERT_TRUE(frame);
-    EXPECT_EQ(frame->first.rect.width, 64u);
-    EXPECT_EQ(frame->first.rect.height, 32u);
+    expect(fatal(static_cast<bool>(frame)));
+    expect(eq(frame->first.rect.width, 64u));
+    expect(eq(frame->first.rect.height, 32u));
     // Pixel (5, 3): blue 5, green 3, red 7, and opaque.
     const auto at = (3 * 64 + 5) * 4;
-    EXPECT_EQ(static_cast<unsigned char>(frame->second[at + 0]), 5);
-    EXPECT_EQ(static_cast<unsigned char>(frame->second[at + 1]), 3);
-    EXPECT_EQ(static_cast<unsigned char>(frame->second[at + 2]), 7);
-    EXPECT_EQ(static_cast<unsigned char>(frame->second[at + 3]), 0xff);
+    expect(eq(static_cast<unsigned char>(frame->second[at + 0]), 5));
+    expect(eq(static_cast<unsigned char>(frame->second[at + 1]), 3));
+    expect(eq(static_cast<unsigned char>(frame->second[at + 2]), 7));
+    expect(eq(static_cast<unsigned char>(frame->second[at + 3]), 0xff));
     // After it, only what the compositor says changed.
-    ASSERT_TRUE(p.until([&] { return p.count('f') >= 2; }, c));
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('f') >= 2; }, c))));
     auto second = wire::decode_frame(std::ranges::find_last(p.got, 'f', &wire::Message::kind).begin()->payload);
-    ASSERT_TRUE(second);
-    EXPECT_EQ(second->first.rect.y, 4);
-    EXPECT_EQ(second->first.rect.height, 2u);
+    expect(fatal(static_cast<bool>(second)));
+    expect(eq(second->first.rect.y, 4));
+    expect(eq(second->first.rect.height, 2u));
     // The keyboard is an evdev keymap; keys are evdev codes with the modifiers beside them.
-    ASSERT_TRUE(p.until([&] { return !c.keymap.empty(); }, c));
-    EXPECT_NE(c.keymap.find("evdev"), std::string::npos);
-    auto event = [&](const opensal::Event& e) { ASSERT_TRUE(platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))); };
+    expect(fatal(static_cast<bool>(p.until([&] { return !c.keymap.empty(); }, c))));
+    expect(ne(c.keymap.find("evdev"), std::string::npos));
+    auto event = [&](const opensal::Event& e) { expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))))); };
     event(opensal::Key{true, 0xffe1, opensal::Shift});     // Shift down
     event(opensal::Key{true, 'a', opensal::Shift});
     event(opensal::Key{true, 'a', opensal::Shift, true});  // a repeat: the compositor's own
     event(opensal::Key{false, 'a', opensal::Shift});
     event(opensal::Key{false, 0xffe1, 0});
     event(opensal::PointerMotion{10.4, 20.6});
-    ASSERT_TRUE(p.until([&] { return c.keys.size() >= 4 && !c.motions.empty(); }, c));
-    EXPECT_EQ(c.keys, (std::vector<std::uint32_t>{42u << 1 | 1, 30u << 1 | 1, 30u << 1, 42u << 1}));
-    ASSERT_GE(c.mods.size(), 2u);
-    EXPECT_EQ(c.mods.front(), 1u);                         // Shift
-    EXPECT_EQ(c.mods.back(), 0u);
-    EXPECT_EQ(c.motions.back(), (std::pair<std::uint32_t, std::uint32_t>{10, 20}));
+    expect(fatal(static_cast<bool>(p.until([&] { return c.keys.size() >= 4 && !c.motions.empty(); }, c))));
+    expect(eq(c.keys, (std::vector<std::uint32_t>{42u << 1 | 1, 30u << 1 | 1, 30u << 1, 42u << 1})));
+    expect(fatal(ge(c.mods.size(), 2u)));
+    expect(eq(c.mods.front(), 1u));                         // Shift
+    expect(eq(c.mods.back(), 0u));
+    expect(eq(c.motions.back(), (std::pair<std::uint32_t, std::uint32_t>{10, 20})));
     // The provider closing the stream ends it.
     std::vector<int> close{p.out};
     platform::close_fds(close);
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (code == -1 && std::chrono::steady_clock::now() < end) c.pump(10);
     bridge.join();
-    EXPECT_EQ(code, 0);
+    expect(eq(code, 0));
     std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
     platform::close_fds(rest);
     std::error_code ec;
     fs::remove_all(dir, ec);
-}
+}};
 
 // A bridged compositor's frames by reference too (opensal 0.7 Region, design
 // 2026-10-24 §5.4): where both sides map a region ($OPENSAL_REGION), the rows
 // are written there and only where they are crosses the stream.
-XTEST(LubanWlr, ABridgedCompositorsFramesGoThroughTheRegion, .area = "luban", .covers = {"LUBAN-MACHINE-SHARED-FRAMES"}) {
-    if constexpr (!platform::is_linux) GTEST_SKIP() << "wl_shm needs memfd (Linux)";
+Suite LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCompositorsFramesGoThroughTheRegion", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-SHARED-FRAMES"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
     const auto dir = temp_dir_("luban-wlr-region");
     const auto socket = dir / "wayland-0";
     const auto frames = dir / "frames";
@@ -560,32 +528,32 @@ XTEST(LubanWlr, ABridgedCompositorsFramesGoThroughTheRegion, .area = "luban", .c
     platform::set_env_variable("OPENSAL_REGION", frames.string());
     platform::set_env_variable("OPENSAL_REGION_SIZE", std::to_string(kSize));
     const int listener = platform::unix_listen_stream(socket);
-    ASSERT_GE(listener, 0);
+    expect(fatal(ge(listener, 0)));
     auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
-    ASSERT_TRUE(to_bridge && from_bridge);
+    expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
     std::atomic<int> code { -1 };
     std::thread bridge([&] { code = wlr::bridge({.in = (*to_bridge)[0], .out = (*from_bridge)[1], .socket = socket, .max_fps = 100}); });
     Compositor c;
     c.fd = platform::unix_accept(listener);
-    ASSERT_GE(c.fd, 0);
+    expect(fatal(ge(c.fd, 0)));
     Provider p{(*from_bridge)[0], (*to_bridge)[1]};
-    ASSERT_TRUE(p.until([&] { return p.count('h') >= 1; }, c));
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('h') >= 1; }, c))));
     using I = opensal::Interface;
-    EXPECT_TRUE(opensal::has(static_cast<opensal::Interfaces>(std::stoul(p.got[0].payload)), I::Region)) << "it says it writes a region";
+    expect(static_cast<bool>(opensal::has(static_cast<opensal::Interfaces>(std::stoul(p.got[0].payload)), I::Region))) << "it says it writes a region";
     // The window takes the region: the rows go there.
-    ASSERT_TRUE(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Mode | I::Region))));
-    ASSERT_TRUE(p.until([&] { return p.count('r') >= 1; }, c));
-    EXPECT_EQ(p.count('f'), 0u) << "no pixels on the stream";
+    expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Mode | I::Region))))));
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('r') >= 1; }, c))));
+    expect(eq(p.count('f'), 0u)) << "no pixels on the stream";
     const auto r = wire::decode_region_frame(std::ranges::find(p.got, 'r', &wire::Message::kind)->payload);
-    ASSERT_TRUE(r);
+    expect(fatal(static_cast<bool>(r)));
     auto mapped = platform::map_shared_file(frames, kSize);
-    ASSERT_TRUE(mapped);
+    expect(fatal(static_cast<bool>(mapped)));
     // Pixel (5, 3) of the compositor's picture: blue 5, green 3, red 7.
     if (r->rect.x == 0 && r->rect.y == 0 && r->rect.width == 64) {
         const auto* px = reinterpret_cast<const unsigned char*>(mapped->data) + r->offset + 3 * r->stride + 5 * 4;
-        EXPECT_EQ(px[0], 5);
-        EXPECT_EQ(px[1], 3);
-        EXPECT_EQ(px[2], 7);
+        expect(eq(px[0], 5));
+        expect(eq(px[1], 3));
+        expect(eq(px[2], 7));
     }
     platform::release_shared_memory(*mapped);
     std::vector<int> close{p.out};
@@ -599,19 +567,18 @@ XTEST(LubanWlr, ABridgedCompositorsFramesGoThroughTheRegion, .area = "luban", .c
     platform::close_fds(rest);
     std::error_code ec;
     fs::remove_all(dir, ec);
-}
+}};
 
-XTEST(LubanWlr, ACompositorsPointerCapturedApartIsTheWindowsToDraw, .area = "luban",
-      .covers = {"LUBAN-DESKTOP-WLR", "LUBAN-OS-POINTER"}) {
-    if constexpr (!platform::is_linux) GTEST_SKIP() << "wl_shm needs memfd (Linux)";
+Suite LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACompositorsPointerCapturedApartIsTheWindowsToDraw", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, clause{"LUBAN-OS-POINTER"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
     // A compositor that captures its pointer apart: the bridge asks the
     // window to draw it, sends its image ('C'), and captures frames without it.
     const auto dir = temp_dir_("luban-wlr-cursor");
     const auto socket = dir / "wayland-0";
     const int listener = platform::unix_listen_stream(socket);
-    ASSERT_GE(listener, 0);
+    expect(fatal(ge(listener, 0)));
     auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
-    ASSERT_TRUE(to_bridge && from_bridge);
+    expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
     std::atomic<int> code { -1 };
     std::thread bridge([&] {
         code = wlr::bridge({.in = (*to_bridge)[0], .out = (*from_bridge)[1], .socket = socket, .max_fps = 100});
@@ -619,53 +586,53 @@ XTEST(LubanWlr, ACompositorsPointerCapturedApartIsTheWindowsToDraw, .area = "lub
     Compositor c;
     c.cursor = true;
     c.fd = platform::unix_accept(listener);
-    ASSERT_GE(c.fd, 0);
+    expect(fatal(ge(c.fd, 0)));
     Provider p{(*from_bridge)[0], (*to_bridge)[1]};
-    ASSERT_TRUE(p.until([&] { return p.count('f') >= 1; }, c));
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('f') >= 1; }, c))));
     using I = opensal::Interface;
-    ASSERT_EQ(p.got[0].kind, 'h');
+    expect(fatal(eq(p.got[0].kind, 'h')));
     const auto wanted = static_cast<opensal::Interfaces>(std::stoul(p.got[0].payload));
-    EXPECT_TRUE(opensal::has(wanted, I::Cursor) && opensal::has(wanted, I::CursorImage));
-    EXPECT_EQ(c.overlays.front(), 1) << "the pointer in the frames until the window says it draws it";
+    expect(static_cast<bool>(opensal::has(wanted, I::Cursor) && opensal::has(wanted, I::CursorImage)));
+    expect(eq(c.overlays.front(), 1)) << "the pointer in the frames until the window says it draws it";
     // The window draws pointers, images too.
     const auto provided = I::Surface | I::Mode | I::Pointer | I::Keyboard | I::Cursor | I::CursorImage;
-    ASSERT_TRUE(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 0", provided))));
-    ASSERT_TRUE(p.until([&] { return p.count('C') >= 1 && p.count('f') >= 3; }, c));
+    expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 0", provided))))));
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('C') >= 1 && p.count('f') >= 3; }, c))));
     const auto image = wire::decode_cursor_image(std::ranges::find(p.got, 'C', &wire::Message::kind)->payload);
-    ASSERT_TRUE(image);
-    EXPECT_EQ(image->size, (opensal::Size{4, 4}));
-    EXPECT_EQ(image->hotspot_x, 2u);
-    EXPECT_EQ(image->hotspot_y, 3u);
-    EXPECT_EQ(static_cast<unsigned char>(image->bytes[5]), 5);
-    EXPECT_EQ(c.overlays.back(), 0) << "frames without the pointer once the window draws it";
+    expect(fatal(static_cast<bool>(image)));
+    expect(eq(image->size, (opensal::Size{4, 4})));
+    expect(eq(image->hotspot_x, 2u));
+    expect(eq(image->hotspot_y, 3u));
+    expect(eq(static_cast<unsigned char>(image->bytes[5]), 5));
+    expect(eq(c.overlays.back(), 0)) << "frames without the pointer once the window draws it";
     // The pointer leaves the output and comes back, its image unchanged: the
     // window draws none, then the same image again (design 2026-10-20 G29: a
     // nested KWin's pointer stayed hidden after leaving once).
     const auto images = p.count('C');
     c.send(c.cursor_session, 1, wl::Args{});                       // leave
-    ASSERT_TRUE(p.until([&] {
+    expect(fatal(static_cast<bool>(p.until([&] {
         return std::ranges::any_of(p.got, [](const wire::Message& m) { return m.kind == 'c' && m.payload == "none"; });
-    }, c));
+    }, c))));
     c.send(c.cursor_session, 0, wl::Args{});                       // enter
-    EXPECT_TRUE(p.until([&] { return p.count('C') > images; }, c)) << "the image again after it came back";
+    expect(static_cast<bool>(p.until([&] { return p.count('C') > images; }, c))) << "the image again after it came back";
     std::vector<int> close{p.out};
     platform::close_fds(close);
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (code == -1 && std::chrono::steady_clock::now() < end) c.pump(10);
     bridge.join();
-    EXPECT_EQ(code, 0);
+    expect(eq(code, 0));
     std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
     platform::close_fds(rest);
     std::error_code ec;
     fs::remove_all(dir, ec);
-}
+}};
 
-XTEST(LubanWlr, TheWindowIsTheShellOfASessionWithoutOne, .area = "luban", .covers = {"LUBAN-DESKTOP-SHELL"}) {
-    if constexpr (!platform::is_linux) GTEST_SKIP() << "wl_shm needs memfd (Linux)";
+Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsTheShellOfASessionWithoutOne", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
     const auto dir = temp_dir_("luban-wlr-shell");
     const auto socket = dir / "wayland-0";
     const int listener = platform::unix_listen_stream(socket);
-    ASSERT_GE(listener, 0);
+    expect(fatal(ge(listener, 0)));
     // Its applications: one plain, one in a terminal (the default terminal a
     // script that says what it was asked to run).
     fs::create_directories(dir / "share" / "applications");
@@ -679,7 +646,7 @@ XTEST(LubanWlr, TheWindowIsTheShellOfASessionWithoutOne, .area = "luban", .cover
     const std::map<std::string, std::string> env{{"PATH", (dir / "bin").string() + ":/usr/bin:/bin"}, {"HOME", dir.string()},
                                                  {"XDG_DATA_DIRS", (dir / "share").string()}};
     auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
-    ASSERT_TRUE(to_bridge && from_bridge);
+    expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
     std::vector<std::string> log;
     std::atomic<int> code { -1 };
     std::thread bridge([&] {
@@ -689,52 +656,52 @@ XTEST(LubanWlr, TheWindowIsTheShellOfASessionWithoutOne, .area = "luban", .cover
     Compositor c;
     c.toplevels = true;
     c.fd = platform::unix_accept(listener);
-    ASSERT_GE(c.fd, 0);
+    expect(fatal(ge(c.fd, 0)));
     Provider p{(*from_bridge)[0], (*to_bridge)[1]};
     using I = opensal::Interface;
-    ASSERT_TRUE(p.until([&] { return p.count('h') >= 1; }, c));
-    EXPECT_TRUE(opensal::has(std::stoul(p.got[0].payload), I::Shell)) << "it asks the window to be its shell";
-    ASSERT_TRUE(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Shell))));
-    ASSERT_TRUE(p.until([&] { return p.count('a') >= 1 && p.count('w') >= 1; }, c)) << "its lists, once the window is its shell";
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('h') >= 1; }, c))));
+    expect(static_cast<bool>(opensal::has(std::stoul(p.got[0].payload), I::Shell))) << "it asks the window to be its shell";
+    expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Shell))))));
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('a') >= 1 && p.count('w') >= 1; }, c)))) << "its lists, once the window is its shell";
     auto apps = wire::decode_applications(std::ranges::find(p.got, 'a', &wire::Message::kind)->payload);
-    ASSERT_TRUE(apps);
-    EXPECT_EQ(*apps, (std::vector<opensal::Application>{{"marker", "Marker"}, {"top", "Top"}}));
+    expect(fatal(static_cast<bool>(apps)));
+    expect(eq(*apps, (std::vector<opensal::Application>{{"marker", "Marker"}, {"top", "Top"}})));
     auto windows = wire::decode_windows(std::ranges::find_last(p.got, 'w', &wire::Message::kind).begin()->payload);
-    ASSERT_TRUE(windows);
-    ASSERT_EQ(windows->size(), 1u);
-    EXPECT_EQ((*windows)[0].title, "~ shell");
-    EXPECT_EQ((*windows)[0].app_id, "foot");
-    EXPECT_TRUE((*windows)[0].minimized);
+    expect(fatal(static_cast<bool>(windows)));
+    expect(fatal(eq(windows->size(), 1u)));
+    expect(eq((*windows)[0].title, "~ shell"));
+    expect(eq((*windows)[0].app_id, "foot"));
+    expect(static_cast<bool>((*windows)[0].minimized));
     // Started by its id, with the session's environment; a terminal's through the default terminal.
-    auto event = [&](const opensal::Event& e) { ASSERT_TRUE(platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))); };
+    auto event = [&](const opensal::Event& e) { expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('E', wire::encode_event(e)))))); };
     event(opensal::Launch{"marker"});
     event(opensal::Launch{"top"});
     event(opensal::Activate{(*windows)[0].id});
     std::error_code ec;
-    ASSERT_TRUE(p.until([&] { return fs::exists(dir / "marked", ec) && fs::exists(dir / "terminal", ec) && !c.activated.empty(); }, c));
+    expect(fatal(static_cast<bool>(p.until([&] { return fs::exists(dir / "marked", ec) && fs::exists(dir / "terminal", ec) && !c.activated.empty(); }, c))));
     std::ifstream said(dir / "terminal");
     std::string line;
     std::getline(said, line);
-    EXPECT_EQ(line, "top -d 1");
-    EXPECT_EQ(c.unminimized, std::vector<std::uint32_t>{Compositor::kWindow}) << "a minimized window is shown again";
-    EXPECT_EQ(c.activated, std::vector<std::uint32_t>{Compositor::kWindow});
+    expect(eq(line, "top -d 1"));
+    expect(eq(c.unminimized, std::vector<std::uint32_t>{Compositor::kWindow})) << "a minimized window is shown again";
+    expect(eq(c.activated, std::vector<std::uint32_t>{Compositor::kWindow}));
     std::vector<int> close{p.out};
     platform::close_fds(close);
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (code == -1 && std::chrono::steady_clock::now() < end) c.pump(10);
     bridge.join();
-    EXPECT_EQ(code, 0);
+    expect(eq(code, 0));
     std::vector<int> rest{c.fd, listener, (*to_bridge)[0], (*from_bridge)[0], (*from_bridge)[1]};
     platform::close_fds(rest);
     fs::remove_all(dir, ec);
-}
+}};
 
-XTEST(LubanWlr, ACompositorWithoutScreencopyIsSaidSo, .area = "luban", .covers = {"LUBAN-DESKTOP-WLR"}) {
-    if constexpr (!platform::is_linux) GTEST_SKIP() << "Linux";
+Suite LubanWlr__ACompositorWithoutScreencopyIsSaidSo{"LubanWlr.ACompositorWithoutScreencopyIsSaidSo", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Linux").str());
     const auto dir = temp_dir_("luban-wlr");
     const auto socket = dir / "wayland-0";
     const int listener = platform::unix_listen_stream(socket);
-    ASSERT_GE(listener, 0);
+    expect(fatal(ge(listener, 0)));
     auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
     std::vector<std::string> log;
     std::atomic<int> code { -1 };
@@ -766,24 +733,23 @@ XTEST(LubanWlr, ACompositorWithoutScreencopyIsSaidSo, .area = "luban", .covers =
         }
     }
     bridge.join();
-    EXPECT_EQ(code, 1);
-    ASSERT_FALSE(log.empty());
-    EXPECT_NE(log.back().find("screencopy"), std::string::npos);
+    expect(eq(code, 1));
+    expect(fatal(!static_cast<bool>(log.empty())));
+    expect(ne(log.back().find("screencopy"), std::string::npos));
     std::vector<int> rest{fd, listener, (*to_bridge)[0], (*to_bridge)[1], (*from_bridge)[0], (*from_bridge)[1]};
     platform::close_fds(rest);
     std::error_code ec;
     fs::remove_all(dir, ec);
-}
-#endif  // !defined(_WIN32)
+}};
 
-XTEST(LubanWlr, ANativeSessionIsGivenTheStream, .area = "luban", .covers = {"LUBAN-DESKTOP-WLR", "XDESK-COMPOSITOR"}) {
-    if constexpr (!platform::is_linux) GTEST_SKIP() << "Linux";
+Suite LubanWlr__ANativeSessionIsGivenTheStream{"LubanWlr.ANativeSessionIsGivenTheStream", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, clause{"XDESK-COMPOSITOR"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Linux").str());
     // A session that speaks opensal.wire itself (xdesk) is the stream's other
     // end: what the provider sends reaches it, what it writes reaches the
     // provider, and nothing stands between.
     const auto dir = temp_dir_("luban-wlr-native");
     auto to = platform::make_pipe(), from = platform::make_pipe();
-    ASSERT_TRUE(to && from);
+    expect(fatal(static_cast<bool>(to && from)));
     const wlr::Session s{.id = "echo", .name = "echo", .exec = "cat", .native = true};
     std::atomic<int> code { -1 };
     std::thread session([&] {
@@ -791,11 +757,11 @@ XTEST(LubanWlr, ANativeSessionIsGivenTheStream, .area = "luban", .covers = {"LUB
                                 {.env = {{"PATH", "/usr/bin:/bin"}}, .runtime_root = dir});
     });
     const std::string hello("h\0\0\0\x02" "15", 7);
-    ASSERT_TRUE(platform::write_all((*to)[1], hello));
+    expect(fatal(static_cast<bool>(platform::write_all((*to)[1], hello))));
     std::vector<int> sent{(*to)[1]};
     platform::close_fds(sent);
     session.join();
-    EXPECT_EQ(code, 0);
+    expect(eq(code, 0));
     std::vector<int> ours{(*from)[1], (*to)[0]};
     platform::close_fds(ours);
     std::string got;
@@ -804,26 +770,26 @@ XTEST(LubanWlr, ANativeSessionIsGivenTheStream, .area = "luban", .covers = {"LUB
         if (!*n) break;
         got.append(buf.data(), *n);
     }
-    EXPECT_EQ(got, hello);
+    expect(eq(got, hello));
     std::vector<int> rest{(*from)[0]};
     platform::close_fds(rest);
     std::error_code ec;
     fs::remove_all(dir, ec);
-}
+}};
 
-#if !defined(_WIN32)   // the fake compositor is POSIX's (above)
+
 // The clipboard between a bridged desktop and the window (design 2026-10-20
 // §20 G27, wlr-data-control): text the desktop selects is the window's
 // ('b'), the window's is the desktop's selection -- and a selection that
 // came from the window is not sent back to it.
-XTEST(LubanWlr, TheDesktopsClipboardAndTheWindowsAreOne, .area = "luban", .covers = {"LUBAN-DESKTOP-WLR"}) {
-    if constexpr (!platform::is_linux) GTEST_SKIP() << "wl_shm needs memfd (Linux)";
+Suite LubanWlr__TheDesktopsClipboardAndTheWindowsAreOne{"LubanWlr.TheDesktopsClipboardAndTheWindowsAreOne", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
     const auto dir = temp_dir_("luban-wlr-clipboard");
     const auto socket = dir / "wayland-0";
     const int listener = platform::unix_listen_stream(socket);
-    ASSERT_GE(listener, 0);
+    expect(fatal(ge(listener, 0)));
     auto to_bridge = platform::make_pipe(), from_bridge = platform::make_pipe();
-    ASSERT_TRUE(to_bridge && from_bridge);
+    expect(fatal(static_cast<bool>(to_bridge && from_bridge)));
     std::atomic<int> code { -1 };
     std::thread bridge([&] {
         code = wlr::bridge({.in = (*to_bridge)[0], .out = (*from_bridge)[1], .socket = socket, .max_fps = 100});
@@ -831,27 +797,27 @@ XTEST(LubanWlr, TheDesktopsClipboardAndTheWindowsAreOne, .area = "luban", .cover
     Compositor c;
     c.clipboard = true;
     c.fd = platform::unix_accept(listener);
-    ASSERT_GE(c.fd, 0);
+    expect(fatal(ge(c.fd, 0)));
     Provider p{(*from_bridge)[0], (*to_bridge)[1]};
-    ASSERT_TRUE(p.until([&] { return p.count('f') >= 1 && c.dc_device != 0; }, c));
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('f') >= 1 && c.dc_device != 0; }, c))));
     using I = opensal::Interface;
-    EXPECT_TRUE(opensal::has(static_cast<opensal::Interfaces>(std::stoul(p.got[0].payload)), I::Clipboard)) << "it asks for the clipboard";
+    expect(static_cast<bool>(opensal::has(static_cast<opensal::Interfaces>(std::stoul(p.got[0].payload)), I::Clipboard))) << "it asks for the clipboard";
     // The desktop selects text: the window gets it.
     constexpr std::uint32_t kOffer = 0xff000010;
     c.objects[kOffer] = "zwlr_data_control_offer_v1";
     c.send(c.dc_device, 0, wl::Args{}.u(kOffer));                              // data_offer
     c.send(kOffer, 0, wl::Args{}.str("text/plain;charset=utf-8"));              // offer
     c.send(c.dc_device, 1, wl::Args{}.u(kOffer));                              // selection
-    ASSERT_TRUE(p.until([&] { return p.count('b') >= 1; }, c));
-    EXPECT_EQ(std::ranges::find(p.got, 'b', &wire::Message::kind)->payload, "from the desktop");
+    expect(fatal(static_cast<bool>(p.until([&] { return p.count('b') >= 1; }, c))));
+    expect(eq(std::ranges::find(p.got, 'b', &wire::Message::kind)->payload, "from the desktop"));
     // The window's clipboard: the desktop's selection, offered as text.
-    ASSERT_TRUE(platform::write_all(p.out, wire::encode('E', wire::encode_event(opensal::ClipboardText{"from the window"}))));
-    ASSERT_TRUE(p.until([&] { return c.selected != 0; }, c));
+    expect(fatal(static_cast<bool>(platform::write_all(p.out, wire::encode('E', wire::encode_event(opensal::ClipboardText{"from the window"}))))));
+    expect(fatal(static_cast<bool>(p.until([&] { return c.selected != 0; }, c))));
     const auto& mimes = c.source_mimes[c.selected];
-    EXPECT_NE(std::ranges::find(mimes, std::string("text/plain;charset=utf-8")), mimes.end());
+    expect(ne(std::ranges::find(mimes, std::string("text/plain;charset=utf-8")), mimes.end()));
     // A program pastes: the source is asked, and writes the window's text.
     auto pipe = platform::make_pipe();
-    ASSERT_TRUE(pipe);
+    expect(fatal(static_cast<bool>(pipe)));
     c.send_fd(c.selected, 0, wl::Args{}.str("text/plain;charset=utf-8"), (*pipe)[1]);
     std::vector<int> mine{(*pipe)[1]};
     platform::close_fds(mine);
@@ -867,7 +833,7 @@ XTEST(LubanWlr, TheDesktopsClipboardAndTheWindowsAreOne, .area = "luban", .cover
         if (!n || *n == 0) break;
         pasted.append(buf.data(), *n);
     }
-    EXPECT_EQ(pasted, "from the window");
+    expect(eq(pasted, "from the window"));
     std::vector<int> close{p.out, (*pipe)[0]};
     platform::close_fds(close);
     const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -877,5 +843,4 @@ XTEST(LubanWlr, TheDesktopsClipboardAndTheWindowsAreOne, .area = "luban", .cover
     platform::close_fds(rest);
     std::error_code ec;
     fs::remove_all(dir, ec);
-}
-#endif  // !defined(_WIN32)
+}};

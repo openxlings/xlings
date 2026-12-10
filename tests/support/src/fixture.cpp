@@ -1,9 +1,9 @@
-module xlings.testkit.fixture;
+module xlings.test.support.fixture;
 
 import std;
 import xlings.platform;
 
-namespace xlings::testkit::fixture {
+namespace xlings::test::fixture {
 
 namespace {
 
@@ -134,4 +134,4 @@ std::uint16_t Server::port() const { return impl_ ? impl_->listener.port() : 0; 
 std::string Server::url() const { return std::format("http://127.0.0.1:{}", port()); }
 void Server::stop() { impl_.reset(); }
 
-}  // namespace xlings::testkit::fixture
+}  // namespace xlings::test::fixture

@@ -1,17 +1,18 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import xlings.core.xim.lua_protocol;
 import xlings.libs.json;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace xp = mcpplibs::xpkg;
 namespace protocol = xlings::xim::lua_protocol;
 
-TEST(LuaProtocol, PreservesArchitectureResourcesAndAllDependencyDomains) {
+Suite LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaProtocol.PreservesArchitectureResourcesAndAllDependencyDomains", [] {
     xp::Package package;
     package.spec = "2";
     package.name = "tool";
@@ -38,22 +39,21 @@ TEST(LuaProtocol, PreservesArchitectureResourcesAndAllDependencyDomains) {
     package.xpm.exports["linux"].runtime = {.loader = "ld", .libdirs = {"lib64"}, .abi = "musl"};
     package.xpm.inherits = {{"ubuntu", "linux"}};
     const auto restored = protocol::package(protocol::encode(package));
-    EXPECT_EQ(restored.type, package.type);
-    EXPECT_EQ(restored.description, package.description);
-    EXPECT_EQ(restored.xpm.entries.at("linux").at("1.2.3").archs.at("aarch64").mirrors.at("CN"),
-              "cn-url");
-    EXPECT_EQ(restored.xpm.entries.at("linux").at("1.2.3").revision, 7);
-    EXPECT_EQ(restored.xpm.entries.at("linux").at("1.2.3").arch_alias.at("aarch64"), "arm64");
-    EXPECT_EQ(restored.xpm.platform_source_mirrors.at("linux").at("GLOBAL"), "global");
-    EXPECT_EQ(restored.xpm.runtime_deps, package.xpm.runtime_deps);
-    EXPECT_EQ(restored.xpm.build_deps, package.xpm.build_deps);
-    EXPECT_EQ(restored.xpm.exports.at("linux").runtime.abi, "musl");
+    expect(eq(restored.type, package.type));
+    expect(eq(restored.description, package.description));
+    expect(eq(restored.xpm.entries.at("linux").at("1.2.3").archs.at("aarch64").mirrors.at("CN"), "cn-url"));
+    expect(eq(restored.xpm.entries.at("linux").at("1.2.3").revision, 7));
+    expect(eq(restored.xpm.entries.at("linux").at("1.2.3").arch_alias.at("aarch64"), "arm64"));
+    expect(eq(restored.xpm.platform_source_mirrors.at("linux").at("GLOBAL"), "global"));
+    expect(eq(restored.xpm.runtime_deps, package.xpm.runtime_deps));
+    expect(eq(restored.xpm.build_deps, package.xpm.build_deps));
+    expect(eq(restored.xpm.exports.at("linux").runtime.abi, "musl"));
     auto malformed = protocol::encode(package);
     malformed.erase("xpm");
-    EXPECT_THROW(protocol::package(malformed), nlohmann::json::exception);
-}
+    expect(throws<nlohmann::json::exception>([&] { protocol::package(malformed); }));
+}};
 
-TEST(LuaProtocol, PreservesResolvedDependenciesLogsAndDeferredScopeEffects) {
+Suite LuaProtocol__PreservesResolvedDependenciesLogsAndDeferredScopeEffects{"LuaProtocol.PreservesResolvedDependenciesLogsAndDeferredScopeEffects", [] {
     xp::HookInvocation invocation;
     invocation.action = xp::HookAction::RunHook;
     invocation.hook = xp::HookType::Config;
@@ -72,10 +72,10 @@ TEST(LuaProtocol, PreservesResolvedDependenciesLogsAndDeferredScopeEffects) {
                                                    .libdirs = {"/store/lib/lib64"},
                                                    .source = "plan-range"};
     const auto restored = protocol::invocation(protocol::encode(invocation));
-    EXPECT_EQ(restored.context.args, invocation.context.args);
-    EXPECT_EQ(restored.context.hook_log, invocation.context.hook_log);
-    EXPECT_EQ(restored.context.resolved_deps.at("lib@>=2").source, "plan-range");
-    EXPECT_EQ(restored.context.dependency_store_roots, invocation.context.dependency_store_roots);
+    expect(eq(restored.context.args, invocation.context.args));
+    expect(eq(restored.context.hook_log, invocation.context.hook_log));
+    expect(eq(restored.context.resolved_deps.at("lib@>=2").source, "plan-range"));
+    expect(eq(restored.context.dependency_store_roots, invocation.context.dependency_store_roots));
     xp::HookResponse response;
     response.result = {.success = true, .output = "log output", .version = "2.4"};
     response.hooks[3] = true;
@@ -89,21 +89,20 @@ TEST(LuaProtocol, PreservesResolvedDependenciesLogsAndDeferredScopeEffects) {
                                 .envs = {{"MODE", "value"}}});
     response.install_requests = {{.op = "install", .target = "fixture:extra@1"}};
     const auto answer = protocol::response(protocol::encode(response));
-    ASSERT_EQ(answer.xvm_ops.size(), 1u);
-    EXPECT_EQ(answer.xvm_ops.front().binding, "suite@2.4");
-    EXPECT_EQ(answer.xvm_ops.front().args, (std::vector<std::string>{"a b"}));
-    EXPECT_EQ(answer.xvm_ops.front().envs, response.xvm_ops.front().envs);
-    EXPECT_EQ(answer.install_requests.front().target, "fixture:extra@1");
+    expect(fatal(eq(answer.xvm_ops.size(), 1u)));
+    expect(eq(answer.xvm_ops.front().binding, "suite@2.4"));
+    expect(eq(answer.xvm_ops.front().args, (std::vector<std::string>{"a b"})));
+    expect(eq(answer.xvm_ops.front().envs, response.xvm_ops.front().envs));
+    expect(eq(answer.install_requests.front().target, "fixture:extra@1"));
     auto malformed = protocol::encode(response);
     malformed.erase("install_requests");
-    EXPECT_THROW(protocol::response(malformed), nlohmann::json::exception);
-}
+    expect(throws<nlohmann::json::exception>([&] { protocol::response(malformed); }));
+}};
 
 // What libxpkg 0.0.68 adds to a hook's result and to an entry crosses the
 // worker boundary as it is: a hook run in a worker says the same as one run in
 // this process (design 2026-11-27 §9.2, §9.3, §9.6, §9.7).
-XTEST(LuaProtocol, CarriesNoticesFailedCallsThePatchResultAndStrip,
-      .area = "xim", .covers = {"HOOK-BOUNDARY-RESULT"}) {
+Suite LuaProtocol__CarriesNoticesFailedCallsThePatchResultAndStrip{"LuaProtocol.CarriesNoticesFailedCallsThePatchResultAndStrip", tag{"area:xim"}, clause{"HOOK-BOUNDARY-RESULT"}, [] {
     xp::HookResponse response;
     response.result = {.success = true, .output = "out"};
     response.result.notices = {{.level = "warn", .text = "the GPU driver is old"},
@@ -114,16 +113,16 @@ XTEST(LuaProtocol, CarriesNoticesFailedCallsThePatchResultAndStrip,
                                                   .skipped_foreign = 2, .skipped_static = 3,
                                                   .skipped_listed = 1, .tool_missing = "patchelf"};
     auto answer = protocol::response(protocol::encode(response));
-    ASSERT_EQ(answer.result.notices.size(), 2u);
-    EXPECT_EQ(answer.result.notices[1].level, "error");
-    EXPECT_EQ(answer.result.notices[1].text, "路径 has no lib");
-    ASSERT_EQ(answer.result.call_failures.size(), 1u);
-    EXPECT_EQ(answer.result.call_failures[0].what, "a -> b");
-    ASSERT_TRUE(answer.result.elfpatch.has_value());
-    EXPECT_EQ(answer.result.elfpatch->skipped_foreign, 2);
-    EXPECT_EQ(answer.result.elfpatch->tool_missing, "patchelf");
+    expect(fatal(eq(answer.result.notices.size(), 2u)));
+    expect(eq(answer.result.notices[1].level, "error"));
+    expect(eq(answer.result.notices[1].text, "路径 has no lib"));
+    expect(fatal(eq(answer.result.call_failures.size(), 1u)));
+    expect(eq(answer.result.call_failures[0].what, "a -> b"));
+    expect(fatal(static_cast<bool>(answer.result.elfpatch.has_value())));
+    expect(eq(answer.result.elfpatch->skipped_foreign, 2));
+    expect(eq(answer.result.elfpatch->tool_missing, "patchelf"));
     response.result.elfpatch.reset();
-    EXPECT_FALSE(protocol::response(protocol::encode(response)).result.elfpatch.has_value());
+    expect(!static_cast<bool>(protocol::response(protocol::encode(response)).result.elfpatch.has_value()));
 
     xp::Package package;
     package.name = "tool";
@@ -132,7 +131,7 @@ XTEST(LuaProtocol, CarriesNoticesFailedCallsThePatchResultAndStrip,
     entry.strip = 0;
     entry.floor = 3;
     const auto restored = protocol::package(protocol::encode(package));
-    EXPECT_EQ(restored.xpm.platform_strip.at("linux"), 1);
-    EXPECT_EQ(restored.xpm.entries.at("linux").at("1.0.0").strip, 0);
-    EXPECT_EQ(restored.xpm.entries.at("linux").at("1.0.0").floor, 3);
-}
+    expect(eq(restored.xpm.platform_strip.at("linux"), 1));
+    expect(eq(restored.xpm.entries.at("linux").at("1.0.0").strip, 0));
+    expect(eq(restored.xpm.entries.at("linux").at("1.0.0").floor, 3));
+}};

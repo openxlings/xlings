@@ -5,14 +5,15 @@
 //
 // The scan walks the CLI's own spec (`--command-reference-json`), so a
 // command added later is scanned without anyone remembering to add it here.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -61,17 +62,15 @@ tk::RunResult agent_on_pty(const tk::Home& home, std::vector<std::string> args,
 
 }  // namespace
 
-XTEST(AgentContract, NoCommandWaitsForInput,
-      .area = "cli", .cost = tk::Cost::Slow, .covers = {"AGENT-NO-PROMPT"},
-      .requires_ = {"pty", "xlings-bin"}) {
+Suite AgentContract__NoCommandWaitsForInput{"AgentContract.NoCommandWaitsForInput", tag{"area:cli"}, tag{"slow"}, clause{"AGENT-NO-PROMPT"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-scan");
     fs::create_directories(home.dir() / "subos" / "default");
-    ASSERT_EQ(home.xlings({"subos", "new", "box"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     // Without a backend, `subos start` would go and fetch one -- the network,
     // not a question. Seeded, it runs here; not seedable, it is skipped.
     const bool backend = home.seed_sandbox_backend() && !tk::probe("sandbox");
     auto commands = leaf_commands(home);
-    ASSERT_GT(commands.size(), 20u) << "the spec walk found too little";
+    expect(fatal(gt(commands.size(), 20u))) << "the spec walk found too little";
     std::size_t scanned = 0;
     for (auto& [path, args] : commands) {
         if (kNetwork.contains(path)) continue;
@@ -79,73 +78,64 @@ XTEST(AgentContract, NoCommandWaitsForInput,
         if (path == "subos start" && !backend) continue;
         auto r = agent_on_pty(home, args);
         if (path == "subos start") (void)home.xlings({"subos", "stop", "box"});
-        EXPECT_FALSE(r.timed_out) << "`xlings " << path << "` waited for input in agent mode\n"
+        expect(!static_cast<bool>(r.timed_out)) << "`xlings " << path << "` waited for input in agent mode\n"
                                   << r.transcript();
         ++scanned;
     }
-    EXPECT_GT(scanned, 15u);
-}
+    expect(gt(scanned, 15u));
+}};
 
-XTEST(AgentContract, AMissingConfirmationRefusesWithExit2AndDeletesNothing,
-      .area = "cli", .cost = tk::Cost::Medium,
-      .covers = {"EXIT-2-CONFIRM", "AGENT-NO-PROMPT", "UX-AGENT-NO-PROMPT"},
-      .requires_ = {"pty", "xlings-bin"}) {
+Suite AgentContract__AMissingConfirmationRefusesWithExit2AndDeletesNothing{"AgentContract.AMissingConfirmationRefusesWithExit2AndDeletesNothing", tag{"area:cli"}, tag{"medium"}, clause{"EXIT-2-CONFIRM"}, clause{"AGENT-NO-PROMPT"}, clause{"UX-AGENT-NO-PROMPT"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-confirm");
     fs::create_directories(home.dir() / "subos" / "default");
-    ASSERT_EQ(home.xlings({"subos", "new", "box"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     auto r = agent_on_pty(home, {"subos", "remove", "box"});
-    EXPECT_FALSE(r.timed_out) << r.transcript();
-    EXPECT_EQ(r.exit_code, 2) << r.transcript();
+    expect(!static_cast<bool>(r.timed_out)) << r.transcript();
+    expect(eq(r.exit_code, 2)) << r.transcript();
     // The answer is spelled: the flag that gives it.
-    EXPECT_NE(r.transcript().find("-y"), std::string::npos) << r.transcript();
-    EXPECT_TRUE(fs::exists(home.dir() / "subos" / "box"));
-    EXPECT_EQ(agent_on_pty(home, {"subos", "remove", "box", "-y"}).exit_code, 0);
-    EXPECT_FALSE(fs::exists(home.dir() / "subos" / "box"));
-}
+    expect(ne(r.transcript().find("-y"), std::string::npos)) << r.transcript();
+    expect(static_cast<bool>(fs::exists(home.dir() / "subos" / "box")));
+    expect(eq(agent_on_pty(home, {"subos", "remove", "box", "-y"}).exit_code, 0));
+    expect(!static_cast<bool>(fs::exists(home.dir() / "subos" / "box")));
+}};
 
-XTEST(AgentContract, TheAudienceIsDeclaredByTheEnvironmentToo,
-      .area = "cli", .cost = tk::Cost::Medium, .covers = {"AGENT-DECLARED"},
-      .requires_ = {"pty", "xlings-bin"}) {
+Suite AgentContract__TheAudienceIsDeclaredByTheEnvironmentToo{"AgentContract.TheAudienceIsDeclaredByTheEnvironmentToo", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-DECLARED"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-declared");
     fs::create_directories(home.dir() / "subos" / "default");
-    ASSERT_EQ(home.xlings({"subos", "new", "box"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     // An interactive shell is the one entry that waits by design: an agent is
     // told what to run instead, and nothing starts.
     auto r = agent_on_pty(home, {"subos", "use", "box"});
-    EXPECT_FALSE(r.timed_out);
-    EXPECT_EQ(r.exit_code, 2) << r.transcript();
-    EXPECT_NE(r.out.find("subos exec box"), std::string::npos) << r.transcript();
+    expect(!static_cast<bool>(r.timed_out));
+    expect(eq(r.exit_code, 2)) << r.transcript();
+    expect(ne(r.out.find("subos exec box"), std::string::npos)) << r.transcript();
     // XLINGS_AGENT_MODE=0 declares a human: the same command is not refused
     // for being interactive (it fails later, here, for having no terminal
     // shell -- what matters is the refusal above is gone).
     tk::RunOptions human;
     human.argv = {"subos", "use", "box", "--cmd", "true"};
     human.env = {{"XLINGS_AGENT_MODE", "0"}};
-    EXPECT_EQ(home.xlings(human).exit_code, 0);
-}
+    expect(eq(home.xlings(human).exit_code, 0));
+}};
 
-XTEST(AgentContract, AChoiceWithoutADefaultIsAnErrorWithCandidates,
-      .area = "cli", .cost = tk::Cost::Medium, .covers = {"AGENT-CANDIDATES"},
-      .requires_ = {"pty", "xlings-bin"}) {
+Suite AgentContract__AChoiceWithoutADefaultIsAnErrorWithCandidates{"AgentContract.AChoiceWithoutADefaultIsAnErrorWithCandidates", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-CANDIDATES"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-candidates");
     fs::create_directories(home.dir() / "subos" / "default");
-    ASSERT_EQ(home.xlings({"subos", "new", "box-a"}).exit_code, 0);
-    ASSERT_EQ(home.xlings({"subos", "new", "box-b"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "box-a"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "box-b"}).exit_code, 0)));
     auto r = agent_on_pty(home, {"subos", "exec", "box", "--", "true"});
-    EXPECT_FALSE(r.timed_out);
-    EXPECT_EQ(r.exit_code, 125) << r.transcript();
-    EXPECT_NE(r.out.find("box-a"), std::string::npos) << r.transcript();
-    EXPECT_NE(r.out.find("box-b"), std::string::npos) << r.transcript();
-}
+    expect(!static_cast<bool>(r.timed_out));
+    expect(eq(r.exit_code, 125)) << r.transcript();
+    expect(ne(r.out.find("box-a"), std::string::npos)) << r.transcript();
+    expect(ne(r.out.find("box-b"), std::string::npos)) << r.transcript();
+}};
 
-XTEST(AgentContract, TheDeclarationReachesTheXlingsInsideASandbox,
-      .area = "cli", .cost = tk::Cost::Medium, .covers = {"AGENT-ENV-PROPAGATES"},
-      .requires_ = {"linux", "xlings-bin", "sandbox"}, .resources = {"sandbox"}) {
+Suite AgentContract__TheDeclarationReachesTheXlingsInsideASandbox{"AgentContract.TheDeclarationReachesTheXlingsInsideASandbox", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-ENV-PROPAGATES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("agent-inside");
     home.seed_sandbox_backend();
-    ASSERT_EQ(home.xlings({"subos", "new", "box"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     auto r = home.xlings({"--agent", "subos", "exec", "box", "--sandbox", "--",
                           "/bin/sh", "-c", "echo mode=$XLINGS_AGENT_MODE"});
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(r.out.find("mode=1"), std::string::npos) << r.transcript();
-}
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(ne(r.out.find("mode=1"), std::string::npos)) << r.transcript();
+}};

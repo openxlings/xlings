@@ -1,9 +1,9 @@
-export module xlings.testkit.fixture;
+export module xlings.test.support.fixture;
 
 import std;
 import xlings.platform;
 
-export namespace xlings::testkit::fixture {
+export namespace xlings::test::fixture {
 
 struct Response {
     int status { 200 };
@@ -32,4 +32,4 @@ public:
     void stop();
 };
 
-}  // namespace xlings::testkit::fixture
+}  // namespace xlings::test::fixture

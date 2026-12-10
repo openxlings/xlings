@@ -72,3 +72,5 @@ skills-lock.json
 
 # Local review records (analyses, PR reviews): kept beside the design records, never committed.
 .agents/reviews/
+# mtest's store of runs (mtest.toml [project] store)
+.mtest/

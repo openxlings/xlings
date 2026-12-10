@@ -2,16 +2,17 @@
 // architectures, none of them this machine's, refuse the request before
 // anything is downloaded -- every such node of the closure in one report, the
 // names by default, each chain with -v, the list as data for a client.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 import xlings.platform.target;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -46,8 +47,7 @@ package = {{
 
 }  // namespace
 
-XTEST(PlanRefusal, EveryNodeWithoutAnArtifactHereIsInOneReport, .area = "xim",
-      .covers = {"ARCH-PLAN-REFUSAL"}, .requires_ = {"xlings-bin"}) {
+Suite PlanRefusal__EveryNodeWithoutAnArtifactHereIsInOneReport{"PlanRefusal.EveryNodeWithoutAnArtifactHereIsInOneReport", tag{"area:xim"}, clause{"ARCH-PLAN-REFUSAL"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("plan-refusal");
     const auto primary = home.root() / "primary", index = home.root() / "index";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -68,31 +68,31 @@ XTEST(PlanRefusal, EveryNodeWithoutAnArtifactHereIsInOneReport, .area = "xim",
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     const auto r = home.xlings({"install", "fixture:top@1.0.0", "-y"});
     const auto out = r.transcript();
-    EXPECT_NE(r.exit_code, 0) << out;
-    EXPECT_NE(out.find("E_UNSUPPORTED_TARGET: fixture:top"), std::string::npos) << out;
-    EXPECT_NE(out.find("cannot be installed on"), std::string::npos) << out;
-    EXPECT_NE(out.find("2 package(s) of its closure have no"), std::string::npos) << out;
-    EXPECT_NE(out.find("fixture:alpha"), std::string::npos) << out;
-    EXPECT_NE(out.find("fixture:beta"), std::string::npos) << out;
-    EXPECT_NE(out.find("-v lists each"), std::string::npos) << out;
+    expect(ne(r.exit_code, 0)) << out;
+    expect(ne(out.find("E_UNSUPPORTED_TARGET: fixture:top"), std::string::npos)) << out;
+    expect(ne(out.find("cannot be installed on"), std::string::npos)) << out;
+    expect(ne(out.find("2 package(s) of its closure have no"), std::string::npos)) << out;
+    expect(ne(out.find("fixture:alpha"), std::string::npos)) << out;
+    expect(ne(out.find("fixture:beta"), std::string::npos)) << out;
+    expect(ne(out.find("-v lists each"), std::string::npos)) << out;
     // Once per request, not once per node.
     const auto first = out.find("E_UNSUPPORTED_TARGET");
-    EXPECT_EQ(out.find("E_UNSUPPORTED_TARGET", first + 1), std::string::npos) << out;
-    EXPECT_FALSE(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-gamma")) << out;
+    expect(eq(out.find("E_UNSUPPORTED_TARGET", first + 1), std::string::npos)) << out;
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-gamma"))) << out;
 
     // -v: each chain, and what its entry gives.
     const auto verbose = home.xlings({"install", "fixture:top@1.0.0", "-y", "-v"});
-    EXPECT_NE(verbose.transcript().find("-> fixture:middle"), std::string::npos) << verbose.transcript();
-    EXPECT_NE(verbose.transcript().find("-" + other_arch()), std::string::npos) << verbose.transcript();
+    expect(ne(verbose.transcript().find("-> fixture:middle"), std::string::npos)) << verbose.transcript();
+    expect(ne(verbose.transcript().find("-" + other_arch()), std::string::npos)) << verbose.transcript();
 
     // The request itself: its own line, with what it has.
     const auto alone = home.xlings({"install", "fixture:alpha@1.0.0", "-y"});
-    EXPECT_NE(alone.exit_code, 0) << alone.transcript();
-    EXPECT_NE(alone.transcript().find("E_UNSUPPORTED_TARGET: fixture:alpha has no"), std::string::npos)
+    expect(ne(alone.exit_code, 0)) << alone.transcript();
+    expect(ne(alone.transcript().find("E_UNSUPPORTED_TARGET: fixture:alpha has no"), std::string::npos))
         << alone.transcript();
 
     // A client: E_UNSUPPORTED, and the list.
@@ -107,8 +107,8 @@ XTEST(PlanRefusal, EveryNodeWithoutAnArtifactHereIsInOneReport, .area = "xim",
             listed = payload.is_string() ? nlohmann::json::parse(payload.get<std::string>(), nullptr, false) : payload;
         }
     }
-    EXPECT_TRUE(coded) << wire.transcript();
-    ASSERT_TRUE(listed.is_object()) << wire.transcript();
-    ASSERT_EQ(listed["requests"].size(), 1u) << listed.dump();
-    EXPECT_EQ(listed["requests"][0]["packages"].size(), 2u) << listed.dump();
-}
+    expect(static_cast<bool>(coded)) << wire.transcript();
+    expect(fatal(static_cast<bool>(listed.is_object()))) << wire.transcript();
+    expect(fatal(eq(listed["requests"].size(), 1u))) << listed.dump();
+    expect(eq(listed["requests"][0]["packages"].size(), 2u)) << listed.dump();
+}};

@@ -4,14 +4,7 @@
 // Split out of the former single 12.7k-line test_main.cpp. Section order
 // and contents are unchanged; only the file boundary is new.
 
-#include <gtest/gtest.h>
-#include <iomanip>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
-#if !defined(_WIN32)
-#include <unistd.h>  // geteuid — AtomicWriteTest skips permission cases as root
-#endif
+
 
 import std;
 import xlings.i18n;
@@ -56,6 +49,11 @@ import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 // These fixtures store absolute payload paths, so there is no `${XLINGS_HOME}`
 // to expand and the home is genuinely irrelevant here. Named rather than
 // written as `{}` at 50 call sites so that "no home" reads as a decision.
@@ -241,29 +239,28 @@ void distribution_group_(xlings::xvm::VersionDB& db,
 // `cmd_use` that decides whether to write a shim. Where the two disagree, that
 // hands a shim to an entry that can never dispatch one, or denies one to an
 // entry that needs it.
-
-TEST(EffectiveKindAuthority, ThePerVersionKindWins) {
+Suite EffectiveKindAuthority__ThePerVersionKindWins{"EffectiveKindAuthority.ThePerVersionKindWins", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["libfoo"];
     info.type = "program";                       // stale target-level fallback
     info.versions["1.0.0"].kind = "lib";         // the authority
     info.versions["1.0.0"].path = "/pkg/libfoo/1.0.0";
 
-    EXPECT_EQ(xlings::xvm::effective_kind_of(db, "libfoo", "1.0.0"), "lib");
-    EXPECT_NE(info.type, "lib") << "the fixture must actually disagree";
-}
+    expect(eq(xlings::xvm::effective_kind_of(db, "libfoo", "1.0.0"), "lib"));
+    expect(ne(info.type, "lib")) << "the fixture must actually disagree";
+}};
 
-TEST(EffectiveKindAuthority, TheTargetTypeIsUsedWhenTheVersionHasNoKind) {
+Suite EffectiveKindAuthority__TheTargetTypeIsUsedWhenTheVersionHasNoKind{"EffectiveKindAuthority.TheTargetTypeIsUsedWhenTheVersionHasNoKind", [] {
     // Pre-0.4.70 state: no per-version kind anywhere.
     xlings::xvm::VersionDB db;
     auto& info = db["gcc"];
     info.type = "program";
     info.versions["15.1.0"].path = "/pkg/gcc/15.1.0";
 
-    EXPECT_EQ(xlings::xvm::effective_kind_of(db, "gcc", "15.1.0"), "program");
-}
+    expect(eq(xlings::xvm::effective_kind_of(db, "gcc", "15.1.0"), "program"));
+}};
 
-TEST(EffectiveKindAuthority, OneTargetCanHoldVersionsOfDifferentKinds) {
+Suite EffectiveKindAuthority__OneTargetCanHoldVersionsOfDifferentKinds{"EffectiveKindAuthority.OneTargetCanHoldVersionsOfDifferentKinds", [] {
     // Which is why a check that skips the whole target on the target-level
     // type discards the versions that ARE programs.
     xlings::xvm::VersionDB db;
@@ -272,48 +269,47 @@ TEST(EffectiveKindAuthority, OneTargetCanHoldVersionsOfDifferentKinds) {
     info.versions["1.0.0"].kind = "lib";
     info.versions["2.0.0"].kind = "program";
 
-    EXPECT_EQ(xlings::xvm::effective_kind_of(db, "mixed", "1.0.0"), "lib");
-    EXPECT_EQ(xlings::xvm::effective_kind_of(db, "mixed", "2.0.0"), "program");
-    EXPECT_TRUE(xlings::xvm::has_program_kind(db, "mixed"));
-}
+    expect(eq(xlings::xvm::effective_kind_of(db, "mixed", "1.0.0"), "lib"));
+    expect(eq(xlings::xvm::effective_kind_of(db, "mixed", "2.0.0"), "program"));
+    expect(static_cast<bool>(xlings::xvm::has_program_kind(db, "mixed")));
+}};
 
-TEST(EffectiveKindAuthority, AGroupRootIsNotAProgram) {
+Suite EffectiveKindAuthority__AGroupRootIsNotAProgram{"EffectiveKindAuthority.AGroupRootIsNotAProgram", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["xim-gnu-gcc"];
     info.type = "program";                       // the default it gets when unset
     info.versions["15.1.0"].kind = "group";
 
-    EXPECT_EQ(xlings::xvm::effective_kind_of(db, "xim-gnu-gcc", "15.1.0"),
-              "group");
-    EXPECT_FALSE(xlings::xvm::has_program_kind(db, "xim-gnu-gcc"))
+    expect(eq(xlings::xvm::effective_kind_of(db, "xim-gnu-gcc", "15.1.0"), "group"));
+    expect(!static_cast<bool>(xlings::xvm::has_program_kind(db, "xim-gnu-gcc")))
         << "a group root names a release; nothing dispatches it";
-}
+}};
 
-TEST(EffectiveKindAuthority, AnUnknownTargetOrVersionDoesNotInventAKind) {
+Suite EffectiveKindAuthority__AnUnknownTargetOrVersionDoesNotInventAKind{"EffectiveKindAuthority.AnUnknownTargetOrVersionDoesNotInventAKind", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].type = "program";
     db["gcc"].versions["15.1.0"].kind = "program";
 
-    EXPECT_TRUE(xlings::xvm::effective_kind_of(db, "clang", "1.0.0").empty());
+    expect(static_cast<bool>(xlings::xvm::effective_kind_of(db, "clang", "1.0.0").empty()));
     // An unknown VERSION of a known target falls back to the target's type --
     // that is the same widening the pre-0.4.70 state relies on.
-    EXPECT_EQ(xlings::xvm::effective_kind_of(db, "gcc", "9.9.9"), "program");
-    EXPECT_FALSE(xlings::xvm::has_program_kind(db, "clang"));
-}
+    expect(eq(xlings::xvm::effective_kind_of(db, "gcc", "9.9.9"), "program"));
+    expect(!static_cast<bool>(xlings::xvm::has_program_kind(db, "clang")));
+}};
 
-TEST(XvmSwitchPlan, PlansEveryMemberNotJustTheEntryPoint) {
+Suite XvmSwitchPlan__PlansEveryMemberNotJustTheEntryPoint{"XvmSwitchPlan.PlansEveryMemberNotJustTheEntryPoint", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "libstdc++"}, "15.1.0");
 
     auto plan = xlings::xvm::plan_use_switch(db, {}, "gcc", "15.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_EQ(plan->members.size(), 3u);
-    EXPECT_TRUE(plan->members.contains("g++"));
-    EXPECT_TRUE(plan->members.contains("libstdc++"));
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(eq(plan->members.size(), 3u));
+    expect(static_cast<bool>(plan->members.contains("g++")));
+    expect(static_cast<bool>(plan->members.contains("libstdc++")));
+}};
 
-TEST(XvmSwitchPlan, SwapsHeadersAndLibsForEveryMovingMember) {
+Suite XvmSwitchPlan__SwapsHeadersAndLibsForEveryMovingMember{"XvmSwitchPlan.SwapsHeadersAndLibsForEveryMovingMember", [] {
     xlings::xvm::VersionDB db;
     const std::vector<std::string> members{"gcc", "g++", "libstdc++.so.6"};
     switch_group_(db, "15.1.0", members, "15.1.0");
@@ -323,13 +319,13 @@ TEST(XvmSwitchPlan, SwapsHeadersAndLibsForEveryMovingMember) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "15.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    ASSERT_EQ(plan->switches.size(), 3u);
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(fatal(eq(plan->switches.size(), 3u)));
     // Switching gcc while leaving the previous release's libstdc++ headers
     // in the sysroot is how `gcc --version` reports the right thing and the
     // compile fails anyway.
     for (const auto& change : plan->switches) {
-        EXPECT_EQ(change.previousVersion, "16.1.0");
+        expect(eq(change.previousVersion, "16.1.0"));
     }
 
     // The library member is placed from the incoming release's payload. Two
@@ -338,97 +334,97 @@ TEST(XvmSwitchPlan, SwapsHeadersAndLibsForEveryMovingMember) {
     const auto lib = std::ranges::find_if(
         plan->switches,
         [](const auto& c) { return c.target == "libstdc++.so.6"; });
-    ASSERT_NE(lib, plan->switches.end());
-    EXPECT_EQ(lib->installLibName, "libstdc++.so.6");
-    EXPECT_NE(lib->installLibSource.find("15.1.0"), std::string::npos)
+    expect(fatal(ne(lib, plan->switches.end())));
+    expect(eq(lib->installLibName, "libstdc++.so.6"));
+    expect(ne(lib->installLibSource.find("15.1.0"), std::string::npos))
         << "the library was not planned from the incoming release";
-    EXPECT_TRUE(lib->removeLibName.empty())
+    expect(static_cast<bool>(lib->removeLibName.empty()))
         << "same soname across versions is a replacement, not an unlink";
 
     // Program members carry no library placement.
     for (const auto& change : plan->switches) {
         if (change.target == "libstdc++.so.6") continue;
-        EXPECT_TRUE(change.installLibSource.empty());
+        expect(static_cast<bool>(change.installLibSource.empty()));
     }
     // Headers belong to the release, so they are planned once for the whole
     // of it rather than once per member.
-    ASSERT_EQ(plan->removeHeaders.size(), 3u);
-    ASSERT_EQ(plan->installHeaders.size(), 3u);
+    expect(fatal(eq(plan->removeHeaders.size(), 3u)));
+    expect(fatal(eq(plan->installHeaders.size(), 3u)));
     for (const auto& asset : plan->removeHeaders) {
-        EXPECT_NE(asset.sourceDir.find("16.1.0"), std::string::npos);
+        expect(ne(asset.sourceDir.find("16.1.0"), std::string::npos));
     }
     for (const auto& asset : plan->installHeaders) {
-        EXPECT_NE(asset.sourceDir.find("15.1.0"), std::string::npos);
+        expect(ne(asset.sourceDir.find("15.1.0"), std::string::npos));
     }
-}
+}};
 
-TEST(XvmSwitchPlan, AnAlreadyActiveMemberIsRematerializedButNotUnwound) {
+Suite XvmSwitchPlan__AnAlreadyActiveMemberIsRematerializedButNotUnwound{"XvmSwitchPlan.AnAlreadyActiveMemberIsRematerializedButNotUnwound", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0");
     const xlings::xvm::Workspace ws{{"gcc", "15.1.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "15.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     // gcc is already active and is a program: a shim is version-independent,
     // so there is nothing on disk to place for it and no change is emitted.
     // Only g++, which was not active, moves.
     const auto gccChange = std::ranges::find_if(
         plan->switches, [](const auto& c) { return c.target == "gcc"; });
-    EXPECT_EQ(gccChange, plan->switches.end())
+    expect(eq(gccChange, plan->switches.end()))
         << "an already-active program with nothing to materialize should "
            "emit no change";
-    EXPECT_TRUE(plan->removeHeaders.empty());
+    expect(static_cast<bool>(plan->removeHeaders.empty()));
     // But the headers are re-installed anyway. A removal that fell back to
     // this release took the removed release's headers out and put nothing
     // back; `use` could not repair that, because switching to the version
     // that is already active was a no-op. install_headers is idempotent, so
     // re-materializing costs nothing when nothing is wrong.
-    EXPECT_FALSE(plan->installHeaders.empty());
+    expect(!static_cast<bool>(plan->installHeaders.empty()));
 
     const auto cxxChange = std::ranges::find_if(
         plan->switches, [](const auto& c) { return c.target == "g++"; });
-    ASSERT_NE(cxxChange, plan->switches.end());
-    EXPECT_TRUE(cxxChange->previousVersion.empty());
-}
+    expect(fatal(ne(cxxChange, plan->switches.end())));
+    expect(static_cast<bool>(cxxChange->previousVersion.empty()));
+}};
 
 // `self update` runs `use` twice; on a current home both announced
 // `xlings -> <v>`. Only a switch that moves something may say so.
-TEST(XvmSwitchPlan, AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace) {
+Suite XvmSwitchPlan__AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace{"XvmSwitchPlan.AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0");
 
     const xlings::xvm::Workspace whole{{"gcc", "15.1.0"}, {"g++", "15.1.0"}};
     auto same = xlings::xvm::plan_use_switch(db, whole, "gcc", "15.1.0", kNoHome);
-    ASSERT_TRUE(same.has_value()) << same.error().what;
-    EXPECT_TRUE(same->alreadyActive);
+    expect(fatal(static_cast<bool>(same.has_value()))) << same.error().what;
+    expect(static_cast<bool>(same->alreadyActive));
 
     // The entry point is active but a member is not: this is a switch.
     const xlings::xvm::Workspace partial{{"gcc", "15.1.0"}};
     auto completing = xlings::xvm::plan_use_switch(db, partial, "gcc", "15.1.0", kNoHome);
-    ASSERT_TRUE(completing.has_value()) << completing.error().what;
-    EXPECT_FALSE(completing->alreadyActive);
+    expect(fatal(static_cast<bool>(completing.has_value()))) << completing.error().what;
+    expect(!static_cast<bool>(completing->alreadyActive));
 
     auto first = xlings::xvm::plan_use_switch(db, {}, "gcc", "15.1.0", kNoHome);
-    ASSERT_TRUE(first.has_value()) << first.error().what;
-    EXPECT_FALSE(first->alreadyActive);
-}
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().what;
+    expect(!static_cast<bool>(first->alreadyActive));
+}};
 
-TEST(XvmSwitchPlan, AMemberWithNoMaterializedAssetsEmitsNothing) {
+Suite XvmSwitchPlan__AMemberWithNoMaterializedAssetsEmitsNothing{"XvmSwitchPlan.AMemberWithNoMaterializedAssetsEmitsNothing", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0", /*withDirs=*/false);
     const xlings::xvm::Workspace ws{{"gcc", "15.1.0"}, {"g++", "15.1.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "15.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
     // Re-materializing is only worth emitting when there is something to
     // materialize; a program-only release in place is a genuine no-op.
-    EXPECT_TRUE(plan->switches.empty());
-    EXPECT_TRUE(plan->installHeaders.empty());
-    EXPECT_TRUE(plan->removeHeaders.empty());
-}
+    expect(static_cast<bool>(plan->switches.empty()));
+    expect(static_cast<bool>(plan->installHeaders.empty()));
+    expect(static_cast<bool>(plan->removeHeaders.empty()));
+}};
 
 // ============================================================
 // Header assets are resolved from the group, not from one member's
@@ -483,7 +479,7 @@ void multi_header_group_(xlings::xvm::VersionDB& db,
 
 }  // namespace
 
-TEST(XvmGroupHeaders, EveryDeclaredDirectoryIsSwitchedNotJustTheLast) {
+Suite XvmGroupHeaders__EveryDeclaredDirectoryIsSwitchedNotJustTheLast{"XvmGroupHeaders.EveryDeclaredDirectoryIsSwitchedNotJustTheLast", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0",
                         {"/pkg/gcc/15.1.0/include/c++/15.1.0",
@@ -494,40 +490,38 @@ TEST(XvmGroupHeaders, EveryDeclaredDirectoryIsSwitchedNotJustTheLast) {
     const xlings::xvm::Workspace ws{{"gcc", "16.1.0"}, {"g++", "16.1.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "15.1.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     auto sources = [](const std::vector<xlings::xvm::HeaderAsset>& assets) {
         std::set<std::string> out;
         for (const auto& a : assets) out.insert(a.sourceDir);
         return out;
     };
-    EXPECT_EQ(sources(plan->removeHeaders),
-              (std::set<std::string>{"/pkg/gcc/16.1.0/include/c++/16.1.0",
-                                     "/pkg/gcc/16.1.0/include-fixed"}))
+    expect(eq(sources(plan->removeHeaders), (std::set<std::string>{"/pkg/gcc/16.1.0/include/c++/16.1.0",
+                                     "/pkg/gcc/16.1.0/include-fixed"})))
         << "the outgoing release left header directories in the sysroot";
-    EXPECT_EQ(sources(plan->installHeaders),
-              (std::set<std::string>{"/pkg/gcc/15.1.0/include/c++/15.1.0",
-                                     "/pkg/gcc/15.1.0/include-fixed"}))
+    expect(eq(sources(plan->installHeaders), (std::set<std::string>{"/pkg/gcc/15.1.0/include/c++/15.1.0",
+                                     "/pkg/gcc/15.1.0/include-fixed"})))
         << "the incoming release did not bring all its headers in";
-}
+}};
 
-TEST(XvmGroupHeaders, TheSameAssetIsPlannedOncePerReleaseNotOncePerMember) {
+Suite XvmGroupHeaders__TheSameAssetIsPlannedOncePerReleaseNotOncePerMember{"XvmGroupHeaders.TheSameAssetIsPlannedOncePerReleaseNotOncePerMember", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0", {"/pkg/gcc/15.1.0/include"});
 
     auto plan = xlings::xvm::plan_use_switch(db, {}, "gcc", "15.1.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     // gcc and g++ both resolve to the group's one declaration.
-    EXPECT_EQ(plan->installHeaders.size(), 1u);
-}
+    expect(eq(plan->installHeaders.size(), 1u));
+}};
 
 // The reason headers are hoisted out of MemberSwitch. Applied per member, the
 // second member's removal of the outgoing release would delete links the
 // first member had just installed for the incoming one -- for every header
 // name the two versions share, which for two versions of one toolchain is all
 // of them.
-TEST(XvmGroupHeaders, AnAssetBothReleasesShareIsNeverRemoved) {
+Suite XvmGroupHeaders__AnAssetBothReleasesShareIsNeverRemoved{"XvmGroupHeaders.AnAssetBothReleasesShareIsNeverRemoved", [] {
     xlings::xvm::VersionDB db;
     // A directory that does not move between the two releases: a vendored
     // sysroot both of them link against.
@@ -538,17 +532,17 @@ TEST(XvmGroupHeaders, AnAssetBothReleasesShareIsNeverRemoved) {
     const xlings::xvm::Workspace ws{{"gcc", "16.1.0"}, {"g++", "16.1.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "15.1.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     for (const auto& asset : plan->removeHeaders) {
-        EXPECT_NE(asset.sourceDir, "/shared/include")
+        expect(ne(asset.sourceDir, "/shared/include"))
             << "an asset the incoming release also needs was taken out; "
                "`use` would leave a window with the header missing";
     }
-    EXPECT_EQ(plan->removeHeaders.size(), 1u);
-}
+    expect(eq(plan->removeHeaders.size(), 1u));
+}};
 
-TEST(XvmGroupHeaders, StateWithoutGroupHeadersStillUsesIncludedir) {
+Suite XvmGroupHeaders__StateWithoutGroupHeadersStillUsesIncludedir{"XvmGroupHeaders.StateWithoutGroupHeadersStillUsesIncludedir", [] {
     // 0.4.69 wrote no `bindingHeaders` at all. Its state has to keep
     // switching headers after the upgrade -- the release notes promise there
     // is no migration step.
@@ -562,12 +556,12 @@ TEST(XvmGroupHeaders, StateWithoutGroupHeadersStillUsesIncludedir) {
 
     const auto assets =
         xlings::xvm::group_header_assets(db, "openssl", "3.1.5");
-    ASSERT_EQ(assets.size(), 1u);
-    EXPECT_EQ(assets[0].sourceDir, "/pkg/openssl/3.1.5/include");
-    EXPECT_TRUE(assets[0].destinationPrefix.empty());
-}
+    expect(fatal(eq(assets.size(), 1u)));
+    expect(eq(assets[0].sourceDir, "/pkg/openssl/3.1.5/include"));
+    expect(static_cast<bool>(assets[0].destinationPrefix.empty()));
+}};
 
-TEST(XvmGroupHeaders, AMemberResolvesToTheGroupsDeclarationNotItsOwn) {
+Suite XvmGroupHeaders__AMemberResolvesToTheGroupsDeclarationNotItsOwn{"XvmGroupHeaders.AMemberResolvesToTheGroupsDeclarationNotItsOwn", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0",
                         {"/pkg/gcc/15.1.0/include", "/pkg/gcc/15.1.0/fixed"});
@@ -576,21 +570,20 @@ TEST(XvmGroupHeaders, AMemberResolvesToTheGroupsDeclarationNotItsOwn) {
         xlings::xvm::group_header_assets(db, "g++", "15.1.0");
     const auto fromRoot =
         xlings::xvm::group_header_assets(db, "gcc", "15.1.0");
-    ASSERT_EQ(fromMember.size(), 2u);
-    ASSERT_EQ(fromRoot.size(), fromMember.size());
+    expect(fatal(eq(fromMember.size(), 2u)));
+    expect(fatal(eq(fromRoot.size(), fromMember.size())));
     for (std::size_t i = 0; i < fromMember.size(); ++i) {
-        EXPECT_EQ(fromMember[i].sourceDir, fromRoot[i].sourceDir);
-        EXPECT_EQ(fromMember[i].destinationPrefix,
-                  fromRoot[i].destinationPrefix);
+        expect(eq(fromMember[i].sourceDir, fromRoot[i].sourceDir));
+        expect(eq(fromMember[i].destinationPrefix, fromRoot[i].destinationPrefix));
     }
-}
+}};
 
-TEST(XvmGroupHeaders, AnUnknownEntryResolvesToNothing) {
+Suite XvmGroupHeaders__AnUnknownEntryResolvesToNothing{"XvmGroupHeaders.AnUnknownEntryResolvesToNothing", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0", {"/pkg/gcc/15.1.0/include"});
-    EXPECT_TRUE(xlings::xvm::group_header_assets(db, "clang", "15.1.0").empty());
-    EXPECT_TRUE(xlings::xvm::group_header_assets(db, "gcc", "9.9.9").empty());
-}
+    expect(static_cast<bool>(xlings::xvm::group_header_assets(db, "clang", "15.1.0").empty()));
+    expect(static_cast<bool>(xlings::xvm::group_header_assets(db, "gcc", "9.9.9").empty()));
+}};
 
 // ── Members the incoming release does not have ──────────────────────
 //
@@ -600,8 +593,7 @@ TEST(XvmGroupHeaders, AnUnknownEntryResolvesToNothing) {
 // llvm: `xlings use llvm 20.1.7` printed one line, and `clang++` went on
 // answering for a different release entirely. The switch is still correct;
 // what was missing is that anyone was told.
-
-TEST(XvmSwitchPlan, ReportsProgramsTheIncomingReleaseDoesNotHave) {
+Suite XvmSwitchPlan__ReportsProgramsTheIncomingReleaseDoesNotHave{"XvmSwitchPlan.ReportsProgramsTheIncomingReleaseDoesNotHave", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "gcc-ar"}, "15.1.0");
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
@@ -610,15 +602,15 @@ TEST(XvmSwitchPlan, ReportsProgramsTheIncomingReleaseDoesNotHave) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "16.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    ASSERT_EQ(plan->stranded.size(), 1u);
-    EXPECT_EQ(plan->stranded.front().target, "gcc-ar");
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(fatal(eq(plan->stranded.size(), 1u)));
+    expect(eq(plan->stranded.front().target, "gcc-ar"));
     // What it still resolves to, not what it "should" be: the report has to
     // name the version the user will actually get.
-    EXPECT_EQ(plan->stranded.front().version, "15.1.0");
-}
+    expect(eq(plan->stranded.front().version, "15.1.0"));
+}};
 
-TEST(XvmSwitchPlan, AReleaseWithTheSameMembersStrandsNothing) {
+Suite XvmSwitchPlan__AReleaseWithTheSameMembersStrandsNothing{"XvmSwitchPlan.AReleaseWithTheSameMembersStrandsNothing", [] {
     xlings::xvm::VersionDB db;
     const std::vector<std::string> members{"gcc", "g++", "gcc-ar"};
     switch_group_(db, "15.1.0", members, "15.1.0");
@@ -628,11 +620,11 @@ TEST(XvmSwitchPlan, AReleaseWithTheSameMembersStrandsNothing) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "16.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_TRUE(plan->stranded.empty());
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(static_cast<bool>(plan->stranded.empty()));
+}};
 
-TEST(XvmSwitchPlan, AProgramTheUserAlreadyMovedIsNotReported) {
+Suite XvmSwitchPlan__AProgramTheUserAlreadyMovedIsNotReported{"XvmSwitchPlan.AProgramTheUserAlreadyMovedIsNotReported", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "gcc-ar"}, "15.1.0");
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
@@ -644,11 +636,11 @@ TEST(XvmSwitchPlan, AProgramTheUserAlreadyMovedIsNotReported) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "16.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_TRUE(plan->stranded.empty());
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(static_cast<bool>(plan->stranded.empty()));
+}};
 
-TEST(XvmSwitchPlan, NothingIsStrandedWhenNoReleaseIsBeingLeft) {
+Suite XvmSwitchPlan__NothingIsStrandedWhenNoReleaseIsBeingLeft{"XvmSwitchPlan.NothingIsStrandedWhenNoReleaseIsBeingLeft", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
 
@@ -657,11 +649,11 @@ TEST(XvmSwitchPlan, NothingIsStrandedWhenNoReleaseIsBeingLeft) {
     // user has never installed.
     auto plan = xlings::xvm::plan_use_switch(db, {}, "gcc", "16.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_TRUE(plan->stranded.empty());
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(static_cast<bool>(plan->stranded.empty()));
+}};
 
-TEST(XvmSwitchPlan, AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch) {
+Suite XvmSwitchPlan__AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch{"XvmSwitchPlan.AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "gcc-ar"}, "15.1.0");
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
@@ -674,9 +666,9 @@ TEST(XvmSwitchPlan, AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "16.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_EQ(plan->members.size(), 2u);
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(eq(plan->members.size(), 2u));
+}};
 
 // ── Switching packages is not a half-finished switch ────────────────
 //
@@ -689,8 +681,7 @@ TEST(XvmSwitchPlan, AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch) {
 // left lands in the report on EVERY cross-package switch, and `--strict`
 // refuses over it. Measured on a real home: `gcc` from the gnu package to the
 // musl one produces 18 such lines, none of them actionable.
-
-TEST(XvmSwitchPlan, SwitchingBetweenTwoPackagesStrandsNothing) {
+Suite XvmSwitchPlan__SwitchingBetweenTwoPackagesStrandsNothing{"XvmSwitchPlan.SwitchingBetweenTwoPackagesStrandsNothing", [] {
     xlings::xvm::VersionDB db;
     distribution_group_(db, "xim:jdk-temurin", "jdk-temurin", "25.0.4+7",
                         {"java", "javac"}, "25.0.4+7-temurin");
@@ -702,17 +693,17 @@ TEST(XvmSwitchPlan, SwitchingBetweenTwoPackagesStrandsNothing) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "java", "25.0.4-zulu", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_TRUE(plan->stranded.empty())
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(static_cast<bool>(plan->stranded.empty()))
         << "the package being left is complete and still active; nothing "
            "about it is stranded";
-    EXPECT_EQ(plan->fromProvider, "xim:jdk-temurin");
-    EXPECT_EQ(plan->fromProviderVersion, "25.0.4+7");
-    EXPECT_EQ(plan->toProvider, "xim:jdk-zulu");
-    EXPECT_EQ(plan->toProviderVersion, "25.0.4");
-}
+    expect(eq(plan->fromProvider, "xim:jdk-temurin"));
+    expect(eq(plan->fromProviderVersion, "25.0.4+7"));
+    expect(eq(plan->toProvider, "xim:jdk-zulu"));
+    expect(eq(plan->toProviderVersion, "25.0.4"));
+}};
 
-TEST(XvmSwitchPlan, NamesTheOtherPackageKeepsAreListedApartFromStranded) {
+Suite XvmSwitchPlan__NamesTheOtherPackageKeepsAreListedApartFromStranded{"XvmSwitchPlan.NamesTheOtherPackageKeepsAreListedApartFromStranded", [] {
     // The old package has a program the new one does not. It did not fall
     // behind -- it belongs to a package that is still there and still active,
     // and the incoming package has no version of it to switch to. So it goes
@@ -729,15 +720,15 @@ TEST(XvmSwitchPlan, NamesTheOtherPackageKeepsAreListedApartFromStranded) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "java", "25.0.4-zulu", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_TRUE(plan->stranded.empty()) << "--strict must stay switchable";
-    ASSERT_EQ(plan->retainedByOldPackage.size(), 1u);
-    EXPECT_EQ(plan->retainedByOldPackage.front().target, "jwebserver");
-    EXPECT_EQ(plan->retainedByOldPackage.front().version, "25.0.4+7-temurin");
-    EXPECT_EQ(plan->retainedByOldPackage.front().kind, "program");
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(static_cast<bool>(plan->stranded.empty())) << "--strict must stay switchable";
+    expect(fatal(eq(plan->retainedByOldPackage.size(), 1u)));
+    expect(eq(plan->retainedByOldPackage.front().target, "jwebserver"));
+    expect(eq(plan->retainedByOldPackage.front().version, "25.0.4+7-temurin"));
+    expect(eq(plan->retainedByOldPackage.front().kind, "program"));
+}};
 
-TEST(XvmSwitchPlan, AGroupRootIsNeverStrandedEvenWithinOnePackage) {
+Suite XvmSwitchPlan__AGroupRootIsNeverStrandedEvenWithinOnePackage{"XvmSwitchPlan.AGroupRootIsNeverStrandedEvenWithinOnePackage", [] {
     // Reachable inside one package too, when a recipe renames its root
     // between versions. Independent of the package rule: a group root
     // materializes nothing -- no shim, no library, no file -- so "still on
@@ -752,13 +743,13 @@ TEST(XvmSwitchPlan, AGroupRootIsNeverStrandedEvenWithinOnePackage) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "demo", "2.0.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_EQ(plan->fromProvider, plan->toProvider) << "same package fixture";
-    EXPECT_TRUE(plan->stranded.empty())
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(eq(plan->fromProvider, plan->toProvider)) << "same package fixture";
+    expect(static_cast<bool>(plan->stranded.empty()))
         << "demo-root-old names no artifact; it cannot be left behind";
-}
+}};
 
-TEST(XvmSwitchPlan, ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo) {
+Suite XvmSwitchPlan__ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo{"XvmSwitchPlan.ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo", [] {
     // A library does put a file into the sysroot, so it can genuinely be left
     // there -- it just must not be described as a program.
     xlings::xvm::VersionDB db;
@@ -769,13 +760,13 @@ TEST(XvmSwitchPlan, ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo) {
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "gcc", "16.1.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    ASSERT_EQ(plan->stranded.size(), 1u);
-    EXPECT_EQ(plan->stranded.front().target, "libstdc++.so.6");
-    EXPECT_EQ(plan->stranded.front().kind, "lib");
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(fatal(eq(plan->stranded.size(), 1u)));
+    expect(eq(plan->stranded.front().target, "libstdc++.so.6"));
+    expect(eq(plan->stranded.front().kind, "lib"));
+}};
 
-TEST(XvmSwitchPlan, EveryEntryPointYieldsTheSamePlan) {
+Suite XvmSwitchPlan__EveryEntryPointYieldsTheSamePlan{"XvmSwitchPlan.EveryEntryPointYieldsTheSamePlan", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "libstdc++"}, "15.1.0");
 
@@ -784,14 +775,14 @@ TEST(XvmSwitchPlan, EveryEntryPointYieldsTheSamePlan) {
     const auto fromLib =
         xlings::xvm::plan_use_switch(db, {}, "libstdc++", "15.1.0", kNoHome);
 
-    ASSERT_TRUE(fromRoot.has_value());
-    ASSERT_TRUE(fromMember.has_value());
-    ASSERT_TRUE(fromLib.has_value());
-    EXPECT_EQ(fromRoot->members, fromMember->members);
-    EXPECT_EQ(fromRoot->members, fromLib->members);
-}
+    expect(fatal(static_cast<bool>(fromRoot.has_value())));
+    expect(fatal(static_cast<bool>(fromMember.has_value())));
+    expect(fatal(static_cast<bool>(fromLib.has_value())));
+    expect(eq(fromRoot->members, fromMember->members));
+    expect(eq(fromRoot->members, fromLib->members));
+}};
 
-TEST(XvmSwitchPlan, AMissingMemberIsAnErrorNotAPartialSwitch) {
+Suite XvmSwitchPlan__AMissingMemberIsAnErrorNotAPartialSwitch{"XvmSwitchPlan.AMissingMemberIsAnErrorNotAPartialSwitch", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "libstdc++"}, "15.1.0");
     // Resolution succeeds from the manifest; the payload record is what is
@@ -801,24 +792,24 @@ TEST(XvmSwitchPlan, AMissingMemberIsAnErrorNotAPartialSwitch) {
 
     auto plan = xlings::xvm::plan_use_switch(db, {}, "gcc", "15.1.0", kNoHome);
 
-    ASSERT_FALSE(plan.has_value());
-    EXPECT_FALSE(plan.error().code.empty());
-    EXPECT_FALSE(plan.error().hint.empty())
+    expect(fatal(!static_cast<bool>(plan.has_value())));
+    expect(!static_cast<bool>(plan.error().code.empty()));
+    expect(!static_cast<bool>(plan.error().hint.empty()))
         << "a refusal without a way out is not an improvement";
-}
+}};
 
-TEST(XvmSwitchPlan, AnUnresolvableGroupIsRefusedBeforeAnyChange) {
+Suite XvmSwitchPlan__AnUnresolvableGroupIsRefusedBeforeAnyChange{"XvmSwitchPlan.AnUnresolvableGroupIsRefusedBeforeAnyChange", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0");
     db.at("g++").versions.at("15.1.0").bindingGroup->providerVersion = "bogus";
 
     auto plan = xlings::xvm::plan_use_switch(db, {}, "gcc", "15.1.0", kNoHome);
 
-    ASSERT_FALSE(plan.has_value());
-    EXPECT_FALSE(plan.error().hint.empty());
-}
+    expect(fatal(!static_cast<bool>(plan.has_value())));
+    expect(!static_cast<bool>(plan.error().hint.empty()));
+}};
 
-TEST(XvmSwitchPlan, AnUngroupedTargetSwitchesOnItsOwn) {
+Suite XvmSwitchPlan__AnUngroupedTargetSwitchesOnItsOwn{"XvmSwitchPlan.AnUngroupedTargetSwitchesOnItsOwn", [] {
     xlings::xvm::VersionDB db;
     db["editor"].type = "program";
     auto& data = db["editor"].versions["1.0.0"];
@@ -827,9 +818,9 @@ TEST(XvmSwitchPlan, AnUngroupedTargetSwitchesOnItsOwn) {
 
     auto plan = xlings::xvm::plan_use_switch(db, {}, "editor", "1.0.0", kNoHome);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
-    EXPECT_EQ(plan->members.size(), 1u);
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
+    expect(eq(plan->members.size(), 1u));
+}};
 
 // ============================================================
 // Libraries follow the release
@@ -888,7 +879,7 @@ void library_release_(xlings::xvm::VersionDB& db,
 
 }  // namespace
 
-TEST(XvmLibrarySwitch, ALibraryMemberIsPlannedForTheIncomingRelease) {
+Suite XvmLibrarySwitch__ALibraryMemberIsPlannedForTheIncomingRelease{"XvmLibrarySwitch.ALibraryMemberIsPlannedForTheIncomingRelease", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     library_release_(db, "3.2.0");
@@ -896,27 +887,26 @@ TEST(XvmLibrarySwitch, ALibraryMemberIsPlannedForTheIncomingRelease) {
                                     {"libssl.so.3", "3.2.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "openssl", "3.1.5", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     const auto lib = std::ranges::find_if(
         plan->switches,
         [](const auto& c) { return c.target == "libssl.so.3"; });
-    ASSERT_NE(lib, plan->switches.end())
+    expect(fatal(ne(lib, plan->switches.end())))
         << "the library member emitted no change at all";
-    EXPECT_EQ(lib->installLibName, "libssl.so.3");
+    expect(eq(lib->installLibName, "libssl.so.3"));
     // Built with `path` rather than written as a literal: the planner joins
     // with `std::filesystem::path`, which yields native separators, so a
     // POSIX literal can never match on Windows.
-    EXPECT_EQ(lib->installLibSource,
-              (std::filesystem::path("/pkg/openssl/3.1.5/lib64")
-               / "libssl.so.3").string())
+    expect(eq(lib->installLibSource, (std::filesystem::path("/pkg/openssl/3.1.5/lib64")
+               / "libssl.so.3").string()))
         << "`use` did not plan the library from the release being switched to";
-}
+}};
 
 // Entering from the library resolves the same release as entering from the
 // program -- the property 0.4.70 established for programs, now that libraries
 // actually participate.
-TEST(XvmLibrarySwitch, EnteringFromTheLibraryYieldsTheSamePlacement) {
+Suite XvmLibrarySwitch__EnteringFromTheLibraryYieldsTheSamePlacement{"XvmLibrarySwitch.EnteringFromTheLibraryYieldsTheSamePlacement", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     library_release_(db, "3.2.0");
@@ -927,47 +917,47 @@ TEST(XvmLibrarySwitch, EnteringFromTheLibraryYieldsTheSamePlacement) {
         xlings::xvm::plan_use_switch(db, ws, "openssl", "3.1.5", kNoHome);
     const auto fromLibrary =
         xlings::xvm::plan_use_switch(db, ws, "libssl.so.3", "3.1.5", kNoHome);
-    ASSERT_TRUE(fromProgram.has_value());
-    ASSERT_TRUE(fromLibrary.has_value());
-    EXPECT_EQ(fromProgram->members, fromLibrary->members);
-    EXPECT_EQ(fromProgram->switches.size(), fromLibrary->switches.size());
-}
+    expect(fatal(static_cast<bool>(fromProgram.has_value())));
+    expect(fatal(static_cast<bool>(fromLibrary.has_value())));
+    expect(eq(fromProgram->members, fromLibrary->members));
+    expect(eq(fromProgram->switches.size(), fromLibrary->switches.size()));
+}};
 
 // `VData::libdir` is what the planner used to read. Nothing writes it, and an
 // entry that has it must not be treated any differently -- this pins that the
 // field is dead rather than merely unused today.
-TEST(XvmLibrarySwitch, TheDeadLibdirFieldIsIgnored) {
+Suite XvmLibrarySwitch__TheDeadLibdirFieldIsIgnored{"XvmLibrarySwitch.TheDeadLibdirFieldIsIgnored", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     db["libssl.so.3"].versions["3.1.5"].libdir = "/pkg/openssl/WRONG/lib64";
 
     auto plan = xlings::xvm::plan_use_switch(db, {}, "openssl", "3.1.5", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     for (const auto& change : plan->switches) {
-        EXPECT_EQ(change.installLibSource.find("WRONG"), std::string::npos)
+        expect(eq(change.installLibSource.find("WRONG"), std::string::npos))
             << "the planner is still reading libdir";
     }
-}
+}};
 
 // State written before 0.4.70 has no per-version `kind` -- on a real
 // installation not one of 372 entries had it. Such an entry must still be
 // recognised as a library through the target-level `type`, or the upgrade
 // silently stops switching every library the user already has.
-TEST(XvmLibrarySwitch, LegacyStateWithoutKindStillResolvesAsALibrary) {
+Suite XvmLibrarySwitch__LegacyStateWithoutKindStillResolvesAsALibrary{"XvmLibrarySwitch.LegacyStateWithoutKindStillResolvesAsALibrary", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     db["libssl.so.3"].versions["3.1.5"].kind.clear();  // 0.4.69 shape
-    ASSERT_EQ(db.at("libssl.so.3").type, "lib");
+    expect(fatal(eq(db.at("libssl.so.3").type, "lib")));
 
     const auto placement =
         xlings::xvm::library_placement(db, "libssl.so.3", "3.1.5", kNoHome);
-    ASSERT_FALSE(placement.empty())
+    expect(fatal(!static_cast<bool>(placement.empty())))
         << "legacy entry lost its library identity on upgrade";
-    EXPECT_EQ(placement.name, "libssl.so.3");
-}
+    expect(eq(placement.name, "libssl.so.3"));
+}};
 
-TEST(XvmLibrarySwitch, ADifferentSonameIsUnlinkedRatherThanReplaced) {
+Suite XvmLibrarySwitch__ADifferentSonameIsUnlinkedRatherThanReplaced{"XvmLibrarySwitch.ADifferentSonameIsUnlinkedRatherThanReplaced", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "1.1.1", "libssl.so.1.1");
     library_release_(db, "3.0.0", "libssl.so.3");
@@ -977,14 +967,14 @@ TEST(XvmLibrarySwitch, ADifferentSonameIsUnlinkedRatherThanReplaced) {
                                     {"libssl.so.1.1", "1.1.1"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "openssl", "3.0.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     const auto lib = std::ranges::find_if(
         plan->switches,
         [](const auto& c) { return c.target == "libssl.so.3"; });
-    ASSERT_NE(lib, plan->switches.end());
-    EXPECT_EQ(lib->installLibName, "libssl.so.3");
-}
+    expect(fatal(ne(lib, plan->switches.end())));
+    expect(eq(lib->installLibName, "libssl.so.3"));
+}};
 
 // A library-only package has no program of its own, so its recipe registers
 // the package name with no bindir purely to give the libraries something to
@@ -993,24 +983,24 @@ TEST(XvmLibrarySwitch, ADifferentSonameIsUnlinkedRatherThanReplaced) {
 // entries on a real installation as broken payloads, with a hint
 // (`xlings install <pkg>@<ver>`) that cannot fix them because nothing is
 // wrong. Recognising the shape is what lets doctor say what it actually is.
-TEST(XvmBindingRoot, AnEntryOtherMembersBindToIsRecognised) {
+Suite XvmBindingRoot__AnEntryOtherMembersBindToIsRecognised{"XvmBindingRoot.AnEntryOtherMembersBindToIsRecognised", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
 
-    EXPECT_TRUE(xlings::xvm::is_binding_root(db, "openssl", "3.1.5"))
+    expect(static_cast<bool>(xlings::xvm::is_binding_root(db, "openssl", "3.1.5")))
         << "the entry the library binds to was not recognised as a root";
-    EXPECT_FALSE(xlings::xvm::is_binding_root(db, "libssl.so.3", "3.1.5"))
+    expect(!static_cast<bool>(xlings::xvm::is_binding_root(db, "libssl.so.3", "3.1.5")))
         << "a member is not a root";
-    EXPECT_FALSE(xlings::xvm::is_binding_root(db, "openssl", "9.9.9"))
+    expect(!static_cast<bool>(xlings::xvm::is_binding_root(db, "openssl", "9.9.9")))
         << "a version nothing binds to is not a root";
-}
+}};
 
 // 0.4.69 and earlier expressed the same relation as pairwise edges, with the
 // member recording `bindings[root][memberVersion] = rootVersion`. Entries in
 // that shape are what an upgraded installation is full of, so recognising
 // only the newer provider group would leave every existing anchor
 // misreported.
-TEST(XvmBindingRoot, LegacyPairwiseEdgesAreRecognisedToo) {
+Suite XvmBindingRoot__LegacyPairwiseEdgesAreRecognisedToo{"XvmBindingRoot.LegacyPairwiseEdgesAreRecognisedToo", [] {
     xlings::xvm::VersionDB db;
     db["cairo"].type = "program";
     db["cairo"].versions["1.18.0"].path = "/pkg/cairo/1.18.0";
@@ -1019,28 +1009,25 @@ TEST(XvmBindingRoot, LegacyPairwiseEdgesAreRecognisedToo) {
     // The member side of the legacy edge, exactly as registration writes it.
     db["libcairo.so.2"].bindings["cairo"]["1.18.0"] = "1.18.0";
 
-    EXPECT_TRUE(xlings::xvm::is_binding_root(db, "cairo", "1.18.0"));
-    EXPECT_FALSE(xlings::xvm::is_binding_root(db, "libcairo.so.2", "1.18.0"));
-}
+    expect(static_cast<bool>(xlings::xvm::is_binding_root(db, "cairo", "1.18.0")));
+    expect(!static_cast<bool>(xlings::xvm::is_binding_root(db, "libcairo.so.2", "1.18.0")));
+}};
 
-TEST(XvmBindingRoot, AStandaloneProgramIsNotARoot) {
+Suite XvmBindingRoot__AStandaloneProgramIsNotARoot{"XvmBindingRoot.AStandaloneProgramIsNotARoot", [] {
     xlings::xvm::VersionDB db;
     db["editor"].type = "program";
     db["editor"].versions["1.0.0"].path = "/pkg/editor";
-    EXPECT_FALSE(xlings::xvm::is_binding_root(db, "editor", "1.0.0"))
+    expect(!static_cast<bool>(xlings::xvm::is_binding_root(db, "editor", "1.0.0")))
         << "a genuinely broken standalone program must stay reportable";
-}
+}};
 
-TEST(XvmLibrarySwitch, AProgramMemberHasNoLibraryPlacement) {
+Suite XvmLibrarySwitch__AProgramMemberHasNoLibraryPlacement{"XvmLibrarySwitch.AProgramMemberHasNoLibraryPlacement", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
-    EXPECT_TRUE(
-        xlings::xvm::library_placement(db, "openssl", "3.1.5", kNoHome).empty());
-    EXPECT_TRUE(
-        xlings::xvm::library_placement(db, "nosuch", "3.1.5", kNoHome).empty());
-    EXPECT_TRUE(
-        xlings::xvm::library_placement(db, "libssl.so.3", "9.9.9", kNoHome).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::library_placement(db, "openssl", "3.1.5", kNoHome).empty()));
+    expect(static_cast<bool>(xlings::xvm::library_placement(db, "nosuch", "3.1.5", kNoHome).empty()));
+    expect(static_cast<bool>(xlings::xvm::library_placement(db, "libssl.so.3", "9.9.9", kNoHome).empty()));
+}};
 
 // ============================================================
 // Declared file assets
@@ -1092,22 +1079,21 @@ void files_release_(xlings::xvm::VersionDB& db,
 
 }  // namespace
 
-TEST(XvmFileAsset, ResolvesToAPayloadSourceAndRelativeDestination) {
+Suite XvmFileAsset__ResolvesToAPayloadSourceAndRelativeDestination{"XvmFileAsset.ResolvesToAPayloadSourceAndRelativeDestination", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
 
     const auto placement =
         xlings::xvm::file_placement(db, "demo.files.1", "1.0.0", kNoHome);
-    ASSERT_FALSE(placement.empty());
-    EXPECT_EQ(placement.source,
-              (std::filesystem::path("/pkg/demo/1.0.0") / "include/demo")
-                  .string());
+    expect(fatal(!static_cast<bool>(placement.empty())));
+    expect(eq(placement.source, (std::filesystem::path("/pkg/demo/1.0.0") / "include/demo")
+                  .string()));
     // Relative on purpose: the caller joins it with the subos it is
     // materializing into, because one payload serves several.
-    EXPECT_EQ(placement.destination, "usr/include/demo");
-}
+    expect(eq(placement.destination, "usr/include/demo"));
+}};
 
-TEST(XvmFileAsset, AFileMemberIsPlannedForTheIncomingRelease) {
+Suite XvmFileAsset__AFileMemberIsPlannedForTheIncomingRelease{"XvmFileAsset.AFileMemberIsPlannedForTheIncomingRelease", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     files_release_(db, "2.0.0");
@@ -1115,21 +1101,21 @@ TEST(XvmFileAsset, AFileMemberIsPlannedForTheIncomingRelease) {
                                     {"demo.files.1", "2.0.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "demo", "1.0.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     const auto entry = std::ranges::find_if(
         plan->switches,
         [](const auto& c) { return c.target == "demo.files.1"; });
-    ASSERT_NE(entry, plan->switches.end())
+    expect(fatal(ne(entry, plan->switches.end())))
         << "the file asset emitted no change";
-    EXPECT_NE(entry->installFileSource.find("1.0.0"), std::string::npos);
-    EXPECT_EQ(entry->installFileDest, "usr/include/demo");
+    expect(ne(entry->installFileSource.find("1.0.0"), std::string::npos));
+    expect(eq(entry->installFileDest, "usr/include/demo"));
     // Same destination across versions is a replacement, not an unlink --
     // unlinking first would open a window with the file absent.
-    EXPECT_TRUE(entry->removeFileDest.empty());
-}
+    expect(static_cast<bool>(entry->removeFileDest.empty()));
+}};
 
-TEST(XvmFileAsset, AMovedDestinationIsUnlinked) {
+Suite XvmFileAsset__AMovedDestinationIsUnlinked{"XvmFileAsset.AMovedDestinationIsUnlinked", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0", "usr/include/demo");
     files_release_(db, "2.0.0", "usr/include/demo2");
@@ -1137,67 +1123,66 @@ TEST(XvmFileAsset, AMovedDestinationIsUnlinked) {
                                     {"demo.files.1", "1.0.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "demo", "2.0.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     const auto entry = std::ranges::find_if(
         plan->switches,
         [](const auto& c) { return c.target == "demo.files.1"; });
-    ASSERT_NE(entry, plan->switches.end());
-    EXPECT_EQ(entry->installFileDest, "usr/include/demo2");
-    EXPECT_EQ(entry->removeFileDest, "usr/include/demo")
+    expect(fatal(ne(entry, plan->switches.end())));
+    expect(eq(entry->installFileDest, "usr/include/demo2"));
+    expect(eq(entry->removeFileDest, "usr/include/demo"))
         << "the path the outgoing version occupied was left behind";
-}
+}};
 
 // A destination decides where a package may write inside someone else's
 // subos, so it is validated rather than trusted.
-TEST(XvmFileAsset, DestinationsAreConstrained) {
+Suite XvmFileAsset__DestinationsAreConstrained{"XvmFileAsset.DestinationsAreConstrained", [] {
     using xlings::xvm::is_permitted_file_destination;
-    EXPECT_TRUE(is_permitted_file_destination("usr/include/openssl"));
-    EXPECT_TRUE(is_permitted_file_destination("etc/ssl/certs"));
-    EXPECT_TRUE(is_permitted_file_destination("share/man/man1/x.1"));
+    expect(static_cast<bool>(is_permitted_file_destination("usr/include/openssl")));
+    expect(static_cast<bool>(is_permitted_file_destination("etc/ssl/certs")));
+    expect(static_cast<bool>(is_permitted_file_destination("share/man/man1/x.1")));
 
-    EXPECT_FALSE(is_permitted_file_destination(""));
+    expect(!static_cast<bool>(is_permitted_file_destination("")));
     // Absolute: right for one subos, wrong for every other.
-    EXPECT_FALSE(is_permitted_file_destination("/usr/include/x"));
+    expect(!static_cast<bool>(is_permitted_file_destination("/usr/include/x")));
     // Escapes the subos entirely.
-    EXPECT_FALSE(is_permitted_file_destination("../../etc/passwd"));
-    EXPECT_FALSE(is_permitted_file_destination("usr/../../x"));
+    expect(!static_cast<bool>(is_permitted_file_destination("../../etc/passwd")));
+    expect(!static_cast<bool>(is_permitted_file_destination("usr/../../x")));
     // bin/ belongs to the shims.
-    EXPECT_FALSE(is_permitted_file_destination("bin/gcc"));
-    EXPECT_FALSE(is_permitted_file_destination("lib/libx.so"));
-}
+    expect(!static_cast<bool>(is_permitted_file_destination("bin/gcc")));
+    expect(!static_cast<bool>(is_permitted_file_destination("lib/libx.so")));
+}};
 
-TEST(XvmFileAsset, ARejectedDestinationYieldsNoPlacement) {
+Suite XvmFileAsset__ARejectedDestinationYieldsNoPlacement{"XvmFileAsset.ARejectedDestinationYieldsNoPlacement", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     db["demo.files.1"].versions["1.0.0"].fileDst = "bin/evil";
 
-    EXPECT_TRUE(
-        xlings::xvm::file_placement(db, "demo.files.1", "1.0.0", kNoHome).empty())
+    expect(static_cast<bool>(xlings::xvm::file_placement(db, "demo.files.1", "1.0.0", kNoHome).empty()))
         << "a destination outside the permitted roots must place nothing";
-}
+}};
 
-TEST(XvmFileAsset, NonFileEntriesResolveToNoPlacement) {
+Suite XvmFileAsset__NonFileEntriesResolveToNoPlacement{"XvmFileAsset.NonFileEntriesResolveToNoPlacement", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
-    EXPECT_TRUE(xlings::xvm::file_placement(db, "demo", "1.0.0", kNoHome).empty());
-    EXPECT_TRUE(xlings::xvm::file_placement(db, "nope", "1.0.0", kNoHome).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::file_placement(db, "demo", "1.0.0", kNoHome).empty()));
+    expect(static_cast<bool>(xlings::xvm::file_placement(db, "nope", "1.0.0", kNoHome).empty()));
+}};
 
 // The release identity is a date now. `self update` resolves `latest` and
 // then sorts with this comparator, so a client on any 0.x has to see the new
 // scheme as newer -- otherwise the upgrade it is told about never applies.
-TEST(XvmDateVersioning, ADateVersionOutranksEverySemanticVersion) {
+Suite XvmDateVersioning__ADateVersionOutranksEverySemanticVersion{"XvmDateVersioning.ADateVersionOutranksEverySemanticVersion", [] {
     using xlings::xvm::version_key_greater;
     for (const auto* older : {"0.4.68", "0.4.69", "0.4.70", "0.4.9", "1.2.3"}) {
-        EXPECT_TRUE(version_key_greater("2026.7.27.0", older))
+        expect(static_cast<bool>(version_key_greater("2026.7.27.0", older)))
             << "a client on " << older << " would not see the upgrade";
     }
     // And dates order among themselves, including the same-day sequence.
-    EXPECT_TRUE(version_key_greater("2026.7.28.0", "2026.7.27.0"));
-    EXPECT_TRUE(version_key_greater("2026.7.27.1", "2026.7.27.0"));
-    EXPECT_TRUE(version_key_greater("2026.8.1.0", "2026.7.31.0"));
-    EXPECT_TRUE(version_key_greater("2027.1.1.0", "2026.12.31.9"));
+    expect(static_cast<bool>(version_key_greater("2026.7.28.0", "2026.7.27.0")));
+    expect(static_cast<bool>(version_key_greater("2026.7.27.1", "2026.7.27.0")));
+    expect(static_cast<bool>(version_key_greater("2026.8.1.0", "2026.7.31.0")));
+    expect(static_cast<bool>(version_key_greater("2027.1.1.0", "2026.12.31.9")));
     // And this is the concrete reason the scheme forbids leading zeros.
     //
     // The comparator parses each component numerically, so "07" and "7" are
@@ -1207,11 +1192,11 @@ TEST(XvmDateVersioning, ADateVersionOutranksEverySemanticVersion) {
     // are numerically equal and arbitrarily ordered. A database holding both
     // would have two entries for one version, and which one `latest`
     // resolves to would depend on string bytes.
-    EXPECT_TRUE(version_key_greater("2026.07.27.0", "2026.7.27.0")
-                != version_key_greater("2026.7.27.0", "2026.07.27.0"))
+    expect(static_cast<bool>(version_key_greater("2026.07.27.0", "2026.7.27.0")
+                != version_key_greater("2026.7.27.0", "2026.07.27.0")))
         << "the two spellings must be distinguishable, which is exactly why "
            "only one of them may ever be written";
-}
+}};
 
 // ============================================================
 // Corrupt binding metadata: lossless round-trip, then an explicit discard
@@ -1248,88 +1233,88 @@ nlohmann::json corrupt_group_json_() {
 
 }  // namespace
 
-TEST(XvmMetadataReset, SavingACorruptEntryNoLongerLosesIt) {
+Suite XvmMetadataReset__SavingACorruptEntryNoLongerLosesIt{"XvmMetadataReset.SavingACorruptEntryNoLongerLosesIt", [] {
     const auto original = corrupt_group_json_();
     const auto parsed = xlings::xvm::vdata_from_json(original);
-    ASSERT_FALSE(parsed.bindingIntegrityIssues.empty())
+    expect(fatal(!static_cast<bool>(parsed.bindingIntegrityIssues.empty())))
         << "fixture is not actually corrupt";
 
     const auto saved = xlings::xvm::vdata_to_json(parsed);
     // The whole point: what we write back for a field we could not read is
     // the field as it was, not the subset that happened to parse.
-    EXPECT_EQ(saved["bindingGroup"], original["bindingGroup"]);
-    EXPECT_EQ(saved["bindingMembers"], original["bindingMembers"]);
-}
+    expect(eq(saved["bindingGroup"], original["bindingGroup"]));
+    expect(eq(saved["bindingMembers"], original["bindingMembers"]));
+}};
 
-TEST(XvmMetadataReset, TheRoundTripIsStableAcrossRepeatedSaves) {
+Suite XvmMetadataReset__TheRoundTripIsStableAcrossRepeatedSaves{"XvmMetadataReset.TheRoundTripIsStableAcrossRepeatedSaves", [] {
     // A user runs several commands before getting round to repairing. Each
     // one rewrites the file; none of them may erode the entry further.
     auto json = corrupt_group_json_();
     for (int i = 0; i < 3; ++i) {
         json = xlings::xvm::vdata_to_json(xlings::xvm::vdata_from_json(json));
-        EXPECT_EQ(json["bindingGroup"], corrupt_group_json_()["bindingGroup"])
+        expect(eq(json["bindingGroup"], corrupt_group_json_()["bindingGroup"]))
             << "eroded on save " << i + 1;
     }
-}
+}};
 
-TEST(XvmMetadataReset, WellFormedEntriesCarryNoPreservedText) {
+Suite XvmMetadataReset__WellFormedEntriesCarryNoPreservedText{"XvmMetadataReset.WellFormedEntriesCarryNoPreservedText", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     const auto& data = db.at("demo").versions.at("1.0.0");
-    EXPECT_TRUE(data.bindingUnreadable.empty());
+    expect(static_cast<bool>(data.bindingUnreadable.empty()));
 
     const auto round =
         xlings::xvm::vdata_from_json(xlings::xvm::vdata_to_json(data));
-    EXPECT_TRUE(round.bindingUnreadable.empty())
+    expect(static_cast<bool>(round.bindingUnreadable.empty()))
         << "a healthy entry must not acquire salvage state";
-    EXPECT_TRUE(round.bindingIntegrityIssues.empty());
-}
+    expect(static_cast<bool>(round.bindingIntegrityIssues.empty()));
+}};
 
-TEST(XvmMetadataReset, ResetClearsTheEntryAndTheCorruptionDoesNotComeBack) {
+Suite XvmMetadataReset__ResetClearsTheEntryAndTheCorruptionDoesNotComeBack{"XvmMetadataReset.ResetClearsTheEntryAndTheCorruptionDoesNotComeBack", [] {
     xlings::xvm::VersionDB db;
     db["demo"].type = "program";
     db["demo"].versions["1.0.0"] =
         xlings::xvm::vdata_from_json(corrupt_group_json_());
 
     const auto plan = xlings::xvm::plan_metadata_reset(db);
-    ASSERT_EQ(plan.entries.size(), 1u);
-    EXPECT_EQ(plan.entries[0].target, "demo");
-    EXPECT_EQ(plan.entries[0].version, "1.0.0");
-    EXPECT_FALSE(plan.entries[0].codes.empty())
+    expect(fatal(eq(plan.entries.size(), 1u)));
+    expect(eq(plan.entries[0].target, "demo"));
+    expect(eq(plan.entries[0].version, "1.0.0"));
+    expect(!static_cast<bool>(plan.entries[0].codes.empty()))
         << "the user has to see what is being discarded";
 
-    EXPECT_EQ(xlings::xvm::apply_metadata_reset(db, plan), 1u);
+    expect(eq(xlings::xvm::apply_metadata_reset(db, plan), 1u));
     const auto& data = db.at("demo").versions.at("1.0.0");
-    EXPECT_FALSE(data.bindingGroup.has_value());
-    EXPECT_TRUE(data.bindingMembers.empty());
-    EXPECT_TRUE(data.bindingIntegrityIssues.empty());
+    expect(!static_cast<bool>(data.bindingGroup.has_value()));
+    expect(static_cast<bool>(data.bindingMembers.empty()));
+    expect(static_cast<bool>(data.bindingIntegrityIssues.empty()));
     // Clearing the parsed view but keeping the salvaged text would
     // resurrect the corruption on the very next save.
-    EXPECT_TRUE(data.bindingUnreadable.empty());
+    expect(static_cast<bool>(data.bindingUnreadable.empty()));
 
     const auto saved = xlings::xvm::vdata_to_json(data);
-    EXPECT_FALSE(saved.contains("bindingGroup"));
-    EXPECT_FALSE(saved.contains("bindingIntegrityIssues"));
-    EXPECT_TRUE(xlings::xvm::vdata_from_json(saved)
-                    .bindingIntegrityIssues.empty());
-}
+    expect(!static_cast<bool>(saved.contains("bindingGroup")));
+    expect(!static_cast<bool>(saved.contains("bindingIntegrityIssues")));
+    expect(static_cast<bool>(xlings::xvm::vdata_from_json(saved)
+                    .bindingIntegrityIssues.empty()));
+}};
 
-TEST(XvmMetadataReset, ResetLeavesHealthyEntriesAlone) {
+Suite XvmMetadataReset__ResetLeavesHealthyEntriesAlone{"XvmMetadataReset.ResetLeavesHealthyEntriesAlone", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     db["demo"].versions["2.0.0"] =
         xlings::xvm::vdata_from_json(corrupt_group_json_());
 
     const auto plan = xlings::xvm::plan_metadata_reset(db);
-    ASSERT_EQ(plan.entries.size(), 1u);
-    EXPECT_EQ(plan.entries[0].version, "2.0.0");
+    expect(fatal(eq(plan.entries.size(), 1u)));
+    expect(eq(plan.entries[0].version, "2.0.0"));
 
-    EXPECT_EQ(xlings::xvm::apply_metadata_reset(db, plan), 1u);
-    EXPECT_TRUE(db.at("demo").versions.at("1.0.0").bindingGroup.has_value())
+    expect(eq(xlings::xvm::apply_metadata_reset(db, plan), 1u));
+    expect(static_cast<bool>(db.at("demo").versions.at("1.0.0").bindingGroup.has_value()))
         << "the reset reached past the entries it was planned for";
-}
+}};
 
-TEST(XvmMetadataReset, TheUseRefusalIsReproducedAndThenLifted) {
+Suite XvmMetadataReset__TheUseRefusalIsReproducedAndThenLifted{"XvmMetadataReset.TheUseRefusalIsReproducedAndThenLifted", [] {
     xlings::xvm::VersionDB db;
     db["demo"].type = "program";
     db["demo"].versions["1.0.0"] =
@@ -1337,17 +1322,17 @@ TEST(XvmMetadataReset, TheUseRefusalIsReproducedAndThenLifted) {
 
     // The symptom the user actually reports.
     auto before = xlings::xvm::plan_use_switch(db, {}, "demo", "1.0.0", kNoHome);
-    ASSERT_FALSE(before.has_value())
+    expect(fatal(!static_cast<bool>(before.has_value())))
         << "the dead end under test no longer reproduces";
 
     const auto plan = xlings::xvm::plan_metadata_reset(db);
-    ASSERT_EQ(xlings::xvm::apply_metadata_reset(db, plan), 1u);
+    expect(fatal(eq(xlings::xvm::apply_metadata_reset(db, plan), 1u)));
 
     auto after = xlings::xvm::plan_use_switch(db, {}, "demo", "1.0.0", kNoHome);
-    EXPECT_TRUE(after.has_value())
+    expect(static_cast<bool>(after.has_value()))
         << "reset did not restore switching: "
         << (after.has_value() ? std::string{} : after.error().what);
-}
+}};
 
 // ============================================================
 // Sysroot files placed before this client tracked them
@@ -1385,27 +1370,27 @@ const xlings::xvm::BindingFinding* find_untracked_(
 
 }  // namespace
 
-TEST(XvmSysrootUntracked, ReportsTheVersionThatPredatesTracking) {
+Suite XvmSysrootUntracked__ReportsTheVersionThatPredatesTracking{"XvmSysrootUntracked.ReportsTheVersionThatPredatesTracking", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
     legacy_demo_release_(db, "1.0.0");
 
     const auto findings = xlings::xvm::inspect_binding_state(db, {});
     const auto* finding = find_untracked_(findings, "1.0.0");
-    ASSERT_NE(finding, nullptr)
+    expect(fatal(ne(finding, nullptr)))
         << "a version whose sysroot files cannot follow a switch was "
            "invisible to doctor";
-    EXPECT_EQ(finding->target, "demo");
+    expect(eq(finding->target, "demo"));
     // The remediation has to name the exact version: "reinstall the package"
     // is what left the dangling-edge case a dead end.
-    EXPECT_NE(finding->hint.find("demo@1.0.0"), std::string::npos)
+    expect(ne(finding->hint.find("demo@1.0.0"), std::string::npos))
         << "hint was: " << finding->hint;
 
     // And the version that does track its files is not itself reported.
-    EXPECT_EQ(find_untracked_(findings, "2.0.0"), nullptr);
-}
+    expect(eq(find_untracked_(findings, "2.0.0"), nullptr));
+}};
 
-TEST(XvmSysrootUntracked, IsANoticeRatherThanABreak) {
+Suite XvmSysrootUntracked__IsANoticeRatherThanABreak{"XvmSysrootUntracked.IsANoticeRatherThanABreak", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
     legacy_demo_release_(db, "1.0.0");
@@ -1416,13 +1401,13 @@ TEST(XvmSysrootUntracked, IsANoticeRatherThanABreak) {
     // Broken on macOS.
     const auto findings = xlings::xvm::inspect_binding_state(db, {});
     const auto* finding = find_untracked_(findings, "1.0.0");
-    ASSERT_NE(finding, nullptr);
+    expect(fatal(ne(finding, nullptr)));
     // The upgrade inherited this state, it did not create it. Counting it as
     // broken would paint every upgraded installation red.
-    EXPECT_EQ(finding->severity, xlings::xvm::BindingSeverity::Notice);
-}
+    expect(eq(finding->severity, xlings::xvm::BindingSeverity::Notice));
+}};
 
-TEST(XvmSysrootUntracked, APackageThatShipsNoFilesIsNotFlagged) {
+Suite XvmSysrootUntracked__APackageThatShipsNoFilesIsNotFlagged{"XvmSysrootUntracked.APackageThatShipsNoFilesIsNotFlagged", [] {
     xlings::xvm::VersionDB db;
     legacy_demo_release_(db, "1.0.0");
     legacy_demo_release_(db, "2.0.0");
@@ -1430,21 +1415,20 @@ TEST(XvmSysrootUntracked, APackageThatShipsNoFilesIsNotFlagged) {
     const auto findings = xlings::xvm::inspect_binding_state(db, {});
     // Without the pairing requirement this is where the check would fire on
     // most of the index.
-    EXPECT_EQ(find_untracked_(findings, "1.0.0"), nullptr);
-    EXPECT_EQ(find_untracked_(findings, "2.0.0"), nullptr);
-}
+    expect(eq(find_untracked_(findings, "1.0.0"), nullptr));
+    expect(eq(find_untracked_(findings, "2.0.0"), nullptr));
+}};
 
-TEST(XvmSysrootUntracked, ASingleVersionIsNeverFlagged) {
+Suite XvmSysrootUntracked__ASingleVersionIsNeverFlagged{"XvmSysrootUntracked.ASingleVersionIsNeverFlagged", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
 
-    EXPECT_EQ(find_untracked_(xlings::xvm::inspect_binding_state(db, {}),
-                              "2.0.0"),
-              nullptr)
+    expect(eq(find_untracked_(xlings::xvm::inspect_binding_state(db, {}),
+                              "2.0.0"), nullptr))
         << "with nothing to be inconsistent with, there is nothing to say";
-}
+}};
 
-TEST(XvmSysrootUntracked, ReportedOncePerVersionNotOncePerMember) {
+Suite XvmSysrootUntracked__ReportedOncePerVersionNotOncePerMember{"XvmSysrootUntracked.ReportedOncePerVersionNotOncePerMember", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
     legacy_demo_release_(db, "1.0.0");
@@ -1462,5 +1446,5 @@ TEST(XvmSysrootUntracked, ReportedOncePerVersionNotOncePerMember) {
     const auto count = std::ranges::count_if(findings, [](const auto& f) {
         return f.code == "xvm-sysroot-untracked";
     });
-    EXPECT_EQ(count, 1);
-}
+    expect(eq(count, 1));
+}};

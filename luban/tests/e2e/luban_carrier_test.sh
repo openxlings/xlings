@@ -5,7 +5,6 @@
 # the luban there, runs a command in it and removes it -- the path a Windows
 # PC takes, with every step but wsl.exe itself. The machine there is the
 # release's own Linux build (xlings and luban), as a Windows home gets it.
-# xtest: covers=CARRIER-WSL2-LUBAN requires=linux,bwrap,network
 set -euo pipefail
 tarball="${1:?usage: luban_carrier_test.sh <release tarball>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

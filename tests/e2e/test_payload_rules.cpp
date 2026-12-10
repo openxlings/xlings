@@ -2,14 +2,15 @@
 // `xlings __payload-check`: rule M on a payload's static surface against the
 // architecture an entry lists it under, on any host; rule P on its search
 // paths, .pc and .la files (design 2026-11-27 §8.2, K2).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.json;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -24,8 +25,7 @@ nlohmann::json check(const tk::Home& home, const fs::path& payload, std::string_
 
 }  // namespace
 
-XTEST(PayloadRules, TheIndexCheckFindsRuleMAndRulePAsTheSpecSays, .area = "xim",
-      .covers = {"PAYLOAD-RULES-CHECK"}, .requires_ = {"xlings-bin"}) {
+Suite PayloadRules__TheIndexCheckFindsRuleMAndRulePAsTheSpecSays{"PayloadRules.TheIndexCheckFindsRuleMAndRulePAsTheSpecSays", tag{"area:xim"}, clause{"PAYLOAD-RULES-CHECK"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("payload-rules");
     int rc = -1;
 
@@ -33,14 +33,14 @@ XTEST(PayloadRules, TheIndexCheckFindsRuleMAndRulePAsTheSpecSays, .area = "xim",
     const auto one = home.root() / "one";
     tk::write_elf(one / "bin" / "tool", { .machine = kX86_64 });
     auto j = check(home, one, "x86_64", rc);
-    EXPECT_EQ(rc, 0) << j.dump();
-    EXPECT_TRUE(j.value("ok", false));
+    expect(eq(rc, 0)) << j.dump();
+    expect(static_cast<bool>(j.value("ok", false)));
     j = check(home, one, "aarch64", rc);
-    EXPECT_EQ(rc, 1) << j.dump();
-    ASSERT_EQ(j["M"].size(), 1u) << j.dump();
-    EXPECT_NE(j["M"][0].value("file", "").find("tool"), std::string::npos);
-    EXPECT_EQ(j["M"][0].value("machine", ""), "x86_64");
-    EXPECT_EQ(j["P"].value("files", -1), 0);
+    expect(eq(rc, 1)) << j.dump();
+    expect(fatal(eq(j["M"].size(), 1u))) << j.dump();
+    expect(ne(j["M"][0].value("file", "").find("tool"), std::string::npos));
+    expect(eq(j["M"][0].value("machine", ""), "x86_64"));
+    expect(eq(j["P"].value("files", -1), 0));
 
     // An x86 (32-bit) program: an x86_64 machine runs it, an aarch64 one does not.
     const auto x86 = home.root() / "x86";
@@ -58,11 +58,11 @@ XTEST(PayloadRules, TheIndexCheckFindsRuleMAndRulePAsTheSpecSays, .area = "xim",
         tk::write_file(x86 / "bin" / "extlinux", h);
     }
     j = check(home, x86, "x86_64", rc);
-    EXPECT_EQ(rc, 0) << j.dump();
+    expect(eq(rc, 0)) << j.dump();
     j = check(home, x86, "aarch64", rc);
-    EXPECT_EQ(rc, 1) << j.dump();
-    ASSERT_EQ(j["M"].size(), 1u) << j.dump();
-    EXPECT_EQ(j["M"][0].value("machine", ""), "x86");
+    expect(eq(rc, 1)) << j.dump();
+    expect(fatal(eq(j["M"].size(), 1u))) << j.dump();
+    expect(eq(j["M"][0].value("machine", ""), "x86"));
 
     // Off the surface: firmware under share/, a library below a library directory.
     const auto two = home.root() / "two";
@@ -70,7 +70,7 @@ XTEST(PayloadRules, TheIndexCheckFindsRuleMAndRulePAsTheSpecSays, .area = "xim",
     tk::write_elf(two / "share" / "firmware.bin", { .machine = kX86_64 });
     tk::write_elf(two / "lib" / "sub" / "libdeep.so", { .machine = kX86_64 });
     j = check(home, two, "aarch64", rc);
-    EXPECT_EQ(rc, 0) << j.dump();
+    expect(eq(rc, 0)) << j.dump();
 
     // Rule P: a build machine's path; $ORIGIN and the system's are fine.
     const auto three = home.root() / "three";
@@ -79,17 +79,17 @@ XTEST(PayloadRules, TheIndexCheckFindsRuleMAndRulePAsTheSpecSays, .area = "xim",
     tk::write_file(three / "lib" / "pkgconfig" / "x.pc", "prefix=/tmp/build-1/x\nLibs: -L${prefix}/lib\n");
     tk::write_file(three / "lib" / "libx.la", "libdir='D:/a/x/lib'\n");
     j = check(home, three, "x86_64", rc);
-    EXPECT_EQ(rc, 1) << j.dump();
-    EXPECT_EQ(j["P"].value("files", -1), 3) << j.dump();
+    expect(eq(rc, 1)) << j.dump();
+    expect(eq(j["P"].value("files", -1), 3)) << j.dump();
     std::set<std::string> named;
     for (const auto& e : j["P"]["examples"]) named.insert(e.value("path", ""));
-    EXPECT_EQ(named, (std::set<std::string>{"/srv/ci/work/lib", "/tmp/build-1/x", "D:/a/x/lib"})) << j.dump();
-    EXPECT_TRUE(j["M"].empty());
+    expect(eq(named, (std::set<std::string>{"/srv/ci/work/lib", "/tmp/build-1/x", "D:/a/x/lib"}))) << j.dump();
+    expect(static_cast<bool>(j["M"].empty()));
 
     // The text form names the rule; a bad call is 2.
     const auto text = home.xlings({"__payload-check", one.string(), "--arch", "aarch64"});
-    EXPECT_EQ(text.exit_code, 1);
-    EXPECT_NE(text.transcript().find("rule M"), std::string::npos) << text.transcript();
-    EXPECT_EQ(home.xlings({"__payload-check", one.string(), "--arch", "pdp11"}).exit_code, 2);
-    EXPECT_EQ(home.xlings({"__payload-check", (home.root() / "absent").string()}).exit_code, 2);
-}
+    expect(eq(text.exit_code, 1));
+    expect(ne(text.transcript().find("rule M"), std::string::npos)) << text.transcript();
+    expect(eq(home.xlings({"__payload-check", one.string(), "--arch", "pdp11"}).exit_code, 2));
+    expect(eq(home.xlings({"__payload-check", (home.root() / "absent").string()}).exit_code, 2));
+}};

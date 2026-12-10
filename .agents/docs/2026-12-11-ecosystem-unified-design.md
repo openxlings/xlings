@@ -1,7 +1,7 @@
 # 生态级统一设计：mcpp × openkal × xlings × Luban OS —— 职责划分、作用域与命令的事实、轻量环境、程序格式与运行器、仓库拆分、openkal 格式分发
 
 - 日期：2026-12-11。状态：**实施中**（各仓库的拆分分支 `eco/split`，§26）。
-- 决定见 §20：R1 到 R10、D1 到 D21、D25 已定；D22 到 D24 是随本文评审的建议。
+- 决定见 §20：R1 到 R10、D1 到 D21、D25、D26 已定；D22 到 D24 是随本文评审的建议。
 - 本文把两份设计合成一份，并取代它们：
   - `2026-12-06-ecosystem-xlings-luban-openkal-design.md`：职责、拆分、格式与运行器、入口。它的正文在这里沿用，
     §0 到 §20 的章号不变。
@@ -259,7 +259,19 @@
     库）时，依赖的是它的 mwrap 封装模块（`mcpplibs.mwrap.<库>`，仓库 `mcpplibs/<库>-m`，按 mcpp-index 的 mwrap 规范）；
     mcpp-index 里还没有的，按同一规范新建一个 `-m` 仓库发布，供所有仓库复用，而不是在某个项目里各写一份。只有
     不可复用的（系统的内核接口、某个程序自己的平台后端）才在项目里写封装模块，每个库一个，头文件只出现在它的
-    一个文件里，别处 `import` 它。
+    一个文件里，别处 `import` 它。测试也是这样：全部测试走 mtest（§16.1），测试代码与夹具都是模块，测试树里
+    没有头文件。**代码里不写预处理分支**：按平台的分支是 `if constexpr` 加 `mcpplibs.os` 的编译期常量
+    （`os::is_windows`、`os::ARCH`；镜像里是 `os::can_run_on`/`os::host()`）；只有一个系统有的接口照
+    `mcpplibs.os` 的做法处处声明、只在它的系统上定义，由 manifest 的 `[target.<系统>.build] sources` 选择那个
+    系统的实现单元（被丢弃的分支不使用它，分支之外的误用是链接错误），整个文件只属于一个系统的测试由
+    `[target.<系统>.test] discover` 的 `!` 排除。头文件的配置宏（`WIN32_LEAN_AND_MEAN`）写在 manifest 的
+    `cxxflags` 里。
+21. **为 openkal 而设计，ok 镜像是首选的分发**。生态内每个仓库（xlings、base、luban、mcpp 生态的库）从设计时就
+    能构建到 `<arch>-openkal`：系统接口经 `mcpplibs.os`（openkal 之上），平台差异按原则 20 的方式表达，不依赖
+    只有某个系统的 C 库或头文件才有的东西。发布与安装首选 ok 镜像（一个架构一份字节，§2.4）；原生构建是镜像
+    还做不到时的出路，做不到的那一项记成 openkal 或 `mcpplibs.os` 的缺口（U3），而不是在项目里留一条原生专用
+    的路。新写的封装模块同样给 openkal 目标一个实现单元：能经 `mcpplibs.os` 做到的照做，做不到的回答"不支持"
+    （`errc::not_supported`），让用到它的用例按能力跳过，而不是让镜像链接失败。测试也构建为镜像（§16.2）。
 
 ## 4. 分层与职责
 
@@ -1225,6 +1237,28 @@ CI 发现没跟上的一方。
 
 转换是机械的（一条 `XTEST` 对一个对象）；先做，作为之后每个 checkpoint 的基线。
 
+**全部测试走 mtest，测试里没有头文件**（原则 20，D25）：
+
+- **一个框架**：C++ 的用例是 mtest 的对象（`Suite`/`UTest`/`E2E`），脚本是 `mtest.toml` 的程序（`[discover.*]`、
+  `[programs.*]`，第 0 级以退出码为结果），由同一个引擎选择、分片、出报告、过台账。没有 gtest，没有自己的运行器、
+  分片器或报告器；`mcpp test` 构建并运行同一批程序。
+- **mtest 的写法**：循环里区分"哪一项失败了"用嵌套的用例（`test(name) = [&] { ... };`），不用跟踪宏；
+  不满足前提用 `skip(理由)`，能力用 mtest 的能力属性，平台用 `only{}`/`except{}`，需求用 `clause{}`。
+- **模块**：测试文件 `import` 被测的模块、`mcpplibs.mtest` 与夹具模块（xlings 的 `xlings.test.support*`，
+  Luban 的 `luban.test.support.*`），不写也不读自己的头文件。夹具模块里的函数是模块的普通函数（不是
+  `inline`），定义在模块里编译一次。
+- **系统接口**：测试要的系统调用先用被测项目的平台模块（xlings 的 `xlings.platform`：`get_pid`、`is_root`、
+  环境变量）与 `import std` 给出的名字；C 标准库的宏用 `mcpplibs.mwrap.libc`。一个测试要直接驱动内核接口
+  （套接字、伪终端、seccomp、进程信号）时，名字来自测试树里唯一的一个封装模块（`xlings.test.support.sys`），
+  头文件只在它按目标的实现单元里，与产品代码的封装模块同一条规则。
+- **不写预处理分支**（原则 20）：平台用 `if constexpr` 加 `mcpplibs.os` 的常量，或 mtest 的 `only{}`/`except{}`；
+  `xlings.test.support.sys` 的接口单元不读头文件、处处声明，实现单元按目标由 manifest 选择（Linux、macOS 的
+  POSIX 单元，Linux 的单元，Windows 的单元；镜像目标的单元在测试镜像的任务里加上，按原则 21 回答"不支持"）。
+  只属于一个系统的测试文件由 `[target.<系统>.test]` 排除。`mcpplibs.os` 不改写本进程的环境，所以测试改环境变量
+  经封装模块；跑一个程序优先用 `mcpplibs.os` 的 `process`，伪终端与作业控制它还没有（U3 的缺口），留在封装模块。
+- **守住它**：覆盖整棵树的头文件 lint（§13.4）把测试树算在内：测试树里只有那一个封装模块的实现单元可以
+  `#include`，任何文件不写 `#if`/`#ifdef`/`#define`。
+
 ### 16.2 CI
 
 | 仓库 | 线 |
@@ -1472,7 +1506,7 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 之后、稳定之前，xlings 的 main 上有一个 git 加 commit 的依赖（这是一处有意的例外；cmdline、xpkg 等合入前换成
 发布版本）。**未选**：更松（第一次三个仓库都发布之后）；更紧（两个发布周期）。
 
-### 20.4 D17 到 D21、D25：实施方式与隔离、机器的范围、头文件（已定）
+### 20.4 D17 到 D21、D25、D26：实施方式与隔离、机器的范围、头文件与 openkal（已定）
 
 | 编号 | 事项 | 结论 | 排除的做法 |
 |---|---|---|---|
@@ -1483,6 +1517,7 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 | D21 | openkal 自己的内核 | 本轮不实现。规范里留它的位置（openkal 符合性的一个档；它站在 openhal 的机器剖面上），机器的任务不为它做任何实现（§23.3） | 本轮做一个只运行生态内程序的 guest |
 
 | D25 | 头文件与封装模块 | 全部项目用模块实现，不写自己的头文件。头文件形态的库用 mcpp-index 的 mwrap 封装模块；没有的按 mwrap 规范新建 `-m` 仓库发布，供各仓库复用（U7：ftxui，以及 Luban 图形栈里缺的几个）；只有不可复用的（内核接口、程序自己的平台后端）才在项目里写封装模块，每个库一个（原则 20、§13.4）。落在 X1（测试的头文件）、X2a（系统头文件、libarchive 与 C 标准库换成 mwrap、ftxui 换成新的 mwrap）、X2c（base 的 kit）、L2（Luban 的图形栈），由一条覆盖整棵树的 lint 守住 | 按目录放宽 `#include`（今天的两条 lint 的做法）；第三方的头文件在用到的地方直接 `#include`；有 mwrap 的库仍直接依赖 `compat.<库>`；每个项目各写一份同一个库的封装 |
+| D26 | openkal 优先、没有预处理分支 | 生态内每个仓库从设计时就能构建到 `<arch>-openkal`，发布首选 ok 镜像；平台差异是 `if constexpr` 加 `mcpplibs.os` 的常量，只有一个系统有的接口处处声明、按目标定义，由 manifest 选择实现单元或排除测试文件；做不到的记成 openkal 或 `mcpplibs.os` 的缺口（原则 20、21）。落在 X1（测试树）、X2a（产品代码随 `platform` 换成 `mcpplibs.os`）、X2c、L2，由头文件 lint 的同一条规则守住 | 以 `#if defined(_WIN32)` 分支；原生专用的构建与分发路径长期保留；平台专有的名字只在该平台声明 |
 
 ### 20.5 D22 到 D24：机器（建议）
 
@@ -2001,7 +2036,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
-| X1 | 全部测试转到 mtest（xlings 388 个文件，`luban/tests` 43 个）；`mtest.toml` 的 set、分片、台账；删除 `testkit` 与 xdev 的测试部分；测试的头文件（`xtest.hpp`、`*_support.hpp`）改成模块（D25） | X0 | 转换前后用例数与需求覆盖相同；三个系统的 CI 用时不长于转换前；测试树里没有头文件 |
+| X1 | 全部测试转到 mtest（xlings 388 个文件，`luban/tests` 43 个）；`mtest.toml` 的 set、分片、台账；删除 `testkit` 与 xdev 的测试部分；测试的头文件（`xtest.hpp`、`*_support.hpp`）改成模块，测试读的系统头文件收进 `xlings.test.support.sys`，预处理分支改成 `if constexpr` 与 mtest 的平台属性（D25，§16.1） | X0 | 转换前后用例数与需求覆盖相同；三个系统的 CI 用时不长于转换前；测试只经 mtest 运行；测试树里除那一个封装模块的实现单元外没有 `#include`，没有预处理分支（`ftxui` 的一个测试随 U7） |
 | U2 | mtest 的缺口（X1 列出）；它的引擎升到 cmdline 0.5.0（§14.2） | X1 开始后 | 发布 |
 | X2a | `platform` 的 process、os、net、fs 改用 `mcpplibs.os`，逐个区域一个 commit；自己写的通用库换成 mcpp-index 的（§13.4），加库的来源 lint；libarchive 与 C 标准库的宏改用 mwrap（`mcpplibs.mwrap.libarchive`、`.libc`），ftxui 改用 U7 新建的 `mcpplibs.mwrap.ftxui`，头文件的 lint 覆盖整棵树（D25）。文件系统这一区域带上按卷的能力（`fs_caps`）；解包的链接策略收成按能力的一条规则，覆盖钩子的 `fs.extract`（§9.4） | X1 | 每个区域换完全量测试通过；`lint_platform_*` 的范围缩到原生程序；`EXTRACT-FILE-LINK-COPY` 扩到钩子，安装的解包路径上没有按平台的判断 |
 | U3 | `mcpplibs.os` 的缺口（X0、X2a 列出） | X0 | 发布 |

@@ -6,16 +6,17 @@
 //
 // The archives are written byte by byte (ustar, and a zip of stored members),
 // so the fixtures exist on every host without tar or zip installed.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.core.xim.extract;
 import xlings.core.xim.installer;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::testkit;
+namespace tk = xlings::test;
 namespace xim = xlings::xim;
 
 namespace {
@@ -132,8 +133,7 @@ struct Temp {
 
 }  // namespace
 
-XTEST(ExtractStrip, TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame,
-      .area = "xim", .covers = {"LAND-STRIP"}) {
+Suite ExtractStrip__TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame{"ExtractStrip.TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     const std::set<std::string> expected{"bin/", "bin/probe", "README"};
     for (const auto& archive : {write_tar(t.root / "a.tar", release()), write_zip(t.root / "a.zip", release())}) {
@@ -141,18 +141,17 @@ XTEST(ExtractStrip, TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame,
         options.strip = 1;
         const auto dest = t.root / ("out-" + archive.extension().string().substr(1));
         auto r = xim::extract_archive_detailed(archive, dest, options);
-        ASSERT_TRUE(r.has_value()) << archive << ": " << r.error().message;
-        EXPECT_EQ(tree(*r), expected) << archive;
-        EXPECT_EQ(tk::read_file(*r / "bin" / "probe"), "#!/bin/sh\necho probe\n");
+        expect(fatal(static_cast<bool>(r.has_value()))) << archive << ": " << r.error().message;
+        expect(eq(tree(*r), expected)) << archive;
+        expect(eq(tk::read_file(*r / "bin" / "probe"), "#!/bin/sh\necho probe\n"));
     }
     // strip = 0 is the archive's own layout.
     auto whole = xim::extract_archive_detailed(t.root / "a.tar", t.root / "whole");
-    ASSERT_TRUE(whole.has_value());
-    EXPECT_TRUE(fs::is_regular_file(*whole / "probe-1.0.0" / "bin" / "probe"));
-}
+    expect(fatal(static_cast<bool>(whole.has_value())));
+    expect(static_cast<bool>(fs::is_regular_file(*whole / "probe-1.0.0" / "bin" / "probe")));
+}};
 
-XTEST(ExtractStrip, AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNamesIt,
-      .area = "xim", .covers = {"LAND-STRIP"}) {
+Suite ExtractStrip__AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNamesIt{"ExtractStrip.AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNamesIt", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     auto members = release();
     members.push_back({.path = "LICENSE", .data = "MIT\n"});
@@ -160,21 +159,20 @@ XTEST(ExtractStrip, AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNames
         xim::ExtractOptions options;
         options.strip = 1;
         auto r = xim::extract_archive_detailed(archive, t.root / ("out" + archive.extension().string()), options);
-        ASSERT_FALSE(r.has_value()) << archive;
-        EXPECT_EQ(r.error().kind, xim::ExtractErrorKind::InvalidInputArchive);
-        EXPECT_NE(r.error().message.find("LICENSE"), std::string::npos) << r.error().message;
-        EXPECT_NE(r.error().message.find("strip = 1"), std::string::npos) << r.error().message;
+        expect(fatal(!static_cast<bool>(r.has_value()))) << archive;
+        expect(eq(r.error().kind, xim::ExtractErrorKind::InvalidInputArchive));
+        expect(ne(r.error().message.find("LICENSE"), std::string::npos)) << r.error().message;
+        expect(ne(r.error().message.find("strip = 1"), std::string::npos)) << r.error().message;
     }
     // Two components asked of a member that has two: the file itself would go.
     xim::ExtractOptions two;
     two.strip = 2;
     auto r = xim::extract_archive_detailed(write_tar(t.root / "c.tar", release()), t.root / "out-c", two);
-    ASSERT_FALSE(r.has_value());
-    EXPECT_NE(r.error().message.find("probe-1.0.0/README"), std::string::npos) << r.error().message;
-}
+    expect(fatal(!static_cast<bool>(r.has_value())));
+    expect(ne(r.error().message.find("probe-1.0.0/README"), std::string::npos)) << r.error().message;
+}};
 
-XTEST(ExtractStrip, MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge,
-      .area = "xim", .covers = {"LAND-STRIP"}) {
+Suite ExtractStrip__MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge{"ExtractStrip.MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     // No single top-level directory: strip = 1 would merge bin/ and share/
     // into one, and a README in each would leave one of them.
@@ -186,10 +184,10 @@ XTEST(ExtractStrip, MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge,
         xim::ExtractOptions options;
         options.strip = 1;
         auto r = xim::extract_archive_detailed(archive, t.root / ("out-f" + archive.extension().string()), options);
-        ASSERT_FALSE(r.has_value()) << archive;
-        EXPECT_EQ(r.error().kind, xim::ExtractErrorKind::InvalidInputArchive);
-        EXPECT_NE(r.error().message.find("both bin/ and share/"), std::string::npos) << r.error().message;
-        EXPECT_NE(r.error().message.find("share/"), std::string::npos) << r.error().message;
+        expect(fatal(!static_cast<bool>(r.has_value()))) << archive;
+        expect(eq(r.error().kind, xim::ExtractErrorKind::InvalidInputArchive));
+        expect(ne(r.error().message.find("both bin/ and share/"), std::string::npos)) << r.error().message;
+        expect(ne(r.error().message.find("share/"), std::string::npos)) << r.error().message;
     }
     // strip = 2 under one top-level directory: the second level is the same
     // for every member too, or the archive is refused by it.
@@ -199,47 +197,46 @@ XTEST(ExtractStrip, MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge,
     xim::ExtractOptions two;
     two.strip = 2;
     auto ok = xim::extract_archive_detailed(write_tar(t.root / "g.tar", nested), t.root / "out-g", two);
-    ASSERT_TRUE(ok.has_value()) << ok.error().message;
-    EXPECT_EQ(tree(*ok), (std::set<std::string>{"bin/", "bin/probe", "README"}));
+    expect(fatal(static_cast<bool>(ok.has_value()))) << ok.error().message;
+    expect(eq(tree(*ok), (std::set<std::string>{"bin/", "bin/probe", "README"})));
     nested.push_back({.path = "outer/other/NOTES", .data = "notes\n"});
     auto bad = xim::extract_archive_detailed(write_tar(t.root / "h.tar", nested), t.root / "out-h", two);
-    ASSERT_FALSE(bad.has_value());
-    EXPECT_NE(bad.error().message.find("both outer/probe-1.0.0/ and outer/other/"), std::string::npos)
+    expect(fatal(!static_cast<bool>(bad.has_value())));
+    expect(ne(bad.error().message.find("both outer/probe-1.0.0/ and outer/other/"), std::string::npos))
         << bad.error().message;
-}
+}};
 
-XTEST(ExtractStrip, AHardLinksTargetIsStrippedWithIt, .area = "xim", .covers = {"LAND-STRIP"}) {
+Suite ExtractStrip__AHardLinksTargetIsStrippedWithIt{"ExtractStrip.AHardLinksTargetIsStrippedWithIt", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     auto members = release();
     members.push_back({.path = "probe-1.0.0/bin/probe2", .hardlink = "probe-1.0.0/bin/probe"});
     xim::ExtractOptions options;
     options.strip = 1;
     auto r = xim::extract_archive_detailed(write_tar(t.root / "d.tar", members), t.root / "out", options);
-    ASSERT_TRUE(r.has_value()) << r.error().message;
-    EXPECT_EQ(tk::read_file(*r / "bin" / "probe2"), "#!/bin/sh\necho probe\n");
-}
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
+    expect(eq(tk::read_file(*r / "bin" / "probe2"), "#!/bin/sh\necho probe\n"));
+}};
 
-XTEST(LandDownload, TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone,
-      .area = "xim", .covers = {"LAND-BEFORE-INSTALL"}) {
+Suite LandDownload__TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone{"LandDownload.TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, [] {
     Temp t;
     const auto install = t.root / "store" / "probe" / "1.0.0";
     tk::write_file(install / "leftover", "from an attempt that did not finish");
     auto landed = xim::detail_::land_download_(write_tar(t.root / "probe-1.0.0.tar", release()), install,
                                                t.root / "runtime", "xim:probe@1.0.0", 1);
-    ASSERT_TRUE(landed.has_value()) << landed.error().message;
-    EXPECT_EQ(tree(install), (std::set<std::string>{"bin/", "bin/probe", "README"}));
-    EXPECT_FALSE(fs::exists(t.root / "runtime" / ".stage" ) && !fs::is_empty(t.root / "runtime" / ".stage"))
+    expect(fatal(static_cast<bool>(landed.has_value()))) << landed.error().message;
+    expect(eq(tree(install), (std::set<std::string>{"bin/", "bin/probe", "README"})));
+    expect(!static_cast<bool>(fs::exists(t.root / "runtime" / ".stage" ) && !fs::is_empty(t.root / "runtime" / ".stage")))
         << "the private extraction is removed";
 
     // A download that is not an archive is placed as it is, under its name.
     tk::write_file(t.root / "probe.exe", "MZ");
     landed = xim::detail_::land_download_(t.root / "probe.exe", install, t.root / "runtime", "xim:probe@1.0.0", 0);
-    ASSERT_TRUE(landed.has_value()) << landed.error().message;
-    EXPECT_EQ(tree(install), (std::set<std::string>{"probe.exe"}));
+    expect(fatal(static_cast<bool>(landed.has_value()))) << landed.error().message;
+    expect(eq(tree(install), (std::set<std::string>{"probe.exe"})));
     // ... and `strip` is for an archive.
     landed = xim::detail_::land_download_(t.root / "probe.exe", install, t.root / "runtime", "xim:probe@1.0.0", 1);
-    ASSERT_FALSE(landed.has_value());
-    EXPECT_NE(landed.error().message.find("is not one"), std::string::npos) << landed.error().message;
+    expect(fatal(!static_cast<bool>(landed.has_value())));
+    expect(ne(landed.error().message.find("is not one"), std::string::npos)) << landed.error().message;
 
     // A repository's checkout (a git URL) is its working tree; the clone and
     // its .git stay where they were, for the next pull.
@@ -248,7 +245,7 @@ XTEST(LandDownload, TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone,
     tk::write_file(checkout / "cpp" / "main.cpp", "int main() {}\n");
     tk::write_file(checkout / "README", "templates");
     landed = xim::detail_::land_download_(checkout, install, t.root / "runtime", "xim:templates@latest", 0);
-    ASSERT_TRUE(landed.has_value()) << landed.error().message;
-    EXPECT_EQ(tree(install), (std::set<std::string>{"cpp/", "cpp/main.cpp", "README"}));
-    EXPECT_TRUE(fs::exists(checkout / ".git" / "HEAD"));
-}
+    expect(fatal(static_cast<bool>(landed.has_value()))) << landed.error().message;
+    expect(eq(tree(install), (std::set<std::string>{"cpp/", "cpp/main.cpp", "README"})));
+    expect(static_cast<bool>(fs::exists(checkout / ".git" / "HEAD")));
+}};

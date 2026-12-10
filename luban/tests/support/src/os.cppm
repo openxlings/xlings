@@ -1,13 +1,23 @@
 // What the Luban OS e2e tests share (test_luban_os.cpp, test_luban_os_xdesk.cpp):
 // the app beside the xlings under test, run for a few frames or driven by a
-// script, its state and its screenshots. Included after the imports of
-// xlings.testkit, xlings.libs.json, xlings.platform and std, with tk, fs,
-// platform and Json named as those files name them.
-#pragma once
+// script, its state and its screenshots.
+// (converted from luban_os_support.hpp: a header shared by test files becomes a module, design D25)
+export module luban.test.support.os;
 
-namespace luban_os_e2e {
+import std;
+import xlings.libs.json;
+import xlings.platform;
+import mcpplibs.mtest;
+import xlings.test.support;
+using namespace mcpplibs::mtest;
+namespace tk = xlings::test;
+namespace fs = std::filesystem;
+namespace platform = xlings::platform;
+using Json = nlohmann::json;
 
-inline std::optional<fs::path> app_binary() {
+export namespace luban_os_e2e {
+
+std::optional<fs::path> app_binary() {
     if (const char* forced = std::getenv("LUBAN_OS_BIN"); forced && *forced) return fs::path(forced);
     const auto xlings = tk::xlings_binary();
     if (xlings.empty()) return std::nullopt;
@@ -16,7 +26,7 @@ inline std::optional<fs::path> app_binary() {
         if (fs::is_regular_file(c)) return c;
     return std::nullopt;
 }
-inline tk::RunResult app(const tk::Home& home, std::vector<std::string> args) {
+tk::RunResult app(const tk::Home& home, std::vector<std::string> args) {
     tk::RunOptions o;
     o.argv = {app_binary()->string(), "--headless", "--frames", "4", "--dump-state"};
     o.argv.insert(o.argv.end(), args.begin(), args.end());
@@ -27,7 +37,7 @@ inline tk::RunResult app(const tk::Home& home, std::vector<std::string> args) {
     return tk::run(o);
 }
 
-inline Json state(const tk::RunResult& r) {
+Json state(const tk::RunResult& r) {
     std::istringstream in(r.out);
     Json last;
     for (std::string line; std::getline(in, line);)
@@ -44,7 +54,7 @@ struct Image {
         return {static_cast<unsigned char>(rgb[k]), static_cast<unsigned char>(rgb[k + 1]), static_cast<unsigned char>(rgb[k + 2])};
     }
 };
-inline Image read_ppm(const fs::path& file) {
+Image read_ppm(const fs::path& file) {
     const auto bytes = tk::read_file(file);
     Image img;
     std::istringstream head(bytes);
@@ -55,12 +65,12 @@ inline Image read_ppm(const fs::path& file) {
     img.rgb = bytes.substr(at);
     return img;
 }
-inline fs::path artifact(std::string_view name) {
+fs::path artifact_file(std::string_view name) {
     const auto dir = tk::artifacts_dir() / "luban-os";
     fs::create_directories(dir);
     return dir / name;
 }
-inline tk::RunResult run_script(const tk::Home& home, std::string_view script, std::vector<std::string> args = {},
+tk::RunResult run_script(const tk::Home& home, std::string_view script, std::vector<std::string> args = {},
                          std::map<std::string, std::string> env = {}, std::chrono::seconds timeout = std::chrono::seconds(240)) {
     const auto file = home.root() / "script.txt";
     tk::write_file(file, script);
@@ -83,28 +93,28 @@ inline tk::RunResult run_script(const tk::Home& home, std::string_view script, s
     return tk::run(o);
 }
 
-inline Json read_state(const fs::path& file) { return Json::parse(tk::read_file(file)); }
+Json read_state(const fs::path& file) { return Json::parse(tk::read_file(file)); }
 
 // Whether this computer can run a Luban system, as the app learned it from
 // the capability report (luban status): Linux with isolation, a Mac or a PC
 // with its Luban host machine -- and, on a CI runner without them, not.
-inline bool app_can_run_(const tk::Home& home) {
+bool app_can_run_(const tk::Home& home) {
     const auto st = home.root() / "host.json";
     auto r = run_script(home, std::format("wait quick-start\nwaitfor host.known true 60\nstate {}\n", st.string()));
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
+    expect(eq(r.exit_code, 0)) << r.transcript();
     if (r.exit_code != 0) return platform::is_linux;
     return read_state(st)["host"]["can_run"].get<bool>();
 }
-inline std::array<float, 4> rect(const Json& state, const std::string& anchor) {
+std::array<float, 4> rect(const Json& state, const std::string& anchor) {
     const auto& r = state.at("anchors").at(anchor);
     return {r[0].get<float>(), r[1].get<float>(), r[2].get<float>(), r[3].get<float>()};
 }
 
-inline tk::Home home_with_two(std::string_view tag) {
+tk::Home home_with_two(std::string_view tag) {
     auto home = tk::Home::isolated(tag);
-    EXPECT_EQ(home.xlings({"self", "init"}).exit_code, 0);
-    EXPECT_EQ(home.xlings({"subos", "new", "alpha"}).exit_code, 0);
-    EXPECT_EQ(home.xlings({"subos", "new", "beta"}).exit_code, 0);
+    expect(eq(home.xlings({"self", "init"}).exit_code, 0));
+    expect(eq(home.xlings({"subos", "new", "alpha"}).exit_code, 0));
+    expect(eq(home.xlings({"subos", "new", "beta"}).exit_code, 0));
     return home;
 }
 

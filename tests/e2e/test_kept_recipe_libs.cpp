@@ -4,20 +4,19 @@
 // payload an older client kept as `.xpkg.lua` alone is brought forward the
 // first time it is read for a removal; a lib that is nowhere fails the hook
 // that calls it, by name, instead of doing nothing.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
 import xlings.libs.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -95,39 +94,37 @@ std::string marker(const Probe& p, std::string_view which) {
 
 }  // namespace
 
-XTEST(KeptRecipe, TheRemovalRunsWithTheLibsTheInstallHad, .area = "xim",
-      .covers = {"XPKG-SNAPSHOT-LIBS"}, .requires_ = {"xlings-bin"}) {
+Suite KeptRecipe__TheRemovalRunsWithTheLibsTheInstallHad{"KeptRecipe.TheRemovalRunsWithTheLibsTheInstallHad", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-libs");
     auto& home = p.home;
 
     const auto install = home.xlings({"install", "probe@1.0.0", "-y"});
-    ASSERT_EQ(install.exit_code, 0) << install.transcript();
-    EXPECT_EQ(marker(p, "config"), "installed");
+    expect(fatal(eq(install.exit_code, 0))) << install.transcript();
+    expect(eq(marker(p, "config"), "installed"));
 
     // The payload keeps an index of its one recipe: the recipe where the index
     // had it, and the closure of the libs it imports.
     const auto payload = payload_of(home);
-    ASSERT_FALSE(payload.empty());
-    EXPECT_TRUE(fs::is_regular_file(payload / ".xpkg" / "pkgs" / "p" / "probe.lua"));
-    EXPECT_TRUE(fs::is_regular_file(payload / ".xpkg" / "libs" / "probelib.lua"));
-    EXPECT_TRUE(fs::is_regular_file(payload / ".xpkg" / "libs" / "probehelp.lua"));
-    EXPECT_FALSE(fs::exists(payload / ".xpkg.lua"));
+    expect(fatal(!static_cast<bool>(payload.empty())));
+    expect(static_cast<bool>(fs::is_regular_file(payload / ".xpkg" / "pkgs" / "p" / "probe.lua")));
+    expect(static_cast<bool>(fs::is_regular_file(payload / ".xpkg" / "libs" / "probelib.lua")));
+    expect(static_cast<bool>(fs::is_regular_file(payload / ".xpkg" / "libs" / "probehelp.lua")));
+    expect(!static_cast<bool>(fs::exists(payload / ".xpkg.lua")));
 
     // The index's lib breaks after the install; the removal does not read it.
     tk::write_file(p.libs / "probehelp.lua", "error(\"this lib is broken\")\n");
     const auto remove = home.xlings({"remove", "probe", "-y"});
-    EXPECT_EQ(remove.exit_code, 0) << remove.transcript();
-    EXPECT_EQ(marker(p, "uninstall"), "installed") << remove.transcript();
+    expect(eq(remove.exit_code, 0)) << remove.transcript();
+    expect(eq(marker(p, "uninstall"), "installed")) << remove.transcript();
     hc::expect_gone(home, "probe", "1.0.0", "kept");
-}
+}};
 
-XTEST(KeptRecipe, AnOlderClientsRecipeAloneIsBroughtForward, .area = "xim",
-      .covers = {"XPKG-SNAPSHOT-LIBS"}, .requires_ = {"xlings-bin"}) {
+Suite KeptRecipe__AnOlderClientsRecipeAloneIsBroughtForward{"KeptRecipe.AnOlderClientsRecipeAloneIsBroughtForward", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-legacy");
     auto& home = p.home;
-    ASSERT_EQ(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));
     const auto payload = payload_of(home);
-    ASSERT_FALSE(payload.empty());
+    expect(fatal(!static_cast<bool>(payload.empty())));
 
     // What a client before §20.1 left: the recipe alone, at .xpkg.lua.
     const auto recipe = tk::read_file(payload / ".xpkg" / "pkgs" / "p" / "probe.lua");
@@ -138,18 +135,17 @@ XTEST(KeptRecipe, AnOlderClientsRecipeAloneIsBroughtForward, .area = "xim",
     // Brought forward with the libs the index has now, and its uninstall()
     // finds them (it found none from .xpkg.lua and did nothing).
     const auto remove = home.xlings({"remove", "probe", "-y"});
-    EXPECT_EQ(remove.exit_code, 0) << remove.transcript();
-    EXPECT_EQ(marker(p, "uninstall"), "current") << remove.transcript();
+    expect(eq(remove.exit_code, 0)) << remove.transcript();
+    expect(eq(marker(p, "uninstall"), "current")) << remove.transcript();
     hc::expect_gone(home, "probe", "1.0.0", "legacy");
-}
+}};
 
-XTEST(KeptRecipe, ALibThatIsNowhereFailsTheHookByName, .area = "xim",
-      .covers = {"XPKG-SNAPSHOT-LIBS"}, .requires_ = {"xlings-bin"}) {
+Suite KeptRecipe__ALibThatIsNowhereFailsTheHookByName{"KeptRecipe.ALibThatIsNowhereFailsTheHookByName", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-nowhere");
     auto& home = p.home;
-    ASSERT_EQ(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));
     const auto payload = payload_of(home);
-    ASSERT_FALSE(payload.empty());
+    expect(fatal(!static_cast<bool>(payload.empty())));
     const auto recipe = tk::read_file(payload / ".xpkg" / "pkgs" / "p" / "probe.lua");
     fs::remove_all(payload / ".xpkg");
     tk::write_file(payload / ".xpkg.lua", recipe);
@@ -158,20 +154,19 @@ XTEST(KeptRecipe, ALibThatIsNowhereFailsTheHookByName, .area = "xim",
     // The hook fails, naming the call and the lib; the removal still withdraws
     // the package (as for any failing uninstall()).
     const auto remove = home.xlings({"remove", "probe", "-y"});
-    EXPECT_EQ(remove.exit_code, 1) << remove.transcript();
-    EXPECT_TRUE(hc::has(remove.transcript(), "probelib.word: import(\"xim.pkgindex.probelib\") did not load"))
+    expect(eq(remove.exit_code, 1)) << remove.transcript();
+    expect(static_cast<bool>(hc::has(remove.transcript(), "probelib.word: import(\"xim.pkgindex.probelib\") did not load")))
         << remove.transcript();
-    EXPECT_EQ(marker(p, "uninstall"), "<none>");
+    expect(eq(marker(p, "uninstall"), "<none>"));
     hc::expect_gone(home, "probe", "1.0.0", "nowhere");
-}
+}};
 
-XTEST(KeptRecipe, AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped, .area = "xim",
-      .covers = {"XPKG-SNAPSHOT-LIBS"}, .requires_ = {"xlings-bin"}) {
+Suite KeptRecipe__AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped{"KeptRecipe.AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-unreadable");
     auto& home = p.home;
-    ASSERT_EQ(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));
     const auto payload = payload_of(home);
-    ASSERT_FALSE(payload.empty());
+    expect(fatal(!static_cast<bool>(payload.empty())));
 
     // The kept index cannot be read (its pkgs/ is no directory): the removal
     // does not run the index's recipe in its place; the hook fails, naming
@@ -179,8 +174,8 @@ XTEST(KeptRecipe, AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped, .area = "xi
     fs::remove_all(payload / ".xpkg" / "pkgs");
     tk::write_file(payload / ".xpkg" / "pkgs", "not a directory\n");
     const auto remove = home.xlings({"remove", "probe", "-y"});
-    EXPECT_EQ(remove.exit_code, 1) << remove.transcript();
-    EXPECT_TRUE(hc::has(remove.transcript(), "cannot read the kept recipe")) << remove.transcript();
-    EXPECT_EQ(marker(p, "uninstall"), "<none>");
+    expect(eq(remove.exit_code, 1)) << remove.transcript();
+    expect(static_cast<bool>(hc::has(remove.transcript(), "cannot read the kept recipe"))) << remove.transcript();
+    expect(eq(marker(p, "uninstall"), "<none>"));
     hc::expect_gone(home, "probe", "1.0.0", "unreadable");
-}
+}};

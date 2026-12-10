@@ -1,0 +1,16 @@
+# What Luban's end-to-end cases share (design 2026-12-11 §16.1, X1): the Luban OS app beside the
+# xlings under test, xdesk and its clients, their states and screenshots. Built on xlings' test
+# support; it goes with luban/tests to the luban repository (L0).
+[package]
+namespace = "luban"
+name      = "luban-test-support"
+version   = "0.1.0"
+
+[targets.luban-test-support]
+kind = "lib"
+
+[dependencies]
+test-support = { path = "../../../tests/support" }
+libs = { path = "../../../modules/libs" }
+platform = { path = "../../../modules/platform" }
+mcpplibs.mtest = "0.11.3"
