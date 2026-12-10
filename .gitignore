@@ -69,3 +69,6 @@ bin/mdbook*
 .claude/
 mcpp.lock
 skills-lock.json
+
+# Local review records (analyses, PR reviews): kept beside the design records, never committed.
+.agents/reviews/
