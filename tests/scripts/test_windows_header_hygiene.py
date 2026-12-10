@@ -17,10 +17,16 @@ gate stayed green.
 Three of the four modules that include windows.h already had NOMINMAX. This
 check exists so the fourth cannot happen again from a machine that has no way
 to observe it.
+
+The project's C++ has no preprocessor directive of its own
+(tools/lint_platform_branches.sh): NOMINMAX comes from the package's manifest,
+`-DNOMINMAX` in the Windows target's cxxflags (`[target.windows.build]`), and
+a `#define NOMINMAX` above the include is accepted as well.
 """
 from pathlib import Path
 import re
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 # Every tree that holds this project's own C++ -- NOT just `src`.
@@ -37,6 +43,23 @@ DEFINE = re.compile(r'^\s*#\s*define\s+NOMINMAX\b')
 
 failures = []
 checked = 0
+_manifests = {}
+
+
+def manifest_defines_nominmax(path):
+    """The nearest mcpp.toml above `path` gives its Windows target -DNOMINMAX."""
+    for parent in path.parents:
+        manifest = parent / "mcpp.toml"
+        if manifest.is_file():
+            if manifest not in _manifests:
+                doc = tomllib.loads(manifest.read_text(encoding="utf-8"))
+                build = doc.get("target", {}).get("windows", {}).get("build", {})
+                _manifests[manifest] = "-DNOMINMAX" in build.get("cxxflags", [])
+            return _manifests[manifest]
+        if parent == ROOT:
+            return False
+    return False
+
 
 sources = []
 for root_dir in SRC_ROOTS:
@@ -55,18 +78,18 @@ for path in sources:
         continue
     checked += 1
     # NOMINMAX has to come BEFORE the include to have any effect.
-    if not any(DEFINE.match(l) for l in lines[:include_at]):
+    if not any(DEFINE.match(l) for l in lines[:include_at]) and not manifest_defines_nominmax(path):
         rel = path.relative_to(ROOT)
         failures.append(f"{rel}:{include_at + 1}: includes <windows.h> "
-                        f"without a preceding #define NOMINMAX")
+                        f"without NOMINMAX (its manifest's Windows cxxflags)")
 
 if failures:
     print("windows header hygiene: FAILED", file=sys.stderr)
     for f in failures:
         print(f"  {f}", file=sys.stderr)
-    print("\n  Add `#define NOMINMAX` above the include, as "
-          "modules/platform/src/platform.cppm already does.", file=sys.stderr)
+    print("\n  Add \"-DNOMINMAX\" to the package's [target.windows.build] cxxflags, as "
+          "modules/platform/mcpp.toml does.", file=sys.stderr)
     sys.exit(1)
 
 print(f"windows header hygiene: ok ({checked} module(s) include <windows.h>, "
-      f"all define NOMINMAX first)")
+      f"all with NOMINMAX)")

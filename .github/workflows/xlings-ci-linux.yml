@@ -385,9 +385,12 @@ jobs:
         if: env.LUBAN_CI == 'on'
         run: bash tools/ci/luban_fonts.sh
 
+      # The scripts drive the round's development build (mtest.toml hands them XLINGS_BIN).
       - name: Multiplatform contract scripts
         run: |
-          python3 tools/ci/tests.py run --out target/mtest/linux-contracts -- --tag suite:contract-scripts
+          bin="$(ls -t "$GITHUB_WORKSPACE"/target/x86_64-linux-gnu/*/bin/xlings | head -1)"
+          test -x "$bin"
+          XLINGS_BIN="$bin" python3 tools/ci/tests.py run --out target/mtest/linux-contracts -- --tag suite:contract-scripts
 
       # openkal beside this toolchain's runtimes (design part 3 §4.3): glibc,
       # and the static musl target the release uses.
