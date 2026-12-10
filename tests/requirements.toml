@@ -1408,7 +1408,7 @@ status = "required"
 # Designed; each turns required in the commit of the checkpoint named in `why`.
 
 [SCOPE-BASE]
-text = "a project stacks on what its xlings.toml says: no base is the shell's environment, base = "none" only the file, base = "<n>" the home environment <n>; writes go to the project's own layer; a named project's commands are reachable (#764)"
+text = "a project stacks on what its xlings.toml says: no base is the shell's environment, base = \"none\" only the file, base = \"<n>\" the home environment <n>; writes go to the project's own layer; a named project's commands are reachable (#764)"
 status = "planned"
 why = "lands at checkpoint X3a"
 
@@ -1418,7 +1418,7 @@ status = "planned"
 why = "lands at checkpoint X3a"
 
 [SCOPE-FOREIGN-RECORD]
-text = "a registration another home wrote resolves to this home's store or is an ordinary "needs install"; it is never listed as installed while its payload is absent (F2, #765)"
+text = "a registration another home wrote resolves to this home's store or is an ordinary \"needs install\"; it is never listed as installed while its payload is absent (F2, #765)"
 status = "planned"
 why = "lands at checkpoint X4a"
 
@@ -1433,7 +1433,7 @@ status = "planned"
 why = "lands at checkpoint X3g"
 
 [SCOPE-STORE-HIT-REGISTERS]
-text = "a package already in the store is registered and made active in the scope that asked for it; install never ends on "is in the store" (F3)"
+text = "a package already in the store is registered and made active in the scope that asked for it; install never ends on \"is in the store\" (F3)"
 status = "planned"
 why = "lands at checkpoint X3g"
 
