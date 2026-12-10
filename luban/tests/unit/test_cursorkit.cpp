@@ -64,6 +64,7 @@ Suite Cursorkit__AMalformedThemeIsRefusedWithItsLine{"Cursorkit.AMalformedThemeI
         return t ? std::string() : t.error();
     };
     expect(eq(error("shape a 0 0\nbody M 0 0 L 4 0 L 4 4 Z\n"), ""));
+    expect(eq(error("shape a 0 0\r\nbody M 0 0 L 4 0 L 4 4 Z\r\n"), ""));   // CRLF line ends (a Windows checkout)
     expect(static_cast<bool>(error("body M 0 0 L 4 0 L 4 4 Z").starts_with("line 1:")));
     expect(static_cast<bool>(error("shape a 0 0\nbody M 0 0 L x 0 L 4 4 Z").starts_with("line 2:")));
     expect(static_cast<bool>(error("shape a 0 0\nbody M 0 0 C 4 0 L 4 4 Z").starts_with("line 2:")));

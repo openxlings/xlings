@@ -20,6 +20,7 @@ import xlings.core.xim.installer;
 import xlings.core.xim.commands;
 import xlings.core.xim.repo;
 import xlings.core.xim.extract;
+import mcpplibs.mwrap.libarchive;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
@@ -1121,23 +1122,31 @@ struct ExtractFixture {
         return out;
     }
 
+    // A zip whose member name is UTF-8 (the general-purpose flag's bit 11), written here through
+    // libarchive: no tool of the machine's, so no PATH (a python3 there may be a shim of a home
+    // that has no python).
     std::filesystem::path make_utf8_zip() const {
-        namespace fs = std::filesystem;
-        std::ofstream(tmp / "make_utf8_zip.py") << R"PY(
-import zipfile
-
-with zipfile.ZipFile("fixture_utf8.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr(
-        "utf8/.github/ISSUE_TEMPLATE/bug-report---\u95ee\u9898.md",
-        "unicode-path-fixture\n",
-    )
-)PY";
+        namespace la = mcpplibs::mwrap::libarchive::macros;
         auto out = tmp / "fixture_utf8.zip";
-        int rc = run_in_(tmp, [] {
-            return host_sys_(os::is_windows ? "python make_utf8_zip.py"
-                                            : "python3 make_utf8_zip.py || python make_utf8_zip.py");
-        });
-        if (rc != 0) throw std::runtime_error("failed to create utf8 zip fixture");
+        const std::string name = "utf8/.github/ISSUE_TEMPLATE/bug-report---\u95ee\u9898.md";
+        const std::string body = "unicode-path-fixture\n";
+        struct archive* a = ::archive_write_new();
+        struct archive_entry* e = ::archive_entry_new();
+        bool ok = a && e && ::archive_write_set_format_zip(a) == la::ARCHIVE_OK
+               && ::archive_write_set_options(a, "zip:hdrcharset=UTF-8") == la::ARCHIVE_OK
+               && ::archive_write_open_filename(a, out.string().c_str()) == la::ARCHIVE_OK;
+        if (ok) {
+            ::archive_entry_set_pathname_utf8(e, name.c_str());
+            ::archive_entry_set_filetype(e, la::AE_IFREG);
+            ::archive_entry_set_perm(e, 0644);
+            ::archive_entry_set_size(e, static_cast<la_int64_t>(body.size()));
+            ok = ::archive_write_header(a, e) == la::ARCHIVE_OK
+              && ::archive_write_data(a, body.data(), body.size()) == static_cast<la_ssize_t>(body.size())
+              && ::archive_write_close(a) == la::ARCHIVE_OK;
+        }
+        if (e) ::archive_entry_free(e);
+        if (a) ::archive_write_free(a);
+        if (!ok) throw std::runtime_error("failed to create utf8 zip fixture");
         return out;
     }
 
@@ -1195,10 +1204,6 @@ Suite Extract__ZipRoundTrip{"Extract.ZipRoundTrip", [] {
 }};
 
 Suite Extract__ZipUtf8PathRoundTrip{"Extract.ZipUtf8PathRoundTrip", [] {
-    if (std::system(os::is_windows ? "python --version >NUL 2>NUL"
-                                   : "command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1") != 0) {
-        skip("python not available on this host");
-    }
     ExtractFixture fx;
     auto archive = fx.make_utf8_zip();
     auto out = fx.tmp / "out_zip_utf8";

@@ -20,12 +20,14 @@ const Shape* Theme::find(std::string_view name) const {
 namespace {
 
 std::vector<std::string_view> words_(std::string_view line) {
+    // '\r' too: a source checked out with CRLF line ends (Windows) reads the same.
+    const auto gap = [](char c) { return c == ' ' || c == '\t' || c == ',' || c == '\r'; };
     std::vector<std::string_view> out;
     std::size_t at = 0;
     while (at < line.size()) {
-        while (at < line.size() && (line[at] == ' ' || line[at] == '\t' || line[at] == ',')) ++at;
+        while (at < line.size() && gap(line[at])) ++at;
         const auto from = at;
-        while (at < line.size() && line[at] != ' ' && line[at] != '\t' && line[at] != ',') ++at;
+        while (at < line.size() && !gap(line[at])) ++at;
         if (at > from) out.push_back(line.substr(from, at - from));
     }
     return out;

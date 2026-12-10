@@ -68,7 +68,7 @@ Suite HookRuntime__AHostMachineLikeRootRunsAHooksDownloadedProgram{"HookRuntime.
     const std::string standard = arm ? "/lib/ld-linux-aarch64.so.1" : "/lib64/ld-linux-x86-64.so.2";
 
     // The guest's static programs, from the index (as an image gets them).
-    auto tools = tk::Home::isolated("hookrt-tools");
+    auto tools = tk::Home::isolated("hookrt-tools", true);   // the published index's packages
     auto fetched = tools.xlings({"install", "-y", "xim:busybox", "xim:bwrap"}, {}, std::chrono::minutes(10));
     expect(fatal(eq(fetched.exit_code, 0))) << fetched.transcript();
     const auto busybox = find_in(tools.dir() / "data/xpkgs", "busybox");

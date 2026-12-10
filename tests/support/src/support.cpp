@@ -107,6 +107,8 @@ bool quiet_ok(const std::vector<std::string>& argv) {
 }
 
 std::optional<std::string> probe_uncached(std::string_view cap) {
+    // A name the table does not have is unknown on every system, before any system's answer.
+    if (std::ranges::find(kCapabilities, cap) == kCapabilities.end()) return "unknown capability";
     if (cap == "linux") {
         if constexpr (is_linux) return std::nullopt;
         else return "not Linux";

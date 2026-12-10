@@ -14,8 +14,10 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Box {
-    tk::Home home = tk::Home::isolated("home-ro");
-    Box() {
+    tk::Home home;
+    // `network`: the home reads the published index (a case that installs a real package), not
+    // the HTTP fixture's.
+    explicit Box(bool network = false) : home(tk::Home::isolated("home-ro", network)) {
         home.seed_sandbox_backend();
         for (auto n : {"box", "other"}) {
             auto r = home.xlings({"subos", "new", n});
@@ -131,7 +133,7 @@ Suite SubosHomeReadOnly__FetchDenyAndAskAreDecidedOutside{"SubosHomeReadOnly.Fet
 }};
 
 Suite SubosHomeReadOnly__AutoFetchInstallsFromInsideAndInstallSubosFromOutside{"SubosHomeReadOnly.AutoFetchInstallsFromInsideAndInstallSubosFromOutside", tag{"area:subos"}, tag{"slow"}, clause{"PERM-FETCH-AUTO"}, clause{"PERM-INSTALL-SUBOS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::network, resource{"serial:sandbox"}, [] {
-    Box box;
+    Box box{true};
     expect(fatal(eq(box.home.xlings({"self", "init"}, {}, std::chrono::minutes(5)).exit_code, 0)));
     auto outside = box.home.xlings({"install", "-y", "ninja", "--subos", "other"}, {},
                                    std::chrono::minutes(5));
