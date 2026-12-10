@@ -65,6 +65,15 @@ jobs:
             "- HypervisorPlatform feature: $whp",
             "- Microsoft-Hyper-V feature: $hv"
           )
+          # What a whp back end would ask: WHvGetCapability(HypervisorPresent).
+          Add-Type -TypeDefinition @"
+          using System; using System.Runtime.InteropServices;
+          public static class Whp {
+            [DllImport("WinHvPlatform.dll")] public static extern int WHvGetCapability(int code, out int buf, int size, out int written);
+          }
+          "@ -ErrorAction SilentlyContinue
+          try { $present = 0; $w = 0; $hr = [Whp]::WHvGetCapability(0, [ref]$present, 4, [ref]$w); $lines += "- WHvGetCapability(HypervisorPresent): hr=0x$('{0:X8}' -f $hr) present=$present" }
+          catch { $lines += "- WHvGetCapability: $($_.Exception.Message)" }
           $lines | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
 
   build-and-test:
