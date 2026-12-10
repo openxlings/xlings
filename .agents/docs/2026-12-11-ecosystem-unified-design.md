@@ -915,6 +915,12 @@ X2a 按区域进行，每个区域的做法相同：`mcpplibs.os` 回答的，�
 有持久状态或跨版本约定的（文件身份写进了槽位记录、锁与老版本互斥），换到 `mcpplibs.os` 前先核对两边一致；不一致的
 留在宿主单元。
 
+按这个做法，`modules/platform` 已没有预处理分支：每个区域（os、文件系统、网络、进程与 worker、隔离、机器的 /etc）
+的系统一侧都是 `src/os/host/` 里按目标选择的单元，Linux 与 macOS 共用 POSIX 的那一份，两者不同的几处（close_range、
+pidfd、SIGPIPE 的写法、本地套接字的长路径与报文、共享内存）各是 `host/linux.cpp`、`host/macos.cpp` 里的一个函数；架构
+的差别是 `mcpplibs::os::ARCH` 上的 `if constexpr`。镜像（openkal）的单元已有 os、文件系统、流式运行、套接字（暂答
+"镜像里还没有"），进程与 worker 的镜像单元属镜像线（X5c）。
+
 ### 9.2 一个镜像里只有一个 C 库
 
 镜像用 LLVM、libc++、openkal-musl（`openkal-platform` 一个版本组）。xlings 在 Linux 上从 gcc + libstdc++ 换到这

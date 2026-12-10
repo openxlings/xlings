@@ -1,22 +1,14 @@
+// xlings.platform.worker on Linux and macOS (the manifest selects this unit); what the two answer
+// apart is in host/linux.cpp and host/macos.cpp.
 module;
 #include <cstdio>
-#if defined(_WIN32)
-#include <fcntl.h>
-#include <io.h>
-#include <sys/stat.h>
-#include <windows.h>
-#else
 #include <cerrno>
 #include <fcntl.h>
 #include <pthread.h>
-#if defined(__linux__)
-#include <sys/syscall.h>
-#endif
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#endif
 module xlings.platform.worker;
 import std;
 import xlings.platform;
@@ -33,13 +25,9 @@ std::optional<std::uintptr_t> number(std::string_view s) {
 bool read_all(int fd, void* data, std::size_t size) {
     auto* p = static_cast<char*>(data);
     while (size) {
-#if defined(_WIN32)
-        auto n = ::_read(fd, p, static_cast<unsigned>(std::min(size, std::size_t{1} << 20)));
-#else
         auto n = ::read(fd, p, size);
         if (n < 0 && errno == EINTR)
             continue;
-#endif
         if (n <= 0)
             return false;
         p += n;
@@ -48,7 +36,6 @@ bool read_all(int fd, void* data, std::size_t size) {
     return true;
 }
 bool write_all(int fd, const void* data, std::size_t size) {
-#if !defined(_WIN32)
     struct PipeSignalGuard {
         sigset_t blocked{}, previous{};
         bool was_pending{false};
@@ -70,17 +57,12 @@ bool write_all(int fd, const void* data, std::size_t size) {
             pthread_sigmask(SIG_SETMASK, &previous, nullptr);
         }
     } guard;
-#endif
 
     const auto* p = static_cast<const char*>(data);
     while (size) {
-#if defined(_WIN32)
-        auto n = ::_write(fd, p, static_cast<unsigned>(std::min(size, std::size_t{1} << 20)));
-#else
         auto n = ::write(fd, p, size);
         if (n < 0 && errno == EINTR)
             continue;
-#endif
         if (n <= 0)
             return false;
         p += n;
@@ -88,82 +70,23 @@ bool write_all(int fd, const void* data, std::size_t size) {
     }
     return true;
 }
-#if !defined(_WIN32)
 void close_except(std::initializer_list<int> descriptors) {
     std::vector<int> keep{0, 1, 2};
     keep.insert(keep.end(), descriptors.begin(), descriptors.end());
     std::ranges::sort(keep);
     keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
-#if defined(__linux__)
-    unsigned next = 3;
-    bool supported = true;
-    for (int fd : keep) {
-        if (fd < 3)
-            continue;
-        if (next < static_cast<unsigned>(fd) &&
-            ::syscall(436, next, static_cast<unsigned>(fd) - 1, 0) != 0)
-            supported = false;
-        next = static_cast<unsigned>(fd) + 1;
-    }
-    if (::syscall(436, next, std::numeric_limits<unsigned>::max(), 0) != 0)
-        supported = false;
-    if (supported)
+    if (xlings::platform_impl::close_ranges_except(keep))
         return;
-#endif
     const auto limit = ::sysconf(_SC_OPEN_MAX);
     for (int fd = 3; fd < limit; ++fd)
         if (!std::binary_search(keep.begin(), keep.end(), fd))
             ::close(fd);
 }
-#endif
-#if defined(_WIN32)
-std::wstring wide(std::string_view s) {
-    int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(),
-                                    static_cast<int>(s.size()), nullptr, 0);
-    if (!count && !s.empty())
-        throw std::runtime_error("invalid UTF-8 worker argument");
-    std::wstring v(count, L'\0');
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), static_cast<int>(s.size()),
-                        v.data(), count);
-    return v;
-}
-std::wstring quote(const std::wstring& s) {
-    std::wstring r = L"\"";
-    unsigned slashes = 0;
-    for (wchar_t c : s) {
-        if (c == L'\\') {
-            ++slashes;
-            continue;
-        }
-        r.append(c == L'"' ? 2 * slashes + 1 : slashes, L'\\');
-        slashes = 0;
-        r += c;
-    }
-    r.append(2 * slashes, L'\\');
-    r += L'"';
-    return r;
-}
-#endif
 } // namespace
 std::optional<Channel> attach(std::string_view r, std::string_view w) {
     auto a = number(r), b = number(w);
     if (!a || !b || *a == *b)
         return std::nullopt;
-#if defined(_WIN32)
-    auto rh = reinterpret_cast<HANDLE>(*a), wh = reinterpret_cast<HANDLE>(*b);
-    SetHandleInformation(rh, HANDLE_FLAG_INHERIT, 0);
-    SetHandleInformation(wh, HANDLE_FLAG_INHERIT, 0);
-    int rd = ::_open_osfhandle(static_cast<std::intptr_t>(*a), _O_RDONLY | _O_BINARY);
-    int wr = ::_open_osfhandle(static_cast<std::intptr_t>(*b), _O_WRONLY | _O_BINARY);
-    if (rd < 0 || wr < 0) {
-        if (rd >= 0)
-            ::_close(rd);
-        if (wr >= 0)
-            ::_close(wr);
-        return std::nullopt;
-    }
-    return Channel{rd, wr};
-#else
     if (*a > static_cast<unsigned>(std::numeric_limits<int>::max()) ||
         *b > static_cast<unsigned>(std::numeric_limits<int>::max()))
         return std::nullopt;
@@ -171,7 +94,6 @@ std::optional<Channel> attach(std::string_view r, std::string_view w) {
     if (!platform::set_inheritable(c.read, false) || !platform::set_inheritable(c.write, false))
         return std::nullopt;
     return c;
-#endif
 }
 void close(Channel& c) {
     for (auto fd : {c.read, c.write})
@@ -232,25 +154,6 @@ std::expected<std::string, std::string> read_log(const std::filesystem::path& ro
     if (name.empty() || name.find('/') != std::string_view::npos ||
         name.find('\\') != std::string_view::npos || name == "." || name == "..")
         return std::unexpected("invalid recipe log name");
-#if defined(_WIN32)
-    const auto path = root / std::filesystem::path(name);
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ,
-                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                              OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-        return std::unexpected("cannot read recipe log");
-    BY_HANDLE_FILE_INFORMATION info{};
-    if (!GetFileInformationByHandle(file, &info) ||
-        (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
-        CloseHandle(file);
-        return std::unexpected("recipe log must be a regular file");
-    }
-    int fd = ::_open_osfhandle(reinterpret_cast<std::intptr_t>(file), _O_RDONLY | _O_BINARY);
-    if (fd < 0) {
-        CloseHandle(file);
-        return std::unexpected("cannot attach recipe log");
-    }
-#else
     int directory = ::open(root.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (directory < 0)
         return std::unexpected("cannot open owned recipe directory");
@@ -264,7 +167,6 @@ std::expected<std::string, std::string> read_log(const std::filesystem::path& ro
         ::close(fd);
         return std::unexpected("recipe log must be a regular file");
     }
-#endif
     struct Cleanup {
         int fd;
         ~Cleanup() {
@@ -274,13 +176,9 @@ std::expected<std::string, std::string> read_log(const std::filesystem::path& ro
     std::string contents;
     std::array<char, 16384> buffer{};
     while (true) {
-#if defined(_WIN32)
-        auto count = ::_read(fd, buffer.data(), static_cast<unsigned>(buffer.size()));
-#else
         auto count = ::read(fd, buffer.data(), buffer.size());
         if (count < 0 && errno == EINTR)
             continue;
-#endif
         if (count == 0)
             break;
         if (count < 0)
@@ -292,18 +190,6 @@ std::expected<std::string, std::string> read_log(const std::filesystem::path& ro
     return contents;
 }
 bool prepare_log(const std::filesystem::path& path) {
-#if defined(_WIN32)
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE,
-                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                              OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-        return false;
-    BY_HANDLE_FILE_INFORMATION info{};
-    bool ok = GetFileInformationByHandle(file, &info) &&
-              !(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY));
-    CloseHandle(file);
-    return ok;
-#else
     int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0)
         return false;
@@ -311,7 +197,6 @@ bool prepare_log(const std::filesystem::path& path) {
     bool ok = ::fstat(fd, &info) == 0 && S_ISREG(info.st_mode);
     ::close(fd);
     return ok;
-#endif
 }
 struct OutputCapture::State {
     int saved_out{-1};
@@ -321,19 +206,10 @@ struct OutputCapture::State {
         std::cout.flush();
         std::cerr.flush();
         std::fflush(nullptr);
-#if defined(_WIN32)
-        if (saved_out >= 0)
-            ::_dup2(saved_out, 1);
-        if (saved_error >= 0)
-            ::_dup2(saved_error, 2);
-        SetStdHandle(STD_OUTPUT_HANDLE, reinterpret_cast<HANDLE>(::_get_osfhandle(1)));
-        SetStdHandle(STD_ERROR_HANDLE, reinterpret_cast<HANDLE>(::_get_osfhandle(2)));
-#else
         if (saved_out >= 0)
             ::dup2(saved_out, 1);
         if (saved_error >= 0)
             ::dup2(saved_error, 2);
-#endif
         for (int fd : {saved_out, saved_error, destination})
             platform::close_fd(fd);
     }
@@ -343,17 +219,6 @@ OutputCapture::OutputCapture(const std::filesystem::path& path)
     std::cout.flush();
     std::cerr.flush();
     std::fflush(nullptr);
-#if defined(_WIN32)
-    state_->saved_out = ::_dup(1);
-    state_->saved_error = ::_dup(2);
-    state_->destination =
-        ::_wopen(path.c_str(), _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE);
-    if (state_->saved_out < 0 || state_->saved_error < 0 || state_->destination < 0 ||
-        ::_dup2(state_->destination, 1) != 0 || ::_dup2(state_->destination, 2) != 0)
-        throw std::runtime_error("cannot capture recipe output");
-    SetStdHandle(STD_OUTPUT_HANDLE, reinterpret_cast<HANDLE>(::_get_osfhandle(1)));
-    SetStdHandle(STD_ERROR_HANDLE, reinterpret_cast<HANDLE>(::_get_osfhandle(2)));
-#else
     state_->saved_out = ::fcntl(1, F_DUPFD_CLOEXEC, 6);
     state_->saved_error = ::fcntl(2, F_DUPFD_CLOEXEC, 6);
     state_->destination =
@@ -362,43 +227,27 @@ OutputCapture::OutputCapture(const std::filesystem::path& path)
     if (state_->saved_out < 0 || state_->saved_error < 0 || state_->destination < 0 ||
         ::dup2(state_->destination, 1) < 0 || ::dup2(state_->destination, 2) < 0)
         throw std::runtime_error(std::format("cannot capture recipe output in {}: {}", path.string(), std::strerror(errno)));
-#endif
 }
 OutputCapture::~OutputCapture() = default;
 struct Process::State {
     Channel channel;
-#if defined(_WIN32)
-    HANDLE process{};
-#else
     int pid{-1};
     int pasta_pidfd{-1};
     int net_listener{-1};
     int proxy_bridge{-1};
     std::atomic<bool> stopping{false};
     std::thread observer;
-#endif
     ~State() {
         close(channel);
-#if defined(_WIN32)
-        if (process) {
-            if (WaitForSingleObject(process, 1000) == WAIT_TIMEOUT) {
-                TerminateProcess(process, 125);
-                WaitForSingleObject(process, INFINITE);
-            }
-            CloseHandle(process);
-        }
-#else
         stopping.store(true);
         if (observer.joinable())
             observer.join();
         platform::close_fd(net_listener);
         platform::close_fd(proxy_bridge);
-#if defined(__linux__)
         if (pasta_pidfd >= 0) {
-            (void)::syscall(424, pasta_pidfd, SIGTERM, nullptr, 0);
+            (void)xlings::platform_impl::signal_pidfd(pasta_pidfd, SIGTERM);
             platform::close_fd(pasta_pidfd);
         }
-#endif
         if (pid > 0) {
             int status{};
             if (::waitpid(pid, &status, WNOHANG) == 0) {
@@ -408,7 +257,6 @@ struct Process::State {
                 }
             }
         }
-#endif
     }
 };
 Process::Process(std::unique_ptr<State> s) : state_(std::move(s)) {
@@ -423,60 +271,6 @@ std::expected<Process, std::string> Process::launch(const std::vector<std::strin
         return std::unexpected("empty Lua worker command");
     auto state = std::make_unique<State>();
     auto argv = input;
-#if defined(_WIN32)
-    if (!network.pasta.empty() || network.proxy || trace.enabled)
-        return std::unexpected("worker kernel isolation mechanisms are unavailable");
-    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-    HANDLE cr{}, pw{}, pr{}, cw{};
-    if (!CreatePipe(&cr, &pw, &sa, 0))
-        return std::unexpected("cannot create Lua worker request pipe");
-    if (!CreatePipe(&pr, &cw, &sa, 0)) {
-        CloseHandle(cr);
-        CloseHandle(pw);
-        return std::unexpected("cannot create Lua worker response pipe");
-    }
-    SetHandleInformation(pw, HANDLE_FLAG_INHERIT, 0);
-    SetHandleInformation(pr, HANDLE_FLAG_INHERIT, 0);
-    for (auto& a : argv) {
-        if (a == kReadToken)
-            a = std::to_string(reinterpret_cast<std::uintptr_t>(cr));
-        if (a == kWriteToken)
-            a = std::to_string(reinterpret_cast<std::uintptr_t>(cw));
-    }
-    std::wstring command, environment;
-    for (const auto& a : argv) {
-        if (!command.empty())
-            command += L' ';
-        command += quote(wide(a));
-    }
-    for (const auto& [k, v] : env) {
-        environment += wide(k + "=" + v);
-        environment += L'\0';
-    }
-    environment += L'\0';
-    if (env.empty())
-        environment += L'\0';
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    const auto exe = wide(argv.front());
-    bool ok = CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
-                             CREATE_UNICODE_ENVIRONMENT, environment.data(), nullptr, &si, &pi);
-    CloseHandle(cr);
-    CloseHandle(cw);
-    if (!ok) {
-        CloseHandle(pw);
-        CloseHandle(pr);
-        return std::unexpected("cannot launch Lua worker: " + std::to_string(GetLastError()));
-    }
-    CloseHandle(pi.hThread);
-    state->process = pi.hProcess;
-    state->channel = {
-        ::_open_osfhandle(reinterpret_cast<std::intptr_t>(pr), _O_RDONLY | _O_BINARY),
-        ::_open_osfhandle(reinterpret_cast<std::intptr_t>(pw), _O_WRONLY | _O_BINARY)};
-    if (state->channel.read < 0 || state->channel.write < 0)
-        return std::unexpected("cannot attach Lua worker pipes");
-#else
     auto request = platform::make_pipe(), response = platform::make_pipe();
     if (!request)
         return std::unexpected("cannot create Lua worker request pipe");
@@ -641,14 +435,10 @@ std::expected<Process, std::string> Process::launch(const std::vector<std::strin
                 int pasta_pid{};
                 established = static_cast<bool>(pid_file >> pasta_pid) && pasta_pid > 1 &&
                               pasta_pid != platform::get_pid();
-#if defined(__linux__)
-                if (established) {
-                    state->pasta_pidfd = static_cast<int>(::syscall(434, pasta_pid, 0));
+                if (established) {   // a descriptor of the process (Linux's pidfd; none elsewhere)
+                    state->pasta_pidfd = xlings::platform_impl::open_pidfd(pasta_pid);
                     established = state->pasta_pidfd >= 0;
                 }
-#else
-                established = false;
-#endif
             }
         }
         const char proceed = established ? 1 : 0;
@@ -732,7 +522,6 @@ std::expected<Process, std::string> Process::launch(const std::vector<std::strin
                 }
             });
     }
-#endif
     return Process(std::move(state));
 }
 std::expected<std::string, std::string> Process::exchange(std::string_view message) {

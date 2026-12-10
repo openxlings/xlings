@@ -1,10 +1,11 @@
+// xlings.platform:isolation on Linux: namespaces, mounts, Landlock, seccomp (the manifest selects
+// this unit).
 module;
 
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#if defined(__linux__)
 #include <dirent.h>
 #include <fcntl.h>
 #include <sched.h>
@@ -19,20 +20,15 @@ module;
 #include <sys/wait.h>
 #include <unistd.h>
 #include "seccomp_abi.hpp"
-#elif defined(__APPLE__)
-#include <sys/stat.h>
-#include <sys/utsname.h>
-#endif
 
 module xlings.platform;
 
 import std;
+import mcpplibs.os;
 
 namespace xlings::platform {
 
 namespace fs = std::filesystem;
-
-#if defined(__linux__)
 
 // ── namespaces ───────────────────────────────────────────────────────
 
@@ -234,7 +230,7 @@ std::vector<std::uint8_t> block_terminal_injection() {
     const std::uint16_t LD_W_ABS = BPF_LD | BPF_W | BPF_ABS;
     const std::uint16_t JEQ_K = BPF_JMP | BPF_JEQ | BPF_K;
     std::vector<Insn> p;
-#if defined(__x86_64__)
+    if constexpr (mcpplibs::os::ARCH == mcpplibs::os::architecture::x86_64) {
     // arch == x86_64 -> native block; arch == i386 -> compat block; else allow
     //   [0] ld arch
     //   [1] jeq x86_64 -> [3]
@@ -256,16 +252,16 @@ std::vector<std::uint8_t> block_terminal_injection() {
     p.insert(p.end(), x32.begin(), x32.end());
     p.push_back(stmt(LD_W_ABS, OFF_NR));
     p.insert(p.end(), compat.begin(), compat.end());
-#elif defined(__aarch64__)
+    } else if constexpr (mcpplibs::os::ARCH == mcpplibs::os::architecture::aarch64) {
     p.push_back(stmt(LD_W_ABS, OFF_ARCH));
     p.push_back(jump(JEQ_K, AUDIT_ARCH_AARCH64, 1, 0));
     p.push_back(stmt(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
     p.push_back(stmt(LD_W_ABS, OFF_NR));
     auto native = ioctl_check(NR_IOCTL_AARCH64);
     p.insert(p.end(), native.begin(), native.end());
-#else
+    } else {
     return {};
-#endif
+    }
     return encode(p);
 }
 
@@ -283,13 +279,11 @@ constexpr auto kNotifIdValid = seccomp_abi::kIdValid;
 constexpr auto kRetUserNotif = seccomp_abi::kNotify, kRetAllow = seccomp_abi::kAllow;
 constexpr auto kSetModeFilter = seccomp_abi::kFilter, kFlagNewListener = seccomp_abi::kNewListener;
 constexpr auto kUserNotifContinue = seccomp_abi::kContinue;
-#if defined(__x86_64__)
-constexpr std::uint32_t kArch = 0xC000003EU, kExecve = 59, kExecveat = 322;
-#elif defined(__aarch64__)
-constexpr std::uint32_t kArch = 0xC00000B7U, kExecve = 221, kExecveat = 281;
-#else
-constexpr std::uint32_t kArch = 0, kExecve = 0, kExecveat = 0;
-#endif
+constexpr bool kX86_64 = mcpplibs::os::ARCH == mcpplibs::os::architecture::x86_64;
+constexpr bool kAarch64 = mcpplibs::os::ARCH == mcpplibs::os::architecture::aarch64;
+constexpr std::uint32_t kArch = kX86_64 ? 0xC000003EU : kAarch64 ? 0xC00000B7U : 0;
+constexpr std::uint32_t kExecve = kX86_64 ? 59 : kAarch64 ? 221 : 0;
+constexpr std::uint32_t kExecveat = kX86_64 ? 322 : kAarch64 ? 281 : 0;
 
 // A NUL-terminated string from another process's memory.
 std::string read_remote_string(pid_t pid, std::uint64_t addr) {
@@ -632,79 +626,5 @@ void power_off() {
     ::reboot(RB_POWER_OFF);
     ::_exit(0);
 }
-
-#else
-
-bool enter_private_network(unsigned, unsigned) { return false; }
-bool userns_can_mount() { return false; }
-
-namespace landlock {
-int abi() { return 0; }
-std::expected<void, std::string> restrict_writes(std::span<const fs::path>, bool) {
-    return std::unexpected("Landlock is Linux-only");
-}
-}  // namespace landlock
-
-namespace seccomp {
-std::vector<std::uint8_t> block_terminal_injection() { return {}; }
-std::size_t instruction_count(std::span<const std::uint8_t> program) { return program.size() / 8; }
-int exec_listener() { return -1; }
-std::optional<ExecNotice> next_exec(int) { return std::nullopt; }
-bool complete_exec(int, std::uint64_t, bool) { return false; }
-}  // namespace seccomp
-
-std::expected<void, std::string> copy_into_beneath(const fs::path& src, const fs::path& root, const fs::path& rel) {
-    std::error_code ec;
-    auto to = root / rel;
-    if (fs::is_directory(to, ec) && !fs::is_directory(src, ec)) to /= src.filename();
-    fs::create_directories(to.parent_path(), ec);
-    fs::copy(src, to, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-    if (ec) return std::unexpected("copy failed: " + ec.message());
-    return {};
-}
-
-std::expected<void, std::string> copy_out_of_beneath(const fs::path& root, const fs::path& rel, const fs::path& dst) {
-    std::error_code ec;
-    fs::copy(root / rel, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing
-                                  | fs::copy_options::copy_symlinks, ec);
-    if (ec) return std::unexpected("copy failed: " + ec.message());
-    return {};
-}
-
-std::optional<FileOwnership> file_ownership(const fs::path& path) {
-#if defined(__APPLE__)
-    struct stat st{};
-    if (::stat(path.c_str(), &st) != 0) return std::nullopt;
-    return FileOwnership{ static_cast<unsigned>(st.st_uid), static_cast<unsigned>(st.st_mode) };
-#else
-    (void)path;
-    return std::nullopt;
-#endif
-}
-
-bool mount_kernel_fs(std::string_view, const fs::path&) { return false; }
-bool mount_tmpfs(const fs::path&, unsigned, bool) { return false; }
-bool remount_root_rw() { return false; }
-bool is_pid1() { return false; }
-bool hold_across_exec(const fs::path&) { return false; }
-bool mount_9p(std::string_view, const fs::path&, bool) { return false; }
-bool mount_virtiofs(std::string_view, const fs::path&, bool) { return false; }
-bool move_mount(const fs::path&, const fs::path&) { return false; }
-bool bind_mount(const fs::path&, const fs::path&) { return false; }
-bool switch_root(const fs::path&) { return false; }
-bool own_by_root(const fs::path&, unsigned) { return false; }
-void power_off() { std::exit(0); }
-bool set_hostname(std::string_view) { return false; }
-
-std::string kernel_release() {
-#if defined(__APPLE__)
-    struct utsname u{};
-    return ::uname(&u) == 0 ? std::string(u.release) : std::string{};
-#else
-    return {};
-#endif
-}
-
-#endif
 
 }  // namespace xlings::platform

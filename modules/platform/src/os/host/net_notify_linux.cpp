@@ -1,6 +1,6 @@
+// xlings.platform net_notify on Linux (the manifest selects this unit).
 module;
 
-#if defined(__linux__)
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstddef>
@@ -14,28 +14,24 @@ module;
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <unistd.h>
-#endif
 
 module xlings.platform;
 
 import :net_notify;
 
 import std;
+import mcpplibs.os;
 
 namespace xlings::platform::net_notify {
-#if defined(__linux__)
 namespace {
 bool remote_(int pid, std::uint64_t address, void* result, std::size_t size) {
     iovec local{result, size}, distant{reinterpret_cast<void*>(address), size};
     return ::process_vm_readv(pid, &local, 1, &distant, 1, 0) == static_cast<ssize_t>(size);
 }
-#if defined(__x86_64__)
-constexpr std::uint32_t ARCH { AUDIT_ARCH_X86_64 };
-#elif defined(__aarch64__)
-constexpr std::uint32_t ARCH { AUDIT_ARCH_AARCH64 };
-#else
-constexpr std::uint32_t ARCH { 0 };
-#endif
+constexpr std::uint32_t ARCH {
+    mcpplibs::os::ARCH == mcpplibs::os::architecture::x86_64  ? std::uint32_t{AUDIT_ARCH_X86_64}
+  : mcpplibs::os::ARCH == mcpplibs::os::architecture::aarch64 ? std::uint32_t{AUDIT_ARCH_AARCH64}
+                                                              : std::uint32_t{0} };
 }
 int listener(Selection selection) {
     if constexpr (ARCH == 0) return -1;
@@ -55,11 +51,11 @@ int listener(Selection selection) {
         for (const auto syscall : {SYS_connect, SYS_sendto, SYS_sendmsg, SYS_sendmmsg}) notify(syscall);
     if (selection.exec)
         for (const auto syscall : {SYS_execve, SYS_execveat}) notify(syscall);
-#if defined(__x86_64__)
-    // x32 shares AUDIT_ARCH_X86_64 and encodes a different syscall table.
-    filter.push_back({static_cast<unsigned short>(BPF_JMP | BPF_JSET | BPF_K), 0, 1, 0x40000000U});
-    filter.push_back({static_cast<unsigned short>(BPF_RET | BPF_K), 0, 0, seccomp_abi::kKill});
-#endif
+    if constexpr (mcpplibs::os::ARCH == mcpplibs::os::architecture::x86_64) {
+        // x32 shares AUDIT_ARCH_X86_64 and encodes a different syscall table.
+        filter.push_back({static_cast<unsigned short>(BPF_JMP | BPF_JSET | BPF_K), 0, 1, 0x40000000U});
+        filter.push_back({static_cast<unsigned short>(BPF_RET | BPF_K), 0, 0, seccomp_abi::kKill});
+    }
     filter.push_back({static_cast<unsigned short>(BPF_RET | BPF_K), 0, 0, seccomp_abi::kAllow});
     sock_fprog program{static_cast<unsigned short>(filter.size()), filter.data()};
     if (::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return -1;
@@ -140,9 +136,4 @@ bool complete(int listenerFd, std::uint64_t id, bool allow) {
     response.flags = allow ? seccomp_abi::kContinue : 0;
     return ::ioctl(listenerFd, seccomp_abi::kSend, &response) == 0;
 }
-#else
-int listener(Selection) { return -1; }
-std::optional<Notice> next(int) { return std::nullopt; }
-bool complete(int, std::uint64_t, bool) { return false; }
-#endif
 }  // namespace xlings::platform::net_notify

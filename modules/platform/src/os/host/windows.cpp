@@ -866,3 +866,28 @@ namespace xlings::platform_impl {
 bool clone_file(const std::filesystem::path&, const std::filesystem::path&) { return false; }
 
 }  // namespace xlings::platform_impl
+
+namespace xlings::platform {
+
+std::optional<FileOwnership> file_ownership(const std::filesystem::path&) { return std::nullopt; }
+std::string kernel_release() { return {}; }
+
+}  // namespace xlings::platform
+
+namespace xlings::platform_impl {
+
+std::vector<std::string> live_environment() {
+    std::vector<std::string> out;
+    wchar_t* block = ::GetEnvironmentStringsW();
+    for (const wchar_t* p = block; p && *p; p += std::wcslen(p) + 1) {
+        const std::wstring_view w(p);
+        const int n = ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+        std::string entry(static_cast<std::size_t>(n), '\0');
+        ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), entry.data(), n, nullptr, nullptr);
+        out.push_back(std::move(entry));
+    }
+    if (block) ::FreeEnvironmentStringsW(block);
+    return out;
+}
+
+}  // namespace xlings::platform_impl

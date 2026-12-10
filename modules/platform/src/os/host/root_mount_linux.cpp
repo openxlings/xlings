@@ -1,6 +1,6 @@
+// xlings.platform root_mount on Linux (the manifest selects this unit).
 module;
 
-#if defined(__linux__)
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -14,14 +14,11 @@ module;
 #include <sys/wait.h>
 #include <unistd.h>
 
-#endif
-
 module xlings.platform.root_mount;
 
 import std;
 
 namespace xlings::platform::root_mount {
-#if defined(__linux__)
 namespace {
 // Stable kernel ABIs; the static toolchain does not ship recent UAPI headers.
 struct OpenHow {
@@ -163,10 +160,8 @@ int publish(int tree, const std::string& destination) {
         ::syscall(kMoveMount, tree, "", AT_FDCWD, destination.c_str(), kMoveMountEmpty));
 }
 } // namespace
-#endif
 
 std::expected<std::array<int, 3>, std::string> capture() {
-#if defined(__linux__)
     std::array<int, 3> result{-1, -1, -1};
     constexpr const char* paths[]{"/proc/self/ns/user", "/proc/self/ns/mnt", "/"};
     for (std::size_t i = 0; i < result.size(); ++i) {
@@ -180,13 +175,9 @@ std::expected<std::array<int, 3>, std::string> capture() {
         }
     }
     return result;
-#else
-    return std::unexpected("root mount updates require Linux mount namespaces");
-#endif
 }
 
 std::expected<void, std::string> normalize(std::array<int, 3>& target) {
-#if defined(__linux__)
     if (::ioctl(target[0], NS_GET_NSTYPE) != CLONE_NEWUSER ||
         ::ioctl(target[1], NS_GET_NSTYPE) != CLONE_NEWNS)
         return std::unexpected("invalid captured root namespace descriptors");
@@ -224,15 +215,11 @@ std::expected<void, std::string> normalize(std::array<int, 3>& target) {
         if (descriptor == owner)
             descriptor = -1;
     return {};
-#else
-    return std::unexpected("root mount namespace authority requires Linux");
-#endif
 }
 
 std::expected<void, std::string> update(std::span<const int, 3> target,
                                         std::span<const Binding> add,
                                         std::span<const std::filesystem::path> remove) {
-#if defined(__linux__)
     if (::ioctl(target[0], NS_GET_NSTYPE) != CLONE_NEWUSER ||
         ::ioctl(target[1], NS_GET_NSTYPE) != CLONE_NEWNS)
         return std::unexpected("invalid root namespace descriptors");
@@ -474,8 +461,5 @@ std::expected<void, std::string> update(std::span<const int, 3> target,
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
         return std::unexpected("root mount update helper did not complete; end the session");
     return {};
-#else
-    return std::unexpected("root mount updates require Linux mount namespaces");
-#endif
 }
 } // namespace xlings::platform::root_mount

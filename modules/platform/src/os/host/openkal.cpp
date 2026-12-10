@@ -8,6 +8,7 @@ module;
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
 module xlings.platform;
 
@@ -192,6 +193,7 @@ namespace {
 // A program run with this one's streams, waited for: its exit code, 127 when it was not found,
 // 126 when it could not be started.
 int run_inherited_(os::process::spawn_options o) {
+    xlings::platform_impl::with_live_environment(o);
     o.in = os::process::stdio::inherit;
     o.out = os::process::stdio::inherit;
     o.err = os::process::stdio::inherit;
@@ -289,5 +291,23 @@ std::expected<bool, std::string> read_only_mount(const std::filesystem::path& pa
 namespace xlings::platform_impl {
 
 bool clone_file(const std::filesystem::path&, const std::filesystem::path&) { return false; }
+
+}  // namespace xlings::platform_impl
+
+namespace xlings::platform {
+
+std::optional<FileOwnership> file_ownership(const std::filesystem::path&) { return std::nullopt; }
+std::string kernel_release() { return {}; }
+
+}  // namespace xlings::platform
+
+namespace xlings::platform_impl {
+
+// The image's C library keeps the environment set_env_variable writes.
+std::vector<std::string> live_environment() {
+    std::vector<std::string> out;
+    for (char** e = environ; e && *e; ++e) out.emplace_back(*e);
+    return out;
+}
 
 }  // namespace xlings::platform_impl

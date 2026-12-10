@@ -5,6 +5,7 @@ module xlings.platform.duplex;
 
 import std;
 import mcpplibs.os;
+import xlings.platform;
 
 namespace xlings::platform::duplex {
 
@@ -37,6 +38,7 @@ std::unique_ptr<Child> Child::start(const std::vector<std::string>& argv, const 
     o.out = os::process::stdio::pipe;
     o.err = log.empty() ? os::process::stdio::null : os::process::stdio::pipe;
     o.own_unit = true;
+    xlings::platform_impl::with_live_environment(o);
     auto started = os::process::process::spawn(o);
     if (!started) {
         error = "the child could not be started: " + started.error().message();

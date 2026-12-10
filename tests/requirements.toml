@@ -1096,6 +1096,10 @@ status = "required"
 text = "a filesystem's type is the mount table's name for its device (9p2000.L answers statfs with the far side's type); 9p, virtiofs, NFS, SMB and FUSE are another machine's; a private directory of a user's on this machine's filesystem is the runtime directory, /run/user/<uid>, then <temp>/xlings-<uid>, only the user's"
 status = "required"
 
+[PLATFORM-SPAWN-LIVE-ENV]
+text = "a program xlings starts (a shell command captured, a cancellable command, a conversation over its streams) inherits xlings' environment as it is when it starts -- with what xlings set since its own start -- and a captured command's error stream is in its output"
+status = "required"
+
 [PLATFORM-ENV-LIST-DEFAULT]
 text = "a directory put in front of an unset or empty XDG_DATA_DIRS / XDG_CONFIG_DIRS keeps what the empty list meant (/usr/local/share:/usr/share, /etc/xdg) -- in a program's shim, a SubOS's session and `subos use`, and a machine's qemu; a list that is set is left as the session's"
 status = "required"

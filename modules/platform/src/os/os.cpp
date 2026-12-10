@@ -10,6 +10,17 @@ namespace os = mcpplibs::os;
 
 namespace xlings::platform_impl {
 
+// What a program xlings starts inherits: this process's environment now, set_env_variable's
+// changes included (os.cppm, live_environment).
+void with_live_environment(os::process::spawn_options& o) {
+    o.clear_env = true;
+    for (const auto& entry : live_environment()) {
+        const auto eq = entry.find('=', 1);   // Windows' "=C:=C:\\dir" names begin with '='
+        if (eq == std::string::npos) continue;
+        o.env.emplace_back(entry.substr(0, eq), entry.substr(eq + 1));
+    }
+}
+
 namespace {
 
 // The system's shell running one command line: `/bin/sh -c <cmd>`, or `cmd.exe /c <cmd>` handed the
@@ -29,6 +40,7 @@ os::process::spawn_options shell_(const std::string& cmd) {
     o.in = os::process::stdio::inherit;
     o.out = os::process::stdio::pipe;
     o.err = os::process::stdio::output;
+    with_live_environment(o);
     return o;
 }
 

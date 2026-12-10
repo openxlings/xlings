@@ -4,6 +4,7 @@
 module xlings.platform.stream;
 import std;
 import mcpplibs.os;
+import xlings.platform;
 
 namespace xlings::platform::stream {
 
@@ -21,6 +22,7 @@ int run(const std::vector<std::string>& argv,
     o.out = os::process::stdio::pipe;
     o.err = os::process::stdio::pipe;
     o.own_unit = true;
+    xlings::platform_impl::with_live_environment(o);
     auto started = os::process::process::spawn(o);
     if (!started) return started.error().code == os::errc::not_found ? 127 : 125;
     auto& child = *started;

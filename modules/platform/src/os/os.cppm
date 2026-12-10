@@ -11,6 +11,7 @@
 export module xlings.platform:os;
 
 import std;
+import mcpplibs.os;
 import xlings.runtime.cancellation;
 
 namespace xlings {
@@ -218,6 +219,34 @@ namespace platform_impl {
     // In a child between fork and exec: every descriptor from `first` up closed (close_range where
     // the kernel has it, else one by one below `limit`). Linux and macOS only.
     export void close_descriptors_from(int first, long limit);
+
+    // A socket that never raises SIGPIPE on a closed peer (SO_NOSIGPIPE where the system has it);
+    // false when it could not be made so. Linux and macOS only.
+    export bool socket_without_sigpipe(int socket);
+    // The flags of a send that never raises SIGPIPE (MSG_NOSIGNAL where the system has it).
+    export int send_without_sigpipe();
+
+    // In a child: end it when its parent ends (PR_SET_PDEATHSIG), false when the parent `parent`
+    // already has. True with nothing done where the system has no such request.
+    export bool die_with_parent(int parent);
+    // A name for a local socket at `path` short enough for sun_path, through a descriptor of its
+    // directory (`dirfd`, Linux: /proc/self/fd) or a short link (macOS); false when none can be made.
+    export bool short_socket_name(const std::filesystem::path& path, std::string& name, int& dirfd);
+
+    // In a child between fork and exec: every descriptor from 3 up closed but those in `keep`
+    // (sorted), by close_range; false where the kernel has none, and the caller closes one by one.
+    export bool close_ranges_except(const std::vector<int>& keep);
+    // A descriptor of the process `pid` (Linux's pidfd_open), -1 where there is none.
+    export int open_pidfd(int pid);
+    // `signal` sent through such a descriptor (pidfd_send_signal); false where there is none.
+    export bool signal_pidfd(int pidfd, int signal);
+
+    // This process's environment as it is now, `NAME=value` each: what set_env_variable changed
+    // since the start is in it. mcpplibs.os' view (and so the default environment of what it starts)
+    // is the one the program was started with, so a program xlings starts is given this one.
+    export std::vector<std::string> live_environment();
+    // `o` given that environment (clear_env and every variable).
+    export void with_live_environment(mcpplibs::os::process::spawn_options& o);
 
     // ─── Who this program runs as ───
     // Only the primitives live here; all policy (sudo parsing, chown-back) is in platform.cppm.
