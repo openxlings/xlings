@@ -50,3 +50,8 @@ harfbuzz = "14.3.0"
 libpng   = "1.6.43"
 # Scalable icons (SVG: design 2026-10-24 §9.5), rendered at the size drawn.
 nanosvg  = "2026.07.09"
+
+# wlroots declares its interface only when the unstable one is asked for; asked here, for the
+# binding's units, not by a #define in them (design 2026-12-11, D26).
+[build]
+cxxflags = ["-DWLR_USE_UNSTABLE"]

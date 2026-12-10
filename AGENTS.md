@@ -50,9 +50,10 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.
 ## Rules the code is checked against
 
 - **System headers and calls live in `modules/platform`** (plus the desktop
-  backends). Branch with `if constexpr (platform::is_windows)`, not `#if`; an `#if`
-  elsewhere needs `// platform-if-ok: <why>`. Everything is designed to build for
-  `<arch>-openkal` too (the ok image is the preferred distribution; design principle 21).
+  backends). No preprocessor branch or macro anywhere: `if constexpr` over mcpplibs.os'
+  constants; what one target alone has is a unit the manifest selects for it
+  (`modules/platform/src/os/host/`; `tools/lint_platform_branches.sh`). Everything is designed
+  to build for `<arch>-openkal` too (the ok image is the preferred distribution; design principle 21).
 - **C headers stay in their binding modules**: a library's header is read in one
   module that exports the names used (macros as constants) and is imported
   everywhere else (`xdesk.native.*`, `luban.desktop.imgui`; `tools/lint_c_headers.sh`).

@@ -10,16 +10,11 @@
 // Nothing here needs a system header: the kernel's answers are files.
 module;
 
-#if defined(__linux__)   // platform-if-ok: openhal-host's Linux source; one per platform
-#define OPENHAL_HOST_LINUX 1
-#endif
-
 module openhal.host;
 
 import std;
 import openhal;
 
-#if defined(OPENHAL_HOST_LINUX)   // platform-if-ok: see above
 namespace openhal::host::native {
 
 namespace {
@@ -217,4 +212,3 @@ Listing list(Kind kind) {
 }
 
 }  // namespace openhal::host::native
-#endif

@@ -6,26 +6,15 @@
 //   input    raw input: keyboards, pointers and other HID devices
 module;
 
-#if defined(_WIN32)   // platform-if-ok: openhal-host's Windows source; one per platform
-#define OPENHAL_HOST_WINDOWS 1
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 #include <windows.h>
 #include <dxgi.h>
 #include <mmsystem.h>
-#pragma comment(lib, "dxgi.lib")
-#pragma comment(lib, "user32.lib")
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "ole32.lib")
-#endif
 
 module openhal.host;
 
 import std;
 import openhal;
 
-#if defined(OPENHAL_HOST_WINDOWS)   // platform-if-ok: see above
 namespace openhal::host::native {
 
 namespace {
@@ -155,4 +144,3 @@ Listing list(Kind kind) {
 }
 
 }  // namespace openhal::host::native
-#endif

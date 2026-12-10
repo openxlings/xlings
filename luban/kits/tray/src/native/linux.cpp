@@ -3,8 +3,6 @@
 // org.freedesktop.Notifications. The socket is the only system call here.
 module;
 
-#if defined(__linux__)   // platform-if-ok: tray's Linux implementation; one per platform
-#define TRAY_LINUX 1
 #include <cerrno>
 #include <cstddef>
 #include <cstring>
@@ -13,14 +11,12 @@ module;
 #include <sys/un.h>
 #include <fcntl.h>
 #include <unistd.h>
-#endif
 
 module tray;
 
 import std;
 import tray.dbus;
 
-#if defined(TRAY_LINUX)   // platform-if-ok: see above
 namespace tray::native {
 
 namespace {
@@ -451,4 +447,3 @@ std::expected<std::unique_ptr<Icon>, std::string> create(std::string app_id, std
 }
 
 }  // namespace tray::native
-#endif

@@ -84,3 +84,12 @@ std::optional<std::string> environment(std::string_view name);
 bool spawn_detached(const std::vector<std::string>& argv);
 
 }  // namespace xbus::detail::backend
+
+// What Linux and macOS answer apart, for the POSIX backend (posix_linux.cpp, posix_macos.cpp).
+namespace xbus::detail::backend::sys {
+void no_sigpipe(int fd);
+bool short_name(const std::filesystem::path& path, std::string& name, int& dirfd);
+int send_flags();
+std::string peer(int fd);
+int anonymous_file(std::string_view name);
+}  // namespace xbus::detail::backend::sys

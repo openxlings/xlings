@@ -13,8 +13,22 @@ kind = "lib"
 [dependencies]
 openhal = { path = "../../specs/openhal" }
 
+[target.windows.build]
+sources = ["src/native/windows.cpp"]
+cxxflags = ["-DNOMINMAX"]
+ldflags = ["-ldxgi", "-luser32", "-lwinmm", "-lole32"]
+
+# The kit's modules, and its implementation for each target (src/native/): chosen here, never by
+# the preprocessor (design 2026-12-11, principle 20, D26).
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[target.linux.build]
+sources = ["src/native/linux.cpp"]
+
 [target.macos.build]
+sources = ["src/native/macos.cpp"]
 ldflags = ["-framework", "IOKit", "-framework", "CoreFoundation", "-framework", "CoreGraphics", "-framework", "CoreAudio"]
 
-[target.windows.build]
-ldflags = ["-ldxgi", "-luser32", "-lwinmm", "-lole32"]
+[target.'cfg(os = "openkal")'.build]
+sources = ["src/native/none.cpp"]

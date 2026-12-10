@@ -27,6 +27,15 @@ telemetry = { path = "../../kits/telemetry" }
 
 # A Mac's machines and its Luban host machine run on Virtualization.framework
 # (luban.vm.native.vz), called through the Objective-C runtime.
+# The binding of Virtualization.framework on macOS, its refusal elsewhere (src/native/): chosen
+# here, never by the preprocessor (design 2026-12-11, principle 20, D26).
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/vz.cppm"]
+
+[target.'cfg(not(macos))'.build]
+sources = ["src/native/vz_none.cpp"]
+
 [target.macos.build]
+sources = ["src/native/vz.cpp"]
 cxxflags = ["-fblocks"]
 ldflags = ["-framework", "Virtualization", "-framework", "Foundation", "-framework", "CoreFoundation", "-lobjc"]

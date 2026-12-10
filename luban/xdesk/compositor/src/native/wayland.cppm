@@ -8,7 +8,6 @@
 // is used (tools/lint_c_headers.sh).
 module;
 
-#define WLR_USE_UNSTABLE
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

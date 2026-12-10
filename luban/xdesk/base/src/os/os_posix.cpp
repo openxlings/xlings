@@ -1,7 +1,7 @@
 module;
 
-// The POSIX side of xdesk.os (os_windows.cpp is the other).
-#if !defined(_WIN32)   // platform-if-ok: xdesk.os is xdesk's own system layer; this file is its POSIX half
+// The POSIX side of xdesk.os (os_windows.cpp is the other; os_linux.cpp and os_macos.cpp what the
+// two POSIX systems answer apart). The manifest selects the units per target.
 #include <cerrno>
 #include <csignal>
 #include <cstring>
@@ -13,16 +13,11 @@ module;
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#if defined(__APPLE__)   // platform-if-ok: macOS gives a program its environment through _NSGetEnviron
-#include <crt_externs.h>
-#endif
-#endif
 
 module xdesk.os;
 
 import std;
 
-#if !defined(_WIN32)   // platform-if-ok: the POSIX half (see above)
 namespace xdesk::os {
 
 namespace {
@@ -120,11 +115,7 @@ std::optional<std::size_t> recv_with_fds(int sock, std::span<char> buf, std::vec
     std::array<char, CMSG_SPACE(sizeof(int) * 16)> control{};
     msg.msg_control = control.data();
     msg.msg_controllen = control.size();
-#if defined(MSG_CMSG_CLOEXEC)
-    constexpr int flags = MSG_CMSG_CLOEXEC;
-#else
-    constexpr int flags = 0;        // macOS: each one is made close-on-exec below
-#endif
+    const int flags = detail::receive_flags();   // MSG_CMSG_CLOEXEC; macOS: each made close-on-exec below
     ssize_t n;
     do { n = ::recvmsg(sock, &msg, flags); } while (n < 0 && errno == EINTR);
     if (n < 0) return std::nullopt;
@@ -134,7 +125,7 @@ std::optional<std::size_t> recv_with_fds(int sock, std::span<char> buf, std::vec
         for (std::size_t k = 0; k < count; ++k) {
             int fd = -1;
             std::memcpy(&fd, CMSG_DATA(cm) + k * sizeof(int), sizeof(int));
-            if constexpr (flags == 0) cloexec_(fd);
+            if (flags == 0) cloexec_(fd);
             fds.push_back(fd);
         }
     }
@@ -157,11 +148,7 @@ bool send_with_fds(int sock, std::string_view data, std::span<const int> fds) {
         cm->cmsg_len = CMSG_LEN(sizeof(int) * fds.size());
         std::memcpy(CMSG_DATA(cm), fds.data(), sizeof(int) * fds.size());
     }
-#if defined(MSG_NOSIGNAL)
-    constexpr int flags = MSG_NOSIGNAL;
-#else
-    constexpr int flags = 0;
-#endif
+    const int flags = detail::send_flags();   // MSG_NOSIGNAL where the system has it
     for (;;) {
         const auto n = ::sendmsg(sock, &msg, flags);
         if (n < 0 && errno == EINTR) continue;
@@ -193,11 +180,7 @@ int accept(int listener) {
 }
 
 std::optional<SharedMemory> shared_memory(std::size_t size) {
-#if defined(__linux__)   // platform-if-ok: xdesk.os is xdesk's own system layer (it does not use xlings.platform); memfd is Linux's
-    const int fd = ::memfd_create("xdesk", MFD_CLOEXEC);
-#else
-    const int fd = -1;
-#endif
+    const int fd = detail::anonymous_file();   // memfd on Linux; none elsewhere
     if (fd < 0) return std::nullopt;
     if (::ftruncate(fd, static_cast<off_t>(size)) != 0) { ::close(fd); return std::nullopt; }
     void* at = ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
@@ -229,11 +212,7 @@ fs::path executable() {
 
 std::map<std::string, std::string> environment() {
     std::map<std::string, std::string> out;
-#if defined(__APPLE__)   // platform-if-ok: see the include
-    char** const all = *::_NSGetEnviron();
-#else
-    char** const all = environ;
-#endif
+    char** const all = detail::environment_block();
     for (char** e = all; e && *e; ++e) {
         const std::string_view kv(*e);
         if (const auto eq = kv.find('='); eq != std::string_view::npos)
@@ -298,4 +277,3 @@ bool terminate(int pid) { return ::kill(pid, SIGTERM) == 0; }
 bool kill(int pid) { return ::kill(pid, SIGKILL) == 0; }
 
 }  // namespace xdesk::os
-#endif
