@@ -227,8 +227,13 @@ tags = ["suite:distro"]
 
 [programs."distro/luban_image_test"]
 command = ["bash", "-c", "bash luban/tests/e2e/luban_image_test.sh"]
-tags = ["suite:distro"]
+tags = ["suite:distro", "luban"]
 # platforms: linux
+
+[programs."wsl/wsl_import"]
+command = ["pwsh", "-NoProfile", "-File", "tests/e2e/wsl_import_test.ps1"]
+tags = ["suite:wsl"]
+# platforms: windows (WSL 2)
 
 [programs."aur/aur_package_test"]
 command = ["bash", "-c", "bash tests/e2e/aur_package_test.sh ${XLINGS_TARBALL}"]

@@ -1259,6 +1259,19 @@ CI 发现没跟上的一方。
 - **守住它**：覆盖整棵树的头文件 lint（§13.4）把测试树算在内：测试树里只有那一个封装模块的实现单元可以
   `#include`，任何文件不写 `#if`/`#ifdef`/`#define`。
 
+X1 转换时找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的）。每一项在 xlings 里的替代写在 `tools/ci/tests.py`
+或测试的封装模块里，带着缺口的编号，缺口发布后删掉：
+
+| 缺口 | 现在 | 要的 | xlings 里的替代 |
+|---|---|---|---|
+| U2 | `mtest.toml` 写了 `[host]` 时每次运行都先 `mcpp test --no-run` | `mtest run --no-host`：只跑 `mtest.toml` 列出的程序（没有构建的脚本 job、gate） | `tests.py --no-host`、`gate`：读一份去掉 `[host]` 的 `mtest.toml` |
+| U2 | 主机的参数只在 `[host] args` | 一次运行给 mcpp 的参数（`--profile asan`） | `tests.py --host-args` |
+| U2 | 用例里问不到"到目前为止失败了没有" | `current_case().failed()` | 夹具只在展开（致命的期望）时保留 home |
+| U2 | 能力的判定只回答真假，跳过的理由是"its test does not hold" | 判定带理由，跳过时写出 | 无；夹具的 `probe()` 有理由，未接到 mtest |
+| U2 | 测试程序不认识的选项被忽略，照常跑全部用例 | 不认识的选项是用法错误（退出码 2），`--help` 打印用法 | 无 |
+| U3 | `process` 不能在伪终端上启动程序，没有作业控制 | `spawn_options` 的终端与进程组 | 封装模块的运行器（POSIX） |
+| U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 封装模块的 `send_with_descriptors` |
+
 ### 16.2 CI
 
 | 仓库 | 线 |
@@ -2037,7 +2050,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
 | X1 | 全部测试转到 mtest（xlings 388 个文件，`luban/tests` 43 个）；`mtest.toml` 的 set、分片、台账；删除 `testkit` 与 xdev 的测试部分；测试的头文件（`xtest.hpp`、`*_support.hpp`）改成模块，测试读的系统头文件收进 `xlings.test.support.sys`，预处理分支改成 `if constexpr` 与 mtest 的平台属性（D25，§16.1） | X0 | 转换前后用例数与需求覆盖相同；三个系统的 CI 用时不长于转换前；测试只经 mtest 运行；测试树里除那一个封装模块的实现单元外没有 `#include`，没有预处理分支（`ftxui` 的一个测试随 U7） |
-| U2 | mtest 的缺口（X1 列出）；它的引擎升到 cmdline 0.5.0（§14.2） | X1 开始后 | 发布 |
+| U2 | mtest 的缺口（§16.1 的表）；它的引擎升到 cmdline 0.5.0（§14.2） | X1 开始后 | 发布；`tools/ci/tests.py` 里对应的替代删掉 |
 | X2a | `platform` 的 process、os、net、fs 改用 `mcpplibs.os`，逐个区域一个 commit；自己写的通用库换成 mcpp-index 的（§13.4），加库的来源 lint；libarchive 与 C 标准库的宏改用 mwrap（`mcpplibs.mwrap.libarchive`、`.libc`），ftxui 改用 U7 新建的 `mcpplibs.mwrap.ftxui`，头文件的 lint 覆盖整棵树（D25）。文件系统这一区域带上按卷的能力（`fs_caps`）；解包的链接策略收成按能力的一条规则，覆盖钩子的 `fs.extract`（§9.4） | X1 | 每个区域换完全量测试通过；`lint_platform_*` 的范围缩到原生程序；`EXTRACT-FILE-LINK-COPY` 扩到钩子，安装的解包路径上没有按平台的判断 |
 | U3 | `mcpplibs.os` 的缺口（X0、X2a 列出） | X0 | 发布 |
 | X2b | 宿主之门：协议、客户端（`base/kits/hostdoor`）、入口一侧的动词；`elevation`、`tools` 并入 | X2a、S1 | 身份、所有者、提权、宿主登记都经它；V3 有结论 |

@@ -243,8 +243,10 @@ jobs:
           # The pin comes from .xlings.json at runtime, not a literal -- a
           # literal here is a value that changes, and the next mcpp bump would
           # leave every workflow switching to the previous one.
-          pin="$(python3 -c 'import json;print(json.load(open(".xlings.json"))["workspace"]["mcpp"])' 2>/dev/null || true)"
-          [ -n "$pin" ] && xlings use mcpp "$pin" || true
+          for tool in mcpp mtest; do
+            pin="$(python3 -c "import json;print(json.load(open('.xlings.json'))['workspace']['$tool'])" 2>/dev/null || true)"
+            [ -n "$pin" ] && xlings use "$tool" "$pin" || true
+          done
 
           mcpp self version
 
@@ -303,11 +305,10 @@ jobs:
 
       # ── Phase 1.5: Unit Tests ────────────────────────────────────
 
+      # The capabilities this lane promises (tests/README.md): a case that
+      # needs one of them and finds it missing FAILS the job instead of
+      # skipping.
       - name: Build and run unit tests
-        env:
-          XDEV_LANE: macos-unit
-          XDEV_LANE_CAPS: macos,posix,pty,xlings-bin,sandbox
-          XDEV_SUMMARY: "1"
         run: |
           mcpp build
           mcpp build -p luban-tool
@@ -317,26 +318,10 @@ jobs:
             mcpp build -p xbus-tool
             mcpp build -p luban-os
           fi
-          mcpp build -p xdev
-          # A member's binary lands under the root's target/ or the member's
-          # own, depending on the mcpp version.
-          # The newest: a restored target may keep an older configuration's build beside this one's.
-          xdev="$(find target apps/xdev -name xdev -type f -perm -111 2>/dev/null | xargs ls -t | head -1)"
-          [[ -n "$xdev" ]] || { echo "::error::mcpp build -p xdev produced no xdev"; find . -name 'xdev*' -not -path './.git/*' | head; exit 1; }
-          xdev="$GITHUB_WORKSPACE/$xdev"
-          export XDEV_BIN="$xdev"
-          mkdir -p target/xdev/macos-xdev
-          printf '{"name":"macos-xdev","platform":"macos","run":"%s:%s","probes":{}}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > target/xdev/macos-xdev/lane.json
-          XTEST_META_OUT="$GITHUB_WORKSPACE/target/xdev/macos-xdev/meta.ndjson" \
-          XTEST_RESULTS_OUT="$GITHUB_WORKSPACE/target/xdev/macos-xdev/cases.ndjson" \
-            mcpp test -p xdev
-          # One build of every test (mcpp's patterns cannot leave a tree out);
-          # Luban's are not run while its CI is paused.
-          # Plain output: the JSON form's records name every source of every
-          # test, and none of a compiler's errors.
-          mcpp test --no-run
-          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
-          "$xdev" test --no-build "${skip[@]}" --out target/xdev/macos-unit
+          # The C++ programs, built by mtest's host (mcpp test --no-run) and
+          # run; Luban's cases are not run while its CI is paused.
+          python3 tools/ci/tests.py run --out target/mtest/macos-unit \
+            --caps macos,posix,pty,xlings-bin,sandbox -- --set cxx
 
       # A separate step, `if: failure()`, and not an `|| { ... }` on one
       # command.
@@ -490,8 +475,10 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-macos-unit
+          name: mtest-macos-unit
           path: |
-            target/xdev/
+            .mtest/
+            target/mtest/
             target/xtest-artifacts/
+          include-hidden-files: true
           if-no-files-found: ignore

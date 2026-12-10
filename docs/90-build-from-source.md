@@ -18,15 +18,14 @@ mcpp build -p luban-tool    # luban   -> .../bin/luban-tool/luban
 ## Test
 
 ```bash
-mcpp test                   # unit and C++ end-to-end tests (tests/**/test_*.cpp)
-mcpp build -p xdev
-XDEV=$(find target -path '*/bin/xdev/xdev' | head -1)
-$XDEV doctor                # which capabilities this machine can test
-$XDEV test --suite lint     # the repository's rules (tools/lint_*.sh)
+mcpp test                   # every C++ test program (tests/, luban/tests/), built and run
+mtest run --set cxx         # the same through the mtest engine (xlings install), stored and reported
+mtest run --tag suite:lint  # the repository's rules (tools/lint_*.sh)
 ```
 
-New tests are C++ with the testkit (`XTEST`, an isolated home per test). Every
-test names the requirements it covers (`tests/requirements.toml`). From China,
+Tests are mcpplibs.mtest programs (`tests/support`, an isolated home per case). Every
+case names the requirements it covers (`clause{"ID"}`, `tests/requirements.toml`);
+`tests/README.md` says how to write one. From China,
 set `XLINGS_TEST_MIRROR=CN` for the shell suites, or index syncs wait on
 unreachable hosts.
 

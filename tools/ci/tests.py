@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """CI's runs of the tests, through the mtest engine (design 2026-12-11 §16.1, X1).
 
-  tests.py run --out DIR [--caps a,b,...] [--pass CASE ...] [--count N] [--no-host] -- <mtest run arguments>
+  tests.py run --out DIR [--caps a,b,...] [--pass CASE ...] [--count N] [--no-host | --host-args "..."]
+               -- <mtest run arguments>
   tests.py gate --host SYSTEM --in DIR [--in DIR ...] [--set full]   (each DIR a job's attached store)
 
 `run` runs `mtest run <arguments>` with its report written into DIR (report.json, report.md,
@@ -16,16 +17,19 @@ the run to what the job promised:
            scripts): mtest is not to ask mcpp for its programs. mtest 0.11.3 always asks its host
            when mtest.toml names one, so the run reads a copy of mtest.toml without `[host]` (the
            gap U2 of design 2026-12-11 asks mtest for `run --no-host`; this goes with it)
+  --host-args  what mcpp is given for the programs (`--profile asan`): `[host] args` for this run
 
 The step summary gets mtest's markdown. The exit status is mtest's, or 1 when a promise fails.
 
 Every run joins the group of this CI run (`--group $GITHUB_RUN_ID`). `gate` takes each job's store
 in (`mtest ci collect`), writes the group's report (`mtest ci report`), and judges the group:
 failures, budgets and the requirement ledgers (`mtest gate`), and every program of mtest.toml against
-the hosts that ran it (`mtest ci coverage`). `--host` names the system whose CI the group is: an ID
+the hosts that ran it (`mtest ci coverage`; Luban's left out while paused). It reads mtest.toml
+without `[host]`: the gate's job has no build, and what it judges are the runs. `--host` names the system whose CI the group is: an ID
 another system proves (`hosts` in tests/requirements.toml) is left to that system's gate.
 """
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -52,16 +56,36 @@ def without_host(text):
     return ''.join(out)
 
 
-def run(args, rest):
+def with_host_args(text, host_args):
+    """mtest.toml whose `[host]` gives mcpp these arguments too (`[host] args`)."""
+    items = ', '.join(json.dumps(a) for a in host_args)
+    return text.replace('[host]\n', f'[host]\nargs = [{items}]\n', 1)
+
+
+@contextlib.contextmanager
+def config_for(leave_host_out=False, host_args=()):
+    """mtest.toml as this job reads it while the block runs: without `[host]`, or with the
+    arguments mcpp is given for its programs (`--profile asan`)."""
     config = Path('mtest.toml')
-    if args.no_host and config.exists():
-        original = config.read_text(encoding='utf-8')
-        config.write_text(without_host(original), encoding='utf-8')
-        try:
-            return run_engine(args, rest)
-        finally:
-            config.write_text(original, encoding='utf-8')
-    return run_engine(args, rest)
+    if not (leave_host_out or host_args) or not config.exists():
+        yield
+        return
+    original = config.read_text(encoding='utf-8')
+    text = without_host(original) if leave_host_out else with_host_args(original, host_args)
+    config.write_text(text, encoding='utf-8')
+    try:
+        yield
+    finally:
+        config.write_text(original, encoding='utf-8')
+
+
+def luban_left_out():
+    return os.environ.get('LUBAN_CI', 'off') != 'on'
+
+
+def run(args, rest):
+    with config_for(args.no_host, args.host_args.split() if args.host_args else ()):
+        return run_engine(args, rest)
 
 
 def run_engine(args, rest):
@@ -69,7 +93,7 @@ def run_engine(args, rest):
     out.mkdir(parents=True, exist_ok=True)
     cmd = ['mtest', 'run', *rest, '--report-json', str(out / 'report.json'),
            '--md', str(out / 'report.md'), '--junit', str(out / 'junit.xml')]
-    if os.environ.get('LUBAN_CI', 'off') != 'on' and '--tag' not in rest:
+    if luban_left_out() and '--tag' not in rest:
         cmd += ['--exclude-tag', 'luban']
     if os.environ.get('GITHUB_RUN_ID') and '--group' not in rest:
         cmd += ['--group', os.environ['GITHUB_RUN_ID']]
@@ -117,11 +141,14 @@ def gate(args):
             print('+', ' '.join(cmd), flush=True)
             status |= subprocess.call(cmd)
     grp = ['--group', group] if group else []
-    for cmd in (['mtest', 'ci', 'report', *grp],
-                ['mtest', 'gate', *grp, '--set', args.set or 'full'],
-                ['mtest', 'ci', 'coverage', *grp]):
-        print('+', ' '.join(cmd), flush=True)
-        status |= subprocess.call(cmd)
+    luban = ['--exclude-tag', 'luban'] if luban_left_out() else []
+    # The gate runs where no test was built: the programs it judges are the runs' own.
+    with config_for(leave_host_out=True):
+        for cmd in (['mtest', 'ci', 'report', *grp],
+                    ['mtest', 'gate', *grp, '--set', args.set or 'full'],
+                    ['mtest', 'ci', 'coverage', *grp, *luban]):
+            print('+', ' '.join(cmd), flush=True)
+            status |= subprocess.call(cmd)
     return 1 if status else 0
 
 
@@ -139,6 +166,7 @@ def main():
     r.add_argument('--pass', dest='passes', action='append')
     r.add_argument('--count', type=int)
     r.add_argument('--no-host', action='store_true')
+    r.add_argument('--host-args')
     g = sub.add_parser('gate')
     g.add_argument('--in', dest='ins', action='append')
     g.add_argument('--set')

@@ -241,8 +241,10 @@ runs:
         # The pin comes from .xlings.json at runtime, not a literal -- a
         # literal here is a value that changes, and the next mcpp bump would
         # leave every workflow switching to the previous one.
-        pin="$(python3 -c 'import json;print(json.load(open(".xlings.json"))["workspace"]["mcpp"])' 2>/dev/null || true)"
-        [ -n "$pin" ] && xlings use mcpp "$pin" || true
+        for tool in mcpp mtest; do
+          pin="$(python3 -c "import json;print(json.load(open('.xlings.json'))['workspace']['$tool'])" 2>/dev/null || true)"
+          [ -n "$pin" ] && xlings use "$tool" "$pin" || true
+        done
 
         mcpp self version
 
@@ -311,7 +313,7 @@ runs:
     # F13 in the SubOS design. GitHub's ubuntu-24.04 image restricts
     # unprivileged user namespaces through AppArmor; the lane lifts that for
     # itself -- what a user does about it is `xlings self doctor --isolation`.
-    # The job names its lane (XDEV_LANE, XDEV_LANE_CAPS).
+    # The job states what it promises (tools/ci/tests.py run --caps).
     - name: Lane capabilities (user namespaces, bwrap)
       if: inputs.sandbox == 'true'
       shell: bash

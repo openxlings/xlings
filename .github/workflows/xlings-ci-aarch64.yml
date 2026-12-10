@@ -102,8 +102,6 @@ jobs:
     if: vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
-    env:
-      XDEV_LANE: linux-aarch64-images
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -380,14 +380,6 @@ for entry in "${TESTS[@]}"; do
         FAILED_TESTS+=("$label ($script, exit $rc)")
         _status=fail
     fi
-    # One record per test for `xdev report` (tests/README.md). Labels and
-    # script names are [A-Za-z0-9_.-], so they need no JSON escaping.
-    if [[ -n "${XDEV_RECORDS:-}" ]]; then
-        printf '{"test":"e2e-shell: %s %s","status":"%s","ms":%d,"exit_code":%d%s}\n' \
-            "$label" "$script" "$_status" "$_dur" "$rc" \
-            "$([[ $_status == skip ]] && printf ',"message":"soft-fail (exit %d), tolerated"' "$rc")" \
-            >> "$XDEV_RECORDS"
-    fi
 done
 
 echo

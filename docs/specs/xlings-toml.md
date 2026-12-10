@@ -1,7 +1,7 @@
 # `xlings.toml`
 
-> Status: draft (checkpoint S2 of the ecosystem design `.agents/docs/2026-12-11-ecosystem-unified-design.md`
-> §5.3 to §5.8). Read from checkpoint X3a on. The sections every environment shares (`base`, `[workspace]`,
+> Status: draft. Read by xlings once the project file lands (the release that reads it says so
+> here). The sections every environment shares (`base`, `[workspace]`,
 > `[vars]`, `[runners]`, `[isolation]`) are also the "declaration" chapter of opensubos; this file adds the
 > keys that are xlings' own and the mapping from a project's `.xlings.json`.
 
