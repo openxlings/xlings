@@ -37,11 +37,13 @@ struct ExtractOptions {
     //   Copy  always copy -- what Auto falls back to.
     enum class HardLinks { Auto, Copy };
     HardLinks hardLinks { HardLinks::Auto };
+    // Package installation may copy regular-file targets when the destination
+    // cannot create symbolic links. General extraction preserves links.
+    bool copyFileSymlinksWhenUnavailable { false };
     // Called each time the consumed share of the archive crosses another
     // whole percent; at most 101 calls per archive.
     std::function<void(const ExtractProgress&)> onProgress;
-    // Called once per archive, after the last entry, when Auto copied files
-    // because links were refused: the count and the refusal.
+    // Reports each kind of link that had to be copied and how many were copied.
     std::function<void(std::string_view)> onNote;
     // Components dropped from the front of every member's path (an entry's
     // `strip`, design 2026-11-27 §9.7), and from a hard link's target. A
