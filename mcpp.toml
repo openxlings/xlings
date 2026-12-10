@@ -123,6 +123,11 @@ programs = "directory"
 discover = ["tests*/**/*.cpp", "luban*/tests/**/*.cpp", "!tests/support/**", "!luban/tests/support/**",
             "!tests/e2e/runtime/**", "!tests/fixtures/**", "!tests/e2e/fixtures/**"]
 
+# A file only POSIX systems test (its suites drive a pseudo-terminal or a terminal's reply over a
+# socket pair): left out of Windows' programs by the manifest, not by a preprocessor branch.
+[target.windows.test]
+discover = ["!tests/unit/test_process_terminal.cpp", "!tests/unit/test_terminal_query.cpp"]
+
 [targets.xlings]
 kind = "bin"
 main = "src/main.cpp"

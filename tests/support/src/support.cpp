@@ -151,78 +151,83 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
         if (env_or("XLINGS_TEST_NETWORK") == "1") return std::nullopt;
         return "network is opt-in (XLINGS_TEST_NETWORK=1); runs are hermetic by default";
     }
-    if constexpr (is_windows) return "not available on Windows";
-    if (cap == "root") {
-        if (os::posix::effective_user() == 0) return std::nullopt;
-        return "not running as root";
-    }
-    if (cap == "sudo") {
-        if (os::posix::effective_user() == 0 || quiet_ok({"sudo", "-n", "true"})) return std::nullopt;
-        return "no non-interactive sudo";
-    }
-    if (cap == "userns") {
-        if constexpr (!is_linux) return "user namespaces are Linux-only";
-        if (quiet_ok({"unshare", "-Ur", "true"})) return std::nullopt;
-        return "unprivileged user namespaces are not available "
-               "(kernel.apparmor_restrict_unprivileged_userns or "
-               "kernel.unprivileged_userns_clone)";
-    }
-    if (cap == "mntns-owner") {
-        // The root mount's authority is proved from the mount namespace's owner
-        // (NS_GET_USERNS). In a user namespace nested under another process's,
-        // the owner is outside this process's view and the kernel answers EPERM;
-        // GitHub's Linux runners answer it.
-        if constexpr (!is_linux) return "mount namespaces are Linux-only";
-        else return sys::linux::mount_namespace_owner_hidden();
-    }
-    if (cap == "bwrap") {
-        if constexpr (!is_linux) return "bwrap is Linux-only";
-        for (const auto& candidate : {env_or("XLINGS_TEST_BWRAP"),
-                                      std::string("/usr/lib/xlings/bwrap"),
-                                      std::string("/usr/bin/bwrap"),
-                                      std::string("/usr/local/bin/bwrap")}) {
-            if (candidate.empty() || !fs::exists(candidate)) continue;
-            if (quiet_ok({candidate, "--ro-bind", "/", "/", "--", "/bin/true"}))
-                return std::nullopt;
+    // What is POSIX's to answer: a branch Windows discards, so the POSIX names it uses are not
+    // Windows' to define (xlings.test.support.sys).
+    if constexpr (is_windows) {
+        return "not available on Windows";
+    } else {
+        if (cap == "root") {
+            if (os::posix::effective_user() == 0) return std::nullopt;
+            return "not running as root";
         }
-        return "no bwrap that can create a sandbox on this host";
+        if (cap == "sudo") {
+            if (os::posix::effective_user() == 0 || quiet_ok({"sudo", "-n", "true"})) return std::nullopt;
+            return "no non-interactive sudo";
+        }
+        if (cap == "userns") {
+            if constexpr (!is_linux) return "user namespaces are Linux-only";
+            if (quiet_ok({"unshare", "-Ur", "true"})) return std::nullopt;
+            return "unprivileged user namespaces are not available "
+                   "(kernel.apparmor_restrict_unprivileged_userns or "
+                   "kernel.unprivileged_userns_clone)";
+        }
+        if (cap == "mntns-owner") {
+            // The root mount's authority is proved from the mount namespace's owner
+            // (NS_GET_USERNS). In a user namespace nested under another process's,
+            // the owner is outside this process's view and the kernel answers EPERM;
+            // GitHub's Linux runners answer it.
+            if constexpr (!is_linux) return "mount namespaces are Linux-only";
+            else return sys::linux::mount_namespace_owner_hidden();
+        }
+        if (cap == "bwrap") {
+            if constexpr (!is_linux) return "bwrap is Linux-only";
+            for (const auto& candidate : {env_or("XLINGS_TEST_BWRAP"),
+                                          std::string("/usr/lib/xlings/bwrap"),
+                                          std::string("/usr/bin/bwrap"),
+                                          std::string("/usr/local/bin/bwrap")}) {
+                if (candidate.empty() || !fs::exists(candidate)) continue;
+                if (quiet_ok({candidate, "--ro-bind", "/", "/", "--", "/bin/true"}))
+                    return std::nullopt;
+            }
+            return "no bwrap that can create a sandbox on this host";
+        }
+        if (cap == "pasta") {
+            if constexpr (!is_linux) return "pasta is Linux-only";
+            std::error_code ec;
+            if (!fs::exists("/dev/net/tun", ec)) return "/dev/net/tun is missing";
+            for (auto p : {"/usr/bin/pasta", "/usr/local/bin/pasta"})
+                if (fs::exists(p, ec)) return std::nullopt;
+            return "pasta (passt) is not installed";
+        }
+        if (cap == "landlock") {
+            if constexpr (!is_linux) return "Landlock is Linux-only";
+            else if (sys::linux::landlock_abi() >= 1) return std::nullopt;
+            return "the kernel has no Landlock, or it is not in the LSM list";
+        }
+        if (cap == "docker") {
+            if (quiet_ok({"docker", "info"})) return std::nullopt;
+            return "no docker daemon this user can drive";
+        }
+        if (cap == "qemu") {
+            if constexpr (!is_linux) return "the boot scenarios run on Linux";
+            // A machine's copy, or the index's linked into /usr/local/bin (CI's
+            // tools come from xlings: tools/ci/xlings_tools.sh).
+            for (auto p : {"/usr/bin/qemu-system-x86_64", "/usr/bin/qemu-system-aarch64",
+                           "/usr/local/bin/qemu-system-x86_64", "/usr/local/bin/qemu-system-aarch64"})
+                if (fs::exists(p)) return std::nullopt;
+            return "qemu-system is not installed (xlings install qemu-system)";
+        }
+        if (cap == "kvm") {
+            if (sys::posix::can_read_write("/dev/kvm")) return std::nullopt;
+            return "/dev/kvm is not usable by this user";
+        }
+        if (cap == "sandbox") {
+            // Elsewhere home-redirect is always available.
+            if constexpr (is_linux) return probe("bwrap");
+            else return std::nullopt;
+        }
+        return "unknown capability";
     }
-    if (cap == "pasta") {
-        if constexpr (!is_linux) return "pasta is Linux-only";
-        std::error_code ec;
-        if (!fs::exists("/dev/net/tun", ec)) return "/dev/net/tun is missing";
-        for (auto p : {"/usr/bin/pasta", "/usr/local/bin/pasta"})
-            if (fs::exists(p, ec)) return std::nullopt;
-        return "pasta (passt) is not installed";
-    }
-    if (cap == "landlock") {
-        if constexpr (!is_linux) return "Landlock is Linux-only";
-        else if (sys::linux::landlock_abi() >= 1) return std::nullopt;
-        return "the kernel has no Landlock, or it is not in the LSM list";
-    }
-    if (cap == "docker") {
-        if (quiet_ok({"docker", "info"})) return std::nullopt;
-        return "no docker daemon this user can drive";
-    }
-    if (cap == "qemu") {
-        if constexpr (!is_linux) return "the boot scenarios run on Linux";
-        // A machine's copy, or the index's linked into /usr/local/bin (CI's
-        // tools come from xlings: tools/ci/xlings_tools.sh).
-        for (auto p : {"/usr/bin/qemu-system-x86_64", "/usr/bin/qemu-system-aarch64",
-                       "/usr/local/bin/qemu-system-x86_64", "/usr/local/bin/qemu-system-aarch64"})
-            if (fs::exists(p)) return std::nullopt;
-        return "qemu-system is not installed (xlings install qemu-system)";
-    }
-    if (cap == "kvm") {
-        if (sys::posix::can_read_write("/dev/kvm")) return std::nullopt;
-        return "/dev/kvm is not usable by this user";
-    }
-    if (cap == "sandbox") {
-        // Elsewhere home-redirect is always available.
-        if constexpr (is_linux) return probe("bwrap");
-        else return std::nullopt;
-    }
-    return "unknown capability";
 }
 
 }  // namespace
