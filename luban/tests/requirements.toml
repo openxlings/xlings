@@ -875,3 +875,13 @@ why = "lands at checkpoint K1c"
 text = "a hypervisor back end states its version and capability bits and refuses at create what it cannot do; run can be interrupted from another thread"
 status = "planned"
 why = "lands at checkpoint K1a"
+
+[MACHINE-PROFILE-BOOT]
+text = "a machine boots a kernel directly (no firmware, no disk image) with the processors, memory and boot information of openhal 8.1 to 8.3, per architecture"
+status = "planned"
+why = "lands at checkpoint K1b"
+
+[MACHINE-PROFILE-DEVICES]
+text = "a machine presents the required virtio devices: console, random, read-only root, one writable share, a control channel"
+status = "planned"
+why = "lands at checkpoint K1d"
