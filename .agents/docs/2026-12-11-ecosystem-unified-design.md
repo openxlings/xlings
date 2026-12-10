@@ -254,10 +254,12 @@
 18. **提示是一个形状**。命令对人或 agent 说的每一句需要对方知道或去做的话，都是同一个记录：码、结论、来源、
     可以原样运行的出路。
 19. **做不到就停下并说出路，不降档**。声明要的隔离、版本、变量给不了时，程序不启动，不会悄悄换一种方式运行。
-20. **模块实现，头文件收在一个封装模块里**（D25）。生态内每个项目的代码都是 C++ 模块（`.cppm` 与它的实现单元），
-    不写自己的头文件。必须读头文件的地方——一个 C 库、一个以头文件发布的第三方库（mcpp-index 的 `compat.*`）、
-    系统接口——每个库只有一个封装模块：它在模块的全局片段里读头文件，导出用到的名字（宏变成常量），别处只
-    `import` 它。头文件因此只出现在这一个模块的一个文件里，它的宏与声明不进入任何别的单元。
+20. **模块实现，头文件收在一个封装模块里，封装模块优先来自 mwrap**（D25）。生态内每个项目的代码都是 C++ 模块
+    （`.cppm` 与它的实现单元），不写自己的头文件。用到一个头文件形态的库（C 库、mcpp-index 的 `compat.*`、C 标准
+    库）时，依赖的是它的 mwrap 封装模块（`mcpplibs.mwrap.<库>`，仓库 `mcpplibs/<库>-m`，按 mcpp-index 的 mwrap 规范）；
+    mcpp-index 里还没有的，按同一规范新建一个 `-m` 仓库发布，供所有仓库复用，而不是在某个项目里各写一份。只有
+    不可复用的（系统的内核接口、某个程序自己的平台后端）才在项目里写封装模块，每个库一个，头文件只出现在它的
+    一个文件里，别处 `import` 它。
 
 ## 4. 分层与职责
 
@@ -1067,20 +1069,26 @@ runs = {
 | 归档、Lua、终端界面 | `libarchive`、`capi.lua`、`ftxui` | 不变；在 openkal-musl 上的构建由 X0 核对（V1） |
 | 没有对应的库的（例如 ELF 读取） | `modules/libs` | 留在用它的那个仓库；第二个使用者出现时提成库 |
 
-**头文件收在封装模块里**（原则 20，D25）。每个需要头文件的库在用它的那个仓库里有且只有一个封装模块；mcpp-index 里已经
-有模块形态的（`nlohmann.json`、`mcpplibs.*`）直接 `import`，不再封装。
+**头文件收在封装模块里，封装模块优先来自 mwrap**（原则 20，D25）。次序是：mcpp-index 里有模块形态的（`nlohmann.json`、
+`mcpplibs.*`）直接 `import`；头文件形态的库用它的 mwrap 封装（`mcpplibs.mwrap.<库>`）；mcpp-index 里还没有 mwrap 的，按
+mcpp-index 的 mwrap 规范（`docs/mwrap.md`：仓库 `mcpplibs/<库>-m`，包 `mcpplibs.mwrap.<库>`，保留上游的名字与命名空间，宏映射在
+`<根>.macros`，实现依赖 `compat.<库>`）新建并发布，三个仓库与生态里别的项目一起复用（任务 U7）；只有不可复用的（内核接口、
+一个程序自己的平台后端）才是项目里的封装模块，每个库一个。
 
 | 库或接口 | 今天读头文件的地方 | 之后 |
 |---|---|---|
-| ftxui（`compat.ftxui`） | `src/ui` 的 13 个文件、`src/core` 的若干个 | 一个封装模块（`xlings.bind.ftxui`），其余 `import` 它 |
-| libarchive（`compat.libarchive`） | `src/core/xim` 的 3 个文件 | 一个封装模块（`xlings.bind.archive`） |
-| C 标准库的头文件（`<cstdio>`、`<ctime>`、`<cstdlib>`、`<clocale>`） | `src/` 与 `modules/` 的几十处 | `import std` 给出的名字；只能由宏给出的（`stdout`、`EOF`）经系统层的封装模块（`mcpplibs.os`，它没有时是 U3 的缺口） |
-| 系统头文件（`<unistd.h>`、`<windows.h>` 等） | `modules/platform` | 随 X2a 消失：可移植的经 `mcpplibs.os`，其余在宿主之门的原生实现里，各一个封装模块 |
+| libarchive（`compat.libarchive`） | `src/core/xim` 的 3 个文件 | `mcpplibs.mwrap.libarchive`（mcpp-index 已有） |
+| C 标准库（`<cstdio>`、`<ctime>`、`<cstdlib>`、`<clocale>`） | `src/` 与 `modules/` 的几十处 | `import std` 给出的名字；宏（`stdout`、`EOF`、`errno`）用 `mcpplibs.mwrap.libc`（已有，它不链接任何东西，实现是目标的 C 库） |
+| Lua（`capi.lua`）、mbedtls、zlib、xz、zstd | 经 `mcpplibs.capi.lua` 与 tinyhttps，xlings 不直接读 | 不变；直接用到时是 `mcpplibs.mwrap.lua`、`.mbedtls`、`.zlib` 等（已有） |
+| ftxui（`compat.ftxui`） | `src/ui` 的 13 个文件、`src/core` 的若干个 | mcpp-index 没有：新建 `mcpplibs/ftxui-m`（`mcpplibs.mwrap.ftxui`，U7） |
+| Luban 的图形栈：SDL3、Dear ImGui、FreeType、HarfBuzz、libpng | `luban/os/window`、`xdesk` 的 `native/` | `mcpplibs.mwrap.sdl3`、`.imgui`、`.freetype`、`.harfbuzz`、`.libpng`（已有） |
+| Luban 的图形栈：xkbcommon、pixman、wayland-server、wlroots、nanosvg | `xdesk` 的 `native/` | mcpp-index 没有：U7 按 mwrap 规范新建；wlroots 若只有 xdesk 一个使用者且封装不划算，留作 xdesk 的封装模块，理由写进清单 |
+| 系统头文件（`<unistd.h>`、`<windows.h>` 等） | `modules/platform` | 随 X2a 消失：可移植的经 `mcpplibs.os`；其余在宿主之门的原生实现与 Luban 的本机后端里，各一个项目内的封装模块（不可复用） |
 | 测试的头文件（`xtest.hpp`、e2e 的 `*_support.hpp`） | `modules/testkit/include`、`tests/e2e`、`luban/tests/e2e` | 随 X1 消失：mtest 没有头文件，夹具是模块 |
-| Luban 的图形栈与本机后端（wlroots、xkbcommon、SDL、Dear ImGui、管理程序的接口） | 已经在各自的 `native/`、`backend/` 封装模块里（`tools/lint_c_headers.sh`） | 不变；随 luban 仓库导出 |
 
 检查：一条 lint 覆盖每个仓库的整棵源码树（`src`、`modules`、`apps`、`base`、`luban`、`tests`）：`#include` 只出现在
-封装模块的清单里的文件中，清单是一张表（库、它的封装模块、理由），新增一行要在 PR 里说明为什么不能 `import`；
+项目内封装模块的清单里的文件中，清单是一张表（库、它的封装模块、为什么不能用 mwrap），新增一行要在 PR 里说明；
+`mcpp.toml` 里一个有 mwrap 的库不能以 `compat.<库>` 被产品代码直接依赖；
 自己写的头文件（`.h`、`.hpp`）不出现。它取代今天按目录分开的 `lint_c_headers.sh` 与 `lint_platform_headers.sh`。
 
 检查：镜像的链接器已经拒绝 C 库之外的名字；另加一条 lint——三个仓库的 `mcpp.toml` 里，通用库只能来自 mcpp-index，
@@ -1469,7 +1477,7 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 | D20 | "都走 openkal 体系"的范围 | 生态内的程序。xlings 管理的第三方原生软件不在其内：它们要的是自己那个内核，怎样在别的系统上运行见 §21.8 | 把第三方软件也改造成对 openkal 编程 |
 | D21 | openkal 自己的内核 | 本轮不实现。规范里留它的位置（openkal 符合性的一个档；它站在 openhal 的机器剖面上），机器的任务不为它做任何实现（§23.3） | 本轮做一个只运行生态内程序的 guest |
 
-| D25 | 头文件 | 全部项目用模块实现，不写自己的头文件；必须读头文件的（C 库、`compat.*` 的第三方库、系统接口）每个库一个封装模块，头文件只在它里面，别处 `import`（原则 20、§13.4）。落在 X1（测试的头文件）、X2a（系统头文件与 ftxui、libarchive 的封装）、X2c（base 的 kit），由一条覆盖整棵树的 lint 守住 | 按目录放宽（今天的两条 lint）；第三方的头文件在用到的地方直接 `#include` |
+| D25 | 头文件与封装模块 | 全部项目用模块实现，不写自己的头文件。头文件形态的库用 mcpp-index 的 mwrap 封装模块；没有的按 mwrap 规范新建 `-m` 仓库发布，供各仓库复用（U7：ftxui，以及 Luban 图形栈里缺的几个）；只有不可复用的（内核接口、程序自己的平台后端）才在项目里写封装模块，每个库一个（原则 20、§13.4）。落在 X1（测试的头文件）、X2a（系统头文件、libarchive 与 C 标准库换成 mwrap、ftxui 换成新的 mwrap）、X2c（base 的 kit）、L2（Luban 的图形栈），由一条覆盖整棵树的 lint 守住 | 按目录放宽 `#include`（今天的两条 lint 的做法）；第三方的头文件在用到的地方直接 `#include`；有 mwrap 的库仍直接依赖 `compat.<库>`；每个项目各写一份同一个库的封装 |
 
 ### 20.5 D22 到 D24：机器（建议）
 
@@ -1957,7 +1965,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 波次 | xlings 分支 | base 分支 | luban 分支 | 其他分支 | 结束的标志 |
 |---|---|---|---|---|---|
 | 0 探明 | X0、E0、S1、S2；S3、K0（规范写在 `luban/specs`） | — | — | U0；U5（cmdline）；P1 到 P3（libxpkg）；U1（mcpp）；T0 | 闸 G1 |
-| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口） | `base/` 的 lint 通过 |
+| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口）；U7（`ftxui-m`） | `base/` 的 lint 通过 |
 | 导出点一 | X6a | B0、B1、B2 | — | — | base 分支三个系统上通过；xlings 分支换依赖后全量通过 |
 | 2 作用域与接口 | X3a、X3b、X3c、X3e、X3f | 随改 | — | — | `luban/` 对 xlings 只经接口（lint） |
 | 导出点二 | X6b | — | L0、L1 | N1 | luban 分支在新仓库里通过 |
@@ -1990,7 +1998,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 |---|---|---|---|
 | X1 | 全部测试转到 mtest（xlings 388 个文件，`luban/tests` 43 个）；`mtest.toml` 的 set、分片、台账；删除 `testkit` 与 xdev 的测试部分；测试的头文件（`xtest.hpp`、`*_support.hpp`）改成模块（D25） | X0 | 转换前后用例数与需求覆盖相同；三个系统的 CI 用时不长于转换前；测试树里没有头文件 |
 | U2 | mtest 的缺口（X1 列出）；它的引擎升到 cmdline 0.5.0（§14.2） | X1 开始后 | 发布 |
-| X2a | `platform` 的 process、os、net、fs 改用 `mcpplibs.os`，逐个区域一个 commit；自己写的通用库换成 mcpp-index 的（§13.4），加库的来源 lint；ftxui 与 libarchive 各收进一个封装模块，头文件的 lint 覆盖整棵树（D25）。文件系统这一区域带上按卷的能力（`fs_caps`）；解包的链接策略收成按能力的一条规则，覆盖钩子的 `fs.extract`（§9.4） | X1 | 每个区域换完全量测试通过；`lint_platform_*` 的范围缩到原生程序；`EXTRACT-FILE-LINK-COPY` 扩到钩子，安装的解包路径上没有按平台的判断 |
+| X2a | `platform` 的 process、os、net、fs 改用 `mcpplibs.os`，逐个区域一个 commit；自己写的通用库换成 mcpp-index 的（§13.4），加库的来源 lint；libarchive 与 C 标准库的宏改用 mwrap（`mcpplibs.mwrap.libarchive`、`.libc`），ftxui 改用 U7 新建的 `mcpplibs.mwrap.ftxui`，头文件的 lint 覆盖整棵树（D25）。文件系统这一区域带上按卷的能力（`fs_caps`）；解包的链接策略收成按能力的一条规则，覆盖钩子的 `fs.extract`（§9.4） | X1 | 每个区域换完全量测试通过；`lint_platform_*` 的范围缩到原生程序；`EXTRACT-FILE-LINK-COPY` 扩到钩子，安装的解包路径上没有按平台的判断 |
 | U3 | `mcpplibs.os` 的缺口（X0、X2a 列出） | X0 | 发布 |
 | X2b | 宿主之门：协议、客户端（`base/kits/hostdoor`）、入口一侧的动词；`elevation`、`tools` 并入 | X2a、S1 | 身份、所有者、提权、宿主登记都经它；V3 有结论 |
 | X2c | `journal`、`guard`、`climodel`、`i18nkit`、`subos`、`opencaps` 进 `base/`，改名。`climodel` 带着命令树到 cmdline 的转换、由命令树生成的语法检查与 `--json` 规则，base 钉 cmdline 0.5.0（V17 的差异清单在这里吸收）；`opensubos` 的声明（`Scope`、内容表、记录、变量的类型）一起进来 | X2a、U5 | `base/` 不导入 `xlings.*`、`luban.*`（lint）；`CLI-SHORT-CLUSTER`，xlings 与 luban 的命令行各通过由命令树生成的检查；合入前 cmdline 是版本号 |
@@ -2009,6 +2017,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | X5a | 入口：找镜像、落盘、按名字选镜像、装载器、执行决定；签名校验；开发构建的标记 | X2b | V5、V6、V7 有结论；三个系统上从一个孤立的入口文件启动成功 |
 | U4 | openkal-image 的缺口（X5a 列出） | X5a 开始后 | 发布 |
 | U6 | openkal-windows 的 `KAL_SPAWN_CONFINE`；这条限制对网络的规定（先核对各实现做到什么，不够时提给 openkal 的规范，§21） | X3d 开始后 | 上游的分支上通过它的符合性用例；或者写明哪个系统上 `sandbox` 档位暂不可用 |
+| U7 | mwrap 封装仓库（D25）：按 mcpp-index 的 mwrap 规范新建 `mcpplibs/ftxui-m`；Luban 图形栈里 mcpp-index 还没有的（xkbcommon、pixman、wayland-server、nanosvg；wlroots 按复用价值决定）各一个 `-m` 仓库；各自的 CI、发布与 mcpp-index 的条目 | X2a 开始前（ftxui）；L2 开始前（图形栈） | 每个封装在 mcpp-index 里有条目，三个系统上的 mwrap 检查通过；使用它的仓库不再直接 `#include` 这个库 |
 | X5b | 分发镜像与 shim 表：记录里有程序与变量（X3a、X3h 已定），这里把它预先算好并移进 `xshim.oke`（快的路径、过期时走完整镜像）；查清现在的 115 ms（V4） | X4a、X5a、X3h | R9 的两个预算是 CI 里的基准用例（含应用变量的那次，V18）；V10 实测 |
 | X5c | 全部产品代码按镜像构建并在三个系统上通过；镜像线改为必过；原生线只留 Linux（asan） | X2–X5b | 闸 G2 |
 
@@ -2045,7 +2054,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 ### 25.3 依赖图与关键路径
 
 一张图：任务之间的先后，按波次与分支分组。E1、E2 是两个导出点（§26.3）；图里没有画的上游缺口（U2、U3、U4）在
-列出它们的任务开始之后进行。
+列出它们的任务开始之后进行；U7 的 `ftxui-m` 在 X2a 之前，图形栈的封装在 L2 之前。
 
 ```mermaid
 flowchart LR
@@ -2109,7 +2118,7 @@ flowchart LR
 - **机器的线不在关键路径上**：它在 luban 分支，只在 G2 汇入；它的规范（S3）、核对（K0）与 D22 到 D24 是 K1a 的
   前提，不是 G1 的条件。K2 需要有硬件虚拟化的机器；托管的 runner 上没有时，
   按 V28 的结论在实机上做并留下记录，G2 不等 runner。
-- **上游的缺口**（U2、U3、U4、U6）不在关键路径上的前提是它们小；一个缺口需要改 openkal 的规范时，它成为关键
+- **上游的缺口**（U2、U3、U4、U6）与 mwrap 封装（U7）不在关键路径上的前提是它们小；一个缺口需要改 openkal 的规范时，它成为关键
   路径上的任务，在 G1 或发现它的 checkpoint 处单独评审。
 - **六个问题的位置**（附录 C）：E0、S2、U5 在波次 0 与其余并行；cmdline#21 在 X2c，#761 的收口在 X2a，#764 在 X3a，
   #766 在 X3c，#765 在 X3g 与 X4a，#763 在 X3h 与 X5b。它们在 X2c → X3a → X3g → X3h 这条线上，X3h 之后汇入 X5b；
@@ -2216,6 +2225,7 @@ flowchart LR
 | `openxlings/libxpkg` | P1 到 P3：`file`、`format`、`runner`、`runs`、`presents` | — |
 | `mcpp-community/mcpp` | U0、U1（`emit xpkg`）；升到 cmdline 的分支，删掉 `-j4` 的预处理 | cmdline |
 | `mcpplibs` 里有缺口的库（`os`、`mtest`、`openkal-image`、`openkal-windows`） | U2、U3、U4、U6，只有确实有缺口的才开分支 | — |
+| `mcpplibs/<库>-m`（新，mwrap）与 `mcpplibs/mcpp-index` | U7：`ftxui-m`，以及 Luban 图形栈缺的封装；各自的条目 | `compat.<库>` |
 | `luban-os/base`（新） | B0 到 B3 | cmdline；有缺口的 mcpplibs 库 |
 | `openxlings/xlings` | E0、S1、S2、S3、K0、X0 到 X7（S3 的 openhal 部分在导出点二随 `luban/specs` 去 luban 仓库） | base、libxpkg；cmdline 经 base |
 | `luban-os/luban`（新） | L0 到 L5；呈现者一侧的变量、档位、F1 到 F5；机器的最小模型 K1a 到 K1d、K2a、K2b | base；xlings 分支的候选构建 |
@@ -2320,7 +2330,7 @@ luban 合入并发布；索引。新仓库的拆分分支带着历史，合入�
 | A35 | 引用 | 章节移动之后的交叉引用、任务编号、V 与 D 的编号 | 用脚本核对：章节引用都指向存在的标题；依赖图里的任务都在任务表里；V1 到 V28、D1 到 D24 都有定义 |
 | A36 | 实施 | G1 把机器的规范与核对当成条件，会让不在关键路径上的线卡住关键路径 | 已修订 §25.2 到 §25.4：S3、K0 与 D22 到 D24 是 K1a 的前提，不是 G1 的条件 |
 | A37 | 安全 | 文件共享在宿主一侧是机器里最大的受攻击面，没有条款约束 guest 给出的路径 | 新增 §24.5 的 MC-8 |
-| A38 | 一致性 | 头文件今天按目录放宽：`src/ui` 与 `src/core` 直接读 ftxui、libarchive 与 C 标准库的头文件，测试有自己的头文件；一个库的宏与声明散在几十个单元里 | 原则 20 与 D25：模块实现，每个需要头文件的库一个封装模块；§13.4 的表列出每个库的去处；一条覆盖整棵树的 lint 取代两条按目录的；落在 X1、X2a、X2c |
+| A38 | 一致性、复用 | 现状的问题：两条 lint 按目录允许 `#include`，于是 `src/ui` 与 `src/core` 直接读 ftxui、libarchive 与 C 标准库的头文件，测试有自己的头文件，一个库的宏与声明散在几十个单元里；而 mcpp-index 已有其中多数库的 mwrap 封装模块。不再按目录放宽 | 原则 20 与 D25：模块实现；头文件形态的库用 mwrap，缺的按 mwrap 规范新建 `-m` 仓库（U7），只有不可复用的才在项目里封装；§13.4 的表列出每个库的去处；一条覆盖整棵树的 lint 取代两条按目录的；落在 X1、X2a、X2c、L2 |
 
 没有处理、留给实施时回答的，都在 §18 的 V1 到 V28 里，各自写明了在哪个 checkpoint 得到答案。
 
