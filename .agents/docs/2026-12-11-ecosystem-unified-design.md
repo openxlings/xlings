@@ -1,7 +1,7 @@
 # 生态级统一设计：mcpp × openkal × xlings × Luban OS —— 职责划分、作用域与命令的事实、轻量环境、程序格式与运行器、仓库拆分、openkal 格式分发
 
 - 日期：2026-12-11。状态：**实施中**（各仓库的拆分分支 `eco/split`，§26）。
-- 决定见 §20：R1 到 R10、D1 到 D21 已定；D22 到 D24 是本版提出、随本文评审的建议。
+- 决定见 §20：R1 到 R10、D1 到 D21、D25 已定；D22 到 D24 是随本文评审的建议。
 - 本文把两份设计合成一份，并取代它们：
   - `2026-12-06-ecosystem-xlings-luban-openkal-design.md`：职责、拆分、格式与运行器、入口。它的正文在这里沿用，
     §0 到 §20 的章号不变。
@@ -254,6 +254,10 @@
 18. **提示是一个形状**。命令对人或 agent 说的每一句需要对方知道或去做的话，都是同一个记录：码、结论、来源、
     可以原样运行的出路。
 19. **做不到就停下并说出路，不降档**。声明要的隔离、版本、变量给不了时，程序不启动，不会悄悄换一种方式运行。
+20. **模块实现，头文件收在一个封装模块里**（D25）。生态内每个项目的代码都是 C++ 模块（`.cppm` 与它的实现单元），
+    不写自己的头文件。必须读头文件的地方——一个 C 库、一个以头文件发布的第三方库（mcpp-index 的 `compat.*`）、
+    系统接口——每个库只有一个封装模块：它在模块的全局片段里读头文件，导出用到的名字（宏变成常量），别处只
+    `import` 它。头文件因此只出现在这一个模块的一个文件里，它的宏与声明不进入任何别的单元。
 
 ## 4. 分层与职责
 
@@ -1063,6 +1067,22 @@ runs = {
 | 归档、Lua、终端界面 | `libarchive`、`capi.lua`、`ftxui` | 不变；在 openkal-musl 上的构建由 X0 核对（V1） |
 | 没有对应的库的（例如 ELF 读取） | `modules/libs` | 留在用它的那个仓库；第二个使用者出现时提成库 |
 
+**头文件收在封装模块里**（原则 20，D25）。每个需要头文件的库在用它的那个仓库里有且只有一个封装模块；mcpp-index 里已经
+有模块形态的（`nlohmann.json`、`mcpplibs.*`）直接 `import`，不再封装。
+
+| 库或接口 | 今天读头文件的地方 | 之后 |
+|---|---|---|
+| ftxui（`compat.ftxui`） | `src/ui` 的 13 个文件、`src/core` 的若干个 | 一个封装模块（`xlings.bind.ftxui`），其余 `import` 它 |
+| libarchive（`compat.libarchive`） | `src/core/xim` 的 3 个文件 | 一个封装模块（`xlings.bind.archive`） |
+| C 标准库的头文件（`<cstdio>`、`<ctime>`、`<cstdlib>`、`<clocale>`） | `src/` 与 `modules/` 的几十处 | `import std` 给出的名字；只能由宏给出的（`stdout`、`EOF`）经系统层的封装模块（`mcpplibs.os`，它没有时是 U3 的缺口） |
+| 系统头文件（`<unistd.h>`、`<windows.h>` 等） | `modules/platform` | 随 X2a 消失：可移植的经 `mcpplibs.os`，其余在宿主之门的原生实现里，各一个封装模块 |
+| 测试的头文件（`xtest.hpp`、e2e 的 `*_support.hpp`） | `modules/testkit/include`、`tests/e2e`、`luban/tests/e2e` | 随 X1 消失：mtest 没有头文件，夹具是模块 |
+| Luban 的图形栈与本机后端（wlroots、xkbcommon、SDL、Dear ImGui、管理程序的接口） | 已经在各自的 `native/`、`backend/` 封装模块里（`tools/lint_c_headers.sh`） | 不变；随 luban 仓库导出 |
+
+检查：一条 lint 覆盖每个仓库的整棵源码树（`src`、`modules`、`apps`、`base`、`luban`、`tests`）：`#include` 只出现在
+封装模块的清单里的文件中，清单是一张表（库、它的封装模块、理由），新增一行要在 PR 里说明为什么不能 `import`；
+自己写的头文件（`.h`、`.hpp`）不出现。它取代今天按目录分开的 `lint_c_headers.sh` 与 `lint_platform_headers.sh`。
+
 检查：镜像的链接器已经拒绝 C 库之外的名字；另加一条 lint——三个仓库的 `mcpp.toml` 里，通用库只能来自 mcpp-index，
 源码树里没有名字与上表左列相同的自写模块。
 
@@ -1216,6 +1236,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 | 作用域路径的 lint | — | 出现第二处读作用域的代码 |
 | 提示的出路：每条 `actions[].command` 原样可运行 | 码表 | 提示里的命令过时或写错 |
 | 库的来源 lint | 三个仓库的 `mcpp.toml` 与源码树 | 自己再写一份通用库（§13.4） |
+| 头文件的 lint | 封装模块的清单（§13.4） | 头文件散进使用它的单元；自己写的头文件（原则 20） |
 
 新的需求 ID（`tests/requirements.toml`；X1 之后进 mtest 的台账）：`SCOPE-BASE`、`SCOPE-LEGACY-FILE`、
 `SCOPE-FOREIGN-RECORD`、`SCOPE-PIN-PRECEDENCE`、`SCOPE-TXN-POSTCONDITION`（含 `use` 与 `install -u` 的退出码）、
@@ -1438,7 +1459,7 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 之后、稳定之前，xlings 的 main 上有一个 git 加 commit 的依赖（这是一处有意的例外；cmdline、xpkg 等合入前换成
 发布版本）。**未选**：更松（第一次三个仓库都发布之后）；更紧（两个发布周期）。
 
-### 20.4 D17 到 D21：实施方式与隔离、机器的范围（已定）
+### 20.4 D17 到 D21、D25：实施方式与隔离、机器的范围、头文件（已定）
 
 | 编号 | 事项 | 结论 | 排除的做法 |
 |---|---|---|---|
@@ -1447,6 +1468,8 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 | D19 | 隔离与机器做到哪 | 第一层（`sandbox` 走 openkal）与第二层（生态内程序的 `root` 走 openkal）本轮做；第三层（机器）做最小模型，openkal 与 openhal 一起考虑（§21.7、§22） | 第三层整个推后；第三层整个放进本轮 |
 | D20 | "都走 openkal 体系"的范围 | 生态内的程序。xlings 管理的第三方原生软件不在其内：它们要的是自己那个内核，怎样在别的系统上运行见 §21.8 | 把第三方软件也改造成对 openkal 编程 |
 | D21 | openkal 自己的内核 | 本轮不实现。规范里留它的位置（openkal 符合性的一个档；它站在 openhal 的机器剖面上），机器的任务不为它做任何实现（§23.3） | 本轮做一个只运行生态内程序的 guest |
+
+| D25 | 头文件 | 全部项目用模块实现，不写自己的头文件；必须读头文件的（C 库、`compat.*` 的第三方库、系统接口）每个库一个封装模块，头文件只在它里面，别处 `import`（原则 20、§13.4）。落在 X1（测试的头文件）、X2a（系统头文件与 ftxui、libarchive 的封装）、X2c（base 的 kit），由一条覆盖整棵树的 lint 守住 | 按目录放宽（今天的两条 lint）；第三方的头文件在用到的地方直接 `#include` |
 
 ### 20.5 D22 到 D24：机器（建议）
 
@@ -1965,9 +1988,9 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
-| X1 | 全部测试转到 mtest（xlings 388 个文件，`luban/tests` 43 个）；`mtest.toml` 的 set、分片、台账；删除 `testkit` 与 xdev 的测试部分 | X0 | 转换前后用例数与需求覆盖相同；三个系统的 CI 用时不长于转换前 |
+| X1 | 全部测试转到 mtest（xlings 388 个文件，`luban/tests` 43 个）；`mtest.toml` 的 set、分片、台账；删除 `testkit` 与 xdev 的测试部分；测试的头文件（`xtest.hpp`、`*_support.hpp`）改成模块（D25） | X0 | 转换前后用例数与需求覆盖相同；三个系统的 CI 用时不长于转换前；测试树里没有头文件 |
 | U2 | mtest 的缺口（X1 列出）；它的引擎升到 cmdline 0.5.0（§14.2） | X1 开始后 | 发布 |
-| X2a | `platform` 的 process、os、net、fs 改用 `mcpplibs.os`，逐个区域一个 commit；自己写的通用库换成 mcpp-index 的（§13.4），加库的来源 lint。文件系统这一区域带上按卷的能力（`fs_caps`）；解包的链接策略收成按能力的一条规则，覆盖钩子的 `fs.extract`（§9.4） | X1 | 每个区域换完全量测试通过；`lint_platform_*` 的范围缩到原生程序；`EXTRACT-FILE-LINK-COPY` 扩到钩子，安装的解包路径上没有按平台的判断 |
+| X2a | `platform` 的 process、os、net、fs 改用 `mcpplibs.os`，逐个区域一个 commit；自己写的通用库换成 mcpp-index 的（§13.4），加库的来源 lint；ftxui 与 libarchive 各收进一个封装模块，头文件的 lint 覆盖整棵树（D25）。文件系统这一区域带上按卷的能力（`fs_caps`）；解包的链接策略收成按能力的一条规则，覆盖钩子的 `fs.extract`（§9.4） | X1 | 每个区域换完全量测试通过；`lint_platform_*` 的范围缩到原生程序；`EXTRACT-FILE-LINK-COPY` 扩到钩子，安装的解包路径上没有按平台的判断 |
 | U3 | `mcpplibs.os` 的缺口（X0、X2a 列出） | X0 | 发布 |
 | X2b | 宿主之门：协议、客户端（`base/kits/hostdoor`）、入口一侧的动词；`elevation`、`tools` 并入 | X2a、S1 | 身份、所有者、提权、宿主登记都经它；V3 有结论 |
 | X2c | `journal`、`guard`、`climodel`、`i18nkit`、`subos`、`opencaps` 进 `base/`，改名。`climodel` 带着命令树到 cmdline 的转换、由命令树生成的语法检查与 `--json` 规则，base 钉 cmdline 0.5.0（V17 的差异清单在这里吸收）；`opensubos` 的声明（`Scope`、内容表、记录、变量的类型）一起进来 | X2a、U5 | `base/` 不导入 `xlings.*`、`luban.*`（lint）；`CLI-SHORT-CLUSTER`，xlings 与 luban 的命令行各通过由命令树生成的检查；合入前 cmdline 是版本号 |
@@ -2297,6 +2320,7 @@ luban 合入并发布；索引。新仓库的拆分分支带着历史，合入�
 | A35 | 引用 | 章节移动之后的交叉引用、任务编号、V 与 D 的编号 | 用脚本核对：章节引用都指向存在的标题；依赖图里的任务都在任务表里；V1 到 V28、D1 到 D24 都有定义 |
 | A36 | 实施 | G1 把机器的规范与核对当成条件，会让不在关键路径上的线卡住关键路径 | 已修订 §25.2 到 §25.4：S3、K0 与 D22 到 D24 是 K1a 的前提，不是 G1 的条件 |
 | A37 | 安全 | 文件共享在宿主一侧是机器里最大的受攻击面，没有条款约束 guest 给出的路径 | 新增 §24.5 的 MC-8 |
+| A38 | 一致性 | 头文件今天按目录放宽：`src/ui` 与 `src/core` 直接读 ftxui、libarchive 与 C 标准库的头文件，测试有自己的头文件；一个库的宏与声明散在几十个单元里 | 原则 20 与 D25：模块实现，每个需要头文件的库一个封装模块；§13.4 的表列出每个库的去处；一条覆盖整棵树的 lint 取代两条按目录的；落在 X1、X2a、X2c |
 
 没有处理、留给实施时回答的，都在 §18 的 V1 到 V28 里，各自写明了在哪个 checkpoint 得到答案。
 
