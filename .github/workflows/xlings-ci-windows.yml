@@ -45,6 +45,28 @@ env:
   XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
 
 jobs:
+  # K0 (design 2026-12-11 V28), temporary: is hardware virtualization usable on
+  # this hosted runner? Removed once the answer is in the design.
+  probe-virtualization:
+    runs-on: windows-latest
+    steps:
+      - name: Windows Hypervisor Platform on this runner
+        shell: pwsh
+        run: |
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $cs = Get-CimInstance Win32_ComputerSystem
+          $whp = (Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -ErrorAction SilentlyContinue).State
+          $hv  = (Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -ErrorAction SilentlyContinue).State
+          $lines = @(
+            "### V28 probe: $((Get-CimInstance Win32_OperatingSystem).Caption) $env:PROCESSOR_ARCHITECTURE",
+            "- HypervisorPresent: $($cs.HypervisorPresent)",
+            "- VirtualizationFirmwareEnabled: $($cpu.VirtualizationFirmwareEnabled)",
+            "- SecondLevelAddressTranslationExtensions: $($cpu.SecondLevelAddressTranslationExtensions)",
+            "- HypervisorPlatform feature: $whp",
+            "- Microsoft-Hyper-V feature: $hv"
+          )
+          $lines | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
   build-and-test:
     runs-on: windows-latest
 
