@@ -1,8 +1,9 @@
 # The tests' engine for a Linux job that has no toolchain (the jobs that run the release's
 # scripts): mtest at the version .xlings.json pins, from xlings (tools/ci/xlings_tools.sh), on PATH
 # with its runner. A job with the toolchain has it from `xlings install` already. Only mtest's own
-# shim goes on PATH: the tools home's other shims (qemu, mkfs, ...) would stand before the copies the
-# tests are meant to find.
+# launcher goes on PATH, the package's and not its shim: a shim hands the tools home to what it starts
+# (XLINGS_HOME), so every test would inherit it, and the tools home's other shims (qemu, mkfs, ...)
+# would stand before the copies the tests are meant to find.
 name: mtest
 description: The mtest engine, pinned by .xlings.json, from xlings.
 runs:
@@ -16,6 +17,6 @@ runs:
         bash tools/ci/xlings_tools.sh "mtest@$pin"
         home="${XLINGS_TOOLS_HOME:-${RUNNER_TEMP:-/tmp}/xlings-tools}"
         dir="${RUNNER_TEMP:-/tmp}/mtest-bin"
-        mkdir -p "$dir" && ln -sf "$home/subos/current/bin/mtest" "$dir/mtest"
+        mkdir -p "$dir" && ln -sf "$home/data/xpkgs/xim-x-mtest/$pin/bin/mtest" "$dir/mtest"
         echo "$dir" >> "$GITHUB_PATH"
         "$dir/mtest" --version

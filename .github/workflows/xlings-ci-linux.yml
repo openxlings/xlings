@@ -55,8 +55,10 @@ env:
   # The tests' machines (mtest.toml sets, `mtest run --shard i/n`): the C++
   # programs over UNIT_SHARDS machines, instrumented over ASAN_SHARDS, the
   # root scenarios over DISTRO_SHARDS. A shard takes the round's build and
-  # runs its share, TEST_JOBS programs at once.
-  UNIT_SHARDS: 6
+  # runs its share, TEST_JOBS programs at once. mtest divides a set by
+  # program, so a set has no more shards than programs (`cxx` has four: a
+  # fifth machine would be given nothing).
+  UNIT_SHARDS: 4
   ASAN_SHARDS: 4
   DISTRO_SHARDS: 3
   TEST_JOBS: 4
@@ -732,7 +734,10 @@ jobs:
         run: |
           bash tools/ci/xlings_tools.sh python
           dir="${RUNNER_TEMP:-/tmp}/python-bin"
-          mkdir -p "$dir" && ln -sf "${XLINGS_TOOLS_HOME:-${RUNNER_TEMP:-/tmp}/xlings-tools}/subos/current/bin/python3" "$dir/python3"
+          # The package's own python3, not its shim: a shim hands the tools home (XLINGS_HOME) to
+          # what it starts, and so to every test.
+          py="$(ls -d "${XLINGS_TOOLS_HOME:-${RUNNER_TEMP:-/tmp}/xlings-tools}"/data/xpkgs/xim-x-python/*/bin/python3 | tail -1)"
+          mkdir -p "$dir" && ln -sf "$py" "$dir/python3"
           echo "$dir" >> "$GITHUB_PATH"
 
       - name: Package, install, use
