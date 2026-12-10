@@ -1,0 +1,7 @@
+# What luban-os/luban is made of, from xlings' split branch (design §13.1, §26.3).
+# git filter-repo --paths-from-file syntax: a line keeps a path; `old==>new` renames it.
+luban/
+docs/luban/
+glob:.agents/docs/*luban*
+luban/==>
+docs/luban/==>docs/
