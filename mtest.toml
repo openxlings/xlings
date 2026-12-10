@@ -216,21 +216,25 @@ tags = ["suite:isolation-fix"]
 
 [programs."distro/rootfs_instance_test"]
 command = ["bash", "-c", "bash tests/e2e/rootfs_instance_test.sh"]
+timeout = "30m"   # roots built and booted: minutes, not the default five
 tags = ["suite:distro"]
 # platforms: linux
 
 [programs."distro/rootfs_image_test"]
 command = ["bash", "-c", "bash tests/e2e/rootfs_image_test.sh"]
+timeout = "30m"   # roots built and booted: minutes, not the default five
 tags = ["suite:distro"]
 # platforms: linux
 
 [programs."distro/rootfs_boot_test"]
 command = ["bash", "-c", "bash tests/e2e/rootfs_boot_test.sh"]
+timeout = "30m"   # roots built and booted: minutes, not the default five
 tags = ["suite:distro"]
 # platforms: linux
 
 [programs."distro/luban_image_test"]
 command = ["bash", "-c", "bash luban/tests/e2e/luban_image_test.sh"]
+timeout = "30m"   # roots built and booted: minutes, not the default five
 tags = ["suite:distro", "luban"]
 # platforms: linux
 

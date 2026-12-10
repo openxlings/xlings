@@ -60,12 +60,12 @@ Suite XdeskInteraction__StackedWindowsKeepTheirTitleBarsAndCoveredOnesAreBookmar
     auto blue = rect_of(window_titled(s, kBlueTitle));
     expect(fatal(static_cast<bool>(d.input(press_drag(blue[0] + 40, blue[1] + 8, -2000, -2000)))));
     s = d.still();
-    expect(fatal(static_cast<bool>(window_titled(s, kBlueTitle).is_object()))) << s.dump().substr(0, 600) << "\n" << d.last_failure << "\n" << d.finish().transcript();
+    expect(fatal(static_cast<bool>(window_titled(s, kBlueTitle).is_object()))) << s.dump().substr(0, 600) << "\n" << d.last_failure;   // not finish(): a message is evaluated whether or not the check holds
     blue = rect_of(window_titled(s, kBlueTitle));
     expect(ge(blue[1], 30)) << "not above the top, nor under the status bar";
     expect(ge(blue[0] + blue[2], std::min(64.0, blue[2] / 4) - 1)) << "some of its title bar on the output";
     // And far down and to the right.
-    expect(fatal(static_cast<bool>(d.input(press_drag(blue[0] + 40, blue[1] + 8, 9000, 9000)))));
+    expect(fatal(static_cast<bool>(d.input(press_drag(blue[0] + 40, blue[1] + 8, 9000, 9000))))) << d.last_failure;
     s = d.still();
     blue = rect_of(window_titled(s, kBlueTitle));
     expect(le(blue[0], out_w - std::min(64.0, blue[2] / 4) + 1));

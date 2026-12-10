@@ -293,7 +293,11 @@ public:
     mutable std::string last_failure;   // what the last request that was not answered said
     Json state() const { return ask(Json{{"state", true}}); }
     // Input steps (move, click, button, key, keydown, keyup, wheel); whether they were taken.
-    bool input(const Json& steps) const { return ask(Json{{"input", steps}}).value("ok", false); }
+    // An answer that is not an object (the request was not answered: last_failure) is "not taken".
+    bool input(const Json& steps) const {
+        const auto answer = ask(Json{{"input", steps}});
+        return answer.is_object() && answer.value("ok", false);
+    }
     bool key(std::string chord) const { return input(Json::array({Json{{"key", chord}}})); }
     bool move(double x, double y) const { return input(Json::array({Json{{"move", {x, y}}}})); }
     bool click(double x, double y, int count = 1, std::string button = "left") const {
