@@ -1,54 +1,50 @@
+// xlings.platform:os on Linux and macOS: what the host door will answer (os.cppm), over POSIX.
+// The manifest selects this unit for those two targets; host/linux.cpp and host/macos.cpp hold the
+// one verb they answer differently.
 module;
 
-#include <cstdio>
-#include <cstdlib>
 #include <cerrno>
-#if defined(__linux__) || defined(__APPLE__)
-#include <unistd.h>
+#include <cstdlib>
+#include <cstring>
 #include <fcntl.h>
-#include <termios.h>
-#include <sys/select.h>
-#include <sys/time.h>
-#include <sys/file.h>
 #include <pwd.h>
+#include <sys/file.h>
+#include <sys/select.h>
 #include <sys/stat.h>
-#endif
-#if defined(__linux__)
-#include <sys/syscall.h>
-#ifndef RENAME_EXCHANGE
-#define RENAME_EXCHANGE (1u << 1)   // <linux/fs.h>; defined here to avoid header clashes
-#endif
-#endif
+#include <sys/time.h>
+#include <termios.h>
+#include <unistd.h>
 
 module xlings.platform;
 
 import std;
 
-#if defined(__linux__) || defined(__APPLE__)
-
 namespace xlings {
 
 namespace platform_impl {
 
-std::optional<bool> parse_terminal_bg_is_light(std::string_view s) {
-        auto p = s.find("rgb:");
-        if (p == std::string_view::npos || p + 4 + 14 > s.size()) return std::nullopt;
-        auto hex4 = [&](std::size_t off) -> int {
-            int v = 0;
-            for (int i = 0; i < 4 && off + i < s.size(); ++i) {
-                char c = s[off + i];
-                int d = (c >= '0' && c <= '9') ? c - '0'
-                      : (c >= 'a' && c <= 'f') ? c - 'a' + 10
-                      : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
-                if (d < 0) return -1;
-                v = v * 16 + d;
-            }
-            return v;  // 16-bit channel, 0..65535
-        };
-        int r = hex4(p + 4), g = hex4(p + 9), b = hex4(p + 14);
-        if (r < 0 || g < 0 || b < 0) return std::nullopt;
-        // Rec. 601 luma; threshold at half-bright.
-        return (0.299 * r + 0.587 * g + 0.114 * b) > 32768.0;
+void set_env_variable(const std::string& key, const std::string& value) {
+        ::setenv(key.c_str(), value.c_str(), 1);
+    }
+
+std::string user_ui_language() { return {}; }
+
+void init_console_output() {}
+
+bool create_directory_link(const std::filesystem::path& link,
+                                      const std::filesystem::path& target) {
+        std::error_code ec;
+        if (std::filesystem::is_symlink(link)) {
+            std::filesystem::remove(link, ec);
+        } else if (std::filesystem::exists(link)) {
+            std::filesystem::remove_all(link, ec);
+        }
+        auto linkTarget = target;
+        auto rel = std::filesystem::relative(target, link.parent_path(), ec);
+        if (!ec && !rel.empty()) linkTarget = rel;
+        ec.clear();
+        std::filesystem::create_directory_symlink(linkTarget, link, ec);
+        return !static_cast<bool>(ec);
     }
 
 std::string read_terminal_query_reply(int fd,
@@ -201,27 +197,8 @@ bool atomic_replace_executable(const std::filesystem::path& src,
         return false;
     }
 
-bool atomic_swap_paths(const std::filesystem::path& a,
-                                  const std::filesystem::path& b) {
-#if defined(__linux__)
-        long rc = ::syscall(SYS_renameat2, AT_FDCWD, a.c_str(),
-                            AT_FDCWD, b.c_str(),
-                            static_cast<unsigned int>(RENAME_EXCHANGE));
-        return rc == 0;
-#else
-        // macOS has renamex_np(.., RENAME_SWAP) but it is not wired up yet;
-        // returning false keeps the portable manual-swap fallback in charge.
-        (void)a; (void)b;
-        return false;
-#endif
-    }
-
 bool is_root() {
         return ::geteuid() == 0;
-    }
-
-bool can_write(const std::filesystem::path& p) {
-        return ::access(p.c_str(), W_OK) == 0;
     }
 
 bool create_dir_link(const std::filesystem::path& target, const std::filesystem::path& link, std::string& error) {
@@ -292,21 +269,16 @@ std::string home_for_user_(const std::string& name) {
 
  // namespace xlings
 
-#endif // defined(__linux__) || defined(__APPLE__)
-
-
 // ── out-of-line class members ──────────────────────────────────
-
-#if (defined(__linux__) || defined(__APPLE__))
 
 namespace xlings::platform_impl {
 
-FileLock::FileLock(FileLock&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
+FileLock::FileLock(FileLock&& other) noexcept : handle_(std::exchange(other.handle_, -1)) {}
 
 FileLock& FileLock::operator=(FileLock&& other) noexcept {
     if (this != &other) {
         release();
-        fd_ = std::exchange(other.fd_, -1);
+        handle_ = std::exchange(other.handle_, -1);
     }
     return *this;
 }
@@ -316,12 +288,12 @@ FileLock::~FileLock() { release(); }
 bool FileLock::try_acquire(const std::filesystem::path& path, std::string& error) {
     release();
     error.clear();
-    fd_ = ::open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
-    if (fd_ < 0) {
+    handle_ = ::open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    if (handle_ < 0) {
         error = std::format("failed to open lock {}: {}", path.string(), std::strerror(errno));
         return false;
     }
-    if (::flock(fd_, LOCK_EX | LOCK_NB) == 0) return true;
+    if (::flock(static_cast<int>(handle_), LOCK_EX | LOCK_NB) == 0) return true;
     if (errno != EWOULDBLOCK && errno != EAGAIN)
         error = std::format("failed to lock {}: {}", path.string(), std::strerror(errno));
     release();
@@ -334,8 +306,8 @@ bool FileLock::acquire(const std::filesystem::path& path,
                      std::string& error,
                      const std::function<void(std::chrono::milliseconds)>& onWait) {
     release();
-    fd_ = ::open(path.c_str(), O_CREAT | O_RDWR, 0600);
-    if (fd_ < 0) {
+    handle_ = ::open(path.c_str(), O_CREAT | O_RDWR, 0600);
+    if (handle_ < 0) {
         error = std::format("failed to open lock {}: {}",
                             path.string(), std::strerror(errno));
         return false;
@@ -345,7 +317,7 @@ bool FileLock::acquire(const std::filesystem::path& path,
     const auto deadline = started + timeout;
     bool announced = false;
     auto lastSpoke = started;
-    while (::flock(fd_, LOCK_EX | LOCK_NB) != 0) {
+    while (::flock(static_cast<int>(handle_), LOCK_EX | LOCK_NB) != 0) {
         if (errno != EWOULDBLOCK && errno != EAGAIN) {
             error = std::format("failed to lock {}: {}",
                                 path.string(), std::strerror(errno));
@@ -383,12 +355,11 @@ bool FileLock::acquire(const std::filesystem::path& path,
 }
 
 void FileLock::release() {
-    if (fd_ < 0) return;
-    ::flock(fd_, LOCK_UN);
-    ::close(fd_);
-    fd_ = -1;
+    if (handle_ < 0) return;
+    ::flock(static_cast<int>(handle_), LOCK_UN);
+    ::close(static_cast<int>(handle_));
+    handle_ = -1;
 }
 
 } // namespace xlings::platform_impl
 
-#endif

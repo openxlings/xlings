@@ -38,7 +38,29 @@ kind = "lib"
 [dependencies]
 runtime = { path = "../runtime" }   # cancellation
 
-# Loopback TCP fixtures use Winsock on Windows; run_elevated / is_elevated
-# use shell32 and advapi32 (also named by os/windows_syslibs.cpp for MSVC).
+[dependencies.mcpplibs]
+# The system below xlings (design 2026-12-11 §9): its platform constants and what it answers.
+os = "0.4.10"
+
+# Every unit but the per-target ones below (design 2026-12-11, principle 20, D26: a target's own
+# code is chosen here, never by the preprocessor).
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/fs/*.cpp*", "src/isolation/*.cpp*", "src/net/*.cpp*",
+           "src/os/*.cpp*", "src/process/*.cpp*", "src/triple/*.cpp*"]
+
+# What this build is for (src/os/system), and what the host door will answer for xlings.platform:os
+# (src/os/host): one unit per target, the names declared once in src/os/os.cppm.
+[target.linux.build]
+sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/linux.cpp"]
+
+[target.macos.build]
+sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/macos.cpp"]
+
+# Loopback TCP fixtures use Winsock on Windows; run_elevated / is_elevated use shell32 and advapi32.
+# bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
 [target.windows.build]
-ldflags = ["-lws2_32", "-lshell32", "-ladvapi32"]
+sources = ["src/os/system/native.cppm", "src/os/host/windows.cpp"]
+ldflags = ["-lws2_32", "-lshell32", "-ladvapi32", "-lbcrypt"]
+
+[target.'cfg(os = "openkal")'.build]
+sources = ["src/os/system/openkal.cppm", "src/os/host/openkal.cpp"]

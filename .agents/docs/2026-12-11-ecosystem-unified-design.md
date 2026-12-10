@@ -907,6 +907,14 @@ runs = {
 `modules/platform` 因此消失：process、os、net、fs 约 7 700 行改用 `mcpplibs.os`；isolation 约 1 600 行按动词分到
 宿主之门的两个实现里（§9.3）。`if constexpr (platform::is_windows)` 改用 `mcpplibs.os` 的编译期常量。
 
+X2a 按区域进行，每个区域的做法相同：`mcpplibs.os` 回答的，在 `platform` 里实现一次（例如 `src/os/os.cpp`）；它不回答的
+（进程自己的环境、所有者与用户库、终端背景的询问、替换运行中的程序、Windows 的目录联接、老版本也在用的锁）是宿主
+之门的动词，X2b 之前由每个目标一个单元提供（`src/os/host/{posix,linux,macos,windows,openkal}.cpp`），名字只在接口里
+声明一次，由清单按目标选择单元，没有预处理分支；构建所为的系统（`PATH_SEPARATOR`、`OS_NAME`）是一个按目标选择的分区
+（`:system`），镜像的那个不给出常量，用到它们的地方在镜像的构建里报错，就是镜像线（X5c）要改成询问 `host()` 的清单。
+有持久状态或跨版本约定的（文件身份写进了槽位记录、锁与老版本互斥），换到 `mcpplibs.os` 前先核对两边一致；不一致的
+留在宿主单元。
+
 ### 9.2 一个镜像里只有一个 C 库
 
 镜像用 LLVM、libc++、openkal-musl（`openkal-platform` 一个版本组）。xlings 在 Linux 上从 gcc + libstdc++ 换到这

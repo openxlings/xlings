@@ -1,20 +1,16 @@
+// xlings.platform:os on Windows: what the host door will answer (os.cppm), over Win32 and the C
+// runtime. The manifest selects this unit for Windows.
 module;
 
 #include <cstdio>
 #include <cstdlib>
-#if defined(_WIN32)
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winioctl.h>
-#endif
 
 module xlings.platform;
 
 import std;
 import xlings.runtime.cancellation;
-
-#if defined(_WIN32)
 
 namespace xlings {
 
@@ -34,146 +30,8 @@ std::string user_ui_language() {
         return out;
     }
 
-std::filesystem::path get_executable_path() {
-        // A buffer that grows: an install under a long path (longPathAware)
-        // has a module name past MAX_PATH, which a fixed buffer truncates.
-        std::vector<wchar_t> buf(MAX_PATH);
-        for (;;) {
-            const DWORD n = ::GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
-            if (n == 0) return {};
-            if (n < buf.size()) return std::filesystem::path(std::wstring(buf.data(), n));
-            if (buf.size() >= 32768) return {};
-            buf.resize(buf.size() * 2);
-        }
-    }
-
-std::pair<int, std::string> run_command_capture(const std::string& cmd) {
-        std::string full = cmd + " 2>&1";
-        FILE* pipe = ::_popen(full.c_str(), "r");
-        if (!pipe) {
-            return {-1, std::string{}};
-        }
-        std::string output;
-        std::array<char, 256> buffer{};
-        while (fgets(buffer.data(), buffer.size(), pipe) != nullptr) {
-            output += buffer.data();
-        }
-        int status = ::_pclose(pipe);
-        return {status, output};
-    }
-
-auto spawn_command(const std::string& cmd) -> ProcessHandle {
-        SECURITY_ATTRIBUTES sa;
-        sa.nLength = sizeof(sa);
-        sa.bInheritHandle = TRUE;
-        sa.lpSecurityDescriptor = nullptr;
-
-        HANDLE hReadPipe, hWritePipe;
-        if (!::CreatePipe(&hReadPipe, &hWritePipe, &sa, 0)) {
-            return {};
-        }
-        ::SetHandleInformation(hReadPipe, HANDLE_FLAG_INHERIT, 0);
-
-        STARTUPINFOA si{};
-        si.cb = sizeof(si);
-        si.dwFlags = STARTF_USESTDHANDLES;
-        si.hStdOutput = hWritePipe;
-        si.hStdError = hWritePipe;
-
-        PROCESS_INFORMATION pi{};
-        std::string cmdline = "cmd /c " + cmd;
-
-        BOOL ok = ::CreateProcessA(
-            nullptr, cmdline.data(), nullptr, nullptr, TRUE,
-            CREATE_NEW_PROCESS_GROUP, nullptr, nullptr, &si, &pi);
-
-        ::CloseHandle(hWritePipe);
-
-        if (!ok) {
-            ::CloseHandle(hReadPipe);
-            return {};
-        }
-
-        ::CloseHandle(pi.hThread);
-
-        ProcessHandle h;
-        h.pid = static_cast<int>(pi.dwProcessId);
-        h.hProcess = pi.hProcess;
-        h.hReadPipe = hReadPipe;
-        return h;
-    }
-
-auto wait_or_kill(const ProcessHandle& h,
-                             CancellationToken* cancel,
-                             std::chrono::milliseconds timeout) -> std::pair<int, std::string> {
-        if (!h.hProcess) return {-1, ""};
-
-        std::string output;
-        std::array<char, 4096> buf{};
-        auto deadline = std::chrono::steady_clock::now() + timeout;
-        HANDLE hProc = static_cast<HANDLE>(h.hProcess);
-        HANDLE hPipe = static_cast<HANDLE>(h.hReadPipe);
-
-        while (true) {
-            // Read available output
-            DWORD avail = 0;
-            while (::PeekNamedPipe(hPipe, nullptr, 0, nullptr, &avail, nullptr) && avail > 0) {
-                DWORD bytesRead = 0;
-                DWORD toRead = std::min(avail, static_cast<DWORD>(buf.size()));
-                if (::ReadFile(hPipe, buf.data(), toRead, &bytesRead, nullptr) && bytesRead > 0) {
-                    output.append(buf.data(), bytesRead);
-                } else break;
-            }
-
-            // Check if process exited
-            DWORD exitCode = 0;
-            if (::WaitForSingleObject(hProc, 0) == WAIT_OBJECT_0) {
-                // Read remaining
-                while (::PeekNamedPipe(hPipe, nullptr, 0, nullptr, &avail, nullptr) && avail > 0) {
-                    DWORD bytesRead = 0;
-                    DWORD toRead = std::min(avail, static_cast<DWORD>(buf.size()));
-                    if (::ReadFile(hPipe, buf.data(), toRead, &bytesRead, nullptr) && bytesRead > 0)
-                        output.append(buf.data(), bytesRead);
-                    else break;
-                }
-                ::GetExitCodeProcess(hProc, &exitCode);
-                ::CloseHandle(hPipe);
-                ::CloseHandle(hProc);
-                return {static_cast<int>(exitCode), output};
-            }
-
-            if (cancel && cancel->is_cancelled()) break;
-            if (std::chrono::steady_clock::now() >= deadline) break;
-
-            std::this_thread::sleep_for(std::chrono::milliseconds{100});
-        }
-
-        // Terminate: Ctrl+Break to process group, then hard kill after grace period
-        ::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(h.pid));
-        if (::WaitForSingleObject(hProc, 2000) != WAIT_OBJECT_0) {
-            ::TerminateProcess(hProc, 1);
-            ::WaitForSingleObject(hProc, 1000);
-        }
-        ::CloseHandle(hPipe);
-        ::CloseHandle(hProc);
-        return {-1, output};
-    }
-
-void clear_console() {
-        std::system("cls");
-    }
-
-std::string get_home_dir() {
-        if (const char* home = std::getenv("USERPROFILE")) return home;
-        return ".";
-    }
-
 void set_env_variable(const std::string& key, const std::string& value) {
         ::_putenv_s(key.c_str(), value.c_str());
-    }
-
-void make_files_executable(const std::filesystem::path&) {
-        // No-op: Windows does not use Unix file permissions
     }
 
 bool create_directory_link(const std::filesystem::path& link,
@@ -228,53 +86,12 @@ void init_console_output() {
         }
     }
 
-bool supports_rewrite_output() {
-        HANDLE hOut = ::GetStdHandle(STD_OUTPUT_HANDLE);
-        if (hOut == INVALID_HANDLE_VALUE) return false;
-        DWORD mode = 0;
-        if (!::GetConsoleMode(hOut, &mode)) return false;
-        return (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
-    }
-
-bool stderr_is_terminal() {
-        HANDLE hErr = ::GetStdHandle(STD_ERROR_HANDLE);
-        if (hErr == INVALID_HANDLE_VALUE) return false;
-        DWORD mode = 0;
-        if (!::GetConsoleMode(hErr, &mode)) return false;
-        return (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
-    }
-
-bool stdin_is_terminal() {
-        HANDLE hIn = ::GetStdHandle(STD_INPUT_HANDLE);
-        if (hIn == INVALID_HANDLE_VALUE) return false;
-        DWORD mode = 0;
-        return ::GetConsoleMode(hIn, &mode) != 0;
-    }
-
-int get_pid() {
-        return static_cast<int>(::GetCurrentProcessId());
-    }
-
-bool is_process_alive(int pid) {
-        if (pid <= 0) return false;
-        HANDLE hProcess = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
-        if (hProcess == NULL) return false;
-        DWORD exitCode = 0;
-        bool alive = ::GetExitCodeProcess(hProcess, &exitCode) && exitCode == STILL_ACTIVE;
-        ::CloseHandle(hProcess);
-        return alive;
-    }
-
 std::optional<bool> query_terminal_is_light() {
         return std::nullopt;
     }
 
 bool is_root() {
         return false;
-    }
-
-bool can_write(const std::filesystem::path&) {
-        return true;
     }
 
 namespace {
@@ -540,21 +357,21 @@ bool atomic_swap_paths(const std::filesystem::path& a,
 
 }
 
-#endif // defined(_WIN32)
-
-
 // ── out-of-line class members ──────────────────────────────────
-
-#if (defined(_WIN32))
 
 namespace xlings::platform_impl {
 
-FileLock::FileLock(FileLock&& other) noexcept : handle_(std::exchange(other.handle_, INVALID_HANDLE_VALUE)) {}
+namespace {
+// A HANDLE as FileLock keeps it (os.cppm: -1, INVALID_HANDLE_VALUE's value, when none).
+std::intptr_t handle_of_(HANDLE h) { return reinterpret_cast<std::intptr_t>(h); }
+}  // namespace
+
+FileLock::FileLock(FileLock&& other) noexcept : handle_(std::exchange(other.handle_, -1)) {}
 
 FileLock& FileLock::operator=(FileLock&& other) noexcept {
     if (this != &other) {
         release();
-        handle_ = std::exchange(other.handle_, INVALID_HANDLE_VALUE);
+        handle_ = std::exchange(other.handle_, -1);
     }
     return *this;
 }
@@ -564,9 +381,9 @@ FileLock::~FileLock() { release(); }
 bool FileLock::try_acquire(const std::filesystem::path& path, std::string& error) {
     release();
     error.clear();
-    handle_ = ::CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
-                            FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (handle_ != INVALID_HANDLE_VALUE) return true;
+    handle_ = handle_of_(::CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (handle_ != -1) return true;
     const auto code = ::GetLastError();
     if (code != ERROR_SHARING_VIOLATION && code != ERROR_LOCK_VIOLATION)
         error = std::format("failed to lock {}: Windows error {}", path.string(), code);
@@ -585,12 +402,12 @@ bool FileLock::acquire(const std::filesystem::path& path,
     bool announced = false;
     auto lastSpoke = started;
     while (true) {
-        handle_ = ::CreateFileW(
+        handle_ = handle_of_(::CreateFileW(
             path.wstring().c_str(),
             GENERIC_READ | GENERIC_WRITE,
             0, nullptr, OPEN_ALWAYS,
-            FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (handle_ != INVALID_HANDLE_VALUE) return true;
+            FILE_ATTRIBUTE_NORMAL, nullptr));
+        if (handle_ != -1) return true;
         auto code = ::GetLastError();
         if (code != ERROR_SHARING_VIOLATION
             && code != ERROR_LOCK_VIOLATION) {
@@ -624,11 +441,10 @@ bool FileLock::acquire(const std::filesystem::path& path,
 }
 
 void FileLock::release() {
-    if (handle_ == INVALID_HANDLE_VALUE) return;
-    ::CloseHandle(handle_);
-    handle_ = INVALID_HANDLE_VALUE;
+    if (handle_ == -1) return;
+    ::CloseHandle(reinterpret_cast<HANDLE>(handle_));
+    handle_ = -1;
 }
 
 } // namespace xlings::platform_impl
 
-#endif

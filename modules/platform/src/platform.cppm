@@ -6,12 +6,11 @@ module;
 export module xlings.platform;
 
 import std;
+import mcpplibs.os;
 
-export import :linux;
-export import :macos;
-export import :windows;
-// Shared POSIX implementations (linux + macos). Empty TU on Windows.
-export import :unix;
+// What the program asks of the system it runs on (os.cppm), and what this build is for.
+export import :os;
+export import :system;
 // Processes, signals, descriptors and local sockets (a supervisor's needs).
 export import :process;
 export import :tcp;
@@ -28,25 +27,13 @@ export import :isolation;
 namespace xlings {
 namespace platform {
 
-    // The platform this binary was built for, as constants: `if constexpr`
-    // rather than `#if` wherever both branches compile on every platform.
-    // `#if` stays for what only exists on one (headers, system calls).
-#if defined(_WIN32)
-    export inline constexpr bool is_windows = true;
-#else
-    export inline constexpr bool is_windows = false;
-#endif
-#if defined(__APPLE__)
-    export inline constexpr bool is_macos = true;
-#else
-    export inline constexpr bool is_macos = false;
-#endif
-#if defined(__linux__)
-    export inline constexpr bool is_linux = true;
-#else
-    export inline constexpr bool is_linux = false;
-#endif
-    export inline constexpr bool is_posix = !is_windows;
+    // The platform this binary was built for, as constants: `if constexpr` over mcpplibs.os',
+    // never the preprocessor (design 2026-12-11, principle 20, D26). An image (`<arch>-openkal`)
+    // is none of the three; what it runs upon is known when it is loaded (mcpplibs::os::host()).
+    export inline constexpr bool is_windows = mcpplibs::os::is_windows;
+    export inline constexpr bool is_macos = mcpplibs::os::is_macos;
+    export inline constexpr bool is_linux = mcpplibs::os::is_linux;
+    export inline constexpr bool is_posix = mcpplibs::os::is_posix;
     // What a file name needs to be an executable here: ".exe" on Windows.
     export inline constexpr std::string_view exe_suffix = is_windows ? ".exe" : "";
     // The null device, as a shell redirection target.
@@ -69,7 +56,6 @@ namespace platform {
     export std::string prepend_to_list(std::string_view var, std::string_view front, std::string_view existing,
                                        char separator = PATH_SEPARATOR);
     export using platform_impl::OS_NAME;
-    export using platform_impl::clear_console;
     export using platform_impl::get_home_dir;
     export using platform_impl::owner_uid;
     export using platform_impl::chown_tree;
@@ -77,7 +63,6 @@ namespace platform {
     export using platform_impl::set_env_variable;
     export using platform_impl::make_files_executable;
     export using platform_impl::create_directory_link;
-    export using platform_impl::println;
     export using platform_impl::init_console_output;
     export using platform_impl::supports_rewrite_output;
     export using platform_impl::stderr_is_terminal;
@@ -85,13 +70,11 @@ namespace platform {
     export using platform_impl::get_pid;
     export using platform_impl::is_process_alive;
     export using platform_impl::query_terminal_is_light;
-#if !defined(_WIN32)
-    // POSIX-only building blocks of query_terminal_is_light(), exposed for
-    // unit testing without a controlling tty (see #368). No Windows stub —
-    // read_terminal_query_reply() operates on a POSIX fd.
+    // The building blocks of query_terminal_is_light(), exposed for unit
+    // testing without a controlling tty (see #368). read_terminal_query_reply()
+    // reads a POSIX descriptor and is defined on Linux and macOS only.
     export using platform_impl::parse_terminal_bg_is_light;
     export using platform_impl::read_terminal_query_reply;
-#endif
     export using platform_impl::ProcessHandle;
     export using platform_impl::spawn_command;
     export using platform_impl::wait_or_kill;
