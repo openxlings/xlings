@@ -1,11 +1,7 @@
-module;
-
-#include "ftxui/component/event.hpp"
-#include "ftxui/component/mouse.hpp"
-
 export module xlings.cli;
 
 import std;
+import ftxui;
 
 import mcpplibs.cmdline;
 import mcpplibs.capi.lua;

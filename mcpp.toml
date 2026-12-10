@@ -206,22 +206,24 @@ carrier  = { path = "modules/carrier" }
 image    = { path = "modules/image" }
 
 [dependencies.compat]
-ftxui      = "6.1.9"
+# Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
+ftxui      = { version = "7.0.3", features = ["modules"] }
 libarchive = "3.8.7"
 
 [dependencies.mcpplibs]
 xpkg = "0.0.69"
 cmdline = { version = "0.3.0", features = ["agent-skills"] }
 capi.lua = "0.0.3"
+# The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
+mwrap.libc = "17.0.0.1"
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1, X1).
 mcpplibs.mtest = "0.11.3"
 # The tests branch on mcpplibs.os' platform constants (`if constexpr`, never the preprocessor) and
-# take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc; the system calls
-# below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).
+# take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc (a dependency above);
+# the system calls below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).
 mcpplibs.os = "0.4.10"
-mcpplibs.mwrap.libc = "17.0.0.1"
 test-support = { path = "tests/support" }
 luban-test-support = { path = "luban/tests/support" }
 # Tests drive Luban's own modules (stage-0, the luban command); the xlings

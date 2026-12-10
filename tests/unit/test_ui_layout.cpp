@@ -6,10 +6,9 @@
 // truncated line and a complete one look identical, which is why
 // `xlings use gcc` shipped for months silently dropping the `bin` off a
 // toolchain path.
-#include "ftxui/dom/elements.hpp"
-
 
 import std;
+import ftxui;
 import xlings.ui;
 
 import mcpplibs.mtest;

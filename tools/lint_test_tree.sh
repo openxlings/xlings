@@ -14,12 +14,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# A header-only library that has no module yet: allowed in the one file that reads it until its
-# mwrap module exists, with the task that removes the line.
-allowed=(
-    'tests/unit/test_ui_layout.cpp:#include "ftxui/dom/elements.hpp"'   # U7: mcpplibs.mwrap.ftxui
-)
-
 hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|if|ifdef|ifndef|elif|else|endif|define|undef|pragma)\b' \
           tests luban/tests --include='*.cpp' --include='*.cppm' \
         | grep -v '^tests/fixtures/' | grep -v '^tests/e2e/fixtures/' | grep -v '^tests/e2e/runtime/' \
@@ -27,10 +21,7 @@ hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|if|ifdef|ifndef|elif|else|
 bad=0
 while IFS= read -r hit; do
     [[ -n "$hit" ]] || continue
-    file="${hit%%:*}"; rest="${hit#*:}"; text="${rest#*:}"
-    ok=0
-    for a in "${allowed[@]}"; do [[ "$file:$text" == "$a" ]] && ok=1; done
-    [[ "$ok" == 1 ]] && continue
+    file="${hit%%:*}"
     echo "::error file=$file::the test tree has no preprocessor (if constexpr over mcpplibs.os, mtest's only{}/except{}, an import): $hit"
     bad=$((bad + 1))
 done <<< "$hits"

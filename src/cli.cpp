@@ -1,15 +1,10 @@
-module;
-
-#include "ftxui/component/event.hpp"
-#include "ftxui/component/mouse.hpp"
-
-#include <cstdio>
-
 module xlings.cli;
 
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import ftxui;
+import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
 import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
@@ -57,6 +52,9 @@ import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.core.palette;
+
+using mcpplibs::mwrap::libc::macros::stdout;
+using mcpplibs::mwrap::libc::macros::stderr;
 
 namespace xlings::cli {
 
@@ -334,11 +332,11 @@ void render_download_event_(const nlohmann::json& json) {
             // A cancelled batch may never send an all-finished event, so the
             // cursor is also restored at exit, once per process.
             static const bool restoreAtExit = [] {
-                std::atexit([] { std::fputs("\033[?25h", stdout); std::fflush(stdout); });
+                std::atexit([] { std::fputs("\033[?25h", stdout()); std::fflush(stdout()); });
                 return true;
             }();
             (void)restoreAtExit;
-            std::fputs("\033[?25l", stdout);
+            std::fputs("\033[?25l", stdout());
             view.cursorHidden = true;
         }
         view.lines = ui::render_download_progress(entries, nameWidth, elapsedSec,
@@ -349,8 +347,8 @@ void render_download_event_(const nlohmann::json& json) {
             // One blank line under the last frame: whatever follows -- a hook's
             // log, a configure warning -- starts a paragraph of its own instead
             // of reading as another row of the progress block.
-            std::fputs("\033[?25h\n", stdout);
-            std::fflush(stdout);
+            std::fputs("\033[?25h\n", stdout());
+            std::fflush(stdout());
             streams.erase(streamId);
         }
         return;
@@ -2283,14 +2281,14 @@ int dispatch_(int argc, char* argv[]) {
                 stream.respond(p->id, p->defaultValue);
             }
             else if (auto* er = std::get_if<ErrorEvent>(&e)) {
-                std::println(stderr, "Error: {}", er->message);
-                if (!er->hint.empty()) std::println(stderr, "Hint: {}", er->hint);
+                std::println(stderr(), "Error: {}", er->message);
+                if (!er->hint.empty()) std::println(stderr(), "Hint: {}", er->hint);
             }
             else if (auto* l = std::get_if<LogEvent>(&e)) {
                 if (l->level == LogLevel::error)
-                    std::println(stderr, "{}", l->message);
+                    std::println(stderr(), "{}", l->message);
                 else if (l->level == LogLevel::warn)
-                    std::println(stderr, "{}", l->message);
+                    std::println(stderr(), "{}", l->message);
                 else
                     std::println("{}", l->message);
             }

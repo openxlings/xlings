@@ -1,15 +1,13 @@
-module;
-
-#include "ftxui/dom/elements.hpp"
-#include "ftxui/screen/screen.hpp"
-#include "ftxui/screen/color.hpp"
-
 module xlings.ui;
 
 import std;
+import ftxui;
+import mcpplibs.mwrap.libc.macros;
 import xlings.core.console;
 import xlings.core.palette;
 import xlings.core.uimode;
+
+using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::ui {
 
@@ -223,8 +221,8 @@ void print_download_milestone(const DownloadProgressEntry& entry, bool finished,
     // The same sink and lock as the frames below: log lines from worker
     // threads share stdout, and a milestone must not land inside one.
     std::lock_guard guard(console::output_mutex());
-    std::fwrite(line.data(), 1, line.size(), stdout);
-    std::fflush(stdout);
+    std::fwrite(line.data(), 1, line.size(), stdout());
+    std::fflush(stdout());
 }
 
 int render_download_progress(std::span<const DownloadProgressEntry> progState, std::size_t nameWidth, double elapsedSec, bool sizesReady, int prevLines) {
@@ -407,8 +405,8 @@ int render_download_progress(std::span<const DownloadProgressEntry> progState, s
     // stdout as a FILE*, not std::cout: log::* writes there too, and on
     // Windows `std::cout`'s streambuf and MSVC's console path for `std::print`
     // are separate sinks that can emerge out of order. One sink, one lock.
-    std::fwrite(output.data(), 1, output.size(), stdout);
-    std::fflush(stdout);
+    std::fwrite(output.data(), 1, output.size(), stdout());
+    std::fflush(stdout());
 
     // Every row fits the terminal (fit_name_width_ above), so rendered rows
     // and physical lines are the same number and the cursor-up on the next

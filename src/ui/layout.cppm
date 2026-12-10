@@ -1,16 +1,13 @@
-module;
-
-#include "ftxui/dom/elements.hpp"
-#include "ftxui/screen/screen.hpp"
-#include "ftxui/screen/string.hpp"
-#include "ftxui/screen/terminal.hpp"
-
 export module xlings.ui:layout;
 
 import std;
+import ftxui;
+import mcpplibs.mwrap.libc.macros;
 import xlings.core.console;
 import xlings.core.palette;
 import :theme;
+
+using mcpplibs::mwrap::libc::macros::stdout;
 
 // The width and output contract for every rendered document.
 //
@@ -440,8 +437,8 @@ inline auto render_to_string(ftxui::Element doc, int width,
 inline void print_doc(ftxui::Element doc, int width) {
     const auto text = render_to_string(std::move(doc), width);
     std::lock_guard guard(console::output_mutex());
-    std::fwrite(text.data(), 1, text.size(), stdout);
-    std::fflush(stdout);
+    std::fwrite(text.data(), 1, text.size(), stdout());
+    std::fflush(stdout());
     console::note_foreign_output();
 }
 
