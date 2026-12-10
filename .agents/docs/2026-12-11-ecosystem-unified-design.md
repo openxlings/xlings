@@ -1304,7 +1304,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 | V12 | Luban 的哪些部件能做成镜像（`luban` 命令、`xbus` 的路由器与工具）：按 X0 的方式试编 | L2 |
 | V13 | 上游的缺口有多少、有没有需要改 openkal 规范的 | G1（X0、X2a 之后复核） |
 | V14 | #765 报告的"`use` 与 `install -u` 退出 0、无输出、记录不变"：按 `main` 读代码，`use` 应报 `xvm.not_in_subos`，解释不了这个结果；当时的状态文件已经删除。两个隔离 home 能否复现。**结论（E0，b530d780）**：退出 0 而没有生效的这一半没有复现——`use 2.0.0` 报 `xvm.not_in_subos`，`install -u` 登记进项目并生效；复现的是另外两半：项目钉的版本没有装时，状态里的选择盖过钉版照常运行（不报 `xvm.pinned_version_missing`），指向已删除的另一个 home 的记录仍列为已安装。#764 与 `list -av` 都复现（`tests/e0/e0_probe.sh`） | E0 |
-| V15 | 登记记录里指向 store 之外的有哪几种（用户登记的宿主程序、借来的注册 `layer.home`、系统层的 store），身份怎样写它们 | S1 |
+| V15 | 登记记录里指向 store 之外的有哪几种（用户登记的宿主程序、借来的注册 `layer.home`、系统层的 store），身份怎样写它们。**结论（S1）**：三种 `store`——`home`（本 home 的 store；从上游 home 借来的载荷在本 store 里是一个链接条目，也是 `home`）、`system`（用户视图借用的系统的 store）、`external`（用户登记的宿主程序，身份就是绝对路径，只在写它的 home 里有效）；`local:` 命名空间的载荷在 store 里，不是第四种（opensubos 10.3） | S1 |
 | V16 | 上一个发布的客户端读存身份的记录时的行为（与 V9 一起决定 `layout`） | X4b |
 | V17 | cmdline 从 0.3.0 到 0.5.0 跨过 0.4.x 的帮助渲染变化：`--help`、`docs/generated/`、agent 手册、断言发布文本的套件各差多少 | X2c |
 | V18 | 分发时应用变量多出的时间（今天经 shim 已约 115 ms，V4）；进 R9 的预算 | X3h、X5b |

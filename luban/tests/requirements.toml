@@ -831,3 +831,47 @@ status = "required"
 [SUBOS-INDEX-SNAPSHOT]
 text = "a new system's home starts from a copy of the host's index snapshot; an export carries it; an import uses no network; with no network a system is made, imported and entered from what is here"
 status = "required"
+
+# ── ecosystem split (design 2026-12-11 §16.3, §24) ─────────────────────
+#
+# Designed; each turns required in the commit of the checkpoint named in `why`.
+
+[MACHINE-KERNEL-CONTENT]
+text = "a machine's kernel is a package in the content table, its version fixed by the environment's generation"
+status = "planned"
+why = "lands at checkpoint K1b"
+
+[MACHINE-ISOLATION]
+text = "[isolation] is enforced on machine no weaker than on sandbox; a declaration the machine cannot meet does not start, with a way out"
+status = "planned"
+why = "lands at checkpoint K1d"
+
+[MACHINE-RUN-EXIT]
+text = "run(environment, argv, streams) in a machine returns the program's exit code and output unchanged"
+status = "planned"
+why = "lands at checkpoint K1d"
+
+[MACHINE-FAILURE-CODES]
+text = "a machine's own failures are machine.backend_unavailable, machine.boot_timeout, machine.kernel_panic, machine.channel_lost with runnable ways out and a reserved exit range, never the program's exit code"
+status = "planned"
+why = "lands at checkpoint K1d"
+
+[MACHINE-SINGLE-START]
+text = "a machine belongs to one environment; concurrent first runs start one machine; it exits when idle"
+status = "planned"
+why = "lands at checkpoint K1d"
+
+[MACHINE-CHANNEL-OWNER]
+text = "a machine's control channel accepts only the user who started it"
+status = "planned"
+why = "lands at checkpoint K1d"
+
+[MACHINE-PATH-CONFINED]
+text = "the guest is given only the content table's paths and the declared writable directories; no path it names leaves them"
+status = "planned"
+why = "lands at checkpoint K1c"
+
+[EXEC-CONTEXT-CAPS]
+text = "a hypervisor back end states its version and capability bits and refuses at create what it cannot do; run can be interrupted from another thread"
+status = "planned"
+why = "lands at checkpoint K1a"

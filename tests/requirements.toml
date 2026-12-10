@@ -1402,3 +1402,162 @@ status = "required"
 [CI-LUBAN-SWITCH]
 text = "Luban's tests, jobs and release artifacts run only when the switch is on (repository variable LUBAN_CI=on, the PR label ci:luban, or a dispatch with luban=true): off, the lane plan leaves out the tests under luban/tests and the report Luban's requirements"
 status = "required"
+
+# ── ecosystem split (design 2026-12-11 §16.3, §24) ─────────────────────
+#
+# Designed; each turns required in the commit of the checkpoint named in `why`.
+
+[SCOPE-BASE]
+text = "a project stacks on what its xlings.toml says: no base is the shell's environment, base = "none" only the file, base = "<n>" the home environment <n>; writes go to the project's own layer; a named project's commands are reachable (#764)"
+status = "planned"
+why = "lands at checkpoint X3a"
+
+[SCOPE-LEGACY-FILE]
+text = "a project with only .xlings.json works as before; the first writing command generates xlings.toml and says so, an unmapped key stops it and is named; with both files the writing commands say .xlings.json is no longer read; an unknown section is never ignored"
+status = "planned"
+why = "lands at checkpoint X3a"
+
+[SCOPE-FOREIGN-RECORD]
+text = "a registration another home wrote resolves to this home's store or is an ordinary "needs install"; it is never listed as installed while its payload is absent (F2, #765)"
+status = "planned"
+why = "lands at checkpoint X4a"
+
+[SCOPE-PIN-PRECEDENCE]
+text = "a declaration comes before the selections of its layer: use of a pinned target fails with xvm.pinned_by_declaration and two runnable ways out; a pinned version that is not installed is xvm.pinned_version_missing and no other version runs (#765)"
+status = "planned"
+why = "lands at checkpoint X3g"
+
+[SCOPE-TXN-POSTCONDITION]
+text = "every command that writes a scope checks the new content table against what was asked; the exit code (use, install -u included) and scope_change come from that check (F5)"
+status = "planned"
+why = "lands at checkpoint X3g"
+
+[SCOPE-STORE-HIT-REGISTERS]
+text = "a package already in the store is registered and made active in the scope that asked for it; install never ends on "is in the store" (F3)"
+status = "planned"
+why = "lands at checkpoint X3g"
+
+[SCOPE-VARS]
+text = "a scope's vars and its packages' envs are one content table applied by the presenter: vars > the process's value > a package's set; prepend joins in front; through a shim as through subos use (#763)"
+status = "planned"
+why = "lands at checkpoint X3h"
+
+[SCOPE-VARS-PROJECT-INSTALL]
+text = "a project's [vars] reach programs only after xlings install; after the file changes the last install's values are used and the dispatch says so once"
+status = "planned"
+why = "lands at checkpoint X3h"
+
+[RECORD-IDENTITY-MIGRATION]
+text = "a registration records an identity and paths relative to the payload root; an older record's path is read as an identity once, home records by the migration step and project records at their first write; what cannot be read is named with its fix"
+status = "planned"
+why = "lands at checkpoint X4a"
+
+[LIST-RECORDS]
+text = "list emits installed_packages (with scope) before rendering; list --json prints that record (#766)"
+status = "planned"
+why = "lands at checkpoint X3c"
+
+[CAPABILITY-RECORD-CONTRACT]
+text = "every read capability, run on an isolated home, emits the record kinds its outputSchema declares; a capability whose only output is rendering fails"
+status = "planned"
+why = "lands at checkpoint X3c"
+
+[CLI-SHORT-CLUSTER]
+text = "for every command, short flags written together equal them written apart; a word starting with - that is not a declared option is a usage error (exit 2) unless after -- or a trailing argument (cmdline#21)"
+status = "planned"
+why = "lands at checkpoint X2c"
+
+[DOCTOR-SCOPE-REACH]
+text = "self doctor's findings come from the difference between the scope's content table and the facts F1 to F5; its OK line names the scope it checked (F4)"
+status = "planned"
+why = "lands at checkpoint X3g"
+
+[ENV-SANDBOX-DECLARED]
+text = "an environment whose xlings.toml declares [isolation] starts every program through the light-environment kit with exactly those grants, for a project as for a home environment; inside it no second layer"
+status = "planned"
+why = "lands at checkpoint X3i"
+
+[ENV-SANDBOX-UNAVAILABLE]
+text = "when no back end can enforce the declared isolation the program does not start and env.isolation_unavailable gives a runnable way out; it never runs unconfined"
+status = "planned"
+why = "lands at checkpoint X3i"
+
+[DIAG-ACTIONS-RUNNABLE]
+text = "every diagnostic code's every action command runs as written in the scenario that raises it and reaches what its label says"
+status = "planned"
+why = "lands at checkpoint X2d"
+
+[RUNNER-SCOPE-CONFIG]
+text = "[runners] in a scope's declaration selects a format's runner by package and version; it never brings a command"
+status = "planned"
+why = "lands at checkpoint X4a"
+
+[RUNNER-RESOLVE]
+text = "a program's runner is resolved by one function: exact, the scope's configuration, the built-in row, the active declared runner; an unmet condition takes the highest installed version that meets it or fails as needs-install"
+status = "planned"
+why = "lands at checkpoint X4a"
+
+[FORMAT-FULL-NAME]
+text = "native is an alias of the full name <system>-<arch> of the kernel the environment runs on; a runner declares the full names it runs"
+status = "planned"
+why = "lands at checkpoint X4a"
+
+[PRESENTER-BY-NAME]
+text = "a scope's owner is overlay or a presenter's name; the command comes only from an installed package's presents; a project scope is always overlay"
+status = "planned"
+why = "lands at checkpoint X3a"
+
+[PRESENT-KEEPS-PREVIOUS]
+text = "a presenter that fails leaves the previous generation in effect and the change is reported as failed"
+status = "planned"
+why = "lands at checkpoint X3a"
+
+[DERIVED-REBUILD]
+text = "derived state (shims, generations, cached tables) takes no part in deciding what is in effect and is rebuilt from declarations, selections and the store"
+status = "planned"
+why = "lands at checkpoint X3a"
+
+[SHARED-FORMAT-SCHEMA]
+text = "a reader of a format the other product writes refuses a newer schema and names the program to upgrade"
+status = "planned"
+why = "lands at checkpoint X3c"
+
+[CAPS-HANDSHAKE]
+text = "xlings and luban compare opencaps provides and needs in the handshake; an unmet need names the side to upgrade (replaces kMinProtocol)"
+status = "planned"
+why = "lands at checkpoint X3c"
+
+[BROKER-SAME-DECIDE]
+text = "the decision inside an environment and the verdict outside it come from the same decide(); the outside verdict counts"
+status = "planned"
+why = "lands at checkpoint X3b"
+
+[ENV-LAYER-ONLY]
+text = "inside an environment the light-environment kit adds no second confinement layer"
+status = "planned"
+why = "lands at checkpoint X3d"
+
+[FORMAT-NATIVE-REGISTER]
+text = "an environment's format table decides which formats it starts natively"
+status = "planned"
+why = "lands at checkpoint L2"
+
+[VIEW-KERNEL-EQ]
+text = "the same content declaration gives the same root view on every kernel (renames VIEW-CARRIER-EQ)"
+status = "planned"
+why = "lands at checkpoint X3e"
+
+[ROOT-CHECK]
+text = "a root's /etc files are written by one set of rules and checked by one function"
+status = "planned"
+why = "lands at checkpoint X3b"
+
+[ROOT-BOOT-JSON]
+text = "boot.json names the default, fallback and trial entries and carries a schema"
+status = "planned"
+why = "lands at checkpoint X3b"
+
+[SUBOS-USERDATA-DELETE]
+text = "only a confirmed deletion of an instance removes its user data; derived state may be rebuilt by any flow"
+status = "planned"
+why = "lands at checkpoint X3b"
