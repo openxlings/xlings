@@ -2270,6 +2270,11 @@ flowchart LR
 - **一个 PR（核心仓库）。** 每个核心仓库一个从开发分支指向 main 的草稿 PR：它用来看改动、跑 CI、留评审意见。
   PR 的说明里维护 checkpoint 表（做了什么、对应本文哪一节、与本文的偏差）。通用仓库的 PR 照它自己的流程走，
   一个缺口一个 PR，合入后在核心仓库的 PR 说明里记下它的编号与发布的版本。
+- **索引条目的国内镜像（通用仓库）。** mcpp-index 与 xim-pkgindex 的条目引用的资源由 gitany 补到 GitCode：
+  mcpp-index 的库在 `mcpp-res/<库>`，xim-pkgindex 的包在 `xlings-res/<包>`，以版本号为标签。一个计划
+  （`gitany mirror --plan`：先建发布，再传资源，资源带 sha256）传上去，`--verify` 与一次匿名的 GET 核对字节相同，
+  然后条目才写成 `{ GLOBAL = 上游, CN = GitCode }`（sha256 不变）。新增的版本在它的索引 PR 里就带上 CN；已发布的
+  版本补 CN 时按索引的规则升 `revision`。
 - **按分支依赖。** 仓库之间用 mcpp 的 `git` 加 `branch` 指向对方的拆分分支（`tag`、`branch`、`rev` 三选一，mcpp
   `docs/05-dependencies.md`）：
 
