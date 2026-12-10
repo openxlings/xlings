@@ -42,9 +42,9 @@ env:
   # ⚠️ Below 2026.8.27.2 this pin cannot survive a packaging revision of a
   # runtime package -- it installs one version while declaring another. That
   # is what kept glibc 2.44.2 out of the index; see xlings#573.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
-  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
+  # Must contain the mcpp version pinned in .xlings.json (2026.12.9.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: ae80e195226eae2010576c78ab099ebeb1443135
 
 jobs:
   build-linux:

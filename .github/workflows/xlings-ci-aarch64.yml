@@ -63,7 +63,7 @@ env:
   # ⚠️ Do not move it back below 2026.8.27.2 without re-running that probe:
   # this is the pin that decides whether a packaging revision can ever be
   # published for a runtime package again.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
 
 jobs:
   native-contracts:
