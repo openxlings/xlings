@@ -210,10 +210,6 @@ jobs:
         with:
           sandbox: 'false'
 
-      - name: KVM on this runner (K0, V28; temporary)
-        run: |
-          { echo "### V28 probe: Linux $(uname -m)"; ls -l /dev/kvm 2>&1 | sed 's/^/- /'; } | tee -a "$GITHUB_STEP_SUMMARY"
-
       - name: Build the image (x86_64-openkal)
         run: bash tools/ci/image_trial.sh x86_64-openkal
 

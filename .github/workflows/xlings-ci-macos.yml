@@ -46,20 +46,6 @@ env:
   XIM_PKGINDEX_REF: ae80e195226eae2010576c78ab099ebeb1443135
 
 jobs:
-  # K0 (design 2026-12-11 V28), temporary: is hardware virtualization usable on
-  # this hosted runner? Removed once the answer is in the design.
-  probe-virtualization:
-    runs-on: macos-15
-    steps:
-      - name: Hypervisor.framework on this runner
-        run: |
-          {
-            echo "### V28 probe: $(sw_vers -productVersion) $(uname -m)"
-            echo "- kern.hv_support: $(sysctl -n kern.hv_support 2>&1)"
-            echo "- kern.hv_vmm_present (runner is itself a VM): $(sysctl -n kern.hv_vmm_present 2>&1)"
-            echo "- machdep.cpu.features VMX: $(sysctl -n machdep.cpu.features 2>/dev/null | grep -o VMX || echo none)"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
   build-and-test:
     runs-on: macos-15
 

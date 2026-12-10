@@ -1398,7 +1398,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 | V25 | guest 的根用哪种设备给：virtio 的文件共享；或只读的镜像在下、可写层在上、宿主目录另用一个共享协议（§21.9）。比较实现量与性能。**结论（K0）**：根与可写目录都用 virtio 上的 9P2000.L（`virtio-9p`），根只读导出：一种协议一份服务端代码；它建在 `openkal.fs` 上，名字都相对给定的目录解析、`..` 无效，MC-8 由构造成立；内核的包已有 `virtio-9p`（opencaps）。virtio 的文件共享（FUSE 协议）要一个完整的 FUSE 服务端，实现量大一个量级，作为以后的能力；只读镜像加可写层要在每次换代时做镜像，最小模型不需要。性能在 K1c 记录（openhal 8.9） | K0 |
 | V26 | macOS 上使用管理程序接口的签名要求；Windows 各版本上打开虚拟化功能的条件 | K2 |
 | V27 | 没有硬件虚拟化的宿主上的那一行：托管的真内核加用户代码仿真（公开的实现：要带什么运行时、许可、成熟度、实测速度）对比整机仿真；只核对，不实现。**结论（K0）**：这一轮这一行是整机仿真（现有的 qemu 包，一个声明了 `linux-*` 的运行器行），它成熟、许可清楚；托管的真内核的公开实现约一个月大、内核一侧是 GPL-2.0、只有自己的基准，暂不作为表里的行，等它有稳定的发布再按同一张核对单复核。两者都不在本轮实现 | K0 |
-| V28 | CI 的 runner 上有没有硬件虚拟化（Linux 的 `/dev/kvm`；macOS 与 Windows 的管理程序接口）；没有的系统上 K2 与 §25.5 第 20 项怎样在实机上做并留记录 | K0 |
+| V28 | CI 的 runner 上有没有硬件虚拟化（Linux 的 `/dev/kvm`；macOS 与 Windows 的管理程序接口）；没有的系统上 K2 与 §25.5 第 20 项怎样在实机上做并留记录。**结论（K0，托管 runner 上实测）**：Linux（ubuntu-24.04，x86_64）有 `/dev/kvm`；Windows（windows-2025）打开了 Hypervisor Platform，`WHvGetCapability(HypervisorPresent)` 回答存在，K2 的 whp 后端可以在 runner 上跑；macOS（15，arm64）的 runner 自己就是虚拟机（`kern.hv_vmm_present=1`），没有 Hypervisor.framework（`kern.hv_support` 不存在），所以 K2 在 macOS 上是实机上的记录，G2 按记录通过。探测的 job 随之删除 | K0 |
 
 风险：
 
