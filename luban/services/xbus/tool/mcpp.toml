@@ -14,6 +14,4 @@ main = "src/main.cpp"
 xbus = { path = ".." }
 openbus = { path = "../../../specs/openbus" }
 telemetry = { path = "../../../kits/telemetry" }
-
-[dependencies.nlohmann]
-json = "3.12.0"
+nlohmann.json = "3.12.0"

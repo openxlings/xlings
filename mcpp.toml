@@ -204,20 +204,16 @@ subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
 carrier  = { path = "modules/carrier" }
 image    = { path = "modules/image" }
-
-[dependencies.compat]
 # Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
-ftxui      = { version = "7.0.3", features = ["modules"] }
-libarchive = "3.8.7"
-
-[dependencies.mcpplibs]
-xpkg = { git = "https://github.com/speak-agent/libxpkg.git", branch = "eco/split" }   # 0.0.70 (P1-P3, the declarative elfpatch fix); a version once it is published
-cmdline = { version = "0.3.0", features = ["agent-skills"] }
-capi.lua = "0.0.3"
-# The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
-mwrap.libc = "17.0.0.1"
+compat.ftxui = { version = "7.0.3", features = ["modules"] }
+compat.libarchive = "3.8.7"
+mcpplibs.capi.lua = "0.0.3"
+mcpplibs.cmdline = { version = "0.3.0", features = ["agent-skills"] }
 # libarchive as modules, its constants as C++ constants (D25).
-mwrap.libarchive = "3.8.7.1"
+mcpplibs.mwrap.libarchive = "3.8.7.1"
+# The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
+mcpplibs.mwrap.libc = "17.0.0.1"
+mcpplibs.xpkg = { git = "https://github.com/speak-agent/libxpkg.git", branch = "eco/split" }   # 0.0.70 (P1-P3, the declarative elfpatch fix); a version once it is published
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1, X1).
@@ -225,7 +221,7 @@ mcpplibs.mtest = "0.11.5"
 # The tests branch on mcpplibs.os' platform constants (`if constexpr`, never the preprocessor) and
 # take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc (a dependency above);
 # the system calls below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).
-mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/split" }
+mcpplibs.os = "0.4.11"
 test-support = { path = "tests/support" }
 luban-test-support = { path = "luban/tests/support" }
 # Tests drive Luban's own modules (stage-0, the luban command); the xlings

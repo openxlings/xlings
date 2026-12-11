@@ -37,12 +37,10 @@ kind = "lib"
 
 [dependencies]
 runtime = { path = "../runtime" }   # cancellation
-
-[dependencies.mcpplibs]
 # The system below xlings (design 2026-12-11 §9): its platform constants and what it answers.
-# 0.4.11 (openkal 0.26.3: a unit in the terminal's foreground, a start without a controlling
-# terminal) from its split branch until it is released (design O3, O4).
-os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/split" }
+# 0.4.11 (openkal 0.26.3: a channel that carries handles, a unit in the terminal's foreground,
+# a start without a controlling terminal; design O3, O4).
+mcpplibs.os = "0.4.11"
 
 # Every unit but the per-target ones below (design 2026-12-11, principle 20, D26: a target's own
 # code is chosen here, never by the preprocessor).

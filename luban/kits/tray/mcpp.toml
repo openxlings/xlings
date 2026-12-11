@@ -20,8 +20,8 @@ version   = "0.1.0"
 [targets.tray]
 kind = "lib"
 
-[dependencies.compat]
-sdl3 = "3.4.2"
+[dependencies]
+compat.sdl3 = "3.4.2"
 
 [target.windows.build]
 sources = ["src/native/windows.cpp"]

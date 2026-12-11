@@ -11,5 +11,5 @@ version   = "0.1.0"
 [targets.telemetry]
 kind = "lib"
 
-[dependencies.nlohmann]
-json = "3.12.0"
+[dependencies]
+nlohmann.json = "3.12.0"

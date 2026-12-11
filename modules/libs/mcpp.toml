@@ -22,8 +22,6 @@ version   = "0.1.0"
 [targets.libs]
 kind = "lib"
 
-[dependencies.mcpplibs]
-tinyhttps = "0.2.9"
-
-[dependencies.nlohmann]
-json = "3.12.0"
+[dependencies]
+mcpplibs.tinyhttps = "0.2.9"
+nlohmann.json = "3.12.0"
