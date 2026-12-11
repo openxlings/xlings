@@ -36,10 +36,8 @@ void say_not_started_(std::string_view name, std::string_view why) {
 }
 
 // What starts argv's program, in `o' (with this process's environment): the program found as
-// program_on_path_ says, and on Windows a command script (`.bat', `.cmd' -- named, or what a bare
-// name resolved to) run by the system's cmd.exe with the line windows_script_command_line spells,
-// refused (126) when command_script_problem refuses an argument: cmd.exe reads its arguments as
-// its own syntax. 0 when `o' is ready, else the status to return.
+// program_on_path_ says (a command script on Windows, named or found by PATHEXT, is mcpplibs.os'
+// to run through cmd.exe or refuse). 0 when `o' is ready, else the status to return.
 int prepare_(os::process::spawn_options& o, const std::vector<std::string>& argv) {
     auto program = program_on_path_(o, argv.front());
     if (!program) {
@@ -47,30 +45,6 @@ int prepare_(os::process::spawn_options& o, const std::vector<std::string>& argv
         return 127;
     }
     o.program = *program;
-    if constexpr (is_windows) {
-        if (is_command_script(o.program)) {
-            auto named = argv;
-            named.front() = os::fs::utf8(o.program);
-            if (auto problem = command_script_problem(named); !problem.empty()) {
-                say_not_started_(argv.front(), problem);
-                return 126;
-            }
-            std::error_code ec;
-            if (!std::filesystem::exists(o.program, ec)) {
-                say_not_started_(argv.front(), "not found");
-                return 127;
-            }
-            auto root = os::env::get("SystemRoot");
-            if (!root || root->empty()) {
-                say_not_started_(argv.front(), "SystemRoot is not set: the system's cmd.exe is not known");
-                return 126;
-            }
-            o.program = os::fs::from_utf8(*root) / "System32" / "cmd.exe";
-            o.argv0 = "cmd.exe";
-            o.one_string = true;
-            o.args = {windows_script_command_line(named)};
-        }
-    }
     return 0;
 }
 
@@ -170,9 +144,8 @@ std::map<std::string, std::string> environment() {
 bool stdout_is_terminal() { return os::terminal::interactive(os::terminal::stream::out); }
 
 // Run as they are, with this process's streams and environment, and waited for (platform.cppm):
-// one implementation over mcpplibs.os for every target. A command script on Windows as prepare_
-// says; every other program is started directly, its argv joined by the C runtime's rules, never
-// through cmd.exe.
+// one implementation over mcpplibs.os for every target: a command script on Windows through
+// cmd.exe under its rule, every other program directly, its argv joined by the C runtime's rules.
 int run_argv(const std::vector<std::string>& argv) {
     if (argv.empty()) return 127;
     std::cout.flush();

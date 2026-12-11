@@ -273,9 +273,9 @@ namespace platform {
     // mcpplibs.os; a name without a place is looked for on PATH as it is now.
     // On Windows the program is started directly, its argv joined by the C
     // runtime's rules, never through cmd.exe; a command script (`.bat`,
-    // `.cmd`) runs through the system's cmd.exe as `windows_script_command_line`
-    // spells it, and 126 without running anything when `command_script_problem`
-    // refuses an argument.
+    // `.cmd`) runs through the system's cmd.exe, and 126 without running
+    // anything when an argument is one cmd reads as syntax (mcpplibs.os
+    // process::script).
     export int run_argv(const std::vector<std::string>& argv);
 
     // This program becomes argv's: its image replaced where the system replaces images (Linux,
@@ -313,45 +313,11 @@ namespace platform {
     // means that.
     export [[nodiscard]] std::optional<std::vector<std::string>> split_plain_words(std::string_view cmd);
 
-    // ── An argv for a Windows command line (host-independent) ─────────
-    //
-    // A Windows program receives one command line and splits it itself; the
-    // MSVC C runtime and CommandLineToArgvW split by the same rules: white
-    // space separates, a `"` toggles quoting, 2n backslashes before a `"` are
-    // n backslashes and the quote counts, 2n+1 are n backslashes and a
-    // literal `"`, and backslashes anywhere else are literal. `windows_quote_arg`
-    // spells one argument so that it splits back to itself: as it is when it
-    // holds no white space or quote and is not empty, else in quotes with the
-    // backslashes before a quote (and before the closing quote) doubled.
-    // Nothing else is special there: `&`, `%`, `^`, `|`, `<`, `>` are only
-    // syntax to cmd.exe, which a program started directly never passes through.
-    export [[nodiscard]] std::string windows_quote_arg(std::string_view arg);
-    export [[nodiscard]] std::string windows_command_line(std::span<const std::string> argv);
-
-    // Whether `program` is a script Windows runs through its command
-    // interpreter (`.bat`, `.cmd`, any case).
-    export [[nodiscard]] bool is_command_script(const std::filesystem::path& program);
-
-    // A script run through cmd.exe receives its arguments through cmd's
-    // parser, which expands `%`, escapes with `^`, chains with `&` and `|`,
-    // redirects with `<` and `>` and ends a quoted span at `"` whatever
-    // quoting the caller applied (the class of CVE-2024-24576). Such an
-    // argument is refused, not escaped: there is no escape for `%` on a
-    // command line. The first such argument of `argv` (argv[0] is the
-    // program), described for a refusal; empty when argv[0] is not a command
-    // script or every argument passes as written.
-    export [[nodiscard]] std::string command_script_problem(std::span<const std::string> argv);
-    // The same rule for arguments appended to a command cmd.exe reads (a
-    // recipe's alias that is a command line): the first of `args` holding
-    // `%^&|<>"`, a carriage return or a line feed, described; empty when none.
+    // Arguments appended to a command cmd.exe reads (a recipe's alias that is a
+    // command line): the first of `args` holding `%^&|<>"`, a carriage return or
+    // a line feed, described; empty when none. mcpplibs.os' rule for command
+    // scripts (process::script), which a start on Windows applies itself.
     export [[nodiscard]] std::string command_interpreter_problem(std::span<const std::string> args);
-
-    // What follows `cmd.exe` to run a command script with arguments that
-    // passed `command_script_problem`: `/d /v:off /s /c ""<script>" <args>"`.
-    // /d skips AutoRun, /v:off keeps `!` literal, /s strips exactly the outer
-    // quote pair; an argument with white space or a cmd delimiter (`,;=`) is
-    // quoted, backslashes stay as they are (cmd does not read them).
-    export [[nodiscard]] std::string windows_script_command_line(std::span<const std::string> argv);
 
     // The bytes of a file, opened so that another process may read, write,
     // rename over or delete it meanwhile (FILE_SHARE_READ | FILE_SHARE_WRITE

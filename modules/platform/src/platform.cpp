@@ -353,72 +353,8 @@ int run_shell(std::string_view command, bool interactive) {
         return std::move(*content);
     }
 
-std::string windows_quote_arg(std::string_view arg) {
-    if (!arg.empty() && arg.find_first_of(" \t\n\v\"") == std::string_view::npos) return std::string(arg);
-    std::string quoted = "\"";
-    std::size_t backslashes = 0;
-    for (const char c : arg) {
-        if (c == '\\') { ++backslashes; continue; }
-        // Before a quote, each backslash doubles and one more escapes the quote.
-        quoted.append(c == '"' ? backslashes * 2 + 1 : backslashes, '\\');
-        backslashes = 0;
-        quoted += c;
-    }
-    // Before the closing quote they double, so it still closes.
-    quoted.append(backslashes * 2, '\\');
-    quoted += '"';
-    return quoted;
-}
-
-std::string windows_command_line(std::span<const std::string> argv) {
-    std::string line;
-    for (const auto& arg : argv) {
-        if (!line.empty()) line += ' ';
-        line += windows_quote_arg(arg);
-    }
-    return line;
-}
-
-bool is_command_script(const std::filesystem::path& program) {
-    auto ext = program.extension().string();
-    for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return ext == ".bat" || ext == ".cmd";
-}
-
 std::string command_interpreter_problem(std::span<const std::string> args) {
-    constexpr std::string_view syntax = "%^&|<>\"\r\n";
-    for (std::size_t i = 0; i < args.size(); ++i)
-        if (const auto at = args[i].find_first_of(syntax); at != std::string::npos) {
-            const char c = args[i][at];
-            const auto shown = c == '\r' ? std::string("a carriage return")
-                             : c == '\n' ? std::string("a line feed")
-                             : std::format("`{}`", c);
-            return std::format("argument {} ('{}') holds {}, which the command interpreter reads as its own syntax",
-                               i + 1, args[i], shown);
-        }
-    return {};
-}
-
-std::string command_script_problem(std::span<const std::string> argv) {
-    if (argv.empty() || !is_command_script(argv.front())) return {};
-    auto problem = command_interpreter_problem(argv.subspan(1));
-    if (!problem.empty())
-        problem += std::format("; {} is a command script, which receives its arguments through cmd.exe",
-                               std::filesystem::path(argv.front()).filename().string());
-    return problem;
-}
-
-std::string windows_script_command_line(std::span<const std::string> argv) {
-    std::string inner;
-    for (std::size_t i = 0; i < argv.size(); ++i) {
-        if (i) inner += ' ';
-        const auto& arg = argv[i];
-        if (i == 0 || arg.empty() || arg.find_first_of(" \t,;=") != std::string::npos)
-            inner += '"' + arg + '"';
-        else
-            inner += arg;
-    }
-    return "/d /v:off /s /c \"" + inner + "\"";
+    return mcpplibs::os::process::script::interpreter_problem(args);
 }
 
 std::expected<void, std::string> rename_no_replace(const std::filesystem::path& from,

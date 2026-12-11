@@ -720,11 +720,7 @@ int run_windows_(std::vector<std::string> args) {
             }
         }
     }
-    if (auto problem = platform::command_script_problem(args); !problem.empty()) {
-        log::error("xlings: {}", problem);
-        return 126;
-    }
-    return platform::run_argv(args);
+    return platform::run_argv(args);   // a script's arguments are held to cmd's rule there
 }
 
 int exec_host_program_(const std::filesystem::path& host,
