@@ -259,11 +259,12 @@ timeout = "20m"
 tags = ["shell", "luban"]
 # platforms: linux
 
+# The carrier's machine runs a root (a sandbox): acceptance runs it, not the shell suite's lane.
 [programs."luban/tests/e2e/luban_carrier_test.sh"]
 command = ["bash", "-c", "bash luban/tests/e2e/luban_carrier_test.sh \"$(realpath \"${XLINGS_TARBALL:-build/release.tar.gz}\")\""]
 kind = "e2e"
 timeout = "20m"
-tags = ["shell", "luban"]
+tags = ["luban", "suite:carrier"]
 # platforms: linux
 
 [cases."luban/tests/e2e/luban_carrier_test.sh"]

@@ -478,6 +478,19 @@ jobs:
             --pass HookRuntime.AHostMachineLikeRootRunsAHooksDownloadedProgram \
             -- --program tests/e2e --case 'HookRuntime.*'
 
+      # Luban on a WSL 2 carrier (part 4 §8.2), through the stand-in wsl.exe:
+      # the release's luban makes a system in the carrier's machine, which runs
+      # a root -- a sandbox, so it is this lane's (the shell suite's lane has
+      # none: its machine would stop at the one-time sandbox setup).
+      - name: Luban on a carrier, with the release client
+        if: env.LUBAN_CI == 'on'
+        env:
+          XLINGS_TARBALL: ${{ github.workspace }}/candidate/release.tar.gz
+          XLINGS_TEST_NETWORK: '1'
+        run: |
+          python3 tools/ci/tests.py run --no-host --out target/mtest/linux-luban-carrier --count 1 \
+            -- --program luban/tests/e2e/luban_carrier_test.sh
+
       # net=nat under a root supervisor, as a WSL 2 carrier runs it (#732):
       # root through sudo, with the release client. A development build's
       # runtime lives in the runner's home, and root inside the sandbox's user
@@ -498,6 +511,7 @@ jobs:
           path: |
             .mtest/
             target/mtest/
+            target/xtest-artifacts/
           include-hidden-files: true
           if-no-files-found: ignore
 

@@ -744,6 +744,7 @@ frames 2
 screenshot {}
 click card:tiny
 expect edition tiny
+waitfor quick_start.can_make true 120
 click make
 wait job
 see 5s tiny-1
