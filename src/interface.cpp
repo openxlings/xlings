@@ -386,23 +386,18 @@ InterfaceSession::InterfaceSession(EventStream& stream, CancellationToken& token
     // capability's execution: this is the only fd every line this session
     // writes will ever use, so redirecting fd 1 later cannot affect it.
     wireFd_ = platform::dup_stdout_fd();
-    if constexpr (platform::is_posix) {
-        if (auto p = platform::make_pipe()) stopPipe_ = *p;
-    }
     heartbeat_thread_ = std::jthread([this](std::stop_token st) { heartbeat_loop_(st); });
     stdin_thread_     = std::jthread([this](std::stop_token st) { stdin_loop_(st); });
 }
 
 InterfaceSession::~InterfaceSession() {
-    // The stop request wakes the heartbeat through its condition variable;
-    // the byte on the pipe wakes a stdin reader blocked in poll. Joined here,
-    // before the pipe is closed, rather than by the members' destructors.
+    // The stop request wakes the heartbeat through its condition variable; the
+    // stdin reader sees it within one bounded read. Joined here, before the
+    // wire is closed, rather than by the members' destructors.
     if (heartbeat_thread_.joinable()) heartbeat_thread_.request_stop();
     if (stdin_thread_.joinable())     stdin_thread_.request_stop();
-    if (stopPipe_[1] >= 0) platform::write_fd(stopPipe_[1], "x");
     if (heartbeat_thread_.joinable()) heartbeat_thread_.join();
     if (stdin_thread_.joinable())     stdin_thread_.join();
-    for (int fd : stopPipe_) if (fd >= 0) platform::close_fd(fd);
     platform::close_fd(wireFd_);
 }
 
@@ -473,26 +468,29 @@ void InterfaceSession::heartbeat_loop_(std::stop_token st) {
 }
 
 void InterfaceSession::stdin_loop_(std::stop_token st) {
-    if (platform::is_posix && stopPipe_[0] >= 0) {
-        // Polled beside the stop pipe, so a stop request is seen at once
-        // rather than at the next line or the next timeout.
-        while (!st.stop_requested()) {
-            std::array<platform::PollFd, 2> fds{ platform::PollFd{ 0 }, platform::PollFd{ stopPipe_[0] } };
-            if (platform::poll_fds(fds, -1) <= 0) continue;
-            if (fds[1].readable || fds[1].closed) return;
-            auto& in = fds[0];
-            if (in.closed && !in.readable) return;
-            if (!in.readable) continue;
-            std::string line;
-            if (!std::getline(std::cin, line)) return;
-            handle_stdin_line_(line);
+    // Read in bounded chunks, so a stop request is seen within one bound
+    // rather than at the next line; every system reads its input so.
+    std::string pending;
+    while (!st.stop_requested()) {
+        auto chunk = platform::read_input_for(std::chrono::milliseconds(100));
+        if (!chunk) break;                      // no bounded read here: lines below
+        if (!*chunk) continue;                  // nothing within the bound
+        if ((*chunk)->empty()) {                // the end of input
+            if (!pending.empty()) handle_stdin_line_(pending);
+            return;
         }
-    } else {
-        std::string line;
-        while (!st.stop_requested() && std::getline(std::cin, line)) {
+        pending += **chunk;
+        for (auto nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
+            std::string line = pending.substr(0, nl);
+            pending.erase(0, nl + 1);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             handle_stdin_line_(line);
+            if (st.stop_requested()) return;
         }
     }
+    if (st.stop_requested()) return;
+    std::string line;
+    while (!st.stop_requested() && std::getline(std::cin, line)) handle_stdin_line_(line);
 }
 
 void InterfaceSession::handle_stdin_line_(std::string_view line) {

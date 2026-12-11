@@ -245,6 +245,21 @@ std::map<std::string, std::string> environment() {
 
 bool stdout_is_terminal() { return os::terminal::interactive(os::terminal::stream::out); }
 
+// The first standard stream that is a terminal decides; with none, nothing can
+// stop this program for touching one.
+bool in_terminal_foreground() {
+    using os::terminal::stream;
+    for (const auto s : { stream::in, stream::out, stream::err })
+        if (os::terminal::interactive(s)) return os::terminal::foreground(s);
+    return true;
+}
+
+std::expected<std::optional<std::string>, std::string> read_input_for(std::chrono::milliseconds bound) {
+    auto r = os::stdio::read_input_for(bound);
+    if (!r) return std::unexpected(r.error().message());
+    return *r;
+}
+
 // Run as they are, with this process's streams and environment, and waited for (platform.cppm):
 // one implementation over mcpplibs.os for every target: a command script on Windows through
 // cmd.exe under its rule, every other program directly, its argv joined by the C runtime's rules.

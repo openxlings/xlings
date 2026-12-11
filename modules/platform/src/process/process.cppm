@@ -116,6 +116,10 @@ bool stdout_is_terminal();
 // terminal's modes or query it -- the kernel stops the whole group for that
 // (SIGTTOU). True with no terminal, and always on Windows (no process groups).
 bool in_terminal_foreground();
+// One chunk of this program's input that arrives within `bound': nothing when
+// none did, empty at the end of input; an error where the input cannot be
+// read with a bound. A reader that must notice a stop request reads so.
+std::expected<std::optional<std::string>, std::string> read_input_for(std::chrono::milliseconds bound);
 void unset_env_variable(const std::string& name);
 
 // ── descriptors ──────────────────────────────────────────────────────

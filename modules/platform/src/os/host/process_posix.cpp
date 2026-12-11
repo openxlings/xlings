@@ -230,18 +230,6 @@ UserIds user_ids() {
 }
 
 
-bool in_terminal_foreground() {
-    // Only the CONTROLLING terminal stops a background group (SIGTTOU /
-    // SIGTTIN); tcgetpgrp fails on any other, and there is nothing to fear.
-    for (int fd = 0; fd != 3; ++fd) {
-        if (!::isatty(fd)) continue;
-        const auto foreground = ::tcgetpgrp(fd);
-        if (foreground < 0) continue;
-        return foreground == ::getpgrp();
-    }
-    return true;
-}
-
 void unset_env_variable(const std::string& name) { ::unsetenv(name.c_str()); }
 
 bool set_inheritable(int fd, bool inheritable) {

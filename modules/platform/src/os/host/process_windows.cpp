@@ -48,7 +48,6 @@ bool give_to(const std::filesystem::path&, unsigned, unsigned) { return false; }
 bool take_controlling_terminal() { return false; }
 void redirect_stdio(std::span<const int>) {}
 UserIds user_ids() { return {}; }
-bool in_terminal_foreground() { return true; }
 void unset_env_variable(const std::string& name) { set_env_variable(name, ""); }
 bool set_inheritable(int, bool) { return false; }
 std::optional<std::array<int, 2>> make_pipe(bool) { return std::nullopt; }

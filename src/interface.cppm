@@ -126,7 +126,6 @@ private:
     // half a second later (measured 517 ms for `payload_status`).
     std::mutex wake_mtx_;
     std::condition_variable_any wake_cv_;
-    std::array<int, 2> stopPipe_ { -1, -1 };
     std::jthread heartbeat_thread_;
     std::jthread stdin_thread_;
 };
