@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 设计，实施中 |
+| 状态 | 实施中：D1–D4、D6 完成；D5（镜像的门程序位置随 X5a 的入口）、D7（宿主登记）待做 |
 | 上位设计 | `2026-12-11-ecosystem-reference-architecture-design.md` 第 6 节（D40）、第 10.2 节（M4）；`2026-12-11-ecosystem-unified-design.md` §9.3 |
 | 取代 | `xlings.subos.elevation`（提权的唯一入口）、`xlings.subos.tools`（外部程序的唯一表）、`xlings.platform:os` 里"宿主之门的"一组声明（身份、所有者、用户数据库） |
 
@@ -102,3 +102,11 @@ kit 不导入 `xlings.*` 与 `luban.*`（`tools/lint_layer_deps.sh`）。`platfo
 | D7 | 宿主登记的动词（HD6） | D3 | `self install` 经它 |
 
 D1–D6 是 M4 的一段，结束时推送一次、CI 一次（第 10.3 节）。
+
+**状态（2026-12-12）。** D1：`base/kits/hostdoor`（`luban.hostdoor`），用例覆盖编码、`hello`、不可用的理由、进程内与
+通道两种传输。D2：`base/kits/hostdoor-host`（`luban.hostdoor.host`），POSIX、Windows 与镜像的单元；`elevate` 在调用者
+不许问人或没人能问且没有不需询问的权限时不运行并记录。D3：`xlings.subos.elevation` 删去，提权、身份、所有者与外部
+程序的调用方改经 `xlings.subos.door`；`run_elevated`、`is_elevated`、`elevation_needs_no_question` 离开
+`modules/platform`。D4：`xlings __door`，用例经通道启动它，得到与进程内相同的回答。D6：AGENTS.md 的规则。
+`self install` 的 sudo 调用者（home 与归还所有权）随 D7 的宿主登记移动；Luban 机器里客体的所有权由 `luban-init` 承担。
+

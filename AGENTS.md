@@ -57,10 +57,15 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.
 - **C headers stay in their binding modules**: a library's header is read in one
   module that exports the names used (macros as constants) and is imported
   everywhere else (`xdesk.native.*`, `luban.desktop.imgui`; `tools/lint_c_headers.sh`).
-- **External programs come from one table** (`xlings.subos.tools`) and administrator
-  rights through one door (`xlings.subos.elevation`, logged; never asked where
-  nobody can answer). A host dependency is T0 (the OS), T1 (a package in the index:
-  hint `xlings install <pkg>`) or T2 (done in-process). Never a host package manager.
+- **What the host system answers goes through the host door** (`xlings.subos.door`, a client of
+  `base/kits/hostdoor`; design `2026-12-12-host-door-design.md`): who the program runs as,
+  owners, and administrator rights (logged in `logs/elevation.ndjson`; never asked where nobody
+  can answer, never in agent mode). External programs come from one table (`xlings.subos.tools`,
+  the SubOS environment's `tool` verb). A host dependency is T0 (the OS), T1 (a package in the
+  index: hint `xlings install <pkg>`) or T2 (done in-process). Never a host package manager.
+- **base/ is Luban OS's**: placed and named by its layer and role, modules `luban.*`; xlings uses
+  part of it (`base/README.md`). Tests follow mtest's standard layout (`tests/{unit,e2e,cts,bench}`,
+  `UTest`/`E2E`/`CTS`/`Bench`, `clause` with mtest's ledgers).
 - **Core returns structured results; frontends render.** Questions go through the
   `Asker` port. Agent mode (`--agent`, `XLINGS_AGENT_MODE=1`) never waits for input:
   it fails with the exact flag that answers it.
