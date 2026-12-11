@@ -19,12 +19,14 @@ namespace {
 // temporary directory (a fixture's "xlings-extract-test") would meet the same case of another
 // process there. TMPDIR (TMP and TEMP on Windows) names this process's directory from its start, for
 // it and the programs it starts; what is left in it at the end goes, except the homes a failed case
-// kept (`xtest-*`, Home::~Home).
+// kept (`xtest-*`, Home::~Home). On macOS it is under /tmp, not the per-user TMPDIR
+// (/var/folders/...): a Unix socket's path there is at most 103 bytes, and a home's socket under
+// the longer base does not fit.
 struct ProcessTemp {
     fs::path dir;
     ProcessTemp() {
         std::error_code ec;
-        const auto base = fs::temp_directory_path(ec);
+        const auto base = is_macos ? fs::path("/tmp") : fs::temp_directory_path(ec);
         if (ec) return;
         const auto pid = mcpplibs::os::process::self()
                              .transform([](const mcpplibs::os::process::program& p) { return p.id; })
