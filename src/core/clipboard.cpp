@@ -150,7 +150,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
                 if (!std::filesystem::is_regular_file(real, ec)) continue;
                 std::vector<std::string> argv{real.string()};
                 argv.insert(argv.end(), args.begin(), args.end());
-                const int e = platform::exec_program(argv, platform::environment());
+                const int e = platform::become(argv);
                 std::println(std::cerr, "{}: cannot run {} ({})", tool, real.string(), e);
                 return 126;
             }

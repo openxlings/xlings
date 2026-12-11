@@ -627,46 +627,6 @@ StdoutCapture::~StdoutCapture() {
         if (pipeRead_ >= 0) close_fd(pipeRead_);
     }
 
-// Windows has no exec: `subos use` runs the shell as a child (run_shell_command).
-int exec_replace_interactive_shell() { return 127; }
-
-int run_shell_command(std::string_view command, bool interactive) {
-        std::cout.flush();
-        std::cerr.flush();
-        for (const auto& shell : shell_candidates()) {
-            auto argv = shell_command_argv(shell, command, interactive);
-            std::string commandLine;
-            if (shell.find("cmd") != std::string::npos && !interactive) {
-                // cmd.exe does not use CRT backslash escaping for the source
-                // following /c. /s deliberately strips this one outer quote
-                // pair and leaves quotes/metacharacters inside the command to
-                // cmd's own grammar.
-                commandLine = shell_quote(shell)
-                    + " /d /s /c \"" + std::string(command) + "\"";
-            } else {
-                for (const auto& arg : argv) {
-                    if (!commandLine.empty()) commandLine += ' ';
-                    commandLine += shell_quote(arg);
-                }
-            }
-            STARTUPINFOA startup{};
-            startup.cb = sizeof(startup);
-            PROCESS_INFORMATION process{};
-            if (!::CreateProcessA(nullptr, commandLine.data(), nullptr, nullptr,
-                                  TRUE, 0, nullptr, nullptr,
-                                  &startup, &process)) {
-                continue;
-            }
-            ::WaitForSingleObject(process.hProcess, INFINITE);
-            DWORD exitCode = 127;
-            ::GetExitCodeProcess(process.hProcess, &exitCode);
-            ::CloseHandle(process.hThread);
-            ::CloseHandle(process.hProcess);
-            return static_cast<int>(exitCode);
-        }
-        return 127;
-    }
-
 bool is_elevated() {
     HANDLE token = nullptr;
     if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
@@ -703,68 +663,6 @@ int run_elevated(const std::vector<std::string>& argv) {
     ::CloseHandle(info.hProcess);
     return static_cast<int>(exitCode);
 }
-
-int run_argv(const std::vector<std::string>& argv) {
-        if (argv.empty()) return 127;
-        std::cout.flush();
-        std::cerr.flush();
-        // The program is created directly: its argv reaches it as given, by
-        // the rules it splits its command line with. Through cmd.exe (as
-        // std::system did for shims) `&` ran the rest as a command and `%`,
-        // `^` and `"` were rewritten. Only a command script needs cmd.exe,
-        // and gets what it can receive intact or nothing.
-        const auto wide = [](std::string_view s) {
-            std::wstring w;
-            if (s.empty()) return w;
-            const int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-            w.resize(static_cast<std::size_t>(n));
-            ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-            return w;
-        };
-        std::wstring application;
-        std::wstring commandLine;
-        if (is_command_script(argv.front())) {
-            if (!command_script_problem(argv).empty()) return 126;
-            std::error_code ec;
-            if (!std::filesystem::exists(std::filesystem::path(wide(argv.front())), ec)) return 127;
-            std::array<wchar_t, MAX_PATH> systemDir{};
-            const UINT n = ::GetSystemDirectoryW(systemDir.data(), static_cast<UINT>(systemDir.size()));
-            if (n == 0 || n >= systemDir.size()) return 126;
-            application = std::wstring(systemDir.data(), n) + L"\\cmd.exe";
-            commandLine = L"cmd.exe " + wide(windows_script_command_line(argv));
-        } else {
-            commandLine = wide(windows_command_line(argv));
-            // A path names the file to run, so nothing is searched for (and
-            // `/` separators are accepted); a bare name is searched as before.
-            if (const std::filesystem::path program(wide(argv.front())); program.is_absolute())
-                application = std::filesystem::path(program).make_preferred().wstring();
-        }
-        // This process's standard handles, explicitly and inheritable (as
-        // handoff_exec does): a redirected stdout -- a pipe from CI or a
-        // caller capturing the output -- is otherwise not guaranteed to reach
-        // the child.
-        STARTUPINFOW startup{};
-        startup.cb = sizeof(startup);
-        startup.dwFlags = STARTF_USESTDHANDLES;
-        startup.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
-        startup.hStdOutput = ::GetStdHandle(STD_OUTPUT_HANDLE);
-        startup.hStdError = ::GetStdHandle(STD_ERROR_HANDLE);
-        for (HANDLE h : {startup.hStdInput, startup.hStdOutput, startup.hStdError})
-            if (h != nullptr && h != INVALID_HANDLE_VALUE)
-                ::SetHandleInformation(h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
-        PROCESS_INFORMATION process{};
-        if (!::CreateProcessW(application.empty() ? nullptr : application.c_str(), commandLine.data(),
-                              nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &process)) {
-            auto err = ::GetLastError();
-            return (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) ? 127 : 126;
-        }
-        ::WaitForSingleObject(process.hProcess, INFINITE);
-        DWORD exitCode = 127;
-        ::GetExitCodeProcess(process.hProcess, &exitCode);
-        ::CloseHandle(process.hThread);
-        ::CloseHandle(process.hProcess);
-        return static_cast<int>(exitCode);
-    }
 
 std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
     // Every share mode: a writer replacing the file (write_file_atomic) or

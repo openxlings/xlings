@@ -733,7 +733,7 @@ int exec_host_program_(const std::filesystem::path& host,
     std::vector<std::string> args{hostStr};
     for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
     if constexpr (platform::is_posix) {
-        (void)platform::exec_program(args, platform::environment());
+        (void)platform::become(args);
         log::error("xlings: failed to exec '{}'", hostStr);
         return 127;
     } else {
@@ -1363,7 +1363,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                         std::vector<std::string> args{exe.string()};
                         args.insert(args.end(), words.begin() + 1, words.end());
                         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-                        (void)platform::exec_program(args, platform::environment());
+                        (void)platform::become(args);
                         log::error("xlings: failed to exec '{}'", exe.string());
                         return 127;
                     }
@@ -1377,7 +1377,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         if constexpr (platform::is_posix) {
             if (auto words = platform::split_plain_words(alias_cmd)) {
                 for (int i = 1; i < argc; ++i) words->emplace_back(argv[i]);
-                (void)platform::exec_program(*words, platform::environment());
+                (void)platform::become(*words);
                 log::error("xlings: failed to exec '{}'", words->front());
                 return 127;
             }
@@ -1480,7 +1480,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     if constexpr (platform::is_posix) {
         std::vector<std::string> args{exe_path.string()};
         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-        (void)platform::exec_program(args, platform::environment());
+        (void)platform::become(args);
         // Returned: the exec failed.
         log::error("xlings: failed to exec '{}'",
                    Config::display_path(exe_path));

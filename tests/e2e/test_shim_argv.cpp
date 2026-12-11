@@ -132,6 +132,28 @@ Suite ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentRea
     expect(!static_cast<bool>(fs::exists(home.root() / "marker2"))) << "text after `&` ran as a command";
 }};
 
+// Started where the directory has been removed (a step's scratch directory, gone): xlings read the
+// directory while it started and aborted; the shim now becomes its program with its arguments.
+Suite ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimStartedWhereItsDirectoryIsGoneRunsItsProgram", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    const fs::path self = xlings::platform::get_executable_path();
+    const auto program = self.stem().string();
+    auto home = probe_home("shim-gone", program, self.parent_path());
+    const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto shim = find_shim(home, program);
+    expect(fatal(static_cast<bool>(shim))) << installed.transcript();
+
+    const auto out = home.root() / "received-gone.json";
+    const auto gone = home.root() / "gone";
+    fs::create_directories(gone);
+    const auto r = run_shim(home, "/bin/sh", {"-c", "cd \"$1\" && rmdir \"$1\" && exec \"$2\" one \"two words\"", "sh",
+                                              gone.string(), shim->string()},
+                            {{"XTEST_ARGV_PROBE", out.string()}});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(fatal(static_cast<bool>(fs::exists(out)))) << "the program behind the shim did not run\n" << r.transcript();
+    expect(eq(tk::read_file(out), std::string(R"(["one","two words"])"))) << r.transcript();
+}};
+
 Suite ShimArgv__ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax{"ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-SCRIPT-ARGV"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     const fs::path self = xlings::platform::get_executable_path();
     auto home = probe_home("shim-script", self.stem().string(), self.parent_path());

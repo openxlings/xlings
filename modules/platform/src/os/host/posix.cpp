@@ -489,44 +489,6 @@ StdoutCapture::~StdoutCapture() {
         if (pipeRead_ >= 0) close_fd(pipeRead_);
     }
 
-int exec_replace_interactive_shell() {
-        std::cout.flush();
-        std::cerr.flush();
-        for (const auto& shell : shell_candidates()) {
-            ::execl(shell.c_str(), shell.c_str(), "-i",
-                    static_cast<char*>(nullptr));
-        }
-        return 127;  // only reached when every candidate failed to exec
-    }
-
-int run_shell_command(std::string_view command, bool interactive) {
-        std::cout.flush();
-        std::cerr.flush();
-        const auto candidates = shell_candidates();
-        const auto pid = ::fork();
-        if (pid < 0) return 127;
-        if (pid == 0) {
-            for (const auto& shell : candidates) {
-                // Built through the same helper the unit test pins, so what is
-                // asserted about the argv is what the child actually execs.
-                const auto argv = shell_command_argv(shell, command, interactive);
-                std::vector<char*> raw;
-                raw.reserve(argv.size() + 1);
-                for (const auto& arg : argv) {
-                    raw.push_back(const_cast<char*>(arg.c_str()));
-                }
-                raw.push_back(nullptr);
-                ::execv(shell.c_str(), raw.data());
-            }
-            ::_exit(127);
-        }
-        int status = 0;
-        if (::waitpid(pid, &status, 0) < 0) return 127;
-        if (WIFEXITED(status)) return WEXITSTATUS(status);
-        if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
-        return 127;
-    }
-
 bool is_elevated() {
     return platform_impl::is_root();
 }
@@ -538,26 +500,6 @@ int run_elevated(const std::vector<std::string>& argv) {
     withSudo.insert(withSudo.end(), argv.begin(), argv.end());
     return run_argv(withSudo);
 }
-
-int run_argv(const std::vector<std::string>& argv) {
-        if (argv.empty()) return 127;
-        std::cout.flush();
-        std::cerr.flush();
-        std::vector<char*> raw;
-        for (const auto& a : argv) raw.push_back(const_cast<char*>(a.c_str()));
-        raw.push_back(nullptr);
-        const auto pid = ::fork();
-        if (pid < 0) return 126;
-        if (pid == 0) {
-            ::execvp(raw[0], raw.data());
-            ::_exit(errno == ENOENT ? 127 : 126);
-        }
-        int status = 0;
-        if (::waitpid(pid, &status, 0) < 0) return 126;
-        if (WIFEXITED(status)) return WEXITSTATUS(status);
-        if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
-        return 126;
-    }
 
 std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);

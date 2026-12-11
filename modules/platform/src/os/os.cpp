@@ -10,6 +10,44 @@ namespace os = mcpplibs::os;
 
 namespace xlings::platform {
 
+namespace {
+
+// The program a name names: a place as it is; a bare name on this process's PATH as it is now, as
+// the environment the program receives is (with_live_environment, already in `o'). Windows' names
+// have no case: its PATH is spelled `Path'.
+std::optional<std::filesystem::path> program_on_path_(const os::process::spawn_options& o, const std::string& name) {
+    if (os::fs::names_a_place(name)) return os::fs::from_utf8(name);
+    const auto is_path = [](std::string_view variable) {
+        if (os::host() != os::platform::windows) return variable == "PATH";
+        return variable.size() == 4 && std::ranges::equal(variable, std::string_view("PATH"), [](char a, char b) {
+            return (a >= 'a' && a <= 'z' ? static_cast<char>(a - 'a' + 'A') : a) == b;
+        });
+    };
+    std::string path;
+    for (const auto& [variable, value] : o.env)
+        if (is_path(variable) && value) path = *value;
+    return os::env::find_executable(name, path);
+}
+
+// Started with this program's three streams and environment and waited for: its status in the
+// shell's convention (128 + n for signal n); unexpected 127 when its program is not found, 126 when
+// it cannot be started. `name' is looked for as program_on_path_ says, unless `o.program' is set.
+std::expected<int, int> run_inherited_(os::process::spawn_options o, const std::string& name) {
+    o.in = o.out = o.err = os::process::stdio::inherit;
+    platform_impl::with_live_environment(o);
+    if (o.program.empty()) {
+        auto program = program_on_path_(o, name);
+        if (!program) return std::unexpected(127);
+        o.program = *program;
+    }
+    auto child = os::process::process::spawn(o);
+    if (!child) return std::unexpected(child.error().code == os::errc::not_found ? 127 : 126);
+    auto status = child->wait();
+    return status ? status->shell_code() : 126;
+}
+
+}  // namespace
+
 // argv with a deadline, in a unit of its own that holds the terminal's foreground while it runs
 // (openkal 0.26.3, clause 7.20; mcpplibs.os spawn_options::foreground), so an editor or an installer
 // drawing progress is not stopped the first time it touches the terminal. Late, the program is asked
@@ -25,22 +63,9 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     o.own_unit = true;
     o.foreground = true;
     platform_impl::with_live_environment(o);
-    o.program = argv.front();
-    if (!os::fs::names_a_place(argv.front())) {
-        // Windows' names have no case: its PATH is spelled `Path'.
-        const auto is_path = [](std::string_view name) {
-            if (os::host() != os::platform::windows) return name == "PATH";
-            return name.size() == 4 && std::ranges::equal(name, std::string_view("PATH"), [](char a, char b) {
-                return (a >= 'a' && a <= 'z' ? static_cast<char>(a - 'a' + 'A') : a) == b;
-            });
-        };
-        std::string path;
-        for (const auto& [name, value] : o.env)
-            if (is_path(name) && value) path = *value;
-        auto found = os::env::find_executable(argv.front(), path);
-        if (!found) return 127;
-        o.program = *found;
-    }
+    auto program = program_on_path_(o, argv.front());
+    if (!program) return 127;
+    o.program = *program;
     // The program's handle is released before the foreground is taken back: an ended program the
     // system keeps until it is collected is still a member of its unit (openkal 0.26.3, clause 7.20).
     int code = 126;
@@ -68,6 +93,88 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     }
     (void)os::process::take_foreground();
     return code;
+}
+
+// Run as they are, with this process's streams and environment, and waited for (platform.cppm):
+// one implementation over mcpplibs.os for every target. On Windows a command script runs through
+// the system's own cmd.exe, handed the line windows_script_command_line spells, and is refused
+// (126) when command_script_problem refuses an argument; every other program is started
+// directly, its argv joined by the C runtime's rules, never through cmd.exe.
+int run_argv(const std::vector<std::string>& argv) {
+    if (argv.empty()) return 127;
+    std::cout.flush();
+    std::cerr.flush();
+    os::process::spawn_options o;
+    o.argv0 = argv.front();
+    o.args.assign(argv.begin() + 1, argv.end());
+    if constexpr (is_windows) {
+        if (is_command_script(os::fs::from_utf8(argv.front()))) {
+            if (!command_script_problem(argv).empty()) return 126;
+            std::error_code ec;
+            if (!std::filesystem::exists(os::fs::from_utf8(argv.front()), ec)) return 127;
+            auto root = os::env::get("SystemRoot");
+            if (!root || root->empty()) return 126;
+            o.program = os::fs::from_utf8(*root) / "System32" / "cmd.exe";
+            o.argv0 = "cmd.exe";
+            o.one_string = true;
+            o.args = {windows_script_command_line(argv)};
+        }
+    }
+    auto status = run_inherited_(std::move(o), argv.front());
+    return status ? *status : status.error();
+}
+
+// One command through the first shell that starts (shell_candidates); 127 when none does. On
+// Windows cmd.exe is handed `/d /s /c "<command>"` as one line: /s strips that one outer quote pair
+// and leaves the command to cmd's own grammar, which the C runtime's quoting would not.
+int run_shell_command(std::string_view command, bool interactive) {
+    std::cout.flush();
+    std::cerr.flush();
+    for (const auto& shell : shell_candidates()) {
+        const auto argv = shell_command_argv(shell, command, interactive);
+        os::process::spawn_options o;
+        o.argv0 = shell;
+        o.args.assign(argv.begin() + 1, argv.end());
+        if constexpr (is_windows) {
+            if (shell.find("cmd") != std::string::npos && !interactive) {
+                o.one_string = true;
+                o.args = {"/d /s /c \"" + std::string(command) + "\""};
+            }
+        }
+        if (auto status = run_inherited_(std::move(o), shell)) return *status;
+    }
+    return 127;
+}
+
+// This program becomes argv's: its image replaced where the system replaces images (Linux,
+// macOS), keeping its identity, its terminal and its place among the processes waiting for it,
+// with SIGPIPE at its default as a shell starts a program (mcpplibs.os process::exec). Returns
+// only when it did not: 127 when the program is not found, 126 when it cannot be run, and 127
+// where nothing replaces a program (Windows, an image), whose callers run it instead (run_argv).
+int become(const std::vector<std::string>& argv) {
+    if constexpr (!is_posix) {
+        return 127;
+    } else {
+        if (argv.empty()) return 127;
+        std::cout.flush();
+        std::cerr.flush();
+        os::process::spawn_options o;
+        o.argv0 = argv.front();
+        o.args.assign(argv.begin() + 1, argv.end());
+        o.in = o.out = o.err = os::process::stdio::inherit;
+        platform_impl::with_live_environment(o);
+        auto program = program_on_path_(o, argv.front());
+        if (!program) return 127;
+        o.program = *program;
+        auto r = os::process::exec(std::move(o));
+        return !r && r.error().code == os::errc::not_found ? 127 : 126;
+    }
+}
+
+// An interactive shell replaces this program (platform.cppm): the first candidate that starts.
+int exec_replace_interactive_shell() {
+    for (const auto& shell : shell_candidates()) (void)become({shell, "-i"});
+    return 127;   // only reached when no candidate replaced it
 }
 
 }  // namespace xlings::platform

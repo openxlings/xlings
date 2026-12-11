@@ -679,6 +679,10 @@ status = "required"
 text = "a shim hands every argument to its program as given -- quotes, `&`, `%`, `^`, white space, trailing backslashes, non-ASCII; on Windows the program is created directly (CreateProcessW, the argv quoted by the MSVC / CommandLineToArgvW rules), never through cmd.exe"
 status = "required"
 
+[SHIM-REMOVED-CWD]
+text = "xlings and a shim started where the working directory has been removed run (the shim becomes its program with its arguments); nothing aborts reading the directory"
+status = "required"
+
 [SHIM-SCRIPT-ARGV]
 text = "a shim whose program is a .bat or .cmd script runs it through cmd.exe and refuses, naming it, an argument that interpreter reads as syntax (`%^&|<>\"`, a line break) instead of escaping it; nothing runs"
 status = "required"

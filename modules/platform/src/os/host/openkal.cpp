@@ -187,51 +187,11 @@ void divert_stderr_lines(std::function<bool(std::string_view)>, std::function<vo
 StdoutCapture::StdoutCapture(std::function<void(std::string_view)>) {}
 StdoutCapture::~StdoutCapture() {}
 
-int exec_replace_interactive_shell() { return 127; }
-
-namespace {
-// A program run with this one's streams, waited for: its exit code, 127 when it was not found,
-// 126 when it could not be started.
-int run_inherited_(os::process::spawn_options o) {
-    xlings::platform_impl::with_live_environment(o);
-    o.in = os::process::stdio::inherit;
-    o.out = os::process::stdio::inherit;
-    o.err = os::process::stdio::inherit;
-    auto child = os::process::process::spawn(o);
-    if (!child) return child.error().code == os::errc::not_found ? 127 : 126;
-    auto status = child->wait();
-    return status ? status->shell_code() : 126;
-}
-}  // namespace
-
-int run_shell_command(std::string_view command, bool interactive) {
-    std::cout.flush();
-    std::cerr.flush();
-    for (const auto& shell : shell_candidates()) {
-        auto argv = shell_command_argv(shell, command, interactive);
-        os::process::spawn_options o;
-        o.program = argv.front();
-        o.args.assign(argv.begin() + 1, argv.end());
-        if (const int code = run_inherited_(o); code != 127) return code;
-    }
-    return 127;
-}
-
 bool is_elevated() { return false; }
 
 int run_elevated(const std::vector<std::string>& argv) {
     if (argv.empty()) return 127;
     return 126;   // an image asks no system for administrator rights (the host door's, §9.3)
-}
-
-int run_argv(const std::vector<std::string>& argv) {
-    if (argv.empty()) return 127;
-    std::cout.flush();
-    std::cerr.flush();
-    os::process::spawn_options o;
-    o.program = argv.front();
-    o.args.assign(argv.begin() + 1, argv.end());
-    return run_inherited_(o);
 }
 
 std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {

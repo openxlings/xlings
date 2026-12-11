@@ -269,12 +269,21 @@ namespace platform {
     // Run an argv -- no shell, nothing to quote for one -- with this process's
     // stdio and environment, and return its exit code: 127 when the program
     // is not found, 126 when it cannot be executed, 128+n for signal n (the
-    // `subos exec` exit-code table, design §12.2). On Windows the program is
-    // created directly (CreateProcessW) with `windows_command_line(argv)`,
-    // never through cmd.exe; a command script (`.bat`, `.cmd`) runs through
-    // cmd.exe as `windows_script_command_line` spells it, and 126 without
-    // running anything when `command_script_problem` refuses an argument.
+    // `subos exec` exit-code table, design §12.2). One implementation over
+    // mcpplibs.os; a name without a place is looked for on PATH as it is now.
+    // On Windows the program is started directly, its argv joined by the C
+    // runtime's rules, never through cmd.exe; a command script (`.bat`,
+    // `.cmd`) runs through the system's cmd.exe as `windows_script_command_line`
+    // spells it, and 126 without running anything when `command_script_problem`
+    // refuses an argument.
     export int run_argv(const std::vector<std::string>& argv);
+
+    // This program becomes argv's: its image replaced where the system replaces images (Linux,
+    // macOS), keeping its identity, its terminal and its place among the processes waiting for
+    // it. Returns only when it did not: 127 when the program is not found, 126 when it cannot be
+    // run, and 127 where nothing replaces a program (Windows, an image), whose callers run it
+    // instead (run_argv). A name without a place is looked for on PATH as it is now.
+    export int become(const std::vector<std::string>& argv);
 
     // Run `argv` with administrator rights, waiting for it (SubOS design
     // part 3 §6.4, "Elevation"): directly when this process already has
