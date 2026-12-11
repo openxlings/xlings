@@ -13,4 +13,4 @@ kind = "lib"
 test-support = { path = "../../../tests/support" }
 libs = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }
-mcpplibs.mtest = "0.11.4"
+mcpplibs.mtest = "0.11.5"

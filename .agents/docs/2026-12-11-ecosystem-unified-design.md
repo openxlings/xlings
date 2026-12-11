@@ -1282,7 +1282,8 @@ X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 | U2 | 主机的参数只在 `[host] args` | 一次运行给 mcpp 的参数（`--profile asan`） | `tests.py --host-args` |
 | U2 | 用例里问不到"到目前为止失败了没有" | `current_case_failed()` | 已解决：mtest 0.11.4（mcpp-community/mtest#35），夹具在非致命的失败后也保留 home |
 | U2 | 能力的判定只回答真假，跳过的理由是"its test does not hold" | 判定带理由，跳过时写出 | 无；夹具的 `probe()` 有理由，未接到 mtest |
-| U2 | `mtest ci coverage` 判一个组的全部程序，不分主机：一个系统的 CI 组里没有另一个系统的运行，只在那里运行的用例都算"没跑" | `coverage --host`：只判本主机该跑的；`[discover]` 的 `exclude`（另一程序运行的脚本） | `tests.py gate`：只在别的系统运行的问题留给那个系统；`run_all.sh` 的 ORPHAN_EXEMPT 以 `--exclude-program` 除去 |
+| U2 | `mtest gate` 判一次运行，没有 `--group`；`ci report` 只报告、总是成功（X1 的 `gate --group` 是用法错误，report 每轮都失败） | `gate --group`：一个组的结论 | `tests.py gate`：逐个判组里的运行（台账本就按组判：组里任一通过的用例满足一条要求） |
+| U2 | `mtest ci coverage` 判一个组的全部程序，不分主机：一个系统的 CI 组里没有另一个系统的运行，只在那里运行的用例都算"没跑" | `coverage --host`：只判本主机该跑的；`[discover]` 的 `exclude`（另一程序运行的脚本） | `tests.py gate`：只在别的系统运行的问题留给那个系统；`run_all.sh` 的 ORPHAN_EXEMPT 以 `--exclude-program` 除去（mtest 0.11.5 起 coverage 才应用它，mcpp-community/mtest#36） |
 | U2 | `--shard i/n` 按程序分：一个程序（`tests/unit`，1,810 个用例）整个落在一台机器上 | 按用例分片（一个程序的用例按预计时间分到几台） | `UNIT_SHARDS` 不超过程序数（4） |
 | U2 | 期望的消息（`<<` 的右边）不论成立与否都求值（没有宏） | 消息惰性求值（一个返回字符串的函数） | 已解决：mtest 0.11.4 的 `<< [&] { ... }` 只在失败时调用；有代价或有副作用的消息这样写 |
 | U2 | 测试程序不认识的选项被忽略，照常跑全部用例 | 不认识的选项是用法错误（退出码 2），`--help` 打印用法 | 无 |
