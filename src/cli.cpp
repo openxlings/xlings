@@ -27,6 +27,10 @@ import xlings.ui;
 import xlings.i18n;
 import xlings.platform;
 import xlings.subos.door;
+import luban.hostdoor;
+import luban.hostdoor.host;
+import mcpplibs.os;
+import xlings.core.subos.ports;
 import xlings.observe;
 import xlings.home.format;
 import xlings.subos.broker;
@@ -1927,6 +1931,21 @@ int dispatch_(int argc, char* argv[]) {
             continue;
         }
         if (token == "__complete") return run_completion_(argc, argv, i);
+        // The host door an image started this program as (design 2026-12-12-host-door-design.md
+        // §5): the host's provider and the SubOS environment's verbs, answered over the channel
+        // at this program's input until the image closes it. Plumbing: in no help, no completion.
+        if (token == "__door") {
+            auto channel = mcpplibs::os::channel::endpoint::from_input();
+            if (!channel) {
+                log::error("__door is started by an image, with a channel at its input: {}", channel.error().message());
+                return 2;
+            }
+            EventStream stream;
+            auto provider = luban::hostdoor::host::provider();
+            subos::door::add_environment_verbs(provider, subos::make_ports(stream));
+            provider.serve(*channel);
+            return 0;
+        }
         // An index's CI holds an asset to the payload rules (design
         // 2026-11-27 §8.2, K2): plumbing, in no help, no completion.
         if (token == "__payload-check") {
