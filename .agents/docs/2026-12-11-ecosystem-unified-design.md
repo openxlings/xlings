@@ -936,7 +936,7 @@ pidfd、SIGPIPE 的写法、本地套接字的长路径与报文、共享内存�
 |---|---|
 | `fork_process` 加 `exec_program`、`wait_process`、`exit_code` | `process::spawn(spawn_options)`、`wait` / `try_wait`、`exit_status::shell_code()` |
 | 进程组、`send_signal_group`；连同它启动的一起结束 | 单元：`own_unit`、`owned_unit`，整个结束 |
-| `run_argv_with_timeout`（过期杀掉） | 带时限的等待，过期结束单元 |
+| `run_argv_with_timeout`（过期杀掉；运行时终端的前台交给它的进程组） | 带时限的等待，过期结束单元；前台交给单元是下面的缺口之一 |
 | 随本进程一起结束的子进程（parent-death） | `bound_lifetime` |
 | `environment()`、`setenv` 后由子进程继承、`unset_env_variable` | `env::get`；子进程的环境在 `spawn_options.env` 里写明，本进程的环境不改 |
 | `redirect_stdio`、`open_null`、给子进程的管道 | `spawn_options` 的 `stdio::inherit / pipe / null` |
@@ -945,8 +945,10 @@ pidfd、SIGPIPE 的写法、本地套接字的长路径与报文、共享内存�
 | `is_terminal`、`stdout_is_terminal`、`in_terminal_foreground`、`make_terminal_raw`、`terminal_size` | `terminal::interactive / foreground / raw_mode / size` |
 | 本地套接字 | `ipc` 的连接与监听 |
 
-没有对应概念的只有三项：没有控制终端的会话、伪终端、在连接上传递描述符。它们按 openkal 的概念补进
-`mcpplibs.os`（例如一个启动选项、一种 `stdio`，U3），不在 xlings 里写。`become_user`、`give_to`、控制终端属宿主
+没有对应概念的有四项：没有控制终端的会话、伪终端、在连接上传递描述符、单元运行时持有终端的前台（作业控制：
+单元在自己的进程组里，碰终端就被系统停下，shell 的做法是把前台交给它，结束后收回）。它们按 openkal 的概念补进
+openkal 与 `mcpplibs.os`（例如一个启动选项、一种 `stdio`，U3），不在 xlings 里写；牵涉 openkal 的内核层，属于大的
+上游工作，先写成 U3 的子设计，再按 openkal 与 `mcpplibs.os` 的规则发布。用到它们的调用方等它们发布后再换。`become_user`、`give_to`、控制终端属宿主
 之门的动词（身份与所有者，X2b）。按这张表改调用方：xlings 核心里的用法（带超时运行、无终端的 shell、Lua worker、
 环境、终端、文件、错误、身份）随 X2b；SubOS 会话与 broker、Luban 的机器与桌面随 X3d 与 Luban 一侧的任务，在 U3 的
 三项进了 `mcpplibs.os` 之后。改完，`:process` 与它的 POSIX、Windows 单元一起删去，`modules/platform` 只剩项目自己的
