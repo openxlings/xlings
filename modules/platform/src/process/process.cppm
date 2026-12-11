@@ -84,16 +84,26 @@ void redirect_stdio(std::span<const int> fds);
 // argv with a deadline, its own process group, killed whole when late (124);
 // milliseconds::max() (a year or more): no deadline.
 int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::milliseconds limit);
-// A shell command run for nobody: its own session (no controlling terminal)
-// and the null device as input, so a question it asks -- a password, a
-// confirmation read from /dev/tty -- fails at once instead of waiting where
-// nobody can answer. Ctrl-C still reaches this process: it ends the child's
-// group, then is delivered here as usual; when this process dies, the child
-// does too (Linux). Past `limit` it is ended whole and 124 returned.
-// Windows: the shell std::system starts (cmd.exe); past `limit` the Job Object
-// it runs in ends it and what it started, and 124 is returned.
+// A shell command run for nobody: no controlling terminal and the null device
+// for its three streams, so a question it asks -- a password, a confirmation
+// read from /dev/tty -- fails at once instead of waiting where nobody can
+// answer; its own unit, which ends with this program. Past `limit` it is
+// asked to end, then ended whole (124). A request to end this program ends the
+// unit and answers 130; the program then ends by its own policy
+// (take_over_stop). One implementation over mcpplibs.os (os.cpp).
 int run_shell_unattended(const std::string& command,
                          std::optional<std::chrono::milliseconds> limit = std::nullopt);
+
+// The program's stop word (reference architecture D36): taken over once, for
+// the whole program. A request -- Ctrl-C, the terminal closing, a caller's
+// SIGTERM, a console's close -- asks every long step to stop
+// (xlings::request_stop); with a `grace' the program then ends as the request
+// would have ended it if it has not finished within that time. stop_token()
+// wakes a wait at once; end_as_requested() ends the program as asked where a
+// request came, and does nothing otherwise.
+void take_over_stop(std::optional<std::chrono::milliseconds> grace);
+std::stop_token stop_token();
+void end_as_requested();
 
 struct UserIds { unsigned uid { 0 }; unsigned gid { 0 }; unsigned euid { 0 }; };
 UserIds user_ids();

@@ -48,6 +48,21 @@ int prepare_(os::process::spawn_options& o, const std::vector<std::string>& argv
     return 0;
 }
 
+// Started in a unit of its own that holds the terminal's foreground while it runs, as a shell starts
+// a job: a key that interrupts reaches the program and not this one, and a program that reads the
+// terminal is not stopped. Where the system cannot give the foreground (an older loader under an
+// image) the start is made without it.
+os::result<os::process::process> spawn_in_unit_(os::process::spawn_options o) {
+    o.own_unit = true;
+    o.foreground = true;
+    auto p = os::process::process::spawn(o);
+    if (!p && p.error().code == os::errc::not_supported) {
+        o.foreground = false;
+        p = os::process::process::spawn(o);
+    }
+    return p;
+}
+
 // Started with this program's three streams and environment and waited for: its status in the
 // shell's convention (128 + n for signal n); unexpected 127 when its program is not found, 126 when
 // it cannot be started. `name' is looked for as program_on_path_ says, unless `o.program' is set.
@@ -63,13 +78,18 @@ std::expected<int, int> run_inherited_(os::process::spawn_options o, const std::
         }
         o.program = *program;
     }
-    auto child = os::process::process::spawn(o);
-    if (!child) {
-        if (!quiet) say_not_started_(name, child.error().message());
-        return std::unexpected(child.error().code == os::errc::not_found ? 127 : 126);
+    // The program's handle is released before the foreground is taken back (clause 7.20).
+    int code = 126;
+    {
+        auto child = spawn_in_unit_(o);
+        if (!child) {
+            if (!quiet) say_not_started_(name, child.error().message());
+            return std::unexpected(child.error().code == os::errc::not_found ? 127 : 126);
+        }
+        if (auto status = child->wait()) code = status->shell_code();
     }
-    auto status = child->wait();
-    return status ? status->shell_code() : 126;
+    (void)os::process::take_foreground();
+    return code;
 }
 
 }  // namespace
@@ -87,15 +107,13 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     o.argv0 = argv.front();   // as given: a multicall program reads its name there
     o.args.assign(argv.begin() + 1, argv.end());
     o.in = o.out = o.err = os::process::stdio::inherit;
-    o.own_unit = true;
-    o.foreground = true;
     platform_impl::with_live_environment(o);
     if (const int refused = prepare_(o, argv)) return refused;
     // The program's handle is released before the foreground is taken back: an ended program the
     // system keeps until it is collected is still a member of its unit (openkal 0.26.3, clause 7.20).
     int code = 126;
     {
-        auto p = os::process::process::spawn(o);
+        auto p = spawn_in_unit_(o);
         if (!p) {
             say_not_started_(argv.front(), p.error().message());
             return p.error().code == os::errc::not_found ? 127 : 126;
@@ -121,6 +139,90 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     }
     (void)os::process::take_foreground();
     return code;
+}
+
+// THE PROGRAM'S STOP WORD (reference architecture D36): one source of a request to end -- Ctrl-C,
+// the terminal closing, a caller's SIGTERM, a console's close -- taken over once for the whole
+// program. A request asks every long step to stop (xlings::request_stop, which they read at their
+// safe points), and with a `grace' the program then ends as the request would have ended it when it
+// has not finished by itself within that time; without one the caller ends in its own order (the
+// interface returns its cancelled answer).
+void take_over_stop(std::optional<std::chrono::milliseconds> grace) {
+    static std::optional<std::chrono::milliseconds> g_grace;
+    g_grace = grace;
+    static std::stop_callback<std::function<void()>> on_request(os::interrupt::token(), std::function<void()>([] {
+        xlings::request_stop();
+        if (const auto g = g_grace) {
+            std::thread([g = *g] {
+                std::this_thread::sleep_for(g);
+                std::cout.flush();
+                std::cerr.flush();
+                os::interrupt::end_as_requested();
+            }).detach();
+        }
+    }));
+}
+
+std::stop_token stop_token() { return os::interrupt::token(); }
+
+void end_as_requested() {
+    std::cout.flush();
+    std::cerr.flush();
+    os::interrupt::end_as_requested();
+}
+
+// A shell command run for nobody (process.cppm): no controlling terminal and the null device for its
+// three streams (its callers redirect what it says into logs on the command line), in a unit of its own
+// that ends with this program; past `limit` asked to end, then ended whole (124); a request to end this
+// program ends the unit and answers 130, and the program then ends by its own policy (take_over_stop).
+int run_shell_unattended(const std::string& command, std::optional<std::chrono::milliseconds> limit) {
+    std::cout.flush();
+    std::cerr.flush();
+    os::process::spawn_options o;
+    if constexpr (is_windows) {
+        auto root = os::env::get("SystemRoot");
+        if (!root || root->empty()) {
+            say_not_started_("cmd.exe", "SystemRoot is not set: the system's cmd.exe is not known");
+            return 126;
+        }
+        o.program = os::fs::from_utf8(*root) / "System32" / "cmd.exe";
+        o.argv0 = "cmd.exe";
+        o.one_string = true;
+        o.args = {"/d /s /c \"" + command + "\""};
+    } else {
+        o.program = "/bin/sh";
+        o.argv0 = "sh";
+        o.args = {"-c", command};
+    }
+    o.in = o.out = o.err = os::process::stdio::null;
+    o.own_unit = true;
+    o.no_terminal = true;
+    o.bound_lifetime = true;
+    platform_impl::with_live_environment(o);
+    const auto stop = os::interrupt::token();
+    auto p = os::process::process::spawn(o);
+    if (!p) {
+        say_not_started_("a shell", p.error().message());
+        return p.error().code == os::errc::not_found ? 127 : 126;
+    }
+    const auto deadline = limit ? std::optional(std::chrono::steady_clock::now() + *limit) : std::nullopt;
+    const auto end_it = [&] {
+        p->terminate();
+        if (auto st = p->wait_for(std::chrono::seconds(2)); !st || !*st) {
+            p->kill();
+            (void)p->wait();
+        }
+    };
+    while (true) {
+        auto slice = std::chrono::milliseconds(50);
+        if (deadline) {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(*deadline - std::chrono::steady_clock::now());
+            slice = std::clamp(left, std::chrono::milliseconds(1), slice);
+        }
+        if (auto st = p->wait_for(slice); st && *st) return (*st)->shell_code();
+        if (stop.stop_requested()) { end_it(); return 130; }
+        if (deadline && std::chrono::steady_clock::now() >= *deadline) { end_it(); return 124; }
+    }
 }
 
 // What this program's own state is, the same on every target (process.cppm).

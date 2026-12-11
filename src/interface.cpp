@@ -259,43 +259,16 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     CancellationToken token;
     InterfaceSession session(stream, token);
     // A caller that stops the call (a window's cancel, design 2026-10-21
-    // §7.3) sends SIGTERM: the capability ends at its next safe point, says
-    // so (E_CANCELLED, 130), and what it made is left consistent -- the
-    // caller kills only what does not end in time.
-    //
-    // The watcher also polls `callEnded`, which the end of the call writes
-    // to: polled alone in 200 ms slices, it held every call open for up to
-    // 200 ms after the capability had returned.
-    struct WakePipe_ {
-        std::array<int, 2> fds { -1, -1 };
-        ~WakePipe_() { for (int fd : fds) if (fd >= 0) platform::close_fd(fd); }
-    } callEnded;
-    std::atomic<bool> callDone{false};
-    std::jthread terminated;
-    if constexpr (!platform::is_windows) {
-        if (auto p = platform::make_pipe()) callEnded.fds = *p;
-        if (const int pipe = platform::route_signals({platform::sig::terminate}, {}); pipe >= 0)
-            terminated = std::jthread([&token, &callDone, pipe, wake = callEnded.fds[0]] {
-                while (!callDone.load()) {
-                    std::array<platform::PollFd, 2> p{{{.fd = pipe}, {.fd = wake}}};
-                    platform::poll_fds(std::span(p.data(), wake >= 0 ? 2 : 1), wake >= 0 ? -1 : 200);
-                    for (const int s : platform::pending_signals())
-                        if (s == platform::sig::terminate) {
-                            observe::ops::event("cancelled", {{"by", "SIGTERM"}});
-                            xlings::request_stop();
-                            token.cancel();
-                        }
-                }
-            });
-    }
-    struct DoneOnExit_ {
-        std::atomic<bool>& done;
-        int wake;
-        ~DoneOnExit_() {
-            done.store(true);
-            if (wake >= 0) platform::write_fd(wake, "x");
-        }
-    } doneOnExit{callDone, callEnded.fds[1]};
+    // §7.3) asks this program to end -- SIGTERM, or a console's close: the
+    // capability ends at its next safe point, says so (E_CANCELLED, 130), and
+    // what it made is left consistent; the caller kills only what does not end
+    // in time. The program's stop word (reference architecture D36), so the
+    // request reaches it on every system, with no thread and no pipe of its own.
+    std::stop_callback cancelled(platform::stop_token(), [&token] {
+        observe::ops::event("cancelled", {{"by", "request"}});
+        xlings::request_stop();
+        token.cancel();
+    });
     int listener_id = stream.on_event([&session](const Event& e) {
         session.emit_event(e);
     });

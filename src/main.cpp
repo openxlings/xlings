@@ -219,6 +219,7 @@ int main(int argc, char* argv[]) {
     // failure visible instead of silent on older hosts, and it also covers
     // shim_dispatch, which — unlike xlings::cli::run — installs no handler
     // of its own.
+    const bool interface_call = is_cli && argc >= 2 && std::string_view(argv[1]) == "interface";
     int rc = 1;
     try {
         // Owner-anchored shim dispatch (0.4.48): a shim resolves against the
@@ -332,6 +333,13 @@ int main(int argc, char* argv[]) {
         if (refused) {
             // rc set above; fall through to the platform exit path.
         } else if (is_cli) {
+            // The program's stop word (reference architecture D36): a request to end -- Ctrl-C at the
+            // terminal, its closing, a caller's SIGTERM -- asks every long step to stop; a command then
+            // has two seconds to finish in order before the program ends as the request would have
+            // ended it. The interface answers its caller in its own order instead (E_CANCELLED, 130).
+            // A tool shim never takes it over: it becomes its program, or waits for it on Windows.
+            xlings::platform::take_over_stop(interface_call
+                ? std::nullopt : std::optional<std::chrono::milliseconds>(std::chrono::seconds(2)));
             xlings::observe::Timed timed("command");
             rc = xlings::cli::run(argc, argv);
             if (rc == 0) xlings::cli::after_command(argc, argv);
@@ -344,6 +352,13 @@ int main(int argc, char* argv[]) {
     } catch (...) {
         xlings::log::error("internal error: unknown exception");
         rc = 1;
+    }
+
+    // A request to end that came while the command ran: the program ends as it asked (130 at a shell),
+    // after the command finished in order.
+    if (is_cli && !interface_call) {
+        if (xlings::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
+        xlings::platform::end_as_requested();
     }
 
     if constexpr (xlings::platform::is_macos) {

@@ -149,6 +149,10 @@ status = "required"
 text = "a child run with a deadline in its own process group holds the caller's terminal while it runs, and the terminal comes back"
 status = "required"
 
+[PROCESS-STOP-WORD]
+text = "xlings takes its stop word over once for the program: a request to end asks every long step to stop, and a command that does not finish within its grace is ended as the request would have ended it"
+status = "required"
+
 [PROCESS-RUN-BY-NAME]
 text = "a child run with a deadline and named without a place is found on the caller's PATH as it is now (spelled Path on Windows)"
 status = "required"

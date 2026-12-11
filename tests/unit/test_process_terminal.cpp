@@ -37,7 +37,12 @@ Suite ProcessTerminal__AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBa
         const int rc = xlings::platform::run_argv_with_timeout(
             {"/bin/sh", "-c", "stty -echo && stty echo && exit 7"}, std::chrono::seconds(5));
         const bool back = px::tcgetpgrp(0) == px::getpgrp();
-        px::exit_now(rc == 7 && back ? 0 : (back ? 100 + (rc & 0x3f) : 99));
+        if (rc != 7 || !back) px::exit_now(back ? 100 + (rc & 0x3f) : 99);
+        // Without a deadline too: run_argv starts a job as a shell does (D36), so a key that
+        // interrupts reaches the program and not the caller.
+        const int plain = xlings::platform::run_argv({"/bin/sh", "-c", "stty -echo && stty echo && exit 7"});
+        const bool again = px::tcgetpgrp(0) == px::getpgrp();
+        px::exit_now(plain == 7 && again ? 0 : (again ? 100 + (plain & 0x3f) : 98));
     }
     px::close(px::open(slave.c_str(), px::o_rdwr | px::o_noctty));   // keep the pty from hanging up early
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
@@ -56,7 +61,7 @@ Suite ProcessTerminal__AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBa
     px::close(master);
     expect(fatal(static_cast<bool>(px::exited(status))));
     expect(eq(px::exit_status(status), 0))
-        << "99: the terminal did not come back; 100+N: the child exited N (124: stopped until the deadline)";
+        << "99/98: the terminal did not come back (with/without a deadline); 100+N: the child exited N (124: stopped until the deadline)";
 }};
 
 namespace {
@@ -129,9 +134,14 @@ Suite ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTermin
     const int pid = px::fork();
     expect(fatal(ge(pid, 0)));
     if (pid == 0) {
-        (void)xlings::platform::run_shell_unattended(
+        // A program that took its stop word over (D36): the request ends the child's unit, the run
+        // answers 130, and the program then ends as the request would have ended it.
+        xlings::platform::take_over_stop(std::nullopt);
+        const int rc = xlings::platform::run_shell_unattended(
             std::format("echo $$ > '{}'; exec sleep 60", started.string()));
-        px::exit_now(0);   // not reached: the held Ctrl-C is delivered after the child ends
+        if (rc != 130) px::exit_now(80);
+        xlings::platform::end_as_requested();
+        px::exit_now(0);   // not reached: the request ends the program
     }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (!std::filesystem::exists(started) && std::chrono::steady_clock::now() < deadline)
@@ -150,6 +160,40 @@ Suite ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTermin
     }
     expect(lt(std::chrono::steady_clock::now() - pressed, std::chrono::seconds(5)));
     expect(fatal(static_cast<bool>(px::signaled(status)))) << "the caller must end as Ctrl-C ends it";
+    expect(eq(px::term_signal(status), px::sigint));
+}};
+
+// A program that took its stop word over with a grace and does not finish within it is ended as
+// the request would have ended it (D36): Ctrl-C at a command that does not reach a safe point.
+Suite ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTerminal.AProgramThatDoesNotFinishIsEndedAfterItsGrace", tag{"area:platform"}, clause{"PROCESS-STOP-WORD"}, except{mcpplibs::mtest::platform::windows}, [] {
+    auto home = xlings::test::Home::isolated("stop-grace");
+    const auto armed = home.dir() / "armed";
+    const int pid = px::fork();
+    expect(fatal(ge(pid, 0)));
+    if (pid == 0) {
+        xlings::platform::take_over_stop(std::chrono::milliseconds(300));
+        std::ofstream(armed) << "armed";
+        std::this_thread::sleep_for(std::chrono::seconds(30));   // never finishes in order
+        px::exit_now(0);
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!std::filesystem::exists(armed) && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    const auto pressed = std::chrono::steady_clock::now();
+    px::kill(pid, px::sigint);
+    int status = 0;
+    while (px::waitpid(pid, &status, px::wnohang) == 0) {
+        if (std::chrono::steady_clock::now() > deadline) {
+            px::kill(pid, px::sigkill);
+            px::waitpid(pid, &status, 0);
+            fail((std::ostringstream{} << "the request did not end the program").str());
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    const auto took = std::chrono::steady_clock::now() - pressed;
+    expect(ge(took, std::chrono::milliseconds(250))) << "it was given its grace";
+    expect(lt(took, std::chrono::seconds(5))) << "and ended after it";
+    expect(fatal(static_cast<bool>(px::signaled(status)))) << "as the request ends a program";
     expect(eq(px::term_signal(status), px::sigint));
 }};
 

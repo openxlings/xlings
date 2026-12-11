@@ -47,54 +47,6 @@ bool become_user(unsigned, unsigned) { return false; }
 bool give_to(const std::filesystem::path&, unsigned, unsigned) { return false; }
 bool take_controlling_terminal() { return false; }
 void redirect_stdio(std::span<const int>) {}
-namespace {
-// The Windows process scope (design part 3 §6.3): the program and everything
-// it starts in one Job Object that dies with this process (kill-on-close) and
-// is ended whole when it runs past `limit` (124).
-int run_line_with_timeout_(std::wstring line, std::chrono::milliseconds limit) {
-    HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
-    if (!job) return 126;
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr,
-                          &startup, &process)) {
-        const auto err = ::GetLastError();
-        ::CloseHandle(job);
-        return (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) ? 127 : 126;
-    }
-    ::AssignProcessToJobObject(job, process.hProcess);
-    ::ResumeThread(process.hThread);
-    ::CloseHandle(process.hThread);
-    const auto ms = limit.count();
-    const DWORD wait = ms <= 0 || ms >= static_cast<long long>(INFINITE) ? INFINITE : static_cast<DWORD>(ms);
-    int rc = 124;
-    if (::WaitForSingleObject(process.hProcess, wait) == WAIT_OBJECT_0) {
-        DWORD code = 126;
-        ::GetExitCodeProcess(process.hProcess, &code);
-        rc = static_cast<int>(code);
-    } else {
-        ::TerminateJobObject(job, 124);
-        ::WaitForSingleObject(process.hProcess, 5000);
-    }
-    ::CloseHandle(process.hProcess);
-    ::CloseHandle(job);   // kill-on-close: nothing it started outlives it
-    return rc;
-}
-}  // namespace
-
-// With a limit, the shell std::system starts (cmd.exe), in the process scope
-// that ends it and everything it started past the limit (124) -- as the POSIX
-// version ends its session. Without one, std::system.
-int run_shell_unattended(const std::string& command, std::optional<std::chrono::milliseconds> limit) {
-    if (!limit) return std::system(command.c_str());
-    // /s: the line after /c, less its outer quotes, is the command as written.
-    return run_line_with_timeout_(L"cmd.exe /d /s /c \"" + std::filesystem::path(command).wstring() + L"\"",
-                                  *limit);
-}
 UserIds user_ids() { return {}; }
 bool in_terminal_foreground() { return true; }
 void unset_env_variable(const std::string& name) { set_env_variable(name, ""); }
