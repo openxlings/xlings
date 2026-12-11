@@ -148,10 +148,10 @@ void kal_channel_listener_close(struct kal_channel_listener);
 - 连接者在被接受之前就可以发送，消息在对端被接受时收到。超时与唤醒不进 openkal：服务在自己的线程里等 `accept`，
   要它停下就连接自己的名字（组合）。
 - 自然形状：Linux 是同一种 `SOCK_SEQPACKET` 的监听 socket，绑在 `/proc/self/fd/<dir>/<name>`；macOS 的通道本来就是
-  本地流 socket，会合就是 `kal_net_listen_at` 的那一个；Windows 的本地 socket 不携带句柄，所以名字处是
-  `kal_net_listen_at` 的会合，连接者在上面交出它自己建的一对中的一端，接受者按取出的规则把那一端从连接者里取出——
-  连接者由 socket 报告的对端进程（`SIO_AF_UNIX_GETPEERPID`）认定，不由它自己说，并核对进程的创建时间，号码已被
-  别的进程重用时拒绝，不碰那个进程。
+  本地流 socket，会合就是 `kal_net_listen_at` 的那一个；Windows 的消息走管道，所以会合是监听者自己的一条消息模式
+  命名管道，管道名（随机）写进目录里那个名字的文件：能到达目录才读得到管道名，管道的访问只许创建者的用户。
+  会合处不传任何句柄；一个没被接受的连接在监听者关闭或它的程序结束时结束，连接者那一端报告
+  `kal_err_closed`，三个系统一致。
 
 **单元持有成员**：Windows 的作业对象天然如此（成员不能离开）；POSIX 的进程组可被成员用 `setsid`、`setpgid` 离开，
 openkal-linux、openkal-macos 拒绝这个属性（位为零）。它是一个事实而不是一个操作：上层据此选择隔离等级，而不是
