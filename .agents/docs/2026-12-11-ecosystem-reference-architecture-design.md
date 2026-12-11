@@ -85,6 +85,61 @@ openkal 不定义"配置档"（一组接口的命名集合）。条款 3.3 撤�
 - 同一理由也排除了把命名合并成一个"一切皆字节流"的接口（条款 3.4）：本模型（§2）不要求 openkal 统一命名，统一
   的是"被授予的端点加协议"，在 openkal 之上。
 
+### 4.4 openkal 的最小模型
+
+判据只有一条：**能由已有原子组合出来的，不进 openkal**；进 openkal 的必须是机制、可被拒绝（条款 8）、在每个系统上
+有自然形状（条款 7.1），并且有三个在它之上写不出来的程序（条款 7.11）。按这条，openkal 为上层（openhal、Luban OS
+与它的 agent 系统）留的原子是：
+
+| 原子 | 已有或新增 | 作用 |
+|---|---|---|
+| 启动一个程序，只给它被授予的东西（按名字的目录、三个流、单元、受限、随本程序结束） | 已有（`kal_process_spawn`，7.13） | 一切隔离等级的起点 |
+| 单元：一组程序整体结束、限额、用量；声明的单元有引用，可再打开、观察、退役 | 已有（7.18、0.20 到 0.23） | 一个 agent 的进程树，按引用归属 |
+| 停止字、终端前台、无控制终端 | 已有（0.11、0.26.3） | 程序的结束与人的终端 |
+| **通道**：一对端点，一条消息带字节与若干句柄 | 新增，可选接口 `openkal.channel` | openhal 的协议、会话、宿主之门都在上面；了结第 11 节第 9 条 |
+| **单元持有它的成员**：成员不能自行离开单元 | 新增，属性位 `KAL_PROCESS_PROP_UNIT_HELD` | 上层判断"按单元归属"在这个系统上是否可信 |
+
+**通道的形状与命名**（`openkal.channel`）：
+
+```c
+struct kal_channel { kal_uintptr h; };
+struct kal_carried { kal_uintptr kind; kal_uintptr h; };   /* KAL_CARRY_STREAM / _DIR / _FILE / _CHANNEL */
+
+int  kal_channel_pair(struct kal_channel* a, struct kal_channel* b);
+int  kal_channel_send(struct kal_channel, const void* bytes, kal_uintptr len,
+                      const struct kal_carried* handles, kal_uintptr count);
+int  kal_channel_receive(struct kal_channel, void* bytes, kal_uintptr room, kal_uintptr* len,
+                         struct kal_carried* handles, kal_uintptr slots, kal_uintptr* count);
+void kal_channel_close(struct kal_channel);
+int  kal_channel_limits(kal_uintptr* bytes, kal_uintptr* handles);
+struct kal_stream kal_channel_stream(struct kal_channel);          /* 放到一个启动程序的标准流位置 */
+int  kal_channel_adopt(struct kal_stream, struct kal_channel* out); /* 被启动的一方把那个流认作通道 */
+```
+
+- 一条消息是一个整体：要么整条收到（字节与全部句柄），要么不收（空间不够时 `kal_err_no_space`，消息留在通道里）。
+- 句柄在发送后仍归发送者；接收者得到的是副本，归接收者。可携带的种类是流、目录、文件、通道：都是"被授予的
+  东西"，与 7.13 一致；进程与单元不可携带（一个程序不能把"结束另一个程序"的能力交出去，见 `kal_process_open_id`）。
+- **到达被启动的程序不需要新的启动形式**：`struct kal_spawn` 冻结（第 11 节第 14 条），所以通道的一端作为流放在
+  标准流的位置（`kal_channel_stream`），被启动的一方用 `kal_channel_adopt` 认作通道；其余按名字的授予作为这条通道
+  上的消息组合出来。第 11 节第 18 条要的"按名字的授予"因此由组合满足，不进启动结构。
+- 各系统的自然形状：Linux 是 `SOCK_SEQPACKET` 的本地 socket 对与 `SCM_RIGHTS`；macOS 是 `SOCK_DGRAM` 的本地 socket
+  对与 `SCM_RIGHTS`（它没有本地的 `SEQPACKET`）；Windows 是消息模式的命名管道对，句柄按对端进程 `DuplicateHandle`
+  （对端由管道报告）。都不需要实现自建登记表（7.1）。
+
+**单元持有成员**：Windows 的作业对象天然如此（成员不能离开）；POSIX 的进程组可被成员用 `setsid`、`setpgid` 离开，
+openkal-linux、openkal-macos 拒绝这个属性（位为零）。它是一个事实而不是一个操作：上层据此选择隔离等级，而不是
+假设一个做不到的保证。
+
+**带 agent 标识的进程完全由组合得到**，openkal 不认识"agent"：
+
+| 要的东西 | 由什么组合 | 在哪一层 |
+|---|---|---|
+| 这个进程替哪个 agent、替谁运行 | 声明的单元的引用（启动时放进单元），加 openas 的主体（谁、替谁、做了什么） | openkal 单元 + openas |
+| 它能触及什么 | 授予（目录、流、通道上的端点）与受限（`KAL_SPAWN_CONFINE`） | openkal |
+| 它能用多少 | 单元的限额与用量 | openkal |
+| 隔离等级 | 环境的组合：无（本机程序）、`sandbox`（命名空间或 Landlock 的受限进程树）、`root`（自己的根）、`machine`（虚拟机）；由 SubOS 与 Luban 按意图选择，`KAL_PROCESS_PROP_UNIT_HELD` 与 opencaps 的能力是选择的依据 | SubOS、Luban、opencaps |
+| 它说的协议 | 通道上的协议族（openhal、宿主之门、openbus） | L2 |
+
 ## 5. openhal：第一个协议族
 
 ### 5.1 位置
@@ -158,6 +213,8 @@ openkal 的停止字（`kal_process_stop_requested`）一经接管就是整个�
 | D34 | openkal 不命名环境的种类（§4.3，条款 3.2、3.3）：程序按目标写出所需接口；"一类环境"若需要名字，是 opencaps 的能力 | 建议 |
 | D35 | openhal 是第一个协议族；两个视角即提供者的两个位置（§5.2）；宿主之门是一个协议族（§6）；授予的路由归环境（§7） | 建议 |
 | D36 | 停止字按程序设计（§8）：启动时接管，取消树的根，不再路由信号；通用的部分进 `mcpplibs.os`（§8.1） | 建议 |
+| D37 | openkal 的最小模型（§4.4）：能组合的不进 openkal；新增的原子只有可选接口 `openkal.channel`（消息带流、目录、文件、通道的句柄；经标准流的位置到达被启动的程序）与属性位 `KAL_PROCESS_PROP_UNIT_HELD`；随 openkal 0.26.3 这个补丁版本（条款 8 允许新增可选接口与属性） | 建议 |
+| D38 | 带 agent 标识的进程由组合得到（§4.4）：声明的单元的引用加 openas 的主体、授予与受限、单元的限额、环境给的隔离等级；openkal 不认识 agent | 建议 |
 
 ## 10. 任务与依赖
 
@@ -171,7 +228,7 @@ openkal 的停止字（`kal_process_stop_requested`）一经接管就是整个�
 | M3 | `mcpplibs.os`（0.4.11，与 openkal 0.26.3 一同发布）：§8.1 的前两项（命令脚本的规则、停止字的令牌）；xlings 改用它们并删去自己的 | M2 | os 的 CI；xlings 的 CI 一次 |
 | M4 | X2b：宿主之门作为协议族（客户端 kit、入口一侧的动词、`elevation` 与 `tools` 并入）；全程序的停止字（D36）、`run_shell_unattended`、interface 的取消 | M3 | 身份、所有者、提权、宿主登记都经它；CI 一次 |
 | M5 | H2：授予的动词与 opencaps 的 `gpu`；`--gpu` 在没有 GPU 时照常进入并列为降级项，`--no-degrade` 时拒绝 | M4 | CI 一次 |
-| M6 | O5（新）：openkal 的通道条款草案（第 11 节第 9 条由它了结）与三个实现 | M2 | openkal 的符合性套件 |
+| M6 | O5（新）：openkal 0.26.3 加 `openkal.channel`（条款与第 11 节条目，了结第 9 条，第 18 条由组合满足）与 `KAL_PROCESS_PROP_UNIT_HELD`；openkal-linux 的实现与符合性；openkal-macos、-windows 随后（可选接口，未提供即拒绝）；`mcpplibs.os` 的通道表面 | M2 | openkal 的符合性套件 |
 | M7 | X3d：会话族改为启动程序与单元操作（不再复制自身），句柄经通道；镜像的链接收口 | M4、M6 | 镜像构建通过；CI 一次 |
 | M8 | H3：机器的 `gpu` 设备与渲染者；镜像经通道使用同一渲染者 | M6、K1 | Luban 的机器与一个 ok 程序都画到 GPU 上 |
 
