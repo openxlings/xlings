@@ -2392,6 +2392,37 @@ G3 通过之后本轮的实施到此为止；核心仓库的合入何时开始�
 换成发布版本；base 合入，xlings 与 luban 对它的依赖换成 commit；xlings 合入并发布；
 luban 合入并发布；索引。新仓库的拆分分支带着历史，合入方式（保留历史还是压成一个提交）那时再定。
 
+### 26.6 本轮实施的状态（2026-12-11）
+
+**完成的 checkpoint。** xlings 的拆分分支：docs、E0、S1、S2、S3 与 K0、T0、U0、X0、D25 与 D26、U7、X1、X2a。
+各 checkpoint 的提交与偏差见 xlings 的 PR 说明。上游一侧按 §26.1 合入并发布的有：cmdline 0.5.0（U5）、
+mtest 0.11.4 与 0.11.5（U2 的一部分，§16.1）、mcpp-index 的 compat.libarchive（X2a 在 macOS 上找到的缺口），
+以及两个索引里对应的条目与 CN 镜像。核心仓库的 PR 开着：libxpkg（P1 到 P3、声明式配方的重定位）、mcpp（U1、U5）。
+
+**CI。** xlings 的 PR 在 Linux（x86_64、aarch64）、macOS、Windows 上通过。报告任务对本轮 CI 组里的每次运行做
+`full` 的闸，三本台账全满，覆盖只判本系统该跑的程序。镜像线（`image`）按 X0 允许失败，停在
+`PATH_SEPARATOR`、`OS_NAME`，也就是 X5c 要改成询问 `host()` 的地方；它在 X5c 之前不改为必过（§25.2）。
+
+**本轮找到并修复的产品缺陷**（都带测试）：
+
+| 缺陷 | 影响 | 修复 |
+|---|---|---|
+| 没有 `install()` 的配方（spec 3，声明式）不做重定位 | 已发布的 2026.12.5.3 里 d2x 不能启动 | libxpkg 把节点的上下文交给 `apply_elfpatch_auto`；已发布的客户端由索引里的空 `install()` 兜住 |
+| 无人可答的一次性沙箱设置只写日志 | 经接口（luban、carrier 的 guest）调用时只有一个没有细节的退出码 2 | 错误事件写出这项设置和 `xlings self doctor --isolation --fix -y`（UX-AGENT-NO-PROMPT） |
+| carrier 的 guest 失败却没有错误事件 | 调用方只看到接口的兜底一行 | 宿主替它说，并给出 guest 输出所在的日志（CARRIER-RELAY-EVENTS） |
+| 下载批次的最后状态在一个时间窗里发两次 | 一次安装打印两遍下载的起止行（间歇） | 最后状态只在循环没发过时发；接口规范写明"一次" |
+
+**未决，状态已定：**
+
+| 项 | 状态 |
+|---|---|
+| busybox 的 GLOBAL 地址在 AWS 上的 runner 下载失败（xlings#741 UP-B1） | 延后。索引的守卫不许替换已发布的地址，即使摘要相同；放宽守卫还是让客户端快速转到 CN，是索引与客户端的策略，不属本设计的范围。在那之前按偶发失败重跑 |
+| `image` 线 | 按计划到 X5c |
+| 合入 | 不在本轮之内（§26.5）。xlings 合入前，`mcpp.toml` 对 libxpkg 分支的依赖要换成它发布的版本 |
+
+**下一步**（按 §25.3 的关键路径）：X2b（宿主之门）、X2c、X2d、X3d 到导出点一；U1（mcpp 把索引的 `rev` 交给
+xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例分片）、U3（`mcpplibs.os` 的缺口）随各自的仓库发布。
+
 ## 附录 A：多角度检查的记录
 
 每条发现写明处理；"已修订"的已经改进正文。A1 到 A22 检查的是 R1 到 R10 定下之前的版本，其中引用的章号
