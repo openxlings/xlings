@@ -95,10 +95,6 @@ std::optional<bool> query_terminal_is_light() {
         return std::nullopt;
     }
 
-bool is_root() {
-        return false;
-    }
-
 namespace {
 // A path the wide API takes at any length.
 std::wstring long_form_(const std::filesystem::path& p) {
@@ -187,17 +183,6 @@ std::optional<std::filesystem::path> dir_link_target(const std::filesystem::path
     }
 
 // Owners are POSIX: nothing to read or change here.
-std::optional<unsigned int> owner_uid(const std::filesystem::path&) { return std::nullopt; }
-bool chown_tree(const std::filesystem::path&, unsigned int, unsigned int) { return false; }
-
-void lchown_path_(const std::filesystem::path&,
-                             unsigned int, unsigned int) {
-    }
-
-std::string home_for_user_(const std::string&) {
-        return {};
-    }
-
 bool atomic_replace_executable(const std::filesystem::path& src,
                                           const std::filesystem::path& dst) {
         namespace fs = std::filesystem;

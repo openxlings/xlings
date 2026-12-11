@@ -248,28 +248,10 @@ namespace platform_impl {
     // `o` given that environment (clear_env and every variable).
     export void with_live_environment(mcpplibs::os::process::spawn_options& o);
 
-    // ─── Who this program runs as ───
-    // Only the primitives live here; all policy (sudo parsing, chown-back) is in platform.cppm.
-
-    // Whether this process runs as the system's administrator identity (euid 0).
-    export bool is_root();
-    // Whether this process may write into p (its effective identity).
+    // ─── What this program may write ───
+    // Whether this process may write into p (its effective identity). Who it runs as, owners and
+    // the user database are the host door's (base/kits/hostdoor-host).
     export bool can_write(const std::filesystem::path& p);
-
-    // Single-path lchown (don't follow symlinks). Best-effort: ownership restoration must never
-    // abort an otherwise-successful operation, so nothing is returned.
-    export void lchown_path_(const std::filesystem::path& p,
-                             unsigned int uid, unsigned int gid);
-
-    // Resolve a user's home dir from the user database. Empty on lookup miss.
-    export std::string home_for_user_(const std::string& name);
-
-    // The uid that owns `p` (not followed), or nothing when it cannot be read or owners are not
-    // POSIX's.
-    export std::optional<unsigned int> owner_uid(const std::filesystem::path& p);
-    // `p` and everything under it owned by uid:gid (links not followed); false when any of it could
-    // not be.
-    export bool chown_tree(const std::filesystem::path& p, unsigned int uid, unsigned int gid);
 
 } // namespace platform_impl
 } // namespace xlings

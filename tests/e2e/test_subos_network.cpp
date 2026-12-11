@@ -2,6 +2,7 @@ import xlings.test.support;
 import std;
 import xlings.libs.json;
 import xlings.platform;
+import xlings.subos.door;
 
 import mcpplibs.mtest;
 
@@ -181,7 +182,7 @@ Suite SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.Nat
     const auto args = std::vector<std::string>{"subos", "exec", "box", "--sandbox=private", "--",
                                                "/bin/sh", "-c", "tail -n +3 /proc/net/dev"};
     tk::RunResult run;
-    if (xlings::platform::is_root()) {
+    if (xlings::subos::door::is_admin()) {
         run = box.home.xlings(args);
     } else {
         // Named `xlings`: a binary of another name runs as the shim of that

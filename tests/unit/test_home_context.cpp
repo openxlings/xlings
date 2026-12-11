@@ -5,6 +5,7 @@ import xlings.core.home;
 import xlings.core.home_identity;
 import xlings.libs.json;
 import xlings.platform;
+import xlings.subos.door;
 
 import mcpplibs.mtest;
 
@@ -149,7 +150,7 @@ Suite WriterRules__SubosNewDoesNotBlankAnUnparseableManifest{"WriterRules.SubosN
 
 // ── Deployment S and M (design §4) ───────────────────────────────────
 Suite Deployment__AUserCannotCreateOrMutateASystemLayerEvenWhenItsPathIsWritable{"Deployment.AUserCannotCreateOrMutateASystemLayerEvenWhenItsPathIsWritable", tag{"area:home"}, clause{"DEPLOY-M-SYSTEM"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
-    if (xlings::platform::is_root()) skip((std::ostringstream{} << "requires an unprivileged caller").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "requires an unprivileged caller").str());
     auto home = tk::Home::isolated("system-root-authority");
     const auto layer = home.root() / "system-layer";
     const auto absent = home.xlings({"install", "--system", "-y", "xz"},

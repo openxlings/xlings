@@ -38,12 +38,23 @@ Who who() {
     w.uid = static_cast<std::uint32_t>(::getuid());
     w.gid = static_cast<std::uint32_t>(::getgid());
     w.admin = ::geteuid() == 0;
+    // The home this program was given ($HOME), else the user database's.
+    if (auto home = os::dirs::home(); home && !home->empty()) w.home = *home;
     if (struct passwd* pw = ::getpwuid(::getuid()); pw) {
         if (pw->pw_name) w.user = pw->pw_name;
-        if (pw->pw_dir) w.home = pw->pw_dir;
+        if (w.home.empty() && pw->pw_dir) w.home = pw->pw_dir;
     }
-    if (w.home.empty())
-        if (auto home = os::dirs::home(); home) w.home = *home;
+    if (w.admin) {
+        auto env = [](const char* name) {
+            const char* v = std::getenv(name);
+            return std::string_view(v ? v : "");
+        };
+        w.invoker = parse_sudo(env("SUDO_UID"), env("SUDO_GID"), env("SUDO_USER"));
+        if (w.invoker) {
+            w.invoker_home = home_of(w.invoker->user);
+            if (w.invoker_home.empty() && !w.invoker->user.empty()) w.invoker_home = "/home/" + w.invoker->user;
+        }
+    }
     return w;
 }
 

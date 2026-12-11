@@ -13,6 +13,16 @@ export namespace luban::hostdoor::host {
 // verbs to the provider it is given (the external programs' table is SubOS's).
 hostdoor::Provider provider();
 
+// The user behind a program started through the system's way of asking (sudo): the account
+// files a user owns (shell profiles, a home's tree) are given back to, and whose home they
+// are in. Read from SUDO_UID, SUDO_GID and SUDO_USER; both numbers are needed, the name is not.
+struct Invoker {
+    std::uint32_t uid = 0;
+    std::uint32_t gid = 0;
+    std::string user;
+};
+std::optional<Invoker> parse_sudo(std::string_view uid, std::string_view gid, std::string_view user);
+
 // What `elevate' answers when nobody can be asked and no right is held without a question
 // (sysexits' EX_NOPERM): the command was not run.
 inline constexpr int kNobodyToAsk = 77;
@@ -27,6 +37,9 @@ struct Who {
     std::optional<std::uint32_t> uid, gid;
     bool admin = false;
     std::filesystem::path home;
+    // Where this program runs with administrator rights it was given through sudo: who asked.
+    std::optional<Invoker> invoker;
+    std::filesystem::path invoker_home;
 };
 Who who();
 // Empty where the user database has no such user.

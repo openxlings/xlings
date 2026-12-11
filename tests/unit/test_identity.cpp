@@ -9,6 +9,7 @@
 import std;
 import xlings.platform;
 import xlings.subos.door;
+import luban.hostdoor.host;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -46,7 +47,7 @@ struct EnvGuard {
 Suite Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", [] {
     // CI / dev runs unprivileged. If this ever fails, the test runner is
     // root and the rest of the suite's assumptions don't hold.
-    expect(!static_cast<bool>(xlings::platform::is_root()));
+    expect(!xlings::subos::door::is_admin());
 }};
 
 Suite Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequiredExactlyWhenNotRoot", [] {
@@ -55,18 +56,19 @@ Suite Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequi
     // otherwise; the door says who the program runs as.
     auto id = xlings::subos::door::identity();
     expect(fatal(id.has_value()));
-    if constexpr (mcpplibs::os::is_posix) expect(eq(id->admin, xlings::platform::is_root()));
     if (id->admin) expect(xlings::subos::door::rights_without_question());
 }};
 
 Suite Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {
-    // Even with SUDO_* present, a non-root process has no demotion target:
-    // sudo_invoker() must gate on is_root() and return nullopt.
+    // Even with SUDO_* present, a non-root process has no demotion target: the door reports an
+    // invoker only for a program running as the administrator.
     EnvGuard env;
     env.set("SUDO_UID", "1000");
     env.set("SUDO_GID", "1000");
     env.set("SUDO_USER", "alice");
-    expect(!static_cast<bool>(xlings::platform::sudo_invoker().has_value()));
+    auto id = xlings::subos::door::identity();
+    expect(fatal(id.has_value()));
+    if (!id->admin) expect(!id->invoker.has_value());
 }};
 
 Suite Identity__ChownToInvokerIsNoOpWhenNonRoot{"Identity.ChownToInvokerIsNoOpWhenNonRoot", [] {
@@ -77,18 +79,14 @@ Suite Identity__ChownToInvokerIsNoOpWhenNonRoot{"Identity.ChownToInvokerIsNoOpWh
     std::filesystem::create_directories(dir);
     auto f = dir / "file.txt";
     std::ofstream(f) << "x";
-    expect(nothrow([&] { xlings::platform::chown_to_invoker(dir); }));
+    expect(nothrow([&] { xlings::subos::door::give_to_invoker(dir); }));
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }};
 
-// ── Pure SUDO_* parsing (platform-independent) ──────────────────────
+// ── SUDO_* parsing (the host provider's, platform-independent) ─────
 Suite Identity__ParseSudoEnvWellFormed{"Identity.ParseSudoEnvWellFormed", [] {
-    EnvGuard env;
-    env.set("SUDO_UID", "1000");
-    env.set("SUDO_GID", "1001");
-    env.set("SUDO_USER", "bob");
-    auto inv = xlings::platform::parse_sudo_env();
+    auto inv = luban::hostdoor::host::parse_sudo("1000", "1001", "bob");
     expect(fatal(static_cast<bool>(inv.has_value())));
     expect(eq(inv->uid, 1000u));
     expect(eq(inv->gid, 1001u));
@@ -96,44 +94,31 @@ Suite Identity__ParseSudoEnvWellFormed{"Identity.ParseSudoEnvWellFormed", [] {
 }};
 
 Suite Identity__ParseSudoEnvMissingReturnsNullopt{"Identity.ParseSudoEnvMissingReturnsNullopt", [] {
-    EnvGuard env;
-    env.unset("SUDO_UID");
-    env.unset("SUDO_GID");
-    expect(!static_cast<bool>(xlings::platform::parse_sudo_env().has_value()));
+    expect(!static_cast<bool>(luban::hostdoor::host::parse_sudo("", "", "").has_value()));
 }};
 
 Suite Identity__ParseSudoEnvMalformedReturnsNullopt{"Identity.ParseSudoEnvMalformedReturnsNullopt", [] {
-    EnvGuard env;
-    env.set("SUDO_UID", "not-a-number");
-    env.set("SUDO_GID", "1000");
-    expect(!static_cast<bool>(xlings::platform::parse_sudo_env().has_value()));
+    expect(!static_cast<bool>(luban::hostdoor::host::parse_sudo("not-a-number", "1000", "").has_value()));
 }};
 
 Suite Identity__ParseSudoEnvTrailingGarbageRejected{"Identity.ParseSudoEnvTrailingGarbageRejected", [] {
-    EnvGuard env;
-    env.set("SUDO_UID", "1000x");
-    env.set("SUDO_GID", "1000");
-    expect(!static_cast<bool>(xlings::platform::parse_sudo_env().has_value()));
+    expect(!static_cast<bool>(luban::hostdoor::host::parse_sudo("1000x", "1000", "").has_value()));
 }};
 
 Suite Identity__ParseSudoEnvUserOptional{"Identity.ParseSudoEnvUserOptional", [] {
     // Numeric ids are sufficient; SUDO_USER may legitimately be absent.
-    EnvGuard env;
-    env.set("SUDO_UID", "1000");
-    env.set("SUDO_GID", "1000");
-    env.unset("SUDO_USER");
-    auto inv = xlings::platform::parse_sudo_env();
+    auto inv = luban::hostdoor::host::parse_sudo("1000", "1000", "");
     expect(fatal(static_cast<bool>(inv.has_value())));
     expect(static_cast<bool>(inv->user.empty()));
 }};
 
 // ── target_home() ───────────────────────────────────────────────────
 Suite Identity__TargetHomeIsHomeWhenNonSudo{"Identity.TargetHomeIsHomeWhenNonSudo", [] {
-    // Off the sudo path, target_home() must equal the ordinary home so rc
+    // Off the sudo path, the target home must equal the ordinary home so rc
     // file placement is unchanged for the common case.
     const char* home = std::getenv("HOME");
     if (!home) skip((std::ostringstream{} << "HOME unset in this environment").str());
-    expect(eq(xlings::platform::target_home(), std::string(home)));
+    expect(eq(xlings::subos::door::target_home(), std::filesystem::path(home)));
 }};
 
 } // namespace

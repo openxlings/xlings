@@ -5,6 +5,7 @@
 import xlings.test.support;
 import std;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.core.xim.payload;
 
 import mcpplibs.mtest;
@@ -87,7 +88,7 @@ Suite KeptRecipe__AKeptRecipeThatCannotBeReadIsAnErrorNotNone{"KeptRecipe.AKeptR
     fs::permissions(payload / ".xpkg" / "pkgs", fs::perms::none);
     const auto unreadable = xim::kept_recipe(payload);
     fs::permissions(payload / ".xpkg" / "pkgs", fs::perms::owner_all);
-    if (xlings::platform::is_root()) skip((std::ostringstream{} << "root reads any directory").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root reads any directory").str());
     expect(fatal(!static_cast<bool>(unreadable)));
     expect(ne(unreadable.error().find("cannot read the kept recipe"), std::string::npos)) << unreadable.error();
 

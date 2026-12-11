@@ -3,6 +3,7 @@ module luban.vm;
 import std;
 import xlings.libs.json;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.subos.root_etc;
 import xlings.subos.rootfs;
 import xlings.subos.root_check;
@@ -730,8 +731,8 @@ void homes_to_their_users_() {
             || std::from_chars(f[2].data(), f[2].data() + f[2].size(), uid).ec != std::errc{}
             || std::from_chars(f[3].data(), f[3].data() + f[3].size(), gid).ec != std::errc{} || uid < 1000 || uid >= 65534)
             continue;
-        const auto owner = platform::owner_uid(f[5]);
-        if (owner && *owner != uid && !platform::chown_tree(f[5], uid, gid))
+        const auto owner = xlings::subos::door::owner(f[5]);
+        if (owner && *owner != uid && !xlings::subos::door::own(f[5], uid, gid, true))
             console_(std::format("{}'s home could not be given to them", f[0]));
     }
 }

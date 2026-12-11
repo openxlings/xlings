@@ -55,53 +55,6 @@ bool remove_empty_directory(const std::filesystem::path& path) {
 }
 
 
-[[nodiscard]] std::optional<SudoInvoker> parse_sudo_env() {
-        const char* su = std::getenv("SUDO_UID");
-        const char* sg = std::getenv("SUDO_GID");
-        if (!su || !sg || *su == '\0' || *sg == '\0') return std::nullopt;
-        char* end = nullptr;
-        unsigned long uid = std::strtoul(su, &end, 10);
-        if (end == su || *end != '\0') return std::nullopt;
-        end = nullptr;
-        unsigned long gid = std::strtoul(sg, &end, 10);
-        if (end == sg || *end != '\0') return std::nullopt;
-        const char* user = std::getenv("SUDO_USER");
-        return SudoInvoker{ static_cast<unsigned int>(uid),
-                            static_cast<unsigned int>(gid),
-                            user ? std::string{user} : std::string{} };
-    }
-
-[[nodiscard]] std::optional<SudoInvoker> sudo_invoker() {
-        if (!platform_impl::is_root()) return std::nullopt;
-        return parse_sudo_env();
-    }
-
-[[nodiscard]] std::string target_home() {
-        if (auto inv = sudo_invoker()) {
-            if (auto h = platform_impl::home_for_user_(inv->user); !h.empty())
-                return h;
-            if (!inv->user.empty()) return "/home/" + inv->user;
-        }
-        return platform_impl::get_home_dir();
-    }
-
-void chown_to_invoker(const std::filesystem::path& path, bool recursive) {
-        auto inv = sudo_invoker();
-        if (!inv) return;
-        std::error_code ec;
-        if (!std::filesystem::exists(path, ec)) return;
-        platform_impl::lchown_path_(path, inv->uid, inv->gid);
-        if (recursive && std::filesystem::is_directory(path, ec)) {
-            for (auto it = std::filesystem::recursive_directory_iterator(
-                     path,
-                     std::filesystem::directory_options::skip_permission_denied,
-                     ec);
-                 !ec && it != std::default_sentinel; it.increment(ec)) {
-                platform_impl::lchown_path_(it->path(), inv->uid, inv->gid);
-            }
-        }
-    }
-
 [[nodiscard]] std::string get_rundir() {
         return gRundir;
     }

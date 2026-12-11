@@ -6,6 +6,7 @@
 import xlings.test.support;
 import std;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.libs.json;
 
 import mcpplibs.mtest;
@@ -53,7 +54,7 @@ Suite UserView__AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks{"UserVie
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
     // A view reads the system's recipes in a worker of its own.
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
-    if (xlings::platform::is_root()) skip((std::ostringstream{} << "root writes every home").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes every home").str());
     auto home = tk::Home::isolated("user-view");
     // The system's home where a real one is visible to a sandboxed recipe
     // worker (a sandbox has its own /tmp): outside /tmp, its index a copy.

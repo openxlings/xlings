@@ -92,12 +92,6 @@ std::optional<FileIdentity> file_identity(const std::filesystem::path& p) {
 // The image cannot replace itself by another program on every system; the caller runs itself.
 std::optional<int> handoff_exec(const std::filesystem::path&, int, char*[]) { return std::nullopt; }
 
-bool is_root() { return false; }
-void lchown_path_(const std::filesystem::path&, unsigned int, unsigned int) {}
-std::string home_for_user_(const std::string&) { return {}; }
-std::optional<unsigned int> owner_uid(const std::filesystem::path&) { return std::nullopt; }
-bool chown_tree(const std::filesystem::path&, unsigned int, unsigned int) { return false; }
-
 // ── FileLock: mcpplibs.os' lock, kept behind the handle ──
 
 namespace {

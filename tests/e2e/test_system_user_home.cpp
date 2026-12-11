@@ -6,6 +6,7 @@
 import xlings.test.support;
 import std;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.libs.json;
 
 import mcpplibs.mtest;
@@ -18,7 +19,7 @@ using Json = nlohmann::json;
 
 Suite SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"SystemUserHome.AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView", tag{"area:subos"}, clause{"SUBOS-READONLY-USER"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
-    if (xlings::platform::is_root()) skip((std::ostringstream{} << "root writes the system's home itself").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-home");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // The system's index snapshot and where it gets packages from.
@@ -61,7 +62,7 @@ Suite SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"Sys
 // 2026-10-20 §4.3).
 Suite SystemUserHome__WhatTheSystemHasIsNotInstalledAgainForAUser{"SystemUserHome.WhatTheSystemHasIsNotInstalledAgainForAUser", tag{"area:subos"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
-    if (xlings::platform::is_root()) skip((std::ostringstream{} << "root writes the system's home itself").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-has");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -103,7 +104,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
 // subos"; and self doctor finds nothing wrong with a view that only inherits.
 Suite SystemUserHome__AViewWithNothingOfItsOwnRunsTheSystemDefaults{"SystemUserHome.AViewWithNothingOfItsOwnRunsTheSystemDefaults", tag{"area:subos"}, clause{"SUBOS-USER-VIEW-INHERITS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
-    if (xlings::platform::is_root()) skip((std::ostringstream{} << "root writes the system's home itself").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-inherits");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

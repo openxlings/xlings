@@ -1819,7 +1819,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // isn't locked out by EACCES. No-op for pure root / non-root installs
         // (lchown is metadata-only, so even large payload trees are cheap).
         if (Config::home_context().user_owned())
-            platform::chown_to_invoker(Config::paths().homeDir);
+            subos::door::give_to_invoker(Config::paths().homeDir);
     }
     // Per-package failures (download / extract / hook) are surfaced via
     // InstallPhase::Failed callbacks and recorded in `outcomes`;

@@ -66,6 +66,11 @@ std::optional<Identity> identity() {
     if (a.value.contains("gid")) id.gid = a.value["gid"].get<std::uint32_t>();
     id.admin = a.value.value("admin", false);
     id.home = a.value.value("home", std::string());
+    if (a.value.contains("invoker") && a.value["invoker"].is_object()) {
+        auto const& i = a.value["invoker"];
+        id.invoker = Identity::Invoker{i.value("user", std::string()), i.value("uid", 0u), i.value("gid", 0u),
+                                       fs::path(i.value("home", std::string()))};
+    }
     return id;
 }
 
@@ -93,6 +98,21 @@ std::optional<fs::path> home_of(std::string_view user) {
     auto a = client().call("home_of", json{{"user", std::string(user)}});
     if (!a) return std::nullopt;
     return fs::path(a.value.value("home", std::string()));
+}
+
+fs::path target_home() {
+    auto id = identity();
+    if (!id) return {};
+    if (id->invoker && !id->invoker->home.empty()) return id->invoker->home;
+    return id->home;
+}
+
+void give_to_invoker(const fs::path& p, bool tree) {
+    auto id = identity();
+    if (!id || !id->invoker) return;
+    std::error_code ec;
+    if (!fs::exists(fs::symlink_status(p, ec))) return;
+    (void)own(p, id->invoker->uid, id->invoker->gid, tree);
 }
 
 bool can_ask() {

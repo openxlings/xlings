@@ -28,6 +28,13 @@ struct Identity {
     std::optional<std::uint32_t> uid, gid;
     bool admin = false;
     fs::path home;
+    // Who asked, where this program runs as the administrator through sudo.
+    struct Invoker {
+        std::string user;
+        std::uint32_t uid = 0, gid = 0;
+        fs::path home;
+    };
+    std::optional<Invoker> invoker;
 };
 std::optional<Identity> identity();
 bool is_admin();
@@ -35,6 +42,13 @@ std::optional<std::uint32_t> owner(const fs::path& p);
 bool own(const fs::path& p, std::uint32_t uid, std::uint32_t gid, bool tree);
 bool writable(const fs::path& p);
 std::optional<fs::path> home_of(std::string_view user);
+
+// The home a user's files belong in (shell profiles, ~/.xlings): the invoker's under sudo, this
+// program's own otherwise; empty when the door cannot say.
+fs::path target_home();
+// What a run under sudo made, given back to the user who asked (and everything under it with
+// `tree'), so their later runs are not locked out; nothing elsewhere.
+void give_to_invoker(const fs::path& p, bool tree = true);
 
 // Whether a question of administrator rights reaches a person: xlings' policy (not in agent
 // mode) and the terminal's facts (the door's `can_ask').

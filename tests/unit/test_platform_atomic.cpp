@@ -33,6 +33,7 @@ import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.libs.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -198,7 +199,7 @@ void AtomicWriteTest__FailedWriteLeavesPreviousContentIntact::body_() {
     if constexpr (os::is_windows) {
         skip((std::ostringstream{} << "directory permission semantics differ on Windows").str());
     } else {
-        if (xlings::platform::is_root()) {
+        if (xlings::subos::door::is_admin()) {
             skip((std::ostringstream{} << "root bypasses directory permission checks").str());
         }
         namespace fs = std::filesystem;

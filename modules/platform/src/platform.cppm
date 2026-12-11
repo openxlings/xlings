@@ -61,8 +61,6 @@ namespace platform {
     export std::string prepend_to_list(std::string_view var, std::string_view front, std::string_view existing,
                                        char separator = path_separator());
     export using platform_impl::get_home_dir;
-    export using platform_impl::owner_uid;
-    export using platform_impl::chown_tree;
     export using platform_impl::get_executable_path;
     export using platform_impl::set_env_variable;
     export using platform_impl::make_files_executable;
@@ -90,52 +88,11 @@ namespace platform {
     export using platform_impl::handoff_exec;
     export using platform_impl::FileLock;
 
-    // ── Execution identity (root / sudo awareness) ──────────────────
-    // Single source of truth for "who am I / who should own the files I
-    // create". Replaces ad-hoc geteuid()/SUDO_* reads and hardcoded
-    // "sudo " strings scattered across the codebase.
-    //
-    // Safety invariant: on the existing (non-root) path every helper
-    // returns exactly what the old hardcoded behavior produced, so
-    // Linux-non-root / macOS / Windows are byte-for-byte unaffected. The
-    // new behavior (chown-back, sudo-aware home, warnings) is gated
-    // strictly on the root+SUDO_* path that no current user reaches.
-    // Design: .agents/docs/2026-06-21-root-privilege-identity-design.md
-
-    export using platform_impl::is_root;
+    // Who this program runs as, owners and the sudo invoker are the host door's
+    // (base/kits/hostdoor-host, xlings.subos.door).
     export using platform_impl::can_write;
     export using platform_impl::create_dir_link;
     export using platform_impl::dir_link_target;
-
-    // The real user behind a `sudo xlings ...` launch.
-    export struct SudoInvoker {
-        unsigned int uid;
-        unsigned int gid;
-        std::string  user;   // SUDO_USER (may be empty)
-    };
-
-    // Pure parse of SUDO_UID / SUDO_GID / SUDO_USER. Does NOT check euid,
-    // so it is directly unit-testable on every platform. Returns nullopt
-    // unless both numeric ids are present and well-formed.
-    export [[nodiscard]] std::optional<SudoInvoker> parse_sudo_env();
-
-    // The invoking user iff launched via sudo (root EUID + SUDO_* set).
-    // nullopt for pure root (no demotion target) and unprivileged runs.
-    export [[nodiscard]] std::optional<SudoInvoker> sudo_invoker();
-
-    // Home directory that user-facing files (rc lines, ~/.xlings) should
-    // belong to. Under sudo this is the invoking user's home (from the
-    // passwd db, falling back to /home/<user>), NOT root's $HOME — which
-    // fixes the "real user never gets PATH" split-brain. Otherwise it's
-    // the ordinary $HOME, unchanged.
-    export [[nodiscard]] std::string target_home();
-
-    // Restore ownership of files created while running under sudo back to
-    // the invoking user, so a later non-sudo run isn't locked out of its
-    // own ~/.xlings. No-op unless launched via sudo (pure root / non-root
-    // → returns immediately, zero filesystem traversal).
-    export void chown_to_invoker(const std::filesystem::path& path,
-                                 bool recursive = true);
 
     export [[nodiscard]] std::string get_rundir();
 

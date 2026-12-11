@@ -1,6 +1,7 @@
 import xlings.test.support;
 import std;
 import xlings.platform;
+import xlings.subos.door;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -70,7 +71,7 @@ struct ReadOnly {
 
 Suite CurrentSystem__ARegularUserInASystemHasAHomeOfTheirOwn{"CurrentSystem.ARegularUserInASystemHasAHomeOfTheirOwn", tag{"area:subos"}, clause{"LUBAN-USER-LAYER"}, [] {
     if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
-    if (xlings::platform::is_root()) skip((std::ostringstream{} << "root writes every home").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes every home").str());
     auto home = tk::Home::isolated("user-layer");
     const auto system = home.root() / "system";
     const std::map<std::string, std::string> asSystem{{"XLINGS_HOME", system.string()}};

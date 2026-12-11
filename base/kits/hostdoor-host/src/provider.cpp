@@ -44,6 +44,19 @@ void offer(hostdoor::Provider& p, std::string verb, hostdoor::Provider::Handler 
 
 }  // namespace
 
+std::optional<Invoker> parse_sudo(std::string_view uid, std::string_view gid, std::string_view user) {
+    auto number = [](std::string_view t) -> std::optional<std::uint32_t> {
+        std::uint32_t v = 0;
+        if (t.empty()) return std::nullopt;
+        auto [end, ec] = std::from_chars(t.data(), t.data() + t.size(), v);
+        if (ec != std::errc{} || end != t.data() + t.size()) return std::nullopt;
+        return v;
+    };
+    auto u = number(uid), g = number(gid);
+    if (!u || !g) return std::nullopt;
+    return Invoker{*u, *g, std::string(user)};
+}
+
 hostdoor::Provider provider() {
     hostdoor::Provider p;
     offer(p, "identity", [](hostdoor::Request&) {
@@ -54,6 +67,9 @@ hostdoor::Provider provider() {
         v["home"] = w.home.string();
         if (w.uid) v["uid"] = *w.uid;
         if (w.gid) v["gid"] = *w.gid;
+        if (w.invoker)
+            v["invoker"] = json{{"user", w.invoker->user}, {"uid", w.invoker->uid}, {"gid", w.invoker->gid},
+                                {"home", w.invoker_home.string()}};
         return Answer::ok(std::move(v));
     });
     offer(p, "home_of", [](hostdoor::Request& r) {
