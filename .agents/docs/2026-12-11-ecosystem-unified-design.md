@@ -2,7 +2,9 @@
 
 - 日期：2026-12-11。状态：**实施中**（各仓库的拆分分支 `eco/split`，§26）。
 - 决定见 §20：R1 到 R10、D1 到 D21、D25、D26 已定；D22 到 D24 是随本文评审的建议；D27 到 D30（分层与责任归属：
-  进程、终端、设备与 GPU）在子设计 `2026-12-11-openkal-layered-architecture-design.md`，也是随评审的建议。
+  进程、终端、设备与 GPU）在子设计 `2026-12-11-openkal-layered-architecture-design.md`；各层之间的连接方式（被授予的
+  端点与有版本的协议、携带句柄的通道、openkal 不命名环境的种类、全程序的停止字、沉淀到 `mcpplibs.os` 的通用能力，以及按
+  大节点推进与跑 CI 的计划）在子设计 `2026-12-11-ecosystem-reference-architecture-design.md`，都是随评审的建议。
 - 本文把两份设计合成一份，并取代它们：
   - `2026-12-06-ecosystem-xlings-luban-openkal-design.md`：职责、拆分、格式与运行器、入口。它的正文在这里沿用，
     §0 到 §20 的章号不变。
