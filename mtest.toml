@@ -250,6 +250,22 @@ tags = ["suite:aur"]
 # What the scripts cover: the clauses of their one case (a script states none itself). An ID of
 # kind "isolation" is covered by a script that runs a real sandbox, written `isolation:<ID>`.
 
+# Luban's scripts of the release's shell suite (tests/suites.toml's e2e-shell ran them beside
+# run_all.sh): the release tarball as their argument, as run_one.sh gives it.
+[programs."luban/tests/e2e/luban_init_test.sh"]
+command = ["bash", "-c", "bash luban/tests/e2e/luban_init_test.sh \"$(realpath \"${XLINGS_TARBALL:-build/release.tar.gz}\")\""]
+kind = "e2e"
+timeout = "20m"
+tags = ["shell", "luban"]
+# platforms: linux
+
+[programs."luban/tests/e2e/luban_carrier_test.sh"]
+command = ["bash", "-c", "bash luban/tests/e2e/luban_carrier_test.sh \"$(realpath \"${XLINGS_TARBALL:-build/release.tar.gz}\")\""]
+kind = "e2e"
+timeout = "20m"
+tags = ["shell", "luban"]
+# platforms: linux
+
 [cases."luban/tests/e2e/luban_carrier_test.sh"]
 clauses = ["CARRIER-WSL2-LUBAN"]
 
