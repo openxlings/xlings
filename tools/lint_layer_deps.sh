@@ -93,7 +93,8 @@ if [ -d luban/specs ]; then
   done
 fi
 is_spec() { local m="${1%%.*}" r; for r in $spec_roots; do [ "$m" = "$r" ] && return 0; done; return 1; }
-for project in luban/kits luban/services luban/xdesk; do
+# base/kits/<name>: the kits xlings and Luban both link (base/README.md), by the same rule.
+for project in base/kits luban/kits luban/services luban/xdesk; do
   [ -d "$project" ] || continue
   while read -r where module; do
     [ -z "${module:-}" ] && continue

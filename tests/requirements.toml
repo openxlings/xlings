@@ -1578,3 +1578,18 @@ why = "lands at checkpoint X3b"
 text = "only a confirmed deletion of an instance removes its user data; derived state may be rebuilt by any flow"
 status = "planned"
 why = "lands at checkpoint X3b"
+
+# ── the host door (design 2026-12-12-host-door-design.md, M4) ──────
+
+[HOSTDOOR-PROTOCOL]
+text = "a host door request and answer are one message each; one that cannot be read is said as such, never taken as empty"
+status = "required"
+
+[HOSTDOOR-UNAVAILABLE-SAYS-WHY]
+text = "every verb of the host door is available or unavailable with its reason, also where no provider can be reached"
+status = "required"
+
+[HOSTDOOR-TRANSPORTS-AGREE]
+text = "a client reaches a provider in its own process and over a channel with the same answers"
+status = "required"
+

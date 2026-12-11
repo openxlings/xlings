@@ -60,6 +60,7 @@ members = [
     "luban/kits/opensal-wlr",
     "luban/kits/cursor",
     "luban/kits/telemetry",
+    "base/kits/hostdoor",
     "luban/kits/i18n",
     "luban/kits/cursor/tool",
     "luban/services/xbus",
@@ -244,6 +245,7 @@ tray       = { path = "luban/kits/tray" }
 cursorkit  = { path = "luban/kits/cursor" }
 telemetry  = { path = "luban/kits/telemetry" }
 i18nkit    = { path = "luban/kits/i18n" }
+hostdoor   = { path = "base/kits/hostdoor" }
 xbus       = { path = "luban/services/xbus" }
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the

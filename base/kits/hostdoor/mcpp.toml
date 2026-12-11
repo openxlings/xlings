@@ -1,0 +1,16 @@
+# hostdoor: the host door's protocol, its client and the frame of a provider
+# (design 2026-12-12-host-door-design.md). A kit of base: the standard library,
+# nlohmann.json and mcpplibs.os (the channel a door is reached over); it never
+# imports xlings.* or luban.* (tools/lint_layer_deps.sh). The verbs' work is a
+# provider's (xlings.subos.door, luban-init).
+[package]
+namespace = "hostdoor"
+name      = "hostdoor"
+version   = "0.1.0"
+
+[targets.hostdoor]
+kind = "lib"
+
+[dependencies]
+mcpplibs.os = "0.4.11"
+nlohmann.json = "3.12.0"
