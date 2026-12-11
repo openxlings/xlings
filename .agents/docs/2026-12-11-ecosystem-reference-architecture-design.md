@@ -122,9 +122,12 @@ int  kal_channel_adopt(struct kal_stream, struct kal_channel* out); /* 被启动
 - **到达被启动的程序不需要新的启动形式**：`struct kal_spawn` 冻结（第 11 节第 14 条），所以通道的一端作为流放在
   标准流的位置（`kal_channel_stream`），被启动的一方用 `kal_channel_adopt` 认作通道；其余按名字的授予作为这条通道
   上的消息组合出来。第 11 节第 18 条要的"按名字的授予"因此由组合满足，不进启动结构。
-- 各系统的自然形状：Linux 是 `SOCK_SEQPACKET` 的本地 socket 对与 `SCM_RIGHTS`；macOS 是 `SOCK_DGRAM` 的本地 socket
-  对与 `SCM_RIGHTS`（它没有本地的 `SEQPACKET`）；Windows 是消息模式的命名管道对，句柄按对端进程 `DuplicateHandle`
-  （对端由管道报告）。都不需要实现自建登记表（7.1）。
+- 各系统的自然形状：Linux 是 `SOCK_SEQPACKET` 的本地 socket 对与 `SCM_RIGHTS`；macOS 没有既保留消息边界又报告对端
+  关闭的本地 socket，所以是本地流 socket 对加实现自己的分帧（长度、句柄数、各句柄的种类），描述符随帧头经
+  `SCM_RIGHTS`；Windows 是消息模式的管道对，句柄由接收者从发送者那里取出（发送者留一份副本并在消息里写明自己，
+  接收者 `DuplicateHandle` 加 `DUPLICATE_CLOSE_SOURCE`）——管道报告的对端是当初打开那一端的进程，那一端交给被启动
+  的程序之后仍是它，所以不能按它放进去。都不需要实现自建登记表（7.1）。Windows 的单元是作业对象，不允许脱离，因此
+  声明 `KAL_PROCESS_PROP_UNIT_HELD`。
 
 **单元持有成员**：Windows 的作业对象天然如此（成员不能离开）；POSIX 的进程组可被成员用 `setsid`、`setpgid` 离开，
 openkal-linux、openkal-macos 拒绝这个属性（位为零）。它是一个事实而不是一个操作：上层据此选择隔离等级，而不是
