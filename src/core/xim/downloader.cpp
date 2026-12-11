@@ -916,7 +916,7 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
     // appended, or reduced to a line per item is the renderer's decision; this
     // thread used to make it, and to hide the cursor, which is how a producer
     // came to carry a renderer's state. Unchanged state is not sent again, and
-    // the final state always is.
+    // the final state always reaches the sink, once.
     auto startTime = std::chrono::steady_clock::now();
 
     std::jthread tuiThread([&](std::stop_token stoken) {
@@ -954,12 +954,17 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
             onProgressState(progState, nameWidth, elapsedSec, sizesReady.load());
         }
 
-        // The final state, always: it is how a renderer knows the batch ended.
+        // The final state reaches the sink, once: it is how a renderer knows
+        // the batch ended. A tick in the loop may already have sent it (every
+        // task finished before allDone was set); sent again, a renderer that
+        // had closed the stream on it opened a new one and printed each
+        // download's start and finish lines twice.
         {
             auto elapsed = std::chrono::steady_clock::now() - startTime;
             auto elapsedSec = std::chrono::duration<double>(elapsed).count();
             std::lock_guard lock(mutex);
-            onProgressState(progState, nameWidth, elapsedSec, sizesReady.load());
+            if (snapshot_key() != lastKey)
+                onProgressState(progState, nameWidth, elapsedSec, sizesReady.load());
         }
     });
 

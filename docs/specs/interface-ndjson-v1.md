@@ -446,7 +446,7 @@ have reported start and end.
 
 The rate is limited: at most one event per `stream` every 100 ms, nothing
 repeated while the state is unchanged, and the last event (every task
-`finished`) is always sent. An index fetched as an artefact sends a `finished`
+`finished`) is always sent, once: a client may close the stream on it. An index fetched as an artefact sends a `finished`
 event when the fetch completes, whether or not the size was known during it.
 
 | Field | Type | Meaning |
