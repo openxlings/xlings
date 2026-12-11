@@ -146,7 +146,8 @@ def gate(args):
     luban = ['--exclude-tag', 'luban'] if luban_left_out() else []
     # The shell suite's scripts that another program or job runs (run_all.sh's ORPHAN_EXEMPT: a
     # distro program, a root job, a parent script): their discovered program only skips here.
-    others = [a for name in run_elsewhere() for a in ('--exclude-program', f'tests/e2e/{name}')]
+    elsewhere = [f'tests/e2e/{name}' for name in run_elsewhere()]
+    others = [a for program in elsewhere for a in ('--exclude-program', program)]
     # The gate runs where no test was built: the programs it judges are the runs' own.
     with config_for(leave_host_out=True):
         for cmd in (['mtest', 'ci', 'report', *grp],
@@ -155,7 +156,7 @@ def gate(args):
             status |= subprocess.call(cmd)
         cmd = ['mtest', 'ci', 'coverage', *grp, *luban, *others]
         print('+', ' '.join(cmd), flush=True)
-        status |= coverage_here(cmd, args.host)
+        status |= coverage_here(cmd, args.host, set(elsewhere))
     return 1 if status else 0
 
 
@@ -166,22 +167,29 @@ def run_elsewhere():
     return re.findall(r'"([\w.-]+_test\.sh)"', block)
 
 
-def coverage_here(cmd, host):
+def coverage_here(cmd, host, excluded):
     """`mtest ci coverage` over this CI run's group, which holds one system's runs: a case that runs
-    only on another system is that system's gate's to judge (gap U2: coverage has no host of its own).
-    Every other problem stands."""
+    only on another system is that system's gate's to judge (gap U2: coverage has no host of its own),
+    and a program left out is left out (mtest 0.11.4's coverage takes --exclude-program and does not
+    apply it). Every other problem stands."""
     out = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     sys.stdout.write(out.stdout)
     sys.stderr.write(out.stderr)
-    if out.returncode == 0 or not host:
-        return out.returncode
+    if out.returncode == 0:
+        return 0
     elsewhere = re.compile(r'^\s*PROBLEM \S+ runs only on (\w+) and no run was there\s*$')
+
+    def left_out(line):
+        if host and (m := elsewhere.match(line)) and m.group(1) != host:
+            return True
+        words = line.split()
+        return len(words) > 1 and words[0] == 'UNCOVERED' and words[1] in excluded
+
     standing = [line for line in out.stdout.splitlines()
-                if line.lstrip().startswith(('PROBLEM', 'UNCOVERED'))
-                and not ((m := elsewhere.match(line)) and m.group(1) != host)]
+                if line.lstrip().startswith(('PROBLEM', 'UNCOVERED')) and not left_out(line)]
     if standing:
         return 1
-    print(f'coverage: every problem left is another system\'s (this gate is {host}\'s)', flush=True)
+    print('coverage: what is left is another system\'s or a program another job runs', flush=True)
     return 0
 
 
