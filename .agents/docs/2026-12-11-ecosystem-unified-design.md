@@ -928,14 +928,29 @@ X2a 按区域进行，每个区域的做法相同：`mcpplibs.os` 回答的，�
 pidfd、SIGPIPE 的写法、本地套接字的长路径与报文、共享内存）各是 `host/linux.cpp`、`host/macos.cpp` 里的一个函数；架构
 的差别是 `mcpplibs::os::ARCH` 上的 `if constexpr`。镜像（openkal）的单元已有 os、文件系统、流式运行、套接字（暂答
 "镜像里还没有"）。镜像现在整个编译通过，链接停在进程一族（约 45 个名字：启动与等待、管道与轮询、信号、终端、本地
-套接字与描述符、worker）。按原则 21，这一族不另写镜像单元，而是整体换到 `mcpplibs.os`。两边的模型不同，换的是
-调用方，不是改名：`:process` 是 POSIX 形状的表面（整数描述符、进程自己的环境被 `setenv` 改写后由子进程继承、errno），
-`mcpplibs.os` 是 openkal 的模型（流与句柄；环境是启动时的那一份，子进程的环境在 `spawn_options` 里写明；错误是
-openkal 的封闭条件集 `errc`）。分两组：A 组是 xlings 核心里跨平台的用法（带超时运行、无终端的 shell、Lua worker、
-环境、终端判断、打开文件、错误文本、用户身份）：调用方改为写明子进程的环境、用流与 `errc`，随 X2b（宿主之门的
-动词）换；B 组是 SubOS 会话与 broker、Luban 的机器与桌面里的监督者（fork、管道、轮询、信号、套接字上传描述符），
-还依赖 U3 的缺口（自己的会话、伪终端、描述符传递），随 X3d 与 Luban 一侧的任务换。两组换完，`:process` 与它的
-POSIX、Windows 单元一起删去。
+套接字与描述符、worker）。按原则 21，这一族不另写镜像单元，也不在 xlings 里留一层 POSIX 形状的表面：平台差异由
+`mcpplibs.os` 屏蔽，xlings 直接用 openkal 体系的概念，调用方写的就是这些概念；平台的特殊处理只在 `mcpplibs.os`
+里，且压到最少。对照如下：
+
+| 今天 `:process` 的说法（POSIX） | openkal 的概念（`mcpplibs.os`） |
+|---|---|
+| `fork_process` 加 `exec_program`、`wait_process`、`exit_code` | `process::spawn(spawn_options)`、`wait` / `try_wait`、`exit_status::shell_code()` |
+| 进程组、`send_signal_group`；连同它启动的一起结束 | 单元：`own_unit`、`owned_unit`，整个结束 |
+| `run_argv_with_timeout`（过期杀掉） | 带时限的等待，过期结束单元 |
+| 随本进程一起结束的子进程（parent-death） | `bound_lifetime` |
+| `environment()`、`setenv` 后由子进程继承、`unset_env_variable` | `env::get`；子进程的环境在 `spawn_options.env` 里写明，本进程的环境不改 |
+| `redirect_stdio`、`open_null`、给子进程的管道 | `spawn_options` 的 `stdio::inherit / pipe / null` |
+| `route_signals`、`pending_signals`、`ignore_signals` | `interrupt::requested / wait / end_as_requested`（openkal 的停止字） |
+| `last_error`、`error_text` | `os::error`、`errc` |
+| `is_terminal`、`stdout_is_terminal`、`in_terminal_foreground`、`make_terminal_raw`、`terminal_size` | `terminal::interactive / foreground / raw_mode / size` |
+| 本地套接字 | `ipc` 的连接与监听 |
+
+没有对应概念的只有三项：没有控制终端的会话、伪终端、在连接上传递描述符。它们按 openkal 的概念补进
+`mcpplibs.os`（例如一个启动选项、一种 `stdio`，U3），不在 xlings 里写。`become_user`、`give_to`、控制终端属宿主
+之门的动词（身份与所有者，X2b）。按这张表改调用方：xlings 核心里的用法（带超时运行、无终端的 shell、Lua worker、
+环境、终端、文件、错误、身份）随 X2b；SubOS 会话与 broker、Luban 的机器与桌面随 X3d 与 Luban 一侧的任务，在 U3 的
+三项进了 `mcpplibs.os` 之后。改完，`:process` 与它的 POSIX、Windows 单元一起删去，`modules/platform` 只剩项目自己的
+机制（命名空间与挂载、机器的 `/etc`），最终随宿主之门去 base（§9.3）。
 
 ### 9.2 一个镜像里只有一个 C 库
 
@@ -1307,7 +1322,7 @@ X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 | U1 | 项目索引的 `rev`（`[indices] x = { url, rev }`、`mcpp index pin`）不生效：mcpp 不把它交给 xlings，索引总是取默认分支的最新提交，也不报错；于是索引的分支不能像依赖那样按 git + 提交交叉验证 | mcpp 把 `rev`/`tag` 写进 xlings 的 `index_repos`，xlings 的索引仓库按它取出（取不到时报错） | 无：索引的修复（mcpp-index#1011）要发布后 xlings 的 CI 才用得到 |
 | U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 封装模块的 `send_with_descriptors` |
 | U3 | `process` 的单元不是一个没有控制终端的会话：子程序要问人时会等在终端上，而不是立刻失败 | `spawn_options` 的"自己的会话" | `platform.stream` 的 POSIX 宿主单元（`src/os/host/stream_posix.cpp`） |
-| U3 | `process` 启动的程序默认得到的是本程序启动时的环境（openkal 在启动时记下 envp），本程序之后设的变量（`setenv`）不在里面 | 默认得到当时的环境，或一个"取当前环境"的调用 | `platform_impl::live_environment()` 与 `with_live_environment`，需求 `PLATFORM-SPAWN-LIVE-ENV` |
+| U3 | `process` 启动的程序默认得到的是本程序启动时的环境（openkal 在启动时记下 envp），本程序之后设的变量（`setenv`）不在里面 | 不是 `mcpplibs.os` 的缺口：openkal 的概念里本进程的环境不改，子进程的环境在 `spawn_options.env` 里写明（§9.1 的对照）；xlings 改为写明它，不再 `setenv` | 在调用方改完之前：`platform_impl::live_environment()` 与 `with_live_environment`，需求 `PLATFORM-SPAWN-LIVE-ENV`；随 X2b 删去 |
 | U3 | `process` 的标准错误不能直接写到一个文件 | `stdio` 加"到文件" | `platform.duplex` 用一个读线程把它抄进日志 |
 | U3 | 锁不一致（已核对）：`fs::lock` 在 Linux 上是 OFD 记录锁（`F_OFD_SETLK`），xlings 与它的老版本用 `flock`，Linux 上两种锁互不排斥，升级时新老两个 xlings 会同时以为自己拿到了锁；文件身份（`identity_of`）与槽位记录里写下的设备号是否同一编码未核对 | `mcpplibs.os` 写明锁的种类；xlings 的过渡是一段时间里同时拿两种锁，之后只拿 `fs::lock` | 宿主单元里的 `FileLock`、`file_identity` |
 
