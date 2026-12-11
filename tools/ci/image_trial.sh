@@ -20,8 +20,16 @@ rc=$?
     echo "Did not build (exit $rc). The packages it stopped in, and their first errors:"
     echo
     echo '```'
-    grep -E '^error: build failed in' "$log" | sort -u
-    grep -E ' error: ' "$log" | sed -E 's#^.*/(modules|src|apps|luban)/#\1/#' | sort -u | head -40
+    found="$( { grep -E '^error: build failed in' "$log" | sort -u
+                grep -E ' error: ' "$log" | sed -E 's#^.*/(modules|src|apps|luban)/#\1/#' | sort -u | head -40; } )"
+    if [[ -n "$found" ]]; then
+      echo "$found"
+    else
+      # It stopped before compiling anything of ours (resolving, fetching, a
+      # usage error): mcpp's own last words, never an empty list.
+      echo "(no package stopped compiling; the end of mcpp's output)"
+      tail -n 30 "$log"
+    fi
     echo '```'
   fi
   echo
