@@ -463,7 +463,8 @@ jobs:
           python3 tools/ci/tests.py run --out target/mtest/linux-luban-os-first-use \
             --caps linux,posix,pty,xlings-bin,static-xlings,userns,bwrap,sandbox,network \
             -- --program luban/tests/e2e --case 'Luban.*' \
-            --case 'LubanOs.AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt'
+            --case 'LubanOs.AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt' \
+            --case 'LubanOs.AnImportedSystemHasWhatItsArchiveCarried'
 
       # The Luban host machine's root on Linux (#724): the carrier image, a
       # recipe whose hook starts a program it was given. What only Windows

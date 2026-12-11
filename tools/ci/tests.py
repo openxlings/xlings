@@ -24,7 +24,8 @@ The step summary gets mtest's markdown. The exit status is mtest's, or 1 when a 
 Every run joins the group of this CI run (`--group $GITHUB_RUN_ID`). `gate` takes each job's store
 in (`mtest ci collect`), writes the group's report (`mtest ci report`), and judges the group:
 failures, budgets and the requirement ledgers (`mtest gate`), and every program of mtest.toml against
-the hosts that ran it (`mtest ci coverage`; Luban's left out while paused). It reads mtest.toml
+the hosts that ran it (`mtest ci coverage`; Luban's left out while paused; a case that runs only on
+another system is that system's gate's; the scripts run_all.sh says another program runs are left out). It reads mtest.toml
 without `[host]`: the gate's job has no build, and what it judges are the runs. `--host` names the system whose CI the group is: an ID
 another system proves (`hosts` in tests/requirements.toml) is left to that system's gate.
 """
@@ -32,6 +33,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -142,14 +144,45 @@ def gate(args):
             status |= subprocess.call(cmd)
     grp = ['--group', group] if group else []
     luban = ['--exclude-tag', 'luban'] if luban_left_out() else []
+    # The shell suite's scripts that another program or job runs (run_all.sh's ORPHAN_EXEMPT: a
+    # distro program, a root job, a parent script): their discovered program only skips here.
+    others = [a for name in run_elsewhere() for a in ('--exclude-program', f'tests/e2e/{name}')]
     # The gate runs where no test was built: the programs it judges are the runs' own.
     with config_for(leave_host_out=True):
         for cmd in (['mtest', 'ci', 'report', *grp],
-                    ['mtest', 'gate', *grp, '--set', args.set or 'full'],
-                    ['mtest', 'ci', 'coverage', *grp, *luban]):
+                    ['mtest', 'gate', *grp, '--set', args.set or 'full']):
             print('+', ' '.join(cmd), flush=True)
             status |= subprocess.call(cmd)
+        cmd = ['mtest', 'ci', 'coverage', *grp, *luban, *others]
+        print('+', ' '.join(cmd), flush=True)
+        status |= coverage_here(cmd, args.host)
     return 1 if status else 0
+
+
+def run_elsewhere():
+    """The scripts run_all.sh names in ORPHAN_EXEMPT: run by another program or job."""
+    text = (Path(__file__).resolve().parents[2] / 'tests/e2e/run_all.sh').read_text(encoding='utf-8')
+    block = text.split('ORPHAN_EXEMPT=(', 1)[1].split('\n)', 1)[0]
+    return re.findall(r'"([\w.-]+_test\.sh)"', block)
+
+
+def coverage_here(cmd, host):
+    """`mtest ci coverage` over this CI run's group, which holds one system's runs: a case that runs
+    only on another system is that system's gate's to judge (gap U2: coverage has no host of its own).
+    Every other problem stands."""
+    out = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    sys.stdout.write(out.stdout)
+    sys.stderr.write(out.stderr)
+    if out.returncode == 0 or not host:
+        return out.returncode
+    elsewhere = re.compile(r'^\s*PROBLEM \S+ runs only on (\w+) and no run was there\s*$')
+    standing = [line for line in out.stdout.splitlines()
+                if line.lstrip().startswith(('PROBLEM', 'UNCOVERED'))
+                and not ((m := elsewhere.match(line)) and m.group(1) != host)]
+    if standing:
+        return 1
+    print(f'coverage: every problem left is another system\'s (this gate is {host}\'s)', flush=True)
+    return 0
 
 
 def main():
