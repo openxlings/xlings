@@ -165,7 +165,11 @@ openkal 0.26.3（mcpplibs/openkal#74：条款 7.20、7.21，第 11 节第 68、6
 `no_terminal`、`process::take_foreground`）。O4 的第一片在 xlings 的分支上：`run_argv_with_timeout` 一份实现，
 经 `mcpplibs.os` 的启动与单元的前台，POSIX 与 Windows 的两份删去。一处在实现中发现并写进规范：环境保留已结束
 的程序直到它被收集时，它在调用者释放句柄（`kal_process_close`）之前仍是单元的成员，前台在那之后收回。
-`run_shell_unattended`（没有控制终端）要先核对每个调用方的输出去处，是 O4 的下一片。H1 到 H3 未开始。
+`run_shell_unattended` 已核对：它的调用方（`xself` 的修复与 doctor，9 处）都在命令行里把三个流重定向到空设备或日志，
+所以外层 shell 的流取空设备，满足 7.21 的拒绝规则；它剩下的一项是 Ctrl-C：今天在等待时截住信号、结束整个组、再按
+原信号结束自己。openkal 的形状是停止字（`interrupt::requested`），而停止字一经接管就是整个程序的，只在这一处接管会让
+xlings 此后不再因 Ctrl-C 结束。所以它随 X2b 一起换：xlings 启动时接管停止字，一个监视者把请求变成全局的取消，给进行
+中的工作一个短的收尾，再按请求结束（130）；`run_shell_unattended` 那时在请求到来时结束它的单元。
 
 ```
 本文评审 ─┬─ O1 ── O2 ── O3 ── O4 ──┐
