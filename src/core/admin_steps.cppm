@@ -6,7 +6,7 @@ import xlings.runtime;
 // Steps only an administrator may take, declared by recipes and settled by
 // xlings (Luban OS part 3 §8.2). A recipe never runs `sudo` itself: it says
 // what and why (libxpkg `system.admin_step`); xlings asks once, after the
-// install, through the one door (`subos::elevation`, recorded in
+// install, through the host door (`subos::door::elevate`, recorded in
 // logs/elevation.ndjson), or -- when nobody can answer -- keeps them in
 // state/admin-steps.json and says how to finish, which `self doctor --fix`
 // does at a terminal.

@@ -6,7 +6,7 @@ import xlings.runtime;
 import xlings.platform;
 import xlings.core.log;
 import xlings.core.confirm;
-import xlings.subos.elevation;
+import xlings.subos.door;
 import xlings.subos.home_view;
 
 namespace xlings::admin_steps {
@@ -64,7 +64,7 @@ std::size_t settle(const fs::path& home, std::vector<Step> steps, bool yes, Even
     for (auto& s : steps)
         if (std::ranges::find(waiting, s) == waiting.end()) waiting.push_back(std::move(s));
     if (waiting.empty()) return 0;
-    if (!subos::elevation::can_ask()) {
+    if (!subos::door::can_ask()) {
         record(home, waiting);
         log::println("{} step(s) need administrator rights; nothing was asked here:", waiting.size());
         for (const auto& s : waiting) log::println("  {}: {}", s.why, command(s));
@@ -81,7 +81,7 @@ std::size_t settle(const fs::path& home, std::vector<Step> steps, bool yes, Even
     }
     std::vector<Step> failed;
     for (const auto& s : waiting) {
-        const int rc = subos::elevation::run(subos::HomeView{home}, s.argv, s.why);
+        const int rc = subos::door::elevate(subos::HomeView{home}, s.argv, s.why);
         if (rc != 0) {
             log::warn("{}: `{}` exited {}", s.why, command(s), rc);
             failed.push_back(s);

@@ -66,7 +66,7 @@ sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_mac
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
            "src/os/host/process_posix.cpp", "src/os/host/worker_posix.cpp"]
 
-# Loopback TCP fixtures use Winsock on Windows; run_elevated / is_elevated use shell32 and advapi32.
+# Loopback TCP fixtures use Winsock on Windows (administrator rights are the host door's: base/kits/hostdoor-host).
 # bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
 [target.windows.build]
 sources = ["src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",
@@ -74,7 +74,7 @@ sources = ["src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/tcp_windows.cpp", "src/os/host/local_socket_windows.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
            "src/os/host/process_windows.cpp", "src/os/host/worker_windows.cpp"]
-ldflags = ["-lws2_32", "-lshell32", "-ladvapi32", "-lbcrypt"]
+ldflags = ["-lws2_32", "-lbcrypt"]
 # Windows' headers as the units read them: no min/max macros, the lean set.
 cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 

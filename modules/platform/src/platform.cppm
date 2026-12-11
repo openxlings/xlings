@@ -285,23 +285,6 @@ namespace platform {
     // instead (run_argv). A name without a place is looked for on PATH as it is now.
     export int become(const std::vector<std::string>& argv);
 
-    // Run `argv` with administrator rights, waiting for it (SubOS design
-    // part 3 §6.4, "Elevation"): directly when this process already has
-    // them; otherwise `sudo` on Linux and macOS (the terminal asks), and the
-    // UAC prompt on Windows (ShellExecuteEx "runas"). No shell: argv is
-    // passed as given. 126 when elevation could not be started, 127 when the
-    // program does not exist. Callers record what they elevated
-    // (xlings.subos.elevation); this function only runs it.
-    export int run_elevated(const std::vector<std::string>& argv);
-
-    // Whether administrator rights are available WITHOUT a question: this
-    // process already has them, or (Linux, macOS) sudo would run a command
-    // without asking (`sudo -n true` -- a cached credential or a NOPASSWD
-    // rule). Windows always asks (UAC) unless already elevated.
-    export bool elevation_needs_no_question();
-
-    // Whether this process already runs with administrator rights.
-    export bool is_elevated();
 
     // Escape a single argument for safe embedding in a shell command string.
     export [[nodiscard]] std::string shell_quote(const std::string& arg);

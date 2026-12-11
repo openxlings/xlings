@@ -37,6 +37,7 @@ import xlings.core.xim.catalog;
 import xlings.image;
 import xlings.platform.target;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.subos.caps;
 import xlings.subos.edition;
 import xlings.core.version_order;
@@ -198,7 +199,7 @@ int run_tool_(const std::vector<std::string>& argv, EventStream& stream, std::st
 // names the package bringing it.
 std::optional<std::string> tool_(std::string_view name, EventStream& stream) {
     auto ports = subos::make_ports(stream);
-    if (auto found = subos::tools::first(name, home_view(), ports)) return found->bin.string();
+    if (auto found = subos::door::first_tool(name, home_view(), ports)) return found->bin.string();
     const auto hint = subos::tools::install_hint(name);
     error_(stream, std::format("{} is not available", name), hint, ErrorCode::NotFound);
     return std::nullopt;

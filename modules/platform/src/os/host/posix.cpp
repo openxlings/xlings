@@ -489,18 +489,6 @@ StdoutCapture::~StdoutCapture() {
         if (pipeRead_ >= 0) close_fd(pipeRead_);
     }
 
-bool is_elevated() {
-    return platform_impl::is_root();
-}
-
-int run_elevated(const std::vector<std::string>& argv) {
-    if (argv.empty()) return 127;
-    if (is_elevated()) return run_argv(argv);
-    std::vector<std::string> withSudo{"sudo", "--"};
-    withSudo.insert(withSudo.end(), argv.begin(), argv.end());
-    return run_argv(withSudo);
-}
-
 std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return std::unexpected(std::error_code(errno, std::generic_category()));

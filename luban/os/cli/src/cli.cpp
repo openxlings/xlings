@@ -11,7 +11,7 @@ import xlings.observe;
 import xlings.platform;
 import xlings.platform.stream;
 import xlings.subos.home_view;
-import xlings.subos.elevation;
+import xlings.subos.door;
 import luban.service;
 import luban.vm;
 import opensal.wlr;
@@ -253,7 +253,7 @@ int write_cmd_(const svc::Context& c, std::span<const std::string> rest, const G
     }
     // Not this user's to write: the one door, recorded.
     const auto self = xlings::platform::get_executable_path();
-    return xlings::subos::elevation::run(xlings::subos::HomeView{home_dir_()},
+    return xlings::subos::door::elevate(xlings::subos::HomeView{home_dir_()},
                                          {self.string(), "__write", image->string(), drive.dev.string()},
                                          "luban write: a boot drive");
 }

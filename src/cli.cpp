@@ -26,6 +26,7 @@ import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.observe;
 import xlings.home.format;
 import xlings.subos.broker;
@@ -907,7 +908,7 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
         log::error("install --system needs the packages to install");
         return 2;
     }
-    if (!platform::is_root()) {
+    if (!subos::door::is_admin()) {
         log::error("the system layer {} is root's: sudo xlings install --system ...", layer.string());
         return 13;
     }

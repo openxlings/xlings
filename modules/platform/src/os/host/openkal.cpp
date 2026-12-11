@@ -189,12 +189,6 @@ StdoutCapture::~StdoutCapture() {}
 
 void unset_env_variable(const std::string& name) { ::unsetenv(name.c_str()); }
 
-bool is_elevated() { return false; }
-
-int run_elevated(const std::vector<std::string>& argv) {
-    if (argv.empty()) return 127;
-    return 126;   // an image asks no system for administrator rights (the host door's, §9.3)
-}
 
 std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
     auto content = os::fs::read(path);

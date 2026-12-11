@@ -39,7 +39,7 @@ shared = [
     "xlings.image",
     "xlings.carrier", "xlings.carrier.*",
     "xlings.subos.tools", "xlings.subos.ports",
-    "xlings.subos.elevation",
+    "xlings.subos.door",
 ]
 
 # The package directory (the longest that holds a file wins) and its layers.

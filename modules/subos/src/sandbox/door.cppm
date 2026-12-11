@@ -19,8 +19,9 @@ namespace fs = std::filesystem;
 // The environment's verbs (`tool`, `tool_hint`) added to `provider'.
 void add_environment_verbs(luban::hostdoor::Provider& provider, const Ports& ports);
 
-// The door this process asks. `ports' serve the environment's verbs; the first call fixes them.
-luban::hostdoor::Client& client(const Ports& ports = {});
+// The door this process asks: the host's provider (and, for the door program, the environment's
+// verbs) in a native build, XLINGS_DOOR over a channel in an image.
+luban::hostdoor::Client& client();
 
 struct Identity {
     std::string user;
@@ -38,13 +39,21 @@ std::optional<fs::path> home_of(std::string_view user);
 // Whether a question of administrator rights reaches a person: xlings' policy (not in agent
 // mode) and the terminal's facts (the door's `can_ask').
 bool can_ask();
+// Administrator rights held, or granted by the system without a question (sudo -n).
+bool rights_without_question();
 // `argv' with administrator rights, recorded in <home>/logs/elevation.ndjson; 77 when nobody
 // can be asked and no right is held without a question, or when the door cannot answer.
 inline constexpr int kNobodyToAsk = 77;
 int elevate(const HomeView& home, const std::vector<std::string>& argv, std::string_view purpose);
 
-// Every candidate for an external program, in the table's order (the environment's `tool').
-std::vector<tools::Found> tool(std::string_view name, const HomeView& home);
-std::optional<tools::Found> first_tool(std::string_view name, const HomeView& home);
+// Every candidate for an external program, in the table's order (the environment's `tool'). The
+// caller's `ports' answer whether a found program is another home's shim; in an image the door
+// program answers with its own.
+std::vector<tools::Found> tool(std::string_view name, const HomeView& home, const Ports& ports);
+std::optional<tools::Found> first_tool(std::string_view name, const HomeView& home, const Ports& ports);
+
+// One line for a caller to print when `elevate' returned kNobodyToAsk: what needed the rights,
+// and that it has to be run where it can ask.
+std::string nobody_to_ask(std::string_view purpose, std::string_view command);
 
 }  // namespace xlings::subos::door

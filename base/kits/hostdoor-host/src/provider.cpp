@@ -77,7 +77,10 @@ hostdoor::Provider provider() {
     p.offer("writable", [](hostdoor::Request& r) {
         return Answer::ok(json{{"writable", os::fs::writable(path_arg(r, "path"))}});
     });
-    p.offer("can_ask", [](hostdoor::Request&) { return Answer::ok(json{{"can_ask", terminal_can_ask()}}); });
+    // Whether a person can be asked here, and whether rights are held or granted without asking.
+    p.offer("can_ask", [](hostdoor::Request&) {
+        return Answer::ok(json{{"can_ask", terminal_can_ask()}, {"without_question", system::rights_without_question()}});
+    });
     offer(p, "elevate", [](hostdoor::Request& r) {
         std::vector<std::string> argv;
         if (r.args.contains("argv") && r.args["argv"].is_array())

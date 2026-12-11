@@ -32,7 +32,7 @@ import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
 import xlings.subos.roles;
-import xlings.subos.elevation;
+import xlings.subos.door;
 import xlings.subos.root_etc;
 import xlings.subos.tools;
 import xlings.carrier;
@@ -189,7 +189,7 @@ int init_image_(const fs::path& img, const std::string& size) {
         log::error("cannot size {}: {}", img.string(), ec.message());
         return 1;
     }
-    auto mkfs = subos::tools::first("mkfs.ext4", subos::home_view(), Ports{});
+    auto mkfs = subos::door::first_tool("mkfs.ext4", subos::home_view(), Ports{});
     if (!mkfs) {
         log::error("mkfs.ext4 is not available; {}", subos::tools::install_hint("mkfs.ext4"));
         return 1;
@@ -216,21 +216,21 @@ int mount_image_(const fs::path& img, const fs::path& mountpoint,
     // Privileged, through the one elevation path (run directly when already
     // root -- sudo is frequently absent in minimal root containers).
     const auto home = subos::home_view();
-    auto rc = subos::elevation::run(home, {"mount", "-o", "loop", img.string(), mountpoint.string()},
+    auto rc = subos::door::elevate(home, {"mount", "-o", "loop", img.string(), mountpoint.string()},
                                     "mount a SubOS home image");
     if (rc != 0) return rc;
 
     // ext4 root dir is owned by root after mkfs; chown to real user
     // so sandbox init can create dirs without sudo.
     if (!user.empty())
-        (void)subos::elevation::run(home, {"chown", user + ":" + user, mountpoint.string()},
+        (void)subos::door::elevate(home, {"chown", user + ":" + user, mountpoint.string()},
                                     "hand a SubOS home image to its user");
     return 0;
 }
 
 int unmount_image_(const fs::path& mountpoint) {
     if (!is_mounted_(mountpoint)) return 0;
-    return subos::elevation::run(subos::home_view(), {"umount", mountpoint.string()},
+    return subos::door::elevate(subos::home_view(), {"umount", mountpoint.string()},
                                  "unmount a SubOS home image");
 }
 
@@ -521,7 +521,7 @@ std::string resolve_zone_(const HomeView& home, const subos::Ports& ports, Event
         std::chrono::system_clock::now().time_since_epoch()).count();
     if (persona.tz_proxy == pol.proxy && !persona.tz_zone.empty() && now - persona.tz_at < 86400)
         return persona.tz_zone;
-    const auto curl = subos::tools::first("curl", home, ports);
+    const auto curl = subos::door::first_tool("curl", home, ports);
     if (!curl) {
         log::warn("time zone: UTC -- the proxy's exit cannot be asked without curl ({})",
                   subos::tools::install_hint("curl"));
@@ -856,10 +856,10 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 return kFail;
             }
             if (const int mounted = mount_image_(img, image_mountpoint, user); mounted != 0) {
-                const bool nobody = mounted == subos::elevation::kNobodyToAsk;
+                const bool nobody = mounted == subos::door::kNobodyToAsk;
                 stream.emit(ErrorEvent{
                     .code = nobody ? ErrorCode::Permission : ErrorCode::Internal,
-                    .message = nobody ? subos::elevation::nobody_to_ask(
+                    .message = nobody ? subos::door::nobody_to_ask(
                                             std::format("mounting the home image of '{}'", name),
                                             std::format("xlings subos use {}", name))
                                       : "failed to mount home.img",
@@ -1262,7 +1262,7 @@ int repair_isolation_(const HomeView& home, const subos::Ports& ports,
         "}\n";
     const auto tmp = fs::temp_directory_path() / std::format("xlings-bwrap-profile-{}", platform::get_pid());
     platform::write_string_to_file(tmp.string(), profile);
-    // Each step runs through elevation::run below (tool-ok on each line).
+    // Each step runs through door::elevate below (tool-ok on each line).
     const std::vector<std::vector<std::string>> steps{
         {"install", "-D", "-o", "root", "-g", "root", "-m", "0755", source->string(),  // tool-ok: elevated below
          std::string(caps::kRootOwnedBwrap)},
@@ -1298,7 +1298,7 @@ int repair_isolation_(const HomeView& home, const subos::Ports& ports,
     }
     for (auto& c : steps) {
         log::info("$ {}", spelled(c));
-        if (subos::elevation::run(home, c, "self doctor --isolation --fix") != 0) {
+        if (subos::door::elevate(home, c, "self doctor --isolation --fix") != 0) {
             std::error_code ec;
             fs::remove(tmp, ec);
             log::error("failed: {}", spelled(c));
@@ -1357,7 +1357,7 @@ int repair_wsl_(const HomeView& home, bool yes, EventStream& stream) {
         std::string line;
         for (const auto& a : step) line += (line.empty() ? "" : " ") + platform::shell_quote(a);
         log::info("$ {}", line);
-        const int rc = subos::elevation::run(home, step, "self doctor --isolation --fix (WSL)");
+        const int rc = subos::door::elevate(home, step, "self doctor --isolation --fix (WSL)");
         if (rc == carrier::wsl2::kRestartRequired) { restart = true; continue; }
         if (rc != 0) {
             log::error("failed (exit {}): {}", rc, line);
@@ -1435,7 +1435,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     // one table, its answer on this machine, and what brings a missing one.
     report["tools"] = nlohmann::json::array();
     for (const auto& tool : subos::tools::known()) {
-        auto found = subos::tools::first(tool.name, home, ports);
+        auto found = subos::door::first_tool(tool.name, home, ports);
         auto row = found
             ? nlohmann::json{{"name", tool.name}, {"path", found->bin.string()},
                              {"source", subos::tools::to_string(found->source)}}

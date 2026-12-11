@@ -1053,7 +1053,7 @@ text = "a runtime is pinned as configuration (xlings config --runtime glibc@V, l
 status = "required"
 
 [RECIPE-ADMIN-STEP]
-text = "a recipe never runs sudo: it declares a step only an administrator may take (libxpkg system.admin_step: the command and why); xlings asks once after the install where somebody can answer and runs the steps through subos::elevation, recorded; where nobody can, the install finishes, the steps are kept in state/admin-steps.json and said with their commands, and self doctor reports them until --fix takes them at a terminal"
+text = "a recipe never runs sudo: it declares a step only an administrator may take (libxpkg system.admin_step: the command and why); xlings asks once after the install where somebody can answer and runs the steps through the host door (subos::door::elevate), recorded; where nobody can, the install finishes, the steps are kept in state/admin-steps.json and said with their commands, and self doctor reports them until --fix takes them at a terminal"
 status = "required"
 
 [PLATFORM-CAPS]

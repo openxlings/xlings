@@ -4,6 +4,7 @@ import std;
 import xlings.platform;
 import xlings.subos.broker;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.policy;
@@ -21,7 +22,7 @@ std::string env_(const char* name) {
 
 std::optional<std::filesystem::path> tool_(std::string_view name) {
     const subos::HomeView home{env_("XLINGS_HOME")};
-    if (auto f = subos::tools::first(name, home, subos::Ports{})) return f->bin;
+    if (auto f = subos::door::first_tool(name, home, subos::Ports{})) return f->bin;
     return std::nullopt;
 }
 

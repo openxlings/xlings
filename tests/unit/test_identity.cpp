@@ -8,6 +8,7 @@
 
 import std;
 import xlings.platform;
+import xlings.subos.door;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -49,12 +50,13 @@ Suite Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", [] {
 }};
 
 Suite Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequiredExactlyWhenNotRoot", [] {
-    // Privileged steps run through platform::run_elevated, which runs them
-    // directly when this process already has the rights (sudo is often
-    // absent in minimal root containers) and asks otherwise.
-    if constexpr (mcpplibs::os::is_posix)
-        expect(eq(xlings::platform::is_elevated(), xlings::platform::is_root()));
-    expect(eq(xlings::platform::run_elevated({}), 127)) << "an empty argv names no program";
+    // Privileged steps run through the host door's elevate, which runs them directly when this
+    // process already has the rights (sudo is often absent in minimal root containers) and asks
+    // otherwise; the door says who the program runs as.
+    auto id = xlings::subos::door::identity();
+    expect(fatal(id.has_value()));
+    if constexpr (mcpplibs::os::is_posix) expect(eq(id->admin, xlings::platform::is_root()));
+    if (id->admin) expect(xlings::subos::door::rights_without_question());
 }};
 
 Suite Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {

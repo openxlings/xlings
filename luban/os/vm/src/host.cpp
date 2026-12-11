@@ -12,6 +12,7 @@ import xlings.platform.target;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.carrier;
 import luban.service;
 import luban.vm.protocol;
@@ -230,11 +231,11 @@ struct GlQemu {
 // Found, or installed the first time a machine may draw with this host's GPU
 // (T1, as the qemu is). Why not, said as the machine's state says it.
 std::expected<GlQemu, std::string> gl_qemu_(const service::Context& c, const xlings::subos::HomeView& view) {
-    auto found = xlings::subos::tools::first("qemu-system-gl", view, xlings::subos::Ports{});
+    auto found = xlings::subos::door::first_tool("qemu-system-gl", view, xlings::subos::Ports{});
     if (!found) {
         say_(c, service::phase("gpu", "begin", "installing 3D for machines (qemu with OpenGL)"));
         const int rc = c.port.capability("install_packages", {{"targets", Json::array({"xim:qemu-system-gl"})}, {"yes", true}}, c.sink);
-        found = xlings::subos::tools::first("qemu-system-gl", view, xlings::subos::Ports{});
+        found = xlings::subos::door::first_tool("qemu-system-gl", view, xlings::subos::Ports{});
         say_(c, service::phase("gpu", found ? "done" : "failed", "installing 3D for machines (qemu with OpenGL)"));
         if (!found)
             return std::unexpected(std::format("xim:qemu-system-gl {} (xlings install qemu-system-gl)",
@@ -288,7 +289,7 @@ std::vector<xlings::subos::tools::Found> install_monitor_(const service::Context
                                                           std::string_view qemu) {
     say_(c, service::phase("vmm", "begin", "installing the virtual machine monitor"));
     const int rc = c.port.capability("install_packages", {{"targets", Json::array({"xim:qemu-system"})}, {"yes", true}}, c.sink);
-    auto all = xlings::subos::tools::candidates(qemu, view, xlings::subos::Ports{});
+    auto all = xlings::subos::door::tool(qemu, view, xlings::subos::Ports{});
     if (rc != 0) all.clear();
     say_(c, service::phase("vmm", all.empty() ? "failed" : "done", "installing the virtual machine monitor"));
     return all;
@@ -306,7 +307,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     // In the table's order, the first that can share a directory with the
     // machine (9p, asked of the device itself: its properties name the fsdev
     // it shares) -- a host's qemu without it does not hide the index's.
-    auto all = xlings::subos::tools::candidates(arch.qemu, view, xlings::subos::Ports{});
+    auto all = xlings::subos::door::tool(arch.qemu, view, xlings::subos::Ports{});
     if (all.empty()) {
         say_(c, service::phase("preflight", "done", "checking this host"));
         all = install_monitor_(c, view, arch.qemu);
@@ -469,7 +470,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     else if (want_virtiofs && !mk->caps.contains("virtio-fs"))
         files = std::format("9p (the kernel {} has no virtio-fs: {})", mk->version, kernel_fix);
     else if (want_virtiofs) {
-        auto found = xlings::subos::tools::first("virtiofsd", view, xlings::subos::Ports{});
+        auto found = xlings::subos::door::first_tool("virtiofsd", view, xlings::subos::Ports{});
         // Installed the first time; one that could not be (an index without
         // it, a host it is not built for) is tried again a day later, not at
         // every start.
@@ -482,7 +483,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
         if (!found && !recently()) {
             say_(c, service::phase("files", "begin", "installing virtio-fs for machines"));
             (void)c.port.capability("install_packages", {{"targets", Json::array({"xim:virtiofsd"})}, {"yes", true}}, c.sink);
-            found = xlings::subos::tools::first("virtiofsd", view, xlings::subos::Ports{});
+            found = xlings::subos::door::first_tool("virtiofsd", view, xlings::subos::Ports{});
             say_(c, service::phase("files", found ? "done" : "failed", "installing virtio-fs for machines"));
             if (!found) platform::write_file_atomic(tried.string(), xlings::observe::utc_now() + "\n");
         }
@@ -706,7 +707,7 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
 int boot_image_(const service::Context& c, const fs::path& image, const EnterOptions& o) {
     const auto& arch = xlings::image::native_arch();
     const xlings::subos::HomeView view{c.home};
-    auto qemu = xlings::subos::tools::first(arch.qemu, view, xlings::subos::Ports{});
+    auto qemu = xlings::subos::door::first_tool(arch.qemu, view, xlings::subos::Ports{});
     if (!qemu) {
         // As a machine's start: installed the first time (luban-os-ci L6-02,
         // a new home's `luban enter <image>` only said what to install).

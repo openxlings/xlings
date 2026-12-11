@@ -36,6 +36,7 @@ import xlings.core.xim.catalog;
 import xlings.image;
 import xlings.platform.target;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.subos.caps;
 import xlings.subos.edition;
 import xlings.core.version_order;
@@ -122,7 +123,7 @@ fs::path in_stage_(const fs::path& stage, const fs::path& inside) {
 std::optional<fs::path> limine_data_(const fs::path& home, EventStream& stream) {
     std::vector<fs::path> candidates;
     auto ports = subos::make_ports(stream);
-    if (auto found = subos::tools::first("limine", home_view(), ports))
+    if (auto found = subos::door::first_tool("limine", home_view(), ports))
         candidates.push_back(found->bin.parent_path().parent_path() / "share" / "limine");
     std::error_code ec;
     for (fs::directory_iterator it(home / "data" / "xpkgs" / "xim-x-limine", ec), end; !ec && it != end; it.increment(ec))
@@ -321,7 +322,7 @@ std::expected<void, std::pair<std::string, std::string>> write_drive_(
     fs::remove(rootfs, ec);
     if (!machine.bios) return {};
     auto ports = subos::make_ports(stream);
-    if (auto tool = subos::tools::first("limine", home_view(), ports)) {
+    if (auto tool = subos::door::first_tool("limine", home_view(), ports)) {
         if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot on BIOS too") != 0)
             log::warn("the drive boots with UEFI; BIOS boot needs `limine bios-install` to work here");
     } else {
@@ -391,7 +392,7 @@ std::expected<void, std::pair<std::string, std::string>> write_live_iso_(
         return std::unexpected(std::pair{"making the ISO boot on UEFI: " + hybrid.error(), std::string{}});
     if (!machine.bios) return {};
     auto ports = subos::make_ports(stream);
-    if (auto tool = subos::tools::first("limine", home_view(), ports)) {
+    if (auto tool = subos::door::first_tool("limine", home_view(), ports)) {
         if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot from a drive on BIOS") != 0)
             log::warn("the ISO boots on UEFI and from a CD; from a drive on BIOS it needs `limine bios-install` to work here");
     } else {

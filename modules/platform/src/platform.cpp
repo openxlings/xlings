@@ -252,15 +252,6 @@ std::string resolve_shell() { return shell_candidates().front(); }
 
 
 
-bool elevation_needs_no_question() {
-    if (is_elevated()) return true;
-    if constexpr (is_windows) return false;
-    // `-n`: fail instead of prompting. Output discarded: only the answer counts.
-    return run_command_capture("sudo -n true 2>&1").first == 0;
-}
-
-
-
 int run_shell(std::string_view command, bool interactive) {
         if constexpr (!is_windows) {
             if (interactive) return exec_replace_interactive_shell();

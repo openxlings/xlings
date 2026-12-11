@@ -37,7 +37,7 @@ import xlings.core.xim.overlay;
 // manifest reader living in xim, and this repo has paid for "the same decision
 // derived in two places" often enough to not add another.
 import xlings.subos.manifest;
-import xlings.subos.elevation;
+import xlings.subos.door;
 import xlings.subos.home_view;
 import xlings.core.log;
 import xlings.core.update_notice;
@@ -1190,7 +1190,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 // at a terminal is, unless sudo needs no question.
                 const char* agentMode = std::getenv("XLINGS_AGENT_MODE");
                 const bool agent = agentMode && std::string_view(agentMode) == "1";
-                if (agent || (!subos::elevation::can_ask() && !platform::elevation_needs_no_question())) {
+                if (agent || (!subos::door::can_ask() && !subos::door::rights_without_question())) {
                     stream.emit(ErrorEvent{.code = ErrorCode::NeedsRoot,
                                            .message = list + " goes into the system's store, which needs the administrator",
                                            .recoverable = true,
@@ -1207,9 +1207,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 }
                 std::vector<std::string> argv{platform::get_executable_path().string(), "__store-add"};
                 argv.insert(argv.end(), missing.begin(), missing.end());
-                const int rc = subos::elevation::run(view, argv, "adding " + list + " to the system's store");
+                const int rc = subos::door::elevate(view, argv, "adding " + list + " to the system's store");
                 if (rc != 0) {
-                    stream.emit(ErrorEvent{.code = rc == subos::elevation::kNobodyToAsk ? ErrorCode::NeedsRoot : ErrorCode::Permission,
+                    stream.emit(ErrorEvent{.code = rc == subos::door::kNobodyToAsk ? ErrorCode::NeedsRoot : ErrorCode::Permission,
                                            .message = std::format("adding {} to the system's store did not finish (exit {})", list, rc),
                                            .recoverable = true,
                                            .hint = "run: " + command});

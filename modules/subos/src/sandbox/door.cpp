@@ -43,18 +43,14 @@ void add_environment_verbs(hd::Provider& provider, const Ports& ports) {
     });
 }
 
-hd::Client& client(const Ports& ports) {
-    static hd::Client c = [&ports] {
+hd::Client& client() {
+    static hd::Client c = [] {
         if constexpr (os::is_image) {
             if (const char* door = std::getenv("XLINGS_DOOR"); door && *door)
                 return hd::Client{hd::start(fs::path(door), {"__door"})};
             return hd::Client{hd::unreachable("no host door program here (XLINGS_DOOR is not set)")};
         } else {
-            static hd::Provider p = [&ports] {
-                auto provider = luban::hostdoor::host::provider();
-                add_environment_verbs(provider, ports);
-                return provider;
-            }();
+            static const hd::Provider p = luban::hostdoor::host::provider();
             return hd::Client{hd::in_process(p)};
         }
     }();
@@ -105,6 +101,11 @@ bool can_ask() {
     return a && a.value.value("can_ask", false);
 }
 
+bool rights_without_question() {
+    auto a = client().call("can_ask");
+    return a && a.value.value("without_question", false);
+}
+
 int elevate(const HomeView& home, const std::vector<std::string>& argv, std::string_view purpose) {
     auto a = client().call("elevate", json{{"argv", argv}, {"purpose", std::string(purpose)},
                                             {"log", (home.home / "logs" / "elevation.ndjson").string()},
@@ -113,7 +114,8 @@ int elevate(const HomeView& home, const std::vector<std::string>& argv, std::str
     return a.value.value("exit", kNobodyToAsk);
 }
 
-std::vector<tools::Found> tool(std::string_view name, const HomeView& home) {
+std::vector<tools::Found> tool(std::string_view name, const HomeView& home, const Ports& ports) {
+    if constexpr (!os::is_image) return tools::candidates(name, home, ports);
     std::vector<tools::Found> out;
     auto a = client().call("tool", json{{"name", std::string(name)}, {"home", home.home.string()}});
     if (!a || !a.value.contains("found")) return out;
@@ -127,10 +129,15 @@ std::vector<tools::Found> tool(std::string_view name, const HomeView& home) {
     return out;
 }
 
-std::optional<tools::Found> first_tool(std::string_view name, const HomeView& home) {
-    auto all = tool(name, home);
+std::optional<tools::Found> first_tool(std::string_view name, const HomeView& home, const Ports& ports) {
+    auto all = tool(name, home, ports);
     if (all.empty()) return std::nullopt;
     return all.front();
+}
+
+std::string nobody_to_ask(std::string_view purpose, std::string_view command) {
+    return std::format("{} needs administrator rights, and nobody can be asked here; run `{}` at a terminal",
+                       purpose, command);
 }
 
 }  // namespace xlings::subos::door

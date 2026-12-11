@@ -10,7 +10,6 @@ module;
 #include <sys/stat.h>
 #include <time.h>
 #include <windows.h>
-#include <shellapi.h>
 #include <winioctl.h>
 
 module xlings.platform;
@@ -626,43 +625,6 @@ StdoutCapture::~StdoutCapture() {
         if (reader_.joinable()) reader_.join();
         if (pipeRead_ >= 0) close_fd(pipeRead_);
     }
-
-bool is_elevated() {
-    HANDLE token = nullptr;
-    if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
-    TOKEN_ELEVATION elevation{};
-    DWORD size = 0;
-    const bool ok = ::GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size);
-    ::CloseHandle(token);
-    return ok && elevation.TokenIsElevated != 0;
-}
-
-int run_elevated(const std::vector<std::string>& argv) {
-    if (argv.empty()) return 127;
-    if (is_elevated()) return run_argv(argv);
-    std::wstring parameters;
-    for (std::size_t i = 1; i < argv.size(); ++i) {
-        if (!parameters.empty()) parameters += L' ';
-        parameters += std::filesystem::path(shell_quote(argv[i])).wstring();
-    }
-    const auto file = std::filesystem::path(argv[0]).wstring();
-    SHELLEXECUTEINFOW info{};
-    info.cbSize = sizeof(info);
-    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-    info.lpVerb = L"runas";
-    info.lpFile = file.c_str();
-    info.lpParameters = parameters.c_str();
-    info.nShow = SW_HIDE;
-    if (!::ShellExecuteExW(&info) || !info.hProcess) {
-        auto err = ::GetLastError();
-        return (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) ? 127 : 126;
-    }
-    ::WaitForSingleObject(info.hProcess, INFINITE);
-    DWORD exitCode = 126;
-    ::GetExitCodeProcess(info.hProcess, &exitCode);
-    ::CloseHandle(info.hProcess);
-    return static_cast<int>(exitCode);
-}
 
 std::expected<std::string, std::error_code> read_file(const std::filesystem::path& path, std::size_t limit) {
     // Every share mode: a writer replacing the file (write_file_atomic) or
