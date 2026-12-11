@@ -41,8 +41,8 @@ env:
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
   BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
-  # Must contain the mcpp version pinned in .xlings.json (2026.12.9.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: ae80e195226eae2010576c78ab099ebeb1443135
+  # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
 
 jobs:
   build-and-test:
