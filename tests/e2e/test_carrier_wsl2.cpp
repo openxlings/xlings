@@ -213,8 +213,8 @@ Suite CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{
 
 // Asked through the interface (luban, an agent), a command for a SubOS on the
 // carrier runs there as `interface subos_command` and its events come back
-// (#724 §4.2): the guest's own error -- not "no error detail" -- and a hook
-// log it names, fetched into this home.
+// (#724 §4.2): the guest's own error -- not "no error detail" -- a hook log
+// it names, fetched into this home, and a guest that failed without a word.
 Suite CarrierWsl2__AnInterfaceCallThereComesBackAsItsEvents{"CarrierWsl2.AnInterfaceCallThereComesBackAsItsEvents", tag{"area:subos"}, clause{"CARRIER-RELAY-EVENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("carrier-wsl2-relay");
     const auto wsl = home.root() / "wsl";
@@ -272,6 +272,25 @@ Suite CarrierWsl2__AnInterfaceCallThereComesBackAsItsEvents{"CarrierWsl2.AnInter
     }
     expect(static_cast<bool>(named)) << failed.transcript();
     expect(static_cast<bool>(progressed)) << failed.transcript();
+
+    // A guest that fails and says nothing on the stream (its reason only on
+    // stderr): the caller hears that it failed there, and where its output is.
+    tk::write_file(guest, "#!/bin/sh\n"
+        "case \"$*\" in *interface*) echo 'the guest said this on stderr' >&2; "
+        "echo '{\"kind\":\"result\",\"exitCode\":2}'; exit 2 ;; esac\n"
+        "exec \"$(dirname \"$0\")/xlings.real\" \"$@\"\n");
+    fs::permissions(guest, fs::perms::owner_all);
+    auto silent = home.xlings({"interface", "subos_command", "--args", R"({"argv":["info","box"]})"}, env);
+    expect(eq(silent.exit_code, 2)) << silent.transcript();
+    expect(eq(silent.transcript().find("no error detail"), std::string::npos)) << silent.transcript();
+    bool said = false;
+    for (const auto& j : silent.json_lines())
+        if (j.value("kind", "") == "error" && j.value("message", "").find("failed (exit 2)") != std::string::npos
+            && j.value("hint", "").find("logs/carriers/wsl2/stderr.log") != std::string::npos)
+            said = true;
+    expect(static_cast<bool>(said)) << silent.transcript();
+    expect(ne(read_or_empty(home.dir() / "logs/carriers/wsl2/stderr.log").find("the guest said this on stderr"),
+              std::string::npos));
     fs::remove(guest);
     fs::rename(real, guest);
 }};

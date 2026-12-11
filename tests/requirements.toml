@@ -1045,7 +1045,7 @@ text = "a carrier's machine (WSL 2, a Mac's host machine) that reports another r
 status = "required"
 
 [CARRIER-RELAY-EVENTS]
-text = "an interface call forwarded to a carrier runs there as `xlings interface` and its events reach the caller (errors, progress, data; no 'no error detail' when the guest said why); commands that hand over the terminal stay terminal; a hook log the guest names is fetched into <home>/logs/carriers/<carrier>/ and the error names it there"
+text = "an interface call forwarded to a carrier runs there as `xlings interface` and its events reach the caller (errors, progress, data; no 'no error detail' when the guest said why); commands that hand over the terminal stay terminal; a hook log the guest names is fetched into <home>/logs/carriers/<carrier>/ and the error names it there; a guest that fails without an error event is said to have failed there, with its output's log"
 status = "required"
 
 # ── Luban OS: one tray, pointer and keyboard, arrangements, versions (design 2026-10-19 §23) ──

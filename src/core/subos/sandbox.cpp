@@ -1284,7 +1284,13 @@ int repair_isolation_(const HomeView& home, const subos::Ports& ports,
         std::error_code ec;
         fs::remove(tmp, ec);
         if (asked.outcome == confirm::Outcome::NobodyToAsk) {
-            log::error("nothing changed: this needs confirmation -- re-run with -y");
+            // An event, not a log line: through the interface (luban, a
+            // carrier's guest) the log is not on the stream, and the caller
+            // got an exit 2 with nothing to act on.
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+                .message = "this machine needs a one-time setup first (a root-owned bwrap and one AppArmor "
+                           "profile, installed as root); nothing changed",
+                .recoverable = true, .hint = "xlings self doctor --isolation --fix -y"});
             return 2;
         }
         log::info("nothing changed");
@@ -1324,7 +1330,10 @@ int repair_wsl_(const HomeView& home, bool yes, EventStream& stream) {
                               "install WSL and turn on the Virtual Machine Platform? (administrator)", yes, "-y");
     if (asked.outcome != confirm::Outcome::Confirmed) {
         if (asked.outcome == confirm::Outcome::NobodyToAsk) {
-            log::error("nothing changed: this needs confirmation -- re-run with -y");
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+                .message = "this machine needs a one-time setup first (WSL and the Virtual Machine Platform, "
+                           "as administrator); nothing changed",
+                .recoverable = true, .hint = "xlings self doctor --isolation --fix -y"});
             return 2;
         }
         log::info("nothing changed");

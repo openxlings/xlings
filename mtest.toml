@@ -283,7 +283,7 @@ clauses = ["DEPLOY-S-AUR"]
 clauses = ["ATOMIC-PUBLICATION"]
 
 [cases."isolation-fix/isolation_doctor_fix_test"]
-clauses = ["F12", "DOC-ISOLATION", "PROXY-NET-RESTRICTED-HOST", "PRIVATE-USERNS-RESTRICTED-HOST"]
+clauses = ["F12", "DOC-ISOLATION", "PROXY-NET-RESTRICTED-HOST", "PRIVATE-USERNS-RESTRICTED-HOST", "UX-AGENT-NO-PROMPT"]
 
 [cases."tests/e2e/nfs_home_test.sh"]
 clauses = ["ATOMIC-PUBLICATION"]
