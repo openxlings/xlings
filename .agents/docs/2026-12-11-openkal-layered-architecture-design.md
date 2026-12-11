@@ -33,8 +33,11 @@ openkal、openhal、Luban 的规范（opensubos、opencaps、opensal、openbus�
 ├ 组合 ────────────────────────────────────────────────────────────────────────┤
 │ mcpplibs.os（openkal 之上的 C++ 组合；不含平台分支）  base 的 kit（confine、subos）   │
 ├ 两份边界规范，并列 ──────────────────────────────────────────────────────────┤
-│ openkal：程序 ↔ 执行它的环境         openhal 第一部分：设备（枚举、设备流、授予）    │
-│ （流、文件、进程、终端、时间……）      （经 openbus 的端点，由提供者实现）             │
+│ openkal：可移植的内核 ABI            openhal：设备，两个视角                         │
+│ （流、文件、进程与会话、终端模式、     · HAL 视角（用户态）：总线上有版本的设备服务，   │
+│   时间……）                             程序直接用，不加载驱动（类比 AOSP 的 HAL）     │
+│                                      · 内核视角：机器给内核的设备（机器剖面、virtio）、│
+│                                        环境得到的设备节点                            │
 ├ 越过 openkal 的唯一出口 ─────────────────────────────────────────────────────┤
 │ 宿主之门（hostdoor，原生，按能力声明动词）：身份、所有者、提权、宿主登记、命名空间、   │
 │ 挂载、Landlock、设备节点的授予、机器后端                                          │
@@ -45,8 +48,12 @@ openkal、openhal、Luban 的规范（opensubos、opencaps、opensal、openbus�
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **openkal 与 openhal 并列，不是上下级。** openkal 说程序看到的执行环境；openhal 说一台机器有哪些设备、怎样
-  把设备交出去、机器给内核什么。程序经 openkal 的流与 openbus 去用 openhal 的设备；openkal 本身不认识设备。
+- **openkal 与 openhal 并列，不是上下级。** openkal 是可移植的内核 ABI（它的自我定位）：一个程序从内核得到的
+  东西——流、文件、内存、进程与会话、终端的模式、时间。openhal 是设备，有两个视角：**HAL 视角**是用户态的设备
+  服务（显示、输入、音频、终端、GPU……），总线上有版本的接口，由提供者实现，程序（包括 ok 镜像）直接用而不加载
+  驱动，这与 AOSP 的 HAL 同一种定位；**内核视角**是机器给内核的设备（第二部分的机器剖面，按 virtio）与一个环境
+  得到的设备节点。同一种设备在两个视角里各有一个形状：GPU 在内核视角是 virtio-gpu 与设备节点，在 HAL 视角是
+  总线上的 GPU 服务；终端在内核视角是 virtio-console，在 HAL 视角是终端提供者。openkal 本身不认识设备。
 - **平台差异只在两处**：openkal 的各实现（openkal-linux、-macos、-windows 等）与宿主之门的各实现。`mcpplibs.os`
   在它们之上只做组合；base、产品看不到平台。
 - **原生代码只剩提供者**：宿主之门、机器后端、设备的提供者（渲染者、音频、显示）。它们是小的、按能力声明的
@@ -58,8 +65,8 @@ openkal、openhal、Luban 的规范（opensubos、opencaps、opensal、openbus�
 
 | 次序 | 判定 | 归属 | 依据 |
 |---|---|---|---|
-| R1 | 它在"程序与执行它的环境之间"；在有这种资源的每个环境上自然存在（不需要翻译表、登记表）；不需要权限 | openkal：可选接口，或已有接口的一个属性位；`mcpplibs.os` 包装 | SPEC 1.1、3.2、6.2、7.1、7.2 |
-| R2 | 它是"一台机器有什么设备、把设备交给谁、机器给内核什么" | openhal：第一部分（设备）或第二部分（机器） | openhal §1、§8 |
+| R1 | 它是内核给程序的东西（内核 ABI 的一部分：进程与会话、流、文件、内存、时间、终端模式）；在有这种资源的每个环境上自然存在（不需要翻译表、登记表）；不需要权限 | openkal：可选接口，或已有接口的一个属性位；`mcpplibs.os` 包装 | openkal 的定位（可移植的内核 ABI）；SPEC 1.1、3.2、6.2、7.1、7.2 |
+| R2 | 它是一个设备：有哪些、能做什么、交给谁、怎样用（HAL 视角），或机器给内核什么（内核视角） | openhal | openhal §1、§6、§8 |
 | R3 | 它需要权限，或是某个内核的隔离、挂载机制，或改变不属于调用者的东西 | 宿主之门的动词；openkal 明确不定义 | SPEC 7.2（不假设特权划分）、1.1（越过者自负） |
 | R4 | 它是一个环境保证什么（档位、能力、视图） | opensubos、opencaps | 主设计 §6 |
 | R5 | 它只是一个产品的策略 | 那个产品 | — |
@@ -79,7 +86,7 @@ openkal、openhal、Luban 的规范（opensubos、opencaps、opensal、openbus�
 |---|---|---|---|---|
 | 启动、等待、退出状态、单元、随本进程结束、写明环境、空设备的流、停止字 | `:process`（POSIX、Windows 各一份） | openkal（已有）；产品改用 `mcpplibs.os` | — | R1，已在 openkal 与 `mcpplibs.os` |
 | **没有控制终端的启动**（一个无人值守的程序要问人时立刻失败，而不是等在 `/dev/tty` 上） | `setsid` 加 `/dev/null`（POSIX），Windows 无 | openkal：启动标志，例如 `KAL_SPAWN_NO_TERMINAL` 与属性位 | POSIX：子进程里 `setsid`；Windows：`DETACHED_PROCESS`（不接控制台） | R1；这正是 SPEC 7.13"只收到调用者给的"的精神：控制终端是一个调用者没有给的环境句柄 |
-| **伪终端** | `open_pty`、`relay_terminal`（POSIX）；主设计 §9.3 放在宿主之门 | openkal.terminal：一种资源（控制一侧的流，加一个"在它上面运行"的启动字段），带改尺寸的操作与属性位 | POSIX：`posix_openpt`，子进程 `setsid` 加 `TIOCSCTTY`；Windows：`CreatePseudoConsole` 加启动属性 `PSEUDOCONSOLE` | R1，不需要权限，三个系统都有；7.11 的三个程序：终端模拟器、终端复用、驱动交互程序的 agent。形状取启动字段而不是一对流，是因为 Windows 的伪控制台在启动时挂上，不是一个流（7.1） |
+| **伪终端** | `open_pty`、`relay_terminal`（POSIX）；主设计 §9.3 放在宿主之门 | openhal 的终端设备（HAL 视角，§4.2）；openkal 只给它要的内核 ABI：上一行的会话 | — | 伪终端是一个设备（虚拟终端），与虚拟显示同构；Windows 的伪控制台只能在启动时挂上，"在一个终端上启动程序"因此是终端提供者的操作，openkal 不必认识伪终端（7.1） |
 | **单元运行时持有终端的前台**（作业控制） | `run_argv_with_timeout` 里 `tcsetpgrp` | openkal.process：启动标志，例如 `KAL_SPAWN_FOREGROUND`，与单元（7.18）一起用 | POSIX：启动时把前台交给单元的进程组，等待或关闭时收回；Windows：没有后台进程组被停下的事，标志不做任何事也成立 | R1；需求已核实：`xlings subos run --timeout` 跑交互程序，层里的 `self init`、`install` 带时限且在终端上画进度 |
 | **启动时多给子程序的流** | 按位置放描述符 | openkal.process：按名字授予（与 `kal_preopen` 同形），结束第 18 条 | POSIX：继承加一张名字表；Windows：`PROC_THREAD_ATTRIBUTE_HANDLE_LIST` 加名字表 | R1；第 18 条已写明一致的形状是"有名字的授予"，而不是位置 |
 | **运行中把句柄交给另一个程序** | `send_message` 带描述符（SubOS 会话与 broker、Luban 的机器） | 暂留宿主之门（Luban）；先把调用方改成启动时授予，剩下的按 7.11 提入 openkal | 若提入：在 `kal_process_channel` 的通道上传（POSIX：`SCM_RIGHTS`；Windows：`DuplicateHandle` 到对端进程） | 第 9 条：一般形式没有定义，且三个系统的自然形状不同；先消掉需要，再看剩下的是否满足 7.11 |
@@ -92,14 +99,17 @@ openkal、openhal、Luban 的规范（opensubos、opencaps、opensal、openbus�
 | 能力 | 今天 | 归属 | 说明 |
 |---|---|---|---|
 | 一台机器有哪些 GPU、显示、音频、输入，各能做什么 | openhal 第一部分 | openhal（已有） | GPU 的特征补：驱动的接口族与版本（用户态驱动必须与内核驱动匹配，见下） |
-| 显示、输入、剪贴板、音频作为设备 | openhal 0.2、0.3，经 openbus | openhal（已有） | 镜像经 openbus 的流使用，不需要原生库 |
+| 显示、输入、剪贴板、音频作为设备 | openhal 0.2、0.3，经 openbus | openhal（已有，HAL 视角） | 镜像经 openbus 的流使用，不需要原生库 |
+| **终端作为设备** | 伪终端在 `:process`（POSIX）；机器的控制台是 virtio-console | openhal：设备种类 `terminal`，与显示同构：`console`（机器的控制台）、`virtual`（伪终端）、`remote`。HAL 视角的终端提供者：创建虚拟终端、改尺寸、在它上面启动程序（程序以它为控制终端与三个流）、转发；内核视角：机器剖面的控制台（virtio-console） | 各系统的提供者：POSIX 的 `posix_openpt`、Windows 的伪控制台，都是提供者的实现，在 openkal 之下或旁边，不进 openkal |
 | **把一个设备交给一个程序或环境**（授予） | 没有定义（openhal §7）；`xlings.subos.gpu` 在 bwrap 里 `--dev-bind` | openhal 定义授予是什么（哪台设备、给谁、能做什么、不可用时的理由）；opencaps 定义环境的能力 `gpu`、`device`；宿主之门执行（设备节点的绑定、权限） | R2 加 R3：说什么在 openhal 与 opencaps，怎样做是宿主之门的动词。`xlings.subos.gpu` 的做法成为宿主之门在 Linux 上的一个实现 |
 | 原生的第三方程序在 `sandbox`、`root` 里用 GPU | 同上 | 授予（上一行）加用户态驱动 | 用户态驱动（`libcuda`、Mesa 的驱动）必须与宿主的内核驱动匹配，所以它属于环境的运行时（主设计"运行时属于环境"），由 openhal 的驱动特征决定从宿主投影还是从索引取 |
 | **机器里的 GPU** | Luban 机器的 3D 走 qemu 的 virtio-gpu（virgl） | openhal 第二部分：可选设备 `gpu`，按 virtio-gpu 驱动，3D 的命令流取 virgl（GL）与 venus（Vulkan） | 与机器剖面"设备按 virtio"一致 |
 | **ok 镜像用 GPU** | 没有（镜像不加载原生库） | openhal 的 GPU 设备流：总线上的 `device/gpu/<n>`，承载与机器相同的命令流（venus、virgl），由原生的渲染者在宿主上执行 | 一种协议服务两种"隔着边界用 GPU"的程序：机器里的 guest 与 ok 镜像；宿主上一个渲染者。镜像里不加载驱动，SPEC 12 不变 |
 
 GPU 的设计因此是三件事分开：**描述**（openhal 的设备与特征）、**授予**（openhal 的语义、opencaps 的能力、宿主之门
-的执行）、**命令的通道**（原生程序直接用驱动；隔着边界的程序用 virtio-gpu 与 openbus 上同一种命令流）。
+的执行）、**命令的通道**（原生程序直接用驱动；隔着边界的程序用 virtio-gpu 与 openbus 上同一种命令流）。按两个视角：
+内核视角是 virtio-gpu（机器）与设备节点（`sandbox`、`root`）；HAL 视角是总线上的 GPU 服务（类比 AOSP 图形 HAL 的
+位置：程序经一个有版本的接口用 GPU，驱动在服务一侧）。
 
 ## 5. 演进
 
@@ -118,11 +128,11 @@ GPU 的设计因此是三件事分开：**描述**（openhal 的设备与特征�
 
 - **openkal**：每一项先成为 SPEC 第 11 节的一条（需求、度量、各实现的自然形状）；通过 7.11 的准入与 7.1 的逐实现
   核对后，成为一个可选接口的操作或属性位（6.2），不进核心集（3.2）；带符合性用例，随一个次版本发布。实现在
-  openkal-linux、-macos、-windows、-musl 各自的仓库；`mcpplibs.os` 随后包装（主设计 U3）。§4.1 的四项合成一份
+  openkal-linux、-macos、-windows、-musl 各自的仓库；`mcpplibs.os` 随后包装（主设计 U3）。§4.1 的内核 ABI 三项合成一份
   openkal 的子设计、一个次版本。
 - **openhal**：0.5 加"授予"（语义、不可用的理由、符合性）与 GPU 设备流（端点、命令流的选择、谁执行）；第二部分加
   可选设备 `gpu`。openhal 在 `luban/specs/openhal`，随 Luban 的规范一起演进，导出点二后在 luban 仓库。
-- **宿主之门**：动词表按 §4 调整：去掉伪终端（进 openkal），句柄传递暂留，加设备授予。
+- **宿主之门**：动词表按 §4 调整：去掉伪终端（openhal 的终端设备），句柄传递暂留，加设备授予。
 - 两份规范都按"做不到就如实说"的同一条规则：openkal 的属性位、openhal 的"不可用及其理由"、宿主之门的"不可用及
   其理由"，不在中途失败。
 
@@ -130,8 +140,8 @@ GPU 的设计因此是三件事分开：**描述**（openhal 的设备与特征�
 
 | 编号 | 决定 | 状态 |
 |---|---|---|
-| D27 | 分层（§2）与归属规则（§3）：openkal 与 openhal 并列；平台差异只在 openkal 的实现与宿主之门；"openkal 现在没有"不等于 R3 | 建议 |
-| D28 | 没有控制终端的启动、伪终端、单元持有终端的前台、启动时按名字授予的流进 openkal（一份子设计，一个次版本）；主设计 §9.3 的宿主之门不再有伪终端 | 建议 |
+| D27 | 分层（§2）与归属规则（§3）：openkal 是可移植的内核 ABI，openhal 是双视角的设备规范（HAL 视角、内核视角），两者并列；平台差异只在 openkal 的实现、openhal 的提供者与宿主之门；"openkal 现在没有"不等于 R3 | 建议 |
+| D28 | 内核 ABI 的三项进 openkal（一份子设计，一个次版本）：没有控制终端的会话、单元持有终端的前台、启动时按名字授予的流。伪终端是 openhal 的终端设备（HAL 视角的提供者），不进 openkal，也不在宿主之门 | 建议 |
 | D29 | 运行中的句柄传递暂留宿主之门；SubOS 会话与 broker、Luban 的机器先改为启动时授予，剩下的需要按 7.11 再议 | 建议 |
 | D30 | GPU 分为描述、授予、命令的通道三件事：描述与授予的语义在 openhal，环境的能力在 opencaps，执行在宿主之门；机器与 ok 镜像经同一种命令流（virtio-gpu 的 virgl、venus）由原生渲染者执行；镜像里不加载驱动 | 建议 |
 
@@ -139,11 +149,11 @@ GPU 的设计因此是三件事分开：**描述**（openhal 的设备与特征�
 
 | 任务 | 内容 | 依赖 | 完成的标志 |
 |---|---|---|---|
-| O1 | openkal 子设计：§4.1 的四项（形状、各实现的自然形状、准入的三个程序、符合性用例） | 本文评审 | 子设计评审通过 |
+| O1 | openkal 子设计与规范草案：§4.1 的内核 ABI 三项（形状、各实现的自然形状、准入的三个程序、符合性用例），在 openkal 的分支上 | 本文评审 | 规范条款与头文件在分支上 |
 | O2 | openkal 次版本：规范条款、属性位、openkal-linux、-macos、-windows 的实现与符合性 | O1 | 发布，进 mcpp-index |
 | O3 | `mcpplibs.os` 包装（`spawn_options` 的字段、终端的伪终端）；主设计 U3 的对应行关闭 | O2 | 发布 |
 | O4 | xlings 的调用方改用 openkal 的概念：A 组随 X2b，B 组随 X3d 与 Luban 的任务；`:process` 与它的两个单元删去 | O3、X2b | 镜像的链接不再停在进程一族 |
-| H1 | openhal 0.5：授予的语义；GPU 的驱动特征；GPU 设备流的端点与命令流 | 本文评审 | 规范与符合性用例 |
+| H1 | openhal 0.5：两个视角写进规范；授予的语义；终端设备（HAL 视角的提供者、内核视角的控制台）；GPU 的驱动特征与 GPU 设备流的端点、命令流 | 本文评审 | 规范与符合性用例 |
 | H2 | 宿主之门的设备授予动词（Linux：设备节点与 `/sys` 的绑定，即今天 `xlings.subos.gpu` 的做法）；opencaps 的 `gpu` 能力 | H1、X2b | `sandbox`、`root` 的 GPU 经宿主之门 |
 | H3 | 机器剖面的可选设备 `gpu`（virtio-gpu）与原生渲染者；ok 镜像经总线使用同一渲染者 | H1、K1 | Luban 的机器与一个 ok 程序都画到 GPU 上 |
 
