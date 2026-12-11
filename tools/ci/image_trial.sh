@@ -22,7 +22,16 @@ rc=$?
     echo '```'
     found="$( { grep -E '^error: build failed in' "$log" | sort -u
                 grep -E ' error: ' "$log" | sed -E 's#^.*/(modules|src|apps|luban)/#\1/#' | sort -u | head -40; } )"
-    if [[ -n "$found" ]]; then
+    imports="$(grep -oE "okld: imports '[^']+'" "$log" | sed -E "s/okld: imports '([^']+)'/\1/" | sort -u)"
+    if [[ -n "$imports" ]]; then
+      # Everything compiled; the link refused names no openkal interface declares and no
+      # image exports (SPEC 12.2): what the image line still has to move (design §9.1).
+      echo "$found"
+      echo
+      echo "(compiled; the link stopped at $(wc -l <<<"$imports") name(s) the image imports and nothing provides)"
+      if command -v c++filt >/dev/null; then c++filt <<<"$imports"; else echo "$imports"; fi \
+        | sed -E 's/@[A-Za-z0-9_.]+//g; s/std::__1:://g' | cut -c1-160 | head -60
+    elif [[ -n "$found" ]]; then
       echo "$found"
     else
       # It stopped before compiling anything of ours (resolving, fetching, a
