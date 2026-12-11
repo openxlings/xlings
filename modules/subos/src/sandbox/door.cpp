@@ -1,0 +1,136 @@
+module xlings.subos.door;
+
+import std;
+import luban.hostdoor;
+import luban.hostdoor.host;
+import mcpplibs.os;
+import xlings.subos.home_view;
+import xlings.subos.ports;
+import xlings.subos.tools;
+
+namespace xlings::subos::door {
+
+namespace os = mcpplibs::os;
+namespace hd = luban::hostdoor;
+using hd::Answer;
+using hd::json;
+
+namespace {
+
+std::optional<tools::Source> source_of(std::string_view s) {
+    for (auto v : {tools::Source::RootOwned, tools::Source::Payload, tools::Source::Runtimedir, tools::Source::Host})
+        if (tools::to_string(v) == s) return v;
+    return std::nullopt;
+}
+
+bool agent_mode() {
+    const char* agent = std::getenv("XLINGS_AGENT_MODE");
+    return agent && std::string_view(agent) == "1";
+}
+
+}  // namespace
+
+void add_environment_verbs(hd::Provider& provider, const Ports& ports) {
+    provider.offer("tool", [ports](hd::Request& r) {
+        const HomeView home{fs::path(r.args.value("home", std::string()))};
+        json found = json::array();
+        for (auto const& f : tools::candidates(r.args.value("name", std::string()), home, ports))
+            found.push_back(json{{"tool", f.tool}, {"bin", f.bin.string()}, {"source", std::string(tools::to_string(f.source))}});
+        return Answer::ok(json{{"found", std::move(found)}});
+    });
+    provider.offer("tool_hint", [](hd::Request& r) {
+        return Answer::ok(json{{"hint", tools::how_to_get(r.args.value("name", std::string()))}});
+    });
+}
+
+hd::Client& client(const Ports& ports) {
+    static hd::Client c = [&ports] {
+        if constexpr (os::is_image) {
+            if (const char* door = std::getenv("XLINGS_DOOR"); door && *door)
+                return hd::Client{hd::start(fs::path(door), {"__door"})};
+            return hd::Client{hd::unreachable("no host door program here (XLINGS_DOOR is not set)")};
+        } else {
+            static hd::Provider p = [&ports] {
+                auto provider = luban::hostdoor::host::provider();
+                add_environment_verbs(provider, ports);
+                return provider;
+            }();
+            return hd::Client{hd::in_process(p)};
+        }
+    }();
+    return c;
+}
+
+std::optional<Identity> identity() {
+    auto a = client().call("identity");
+    if (!a) return std::nullopt;
+    Identity id;
+    id.user = a.value.value("user", std::string());
+    if (a.value.contains("uid")) id.uid = a.value["uid"].get<std::uint32_t>();
+    if (a.value.contains("gid")) id.gid = a.value["gid"].get<std::uint32_t>();
+    id.admin = a.value.value("admin", false);
+    id.home = a.value.value("home", std::string());
+    return id;
+}
+
+bool is_admin() {
+    auto id = identity();
+    return id && id->admin;
+}
+
+std::optional<std::uint32_t> owner(const fs::path& p) {
+    auto a = client().call("owner", json{{"path", p.string()}});
+    if (!a) return std::nullopt;
+    return a.value.value("uid", 0u);
+}
+
+bool own(const fs::path& p, std::uint32_t uid, std::uint32_t gid, bool tree) {
+    return static_cast<bool>(client().call("own", json{{"path", p.string()}, {"uid", uid}, {"gid", gid}, {"tree", tree}}));
+}
+
+bool writable(const fs::path& p) {
+    auto a = client().call("writable", json{{"path", p.string()}});
+    return a && a.value.value("writable", false);
+}
+
+std::optional<fs::path> home_of(std::string_view user) {
+    auto a = client().call("home_of", json{{"user", std::string(user)}});
+    if (!a) return std::nullopt;
+    return fs::path(a.value.value("home", std::string()));
+}
+
+bool can_ask() {
+    if (agent_mode()) return false;
+    auto a = client().call("can_ask");
+    return a && a.value.value("can_ask", false);
+}
+
+int elevate(const HomeView& home, const std::vector<std::string>& argv, std::string_view purpose) {
+    auto a = client().call("elevate", json{{"argv", argv}, {"purpose", std::string(purpose)},
+                                            {"log", (home.home / "logs" / "elevation.ndjson").string()},
+                                            {"ask", !agent_mode()}});
+    if (!a) return kNobodyToAsk;
+    return a.value.value("exit", kNobodyToAsk);
+}
+
+std::vector<tools::Found> tool(std::string_view name, const HomeView& home) {
+    std::vector<tools::Found> out;
+    auto a = client().call("tool", json{{"name", std::string(name)}, {"home", home.home.string()}});
+    if (!a || !a.value.contains("found")) return out;
+    for (auto const& f : a.value["found"]) {
+        tools::Found x;
+        x.tool = f.value("tool", std::string());
+        x.bin = f.value("bin", std::string());
+        x.source = source_of(f.value("source", std::string())).value_or(tools::Source::Host);
+        out.push_back(std::move(x));
+    }
+    return out;
+}
+
+std::optional<tools::Found> first_tool(std::string_view name, const HomeView& home) {
+    auto all = tool(name, home);
+    if (all.empty()) return std::nullopt;
+    return all.front();
+}
+
+}  // namespace xlings::subos::door

@@ -3,13 +3,13 @@
 // external programs it may run. A protocol of verbs, a client and providers. A provider declares
 // each verb available, or unavailable with its reason; a caller is never left to infer a missing
 // capability from a failure. One message is one request or one answer.
-export module hostdoor;
+export module luban.hostdoor;
 
 import std;
 export import nlohmann.json;
 export import mcpplibs.os;
 
-export namespace hostdoor {
+export namespace luban::hostdoor {
 
 using json = nlohmann::json;
 
@@ -95,4 +95,4 @@ private:
     std::optional<json> hello_;
 };
 
-}  // namespace hostdoor
+}  // namespace luban::hostdoor

@@ -1,0 +1,102 @@
+module luban.hostdoor.host;
+
+import std;
+import luban.hostdoor;
+import mcpplibs.os;
+
+namespace os = mcpplibs::os;
+
+namespace luban::hostdoor::host {
+
+namespace {
+
+using hostdoor::Answer;
+using hostdoor::json;
+
+std::filesystem::path path_arg(const hostdoor::Request& r, const char* key) {
+    return std::filesystem::path(r.args.value(key, std::string()));
+}
+
+// A question of rights reaches a person only from a terminal this program holds the foreground
+// of: one in the background that asks is stopped by the system and waits for ever.
+bool terminal_can_ask() {
+    if constexpr (os::is_windows) return true;   // UAC asks in its own window
+    return os::terminal::interactive(os::terminal::stream::in) && os::terminal::foreground(os::terminal::stream::in);
+}
+
+void record(const std::filesystem::path& log, json line) {
+    if (log.empty()) return;
+    std::error_code ec;
+    std::filesystem::create_directories(log.parent_path(), ec);
+    std::ofstream out(log, std::ios::app | std::ios::binary);
+    out << line.dump() << '\n';
+}
+
+std::string utc_now() {
+    return std::format("{:%FT%TZ}", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
+}
+
+// Offered where this system answers it, declined with its reason where not.
+void offer(hostdoor::Provider& p, std::string verb, hostdoor::Provider::Handler h) {
+    if (auto why = system::unanswered(verb)) p.decline(std::move(verb), std::move(*why));
+    else p.offer(std::move(verb), std::move(h));
+}
+
+}  // namespace
+
+hostdoor::Provider provider() {
+    hostdoor::Provider p;
+    offer(p, "identity", [](hostdoor::Request&) {
+        auto w = system::who();
+        json v = json::object();
+        v["user"] = w.user;
+        v["admin"] = w.admin;
+        v["home"] = w.home.string();
+        if (w.uid) v["uid"] = *w.uid;
+        if (w.gid) v["gid"] = *w.gid;
+        return Answer::ok(std::move(v));
+    });
+    offer(p, "home_of", [](hostdoor::Request& r) {
+        const auto user = r.args.value("user", std::string());
+        const auto home = system::home_of(user);
+        if (home.empty()) return Answer::failed(std::format("the user database has no user '{}'", user));
+        return Answer::ok(json{{"home", home.string()}});
+    });
+    offer(p, "owner", [](hostdoor::Request& r) {
+        const auto path = path_arg(r, "path");
+        const auto uid = system::owner(path);
+        if (!uid) return Answer::failed(std::format("the owner of {} cannot be read", path.string()));
+        return Answer::ok(json{{"uid", *uid}});
+    });
+    offer(p, "own", [](hostdoor::Request& r) {
+        const auto path = path_arg(r, "path");
+        if (auto failed = system::own(path, r.args.value("uid", 0u), r.args.value("gid", 0u), r.args.value("tree", false)))
+            return Answer::failed(*failed);
+        return Answer::ok();
+    });
+    p.offer("writable", [](hostdoor::Request& r) {
+        return Answer::ok(json{{"writable", os::fs::writable(path_arg(r, "path"))}});
+    });
+    p.offer("can_ask", [](hostdoor::Request&) { return Answer::ok(json{{"can_ask", terminal_can_ask()}}); });
+    offer(p, "elevate", [](hostdoor::Request& r) {
+        std::vector<std::string> argv;
+        if (r.args.contains("argv") && r.args["argv"].is_array())
+            for (auto const& a : r.args["argv"])
+                if (a.is_string()) argv.push_back(a.get<std::string>());
+        if (argv.empty()) return Answer::failed("nothing to run");
+        const bool held = system::who().admin;
+        // The caller's policy says whether a person may be asked at all (an agent's run never
+        // waits for one); the terminal says whether one can be.
+        const bool ask = r.args.value("ask", true) && terminal_can_ask();
+        int rc = kNobodyToAsk;
+        if (held || ask || system::rights_without_question()) rc = system::run_with_rights(argv);
+        json line{{"ts", utc_now()}, {"purpose", r.args.value("purpose", std::string())}, {"argv", argv},
+                  {"exit", rc}, {"already_elevated", held}, {"could_ask", ask}};
+        if (rc == kNobodyToAsk && !held && !ask) line["refused"] = "nobody to ask";
+        record(path_arg(r, "log"), std::move(line));
+        return Answer::ok(json{{"exit", rc}});
+    });
+    return p;
+}
+
+}  // namespace luban::hostdoor::host

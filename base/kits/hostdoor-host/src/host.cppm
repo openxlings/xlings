@@ -1,0 +1,48 @@
+// The host door's provider on a host system (design 2026-12-12-host-door-design.md §3, HD7).
+// The verbs are the protocol's; what a system answers each with is one unit per system
+// (posix.cpp, windows.cpp; none.cpp where there is no host), chosen by the manifest.
+export module luban.hostdoor.host;
+
+import std;
+export import luban.hostdoor;
+
+export namespace luban::hostdoor::host {
+
+// identity, home_of, owner, own, writable, can_ask, elevate: each offered where this system
+// answers it, and declined with the reason where it does not. An environment adds its own
+// verbs to the provider it is given (the external programs' table is SubOS's).
+hostdoor::Provider provider();
+
+// What `elevate' answers when nobody can be asked and no right is held without a question
+// (sysexits' EX_NOPERM): the command was not run.
+inline constexpr int kNobodyToAsk = 77;
+
+}  // namespace luban::hostdoor::host
+
+// What each system answers (module linkage: defined by the system's unit).
+namespace luban::hostdoor::host::system {
+
+struct Who {
+    std::string user;
+    std::optional<std::uint32_t> uid, gid;
+    bool admin = false;
+    std::filesystem::path home;
+};
+Who who();
+// Empty where the user database has no such user.
+std::filesystem::path home_of(std::string_view user);
+// Nothing where owners are not numbers (Windows) or the file cannot be read.
+std::optional<std::uint32_t> owner(const std::filesystem::path& p);
+// `p' (and, with `tree', everything under it, links not followed) owned by uid:gid; the first
+// path that could not be, with its reason.
+std::optional<std::string> own(const std::filesystem::path& p, std::uint32_t uid, std::uint32_t gid, bool tree);
+bool writable(const std::filesystem::path& p);
+// Administrator rights this process holds, or that the system grants without a question.
+bool rights_without_question();
+// `argv' with administrator rights: as it is when held, else through the system's way of
+// asking (sudo, UAC). Its exit status; 127 when it cannot be found, 126 when refused.
+int run_with_rights(const std::vector<std::string>& argv);
+// Why a verb is not answered here, or nothing.
+std::optional<std::string> unanswered(std::string_view verb);
+
+}  // namespace luban::hostdoor::host::system

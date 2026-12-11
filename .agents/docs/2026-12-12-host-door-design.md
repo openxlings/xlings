@@ -41,8 +41,8 @@ xlings 今天向宿主系统要的东西分散在三处：`subos.elevation` 以�
 | `owner` | `path` | `uid`、`gid` 或不可读 | `owner_uid` |
 | `own` | `path`、`uid`、`gid`、`tree`（是否整棵） | 成功，或第一个失败的路径与原因 | `lchown_path_`、`chown_tree` |
 | `writable` | `path` | 是否可写（有效身份） | `can_write` |
-| `can_ask` | — | 提权的询问能否到达一个人，及理由（agent 模式、没有终端、终端的后台） | `elevation::can_ask` |
-| `elevate` | `argv`、`purpose`、`home`（日志写到哪里）；附带三个流 | 退出码；`nobody_to_ask`（77）时未运行 | `elevation::run` |
+| `can_ask` | — | 提权的询问能否到达一个人：标准输入是终端且在它的前台（agent 模式等策略由调用者在 `elevate` 的 `ask` 里给出） | `elevation::can_ask` |
+| `elevate` | `argv`、`purpose`、`log`（记录写到哪个文件）、`ask`（调用者是否允许问人）；附带三个流 | 退出码；没人能问且不需要询问的权限也没有时为 77，未运行 | `elevation::run` |
 | `tool` | `name`、`home` | 候选列表（路径、来源 `root-owned` / `payload` / `runtimedir` / `host`），或未知 | `tools::candidates`、`tools::first` |
 | `tool_hint` | `name` | 获得它的一句话（T0 的系统部分，或 `xlings install <pkg>`） | `tools::how_to_get`、`install_hint` |
 
@@ -56,11 +56,17 @@ Luban 的提供者（`luban-init`）在这组之上加命名空间、挂载、La
 
 | 部分 | 位置 | 导入 |
 |---|---|---|
-| 协议：请求、回答、动词表、`hello`、编码 | `base/kits/hostdoor`（模块 `hostdoor.protocol`） | 标准库、nlohmann.json（mcpp-index） |
-| 客户端与两个传输 | `base/kits/hostdoor`（`hostdoor.client`、`hostdoor.transport`） | 上一项、`mcpplibs.os`（通道） |
-| 提供者的骨架：按动词分派、未实现的动词回答"不可用" | `base/kits/hostdoor`（`hostdoor.provider`） | 同上 |
-| xlings 的提供者：每个动词的实现 | `modules/subos`（`xlings.subos.door`，取代 elevation 与 tools） | `xlings.platform`、kit |
-| 门的程序 | `xlings __door`（`src/cli.cpp` 的管道命令，不在帮助与补全里） | `xlings.subos.door` |
+| 协议：请求、回答、动词表、`hello`、编码 | `base/kits/hostdoor`（模块 `luban.hostdoor`） | 标准库、nlohmann.json（mcpp-index） |
+| 客户端与传输（进程内、通道、为它启动的门、不可达） | 同上 | 上一项、`mcpplibs.os`（通道、启动） |
+| 提供者的骨架：按动词分派、未提供的动词回答"不可用" | 同上 | 同上 |
+| 宿主系统上的提供者：身份、所有者、用户数据库、可写、能否问人、提权 | `base/kits/hostdoor-host`（模块 `luban.hostdoor.host`），每个系统一个单元，由清单选择 | kit、`mcpplibs.os` |
+| 环境的动词：外部程序的表（`tool`、`tool_hint`） | SubOS 的 kit（X3d 之后 `base/kits/subos`）；之前由 xlings 的 `modules/subos` 登记到提供者上 | kit |
+| xlings 的客户端：构造、登记环境的动词、"能不能问人"的策略 | `modules/subos`（`xlings.subos.door`） | 以上 |
+| 门的程序 | `xlings __door`；Luban 的是 `luban-init` 的同一组动词加它自己的 | 以上 |
+
+按 Luban OS 划分（参考架构 §6.3，D42）：宿主之门是 Luban OS 的一个协议族，它的 kit 与宿主上的提供者在 base，
+xlings 只是使用者。身份、所有者、用户数据库与提权的系统调用随提供者离开 `modules/platform`（`platform:os` 里标着
+"宿主之门的"那一组声明），提供者的单元是 base 在这一边界上持有系统调用的地方。
 
 kit 不导入 `xlings.*` 与 `luban.*`（`tools/lint_layer_deps.sh`）。`platform:os` 里身份、所有者、用户数据库的声明随
 迁移改为只被 `xlings.subos.door` 使用（lint），之后成为它的私有单元。
@@ -81,17 +87,18 @@ kit 不导入 `xlings.*` 与 `luban.*`（`tools/lint_layer_deps.sh`）。`platfo
 | HD4 | 门的程序是 `xlings __door`；Luban 的是 `luban-init` 的同名动词 | 采纳 |
 | HD5 | 迁移完成后，身份、所有者、提权、外部程序只经客户端（lint 检查 `platform_impl::is_root` 等只在 `xlings.subos.door` 中出现） | 采纳 |
 | HD6 | 宿主登记（shell 配置、PATH）作为动词随 `self install` 的迁移加入，不在第一段 | 采纳 |
+| HD7 | 宿主上的提供者是 `base/kits/hostdoor-host`，动词的系统单元从 `modules/platform` 移入；外部程序的表是环境登记的动词；"能不能问人"由调用者给出（`ask`），提供者只回答终端的事实 | 采纳 |
 
 ## 7. 计划与任务依赖
 
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
 | D1 | kit：协议、编码、客户端、进程内传输、提供者骨架；单元测试（编码往返、未知动词、不可用的理由） | — | 测试通过 |
-| D2 | xlings 的提供者 `xlings.subos.door`：第 3 节的动词，实现搬自 elevation、tools 与 `platform:os` | D1 | 原有的 elevation / tools 测试改经客户端仍然通过 |
+| D2 | 宿主上的提供者 `base/kits/hostdoor-host`：身份、所有者、用户数据库、可写、能否问人、提权，系统单元搬自 `platform:os`；xlings 的客户端 `xlings.subos.door` 登记 `tool` 并给出 `ask` | D1 | 提供者的用例在三个系统上通过；原有的 elevation / tools 测试改经客户端仍然通过 |
 | D3 | 调用方迁移：elevation 的 4 处、tools 的 14 处、身份与所有者的各处改用客户端；删去 `xlings.subos.elevation` 与 `xlings.subos.tools` | D2 | 构建通过；lint（HD5）加入并通过 |
 | D4 | 通道传输与 `xlings __door`；测试：一个子进程作门，同一组用例经通道再跑一遍 | D1、D2 | 两个传输的用例都通过（Linux、macOS、Windows） |
 | D5 | 镜像的客户端：`XLINGS_DOOR` 与"不可用"的理由；镜像的宿主单元里对应的"不知道"删去 | D4 | 镜像构建通过 |
-| D6 | 文档：AGENTS.md 的规则（"一张表、一处提权"改为经宿主之门）、`docs/` 的架构说明、需求 ID `HOSTDOOR-*` | D3 | 文档测试与 lint 通过 |
+| D6 | 文档：AGENTS.md 的规则（"一张表、一处提权"改为经宿主之门）、`docs/` 的架构说明；条款 `HOSTDOOR-*` 由用例的 `clause` 说明并进 mtest 的 ledger（D43） | D3 | 文档测试与 lint 通过 |
 | D7 | 宿主登记的动词（HD6） | D3 | `self install` 经它 |
 
 D1–D6 是 M4 的一段，结束时推送一次、CI 一次（第 10.3 节）。

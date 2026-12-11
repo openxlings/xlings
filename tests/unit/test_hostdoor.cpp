@@ -2,11 +2,12 @@
 // available or unavailable with its reason, and a client reaches a provider the same way in this
 // process and over a channel.
 import std;
-import hostdoor;
+import luban.hostdoor;
 import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
+namespace hostdoor = luban::hostdoor;
 namespace os = mcpplibs::os;
 
 namespace {
@@ -40,7 +41,7 @@ void the_verbs_hold(hostdoor::Client& c) {
 
 }  // namespace
 
-Suite HostDoor__MessagesRoundTrip{"HostDoor.MessagesRoundTrip", tag{"area:hostdoor"}, clause{"HOSTDOOR-PROTOCOL"}, [] {
+UTest HostDoor__MessagesRoundTrip{"HostDoor.MessagesRoundTrip", tag{"area:hostdoor"}, clause{"HOSTDOOR-PROTOCOL"}, [] {
     hostdoor::Request r{"owner", hostdoor::json{{"path", "/srv"}}, {}};
     auto back = hostdoor::decode_request(hostdoor::encode(r));
     expect(fatal(back.has_value()));
@@ -60,7 +61,7 @@ Suite HostDoor__MessagesRoundTrip{"HostDoor.MessagesRoundTrip", tag{"area:hostdo
     expect(ne(junk.reason.find("not an answer"), std::string::npos)) << junk.reason;
 }};
 
-Suite HostDoor__HelloSaysEveryVerb{"HostDoor.HelloSaysEveryVerb", tag{"area:hostdoor"}, clause{"HOSTDOOR-UNAVAILABLE-SAYS-WHY"}, [] {
+UTest HostDoor__HelloSaysEveryVerb{"HostDoor.HelloSaysEveryVerb", tag{"area:hostdoor"}, clause{"HOSTDOOR-UNAVAILABLE-SAYS-WHY"}, [] {
     auto p = sample();
     auto h = p.hello();
     expect(eq(h.value("door", 0), hostdoor::kProtocol));
@@ -69,13 +70,13 @@ Suite HostDoor__HelloSaysEveryVerb{"HostDoor.HelloSaysEveryVerb", tag{"area:host
     expect(eq(h["verbs"]["elevate"].value("reason", std::string()), std::string("nobody here can answer a question of rights")));
 }};
 
-Suite HostDoor__InProcess{"HostDoor.InProcess", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, [] {
+UTest HostDoor__InProcess{"HostDoor.InProcess", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, [] {
     auto p = sample();
     hostdoor::Client c{hostdoor::in_process(p)};
     the_verbs_hold(c);
 }};
 
-Suite HostDoor__OverAChannel{"HostDoor.OverAChannel", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, [] {
+UTest HostDoor__OverAChannel{"HostDoor.OverAChannel", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, [] {
     if (!os::channel::available()) {
         skip("no channels on this system");
         return;
@@ -90,7 +91,7 @@ Suite HostDoor__OverAChannel{"HostDoor.OverAChannel", tag{"area:hostdoor"}, clau
     }   // the client goes, its end closes, and the door's loop ends
 }};
 
-Suite HostDoor__NoProviderSaysWhy{"HostDoor.NoProviderSaysWhy", tag{"area:hostdoor"}, clause{"HOSTDOOR-UNAVAILABLE-SAYS-WHY"}, [] {
+UTest HostDoor__NoProviderSaysWhy{"HostDoor.NoProviderSaysWhy", tag{"area:hostdoor"}, clause{"HOSTDOOR-UNAVAILABLE-SAYS-WHY"}, [] {
     hostdoor::Client c{hostdoor::unreachable("no host door program (XLINGS_DOOR is not set)")};
     auto a = c.call("identity");
     expect(a.kind == hostdoor::Answer::Kind::Unavailable);

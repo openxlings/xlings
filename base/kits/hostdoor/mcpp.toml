@@ -4,7 +4,7 @@
 # imports xlings.* or luban.* (tools/lint_layer_deps.sh). The verbs' work is a
 # provider's (xlings.subos.door, luban-init).
 [package]
-namespace = "hostdoor"
+namespace = "luban"
 name      = "hostdoor"
 version   = "0.1.0"
 

@@ -228,6 +228,22 @@ opencaps、openas 与它并列，按同一条规则（§3）。
   加提交，稳定后经 mcpp-index）。openas 先做（本仓库的 0.1 与组织的 0.2 已经分叉），openhal 随后，在 openkal
   0.26.3 一组发布之后，其余随各自稳定。提供者（`openhal-host`、`openhal-emu`）留在 Luban，有第二个使用者再独立。
 
+### 6.3 按 Luban OS 划分与命名
+
+base 与 Luban OS 的目录、模块与命名从 Luban OS 的架构出发：一个能力属于哪一层、扮演什么角色（协议族的规范、kit、
+某个系统上的提供者、服务、环境），就放在那一层、按那个角色命名。xlings 是使用其中一部分能力的程序：它导入 kit、
+构造客户端、向环境的 kit 登记自己的需要，但 base 里的东西不以 xlings 的模块命名，也不为 xlings 的结构而切分。
+
+**模块名的前缀。** luban-os 组织下全部项目（base、Luban 与之后导出的仓库）的模块以 `luban.` 开头，包的命名空间是
+`luban`，C++ 命名空间是 `luban::`（D44）；xlings 属 openxlings 组织，保留 `xlings.*`。本仓库里 Luban 现有不带前缀的
+模块（`telemetry`、`xdesk.*`、`xbus` 等）在各自导出时改名，新写的一开始就带前缀。
+
+以宿主之门为例：协议、客户端与提供者的骨架是 kit `base/kits/hostdoor`（模块 `luban.hostdoor`）；宿主系统上回答身份、
+所有者、用户数据库与提权的是提供者 `base/kits/hostdoor-host`（模块 `luban.hostdoor.host`，与 openhal 的 `openhal-host`
+同一命名），它带着这些动词在各系统上的单元，xlings 的 `modules/platform` 不再持有它们；外部程序的表是环境（SubOS 的
+kit，X3d）登记的动词；xlings 只构造客户端并决定"能不能问人"（agent 模式是调用者的策略）。`luban-init` 用同一个
+提供者，再加自己的动词。
+
 ## 7. 授予的路由归环境
 
 谁能把哪个端点授予谁，是环境的决定：SubOS（意图到受限进程树，主设计 §5.8）与 Luban（会话、机器、桌面）。
@@ -276,6 +292,9 @@ openkal 的停止字（`kal_process_stop_requested`）一经接管就是整个�
 | D39 | 通道按名字到达（§4.4）：`kal_channel_listen_at`、`kal_channel_accept`、`kal_channel_connect_at`，第 27 条的会合用于通道；能到达名字即能连接，谁能用服务由谁持有目录决定；随 0.26.3 | 建议 |
 | D40 | 镜像经它启动的原生门程序使用宿主之门（§6.1）：通道放在门的标准输入，一条消息一个请求，终端与描述符作为句柄；本机构建在进程内直接调用同一组动词；会话的宿主一侧在镜像里由门承担 | 建议 |
 | D41 | 协议族的规范归 openlifa（§6.2）：章程沿用 openkal 条款 8 的演进规则与按规范的一致性套件；从本仓库搬出是移走不是复制，openas 先、openhal 在 openkal 0.26.3 一组发布之后 | 建议 |
+| D42 | base 与 Luban OS 的目录、模块与命名按 Luban OS 的架构划分（§6.3）：一个能力按它在 OS 里的层与角色命名（协议族、kit、提供者、服务、环境），xlings 是使用其中一部分的程序，不以 xlings 的模块命名或安置 | 采纳 |
+| D43 | 测试完全按 mtest 的标准布局与推荐方式（§10.4）：`tests/{unit,e2e,cts,bench}` 与各类型的数据目录，按类型的对象（`UTest`、`E2E`、`CTS`、`Bench`），需求是用例的 `clause` 加 `mtest.toml` 的 ledger 与 waiver，主机要求是 `[ci.coverage]` 的表；不用自定义的配置文件与包装（`tests/requirements.toml`、`tools/ci/tests.py` 的替代层）；适用于 luban-os 组织下的全部仓库与项目 | 采纳 |
+| D44 | luban-os 组织下全部项目的模块以 `luban.` 开头（§6.3）：包的命名空间是 `luban`，C++ 命名空间是 `luban::`；xlings（openxlings 组织）保留 `xlings.*`；本仓库里 Luban 现有不带前缀的模块（kit、服务、xdesk）随各自的导出改名 | 采纳 |
 
 ## 10. 任务与依赖
 
@@ -343,6 +362,7 @@ openkal-platform 0.32.5 的版本组，都已合入、发布、镜像到 GitCode
 | 三 | B0–B3 | 导出点一：base 仓库 | X2a–X2d、X3d、T0 | 新仓库的 CI |
 | 三 | L0–L5 | 导出点二：luban 仓库、`luban-init`、系统登记 ok 格式、并入 luban-os-ci | X3b、X3c、X3e、X3f、B0 | 新仓库的 CI |
 | 三 | K1a–K2b、M8 | 机器的执行上下文与后端（kvm、hvf、whp）；H3：机器的 `gpu` 设备与渲染者，镜像经通道共用 | X3e、L1、K0、M6 | Luban 的机器与一个 ok 程序都画到 GPU 上 |
+| 并行 | X1c | 测试按 mtest 的标准布局（§10.4，D43）：`tests/requirements.toml` 改为 ledger 与 waiver；`tests/` 下的自定义目录归入 `unit`、`e2e`、`cts`、`bench` 与各自的数据目录；`Suite` 改为按类型的对象；`tools/ci/tests.py` 里 mtest 已有的部分删去，缺口（U2）提给 mtest；Luban 的 `luban/tests` 同样 | X1、U2 | 门禁只由 `mtest gate` 判定；仓库里没有自定义的测试配置文件；CI 一次 |
 
 与主线并行、不阻塞它的：openlifa 的迁移（D41，先 openas，再 openhal 0.5 发布后）；openkal 的候选缺口"一个事件循环
 等多个端点"（三个使用者齐了按 7.11 准入）；mcpp-index 的 CI 升到 mcpp 2026.12.12.1 并删去
@@ -356,6 +376,24 @@ X2c ── X3a ── X3c ─┬─ X3g ── X4 ── X5a/X5b
                    └─ (X3d 即 M7)
 B0 ── L0 ── K1 ── M8
 ```
+
+### 10.4 测试按 mtest 的标准布局
+
+luban-os 组织下的全部仓库与项目（xlings、Luban、base 以及之后导出的仓库）的测试，完全按 mtest 的标准布局与推荐方式
+（mtest `docs/layout.md`、`docs/config.md`、`lib/docs/writing-tests.md`），不另有自定义的配置文件或包装：
+
+- **目录即类型**：`tests/unit`、`tests/e2e`、`tests/cts`、`tests/bench`；一个类型的数据在 `tests/<kind>/<data>/`
+  （fixture、golden、任务）；直接放在 `tests/` 下的文件是单元测试。需要构建之外输入的类型（载荷、服务器、工具链）
+  是自己的成员包（`tests/cts/mcpp.toml`）。
+- **对象即用例，类型即种类**：`UTest`、`E2E`、`CTS`、`Bench`（不写只说"组"的 `Suite`）；一个项目自己的一类用例是
+  它自己的类型（`class Fixture : public CTS`）；用例需要的资源、时限、隔离、标签、条款写在名字之后。
+- **需求**：用例以 `clause{"ID"}` 说明它覆盖的条款；要求的条款清单是 `mtest.toml` 的 ledger（一行一个，来自文件或
+  命令，`evidence = "clauses"`），尚未落地或推迟的写成 ledger 的 waiver 并带理由，由 `mtest gate` 判定；
+  `tests/requirements.toml` 及读它的 `tools/ci/requirement_ids.py` 删去。只在某些系统上成立的，写
+  `[ci.coverage] hosts` 的表或用例自己的 `only{...}`；需要真实沙箱的，是用例的标签与能力（`[capabilities]`）。
+- **运行与门禁**：`mtest run`、`mtest gate --set`、`mtest ci coverage / plan / report`；`tools/ci/tests.py` 里 mtest
+  已有的部分删去，mtest 还没有的（U2 的表）提给 mtest 并在发布后删去替代。
+- **其他项目一样**：base 的 kit、Luban 的服务与 xdesk、协议族的一致性套件（CTS）、性能（Bench）都按同一布局。
 
 ### 10.3 推进方式
 

@@ -1593,3 +1593,11 @@ status = "required"
 text = "a client reaches a provider in its own process and over a channel with the same answers"
 status = "required"
 
+[HOSTDOOR-HOST-IDENTITY]
+text = "the host's provider answers who the program runs as, owners and the user database where the system has them, and says why where not"
+status = "required"
+
+[HOSTDOOR-HOST-ELEVATE-RECORDED]
+text = "a request for administrator rights runs nothing where nobody may and can be asked and no right is held, and every request is recorded"
+status = "required"
+

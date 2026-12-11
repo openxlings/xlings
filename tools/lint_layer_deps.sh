@@ -93,7 +93,13 @@ if [ -d luban/specs ]; then
   done
 fi
 is_spec() { local m="${1%%.*}" r; for r in $spec_roots; do [ "$m" = "$r" ] && return 0; done; return 1; }
-# base/kits/<name>: the kits xlings and Luban both link (base/README.md), by the same rule.
+# base/kits/<name>: the kits xlings and Luban both link (base/README.md), by the same rule. Their
+# modules begin with `luban.` (D44) and are what every kit may import.
+base_modules=""
+if [ -d base ]; then
+  base_modules="$(grep -rhoE '^export module [A-Za-z0-9_.]+' base --include='*.cppm' | awk '{print $3}' | tr -d ';' | sort -u | tr '\n' ' ')"
+fi
+is_base() { local m="$1" b; for b in $base_modules; do [ "$m" = "$b" ] && return 0; done; return 1; }
 for project in base/kits luban/kits luban/services luban/xdesk; do
   [ -d "$project" ] || continue
   while read -r where module; do
@@ -104,6 +110,7 @@ for project in base/kits luban/kits luban/services luban/xdesk; do
       wlroots|wlroots.*|freedesktop.*|compat.*) continue ;;
     esac
     is_spec "$module" && continue
+    is_base "$module" && continue
     case "$module" in
       xlings|xlings.*|luban|luban.*) report "${where%%:*}" "$project imports $module ($where): it is reusable on its own -- the standard library, specifications, kits and their C libraries, never xlings or Luban" ;;
     esac

@@ -1,4 +1,4 @@
-module hostdoor;
+module luban.hostdoor;
 
 import std;
 import nlohmann.json;
@@ -6,7 +6,7 @@ import mcpplibs.os;
 
 namespace os = mcpplibs::os;
 
-namespace hostdoor {
+namespace luban::hostdoor {
 
 Answer Answer::ok(json value) { return {Kind::Ok, std::move(value), {}}; }
 Answer Answer::unavailable(std::string why) { return {Kind::Unavailable, json::object(), std::move(why)}; }
@@ -182,4 +182,4 @@ std::optional<std::string> Client::unavailable(std::string_view verb) {
     return v.value("reason", std::string("unavailable"));
 }
 
-}  // namespace hostdoor
+}  // namespace luban::hostdoor

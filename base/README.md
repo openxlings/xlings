@@ -6,7 +6,13 @@ specifications `opensubos` and `opencaps`, and the kits `subos`, `confine`,
 `hostdoor`, `journal`, `guard`, `climodel`, `i18nkit`.
 
 Admission rule: xlings and Luban both link it, and it knows neither "package" nor
-"machine". Nothing here imports `xlings.*` or `luban.*` (`tools/lint_layer_deps.sh`).
+"machine". Nothing here imports `xlings.*` or Luban's system modules (`tools/lint_layer_deps.sh`).
+
+Its directories, modules and names follow Luban OS's architecture: a part is placed and named
+by its layer and role (a protocol family's kit, a system's provider such as `hostdoor-host`),
+never after the xlings module that first used it; xlings is one program that uses part of it.
+Every module of a luban-os project begins with `luban.` (the package namespace `luban`, the C++
+namespace `luban::`): `luban.hostdoor`, `luban.hostdoor.host`.
 
 At the first export point the directory is exported with its history to the base
 repository's split branch and removed from xlings, which then depends on that
