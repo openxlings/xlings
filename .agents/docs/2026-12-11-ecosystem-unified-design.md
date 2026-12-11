@@ -928,10 +928,14 @@ X2a 按区域进行，每个区域的做法相同：`mcpplibs.os` 回答的，�
 pidfd、SIGPIPE 的写法、本地套接字的长路径与报文、共享内存）各是 `host/linux.cpp`、`host/macos.cpp` 里的一个函数；架构
 的差别是 `mcpplibs::os::ARCH` 上的 `if constexpr`。镜像（openkal）的单元已有 os、文件系统、流式运行、套接字（暂答
 "镜像里还没有"）。镜像现在整个编译通过，链接停在进程一族（约 45 个名字：启动与等待、管道与轮询、信号、终端、本地
-套接字与描述符、worker）。按原则 21，这一族不另写镜像单元，而是整体换到 `mcpplibs.os`，分两组：A 组是 xlings 核心
-里跨平台的用法（带超时运行、无终端的 shell、Lua worker、环境、终端判断、打开文件、错误文本、用户身份），
-`mcpplibs.os` 都已回答，逐片换掉；B 组是 SubOS 会话与 broker、Luban 的机器与桌面里的监督者（fork、管道、轮询、
-信号、套接字上传描述符），依赖 U3 的缺口（自己的会话、伪终端、描述符传递），随 X3d 与 Luban 一侧的任务换。
+套接字与描述符、worker）。按原则 21，这一族不另写镜像单元，而是整体换到 `mcpplibs.os`。两边的模型不同，换的是
+调用方，不是改名：`:process` 是 POSIX 形状的表面（整数描述符、进程自己的环境被 `setenv` 改写后由子进程继承、errno），
+`mcpplibs.os` 是 openkal 的模型（流与句柄；环境是启动时的那一份，子进程的环境在 `spawn_options` 里写明；错误是
+openkal 的封闭条件集 `errc`）。分两组：A 组是 xlings 核心里跨平台的用法（带超时运行、无终端的 shell、Lua worker、
+环境、终端判断、打开文件、错误文本、用户身份）：调用方改为写明子进程的环境、用流与 `errc`，随 X2b（宿主之门的
+动词）换；B 组是 SubOS 会话与 broker、Luban 的机器与桌面里的监督者（fork、管道、轮询、信号、套接字上传描述符），
+还依赖 U3 的缺口（自己的会话、伪终端、描述符传递），随 X3d 与 Luban 一侧的任务换。两组换完，`:process` 与它的
+POSIX、Windows 单元一起删去。
 
 ### 9.2 一个镜像里只有一个 C 库
 
