@@ -233,3 +233,18 @@ Suite ProcessTerminal__AChildWithoutALimitRunsToItsEnd{"ProcessTerminal.AChildWi
     expect(eq(xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 1; exit 3"}, std::chrono::milliseconds::max()), 3));
     expect(eq(xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 5"}, std::chrono::milliseconds(300)), 124));
 }};
+
+// A working directory removed under the caller (a hook's directory, gone by the
+// time a root's library cache is made) is no reason to refuse the start: the
+// child runs in the system's root, and its program is found (it read as 127).
+Suite ProcessTerminal__AChildStartsWhereTheCallersDirectoryIsGone{"ProcessTerminal.AChildStartsWhereTheCallersDirectoryIsGone", tag{"area:platform"}, clause{"PROCESS-RUN-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, [] {
+    const auto before = std::filesystem::current_path();
+    const auto gone = std::filesystem::temp_directory_path() / std::format("xlings-gone-{:x}", std::random_device{}());
+    std::filesystem::create_directories(gone);
+    std::filesystem::current_path(gone);
+    std::filesystem::remove(gone);
+    const int rc = xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "test \"$(pwd -P)\" = / && exit 3"},
+                                                           std::chrono::minutes(1));
+    std::filesystem::current_path(before);
+    expect(eq(rc, 3)) << "the child started, in /";
+}};
