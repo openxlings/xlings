@@ -37,7 +37,7 @@ j = json.loads(line)
 j = j.get("result", j)
 assert j["carrier"] == "wsl2", j
 assert j["kind"] == "root", j
-assert j["edition"].startswith("subos:luban-tiny"), j
+assert j["edition"].startswith("luban:tiny@"), j
 assert j["packages"] > 0, j
 assert j.get("generation", 0) >= 1, j
 PY
