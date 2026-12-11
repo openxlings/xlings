@@ -37,3 +37,15 @@ Suite PlatformSpawnEnv__CancellableCommandSeesWhatWasSetSinceStart{"PlatformSpaw
     expect(eq(code, 0)) << out;
     expect(ne(out.find("[set-after-start]"), std::string::npos)) << out;
 }};
+
+// A program named without a place is found on PATH as it is now, which Windows spells `Path' (the
+// doctor's entry probe, `cmd /c exit 0', read as not found there), with and without a deadline.
+Suite PlatformSpawnEnv__AProgramNamedWithoutAPlaceIsFoundOnPath{"PlatformSpawnEnv.AProgramNamedWithoutAPlaceIsFoundOnPath", tag{"area:platform"}, clause{"PROCESS-RUN-BY-NAME"}, [] {
+    const std::vector<std::string> argv = tk::is_windows
+        ? std::vector<std::string>{"cmd", "/c", "exit 3"}
+        : std::vector<std::string>{"sh", "-c", "exit 3"};
+    expect(eq(xlings::platform::run_argv(argv), 3));
+    expect(eq(xlings::platform::run_argv_with_timeout(argv, std::chrono::minutes(1)), 3));
+    expect(eq(xlings::platform::run_argv_with_timeout(argv, std::chrono::milliseconds::max()), 3));
+    expect(eq(xlings::platform::run_argv({"xlings-no-such-program-here"}), 127));
+}};

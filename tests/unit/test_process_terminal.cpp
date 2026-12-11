@@ -234,15 +234,6 @@ Suite ProcessTerminal__AChildWithoutALimitRunsToItsEnd{"ProcessTerminal.AChildWi
     expect(eq(xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 5"}, std::chrono::milliseconds(300)), 124));
 }};
 
-// A program named without a place is found on PATH, which Windows spells `Path'
-// (the doctor's entry probe, `cmd /c exit 0', read as 127 there).
-Suite ProcessTerminal__AChildNamedWithoutAPlaceIsFoundOnPath{"ProcessTerminal.AChildNamedWithoutAPlaceIsFoundOnPath", tag{"area:platform"}, clause{"PROCESS-RUN-BY-NAME"}, [] {
-    const std::vector<std::string> argv = os::host() == os::platform::windows
-        ? std::vector<std::string>{"cmd", "/c", "exit 3"}
-        : std::vector<std::string>{"sh", "-c", "exit 3"};
-    expect(eq(xlings::platform::run_argv_with_timeout(argv, std::chrono::minutes(1)), 3));
-}};
-
 // A working directory removed under the caller (a hook's directory, gone by the
 // time a root's library cache is made) is no reason to refuse the start: the
 // child runs in the system's root, and its program is found (it read as 127).

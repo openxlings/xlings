@@ -29,19 +29,32 @@ std::optional<std::filesystem::path> program_on_path_(const os::process::spawn_o
     return os::env::find_executable(name, path);
 }
 
+// A program that could not be started is said on the error output, with the system's reason:
+// the status alone (127, 126) is also what a program that ran and failed returns.
+void say_not_started_(std::string_view name, std::string_view why) {
+    std::println(std::cerr, "xlings: cannot start {}: {}", name, why);
+}
+
 // Started with this program's three streams and environment and waited for: its status in the
 // shell's convention (128 + n for signal n); unexpected 127 when its program is not found, 126 when
 // it cannot be started. `name' is looked for as program_on_path_ says, unless `o.program' is set.
-std::expected<int, int> run_inherited_(os::process::spawn_options o, const std::string& name) {
+// `quiet': a candidate among others (a shell), whose failure to start is not the caller's answer.
+std::expected<int, int> run_inherited_(os::process::spawn_options o, const std::string& name, bool quiet = false) {
     o.in = o.out = o.err = os::process::stdio::inherit;
     platform_impl::with_live_environment(o);
     if (o.program.empty()) {
         auto program = program_on_path_(o, name);
-        if (!program) return std::unexpected(127);
+        if (!program) {
+            if (!quiet) say_not_started_(name, "not found on PATH");
+            return std::unexpected(127);
+        }
         o.program = *program;
     }
     auto child = os::process::process::spawn(o);
-    if (!child) return std::unexpected(child.error().code == os::errc::not_found ? 127 : 126);
+    if (!child) {
+        if (!quiet) say_not_started_(name, child.error().message());
+        return std::unexpected(child.error().code == os::errc::not_found ? 127 : 126);
+    }
     auto status = child->wait();
     return status ? status->shell_code() : 126;
 }
@@ -64,14 +77,20 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     o.foreground = true;
     platform_impl::with_live_environment(o);
     auto program = program_on_path_(o, argv.front());
-    if (!program) return 127;
+    if (!program) {
+        say_not_started_(argv.front(), "not found on PATH");
+        return 127;
+    }
     o.program = *program;
     // The program's handle is released before the foreground is taken back: an ended program the
     // system keeps until it is collected is still a member of its unit (openkal 0.26.3, clause 7.20).
     int code = 126;
     {
         auto p = os::process::process::spawn(o);
-        if (!p) return p.error().code == os::errc::not_found ? 127 : 126;
+        if (!p) {
+            say_not_started_(argv.front(), p.error().message());
+            return p.error().code == os::errc::not_found ? 127 : 126;
+        }
         // No limit (a year or more, milliseconds::max()): never late.
         const bool limited = limit < std::chrono::hours(24 * 365);
         std::optional<os::process::exit_status> ended;
@@ -141,8 +160,9 @@ int run_shell_command(std::string_view command, bool interactive) {
                 o.args = {"/d /s /c \"" + std::string(command) + "\""};
             }
         }
-        if (auto status = run_inherited_(std::move(o), shell)) return *status;
+        if (auto status = run_inherited_(std::move(o), shell, true)) return *status;
     }
+    say_not_started_("a shell", "none of the candidates started (XLINGS_SHELL, the user's, the system's)");
     return 127;
 }
 
