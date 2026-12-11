@@ -27,9 +27,16 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     platform_impl::with_live_environment(o);
     o.program = argv.front();
     if (!os::fs::names_a_place(argv.front())) {
+        // Windows' names have no case: its PATH is spelled `Path'.
+        const auto is_path = [](std::string_view name) {
+            if (os::host() != os::platform::windows) return name == "PATH";
+            return name.size() == 4 && std::ranges::equal(name, std::string_view("PATH"), [](char a, char b) {
+                return (a >= 'a' && a <= 'z' ? static_cast<char>(a - 'a' + 'A') : a) == b;
+            });
+        };
         std::string path;
         for (const auto& [name, value] : o.env)
-            if (name == "PATH" && value) path = *value;
+            if (is_path(name) && value) path = *value;
         auto found = os::env::find_executable(argv.front(), path);
         if (!found) return 127;
         o.program = *found;
