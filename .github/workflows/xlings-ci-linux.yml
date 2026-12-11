@@ -211,6 +211,10 @@ jobs:
         uses: ./.github/actions/linux-toolchain
         with:
           sandbox: 'false'
+          # Its own mcpp home: the image toolchain (llvm, the openkal sysroot) is laid
+          # out over the native jobs' otherwise, and a home another job saved half
+          # of refuses the sysroot update ("unobserved entry preserved").
+          mcpp-cache: mcpp-v4-ci-image-
 
       - name: Build the image (x86_64-openkal)
         run: bash tools/ci/image_trial.sh x86_64-openkal
