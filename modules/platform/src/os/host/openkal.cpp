@@ -187,6 +187,8 @@ void divert_stderr_lines(std::function<bool(std::string_view)>, std::function<vo
 StdoutCapture::StdoutCapture(std::function<void(std::string_view)>) {}
 StdoutCapture::~StdoutCapture() {}
 
+void unset_env_variable(const std::string& name) { ::unsetenv(name.c_str()); }
+
 bool is_elevated() { return false; }
 
 int run_elevated(const std::vector<std::string>& argv) {

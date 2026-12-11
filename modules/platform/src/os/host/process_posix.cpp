@@ -34,10 +34,6 @@ extern const int interrupt = SIGINT, quit = SIGQUIT, terminate = SIGTERM, hangup
           pipe = SIGPIPE, kill = SIGKILL, child = SIGCHLD, user2 = SIGUSR2;
 }  // namespace sig
 
-int exit_code(const ExitStatus& s) {
-    return s.exited ? s.code : 128 + s.signal;
-}
-
 int last_error() { return errno; }
 std::string error_text(int error) { return std::strerror(error); }
 bool is_not_found(int error) { return error == ENOENT; }
@@ -161,7 +157,6 @@ int fork_process() {
     return static_cast<int>(::fork());
 }
 
-void exit_now(int code) { ::_exit(code); }
 
 int exec_path(const std::vector<std::string>& argv, const std::map<std::string, std::string>& env) {
     if (argv.empty()) return EINVAL;
@@ -291,7 +286,6 @@ UserIds user_ids() {
             static_cast<unsigned>(::geteuid())};
 }
 
-bool stdout_is_terminal() { return ::isatty(1) == 1; }
 
 bool in_terminal_foreground() {
     // Only the CONTROLLING terminal stops a background group (SIGTTOU /
@@ -303,18 +297,6 @@ bool in_terminal_foreground() {
         return foreground == ::getpgrp();
     }
     return true;
-}
-
-std::map<std::string, std::string> environment() {
-    std::map<std::string, std::string> env;
-    // The C library's live block: what setenv changed since the start is in it (mcpplibs.os' view
-    // is the one the program started with).
-    for (const auto& entry : xlings::platform_impl::live_environment()) {
-        std::string_view kv(entry);
-        if (auto eq = kv.find('='); eq != std::string_view::npos)
-            env[std::string(kv.substr(0, eq))] = std::string(kv.substr(eq + 1));
-    }
-    return env;
 }
 
 void unset_env_variable(const std::string& name) { ::unsetenv(name.c_str()); }

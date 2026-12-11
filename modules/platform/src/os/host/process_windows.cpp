@@ -21,10 +21,6 @@ namespace sig {
 extern const int interrupt = 2, quit = 3, terminate = 15, hangup = 1, pipe = 13, kill = 9, child = 17, user2 = 12;
 }  // namespace sig
 
-int exit_code(const ExitStatus& s) {
-    return s.exited ? s.code : 128 + s.signal;
-}
-
 int last_error() { return errno; }
 std::string error_text(int error) { return std::strerror(error); }
 bool is_not_found(int error) { return error == ENOENT; }
@@ -42,7 +38,6 @@ std::vector<int> pending_signals() { return {}; }
 void ignore_signals(std::initializer_list<int>) {}
 void reset_signals() {}
 int fork_process() { return -1; }
-void exit_now(int code) { std::_Exit(code); }
 int exec_program(const std::vector<std::string>&, const std::map<std::string, std::string>&) { return ENOSYS; }
 int exec_path(const std::vector<std::string>&, const std::map<std::string, std::string>&) { return ENOSYS; }
 std::optional<ExitStatus> wait_process(int, bool) { return std::nullopt; }
@@ -101,29 +96,7 @@ int run_shell_unattended(const std::string& command, std::optional<std::chrono::
                                   *limit);
 }
 UserIds user_ids() { return {}; }
-bool stdout_is_terminal() { return ::_isatty(1) != 0; }
 bool in_terminal_foreground() { return true; }
-std::map<std::string, std::string> environment() {
-    std::map<std::string, std::string> env;
-    wchar_t* block = ::GetEnvironmentStringsW();
-    auto utf8 = [](std::wstring_view w) {
-        if (w.empty()) return std::string{};
-        const int n = ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()),
-                                            nullptr, 0, nullptr, nullptr);
-        std::string out(static_cast<std::size_t>(n), '\0');
-        ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), n,
-                              nullptr, nullptr);
-        return out;
-    };
-    for (const wchar_t* p = block; p && *p; p += std::wcslen(p) + 1) {
-        std::wstring_view kv(p);
-        const auto eq = kv.find(L'=', 1);   // "=C:=C:\" entries start with '='
-        if (eq == std::wstring_view::npos) continue;
-        env[utf8(kv.substr(0, eq))] = utf8(kv.substr(eq + 1));
-    }
-    if (block) ::FreeEnvironmentStringsW(block);
-    return env;
-}
 void unset_env_variable(const std::string& name) { set_env_variable(name, ""); }
 bool set_inheritable(int, bool) { return false; }
 std::optional<std::array<int, 2>> make_pipe(bool) { return std::nullopt; }

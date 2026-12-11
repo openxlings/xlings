@@ -71,6 +71,7 @@ std::expected<int, int> run_inherited_(os::process::spawn_options o, const std::
 int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::milliseconds limit) {
     if (argv.empty()) return 127;
     os::process::spawn_options o;
+    o.argv0 = argv.front();   // as given: a multicall program reads its name there
     o.args.assign(argv.begin() + 1, argv.end());
     o.in = o.out = o.err = os::process::stdio::inherit;
     o.own_unit = true;
@@ -113,6 +114,25 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     (void)os::process::take_foreground();
     return code;
 }
+
+// What this program's own state is, the same on every target (process.cppm).
+int exit_code(const ExitStatus& s) { return s.exited ? s.code : 128 + s.signal; }
+
+void exit_now(int code) { std::_Exit(code); }
+
+// This process's environment now, set_env_variable's changes included (mcpplibs.os' view is the one
+// the program started with). Windows' "=C:=C:\dir" entries are not variables.
+std::map<std::string, std::string> environment() {
+    std::map<std::string, std::string> env;
+    for (const auto& entry : platform_impl::live_environment()) {
+        const auto eq = entry.find('=', 1);
+        if (eq == std::string::npos) continue;
+        env[entry.substr(0, eq)] = entry.substr(eq + 1);
+    }
+    return env;
+}
+
+bool stdout_is_terminal() { return os::terminal::interactive(os::terminal::stream::out); }
 
 // Run as they are, with this process's streams and environment, and waited for (platform.cppm):
 // one implementation over mcpplibs.os for every target. On Windows a command script runs through
