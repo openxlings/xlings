@@ -157,6 +157,15 @@ GPU 的设计因此是三件事分开：**描述**（openhal 的设备与特征�
 | H2 | 宿主之门的设备授予动词（Linux：设备节点与 `/sys` 的绑定，即今天 `xlings.subos.gpu` 的做法）；opencaps 的 `gpu` 能力 | H1、X2b | `sandbox`、`root` 的 GPU 经宿主之门 |
 | H3 | 机器剖面的可选设备 `gpu`（virtio-gpu）与原生渲染者；ok 镜像经总线使用同一渲染者 | H1、K1 | Luban 的机器与一个 ok 程序都画到 GPU 上 |
 
+**状态（2026-12-11）。** O1、O2、O3 在各仓库的 `eco/split` 上，以草稿 PR 交给 CI 验证，按 git 加分支互相依赖：
+openkal 0.27.0（mcpplibs/openkal#74：条款 7.20、7.21，第 11 节第 68、69 条，符合性套件 0.13.0）、openkal-linux
+0.28.0（#64：本机通过套件的全部 274 项与自身测试，伪终端上的前台用例去掉子进程一侧那一行即失败）、openkal-macos
+0.25.0（#57）、openkal-windows 0.24.0（#58）、`mcpplibs.os` 0.4.11（#32：`spawn_options::foreground`、
+`no_terminal`、`process::take_foreground`）。O4 的第一片在 xlings 的分支上：`run_argv_with_timeout` 一份实现，
+经 `mcpplibs.os` 的启动与单元的前台，POSIX 与 Windows 的两份删去。一处在实现中发现并写进规范：环境保留已结束
+的程序直到它被收集时，它在调用者释放句柄（`kal_process_close`）之前仍是单元的成员，前台在那之后收回。
+`run_shell_unattended`（没有控制终端）要先核对每个调用方的输出去处，是 O4 的下一片。H1 到 H3 未开始。
+
 ```
 本文评审 ─┬─ O1 ── O2 ── O3 ── O4 ──┐
           └─ H1 ─┬─ H2 ─────────────┤
