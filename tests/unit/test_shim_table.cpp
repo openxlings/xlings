@@ -40,7 +40,7 @@ namespace {
 // if `shim_filename` ever stopped adding `.exe` these tests must fail, and
 // they cannot if they ask the same function for the answer.
 std::string named(std::string_view base) {
-    if constexpr (xlings::platform::OS_NAME == "windows") {
+    if constexpr (xlings::platform::is_windows) {
         return std::string(base) + ".exe";
     } else {
         return std::string(base);

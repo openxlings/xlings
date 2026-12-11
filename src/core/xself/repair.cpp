@@ -22,13 +22,13 @@ std::string running_client() {
 }
 
 std::string quiet_suffix() {
-    return std::format(" <{0} >{0} 2>&1", platform::null_device);
+    return std::format(" <{0} >{0} 2>&1", platform::null_device());
 }
 
 std::string logged_suffix(const std::filesystem::path& log) {
     std::error_code ec;
     std::filesystem::create_directories(log.parent_path(), ec);
-    return std::format(" <{} >>{} 2>&1", platform::null_device, platform::shell_quote(log.string()));
+    return std::format(" <{} >>{} 2>&1", platform::null_device(), platform::shell_quote(log.string()));
 }
 
 int run_unattended(const std::string& cmd, std::optional<std::chrono::seconds> limit) {

@@ -178,7 +178,7 @@ Suite ShimIdentity__SymlinkElsewhereIsForeignWhateverItPointsAt{"ShimIdentity.Sy
 // "Could not read" is not evidence. A file xlings would replace must be one
 // it could prove is an xlings build.
 Suite ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnknownNeverStale", [] {
-    if constexpr (xlings::platform::OS_NAME == "windows") {
+    if constexpr (xlings::platform::is_windows) {
         skip((std::ostringstream{} << "POSIX permission bits").str());
     } else {
         auto root = make_temp_dir("unreadable");

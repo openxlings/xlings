@@ -366,7 +366,7 @@ std::vector<fs::path> directories() {
     if (const char* env = std::getenv("XLINGS_ARCHIVES"); env && *env) {
         std::string_view rest(env);
         while (!rest.empty()) {
-            const auto sep = rest.find(platform::PATH_SEPARATOR);
+            const auto sep = rest.find(platform::path_separator());
             add(fs::path(std::string(rest.substr(0, sep))));
             if (sep == std::string_view::npos) break;
             rest.remove_prefix(sep + 1);

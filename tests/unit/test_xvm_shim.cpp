@@ -142,14 +142,14 @@ Suite XvmShimEnvTest__IdenticalExistingIsNoop{"XvmShimEnvTest.IdenticalExistingI
 }};
 
 Suite XvmShimEnvTest__ComponentAlreadyPresentIsNoop{"XvmShimEnvTest.ComponentAlreadyPresentIsNoop", [] {
-    std::string existing = std::string("/a/lib") + xlings::platform::PATH_SEPARATOR + "/b/lib";
+    std::string existing = std::string("/a/lib") + xlings::platform::path_separator() + "/b/lib";
     expect(!static_cast<bool>(xlings::xvm::merge_shim_env_value("/b/lib", existing).has_value()));
 }};
 
 Suite XvmShimEnvTest__NewComponentPrepends{"XvmShimEnvTest.NewComponentPrepends", [] {
     auto v = xlings::xvm::merge_shim_env_value("/new/lib", "/old/lib");
     expect(fatal(static_cast<bool>(v.has_value())));
-    expect(eq(*v, std::string("/new/lib") + xlings::platform::PATH_SEPARATOR + "/old/lib"));
+    expect(eq(*v, std::string("/new/lib") + xlings::platform::path_separator() + "/old/lib"));
 }};
 
 Suite XvmShimTest__ExtractProgramName{"XvmShimTest.ExtractProgramName", [] {

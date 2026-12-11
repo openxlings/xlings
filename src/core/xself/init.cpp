@@ -38,11 +38,11 @@ bool is_bootstrap_home_root(const fs::path& root) {
     std::error_code ec;
     if (root.empty() || !fs::exists(root / ".xlings.json", ec)) return false;
     if (!fs::exists(root / "bin", ec) || !fs::is_directory(root / "bin", ec)) return false;
-    return fs::exists(root / "bin" / ("xlings" + std::string(platform::exe_suffix)), ec);
+    return fs::exists(root / "bin" / ("xlings" + std::string(platform::exe_suffix())), ec);
 }
 
 fs::path xlings_binary_in_home(const fs::path& home_dir) {
-    const auto name = "xlings" + std::string(platform::exe_suffix);
+    const auto name = "xlings" + std::string(platform::exe_suffix());
     auto bin = home_dir / "bin" / name;
     if (fs::exists(bin)) return bin;
 
@@ -1054,7 +1054,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
     // is on a bus, seen and used). Left behind, an upgraded home ran a luban
     // older than the xlings it drives.
     for (const auto* companion : {"luban", "luban-init", "xbus"}) {
-        const auto name = std::string(companion) + std::string(platform::exe_suffix);
+        const auto name = std::string(companion) + std::string(platform::exe_suffix());
         const auto from = payloadBinary.parent_path() / name;
         std::error_code ec;
         if (!fs::is_regular_file(from, ec)) continue;
@@ -1087,10 +1087,10 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
 
 std::string entry_command(const fs::path& home, std::string_view args) {
     auto entry = xlings_binary_in_home(home);
-    if (entry.empty()) entry = home / "bin" / (platform::OS_NAME == "windows"
+    if (entry.empty()) entry = home / "bin" / (platform::os_name() == "windows"
                                                    ? "xlings.exe" : "xlings");
     const auto quoted = platform::shell_quote(entry.string());
-    if constexpr (platform::OS_NAME == "windows") {
+    if constexpr (platform::is_windows) {
         return std::format("& {} {}", quoted, args);
     } else {
         return std::format("{} {}", quoted, args);

@@ -22,7 +22,7 @@ Suite Elevation__AgentModeAsksNobody{"Elevation.AgentModeAsksNobody", tag{"area:
 
 Suite Elevation__RepairChildrenReadNothingFromTheTerminal{"Elevation.RepairChildrenReadNothingFromTheTerminal", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, [] {
     const auto suffix = xlings::xself::quiet_suffix();
-    expect(ne(suffix.find(std::format("<{}", xlings::platform::null_device)), std::string::npos)) << suffix;
+    expect(ne(suffix.find(std::format("<{}", xlings::platform::null_device())), std::string::npos)) << suffix;
     if constexpr (mcpplibs::os::is_posix) {
         // The child sees agent mode; the parent's environment is restored.
         const int rc = xlings::xself::run_unattended("test \"$XLINGS_AGENT_MODE\" = 1");

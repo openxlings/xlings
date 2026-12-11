@@ -772,12 +772,12 @@ Config::Config() {
         auto exeParent = exePath.parent_path();
         auto candidate = exeParent.parent_path();
         auto hasRootConfig = !exePath.empty() && fs::exists(candidate / ".xlings.json");
-        constexpr auto kBinName = (platform::OS_NAME == "windows")
+        const auto kBinName = (platform::os_name() == "windows")
             ? "bin/xlings.exe" : "bin/xlings";
         auto hasRootBin = !exePath.empty() && fs::exists(candidate / kBinName);
 
         bool isSelfContained = hasRootConfig && hasRootBin;
-        if constexpr (platform::OS_NAME == "windows") {
+        if constexpr (platform::is_windows) {
             // Windows: shims are hardlinks/copies (not symlinks), so
             // get_executable_path() returns the shim path inside a subos
             // dir (e.g. ~/.xlings/subos/current/bin/xlings.exe). That

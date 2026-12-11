@@ -399,8 +399,8 @@ resolve_platform_workspace_value_(const nlohmann::json& value) {
     if (!value.is_object()) {
         return std::nullopt;
     }
-    if (!platform::OS_NAME.empty()) {
-        auto platformIt = value.find(std::string(platform::OS_NAME));
+    if (!platform::os_name().empty()) {
+        auto platformIt = value.find(std::string(platform::os_name()));
         if (platformIt != value.end() && platformIt->is_string()) {
             return platformIt->get<std::string>();
         }

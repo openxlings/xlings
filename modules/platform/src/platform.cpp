@@ -7,6 +7,22 @@ namespace xlings {
 
 namespace platform {
 
+std::string_view exe_suffix() { return mcpplibs::os::conventions().exe_suffix; }
+
+std::string_view null_device() {
+    return mcpplibs::os::host() == mcpplibs::os::platform::windows ? "NUL" : "/dev/null";
+}
+
+char path_separator() { return mcpplibs::os::conventions().path_list_separator; }
+
+std::string_view os_name() {
+    switch (mcpplibs::os::host()) {
+        case mcpplibs::os::platform::windows: return "windows";
+        case mcpplibs::os::platform::macos:   return "macosx";
+        default:                              return "linux";
+    }
+}
+
 std::string gRundir = std::filesystem::current_path().string();
 
 
@@ -169,7 +185,7 @@ bool is_tui_mode() {
 int exec(const std::string& cmd) {
         std::string actual_cmd = cmd;
         if (tui_mode_.load(std::memory_order_relaxed)) {
-            actual_cmd += std::format(" >{} 2>&1", null_device);
+            actual_cmd += std::format(" >{} 2>&1", null_device());
         }
         return platform_impl::system_status_code(std::system(actual_cmd.c_str()));
     }

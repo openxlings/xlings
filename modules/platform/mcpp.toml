@@ -48,10 +48,10 @@ os = "0.4.10"
 sources = ["src/*.cppm", "src/*.cpp", "src/fs/*.cpp*", "src/isolation/*.cpp*", "src/net/*.cpp*",
            "src/os/*.cpp*", "src/process/*.cpp*", "src/triple/*.cpp*"]
 
-# What this build is for (src/os/system), and what the host door will answer for xlings.platform:os
+# What the host door will answer for xlings.platform:os (the system's conventions are mcpplibs.os', platform.cpp)
 # (src/os/host): one unit per target, the names declared once in src/os/os.cppm.
 [target.linux.build]
-sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/linux.cpp", "src/os/host/fs_linux.cpp",
+sources = ["src/os/host/posix.cpp", "src/os/host/linux.cpp", "src/os/host/fs_linux.cpp",
            "src/os/host/network_linux.cpp", "src/os/host/stream_posix.cpp",
            "src/os/host/machine_etc_posix.cpp",
            "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
@@ -59,7 +59,7 @@ sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/li
            "src/os/host/process_posix.cpp", "src/os/host/worker_posix.cpp"]
 
 [target.macos.build]
-sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_macos.cpp",
+sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_macos.cpp",
            "src/os/host/network_none.cpp", "src/os/host/stream_posix.cpp",
            "src/os/host/machine_etc_posix.cpp",
            "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
@@ -69,7 +69,7 @@ sources = ["src/os/system/native.cppm", "src/os/host/posix.cpp", "src/os/host/ma
 # Loopback TCP fixtures use Winsock on Windows; run_elevated / is_elevated use shell32 and advapi32.
 # bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
 [target.windows.build]
-sources = ["src/os/system/native.cppm", "src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",
+sources = ["src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",
            "src/os/host/network_none.cpp", "src/os/host/stream_windows.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/tcp_windows.cpp", "src/os/host/local_socket_windows.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
@@ -79,7 +79,7 @@ ldflags = ["-lws2_32", "-lshell32", "-ladvapi32", "-lbcrypt"]
 cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 
 [target.'cfg(os = "openkal")'.build]
-sources = ["src/os/system/openkal.cppm", "src/os/host/openkal.cpp", "src/os/host/fs_openkal.cpp",
+sources = ["src/os/host/openkal.cpp", "src/os/host/fs_openkal.cpp",
            "src/os/host/network_none.cpp", "src/os/host/stream_openkal.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/sockets_openkal.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp"]

@@ -776,7 +776,7 @@ std::expected<void, std::string> cleanup_removed_xvm_program_artifacts(
         if (xvm::has_usable_workspace_version(currentDb, installed, target)) {
             continue;
         }
-        constexpr std::string_view shimExtension = platform::exe_suffix;
+        const std::string_view shimExtension = platform::exe_suffix();
         std::string shimName = target;
         if (!shimExtension.empty() && !shimName.ends_with(shimExtension)) {
             shimName += shimExtension;
@@ -2571,10 +2571,10 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             resolve_xpkg_filesystem_effect(effectDb, effectWorkspace, effect);
         if (!resolved || !resolved->active || !xvm::is_xlings_binary(resolved->target))
             continue;
-        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(platform::exe_suffix));
+        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(platform::exe_suffix()));
         auto sourceName = resolved->sourceName;
-        if (!sourceName.ends_with(platform::exe_suffix))
-            sourceName += platform::exe_suffix;
+        if (!sourceName.ends_with(platform::exe_suffix()))
+            sourceName += platform::exe_suffix();
         const auto source = std::filesystem::path(resolved->path) / sourceName;
         if (std::filesystem::exists(source) &&
             !xself::replace_entry_binary(source, entry, resolved->target + "@" + effect.version,
@@ -3970,7 +3970,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 setEnvKeys.push_back(envKey);
                 auto bdBin = (bdDir / "bin").string();
                 if (std::filesystem::exists(bdDir / "bin")) {
-                    newPath = bdBin + std::string(1, platform::PATH_SEPARATOR) + newPath;
+                    newPath = bdBin + std::string(1, platform::path_separator()) + newPath;
                 }
                 log::debug("[{}] build_dep {} -> {} (env {})",
                            node.name, bd, bdDir.string(), envKey);
@@ -4202,8 +4202,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             auto curPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
             if (!binDir.empty() && curPath.find(binDir) == std::string::npos) {
                 platform::set_env_variable("PATH",
-                    binDir + std::string(1, platform::PATH_SEPARATOR) + curPath);
-                curPath = binDir + std::string(1, platform::PATH_SEPARATOR) + curPath;
+                    binDir + std::string(1, platform::path_separator()) + curPath);
+                curPath = binDir + std::string(1, platform::path_separator()) + curPath;
             }
             // The patchelf this plan installs is the one the later nodes are
             // relocated with -- from its payload, since a home that was
@@ -4211,7 +4211,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // is not used: only this plan's.)
             if (node.name == "patchelf" && std::filesystem::is_regular_file(ctx.install_dir / "bin" / "patchelf")) {
                 platform::set_env_variable("PATH", (ctx.install_dir / "bin").string()
-                    + std::string(1, platform::PATH_SEPARATOR) + curPath);
+                    + std::string(1, platform::path_separator()) + curPath);
             }
             // elfpatch decides what would change before it looks for a tool
             // (design 2026-11-27 §9.3, libxpkg 0.0.68): files to relocate and
@@ -5208,7 +5208,7 @@ bool patchelf_reachable() {
     const char* path = std::getenv("PATH");
     std::string_view rest = path ? path : "";
     while (!rest.empty()) {
-        const auto c = rest.find(platform::PATH_SEPARATOR);
+        const auto c = rest.find(platform::path_separator());
         const auto dir = rest.substr(0, c);
         if (!dir.empty() && fs::exists(fs::path(std::string(dir)) / "patchelf", ec)) return true;
         if (c == std::string_view::npos) break;

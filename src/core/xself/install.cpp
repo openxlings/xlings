@@ -955,7 +955,7 @@ int cmd_install(EventStream& stream) {
 
     setup_shell_profiles(targetHome);
 
-    auto verifyBin = targetHome / "bin" / ("xlings" + std::string(platform::exe_suffix));
+    auto verifyBin = targetHome / "bin" / ("xlings" + std::string(platform::exe_suffix()));
     if (fs::exists(verifyBin)) {
         auto [rc, out] = platform::run_command_capture(
             "\"" + verifyBin.string() + "\" -h");
@@ -967,7 +967,7 @@ int cmd_install(EventStream& stream) {
         platform::set_env_variable("XLINGS_HOME", targetHome.string());
         auto binDir = (targetHome / "subos" / "current" / "bin").string();
         auto existingPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
-        platform::set_env_variable("PATH", binDir + platform::PATH_SEPARATOR + existingPath);
+        platform::set_env_variable("PATH", binDir + platform::path_separator() + existingPath);
 
         log::println("[xlings:self] installing patchelf (runtime dependency) ...");
         auto rc = platform::exec("xlings install xim:patchelf@0.18.0 -y -g");

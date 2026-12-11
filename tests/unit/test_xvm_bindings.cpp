@@ -6441,7 +6441,7 @@ int run_xvm_registration_production_child_(
         mcpplibs::xpkg::ExecutionContext context;
         context.pkg_name = node.name;
         context.version = node.version;
-        context.platform = std::string(xlings::platform::OS_NAME);
+        context.platform = std::string(xlings::platform::os_name());
         context.arch = "x86_64";
         context.install_file = recipe;
         context.install_dir = installDir;

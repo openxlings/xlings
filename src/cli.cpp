@@ -2458,7 +2458,7 @@ int dispatch_(int argc, char* argv[]) {
         observe::ops::begin(Config::paths().homeDir, trace,
                             nlohmann::json{{"client", "xlings"}, {"version", std::string(Info::VERSION)},
                                            {"argv", observe::ops::redact_argv(words)},
-                                           {"platform", std::string(platform::OS_NAME)},
+                                           {"platform", std::string(platform::os_name())},
                                            {"layout", home::format::kLayout},
                                            {"actor", agent ? "agent" : cmd == "interface" ? "program" : "cli"},
                                            {"principal", principal}, {"principal_source", principalSource},

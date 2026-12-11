@@ -24,7 +24,7 @@ namespace {
 void ensure_entry_in_bin(const std::filesystem::path& bin) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    const auto dst = bin / ("xlings" + std::string(platform::exe_suffix));
+    const auto dst = bin / ("xlings" + std::string(platform::exe_suffix()));
     if (fs::exists(fs::symlink_status(dst, ec))) return;
     auto entry = xself::xlings_binary_in_home(Config::paths().homeDir);
     if (entry.empty() && !Config::paths().systemLayer.empty())

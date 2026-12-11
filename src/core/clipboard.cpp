@@ -171,7 +171,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
         // (fish's) would paste an error. Pipes: what is pasted is only the
         // clipboard; what went wrong is on standard error, and nothing is pasted.
         const std::vector<std::string> argv{"__clipboard", "paste"};
-        const int none = platform::open_for_read(std::string(platform::null_device));
+        const int none = platform::open_for_read(std::string(platform::null_device()));
         const int stdio[3] = {none, 1, 2};
         const int rc = subos::broker::forward(argv, none < 0 ? std::span<const int>{} : std::span<const int>(stdio), /*quiet_refusal=*/true);
         if (none >= 0) platform::close_fd(none);

@@ -1190,7 +1190,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
 nlohmann::json preview(const std::string& name, const policy::Policy& pol, EventStream& stream) {
     const auto home = subos::home_view();
     const auto ports = subos::make_ports(stream);
-    auto user = utils::get_env_or_default(platform::OS_NAME == "windows" ? "USERNAME" : "USER");
+    auto user = utils::get_env_or_default(platform::os_name() == "windows" ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
     const auto dir = Config::paths().homeDir / "subos" / name;
     spec::Request request{ .instance = name, .instance_dir = dir, .user = user,

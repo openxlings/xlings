@@ -614,7 +614,7 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
     // get two spellings depending on which path created it, and only one of
     // them dispatches: `shim_dispatch` looks the name up in the workspace,
     // which is keyed by target. `sync_shim_tables` has one spelling.
-    constexpr std::string_view shim_ext = platform::exe_suffix;
+    const std::string_view shim_ext = platform::exe_suffix();
     auto xlings_bin = p.homeDir / "bin" / ("xlings" + std::string(shim_ext));
     if (!fs::exists(xlings_bin)) {
         xlings_bin = p.homeDir / "xlings";

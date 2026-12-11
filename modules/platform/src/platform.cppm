@@ -10,7 +10,6 @@ import mcpplibs.os;
 
 // What the program asks of the system it runs on (os.cppm), and what this build is for.
 export import :os;
-export import :system;
 // Processes, signals, descriptors and local sockets (a supervisor's needs).
 export import :process;
 export import :tcp;
@@ -34,10 +33,17 @@ namespace platform {
     export inline constexpr bool is_macos = mcpplibs::os::is_macos;
     export inline constexpr bool is_linux = mcpplibs::os::is_linux;
     export inline constexpr bool is_posix = mcpplibs::os::is_posix;
-    // What a file name needs to be an executable here: ".exe" on Windows.
-    export inline constexpr std::string_view exe_suffix = is_windows ? ".exe" : "";
+    // The running system's conventions, as mcpplibs.os answers them (host(), conventions()):
+    // the target's on a native build, the system the image was loaded upon in an image. Values
+    // asked when used, never constants, so no build decides them for the system it runs on.
+    // What a file name needs to be an executable: ".exe" on Windows.
+    export std::string_view exe_suffix();
     // The null device, as a shell redirection target.
-    export inline constexpr std::string_view null_device = is_windows ? "NUL" : "/dev/null";
+    export std::string_view null_device();
+    // The separator of a list of directories (PATH): ':' or ';'.
+    export char path_separator();
+    // The system's name in the package index's vocabulary ("linux", "macosx", "windows").
+    export std::string_view os_name();
     // The calendar fields of `t` in the local time zone (localtime_r / _s).
     export std::tm local_time(std::time_t t);
     export bool remove_empty_directory(const std::filesystem::path& path);
@@ -45,7 +51,6 @@ namespace platform {
     // user it is a full disk. False where the system has no quotas.
     export bool is_quota_exceeded(std::error_code ec);
 
-    export using platform_impl::PATH_SEPARATOR;
     // What a directory-list variable means when it is unset or empty, where a
     // specification says so (XDG Base Directory: XDG_DATA_DIRS,
     // XDG_CONFIG_DIRS); "" for any other variable, and on Windows.
@@ -54,8 +59,7 @@ namespace platform {
     // when it is empty, so a directory put in front of an unset
     // XDG_DATA_DIRS keeps /usr/share (design 2026-10-21 §6.2, J28).
     export std::string prepend_to_list(std::string_view var, std::string_view front, std::string_view existing,
-                                       char separator = PATH_SEPARATOR);
-    export using platform_impl::OS_NAME;
+                                       char separator = path_separator());
     export using platform_impl::get_home_dir;
     export using platform_impl::owner_uid;
     export using platform_impl::chown_tree;

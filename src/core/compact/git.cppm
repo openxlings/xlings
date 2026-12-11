@@ -76,7 +76,7 @@ inline void prepend_current_bin_dir_() {
 
     std::size_t start = 0;
     while (start <= path.size()) {
-        auto end = path.find(platform::PATH_SEPARATOR, start);
+        auto end = path.find(platform::path_separator(), start);
         auto part = path.substr(start, end == std::string::npos ? std::string::npos : end - start);
         if (part == needle) {
             found = true;
@@ -89,7 +89,7 @@ inline void prepend_current_bin_dir_() {
     if (!found) {
         auto nextPath = path.empty()
             ? binDir
-            : binDir + platform::PATH_SEPARATOR + path;
+            : binDir + platform::path_separator() + path;
         platform::set_env_variable("PATH", nextPath);
     }
 }

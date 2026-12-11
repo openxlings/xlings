@@ -29,7 +29,7 @@ namespace xlings::xvm {
 
 std::expected<std::string, std::string> root_compiler_alias(std::string alias,
     const VData& data, const std::filesystem::path& scope, const std::filesystem::path& root) {
-    if constexpr (platform::OS_NAME != "linux") return alias;
+    if constexpr (!platform::is_linux) return alias;
     if (!data.bindingGroup || data.bindingGroup->provider != "xim:gcc"
         || data.bindingGroup->rootTarget != "xim-gnu-gcc") return alias;
     const auto end = alias.find_first_of(" \t");
@@ -105,7 +105,7 @@ resolve_owner_home(const std::filesystem::path& invoked) {
         // answered with the system's choice.
         const auto path = std::getenv("PATH") ? std::string(std::getenv("PATH")) : std::string();
         for (std::size_t start = 0; start <= path.size();) {
-            auto end = path.find(platform::PATH_SEPARATOR, start);
+            auto end = path.find(platform::path_separator(), start);
             if (end == std::string::npos) end = path.size();
             const auto dir = path.substr(start, end - start);
             start = end + 1;
@@ -142,7 +142,7 @@ handoff_target(const std::filesystem::path& ownImage) {
     const auto home = resolve_owner_home(ownImage);
     if (!home) return std::nullopt;
     const auto entry = *home / "bin"
-        / ((platform::OS_NAME == "windows") ? "xlings.exe" : "xlings");
+        / ((platform::os_name() == "windows") ? "xlings.exe" : "xlings");
 
     const auto self = platform::file_identity(ownImage);
     const auto target = platform::file_identity(entry);
@@ -327,7 +327,7 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
 std::span<const std::string_view> executable_extensions_() {
     static constexpr std::string_view kWin[]   = {"", ".exe", ".bat", ".cmd"};
     static constexpr std::string_view kPosix[] = {""};
-    if constexpr (platform::OS_NAME == "windows") {
+    if constexpr (platform::is_windows) {
         return std::span<const std::string_view>{kWin};
     } else {
         return std::span<const std::string_view>{kPosix};
@@ -394,7 +394,7 @@ std::filesystem::path resolve_executable(const std::string& program_name,
     auto candidate2 = base / "bin" / program_name;
     if (fs::exists(candidate2)) return candidate2;
 
-    if constexpr (platform::OS_NAME == "windows") {
+    if constexpr (platform::is_windows) {
         // Windows: try .exe / .bat / .cmd (bare name already tried above)
         constexpr std::string_view win_exts[] = {".exe", ".bat", ".cmd"};
         for (auto ext : win_exts) {
@@ -458,7 +458,7 @@ AliasResolution resolve_alias_program(const std::string& program_name,
 
     std::size_t start = 0;
     while (start <= searchPath.size() && !searchPath.empty()) {
-        auto end = searchPath.find(platform::PATH_SEPARATOR, start);
+        auto end = searchPath.find(platform::path_separator(), start);
         auto part = searchPath.substr(
             start, end == std::string_view::npos ? std::string_view::npos
                                                  : end - start);
@@ -479,14 +479,14 @@ std::optional<std::string> merge_shim_env_value(const std::string& expanded,
     if (existing.empty()) return expanded;
     std::size_t start = 0;
     while (start <= existing.size()) {
-        auto end = existing.find(platform::PATH_SEPARATOR, start);
+        auto end = existing.find(platform::path_separator(), start);
         auto part = existing.substr(start, end == std::string::npos
                                            ? std::string::npos : end - start);
         if (part == expanded) return std::nullopt;  // already present
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    return expanded + platform::PATH_SEPARATOR + existing;
+    return expanded + platform::path_separator() + existing;
 }
 
 std::optional<std::string> setup_envs(const VData& vdata,
@@ -542,11 +542,11 @@ std::optional<std::string> setup_envs(const VData& vdata,
         std::string new_path;
         if (!dir.empty()) new_path = dir;
         if (!bin_dir.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += bin_dir;
         }
         if (!existing_path.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += existing_path;
         }
         platform::set_env_variable("PATH", new_path);
@@ -653,7 +653,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
     if (rawPath == nullptr || *rawPath == '\0') return {};
 
     std::filesystem::path home(xlings_home);
-    auto entry = home / "bin" / (platform::OS_NAME == "windows"
+    auto entry = home / "bin" / (platform::os_name() == "windows"
                                      ? "xlings.exe" : "xlings");
 
     const auto exts = executable_extensions_();
@@ -661,7 +661,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
     std::string_view search(rawPath);
     std::size_t start = 0;
     while (start <= search.size()) {
-        auto end = search.find(platform::PATH_SEPARATOR, start);
+        auto end = search.find(platform::path_separator(), start);
         auto part = search.substr(
             start, end == std::string_view::npos ? std::string_view::npos
                                                  : end - start);
@@ -1265,15 +1265,15 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         if (!expanded_path.empty() && std::filesystem::exists(expanded_path))
             new_path = expanded_path;
         if (std::filesystem::exists(bin_path)) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += bin_path;
         }
         if (!cfg_bin.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += cfg_bin;
         }
         if (!existing_path.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += existing_path;
         }
         platform::set_env_variable("PATH", new_path);
@@ -1431,7 +1431,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     //
     // ELF and PT_INTERP are a Linux concern; macOS has no `ldd` and Windows
     // has no loader to hand the file to.
-    if constexpr (platform::OS_NAME == "linux") {
+    if constexpr (platform::is_linux) {
         if (program_name == "ldd") {
             if (auto d = ldd_delegation_(argc, argv)) {
                 for (const auto& [name, value] : d->env) {
