@@ -129,6 +129,30 @@ int  kal_channel_adopt(struct kal_stream, struct kal_channel* out); /* 被启动
   的程序之后仍是它，所以不能按它放进去。都不需要实现自建登记表（7.1）。Windows 的单元是作业对象，不允许脱离，因此
   声明 `KAL_PROCESS_PROP_UNIT_HELD`。
 
+**按名字到达的通道**（同一个可选接口，0.26.3）：一对端点只到达自己启动的程序；会话的加入者、镜像的宿主侧都要
+到达一个不是自己启动、也没把一端交给自己的程序。这一项组合不出来（流的按名字会合 `kal_net_listen_at` 给出的是
+字节流，Linux 与 Windows 上它不能携带句柄），所以进 openkal，形状照搬第 11 节第 27 条的会合：
+
+```c
+struct kal_channel_listener { kal_uintptr h; };
+int  kal_channel_listen_at(struct kal_dir base, const char* name, kal_uintptr len, struct kal_channel_listener* out);
+int  kal_channel_accept(struct kal_channel_listener, struct kal_channel* out);
+int  kal_channel_connect_at(struct kal_dir base, const char* name, kal_uintptr len, struct kal_channel* out);
+void kal_channel_listener_close(struct kal_channel_listener);
+```
+
+- 名字的规则与第 27 条一致：一个分量；监听者创建它，已在是 `kal_err_exists`（包括已结束的监听者留下的）；关闭不
+  删除它；没人监听是 `kal_err_not_found`；目录的卷不声明 `KAL_FS_PROP_LOCAL_ENDPOINT` 时 `kal_err_not_supported`。
+- **能到达那个名字就是能连接**：谁能用一个服务，由谁持有那个目录决定，与一切授予同一条规则（7.13）。这与 Fuchsia
+  的 `/svc`、Plan 9 的 `/srv` 同一个思路：发现就是枚举被授予的目录（D31）。
+- 连接者在被接受之前就可以发送，消息在对端被接受时收到。超时与唤醒不进 openkal：服务在自己的线程里等 `accept`，
+  要它停下就连接自己的名字（组合）。
+- 自然形状：Linux 是同一种 `SOCK_SEQPACKET` 的监听 socket，绑在 `/proc/self/fd/<dir>/<name>`；macOS 的通道本来就是
+  本地流 socket，会合就是 `kal_net_listen_at` 的那一个；Windows 的本地 socket 不携带句柄，所以名字处是
+  `kal_net_listen_at` 的会合，连接者在上面交出它自己建的一对中的一端，接受者按取出的规则把那一端从连接者里取出——
+  连接者由 socket 报告的对端进程（`SIO_AF_UNIX_GETPEERPID`）认定，不由它自己说，并核对进程的创建时间，号码已被
+  别的进程重用时拒绝，不碰那个进程。
+
 **单元持有成员**：Windows 的作业对象天然如此（成员不能离开）；POSIX 的进程组可被成员用 `setsid`、`setpgid` 离开，
 openkal-linux、openkal-macos 拒绝这个属性（位为零）。它是一个事实而不是一个操作：上层据此选择隔离等级，而不是
 假设一个做不到的保证。
@@ -172,6 +196,21 @@ opencaps、openas 与它并列，按同一条规则（§3）。
 - 动词按能力声明，没有的回答"不可用及理由"（与 openhal §12 同一规则）。
 - E4 的 ok guest 里没有宿主系统：同一协议由 openkal 在机器剖面上的实现回答或拒绝，产品不变。
 - 它不提升权限、不常驻、没有别的程序可以连接的端点（主设计 §9.3 不变）。
+
+### 6.1 镜像怎样到达宿主之门
+
+镜像只能调用 openkal 声明的名字（SPEC 12.2），宿主之门的动词（身份、所有者、提权、命名空间、挂载）都不在其中，所以
+镜像经一个**它自己启动的原生程序**使用宿主之门：用 `spawn_options::input_channel` 把通道的一端放在那个程序的标准
+输入，之后一条消息一个请求，需要终端或描述符的动词把它们作为句柄带过去（提权时人的终端、沙箱后端要继承的描述符）。
+这正是主设计 §9.3 的形状（"经原生程序的标准流"），通道让它能携带句柄：
+
+- 不常驻：门随请求它的镜像启动、随通道关闭结束；没有按名字的端点，别的程序连不上（主设计 §9.3 不变）。
+- 本机构建的 xlings 不启动门：同一组动词在进程内直接调用，镜像与本机走同一个客户端接口，差别只在传输。
+- 门的程序是 xlings 本机构建的一个管道命令（`__door`），Luban 一侧是 `luban-init` 的同一组动词加它自己的；动词按
+  能力声明，没有的回答"不可用及理由"。
+- 会话（X3d）的宿主一侧（bwrap、seccomp、命名空间、按描述符号码传给外部工具的参数）在镜像里由门承担：门的进程
+  做监督者，加入者经 §4.4 的按名字到达连接它。按描述符号码与外部工具约定是宿主的事，不进 `mcpplibs.os`，也不进
+  openkal（7.13 只把三个流交给被启动的程序）。
 
 ## 7. 授予的路由归环境
 
@@ -218,6 +257,8 @@ openkal 的停止字（`kal_process_stop_requested`）一经接管就是整个�
 | D36 | 停止字按程序设计（§8）：启动时接管，取消树的根，不再路由信号；通用的部分进 `mcpplibs.os`（§8.1） | 建议 |
 | D37 | openkal 的最小模型（§4.4）：能组合的不进 openkal；新增的原子只有可选接口 `openkal.channel`（消息带流、目录、文件、通道的句柄；经标准流的位置到达被启动的程序）与属性位 `KAL_PROCESS_PROP_UNIT_HELD`；随 openkal 0.26.3 这个补丁版本（条款 8 允许新增可选接口与属性） | 建议 |
 | D38 | 带 agent 标识的进程由组合得到（§4.4）：声明的单元的引用加 openas 的主体、授予与受限、单元的限额、环境给的隔离等级；openkal 不认识 agent | 建议 |
+| D39 | 通道按名字到达（§4.4）：`kal_channel_listen_at`、`kal_channel_accept`、`kal_channel_connect_at`，第 27 条的会合用于通道；能到达名字即能连接，谁能用服务由谁持有目录决定；随 0.26.3 | 建议 |
+| D40 | 镜像经它启动的原生门程序使用宿主之门（§6.1）：通道放在门的标准输入，一条消息一个请求，终端与描述符作为句柄；本机构建在进程内直接调用同一组动词；会话的宿主一侧在镜像里由门承担 | 建议 |
 
 ## 10. 任务与依赖
 
@@ -242,7 +283,11 @@ Windows 上启动 `.bat`、`.cmd` 经系统的 cmd.exe，拒绝 cmd 当作语法
 `run_shell_command` 像 shell 那样启动作业（单元持有终端前台）。M4 的宿主之门协议族尚未开始。M6：openkal 0.26.3 加
 `openkal.channel` 与 `KAL_PROCESS_PROP_UNIT_HELD`（条款 7.22、第 11 节第 70 条，了结第 9 条）；openkal-linux 实现并通过
 符合性套件 438 项（含跨启动的通道），openkal-macos（本地流 socket 加分帧）、openkal-windows（消息模式管道，句柄由
-接收者从发送者取出；声明单元持有成员）已实现，待各自的 CI；`mcpplibs.os` 的通道表面在三者都通过之后。
+接收者从发送者取出；声明单元持有成员）已实现并通过各自的 CI；`mcpplibs.os` 的通道表面（`channel::endpoint`、
+`channel::stream`、`spawn_options::input_channel` 与 `endpoint::from_input`）完成，系统上按实现的名字引用，镜像里弱导入，
+Emscripten 没有。镜像的构建因此立了一条规则：`mcpplibs.os` 的公共代码只用镜像的版本组里的 openkal 已有的名字，
+之后的名字（钥匙串、通道、终端前台）在每个目标自己的单元里；os 的分支只为系统的构建钉 openkal 的分支，镜像与
+Emscripten 保留版本范围，xlings 的镜像也就不再需要自己钉 openkal。镜像链接剩 39 个名字，都属 X3d 与 X2b。
 
 ```
 M1 ── M2 ─┬─ M3 ── M4 ─┬─ M5
