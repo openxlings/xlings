@@ -11,7 +11,7 @@ namespace os = mcpplibs::os;
 namespace xlings::platform {
 
 // argv with a deadline, in a unit of its own that holds the terminal's foreground while it runs
-// (openkal 0.27, clause 7.20; mcpplibs.os spawn_options::foreground), so an editor or an installer
+// (openkal 0.26.3, clause 7.20; mcpplibs.os spawn_options::foreground), so an editor or an installer
 // drawing progress is not stopped the first time it touches the terminal. Late, the program is asked
 // to end, given two seconds, and its unit is then ended whole (124); a unit cannot be asked politely
 // (openkal), its program can. The foreground is taken back once it has ended. The program is found
@@ -35,7 +35,7 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
         o.program = *found;
     }
     // The program's handle is released before the foreground is taken back: an ended program the
-    // system keeps until it is collected is still a member of its unit (openkal 0.27, clause 7.20).
+    // system keeps until it is collected is still a member of its unit (openkal 0.26.3, clause 7.20).
     int code = 126;
     {
         auto p = os::process::process::spawn(o);

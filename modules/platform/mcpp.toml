@@ -40,7 +40,7 @@ runtime = { path = "../runtime" }   # cancellation
 
 [dependencies.mcpplibs]
 # The system below xlings (design 2026-12-11 §9): its platform constants and what it answers.
-# 0.4.11 (openkal 0.27: a unit in the terminal's foreground, a start without a controlling
+# 0.4.11 (openkal 0.26.3: a unit in the terminal's foreground, a start without a controlling
 # terminal) from its split branch until it is released (design O3, O4).
 os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/split" }
 
