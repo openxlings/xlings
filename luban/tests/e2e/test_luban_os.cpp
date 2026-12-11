@@ -734,7 +734,7 @@ state {}
 
 Suite LubanOs__AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt{"LubanOs.AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-FIRST-USE"}, clause{"LUBAN-WELCOME"}, clause{"LUBAN-OS-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
-    auto home = tk::Home::isolated("luban-os-first-use");
+    auto home = tk::Home::isolated("luban-os-first-use", true);
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto made = home.root() / "made.ppm", st = home.root() / "first.json";
     auto r = run_script(home, std::format(R"(wait quick-start
@@ -1076,7 +1076,7 @@ expect view quick-start
 // has what the archive carried -- the whole way, as a person does it.
 Suite LubanOs__AnImportedSystemHasWhatItsArchiveCarried{"LubanOs.AnImportedSystemHasWhatItsArchiveCarried", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-IMPORT"}, clause{"LUBAN-OS-FIRST-USE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
-    auto home = tk::Home::isolated("luban-os-import");
+    auto home = tk::Home::isolated("luban-os-import", true);
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto file = home.root() / "shared-box.luban";
     write_luban_(file, shared_box_manifest_(), {{"root/carried.txt", "carried-across\n"}});
