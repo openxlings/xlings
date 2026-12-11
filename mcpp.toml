@@ -192,12 +192,6 @@ linkage = "static"
 [target.aarch64-linux-musl]
 linkage = "static"
 
-# openkal 0.26.3 from its split branch until it is released (mcpplibs/openkal#74): mcpplibs.os
-# takes it by git, and an image's C library (openkal-musl, "^0.26") by version; the root settles
-# the two. Removed once mcpplibs.os names a release.
-[target.'cfg(os = "openkal")'.dependencies.mcpplibs]
-openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/split" }
-
 [dependencies]
 libs     = { path = "modules/libs" }
 runtime  = { path = "modules/runtime" }
