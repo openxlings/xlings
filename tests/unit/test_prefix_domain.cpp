@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 namespace d = xlings::home::prefix_domain;
 namespace producer = xlings::home::domain_producer;
 
-Suite PrefixDomain__SameOwnerStillRejectsInvalidHomeAuthority{"PrefixDomain.SameOwnerStillRejectsInvalidHomeAuthority", tag{"area:home"}, clause{"DOM-LAYOUTS"}, [] {
+UTest PrefixDomain__SameOwnerStillRejectsInvalidHomeAuthority{"PrefixDomain.SameOwnerStillRejectsInvalidHomeAuthority", tag{"area:home"}, clause{"DOM-LAYOUTS"}, [] {
     auto home = tk::Home::isolated("domain-owner-marker");
     const auto owner = fs::canonical(home.dir());
     tk::write_file(owner / ".xlings-home", R"({"mode":"root","layout":"invalid"})");
@@ -31,7 +31,7 @@ Suite PrefixDomain__SameOwnerStillRejectsInvalidHomeAuthority{"PrefixDomain.Same
     expect(eq(valid->layout, "single"));
 }};
 
-Suite PrefixDomain__DistinctOwnersReserveIndependentDomainsWithoutHostWrites{"PrefixDomain.DistinctOwnersReserveIndependentDomainsWithoutHostWrites", tag{"area:home"}, clause{"DOM-LAYOUTS"}, clause{"DOM-BUILD-INSIDE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest PrefixDomain__DistinctOwnersReserveIndependentDomainsWithoutHostWrites{"PrefixDomain.DistinctOwnersReserveIndependentDomainsWithoutHostWrites", tag{"area:home"}, clause{"DOM-LAYOUTS"}, clause{"DOM-BUILD-INSIDE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto first = tk::Home::isolated("domain-first");
     auto second = tk::Home::isolated("domain-second");
     const auto missing = first.root() / "absent-system";
@@ -47,7 +47,7 @@ Suite PrefixDomain__DistinctOwnersReserveIndependentDomainsWithoutHostWrites{"Pr
     expect(eq(nlohmann::json::parse(tk::read_file(one->physicalHome / ".xlings-domain.json"))["owner_home"], fs::canonical(first.dir()).generic_string()));
 }};
 
-Suite PrefixDomain__UnknownPrivateTreesAndRedirectedParentsArePreserved{"PrefixDomain.UnknownPrivateTreesAndRedirectedParentsArePreserved", tag{"area:home"}, clause{"DOM-LAYOUTS"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest PrefixDomain__UnknownPrivateTreesAndRedirectedParentsArePreserved{"PrefixDomain.UnknownPrivateTreesAndRedirectedParentsArePreserved", tag{"area:home"}, clause{"DOM-LAYOUTS"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("domain-unknown");
     const auto missing = home.root() / "absent-system";
     const auto privateHome = home.dir() / "domains/xlings/private";
@@ -62,7 +62,7 @@ Suite PrefixDomain__UnknownPrivateTreesAndRedirectedParentsArePreserved{"PrefixD
     }
 }};
 
-Suite PrefixDomain__SystemSourceIsCheckedReadOnlyAndPinnedAgainstDrift{"PrefixDomain.SystemSourceIsCheckedReadOnlyAndPinnedAgainstDrift", tag{"area:home"}, clause{"DOM-LAYOUTS"}, clause{"HOME-LAYER-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest PrefixDomain__SystemSourceIsCheckedReadOnlyAndPinnedAgainstDrift{"PrefixDomain.SystemSourceIsCheckedReadOnlyAndPinnedAgainstDrift", tag{"area:home"}, clause{"DOM-LAYOUTS"}, clause{"HOME-LAYER-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("domain-system-proof");
     const auto system = home.root() / "system";
     tk::write_file(system / ".xlings-home", R"({"mode":"multi","layout":2})");
@@ -82,7 +82,7 @@ Suite PrefixDomain__SystemSourceIsCheckedReadOnlyAndPinnedAgainstDrift{"PrefixDo
     expect(!static_cast<bool>(d::resolve(home.dir(), "/xlings", system)));
 }};
 
-Suite PrefixDomain__TypedMappingsRejectTraversalAndKeepPhysicalAuthority{"PrefixDomain.TypedMappingsRejectTraversalAndKeepPhysicalAuthority", tag{"area:home"}, clause{"DOM-PREFIX"}, clause{"DOM-LAYOUTS"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest PrefixDomain__TypedMappingsRejectTraversalAndKeepPhysicalAuthority{"PrefixDomain.TypedMappingsRejectTraversalAndKeepPhysicalAuthority", tag{"area:home"}, clause{"DOM-PREFIX"}, clause{"DOM-LAYOUTS"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("domain-maps");
     auto domain = d::resolve(home.dir(), "/xlings", home.root() / "absent-system");
     expect(fatal(static_cast<bool>(domain))) << domain.error();
@@ -94,7 +94,7 @@ Suite PrefixDomain__TypedMappingsRejectTraversalAndKeepPhysicalAuthority{"Prefix
     expect(!static_cast<bool>(d::map_guest(*domain, home.dir() / "data/xpkgs/tool/1")));
 }};
 
-Suite PrefixDomain__ProducerCannotPublishAnUncommittedOrForeignControlScope{"PrefixDomain.ProducerCannotPublishAnUncommittedOrForeignControlScope", tag{"area:home"}, clause{"DOM-BUILD-INSIDE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest PrefixDomain__ProducerCannotPublishAnUncommittedOrForeignControlScope{"PrefixDomain.ProducerCannotPublishAnUncommittedOrForeignControlScope", tag{"area:home"}, clause{"DOM-BUILD-INSIDE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("domain-control-proof");
     auto domain = d::resolve(home.dir(), "/xlings", home.root() / "absent-system");
     expect(fatal(static_cast<bool>(domain))); expect(fatal(static_cast<bool>(d::prepare_private(*domain))));
@@ -115,7 +115,7 @@ Suite PrefixDomain__ProducerCannotPublishAnUncommittedOrForeignControlScope{"Pre
     expect(!static_cast<bool>(producer::read_scope(home.dir(), "demo")));
 }};
 
-Suite PrefixDomain__KnownLegacyRootLayoutMigratesWithoutAcceptingUnknownNumbers{"PrefixDomain.KnownLegacyRootLayoutMigratesWithoutAcceptingUnknownNumbers", tag{"area:home"}, clause{"DOM-LAYOUTS"}, [] {
+UTest PrefixDomain__KnownLegacyRootLayoutMigratesWithoutAcceptingUnknownNumbers{"PrefixDomain.KnownLegacyRootLayoutMigratesWithoutAcceptingUnknownNumbers", tag{"area:home"}, clause{"DOM-LAYOUTS"}, [] {
     auto home = tk::Home::isolated("domain-legacy-layout");
     for (const auto* layout : {"multi", "single"}) {
         tk::write_file(home.dir() / ".xlings-home", nlohmann::json{{"mode", "root"}, {"layout", 2},

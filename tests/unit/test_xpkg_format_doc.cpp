@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 
-Suite XpkgFormatDoc__TheSitesCopyIsTheSpecificationOfTheLibxpkgBuiltWith{"XpkgFormatDoc.TheSitesCopyIsTheSpecificationOfTheLibxpkgBuiltWith", tag{"area:xim"}, clause{"XPKG-API-MANIFEST"}, [] {
+UTest XpkgFormatDoc__TheSitesCopyIsTheSpecificationOfTheLibxpkgBuiltWith{"XpkgFormatDoc.TheSitesCopyIsTheSpecificationOfTheLibxpkgBuiltWith", tag{"area:xim"}, clause{"XPKG-API-MANIFEST"}, [] {
     const auto doc = fs::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path() / "docs" / "specs" / "xpkg.md";
     std::ifstream in(doc, std::ios::binary);
     expect(fatal(static_cast<bool>(in))) << doc;

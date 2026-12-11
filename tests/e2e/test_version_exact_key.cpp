@@ -65,7 +65,7 @@ fs::path payload_(const tk::Home& home, std::string_view version) {
 
 }  // namespace
 
-Suite VersionExactKey__AnActiveLongerVersionDoesNotAnswerTheExactEntry{"VersionExactKey.AnActiveLongerVersionDoesNotAnswerTheExactEntry", tag{"area:xim"}, clause{"VERSION-EXACT-KEY"}, cap::xlings_bin, [] {
+E2E VersionExactKey__AnActiveLongerVersionDoesNotAnswerTheExactEntry{"VersionExactKey.AnActiveLongerVersionDoesNotAnswerTheExactEntry", tag{"area:xim"}, clause{"VERSION-EXACT-KEY"}, cap::xlings_bin, [] {
     auto home = home_("version-exact-active");
     const auto first = home.xlings({"install", "fixture:rt@2.44.2", "-y"});
     expect(fatal(eq(first.exit_code, 0))) << first.transcript();
@@ -80,7 +80,7 @@ Suite VersionExactKey__AnActiveLongerVersionDoesNotAnswerTheExactEntry{"VersionE
     expect(!static_cast<bool>(fs::exists(payload_(home, "2.44.3")))) << range.transcript();
 }};
 
-Suite VersionExactKey__TheExactEntryAndALongerOneInOneCommandAreTwoPayloads{"VersionExactKey.TheExactEntryAndALongerOneInOneCommandAreTwoPayloads", tag{"area:xim"}, clause{"VERSION-EXACT-KEY"}, cap::xlings_bin, [] {
+E2E VersionExactKey__TheExactEntryAndALongerOneInOneCommandAreTwoPayloads{"VersionExactKey.TheExactEntryAndALongerOneInOneCommandAreTwoPayloads", tag{"area:xim"}, clause{"VERSION-EXACT-KEY"}, cap::xlings_bin, [] {
     auto home = home_("version-exact-plan");
     const auto both = home.xlings({"install", "fixture:rt@2.44", "fixture:rt@2.44.3", "-y"});
     expect(fatal(eq(both.exit_code, 0))) << both.transcript();

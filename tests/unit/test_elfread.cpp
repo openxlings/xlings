@@ -44,7 +44,7 @@ struct TempDir {
 
 }  // namespace
 
-Suite ElfRead__ReadsInterpreterAndRunpath{"ElfRead.ReadsInterpreterAndRunpath", [] {
+UTest ElfRead__ReadsInterpreterAndRunpath{"ElfRead.ReadsInterpreterAndRunpath", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "exe", {
         .interp  = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -66,7 +66,7 @@ Suite ElfRead__ReadsInterpreterAndRunpath{"ElfRead.ReadsInterpreterAndRunpath", 
 // were calibrated against that reader. Concatenating the two -- the obvious
 // "be thorough" mistake -- would make every binary carrying both tags report
 // search paths the loader never consults.
-Suite ElfRead__RunpathWinsOverRpathAndDoesNotConcatenate{"ElfRead.RunpathWinsOverRpathAndDoesNotConcatenate", [] {
+UTest ElfRead__RunpathWinsOverRpathAndDoesNotConcatenate{"ElfRead.RunpathWinsOverRpathAndDoesNotConcatenate", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "both", {
         .interp  = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -81,7 +81,7 @@ Suite ElfRead__RunpathWinsOverRpathAndDoesNotConcatenate{"ElfRead.RunpathWinsOve
     expect(static_cast<bool>(info->fromRunpath));
 }};
 
-Suite ElfRead__FallsBackToRpathWhenNoRunpath{"ElfRead.FallsBackToRpathWhenNoRunpath", [] {
+UTest ElfRead__FallsBackToRpathWhenNoRunpath{"ElfRead.FallsBackToRpathWhenNoRunpath", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "legacy", {
         .interp = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -99,7 +99,7 @@ Suite ElfRead__FallsBackToRpathWhenNoRunpath{"ElfRead.FallsBackToRpathWhenNoRunp
 // expressed this as "patchelf exited non-zero, so the string is empty"; this
 // one has to say the same thing, because the caller skips on an empty
 // interpreter and a change here would silently widen or narrow the audit.
-Suite ElfRead__NoInterpreterIsReadNotAnError{"ElfRead.NoInterpreterIsReadNotAnError", [] {
+UTest ElfRead__NoInterpreterIsReadNotAnError{"ElfRead.NoInterpreterIsReadNotAnError", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "lib.so", {
         .runpath = "/store/somewhere/lib",
@@ -111,7 +111,7 @@ Suite ElfRead__NoInterpreterIsReadNotAnError{"ElfRead.NoInterpreterIsReadNotAnEr
     expect(fatal(eq(info->searchPaths.size(), 1u)));
 }};
 
-Suite ElfRead__NonElfIsNullopt{"ElfRead.NonElfIsNullopt", [] {
+UTest ElfRead__NonElfIsNullopt{"ElfRead.NonElfIsNullopt", [] {
     TempDir tmp;
     const auto file = tmp.root / "script.sh";
     std::ofstream(file) << "#!/bin/sh\necho hello\n";
@@ -120,7 +120,7 @@ Suite ElfRead__NonElfIsNullopt{"ElfRead.NonElfIsNullopt", [] {
     expect(!static_cast<bool>(er::read(file).has_value()));
 }};
 
-Suite ElfRead__MissingFileIsNullopt{"ElfRead.MissingFileIsNullopt", [] {
+UTest ElfRead__MissingFileIsNullopt{"ElfRead.MissingFileIsNullopt", [] {
     TempDir tmp;
     expect(!static_cast<bool>(er::read(tmp.root / "does-not-exist").has_value()));
     expect(!static_cast<bool>(er::is_elf(tmp.root / "does-not-exist")));
@@ -131,7 +131,7 @@ Suite ElfRead__MissingFileIsNullopt{"ElfRead.MissingFileIsNullopt", [] {
 // The failure this guards is specific: reading a string field without checking
 // that it is NUL-terminated inside the file yields whatever trailing bytes
 // exist, which formats as a path and compares as a path and is not one.
-Suite ElfRead__TruncatedFileDoesNotInventFields{"ElfRead.TruncatedFileDoesNotInventFields", [] {
+UTest ElfRead__TruncatedFileDoesNotInventFields{"ElfRead.TruncatedFileDoesNotInventFields", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "truncated", {
         .interp  = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -152,7 +152,7 @@ Suite ElfRead__TruncatedFileDoesNotInventFields{"ElfRead.TruncatedFileDoesNotInv
     }
 }};
 
-Suite ElfRead__DynamicWithoutStrtabYieldsNoPaths{"ElfRead.DynamicWithoutStrtabYieldsNoPaths", [] {
+UTest ElfRead__DynamicWithoutStrtabYieldsNoPaths{"ElfRead.DynamicWithoutStrtabYieldsNoPaths", [] {
     TempDir tmp;
     auto file = tk::write_elf(tmp.root / "nostrtab", {
         .interp = "/store/glibc/2.39/lib64/ld-linux-x86-64.so.2",
@@ -167,7 +167,7 @@ Suite ElfRead__DynamicWithoutStrtabYieldsNoPaths{"ElfRead.DynamicWithoutStrtabYi
 
 // The libraries it names, in the order the loader loads them (a Luban
 // system's self-check resolves each, design 2026-10-16 L §11).
-Suite ElfRead__NeededIsEveryLibraryInOrder{"ElfRead.NeededIsEveryLibraryInOrder", [] {
+UTest ElfRead__NeededIsEveryLibraryInOrder{"ElfRead.NeededIsEveryLibraryInOrder", [] {
     const auto dir = std::filesystem::temp_directory_path() / std::format("elfread-needed-{}", mcpplibs::mtest::seed());
     std::filesystem::create_directories(dir);
     const auto file = tk::write_elf(dir / "prog", {.interp = "/lib64/ld-linux-x86-64.so.2", .runpath = "$ORIGIN/../lib",
@@ -186,7 +186,7 @@ Suite ElfRead__NeededIsEveryLibraryInOrder{"ElfRead.NeededIsEveryLibraryInOrder"
 // The machine a file is for, and the one table that names it (design
 // 2026-11-27 §5.1): every architecture this client is built for is in
 // libxpkg's table, and on Linux this test binary's own header names the host.
-Suite ElfRead__ReadsTheMachineAndTheClassAndTheTableNamesThem{"ElfRead.ReadsTheMachineAndTheClassAndTheTableNamesThem", tag{"area:xim"}, clause{"ARCH-IDENTITY"}, [] {
+UTest ElfRead__ReadsTheMachineAndTheClassAndTheTableNamesThem{"ElfRead.ReadsTheMachineAndTheClassAndTheTableNamesThem", tag{"area:xim"}, clause{"ARCH-IDENTITY"}, [] {
     namespace xp = mcpplibs::xpkg;
     TempDir tmp;
     auto arm = er::read(tk::write_elf(tmp.root / "arm", {.machine = 183}));
@@ -233,7 +233,7 @@ Suite ElfRead__ReadsTheMachineAndTheClassAndTheTableNamesThem{"ElfRead.ReadsTheM
 //   XLINGS_ELFREAD_ORACLE=/path/to/patchelf \
 //   XLINGS_ELFREAD_STORE=$HOME/.xlings/data/xpkgs \
 //     mcpp test
-Suite ElfRead__AgreesWithPatchelfOverARealStore{"ElfRead.AgreesWithPatchelfOverARealStore", [] {
+UTest ElfRead__AgreesWithPatchelfOverARealStore{"ElfRead.AgreesWithPatchelfOverARealStore", [] {
     const char* oracle = std::getenv("XLINGS_ELFREAD_ORACLE");
     const char* store  = std::getenv("XLINGS_ELFREAD_STORE");
     if (!oracle || !store) {

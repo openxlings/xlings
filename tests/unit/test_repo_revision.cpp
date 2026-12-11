@@ -50,7 +50,7 @@ constexpr std::string_view kSha = "288efe5a1b2c3d4e5f60718293a4b5c6d7e8f901";
 
 }  // namespace
 
-Suite RepoRevision__ReadsALooseRef{"RepoRevision.ReadsALooseRef", [] {
+UTest RepoRevision__ReadsALooseRef{"RepoRevision.ReadsALooseRef", [] {
     RepoFixture fx{"loose"};
     fx.write(".git/HEAD", "ref: refs/heads/main\n");
     fx.write(".git/refs/heads/main", std::string(kSha) + "\n");
@@ -59,7 +59,7 @@ Suite RepoRevision__ReadsALooseRef{"RepoRevision.ReadsALooseRef", [] {
     expect(eq(xim::get_repo_revision_label(fx.dir), "288efe5"));
 }};
 
-Suite RepoRevision__FallsBackToPackedRefs{"RepoRevision.FallsBackToPackedRefs", [] {
+UTest RepoRevision__FallsBackToPackedRefs{"RepoRevision.FallsBackToPackedRefs", [] {
     RepoFixture fx{"packed"};
     fx.write(".git/HEAD", "ref: refs/heads/main\n");
     fx.write(".git/packed-refs",
@@ -74,7 +74,7 @@ Suite RepoRevision__FallsBackToPackedRefs{"RepoRevision.FallsBackToPackedRefs", 
 // differently, and packed-refs compared on an exact length -- so one CRLF
 // turned a readable revision into "no revision", and the caller silently
 // printed the older, less useful message.
-Suite RepoRevision__PackedRefsWithCrlfStillResolves{"RepoRevision.PackedRefsWithCrlfStillResolves", [] {
+UTest RepoRevision__PackedRefsWithCrlfStillResolves{"RepoRevision.PackedRefsWithCrlfStillResolves", [] {
     RepoFixture fx{"packed-crlf"};
     fx.write(".git/HEAD", "ref: refs/heads/main\r\n");
     fx.write(".git/packed-refs",
@@ -86,7 +86,7 @@ Suite RepoRevision__PackedRefsWithCrlfStillResolves{"RepoRevision.PackedRefsWith
 }};
 
 // A ref whose name is a PREFIX of another must not match it.
-Suite RepoRevision__PackedRefsMatchesTheWholeRefName{"RepoRevision.PackedRefsMatchesTheWholeRefName", [] {
+UTest RepoRevision__PackedRefsMatchesTheWholeRefName{"RepoRevision.PackedRefsMatchesTheWholeRefName", [] {
     RepoFixture fx{"packed-prefix"};
     fx.write(".git/HEAD", "ref: refs/heads/main\n");
     fx.write(".git/packed-refs",
@@ -96,7 +96,7 @@ Suite RepoRevision__PackedRefsMatchesTheWholeRefName{"RepoRevision.PackedRefsMat
     expect(eq(xim::get_repo_head_hash(fx.dir), kSha));
 }};
 
-Suite RepoRevision__DetachedHeadIsAlreadyTheSha{"RepoRevision.DetachedHeadIsAlreadyTheSha", [] {
+UTest RepoRevision__DetachedHeadIsAlreadyTheSha{"RepoRevision.DetachedHeadIsAlreadyTheSha", [] {
     RepoFixture fx{"detached"};
     fx.write(".git/HEAD", std::string(kSha) + "\n");
     expect(eq(xim::get_repo_head_hash(fx.dir), kSha));
@@ -105,7 +105,7 @@ Suite RepoRevision__DetachedHeadIsAlreadyTheSha{"RepoRevision.DetachedHeadIsAlre
 // The shape a packaged index install produces: no `.git` at all. A reader
 // that only knows git returns nothing here and takes the whole feature with
 // it -- which is exactly what the replaced one did.
-Suite RepoRevision__AnArtifactIndexHasNoGitAndStillHasAnIdentity{"RepoRevision.AnArtifactIndexHasNoGitAndStillHasAnIdentity", [] {
+UTest RepoRevision__AnArtifactIndexHasNoGitAndStillHasAnIdentity{"RepoRevision.AnArtifactIndexHasNoGitAndStillHasAnIdentity", [] {
     RepoFixture fx{"artifact"};
     std::error_code ec;
     fs::remove_all(fx.dir / ".git", ec);
@@ -117,7 +117,7 @@ Suite RepoRevision__AnArtifactIndexHasNoGitAndStillHasAnIdentity{"RepoRevision.A
            "into something that looks like a sha";
 }};
 
-Suite RepoRevision__ADirectoryThatIsNeitherAnswersNothing{"RepoRevision.ADirectoryThatIsNeitherAnswersNothing", [] {
+UTest RepoRevision__ADirectoryThatIsNeitherAnswersNothing{"RepoRevision.ADirectoryThatIsNeitherAnswersNothing", [] {
     RepoFixture fx{"neither"};
     std::error_code ec;
     fs::remove_all(fx.dir / ".git", ec);
@@ -127,7 +127,7 @@ Suite RepoRevision__ADirectoryThatIsNeitherAnswersNothing{"RepoRevision.ADirecto
 
 // A dangling symbolic ref is "we could not read one", not a revision. The
 // truncating label must not turn `ref: re` into something sha-shaped.
-Suite RepoRevision__AnUnresolvableRefIsNotARevision{"RepoRevision.AnUnresolvableRefIsNotARevision", [] {
+UTest RepoRevision__AnUnresolvableRefIsNotARevision{"RepoRevision.AnUnresolvableRefIsNotARevision", [] {
     RepoFixture fx{"dangling"};
     fx.write(".git/HEAD", "ref: refs/heads/gone\n");
     expect(static_cast<bool>(xim::get_repo_head_hash(fx.dir).empty()));
@@ -136,14 +136,14 @@ Suite RepoRevision__AnUnresolvableRefIsNotARevision{"RepoRevision.AnUnresolvable
 // Staleness, not identity -- and only this can decide whether `xlings update`
 // is useful advice. A directory with no timestamps to read answers -1, which
 // is "unknown" rather than "fresh".
-Suite RepoRevision__SyncAgeIsUnknownWhenThereIsNothingToRead{"RepoRevision.SyncAgeIsUnknownWhenThereIsNothingToRead", [] {
+UTest RepoRevision__SyncAgeIsUnknownWhenThereIsNothingToRead{"RepoRevision.SyncAgeIsUnknownWhenThereIsNothingToRead", [] {
     RepoFixture fx{"age-none"};
     std::error_code ec;
     fs::remove_all(fx.dir, ec);
     expect(eq(xim::get_repo_sync_age_seconds(fx.dir), -1));
 }};
 
-Suite RepoRevision__SyncAgeReadsAFetchThatJustHappened{"RepoRevision.SyncAgeReadsAFetchThatJustHappened", [] {
+UTest RepoRevision__SyncAgeReadsAFetchThatJustHappened{"RepoRevision.SyncAgeReadsAFetchThatJustHappened", [] {
     RepoFixture fx{"age-fresh"};
     fx.write(".git/FETCH_HEAD", std::string(kSha) + "\tbranch 'main'\n");
     const auto age = xim::get_repo_sync_age_seconds(fx.dir);

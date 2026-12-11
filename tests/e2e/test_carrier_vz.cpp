@@ -22,7 +22,7 @@ std::string read_or_empty(const fs::path& p) {
 }
 }  // namespace
 
-Suite CarrierVz__WithoutItsHelperTheCarrierIsRefusedWithTheRoute{"CarrierVz.WithoutItsHelperTheCarrierIsRefusedWithTheRoute", tag{"area:subos"}, clause{"CARRIER-UNAVAILABLE"}, [] {
+E2E CarrierVz__WithoutItsHelperTheCarrierIsRefusedWithTheRoute{"CarrierVz.WithoutItsHelperTheCarrierIsRefusedWithTheRoute", tag{"area:subos"}, clause{"CARRIER-UNAVAILABLE"}, [] {
     const auto* vz = xlings::carrier::find("vz");
     expect(fatal(ne(vz, nullptr)));
     auto home = tk::Home::isolated("carrier-vz-none");
@@ -31,7 +31,7 @@ Suite CarrierVz__WithoutItsHelperTheCarrierIsRefusedWithTheRoute{"CarrierVz.With
     expect(!static_cast<bool>(p.route.empty()));
 }};
 
-Suite CarrierVz__AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper{"CarrierVz.AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper", tag{"area:subos"}, clause{"CARRIER-VZ-LIFECYCLE"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E CarrierVz__AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper{"CarrierVz.AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper", tag{"area:subos"}, clause{"CARRIER-VZ-LIFECYCLE"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("carrier-vz");
     const auto vms = home.root() / "vz";
     fs::create_directories(vms);

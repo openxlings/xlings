@@ -62,7 +62,7 @@ tk::RunResult agent_on_pty(const tk::Home& home, std::vector<std::string> args,
 
 }  // namespace
 
-Suite AgentContract__NoCommandWaitsForInput{"AgentContract.NoCommandWaitsForInput", tag{"area:cli"}, tag{"slow"}, clause{"AGENT-NO-PROMPT"}, cap::pty, cap::xlings_bin, [] {
+E2E AgentContract__NoCommandWaitsForInput{"AgentContract.NoCommandWaitsForInput", tag{"area:cli"}, tag{"slow"}, clause{"AGENT-NO-PROMPT"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-scan");
     fs::create_directories(home.dir() / "subos" / "default");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -85,7 +85,7 @@ Suite AgentContract__NoCommandWaitsForInput{"AgentContract.NoCommandWaitsForInpu
     expect(gt(scanned, 15u));
 }};
 
-Suite AgentContract__AMissingConfirmationRefusesWithExit2AndDeletesNothing{"AgentContract.AMissingConfirmationRefusesWithExit2AndDeletesNothing", tag{"area:cli"}, tag{"medium"}, clause{"EXIT-2-CONFIRM"}, clause{"AGENT-NO-PROMPT"}, clause{"UX-AGENT-NO-PROMPT"}, cap::pty, cap::xlings_bin, [] {
+E2E AgentContract__AMissingConfirmationRefusesWithExit2AndDeletesNothing{"AgentContract.AMissingConfirmationRefusesWithExit2AndDeletesNothing", tag{"area:cli"}, tag{"medium"}, clause{"EXIT-2-CONFIRM"}, clause{"AGENT-NO-PROMPT"}, clause{"UX-AGENT-NO-PROMPT"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-confirm");
     fs::create_directories(home.dir() / "subos" / "default");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -99,7 +99,7 @@ Suite AgentContract__AMissingConfirmationRefusesWithExit2AndDeletesNothing{"Agen
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos" / "box")));
 }};
 
-Suite AgentContract__TheAudienceIsDeclaredByTheEnvironmentToo{"AgentContract.TheAudienceIsDeclaredByTheEnvironmentToo", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-DECLARED"}, cap::pty, cap::xlings_bin, [] {
+E2E AgentContract__TheAudienceIsDeclaredByTheEnvironmentToo{"AgentContract.TheAudienceIsDeclaredByTheEnvironmentToo", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-DECLARED"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-declared");
     fs::create_directories(home.dir() / "subos" / "default");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -118,7 +118,7 @@ Suite AgentContract__TheAudienceIsDeclaredByTheEnvironmentToo{"AgentContract.The
     expect(eq(home.xlings(human).exit_code, 0));
 }};
 
-Suite AgentContract__AChoiceWithoutADefaultIsAnErrorWithCandidates{"AgentContract.AChoiceWithoutADefaultIsAnErrorWithCandidates", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-CANDIDATES"}, cap::pty, cap::xlings_bin, [] {
+E2E AgentContract__AChoiceWithoutADefaultIsAnErrorWithCandidates{"AgentContract.AChoiceWithoutADefaultIsAnErrorWithCandidates", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-CANDIDATES"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("agent-candidates");
     fs::create_directories(home.dir() / "subos" / "default");
     expect(fatal(eq(home.xlings({"subos", "new", "box-a"}).exit_code, 0)));
@@ -130,7 +130,7 @@ Suite AgentContract__AChoiceWithoutADefaultIsAnErrorWithCandidates{"AgentContrac
     expect(ne(r.out.find("box-b"), std::string::npos)) << r.transcript();
 }};
 
-Suite AgentContract__TheDeclarationReachesTheXlingsInsideASandbox{"AgentContract.TheDeclarationReachesTheXlingsInsideASandbox", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-ENV-PROPAGATES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E AgentContract__TheDeclarationReachesTheXlingsInsideASandbox{"AgentContract.TheDeclarationReachesTheXlingsInsideASandbox", tag{"area:cli"}, tag{"medium"}, clause{"AGENT-ENV-PROPAGATES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("agent-inside");
     home.seed_sandbox_backend();
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));

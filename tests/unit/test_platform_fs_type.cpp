@@ -36,7 +36,7 @@ struct RuntimeDir {
 
 }  // namespace
 
-Suite PlatformFsType__TheMountTableNamesTheFilesystemByItsDevice{"PlatformFsType.TheMountTableNamesTheFilesystemByItsDevice", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
+UTest PlatformFsType__TheMountTableNamesTheFilesystemByItsDevice{"PlatformFsType.TheMountTableNamesTheFilesystemByItsDevice", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
     expect(eq(p::mount_table_type(kMachine, 0, 21), "9p"));
     expect(eq(p::mount_table_type(kMachine, 0, 22), "9p"));
     expect(eq(p::mount_table_type(kMachine, 0, 23), "virtiofs")) << "a bind of a share is the share's";
@@ -47,21 +47,21 @@ Suite PlatformFsType__TheMountTableNamesTheFilesystemByItsDevice{"PlatformFsType
     expect(eq(p::mount_table_type("garbage line\n1 2 0:21 / /\n", 0, 21), "")) << "a line cut short names nothing";
 }};
 
-Suite PlatformFsType__AnotherMachinesFilesystemIsRemote{"PlatformFsType.AnotherMachinesFilesystemIsRemote", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
+UTest PlatformFsType__AnotherMachinesFilesystemIsRemote{"PlatformFsType.AnotherMachinesFilesystemIsRemote", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
     for (const auto* type : {"9p", "virtiofs", "nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse", "fuse.sshfs"})
         expect(static_cast<bool>(p::remote_type(type))) << type;
     for (const auto* type : {"ext4", "xfs", "btrfs", "tmpfs", "overlay", "apfs", "NTFS", ""})
         expect(!static_cast<bool>(p::remote_type(type))) << type;
 }};
 
-Suite PlatformFsType__TheHomesFilesystemIsNamedHere{"PlatformFsType.TheHomesFilesystemIsNamedHere", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
+UTest PlatformFsType__TheHomesFilesystemIsNamedHere{"PlatformFsType.TheHomesFilesystemIsNamedHere", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
     auto home = tk::Home::isolated("fs-type");
     const auto caps = p::probe_fs_caps(home.root());
     expect(!static_cast<bool>(caps.type.empty()));
     if constexpr (tk::is_linux) expect(!static_cast<bool>(caps.type.starts_with("0x"))) << "the mount table names it: " << caps.type;
 }};
 
-Suite PlatformFsType__ALocalPrivateDirectoryIsOnlyTheUsers{"PlatformFsType.ALocalPrivateDirectoryIsOnlyTheUsers", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
+UTest PlatformFsType__ALocalPrivateDirectoryIsOnlyTheUsers{"PlatformFsType.ALocalPrivateDirectoryIsOnlyTheUsers", tag{"area:platform"}, clause{"PLATFORM-FS-TYPE"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "owner-only modes are POSIX's").str());
     auto home = tk::Home::isolated("fs-private");
     const auto runtime = home.root() / "runtime";
@@ -81,7 +81,7 @@ Suite PlatformFsType__ALocalPrivateDirectoryIsOnlyTheUsers{"PlatformFsType.ALoca
     }
 }};
 
-Suite PlatformEnvList__AnEmptyXdgListKeepsWhatItMeant{"PlatformEnvList.AnEmptyXdgListKeepsWhatItMeant", tag{"area:platform"}, clause{"PLATFORM-ENV-LIST-DEFAULT"}, [] {
+UTest PlatformEnvList__AnEmptyXdgListKeepsWhatItMeant{"PlatformEnvList.AnEmptyXdgListKeepsWhatItMeant", tag{"area:platform"}, clause{"PLATFORM-ENV-LIST-DEFAULT"}, [] {
     if constexpr (tk::is_windows) {
         expect(eq(p::list_default("XDG_DATA_DIRS"), ""));
         return;

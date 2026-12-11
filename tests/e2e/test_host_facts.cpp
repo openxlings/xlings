@@ -75,7 +75,7 @@ struct Fixture {
 
 }  // namespace
 
-Suite HostFacts__TheRecordIsKeptAndAChangedFactIsConfiguredAgainWhereItIsUsed{"HostFacts.TheRecordIsKeptAndAChangedFactIsConfiguredAgainWhereItIsUsed", tag{"area:xim"}, tag{"medium"}, clause{"XIM-HOST-FACTS"}, cap::xlings_bin, [] {
+E2E HostFacts__TheRecordIsKeptAndAChangedFactIsConfiguredAgainWhereItIsUsed{"HostFacts.TheRecordIsKeptAndAChangedFactIsConfiguredAgainWhereItIsUsed", tag{"area:xim"}, tag{"medium"}, clause{"XIM-HOST-FACTS"}, cap::xlings_bin, [] {
     Fixture f;
     auto installed = f.home.xlings({"install", "fixture:hostlink@1.0.0", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();

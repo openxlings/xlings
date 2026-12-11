@@ -39,7 +39,7 @@ std::uint32_t at(const ck::Image& img, int x, int y) { return img.argb[static_ca
 
 }  // namespace
 
-Suite Cursorkit__TheLubanThemeDrawsEveryShapeOpensalNamesAndItsAliasesNameThem{"Cursorkit.TheLubanThemeDrawsEveryShapeOpensalNamesAndItsAliasesNameThem", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-THEME"}, [] {
+UTest Cursorkit__TheLubanThemeDrawsEveryShapeOpensalNamesAndItsAliasesNameThem{"Cursorkit.TheLubanThemeDrawsEveryShapeOpensalNamesAndItsAliasesNameThem", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-THEME"}, [] {
     const auto& t = theme();
     for (const auto name : opensal::kCursors) {
         if (name == "none") continue;
@@ -58,7 +58,7 @@ Suite Cursorkit__TheLubanThemeDrawsEveryShapeOpensalNamesAndItsAliasesNameThem{"
     }
 }};
 
-Suite Cursorkit__AMalformedThemeIsRefusedWithItsLine{"Cursorkit.AMalformedThemeIsRefusedWithItsLine", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-THEME"}, [] {
+UTest Cursorkit__AMalformedThemeIsRefusedWithItsLine{"Cursorkit.AMalformedThemeIsRefusedWithItsLine", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-THEME"}, [] {
     auto error = [](std::string_view text) {
         const auto t = ck::parse(text);
         return t ? std::string() : t.error();
@@ -77,7 +77,7 @@ Suite Cursorkit__AMalformedThemeIsRefusedWithItsLine{"Cursorkit.AMalformedThemeI
     expect(eq(error("R\"PATH(# a theme\nshape a 0 0 # the hotspot\nbody M 0 0 L 4 0 L 4 4 Z\n)PATH\""), ""));
 }};
 
-Suite Cursorkit__AShapeIsDrawnAtExactlyTheSizeAskedItsHotspotAndCoverageScalingWithIt{"Cursorkit.AShapeIsDrawnAtExactlyTheSizeAskedItsHotspotAndCoverageScalingWithIt", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-RENDER"}, [] {
+UTest Cursorkit__AShapeIsDrawnAtExactlyTheSizeAskedItsHotspotAndCoverageScalingWithIt{"Cursorkit.AShapeIsDrawnAtExactlyTheSizeAskedItsHotspotAndCoverageScalingWithIt", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-RENDER"}, [] {
     const auto& t = theme();
     for (const auto& s : t.shapes) {
         std::optional<double> share;
@@ -107,7 +107,7 @@ Suite Cursorkit__AShapeIsDrawnAtExactlyTheSizeAskedItsHotspotAndCoverageScalingW
     expect(gt(partial, 20));
 }};
 
-Suite Cursorkit__TheArrowsTailLeansTwentyFiveToThirtyDegrees{"Cursorkit.TheArrowsTailLeansTwentyFiveToThirtyDegrees", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-RENDER"}, [] {
+UTest Cursorkit__TheArrowsTailLeansTwentyFiveToThirtyDegrees{"Cursorkit.TheArrowsTailLeansTwentyFiveToThirtyDegrees", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-RENDER"}, [] {
     // By its pixels: the line through the middles of the rows below the
     // arrow's head (18.4 units down) and above the tail's end (20.9).
     for (const int size : {48, 72, 96}) {
@@ -135,7 +135,7 @@ Suite Cursorkit__TheArrowsTailLeansTwentyFiveToThirtyDegrees{"Cursorkit.TheArrow
     }
 }};
 
-Suite Cursorkit__AnXcursorFileHoldsEverySizePremultiplied{"Cursorkit.AnXcursorFileHoldsEverySizePremultiplied", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-XCURSOR"}, [] {
+UTest Cursorkit__AnXcursorFileHoldsEverySizePremultiplied{"Cursorkit.AnXcursorFileHoldsEverySizePremultiplied", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-XCURSOR"}, [] {
     const auto& s = *theme().find("pointer");
     const auto file = ck::xcursor(s, ck::kThemeSizes, {.fill = 0x80ffffff});
     auto u32 = [&](std::size_t at) {
@@ -168,7 +168,7 @@ Suite Cursorkit__AnXcursorFileHoldsEverySizePremultiplied{"Cursorkit.AnXcursorFi
     }
 }};
 
-Suite Cursorkit__TheThemeIsWrittenAsAnXcursorThemeItsAliasesLinks{"Cursorkit.TheThemeIsWrittenAsAnXcursorThemeItsAliasesLinks", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-XCURSOR"}, [] {
+UTest Cursorkit__TheThemeIsWrittenAsAnXcursorThemeItsAliasesLinks{"Cursorkit.TheThemeIsWrittenAsAnXcursorThemeItsAliasesLinks", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-XCURSOR"}, [] {
     auto home = tk::Home::isolated("cursorkit-theme");
     const auto out = home.root() / "theme";
     expect(fatal(static_cast<bool>(ck::write_theme(theme(), out, "Luban", ck::kThemeSizes, true))));
@@ -196,7 +196,7 @@ Suite Cursorkit__TheThemeIsWrittenAsAnXcursorThemeItsAliasesLinks{"Cursorkit.The
     expect(!static_cast<bool>(fs::exists(other / "share" / "icons" / "default")));
 }};
 
-Suite Cursorkit__AShakeIsToldApartFromAMoveACircleAndATremor{"Cursorkit.AShakeIsToldApartFromAMoveACircleAndATremor", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-SHAKE"}, [] {
+UTest Cursorkit__AShakeIsToldApartFromAMoveACircleAndATremor{"Cursorkit.AShakeIsToldApartFromAMoveACircleAndATremor", tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-SHAKE"}, [] {
     // Back and forth 300 px, a turn every 0.1 s: shaking by the fifth stroke.
     {
         ck::Shake s;

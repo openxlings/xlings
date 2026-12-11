@@ -12,7 +12,7 @@ namespace cap = xlings::test::cap;
 namespace fmt = xlings::home::format;
 namespace fs = std::filesystem;
 
-Suite HomeFormat__VersionsCompareAsNumbersPartByPart{"HomeFormat.VersionsCompareAsNumbersPartByPart", tag{"area:self"}, clause{"HOME-FORMAT-SWITCH-NOTE"}, [] {
+UTest HomeFormat__VersionsCompareAsNumbersPartByPart{"HomeFormat.VersionsCompareAsNumbersPartByPart", tag{"area:self"}, clause{"HOME-FORMAT-SWITCH-NOTE"}, [] {
     expect(lt(fmt::compare_versions("0.4.40", "2026.10.9.1"), 0));
     expect(lt(fmt::compare_versions("2026.10.9.2", "2026.10.10.1"), 0)) << "10 > 9, not as text";
     expect(eq(fmt::compare_versions("v2026.10.12.3", "2026.10.12.3"), 0));
@@ -20,7 +20,7 @@ Suite HomeFormat__VersionsCompareAsNumbersPartByPart{"HomeFormat.VersionsCompare
     expect(gt(fmt::compare_versions("2026.10.12.4", "2026.10.12.3"), 0));
 }};
 
-Suite HomeFormat__AnOlderClientIsToldWhatItWillNotSee{"HomeFormat.AnOlderClientIsToldWhatItWillNotSee", tag{"area:self"}, clause{"HOME-FORMAT-SWITCH-NOTE"}, [] {
+UTest HomeFormat__AnOlderClientIsToldWhatItWillNotSee{"HomeFormat.AnOlderClientIsToldWhatItWillNotSee", tag{"area:self"}, clause{"HOME-FORMAT-SWITCH-NOTE"}, [] {
     expect(!static_cast<bool>(fmt::client_format("0.4.40").gates));
     expect(eq(fmt::client_format("2026.10.9.1").knows, 2));
     expect(!static_cast<bool>(fmt::switch_note(fmt::kLayout, "2026.10.12.3"))) << "the same layout says nothing";
@@ -35,7 +35,7 @@ Suite HomeFormat__AnOlderClientIsToldWhatItWillNotSee{"HomeFormat.AnOlderClientI
     expect(ne(gated->text.find("only reads it"), std::string::npos)) << gated->text;
 }};
 
-Suite HomeFormat__AFailingStepStopsNoOther{"HomeFormat.AFailingStepStopsNoOther", tag{"area:self"}, clause{"HOME-FORMAT-STEPS"}, [] {
+UTest HomeFormat__AFailingStepStopsNoOther{"HomeFormat.AFailingStepStopsNoOther", tag{"area:self"}, clause{"HOME-FORMAT-STEPS"}, [] {
     auto home = xlings::test::Home::isolated("home-format-steps");
     int ran = 0;
     const std::array<fmt::Step, 4> steps{{

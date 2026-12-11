@@ -18,7 +18,7 @@ namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;
 
-Suite LubanOs__NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown{"LubanOs.NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown{"LubanOs.NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test (mcpp build -p luban-os, or LUBAN_OS_BIN)").str());
     auto home = tk::Home::isolated("luban-os-first");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -38,7 +38,7 @@ Suite LubanOs__NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown{"LubanOs.
     expect(!static_cast<bool>(state(app(home, {})).contains("countdown_to")));
 }};
 
-Suite LubanOs__TheManagementPanelOpensAndTheWindowIsDrawn{"LubanOs.TheManagementPanelOpensAndTheWindowIsDrawn", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__TheManagementPanelOpensAndTheWindowIsDrawn{"LubanOs.TheManagementPanelOpensAndTheWindowIsDrawn", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-admin");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -62,7 +62,7 @@ Suite LubanOs__TheManagementPanelOpensAndTheWindowIsDrawn{"LubanOs.TheManagement
 // person's -- keys, text, the pointer, the window's close and size -- and
 // checks its state between frames; the screenshots are read here (pixels)
 // and kept in the artifacts directory for people to look at.
-Suite LubanOs__KeysAndThePointerReachEveryViewAndTheHighlightFollows{"LubanOs.KeysAndThePointerReachEveryViewAndTheHighlightFollows", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__KeysAndThePointerReachEveryViewAndTheHighlightFollows{"LubanOs.KeysAndThePointerReachEveryViewAndTheHighlightFollows", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-keys");
     const auto shot = home.root() / "down.ppm", st = home.root() / "down.json";
@@ -127,7 +127,7 @@ wait admin
     expect(gt(in_chosen[2], in_other[2])) << "the highlight is the accent (blue)";
 }};
 
-Suite LubanOs__ADesktopIsDrawnAndGivenTheWindowsInputAndSize{"LubanOs.ADesktopIsDrawnAndGivenTheWindowsInputAndSize", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-INTERACTION"}, clause{"LUBAN-DESKTOP-WIRE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__ADesktopIsDrawnAndGivenTheWindowsInputAndSize{"LubanOs.ADesktopIsDrawnAndGivenTheWindowsInputAndSize", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-INTERACTION"}, clause{"LUBAN-DESKTOP-WIRE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-desktop");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -201,7 +201,7 @@ sleep 300
 // A desktop without a shell of its own asks the window to be it (design
 // 2026-10-18 §7, T1): its applications and windows on the window's bar, an
 // application started and a window brought forward by a click.
-Suite LubanOs__ADesktopHoldsTheKeyboardAndCtrlAltKLetsItGo{"LubanOs.ADesktopHoldsTheKeyboardAndCtrlAltKLetsItGo", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-KEYBOARD"}, clause{"LUBAN-OS-WINDOW-TITLE"}, clause{"LUBAN-OS-POINTER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__ADesktopHoldsTheKeyboardAndCtrlAltKLetsItGo{"LubanOs.ADesktopHoldsTheKeyboardAndCtrlAltKLetsItGo", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-KEYBOARD"}, clause{"LUBAN-OS-WINDOW-TITLE"}, clause{"LUBAN-OS-POINTER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-keyboard");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -291,7 +291,7 @@ state {}
     expect(eq(d["pointer"]["shape"], "default")) << d["pointer"].dump();
 }};
 
-Suite LubanOs__TheWindowIsTheShellOfADesktopWithoutOne{"LubanOs.TheWindowIsTheShellOfADesktopWithoutOne", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__TheWindowIsTheShellOfADesktopWithoutOne{"LubanOs.TheWindowIsTheShellOfADesktopWithoutOne", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-shell");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -355,7 +355,7 @@ sleep 300
 // A pointer moving over a desktop is sent on, and the window is not drawn
 // again until the desktop sends a new picture (design 2026-10-18 §13.2, E13:
 // every move redrew the whole window, half a core without a GPU).
-Suite LubanOs__APointerMovingOverAStillDesktopDrawsNothing{"LubanOs.APointerMovingOverAStillDesktopDrawsNothing", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__APointerMovingOverAStillDesktopDrawsNothing{"LubanOs.APointerMovingOverAStillDesktopDrawsNothing", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-still-desktop");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -396,7 +396,7 @@ while True:
 
 // Without a GPU a desktop that draws as fast as it may is shown at most 30
 // times a second: its frames are paced by when it is told the last was shown.
-Suite LubanOs__WithoutAGpuADesktopIsShownThirtyTimesASecond{"LubanOs.WithoutAGpuADesktopIsShownThirtyTimesASecond", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__WithoutAGpuADesktopIsShownThirtyTimesASecond{"LubanOs.WithoutAGpuADesktopIsShownThirtyTimesASecond", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-thirty");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -437,7 +437,7 @@ while True:
 // SDL's software renderer when nobody asked for it is said, with the remedy
 // (E13): on a Linux host it is a luban-os that does not reach the graphics
 // stack.
-Suite LubanOs__DrawingWithoutTheGpuIsSaid{"LubanOs.DrawingWithoutTheGpuIsSaid", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__DrawingWithoutTheGpuIsSaid{"LubanOs.DrawingWithoutTheGpuIsSaid", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-renderer");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -452,7 +452,7 @@ Suite LubanOs__DrawingWithoutTheGpuIsSaid{"LubanOs.DrawingWithoutTheGpuIsSaid", 
     else expect(eq(notice.find("GPU"), std::string::npos)) << renderer << ": " << notice;
 }};
 
-Suite LubanOs__EveryControlIsOnScreenApartAndBigEnoughAtEverySizeInBothLanguages{"LubanOs.EveryControlIsOnScreenApartAndBigEnoughAtEverySizeInBothLanguages", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__EveryControlIsOnScreenApartAndBigEnoughAtEverySizeInBothLanguages{"LubanOs.EveryControlIsOnScreenApartAndBigEnoughAtEverySizeInBothLanguages", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-layout");
     for (const auto& [w, h] : {std::pair{820, 520}, std::pair{1100, 700}, std::pair{1600, 1000}}) {
@@ -510,7 +510,7 @@ screenshot {5}
     }
 }};
 
-Suite LubanOs__TheCountdownMovesFrameByFrame{"LubanOs.TheCountdownMovesFrameByFrame", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__TheCountdownMovesFrameByFrame{"LubanOs.TheCountdownMovesFrameByFrame", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-countdown");
     const auto a = home.root() / "c1.ppm", b = home.root() / "c2.ppm";
@@ -520,7 +520,7 @@ Suite LubanOs__TheCountdownMovesFrameByFrame{"LubanOs.TheCountdownMovesFrameByFr
     expect(ne(tk::read_file(a), tk::read_file(b))) << "the countdown did not change what is drawn";
 }};
 
-Suite LubanOs__AConsoleShowsColourAndWideTextAndTakesWhatIsTyped{"LubanOs.AConsoleShowsColourAndWideTextAndTakesWhatIsTyped", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-INTERACTION"}, clause{"LUBAN-TERM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__AConsoleShowsColourAndWideTextAndTakesWhatIsTyped{"LubanOs.AConsoleShowsColourAndWideTextAndTakesWhatIsTyped", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-INTERACTION"}, clause{"LUBAN-TERM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-console");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -556,7 +556,7 @@ state {}
 
 // A terminal that floods is drawn at most once a frame (design 2026-10-21
 // §8.12, J23): thousands of writes in a second are not thousands of frames.
-Suite LubanOs__AFloodingConsoleIsDrawnOncePerFrame{"LubanOs.AFloodingConsoleIsDrawnOncePerFrame", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-PACED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__AFloodingConsoleIsDrawnOncePerFrame{"LubanOs.AFloodingConsoleIsDrawnOncePerFrame", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-PACED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-console-flood");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -591,7 +591,7 @@ state {}
 // What the content was told is held is let go when the window loses the
 // keyboard (design 2026-10-21 §8.10, J16): a key whose release went to the
 // host (its window manager's grab) does not repeat in the system.
-Suite LubanOs__KeysHeldAreLetGoWhenTheFocusGoes{"LubanOs.KeysHeldAreLetGoWhenTheFocusGoes", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-KEY-RECONCILE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__KeysHeldAreLetGoWhenTheFocusGoes{"LubanOs.KeysHeldAreLetGoWhenTheFocusGoes", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-KEY-RECONCILE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-keys-held");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -617,7 +617,7 @@ frames 2
 // The console's pointer (design 2026-10-18 §12, E16): a program that takes
 // the mouse is sent it; otherwise it selects -- a word, a line -- and the
 // middle button pastes what was selected, the right one has Copy and Paste.
-Suite LubanOs__TheConsolesPointerIsTheProgramsOrSelects{"LubanOs.TheConsolesPointerIsTheProgramsOrSelects", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-MOUSE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__TheConsolesPointerIsTheProgramsOrSelects{"LubanOs.TheConsolesPointerIsTheProgramsOrSelects", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-MOUSE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-console-mouse");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -679,7 +679,7 @@ state {}
 // What the app can do, asked before anything relies on it (design
 // 2026-10-19 §10.2): answered with no display at all (SSH, CI), at once, in
 // JSON; the `--version` after the question is for an app that predates it.
-Suite LubanOs__ItSaysWhatItCanDoWithoutADisplay{"LubanOs.ItSaysWhatItCanDoWithoutADisplay", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP-CAPABILITIES"}, cap::xlings_bin, [] {
+E2E LubanOs__ItSaysWhatItCanDoWithoutADisplay{"LubanOs.ItSaysWhatItCanDoWithoutADisplay", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP-CAPABILITIES"}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     tk::RunOptions o;
     o.argv = {app_binary()->string(), "__capabilities", "--json", "--version"};
@@ -702,7 +702,7 @@ Suite LubanOs__ItSaysWhatItCanDoWithoutADisplay{"LubanOs.ItSaysWhatItCanDoWithou
 // The job page ends well, badly or cancelled in a window too short for its
 // log, and draws on through every ending (J54: a position set with no item
 // after it ended the app when the job finished between two reads).
-Suite LubanOs__TheJobPageSurvivesEveryEndingInAShortWindow{"LubanOs.TheJobPageSurvivesEveryEndingInAShortWindow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-JOB-PAGE"}, cap::xlings_bin, [] {
+E2E LubanOs__TheJobPageSurvivesEveryEndingInAShortWindow{"LubanOs.TheJobPageSurvivesEveryEndingInAShortWindow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-JOB-PAGE"}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-job-page");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -732,7 +732,7 @@ state {}
     expect(eq(read_state(st)["job"]["code"], 0));
 }};
 
-Suite LubanOs__AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt{"LubanOs.AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-FIRST-USE"}, clause{"LUBAN-WELCOME"}, clause{"LUBAN-OS-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
+E2E LubanOs__AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt{"LubanOs.AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-FIRST-USE"}, clause{"LUBAN-WELCOME"}, clause{"LUBAN-OS-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-first-use", true);
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -818,7 +818,7 @@ Json shared_box_manifest_() {
                             {"mounts", Json::array()}}}};
 }
 
-Suite LubanOs__TheQuickStartSaysWhatEachSystemIsAndWhatThisComputerCanMake{"LubanOs.TheQuickStartSaysWhatEachSystemIsAndWhatThisComputerCanMake", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, cap::xlings_bin, [] {
+E2E LubanOs__TheQuickStartSaysWhatEachSystemIsAndWhatThisComputerCanMake{"LubanOs.TheQuickStartSaysWhatEachSystemIsAndWhatThisComputerCanMake", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-quick");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -884,7 +884,7 @@ expect edition tiny
 // What the quick start offers besides its cards comes from the indexes
 // (design 2026-10-18 §6.4): systems and desktops by category, another
 // index's said where it comes from and agreed to before it is made.
-Suite LubanOs__TheQuickStartOffersWhatTheIndexesHave{"LubanOs.TheQuickStartOffersWhatTheIndexesHave", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, cap::xlings_bin, [] {
+E2E LubanOs__TheQuickStartOffersWhatTheIndexesHave{"LubanOs.TheQuickStartOffersWhatTheIndexesHave", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-offers");
     const auto primary = home.root() / "primary", other = home.root() / "other";
@@ -948,7 +948,7 @@ state {2}
     }
 }};
 
-Suite LubanOs__TheQuickStartGroupsDesktopsByWhatTheyBring{"LubanOs.TheQuickStartGroupsDesktopsByWhatTheyBring", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, clause{"LUBAN-OS-QUICK-START-DESKTOPS"}, cap::xlings_bin, [] {
+E2E LubanOs__TheQuickStartGroupsDesktopsByWhatTheyBring{"LubanOs.TheQuickStartGroupsDesktopsByWhatTheyBring", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, clause{"LUBAN-OS-QUICK-START-DESKTOPS"}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-desktop-groups");
     const auto primary = home.root() / "primary", other = home.root() / "other";
@@ -1041,7 +1041,7 @@ state {3}
     expect(le(make[3].get<double>(), 560.0)) << make.dump();
 }};
 
-Suite LubanOs__AnArchiveIsPreviewedBeforeItIsImportedAndWhatItMayDoIsAgreedTo{"LubanOs.AnArchiveIsPreviewedBeforeItIsImportedAndWhatItMayDoIsAgreedTo", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-IMPORT"}, cap::xlings_bin, [] {
+E2E LubanOs__AnArchiveIsPreviewedBeforeItIsImportedAndWhatItMayDoIsAgreedTo{"LubanOs.AnArchiveIsPreviewedBeforeItIsImportedAndWhatItMayDoIsAgreedTo", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-IMPORT"}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-import-preview");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -1074,7 +1074,7 @@ expect view quick-start
 
 // Someone's system, imported from its archive, is made from its edition and
 // has what the archive carried -- the whole way, as a person does it.
-Suite LubanOs__AnImportedSystemHasWhatItsArchiveCarried{"LubanOs.AnImportedSystemHasWhatItsArchiveCarried", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-IMPORT"}, clause{"LUBAN-OS-FIRST-USE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
+E2E LubanOs__AnImportedSystemHasWhatItsArchiveCarried{"LubanOs.AnImportedSystemHasWhatItsArchiveCarried", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-IMPORT"}, clause{"LUBAN-OS-FIRST-USE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-import", true);
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
@@ -1100,7 +1100,7 @@ screenshot {}
 // The status-area icon's menu reaches every page, and closing the window
 // with the app kept leaves it running -- in the tray where the desktop has
 // one, minimized where it has none (design 2026-10-16 L §13.12).
-Suite LubanOs__TheTrayReachesEveryPageAndClosingKeepsTheApp{"LubanOs.TheTrayReachesEveryPageAndClosingKeepsTheApp", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__TheTrayReachesEveryPageAndClosingKeepsTheApp{"LubanOs.TheTrayReachesEveryPageAndClosingKeepsTheApp", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-tray");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0,"keep_in_tray":true})");
@@ -1129,7 +1129,7 @@ tray quit
 // One tray process for a home, however many windows (design 2026-10-19 §3):
 // each window finds it -- the first starts it -- and it ends when no window
 // needs it and nothing runs.
-Suite LubanOs__EveryWindowOfAHomeSharesOneTrayThatEndsWhenNothingNeedsIt{"LubanOs.EveryWindowOfAHomeSharesOneTrayThatEndsWhenNothingNeedsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__EveryWindowOfAHomeSharesOneTrayThatEndsWhenNothingNeedsIt{"LubanOs.EveryWindowOfAHomeSharesOneTrayThatEndsWhenNothingNeedsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-one-tray");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
@@ -1171,7 +1171,7 @@ state {}
 
 // A tray kept with nothing running (design 2026-10-20 §3.1, G20, G21): still
 // it does next to nothing, and `luban-os --quit` ends it -- not only its menu.
-Suite LubanOs__AKeptTrayIsStillAndQuitEndsIt{"LubanOs.AKeptTrayIsStillAndQuitEndsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
+E2E LubanOs__AKeptTrayIsStillAndQuitEndsIt{"LubanOs.AKeptTrayIsStillAndQuitEndsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-tray-quit");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0,"keep_in_tray":true})");
@@ -1244,7 +1244,7 @@ void contact_sheet_(const std::vector<std::pair<std::string, fs::path>>& shots, 
 }
 }  // namespace
 
-Suite LubanOs__KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages{"LubanOs.KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-LAYOUT"}, clause{"LUBAN-OS-VISUAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages{"LubanOs.KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-LAYOUT"}, clause{"LUBAN-OS-VISUAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-visual");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
@@ -1384,7 +1384,7 @@ screenshot {0}/app-settings.ppm
 // frame is small, never a read of the disk per frame; and a still window
 // waits instead of drawing for nothing. The renderer here is SDL's software
 // one (a machine without a GPU), so the whole frame's budget is its.
-Suite LubanOs__AChoiceShowsTheNextFrameAndAStillWindowRests{"LubanOs.AChoiceShowsTheNextFrameAndAStillWindowRests", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__AChoiceShowsTheNextFrameAndAStillWindowRests{"LubanOs.AChoiceShowsTheNextFrameAndAStillWindowRests", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-perf");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
@@ -1445,7 +1445,7 @@ state {}
 // A system's sound plays on this computer (design 2026-10-20 §20.1): its
 // openhal stream through the window's speaker -- SDL's, here its disk
 // driver, a file -- the same samples.
-Suite LubanOs__ASystemsSoundPlaysOnThisComputer{"LubanOs.ASystemsSoundPlaysOnThisComputer", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SOUND"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__ASystemsSoundPlaysOnThisComputer{"LubanOs.ASystemsSoundPlaysOnThisComputer", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SOUND"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-sound");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));

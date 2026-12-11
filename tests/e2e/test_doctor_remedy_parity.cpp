@@ -33,7 +33,7 @@ std::vector<std::string> remedies(const tk::RunResult& r) {
 
 }  // namespace
 
-Suite DoctorRemedyParity__QuickAndDeepNameTheSameRemedy{"DoctorRemedyParity.QuickAndDeepNameTheSameRemedy", tag{"area:self"}, clause{"DOCTOR-REMEDY-PARITY"}, cap::xlings_bin, [] {
+E2E DoctorRemedyParity__QuickAndDeepNameTheSameRemedy{"DoctorRemedyParity.QuickAndDeepNameTheSameRemedy", tag{"area:self"}, clause{"DOCTOR-REMEDY-PARITY"}, cap::xlings_bin, [] {
     hc::Program fixture{ .name = "remedy-fixture" };
     auto home = hc::seeded("doctor-remedy-parity", {{"remedy-fixture", hc::recipe(fixture)}});
     expect(fatal(eq(home.xlings({"install", "remedy-fixture@1.0.0", "-y"}).exit_code, 0)));

@@ -89,7 +89,7 @@ function install() return true end
 
 }  // namespace
 
-Suite HookOutcomes__AnEmptyPayloadAfterAFailedCallIsAFailedInstall{"HookOutcomes.AnEmptyPayloadAfterAFailedCallIsAFailedInstall", tag{"area:xim"}, clause{"HOOK-EMPTY-PAYLOAD"}, clause{"HOOK-COMPAT-FROZEN"}, cap::xlings_bin, [] {
+E2E HookOutcomes__AnEmptyPayloadAfterAFailedCallIsAFailedInstall{"HookOutcomes.AnEmptyPayloadAfterAFailedCallIsAFailedInstall", tag{"area:xim"}, clause{"HOOK-EMPTY-PAYLOAD"}, clause{"HOOK-COMPAT-FROZEN"}, cap::xlings_bin, [] {
     auto home = home_("hook-outcomes-empty");
     const auto r = home.xlings({"install", "fixture:emptied@1.0.0", "-y"});
     const auto out = r.transcript();
@@ -102,7 +102,7 @@ Suite HookOutcomes__AnEmptyPayloadAfterAFailedCallIsAFailedInstall{"HookOutcomes
     expect(eq(ok.exit_code, 0)) << ok.transcript();
 }};
 
-Suite HookOutcomes__AFailedCallIsAFindingAndTheInstallStands{"HookOutcomes.AFailedCallIsAFindingAndTheInstallStands", tag{"area:xim"}, clause{"HOOK-COMPAT-FROZEN"}, cap::xlings_bin, [] {
+E2E HookOutcomes__AFailedCallIsAFindingAndTheInstallStands{"HookOutcomes.AFailedCallIsAFindingAndTheInstallStands", tag{"area:xim"}, clause{"HOOK-COMPAT-FROZEN"}, cap::xlings_bin, [] {
     auto home = home_("hook-outcomes-finding");
     const auto r = home.xlings({"install", "fixture:partly@1.0.0", "-y"});
     const auto out = r.transcript();
@@ -117,7 +117,7 @@ Suite HookOutcomes__AFailedCallIsAFindingAndTheInstallStands{"HookOutcomes.AFail
 // E5 (design 2026-11-27 §9.2): a hook's log.warn is said to the user after the
 // summary, by package -- with the output not a terminal, with -v, and with
 // XLINGS_HOOK_OUTPUT=inherit. Before, the second and third lost it entirely.
-Suite HookOutcomes__ARecipesWarnIsShownAfterTheSummaryInEveryMode{"HookOutcomes.ARecipesWarnIsShownAfterTheSummaryInEveryMode", tag{"area:xim"}, clause{"HOOK-NOTICE"}, cap::xlings_bin, [] {
+E2E HookOutcomes__ARecipesWarnIsShownAfterTheSummaryInEveryMode{"HookOutcomes.ARecipesWarnIsShownAfterTheSummaryInEveryMode", tag{"area:xim"}, clause{"HOOK-NOTICE"}, cap::xlings_bin, [] {
     auto home = home_("hook-outcomes-notice");
     const std::vector<std::pair<std::vector<std::string>, std::map<std::string, std::string>>> modes{
         {{"install", "fixture:talker@1.0.0", "-y"}, {}},

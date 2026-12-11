@@ -25,7 +25,7 @@ nlohmann::json check(const tk::Home& home, const fs::path& payload, std::string_
 
 }  // namespace
 
-Suite PayloadRules__TheIndexCheckFindsRuleMAndRulePAsTheSpecSays{"PayloadRules.TheIndexCheckFindsRuleMAndRulePAsTheSpecSays", tag{"area:xim"}, clause{"PAYLOAD-RULES-CHECK"}, cap::xlings_bin, [] {
+E2E PayloadRules__TheIndexCheckFindsRuleMAndRulePAsTheSpecSays{"PayloadRules.TheIndexCheckFindsRuleMAndRulePAsTheSpecSays", tag{"area:xim"}, clause{"PAYLOAD-RULES-CHECK"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("payload-rules");
     int rc = -1;
 

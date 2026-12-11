@@ -67,7 +67,7 @@ struct Layer {
 };
 }
 
-Suite HomeLayers__GarbageCollectionDoesNotFollowAStoreIntoAnotherHome{"HomeLayers.GarbageCollectionDoesNotFollowAStoreIntoAnotherHome", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__GarbageCollectionDoesNotFollowAStoreIntoAnotherHome{"HomeLayers.GarbageCollectionDoesNotFollowAStoreIntoAnotherHome", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "requires directory symlinks").str());
     auto isolated = tk::Home::isolated("layer-gc-ownership");
     const auto user = isolated.root() / "user";
@@ -80,7 +80,7 @@ Suite HomeLayers__GarbageCollectionDoesNotFollowAStoreIntoAnotherHome{"HomeLayer
     expect(eq(tk::read_file(system.dependency / "include/layer.h"), "header sentinel"));
 }};
 
-Suite HomeLayers__RootMultiMarkerAndStrictUnreadableState{"HomeLayers.RootMultiMarkerAndStrictUnreadableState", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__RootMultiMarkerAndStrictUnreadableState{"HomeLayers.RootMultiMarkerAndStrictUnreadableState", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("strict-layer");
     Layer layer(isolated.root() / "system");
     Env selected("XLINGS_SYSTEM_LAYER", layer.home.string());
@@ -113,7 +113,7 @@ Suite HomeLayers__RootMultiMarkerAndStrictUnreadableState{"HomeLayers.RootMultiM
     expect(static_cast<bool>(h::read_json_for_update(layer.home / "actually-absent.json")));
 }};
 
-Suite HomeLayers__SharedStoreCollectionRetainsPayloadsWithoutLocalReferences{"HomeLayers.SharedStoreCollectionRetainsPayloadsWithoutLocalReferences", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__SharedStoreCollectionRetainsPayloadsWithoutLocalReferences{"HomeLayers.SharedStoreCollectionRetainsPayloadsWithoutLocalReferences", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("shared-layer-gc");
     Layer layer(isolated.root() / "system");
     tk::write_file(layer.home / ".xlings.json", R"({"versions":{}})");
@@ -126,7 +126,7 @@ Suite HomeLayers__SharedStoreCollectionRetainsPayloadsWithoutLocalReferences{"Ho
     expect(eq(tk::read_file(layer.tool / "bin/layer-tool"), "tool sentinel"));
 }};
 
-Suite HomeLayers__BorrowIncludesRuntimeDependenciesAndPinsForeignHome{"HomeLayers.BorrowIncludesRuntimeDependenciesAndPinsForeignHome", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__BorrowIncludesRuntimeDependenciesAndPinsForeignHome{"HomeLayers.BorrowIncludesRuntimeDependenciesAndPinsForeignHome", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("closure-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
@@ -166,7 +166,7 @@ Suite HomeLayers__BorrowIncludesRuntimeDependenciesAndPinsForeignHome{"HomeLayer
     expect(!static_cast<bool>(fs::exists(isolated.dir() / "data/xpkgs")));
 }};
 
-Suite HomeLayers__KnownIncompleteAndForeignPayloadsCannotBeBorrowed{"HomeLayers.KnownIncompleteAndForeignPayloadsCannotBeBorrowed", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__KnownIncompleteAndForeignPayloadsCannotBeBorrowed{"HomeLayers.KnownIncompleteAndForeignPayloadsCannotBeBorrowed", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("failed-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
@@ -181,7 +181,7 @@ Suite HomeLayers__KnownIncompleteAndForeignPayloadsCannotBeBorrowed{"HomeLayers.
     expect(ne(foreign.error().find("another platform"), std::string::npos));
 }};
 
-Suite HomeLayers__PackageLookupUsesRecordedProviderInsteadOfTargetSpelling{"HomeLayers.PackageLookupUsesRecordedProviderInsteadOfTargetSpelling", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__PackageLookupUsesRecordedProviderInsteadOfTargetSpelling{"HomeLayers.PackageLookupUsesRecordedProviderInsteadOfTargetSpelling", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("provider-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
@@ -204,7 +204,7 @@ Suite HomeLayers__PackageLookupUsesRecordedProviderInsteadOfTargetSpelling{"Home
     expect(!static_cast<bool>(layers::plan_borrow_package(*snapshot, {}, "fixture:layer-tool", "1.0.0")));
 }};
 
-Suite HomeLayers__MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure{"HomeLayers.MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure{"HomeLayers.MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("missing-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
@@ -223,7 +223,7 @@ Suite HomeLayers__MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure
     expect(!static_cast<bool>(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0")));
 }};
 
-Suite HomeLayers__UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing{"HomeLayers.UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing{"HomeLayers.UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("priority-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
@@ -242,7 +242,7 @@ Suite HomeLayers__UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing{"HomeL
     expect(eq(xvm::vdata_to_json(invalid)["layer"]["home"], 7));
 }};
 
-Suite HomeLayers__UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredState{"HomeLayers.UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredState", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, cap::xlings_bin, [] {
+UTest HomeLayers__UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredState{"HomeLayers.UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredState", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, cap::xlings_bin, [] {
     auto isolated = tk::Home::isolated("use-layer");
     Layer layer(isolated.root() / "system");
     const auto sourceConfig = tk::read_file(layer.home / ".xlings.json");
@@ -301,7 +301,7 @@ Suite HomeLayers__UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredS
 // then used in place, with no entry in the store mcpp looks in ("patchelf
 // missing: <registry>/data/xpkgs/..."). A home that declares upstreams
 // borrows through them alone.
-Suite HomeLayers__AHomeThatDeclaresUpstreamsHasNoSystemLayer{"HomeLayers.AHomeThatDeclaresUpstreamsHasNoSystemLayer", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest HomeLayers__AHomeThatDeclaresUpstreamsHasNoSystemLayer{"HomeLayers.AHomeThatDeclaresUpstreamsHasNoSystemLayer", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("upstream-not-layered");
     Layer layer(isolated.root() / "system");
     const auto registry = isolated.root() / "registry";

@@ -16,7 +16,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xvm = xlings::xvm;
 
-Suite RootProgramEnv__AProgramWithARegisteredEnvironmentKeepsItsShimInARoot{"RootProgramEnv.AProgramWithARegisteredEnvironmentKeepsItsShimInARoot", tag{"area:subos"}, clause{"ROOT-PROGRAM-ENV"}, [] {
+UTest RootProgramEnv__AProgramWithARegisteredEnvironmentKeepsItsShimInARoot{"RootProgramEnv.AProgramWithARegisteredEnvironmentKeepsItsShimInARoot", tag{"area:subos"}, clause{"ROOT-PROGRAM-ENV"}, [] {
     auto home = tk::Home::isolated("root-program-env");
     const auto vim = home.dir() / "data/xpkgs/xim-x-vim/9.2/bin";
     const auto jq = home.dir() / "data/xpkgs/xim-x-jq/1.7/bin";
@@ -40,7 +40,7 @@ Suite RootProgramEnv__AProgramWithARegisteredEnvironmentKeepsItsShimInARoot{"Roo
 
 // A root's default runtime is the one its generation carries (part 3 §4):
 // usr/lib/xlings-abi/<family>, what the home's runtime indirection is inside it.
-Suite RootProgramEnv__ARootCarriesItsOwnRuntimeInItsGeneration{"RootProgramEnv.ARootCarriesItsOwnRuntimeInItsGeneration", tag{"area:subos"}, clause{"RUNTIME-SCOPE"}, [] {
+UTest RootProgramEnv__ARootCarriesItsOwnRuntimeInItsGeneration{"RootProgramEnv.ARootCarriesItsOwnRuntimeInItsGeneration", tag{"area:subos"}, clause{"RUNTIME-SCOPE"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "the runtime indirection is Linux's").str());
     auto home = tk::Home::isolated("root-runtime");
     const auto glibc = home.dir() / "data/xpkgs/xim-x-glibc/2.44.3";

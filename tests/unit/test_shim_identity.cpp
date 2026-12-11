@@ -65,7 +65,7 @@ bool hard_link(const fs::path& from, const fs::path& to) {
 
 } // namespace
 
-Suite ShimIdentity__SameFileObjectIsCurrent{"ShimIdentity.SameFileObjectIsCurrent", [] {
+UTest ShimIdentity__SameFileObjectIsCurrent{"ShimIdentity.SameFileObjectIsCurrent", [] {
     auto root = make_temp_dir("same");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -76,7 +76,7 @@ Suite ShimIdentity__SameFileObjectIsCurrent{"ShimIdentity.SameFileObjectIsCurren
     fs::remove_all(root);
 }};
 
-Suite ShimIdentity__SymlinkToTheEntryIsCurrent{"ShimIdentity.SymlinkToTheEntryIsCurrent", [] {
+UTest ShimIdentity__SymlinkToTheEntryIsCurrent{"ShimIdentity.SymlinkToTheEntryIsCurrent", [] {
     auto root = make_temp_dir("symlink");
     auto entry = root / "entry";
     write_file(entry, "anything");
@@ -91,7 +91,7 @@ Suite ShimIdentity__SymlinkToTheEntryIsCurrent{"ShimIdentity.SymlinkToTheEntryIs
 
 // What `create_shim` writes on a filesystem without hard links. Calling it
 // stale would rewrite it on every rebuild, forever.
-Suite ShimIdentity__ByteIdenticalCopyIsCurrent{"ShimIdentity.ByteIdenticalCopyIsCurrent", [] {
+UTest ShimIdentity__ByteIdenticalCopyIsCurrent{"ShimIdentity.ByteIdenticalCopyIsCurrent", [] {
     auto root = make_temp_dir("copy");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -103,7 +103,7 @@ Suite ShimIdentity__ByteIdenticalCopyIsCurrent{"ShimIdentity.ByteIdenticalCopyIs
 }};
 
 // The #615 state: a pre-marker build left behind by an older client.
-Suite ShimIdentity__LegacyBuildIsStaleWithoutHandoff{"ShimIdentity.LegacyBuildIsStaleWithoutHandoff", [] {
+UTest ShimIdentity__LegacyBuildIsStaleWithoutHandoff{"ShimIdentity.LegacyBuildIsStaleWithoutHandoff", [] {
     auto root = make_temp_dir("legacy");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -117,7 +117,7 @@ Suite ShimIdentity__LegacyBuildIsStaleWithoutHandoff{"ShimIdentity.LegacyBuildIs
     fs::remove_all(root);
 }};
 
-Suite ShimIdentity__MarkedOlderBuildIsStaleAndHandsOff{"ShimIdentity.MarkedOlderBuildIsStaleAndHandsOff", [] {
+UTest ShimIdentity__MarkedOlderBuildIsStaleAndHandsOff{"ShimIdentity.MarkedOlderBuildIsStaleAndHandsOff", [] {
     auto root = make_temp_dir("marked");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -132,7 +132,7 @@ Suite ShimIdentity__MarkedOlderBuildIsStaleAndHandsOff{"ShimIdentity.MarkedOlder
 
 // The scanner reads in chunks; a marker straddling a chunk boundary must
 // still be found, or a large real build would read as somebody's program.
-Suite ShimIdentity__MarkerAcrossAChunkBoundaryIsFound{"ShimIdentity.MarkerAcrossAChunkBoundaryIsFound", [] {
+UTest ShimIdentity__MarkerAcrossAChunkBoundaryIsFound{"ShimIdentity.MarkerAcrossAChunkBoundaryIsFound", [] {
     auto root = make_temp_dir("boundary");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -148,7 +148,7 @@ Suite ShimIdentity__MarkerAcrossAChunkBoundaryIsFound{"ShimIdentity.MarkerAcross
     fs::remove_all(root);
 }};
 
-Suite ShimIdentity__SomebodysProgramIsForeign{"ShimIdentity.SomebodysProgramIsForeign", [] {
+UTest ShimIdentity__SomebodysProgramIsForeign{"ShimIdentity.SomebodysProgramIsForeign", [] {
     auto root = make_temp_dir("foreign");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -161,7 +161,7 @@ Suite ShimIdentity__SomebodysProgramIsForeign{"ShimIdentity.SomebodysProgramIsFo
 
 // A symlink to anything but the entry is not a shim this home wrote -- even
 // when its target happens to be an xlings build.
-Suite ShimIdentity__SymlinkElsewhereIsForeignWhateverItPointsAt{"ShimIdentity.SymlinkElsewhereIsForeignWhateverItPointsAt", [] {
+UTest ShimIdentity__SymlinkElsewhereIsForeignWhateverItPointsAt{"ShimIdentity.SymlinkElsewhereIsForeignWhateverItPointsAt", [] {
     auto root = make_temp_dir("symlink-elsewhere");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -177,7 +177,7 @@ Suite ShimIdentity__SymlinkElsewhereIsForeignWhateverItPointsAt{"ShimIdentity.Sy
 
 // "Could not read" is not evidence. A file xlings would replace must be one
 // it could prove is an xlings build.
-Suite ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnknownNeverStale", [] {
+UTest ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnknownNeverStale", [] {
     if constexpr (xlings::platform::is_windows) {
         skip((std::ostringstream{} << "POSIX permission bits").str());
     } else {
@@ -205,7 +205,7 @@ Suite ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnkn
 // Hard links, as on Windows: replace the entry the way an upgrade does, and
 // the shim that was current a moment ago is an older build than the entry.
 // The table then relinks it -- the name stays, the file behind it changes.
-Suite ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimIdentity.ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals", [] {
+UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimIdentity.ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals", [] {
     auto root = make_temp_dir("mechanism");
     auto bin = root / "bin";
     fs::create_directories(bin);
@@ -242,7 +242,7 @@ Suite ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimI
 // `self update` replaced the entry twice per run with the same bytes, and on
 // Windows every replacement detaches every shim. Identical bytes are not a
 // replacement.
-Suite ShimIdentity__ReplacingWithIdenticalBytesKeepsTheFileObject{"ShimIdentity.ReplacingWithIdenticalBytesKeepsTheFileObject", [] {
+UTest ShimIdentity__ReplacingWithIdenticalBytesKeepsTheFileObject{"ShimIdentity.ReplacingWithIdenticalBytesKeepsTheFileObject", [] {
     auto root = make_temp_dir("identical");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -258,7 +258,7 @@ Suite ShimIdentity__ReplacingWithIdenticalBytesKeepsTheFileObject{"ShimIdentity.
     fs::remove_all(root);
 }};
 
-Suite ShimIdentity__SameBytes{"ShimIdentity.SameBytes", [] {
+UTest ShimIdentity__SameBytes{"ShimIdentity.SameBytes", [] {
     auto root = make_temp_dir("bytes");
     write_file(root / "a", "same");
     write_file(root / "b", "same");

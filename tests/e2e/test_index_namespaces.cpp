@@ -25,7 +25,7 @@ package = {{ spec = '1', name = '{}', namespace = '{}', description = '{}', type
 
 }  // namespace
 
-Suite IndexNamespaces__AReservedNamespaceIsTakenFromItsOwnIndexOnly{"IndexNamespaces.AReservedNamespaceIsTakenFromItsOwnIndexOnly", tag{"area:xim"}, clause{"LUBAN-NAMESPACE"}, cap::xlings_bin, [] {
+E2E IndexNamespaces__AReservedNamespaceIsTakenFromItsOwnIndexOnly{"IndexNamespaces.AReservedNamespaceIsTakenFromItsOwnIndexOnly", tag{"area:xim"}, clause{"LUBAN-NAMESPACE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-namespaces");
     const auto primary = home.root() / "primary", other = home.root() / "other";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -62,7 +62,7 @@ Suite IndexNamespaces__AReservedNamespaceIsTakenFromItsOwnIndexOnly{"IndexNamesp
 // What a coordinate is, as data (design 2026-10-18 §5.3): package_info says
 // its namespace, index, type and categories; a search by category finds what
 // a recipe lists (Luban's desktops: luban-desktop), for a person and a program.
-Suite IndexNamespaces__APackageIsDescribedAsDataAndFoundByCategory{"IndexNamespaces.APackageIsDescribedAsDataAndFoundByCategory", tag{"area:xim"}, clause{"LUBAN-DIST-XPKG"}, cap::xlings_bin, [] {
+E2E IndexNamespaces__APackageIsDescribedAsDataAndFoundByCategory{"IndexNamespaces.APackageIsDescribedAsDataAndFoundByCategory", tag{"area:xim"}, clause{"LUBAN-DIST-XPKG"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-categories");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -131,7 +131,7 @@ package = { spec = '1', name = 'tiny', namespace = 'luban', description = 'the t
 // A package of a namespace other than the default is kept under a version key
 // that names the namespace ("luban:1.0.0"); removing it by its name, or its
 // bare one, removes that package (it once asked for luban:luban:tool).
-Suite IndexNamespaces__APackageOfAnotherNamespaceIsRemovedByItsName{"IndexNamespaces.APackageOfAnotherNamespaceIsRemovedByItsName", tag{"area:xim"}, clause{"LUBAN-NAMESPACE"}, cap::xlings_bin, [] {
+E2E IndexNamespaces__APackageOfAnotherNamespaceIsRemovedByItsName{"IndexNamespaces.APackageOfAnotherNamespaceIsRemovedByItsName", tag{"area:xim"}, clause{"LUBAN-NAMESPACE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-namespace-remove");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

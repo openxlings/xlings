@@ -50,7 +50,7 @@ exit $rc
 
 }  // namespace
 
-Suite UserView__AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks{"UserView.AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks", tag{"area:subos"}, clause{"LUBAN-USER-VIEW"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, [] {
+E2E UserView__AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks{"UserView.AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks", tag{"area:subos"}, clause{"LUBAN-USER-VIEW"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
     // A view reads the system's recipes in a worker of its own.
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());

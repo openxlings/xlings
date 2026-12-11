@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;
 
-Suite LubanOs__XdeskIsADesktopAtTheWindowsSize{"LubanOs.XdeskIsADesktopAtTheWindowsSize", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskIsADesktopAtTheWindowsSize{"LubanOs.XdeskIsADesktopAtTheWindowsSize", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     const auto xdesk = xdesk_binary();
     if (!xdesk) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
@@ -58,7 +58,7 @@ state {}
     }
 }};
 
-Suite LubanOs__XdeskClassicTilesWindowsAndScrollsToTheFocusedOne{"LubanOs.XdeskClassicTilesWindowsAndScrollsToTheFocusedOne", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskClassicTilesWindowsAndScrollsToTheFocusedOne{"LubanOs.XdeskClassicTilesWindowsAndScrollsToTheFocusedOne", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-tile");
@@ -87,7 +87,7 @@ screenshot {}
 
 // A stacked window is resized by Super with the right button anywhere, and
 // by its border (design 2026-10-20 §8, G10: it could not be).
-Suite LubanOs__XdeskStackedWindowsResizeBySuperRightDragAndByTheirBorders{"LubanOs.XdeskStackedWindowsResizeBySuperRightDragAndByTheirBorders", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-RESIZE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskStackedWindowsResizeBySuperRightDragAndByTheirBorders{"LubanOs.XdeskStackedWindowsResizeBySuperRightDragAndByTheirBorders", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-RESIZE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-resize");
@@ -147,7 +147,7 @@ screenshot {}
 // The WuXian view's zoom is a view (design 2026-10-20 §9.1, G11; WuXian
 // §3.2): zoomed out to 77 % a click reaches the window, in its own
 // coordinates, and the view stays. The canvas session of before starts there.
-Suite LubanOs__XdeskCanvasZoomedWindowsTakeClicksAndTheViewStays{"LubanOs.XdeskCanvasZoomedWindowsTakeClicksAndTheViewStays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CANVAS"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskCanvasZoomedWindowsTakeClicksAndTheViewStays{"LubanOs.XdeskCanvasZoomedWindowsTakeClicksAndTheViewStays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CANVAS"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-canvas-zoom");
@@ -197,7 +197,7 @@ screenshot {}
 // A client that draws to whole cells (foot) is told it is tiled and takes
 // the size given (design 2026-10-20 §7.1, G4): side by side, two such windows
 // are the gap apart -- 4 pixels -- with nothing of their own between.
-Suite LubanOs__XdeskTiledClientsTakeTheirSizeAndSitTheGapApart{"LubanOs.XdeskTiledClientsTakeTheirSizeAndSitTheGapApart", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-TILE-SIZES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskTiledClientsTakeTheirSizeAndSitTheGapApart{"LubanOs.XdeskTiledClientsTakeTheirSizeAndSitTheGapApart", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-TILE-SIZES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-cells");
@@ -233,7 +233,7 @@ screenshot {}
 // smaller on the plane, its three windows in it; zoomed out below half,
 // windows are pictures: a click selects one and the view stays, twice goes
 // in at 100 %; Super+O again: the workspace view, as it was.
-Suite LubanOs__XdeskCanvasShowsEveryWindowInItsOverviewAClickSelectsTwiceGoesIn{"LubanOs.XdeskCanvasShowsEveryWindowInItsOverviewAClickSelectsTwiceGoesIn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-CANVAS"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskCanvasShowsEveryWindowInItsOverviewAClickSelectsTwiceGoesIn{"LubanOs.XdeskCanvasShowsEveryWindowInItsOverviewAClickSelectsTwiceGoesIn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-CANVAS"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-canvas");
@@ -290,7 +290,7 @@ screenshot {}
 // Alt+Tab in the WuXian view (design 2026-10-21 §8.3, J14): every window
 // gathered on the switchers' own layer, over a dimmed output -- the
 // workspace's plate and label under them, not over them.
-Suite LubanOs__XdeskAltTabInWuxianGathersOverADimmedPlane{"LubanOs.XdeskAltTabInWuxianGathersOverADimmedPlane", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-HIGHLIGHT"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskAltTabInWuxianGathersOverADimmedPlane{"LubanOs.XdeskAltTabInWuxianGathersOverADimmedPlane", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-HIGHLIGHT"}, clause{"WUXIAN-VIEWS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-wuxian-tab");
@@ -318,7 +318,7 @@ sleep 1500
     expect(lt(sum(b.at(4, 4)), sum(a.at(4, 4)))) << "the output dimmed under the gathered windows";
 }};
 
-Suite LubanOs__XdeskSwitchesArrangementsAndComesBackToTheSameLayout{"LubanOs.XdeskSwitchesArrangementsAndComesBackToTheSameLayout", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-ARRANGEMENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskSwitchesArrangementsAndComesBackToTheSameLayout{"LubanOs.XdeskSwitchesArrangementsAndComesBackToTheSameLayout", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-ARRANGEMENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-arrangements");
@@ -358,7 +358,7 @@ screenshot {}
     expect(eq(c.at(825, 600), kBlue));
 }};
 
-Suite LubanOs__TheHostDrawsTheDesktopsPointerAsItSaysIt{"LubanOs.TheHostDrawsTheDesktopsPointerAsItSaysIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__TheHostDrawsTheDesktopsPointerAsItSaysIt{"LubanOs.TheHostDrawsTheDesktopsPointerAsItSaysIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-pointer");
@@ -397,7 +397,7 @@ state {}
     expect(eq(c["shape"], "default")) << c.dump();
 }};
 
-Suite LubanOs__AShakenPointerGrowsInTheDesktopsAccentAndShrinksBack{"LubanOs.AShakenPointerGrowsInTheDesktopsAccentAndShrinksBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-LOCATE"}, clause{"CURSOR-SHAKE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__AShakenPointerGrowsInTheDesktopsAccentAndShrinksBack{"LubanOs.AShakenPointerGrowsInTheDesktopsAccentAndShrinksBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"CURSOR-LOCATE"}, clause{"CURSOR-SHAKE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-pointer-shake");
@@ -435,7 +435,7 @@ state {}
     expect(eq(c["drawn"], "default@1")) << "still, it is its size again: " << c.dump();
 }};
 
-Suite LubanOs__AWindowThatDrawsNoPointerGetsXdesksInItsFrames{"LubanOs.AWindowThatDrawsNoPointerGetsXdesksInItsFrames", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__AWindowThatDrawsNoPointerGetsXdesksInItsFrames{"LubanOs.AWindowThatDrawsNoPointerGetsXdesksInItsFrames", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-soft-pointer");
     // A pointer theme of one shape: an 8x8 green square, its hotspot the corner.
@@ -467,7 +467,7 @@ Suite LubanOs__AWindowThatDrawsNoPointerGetsXdesksInItsFrames{"LubanOs.AWindowTh
 // it -- and the session after starts as it was left (design 2026-10-19
 // §17.5; 2026-10-20 WuXian §3.14). A wuxian.json that cannot be read is kept
 // beside, and WuXian starts anew.
-Suite LubanOs__XdeskChoosesArrangementsHeldWithSuperAndKeepsThem{"LubanOs.XdeskChoosesArrangementsHeldWithSuperAndKeepsThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-ARRANGEMENTS"}, clause{"XDESK-COMPOSITOR"}, clause{"WUXIAN-STATE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskChoosesArrangementsHeldWithSuperAndKeepsThem{"LubanOs.XdeskChoosesArrangementsHeldWithSuperAndKeepsThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-ARRANGEMENTS"}, clause{"XDESK-COMPOSITOR"}, clause{"WUXIAN-STATE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-chooser");
@@ -524,7 +524,7 @@ sleep 2500
 }};
 
 // A window's title bar, the other button: its menu (design 2026-10-19 §18.1).
-Suite LubanOs__XdeskTitleBarMenuActsOnItsWindow{"LubanOs.XdeskTitleBarMenuActsOnItsWindow", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WINDOW-MENU"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskTitleBarMenuActsOnItsWindow{"LubanOs.XdeskTitleBarMenuActsOnItsWindow", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WINDOW-MENU"}, clause{"XDESK-COMPOSITOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-menu");
@@ -578,7 +578,7 @@ screenshot {}
 // A window dragged by its title (design 2026-10-20 WuXian §3.8): the
 // arrangement frozen, a preview where it would land, and there it goes when
 // let go -- red over the top of green is red above green in green's column.
-Suite LubanOs__XdeskDraggedWindowLandsWhereItsPreviewWas{"LubanOs.XdeskDraggedWindowLandsWhereItsPreviewWas", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, clause{"XDESK-COMPOSITOR"}, clause{"WUXIAN-DRAG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskDraggedWindowLandsWhereItsPreviewWas{"LubanOs.XdeskDraggedWindowLandsWhereItsPreviewWas", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, clause{"XDESK-COMPOSITOR"}, clause{"WUXIAN-DRAG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-drag");
@@ -620,7 +620,7 @@ screenshot {}
     expect(eq(a.at(550, 600), kGreen));
 }};
 
-Suite LubanOs__XdeskLauncherStartsWhatIsTypedAndThePanelSwitchesWorkspaces{"LubanOs.XdeskLauncherStartsWhatIsTypedAndThePanelSwitchesWorkspaces", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-SHELL"}, clause{"XDESK-APPS"}, clause{"WUXIAN-WORKSPACES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskLauncherStartsWhatIsTypedAndThePanelSwitchesWorkspaces{"LubanOs.XdeskLauncherStartsWhatIsTypedAndThePanelSwitchesWorkspaces", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-SHELL"}, clause{"XDESK-APPS"}, clause{"WUXIAN-WORKSPACES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-launcher");
@@ -690,7 +690,7 @@ screenshot {}
     expect(ne(c.at(550, 400), kGreen));
 }};
 
-Suite LubanOs__XdeskGivesTheHostsInputMethodAndClipboardToItsWindows{"LubanOs.XdeskGivesTheHostsInputMethodAndClipboardToItsWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-TEXT-CLIPBOARD"}, clause{"LUBAN-CLIPBOARD-SESSION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskGivesTheHostsInputMethodAndClipboardToItsWindows{"LubanOs.XdeskGivesTheHostsInputMethodAndClipboardToItsWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"XDESK-TEXT-CLIPBOARD"}, clause{"LUBAN-CLIPBOARD-SESSION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-text");
@@ -742,7 +742,7 @@ state {}
 }};
 
 
-Suite LubanOs__XdeskTakesAPersonsSettingsOverItsProfiles{"LubanOs.XdeskTakesAPersonsSettingsOverItsProfiles", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskTakesAPersonsSettingsOverItsProfiles{"LubanOs.XdeskTakesAPersonsSettingsOverItsProfiles", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-settings");
@@ -760,7 +760,7 @@ Suite LubanOs__XdeskTakesAPersonsSettingsOverItsProfiles{"LubanOs.XdeskTakesAPer
     expect(eq(read_ppm(shot).at(550, 400), (std::array<int, 3>{0x20, 0x30, 0x40})));
 }};
 
-Suite LubanOs__XdeskDrawsForTheScreensDensityAndThePointerLandsWhereItIs{"LubanOs.XdeskDrawsForTheScreensDensityAndThePointerLandsWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskDrawsForTheScreensDensityAndThePointerLandsWhereItIs{"LubanOs.XdeskDrawsForTheScreensDensityAndThePointerLandsWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COMPOSITOR"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-density");
@@ -814,7 +814,7 @@ bool tinted_(const Image& img, int channel) {
 // nothing shown; held, every window of the workspace where it is to the
 // others, fitted, the chosen one as it is and the rest dimmed; Tab by
 // recency, and letting Alt go focuses it, the windows back in their places.
-Suite LubanOs__XdeskAltTabGoesBackQuicklyAndHeldShowsEveryWindowWhereItIs{"LubanOs.XdeskAltTabGoesBackQuicklyAndHeldShowsEveryWindowWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, clause{"XDESK-HIGHLIGHT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskAltTabGoesBackQuicklyAndHeldShowsEveryWindowWhereItIs{"LubanOs.XdeskAltTabGoesBackQuicklyAndHeldShowsEveryWindowWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, clause{"XDESK-HIGHLIGHT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-alt-tab");
@@ -871,7 +871,7 @@ screenshot {}
 // application used before, its most recent window; Super+` to the
 // application's other window; held on one, its windows are spread below,
 // the others not shown, and an arrow chooses among them.
-Suite LubanOs__XdeskSuperTabGoesByApplicationAndSpreadsItsWindows{"LubanOs.XdeskSuperTabGoesByApplicationAndSpreadsItsWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskSuperTabGoesByApplicationAndSpreadsItsWindows{"LubanOs.XdeskSuperTabGoesByApplicationAndSpreadsItsWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-super-tab");
@@ -935,7 +935,7 @@ screenshot {}
 // 2026-10-20 §11): it mirrors the first -- the same picture at the first's
 // size, whatever its own, said in its title -- its input is the desktop's;
 // when the first goes the desktop goes on, this window the primary.
-Suite LubanOs__ASecondWindowMirrorsTheDesktopAndGoesOnWhenTheFirstCloses{"LubanOs.ASecondWindowMirrorsTheDesktopAndGoesOnWhenTheFirstCloses", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAYS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__ASecondWindowMirrorsTheDesktopAndGoesOnWhenTheFirstCloses{"LubanOs.ASecondWindowMirrorsTheDesktopAndGoesOnWhenTheFirstCloses", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAYS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto first = tk::Home::isolated("luban-os-display-1");
@@ -1007,7 +1007,7 @@ state {}
 // The keys the documents list are the desktop's own table (design
 // 2026-10-20 §12.4): generated, so they are what the desktop does.
 // XDESK_KEYS_WRITE=1 writes them again.
-Suite LubanOs__XdesksKeysDocumentIsItsOwnTable{"LubanOs.XdesksKeysDocumentIsItsOwnTable", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-KEYS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdesksKeysDocumentIsItsOwnTable{"LubanOs.XdesksKeysDocumentIsItsOwnTable", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-KEYS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     for (const auto zh : {false, true}) {
         tk::RunOptions o;
@@ -1026,7 +1026,7 @@ Suite LubanOs__XdesksKeysDocumentIsItsOwnTable{"LubanOs.XdesksKeysDocumentIsItsO
 // §12.4): a key given to an action at the keys page, or by `xdesk msg`,
 // is what the desktop answers to and what keys.json keeps; a page's choice
 // takes effect at once.
-Suite LubanOs__XdesksSettingsAndControlSocketChangeWhatItDoes{"LubanOs.XdesksSettingsAndControlSocketChangeWhatItDoes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-KEYS"}, clause{"XDESK-SETTINGS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdesksSettingsAndControlSocketChangeWhatItDoes{"LubanOs.XdesksSettingsAndControlSocketChangeWhatItDoes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-KEYS"}, clause{"XDESK-SETTINGS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-settings");
@@ -1128,7 +1128,7 @@ sleep 600
 // drawn: inside the output after a resize, J10), the launcher's
 // applications, the frames' parts; `debug hud`; `subscribe` tells what
 // happens, a line each.
-Suite LubanOs__XdeskSaysWhatItIsAndWhatHappens{"LubanOs.XdeskSaysWhatItIsAndWhatHappens", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-STATE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskSaysWhatItIsAndWhatHappens{"LubanOs.XdeskSaysWhatItIsAndWhatHappens", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-STATE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-state");
@@ -1206,7 +1206,7 @@ sleep 2500
 // workspace a maximized window covers the others -- each has a bookmark on
 // it, and choosing one raises and focuses it; in the WuXian view Super+S
 // collapses the workspace to its label and back.
-Suite LubanOs__XdeskBookmarksCoveredWindowsAndCollapsesAWorkspace{"LubanOs.XdeskBookmarksCoveredWindowsAndCollapsesAWorkspace", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-BOOKMARKS"}, clause{"WUXIAN-COLLAPSE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskBookmarksCoveredWindowsAndCollapsesAWorkspace{"LubanOs.XdeskBookmarksCoveredWindowsAndCollapsesAWorkspace", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-BOOKMARKS"}, clause{"WUXIAN-COLLAPSE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-bookmarks");
@@ -1289,7 +1289,7 @@ sleep 3000
 // control as the socket's, what happens as a topic, and its process's
 // telemetry -- the frames' parts as metrics, a profile of a frame's spans.
 // A patient node: the router here comes after the desktop has started.
-Suite LubanOs__XdeskIsOnTheBus{"LubanOs.XdeskIsOnTheBus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-BUS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskIsOnTheBus{"LubanOs.XdeskIsOnTheBus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-BUS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-bus");
@@ -1368,7 +1368,7 @@ sleep 4000
 // The renderer (design 2026-10-20 WuXian §7.2): the GPU when one draws, else
 // software -- and every step that fails says why, as the log and the About
 // page say it. CI has no GPU: each failure is made to happen.
-Suite LubanOs__XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy{"LubanOs.XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"GPU-SELECT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanOs__XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy{"LubanOs.XdeskDrawsInSoftwareWhenNoGpuDrawsAndSaysWhy", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"GPU-SELECT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("xdesk-renderer");
     const auto runtime = home.root() / "run";

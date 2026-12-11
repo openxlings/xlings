@@ -52,7 +52,7 @@ Seen read_until_exit_(int fd, proto::Decoder& d, std::uint32_t channel) {
 
 }  // namespace
 
-Suite LubanAgent__ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode{"LubanAgent.ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-VZ-HELPER"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest LubanAgent__ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode{"LubanAgent.ACommandOnPipesKeepsItsBytesItsErrorsApartAndItsExitCode", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-VZ-HELPER"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto pair = xlings::platform::unix_stream_pair();
     expect(fatal(static_cast<bool>(pair)));
     const int pid = xlings::platform::fork_process();

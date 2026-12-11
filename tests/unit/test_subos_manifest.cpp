@@ -54,7 +54,7 @@ bool has(const std::vector<m::Finding>& fs, m::Defect d) {
 } // namespace
 
 // ── runtime family ───────────────────────────────────────────────────
-Suite SubosManifestRuntime__DerivesFamilyFromThePackageName{"SubosManifestRuntime.DerivesFamilyFromThePackageName", [] {
+UTest SubosManifestRuntime__DerivesFamilyFromThePackageName{"SubosManifestRuntime.DerivesFamilyFromThePackageName", [] {
     expect(eq(m::family_of("glibc@2.39"), "linux-x86_64-glibc"));
     expect(eq(m::family_of("musl@1.2.5"), "linux-x86_64-musl"));
     expect(eq(m::family_of("glibc@2.39", "aarch64"), "linux-aarch64-glibc"));
@@ -63,24 +63,24 @@ Suite SubosManifestRuntime__DerivesFamilyFromThePackageName{"SubosManifestRuntim
 
 // A family that is derived cannot contradict the runtime it came from, which
 // is the whole reason it is not a stored field.
-Suite SubosManifestRuntime__UnknownRuntimeIsNamedRatherThanGuessed{"SubosManifestRuntime.UnknownRuntimeIsNamedRatherThanGuessed", [] {
+UTest SubosManifestRuntime__UnknownRuntimeIsNamedRatherThanGuessed{"SubosManifestRuntime.UnknownRuntimeIsNamedRatherThanGuessed", [] {
     expect(eq(m::family_of("something-else@1.0"), "unknown"));
     expect(eq(m::family_of(""), "unknown"));
 }};
 
-Suite SubosManifestRuntime__BindingShapeRequiresBothHalves{"SubosManifestRuntime.BindingShapeRequiresBothHalves", [] {
+UTest SubosManifestRuntime__BindingShapeRequiresBothHalves{"SubosManifestRuntime.BindingShapeRequiresBothHalves", [] {
     expect(static_cast<bool>(m::is_binding("glibc@2.39")));
     expect(!static_cast<bool>(m::is_binding("glibc")));
     expect(!static_cast<bool>(m::is_binding("glibc@")));
     expect(!static_cast<bool>(m::is_binding("@2.39")));
 }};
 
-Suite SubosRuntime__ExactActiveVersionWithPayloadPasses{"SubosRuntime.ExactActiveVersionWithPayloadPasses", [] {
+UTest SubosRuntime__ExactActiveVersionWithPayloadPasses{"SubosRuntime.ExactActiveVersionWithPayloadPasses", [] {
     m::Info info{.runtime = "glibc@2.44"};
     expect(!static_cast<bool>(m::check_runtime_activation(info, "2.44", true).has_value()));
 }};
 
-Suite SubosRuntime__MismatchNamesDeclaredAndActiveCoordinates{"SubosRuntime.MismatchNamesDeclaredAndActiveCoordinates", [] {
+UTest SubosRuntime__MismatchNamesDeclaredAndActiveCoordinates{"SubosRuntime.MismatchNamesDeclaredAndActiveCoordinates", [] {
     m::Info info{.runtime = "glibc@2.44"};
     const auto mismatch = m::check_runtime_activation(info, "2.39", true);
     expect(fatal(static_cast<bool>(mismatch.has_value())));
@@ -89,7 +89,7 @@ Suite SubosRuntime__MismatchNamesDeclaredAndActiveCoordinates{"SubosRuntime.Mism
     expect(!static_cast<bool>(mismatch->payloadMissing));
 }};
 
-Suite SubosRuntime__MissingActiveVersionIsAMismatch{"SubosRuntime.MissingActiveVersionIsAMismatch", [] {
+UTest SubosRuntime__MissingActiveVersionIsAMismatch{"SubosRuntime.MissingActiveVersionIsAMismatch", [] {
     m::Info info{.runtime = "glibc@2.44"};
     const auto mismatch = m::check_runtime_activation(info, "", true);
     expect(fatal(static_cast<bool>(mismatch.has_value())));
@@ -98,7 +98,7 @@ Suite SubosRuntime__MissingActiveVersionIsAMismatch{"SubosRuntime.MissingActiveV
     expect(!static_cast<bool>(mismatch->payloadMissing));
 }};
 
-Suite SubosRuntime__ExactActiveVersionStillRequiresItsPayload{"SubosRuntime.ExactActiveVersionStillRequiresItsPayload", [] {
+UTest SubosRuntime__ExactActiveVersionStillRequiresItsPayload{"SubosRuntime.ExactActiveVersionStillRequiresItsPayload", [] {
     m::Info info{.runtime = "glibc@2.44"};
     const auto mismatch = m::check_runtime_activation(info, "2.44", false);
     expect(fatal(static_cast<bool>(mismatch.has_value())));
@@ -106,7 +106,7 @@ Suite SubosRuntime__ExactActiveVersionStillRequiresItsPayload{"SubosRuntime.Exac
     expect(static_cast<bool>(mismatch->payloadMissing));
 }};
 
-Suite SubosRuntime__NamespacedActiveVersionUsesItsVersionTail{"SubosRuntime.NamespacedActiveVersionUsesItsVersionTail", [] {
+UTest SubosRuntime__NamespacedActiveVersionUsesItsVersionTail{"SubosRuntime.NamespacedActiveVersionUsesItsVersionTail", [] {
     m::Info info{.runtime = "glibc@2.44"};
     expect(!static_cast<bool>(m::check_runtime_activation(
         info, "xim:2.44", true).has_value()));
@@ -123,19 +123,19 @@ Suite SubosRuntime__NamespacedActiveVersionUsesItsVersionTail{"SubosRuntime.Name
 // These are the arguments that make EVERY vendored case above fail. Passing
 // them proves the predicate branches on the runtime's kind rather than on the
 // name "glibc".
-Suite SubosRuntime__HostedRuntimeWithNoPayloadIsNotAMismatch{"SubosRuntime.HostedRuntimeWithNoPayloadIsNotAMismatch", [] {
+UTest SubosRuntime__HostedRuntimeWithNoPayloadIsNotAMismatch{"SubosRuntime.HostedRuntimeWithNoPayloadIsNotAMismatch", [] {
     m::Info info{.runtime = "ucrt@10.0.26100.0"};
     // No payload, nothing active: fatal for a vendored runtime, correct for
     // this one.
     expect(!static_cast<bool>(m::check_runtime_activation(info, "", false).has_value()));
 }};
 
-Suite SubosRuntime__HostedMacosSdkWithNoPayloadIsNotAMismatch{"SubosRuntime.HostedMacosSdkWithNoPayloadIsNotAMismatch", [] {
+UTest SubosRuntime__HostedMacosSdkWithNoPayloadIsNotAMismatch{"SubosRuntime.HostedMacosSdkWithNoPayloadIsNotAMismatch", [] {
     m::Info info{.runtime = "macos_sdk@15.0"};
     expect(!static_cast<bool>(m::check_runtime_activation(info, "", false).has_value()));
 }};
 
-Suite SubosRuntime__VendoredRuntimeUnderTheSameArgumentsStillFails{"SubosRuntime.VendoredRuntimeUnderTheSameArgumentsStillFails", [] {
+UTest SubosRuntime__VendoredRuntimeUnderTheSameArgumentsStillFails{"SubosRuntime.VendoredRuntimeUnderTheSameArgumentsStillFails", [] {
     // The control. Without it, "hosted passes" is indistinguishable from "the
     // predicate stopped checking anything".
     m::Info info{.runtime = "glibc@2.44"};
@@ -144,7 +144,7 @@ Suite SubosRuntime__VendoredRuntimeUnderTheSameArgumentsStillFails{"SubosRuntime
     expect(static_cast<bool>(mismatch->payloadMissing));
 }};
 
-Suite SubosRuntime__HostedIsDecidedByNameNotByVersion{"SubosRuntime.HostedIsDecidedByNameNotByVersion", [] {
+UTest SubosRuntime__HostedIsDecidedByNameNotByVersion{"SubosRuntime.HostedIsDecidedByNameNotByVersion", [] {
     expect(static_cast<bool>(m::runtime_is_hosted("ucrt")));
     expect(static_cast<bool>(m::runtime_is_hosted("ucrt@10.0.26100.0")));
     expect(static_cast<bool>(m::runtime_is_hosted("macos_sdk@15.0")));
@@ -159,7 +159,7 @@ Suite SubosRuntime__HostedIsDecidedByNameNotByVersion{"SubosRuntime.HostedIsDeci
 // errors on the ambiguity, and a caller reading "cannot answer" as "no
 // answer" falls back to a constant. Measured once already -- 2026.8.27.1
 // shipped with the mechanism dead for exactly this reason.
-Suite SubosRuntime__RuntimeQueryCarriesTheNamespace{"SubosRuntime.RuntimeQueryCarriesTheNamespace", [] {
+UTest SubosRuntime__RuntimeQueryCarriesTheNamespace{"SubosRuntime.RuntimeQueryCarriesTheNamespace", [] {
     expect(eq(m::runtime_query_for("glibc@2.44"), "xim:glibc"));
     expect(eq(m::runtime_query_for("musl@1.2.5"), "xim:musl"));
     // Accepts a bare name too: callers hold both forms.
@@ -167,7 +167,7 @@ Suite SubosRuntime__RuntimeQueryCarriesTheNamespace{"SubosRuntime.RuntimeQueryCa
 }};
 
 // ── runtime_abi round-trips, and absent stays absent ─────────────────
-Suite SubosRuntime__RuntimeAbiIsWrittenAndReadBack{"SubosRuntime.RuntimeAbiIsWrittenAndReadBack", [] {
+UTest SubosRuntime__RuntimeAbiIsWrittenAndReadBack{"SubosRuntime.RuntimeAbiIsWrittenAndReadBack", [] {
     const auto block = m::make_block({
         .runtime    = "musl@1.2.5",
         .by         = "xlings test",
@@ -181,7 +181,7 @@ Suite SubosRuntime__RuntimeAbiIsWrittenAndReadBack{"SubosRuntime.RuntimeAbiIsWri
     expect(eq(m::parse(doc).runtime_abi, "linux-x86_64-musl"));
 }};
 
-Suite SubosRuntime__AbsentRuntimeAbiOmitsTheKeyRatherThanWritingEmpty{"SubosRuntime.AbsentRuntimeAbiOmitsTheKeyRatherThanWritingEmpty", [] {
+UTest SubosRuntime__AbsentRuntimeAbiOmitsTheKeyRatherThanWritingEmpty{"SubosRuntime.AbsentRuntimeAbiOmitsTheKeyRatherThanWritingEmpty", [] {
     // Absent and empty are two spellings of one meaning, and having both
     // makes every reader handle it twice. It also matters for old manifests:
     // a reader must be able to tell "the package declared none" from "this
@@ -199,11 +199,11 @@ Suite SubosRuntime__AbsentRuntimeAbiOmitsTheKeyRatherThanWritingEmpty{"SubosRunt
 }};
 
 // ── invariants ───────────────────────────────────────────────────────
-Suite SubosManifestValidate__AcceptsAWellFormedBlock{"SubosManifestValidate.AcceptsAWellFormedBlock", [] {
+UTest SubosManifestValidate__AcceptsAWellFormedBlock{"SubosManifestValidate.AcceptsAWellFormedBlock", [] {
     expect(static_cast<bool>(m::validate_block(doc_with(nlohmann::json::object())).empty()));
 }};
 
-Suite SubosManifestValidate__ReportsAMissingBlock{"SubosManifestValidate.ReportsAMissingBlock", [] {
+UTest SubosManifestValidate__ReportsAMissingBlock{"SubosManifestValidate.ReportsAMissingBlock", [] {
     nlohmann::json d;
     d["workspace"] = nlohmann::json::object();
     expect(static_cast<bool>(has(m::validate_block(d), m::Defect::BlockMissing)));
@@ -212,7 +212,7 @@ Suite SubosManifestValidate__ReportsAMissingBlock{"SubosManifestValidate.Reports
 // An empty envs object is the correct state for a subos with no declarations,
 // and must not be confused with a missing one — the whole point of writing {}
 // at creation is that no reader has to handle "absent".
-Suite SubosManifestValidate__EmptyEnvsIsValidButAbsentEnvsIsNot{"SubosManifestValidate.EmptyEnvsIsValidButAbsentEnvsIsNot", [] {
+UTest SubosManifestValidate__EmptyEnvsIsValidButAbsentEnvsIsNot{"SubosManifestValidate.EmptyEnvsIsValidButAbsentEnvsIsNot", [] {
     expect(static_cast<bool>(m::validate_block(doc_with(nlohmann::json::object())).empty()));
 
     auto d = doc_with(nlohmann::json::object());
@@ -220,30 +220,30 @@ Suite SubosManifestValidate__EmptyEnvsIsValidButAbsentEnvsIsNot{"SubosManifestVa
     expect(static_cast<bool>(has(m::validate_block(d), m::Defect::EnvsMalformed)));
 }};
 
-Suite SubosManifestValidate__RejectsAMalformedRuntime{"SubosManifestValidate.RejectsAMalformedRuntime", [] {
+UTest SubosManifestValidate__RejectsAMalformedRuntime{"SubosManifestValidate.RejectsAMalformedRuntime", [] {
     expect(static_cast<bool>(has(m::validate_block(doc_with(nlohmann::json::object(), "glibc")),
                     m::Defect::RuntimeMalformed)));
 }};
 
-Suite SubosManifestValidate__RejectsAProviderKeyThatIsNotABinding{"SubosManifestValidate.RejectsAProviderKeyThatIsNotABinding", [] {
+UTest SubosManifestValidate__RejectsAProviderKeyThatIsNotABinding{"SubosManifestValidate.RejectsAProviderKeyThatIsNotABinding", [] {
     auto d = doc_with({{"compat.mesa", nlohmann::json::array()}});
     expect(static_cast<bool>(has(m::validate_block(d), m::Defect::EnvsMalformed)));
 }};
 
-Suite SubosManifestValidate__RejectsADeclarationWithAnOpThisSliceCannotApply{"SubosManifestValidate.RejectsADeclarationWithAnOpThisSliceCannotApply", [] {
+UTest SubosManifestValidate__RejectsADeclarationWithAnOpThisSliceCannotApply{"SubosManifestValidate.RejectsADeclarationWithAnOpThisSliceCannotApply", [] {
     auto d = doc_with({{"compat.mesa@25.0.0", nlohmann::json::array({
         {{"var", "PATH"}, {"op", "append"}, {"value", "x"}},
     })}});
     expect(static_cast<bool>(has(m::validate_block(d), m::Defect::EnvDeclMalformed)));
 }};
 
-Suite SubosManifestValidate__RejectsAFutureSchemaVersion{"SubosManifestValidate.RejectsAFutureSchemaVersion", [] {
+UTest SubosManifestValidate__RejectsAFutureSchemaVersion{"SubosManifestValidate.RejectsAFutureSchemaVersion", [] {
     auto d = doc_with(nlohmann::json::object());
     d["subos_info"]["schema_version"] = m::SCHEMA_VERSION + 1;
     expect(static_cast<bool>(has(m::validate_block(d), m::Defect::SchemaUnsupported)));
 }};
 
-Suite SubosManifestValidate__ReportsMissingProvenance{"SubosManifestValidate.ReportsMissingProvenance", [] {
+UTest SubosManifestValidate__ReportsMissingProvenance{"SubosManifestValidate.ReportsMissingProvenance", [] {
     auto d = doc_with(nlohmann::json::object());
     d["subos_info"]["created_by"] = "";
     expect(static_cast<bool>(has(m::validate_block(d), m::Defect::ProvenanceMissing)));
@@ -252,7 +252,7 @@ Suite SubosManifestValidate__ReportsMissingProvenance{"SubosManifestValidate.Rep
 // validate() on disk, including the case that must not be treated as "absent":
 // a file that exists but does not parse. Silently reading it as {} would let a
 // repair rewrite a document it never managed to read.
-Suite SubosManifestValidate__DistinguishesAbsentFromUnreadable{"SubosManifestValidate.DistinguishesAbsentFromUnreadable", [] {
+UTest SubosManifestValidate__DistinguishesAbsentFromUnreadable{"SubosManifestValidate.DistinguishesAbsentFromUnreadable", [] {
     auto dir = fs::temp_directory_path() / "xlings_subos_manifest_validate";
     fs::remove_all(dir);
     fs::create_directories(dir);
@@ -268,13 +268,13 @@ Suite SubosManifestValidate__DistinguishesAbsentFromUnreadable{"SubosManifestVal
     fs::remove_all(dir);
 }};
 
-Suite SubosManifestValidate__ReportsAMissingDirectory{"SubosManifestValidate.ReportsAMissingDirectory", [] {
+UTest SubosManifestValidate__ReportsAMissingDirectory{"SubosManifestValidate.ReportsAMissingDirectory", [] {
     expect(static_cast<bool>(has(m::validate(fs::temp_directory_path() / "xlings_no_such_subos"),
                     m::Defect::DirMissing)));
 }};
 
 // ── declarations ─────────────────────────────────────────────────────
-Suite SubosManifestEnv__RecordsUnderTheProviderBinding{"SubosManifestEnv.RecordsUnderTheProviderBinding", [] {
+UTest SubosManifestEnv__RecordsUnderTheProviderBinding{"SubosManifestEnv.RecordsUnderTheProviderBinding", [] {
     auto d = doc_with(nlohmann::json::object());
     expect(static_cast<bool>(m::add_env(d, "compat.mesa@25.0.0",
                            {"LIBGL_DRIVERS_PATH", "set", "${pkgdir}/lib/dri"})));
@@ -284,7 +284,7 @@ Suite SubosManifestEnv__RecordsUnderTheProviderBinding{"SubosManifestEnv.Records
 
 // config() runs again on every dependent package's install. Without this the
 // section would grow a duplicate row per rebuild.
-Suite SubosManifestEnv__IsIdempotentOnTheWholeTriple{"SubosManifestEnv.IsIdempotentOnTheWholeTriple", [] {
+UTest SubosManifestEnv__IsIdempotentOnTheWholeTriple{"SubosManifestEnv.IsIdempotentOnTheWholeTriple", [] {
     auto d = doc_with(nlohmann::json::object());
     const m::EnvDecl decl{"LIBGL_DRIVERS_PATH", "set", "${pkgdir}/lib/dri"};
 
@@ -313,7 +313,7 @@ Suite SubosManifestEnv__IsIdempotentOnTheWholeTriple{"SubosManifestEnv.IsIdempot
 // A recipe owns its binding's section -- that is what lets uninstall need no
 // cleanup code in the recipe -- and owning it has to include removing a
 // declaration.
-Suite SubosManifestEnv__SetSectionReplacesRatherThanAccumulating{"SubosManifestEnv.SetSectionReplacesRatherThanAccumulating", [] {
+UTest SubosManifestEnv__SetSectionReplacesRatherThanAccumulating{"SubosManifestEnv.SetSectionReplacesRatherThanAccumulating", [] {
     auto d = doc_with(nlohmann::json::object());
     const std::string b = "mesa@25.0.7.1";
 
@@ -357,7 +357,7 @@ Suite SubosManifestEnv__SetSectionReplacesRatherThanAccumulating{"SubosManifestE
 // The shim side already de-duplicated (xvm/shim.cppm merge_shim_env_value, added
 // when a doubled GIT_SSL_CAINFO broke every HTTPS git transport). This is the
 // second answerer agreeing with the first.
-Suite SubosManifestEnv__IdenticalPrependsFromTwoProvidersAppearOnce{"SubosManifestEnv.IdenticalPrependsFromTwoProvidersAppearOnce", [] {
+UTest SubosManifestEnv__IdenticalPrependsFromTwoProvidersAppearOnce{"SubosManifestEnv.IdenticalPrependsFromTwoProvidersAppearOnce", [] {
     auto d = doc_with(nlohmann::json::object());
     const std::string shared = "${subosdir}/share/glvnd/egl_vendor.d";
     m::add_env(d, "mesa@25.0.7.1", {"__EGL_VENDOR_LIBRARY_DIRS", "prepend", shared});
@@ -379,7 +379,7 @@ Suite SubosManifestEnv__IdenticalPrependsFromTwoProvidersAppearOnce{"SubosManife
     expect(eq(v.providers.size(), 2u));
 }};
 
-Suite SubosManifestEnv__RemovingAProviderTakesItsWholeSectionAndNothingElse{"SubosManifestEnv.RemovingAProviderTakesItsWholeSectionAndNothingElse", [] {
+UTest SubosManifestEnv__RemovingAProviderTakesItsWholeSectionAndNothingElse{"SubosManifestEnv.RemovingAProviderTakesItsWholeSectionAndNothingElse", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "compat.mesa@25.0.0", {"LIBGL_DRIVERS_PATH", "set", "a"});
     m::add_env(d, "fontconfig@2.15.0",  {"FONTCONFIG_PATH",    "set", "b"});
@@ -393,7 +393,7 @@ Suite SubosManifestEnv__RemovingAProviderTakesItsWholeSectionAndNothingElse{"Sub
     expect(!static_cast<bool>(m::remove_provider(d, "compat.mesa@25.0.0")));
 }};
 
-Suite SubosManifestEnv__EnvsSurvivesAsAnEmptyObjectAfterTheLastRemoval{"SubosManifestEnv.EnvsSurvivesAsAnEmptyObjectAfterTheLastRemoval", [] {
+UTest SubosManifestEnv__EnvsSurvivesAsAnEmptyObjectAfterTheLastRemoval{"SubosManifestEnv.EnvsSurvivesAsAnEmptyObjectAfterTheLastRemoval", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "compat.mesa@25.0.0", {"LIBGL_DRIVERS_PATH", "set", "a"});
     m::remove_provider(d, "compat.mesa@25.0.0");
@@ -403,7 +403,7 @@ Suite SubosManifestEnv__EnvsSurvivesAsAnEmptyObjectAfterTheLastRemoval{"SubosMan
     expect(static_cast<bool>(m::validate_block(d).empty()));
 }};
 
-Suite SubosManifestEnv__FindsStaleProvidersOfTheSamePackageAcrossVersions{"SubosManifestEnv.FindsStaleProvidersOfTheSamePackageAcrossVersions", [] {
+UTest SubosManifestEnv__FindsStaleProvidersOfTheSamePackageAcrossVersions{"SubosManifestEnv.FindsStaleProvidersOfTheSamePackageAcrossVersions", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "compat.mesa@25.0.0", {"A", "set", "1"});
     m::add_env(d, "compat.mesa@24.0.0", {"A", "set", "2"});
@@ -414,7 +414,7 @@ Suite SubosManifestEnv__FindsStaleProvidersOfTheSamePackageAcrossVersions{"Subos
 }};
 
 // ── placeholders ─────────────────────────────────────────────────────
-Suite SubosManifestExpand__SubstitutesEveryKnownPlaceholder{"SubosManifestExpand.SubstitutesEveryKnownPlaceholder", [] {
+UTest SubosManifestExpand__SubstitutesEveryKnownPlaceholder{"SubosManifestExpand.SubstitutesEveryKnownPlaceholder", [] {
     auto ph = test_placeholders();
     expect(eq(m::expand("${pkgdir}/lib/dri", "compat.mesa@25.0.0", ph), "/x/pkgs/compat.mesa/25.0.0/lib/dri"));
     expect(eq(m::expand("${subosdir}/usr", "any@1", ph), "/x/subos/default/usr"));
@@ -422,7 +422,7 @@ Suite SubosManifestExpand__SubstitutesEveryKnownPlaceholder{"SubosManifestExpand
     expect(eq(m::expand("${xlings_home}/data", "any@1", ph), "/x/data"));
 }};
 
-Suite SubosManifestExpand__HandlesSeveralPlaceholdersAndPlainText{"SubosManifestExpand.HandlesSeveralPlaceholdersAndPlainText", [] {
+UTest SubosManifestExpand__HandlesSeveralPlaceholdersAndPlainText{"SubosManifestExpand.HandlesSeveralPlaceholdersAndPlainText", [] {
     auto ph = test_placeholders();
     expect(eq(m::expand("a:${home}/b:${xlings_home}/c", "any@1", ph), "a:/home/u/b:/x/c"));
 }};
@@ -430,14 +430,14 @@ Suite SubosManifestExpand__HandlesSeveralPlaceholdersAndPlainText{"SubosManifest
 // The reason unresolvable does not mean empty: "${pkgdir}/lib/dri" collapsing
 // to "/lib/dri" is a real path on the host, outside the subos, and a driver
 // search would follow it. Leaving the text intact keeps the failure visible.
-Suite SubosManifestExpand__LeavesAnUnresolvableProviderVerbatim{"SubosManifestExpand.LeavesAnUnresolvableProviderVerbatim", [] {
+UTest SubosManifestExpand__LeavesAnUnresolvableProviderVerbatim{"SubosManifestExpand.LeavesAnUnresolvableProviderVerbatim", [] {
     auto ph = test_placeholders();
     const auto out = m::expand("${pkgdir}/lib/dri", "never.installed@9.9", ph);
     expect(eq(out, "${pkgdir}/lib/dri"));
     expect(static_cast<bool>(m::has_unresolved(out)));
 }};
 
-Suite SubosManifestExpand__LeavesUnknownAndUnterminatedPlaceholdersVerbatim{"SubosManifestExpand.LeavesUnknownAndUnterminatedPlaceholdersVerbatim", [] {
+UTest SubosManifestExpand__LeavesUnknownAndUnterminatedPlaceholdersVerbatim{"SubosManifestExpand.LeavesUnknownAndUnterminatedPlaceholdersVerbatim", [] {
     auto ph = test_placeholders();
     expect(eq(m::expand("${nope}/x", "any@1", ph), "${nope}/x"));
     expect(eq(m::expand("${unterminated", "any@1", ph), "${unterminated"));
@@ -445,7 +445,7 @@ Suite SubosManifestExpand__LeavesUnknownAndUnterminatedPlaceholdersVerbatim{"Sub
 }};
 
 // ── resolution ───────────────────────────────────────────────────────
-Suite SubosManifestResolve__ExpandsAndSortsDeclarations{"SubosManifestResolve.ExpandsAndSortsDeclarations", [] {
+UTest SubosManifestResolve__ExpandsAndSortsDeclarations{"SubosManifestResolve.ExpandsAndSortsDeclarations", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "compat.mesa@25.0.0",
                {"LIBGL_DRIVERS_PATH", "set", "${pkgdir}/lib/dri"});
@@ -460,7 +460,7 @@ Suite SubosManifestResolve__ExpandsAndSortsDeclarations{"SubosManifestResolve.Ex
     expect(!static_cast<bool>(resolved[0].conflicted));
 }};
 
-Suite SubosManifestResolve__PrependsComposeWithoutBeingAConflict{"SubosManifestResolve.PrependsComposeWithoutBeingAConflict", [] {
+UTest SubosManifestResolve__PrependsComposeWithoutBeingAConflict{"SubosManifestResolve.PrependsComposeWithoutBeingAConflict", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "compat.mesa@25.0.0", {"XDG_DATA_DIRS", "prepend", "${pkgdir}/share"});
     m::add_env(d, "fontconfig@2.15.0",  {"XDG_DATA_DIRS", "prepend", "${pkgdir}/share"});
@@ -475,7 +475,7 @@ Suite SubosManifestResolve__PrependsComposeWithoutBeingAConflict{"SubosManifestR
     expect(eq(resolved[0].providers.size(), 2u));
 }};
 
-Suite SubosManifestResolve__TwoSetsOnOneVariableAreReportedAsAConflict{"SubosManifestResolve.TwoSetsOnOneVariableAreReportedAsAConflict", [] {
+UTest SubosManifestResolve__TwoSetsOnOneVariableAreReportedAsAConflict{"SubosManifestResolve.TwoSetsOnOneVariableAreReportedAsAConflict", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "compat.mesa@25.0.0", {"MESA_LOADER_DRIVER_OVERRIDE", "set", "a"});
     m::add_env(d, "fontconfig@2.15.0",  {"MESA_LOADER_DRIVER_OVERRIDE", "set", "b"});
@@ -488,7 +488,7 @@ Suite SubosManifestResolve__TwoSetsOnOneVariableAreReportedAsAConflict{"SubosMan
     expect(eq(resolved[0].value, "b"));
 }};
 
-Suite SubosManifestResolve__SetBeatsPrependAndSaysSo{"SubosManifestResolve.SetBeatsPrependAndSaysSo", [] {
+UTest SubosManifestResolve__SetBeatsPrependAndSaysSo{"SubosManifestResolve.SetBeatsPrependAndSaysSo", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "compat.mesa@25.0.0", {"XDG_DATA_DIRS", "prepend", "p"});
     m::add_env(d, "fontconfig@2.15.0",  {"XDG_DATA_DIRS", "set",     "s"});
@@ -503,7 +503,7 @@ Suite SubosManifestResolve__SetBeatsPrependAndSaysSo{"SubosManifestResolve.SetBe
 // Resolution must be a function of the manifest alone. Two homes holding the
 // same bytes have to export the same values, or a shared subos description
 // describes nothing.
-Suite SubosManifestResolve__DoesNotDependOnDeclarationOrder{"SubosManifestResolve.DoesNotDependOnDeclarationOrder", [] {
+UTest SubosManifestResolve__DoesNotDependOnDeclarationOrder{"SubosManifestResolve.DoesNotDependOnDeclarationOrder", [] {
     auto forwards = doc_with(nlohmann::json::object());
     m::add_env(forwards, "a.pkg@1.0", {"V", "prepend", "one"});
     m::add_env(forwards, "b.pkg@1.0", {"V", "prepend", "two"});
@@ -516,7 +516,7 @@ Suite SubosManifestResolve__DoesNotDependOnDeclarationOrder{"SubosManifestResolv
     expect(eq(m::resolve(m::parse(forwards), ph)[0].value, m::resolve(m::parse(backwards), ph)[0].value));
 }};
 
-Suite SubosManifestResolve__FlagsAValueItCouldNotExpand{"SubosManifestResolve.FlagsAValueItCouldNotExpand", [] {
+UTest SubosManifestResolve__FlagsAValueItCouldNotExpand{"SubosManifestResolve.FlagsAValueItCouldNotExpand", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "never.installed@9.9", {"V", "set", "${pkgdir}/lib"});
 
@@ -526,7 +526,7 @@ Suite SubosManifestResolve__FlagsAValueItCouldNotExpand{"SubosManifestResolve.Fl
 }};
 
 // ── creation ─────────────────────────────────────────────────────────
-Suite SubosManifestBlock__NewBlockSatisfiesItsOwnInvariants{"SubosManifestBlock.NewBlockSatisfiesItsOwnInvariants", [] {
+UTest SubosManifestBlock__NewBlockSatisfiesItsOwnInvariants{"SubosManifestBlock.NewBlockSatisfiesItsOwnInvariants", [] {
     nlohmann::json d;
     d["workspace"]  = nlohmann::json::object();
     d["subos_info"] = m::make_block({
@@ -547,13 +547,13 @@ Suite SubosManifestBlock__NewBlockSatisfiesItsOwnInvariants{"SubosManifestBlock.
 // The default is a value the tests must not pin (it moves with the packaged
 // glibc), but it must always be a well-formed binding — a malformed default
 // would make every fresh subos fail its own validation.
-Suite SubosManifestBlock__DefaultRuntimeIsAWellFormedBinding{"SubosManifestBlock.DefaultRuntimeIsAWellFormedBinding", [] {
+UTest SubosManifestBlock__DefaultRuntimeIsAWellFormedBinding{"SubosManifestBlock.DefaultRuntimeIsAWellFormedBinding", [] {
     expect(static_cast<bool>(m::is_binding(m::DEFAULT_RUNTIME_FALLBACK)));
 }};
 
 // host_glibc: written when known, absent when not. Absent and unknown must
 // read identically, so a pre-C1 manifest needs no migration.
-Suite SubosManifestBlock__HostGlibcIsRecordedWhenKnown{"SubosManifestBlock.HostGlibcIsRecordedWhenKnown", [] {
+UTest SubosManifestBlock__HostGlibcIsRecordedWhenKnown{"SubosManifestBlock.HostGlibcIsRecordedWhenKnown", [] {
     nlohmann::json d;
     d["workspace"]  = nlohmann::json::object();
     d["subos_info"] = m::make_block({
@@ -567,7 +567,7 @@ Suite SubosManifestBlock__HostGlibcIsRecordedWhenKnown{"SubosManifestBlock.HostG
     expect(eq(m::parse(d).host_glibc, "2.39"));
 }};
 
-Suite SubosManifestBlock__HostGlibcIsOmittedWhenUnknown{"SubosManifestBlock.HostGlibcIsOmittedWhenUnknown", [] {
+UTest SubosManifestBlock__HostGlibcIsOmittedWhenUnknown{"SubosManifestBlock.HostGlibcIsOmittedWhenUnknown", [] {
     nlohmann::json d;
     d["workspace"]  = nlohmann::json::object();
     d["subos_info"] = m::make_block({
@@ -587,7 +587,7 @@ Suite SubosManifestBlock__HostGlibcIsOmittedWhenUnknown{"SubosManifestBlock.Host
 // runtime. Rebuilding used to reset the runtime to the caller's fallback,
 // which after a default bump silently re-declares an existing subos against
 // a libc its payloads were never built for.
-Suite SubosManifestPreserve__KeepsAValidRuntimeThroughARebuild{"SubosManifestPreserve.KeepsAValidRuntimeThroughARebuild", [] {
+UTest SubosManifestPreserve__KeepsAValidRuntimeThroughARebuild{"SubosManifestPreserve.KeepsAValidRuntimeThroughARebuild", [] {
     nlohmann::json d;
     d["subos_info"] = {
         {"schema_version", 99},          // invalid on purpose
@@ -599,7 +599,7 @@ Suite SubosManifestPreserve__KeepsAValidRuntimeThroughARebuild{"SubosManifestPre
     expect(eq(m::runtime_for({}, d, m::Intent::Describe), "glibc@2.39"));
 }};
 
-Suite SubosManifestPreserve__CreateFallsBackWhenTheRuntimeItselfIsMalformed{"SubosManifestPreserve.CreateFallsBackWhenTheRuntimeItselfIsMalformed", [] {
+UTest SubosManifestPreserve__CreateFallsBackWhenTheRuntimeItselfIsMalformed{"SubosManifestPreserve.CreateFallsBackWhenTheRuntimeItselfIsMalformed", [] {
     nlohmann::json d;
     d["subos_info"] = { {"runtime", "glibc"} };   // no version half
     expect(eq(m::runtime_for({}, d, m::Intent::Create, "glibc@2.44"), "glibc@2.44"));
@@ -621,7 +621,7 @@ Suite SubosManifestPreserve__CreateFallsBackWhenTheRuntimeItselfIsMalformed{"Sub
 //
 // Written with a version no constant in the tree contains, so none of them can
 // pass by coincidence.
-Suite SubosManifestDefault__Step5UsesTheCallersDefaultNotAConstant{"SubosManifestDefault.Step5UsesTheCallersDefaultNotAConstant", [] {
+UTest SubosManifestDefault__Step5UsesTheCallersDefaultNotAConstant{"SubosManifestDefault.Step5UsesTheCallersDefaultNotAConstant", [] {
     nlohmann::json empty = nlohmann::json::object();
     expect(eq(m::runtime_for({}, empty, m::Intent::Create, {}, "glibc@9.9.9"), "glibc@9.9.9"));
     // And the fallback is what an omitted argument means -- the signature has
@@ -629,26 +629,26 @@ Suite SubosManifestDefault__Step5UsesTheCallersDefaultNotAConstant{"SubosManifes
     expect(eq(m::runtime_for({}, empty, m::Intent::Create), std::string(m::DEFAULT_RUNTIME_FALLBACK)));
 }};
 
-Suite SubosManifestDefault__DescribeNeverReachesStep5{"SubosManifestDefault.DescribeNeverReachesStep5", [] {
+UTest SubosManifestDefault__DescribeNeverReachesStep5{"SubosManifestDefault.DescribeNeverReachesStep5", [] {
     nlohmann::json empty = nlohmann::json::object();
     // Not "returns the fallback": returns NOTHING. A constant here would be a
     // guess recorded as a fact, which is the defect this file already fixed.
     expect(eq(m::runtime_for({}, empty, m::Intent::Describe, {}, "glibc@9.9.9"), ""));
 }};
 
-Suite SubosManifestDefault__ARecordedBindingStillOutranksTheResolvedDefault{"SubosManifestDefault.ARecordedBindingStillOutranksTheResolvedDefault", [] {
+UTest SubosManifestDefault__ARecordedBindingStillOutranksTheResolvedDefault{"SubosManifestDefault.ARecordedBindingStillOutranksTheResolvedDefault", [] {
     nlohmann::json d;
     d["subos_info"] = { {"runtime", "glibc@2.39"} };
     expect(eq(m::runtime_for({}, d, m::Intent::Create, {}, "glibc@9.9.9"), "glibc@2.39"));
 }};
 
-Suite SubosManifestDefault__ExplicitRequestStillOutranksTheResolvedDefault{"SubosManifestDefault.ExplicitRequestStillOutranksTheResolvedDefault", [] {
+UTest SubosManifestDefault__ExplicitRequestStillOutranksTheResolvedDefault{"SubosManifestDefault.ExplicitRequestStillOutranksTheResolvedDefault", [] {
     nlohmann::json empty = nlohmann::json::object();
     expect(eq(m::runtime_for({}, empty, m::Intent::Create, "glibc@2.39",
                              "glibc@9.9.9"), "glibc@2.39"));
 }};
 
-Suite SubosManifestDefault__RuntimeSourceRoundTripsAndIsOmittedWhenEmpty{"SubosManifestDefault.RuntimeSourceRoundTripsAndIsOmittedWhenEmpty", [] {
+UTest SubosManifestDefault__RuntimeSourceRoundTripsAndIsOmittedWhenEmpty{"SubosManifestDefault.RuntimeSourceRoundTripsAndIsOmittedWhenEmpty", [] {
     auto withSource = m::make_block({
         .runtime = "glibc@9.9.9",
         .by = "xlings test",
@@ -684,7 +684,7 @@ Suite SubosManifestDefault__RuntimeSourceRoundTripsAndIsOmittedWhenEmpty{"SubosM
 // the store and `use` selects; making install a second selector would be one
 // more answerer to a question that already has one. It is that activation
 // reads xvm's answer, which is recorded in the same file as the declarations.
-Suite SubosActiveVersions__ReadsTheWorkspaceFromTheSameDocument{"SubosActiveVersions.ReadsTheWorkspaceFromTheSameDocument", [] {
+UTest SubosActiveVersions__ReadsTheWorkspaceFromTheSameDocument{"SubosActiveVersions.ReadsTheWorkspaceFromTheSameDocument", [] {
     auto d = doc_with(nlohmann::json::object());
     d["workspace"]["mesa"] = {{"active", "25.0.7.1"},
                               {"installed", {"25.0.7", "25.0.7.1"}}};
@@ -696,7 +696,7 @@ Suite SubosActiveVersions__ReadsTheWorkspaceFromTheSameDocument{"SubosActiveVers
     expect(!static_cast<bool>(active.contains("nothing")));
 }};
 
-Suite SubosSelectEffective__OnlyTheActiveVersionContributes{"SubosSelectEffective.OnlyTheActiveVersionContributes", [] {
+UTest SubosSelectEffective__OnlyTheActiveVersionContributes{"SubosSelectEffective.OnlyTheActiveVersionContributes", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",   {"V", "prepend", "old"});
     m::add_env(d, "mesa@25.0.7.1", {"V", "prepend", "new"});
@@ -709,7 +709,7 @@ Suite SubosSelectEffective__OnlyTheActiveVersionContributes{"SubosSelectEffectiv
 
 // The dormant section is the feature, not the defect: it is what lets
 // `xlings use pkg@<older>` restore an environment without a reinstall.
-Suite SubosSelectEffective__TheDormantSectionSurvivesInTheRecord{"SubosSelectEffective.TheDormantSectionSurvivesInTheRecord", [] {
+UTest SubosSelectEffective__TheDormantSectionSurvivesInTheRecord{"SubosSelectEffective.TheDormantSectionSurvivesInTheRecord", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",   {"V", "prepend", "old"});
     m::add_env(d, "mesa@25.0.7.1", {"V", "prepend", "new"});
@@ -724,7 +724,7 @@ Suite SubosSelectEffective__TheDormantSectionSurvivesInTheRecord{"SubosSelectEff
 }};
 
 // A namespaced install records `<ns>:<version>` as the active key.
-Suite SubosSelectEffective__MatchesTheVersionTailOfANamespacedActiveKey{"SubosSelectEffective.MatchesTheVersionTailOfANamespacedActiveKey", [] {
+UTest SubosSelectEffective__MatchesTheVersionTailOfANamespacedActiveKey{"SubosSelectEffective.MatchesTheVersionTailOfANamespacedActiveKey", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",   {"V", "prepend", "old"});
     m::add_env(d, "mesa@25.0.7.1", {"V", "prepend", "new"});
@@ -738,7 +738,7 @@ Suite SubosSelectEffective__MatchesTheVersionTailOfANamespacedActiveKey{"SubosSe
 // The direction this must fail in. Filtering on a record that turns out to be
 // absent would silently delete a package's whole environment -- the same
 // failure this file exists to prevent, arrived at from the other side.
-Suite SubosSelectEffective__NoActiveRecordKeepsEverything{"SubosSelectEffective.NoActiveRecordKeepsEverything", [] {
+UTest SubosSelectEffective__NoActiveRecordKeepsEverything{"SubosSelectEffective.NoActiveRecordKeepsEverything", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",   {"V", "prepend", "old"});
     m::add_env(d, "mesa@25.0.7.1", {"V", "prepend", "new"});
@@ -748,7 +748,7 @@ Suite SubosSelectEffective__NoActiveRecordKeepsEverything{"SubosSelectEffective.
     expect(eq(eff.envs.size(), 2u));
 }};
 
-Suite SubosDuplicateBindings__OneVersionPerPackageIsNotADuplicate{"SubosDuplicateBindings.OneVersionPerPackageIsNotADuplicate", [] {
+UTest SubosDuplicateBindings__OneVersionPerPackageIsNotADuplicate{"SubosDuplicateBindings.OneVersionPerPackageIsNotADuplicate", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7", {"V", "prepend", "a"});
     m::add_env(d, "fontconfig@2.15.0", {"W", "prepend", "b"});
@@ -756,7 +756,7 @@ Suite SubosDuplicateBindings__OneVersionPerPackageIsNotADuplicate{"SubosDuplicat
     expect(static_cast<bool>(m::duplicate_bindings(m::parse(d)).empty()));
 }};
 
-Suite SubosDuplicateBindings__TwoVersionsOfOnePackageAreFound{"SubosDuplicateBindings.TwoVersionsOfOnePackageAreFound", [] {
+UTest SubosDuplicateBindings__TwoVersionsOfOnePackageAreFound{"SubosDuplicateBindings.TwoVersionsOfOnePackageAreFound", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",   {"V", "prepend", "a"});
     m::add_env(d, "mesa@25.0.7.1", {"V", "prepend", "b"});
@@ -773,7 +773,7 @@ Suite SubosDuplicateBindings__TwoVersionsOfOnePackageAreFound{"SubosDuplicateBin
 // A package whose name is a prefix of another's must not merge with it.
 // "mesa" and "mesa-utils" are two packages; a substring match would report a
 // duplicate that does not exist, and a repair would unbind a live package.
-Suite SubosDuplicateBindings__NamesAreComparedWhole{"SubosDuplicateBindings.NamesAreComparedWhole", [] {
+UTest SubosDuplicateBindings__NamesAreComparedWhole{"SubosDuplicateBindings.NamesAreComparedWhole", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",       {"V", "prepend", "a"});
     m::add_env(d, "mesa-utils@9.0.0",  {"W", "prepend", "b"});
@@ -785,7 +785,7 @@ Suite SubosDuplicateBindings__NamesAreComparedWhole{"SubosDuplicateBindings.Name
 // every provider contributes and nothing in the home can say which was meant.
 // Reporting every duplicate would train users to delete the dormant sections
 // that make `xlings use` work.
-Suite SubosContestedBindings__ADuplicateWithAnActiveVersionIsNotContested{"SubosContestedBindings.ADuplicateWithAnActiveVersionIsNotContested", [] {
+UTest SubosContestedBindings__ADuplicateWithAnActiveVersionIsNotContested{"SubosContestedBindings.ADuplicateWithAnActiveVersionIsNotContested", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",   {"V", "prepend", "a"});
     m::add_env(d, "mesa@25.0.7.1", {"V", "prepend", "b"});
@@ -794,7 +794,7 @@ Suite SubosContestedBindings__ADuplicateWithAnActiveVersionIsNotContested{"Subos
     expect(static_cast<bool>(m::contested_bindings(m::parse(d), m::active_versions(d)).empty()));
 }};
 
-Suite SubosContestedBindings__ADuplicateWithNoActiveVersionIsContested{"SubosContestedBindings.ADuplicateWithNoActiveVersionIsContested", [] {
+UTest SubosContestedBindings__ADuplicateWithNoActiveVersionIsContested{"SubosContestedBindings.ADuplicateWithNoActiveVersionIsContested", [] {
     auto d = doc_with(nlohmann::json::object());
     m::add_env(d, "mesa@25.0.7",   {"V", "prepend", "a"});
     m::add_env(d, "mesa@25.0.7.1", {"V", "prepend", "b"});
@@ -810,7 +810,7 @@ Suite SubosContestedBindings__ADuplicateWithNoActiveVersionIsContested{"SubosCon
 // be a hand-written list of what we happened to think of -- the anti-pattern
 // R7 names, and the one that already cost five missing entries in
 // nvidia-gl-host-link's dependency table.
-Suite SubosPrivilegedEnv__TheLoaderVariablesArePrivileged{"SubosPrivilegedEnv.TheLoaderVariablesArePrivileged", [] {
+UTest SubosPrivilegedEnv__TheLoaderVariablesArePrivileged{"SubosPrivilegedEnv.TheLoaderVariablesArePrivileged", [] {
     expect(static_cast<bool>(m::is_privileged_env("LD_LIBRARY_PATH", "${pkgdir}/lib")));
     expect(static_cast<bool>(m::is_privileged_env("LD_PRELOAD", "${pkgdir}/lib/libx.so")));
 }};
@@ -820,7 +820,7 @@ Suite SubosPrivilegedEnv__TheLoaderVariablesArePrivileged{"SubosPrivilegedEnv.Th
 // never saw them. Measured: a HOST binary linked against the host's libEGL
 // drops from the NVIDIA GPU to llvmpipe under these declarations, loading our
 // libm and libstdc++ into a process running on the host's libc.
-Suite SubosPrivilegedEnv__VariablesLibrariesReadThemselvesAreAlsoPrivileged{"SubosPrivilegedEnv.VariablesLibrariesReadThemselvesAreAlsoPrivileged", [] {
+UTest SubosPrivilegedEnv__VariablesLibrariesReadThemselvesAreAlsoPrivileged{"SubosPrivilegedEnv.VariablesLibrariesReadThemselvesAreAlsoPrivileged", [] {
     expect(static_cast<bool>(m::is_privileged_env("__EGL_VENDOR_LIBRARY_DIRS",
                                      "${pkgdir}/share/glvnd/egl_vendor.d")));
     expect(static_cast<bool>(m::is_privileged_env("LIBGL_DRIVERS_PATH", "${pkgdir}/lib/dri")));
@@ -829,7 +829,7 @@ Suite SubosPrivilegedEnv__VariablesLibrariesReadThemselvesAreAlsoPrivileged{"Sub
 // The point of default-deny: a variable nobody has classified reads as
 // privileged. If this test ever needs changing, someone has decided a new
 // variable is safe -- which is a decision, and belongs in names_only_data.
-Suite SubosPrivilegedEnv__AnUnclassifiedVariableReadsAsPrivileged{"SubosPrivilegedEnv.AnUnclassifiedVariableReadsAsPrivileged", [] {
+UTest SubosPrivilegedEnv__AnUnclassifiedVariableReadsAsPrivileged{"SubosPrivilegedEnv.AnUnclassifiedVariableReadsAsPrivileged", [] {
     expect(static_cast<bool>(m::is_privileged_env("SOME_FUTURE_PLUGIN_PATH",
                                      "${pkgdir}/lib/plugins")));
 }};
@@ -837,7 +837,7 @@ Suite SubosPrivilegedEnv__AnUnclassifiedVariableReadsAsPrivileged{"SubosPrivileg
 // AD-3: the line is "causes code to be loaded" vs "causes data to be found",
 // not "is it process-global". subos supplying a default that the user can
 // override is how Linux works.
-Suite SubosPrivilegedEnv__DataVariablesAreNotPrivileged{"SubosPrivilegedEnv.DataVariablesAreNotPrivileged", [] {
+UTest SubosPrivilegedEnv__DataVariablesAreNotPrivileged{"SubosPrivilegedEnv.DataVariablesAreNotPrivileged", [] {
     expect(!static_cast<bool>(m::is_privileged_env("XDG_DATA_DIRS", "${pkgdir}/share")));
     expect(!static_cast<bool>(m::is_privileged_env("MANPATH", "${pkgdir}/share/man")));
     expect(!static_cast<bool>(m::is_privileged_env("PKG_CONFIG_PATH", "${pkgdir}/lib/pkgconfig")));
@@ -849,7 +849,7 @@ Suite SubosPrivilegedEnv__DataVariablesAreNotPrivileged{"SubosPrivilegedEnv.Data
 // search path delivers our libraries just as surely as the store path does.
 // Checking only ${pkgdir} would let one hazard through under two names -- the
 // shape this whole review is about.
-Suite SubosPrivilegedEnv__TheSubosViewCountsAsOurPayload{"SubosPrivilegedEnv.TheSubosViewCountsAsOurPayload", [] {
+UTest SubosPrivilegedEnv__TheSubosViewCountsAsOurPayload{"SubosPrivilegedEnv.TheSubosViewCountsAsOurPayload", [] {
     expect(static_cast<bool>(m::is_privileged_env("LD_LIBRARY_PATH", "${subosdir}/lib")));
     expect(static_cast<bool>(m::is_privileged_env("LD_LIBRARY_PATH", "${xlings_home}/lib")));
     expect(static_cast<bool>(m::is_privileged_env("LD_LIBRARY_PATH",
@@ -858,7 +858,7 @@ Suite SubosPrivilegedEnv__TheSubosViewCountsAsOurPayload{"SubosPrivilegedEnv.The
 
 // PATH is a third category: it does not inject code into a running process, it
 // decides which executable runs. That is R6/AD-1's business, not this guard's.
-Suite SubosPrivilegedEnv__PathIsGovernedElsewhere{"SubosPrivilegedEnv.PathIsGovernedElsewhere", [] {
+UTest SubosPrivilegedEnv__PathIsGovernedElsewhere{"SubosPrivilegedEnv.PathIsGovernedElsewhere", [] {
     expect(!static_cast<bool>(m::is_privileged_env("PATH", "${pkgdir}/bin")));
 }};
 
@@ -866,7 +866,7 @@ Suite SubosPrivilegedEnv__PathIsGovernedElsewhere{"SubosPrivilegedEnv.PathIsGove
 // own driver directory on LD_LIBRARY_PATH is the case that has to stay
 // available: it is the one thing an interposer cannot cover, because the
 // driver dlopen's its siblings by bare SONAME at runtime.
-Suite SubosPrivilegedEnv__AValueOutsideOurStoreIsNotPrivileged{"SubosPrivilegedEnv.AValueOutsideOurStoreIsNotPrivileged", [] {
+UTest SubosPrivilegedEnv__AValueOutsideOurStoreIsNotPrivileged{"SubosPrivilegedEnv.AValueOutsideOurStoreIsNotPrivileged", [] {
     expect(!static_cast<bool>(m::is_privileged_env("LD_LIBRARY_PATH",
                                       "/usr/lib/x86_64-linux-gnu")));
 }};
@@ -882,7 +882,7 @@ Suite SubosPrivilegedEnv__AValueOutsideOurStoreIsNotPrivileged{"SubosPrivilegedE
 // The precedence table below IS the contract. Everything that writes the
 // block calls this, and the only thing callers may disagree about is whether
 // a constant may stand in for an answer: `Intent`.
-Suite SubosRuntimeFor__ARecordedBindingWins{"SubosRuntimeFor.ARecordedBindingWins", [] {
+UTest SubosRuntimeFor__ARecordedBindingWins{"SubosRuntimeFor.ARecordedBindingWins", [] {
     auto doc = nlohmann::json::parse(R"({
         "subos_info": {"runtime": "glibc@2.39"},
         "workspace": {"glibc": {"active": "2.44"}}
@@ -890,7 +890,7 @@ Suite SubosRuntimeFor__ARecordedBindingWins{"SubosRuntimeFor.ARecordedBindingWin
     expect(eq(m::runtime_for({}, doc, m::Intent::Create, "glibc@2.44"), "glibc@2.39"));
 }};
 
-Suite SubosRuntimeFor__NoRecordedBindingTakesTheObservedActiveRuntime{"SubosRuntimeFor.NoRecordedBindingTakesTheObservedActiveRuntime", [] {
+UTest SubosRuntimeFor__NoRecordedBindingTakesTheObservedActiveRuntime{"SubosRuntimeFor.NoRecordedBindingTakesTheObservedActiveRuntime", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {"glibc": {"active": "2.39", "installed": ["2.39"]}}
     })");
@@ -898,7 +898,7 @@ Suite SubosRuntimeFor__NoRecordedBindingTakesTheObservedActiveRuntime{"SubosRunt
         << "a legacy subos running 2.39 must not be re-declared against 2.44";
 }};
 
-Suite SubosRuntimeFor__AnInvalidRecordedBindingStillPrefersTheObserved{"SubosRuntimeFor.AnInvalidRecordedBindingStillPrefersTheObserved", [] {
+UTest SubosRuntimeFor__AnInvalidRecordedBindingStillPrefersTheObserved{"SubosRuntimeFor.AnInvalidRecordedBindingStillPrefersTheObserved", [] {
     auto doc = nlohmann::json::parse(R"({
         "subos_info": {"runtime": "glibc"},
         "workspace": {"glibc": {"active": "2.39"}}
@@ -906,20 +906,20 @@ Suite SubosRuntimeFor__AnInvalidRecordedBindingStillPrefersTheObserved{"SubosRun
     expect(eq(m::runtime_for({}, doc, m::Intent::Describe), "glibc@2.39"));
 }};
 
-Suite SubosRuntimeFor__TheWorkspaceVersionMayCarryItsNamespace{"SubosRuntimeFor.TheWorkspaceVersionMayCarryItsNamespace", [] {
+UTest SubosRuntimeFor__TheWorkspaceVersionMayCarryItsNamespace{"SubosRuntimeFor.TheWorkspaceVersionMayCarryItsNamespace", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {"glibc": {"active": "xim:2.39"}}
     })");
     expect(eq(m::runtime_for({}, doc, m::Intent::Describe), "glibc@2.39"));
 }};
 
-Suite SubosRuntimeFor__AnotherPackagesVersionIsNotARuntime{"SubosRuntimeFor.AnotherPackagesVersionIsNotARuntime", [] {
+UTest SubosRuntimeFor__AnotherPackagesVersionIsNotARuntime{"SubosRuntimeFor.AnotherPackagesVersionIsNotARuntime", [] {
     auto doc = nlohmann::json::parse(R"({"workspace": {"gcc": {"active": "16"}}})");
     expect(eq(m::runtime_for({}, doc, m::Intent::Create, "glibc@2.44"), "glibc@2.44"));
     expect(static_cast<bool>(m::runtime_for({}, doc, m::Intent::Describe).empty()));
 }};
 
-Suite SubosRuntimeFor__AnEmptyActiveIsNotAnObservation{"SubosRuntimeFor.AnEmptyActiveIsNotAnObservation", [] {
+UTest SubosRuntimeFor__AnEmptyActiveIsNotAnObservation{"SubosRuntimeFor.AnEmptyActiveIsNotAnObservation", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {"glibc": {"active": "", "installed": []}}
     })");
@@ -930,7 +930,7 @@ Suite SubosRuntimeFor__AnEmptyActiveIsNotAnObservation{"SubosRuntimeFor.AnEmptyA
 // A workspace that names a NON-glibc runtime is read too. The old helper
 // asked only about the family its fallback happened to name, so this function
 // states no opinion about which libc a platform has.
-Suite SubosRuntimeFor__ReadsAnyKnownRuntimeFamily{"SubosRuntimeFor.ReadsAnyKnownRuntimeFamily", [] {
+UTest SubosRuntimeFor__ReadsAnyKnownRuntimeFamily{"SubosRuntimeFor.ReadsAnyKnownRuntimeFamily", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {"musl": {"active": "1.2.5"}}
     })");
@@ -942,19 +942,19 @@ Suite SubosRuntimeFor__ReadsAnyKnownRuntimeFamily{"SubosRuntimeFor.ReadsAnyKnown
 // This is the whole of #547 in two assertions. `xlings install` has no
 // `--runtime` flag anywhere in the tree, so a constant written on its behalf
 // records "the user took the default" about a question nobody was asked.
-Suite SubosRuntimeFor__DescribeNeverInventsARuntime{"SubosRuntimeFor.DescribeNeverInventsARuntime", [] {
+UTest SubosRuntimeFor__DescribeNeverInventsARuntime{"SubosRuntimeFor.DescribeNeverInventsARuntime", [] {
     nlohmann::json empty = nlohmann::json::parse(R"({"workspace": {}})");
     expect(static_cast<bool>(m::runtime_for({}, empty, m::Intent::Describe).empty()))
         << "Describe must produce EMPTY, not the current default -- a "
            "constant here is indistinguishable from a real declaration";
 }};
 
-Suite SubosRuntimeFor__CreateStillTakesTheDefault{"SubosRuntimeFor.CreateStillTakesTheDefault", [] {
+UTest SubosRuntimeFor__CreateStillTakesTheDefault{"SubosRuntimeFor.CreateStillTakesTheDefault", [] {
     nlohmann::json empty = nlohmann::json::parse(R"({"workspace": {}})");
     expect(eq(m::runtime_for({}, empty, m::Intent::Create), m::DEFAULT_RUNTIME_FALLBACK));
 }};
 
-Suite SubosRuntimeFor__DescribeIgnoresARequestedRuntime{"SubosRuntimeFor.DescribeIgnoresARequestedRuntime", [] {
+UTest SubosRuntimeFor__DescribeIgnoresARequestedRuntime{"SubosRuntimeFor.DescribeIgnoresARequestedRuntime", [] {
     nlohmann::json empty = nlohmann::json::parse(R"({"workspace": {}})");
     expect(static_cast<bool>(m::runtime_for({}, empty, m::Intent::Describe, "glibc@9.9")
                     .empty()))
@@ -964,7 +964,7 @@ Suite SubosRuntimeFor__DescribeIgnoresARequestedRuntime{"SubosRuntimeFor.Describ
 
 // The family is read out of the fallback, so this function states nothing
 // about which runtime family a platform uses.
-Suite SubosObservedRuntime__TheFamilyComesFromTheCaller{"SubosObservedRuntime.TheFamilyComesFromTheCaller", [] {
+UTest SubosObservedRuntime__TheFamilyComesFromTheCaller{"SubosObservedRuntime.TheFamilyComesFromTheCaller", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {"glibc": {"active": "2.39"}, "msvcrt": {"active": "14"}}
     })");
@@ -975,7 +975,7 @@ Suite SubosObservedRuntime__TheFamilyComesFromTheCaller{"SubosObservedRuntime.Th
 
 // A rebuilt block must still validate, or doctor reports the manifest as
 // broken forever -- and then `--fix` rewrites it, forever, never converging.
-Suite SubosRuntimeFor__TheRebuiltBlockValidates{"SubosRuntimeFor.TheRebuiltBlockValidates", [] {
+UTest SubosRuntimeFor__TheRebuiltBlockValidates{"SubosRuntimeFor.TheRebuiltBlockValidates", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {"glibc": {"active": "2.39"}}
     })");
@@ -994,7 +994,7 @@ Suite SubosRuntimeFor__TheRebuiltBlockValidates{"SubosRuntimeFor.TheRebuiltBlock
 // This is the invariant that CAUSED #547. I6 used to require a well-formed
 // binding, so a describe with no evidence had two options: invent one, or
 // emit a block `--fix` would rewrite on every future run. It invented one.
-Suite SubosManifestBlock__AnUnknownRuntimeIsOmittedAndStillValidates{"SubosManifestBlock.AnUnknownRuntimeIsOmittedAndStillValidates", [] {
+UTest SubosManifestBlock__AnUnknownRuntimeIsOmittedAndStillValidates{"SubosManifestBlock.AnUnknownRuntimeIsOmittedAndStillValidates", [] {
     nlohmann::json doc = nlohmann::json::parse(R"({"workspace": {}})");
     doc["subos_info"] = m::make_block({
         .runtime = m::runtime_for({}, doc, m::Intent::Describe),   // empty
@@ -1012,7 +1012,7 @@ Suite SubosManifestBlock__AnUnknownRuntimeIsOmittedAndStillValidates{"SubosManif
 
 // The two states a reader must be able to tell apart, which is the whole
 // point of writing a block at all when we cannot name the runtime.
-Suite SubosManifestBlock__OldFormatAndKnownUnknownAreDistinguishable{"SubosManifestBlock.OldFormatAndKnownUnknownAreDistinguishable", [] {
+UTest SubosManifestBlock__OldFormatAndKnownUnknownAreDistinguishable{"SubosManifestBlock.OldFormatAndKnownUnknownAreDistinguishable", [] {
     nlohmann::json legacy = nlohmann::json::parse(R"({"workspace": {}})");
     nlohmann::json known  = nlohmann::json::parse(R"({"workspace": {}})");
     known["subos_info"] = m::make_block({
@@ -1028,7 +1028,7 @@ Suite SubosManifestBlock__OldFormatAndKnownUnknownAreDistinguishable{"SubosManif
 
 // A malformed runtime is still a defect. Relaxing "absent is legal" must not
 // relax "present means well formed".
-Suite SubosManifestBlock__APresentButMalformedRuntimeIsStillReported{"SubosManifestBlock.APresentButMalformedRuntimeIsStillReported", [] {
+UTest SubosManifestBlock__APresentButMalformedRuntimeIsStillReported{"SubosManifestBlock.APresentButMalformedRuntimeIsStillReported", [] {
     nlohmann::json doc = nlohmann::json::parse(R"({
         "workspace": {},
         "subos_info": {
@@ -1047,7 +1047,7 @@ Suite SubosManifestBlock__APresentButMalformedRuntimeIsStillReported{"SubosManif
 // `created_at`, because both were DESCRIBED in the same run by the release
 // that introduced the block -- not created in the same second. `default` is
 // that home's original subos and predates the timestamp by months.
-Suite SubosManifestBlock__DescribeDoesNotClaimACreationDate{"SubosManifestBlock.DescribeDoesNotClaimACreationDate", [] {
+UTest SubosManifestBlock__DescribeDoesNotClaimACreationDate{"SubosManifestBlock.DescribeDoesNotClaimACreationDate", [] {
     nlohmann::json doc = nlohmann::json::parse(R"({"workspace": {}})");
     doc["subos_info"] = m::make_block({
         .runtime = "glibc@2.39", .by = "xlings test",
@@ -1063,7 +1063,7 @@ Suite SubosManifestBlock__DescribeDoesNotClaimACreationDate{"SubosManifestBlock.
            "every backfill to fabricate one";
 }};
 
-Suite SubosManifestBlock__CreateStillRecordsCreation{"SubosManifestBlock.CreateStillRecordsCreation", [] {
+UTest SubosManifestBlock__CreateStillRecordsCreation{"SubosManifestBlock.CreateStillRecordsCreation", [] {
     nlohmann::json doc = nlohmann::json::parse(R"({"workspace": {}})");
     doc["subos_info"] = m::make_block({
         .runtime = "glibc@2.39", .by = "xlings test",
@@ -1073,7 +1073,7 @@ Suite SubosManifestBlock__CreateStillRecordsCreation{"SubosManifestBlock.CreateS
     expect(!static_cast<bool>(m::parse(doc).created_at.empty()));
 }};
 
-Suite SubosManifestBlock__NoProvenanceAtAllIsStillADefect{"SubosManifestBlock.NoProvenanceAtAllIsStillADefect", [] {
+UTest SubosManifestBlock__NoProvenanceAtAllIsStillADefect{"SubosManifestBlock.NoProvenanceAtAllIsStillADefect", [] {
     nlohmann::json doc = nlohmann::json::parse(R"({
         "workspace": {},
         "subos_info": {"schema_version": 1, "runtime": "glibc@2.39", "envs": {}}
@@ -1132,7 +1132,7 @@ struct SysrootFixture {
 
 }  // namespace
 
-Suite SubosSysrootRuntime__ReadsTheFamilyFromTheStorePathNotTheFileName{"SubosSysrootRuntime.ReadsTheFamilyFromTheStorePathNotTheFileName", [] {
+UTest SubosSysrootRuntime__ReadsTheFamilyFromTheStorePathNotTheFileName{"SubosSysrootRuntime.ReadsTheFamilyFromTheStorePathNotTheFileName", [] {
     SysrootFixture fx{"basic"};
     fx.link("libc.so.6", "xim-x-glibc", "2.39");
     expect(eq(m::sysroot_runtime(fx.subos()), "glibc@2.39"));
@@ -1141,26 +1141,26 @@ Suite SubosSysrootRuntime__ReadsTheFamilyFromTheStorePathNotTheFileName{"SubosSy
 // A collected payload leaves a dangling link, and a dangling link is still
 // evidence. Asking "does it exist" would read it as no evidence at all --
 // the same mistake the SysrootDangling finding exists to name.
-Suite SubosSysrootRuntime__ADanglingLinkIsStillAnObservation{"SubosSysrootRuntime.ADanglingLinkIsStillAnObservation", [] {
+UTest SubosSysrootRuntime__ADanglingLinkIsStillAnObservation{"SubosSysrootRuntime.ADanglingLinkIsStillAnObservation", [] {
     SysrootFixture fx{"dangling"};
     fx.link("libc.so.6", "xim-x-glibc", "2.39", /*materialize=*/false);
     expect(eq(m::sysroot_runtime(fx.subos()), "glibc@2.39"));
 }};
 
-Suite SubosSysrootRuntime__MuslIsReadTheSameWay{"SubosSysrootRuntime.MuslIsReadTheSameWay", [] {
+UTest SubosSysrootRuntime__MuslIsReadTheSameWay{"SubosSysrootRuntime.MuslIsReadTheSameWay", [] {
     SysrootFixture fx{"musl"};
     fx.link("ld-musl-x86_64.so.1", "xim-x-musl", "1.2.5");
     expect(eq(m::sysroot_runtime(fx.subos()), "musl@1.2.5"));
 }};
 
-Suite SubosSysrootRuntime__NoLinkIsNoAnswer{"SubosSysrootRuntime.NoLinkIsNoAnswer", [] {
+UTest SubosSysrootRuntime__NoLinkIsNoAnswer{"SubosSysrootRuntime.NoLinkIsNoAnswer", [] {
     SysrootFixture fx{"none"};
     expect(static_cast<bool>(m::sysroot_runtime(fx.subos()).empty()));
 }};
 
 // A link that leaves the store answers nothing. Reporting the last two path
 // components regardless would manufacture a binding out of any symlink.
-Suite SubosSysrootRuntime__ALinkOutsideAnyStoreIsNotAnObservation{"SubosSysrootRuntime.ALinkOutsideAnyStoreIsNotAnObservation", [] {
+UTest SubosSysrootRuntime__ALinkOutsideAnyStoreIsNotAnObservation{"SubosSysrootRuntime.ALinkOutsideAnyStoreIsNotAnObservation", [] {
     SysrootFixture fx{"host"};
     std::error_code ec;
     fs::create_symlink("/usr/lib/x86_64-linux-gnu/libc.so.6",
@@ -1169,7 +1169,7 @@ Suite SubosSysrootRuntime__ALinkOutsideAnyStoreIsNotAnObservation{"SubosSysrootR
 }};
 
 // The whole point of the source: no record anywhere, and still a true answer.
-Suite SubosRuntimeFor__FallsBackToTheSysrootWhenNothingRecordsARuntime{"SubosRuntimeFor.FallsBackToTheSysrootWhenNothingRecordsARuntime", [] {
+UTest SubosRuntimeFor__FallsBackToTheSysrootWhenNothingRecordsARuntime{"SubosRuntimeFor.FallsBackToTheSysrootWhenNothingRecordsARuntime", [] {
     SysrootFixture fx{"describe"};
     fx.link("libc.so.6", "xim-x-glibc", "2.39");
     auto doc = nlohmann::json::parse(R"({"workspace": {}})");
@@ -1180,7 +1180,7 @@ Suite SubosRuntimeFor__FallsBackToTheSysrootWhenNothingRecordsARuntime{"SubosRun
 // Precedence: the record still wins. Disagreement is a DOCTOR finding, not a
 // silent choice made here -- which of the two is the accident is not
 // decidable from inside this function.
-Suite SubosRuntimeFor__TheWorkspaceRecordOutranksTheSysroot{"SubosRuntimeFor.TheWorkspaceRecordOutranksTheSysroot", [] {
+UTest SubosRuntimeFor__TheWorkspaceRecordOutranksTheSysroot{"SubosRuntimeFor.TheWorkspaceRecordOutranksTheSysroot", [] {
     SysrootFixture fx{"precedence"};
     fx.link("libc.so.6", "xim-x-glibc", "2.39");
     auto doc = nlohmann::json::parse(R"({
@@ -1196,7 +1196,7 @@ Suite SubosRuntimeFor__TheWorkspaceRecordOutranksTheSysroot{"SubosRuntimeFor.The
 // can be true for reasons that have nothing to do with provenance -- a
 // corrupted `envs` -- and a subos that really was created by `subos new` has
 // a real creation date sitting in the block being replaced.
-Suite SubosDescribeBlock__CarriesAGenuineCreationRecordAcross{"SubosDescribeBlock.CarriesAGenuineCreationRecordAcross", [] {
+UTest SubosDescribeBlock__CarriesAGenuineCreationRecordAcross{"SubosDescribeBlock.CarriesAGenuineCreationRecordAcross", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {},
         "subos_info": {
@@ -1217,7 +1217,7 @@ Suite SubosDescribeBlock__CarriesAGenuineCreationRecordAcross{"SubosDescribeBloc
 
 // Half a pair is not a record. Carrying a `created_by` with no date would say
 // less than nothing, and it would satisfy neither I8 nor a reader.
-Suite SubosDescribeBlock__DoesNotCarryHalfACreationRecord{"SubosDescribeBlock.DoesNotCarryHalfACreationRecord", [] {
+UTest SubosDescribeBlock__DoesNotCarryHalfACreationRecord{"SubosDescribeBlock.DoesNotCarryHalfACreationRecord", [] {
     auto doc = nlohmann::json::parse(R"({
         "workspace": {},
         "subos_info": {"schema_version": 1, "created_by": "xlings 1.0"}
@@ -1229,7 +1229,7 @@ Suite SubosDescribeBlock__DoesNotCarryHalfACreationRecord{"SubosDescribeBlock.Do
 }};
 
 // Nothing to carry: the ordinary backfill of a subos that predates the block.
-Suite SubosDescribeBlock__ABlocklessSubosGetsDescribedProvenanceOnly{"SubosDescribeBlock.ABlocklessSubosGetsDescribedProvenanceOnly", [] {
+UTest SubosDescribeBlock__ABlocklessSubosGetsDescribedProvenanceOnly{"SubosDescribeBlock.ABlocklessSubosGetsDescribedProvenanceOnly", [] {
     auto doc = nlohmann::json::parse(R"({"workspace": {}})");
     auto block = m::describe_block({}, doc, "xlings test");
     expect(!static_cast<bool>(block.contains("created_at")));
@@ -1245,7 +1245,7 @@ Suite SubosDescribeBlock__ABlocklessSubosGetsDescribedProvenanceOnly{"SubosDescr
 // while it actually read `lib64/ld-musl-x86_64.so.1` names a file it never
 // opened -- and the probe list spans four directories and seven names, so the
 // caller cannot infer it.
-Suite SubosSysrootRuntime__ReportsWhichLinkAnsweredWhenAsked{"SubosSysrootRuntime.ReportsWhichLinkAnsweredWhenAsked", [] {
+UTest SubosSysrootRuntime__ReportsWhichLinkAnsweredWhenAsked{"SubosSysrootRuntime.ReportsWhichLinkAnsweredWhenAsked", [] {
     SysrootFixture fx{"fromlink"};
     fx.link("libc.so.6", "xim-x-glibc", "2.39");
 
@@ -1254,7 +1254,7 @@ Suite SubosSysrootRuntime__ReportsWhichLinkAnsweredWhenAsked{"SubosSysrootRuntim
     expect(eq(via, fx.subos() / "lib" / "libc.so.6"));
 }};
 
-Suite SubosSysrootRuntime__TheReportedLinkIsTheMuslOneForAMuslSubos{"SubosSysrootRuntime.TheReportedLinkIsTheMuslOneForAMuslSubos", [] {
+UTest SubosSysrootRuntime__TheReportedLinkIsTheMuslOneForAMuslSubos{"SubosSysrootRuntime.TheReportedLinkIsTheMuslOneForAMuslSubos", [] {
     SysrootFixture fx{"fromlink-musl"};
     fx.link("ld-musl-x86_64.so.1", "xim-x-musl", "1.2.5");
 
@@ -1265,7 +1265,7 @@ Suite SubosSysrootRuntime__TheReportedLinkIsTheMuslOneForAMuslSubos{"SubosSysroo
         << "' -- naming libc.so.6 here would be a file that does not exist";
 }};
 
-Suite SubosSysrootRuntime__NoAnswerLeavesTheLinkUntouched{"SubosSysrootRuntime.NoAnswerLeavesTheLinkUntouched", [] {
+UTest SubosSysrootRuntime__NoAnswerLeavesTheLinkUntouched{"SubosSysrootRuntime.NoAnswerLeavesTheLinkUntouched", [] {
     SysrootFixture fx{"fromlink-none"};
     fs::path via = "sentinel";
     expect(static_cast<bool>(m::sysroot_runtime(fx.subos(), &via).empty()));
@@ -1276,7 +1276,7 @@ Suite SubosSysrootRuntime__NoAnswerLeavesTheLinkUntouched{"SubosSysrootRuntime.N
 // Deleting through a bind mount erases the MOUNTED filesystem. The parser is
 // tested here because CI runners rarely allow an unprivileged mount namespace
 // (the e2e case is reported as SKIP there, not as a pass).
-Suite SubosUserData__MountUnderFindsMountsAtAndBelowTheDirectory{"SubosUserData.MountUnderFindsMountsAtAndBelowTheDirectory", [] {
+UTest SubosUserData__MountUnderFindsMountsAtAndBelowTheDirectory{"SubosUserData.MountUnderFindsMountsAtAndBelowTheDirectory", [] {
     namespace ud = xlings::subos::userdata;
     const std::string info =
         "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n"

@@ -13,7 +13,7 @@ namespace fs = std::filesystem;
 // another value asks again; inside an environment (a SubOS view, a Luban
 // root) the default is used without a word -- the home's theme files are not
 // projected there, and it is not where a theme is configured.
-Suite ThemeNotice__AMissingThemeIsSaidOnceAndNeverInsideAnEnvironment{"ThemeNotice.AMissingThemeIsSaidOnceAndNeverInsideAnEnvironment", tag{"area:cli"}, clause{"UX-THEME-ONCE"}, cap::xlings_bin, [] {
+E2E ThemeNotice__AMissingThemeIsSaidOnceAndNeverInsideAnEnvironment{"ThemeNotice.AMissingThemeIsSaidOnceAndNeverInsideAnEnvironment", tag{"area:cli"}, clause{"UX-THEME-ONCE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("theme-once");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto config = home.dir() / ".xlings.json";

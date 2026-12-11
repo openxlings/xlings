@@ -13,7 +13,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 
-Suite ClipboardBridge__InADesktopSessionTheToolsAreTheSystemsOwnAndAFailurePastesNothing{"ClipboardBridge.InADesktopSessionTheToolsAreTheSystemsOwnAndAFailurePastesNothing", tag{"desktop"}, tag{"area:subos"}, clause{"LUBAN-CLIPBOARD-SESSION"}, clause{"SUBOS-CLIPBOARD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E ClipboardBridge__InADesktopSessionTheToolsAreTheSystemsOwnAndAFailurePastesNothing{"ClipboardBridge.InADesktopSessionTheToolsAreTheSystemsOwnAndAFailurePastesNothing", tag{"desktop"}, tag{"area:subos"}, clause{"LUBAN-CLIPBOARD-SESSION"}, clause{"SUBOS-CLIPBOARD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("clipboard-bridge");
     const auto root = home.root();
     const auto bridge = root / "bridge", real = root / "real", runtime = root / "runtime";

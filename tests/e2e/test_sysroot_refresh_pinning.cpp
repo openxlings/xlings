@@ -85,7 +85,7 @@ std::vector<fs::path> dangling(const fs::path& dir) {
 // source. On Windows it is a hard link, which nothing proves xlings' once the
 // file it shared is deleted: the refresh preserves it as unobserved
 // (design 2026-11-27 §19.6, the row about this test).
-Suite SysrootRefreshPinning__ARewriteReachesEverySubosThatPinsTheVersionAndNoOther{"SysrootRefreshPinning.ARewriteReachesEverySubosThatPinsTheVersionAndNoOther", tag{"area:xvm"}, clause{"SYSROOT-REFRESH-PINNING"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
+E2E SysrootRefreshPinning__ARewriteReachesEverySubosThatPinsTheVersionAndNoOther{"SysrootRefreshPinning.ARewriteReachesEverySubosThatPinsTheVersionAndNoOther", tag{"area:xvm"}, clause{"SYSROOT-REFRESH-PINNING"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = hc::seeded("sysroot-refresh-pinning", {{"libfixture", std::string(kLibfixture)}});
     const auto marker = home.root() / "relocate-marker";
     {

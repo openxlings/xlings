@@ -10,7 +10,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace rm = xlings::platform::root_mount;
 
-Suite RootMount__InvalidDescriptorsCannotSelectAHostNamespace{"RootMount.InvalidDescriptorsCannotSelectAHostNamespace", tag{"area:subos"}, clause{"ROOT-NO-HOST"}, [] {
+UTest RootMount__InvalidDescriptorsCannotSelectAHostNamespace{"RootMount.InvalidDescriptorsCannotSelectAHostNamespace", tag{"area:subos"}, clause{"ROOT-NO-HOST"}, [] {
     const std::array<int, 3> invalid{-1, -1, -1};
     auto untrusted = invalid;
     expect(!static_cast<bool>(rm::normalize(untrusted)));
@@ -27,7 +27,7 @@ Suite RootMount__InvalidDescriptorsCannotSelectAHostNamespace{"RootMount.Invalid
 // user namespace's ancestry from that owner (NS_GET_USERNS), which a process in
 // a user namespace nested under another process's cannot name (EPERM): the
 // capability states it, and a lane that declares it fails without it.
-Suite RootMount__ACapturedNamespaceRefusesABindingOutsideTheRoot{"RootMount.ACapturedNamespaceRefusesABindingOutsideTheRoot", tag{"area:subos"}, clause{"ROOT-NO-HOST"}, only{mcpplibs::mtest::platform::linux}, cap::mntns_owner, [] {
+UTest RootMount__ACapturedNamespaceRefusesABindingOutsideTheRoot{"RootMount.ACapturedNamespaceRefusesABindingOutsideTheRoot", tag{"area:subos"}, clause{"ROOT-NO-HOST"}, only{mcpplibs::mtest::platform::linux}, cap::mntns_owner, [] {
     auto captured = rm::capture();
     expect(fatal(static_cast<bool>(captured))) << captured.error();
     const auto normalized = rm::normalize(*captured);

@@ -65,19 +65,19 @@ void write_recipe(const fs::path& dir, std::string_view name,
 } // namespace
 
 // ── file_sha256 / recipe_path ───────────────────────────────────────
-Suite OverlayPaths__RecipePathIsLetterBucketed{"OverlayPaths.RecipePathIsLetterBucketed", [] {
+UTest OverlayPaths__RecipePathIsLetterBucketed{"OverlayPaths.RecipePathIsLetterBucketed", [] {
     auto root = make_temp_dir("paths");
     expect(eq(overlay::recipe_path(root, "alpha"), root / "pkgs" / "a" / "alpha.lua"));
     fs::remove_all(root);
 }};
 
-Suite OverlaySha256__MissingFileIsEmpty{"OverlaySha256.MissingFileIsEmpty", [] {
+UTest OverlaySha256__MissingFileIsEmpty{"OverlaySha256.MissingFileIsEmpty", [] {
     auto root = make_temp_dir("sha-missing");
     expect(eq(overlay::file_sha256(root / "nope.lua"), ""));
     fs::remove_all(root);
 }};
 
-Suite OverlaySha256__SameBytesSameHash{"OverlaySha256.SameBytesSameHash", [] {
+UTest OverlaySha256__SameBytesSameHash{"OverlaySha256.SameBytesSameHash", [] {
     auto root = make_temp_dir("sha-same");
     write_recipe(root, "alpha", "1.0.0");
     auto a = overlay::recipe_path(root, "alpha");
@@ -91,14 +91,14 @@ Suite OverlaySha256__SameBytesSameHash{"OverlaySha256.SameBytesSameHash", [] {
 }};
 
 // ── load / save round trip ───────────────────────────────────────────
-Suite OverlayLoadSave__MissingFileIsEmptyMap{"OverlayLoadSave.MissingFileIsEmptyMap", [] {
+UTest OverlayLoadSave__MissingFileIsEmptyMap{"OverlayLoadSave.MissingFileIsEmptyMap", [] {
     auto root = make_temp_dir("load-missing");
     auto entries = overlay::load(root);
     expect(static_cast<bool>(entries.empty()));
     fs::remove_all(root);
 }};
 
-Suite OverlayLoadSave__LoadSaveRoundTrip{"OverlayLoadSave.LoadSaveRoundTrip", [] {
+UTest OverlayLoadSave__LoadSaveRoundTrip{"OverlayLoadSave.LoadSaveRoundTrip", [] {
     auto root = make_temp_dir("roundtrip");
     std::map<std::string, overlay::Entry> entries;
     entries["alpha"] = overlay::Entry{
@@ -126,7 +126,7 @@ Suite OverlayLoadSave__LoadSaveRoundTrip{"OverlayLoadSave.LoadSaveRoundTrip", []
 }};
 
 // ── declared_latest ───────────────────────────────────────────────────
-Suite OverlayDeclaredLatest__ReadsTheRef{"OverlayDeclaredLatest.ReadsTheRef", [] {
+UTest OverlayDeclaredLatest__ReadsTheRef{"OverlayDeclaredLatest.ReadsTheRef", [] {
     auto root = make_temp_dir("declared-latest");
     write_recipe(root, "alpha", "3.2.1");
     auto v = overlay::declared_latest(overlay::recipe_path(root, "alpha"));
@@ -135,7 +135,7 @@ Suite OverlayDeclaredLatest__ReadsTheRef{"OverlayDeclaredLatest.ReadsTheRef", []
     fs::remove_all(root);
 }};
 
-Suite OverlayDeclaredLatest__UnparseableFileIsNullopt{"OverlayDeclaredLatest.UnparseableFileIsNullopt", [] {
+UTest OverlayDeclaredLatest__UnparseableFileIsNullopt{"OverlayDeclaredLatest.UnparseableFileIsNullopt", [] {
     auto root = make_temp_dir("declared-latest-bad");
     auto file = root / "junk.lua";
     xlings::platform::write_string_to_file(file.string(), "not lua {{{");
@@ -144,7 +144,7 @@ Suite OverlayDeclaredLatest__UnparseableFileIsNullopt{"OverlayDeclaredLatest.Unp
 }};
 
 // ── upstream_candidates (injected repo list) ─────────────────────────
-Suite OverlayUpstreamCandidates__FindsSameNameAcrossInjectedRepos{"OverlayUpstreamCandidates.FindsSameNameAcrossInjectedRepos", [] {
+UTest OverlayUpstreamCandidates__FindsSameNameAcrossInjectedRepos{"OverlayUpstreamCandidates.FindsSameNameAcrossInjectedRepos", [] {
     auto root = make_temp_dir("candidates");
     auto upstreamDir = root / "xim";
     auto subDir = root / "sub";
@@ -192,7 +192,7 @@ struct OverlayStatusTest {
 
 struct OverlayStatusTest__UniqueWhenNoUpstreamRecipe : OverlayStatusTest { void body_(); };
 
-Suite OverlayStatusTest__UniqueWhenNoUpstreamRecipe_case{"OverlayStatusTest.UniqueWhenNoUpstreamRecipe", [] { OverlayStatusTest__UniqueWhenNoUpstreamRecipe f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__UniqueWhenNoUpstreamRecipe_case{"OverlayStatusTest.UniqueWhenNoUpstreamRecipe", [] { OverlayStatusTest__UniqueWhenNoUpstreamRecipe f; xlings::test::run_fixture(f); }};
 
 void OverlayStatusTest__UniqueWhenNoUpstreamRecipe::body_() {
     write_recipe(overlayDir_, "solo", "1.0.0");
@@ -204,7 +204,7 @@ void OverlayStatusTest__UniqueWhenNoUpstreamRecipe::body_() {
 
 struct OverlayStatusTest__IdenticalBySha : OverlayStatusTest { void body_(); };
 
-Suite OverlayStatusTest__IdenticalBySha_case{"OverlayStatusTest.IdenticalBySha", [] { OverlayStatusTest__IdenticalBySha f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__IdenticalBySha_case{"OverlayStatusTest.IdenticalBySha", [] { OverlayStatusTest__IdenticalBySha f; xlings::test::run_fixture(f); }};
 
 void OverlayStatusTest__IdenticalBySha::body_() {
     write_recipe(upstreamDir_, "alpha", "1.0.0");
@@ -222,7 +222,7 @@ void OverlayStatusTest__IdenticalBySha::body_() {
 
 struct OverlayStatusTest__ModifiedWhenBytesDiffer : OverlayStatusTest { void body_(); };
 
-Suite OverlayStatusTest__ModifiedWhenBytesDiffer_case{"OverlayStatusTest.ModifiedWhenBytesDiffer", [] { OverlayStatusTest__ModifiedWhenBytesDiffer f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__ModifiedWhenBytesDiffer_case{"OverlayStatusTest.ModifiedWhenBytesDiffer", [] { OverlayStatusTest__ModifiedWhenBytesDiffer f; xlings::test::run_fixture(f); }};
 
 void OverlayStatusTest__ModifiedWhenBytesDiffer::body_() {
     write_recipe(upstreamDir_, "alpha", "1.0.0");
@@ -238,7 +238,7 @@ void OverlayStatusTest__ModifiedWhenBytesDiffer::body_() {
 
 struct OverlayStatusTest__BehindWhenUpstreamNewer : OverlayStatusTest { void body_(); };
 
-Suite OverlayStatusTest__BehindWhenUpstreamNewer_case{"OverlayStatusTest.BehindWhenUpstreamNewer", [] { OverlayStatusTest__BehindWhenUpstreamNewer f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__BehindWhenUpstreamNewer_case{"OverlayStatusTest.BehindWhenUpstreamNewer", [] { OverlayStatusTest__BehindWhenUpstreamNewer f; xlings::test::run_fixture(f); }};
 
 void OverlayStatusTest__BehindWhenUpstreamNewer::body_() {
     // Upstream has moved on to 2.0.0; the overlay's recorded version is
@@ -256,7 +256,7 @@ void OverlayStatusTest__BehindWhenUpstreamNewer::body_() {
 
 struct OverlayStatusTest__NoRecordedVersionNeverReportsBehind : OverlayStatusTest { void body_(); };
 
-Suite OverlayStatusTest__NoRecordedVersionNeverReportsBehind_case{"OverlayStatusTest.NoRecordedVersionNeverReportsBehind", [] { OverlayStatusTest__NoRecordedVersionNeverReportsBehind f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__NoRecordedVersionNeverReportsBehind_case{"OverlayStatusTest.NoRecordedVersionNeverReportsBehind", [] { OverlayStatusTest__NoRecordedVersionNeverReportsBehind f; xlings::test::run_fixture(f); }};
 
 void OverlayStatusTest__NoRecordedVersionNeverReportsBehind::body_() {
     // Brief: "declared latest ... 没有则空 (Status 退化为
@@ -273,7 +273,7 @@ void OverlayStatusTest__NoRecordedVersionNeverReportsBehind::body_() {
 
 struct OverlayStatusTest__MissingWhenFileIsGone : OverlayStatusTest { void body_(); };
 
-Suite OverlayStatusTest__MissingWhenFileIsGone_case{"OverlayStatusTest.MissingWhenFileIsGone", [] { OverlayStatusTest__MissingWhenFileIsGone f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__MissingWhenFileIsGone_case{"OverlayStatusTest.MissingWhenFileIsGone", [] { OverlayStatusTest__MissingWhenFileIsGone f; xlings::test::run_fixture(f); }};
 
 void OverlayStatusTest__MissingWhenFileIsGone::body_() {
     // A TRACKED entry (`.overlay.json` has a record) whose file was deleted
@@ -288,7 +288,7 @@ void OverlayStatusTest__MissingWhenFileIsGone::body_() {
 
 struct OverlayStatusTest__MissingOutranksUpstreamComparisons : OverlayStatusTest { void body_(); };
 
-Suite OverlayStatusTest__MissingOutranksUpstreamComparisons_case{"OverlayStatusTest.MissingOutranksUpstreamComparisons", [] { OverlayStatusTest__MissingOutranksUpstreamComparisons f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__MissingOutranksUpstreamComparisons_case{"OverlayStatusTest.MissingOutranksUpstreamComparisons", [] { OverlayStatusTest__MissingOutranksUpstreamComparisons f; xlings::test::run_fixture(f); }};
 
 void OverlayStatusTest__MissingOutranksUpstreamComparisons::body_() {
     // Even when an upstream candidate exists and declares a newer version
@@ -302,7 +302,7 @@ void OverlayStatusTest__MissingOutranksUpstreamComparisons::body_() {
 }
 
 // ── find_entry ────────────────────────────────────────────────────────
-Suite OverlayFindEntry__FindsATrackedEntryByName{"OverlayFindEntry.FindsATrackedEntryByName", [] {
+UTest OverlayFindEntry__FindsATrackedEntryByName{"OverlayFindEntry.FindsATrackedEntryByName", [] {
     auto root = make_temp_dir("find-tracked");
     write_recipe(root, "alpha", "1.0.0");
     std::map<std::string, overlay::Entry> entries;
@@ -317,7 +317,7 @@ Suite OverlayFindEntry__FindsATrackedEntryByName{"OverlayFindEntry.FindsATracked
     fs::remove_all(root);
 }};
 
-Suite OverlayFindEntry__FindsAnUntrackedEntryByName{"OverlayFindEntry.FindsAnUntrackedEntryByName", [] {
+UTest OverlayFindEntry__FindsAnUntrackedEntryByName{"OverlayFindEntry.FindsAnUntrackedEntryByName", [] {
     // The exact case `--remove-xpkg` on an untracked overlay recipe needs:
     // no `.overlay.json` record at all, only a file on disk.
     auto root = make_temp_dir("find-untracked");
@@ -331,7 +331,7 @@ Suite OverlayFindEntry__FindsAnUntrackedEntryByName{"OverlayFindEntry.FindsAnUnt
     fs::remove_all(root);
 }};
 
-Suite OverlayFindEntry__NulloptWhenNameIsNotThere{"OverlayFindEntry.NulloptWhenNameIsNotThere", [] {
+UTest OverlayFindEntry__NulloptWhenNameIsNotThere{"OverlayFindEntry.NulloptWhenNameIsNotThere", [] {
     auto root = make_temp_dir("find-missing");
     write_recipe(root, "gamma", "1.0.0");
 
@@ -341,7 +341,7 @@ Suite OverlayFindEntry__NulloptWhenNameIsNotThere{"OverlayFindEntry.NulloptWhenN
 }};
 
 // ── gc_identical ──────────────────────────────────────────────────────
-Suite OverlayGc__RemovesOnlyIdentical{"OverlayGc.RemovesOnlyIdentical", [] {
+UTest OverlayGc__RemovesOnlyIdentical{"OverlayGc.RemovesOnlyIdentical", [] {
     auto root = make_temp_dir("gc");
     auto upstreamDir = root / "xim";
     auto overlayDir = root / "overlay";
@@ -384,7 +384,7 @@ Suite OverlayGc__RemovesOnlyIdentical{"OverlayGc.RemovesOnlyIdentical", [] {
     fs::remove_all(root);
 }};
 
-Suite OverlayGc__NoOpWhenNothingIdentical{"OverlayGc.NoOpWhenNothingIdentical", [] {
+UTest OverlayGc__NoOpWhenNothingIdentical{"OverlayGc.NoOpWhenNothingIdentical", [] {
     auto root = make_temp_dir("gc-noop");
     auto overlayDir = root / "overlay";
     write_recipe(overlayDir, "solo", "1.0.0");
@@ -399,7 +399,7 @@ Suite OverlayGc__NoOpWhenNothingIdentical{"OverlayGc.NoOpWhenNothingIdentical", 
     fs::remove_all(root);
 }};
 
-Suite OverlayGc__RemovesAMissingTrackedEntry{"OverlayGc.RemovesAMissingTrackedEntry", [] {
+UTest OverlayGc__RemovesAMissingTrackedEntry{"OverlayGc.RemovesAMissingTrackedEntry", [] {
     // A tracked entry whose file was deleted out from under the overlay's
     // own bookkeeping: no bytes to compare (so it can never be Identical),
     // but it is still provenance garbage -- `gc_identical` must drop the
@@ -434,13 +434,13 @@ Suite OverlayGc__RemovesAMissingTrackedEntry{"OverlayGc.RemovesAMissingTrackedEn
 // A pre-2026.9.12 `--add-xpkg` never wrote a `.overlay.json` entry. On a
 // real machine that is 159 of 159 recipes. `load_with_files` is what makes
 // `--list-xpkg`, `--clear-xpkg`, and `gc_identical` see those too.
-Suite OverlayLoadWithFiles__EmptyOverlayIsEmpty{"OverlayLoadWithFiles.EmptyOverlayIsEmpty", [] {
+UTest OverlayLoadWithFiles__EmptyOverlayIsEmpty{"OverlayLoadWithFiles.EmptyOverlayIsEmpty", [] {
     auto root = make_temp_dir("lwf-empty");
     expect(static_cast<bool>(overlay::load_with_files(root).empty()));
     fs::remove_all(root);
 }};
 
-Suite OverlayLoadWithFiles__SynthesizesAnEntryForAnUntrackedFile{"OverlayLoadWithFiles.SynthesizesAnEntryForAnUntrackedFile", [] {
+UTest OverlayLoadWithFiles__SynthesizesAnEntryForAnUntrackedFile{"OverlayLoadWithFiles.SynthesizesAnEntryForAnUntrackedFile", [] {
     auto root = make_temp_dir("lwf-untracked");
     write_recipe(root, "orphan", "2.5.0");
     // Deliberately no .overlay.json at all -- the 157-of-159 shape.
@@ -458,7 +458,7 @@ Suite OverlayLoadWithFiles__SynthesizesAnEntryForAnUntrackedFile{"OverlayLoadWit
     fs::remove_all(root);
 }};
 
-Suite OverlayLoadWithFiles__DoesNotDuplicateATrackedFile{"OverlayLoadWithFiles.DoesNotDuplicateATrackedFile", [] {
+UTest OverlayLoadWithFiles__DoesNotDuplicateATrackedFile{"OverlayLoadWithFiles.DoesNotDuplicateATrackedFile", [] {
     auto root = make_temp_dir("lwf-tracked");
     write_recipe(root, "alpha", "1.0.0");
     std::map<std::string, overlay::Entry> entries;
@@ -474,7 +474,7 @@ Suite OverlayLoadWithFiles__DoesNotDuplicateATrackedFile{"OverlayLoadWithFiles.D
     fs::remove_all(root);
 }};
 
-Suite OverlayLoadWithFiles__MixesTrackedAndUntracked{"OverlayLoadWithFiles.MixesTrackedAndUntracked", [] {
+UTest OverlayLoadWithFiles__MixesTrackedAndUntracked{"OverlayLoadWithFiles.MixesTrackedAndUntracked", [] {
     auto root = make_temp_dir("lwf-mixed");
     write_recipe(root, "tracked_one", "1.0.0");
     write_recipe(root, "untracked_one", "1.0.0");
@@ -495,7 +495,7 @@ Suite OverlayLoadWithFiles__MixesTrackedAndUntracked{"OverlayLoadWithFiles.Mixes
 }};
 
 // ── the two scenarios the review named explicitly ────────────────────
-Suite OverlayGc__RemovesAnUntrackedIdenticalFile{"OverlayGc.RemovesAnUntrackedIdenticalFile", [] {
+UTest OverlayGc__RemovesAnUntrackedIdenticalFile{"OverlayGc.RemovesAnUntrackedIdenticalFile", [] {
     auto root = make_temp_dir("gc-untracked-identical");
     auto upstreamDir = root / "xim";
     auto overlayDir = root / "overlay";
@@ -520,7 +520,7 @@ Suite OverlayGc__RemovesAnUntrackedIdenticalFile{"OverlayGc.RemovesAnUntrackedId
     fs::remove_all(root);
 }};
 
-Suite OverlayLoadWithFiles__AnUntrackedModifiedFileReportsModified{"OverlayLoadWithFiles.AnUntrackedModifiedFileReportsModified", [] {
+UTest OverlayLoadWithFiles__AnUntrackedModifiedFileReportsModified{"OverlayLoadWithFiles.AnUntrackedModifiedFileReportsModified", [] {
     auto root = make_temp_dir("lwf-untracked-modified");
     auto upstreamDir = root / "xim";
     auto overlayDir = root / "overlay";
@@ -549,7 +549,7 @@ Suite OverlayLoadWithFiles__AnUntrackedModifiedFileReportsModified{"OverlayLoadW
 }};
 
 // ── remove_recipe_file (fix round 1, Finding 2: one shared implementation) ──
-Suite OverlayRemoveRecipeFile__RemovesFileAndEmptyLetterDir{"OverlayRemoveRecipeFile.RemovesFileAndEmptyLetterDir", [] {
+UTest OverlayRemoveRecipeFile__RemovesFileAndEmptyLetterDir{"OverlayRemoveRecipeFile.RemovesFileAndEmptyLetterDir", [] {
     auto root = make_temp_dir("remove-file");
     write_recipe(root, "solo", "1.0.0");
     auto file = overlay::recipe_path(root, "solo");
@@ -561,7 +561,7 @@ Suite OverlayRemoveRecipeFile__RemovesFileAndEmptyLetterDir{"OverlayRemoveRecipe
     fs::remove_all(root);
 }};
 
-Suite OverlayRemoveRecipeFile__LeavesTheLetterDirIfNotEmpty{"OverlayRemoveRecipeFile.LeavesTheLetterDirIfNotEmpty", [] {
+UTest OverlayRemoveRecipeFile__LeavesTheLetterDirIfNotEmpty{"OverlayRemoveRecipeFile.LeavesTheLetterDirIfNotEmpty", [] {
     auto root = make_temp_dir("remove-file-shared-dir");
     write_recipe(root, "alpha", "1.0.0");
     write_recipe(root, "another", "1.0.0");  // shares the "a" letter dir
@@ -574,7 +574,7 @@ Suite OverlayRemoveRecipeFile__LeavesTheLetterDirIfNotEmpty{"OverlayRemoveRecipe
     fs::remove_all(root);
 }};
 
-Suite OverlayRemoveRecipeFile__MissingFileIsNotAnError{"OverlayRemoveRecipeFile.MissingFileIsNotAnError", [] {
+UTest OverlayRemoveRecipeFile__MissingFileIsNotAnError{"OverlayRemoveRecipeFile.MissingFileIsNotAnError", [] {
     auto root = make_temp_dir("remove-file-missing");
     expect(!static_cast<bool>(overlay::remove_recipe_file(root / "pkgs" / "n" / "nope.lua")));
     fs::remove_all(root);

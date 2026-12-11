@@ -8,7 +8,7 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-Suite UpdateNotice__TheLastOfferIsWhatTheCommandSays{"UpdateNotice.TheLastOfferIsWhatTheCommandSays", tag{"area:xself"}, clause{"UPDATE-NOTICE"}, [] {
+UTest UpdateNotice__TheLastOfferIsWhatTheCommandSays{"UpdateNotice.TheLastOfferIsWhatTheCommandSays", tag{"area:xself"}, clause{"UPDATE-NOTICE"}, [] {
     namespace un = xlings::update_notice;
     expect(!static_cast<bool>(un::pending().has_value()));
     un::offer("2026.12.1.1");

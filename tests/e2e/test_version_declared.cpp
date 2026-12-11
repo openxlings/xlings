@@ -65,7 +65,7 @@ Json block_(const tk::Home& home) {
 
 }  // namespace
 
-Suite VersionDeclared__ARebindToAVersionLineDeclaresWhatItResolvedTo{"VersionDeclared.ARebindToAVersionLineDeclaresWhatItResolvedTo", tag{"area:subos"}, clause{"VERSION-DECLARED"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
+E2E VersionDeclared__ARebindToAVersionLineDeclaresWhatItResolvedTo{"VersionDeclared.ARebindToAVersionLineDeclaresWhatItResolvedTo", tag{"area:subos"}, clause{"VERSION-DECLARED"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = home_("version-declared-rebind");
     // `self init` declared the index's newest; start from the other one,
     // installed by the rebind itself.
@@ -86,7 +86,7 @@ Suite VersionDeclared__ARebindToAVersionLineDeclaresWhatItResolvedTo{"VersionDec
 
 }};
 
-Suite VersionDeclared__AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServedOnce{"VersionDeclared.AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServedOnce", tag{"area:subos"}, clause{"VERSION-DECLARED"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
+E2E VersionDeclared__AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServedOnce{"VersionDeclared.AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServedOnce", tag{"area:subos"}, clause{"VERSION-DECLARED"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = home_("version-declared-format");
     const auto installed = home.xlings({"install", "glibc@2.44.3", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();

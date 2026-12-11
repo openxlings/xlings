@@ -46,7 +46,7 @@ std::string read_line(xlings::platform::LocalStream& s) {
 
 }  // namespace
 
-Suite PlatformLocalSocket__TwoEndsTalkAndAClosedEndIsSeen{"PlatformLocalSocket.TwoEndsTalkAndAClosedEndIsSeen", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
+UTest PlatformLocalSocket__TwoEndsTalkAndAClosedEndIsSeen{"PlatformLocalSocket.TwoEndsTalkAndAClosedEndIsSeen", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto dir = short_dir("sock");
     const auto path = dir / "t.sock";
     auto listener = xlings::platform::LocalListener::listen(path);
@@ -85,7 +85,7 @@ Suite PlatformLocalSocket__TwoEndsTalkAndAClosedEndIsSeen{"PlatformLocalSocket.T
     fs::remove_all(dir);
 }};
 
-Suite PlatformLocalSocket__ALeftSocketFileIsReplacedAndALongPathIsSaid{"PlatformLocalSocket.ALeftSocketFileIsReplacedAndALongPathIsSaid", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
+UTest PlatformLocalSocket__ALeftSocketFileIsReplacedAndALongPathIsSaid{"PlatformLocalSocket.ALeftSocketFileIsReplacedAndALongPathIsSaid", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto dir = short_dir("stale");
     const auto path = dir / "t.sock";
     // A listener that crashed leaves its socket file behind; the next one (it
@@ -101,7 +101,7 @@ Suite PlatformLocalSocket__ALeftSocketFileIsReplacedAndALongPathIsSaid{"Platform
     fs::remove_all(dir);
 }};
 
-Suite PlatformLocalSocket__ALockIsHeldByOneAndFreedWithIt{"PlatformLocalSocket.ALockIsHeldByOneAndFreedWithIt", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
+UTest PlatformLocalSocket__ALockIsHeldByOneAndFreedWithIt{"PlatformLocalSocket.ALockIsHeldByOneAndFreedWithIt", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto dir = short_dir("lock");
     const auto path = dir / "tray.lock";
     std::string error;
@@ -118,7 +118,7 @@ Suite PlatformLocalSocket__ALockIsHeldByOneAndFreedWithIt{"PlatformLocalSocket.A
 
 // A program started apart (design 2026-10-19 §3.2: a window starts the tray):
 // it runs on its own, its output in the log, on every platform.
-Suite PlatformLocalSocket__AProgramStartedApartRunsWithItsOutputLogged{"PlatformLocalSocket.AProgramStartedApartRunsWithItsOutputLogged", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
+UTest PlatformLocalSocket__AProgramStartedApartRunsWithItsOutputLogged{"PlatformLocalSocket.AProgramStartedApartRunsWithItsOutputLogged", tag{"area:platform"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto dir = short_dir("spawn");
     const auto log = dir / "out.log";
     const std::vector<std::string> argv = tk::is_windows ? std::vector<std::string>{"cmd.exe", "/c", "echo started-apart"}

@@ -38,7 +38,7 @@ xp::Package payload_free_package() {
 
 }  // namespace
 
-Suite NoDownloadSource__AnEmptyEntryWithNoPackageSourceIsDeliberate{"NoDownloadSource.AnEmptyEntryWithNoPackageSourceIsDeliberate", [] {
+UTest NoDownloadSource__AnEmptyEntryWithNoPackageSourceIsDeliberate{"NoDownloadSource.AnEmptyEntryWithNoPackageSourceIsDeliberate", [] {
     auto pkg = payload_free_package();
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
     expect(fatal(ne(entry, nullptr)));
@@ -46,7 +46,7 @@ Suite NoDownloadSource__AnEmptyEntryWithNoPackageSourceIsDeliberate{"NoDownloadS
     expect(static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
 }};
 
-Suite NoDownloadSource__AnEntryWithAUrlIsNotDeliberate{"NoDownloadSource.AnEntryWithAUrlIsNotDeliberate", [] {
+UTest NoDownloadSource__AnEntryWithAUrlIsNotDeliberate{"NoDownloadSource.AnEntryWithAUrlIsNotDeliberate", [] {
     auto pkg = payload_free_package();
     pkg.xpm.entries["linux"]["0.1.1"].url = "https://example.com/x.tar.gz";
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
@@ -59,7 +59,7 @@ Suite NoDownloadSource__AnEntryWithAUrlIsNotDeliberate{"NoDownloadSource.AnEntry
 // version entry perfectly downloadable -- that is the whole point of the
 // field. Treating the empty entry as "declares nothing" here would silence a
 // real resolution failure for the majority of recipes in the index.
-Suite NoDownloadSource__APackageLevelSourceCountsAsDeclared{"NoDownloadSource.APackageLevelSourceCountsAsDeclared", [] {
+UTest NoDownloadSource__APackageLevelSourceCountsAsDeclared{"NoDownloadSource.APackageLevelSourceCountsAsDeclared", [] {
     auto pkg = payload_free_package();
     pkg.xpm.source = "xlings-res";
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
@@ -68,7 +68,7 @@ Suite NoDownloadSource__APackageLevelSourceCountsAsDeclared{"NoDownloadSource.AP
     expect(!static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
 }};
 
-Suite NoDownloadSource__APlatformSourceOverridesThePackageSource{"NoDownloadSource.APlatformSourceOverridesThePackageSource", [] {
+UTest NoDownloadSource__APlatformSourceOverridesThePackageSource{"NoDownloadSource.APlatformSourceOverridesThePackageSource", [] {
     auto pkg = payload_free_package();
     pkg.xpm.source = "xlings-res";
     // An explicitly EMPTY platform source is a deliberate override saying this
@@ -81,7 +81,7 @@ Suite NoDownloadSource__APlatformSourceOverridesThePackageSource{"NoDownloadSour
 }};
 
 // Per-arch urls are still urls.
-Suite NoDownloadSource__APerArchUrlCountsAsDeclared{"NoDownloadSource.APerArchUrlCountsAsDeclared", [] {
+UTest NoDownloadSource__APerArchUrlCountsAsDeclared{"NoDownloadSource.APerArchUrlCountsAsDeclared", [] {
     auto pkg = payload_free_package();
     xp::ArchResource arch;
     arch.url = "https://example.com/x86_64.tar.gz";
@@ -92,7 +92,7 @@ Suite NoDownloadSource__APerArchUrlCountsAsDeclared{"NoDownloadSource.APerArchUr
     expect(!static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
 }};
 
-Suite NoDownloadSource__AnXlingsResEntryCountsAsDeclared{"NoDownloadSource.AnXlingsResEntryCountsAsDeclared", [] {
+UTest NoDownloadSource__AnXlingsResEntryCountsAsDeclared{"NoDownloadSource.AnXlingsResEntryCountsAsDeclared", [] {
     auto pkg = payload_free_package();
     pkg.xpm.entries["linux"]["0.1.1"].is_res = true;
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
@@ -103,7 +103,7 @@ Suite NoDownloadSource__AnXlingsResEntryCountsAsDeclared{"NoDownloadSource.AnXli
 
 // "No entry for this version" is a different answer with a different remedy,
 // and conflating the two would silence every unknown-version failure.
-Suite NoDownloadSource__NoEntryIsNotTheSameAsNoSource{"NoDownloadSource.NoEntryIsNotTheSameAsNoSource", [] {
+UTest NoDownloadSource__NoEntryIsNotTheSameAsNoSource{"NoDownloadSource.NoEntryIsNotTheSameAsNoSource", [] {
     auto pkg = payload_free_package();
     const auto* missing = xlings::xim::find_entry(pkg, "linux", "9.9.9");
     expect(fatal(eq(missing, nullptr)));

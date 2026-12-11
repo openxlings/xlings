@@ -21,7 +21,7 @@ namespace rf = xlings::subos::rootfs;
 namespace rl = xlings::subos::roles;
 using xlings::subos::HomeView;
 
-Suite SubosState__OnlyMissingLegacyKindDefaultsToViewAndUpdatesKeepUnknownKeys{"SubosState.OnlyMissingLegacyKindDefaultsToViewAndUpdatesKeepUnknownKeys", tag{"area:subos"}, clause{"STATE-STRICT"}, clause{"STATE-KEEP-UNKNOWN"}, [] {
+UTest SubosState__OnlyMissingLegacyKindDefaultsToViewAndUpdatesKeepUnknownKeys{"SubosState.OnlyMissingLegacyKindDefaultsToViewAndUpdatesKeepUnknownKeys", tag{"area:subos"}, clause{"STATE-STRICT"}, clause{"STATE-KEEP-UNKNOWN"}, [] {
     auto home = tk::Home::isolated("kind-state");
     const auto file = HomeView{home.dir()}.instance_file("box");
     expect(eq(sr::read_kind(home.dir(), "box").value(), rl::Kind::View));
@@ -40,7 +40,7 @@ Suite SubosState__OnlyMissingLegacyKindDefaultsToViewAndUpdatesKeepUnknownKeys{"
     }
 }};
 
-Suite SubosState__PresentUnreadableAndDanglingMetadataCannotBecomeMissingDefaults{"SubosState.PresentUnreadableAndDanglingMetadataCannotBecomeMissingDefaults", tag{"area:subos"}, clause{"STATE-STRICT"}, [] {
+UTest SubosState__PresentUnreadableAndDanglingMetadataCannotBecomeMissingDefaults{"SubosState.PresentUnreadableAndDanglingMetadataCannotBecomeMissingDefaults", tag{"area:subos"}, clause{"STATE-STRICT"}, [] {
     auto home = tk::Home::isolated("unreadable-state");
     const auto file = HomeView{home.dir()}.instance_file("box");
     fs::create_directories(file);
@@ -68,7 +68,7 @@ Suite SubosState__PresentUnreadableAndDanglingMetadataCannotBecomeMissingDefault
     }
 }};
 
-Suite SubosState__BootUpdatesPreserveUnknownTopLevelAndLastFieldsFromTheCurrentFile{"SubosState.BootUpdatesPreserveUnknownTopLevelAndLastFieldsFromTheCurrentFile", tag{"area:subos"}, clause{"STATE-KEEP-UNKNOWN"}, clause{"BOOT-ONCE-FALLBACK"}, [] {
+UTest SubosState__BootUpdatesPreserveUnknownTopLevelAndLastFieldsFromTheCurrentFile{"SubosState.BootUpdatesPreserveUnknownTopLevelAndLastFieldsFromTheCurrentFile", tag{"area:subos"}, clause{"STATE-KEEP-UNKNOWN"}, clause{"BOOT-ONCE-FALLBACK"}, [] {
     auto home = tk::Home::isolated("boot-unknown");
     const auto file = home.dir() / "boot.json";
     tk::write_file(file, R"({"default":"core","fallback":"tiny","once":"trial", "future":{"v":2},"last":{"subos":"core","via":"default","good":true,"future-last":17}})");
@@ -91,7 +91,7 @@ Suite SubosState__BootUpdatesPreserveUnknownTopLevelAndLastFieldsFromTheCurrentF
     expect(eq(document["last"]["good"], true));
 }};
 
-Suite SubosState__InvalidBootTypesAreRejectedAndSaveLeavesTheDocumentUntouched{"SubosState.InvalidBootTypesAreRejectedAndSaveLeavesTheDocumentUntouched", tag{"area:subos"}, clause{"STATE-STRICT"}, [] {
+UTest SubosState__InvalidBootTypesAreRejectedAndSaveLeavesTheDocumentUntouched{"SubosState.InvalidBootTypesAreRejectedAndSaveLeavesTheDocumentUntouched", tag{"area:subos"}, clause{"STATE-STRICT"}, [] {
     auto home = tk::Home::isolated("boot-invalid");
     const auto file = home.dir() / "boot.json";
     expect(eq(bt::load(file)->default_entry, "default"));
@@ -108,7 +108,7 @@ Suite SubosState__InvalidBootTypesAreRejectedAndSaveLeavesTheDocumentUntouched{"
     }
 }};
 
-Suite SubosState__StageZeroRefusesInvalidAnchorsAndDeclaredInitInsteadOfGuessing{"SubosState.StageZeroRefusesInvalidAnchorsAndDeclaredInitInsteadOfGuessing", tag{"area:subos"}, clause{"STATE-STRICT"}, clause{"BOOT-STAGE0"}, [] {
+UTest SubosState__StageZeroRefusesInvalidAnchorsAndDeclaredInitInsteadOfGuessing{"SubosState.StageZeroRefusesInvalidAnchorsAndDeclaredInitInsteadOfGuessing", tag{"area:subos"}, clause{"STATE-STRICT"}, clause{"BOOT-STAGE0"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "stage-0 is a Linux boot boundary").str());
     auto home = tk::Home::isolated("stage0-state");
     const auto anchor = home.root() / "anchor.json";

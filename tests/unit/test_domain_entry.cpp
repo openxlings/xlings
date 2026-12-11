@@ -33,7 +33,7 @@ void write_record_(const domain::Domain& selected, const Json& record) {
 }
 }
 
-Suite DomainEntry__FollowsTheCurrentCallerAcrossPathsAndSamePathUpgrades{"DomainEntry.FollowsTheCurrentCallerAcrossPathsAndSamePathUpgrades", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, clause{"DOM-BUILD-INSIDE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainEntry__FollowsTheCurrentCallerAcrossPathsAndSamePathUpgrades{"DomainEntry.FollowsTheCurrentCallerAcrossPathsAndSamePathUpgrades", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, clause{"DOM-BUILD-INSIDE"}, except{mcpplibs::mtest::platform::windows}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "private domains use POSIX namespaces").str());
     auto home = tk::Home::isolated("domain-entry-upgrade");
     auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
@@ -56,7 +56,7 @@ Suite DomainEntry__FollowsTheCurrentCallerAcrossPathsAndSamePathUpgrades{"Domain
     expect(eq(tk::read_file(selected->physicalHome / "data/keep"), "scope data remains"));
 }};
 
-Suite DomainEntry__RefusesUnknownOrModifiedEntriesAndUnmarkedSources{"DomainEntry.RefusesUnknownOrModifiedEntriesAndUnmarkedSources", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainEntry__RefusesUnknownOrModifiedEntriesAndUnmarkedSources{"DomainEntry.RefusesUnknownOrModifiedEntriesAndUnmarkedSources", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "private domains use POSIX namespaces").str());
     auto home = tk::Home::isolated("domain-entry-foreign");
     auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
@@ -85,7 +85,7 @@ Suite DomainEntry__RefusesUnknownOrModifiedEntriesAndUnmarkedSources{"DomainEntr
     expect(eq(tk::read_file(proof), "{invalid"));
 }};
 
-Suite DomainEntry__RecoversOnlyTheOldOrNewDigestAuthorizedByTheJournal{"DomainEntry.RecoversOnlyTheOldOrNewDigestAuthorizedByTheJournal", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainEntry__RecoversOnlyTheOldOrNewDigestAuthorizedByTheJournal{"DomainEntry.RecoversOnlyTheOldOrNewDigestAuthorizedByTheJournal", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "private domains use POSIX namespaces").str());
     auto home = tk::Home::isolated("domain-entry-journal");
     auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
@@ -118,7 +118,7 @@ Suite DomainEntry__RecoversOnlyTheOldOrNewDigestAuthorizedByTheJournal{"DomainEn
     expect(eq(record_(*selected), pending));
 }};
 
-Suite DomainEntry__MigratesLegacyOnlyWhenItsOriginalBytesAreStillProved{"DomainEntry.MigratesLegacyOnlyWhenItsOriginalBytesAreStillProved", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainEntry__MigratesLegacyOnlyWhenItsOriginalBytesAreStillProved{"DomainEntry.MigratesLegacyOnlyWhenItsOriginalBytesAreStillProved", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "private domains use POSIX namespaces").str());
     auto home = tk::Home::isolated("domain-entry-legacy");
     auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
@@ -137,7 +137,7 @@ Suite DomainEntry__MigratesLegacyOnlyWhenItsOriginalBytesAreStillProved{"DomainE
     expect(eq(record_(*selected)["schema"], 1));
 }};
 
-Suite DomainEntry__PreservesUnknownStagingAndRejectsChangedAuthority{"DomainEntry.PreservesUnknownStagingAndRejectsChangedAuthority", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainEntry__PreservesUnknownStagingAndRejectsChangedAuthority{"DomainEntry.PreservesUnknownStagingAndRejectsChangedAuthority", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "private domains use POSIX namespaces").str());
     auto home = tk::Home::isolated("domain-entry-authority");
     auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
@@ -161,7 +161,7 @@ Suite DomainEntry__PreservesUnknownStagingAndRejectsChangedAuthority{"DomainEntr
     expect(eq(record_(*selected), before));
 }};
 
-Suite DomainEntry__LockRefusalCannotPublishTheEntryOrJournal{"DomainEntry.LockRefusalCannotPublishTheEntryOrJournal", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainEntry__LockRefusalCannotPublishTheEntryOrJournal{"DomainEntry.LockRefusalCannotPublishTheEntryOrJournal", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "private domains use POSIX namespaces").str());
     auto home = tk::Home::isolated("domain-entry-locked");
     auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");

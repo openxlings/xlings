@@ -143,7 +143,7 @@ struct XimInstallerTest {
 
 struct XimInstallerTest__InstallerConstruction : XimInstallerTest { void body_(); };
 
-Suite XimInstallerTest__InstallerConstruction_case{"XimInstallerTest.InstallerConstruction", [] { XimInstallerTest__InstallerConstruction f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__InstallerConstruction_case{"XimInstallerTest.InstallerConstruction", [] { XimInstallerTest__InstallerConstruction f; xlings::test::run_fixture(f); }};
 
 void XimInstallerTest__InstallerConstruction::body_() {
     xlings::xim::Installer installer(mgr_);
@@ -153,7 +153,7 @@ void XimInstallerTest__InstallerConstruction::body_() {
 
 struct XimInstallerTest__ExecuteEmptyPlan : XimInstallerTest { void body_(); };
 
-Suite XimInstallerTest__ExecuteEmptyPlan_case{"XimInstallerTest.ExecuteEmptyPlan", [] { XimInstallerTest__ExecuteEmptyPlan f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__ExecuteEmptyPlan_case{"XimInstallerTest.ExecuteEmptyPlan", [] { XimInstallerTest__ExecuteEmptyPlan f; xlings::test::run_fixture(f); }};
 
 void XimInstallerTest__ExecuteEmptyPlan::body_() {
     xlings::xim::Installer installer(mgr_);
@@ -166,7 +166,7 @@ void XimInstallerTest__ExecuteEmptyPlan::body_() {
 
 struct XimInstallerTest__ExecutePlanWithErrors : XimInstallerTest { void body_(); };
 
-Suite XimInstallerTest__ExecutePlanWithErrors_case{"XimInstallerTest.ExecutePlanWithErrors", [] { XimInstallerTest__ExecutePlanWithErrors f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__ExecutePlanWithErrors_case{"XimInstallerTest.ExecutePlanWithErrors", [] { XimInstallerTest__ExecutePlanWithErrors f; xlings::test::run_fixture(f); }};
 
 void XimInstallerTest__ExecutePlanWithErrors::body_() {
     xlings::xim::Installer installer(mgr_);
@@ -180,7 +180,7 @@ void XimInstallerTest__ExecutePlanWithErrors::body_() {
 
 struct XimInstallerTest__UninstallNonexistent : XimInstallerTest { void body_(); };
 
-Suite XimInstallerTest__UninstallNonexistent_case{"XimInstallerTest.UninstallNonexistent", [] { XimInstallerTest__UninstallNonexistent f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__UninstallNonexistent_case{"XimInstallerTest.UninstallNonexistent", [] { XimInstallerTest__UninstallNonexistent f; xlings::test::run_fixture(f); }};
 
 void XimInstallerTest__UninstallNonexistent::body_() {
     xlings::xim::Installer installer(mgr_);
@@ -191,14 +191,14 @@ void XimInstallerTest__UninstallNonexistent::body_() {
 // ============================================================
 // xim commands tests
 // ============================================================
-Suite XimCommandsTest__DetectPlatform{"XimCommandsTest.DetectPlatform", [] {
+UTest XimCommandsTest__DetectPlatform{"XimCommandsTest.DetectPlatform", [] {
     auto platform = xlings::xim::detect_platform();
     if constexpr (os::is_linux) expect(eq(platform, "linux"));
     else if constexpr (os::is_macos) expect(eq(platform, "macosx"));
     else if constexpr (os::is_windows) expect(eq(platform, "windows"));
 }};
 
-Suite XimCommandsTest__SearchNonexistentReturnsZero{"XimCommandsTest.SearchNonexistentReturnsZero", [] {
+UTest XimCommandsTest__SearchNonexistentReturnsZero{"XimCommandsTest.SearchNonexistentReturnsZero", [] {
     // cmd_search uses get_catalog() which loads from Config (global ~/.xlings/data),
     // not from test fixtures. Skip if catalog cannot load.
     auto& catalog = xlings::xim::get_catalog();
@@ -221,7 +221,7 @@ Suite XimCommandsTest__SearchNonexistentReturnsZero{"XimCommandsTest.SearchNonex
 // (no XLINGS_HOME is set up; Config's ambient home is whatever the process
 // resolves, and the guard is read-only against it -- it only ever flips
 // which subos name is "current", never writes anything).
-Suite XimCommandsTest__ScopedSubosOverrideRestoresActiveSubosOnDestruction{"XimCommandsTest.ScopedSubosOverrideRestoresActiveSubosOnDestruction", [] {
+UTest XimCommandsTest__ScopedSubosOverrideRestoresActiveSubosOnDestruction{"XimCommandsTest.ScopedSubosOverrideRestoresActiveSubosOnDestruction", [] {
     const auto before = xlings::Config::paths().activeSubos;
     {
         xlings::xim::ScopedSubosOverride scope("xlings-scoped-subos-probe");
@@ -233,7 +233,7 @@ Suite XimCommandsTest__ScopedSubosOverrideRestoresActiveSubosOnDestruction{"XimC
            "reads XLINGS_ACTIVE_SUBOS, which must already be back by then)";
 }};
 
-Suite XimCommandsTest__ScopedSubosOverrideNestsBackToTheOuterSubos{"XimCommandsTest.ScopedSubosOverrideNestsBackToTheOuterSubos", [] {
+UTest XimCommandsTest__ScopedSubosOverrideNestsBackToTheOuterSubos{"XimCommandsTest.ScopedSubosOverrideNestsBackToTheOuterSubos", [] {
     const auto before = xlings::Config::paths().activeSubos;
     xlings::xim::ScopedSubosOverride outer("xlings-scoped-subos-outer");
     expect(fatal(eq(xlings::Config::paths().activeSubos, "xlings-scoped-subos-outer")));
@@ -247,13 +247,13 @@ Suite XimCommandsTest__ScopedSubosOverrideNestsBackToTheOuterSubos{"XimCommandsT
     (void)before;
 }};
 
-Suite XimCommandsTest__ScopedSubosOverrideEmptyNameIsANoOp{"XimCommandsTest.ScopedSubosOverrideEmptyNameIsANoOp", [] {
+UTest XimCommandsTest__ScopedSubosOverrideEmptyNameIsANoOp{"XimCommandsTest.ScopedSubosOverrideEmptyNameIsANoOp", [] {
     const auto before = xlings::Config::paths().activeSubos;
     xlings::xim::ScopedSubosOverride scope("");
     expect(eq(xlings::Config::paths().activeSubos, before));
 }};
 
-Suite XimInventoryOwnerTest__CanonicalFilterKeepsUniqueLegacyBareRecord{"XimInventoryOwnerTest.CanonicalFilterKeepsUniqueLegacyBareRecord", [] {
+UTest XimInventoryOwnerTest__CanonicalFilterKeepsUniqueLegacyBareRecord{"XimInventoryOwnerTest.CanonicalFilterKeepsUniqueLegacyBareRecord", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].versions["16.1.0"].kind = "program";
     xlings::xim::detail::MetadataLookup metadata{
@@ -277,7 +277,7 @@ Suite XimInventoryOwnerTest__CanonicalFilterKeepsUniqueLegacyBareRecord{"XimInve
     expect(eq(found->second.coordinate.package, "gcc"));
 }};
 
-Suite XimInventoryOwnerTest__ContainsFilterRecoversUniqueLegacyBareRecord{"XimInventoryOwnerTest.ContainsFilterRecoversUniqueLegacyBareRecord", [] {
+UTest XimInventoryOwnerTest__ContainsFilterRecoversUniqueLegacyBareRecord{"XimInventoryOwnerTest.ContainsFilterRecoversUniqueLegacyBareRecord", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].versions["16.1.0"].kind = "program";
     xlings::xim::detail::MetadataLookup metadata{
@@ -305,7 +305,7 @@ Suite XimInventoryOwnerTest__ContainsFilterRecoversUniqueLegacyBareRecord{"XimIn
     }
 }};
 
-Suite XimInventoryOwnerTest__ContainsFilterDoesNotGuessAcrossNamespaces{"XimInventoryOwnerTest.ContainsFilterDoesNotGuessAcrossNamespaces", [] {
+UTest XimInventoryOwnerTest__ContainsFilterDoesNotGuessAcrossNamespaces{"XimInventoryOwnerTest.ContainsFilterDoesNotGuessAcrossNamespaces", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].versions["16.1.0"].kind = "program";
     xlings::xim::detail::MetadataLookup metadata{
@@ -332,7 +332,7 @@ Suite XimInventoryOwnerTest__ContainsFilterDoesNotGuessAcrossNamespaces{"XimInve
     }
 }};
 
-Suite XimInventoryOwnerTest__ResolvesProviderBeforeApplyingIdentityFilter{"XimInventoryOwnerTest.ResolvesProviderBeforeApplyingIdentityFilter", [] {
+UTest XimInventoryOwnerTest__ResolvesProviderBeforeApplyingIdentityFilter{"XimInventoryOwnerTest.ResolvesProviderBeforeApplyingIdentityFilter", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["tool"].versions["xim:1.0.0"];
     data.kind = "program";
@@ -369,7 +369,7 @@ Suite XimInventoryOwnerTest__ResolvesProviderBeforeApplyingIdentityFilter{"XimIn
         << "filter selected the payload candidate ahead of its provider";
 }};
 
-Suite XimInventoryOwnerTest__MalformedLegacyGraphCannotDonatePeerOwner{"XimInventoryOwnerTest.MalformedLegacyGraphCannotDonatePeerOwner", [] {
+UTest XimInventoryOwnerTest__MalformedLegacyGraphCannotDonatePeerOwner{"XimInventoryOwnerTest.MalformedLegacyGraphCannotDonatePeerOwner", [] {
     xlings::xvm::VersionDB db;
     db["member"].type = "program";
     db["member"].versions["xim:1.0.0"].kind = "program";
@@ -399,7 +399,7 @@ Suite XimInventoryOwnerTest__MalformedLegacyGraphCannotDonatePeerOwner{"XimInven
         << "a dangling legacy component donated its otherwise valid root";
 }};
 
-Suite XimInventoryOwnerTest__AsymmetricIncomingEdgeRejectsLegacyOwner{"XimInventoryOwnerTest.AsymmetricIncomingEdgeRejectsLegacyOwner", [] {
+UTest XimInventoryOwnerTest__AsymmetricIncomingEdgeRejectsLegacyOwner{"XimInventoryOwnerTest.AsymmetricIncomingEdgeRejectsLegacyOwner", [] {
     xlings::xvm::VersionDB db;
     db["member"].type = "program";
     db["member"].versions["xim:1.0.0"].kind = "program";
@@ -431,7 +431,7 @@ Suite XimInventoryOwnerTest__AsymmetricIncomingEdgeRejectsLegacyOwner{"XimInvent
         << "an asymmetric incoming edge was ignored outside the DFS component";
 }};
 
-Suite XimInventoryOwnerTest__TransitiveHealthyLegacyChainReachesOwnerHint{"XimInventoryOwnerTest.TransitiveHealthyLegacyChainReachesOwnerHint", [] {
+UTest XimInventoryOwnerTest__TransitiveHealthyLegacyChainReachesOwnerHint{"XimInventoryOwnerTest.TransitiveHealthyLegacyChainReachesOwnerHint", [] {
     xlings::xvm::VersionDB db;
     const std::string version = "ns:1.0.0";
     for (const auto* target : {"A", "B", "C"}) {
@@ -469,7 +469,7 @@ Suite XimInventoryOwnerTest__TransitiveHealthyLegacyChainReachesOwnerHint{"XimIn
     }
 }};
 
-Suite XimInventoryOwnerTest__ValidModernGroupCanFallBackToItsRoot{"XimInventoryOwnerTest.ValidModernGroupCanFallBackToItsRoot", [] {
+UTest XimInventoryOwnerTest__ValidModernGroupCanFallBackToItsRoot{"XimInventoryOwnerTest.ValidModernGroupCanFallBackToItsRoot", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef group{
         .provider = "xim:unavailable-provider",
@@ -510,7 +510,7 @@ Suite XimInventoryOwnerTest__ValidModernGroupCanFallBackToItsRoot{"XimInventoryO
     expect(eq(found->second.coordinate.package, "owner"));
 }};
 
-Suite XimInventoryOwnerTest__ExactFilterSelectsOnlyMatchingBindingComponent{"XimInventoryOwnerTest.ExactFilterSelectsOnlyMatchingBindingComponent", [] {
+UTest XimInventoryOwnerTest__ExactFilterSelectsOnlyMatchingBindingComponent{"XimInventoryOwnerTest.ExactFilterSelectsOnlyMatchingBindingComponent", [] {
     xlings::xvm::VersionDB db;
     std::set<xlings::xim::detail::TargetVersion> requested;
     std::map<std::string, xlings::xim::detail::CatalogMetadata> catalog;
@@ -556,7 +556,7 @@ Suite XimInventoryOwnerTest__ExactFilterSelectsOnlyMatchingBindingComponent{"Xim
     expect(eq(trace.bindingSelections.front(), "tool-050@ns:1.0.0"));
 }};
 
-Suite XimInventoryOwnerTest__ExactFilterBuildsLegacyIncomingIndexOnceForMatchingComponent{"XimInventoryOwnerTest.ExactFilterBuildsLegacyIncomingIndexOnceForMatchingComponent", [] {
+UTest XimInventoryOwnerTest__ExactFilterBuildsLegacyIncomingIndexOnceForMatchingComponent{"XimInventoryOwnerTest.ExactFilterBuildsLegacyIncomingIndexOnceForMatchingComponent", [] {
     xlings::xvm::VersionDB db;
     std::set<xlings::xim::detail::TargetVersion> requested;
     std::map<std::string, xlings::xim::detail::CatalogMetadata> catalog;
@@ -597,7 +597,7 @@ Suite XimInventoryOwnerTest__ExactFilterBuildsLegacyIncomingIndexOnceForMatching
     expect(eq(trace.legacyIncomingIndexBuilds, 1u));
 }};
 
-Suite XimCommandsTest__ListWithFilter{"XimCommandsTest.ListWithFilter", [] {
+UTest XimCommandsTest__ListWithFilter{"XimCommandsTest.ListWithFilter", [] {
     xlings::xvm::VersionDB bindingDb;
     bindingDb["gcc"].versions["xim:16.1.0"].path =
         "/fixture/xpkgs/xim-x-gcc/16.1.0/bin/gcc";
@@ -647,7 +647,7 @@ Suite XimCommandsTest__ListWithFilter{"XimCommandsTest.ListWithFilter", [] {
     expect(eq(rc, 0));
 }};
 
-Suite XimCommandsTest__InfoKnownPackage{"XimCommandsTest.InfoKnownPackage", [] {
+UTest XimCommandsTest__InfoKnownPackage{"XimCommandsTest.InfoKnownPackage", [] {
     auto& catalog = xlings::xim::get_catalog();
     if (!catalog.is_loaded()) skip((std::ostringstream{} << "package catalog not available").str());
     auto platform = xlings::xim::detect_platform();
@@ -684,7 +684,7 @@ Suite XimCommandsTest__InfoKnownPackage{"XimCommandsTest.InfoKnownPackage", [] {
     expect(eq(rc, 0));
 }};
 
-Suite XimCommandsTest__InfoUnknownPackage{"XimCommandsTest.InfoUnknownPackage", [] {
+UTest XimCommandsTest__InfoUnknownPackage{"XimCommandsTest.InfoUnknownPackage", [] {
     auto& catalog = xlings::xim::get_catalog();
     if (!catalog.is_loaded()) skip((std::ostringstream{} << "package catalog not available").str());
     xlings::EventStream stream;
@@ -695,7 +695,7 @@ Suite XimCommandsTest__InfoUnknownPackage{"XimCommandsTest.InfoUnknownPackage", 
 // ============================================================
 // xim sub-index repos tests
 // ============================================================
-Suite XimSubReposTest__DiscoverSubReposFromLuaFile{"XimSubReposTest.DiscoverSubReposFromLuaFile", [] {
+UTest XimSubReposTest__DiscoverSubReposFromLuaFile{"XimSubReposTest.DiscoverSubReposFromLuaFile", [] {
     namespace fs = std::filesystem;
     auto testDir = fs::temp_directory_path() / "xlings_subrepo_test";
     fs::remove_all(testDir);
@@ -750,7 +750,7 @@ Suite XimSubReposTest__DiscoverSubReposFromLuaFile{"XimSubReposTest.DiscoverSubR
 // region-keyed like the git URLs above it. Before this, the lua parser read
 // string values only, so the artifact path (the default mechanism) was
 // reachable for top-level index_repos entries and for nothing else.
-Suite XimSubReposTest__DiscoverSubReposReadsArtifactDeclaration{"XimSubReposTest.DiscoverSubReposReadsArtifactDeclaration", [] {
+UTest XimSubReposTest__DiscoverSubReposReadsArtifactDeclaration{"XimSubReposTest.DiscoverSubReposReadsArtifactDeclaration", [] {
     namespace fs = std::filesystem;
     auto testDir = fs::temp_directory_path() / "xlings_subrepo_artifact_test";
     fs::remove_all(testDir);
@@ -804,7 +804,7 @@ Suite XimSubReposTest__DiscoverSubReposReadsArtifactDeclaration{"XimSubReposTest
 // sub-block state there would consume the enclosing block's `}` and drop the
 // whole repo entry -- silently, which is the failure mode this code base keeps
 // paying for.
-Suite XimSubReposTest__DiscoverSubReposReadsInlineArtifactTable{"XimSubReposTest.DiscoverSubReposReadsInlineArtifactTable", [] {
+UTest XimSubReposTest__DiscoverSubReposReadsInlineArtifactTable{"XimSubReposTest.DiscoverSubReposReadsInlineArtifactTable", [] {
     namespace fs = std::filesystem;
     auto testDir = fs::temp_directory_path() / "xlings_subrepo_inline_artifact";
     fs::remove_all(testDir);
@@ -838,7 +838,7 @@ Suite XimSubReposTest__DiscoverSubReposReadsInlineArtifactTable{"XimSubReposTest
     fs::remove_all(testDir);
 }};
 
-Suite XimSubReposTest__DiscoverSubReposNoFile{"XimSubReposTest.DiscoverSubReposNoFile", [] {
+UTest XimSubReposTest__DiscoverSubReposNoFile{"XimSubReposTest.DiscoverSubReposNoFile", [] {
     namespace fs = std::filesystem;
     auto testDir = fs::temp_directory_path() / "xlings_subrepo_empty";
     fs::remove_all(testDir);
@@ -850,7 +850,7 @@ Suite XimSubReposTest__DiscoverSubReposNoFile{"XimSubReposTest.DiscoverSubReposN
     fs::remove_all(testDir);
 }};
 
-Suite XimSubReposTest__SyncRepoUrlKeepsGithubOnCNMirror{"XimSubReposTest.SyncRepoUrlKeepsGithubOnCNMirror", [] {
+UTest XimSubReposTest__SyncRepoUrlKeepsGithubOnCNMirror{"XimSubReposTest.SyncRepoUrlKeepsGithubOnCNMirror", [] {
     auto url = xlings::xim::sync_repo_url(
         "https://github.com/openxlings/xim-pkgindex-awesome.git", "CN");
     expect(eq(url, "https://github.com/openxlings/xim-pkgindex-awesome.git"));
@@ -860,7 +860,7 @@ Suite XimSubReposTest__SyncRepoUrlKeepsGithubOnCNMirror{"XimSubReposTest.SyncRep
 // (C4) The official index may move a default to a new org/URL; the lua URL must
 // win over a stale json entry so the sub still classifies as default-official.
 // json contributes ONLY names absent from lua (user-added sub-indexes).
-Suite XimSubReposTest__MergeSubReposLuaDefaultWinsOverStaleJson{"XimSubReposTest.MergeSubReposLuaDefaultWinsOverStaleJson", [] {
+UTest XimSubReposTest__MergeSubReposLuaDefaultWinsOverStaleJson{"XimSubReposTest.MergeSubReposLuaDefaultWinsOverStaleJson", [] {
     std::vector<xlings::IndexRepo> lua = {
         {"awesome", "https://github.com/openxlings/xim-pkgindex-awesome.git"},
         {"scode",   "https://github.com/openxlings/xim-pkgindex-scode.git"},
@@ -882,7 +882,7 @@ Suite XimSubReposTest__MergeSubReposLuaDefaultWinsOverStaleJson{"XimSubReposTest
     expect(eq(byName["fromsource"], "https://github.com/d2learn/xim-pkgindex-fromsource.git"));
 }};
 
-Suite XimSubReposTest__MergeSubReposJsonOnlyPreserved{"XimSubReposTest.MergeSubReposJsonOnlyPreserved", [] {
+UTest XimSubReposTest__MergeSubReposJsonOnlyPreserved{"XimSubReposTest.MergeSubReposJsonOnlyPreserved", [] {
     std::vector<xlings::IndexRepo> lua = {};
     std::vector<xlings::IndexRepo> json = {
         {"fromsource", "https://github.com/d2learn/xim-pkgindex-fromsource.git"},
@@ -903,7 +903,7 @@ Suite XimSubReposTest__MergeSubReposJsonOnlyPreserved{"XimSubReposTest.MergeSubR
 // successor because the state they gated on is gone: every repo converges to
 // its own artifact independently, so there is no main/sub split to keep in
 // step.
-Suite XimSubReposTest__SubReposJsonObjectFormatRoundTrip{"XimSubReposTest.SubReposJsonObjectFormatRoundTrip", [] {
+UTest XimSubReposTest__SubReposJsonObjectFormatRoundTrip{"XimSubReposTest.SubReposJsonObjectFormatRoundTrip", [] {
     namespace fs = std::filesystem;
     auto dir = fs::temp_directory_path() / "xlings-test-subrepos-json";
     fs::create_directories(dir);
@@ -935,7 +935,7 @@ Suite XimSubReposTest__SubReposJsonObjectFormatRoundTrip{"XimSubReposTest.SubRep
 // #598: a region object must survive a save -> load round trip. Writing back
 // the base this run happened to prefer collapsed a two-region declaration to
 // one, permanently, one sync at a time.
-Suite SubReposJsonTest__RegionArtifactSurvivesRoundTrip{"SubReposJsonTest.RegionArtifactSurvivesRoundTrip", [] {
+UTest SubReposJsonTest__RegionArtifactSurvivesRoundTrip{"SubReposJsonTest.RegionArtifactSurvivesRoundTrip", [] {
     namespace fs = std::filesystem;
     auto dir = fs::temp_directory_path() / "xlings_subrepos_region_test";
     fs::remove_all(dir);
@@ -963,7 +963,7 @@ Suite SubReposJsonTest__RegionArtifactSurvivesRoundTrip{"SubReposJsonTest.Region
 // ============================================================
 // xim add-xpkg / local repo tests
 // ============================================================
-Suite XimAddXpkgTest__LocalRepoLetterSubdir{"XimAddXpkgTest.LocalRepoLetterSubdir", [] {
+UTest XimAddXpkgTest__LocalRepoLetterSubdir{"XimAddXpkgTest.LocalRepoLetterSubdir", [] {
     // Verify that add-xpkg places files under pkgs/<letter>/ subdirectory
     // by testing the IndexManager can find packages in that structure
     namespace fs = std::filesystem;
@@ -1004,7 +1004,7 @@ Suite XimAddXpkgTest__LocalRepoLetterSubdir{"XimAddXpkgTest.LocalRepoLetterSubdi
     fs::remove_all(testDir);
 }};
 
-Suite XimAddXpkgTest__FlatPkgsDirNotIndexed{"XimAddXpkgTest.FlatPkgsDirNotIndexed", [] {
+UTest XimAddXpkgTest__FlatPkgsDirNotIndexed{"XimAddXpkgTest.FlatPkgsDirNotIndexed", [] {
     // Files placed flat in pkgs/ (not in letter subdir) should NOT be found
     namespace fs = std::filesystem;
     auto testDir = fs::temp_directory_path() / "xlings_addxpkg_flat_test";
@@ -1087,21 +1087,21 @@ void write_host_executable(const fs::path& file) {
 
 }  // namespace
 
-Suite PayloadPlatformTest__ForeignExecutablesAreDetected{"PayloadPlatformTest.ForeignExecutablesAreDetected", [] {
+UTest PayloadPlatformTest__ForeignExecutablesAreDetected{"PayloadPlatformTest.ForeignExecutablesAreDetected", [] {
     auto dir = make_payload_dir("foreign");
     write_foreign_executable(dir / "bin" / "clang.exe");
     expect(eq(pp::classify_payload_platform(dir), pp::PayloadPlatform::Foreign));
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__HostExecutablesAreAccepted{"PayloadPlatformTest.HostExecutablesAreAccepted", [] {
+UTest PayloadPlatformTest__HostExecutablesAreAccepted{"PayloadPlatformTest.HostExecutablesAreAccepted", [] {
     auto dir = make_payload_dir("host");
     write_host_executable(dir / "bin" / "clang");
     expect(eq(pp::classify_payload_platform(dir), pp::PayloadPlatform::Host));
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__OneHostBinaryOutweighsForeignCompanions{"PayloadPlatformTest.OneHostBinaryOutweighsForeignCompanions", [] {
+UTest PayloadPlatformTest__OneHostBinaryOutweighsForeignCompanions{"PayloadPlatformTest.OneHostBinaryOutweighsForeignCompanions", [] {
     // Cross-compilers legitimately ship the other platform's artifacts. A
     // false Foreign costs a needless reinstall, so any host-format file
     // settles it.
@@ -1112,7 +1112,7 @@ Suite PayloadPlatformTest__OneHostBinaryOutweighsForeignCompanions{"PayloadPlatf
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__ScriptsAreInconclusive{"PayloadPlatformTest.ScriptsAreInconclusive", [] {
+UTest PayloadPlatformTest__ScriptsAreInconclusive{"PayloadPlatformTest.ScriptsAreInconclusive", [] {
     // A payload of shell scripts says nothing about its platform, and must
     // NOT be reinstalled on that basis.
     auto dir = make_payload_dir("scripts");
@@ -1122,12 +1122,12 @@ Suite PayloadPlatformTest__ScriptsAreInconclusive{"PayloadPlatformTest.ScriptsAr
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__MissingDirectoryIsInconclusive{"PayloadPlatformTest.MissingDirectoryIsInconclusive", [] {
+UTest PayloadPlatformTest__MissingDirectoryIsInconclusive{"PayloadPlatformTest.MissingDirectoryIsInconclusive", [] {
     expect(eq(pp::classify_payload_platform(
                   fs::temp_directory_path() / "xlings-payload-absent"), pp::PayloadPlatform::Unknown));
 }};
 
-Suite PayloadPlatformTest__StampBeatsTheHeuristic{"PayloadPlatformTest.StampBeatsTheHeuristic", [] {
+UTest PayloadPlatformTest__StampBeatsTheHeuristic{"PayloadPlatformTest.StampBeatsTheHeuristic", [] {
     // The stamp is what the payload's own install wrote. A host-format file
     // that arrived some other way must not overrule it.
     auto dir = make_payload_dir("stamped-foreign");
@@ -1139,7 +1139,7 @@ Suite PayloadPlatformTest__StampBeatsTheHeuristic{"PayloadPlatformTest.StampBeat
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__WrittenStampRoundTrips{"PayloadPlatformTest.WrittenStampRoundTrips", [] {
+UTest PayloadPlatformTest__WrittenStampRoundTrips{"PayloadPlatformTest.WrittenStampRoundTrips", [] {
     auto dir = make_payload_dir("roundtrip");
     write_foreign_executable(dir / "bin" / "tool.exe");
     expect(fatal(eq(pp::classify_payload_platform(dir), pp::PayloadPlatform::Foreign)));
@@ -1150,7 +1150,7 @@ Suite PayloadPlatformTest__WrittenStampRoundTrips{"PayloadPlatformTest.WrittenSt
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__StampIsNotWrittenIntoAnEmptyPayload{"PayloadPlatformTest.StampIsNotWrittenIntoAnEmptyPayload", [] {
+UTest PayloadPlatformTest__StampIsNotWrittenIntoAnEmptyPayload{"PayloadPlatformTest.StampIsNotWrittenIntoAnEmptyPayload", [] {
     // Wrapper packages (linux-headers, fromsource:* aliases) legitimately
     // leave install_dir empty; a stamp would make the emptiness probe read
     // "installed".
@@ -1162,7 +1162,7 @@ Suite PayloadPlatformTest__StampIsNotWrittenIntoAnEmptyPayload{"PayloadPlatformT
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__AStampAloneIsNotAPayload{"PayloadPlatformTest.AStampAloneIsNotAPayload", [] {
+UTest PayloadPlatformTest__AStampAloneIsNotAPayload{"PayloadPlatformTest.AStampAloneIsNotAPayload", [] {
     // The emptiness probe is what lets a broken payload be reinstalled. If a
     // stamp satisfied it on its own, the record of an install would become
     // evidence of one -- measured: a hook that began with
@@ -1181,7 +1181,7 @@ Suite PayloadPlatformTest__AStampAloneIsNotAPayload{"PayloadPlatformTest.AStampA
     fs::remove_all(dir);
 }};
 
-Suite PayloadPlatformTest__ContentClassificationIgnoresTheStamp{"PayloadPlatformTest.ContentClassificationIgnoresTheStamp", [] {
+UTest PayloadPlatformTest__ContentClassificationIgnoresTheStamp{"PayloadPlatformTest.ContentClassificationIgnoresTheStamp", [] {
     // "Should this payload be stamped" must never be answered by reading the
     // stamp, or a run that wrote one over a payload it did not install would
     // confirm its own claim forever.
@@ -1207,7 +1207,7 @@ Suite PayloadPlatformTest__ContentClassificationIgnoresTheStamp{"PayloadPlatform
 // glvnd's dlopen of mesa's EGL vendor failing to find libexpat, which EGL
 // reports as having no vendor at all.
 // ─────────────────────────────────────────────────────────────────────
-Suite DepVersionMatchTest__RangeMatchesTheResolvedVersion{"DepVersionMatchTest.RangeMatchesTheResolvedVersion", [] {
+UTest DepVersionMatchTest__RangeMatchesTheResolvedVersion{"DepVersionMatchTest.RangeMatchesTheResolvedVersion", [] {
     using xlings::xim::detail_::dep_version_matches_;
     expect(static_cast<bool>(dep_version_matches_("2.39", ">=2.38")));
     expect(static_cast<bool>(dep_version_matches_("15.1.0", ">=15")));
@@ -1215,19 +1215,19 @@ Suite DepVersionMatchTest__RangeMatchesTheResolvedVersion{"DepVersionMatchTest.R
     expect(static_cast<bool>(dep_version_matches_("2.4.123", ">=2.4")));
 }};
 
-Suite DepVersionMatchTest__RangeRejectsAVersionBelowTheFloor{"DepVersionMatchTest.RangeRejectsAVersionBelowTheFloor", [] {
+UTest DepVersionMatchTest__RangeRejectsAVersionBelowTheFloor{"DepVersionMatchTest.RangeRejectsAVersionBelowTheFloor", [] {
     using xlings::xim::detail_::dep_version_matches_;
     expect(!static_cast<bool>(dep_version_matches_("2.37", ">=2.38")));
     expect(!static_cast<bool>(dep_version_matches_("14.2.0", ">=15")));
 }};
 
-Suite DepVersionMatchTest__ExactPinStillMatchesItself{"DepVersionMatchTest.ExactPinStillMatchesItself", [] {
+UTest DepVersionMatchTest__ExactPinStillMatchesItself{"DepVersionMatchTest.ExactPinStillMatchesItself", [] {
     using xlings::xim::detail_::dep_version_matches_;
     expect(static_cast<bool>(dep_version_matches_("2.39", "2.39")));
     expect(!static_cast<bool>(dep_version_matches_("2.39", "2.38")));
 }};
 
-Suite DepVersionMatchTest__AnEmptyDepVersionMatchesAnything{"DepVersionMatchTest.AnEmptyDepVersionMatchesAnything", [] {
+UTest DepVersionMatchTest__AnEmptyDepVersionMatchesAnything{"DepVersionMatchTest.AnEmptyDepVersionMatchesAnything", [] {
     using xlings::xim::detail_::dep_version_matches_;
     expect(static_cast<bool>(dep_version_matches_("2.39", "")));
     expect(static_cast<bool>(dep_version_matches_("whatever", "")));
@@ -1237,7 +1237,7 @@ Suite DepVersionMatchTest__AnEmptyDepVersionMatchesAnything{"DepVersionMatchTest
 // matching itself. Equality is tried before the range parser for exactly
 // this: satisfies_expr has no opinion about "2024.1" or "deadbeef", and
 // leaning on it alone would have broken every recipe pinning one.
-Suite DepVersionMatchTest__NonSemverVersionsMatchByEquality{"DepVersionMatchTest.NonSemverVersionsMatchByEquality", [] {
+UTest DepVersionMatchTest__NonSemverVersionsMatchByEquality{"DepVersionMatchTest.NonSemverVersionsMatchByEquality", [] {
     using xlings::xim::detail_::dep_version_matches_;
     expect(static_cast<bool>(dep_version_matches_("2024.1", "2024.1")));
     expect(static_cast<bool>(dep_version_matches_("deadbeef", "deadbeef")));
@@ -1271,7 +1271,7 @@ fs::path make_stage_dir(const std::string& name) {
 
 }  // namespace
 
-Suite StageExtractedPayloadTest__KeepsASingleTopLevelDirectoryUnstripped{"StageExtractedPayloadTest.KeepsASingleTopLevelDirectoryUnstripped", [] {
+UTest StageExtractedPayloadTest__KeepsASingleTopLevelDirectoryUnstripped{"StageExtractedPayloadTest.KeepsASingleTopLevelDirectoryUnstripped", [] {
     using xlings::xim::detail_::stage_extracted_payload_;
 
     auto extractRoot = make_stage_dir("single-top-extract");
@@ -1296,7 +1296,7 @@ Suite StageExtractedPayloadTest__KeepsASingleTopLevelDirectoryUnstripped{"StageE
     fs::remove_all(installDir);
 }};
 
-Suite StageExtractedPayloadTest__MovesEveryTopLevelEntryOfAMultiEntryArchive{"StageExtractedPayloadTest.MovesEveryTopLevelEntryOfAMultiEntryArchive", [] {
+UTest StageExtractedPayloadTest__MovesEveryTopLevelEntryOfAMultiEntryArchive{"StageExtractedPayloadTest.MovesEveryTopLevelEntryOfAMultiEntryArchive", [] {
     using xlings::xim::detail_::stage_extracted_payload_;
 
     auto extractRoot = make_stage_dir("multi-top-extract");
@@ -1320,7 +1320,7 @@ Suite StageExtractedPayloadTest__MovesEveryTopLevelEntryOfAMultiEntryArchive{"St
     fs::remove_all(installDir);
 }};
 
-Suite StageExtractedPayloadTest__AnAlreadyNonEmptyInstallDirIsLeftUntouched{"StageExtractedPayloadTest.AnAlreadyNonEmptyInstallDirIsLeftUntouched", [] {
+UTest StageExtractedPayloadTest__AnAlreadyNonEmptyInstallDirIsLeftUntouched{"StageExtractedPayloadTest.AnAlreadyNonEmptyInstallDirIsLeftUntouched", [] {
     using xlings::xim::detail_::stage_extracted_payload_;
 
     auto extractRoot = make_stage_dir("noop-extract");
@@ -1341,7 +1341,7 @@ Suite StageExtractedPayloadTest__AnAlreadyNonEmptyInstallDirIsLeftUntouched{"Sta
     fs::remove_all(installDir);
 }};
 
-Suite StageExtractedPayloadTest__AnEmptyExtractRootFails{"StageExtractedPayloadTest.AnEmptyExtractRootFails", [] {
+UTest StageExtractedPayloadTest__AnEmptyExtractRootFails{"StageExtractedPayloadTest.AnEmptyExtractRootFails", [] {
     using xlings::xim::detail_::stage_extracted_payload_;
 
     auto extractRoot = make_stage_dir("empty-extract");
@@ -1360,7 +1360,7 @@ Suite StageExtractedPayloadTest__AnEmptyExtractRootFails{"StageExtractedPayloadT
 // as runtimeDir, sanitized to a single safe path component, unique per
 // process so two concurrent installs of the same package cannot collide.
 // ─────────────────────────────────────────────────────────────────────
-Suite PrivateStageDirTest__LivesUnderADotStageSubdirectoryOfRuntimeDir{"PrivateStageDirTest.LivesUnderADotStageSubdirectoryOfRuntimeDir", [] {
+UTest PrivateStageDirTest__LivesUnderADotStageSubdirectoryOfRuntimeDir{"PrivateStageDirTest.LivesUnderADotStageSubdirectoryOfRuntimeDir", [] {
     using xlings::xim::detail_::private_stage_dir_;
 
     auto runtimeDir = fs::path("/home/x/.xlings/data/runtimedir");
@@ -1370,7 +1370,7 @@ Suite PrivateStageDirTest__LivesUnderADotStageSubdirectoryOfRuntimeDir{"PrivateS
     expect(eq(dir.parent_path().filename(), ".stage"));
 }};
 
-Suite PrivateStageDirTest__SanitizesCharactersAWindowsPathCannotCarry{"PrivateStageDirTest.SanitizesCharactersAWindowsPathCannotCarry", [] {
+UTest PrivateStageDirTest__SanitizesCharactersAWindowsPathCannotCarry{"PrivateStageDirTest.SanitizesCharactersAWindowsPathCannotCarry", [] {
     using xlings::xim::detail_::private_stage_dir_;
 
     auto dir = private_stage_dir_("/runtimedir", "xim:gcc@13.3.0");
@@ -1382,7 +1382,7 @@ Suite PrivateStageDirTest__SanitizesCharactersAWindowsPathCannotCarry{"PrivateSt
     expect(eq(name.rfind("xim_gcc_13.3.0-", 0), 0u));
 }};
 
-Suite PrivateStageDirTest__TwoDifferentPlanKeysNeverCollide{"PrivateStageDirTest.TwoDifferentPlanKeysNeverCollide", [] {
+UTest PrivateStageDirTest__TwoDifferentPlanKeysNeverCollide{"PrivateStageDirTest.TwoDifferentPlanKeysNeverCollide", [] {
     using xlings::xim::detail_::private_stage_dir_;
 
     auto a = private_stage_dir_("/runtimedir", "xim:gcc@13.3.0");
@@ -1417,7 +1417,7 @@ void write_zero_length(const fs::path& file) {
 
 }  // namespace
 
-Suite SweptPayloadMarkerTest__ADownloadShapedNameAloneIsNotFlagged{"SweptPayloadMarkerTest.ADownloadShapedNameAloneIsNotFlagged", [] {
+UTest SweptPayloadMarkerTest__ADownloadShapedNameAloneIsNotFlagged{"SweptPayloadMarkerTest.ADownloadShapedNameAloneIsNotFlagged", [] {
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("names-alone");
@@ -1436,7 +1436,7 @@ Suite SweptPayloadMarkerTest__ADownloadShapedNameAloneIsNotFlagged{"SweptPayload
     fs::remove_all(dir);
 }};
 
-Suite SweptPayloadMarkerTest__FlagsAZeroLengthLockPairedWithItsSibling{"SweptPayloadMarkerTest.FlagsAZeroLengthLockPairedWithItsSibling", [] {
+UTest SweptPayloadMarkerTest__FlagsAZeroLengthLockPairedWithItsSibling{"SweptPayloadMarkerTest.FlagsAZeroLengthLockPairedWithItsSibling", [] {
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("sibling-pair");
@@ -1448,7 +1448,7 @@ Suite SweptPayloadMarkerTest__FlagsAZeroLengthLockPairedWithItsSibling{"SweptPay
     fs::remove_all(dir);
 }};
 
-Suite SweptPayloadMarkerTest__FlagsAnOrphanLockWhoseBaseIsADownloadName{"SweptPayloadMarkerTest.FlagsAnOrphanLockWhoseBaseIsADownloadName", [] {
+UTest SweptPayloadMarkerTest__FlagsAnOrphanLockWhoseBaseIsADownloadName{"SweptPayloadMarkerTest.FlagsAnOrphanLockWhoseBaseIsADownloadName", [] {
     using xlings::xim::swept_payload_marker;
 
     // The archive side already moved (or the download never finished),
@@ -1461,7 +1461,7 @@ Suite SweptPayloadMarkerTest__FlagsAnOrphanLockWhoseBaseIsADownloadName{"SweptPa
     fs::remove_all(dir);
 }};
 
-Suite SweptPayloadMarkerTest__FlagsALockCorroboratedByAMetaSidecarAlone{"SweptPayloadMarkerTest.FlagsALockCorroboratedByAMetaSidecarAlone", [] {
+UTest SweptPayloadMarkerTest__FlagsALockCorroboratedByAMetaSidecarAlone{"SweptPayloadMarkerTest.FlagsALockCorroboratedByAMetaSidecarAlone", [] {
     using xlings::xim::swept_payload_marker;
 
     // Neither a sibling "LICENSE.TXT" nor a download-shaped extension --
@@ -1475,7 +1475,7 @@ Suite SweptPayloadMarkerTest__FlagsALockCorroboratedByAMetaSidecarAlone{"SweptPa
     fs::remove_all(dir);
 }};
 
-Suite SweptPayloadMarkerTest__ANonEmptyLockIsNotFlagged{"SweptPayloadMarkerTest.ANonEmptyLockIsNotFlagged", [] {
+UTest SweptPayloadMarkerTest__ANonEmptyLockIsNotFlagged{"SweptPayloadMarkerTest.ANonEmptyLockIsNotFlagged", [] {
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("nonempty-lock");
@@ -1490,7 +1490,7 @@ Suite SweptPayloadMarkerTest__ANonEmptyLockIsNotFlagged{"SweptPayloadMarkerTest.
     fs::remove_all(dir);
 }};
 
-Suite SweptPayloadMarkerTest__ADirectoryNamedLikeALockIsNotFlagged{"SweptPayloadMarkerTest.ADirectoryNamedLikeALockIsNotFlagged", [] {
+UTest SweptPayloadMarkerTest__ADirectoryNamedLikeALockIsNotFlagged{"SweptPayloadMarkerTest.ADirectoryNamedLikeALockIsNotFlagged", [] {
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("dir-not-file");
@@ -1500,7 +1500,7 @@ Suite SweptPayloadMarkerTest__ADirectoryNamedLikeALockIsNotFlagged{"SweptPayload
     fs::remove_all(dir);
 }};
 
-Suite SweptPayloadMarkerTest__ACleanPayloadIsNotFlagged{"SweptPayloadMarkerTest.ACleanPayloadIsNotFlagged", [] {
+UTest SweptPayloadMarkerTest__ACleanPayloadIsNotFlagged{"SweptPayloadMarkerTest.ACleanPayloadIsNotFlagged", [] {
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("clean");
@@ -1531,7 +1531,7 @@ xlings::xim::PlanNode dep_node_(std::string ns, std::string name, std::string ve
 }
 }
 
-Suite XimInstallerDepEdgeTest__LocateDepInstallDirFollowsTheResolversEdge{"XimInstallerDepEdgeTest.LocateDepInstallDirFollowsTheResolversEdge", [] {
+UTest XimInstallerDepEdgeTest__LocateDepInstallDirFollowsTheResolversEdge{"XimInstallerDepEdgeTest.LocateDepInstallDirFollowsTheResolversEdge", [] {
     namespace fs = std::filesystem;
     const fs::path data = fs::temp_directory_path() / "xlings-dep-edge-data";
     xlings::xim::InstallPlan plan;

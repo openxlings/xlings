@@ -30,7 +30,7 @@ bool has(const std::vector<ed::Step>& steps, std::string_view key) {
 
 }  // namespace
 
-Suite SubosEdition__TheRecordRoundTripsAndAnInstanceWithoutOneHasNone{"SubosEdition.TheRecordRoundTripsAndAnInstanceWithoutOneHasNone", tag{"area:luban"}, clause{"LUBAN-EDITION-RECORD"}, [] {
+UTest SubosEdition__TheRecordRoundTripsAndAnInstanceWithoutOneHasNone{"SubosEdition.TheRecordRoundTripsAndAnInstanceWithoutOneHasNone", tag{"area:luban"}, clause{"LUBAN-EDITION-RECORD"}, [] {
     const auto r = core_1();
     const auto back = ed::read(nlohmann::json{{"edition", ed::to_json(r)}});
     expect(fatal(static_cast<bool>(back)));
@@ -53,7 +53,7 @@ Suite SubosEdition__TheRecordRoundTripsAndAnInstanceWithoutOneHasNone{"SubosEdit
     expect(eq(ed::split("xim:claude"), (std::pair<std::string, std::string>{"xim:claude", ""})));
 }};
 
-Suite SubosEdition__AnUpgradeMovesWhatTheEditionBroughtAndLeavesWhatTheUserMoved{"SubosEdition.AnUpgradeMovesWhatTheEditionBroughtAndLeavesWhatTheUserMoved", tag{"area:luban"}, clause{"LUBAN-UPGRADE"}, [] {
+UTest SubosEdition__AnUpgradeMovesWhatTheEditionBroughtAndLeavesWhatTheUserMoved{"SubosEdition.AnUpgradeMovesWhatTheEditionBroughtAndLeavesWhatTheUserMoved", tag{"area:luban"}, clause{"LUBAN-UPGRADE"}, [] {
     // The user moved gcc to 16.2.0 and installed cmake; the new edition has
     // openssl 3.5.1, gcc 16.1.1, the newest claude, ninja; vim is gone.
     const std::vector<std::string> configured{"xim:gcc@16.1.0", "xim:gcc@16.2.0", "xim:openssl@3.1.5",
@@ -73,7 +73,7 @@ Suite SubosEdition__AnUpgradeMovesWhatTheEditionBroughtAndLeavesWhatTheUserMoved
     expect(static_cast<bool>(same.empty()));
 }};
 
-Suite SubosEdition__WhatTheEditionBroughtBeforeIsNotTheUsers{"SubosEdition.WhatTheEditionBroughtBeforeIsNotTheUsers", tag{"area:luban"}, clause{"LUBAN-UPGRADE"}, [] {
+UTest SubosEdition__WhatTheEditionBroughtBeforeIsNotTheUsers{"SubosEdition.WhatTheEditionBroughtBeforeIsNotTheUsers", tag{"area:luban"}, clause{"LUBAN-UPGRADE"}, [] {
     // A first upgrade moved openssl 3.1.5 -> 3.5.1 and left 3.1.5 installed;
     // the user installed gcc 16.2.0 beside the edition's 16.1.0.
     auto now = core_1();
@@ -95,7 +95,7 @@ Suite SubosEdition__WhatTheEditionBroughtBeforeIsNotTheUsers{"SubosEdition.WhatT
     expect(!static_cast<bool>(ed::read(nlohmann::json{{"edition", ed::to_json(core_1())}})->brought));
 }};
 
-Suite SubosEdition__APolicyThatAllowsMoreIsLooserAndOneThatAllowsLessIsNot{"SubosEdition.APolicyThatAllowsMoreIsLooserAndOneThatAllowsLessIsNot", tag{"area:luban"}, clause{"LUBAN-UPGRADE-NEVER-LOOSENS"}, [] {
+UTest SubosEdition__APolicyThatAllowsMoreIsLooserAndOneThatAllowsLessIsNot{"SubosEdition.APolicyThatAllowsMoreIsLooserAndOneThatAllowsLessIsNot", tag{"area:luban"}, clause{"LUBAN-UPGRADE-NEVER-LOOSENS"}, [] {
     const auto locked = policy::preset(policy::Preset::Locked);
     const auto priv = policy::preset(policy::Preset::Private);
     expect(static_cast<bool>(policy::loosened(priv, priv).empty()));

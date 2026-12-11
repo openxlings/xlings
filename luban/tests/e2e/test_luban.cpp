@@ -230,7 +230,7 @@ std::string svc_settings_desktop(const tk::Home& home, std::string_view name) {
 // An image boots on the monitor its home installs the first time, as a
 // machine's start installs it (luban-os-ci L6-02: in a new home `luban enter
 // <iso>` only said "xlings install qemu-system").
-Suite Luban__AnImageBootsOnTheMonitorItsHomeInstallsTheFirstTime{"Luban.AnImageBootsOnTheMonitorItsHomeInstallsTheFirstTime", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-IMAGE-VMM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AnImageBootsOnTheMonitorItsHomeInstallsTheFirstTime{"Luban.AnImageBootsOnTheMonitorItsHomeInstallsTheFirstTime", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-IMAGE-VMM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a machine monitor on Linux").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
@@ -264,7 +264,7 @@ end
 
 // What this computer can do: one line per way of running a system, ready
 // or why not and the next step -- on every platform the test runs on.
-Suite Luban__TheHostStatusSaysWhatThisComputerCanRun{"Luban.TheHostStatusSaysWhatThisComputerCanRun", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, cap::xlings_bin, [] {
+E2E Luban__TheHostStatusSaysWhatThisComputerCanRun{"Luban.TheHostStatusSaysWhatThisComputerCanRun", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-caps", *bin);
@@ -295,7 +295,7 @@ Suite Luban__TheHostStatusSaysWhatThisComputerCanRun{"Luban.TheHostStatusSaysWha
 // arguments reported as openas lines ending with its result, and the journal
 // naming who ran it -- inherited by every process it started -- and which
 // step started which.
-Suite Luban__AProgramDescribesTheVerbsRunsOneAndTheJournalSaysWhoAndWhy{"Luban.AProgramDescribesTheVerbsRunsOneAndTheJournalSaysWhoAndWhy", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, clause{"CONTROL-PRINCIPAL"}, cap::xlings_bin, [] {
+E2E Luban__AProgramDescribesTheVerbsRunsOneAndTheJournalSaysWhoAndWhy{"Luban.AProgramDescribesTheVerbsRunsOneAndTheJournalSaysWhoAndWhy", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, clause{"CONTROL-PRINCIPAL"}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-interface", *bin);
@@ -360,7 +360,7 @@ Suite Luban__AProgramDescribesTheVerbsRunsOneAndTheJournalSaysWhoAndWhy{"Luban.A
 
 // Who ran it, and how the journal knows (openas §2.5): given on the command
 // line (--as), inherited from what started it (XLINGS_ACTOR), or observed.
-Suite Luban__TheJournalSaysWhoRanItAndHowItKnows{"Luban.TheJournalSaysWhoRanItAndHowItKnows", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-PRINCIPAL"}, cap::xlings_bin, [] {
+E2E Luban__TheJournalSaysWhoRanItAndHowItKnows{"Luban.TheJournalSaysWhoRanItAndHowItKnows", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-PRINCIPAL"}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-as", *bin);
@@ -400,7 +400,7 @@ Suite Luban__TheJournalSaysWhoRanItAndHowItKnows{"Luban.TheJournalSaysWhoRanItAn
     expect(eq(bad.value("principal_source", ""), "observed")) << bad.dump();
 }};
 
-Suite Luban__ANewEnvironmentFromATemplateIsListedAndDescribed{"Luban.ANewEnvironmentFromATemplateIsListedAndDescribed", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-CLI-E2E"}, clause{"LUBAN-CLI-MAP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__ANewEnvironmentFromATemplateIsListedAndDescribed{"Luban.ANewEnvironmentFromATemplateIsListedAndDescribed", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-CLI-E2E"}, clause{"LUBAN-CLI-MAP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
@@ -432,7 +432,7 @@ Suite Luban__ANewEnvironmentFromATemplateIsListedAndDescribed{"Luban.ANewEnviron
     expect(static_cast<bool>(Json::parse(status.out, nullptr, false).is_object())) << status.out;
 }};
 
-Suite Luban__AnAgentIsNeverAskedAndAPersonIsToldTheNearestCommand{"Luban.AnAgentIsNeverAskedAndAPersonIsToldTheNearestCommand", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLI-E2E"}, clause{"UX-AGENT-NO-PROMPT"}, clause{"LUBAN-CLI-SUGGEST"}, clause{"LUBAN-APP-WINDOW"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AnAgentIsNeverAskedAndAPersonIsToldTheNearestCommand{"Luban.AnAgentIsNeverAskedAndAPersonIsToldTheNearestCommand", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLI-E2E"}, clause{"UX-AGENT-NO-PROMPT"}, clause{"LUBAN-CLI-SUGGEST"}, clause{"LUBAN-APP-WINDOW"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
@@ -464,7 +464,7 @@ Suite Luban__AnAgentIsNeverAskedAndAPersonIsToldTheNearestCommand{"Luban.AnAgent
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box")));
 }};
 
-Suite Luban__AWorkspaceIsPrivateWhenItIsMadeNotAfter{"Luban.AWorkspaceIsPrivateWhenItIsMadeNotAfter", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-WS-POLICY-AT-NEW"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AWorkspaceIsPrivateWhenItIsMadeNotAfter{"Luban.AWorkspaceIsPrivateWhenItIsMadeNotAfter", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-WS-POLICY-AT-NEW"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
@@ -485,7 +485,7 @@ Suite Luban__AWorkspaceIsPrivateWhenItIsMadeNotAfter{"Luban.AWorkspaceIsPrivateW
 // The default output is the conclusion and the next step (design §5.2): one
 // line for what was made, how to go in, and none of the steps' own lines --
 // those are -v's.
-Suite Luban__NewSaysWhatItMadeAndHowToGoInAndNotItsSteps{"Luban.NewSaysWhatItMadeAndHowToGoInAndNotItsSteps", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-OUTPUT"}, clause{"LUBAN-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__NewSaysWhatItMadeAndHowToGoInAndNotItsSteps{"Luban.NewSaysWhatItMadeAndHowToGoInAndNotItsSteps", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-OUTPUT"}, clause{"LUBAN-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -532,7 +532,7 @@ Suite Luban__NewSaysWhatItMadeAndHowToGoInAndNotItsSteps{"Luban.NewSaysWhatItMad
 // 2026-10-20 WuXian §11, H1): a record alone is said as that, with `luban
 // rm`, which clears it; a name held by a making that runs is said, one held
 // by a process that is gone is taken over.
-Suite Luban__ANameIsHeldWhileItIsMadeAndAHalfMadeOneIsSaidAndCleared{"Luban.ANameIsHeldWhileItIsMadeAndAHalfMadeOneIsSaidAndCleared", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-NEW-NAME"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__ANameIsHeldWhileItIsMadeAndAHalfMadeOneIsSaidAndCleared{"Luban.ANameIsHeldWhileItIsMadeAndAHalfMadeOneIsSaidAndCleared", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-NEW-NAME"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -567,7 +567,7 @@ Suite Luban__ANameIsHeldWhileItIsMadeAndAHalfMadeOneIsSaidAndCleared{"Luban.ANam
 // The running phase's line is rewritten in place with `\r`; a line wider
 // than the terminal wraps, `\r` returns only to the wrapped part, and every
 // refresh added a line (2026.10.19.2, an 80-column terminal).
-Suite Luban__TheRunningPhaseLineFitsTheTerminal{"Luban.TheRunningPhaseLineFitsTheTerminal", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-PROGRESS-WIDTH"}, clause{"LUBAN-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::pty, [] {
+E2E Luban__TheRunningPhaseLineFitsTheTerminal{"Luban.TheRunningPhaseLineFitsTheTerminal", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-PROGRESS-WIDTH"}, clause{"LUBAN-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::pty, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -617,7 +617,7 @@ Suite Luban__TheRunningPhaseLineFitsTheTerminal{"Luban.TheRunningPhaseLineFitsTh
     expect(ne(made.out.find("…"), std::string::npos)) << "the cut is marked\n" << made.out;
 }};
 
-Suite Luban__AnEnvironmentsSettingsAreItsAndItsShellIsItsPasswds{"Luban.AnEnvironmentsSettingsAreItsAndItsShellIsItsPasswds", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SETTINGS"}, clause{"LUBAN-SHELL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AnEnvironmentsSettingsAreItsAndItsShellIsItsPasswds{"Luban.AnEnvironmentsSettingsAreItsAndItsShellIsItsPasswds", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SETTINGS"}, clause{"LUBAN-SHELL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -644,7 +644,7 @@ Suite Luban__AnEnvironmentsSettingsAreItsAndItsShellIsItsPasswds{"Luban.AnEnviro
 // The login shell is the best the finished root has, and its edition's when
 // it names one (design 2026-10-18 §11, E1, E2): the root's first layout runs
 // before the packages, when only /bin/sh is there. Its user copies root's.
-Suite Luban__ARootsLoginShellIsTheBestItHasOnceMade{"Luban.ARootsLoginShellIsTheBestItHasOnceMade", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SHELL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__ARootsLoginShellIsTheBestItHasOnceMade{"Luban.ARootsLoginShellIsTheBestItHasOnceMade", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SHELL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -672,7 +672,7 @@ Suite Luban__ARootsLoginShellIsTheBestItHasOnceMade{"Luban.ARootsLoginShellIsThe
 // default one, said, and said again by status until changed; --no-password is
 // a choice -- no password, and a sudo that asks nothing. sudo's rules are the
 // system's: the wheel group, 15 minutes, xlings on its path, the proxy kept.
-Suite Luban__AUserGivenNoPasswordHasTheDefaultOneAndNoPasswordIsAChoice{"Luban.AUserGivenNoPasswordHasTheDefaultOneAndNoPasswordIsAChoice", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SUDO"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AUserGivenNoPasswordHasTheDefaultOneAndNoPasswordIsAChoice{"Luban.AUserGivenNoPasswordHasTheDefaultOneAndNoPasswordIsAChoice", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SUDO"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -701,7 +701,7 @@ Suite Luban__AUserGivenNoPasswordHasTheDefaultOneAndNoPasswordIsAChoice{"Luban.A
 // A template named without a version is the index's; when the index has no
 // such package and one is installed, that one is used and said -- never
 // silently (design 2026-10-19 §9.2).
-Suite Luban__ATemplateOnlyInstalledIsUsedAndSaid{"Luban.ATemplateOnlyInstalledIsUsedAndSaid", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"SUBOS-FROM-NO-SILENT-INSTALLED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__ATemplateOnlyInstalledIsUsedAndSaid{"Luban.ATemplateOnlyInstalledIsUsedAndSaid", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"SUBOS-FROM-NO-SILENT-INSTALLED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -724,7 +724,7 @@ Suite Luban__ATemplateOnlyInstalledIsUsedAndSaid{"Luban.ATemplateOnlyInstalledIs
 // A home with no index fetched yet (a fresh one, a carrier's own) gets it
 // before deciding which version to make: not "could not be read", not
 // whichever is installed (design 2026-10-19 §9.2; the luban-wsl2 lane).
-Suite Luban__AHomeWithoutItsIndexYetFetchesItBeforeChoosingAVersion{"Luban.AHomeWithoutItsIndexYetFetchesItBeforeChoosingAVersion", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"SUBOS-FROM-NO-SILENT-INSTALLED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AHomeWithoutItsIndexYetFetchesItBeforeChoosingAVersion{"Luban.AHomeWithoutItsIndexYetFetchesItBeforeChoosingAVersion", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"SUBOS-FROM-NO-SILENT-INSTALLED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -741,7 +741,7 @@ Suite Luban__AHomeWithoutItsIndexYetFetchesItBeforeChoosingAVersion{"Luban.AHome
 // A window for a system is opened only through an app that says what it can
 // do (design 2026-10-19 §10.3): one too old to be asked is not taken as
 // compatible -- refused with the update, before anything starts.
-Suite Luban__AWindowIsOpenedOnlyThroughAnAppThatSaysWhatItCanDo{"Luban.AWindowIsOpenedOnlyThroughAnAppThatSaysWhatItCanDo", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-OS-APP-CAPABILITIES"}, clause{"LUBAN-CAPS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AWindowIsOpenedOnlyThroughAnAppThatSaysWhatItCanDo{"Luban.AWindowIsOpenedOnlyThroughAnAppThatSaysWhatItCanDo", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-OS-APP-CAPABILITIES"}, clause{"LUBAN-CAPS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -768,7 +768,7 @@ Suite Luban__AWindowIsOpenedOnlyThroughAnAppThatSaysWhatItCanDo{"Luban.AWindowIs
 // What is not an edition is said in luban's words before xlings is asked
 // (E14); an older edition than the index's newest, chosen because the newest
 // needs a newer xlings, is said with the update (E8, B22).
-Suite Luban__NewSaysWhatItCannotMakeAndWhyItMadeAnOlderOne{"Luban.NewSaysWhatItCannotMakeAndWhyItMadeAnOlderOne", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-EDITION-MIN-CLIENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__NewSaysWhatItCannotMakeAndWhyItMadeAnOlderOne{"Luban.NewSaysWhatItCannotMakeAndWhyItMadeAnOlderOne", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-EDITION-MIN-CLIENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -795,7 +795,7 @@ Suite Luban__NewSaysWhatItCannotMakeAndWhyItMadeAnOlderOne{"Luban.NewSaysWhatItC
 // What a system needs of the luban that runs it (design 2026-10-18 §9,
 // opencaps): its root's layout and its manifest's requires; what this luban
 // does not have is said, with the update.
-Suite Luban__WhatASystemNeedsThatThisLubanLacksIsSaid{"Luban.WhatASystemNeedsThatThisLubanLacksIsSaid", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-CAPS"}, clause{"LUBAN-NETWORK-PROXY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__WhatASystemNeedsThatThisLubanLacksIsSaid{"Luban.WhatASystemNeedsThatThisLubanLacksIsSaid", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-CAPS"}, clause{"LUBAN-NETWORK-PROXY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -842,7 +842,7 @@ Suite Luban__WhatASystemNeedsThatThisLubanLacksIsSaid{"Luban.WhatASystemNeedsTha
 // is, read from the index; one system, built on Luban; a third party's part
 // agreed to once and remembered; what luban config takes, given at once; the
 // official desktop --desktop names, brought; its name and os-release its own.
-Suite Luban__AnyIndexsSystemAndComponentsAreMadeByXpkg{"Luban.AnyIndexsSystemAndComponentsAreMadeByXpkg", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-DIST-XPKG"}, clause{"LUBAN-DIST-LINEAGE"}, clause{"LUBAN-NAMESPACE"}, clause{"LUBAN-DESKTOP-GRANTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AnyIndexsSystemAndComponentsAreMadeByXpkg{"Luban.AnyIndexsSystemAndComponentsAreMadeByXpkg", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-DIST-XPKG"}, clause{"LUBAN-DIST-LINEAGE"}, clause{"LUBAN-NAMESPACE"}, clause{"LUBAN-DESKTOP-GRANTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -925,7 +925,7 @@ Suite Luban__AnyIndexsSystemAndComponentsAreMadeByXpkg{"Luban.AnyIndexsSystemAnd
 
 // A published name, frozen, moves to the official edition that replaces it
 // (design 2026-10-18 §15.1), and what it showed stays what it shows (§15.2).
-Suite Luban__AFrozenEditionMovesToItsSuccessorKeepingWhatItShows{"Luban.AFrozenEditionMovesToItsSuccessorKeepingWhatItShows", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-NAMESPACE"}, clause{"LUBAN-DESKTOP-SWITCH"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AFrozenEditionMovesToItsSuccessorKeepingWhatItShows{"Luban.AFrozenEditionMovesToItsSuccessorKeepingWhatItShows", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-NAMESPACE"}, clause{"LUBAN-DESKTOP-SWITCH"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -967,7 +967,7 @@ end
     expect(ne(foreign.transcript().find("does not replace"), std::string::npos)) << foreign.transcript();
 }};
 
-Suite Luban__AnExportedEnvironmentIsImportedWithItsStateAndANewPersona{"Luban.AnExportedEnvironmentIsImportedWithItsStateAndANewPersona", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-ARCHIVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AnExportedEnvironmentIsImportedWithItsStateAndANewPersona{"Luban.AnExportedEnvironmentIsImportedWithItsStateAndANewPersona", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-ARCHIVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1019,7 +1019,7 @@ Suite Luban__AnExportedEnvironmentIsImportedWithItsStateAndANewPersona{"Luban.An
 // naming them -- and is imported with no network, no index and none of its
 // payloads at hand (design 2026-10-19 §9.3: a .luban shared to another
 // machine, offline).
-Suite Luban__AnArchiveIsImportedWithoutTheNetworkFromWhatItCarries{"Luban.AnArchiveIsImportedWithoutTheNetworkFromWhatItCarries", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"SUBOS-INDEX-SNAPSHOT"}, clause{"LUBAN-ARCHIVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AnArchiveIsImportedWithoutTheNetworkFromWhatItCarries{"Luban.AnArchiveIsImportedWithoutTheNetworkFromWhatItCarries", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"SUBOS-INDEX-SNAPSHOT"}, clause{"LUBAN-ARCHIVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1073,7 +1073,7 @@ Suite Luban__AnArchiveIsImportedWithoutTheNetworkFromWhatItCarries{"Luban.AnArch
 // with a name pattern (without one, as it always was), and `luban search`,
 // grouped and ordered as the quick start shows them -- desktops by tier, the
 // unrated last, a community one said so.
-Suite Luban__LsTakesANamePatternAndSearchListsWhatTheIndexOffers{"Luban.LsTakesANamePatternAndSearchListsWhatTheIndexOffers", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-LS-SEARCH"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__LsTakesANamePatternAndSearchListsWhatTheIndexOffers{"Luban.LsTakesANamePatternAndSearchListsWhatTheIndexOffers", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-LS-SEARCH"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1127,7 +1127,7 @@ package = {{ spec = '1', name = '{}', namespace = '{}', description = 'a desktop
 
 // The parts' versions in one place (design 2026-10-19 §11), and what to do
 // where they disagree: an app too old to say what it can do.
-Suite Luban__StatusSaysThePartsVersionsAndWhatToDoWhenTheyDisagree{"Luban.StatusSaysThePartsVersionsAndWhatToDoWhenTheyDisagree", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-VERSIONS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__StatusSaysThePartsVersionsAndWhatToDoWhenTheyDisagree{"Luban.StatusSaysThePartsVersionsAndWhatToDoWhenTheyDisagree", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-VERSIONS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1154,7 +1154,7 @@ Suite Luban__StatusSaysThePartsVersionsAndWhatToDoWhenTheyDisagree{"Luban.Status
 
 // What is shown before a system is made is what is made (design 2026-10-19
 // §9.1): the plan's version is named to xlings, not resolved again.
-Suite Luban__TheVersionShownIsTheVersionMade{"Luban.TheVersionShownIsTheVersionMade", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-EDITION-PINNED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__TheVersionShownIsTheVersionMade{"Luban.TheVersionShownIsTheVersionMade", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-EDITION-PINNED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1175,7 +1175,7 @@ Suite Luban__TheVersionShownIsTheVersionMade{"Luban.TheVersionShownIsTheVersionM
 // way back (design 2026-10-19 §12.4): history names it first, rollback
 // --to relayout asks for -y, then makes the system again from it -- its files
 // as they were -- and the archive goes only with a confirmed removal.
-Suite Luban__WhatASystemWasBeforeItsMoveIsKeptAndItsWayBack{"Luban.WhatASystemWasBeforeItsMoveIsKeptAndItsWayBack", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__WhatASystemWasBeforeItsMoveIsKeptAndItsWayBack{"Luban.WhatASystemWasBeforeItsMoveIsKeptAndItsWayBack", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1208,7 +1208,7 @@ Suite Luban__WhatASystemWasBeforeItsMoveIsKeptAndItsWayBack{"Luban.WhatASystemWa
 // 3, J47): the domain is tried first; where it does not build, the system is
 // not exported, removed and made again where it was -- it stays, said once and
 // not tried again. An archive such a move left is named as freeable.
-Suite Luban__AMoveThisHostCannotMakeCarriesNothingAway{"Luban.AMoveThisHostCannotMakeCarriesNothingAway", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-RELAYOUT-TRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AMoveThisHostCannotMakeCarriesNothingAway{"Luban.AMoveThisHostCannotMakeCarriesNothingAway", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-RELAYOUT-TRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1249,7 +1249,7 @@ Suite Luban__AMoveThisHostCannotMakeCarriesNothingAway{"Luban.AMoveThisHostCanno
     expect(ne(status.out.find("rm " + (relayout / "box.luban").string()), std::string::npos)) << status.out;
 }};
 
-Suite Luban__BootSaysWhatThisBootWas{"Luban.BootSaysWhatThisBootWas", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BOOT-ENTRIES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__BootSaysWhatThisBootWas{"Luban.BootSaysWhatThisBootWas", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BOOT-ENTRIES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "boot entries are a Linux machine's").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1264,7 +1264,7 @@ Suite Luban__BootSaysWhatThisBootWas{"Luban.BootSaysWhatThisBootWas", tag{"luban
     expect(ne(shown.out.find("this boot default via default, marked good"), std::string::npos)) << shown.out;
 }};
 
-Suite Luban__AnUpgradesPlanIsShownBeforeAnythingMovesAndTheOldNewOrderIsAnswered{"Luban.AnUpgradesPlanIsShownBeforeAnythingMovesAndTheOldNewOrderIsAnswered", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-UPGRADE-PLAN"}, clause{"LUBAN-CLI-SUGGEST"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__AnUpgradesPlanIsShownBeforeAnythingMovesAndTheOldNewOrderIsAnswered{"Luban.AnUpgradesPlanIsShownBeforeAnythingMovesAndTheOldNewOrderIsAnswered", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-UPGRADE-PLAN"}, clause{"LUBAN-CLI-SUGGEST"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1319,7 +1319,7 @@ end
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box3"))) << "nothing is made from a guess";
 }};
 
-Suite Luban__AnExportWithoutStageZeroSaysAMachineCannotBootIt{"Luban.AnExportWithoutStageZeroSaysAMachineCannotBootIt", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-EXPORT-STAGE0"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, [] {
+E2E Luban__AnExportWithoutStageZeroSaysAMachineCannotBootIt{"Luban.AnExportWithoutStageZeroSaysAMachineCannotBootIt", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-EXPORT-STAGE0"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1335,7 +1335,7 @@ Suite Luban__AnExportWithoutStageZeroSaysAMachineCannotBootIt{"Luban.AnExportWit
     expect(ne(exported.transcript().find("xlings self update"), std::string::npos)) << exported.transcript();
 }};
 
-Suite Luban__SetupIsOneStepOnAHostWithNoBwrap{"Luban.SetupIsOneStepOnAHostWithNoBwrap", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SETUP-ONE-STEP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__SetupIsOneStepOnAHostWithNoBwrap{"Luban.SetupIsOneStepOnAHostWithNoBwrap", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-SETUP-ONE-STEP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "the isolation setup is Linux's").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1361,7 +1361,7 @@ end
     expect(eq(setup.exit_code, 0)) << setup.transcript();
 }};
 
-Suite Luban__ARollbackTakesThePackagesBackSoTheNextEntryKeepsIt{"Luban.ARollbackTakesThePackagesBackSoTheNextEntryKeepsIt", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-ROLLBACK-PACKAGES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__ARollbackTakesThePackagesBackSoTheNextEntryKeepsIt{"Luban.ARollbackTakesThePackagesBackSoTheNextEntryKeepsIt", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-ROLLBACK-PACKAGES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban root is a Linux root").str());
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
@@ -1397,7 +1397,7 @@ end
     expect(eq(back.transcript().find("made before generations recorded"), std::string::npos)) << back.transcript();
 }};
 
-Suite Luban__TheHostStatusIsWhatThisComputerCanMake{"Luban.TheHostStatusIsWhatThisComputerCanMake", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-HOST-STATUS"}, cap::xlings_bin, [] {
+E2E Luban__TheHostStatusIsWhatThisComputerCanMake{"Luban.TheHostStatusIsWhatThisComputerCanMake", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-HOST-STATUS"}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-host-status");
@@ -1424,7 +1424,7 @@ Suite Luban__TheHostStatusIsWhatThisComputerCanMake{"Luban.TheHostStatusIsWhatTh
 // A system's sound to the window (design 2026-10-20 §20.1): what its sound
 // server writes into the `luban` sink's named pipe comes out as an openhal
 // audio stream -- 48 kHz stereo, whole frames, the same samples.
-Suite Luban__ASystemsSoundLeavesItAsAnOpenhalStream{"Luban.ASystemsSoundLeavesItAsAnOpenhalStream", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SOUND"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Luban__ASystemsSoundLeavesItAsAnOpenhalStream{"Luban.ASystemsSoundLeavesItAsAnOpenhalStream", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SOUND"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-sound");

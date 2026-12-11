@@ -13,7 +13,7 @@ namespace tk = xlings::test;
 namespace apps = xdesk::apps;
 namespace fs = std::filesystem;
 
-Suite XdeskApps__ADesktopEntryIsReadInTheUsersLanguage{"XdeskApps.ADesktopEntryIsReadInTheUsersLanguage", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
+UTest XdeskApps__ADesktopEntryIsReadInTheUsersLanguage{"XdeskApps.ADesktopEntryIsReadInTheUsersLanguage", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
     const auto a = apps::parse("[Desktop Entry]\nType=Application\nName=Files\nName[zh]=文件\nName[zh_CN]=文件管理\n"
                                "Comment=Browse\nComment[zh_CN]=浏览文件\nExec=nautilus %U\nKeywords=folder;explorer;\n"
                                "Terminal=false\n[Desktop Action new]\nExec=nope\n",
@@ -31,7 +31,7 @@ Suite XdeskApps__ADesktopEntryIsReadInTheUsersLanguage{"XdeskApps.ADesktopEntryI
     expect(!static_cast<bool>(apps::parse("[Desktop Entry]\nName=x\n", "x")));
 }};
 
-Suite XdeskApps__ExecBecomesArgvWithoutFieldCodes{"XdeskApps.ExecBecomesArgvWithoutFieldCodes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
+UTest XdeskApps__ExecBecomesArgvWithoutFieldCodes{"XdeskApps.ExecBecomesArgvWithoutFieldCodes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
     expect(eq(apps::argv("foot"), (std::vector<std::string>{"foot"})));
     expect(eq(apps::argv("nvim %F"), (std::vector<std::string>{"nvim"})));
     expect(eq(apps::argv("app --file=%f --x"), (std::vector<std::string>{"app", "--file=", "--x"})));
@@ -40,7 +40,7 @@ Suite XdeskApps__ExecBecomesArgvWithoutFieldCodes{"XdeskApps.ExecBecomesArgvWith
     expect(static_cast<bool>(apps::argv("").empty()));
 }};
 
-Suite XdeskApps__TheMoreSpecificDirectoryWinsAndSearchRanksTheName{"XdeskApps.TheMoreSpecificDirectoryWinsAndSearchRanksTheName", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
+UTest XdeskApps__TheMoreSpecificDirectoryWinsAndSearchRanksTheName{"XdeskApps.TheMoreSpecificDirectoryWinsAndSearchRanksTheName", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
     const auto root = fs::temp_directory_path() / std::format("xdesk-apps-{}", std::random_device{}());
     const auto user = root / "user" / "applications", sys = root / "sys" / "applications";
     fs::create_directories(user);
@@ -75,7 +75,7 @@ Suite XdeskApps__TheMoreSpecificDirectoryWinsAndSearchRanksTheName{"XdeskApps.Th
 
 // An entry reached through a link has the id of its name where it is, not of
 // where the link points (E9: the launcher said `xlings-data-xpkgs-...-foot`).
-Suite XdeskApps__AnEntryThroughALinkKeepsItsOwnId{"XdeskApps.AnEntryThroughALinkKeepsItsOwnId", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
+UTest XdeskApps__AnEntryThroughALinkKeepsItsOwnId{"XdeskApps.AnEntryThroughALinkKeepsItsOwnId", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
     const auto root = fs::temp_directory_path() / std::format("xdesk-link-{}", std::random_device{}());
     const auto store = root / "store" / "foot" / "share" / "applications", sys = root / "sys" / "applications";
     fs::create_directories(store);
@@ -92,7 +92,7 @@ Suite XdeskApps__AnEntryThroughALinkKeepsItsOwnId{"XdeskApps.AnEntryThroughALink
 // The default terminal (design 2026-10-18 §6.3, E21): from xdg-terminals.list,
 // else the first entry; a Terminal=true application runs in it titled and
 // identified as itself, as the terminal's X-TerminalArg* keys say.
-Suite XdeskApps__AnApplicationRunsInTheDefaultTerminalUnderItsOwnName{"XdeskApps.AnApplicationRunsInTheDefaultTerminalUnderItsOwnName", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
+UTest XdeskApps__AnApplicationRunsInTheDefaultTerminalUnderItsOwnName{"XdeskApps.AnApplicationRunsInTheDefaultTerminalUnderItsOwnName", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-APPS"}, [] {
     // XDG directory lists are ':'-separated: a Linux desktop's (a Windows
     // path has a ':' of its own).
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "XDG lists of Windows paths").str());
@@ -131,7 +131,7 @@ Suite XdeskApps__AnApplicationRunsInTheDefaultTerminalUnderItsOwnName{"XdeskApps
 // The switcher's icons (design 2026-10-20 §10.1): Icon= found as the icon
 // theme specification finds a PNG -- the size asked for or the next larger,
 // hicolor before the others, pixmaps last; an SVG-only icon is none.
-Suite XdeskApps__AnIconIsThePngNearestTheSizeInTheThemes{"XdeskApps.AnIconIsThePngNearestTheSizeInTheThemes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, clause{"XDESK-ICONS"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest XdeskApps__AnIconIsThePngNearestTheSizeInTheThemes{"XdeskApps.AnIconIsThePngNearestTheSizeInTheThemes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, clause{"XDESK-ICONS"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("xdesk-icons");
     const auto share = home.root() / "share";
     for (const auto& f : {"icons/hicolor/32x32/apps/foot.png", "icons/hicolor/64x64/apps/foot.png", "icons/hicolor/256x256/apps/foot.png",

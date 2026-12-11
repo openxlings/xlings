@@ -133,7 +133,7 @@ struct Temp {
 
 }  // namespace
 
-Suite ExtractStrip__TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame{"ExtractStrip.TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
+UTest ExtractStrip__TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame{"ExtractStrip.TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     const std::set<std::string> expected{"bin/", "bin/probe", "README"};
     for (const auto& archive : {write_tar(t.root / "a.tar", release()), write_zip(t.root / "a.zip", release())}) {
@@ -151,7 +151,7 @@ Suite ExtractStrip__TheLeadingDirectoryIsDroppedAndATarAndAZipLandTheSame{"Extra
     expect(static_cast<bool>(fs::is_regular_file(*whole / "probe-1.0.0" / "bin" / "probe")));
 }};
 
-Suite ExtractStrip__AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNamesIt{"ExtractStrip.AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNamesIt", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
+UTest ExtractStrip__AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNamesIt{"ExtractStrip.AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNamesIt", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     auto members = release();
     members.push_back({.path = "LICENSE", .data = "MIT\n"});
@@ -172,7 +172,7 @@ Suite ExtractStrip__AMemberWithNoMoreThanTheStrippedComponentsIsAnErrorThatNames
     expect(ne(r.error().message.find("probe-1.0.0/README"), std::string::npos)) << r.error().message;
 }};
 
-Suite ExtractStrip__MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge{"ExtractStrip.MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
+UTest ExtractStrip__MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge{"ExtractStrip.MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     // No single top-level directory: strip = 1 would merge bin/ and share/
     // into one, and a README in each would leave one of them.
@@ -206,7 +206,7 @@ Suite ExtractStrip__MembersUnderDifferentLeadingDirectoriesAreAnErrorNotAMerge{"
         << bad.error().message;
 }};
 
-Suite ExtractStrip__AHardLinksTargetIsStrippedWithIt{"ExtractStrip.AHardLinksTargetIsStrippedWithIt", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
+UTest ExtractStrip__AHardLinksTargetIsStrippedWithIt{"ExtractStrip.AHardLinksTargetIsStrippedWithIt", tag{"area:xim"}, clause{"LAND-STRIP"}, [] {
     Temp t;
     auto members = release();
     members.push_back({.path = "probe-1.0.0/bin/probe2", .hardlink = "probe-1.0.0/bin/probe"});
@@ -217,7 +217,7 @@ Suite ExtractStrip__AHardLinksTargetIsStrippedWithIt{"ExtractStrip.AHardLinksTar
     expect(eq(tk::read_file(*r / "bin" / "probe2"), "#!/bin/sh\necho probe\n"));
 }};
 
-Suite LandDownload__TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone{"LandDownload.TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, [] {
+UTest LandDownload__TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone{"LandDownload.TheContentIsInTheInstallDirectoryLaidOutAndLeftoversAreGone", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, [] {
     Temp t;
     const auto install = t.root / "store" / "probe" / "1.0.0";
     tk::write_file(install / "leftover", "from an attempt that did not finish");

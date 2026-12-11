@@ -114,7 +114,7 @@ std::string resolve_(const Vector& v) {
 
 }  // namespace
 
-Suite SemverVectors__EveryVectorResolvesAsStated{"SemverVectors.EveryVectorResolvesAsStated", [] {
+UTest SemverVectors__EveryVectorResolvesAsStated{"SemverVectors.EveryVectorResolvesAsStated", [] {
     const auto file = vectors_file_();
     expect(fatal(!static_cast<bool>(file.empty())))
         << "tests/data/semver-vectors.tsv not found from " << fs::current_path();

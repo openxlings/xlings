@@ -29,7 +29,7 @@ fs::path marked_home(const tk::Home& home) {
 }
 }  // namespace
 
-Suite HomeOwnName__TheHomeAnswersToThePathItWasCreatedAtWhileThatPathNamesIt{"HomeOwnName.TheHomeAnswersToThePathItWasCreatedAtWhileThatPathNamesIt", tag{"area:home"}, clause{"HOME-OWN-NAME"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest HomeOwnName__TheHomeAnswersToThePathItWasCreatedAtWhileThatPathNamesIt{"HomeOwnName.TheHomeAnswersToThePathItWasCreatedAtWhileThatPathNamesIt", tag{"area:home"}, clause{"HOME-OWN-NAME"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("own-name");
     const auto h = marked_home(home);
     expect(eq(hi::own_name(h), h));
@@ -52,7 +52,7 @@ Suite HomeOwnName__TheHomeAnswersToThePathItWasCreatedAtWhileThatPathNamesIt{"Ho
     expect(eq(hi::own_name(home.root()), home.root()));
 }};
 
-Suite HomeOwnName__ARuntimeGenerationMadeThroughAnotherNameOutlivesThatName{"HomeOwnName.ARuntimeGenerationMadeThroughAnotherNameOutlivesThatName", tag{"area:xim"}, clause{"HOME-OWN-NAME"}, clause{"RUNTIME-SCOPE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest HomeOwnName__ARuntimeGenerationMadeThroughAnotherNameOutlivesThatName{"HomeOwnName.ARuntimeGenerationMadeThroughAnotherNameOutlivesThatName", tag{"area:xim"}, clause{"HOME-OWN-NAME"}, clause{"RUNTIME-SCOPE"}, except{mcpplibs::mtest::platform::windows}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "the runtime indirection is Linux's").str());
     auto home = tk::Home::isolated("own-name-abi");
     const auto h = marked_home(home);
@@ -80,7 +80,7 @@ Suite HomeOwnName__ARuntimeGenerationMadeThroughAnotherNameOutlivesThatName{"Hom
     expect(eq(tk::read_file(h / "abi/linux-x86_64-glibc/ld-linux-x86-64.so.2"), "loader"));
 }};
 
-Suite HomeOwnName__ACommandGivenAnotherNameActsOnTheHomeByItsOwn{"HomeOwnName.ACommandGivenAnotherNameActsOnTheHomeByItsOwn", tag{"area:home"}, clause{"HOME-OWN-NAME"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+UTest HomeOwnName__ACommandGivenAnotherNameActsOnTheHomeByItsOwn{"HomeOwnName.ACommandGivenAnotherNameActsOnTheHomeByItsOwn", tag{"area:home"}, clause{"HOME-OWN-NAME"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("own-name-cli");
     expect(fatal(eq(home.xlings({"subos", "list"}).exit_code, 0)));
     const auto h = marked_home(home);

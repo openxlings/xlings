@@ -54,7 +54,7 @@ package = {{ spec = '1', name = '{}', namespace = 'luban', description = 'the {}
 
 }  // namespace
 
-Suite LubanOsLatency__InteractionsStayWithinTheirBudgets{"LubanOsLatency.InteractionsStayWithinTheirBudgets", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-OS-LATENCY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
+E2E LubanOsLatency__InteractionsStayWithinTheirBudgets{"LubanOsLatency.InteractionsStayWithinTheirBudgets", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-OS-LATENCY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
     const auto app = beside_xlings_({"luban-os"});
     if (!app) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-latency");

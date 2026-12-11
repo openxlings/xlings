@@ -33,7 +33,7 @@ const spec::CommandSpec& tree() {
 
 }  // namespace
 
-Suite CliModel__HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest{"CliModel.HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest", tag{"area:cli"}, clause{"LUBAN-CLI-LEVELS"}, [] {
+UTest CliModel__HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest{"CliModel.HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest", tag{"area:cli"}, clause{"LUBAN-CLI-LEVELS"}, [] {
     const auto common = spec::render_help(tree(), tree(), "tool", Level::Common);
     expect(ne(common.find("new <name> [kind]"), std::string::npos)) << common;
     expect(ne(common.find("enter <name>"), std::string::npos)) << common;
@@ -52,14 +52,14 @@ Suite CliModel__HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest{"CliModel.HelpS
     expect(eq(all.find("help --all"), std::string::npos)) << "nothing held back, nothing to point at\n" << all;
 }};
 
-Suite CliModel__AMistypedCommandOrOptionGetsTheNearestNames{"CliModel.AMistypedCommandOrOptionGetsTheNearestNames", tag{"area:cli"}, clause{"LUBAN-CLI-SUGGEST"}, [] {
+UTest CliModel__AMistypedCommandOrOptionGetsTheNearestNames{"CliModel.AMistypedCommandOrOptionGetsTheNearestNames", tag{"area:cli"}, clause{"LUBAN-CLI-SUGGEST"}, [] {
     expect(eq(spec::suggest(tree(), tree(), "entr"), std::vector<std::string>{"enter"}));
     expect(eq(spec::suggest(tree(), tree(), "exprot").front(), "export"));
     expect(eq(spec::suggest(tree(), tree(), "--jsn"), std::vector<std::string>{"--json"}));
     expect(static_cast<bool>(spec::suggest(tree(), tree(), "zzzzzz").empty()));
 }};
 
-Suite CliModel__ValidationWalksTheTreeItIsGiven{"CliModel.ValidationWalksTheTreeItIsGiven", tag{"area:cli"}, clause{"LUBAN-CLI-LEVELS"}, [] {
+UTest CliModel__ValidationWalksTheTreeItIsGiven{"CliModel.ValidationWalksTheTreeItIsGiven", tag{"area:cli"}, clause{"LUBAN-CLI-LEVELS"}, [] {
     const std::array<std::string_view, 3> ok{"new", "box", "--json"};
     expect(static_cast<bool>(spec::validate_in(tree(), tree(), ok, "tool")));
     const std::array<std::string_view, 1> missing{"enter"};

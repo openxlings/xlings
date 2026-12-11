@@ -30,7 +30,7 @@ std::string row(const term::Screen& s, int r) {
 }
 }  // namespace
 
-Suite LubanTerm__AShellsOutputLandsWhereItShould{"LubanTerm.AShellsOutputLandsWhereItShould", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
+UTest LubanTerm__AShellsOutputLandsWhereItShould{"LubanTerm.AShellsOutputLandsWhereItShould", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
     term::Screen s(4, 10);
     s.feed("hello\r\nwor");
     s.feed("ld");   // a sequence cut anywhere is the same
@@ -49,7 +49,7 @@ Suite LubanTerm__AShellsOutputLandsWhereItShould{"LubanTerm.AShellsOutputLandsWh
     expect(eq(s.unhandled, 0u));
 }};
 
-Suite LubanTerm__ItAnswersWhatAShellAsksAndScrollsIntoHistory{"LubanTerm.ItAnswersWhatAShellAsksAndScrollsIntoHistory", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
+UTest LubanTerm__ItAnswersWhatAShellAsksAndScrollsIntoHistory{"LubanTerm.ItAnswersWhatAShellAsksAndScrollsIntoHistory", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
     term::Screen s(3, 20);
     s.feed("a\r\nb\r\nc\r\n\x1b[6n");
     expect(eq(s.take_replies(), "\x1b[3;1R")) << "the cursor position report";
@@ -66,7 +66,7 @@ Suite LubanTerm__ItAnswersWhatAShellAsksAndScrollsIntoHistory{"LubanTerm.ItAnswe
     expect(static_cast<bool>(s.bracketed_paste()));
 }};
 
-Suite LubanTerm__AWideCharacterTakesTwoColumnsAndAResizeKeepsTheCursorsLine{"LubanTerm.AWideCharacterTakesTwoColumnsAndAResizeKeepsTheCursorsLine", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
+UTest LubanTerm__AWideCharacterTakesTwoColumnsAndAResizeKeepsTheCursorsLine{"LubanTerm.AWideCharacterTakesTwoColumnsAndAResizeKeepsTheCursorsLine", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
     term::Screen s(5, 8);
     s.feed("\xe4\xb8\xad" "a");   // 中 a
     expect(eq(s.at(0, 0).ch, U'中'));
@@ -79,7 +79,7 @@ Suite LubanTerm__AWideCharacterTakesTwoColumnsAndAResizeKeepsTheCursorsLine{"Lub
     expect(eq(term::width(U'́'), 0));
 }};
 
-Suite LubanTerm__AMarkedSequenceIsNotThePlainOneOfTheSameFinal{"LubanTerm.AMarkedSequenceIsNotThePlainOneOfTheSameFinal", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
+UTest LubanTerm__AMarkedSequenceIsNotThePlainOneOfTheSameFinal{"LubanTerm.AMarkedSequenceIsNotThePlainOneOfTheSameFinal", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
     // What fish 4.8.1 writes when it starts (recorded from a pty), after a
     // welcome: its first `CSI ? u` asks for the kitty keyboard flags and was
     // taken for `CSI u`, restoring the cursor to the top over the welcome.
@@ -104,7 +104,7 @@ Suite LubanTerm__AMarkedSequenceIsNotThePlainOneOfTheSameFinal{"LubanTerm.AMarke
     expect(eq(s.unhandled, 0u));
 }};
 
-Suite LubanTerm__KeysAreSentAsXtermSendsThem{"LubanTerm.KeysAreSentAsXtermSendsThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
+UTest LubanTerm__KeysAreSentAsXtermSendsThem{"LubanTerm.KeysAreSentAsXtermSendsThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-TERM"}, [] {
     expect(eq(term::encode_key("Up", 0, false), "\x1b[A"));
     expect(eq(term::encode_key("Up", 0, true), "\x1bOA"));
     expect(eq(term::encode_key("Right", 2, false), "\x1b[1;5C")) << "ctrl";
@@ -114,7 +114,7 @@ Suite LubanTerm__KeysAreSentAsXtermSendsThem{"LubanTerm.KeysAreSentAsXtermSendsT
     expect(eq(term::encode_paste("ls", true), "\x1b[200~ls\x1b[201~"));
 }};
 
-Suite LubanTerm__AMouseReportIsXtermsInBothEncodings{"LubanTerm.AMouseReportIsXtermsInBothEncodings", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-MOUSE"}, [] {
+UTest LubanTerm__AMouseReportIsXtermsInBothEncodings{"LubanTerm.AMouseReportIsXtermsInBothEncodings", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-MOUSE"}, [] {
     using term::MouseEvent;
     // SGR: the button, 1-based column and row, M pressed and m let go.
     expect(eq(term::encode_mouse(MouseEvent::Press, 0, 2, 5, 0, true), "\x1b[<0;6;3M"));
@@ -130,7 +130,7 @@ Suite LubanTerm__AMouseReportIsXtermsInBothEncodings{"LubanTerm.AMouseReportIsXt
     expect(eq(term::encode_mouse(MouseEvent::Press, 0, 0, 300, 0, false), ""));
 }};
 
-Suite OpensalWire__FramesAndEventsCrossTheBoundaryWhole{"OpensalWire.FramesAndEventsCrossTheBoundaryWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, [] {
+UTest OpensalWire__FramesAndEventsCrossTheBoundaryWhole{"OpensalWire.FramesAndEventsCrossTheBoundaryWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, [] {
     std::vector<std::byte> px(4 * 4 * 4);
     for (std::size_t i = 0; i < px.size(); ++i) px[i] = std::byte(i);
     const opensal::Pixels surface{{4, 4}, 16, px};
@@ -161,7 +161,7 @@ Suite OpensalWire__FramesAndEventsCrossTheBoundaryWhole{"OpensalWire.FramesAndEv
 // opensal 0.6 Compressed: a frame's rows as one LZ4 block -- a desktop's
 // frame (runs of one colour) much shorter, decompressed to exactly what was
 // sent; noise is sent as 'f'; a damaged block is refused, never half-read.
-Suite OpensalWire__ACompressedFrameIsShorterAndComesBackExactly{"OpensalWire.ACompressedFrameIsShorterAndComesBackExactly", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"OPENSAL-COMPRESSED"}, [] {
+UTest OpensalWire__ACompressedFrameIsShorterAndComesBackExactly{"OpensalWire.ACompressedFrameIsShorterAndComesBackExactly", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"OPENSAL-COMPRESSED"}, [] {
     // 1080p-ish: a background, a window, text-like stripes.
     const std::uint32_t w = 640, h = 360;
     std::vector<std::byte> px(std::size_t(w) * h * 4);
@@ -202,7 +202,7 @@ Suite OpensalWire__ACompressedFrameIsShorterAndComesBackExactly{"OpensalWire.ACo
     expect(eq(*wire::lz4_decompress(wire::lz4_compress(""), 0), ""));
 }};
 
-Suite OpensalWire__AShellsListsAndRequestsCrossWhole{"OpensalWire.AShellsListsAndRequestsCrossWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
+UTest OpensalWire__AShellsListsAndRequestsCrossWhole{"OpensalWire.AShellsListsAndRequestsCrossWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
     // Windows and applications, each list whole; a tab or a line break in a
     // name does not cut it.
     const std::vector<opensal::Window> windows{{.id = 7, .app_id = "foot", .title = "~/src\tbuild", .focused = true},
@@ -230,7 +230,7 @@ Suite OpensalWire__AShellsListsAndRequestsCrossWhole{"OpensalWire.AShellsListsAn
 }};
 
 // A display's role (opensal 0.4 Displays; design 2026-10-20 §11).
-Suite OpensalWire__ADisplaysRoleCrossesWhole{"OpensalWire.ADisplaysRoleCrossesWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"LUBAN-DISPLAYS"}, [] {
+UTest OpensalWire__ADisplaysRoleCrossesWhole{"OpensalWire.ADisplaysRoleCrossesWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"LUBAN-DISPLAYS"}, [] {
     const opensal::DisplayRole mirror{.number = 2, .kind = opensal::DisplayRole::Kind::mirror, .of = 1, .size = {1600, 900}};
     expect(eq(wire::encode_display(mirror), "2 mirror 1 1600 900"));
     expect(eq(wire::decode_display("2 mirror 1 1600 900"), mirror));
@@ -262,7 +262,7 @@ Suite OpensalWire__ADisplaysRoleCrossesWhole{"OpensalWire.ADisplaysRoleCrossesWh
 
 // openhal 0.2 audio (design 2026-10-20 §20.1): a stream's values cross a
 // boundary whole; what is not one is said, a kind not known is skipped.
-Suite OpenhalAudio__AStreamsMessagesCrossWhole{"OpenhalAudio.AStreamsMessagesCrossWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SOUND"}, [] {
+UTest OpenhalAudio__AStreamsMessagesCrossWhole{"OpenhalAudio.AStreamsMessagesCrossWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SOUND"}, [] {
     namespace audio = openhal::audio;
     const std::vector<audio::Message> sent{
         audio::Open{.stream = 3, .direction = audio::Direction::output, .format = {44100, 2}, .endpoint = "hdmi-1"},
@@ -285,7 +285,7 @@ Suite OpenhalAudio__AStreamsMessagesCrossWhole{"OpenhalAudio.AStreamsMessagesCro
     expect(eq((audio::Format{48000, 2}.frame_bytes()), 4u));
 }};
 
-Suite OpensalWire__HowAShakenPointerIsShownCrossesWhole{"OpensalWire.HowAShakenPointerIsShownCrossesWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"CURSOR-LOCATE"}, [] {
+UTest OpensalWire__HowAShakenPointerIsShownCrossesWhole{"OpensalWire.HowAShakenPointerIsShownCrossesWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"CURSOR-LOCATE"}, [] {
     using M = opensal::PointerLocate::Mode;
     for (const auto& p : {opensal::PointerLocate{}, opensal::PointerLocate{M::off, 2, 0}, opensal::PointerLocate{M::grow, 3, 0x00ff7f}}) {
         wire::Decoder d;
@@ -305,7 +305,7 @@ Suite OpensalWire__HowAShakenPointerIsShownCrossesWhole{"OpensalWire.HowAShakenP
     expect(eq(opensal::PointerLocate{}.max, 4));
 }};
 
-Suite OpensalWire__APointerImageAndALockCrossWhole{"OpensalWire.APointerImageAndALockCrossWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"LUBAN-OS-POINTER"}, [] {
+UTest OpensalWire__APointerImageAndALockCrossWhole{"OpensalWire.APointerImageAndALockCrossWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WIRE"}, clause{"LUBAN-OS-POINTER"}, [] {
     opensal::CursorImage c{.size = {2, 3}, .hotspot_x = 1, .hotspot_y = 2, .bytes = std::string(2 * 3 * 4, '\x7f')};
     wire::Decoder d;
     d.feed(wire::encode_cursor_image(c));

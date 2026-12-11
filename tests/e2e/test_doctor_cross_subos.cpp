@@ -44,7 +44,7 @@ bool has_reinstall(std::string_view text) {
 
 }  // namespace
 
-Suite DoctorCrossSubos__AFindingOfAnotherSubosIsRepairedThere{"DoctorCrossSubos.AFindingOfAnotherSubosIsRepairedThere", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
+E2E DoctorCrossSubos__AFindingOfAnotherSubosIsRepairedThere{"DoctorCrossSubos.AFindingOfAnotherSubosIsRepairedThere", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("doctor-cross-subos", {{"xsf-plain", hc::recipe(xsf())}});
     expect(fatal(eq(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0)));
     expect(fatal(eq(hc::in(home, "other", {"install", "xsf-plain@1.0.0", "-y"}).exit_code, 0)));
@@ -86,7 +86,7 @@ Suite DoctorCrossSubos__AFindingOfAnotherSubosIsRepairedThere{"DoctorCrossSubos.
 
 // I5: the subos that owns a finding is named "-bad": never run as a child
 // (no `--subos -bad`), reported as not run, the fix fails, verifiedBy is not written.
-Suite DoctorCrossSubos__ASubosNamedNoSafeTokenIsNeverRun{"DoctorCrossSubos.ASubosNamedNoSafeTokenIsNeverRun", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
+E2E DoctorCrossSubos__ASubosNamedNoSafeTokenIsNeverRun{"DoctorCrossSubos.ASubosNamedNoSafeTokenIsNeverRun", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("doctor-cross-subos-unsafe", {{"xsf-plain", hc::recipe(xsf())}});
     expect(fatal(eq(hc::in(home, "default", {"install", "xsf-plain@1.0.0", "-y"}).exit_code, 0)));
     hc::edit_workspace(home, "default", [](Json& ws) { ws.erase("xsf-plain"); });
@@ -104,7 +104,7 @@ Suite DoctorCrossSubos__ASubosNamedNoSafeTokenIsNeverRun{"DoctorCrossSubos.ASubo
 // E2E-110: the repair of another subos hangs (its install() sleeps): with
 // XLINGS_DOCTOR_CHILD_TIMEOUT=1 the child is killed, the fix fails naming
 // the subos and the timeout, verifiedBy is not written, and it ends soon.
-Suite DoctorCrossSubos__AChildThatHangsIsAFailure{"DoctorCrossSubos.AChildThatHangsIsAFailure", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
+E2E DoctorCrossSubos__AChildThatHangsIsAFailure{"DoctorCrossSubos.AChildThatHangsIsAFailure", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
     constexpr std::string_view kSleepy = R"LUA(package = {
     spec = "1", name = "sleepy", description = "install() hangs",
     type = "package", archs = {"x86_64", "aarch64"}, status = "stable", programs = {"sleepy"},

@@ -69,7 +69,7 @@ struct Init {
 
 }  // namespace
 
-Suite SessionMessages__PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation{"SessionMessages.PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest SessionMessages__PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation{"SessionMessages.PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux sequenced packet sockets").str());
     const auto sockets = xlings::platform::unix_pair();
     const auto pipe = xlings::platform::make_pipe();
@@ -118,7 +118,7 @@ Suite SessionMessages__PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTr
 // Timed from the child's exit (its zombie), not from the start: woken well
 // before init's 200 ms tick however slowly init and the shell started (ASan,
 // a loaded runner). Run alone, on a machine not busy with other tests (`cpu`).
-Suite SessionWakeup__AColdChildExitsWithoutWaitingForTheControlPollTick{"SessionWakeup.AColdChildExitsWithoutWaitingForTheControlPollTick", tag{"area:subos"}, clause{"SES-SUPERVISOR"}, only{mcpplibs::mtest::platform::linux}, resource{"serial:cpu"}, [] {
+UTest SessionWakeup__AColdChildExitsWithoutWaitingForTheControlPollTick{"SessionWakeup.AColdChildExitsWithoutWaitingForTheControlPollTick", tag{"area:subos"}, clause{"SES-SUPERVISOR"}, only{mcpplibs::mtest::platform::linux}, resource{"serial:cpu"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "session-init is implemented on Linux").str());
     Init init{{"--", "/bin/sh", "-c", "/bin/sleep 0.025; exit 7"}};
     // A /proc file of a process reaped between its open and its read is
@@ -158,7 +158,7 @@ Suite SessionWakeup__AColdChildExitsWithoutWaitingForTheControlPollTick{"Session
     expect(eq(xlings::platform::exit_code(*status), 7));
 }};
 
-Suite SessionWakeup__JoinedChildrenReportCompletionSignalsAndExecFailureImmediately{"SessionWakeup.JoinedChildrenReportCompletionSignalsAndExecFailureImmediately", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest SessionWakeup__JoinedChildrenReportCompletionSignalsAndExecFailureImmediately{"SessionWakeup.JoinedChildrenReportCompletionSignalsAndExecFailureImmediately", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "session-init is implemented on Linux").str());
     Init init;
     expect(fatal(static_cast<bool>(init.exec(1, {"/bin/sh", "-c", "/bin/sleep 0.025; exit 9"}))));
@@ -189,7 +189,7 @@ Suite SessionWakeup__JoinedChildrenReportCompletionSignalsAndExecFailureImmediat
 // A joined command's SHELL is the one the joiner names now (design
 // 2026-10-18 §11, E3): not the session's (the shell it started with), and
 // not the host's, which the policy may let through but is not the root's.
-Suite SessionJoin__AJoinedCommandsShellIsTheOneNamedNow{"SessionJoin.AJoinedCommandsShellIsTheOneNamedNow", tag{"area:subos"}, clause{"SES-JOIN"}, clause{"LUBAN-SHELL"}, [] {
+UTest SessionJoin__AJoinedCommandsShellIsTheOneNamedNow{"SessionJoin.AJoinedCommandsShellIsTheOneNamedNow", tag{"area:subos"}, clause{"SES-JOIN"}, clause{"LUBAN-SHELL"}, [] {
     const std::map<std::string, std::string> session_env{{"SHELL", "/bin/sh"}, {"HOME", "/root"}};
     const std::vector<std::string> pass{"SHELL", "TERM", "LC_*"};
     const Json request{{"env", {{"SHELL", "/usr/bin/zsh"}, {"TERM", "xterm"}, {"LC_ALL", "C"}, {"SECRET", "x"}}},

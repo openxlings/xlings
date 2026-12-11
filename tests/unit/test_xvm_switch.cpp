@@ -239,7 +239,7 @@ void distribution_group_(xlings::xvm::VersionDB& db,
 // `cmd_use` that decides whether to write a shim. Where the two disagree, that
 // hands a shim to an entry that can never dispatch one, or denies one to an
 // entry that needs it.
-Suite EffectiveKindAuthority__ThePerVersionKindWins{"EffectiveKindAuthority.ThePerVersionKindWins", [] {
+UTest EffectiveKindAuthority__ThePerVersionKindWins{"EffectiveKindAuthority.ThePerVersionKindWins", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["libfoo"];
     info.type = "program";                       // stale target-level fallback
@@ -250,7 +250,7 @@ Suite EffectiveKindAuthority__ThePerVersionKindWins{"EffectiveKindAuthority.TheP
     expect(ne(info.type, "lib")) << "the fixture must actually disagree";
 }};
 
-Suite EffectiveKindAuthority__TheTargetTypeIsUsedWhenTheVersionHasNoKind{"EffectiveKindAuthority.TheTargetTypeIsUsedWhenTheVersionHasNoKind", [] {
+UTest EffectiveKindAuthority__TheTargetTypeIsUsedWhenTheVersionHasNoKind{"EffectiveKindAuthority.TheTargetTypeIsUsedWhenTheVersionHasNoKind", [] {
     // Pre-0.4.70 state: no per-version kind anywhere.
     xlings::xvm::VersionDB db;
     auto& info = db["gcc"];
@@ -260,7 +260,7 @@ Suite EffectiveKindAuthority__TheTargetTypeIsUsedWhenTheVersionHasNoKind{"Effect
     expect(eq(xlings::xvm::effective_kind_of(db, "gcc", "15.1.0"), "program"));
 }};
 
-Suite EffectiveKindAuthority__OneTargetCanHoldVersionsOfDifferentKinds{"EffectiveKindAuthority.OneTargetCanHoldVersionsOfDifferentKinds", [] {
+UTest EffectiveKindAuthority__OneTargetCanHoldVersionsOfDifferentKinds{"EffectiveKindAuthority.OneTargetCanHoldVersionsOfDifferentKinds", [] {
     // Which is why a check that skips the whole target on the target-level
     // type discards the versions that ARE programs.
     xlings::xvm::VersionDB db;
@@ -274,7 +274,7 @@ Suite EffectiveKindAuthority__OneTargetCanHoldVersionsOfDifferentKinds{"Effectiv
     expect(static_cast<bool>(xlings::xvm::has_program_kind(db, "mixed")));
 }};
 
-Suite EffectiveKindAuthority__AGroupRootIsNotAProgram{"EffectiveKindAuthority.AGroupRootIsNotAProgram", [] {
+UTest EffectiveKindAuthority__AGroupRootIsNotAProgram{"EffectiveKindAuthority.AGroupRootIsNotAProgram", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["xim-gnu-gcc"];
     info.type = "program";                       // the default it gets when unset
@@ -285,7 +285,7 @@ Suite EffectiveKindAuthority__AGroupRootIsNotAProgram{"EffectiveKindAuthority.AG
         << "a group root names a release; nothing dispatches it";
 }};
 
-Suite EffectiveKindAuthority__AnUnknownTargetOrVersionDoesNotInventAKind{"EffectiveKindAuthority.AnUnknownTargetOrVersionDoesNotInventAKind", [] {
+UTest EffectiveKindAuthority__AnUnknownTargetOrVersionDoesNotInventAKind{"EffectiveKindAuthority.AnUnknownTargetOrVersionDoesNotInventAKind", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].type = "program";
     db["gcc"].versions["15.1.0"].kind = "program";
@@ -297,7 +297,7 @@ Suite EffectiveKindAuthority__AnUnknownTargetOrVersionDoesNotInventAKind{"Effect
     expect(!static_cast<bool>(xlings::xvm::has_program_kind(db, "clang")));
 }};
 
-Suite XvmSwitchPlan__PlansEveryMemberNotJustTheEntryPoint{"XvmSwitchPlan.PlansEveryMemberNotJustTheEntryPoint", [] {
+UTest XvmSwitchPlan__PlansEveryMemberNotJustTheEntryPoint{"XvmSwitchPlan.PlansEveryMemberNotJustTheEntryPoint", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "libstdc++"}, "15.1.0");
 
@@ -309,7 +309,7 @@ Suite XvmSwitchPlan__PlansEveryMemberNotJustTheEntryPoint{"XvmSwitchPlan.PlansEv
     expect(static_cast<bool>(plan->members.contains("libstdc++")));
 }};
 
-Suite XvmSwitchPlan__SwapsHeadersAndLibsForEveryMovingMember{"XvmSwitchPlan.SwapsHeadersAndLibsForEveryMovingMember", [] {
+UTest XvmSwitchPlan__SwapsHeadersAndLibsForEveryMovingMember{"XvmSwitchPlan.SwapsHeadersAndLibsForEveryMovingMember", [] {
     xlings::xvm::VersionDB db;
     const std::vector<std::string> members{"gcc", "g++", "libstdc++.so.6"};
     switch_group_(db, "15.1.0", members, "15.1.0");
@@ -358,7 +358,7 @@ Suite XvmSwitchPlan__SwapsHeadersAndLibsForEveryMovingMember{"XvmSwitchPlan.Swap
     }
 }};
 
-Suite XvmSwitchPlan__AnAlreadyActiveMemberIsRematerializedButNotUnwound{"XvmSwitchPlan.AnAlreadyActiveMemberIsRematerializedButNotUnwound", [] {
+UTest XvmSwitchPlan__AnAlreadyActiveMemberIsRematerializedButNotUnwound{"XvmSwitchPlan.AnAlreadyActiveMemberIsRematerializedButNotUnwound", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0");
     const xlings::xvm::Workspace ws{{"gcc", "15.1.0"}};
@@ -391,7 +391,7 @@ Suite XvmSwitchPlan__AnAlreadyActiveMemberIsRematerializedButNotUnwound{"XvmSwit
 
 // `self update` runs `use` twice; on a current home both announced
 // `xlings -> <v>`. Only a switch that moves something may say so.
-Suite XvmSwitchPlan__AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace{"XvmSwitchPlan.AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace", [] {
+UTest XvmSwitchPlan__AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace{"XvmSwitchPlan.AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0");
 
@@ -411,7 +411,7 @@ Suite XvmSwitchPlan__AlreadyActiveOnlyWhenTheWholeReleaseIsInPlace{"XvmSwitchPla
     expect(!static_cast<bool>(first->alreadyActive));
 }};
 
-Suite XvmSwitchPlan__AMemberWithNoMaterializedAssetsEmitsNothing{"XvmSwitchPlan.AMemberWithNoMaterializedAssetsEmitsNothing", [] {
+UTest XvmSwitchPlan__AMemberWithNoMaterializedAssetsEmitsNothing{"XvmSwitchPlan.AMemberWithNoMaterializedAssetsEmitsNothing", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0", /*withDirs=*/false);
     const xlings::xvm::Workspace ws{{"gcc", "15.1.0"}, {"g++", "15.1.0"}};
@@ -479,7 +479,7 @@ void multi_header_group_(xlings::xvm::VersionDB& db,
 
 }  // namespace
 
-Suite XvmGroupHeaders__EveryDeclaredDirectoryIsSwitchedNotJustTheLast{"XvmGroupHeaders.EveryDeclaredDirectoryIsSwitchedNotJustTheLast", [] {
+UTest XvmGroupHeaders__EveryDeclaredDirectoryIsSwitchedNotJustTheLast{"XvmGroupHeaders.EveryDeclaredDirectoryIsSwitchedNotJustTheLast", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0",
                         {"/pkg/gcc/15.1.0/include/c++/15.1.0",
@@ -505,7 +505,7 @@ Suite XvmGroupHeaders__EveryDeclaredDirectoryIsSwitchedNotJustTheLast{"XvmGroupH
         << "the incoming release did not bring all its headers in";
 }};
 
-Suite XvmGroupHeaders__TheSameAssetIsPlannedOncePerReleaseNotOncePerMember{"XvmGroupHeaders.TheSameAssetIsPlannedOncePerReleaseNotOncePerMember", [] {
+UTest XvmGroupHeaders__TheSameAssetIsPlannedOncePerReleaseNotOncePerMember{"XvmGroupHeaders.TheSameAssetIsPlannedOncePerReleaseNotOncePerMember", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0", {"/pkg/gcc/15.1.0/include"});
 
@@ -521,7 +521,7 @@ Suite XvmGroupHeaders__TheSameAssetIsPlannedOncePerReleaseNotOncePerMember{"XvmG
 // first member had just installed for the incoming one -- for every header
 // name the two versions share, which for two versions of one toolchain is all
 // of them.
-Suite XvmGroupHeaders__AnAssetBothReleasesShareIsNeverRemoved{"XvmGroupHeaders.AnAssetBothReleasesShareIsNeverRemoved", [] {
+UTest XvmGroupHeaders__AnAssetBothReleasesShareIsNeverRemoved{"XvmGroupHeaders.AnAssetBothReleasesShareIsNeverRemoved", [] {
     xlings::xvm::VersionDB db;
     // A directory that does not move between the two releases: a vendored
     // sysroot both of them link against.
@@ -542,7 +542,7 @@ Suite XvmGroupHeaders__AnAssetBothReleasesShareIsNeverRemoved{"XvmGroupHeaders.A
     expect(eq(plan->removeHeaders.size(), 1u));
 }};
 
-Suite XvmGroupHeaders__StateWithoutGroupHeadersStillUsesIncludedir{"XvmGroupHeaders.StateWithoutGroupHeadersStillUsesIncludedir", [] {
+UTest XvmGroupHeaders__StateWithoutGroupHeadersStillUsesIncludedir{"XvmGroupHeaders.StateWithoutGroupHeadersStillUsesIncludedir", [] {
     // 0.4.69 wrote no `bindingHeaders` at all. Its state has to keep
     // switching headers after the upgrade -- the release notes promise there
     // is no migration step.
@@ -561,7 +561,7 @@ Suite XvmGroupHeaders__StateWithoutGroupHeadersStillUsesIncludedir{"XvmGroupHead
     expect(static_cast<bool>(assets[0].destinationPrefix.empty()));
 }};
 
-Suite XvmGroupHeaders__AMemberResolvesToTheGroupsDeclarationNotItsOwn{"XvmGroupHeaders.AMemberResolvesToTheGroupsDeclarationNotItsOwn", [] {
+UTest XvmGroupHeaders__AMemberResolvesToTheGroupsDeclarationNotItsOwn{"XvmGroupHeaders.AMemberResolvesToTheGroupsDeclarationNotItsOwn", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0",
                         {"/pkg/gcc/15.1.0/include", "/pkg/gcc/15.1.0/fixed"});
@@ -578,7 +578,7 @@ Suite XvmGroupHeaders__AMemberResolvesToTheGroupsDeclarationNotItsOwn{"XvmGroupH
     }
 }};
 
-Suite XvmGroupHeaders__AnUnknownEntryResolvesToNothing{"XvmGroupHeaders.AnUnknownEntryResolvesToNothing", [] {
+UTest XvmGroupHeaders__AnUnknownEntryResolvesToNothing{"XvmGroupHeaders.AnUnknownEntryResolvesToNothing", [] {
     xlings::xvm::VersionDB db;
     multi_header_group_(db, "15.1.0", {"/pkg/gcc/15.1.0/include"});
     expect(static_cast<bool>(xlings::xvm::group_header_assets(db, "clang", "15.1.0").empty()));
@@ -593,7 +593,7 @@ Suite XvmGroupHeaders__AnUnknownEntryResolvesToNothing{"XvmGroupHeaders.AnUnknow
 // llvm: `xlings use llvm 20.1.7` printed one line, and `clang++` went on
 // answering for a different release entirely. The switch is still correct;
 // what was missing is that anyone was told.
-Suite XvmSwitchPlan__ReportsProgramsTheIncomingReleaseDoesNotHave{"XvmSwitchPlan.ReportsProgramsTheIncomingReleaseDoesNotHave", [] {
+UTest XvmSwitchPlan__ReportsProgramsTheIncomingReleaseDoesNotHave{"XvmSwitchPlan.ReportsProgramsTheIncomingReleaseDoesNotHave", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "gcc-ar"}, "15.1.0");
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
@@ -610,7 +610,7 @@ Suite XvmSwitchPlan__ReportsProgramsTheIncomingReleaseDoesNotHave{"XvmSwitchPlan
     expect(eq(plan->stranded.front().version, "15.1.0"));
 }};
 
-Suite XvmSwitchPlan__AReleaseWithTheSameMembersStrandsNothing{"XvmSwitchPlan.AReleaseWithTheSameMembersStrandsNothing", [] {
+UTest XvmSwitchPlan__AReleaseWithTheSameMembersStrandsNothing{"XvmSwitchPlan.AReleaseWithTheSameMembersStrandsNothing", [] {
     xlings::xvm::VersionDB db;
     const std::vector<std::string> members{"gcc", "g++", "gcc-ar"};
     switch_group_(db, "15.1.0", members, "15.1.0");
@@ -624,7 +624,7 @@ Suite XvmSwitchPlan__AReleaseWithTheSameMembersStrandsNothing{"XvmSwitchPlan.ARe
     expect(static_cast<bool>(plan->stranded.empty()));
 }};
 
-Suite XvmSwitchPlan__AProgramTheUserAlreadyMovedIsNotReported{"XvmSwitchPlan.AProgramTheUserAlreadyMovedIsNotReported", [] {
+UTest XvmSwitchPlan__AProgramTheUserAlreadyMovedIsNotReported{"XvmSwitchPlan.AProgramTheUserAlreadyMovedIsNotReported", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "gcc-ar"}, "15.1.0");
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
@@ -640,7 +640,7 @@ Suite XvmSwitchPlan__AProgramTheUserAlreadyMovedIsNotReported{"XvmSwitchPlan.APr
     expect(static_cast<bool>(plan->stranded.empty()));
 }};
 
-Suite XvmSwitchPlan__NothingIsStrandedWhenNoReleaseIsBeingLeft{"XvmSwitchPlan.NothingIsStrandedWhenNoReleaseIsBeingLeft", [] {
+UTest XvmSwitchPlan__NothingIsStrandedWhenNoReleaseIsBeingLeft{"XvmSwitchPlan.NothingIsStrandedWhenNoReleaseIsBeingLeft", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
 
@@ -653,7 +653,7 @@ Suite XvmSwitchPlan__NothingIsStrandedWhenNoReleaseIsBeingLeft{"XvmSwitchPlan.No
     expect(static_cast<bool>(plan->stranded.empty()));
 }};
 
-Suite XvmSwitchPlan__AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch{"XvmSwitchPlan.AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch", [] {
+UTest XvmSwitchPlan__AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch{"XvmSwitchPlan.AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "gcc-ar"}, "15.1.0");
     switch_group_(db, "16.1.0", {"gcc", "g++"}, "16.1.0");
@@ -681,7 +681,7 @@ Suite XvmSwitchPlan__AnUnresolvableOutgoingReleaseDoesNotFailTheSwitch{"XvmSwitc
 // left lands in the report on EVERY cross-package switch, and `--strict`
 // refuses over it. Measured on a real home: `gcc` from the gnu package to the
 // musl one produces 18 such lines, none of them actionable.
-Suite XvmSwitchPlan__SwitchingBetweenTwoPackagesStrandsNothing{"XvmSwitchPlan.SwitchingBetweenTwoPackagesStrandsNothing", [] {
+UTest XvmSwitchPlan__SwitchingBetweenTwoPackagesStrandsNothing{"XvmSwitchPlan.SwitchingBetweenTwoPackagesStrandsNothing", [] {
     xlings::xvm::VersionDB db;
     distribution_group_(db, "xim:jdk-temurin", "jdk-temurin", "25.0.4+7",
                         {"java", "javac"}, "25.0.4+7-temurin");
@@ -703,7 +703,7 @@ Suite XvmSwitchPlan__SwitchingBetweenTwoPackagesStrandsNothing{"XvmSwitchPlan.Sw
     expect(eq(plan->toProviderVersion, "25.0.4"));
 }};
 
-Suite XvmSwitchPlan__NamesTheOtherPackageKeepsAreListedApartFromStranded{"XvmSwitchPlan.NamesTheOtherPackageKeepsAreListedApartFromStranded", [] {
+UTest XvmSwitchPlan__NamesTheOtherPackageKeepsAreListedApartFromStranded{"XvmSwitchPlan.NamesTheOtherPackageKeepsAreListedApartFromStranded", [] {
     // The old package has a program the new one does not. It did not fall
     // behind -- it belongs to a package that is still there and still active,
     // and the incoming package has no version of it to switch to. So it goes
@@ -728,7 +728,7 @@ Suite XvmSwitchPlan__NamesTheOtherPackageKeepsAreListedApartFromStranded{"XvmSwi
     expect(eq(plan->retainedByOldPackage.front().kind, "program"));
 }};
 
-Suite XvmSwitchPlan__AGroupRootIsNeverStrandedEvenWithinOnePackage{"XvmSwitchPlan.AGroupRootIsNeverStrandedEvenWithinOnePackage", [] {
+UTest XvmSwitchPlan__AGroupRootIsNeverStrandedEvenWithinOnePackage{"XvmSwitchPlan.AGroupRootIsNeverStrandedEvenWithinOnePackage", [] {
     // Reachable inside one package too, when a recipe renames its root
     // between versions. Independent of the package rule: a group root
     // materializes nothing -- no shim, no library, no file -- so "still on
@@ -749,7 +749,7 @@ Suite XvmSwitchPlan__AGroupRootIsNeverStrandedEvenWithinOnePackage{"XvmSwitchPla
         << "demo-root-old names no artifact; it cannot be left behind";
 }};
 
-Suite XvmSwitchPlan__ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo{"XvmSwitchPlan.ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo", [] {
+UTest XvmSwitchPlan__ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo{"XvmSwitchPlan.ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo", [] {
     // A library does put a file into the sysroot, so it can genuinely be left
     // there -- it just must not be described as a program.
     xlings::xvm::VersionDB db;
@@ -766,7 +766,7 @@ Suite XvmSwitchPlan__ALibraryLeftBehindWithinOnePackageIsStrandedAndSaysSo{"XvmS
     expect(eq(plan->stranded.front().kind, "lib"));
 }};
 
-Suite XvmSwitchPlan__EveryEntryPointYieldsTheSamePlan{"XvmSwitchPlan.EveryEntryPointYieldsTheSamePlan", [] {
+UTest XvmSwitchPlan__EveryEntryPointYieldsTheSamePlan{"XvmSwitchPlan.EveryEntryPointYieldsTheSamePlan", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "libstdc++"}, "15.1.0");
 
@@ -782,7 +782,7 @@ Suite XvmSwitchPlan__EveryEntryPointYieldsTheSamePlan{"XvmSwitchPlan.EveryEntryP
     expect(eq(fromRoot->members, fromLib->members));
 }};
 
-Suite XvmSwitchPlan__AMissingMemberIsAnErrorNotAPartialSwitch{"XvmSwitchPlan.AMissingMemberIsAnErrorNotAPartialSwitch", [] {
+UTest XvmSwitchPlan__AMissingMemberIsAnErrorNotAPartialSwitch{"XvmSwitchPlan.AMissingMemberIsAnErrorNotAPartialSwitch", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++", "libstdc++"}, "15.1.0");
     // Resolution succeeds from the manifest; the payload record is what is
@@ -798,7 +798,7 @@ Suite XvmSwitchPlan__AMissingMemberIsAnErrorNotAPartialSwitch{"XvmSwitchPlan.AMi
         << "a refusal without a way out is not an improvement";
 }};
 
-Suite XvmSwitchPlan__AnUnresolvableGroupIsRefusedBeforeAnyChange{"XvmSwitchPlan.AnUnresolvableGroupIsRefusedBeforeAnyChange", [] {
+UTest XvmSwitchPlan__AnUnresolvableGroupIsRefusedBeforeAnyChange{"XvmSwitchPlan.AnUnresolvableGroupIsRefusedBeforeAnyChange", [] {
     xlings::xvm::VersionDB db;
     switch_group_(db, "15.1.0", {"gcc", "g++"}, "15.1.0");
     db.at("g++").versions.at("15.1.0").bindingGroup->providerVersion = "bogus";
@@ -809,7 +809,7 @@ Suite XvmSwitchPlan__AnUnresolvableGroupIsRefusedBeforeAnyChange{"XvmSwitchPlan.
     expect(!static_cast<bool>(plan.error().hint.empty()));
 }};
 
-Suite XvmSwitchPlan__AnUngroupedTargetSwitchesOnItsOwn{"XvmSwitchPlan.AnUngroupedTargetSwitchesOnItsOwn", [] {
+UTest XvmSwitchPlan__AnUngroupedTargetSwitchesOnItsOwn{"XvmSwitchPlan.AnUngroupedTargetSwitchesOnItsOwn", [] {
     xlings::xvm::VersionDB db;
     db["editor"].type = "program";
     auto& data = db["editor"].versions["1.0.0"];
@@ -879,7 +879,7 @@ void library_release_(xlings::xvm::VersionDB& db,
 
 }  // namespace
 
-Suite XvmLibrarySwitch__ALibraryMemberIsPlannedForTheIncomingRelease{"XvmLibrarySwitch.ALibraryMemberIsPlannedForTheIncomingRelease", [] {
+UTest XvmLibrarySwitch__ALibraryMemberIsPlannedForTheIncomingRelease{"XvmLibrarySwitch.ALibraryMemberIsPlannedForTheIncomingRelease", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     library_release_(db, "3.2.0");
@@ -906,7 +906,7 @@ Suite XvmLibrarySwitch__ALibraryMemberIsPlannedForTheIncomingRelease{"XvmLibrary
 // Entering from the library resolves the same release as entering from the
 // program -- the property 0.4.70 established for programs, now that libraries
 // actually participate.
-Suite XvmLibrarySwitch__EnteringFromTheLibraryYieldsTheSamePlacement{"XvmLibrarySwitch.EnteringFromTheLibraryYieldsTheSamePlacement", [] {
+UTest XvmLibrarySwitch__EnteringFromTheLibraryYieldsTheSamePlacement{"XvmLibrarySwitch.EnteringFromTheLibraryYieldsTheSamePlacement", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     library_release_(db, "3.2.0");
@@ -926,7 +926,7 @@ Suite XvmLibrarySwitch__EnteringFromTheLibraryYieldsTheSamePlacement{"XvmLibrary
 // `VData::libdir` is what the planner used to read. Nothing writes it, and an
 // entry that has it must not be treated any differently -- this pins that the
 // field is dead rather than merely unused today.
-Suite XvmLibrarySwitch__TheDeadLibdirFieldIsIgnored{"XvmLibrarySwitch.TheDeadLibdirFieldIsIgnored", [] {
+UTest XvmLibrarySwitch__TheDeadLibdirFieldIsIgnored{"XvmLibrarySwitch.TheDeadLibdirFieldIsIgnored", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     db["libssl.so.3"].versions["3.1.5"].libdir = "/pkg/openssl/WRONG/lib64";
@@ -944,7 +944,7 @@ Suite XvmLibrarySwitch__TheDeadLibdirFieldIsIgnored{"XvmLibrarySwitch.TheDeadLib
 // installation not one of 372 entries had it. Such an entry must still be
 // recognised as a library through the target-level `type`, or the upgrade
 // silently stops switching every library the user already has.
-Suite XvmLibrarySwitch__LegacyStateWithoutKindStillResolvesAsALibrary{"XvmLibrarySwitch.LegacyStateWithoutKindStillResolvesAsALibrary", [] {
+UTest XvmLibrarySwitch__LegacyStateWithoutKindStillResolvesAsALibrary{"XvmLibrarySwitch.LegacyStateWithoutKindStillResolvesAsALibrary", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     db["libssl.so.3"].versions["3.1.5"].kind.clear();  // 0.4.69 shape
@@ -957,7 +957,7 @@ Suite XvmLibrarySwitch__LegacyStateWithoutKindStillResolvesAsALibrary{"XvmLibrar
     expect(eq(placement.name, "libssl.so.3"));
 }};
 
-Suite XvmLibrarySwitch__ADifferentSonameIsUnlinkedRatherThanReplaced{"XvmLibrarySwitch.ADifferentSonameIsUnlinkedRatherThanReplaced", [] {
+UTest XvmLibrarySwitch__ADifferentSonameIsUnlinkedRatherThanReplaced{"XvmLibrarySwitch.ADifferentSonameIsUnlinkedRatherThanReplaced", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "1.1.1", "libssl.so.1.1");
     library_release_(db, "3.0.0", "libssl.so.3");
@@ -983,7 +983,7 @@ Suite XvmLibrarySwitch__ADifferentSonameIsUnlinkedRatherThanReplaced{"XvmLibrary
 // entries on a real installation as broken payloads, with a hint
 // (`xlings install <pkg>@<ver>`) that cannot fix them because nothing is
 // wrong. Recognising the shape is what lets doctor say what it actually is.
-Suite XvmBindingRoot__AnEntryOtherMembersBindToIsRecognised{"XvmBindingRoot.AnEntryOtherMembersBindToIsRecognised", [] {
+UTest XvmBindingRoot__AnEntryOtherMembersBindToIsRecognised{"XvmBindingRoot.AnEntryOtherMembersBindToIsRecognised", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
 
@@ -1000,7 +1000,7 @@ Suite XvmBindingRoot__AnEntryOtherMembersBindToIsRecognised{"XvmBindingRoot.AnEn
 // that shape are what an upgraded installation is full of, so recognising
 // only the newer provider group would leave every existing anchor
 // misreported.
-Suite XvmBindingRoot__LegacyPairwiseEdgesAreRecognisedToo{"XvmBindingRoot.LegacyPairwiseEdgesAreRecognisedToo", [] {
+UTest XvmBindingRoot__LegacyPairwiseEdgesAreRecognisedToo{"XvmBindingRoot.LegacyPairwiseEdgesAreRecognisedToo", [] {
     xlings::xvm::VersionDB db;
     db["cairo"].type = "program";
     db["cairo"].versions["1.18.0"].path = "/pkg/cairo/1.18.0";
@@ -1013,7 +1013,7 @@ Suite XvmBindingRoot__LegacyPairwiseEdgesAreRecognisedToo{"XvmBindingRoot.Legacy
     expect(!static_cast<bool>(xlings::xvm::is_binding_root(db, "libcairo.so.2", "1.18.0")));
 }};
 
-Suite XvmBindingRoot__AStandaloneProgramIsNotARoot{"XvmBindingRoot.AStandaloneProgramIsNotARoot", [] {
+UTest XvmBindingRoot__AStandaloneProgramIsNotARoot{"XvmBindingRoot.AStandaloneProgramIsNotARoot", [] {
     xlings::xvm::VersionDB db;
     db["editor"].type = "program";
     db["editor"].versions["1.0.0"].path = "/pkg/editor";
@@ -1021,7 +1021,7 @@ Suite XvmBindingRoot__AStandaloneProgramIsNotARoot{"XvmBindingRoot.AStandalonePr
         << "a genuinely broken standalone program must stay reportable";
 }};
 
-Suite XvmLibrarySwitch__AProgramMemberHasNoLibraryPlacement{"XvmLibrarySwitch.AProgramMemberHasNoLibraryPlacement", [] {
+UTest XvmLibrarySwitch__AProgramMemberHasNoLibraryPlacement{"XvmLibrarySwitch.AProgramMemberHasNoLibraryPlacement", [] {
     xlings::xvm::VersionDB db;
     library_release_(db, "3.1.5");
     expect(static_cast<bool>(xlings::xvm::library_placement(db, "openssl", "3.1.5", kNoHome).empty()));
@@ -1079,7 +1079,7 @@ void files_release_(xlings::xvm::VersionDB& db,
 
 }  // namespace
 
-Suite XvmFileAsset__ResolvesToAPayloadSourceAndRelativeDestination{"XvmFileAsset.ResolvesToAPayloadSourceAndRelativeDestination", [] {
+UTest XvmFileAsset__ResolvesToAPayloadSourceAndRelativeDestination{"XvmFileAsset.ResolvesToAPayloadSourceAndRelativeDestination", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
 
@@ -1093,7 +1093,7 @@ Suite XvmFileAsset__ResolvesToAPayloadSourceAndRelativeDestination{"XvmFileAsset
     expect(eq(placement.destination, "usr/include/demo"));
 }};
 
-Suite XvmFileAsset__AFileMemberIsPlannedForTheIncomingRelease{"XvmFileAsset.AFileMemberIsPlannedForTheIncomingRelease", [] {
+UTest XvmFileAsset__AFileMemberIsPlannedForTheIncomingRelease{"XvmFileAsset.AFileMemberIsPlannedForTheIncomingRelease", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     files_release_(db, "2.0.0");
@@ -1115,7 +1115,7 @@ Suite XvmFileAsset__AFileMemberIsPlannedForTheIncomingRelease{"XvmFileAsset.AFil
     expect(static_cast<bool>(entry->removeFileDest.empty()));
 }};
 
-Suite XvmFileAsset__AMovedDestinationIsUnlinked{"XvmFileAsset.AMovedDestinationIsUnlinked", [] {
+UTest XvmFileAsset__AMovedDestinationIsUnlinked{"XvmFileAsset.AMovedDestinationIsUnlinked", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0", "usr/include/demo");
     files_release_(db, "2.0.0", "usr/include/demo2");
@@ -1136,7 +1136,7 @@ Suite XvmFileAsset__AMovedDestinationIsUnlinked{"XvmFileAsset.AMovedDestinationI
 
 // A destination decides where a package may write inside someone else's
 // subos, so it is validated rather than trusted.
-Suite XvmFileAsset__DestinationsAreConstrained{"XvmFileAsset.DestinationsAreConstrained", [] {
+UTest XvmFileAsset__DestinationsAreConstrained{"XvmFileAsset.DestinationsAreConstrained", [] {
     using xlings::xvm::is_permitted_file_destination;
     expect(static_cast<bool>(is_permitted_file_destination("usr/include/openssl")));
     expect(static_cast<bool>(is_permitted_file_destination("etc/ssl/certs")));
@@ -1153,7 +1153,7 @@ Suite XvmFileAsset__DestinationsAreConstrained{"XvmFileAsset.DestinationsAreCons
     expect(!static_cast<bool>(is_permitted_file_destination("lib/libx.so")));
 }};
 
-Suite XvmFileAsset__ARejectedDestinationYieldsNoPlacement{"XvmFileAsset.ARejectedDestinationYieldsNoPlacement", [] {
+UTest XvmFileAsset__ARejectedDestinationYieldsNoPlacement{"XvmFileAsset.ARejectedDestinationYieldsNoPlacement", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     db["demo.files.1"].versions["1.0.0"].fileDst = "bin/evil";
@@ -1162,7 +1162,7 @@ Suite XvmFileAsset__ARejectedDestinationYieldsNoPlacement{"XvmFileAsset.ARejecte
         << "a destination outside the permitted roots must place nothing";
 }};
 
-Suite XvmFileAsset__NonFileEntriesResolveToNoPlacement{"XvmFileAsset.NonFileEntriesResolveToNoPlacement", [] {
+UTest XvmFileAsset__NonFileEntriesResolveToNoPlacement{"XvmFileAsset.NonFileEntriesResolveToNoPlacement", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     expect(static_cast<bool>(xlings::xvm::file_placement(db, "demo", "1.0.0", kNoHome).empty()));
@@ -1172,7 +1172,7 @@ Suite XvmFileAsset__NonFileEntriesResolveToNoPlacement{"XvmFileAsset.NonFileEntr
 // The release identity is a date now. `self update` resolves `latest` and
 // then sorts with this comparator, so a client on any 0.x has to see the new
 // scheme as newer -- otherwise the upgrade it is told about never applies.
-Suite XvmDateVersioning__ADateVersionOutranksEverySemanticVersion{"XvmDateVersioning.ADateVersionOutranksEverySemanticVersion", [] {
+UTest XvmDateVersioning__ADateVersionOutranksEverySemanticVersion{"XvmDateVersioning.ADateVersionOutranksEverySemanticVersion", [] {
     using xlings::xvm::version_key_greater;
     for (const auto* older : {"0.4.68", "0.4.69", "0.4.70", "0.4.9", "1.2.3"}) {
         expect(static_cast<bool>(version_key_greater("2026.7.27.0", older)))
@@ -1233,7 +1233,7 @@ nlohmann::json corrupt_group_json_() {
 
 }  // namespace
 
-Suite XvmMetadataReset__SavingACorruptEntryNoLongerLosesIt{"XvmMetadataReset.SavingACorruptEntryNoLongerLosesIt", [] {
+UTest XvmMetadataReset__SavingACorruptEntryNoLongerLosesIt{"XvmMetadataReset.SavingACorruptEntryNoLongerLosesIt", [] {
     const auto original = corrupt_group_json_();
     const auto parsed = xlings::xvm::vdata_from_json(original);
     expect(fatal(!static_cast<bool>(parsed.bindingIntegrityIssues.empty())))
@@ -1246,7 +1246,7 @@ Suite XvmMetadataReset__SavingACorruptEntryNoLongerLosesIt{"XvmMetadataReset.Sav
     expect(eq(saved["bindingMembers"], original["bindingMembers"]));
 }};
 
-Suite XvmMetadataReset__TheRoundTripIsStableAcrossRepeatedSaves{"XvmMetadataReset.TheRoundTripIsStableAcrossRepeatedSaves", [] {
+UTest XvmMetadataReset__TheRoundTripIsStableAcrossRepeatedSaves{"XvmMetadataReset.TheRoundTripIsStableAcrossRepeatedSaves", [] {
     // A user runs several commands before getting round to repairing. Each
     // one rewrites the file; none of them may erode the entry further.
     auto json = corrupt_group_json_();
@@ -1257,7 +1257,7 @@ Suite XvmMetadataReset__TheRoundTripIsStableAcrossRepeatedSaves{"XvmMetadataRese
     }
 }};
 
-Suite XvmMetadataReset__WellFormedEntriesCarryNoPreservedText{"XvmMetadataReset.WellFormedEntriesCarryNoPreservedText", [] {
+UTest XvmMetadataReset__WellFormedEntriesCarryNoPreservedText{"XvmMetadataReset.WellFormedEntriesCarryNoPreservedText", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     const auto& data = db.at("demo").versions.at("1.0.0");
@@ -1270,7 +1270,7 @@ Suite XvmMetadataReset__WellFormedEntriesCarryNoPreservedText{"XvmMetadataReset.
     expect(static_cast<bool>(round.bindingIntegrityIssues.empty()));
 }};
 
-Suite XvmMetadataReset__ResetClearsTheEntryAndTheCorruptionDoesNotComeBack{"XvmMetadataReset.ResetClearsTheEntryAndTheCorruptionDoesNotComeBack", [] {
+UTest XvmMetadataReset__ResetClearsTheEntryAndTheCorruptionDoesNotComeBack{"XvmMetadataReset.ResetClearsTheEntryAndTheCorruptionDoesNotComeBack", [] {
     xlings::xvm::VersionDB db;
     db["demo"].type = "program";
     db["demo"].versions["1.0.0"] =
@@ -1299,7 +1299,7 @@ Suite XvmMetadataReset__ResetClearsTheEntryAndTheCorruptionDoesNotComeBack{"XvmM
                     .bindingIntegrityIssues.empty()));
 }};
 
-Suite XvmMetadataReset__ResetLeavesHealthyEntriesAlone{"XvmMetadataReset.ResetLeavesHealthyEntriesAlone", [] {
+UTest XvmMetadataReset__ResetLeavesHealthyEntriesAlone{"XvmMetadataReset.ResetLeavesHealthyEntriesAlone", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "1.0.0");
     db["demo"].versions["2.0.0"] =
@@ -1314,7 +1314,7 @@ Suite XvmMetadataReset__ResetLeavesHealthyEntriesAlone{"XvmMetadataReset.ResetLe
         << "the reset reached past the entries it was planned for";
 }};
 
-Suite XvmMetadataReset__TheUseRefusalIsReproducedAndThenLifted{"XvmMetadataReset.TheUseRefusalIsReproducedAndThenLifted", [] {
+UTest XvmMetadataReset__TheUseRefusalIsReproducedAndThenLifted{"XvmMetadataReset.TheUseRefusalIsReproducedAndThenLifted", [] {
     xlings::xvm::VersionDB db;
     db["demo"].type = "program";
     db["demo"].versions["1.0.0"] =
@@ -1370,7 +1370,7 @@ const xlings::xvm::BindingFinding* find_untracked_(
 
 }  // namespace
 
-Suite XvmSysrootUntracked__ReportsTheVersionThatPredatesTracking{"XvmSysrootUntracked.ReportsTheVersionThatPredatesTracking", [] {
+UTest XvmSysrootUntracked__ReportsTheVersionThatPredatesTracking{"XvmSysrootUntracked.ReportsTheVersionThatPredatesTracking", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
     legacy_demo_release_(db, "1.0.0");
@@ -1390,7 +1390,7 @@ Suite XvmSysrootUntracked__ReportsTheVersionThatPredatesTracking{"XvmSysrootUntr
     expect(eq(find_untracked_(findings, "2.0.0"), nullptr));
 }};
 
-Suite XvmSysrootUntracked__IsANoticeRatherThanABreak{"XvmSysrootUntracked.IsANoticeRatherThanABreak", [] {
+UTest XvmSysrootUntracked__IsANoticeRatherThanABreak{"XvmSysrootUntracked.IsANoticeRatherThanABreak", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
     legacy_demo_release_(db, "1.0.0");
@@ -1407,7 +1407,7 @@ Suite XvmSysrootUntracked__IsANoticeRatherThanABreak{"XvmSysrootUntracked.IsANot
     expect(eq(finding->severity, xlings::xvm::BindingSeverity::Notice));
 }};
 
-Suite XvmSysrootUntracked__APackageThatShipsNoFilesIsNotFlagged{"XvmSysrootUntracked.APackageThatShipsNoFilesIsNotFlagged", [] {
+UTest XvmSysrootUntracked__APackageThatShipsNoFilesIsNotFlagged{"XvmSysrootUntracked.APackageThatShipsNoFilesIsNotFlagged", [] {
     xlings::xvm::VersionDB db;
     legacy_demo_release_(db, "1.0.0");
     legacy_demo_release_(db, "2.0.0");
@@ -1419,7 +1419,7 @@ Suite XvmSysrootUntracked__APackageThatShipsNoFilesIsNotFlagged{"XvmSysrootUntra
     expect(eq(find_untracked_(findings, "2.0.0"), nullptr));
 }};
 
-Suite XvmSysrootUntracked__ASingleVersionIsNeverFlagged{"XvmSysrootUntracked.ASingleVersionIsNeverFlagged", [] {
+UTest XvmSysrootUntracked__ASingleVersionIsNeverFlagged{"XvmSysrootUntracked.ASingleVersionIsNeverFlagged", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
 
@@ -1428,7 +1428,7 @@ Suite XvmSysrootUntracked__ASingleVersionIsNeverFlagged{"XvmSysrootUntracked.ASi
         << "with nothing to be inconsistent with, there is nothing to say";
 }};
 
-Suite XvmSysrootUntracked__ReportedOncePerVersionNotOncePerMember{"XvmSysrootUntracked.ReportedOncePerVersionNotOncePerMember", [] {
+UTest XvmSysrootUntracked__ReportedOncePerVersionNotOncePerMember{"XvmSysrootUntracked.ReportedOncePerVersionNotOncePerMember", [] {
     xlings::xvm::VersionDB db;
     files_release_(db, "2.0.0");
     legacy_demo_release_(db, "1.0.0");

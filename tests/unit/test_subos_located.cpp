@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 
-Suite SubosLocated__ASystemInAPrefixDomainIsFoundInItsPrivateHome{"SubosLocated.ASystemInAPrefixDomainIsFoundInItsPrivateHome", tag{"area:subos"}, clause{"DOMAIN-LUBAN-SYSTEM"}, [] {
+UTest SubosLocated__ASystemInAPrefixDomainIsFoundInItsPrivateHome{"SubosLocated.ASystemInAPrefixDomainIsFoundInItsPrivateHome", tag{"area:subos"}, clause{"DOMAIN-LUBAN-SYSTEM"}, [] {
     auto home = tk::Home::isolated("located");
     const xlings::subos::HomeView owner{home.dir()};
     const auto physical = home.dir() / "domains/xlings/private";
@@ -38,7 +38,7 @@ Suite SubosLocated__ASystemInAPrefixDomainIsFoundInItsPrivateHome{"SubosLocated.
 // What a root's links name (/xlings/...) is read from outside through them:
 // the desktop a system declares is found from the host (part 4, the Luban OS
 // app's desktop of a system in a prefix domain or a Mac's host machine).
-Suite SubosLocated__ALinkThatNamesTheSystemsHomeIsFollowedIntoWhereThisHostHasIt{"SubosLocated.ALinkThatNamesTheSystemsHomeIsFollowedIntoWhereThisHostHasIt", tag{"area:subos"}, clause{"DOMAIN-LUBAN-SYSTEM"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest SubosLocated__ALinkThatNamesTheSystemsHomeIsFollowedIntoWhereThisHostHasIt{"SubosLocated.ALinkThatNamesTheSystemsHomeIsFollowedIntoWhereThisHostHasIt", tag{"area:subos"}, clause{"DOMAIN-LUBAN-SYSTEM"}, only{mcpplibs::mtest::platform::linux}, [] {
     namespace fs = std::filesystem;
     auto home = tk::Home::isolated("located-physical");
     const auto physical = home.dir() / "domains/xlings/private";

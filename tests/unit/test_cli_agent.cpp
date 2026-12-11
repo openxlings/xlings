@@ -35,14 +35,14 @@ std::size_t passthrough_(std::vector<std::string_view> words) {
 
 }  // namespace
 
-Suite CliAgent__TheSheetsAgreeWithTheTreeAndEveryCommandStatesItsEffectAndScope{"CliAgent.TheSheetsAgreeWithTheTreeAndEveryCommandStatesItsEffectAndScope", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
+UTest CliAgent__TheSheetsAgreeWithTheTreeAndEveryCommandStatesItsEffectAndScope{"CliAgent.TheSheetsAgreeWithTheTreeAndEveryCommandStatesItsEffectAndScope", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
     const auto app = app_();
     const auto problems = cl::agent_skills::check(app, xlings::skills::sheets,
         {.ascii_only = true, .max_lines = 100, .required_annotations = {"effect", "scope"}});
     for (const auto& line : problems) expect(false) << line;
 }};
 
-Suite CliAgent__TheDeclaredTreeIsTheParsersAndAUsageErrorNamesTheWayOn{"CliAgent.TheDeclaredTreeIsTheParsersAndAUsageErrorNamesTheWayOn", tag{"area:cli"}, clause{"CLI-ONE-TREE"}, [] {
+UTest CliAgent__TheDeclaredTreeIsTheParsersAndAUsageErrorNamesTheWayOn{"CliAgent.TheDeclaredTreeIsTheParsersAndAUsageErrorNamesTheWayOn", tag{"area:cli"}, clause{"CLI-ONE-TREE"}, [] {
     const auto app = app_();
     // Every declared command parses, an alias included.
     expect(fatal(static_cast<bool>(parse_(app, {"install", "jq", "-g", "-y"}))));
@@ -70,7 +70,7 @@ Suite CliAgent__TheDeclaredTreeIsTheParsersAndAUsageErrorNamesTheWayOn{"CliAgent
     expect(static_cast<bool>(parse_(app, {"remove", "--agent-skill-doc"})));
 }};
 
-Suite CliAgent__WhatFollowsATrailingArgumentIsTheProgramsOwn{"CliAgent.WhatFollowsATrailingArgumentIsTheProgramsOwn", tag{"area:cli"}, clause{"CLI-ONE-TREE"}, [] {
+UTest CliAgent__WhatFollowsATrailingArgumentIsTheProgramsOwn{"CliAgent.WhatFollowsATrailingArgumentIsTheProgramsOwn", tag{"area:cli"}, clause{"CLI-ONE-TREE"}, [] {
     const auto app = app_();
     // `script x.lua --help` hands --help to the script, in the parse and in
     // the words xlings reads as its own.
@@ -84,7 +84,7 @@ Suite CliAgent__WhatFollowsATrailingArgumentIsTheProgramsOwn{"CliAgent.WhatFollo
     expect(static_cast<bool>(parse_(app, {"subos", "exec", "box", "grep", "--color", "x"})));
 }};
 
-Suite CliAgent__TheReferenceCarriesEffectAndScope{"CliAgent.TheReferenceCarriesEffectAndScope", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
+UTest CliAgent__TheReferenceCarriesEffectAndScope{"CliAgent.TheReferenceCarriesEffectAndScope", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
     const auto reference = spec::reference_json();
     for (const auto& command : reference["subcommands"]) {
         expect(static_cast<bool>(command.contains("effect"))) << command["name"];
@@ -92,7 +92,7 @@ Suite CliAgent__TheReferenceCarriesEffectAndScope{"CliAgent.TheReferenceCarriesE
     }
 }};
 
-Suite CliAgent__TheExitStatusTableOfTheDocsIsTheRootSheets{"CliAgent.TheExitStatusTableOfTheDocsIsTheRootSheets", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
+UTest CliAgent__TheExitStatusTableOfTheDocsIsTheRootSheets{"CliAgent.TheExitStatusTableOfTheDocsIsTheRootSheets", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
     const auto statuses = [](std::string_view text) {
         std::vector<std::string> out;
         for (const auto line : std::views::split(text, '\n')) {
@@ -114,7 +114,7 @@ Suite CliAgent__TheExitStatusTableOfTheDocsIsTheRootSheets{"CliAgent.TheExitStat
     }
 }};
 
-Suite CliAgent__TheRelatedCommandsOfEverySheetExist{"CliAgent.TheRelatedCommandsOfEverySheetExist", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
+UTest CliAgent__TheRelatedCommandsOfEverySheetExist{"CliAgent.TheRelatedCommandsOfEverySheetExist", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
     // The command network: what a sheet's `Related` names is a command of the
     // tree (or an option), so following a link never ends at nothing.
     for (const auto& sheet : xlings::skills::sheets) {

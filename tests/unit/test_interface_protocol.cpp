@@ -151,7 +151,7 @@ std::string make_sandbox_home_() {
 }  // namespace
 
 // ─── Protocol skeleton ──────────────────────────────────────
-Suite InterfaceProtocol__VersionFlagPrintsProtocolVersion{"InterfaceProtocol.VersionFlagPrintsProtocolVersion", [] {
+UTest InterfaceProtocol__VersionFlagPrintsProtocolVersion{"InterfaceProtocol.VersionFlagPrintsProtocolVersion", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--version"}, home);
     expect(fatal(eq(rc, 0))) << "xlings interface --version exit non-zero, out=" << out;
@@ -184,7 +184,7 @@ Suite InterfaceProtocol__VersionFlagPrintsProtocolVersion{"InterfaceProtocol.Ver
     std::filesystem::remove_all(home);
 }};
 
-Suite InterfaceProtocol__ListEmitsAllCapabilitiesWithSchema{"InterfaceProtocol.ListEmitsAllCapabilitiesWithSchema", [] {
+UTest InterfaceProtocol__ListEmitsAllCapabilitiesWithSchema{"InterfaceProtocol.ListEmitsAllCapabilitiesWithSchema", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--list"}, home);
     expect(fatal(eq(rc, 0))) << "rc=" << rc << " out=" << out;
@@ -204,7 +204,7 @@ Suite InterfaceProtocol__ListEmitsAllCapabilitiesWithSchema{"InterfaceProtocol.L
     std::filesystem::remove_all(home);
 }};
 
-Suite InterfaceProtocol__SystemStatusEmitsResultLine{"InterfaceProtocol.SystemStatusEmitsResultLine", [] {
+UTest InterfaceProtocol__SystemStatusEmitsResultLine{"InterfaceProtocol.SystemStatusEmitsResultLine", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "system_status", "--args", "{}"}, home);
     expect(fatal(eq(rc, 0))) << out;
@@ -218,7 +218,7 @@ Suite InterfaceProtocol__SystemStatusEmitsResultLine{"InterfaceProtocol.SystemSt
     std::filesystem::remove_all(home);
 }};
 
-Suite InterfaceProtocol__DataEventWiredAsKindData{"InterfaceProtocol.DataEventWiredAsKindData", [] {
+UTest InterfaceProtocol__DataEventWiredAsKindData{"InterfaceProtocol.DataEventWiredAsKindData", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "system_status", "--args", "{}"}, home);
     expect(fatal(eq(rc, 0))) << out;
@@ -237,7 +237,7 @@ Suite InterfaceProtocol__DataEventWiredAsKindData{"InterfaceProtocol.DataEventWi
     std::filesystem::remove_all(home);
 }};
 
-Suite InterfaceProtocol__NoCapabilityArgEmitsResultExitOne{"InterfaceProtocol.NoCapabilityArgEmitsResultExitOne", [] {
+UTest InterfaceProtocol__NoCapabilityArgEmitsResultExitOne{"InterfaceProtocol.NoCapabilityArgEmitsResultExitOne", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface"}, home);
     std::filesystem::remove_all(home);
@@ -249,7 +249,7 @@ Suite InterfaceProtocol__NoCapabilityArgEmitsResultExitOne{"InterfaceProtocol.No
 }};
 
 // ─── Error model (enum strings since 2026-04-26) ───────────
-Suite InterfaceProtocol__UnknownCapabilityEmitsErrorThenResult{"InterfaceProtocol.UnknownCapabilityEmitsErrorThenResult", [] {
+UTest InterfaceProtocol__UnknownCapabilityEmitsErrorThenResult{"InterfaceProtocol.UnknownCapabilityEmitsErrorThenResult", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "no_such_capability_xyz"}, home);
     std::filesystem::remove_all(home);
@@ -272,7 +272,7 @@ Suite InterfaceProtocol__UnknownCapabilityEmitsErrorThenResult{"InterfaceProtoco
 }};
 
 // ─── Capability surface coverage ────────────────────────────
-Suite InterfaceProtocol__ListIncludesSubosEnvAndRepos{"InterfaceProtocol.ListIncludesSubosEnvAndRepos", [] {
+UTest InterfaceProtocol__ListIncludesSubosEnvAndRepos{"InterfaceProtocol.ListIncludesSubosEnvAndRepos", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--list"}, home);
     std::filesystem::remove_all(home);
@@ -289,7 +289,7 @@ Suite InterfaceProtocol__ListIncludesSubosEnvAndRepos{"InterfaceProtocol.ListInc
     }
 }};
 
-Suite InterfaceProtocol__EnvCapabilityReturnsHomeAndPaths{"InterfaceProtocol.EnvCapabilityReturnsHomeAndPaths", [] {
+UTest InterfaceProtocol__EnvCapabilityReturnsHomeAndPaths{"InterfaceProtocol.EnvCapabilityReturnsHomeAndPaths", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "env", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
@@ -312,7 +312,7 @@ Suite InterfaceProtocol__EnvCapabilityReturnsHomeAndPaths{"InterfaceProtocol.Env
 }};
 
 // ─── SubOS lifecycle ────────────────────────────────────────
-Suite InterfaceProtocol__ListSubosEmitsSubosListDataKind{"InterfaceProtocol.ListSubosEmitsSubosListDataKind", [] {
+UTest InterfaceProtocol__ListSubosEmitsSubosListDataKind{"InterfaceProtocol.ListSubosEmitsSubosListDataKind", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
@@ -329,7 +329,7 @@ Suite InterfaceProtocol__ListSubosEmitsSubosListDataKind{"InterfaceProtocol.List
     expect(static_cast<bool>(found)) << "no subos_list dataKind in: " << out;
 }};
 
-Suite InterfaceProtocol__SubosLifecycleCreateSwitchRemove{"InterfaceProtocol.SubosLifecycleCreateSwitchRemove", [] {
+UTest InterfaceProtocol__SubosLifecycleCreateSwitchRemove{"InterfaceProtocol.SubosLifecycleCreateSwitchRemove", [] {
     auto home = make_sandbox_home_();
 
     // Fresh sandbox has no .xlings.json, so "default" doesn't exist as a
@@ -408,7 +408,7 @@ Suite InterfaceProtocol__SubosLifecycleCreateSwitchRemove{"InterfaceProtocol.Sub
     std::filesystem::remove_all(home);
 }};
 
-Suite InterfaceProtocol__RemoveSubosRefusesDefault{"InterfaceProtocol.RemoveSubosRefusesDefault", [] {
+UTest InterfaceProtocol__RemoveSubosRefusesDefault{"InterfaceProtocol.RemoveSubosRefusesDefault", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_(
         {"interface", "remove_subos", "--args", R"({"name":"default"})"}, home);
@@ -419,7 +419,7 @@ Suite InterfaceProtocol__RemoveSubosRefusesDefault{"InterfaceProtocol.RemoveSubo
         << "remove_subos default should fail with non-zero exit";
 }};
 
-Suite InterfaceProtocol__ListSubosShimsEmitsShimsArray{"InterfaceProtocol.ListSubosShimsEmitsShimsArray", [] {
+UTest InterfaceProtocol__ListSubosShimsEmitsShimsArray{"InterfaceProtocol.ListSubosShimsEmitsShimsArray", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos_shims", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
@@ -438,7 +438,7 @@ Suite InterfaceProtocol__ListSubosShimsEmitsShimsArray{"InterfaceProtocol.ListSu
 }};
 
 // ─── dataKind rename (info_panel → system_info) ────────────
-Suite InterfaceProtocol__SystemStatusEmitsSystemInfoDataKind{"InterfaceProtocol.SystemStatusEmitsSystemInfoDataKind", [] {
+UTest InterfaceProtocol__SystemStatusEmitsSystemInfoDataKind{"InterfaceProtocol.SystemStatusEmitsSystemInfoDataKind", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "system_status", "--args", "{}"}, home);
     auto events = parse_ndjson_(out);
@@ -455,7 +455,7 @@ Suite InterfaceProtocol__SystemStatusEmitsSystemInfoDataKind{"InterfaceProtocol.
 }};
 
 // ─── Repo lifecycle ─────────────────────────────────────────
-Suite InterfaceProtocol__RepoListBaselineHasDefault{"InterfaceProtocol.RepoListBaselineHasDefault", [] {
+UTest InterfaceProtocol__RepoListBaselineHasDefault{"InterfaceProtocol.RepoListBaselineHasDefault", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_repos", "--args", "{}"}, home);
     std::filesystem::remove_all(home);
@@ -472,7 +472,7 @@ Suite InterfaceProtocol__RepoListBaselineHasDefault{"InterfaceProtocol.RepoListB
     expect(static_cast<bool>(found));
 }};
 
-Suite InterfaceProtocol__RepoAddListUpdateRemove{"InterfaceProtocol.RepoAddListUpdateRemove", [] {
+UTest InterfaceProtocol__RepoAddListUpdateRemove{"InterfaceProtocol.RepoAddListUpdateRemove", [] {
     auto home = make_sandbox_home_();
 
     {
@@ -532,7 +532,7 @@ Suite InterfaceProtocol__RepoAddListUpdateRemove{"InterfaceProtocol.RepoAddListU
     std::filesystem::remove_all(home);
 }};
 
-Suite InterfaceProtocol__RemoveRepoNonexistentEmitsNotFound{"InterfaceProtocol.RemoveRepoNonexistentEmitsNotFound", [] {
+UTest InterfaceProtocol__RemoveRepoNonexistentEmitsNotFound{"InterfaceProtocol.RemoveRepoNonexistentEmitsNotFound", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "remove_repo", "--args",
         R"({"name":"never_existed"})"}, home);
@@ -552,7 +552,7 @@ Suite InterfaceProtocol__RemoveRepoNonexistentEmitsNotFound{"InterfaceProtocol.R
 }};
 
 // ─── plan_install (dry-run) ────────────────────────────────
-Suite InterfaceProtocol__PlanInstallMissingPackageEmitsStructuredError{"InterfaceProtocol.PlanInstallMissingPackageEmitsStructuredError", [] {
+UTest InterfaceProtocol__PlanInstallMissingPackageEmitsStructuredError{"InterfaceProtocol.PlanInstallMissingPackageEmitsStructuredError", [] {
     auto home = make_sandbox_home_();
 
     // #374: plan_install for a resolution that fails (catalog not loadable in
@@ -591,7 +591,7 @@ Suite InterfaceProtocol__PlanInstallMissingPackageEmitsStructuredError{"Interfac
 // resolved to -- on the failure paths too, including one that stops before
 // anything resolves. A client reads the entry for its request instead of
 // inferring "nothing happened" from an event that never came.
-Suite InterfaceProtocol__InstallPackagesReportsEveryRequestEvenWhenNothingResolves{"InterfaceProtocol.InstallPackagesReportsEveryRequestEvenWhenNothingResolves", [] {
+UTest InterfaceProtocol__InstallPackagesReportsEveryRequestEvenWhenNothingResolves{"InterfaceProtocol.InstallPackagesReportsEveryRequestEvenWhenNothingResolves", [] {
     auto home = make_sandbox_home_();
     auto [out, _rc] = run_xlings_({"interface", "install_packages", "--args",
         R"({"targets":["xim:nonexistent_pkg_xyz"],"yes":true})"}, home);
@@ -629,7 +629,7 @@ Suite InterfaceProtocol__InstallPackagesReportsEveryRequestEvenWhenNothingResolv
 // install_plan event -- byte-identical to the legitimate and common answer
 // "this target needs nothing installed". A caller reading that as an empty
 // plan is reading it correctly; there was nothing else to read.
-Suite InterfaceProtocol__MissingRequiredFieldIsRefusedNotAnsweredEmpty{"InterfaceProtocol.MissingRequiredFieldIsRefusedNotAnsweredEmpty", [] {
+UTest InterfaceProtocol__MissingRequiredFieldIsRefusedNotAnsweredEmpty{"InterfaceProtocol.MissingRequiredFieldIsRefusedNotAnsweredEmpty", [] {
     auto home = make_sandbox_home_();
     // The exact shape from the issue: `packages` where the schema says
     // `targets`.
@@ -665,7 +665,7 @@ Suite InterfaceProtocol__MissingRequiredFieldIsRefusedNotAnsweredEmpty{"Interfac
 // the whole index instead of the package that was asked for, `list_packages`
 // lists everything instead of filtering. The request did not happen and the
 // answer looks like a legitimate one.
-Suite InterfaceProtocol__MalformedParamsAreRefusedEvenWithoutRequired{"InterfaceProtocol.MalformedParamsAreRefusedEvenWithoutRequired", [] {
+UTest InterfaceProtocol__MalformedParamsAreRefusedEvenWithoutRequired{"InterfaceProtocol.MalformedParamsAreRefusedEvenWithoutRequired", [] {
     auto home = make_sandbox_home_();
     for (const char* bad : {"{not json", "[1,2]", "\"a string\""}) {
         auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", bad}, home);
@@ -689,7 +689,7 @@ Suite InterfaceProtocol__MalformedParamsAreRefusedEvenWithoutRequired{"Interface
 // `--args ""` is saying "no parameters", and the default when the flag is
 // absent is already `{}` -- refusing one spelling and accepting the other
 // would be a compatibility break for nothing.
-Suite InterfaceProtocol__ExplicitlyEmptyArgsMeansNoParameters{"InterfaceProtocol.ExplicitlyEmptyArgsMeansNoParameters", [] {
+UTest InterfaceProtocol__ExplicitlyEmptyArgsMeansNoParameters{"InterfaceProtocol.ExplicitlyEmptyArgsMeansNoParameters", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", ""}, home);
     std::filesystem::remove_all(home);
@@ -702,7 +702,7 @@ Suite InterfaceProtocol__ExplicitlyEmptyArgsMeansNoParameters{"InterfaceProtocol
 // Unknown fields stay accepted: this is `required` plus the top-level type,
 // not full JSON Schema validation. Tightening beyond the published contract
 // is a separate decision with its own blast radius.
-Suite InterfaceProtocol__UnknownFieldsAreStillAccepted{"InterfaceProtocol.UnknownFieldsAreStillAccepted", [] {
+UTest InterfaceProtocol__UnknownFieldsAreStillAccepted{"InterfaceProtocol.UnknownFieldsAreStillAccepted", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args",
                                   R"({"nosuchfield":1})"}, home);
@@ -713,7 +713,7 @@ Suite InterfaceProtocol__UnknownFieldsAreStillAccepted{"InterfaceProtocol.Unknow
 // The same gate, from the other side: a capability that declares no `required`
 // must still answer a well-formed request. The validation is the published
 // schema, not a new policy.
-Suite InterfaceProtocol__CapabilityWithoutRequiredStillAcceptsEmptyParams{"InterfaceProtocol.CapabilityWithoutRequiredStillAcceptsEmptyParams", [] {
+UTest InterfaceProtocol__CapabilityWithoutRequiredStillAcceptsEmptyParams{"InterfaceProtocol.CapabilityWithoutRequiredStillAcceptsEmptyParams", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "list_subos", "--args", "{}"}, home);
     std::filesystem::remove_all(home);
@@ -727,7 +727,7 @@ Suite InterfaceProtocol__CapabilityWithoutRequiredStillAcceptsEmptyParams{"Inter
 // the property rather than a list of capability names: a capability added
 // tomorrow is covered without anyone remembering to extend this test, which is
 // exactly how the original gap survived across 12 capabilities.
-Suite InterfaceProtocol__EveryDeclaredRequiredIsEnforced{"InterfaceProtocol.EveryDeclaredRequiredIsEnforced", [] {
+UTest InterfaceProtocol__EveryDeclaredRequiredIsEnforced{"InterfaceProtocol.EveryDeclaredRequiredIsEnforced", [] {
     auto home = make_sandbox_home_();
     auto [listOut, listRc] = run_xlings_({"interface", "--list"}, home);
     expect(fatal(eq(listRc, 0))) << listOut;
@@ -756,7 +756,7 @@ Suite InterfaceProtocol__EveryDeclaredRequiredIsEnforced{"InterfaceProtocol.Ever
     expect(gt(checked, 0)) << "no capability declared `required`; test is vacuous";
 }};
 
-Suite InterfaceProtocol__PlanInstallShowsUpInCapabilityList{"InterfaceProtocol.PlanInstallShowsUpInCapabilityList", [] {
+UTest InterfaceProtocol__PlanInstallShowsUpInCapabilityList{"InterfaceProtocol.PlanInstallShowsUpInCapabilityList", [] {
     auto home = make_sandbox_home_();
     auto [out, rc] = run_xlings_({"interface", "--list"}, home);
     std::filesystem::remove_all(home);
@@ -773,7 +773,7 @@ Suite InterfaceProtocol__PlanInstallShowsUpInCapabilityList{"InterfaceProtocol.P
     expect(static_cast<bool>(found_plan)) << "plan_install missing from --list";
 }};
 
-Suite InterfaceProtocol__AddRepoInvalidEmitsInvalidInput{"InterfaceProtocol.AddRepoInvalidEmitsInvalidInput", [] {
+UTest InterfaceProtocol__AddRepoInvalidEmitsInvalidInput{"InterfaceProtocol.AddRepoInvalidEmitsInvalidInput", [] {
     auto home = make_sandbox_home_();
     auto [out, _rc] = run_xlings_({"interface", "add_repo", "--args",
         R"({"name":"x","url":""})"}, home);

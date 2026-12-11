@@ -20,7 +20,7 @@ namespace tk = xlings::test;
 // terminal's modes: the kernel stops the whole group for that (SIGTTOU), and
 // inside `luban enter` the group was the session's owner, so the user's
 // shell reported `luban enter` itself as stopped.
-Suite TerminalJobControl__ACommandInTheBackgroundOfATerminalIsNeverStopped{"TerminalJobControl.ACommandInTheBackgroundOfATerminalIsNeverStopped", tag{"area:cli"}, clause{"SES-TTY-JOBCTL"}, cap::pty, cap::xlings_bin, [] {
+E2E TerminalJobControl__ACommandInTheBackgroundOfATerminalIsNeverStopped{"TerminalJobControl.ACommandInTheBackgroundOfATerminalIsNeverStopped", tag{"area:cli"}, clause{"SES-TTY-JOBCTL"}, cap::pty, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("terminal-jobctl");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     for (auto args : {std::vector<std::string>{"config"}, std::vector<std::string>{"list"}}) {

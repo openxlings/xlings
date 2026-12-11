@@ -15,14 +15,14 @@ namespace pol = xlings::subos::policy;
 using T = xlings::subos::situation::Touch;
 using V = std::vector<std::string>;
 
-Suite SubosBroker__ReadsStayLocal{"SubosBroker.ReadsStayLocal", [] {
+UTest SubosBroker__ReadsStayLocal{"SubosBroker.ReadsStayLocal", [] {
     for (V argv : {V{"list"}, V{"info", "gcc"}, V{"search", "x"}, V{"use", "gcc"},
                    V{"subos", "list"}, V{"subos", "status", "box"}, V{"self", "doctor"},
                    V{"--version"}})
         expect(eq(b::classify(argv, "box").touch, T::Read)) << argv[0];
 }};
 
-Suite SubosBroker__ChangesToTheHomeGoToTheBroker{"SubosBroker.ChangesToTheHomeGoToTheBroker", [] {
+UTest SubosBroker__ChangesToTheHomeGoToTheBroker{"SubosBroker.ChangesToTheHomeGoToTheBroker", [] {
     auto install = b::classify(V{"install", "gcc", "-y", "cmake"}, "box");
     expect(eq(install.touch, T::Fetch));
     expect(fatal(eq(install.ops.size(), 2u)));
@@ -36,7 +36,7 @@ Suite SubosBroker__ChangesToTheHomeGoToTheBroker{"SubosBroker.ChangesToTheHomeGo
     expect(eq(b::classify(V{"use", "gcc", "15.1.0"}, "box").touch, T::Instance));
 }};
 
-Suite SubosBroker__TheOwnersThingsAreRefusedInside{"SubosBroker.TheOwnersThingsAreRefusedInside", [] {
+UTest SubosBroker__TheOwnersThingsAreRefusedInside{"SubosBroker.TheOwnersThingsAreRefusedInside", [] {
     for (V argv : {V{"self", "update"}, V{"self", "doctor", "--fix"}, V{"subos", "remove", "x"},
                    V{"subos", "config", "box", "--net", "host"}, V{"config", "--mirror", "CN"},
                    V{"install", "x", "--subos", "other"}})
@@ -46,7 +46,7 @@ Suite SubosBroker__TheOwnersThingsAreRefusedInside{"SubosBroker.TheOwnersThingsA
 
 // Activating a version of xlings rewrites the home's entry -- the binary
 // every shim in the home runs, the owner's too. Not the instance's to do.
-Suite SubosBroker__XlingsItselfIsTheOwners{"SubosBroker.XlingsItselfIsTheOwners", [] {
+UTest SubosBroker__XlingsItselfIsTheOwners{"SubosBroker.XlingsItselfIsTheOwners", [] {
     for (V argv : {V{"install", "xlings@2026.9.30.1"}, V{"install", "gcc", "xim:xlings"},
                    V{"use", "xlings", "2026.9.30.1"}, V{"update", "xlings"}, V{"remove", "xlings"}})
         expect(eq(b::classify(argv, "box").touch, T::Home)) << argv[0] << " " << argv[1];
@@ -54,7 +54,7 @@ Suite SubosBroker__XlingsItselfIsTheOwners{"SubosBroker.XlingsItselfIsTheOwners"
     expect(eq(b::classify(V{"install", "xlings-tools"}, "box").touch, T::Fetch));
 }};
 
-Suite SubosBroker__TheStrictestTargetDecides{"SubosBroker.TheStrictestTargetDecides", [] {
+UTest SubosBroker__TheStrictestTargetDecides{"SubosBroker.TheStrictestTargetDecides", [] {
     auto p = pol::preset(pol::Preset::Dev);
     p.fetch_rules.push_back({.match = "evil*", .action = pol::Fetch::Deny});
     auto ok = b::classify(V{"install", "gcc"}, "box");
@@ -65,7 +65,7 @@ Suite SubosBroker__TheStrictestTargetDecides{"SubosBroker.TheStrictestTargetDeci
 
 // The clipboard, without the display: copy and paste are grants of their
 // own, decided outside; neither is implied by a preset.
-Suite SubosBroker__TheClipboardIsAGrantOfItsOwnAndNeverImplied{"SubosBroker.TheClipboardIsAGrantOfItsOwnAndNeverImplied", [] {
+UTest SubosBroker__TheClipboardIsAGrantOfItsOwnAndNeverImplied{"SubosBroker.TheClipboardIsAGrantOfItsOwnAndNeverImplied", [] {
     auto copy = b::classify(V{"__clipboard", "copy"}, "box");
     expect(eq(copy.touch, T::Instance));
     expect(fatal(eq(copy.ops.size(), 1u)));
@@ -85,7 +85,7 @@ Suite SubosBroker__TheClipboardIsAGrantOfItsOwnAndNeverImplied{"SubosBroker.TheC
     expect(!static_cast<bool>(pol::legacy().grants_allowed.contains("clipboard-paste")));
 }};
 
-Suite SubosBroker__ARequestThatCannotBeRecordedIsAnErrorNotAWait{"SubosBroker.ARequestThatCannotBeRecordedIsAnErrorNotAWait", [] {
+UTest SubosBroker__ARequestThatCannotBeRecordedIsAnErrorNotAWait{"SubosBroker.ARequestThatCannotBeRecordedIsAnErrorNotAWait", [] {
     // Part 2 J41: an id came back for a request written nowhere.
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / std::format("xtest-broker-queue-{}", std::random_device{}());

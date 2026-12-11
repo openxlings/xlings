@@ -124,7 +124,7 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // ============================================================
 // xim downloader tests
 // ============================================================
-Suite XimDownloaderTest__DownloadTaskExtractFilename{"XimDownloaderTest.DownloadTaskExtractFilename", [] {
+UTest XimDownloaderTest__DownloadTaskExtractFilename{"XimDownloaderTest.DownloadTaskExtractFilename", [] {
     xlings::xim::DownloadTask task {
         .name = "test",
         .url = "https://example.com/path/to/file.tar.gz?token=abc",
@@ -137,7 +137,7 @@ Suite XimDownloaderTest__DownloadTaskExtractFilename{"XimDownloaderTest.Download
     expect(!static_cast<bool>(task.url.empty()));
 }};
 
-Suite XimDownloaderTest__ExtractArchiveBadFormat{"XimDownloaderTest.ExtractArchiveBadFormat", [] {
+UTest XimDownloaderTest__ExtractArchiveBadFormat{"XimDownloaderTest.ExtractArchiveBadFormat", [] {
     namespace fs = std::filesystem;
     auto tmpDir = fs::temp_directory_path() / "xim_test_extract";
     auto result = xlings::xim::extract_archive("/tmp/nonexistent.xyz", tmpDir);
@@ -145,7 +145,7 @@ Suite XimDownloaderTest__ExtractArchiveBadFormat{"XimDownloaderTest.ExtractArchi
     fs::remove_all(tmpDir);
 }};
 
-Suite XimDownloaderTest__DownloadAllEmpty{"XimDownloaderTest.DownloadAllEmpty", [] {
+UTest XimDownloaderTest__DownloadAllEmpty{"XimDownloaderTest.DownloadAllEmpty", [] {
     std::vector<xlings::xim::DownloadTask> tasks;
     xlings::xim::DownloaderConfig config;
     auto results = xlings::xim::download_all(tasks, config, nullptr, nullptr);
@@ -155,7 +155,7 @@ Suite XimDownloaderTest__DownloadAllEmpty{"XimDownloaderTest.DownloadAllEmpty", 
 // HEAD-based cache sidecar (used when sha256 is unset). Round-trips a
 // minimal sidecar through the writer + parser and verifies missing-file
 // and malformed-line handling.
-Suite XimDownloaderTest__MetaSidecarRoundTrip{"XimDownloaderTest.MetaSidecarRoundTrip", [] {
+UTest XimDownloaderTest__MetaSidecarRoundTrip{"XimDownloaderTest.MetaSidecarRoundTrip", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_meta_sidecar_test";
     fs::create_directories(tmp);
@@ -199,7 +199,7 @@ Suite XimDownloaderTest__MetaSidecarRoundTrip{"XimDownloaderTest.MetaSidecarRoun
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__HeadFailureRejectsLegacyNonEmptyCache{"XimDownloaderTest.HeadFailureRejectsLegacyNonEmptyCache", [] {
+UTest XimDownloaderTest__HeadFailureRejectsLegacyNonEmptyCache{"XimDownloaderTest.HeadFailureRejectsLegacyNonEmptyCache", [] {
     xlings::xim::CacheAdmissionInput_ input {
         .localSize = 114 * 1024,
         .headSucceeded = false,
@@ -212,7 +212,7 @@ Suite XimDownloaderTest__HeadFailureRejectsLegacyNonEmptyCache{"XimDownloaderTes
     expect(eq(xlings::xim::decide_cache_admission_(input), xlings::xim::CacheAdmission_::Redownload));
 }};
 
-Suite XimDownloaderTest__HeadFailureAcceptsMatchingCommittedV2Cache{"XimDownloaderTest.HeadFailureAcceptsMatchingCommittedV2Cache", [] {
+UTest XimDownloaderTest__HeadFailureAcceptsMatchingCommittedV2Cache{"XimDownloaderTest.HeadFailureAcceptsMatchingCommittedV2Cache", [] {
     xlings::xim::CacheAdmissionInput_ input {
         .localSize = 12628937,
         .headSucceeded = false,
@@ -228,7 +228,7 @@ Suite XimDownloaderTest__HeadFailureAcceptsMatchingCommittedV2Cache{"XimDownload
     expect(eq(xlings::xim::decide_cache_admission_(input), xlings::xim::CacheAdmission_::OfflineUnverifiedHit));
 }};
 
-Suite XimDownloaderTest__HeadFailureRejectsV2CacheWithWrongSizeOrIdentity{"XimDownloaderTest.HeadFailureRejectsV2CacheWithWrongSizeOrIdentity", [] {
+UTest XimDownloaderTest__HeadFailureRejectsV2CacheWithWrongSizeOrIdentity{"XimDownloaderTest.HeadFailureRejectsV2CacheWithWrongSizeOrIdentity", [] {
     xlings::xim::CacheAdmissionInput_ input {
         .localSize = 114 * 1024,
         .headSucceeded = false,
@@ -244,7 +244,7 @@ Suite XimDownloaderTest__HeadFailureRejectsV2CacheWithWrongSizeOrIdentity{"XimDo
     expect(eq(xlings::xim::decide_cache_admission_(input), xlings::xim::CacheAdmission_::Redownload));
 }};
 
-Suite XimDownloaderTest__FailedTransferPreservesCommittedDestination{"XimDownloaderTest.FailedTransferPreservesCommittedDestination", [] {
+UTest XimDownloaderTest__FailedTransferPreservesCommittedDestination{"XimDownloaderTest.FailedTransferPreservesCommittedDestination", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_transaction_failure";
     fs::remove_all(tmp);
@@ -282,7 +282,7 @@ Suite XimDownloaderTest__FailedTransferPreservesCommittedDestination{"XimDownloa
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__HashRejectedCandidateCommitsFallbackFromStaging{"XimDownloaderTest.HashRejectedCandidateCommitsFallbackFromStaging", [] {
+UTest XimDownloaderTest__HashRejectedCandidateCommitsFallbackFromStaging{"XimDownloaderTest.HashRejectedCandidateCommitsFallbackFromStaging", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_transaction_fallback";
     fs::remove_all(tmp);
@@ -315,7 +315,7 @@ Suite XimDownloaderTest__HashRejectedCandidateCommitsFallbackFromStaging{"XimDow
     fs::remove_all(tmp);
 }};
 
-Suite TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsWrapperTest.ReturnsAcceptedCandidateTransferMetadata", [] {
+UTest TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsWrapperTest.ReturnsAcceptedCandidateTransferMetadata", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "tinyhttps_transfer_metadata";
     fs::remove_all(tmp);
@@ -347,7 +347,7 @@ Suite TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsW
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__RejectsIncompleteReportedTransferBeforeCommit{"XimDownloaderTest.RejectsIncompleteReportedTransferBeforeCommit", [] {
+UTest XimDownloaderTest__RejectsIncompleteReportedTransferBeforeCommit{"XimDownloaderTest.RejectsIncompleteReportedTransferBeforeCommit", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_incomplete_metadata";
     fs::remove_all(tmp);
@@ -378,7 +378,7 @@ Suite XimDownloaderTest__RejectsIncompleteReportedTransferBeforeCommit{"XimDownl
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource{"XimDownloaderTest.ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource", [] {
+UTest XimDownloaderTest__ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource{"XimDownloaderTest.ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_local_failure";
     fs::remove_all(tmp);
@@ -415,7 +415,7 @@ Suite XimDownloaderTest__ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource{"X
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__PersistsAcceptedGetMetadataInCommittedSidecar{"XimDownloaderTest.PersistsAcceptedGetMetadataInCommittedSidecar", [] {
+UTest XimDownloaderTest__PersistsAcceptedGetMetadataInCommittedSidecar{"XimDownloaderTest.PersistsAcceptedGetMetadataInCommittedSidecar", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_get_metadata";
     fs::remove_all(tmp);
@@ -453,7 +453,7 @@ Suite XimDownloaderTest__PersistsAcceptedGetMetadataInCommittedSidecar{"XimDownl
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__CancelledDownloadPreservesCommittedDestination{"XimDownloaderTest.CancelledDownloadPreservesCommittedDestination", [] {
+UTest XimDownloaderTest__CancelledDownloadPreservesCommittedDestination{"XimDownloaderTest.CancelledDownloadPreservesCommittedDestination", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_transaction_cancel";
     fs::remove_all(tmp);
@@ -491,7 +491,7 @@ Suite XimDownloaderTest__CancelledDownloadPreservesCommittedDestination{"XimDown
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__CommitFailureAfterBackupRestoresPreviousFile{"XimDownloaderTest.CommitFailureAfterBackupRestoresPreviousFile", [] {
+UTest XimDownloaderTest__CommitFailureAfterBackupRestoresPreviousFile{"XimDownloaderTest.CommitFailureAfterBackupRestoresPreviousFile", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_commit_restore";
     fs::remove_all(tmp);
@@ -510,7 +510,7 @@ Suite XimDownloaderTest__CommitFailureAfterBackupRestoresPreviousFile{"XimDownlo
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__FileLockWaitsForOwnerAndHonorsCancellation{"XimDownloaderTest.FileLockWaitsForOwnerAndHonorsCancellation", [] {
+UTest XimDownloaderTest__FileLockWaitsForOwnerAndHonorsCancellation{"XimDownloaderTest.FileLockWaitsForOwnerAndHonorsCancellation", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_file_lock";
     fs::remove_all(tmp);
@@ -542,7 +542,7 @@ Suite XimDownloaderTest__FileLockWaitsForOwnerAndHonorsCancellation{"XimDownload
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTest.FileLockSerializesIndependentProcesses", [] {
+UTest XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTest.FileLockSerializesIndependentProcesses", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path()
         / std::format("xim_download_process_lock_{}", xlings::platform::get_pid());
@@ -587,7 +587,7 @@ Suite XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTe
     fs::remove_all(tmp);
 }};
 
-Suite XimInstallerResourceTest__ResolvesXlingsResSourceAndFinalRefVersion{"XimInstallerResourceTest.ResolvesXlingsResSourceAndFinalRefVersion", [] {
+UTest XimInstallerResourceTest__ResolvesXlingsResSourceAndFinalRefVersion{"XimInstallerResourceTest.ResolvesXlingsResSourceAndFinalRefVersion", [] {
     mcpplibs::xpkg::PlatformMatrix matrix;
     matrix.source = "xlings-res";
     matrix.entries["linux"]["latest"].ref = "1.0.0";
@@ -602,7 +602,7 @@ Suite XimInstallerResourceTest__ResolvesXlingsResSourceAndFinalRefVersion{"XimIn
     expect(ne(resolved->url.find("/tool/releases/download/1.0.0/"), std::string::npos));
 }};
 
-Suite XimInstallerResourceTest__ResolvesTemplateAliasAndPreferredMirror{"XimInstallerResourceTest.ResolvesTemplateAliasAndPreferredMirror", [] {
+UTest XimInstallerResourceTest__ResolvesTemplateAliasAndPreferredMirror{"XimInstallerResourceTest.ResolvesTemplateAliasAndPreferredMirror", [] {
     mcpplibs::xpkg::PlatformMatrix matrix;
     matrix.source = "https://origin.test/${version}/tool-${arch_alias}.${ext}";
     auto& resource = matrix.entries["linux"]["2.0.0"];
@@ -618,7 +618,7 @@ Suite XimInstallerResourceTest__ResolvesTemplateAliasAndPreferredMirror{"XimInst
     expect(!static_cast<bool>(resolved->useResFallbacks));
 }};
 
-Suite XimInstallerResourceTest__ResolvesGlobalCnSourceMapAndPreferredRegion{"XimInstallerResourceTest.ResolvesGlobalCnSourceMapAndPreferredRegion", [] {
+UTest XimInstallerResourceTest__ResolvesGlobalCnSourceMapAndPreferredRegion{"XimInstallerResourceTest.ResolvesGlobalCnSourceMapAndPreferredRegion", [] {
     mcpplibs::xpkg::PlatformMatrix matrix;
     matrix.source = "https://github.com/neovim/neovim/releases/download/v${version}/nvim-${arch_alias}.tar.gz";
     matrix.source_mirrors = {
@@ -641,7 +641,7 @@ Suite XimInstallerResourceTest__ResolvesGlobalCnSourceMapAndPreferredRegion{"Xim
     expect(eq(cn->url, global->mirrors.at("CN")));
 }};
 
-Suite XimInstallerResourceTest__PreservesLegacyXlingsResAndFailsClosedOnArchMiss{"XimInstallerResourceTest.PreservesLegacyXlingsResAndFailsClosedOnArchMiss", [] {
+UTest XimInstallerResourceTest__PreservesLegacyXlingsResAndFailsClosedOnArchMiss{"XimInstallerResourceTest.PreservesLegacyXlingsResAndFailsClosedOnArchMiss", [] {
     mcpplibs::xpkg::PlatformMatrix legacy;
     legacy.entries["linux"]["1.0.0"].url = "XLINGS_RES";
     auto resolved = xlings::xim::detail_::resolve_download_resource_(
@@ -659,7 +659,7 @@ Suite XimInstallerResourceTest__PreservesLegacyXlingsResAndFailsClosedOnArchMiss
     expect(!static_cast<bool>(missing.has_value()));
 }};
 
-Suite XimDownloaderTest__RecoveryRestoresBackupWhenLiveIsMissing{"XimDownloaderTest.RecoveryRestoresBackupWhenLiveIsMissing", [] {
+UTest XimDownloaderTest__RecoveryRestoresBackupWhenLiveIsMissing{"XimDownloaderTest.RecoveryRestoresBackupWhenLiveIsMissing", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_recover_backup";
     fs::remove_all(tmp);
@@ -679,7 +679,7 @@ Suite XimDownloaderTest__RecoveryRestoresBackupWhenLiveIsMissing{"XimDownloaderT
     fs::remove_all(tmp);
 }};
 
-Suite XimDownloaderTest__RecoveryKeepsLiveAndRemovesStaleBackup{"XimDownloaderTest.RecoveryKeepsLiveAndRemovesStaleBackup", [] {
+UTest XimDownloaderTest__RecoveryKeepsLiveAndRemovesStaleBackup{"XimDownloaderTest.RecoveryKeepsLiveAndRemovesStaleBackup", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_recover_live";
     fs::remove_all(tmp);

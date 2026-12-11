@@ -17,7 +17,7 @@ namespace tk = xlings::test;
 namespace proto = luban::vm::protocol;
 namespace fs = std::filesystem;
 
-Suite LubanVm__FramesSurviveAnyCutOfTheStream{"LubanVm.FramesSurviveAnyCutOfTheStream", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {
+UTest LubanVm__FramesSurviveAnyCutOfTheStream{"LubanVm.FramesSurviveAnyCutOfTheStream", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {
     std::string stream = proto::encode('D', 7, std::string("hello\0world", 11)) + proto::encode_json('R', 7, {{"rows", 40}, {"cols", 120}})
                        + proto::encode('X', 7, "{\"code\":3}");
     // Fed a byte at a time, the same three frames come out whole.
@@ -44,7 +44,7 @@ Suite LubanVm__FramesSurviveAnyCutOfTheStream{"LubanVm.FramesSurviveAnyCutOfTheS
     expect(!static_cast<bool>(bad.next()));
 }};
 
-Suite LubanVm__AnInitramfsIsNewcWithItsTrailer{"LubanVm.AnInitramfsIsNewcWithItsTrailer", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {
+UTest LubanVm__AnInitramfsIsNewcWithItsTrailer{"LubanVm.AnInitramfsIsNewcWithItsTrailer", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {
     auto home = tk::Home::isolated("luban-cpio");
     const auto out = home.root() / "initramfs.cpio";
     const std::vector<xlings::image::CpioEntry> entries{
@@ -60,7 +60,7 @@ Suite LubanVm__AnInitramfsIsNewcWithItsTrailer{"LubanVm.AnInitramfsIsNewcWithIts
     expect(!static_cast<bool>(xlings::image::write_cpio(home.root() / "bad.cpio", absolute)));
 }};
 
-Suite LubanVm__OnlyAStaticBinaryCanBeAMachinesFirstProcess{"LubanVm.OnlyAStaticBinaryCanBeAMachinesFirstProcess", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {
+UTest LubanVm__OnlyAStaticBinaryCanBeAMachinesFirstProcess{"LubanVm.OnlyAStaticBinaryCanBeAMachinesFirstProcess", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {
     auto home = tk::Home::isolated("luban-static");
     tk::write_file(home.root() / "script", "#!/bin/sh\n");
     expect(!static_cast<bool>(luban::vm::is_static_elf(home.root() / "script")));
@@ -71,7 +71,7 @@ Suite LubanVm__OnlyAStaticBinaryCanBeAMachinesFirstProcess{"LubanVm.OnlyAStaticB
     }
 }};
 
-Suite LubanVm__SoundIsTheHostsPulseSocketThroughAForwardedPort{"LubanVm.SoundIsTheHostsPulseSocketThroughAForwardedPort", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-AUDIO"}, [] {
+UTest LubanVm__SoundIsTheHostsPulseSocketThroughAForwardedPort{"LubanVm.SoundIsTheHostsPulseSocketThroughAForwardedPort", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-AUDIO"}, [] {
     auto home = tk::Home::isolated("luban-sound");
     const auto socket = home.root() / "pulse-native";
     tk::write_file(socket, "");
@@ -86,7 +86,7 @@ Suite LubanVm__SoundIsTheHostsPulseSocketThroughAForwardedPort{"LubanVm.SoundIsT
 
 // The host's proxy as a machine reaches it (design 2026-10-19 §27.3): the
 // host's loopback is the NAT's gateway inside; NO_PROXY gets the NAT.
-Suite LubanVm__TheHostsProxyIsMappedForAMachine{"LubanVm.TheHostsProxyIsMappedForAMachine", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-NETWORK-PROXY"}, [] {
+UTest LubanVm__TheHostsProxyIsMappedForAMachine{"LubanVm.TheHostsProxyIsMappedForAMachine", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-NETWORK-PROXY"}, [] {
     using luban::service::map_proxy_url;
     expect(eq(map_proxy_url("http://127.0.0.1:7890", "10.0.2.2"), "http://10.0.2.2:7890"));
     expect(eq(map_proxy_url("socks5h://localhost:1080", "10.0.2.2"), "socks5h://10.0.2.2:1080"));
@@ -109,7 +109,7 @@ Suite LubanVm__TheHostsProxyIsMappedForAMachine{"LubanVm.TheHostsProxyIsMappedFo
 // A machine's GPU (design 2026-10-20 WuXian §7.5): virgl on this host's render
 // node with the GL build of qemu, which has the device; otherwise no GPU, and
 // why -- what the machine's About page and its state say.
-Suite LubanVm__AMachineHasVirglOnlyWithARenderNodeAndTheGlQemu{"LubanVm.AMachineHasVirglOnlyWithARenderNodeAndTheGlQemu", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-GPU"}, [] {
+UTest LubanVm__AMachineHasVirglOnlyWithARenderNodeAndTheGlQemu{"LubanVm.AMachineHasVirglOnlyWithARenderNodeAndTheGlQemu", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-GPU"}, [] {
     const std::optional<std::filesystem::path> node{"/dev/dri/renderD128"};
     const auto yes = luban::vm::machine_gpu(node, {}, "amdgpu");
     expect(static_cast<bool>(yes.virgl));
@@ -134,7 +134,7 @@ Suite LubanVm__AMachineHasVirglOnlyWithARenderNodeAndTheGlQemu{"LubanVm.AMachine
 // for each share, its socket in the machine's run directory, read-only where
 // 9p is; qemu's device per share on a
 // shared memfd of `-m`'s size. 9p's arguments, the way back, the same shares.
-Suite LubanVm__AMachinesFilesOverVirtiofsAreADaemonAShare{"LubanVm.AMachinesFilesOverVirtiofsAreADaemonAShare", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-FILES"}, [] {
+UTest LubanVm__AMachinesFilesOverVirtiofsAreADaemonAShare{"LubanVm.AMachinesFilesOverVirtiofsAreADaemonAShare", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-FILES"}, [] {
     const std::vector<luban::vm::Share> shares{{"root", "/r", false}, {"home", "/h", true}};
     const auto p = luban::vm::virtiofs_plan("/bin/virtiofsd", shares, "/run/m", "2048");
     expect(fatal(eq(p.daemons.size(), 2u)));
@@ -149,7 +149,7 @@ Suite LubanVm__AMachinesFilesOverVirtiofsAreADaemonAShare{"LubanVm.AMachinesFile
                                         "local,path=/h,mount_tag=home,security_model=none,readonly=on,id=home"})));
 }};
 
-Suite LubanVm__UsersOfTheirOwnHaveTheirHomesOverMappedNineP{"LubanVm.UsersOfTheirOwnHaveTheirHomesOverMappedNineP", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-USERS"}, [] {
+UTest LubanVm__UsersOfTheirOwnHaveTheirHomesOverMappedNineP{"LubanVm.UsersOfTheirOwnHaveTheirHomesOverMappedNineP", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-USERS"}, [] {
     // Part 2 J32: alice, added with adduser, could not write her home -- the
     // share kept every file the host user's.
     auto home = tk::Home::isolated("vm-users");
@@ -170,7 +170,7 @@ Suite LubanVm__UsersOfTheirOwnHaveTheirHomesOverMappedNineP{"LubanVm.UsersOfThei
 
 // A machine kernel's capabilities are read from the config beside it
 // (design 2026-10-24 §7.2): the first linux-kernel-virt had no virtio-fs (J55).
-Suite LubanVm__AKernelsCapabilitiesComeFromItsConfig{"LubanVm.AKernelsCapabilitiesComeFromItsConfig", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-KERNEL-CAPS"}, [] {
+UTest LubanVm__AKernelsCapabilitiesComeFromItsConfig{"LubanVm.AKernelsCapabilitiesComeFromItsConfig", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-KERNEL-CAPS"}, [] {
     const std::string first = "CONFIG_PCI=y\nCONFIG_SYSFS=y\nCONFIG_NET_9P_VIRTIO=y\nCONFIG_9P_FS=y\nCONFIG_DRM_VIRTIO_GPU=y\n"
                               "# CONFIG_FUSE_FS is not set\n";
     expect(eq(luban::vm::kernel_caps(first), (std::set<std::string>{"pci-sysfs-mmap", "virtio-9p", "virtio-gpu"})));
@@ -188,7 +188,7 @@ Suite LubanVm__AKernelsCapabilitiesComeFromItsConfig{"LubanVm.AKernelsCapabiliti
 // The kernel a machine boots is its system's (§7.1): the version it declares
 // (boot.virt), or the one luban config --kernel set; a system that declares
 // none is told to upgrade, never given whatever kernel the home has.
-Suite LubanVm__AMachinesKernelIsItsSystemsOrTheOneSet{"LubanVm.AMachinesKernelIsItsSystemsOrTheOneSet", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-KERNEL-CAPS"}, [] {
+UTest LubanVm__AMachinesKernelIsItsSystemsOrTheOneSet{"LubanVm.AMachinesKernelIsItsSystemsOrTheOneSet", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-KERNEL-CAPS"}, [] {
     auto home = tk::Home::isolated("vm-kernel");
     const auto root = home.root();
     auto payload = [&](std::string_view version, std::string_view config) {
@@ -239,7 +239,7 @@ Suite LubanVm__AMachinesKernelIsItsSystemsOrTheOneSet{"LubanVm.AMachinesKernelIs
 
 // A virtiofsd on a host that refuses unprivileged namespaces starts without
 // its sandbox from the start, not after failing once (§7.3, J56).
-Suite LubanVm__AVirtiofsdWithoutNamespacesIsPlannedWithoutItsSandbox{"LubanVm.AVirtiofsdWithoutNamespacesIsPlannedWithoutItsSandbox", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-FILES"}, [] {
+UTest LubanVm__AVirtiofsdWithoutNamespacesIsPlannedWithoutItsSandbox{"LubanVm.AVirtiofsdWithoutNamespacesIsPlannedWithoutItsSandbox", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-FILES"}, [] {
     const std::vector<luban::vm::Share> shares{{"root", "/r", false}};
     const auto p = luban::vm::virtiofs_plan("/bin/virtiofsd", shares, "/run/m", "2048", false);
     expect(fatal(eq(p.daemons.size(), 1u)));

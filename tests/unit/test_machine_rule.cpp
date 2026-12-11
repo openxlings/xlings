@@ -32,7 +32,7 @@ xlings::xvm::RegistrationNode program(const fs::path& bin, std::string name) {
 
 }  // namespace
 
-Suite MachineRule__TheSurfaceIsWhatTheHostRunsOrLoads{"MachineRule.TheSurfaceIsWhatTheHostRunsOrLoads", tag{"area:xim"}, clause{"ARCH-MACHINE-RULE"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest MachineRule__TheSurfaceIsWhatTheHostRunsOrLoads{"MachineRule.TheSurfaceIsWhatTheHostRunsOrLoads", tag{"area:xim"}, clause{"ARCH-MACHINE-RULE"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("machine-rule-surface");
     const auto payload = home.root() / "payload";
     tk::write_elf(payload / "bin" / "good", { .machine = host_machine() });
@@ -76,7 +76,7 @@ Suite MachineRule__TheSurfaceIsWhatTheHostRunsOrLoads{"MachineRule.TheSurfaceIsW
     expect(static_cast<bool>(none.empty())) << none.front().file;
 }};
 
-Suite MachineRule__ThePayloadOfTheHostsMachinePasses{"MachineRule.ThePayloadOfTheHostsMachinePasses", tag{"area:xim"}, clause{"ARCH-MACHINE-RULE"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest MachineRule__ThePayloadOfTheHostsMachinePasses{"MachineRule.ThePayloadOfTheHostsMachinePasses", tag{"area:xim"}, clause{"ARCH-MACHINE-RULE"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("machine-rule-pass");
     const auto payload = home.root() / "payload";
     tk::write_elf(payload / "bin" / "tool", { .machine = host_machine() });

@@ -13,7 +13,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 
-Suite HookContext__EveryEntryGetsTheSameArtifactPathsAndTheArchitecture{"HookContext.EveryEntryGetsTheSameArtifactPathsAndTheArchitecture", tag{"area:xim"}, clause{"HOOK-CONTEXT-ONE"}, [] {
+UTest HookContext__EveryEntryGetsTheSameArtifactPathsAndTheArchitecture{"HookContext.EveryEntryGetsTheSameArtifactPathsAndTheArchitecture", tag{"area:xim"}, clause{"HOOK-CONTEXT-ONE"}, [] {
     // A package's hooks and a script: two entries, one constructor.
     const auto hook = xlings::xim::make_execution_context({
         .pkg_name = "probe", .version = "1.0.0",
@@ -40,7 +40,7 @@ Suite HookContext__EveryEntryGetsTheSameArtifactPathsAndTheArchitecture{"HookCon
 // The index root is the recipe's index, by its layout: three levels up from a
 // file in no index is any directory -- `/` for /tmp/x/script.lua -- and the
 // worker mounts the root it is given (read-only, all of it).
-Suite HookContext__AFileInNoIndexHasNoIndexRootOfItsOwn{"HookContext.AFileInNoIndexHasNoIndexRootOfItsOwn", tag{"area:xim"}, clause{"HOOK-INDEX-ROOT"}, [] {
+UTest HookContext__AFileInNoIndexHasNoIndexRootOfItsOwn{"HookContext.AFileInNoIndexHasNoIndexRootOfItsOwn", tag{"area:xim"}, clause{"HOOK-INDEX-ROOT"}, [] {
     auto home = xlings::test::Home::isolated("hook-context-index-root");
     const auto index = home.root() / "idx";
     fs::create_directories(index / "pkgs" / "p");

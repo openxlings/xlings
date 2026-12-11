@@ -25,7 +25,7 @@ fs::path sandbox_home(const tk::Home& home, std::string_view subos) {
 
 }  // namespace
 
-Suite SubosCmdContract__ExitCodeAndHomeOnLinux{"SubosCmdContract.ExitCodeAndHomeOnLinux", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-CMD-EXIT"}, clause{"SUBOS-CMD-HOME"}, clause{"SUBOS-CMD-STDOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosCmdContract__ExitCodeAndHomeOnLinux{"SubosCmdContract.ExitCodeAndHomeOnLinux", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-CMD-EXIT"}, clause{"SUBOS-CMD-HOME"}, clause{"SUBOS-CMD-STDOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("cmd-contract");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
     auto created = home.xlings({"subos", "new", "probe"});
@@ -45,7 +45,7 @@ Suite SubosCmdContract__ExitCodeAndHomeOnLinux{"SubosCmdContract.ExitCodeAndHome
     expect(eq(out.out, std::string("A\001B", 3))) << out.transcript();
 }};
 
-Suite SubosCmdContract__ExitCodeAndHomeOnMacos{"SubosCmdContract.ExitCodeAndHomeOnMacos", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-CMD-EXIT"}, clause{"SUBOS-CMD-HOME"}, only{mcpplibs::mtest::platform::macos}, cap::xlings_bin, [] {
+E2E SubosCmdContract__ExitCodeAndHomeOnMacos{"SubosCmdContract.ExitCodeAndHomeOnMacos", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-CMD-EXIT"}, clause{"SUBOS-CMD-HOME"}, only{mcpplibs::mtest::platform::macos}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("cmd-contract");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"subos", "new", "probe"}).exit_code, 0)));
@@ -64,7 +64,7 @@ Suite SubosCmdContract__ExitCodeAndHomeOnMacos{"SubosCmdContract.ExitCodeAndHome
     expect(eq(fs::path(tk::read_file(expected / "exec-marker")).lexically_normal(), expected.lexically_normal()));
 }};
 
-Suite SubosCmdContract__ExitCodeHomeAndCmdQuotingOnWindows{"SubosCmdContract.ExitCodeHomeAndCmdQuotingOnWindows", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-CMD-EXIT"}, clause{"SUBOS-CMD-HOME"}, clause{"SUBOS-CMD-WIN-QUOTING"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E SubosCmdContract__ExitCodeHomeAndCmdQuotingOnWindows{"SubosCmdContract.ExitCodeHomeAndCmdQuotingOnWindows", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-CMD-EXIT"}, clause{"SUBOS-CMD-HOME"}, clause{"SUBOS-CMD-WIN-QUOTING"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("cmd-contract");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"subos", "new", "probe"}).exit_code, 0)));

@@ -13,7 +13,7 @@ namespace tk = xlings::test;
 namespace lc = xlings::subos::library_cache;
 namespace fs = std::filesystem;
 
-Suite RootLibraryCache__GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging{"RootLibraryCache.GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
+UTest RootLibraryCache__GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging{"RootLibraryCache.GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
     const std::vector<xlings::platform::root_mount::Binding> bindings{
         {"/private/skeleton", "/owned/home"},
         {"/owned/home/data/xpkgs/xim-x-glibc/2.42", "/owned/home/data/xpkgs/xim-x-glibc/2.42"}};
@@ -42,14 +42,14 @@ Suite RootLibraryCache__GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging{"R
     expect(lt(position({"--bind", "/owned/staging", "/run/xlings-ldcache"}), position({"--remount-ro", "/run"})));
 }};
 
-Suite RootLibraryCache__RunningRootKeepsItsDirectGeneratorCommand{"RootLibraryCache.RunningRootKeepsItsDirectGeneratorCommand", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
+UTest RootLibraryCache__RunningRootKeepsItsDirectGeneratorCommand{"RootLibraryCache.RunningRootKeepsItsDirectGeneratorCommand", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
     const std::vector<std::string> expected{"/usr/bin/ldconfig", "-X", "-i", "-C",
         (fs::path("/owned/staging") / "ld.so.cache").string(), "-f", "/etc/ld.so.conf",
         "/usr/lib", "/usr/lib64"};
     expect(eq(lc::command("/", {"/owned/home"}, "/owned/staging", "/unused/bwrap"), expected));
 }};
 
-Suite RootLibraryCache__ActualGeneratorUsesPrivateRunAndPreservesMachineState{"RootLibraryCache.ActualGeneratorUsesPrivateRunAndPreservesMachineState", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-LDCACHE"}, [] {
+UTest RootLibraryCache__ActualGeneratorUsesPrivateRunAndPreservesMachineState{"RootLibraryCache.ActualGeneratorUsesPrivateRunAndPreservesMachineState", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-LDCACHE"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux mount namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
     fs::path generator;
@@ -119,7 +119,7 @@ Suite RootLibraryCache__ActualGeneratorUsesPrivateRunAndPreservesMachineState{"R
     expect(eq(tk::read_file(root / "etc/ld.so.cache"), "user replacement"));
 }};
 
-Suite RootLibraryCache__MissingGeneratorAndUnknownExistingCacheNeverOverwriteUserFiles{"RootLibraryCache.MissingGeneratorAndUnknownExistingCacheNeverOverwriteUserFiles", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
+UTest RootLibraryCache__MissingGeneratorAndUnknownExistingCacheNeverOverwriteUserFiles{"RootLibraryCache.MissingGeneratorAndUnknownExistingCacheNeverOverwriteUserFiles", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
     auto home = tk::Home::isolated("library-cache");
     const auto root = home.root() / "root";
     tk::write_file(root / "etc/ld.so.cache", "user-owned bytes");
@@ -134,7 +134,7 @@ Suite RootLibraryCache__MissingGeneratorAndUnknownExistingCacheNeverOverwriteUse
     expect(!static_cast<bool>(std::filesystem::exists(home.root() / "run/subos/probe")));
 }};
 
-Suite RootLibraryCache__ARecognisableCacheStillNeedsProofThatXlingsOwnsIt{"RootLibraryCache.ARecognisableCacheStillNeedsProofThatXlingsOwnsIt", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
+UTest RootLibraryCache__ARecognisableCacheStillNeedsProofThatXlingsOwnsIt{"RootLibraryCache.ARecognisableCacheStillNeedsProofThatXlingsOwnsIt", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
     auto home = tk::Home::isolated("unowned-library-cache");
     const auto root = home.root() / "root";
     const auto bytes = std::string("glibc-ld.so.cache1.1") + std::string(64, '\0');
@@ -147,6 +147,6 @@ Suite RootLibraryCache__ARecognisableCacheStillNeedsProofThatXlingsOwnsIt{"RootL
     expect(!static_cast<bool>(std::filesystem::exists(root / "etc/xlings/ldcache.json")));
 }};
 
-Suite RootLibraryCache__NonRootGeneratorRefusesAnUnprovedHomeBinding{"RootLibraryCache.NonRootGeneratorRefusesAnUnprovedHomeBinding", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
+UTest RootLibraryCache__NonRootGeneratorRefusesAnUnprovedHomeBinding{"RootLibraryCache.NonRootGeneratorRefusesAnUnprovedHomeBinding", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
     expect(throws<std::runtime_error>([&] { lc::command("/owned/root", {"/owned/home"}, "/owned/staging", "/measured/bwrap"); }));
 }};

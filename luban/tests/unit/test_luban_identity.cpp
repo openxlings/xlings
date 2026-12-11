@@ -13,7 +13,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace etc = xlings::subos::root_etc;
 
-Suite LubanIdentity__AUserIsMadeInTheSystemsOwnEtc{"LubanIdentity.AUserIsMadeInTheSystemsOwnEtc", tag{"luban"}, tag{"area:luban"}, clause{"USER-LOGIN"}, clause{"USER-PASSWORD"}, [] {
+UTest LubanIdentity__AUserIsMadeInTheSystemsOwnEtc{"LubanIdentity.AUserIsMadeInTheSystemsOwnEtc", tag{"luban"}, tag{"area:luban"}, clause{"USER-LOGIN"}, clause{"USER-PASSWORD"}, [] {
     auto home = tk::Home::isolated("luban-user");
     const auto tree = home.dir() / "tree";
     tk::write_file(tree / "etc/passwd", "root:x:0:0:root:/root:/bin/sh\nnobody:x:65534:65534:Nobody:/:/bin/false\n");
@@ -54,7 +54,7 @@ Suite LubanIdentity__AUserIsMadeInTheSystemsOwnEtc{"LubanIdentity.AUserIsMadeInT
     expect(!static_cast<bool>(luban::service::needs_user(core, &console)));
 }};
 
-Suite LubanIdentity__ASystemIsNamedByItsNameAndMarkedInThePrompt{"LubanIdentity.ASystemIsNamedByItsNameAndMarkedInThePrompt", tag{"luban"}, tag{"area:luban"}, clause{"ID-HOSTNAME"}, clause{"ID-PROMPT"}, clause{"LUBAN-PROMPT-MARK"}, [] {
+UTest LubanIdentity__ASystemIsNamedByItsNameAndMarkedInThePrompt{"LubanIdentity.ASystemIsNamedByItsNameAndMarkedInThePrompt", tag{"luban"}, tag{"area:luban"}, clause{"ID-HOSTNAME"}, clause{"ID-PROMPT"}, clause{"LUBAN-PROMPT-MARK"}, [] {
     auto home = tk::Home::isolated("luban-name");
     const auto e = home.dir() / "etc";
     expect(eq(etc::hostname(e, "box"), "box")) << "no /etc/hostname";
@@ -86,7 +86,7 @@ Suite LubanIdentity__ASystemIsNamedByItsNameAndMarkedInThePrompt{"LubanIdentity.
     expect(eq(tk::read_file(e / "profile.d/luban.sh"), "# mine\n")) << "machine state: an edit stays";
 }};
 
-Suite LubanIdentity__TheWelcomeFitsSeventyTwoColumnsAndReadsWithoutColour{"LubanIdentity.TheWelcomeFitsSeventyTwoColumnsAndReadsWithoutColour", tag{"luban"}, tag{"area:luban"}, clause{"ID-WELCOME"}, [] {
+UTest LubanIdentity__TheWelcomeFitsSeventyTwoColumnsAndReadsWithoutColour{"LubanIdentity.TheWelcomeFitsSeventyTwoColumnsAndReadsWithoutColour", tag{"luban"}, tag{"area:luban"}, clause{"ID-WELCOME"}, [] {
     luban::service::Environment e;
     e.name = "a-system-with-a-rather-long-name";
     e.kind = "root";
@@ -116,7 +116,7 @@ Suite LubanIdentity__TheWelcomeFitsSeventyTwoColumnsAndReadsWithoutColour{"Luban
     expect(ne(zh[2].find("系统"), std::string::npos)) << zh[2];
 }};
 
-Suite LubanIdentity__AUsersOwnPackagesComeBeforeTheSystemsAndEveryUserHasCompletion{"LubanIdentity.AUsersOwnPackagesComeBeforeTheSystemsAndEveryUserHasCompletion", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-USER-LAYER"}, clause{"LUBAN-COMPLETION"}, [] {
+UTest LubanIdentity__AUsersOwnPackagesComeBeforeTheSystemsAndEveryUserHasCompletion{"LubanIdentity.AUsersOwnPackagesComeBeforeTheSystemsAndEveryUserHasCompletion", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-USER-LAYER"}, clause{"LUBAN-COMPLETION"}, [] {
     auto home = tk::Home::isolated("luban-user-layer");
     const auto e = home.dir() / "etc";
     auto first = etc::ensure_user_layer_scripts(e);

@@ -14,7 +14,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace bp = xlings::xim::build_paths;
 
-Suite BuildPaths__ABuildMachinePathIsFoundAndThisHomesAreNot{"BuildPaths.ABuildMachinePathIsFoundAndThisHomesAreNot", tag{"area:xim"}, clause{"PAYLOAD-BUILD-PATH"}, [] {
+UTest BuildPaths__ABuildMachinePathIsFoundAndThisHomesAreNot{"BuildPaths.ABuildMachinePathIsFoundAndThisHomesAreNot", tag{"area:xim"}, clause{"PAYLOAD-BUILD-PATH"}, [] {
     auto home = tk::Home::isolated("build-paths");
     const auto payload = home.dir() / "data" / "xpkgs" / "xim-x-probe" / "1.0.0";
     tk::write_elf(payload / "bin" / "built-elsewhere", { .runpath = std::string("/home/builder/work/probe/lib") });

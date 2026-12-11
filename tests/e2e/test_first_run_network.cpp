@@ -28,7 +28,7 @@ nlohmann::json payload(std::string_view transcript, std::string_view kind) {
 }
 }
 
-Suite FirstRunNetwork__SocketCapsNeverExpandTheCallersBudget{"FirstRunNetwork.SocketCapsNeverExpandTheCallersBudget", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
+E2E FirstRunNetwork__SocketCapsNeverExpandTheCallersBudget{"FirstRunNetwork.SocketCapsNeverExpandTheCallersBudget", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
     using xlings::tinyhttps::bounded_timeout_seconds;
     expect(eq(bounded_timeout_seconds(30, "8"), 8));
     expect(eq(bounded_timeout_seconds(3, "8"), 3));
@@ -36,7 +36,7 @@ Suite FirstRunNetwork__SocketCapsNeverExpandTheCallersBudget{"FirstRunNetwork.So
         expect(eq(bounded_timeout_seconds(30, invalid), 30));
 }};
 
-Suite FirstRunNetwork__EndpointDiscoveryIsLocalAndKeepsEveryDeclaredArtifactBase{"FirstRunNetwork.EndpointDiscoveryIsLocalAndKeepsEveryDeclaredArtifactBase", tag{"area:cli"}, clause{"NET-ENDPOINTS"}, cap::xlings_bin, [] {
+E2E FirstRunNetwork__EndpointDiscoveryIsLocalAndKeepsEveryDeclaredArtifactBase{"FirstRunNetwork.EndpointDiscoveryIsLocalAndKeepsEveryDeclaredArtifactBase", tag{"area:cli"}, clause{"NET-ENDPOINTS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("network-endpoints");
     tk::write_file(home.dir() / ".xlings.json", R"({"mirror":"auto","index_repos":[{
         "name":"corp","url":"https://example.invalid/corp.git","artifact":{
@@ -56,7 +56,7 @@ Suite FirstRunNetwork__EndpointDiscoveryIsLocalAndKeepsEveryDeclaredArtifactBase
     expect(!static_cast<bool>(std::filesystem::exists(home.dir() / "data" / "xim-pkgindex")));
 }};
 
-Suite FirstRunNetwork__ProbeReportsProxyFailureWithoutPrintingSecrets{"FirstRunNetwork.ProbeReportsProxyFailureWithoutPrintingSecrets", tag{"area:cli"}, clause{"NET-PROBE"}, cap::xlings_bin, [] {
+E2E FirstRunNetwork__ProbeReportsProxyFailureWithoutPrintingSecrets{"FirstRunNetwork.ProbeReportsProxyFailureWithoutPrintingSecrets", tag{"area:cli"}, clause{"NET-PROBE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("network-probe");
     auto result = home.xlings({"interface", "probe_url", "--args",
         R"({"url":"https://example.invalid/resource","socket_timeout_ms":200})"},
@@ -80,7 +80,7 @@ Suite FirstRunNetwork__ProbeReportsProxyFailureWithoutPrintingSecrets{"FirstRunN
     expect(eq(result.transcript().find("probe-secret"), std::string::npos));
 }};
 
-Suite FirstRunNetwork__ProbeReadsARealResourceAndDistinguishesAnHttpFailure{"FirstRunNetwork.ProbeReadsARealResourceAndDistinguishesAnHttpFailure", tag{"area:cli"}, clause{"NET-PROBE"}, cap::xlings_bin, [] {
+E2E FirstRunNetwork__ProbeReadsARealResourceAndDistinguishesAnHttpFailure{"FirstRunNetwork.ProbeReadsARealResourceAndDistinguishesAnHttpFailure", tag{"area:cli"}, clause{"NET-PROBE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("network-resource");
     const auto root = home.root() / "network-fixture";
     tk::write_file(root / "pointer.json", "{\"indexes\":{}}\n");
@@ -99,7 +99,7 @@ Suite FirstRunNetwork__ProbeReadsARealResourceAndDistinguishesAnHttpFailure{"Fir
     }
 }};
 
-Suite FirstRunNetwork__OnlyIncreasingBytesRenewTheIdleBudget{"FirstRunNetwork.OnlyIncreasingBytesRenewTheIdleBudget", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
+E2E FirstRunNetwork__OnlyIncreasingBytesRenewTheIdleBudget{"FirstRunNetwork.OnlyIncreasingBytesRenewTheIdleBudget", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
     xlings::tinyhttps::TransferBudget idle(30, 120);
     idle.progress(20, 1);
     expect(!static_cast<bool>(idle.expired(49)));
@@ -113,7 +113,7 @@ Suite FirstRunNetwork__OnlyIncreasingBytesRenewTheIdleBudget{"FirstRunNetwork.On
     expect(!static_cast<bool>(disabled.expired(100000)));
 }};
 
-Suite FirstRunNetwork__EveryCandidateAttemptIsReportedBeforeTransfer{"FirstRunNetwork.EveryCandidateAttemptIsReportedBeforeTransfer", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
+E2E FirstRunNetwork__EveryCandidateAttemptIsReportedBeforeTransfer{"FirstRunNetwork.EveryCandidateAttemptIsReportedBeforeTransfer", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
     auto home = tk::Home::isolated("network-source-attempt");
     xlings::tinyhttps::DownloadOptions opts;
     opts.destFile = home.root() / "downloaded.bin";
@@ -135,7 +135,7 @@ Suite FirstRunNetwork__EveryCandidateAttemptIsReportedBeforeTransfer{"FirstRunNe
     expect(eq(result.sourceUrl, opts.urls.back()));
 }};
 
-Suite FirstRunNetwork__DiagnosticCapabilitiesLeaveTheHomeUnchanged{"FirstRunNetwork.DiagnosticCapabilitiesLeaveTheHomeUnchanged", tag{"area:cli"}, clause{"NET-ENDPOINTS"}, clause{"NET-PROBE"}, cap::xlings_bin, [] {
+E2E FirstRunNetwork__DiagnosticCapabilitiesLeaveTheHomeUnchanged{"FirstRunNetwork.DiagnosticCapabilitiesLeaveTheHomeUnchanged", tag{"area:cli"}, clause{"NET-ENDPOINTS"}, clause{"NET-PROBE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("network-readonly");
     auto snapshot = [&] {
         std::map<std::filesystem::path, std::string> files;
@@ -163,7 +163,7 @@ Suite FirstRunNetwork__DiagnosticCapabilitiesLeaveTheHomeUnchanged{"FirstRunNetw
     }
 }};
 
-Suite FirstRunNetwork__AVerifiedCacheHitStartsNoMetadataConnection{"FirstRunNetwork.AVerifiedCacheHitStartsNoMetadataConnection", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
+E2E FirstRunNetwork__AVerifiedCacheHitStartsNoMetadataConnection{"FirstRunNetwork.AVerifiedCacheHitStartsNoMetadataConnection", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
     auto home = tk::Home::isolated("network-cache-reuse");
     auto listener = xlings::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(listener))) << listener.error();

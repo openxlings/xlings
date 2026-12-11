@@ -33,7 +33,7 @@ bool have(const char* tool) {
 }
 }  // namespace
 
-Suite LubanImage__AGuidReadsBackAsItWasWritten{"LubanImage.AGuidReadsBackAsItWasWritten", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DRIVE"}, [] {
+UTest LubanImage__AGuidReadsBackAsItWasWritten{"LubanImage.AGuidReadsBackAsItWasWritten", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DRIVE"}, [] {
     expect(eq(image::to_string(image::kEspType), "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"));
     // On disk the first three fields are little-endian.
     expect(eq(image::kEspType[0], 0x28));
@@ -44,7 +44,7 @@ Suite LubanImage__AGuidReadsBackAsItWasWritten{"LubanImage.AGuidReadsBackAsItWas
     expect(eq(image::crc32(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>("123456789"), 9)), 0xCBF43926u));
 }};
 
-Suite LubanImage__AGptDriveWithAFatSystemPartitionReadsBack{"LubanImage.AGptDriveWithAFatSystemPartitionReadsBack", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DRIVE"}, [] {
+UTest LubanImage__AGptDriveWithAFatSystemPartitionReadsBack{"LubanImage.AGptDriveWithAFatSystemPartitionReadsBack", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DRIVE"}, [] {
     auto home = tk::Home::isolated("luban-image");
     const auto esp = home.root() / "esp.fat";
     const auto root = home.root() / "root.ext4";
@@ -99,7 +99,7 @@ Suite LubanImage__AGptDriveWithAFatSystemPartitionReadsBack{"LubanImage.AGptDriv
 }};
 
 // What differs between machines is one table (the aarch64 design §4.1).
-Suite LubanImage__TheMachineTableSaysWhatDiffersBetweenMachines{"LubanImage.TheMachineTableSaysWhatDiffersBetweenMachines", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DRIVE"}, clause{"LUBAN-TRY"}, [] {
+UTest LubanImage__TheMachineTableSaysWhatDiffersBetweenMachines{"LubanImage.TheMachineTableSaysWhatDiffersBetweenMachines", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DRIVE"}, clause{"LUBAN-TRY"}, [] {
     const auto* pc = image::arch("x86_64");
     const auto* arm = image::arch("aarch64");
     expect(fatal(static_cast<bool>(pc && arm)));
@@ -153,7 +153,7 @@ std::string qcow2_read(const fs::path& q, std::uint64_t offset, std::size_t n) {
 
 }  // namespace
 
-Suite LubanImage__AQcow2ReadsBackAsTheRawDiskItWasMadeFrom{"LubanImage.AQcow2ReadsBackAsTheRawDiskItWasMadeFrom", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-QCOW2"}, [] {
+UTest LubanImage__AQcow2ReadsBackAsTheRawDiskItWasMadeFrom{"LubanImage.AQcow2ReadsBackAsTheRawDiskItWasMadeFrom", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-QCOW2"}, [] {
     auto home = tk::Home::isolated("luban-qcow2");
     const auto raw = home.root() / "disk.raw";
     // 600 MiB, sparse, data in three places -- one past the first L2 table's reach (512 MiB).

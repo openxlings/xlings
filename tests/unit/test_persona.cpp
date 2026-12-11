@@ -17,7 +17,7 @@ namespace persona = xlings::subos::persona;
 namespace pol = xlings::subos::policy;
 using xlings::subos::HomeView;
 
-Suite Persona__IsMadeOnceAndThenTheSame{"Persona.IsMadeOnceAndThenTheSame", tag{"area:subos"}, clause{"PRIVACY-PERSONA-STABLE"}, [] {
+UTest Persona__IsMadeOnceAndThenTheSame{"Persona.IsMadeOnceAndThenTheSame", tag{"area:subos"}, clause{"PRIVACY-PERSONA-STABLE"}, [] {
     auto home = tk::Home::isolated("persona");
     const HomeView view{home.dir()};
     auto first = persona::read_or_make(view, "agent");
@@ -37,7 +37,7 @@ Suite Persona__IsMadeOnceAndThenTheSame{"Persona.IsMadeOnceAndThenTheSame", tag{
     expect(eq(tk::read_file(view.persona_file("agent")), "{not json"));
 }};
 
-Suite Persona__AZoneIsUtcAnIanaNameOrNothing{"Persona.AZoneIsUtcAnIanaNameOrNothing", tag{"area:subos"}, clause{"PRIVACY-TZ-PROXY"}, [] {
+UTest Persona__AZoneIsUtcAnIanaNameOrNothing{"Persona.AZoneIsUtcAnIanaNameOrNothing", tag{"area:subos"}, clause{"PRIVACY-TZ-PROXY"}, [] {
     expect(eq(persona::normalize_zone("utc"), "UTC"));
     expect(eq(persona::normalize_zone("Asia/Tokyo"), "Asia/Tokyo"));
     expect(eq(persona::normalize_zone("America/Argentina/Buenos_Aires"), "America/Argentina/Buenos_Aires"));
@@ -47,7 +47,7 @@ Suite Persona__AZoneIsUtcAnIanaNameOrNothing{"Persona.AZoneIsUtcAnIanaNameOrNoth
     expect(eq(persona::normalize_zone("<html>"), ""));
 }};
 
-Suite Persona__AnUnchosenZoneIsNotWrittenAsUtc{"Persona.AnUnchosenZoneIsNotWrittenAsUtc", tag{"area:subos"}, clause{"PRIVACY-TZ-PROXY"}, [] {
+UTest Persona__AnUnchosenZoneIsNotWrittenAsUtc{"Persona.AnUnchosenZoneIsNotWrittenAsUtc", tag{"area:subos"}, clause{"PRIVACY-TZ-PROXY"}, [] {
     auto p = pol::preset(pol::Preset::Private);
     auto j = pol::to_json(p);
     expect(!static_cast<bool>(j["isolation"]["identity"].contains("tz")))

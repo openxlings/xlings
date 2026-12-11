@@ -23,7 +23,7 @@ cr::Probe no_wsl(std::string_view name) {
 
 }  // namespace
 
-Suite Carrier__TheChoiceFollowsWhatTheSubosIsNotWhereItIsAskedFrom{"Carrier.TheChoiceFollowsWhatTheSubosIsNotWhereItIsAskedFrom", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, clause{"CARRIER-UNAVAILABLE"}, [] {
+E2E Carrier__TheChoiceFollowsWhatTheSubosIsNotWhereItIsAskedFrom{"Carrier.TheChoiceFollowsWhatTheSubosIsNotWhereItIsAskedFrom", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, clause{"CARRIER-UNAVAILABLE"}, [] {
     // Linux: one kernel, every SubOS here.
     auto lin = cr::choose("linux", {.abi = "native", .root = true}, yes);
     expect(fatal(static_cast<bool>(lin)));
@@ -45,7 +45,7 @@ Suite Carrier__TheChoiceFollowsWhatTheSubosIsNotWhereItIsAskedFrom{"Carrier.TheC
     expect(eq(cr::choose("windows", {.requested = "wsl2"}, yes)->carrier, "wsl2"));
 }};
 
-Suite Carrier__ALocalSubosRecordsWhereItRunsAndAForeignCarrierIsRefusedWithItsRoute{"Carrier.ALocalSubosRecordsWhereItRunsAndAForeignCarrierIsRefusedWithItsRoute", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, clause{"CARRIER-UNAVAILABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Carrier__ALocalSubosRecordsWhereItRunsAndAForeignCarrierIsRefusedWithItsRoute{"Carrier.ALocalSubosRecordsWhereItRunsAndAForeignCarrierIsRefusedWithItsRoute", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, clause{"CARRIER-UNAVAILABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("carrier-local");
     auto made = home.xlings({"subos", "new", "box", "--carrier", "local"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
@@ -78,7 +78,7 @@ Suite Carrier__ALocalSubosRecordsWhereItRunsAndAForeignCarrierIsRefusedWithItsRo
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/far")));
 }};
 
-Suite Carrier__AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface{"Carrier.AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Carrier__AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface{"Carrier.AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     // What wsl.exe -d <distro> --exec does for the wsl2 carrier, /usr/bin/env
     // does here: a prefix that runs the command "there", with that home.
     auto home = tk::Home::isolated("carrier-launcher");
@@ -101,7 +101,7 @@ Suite Carrier__AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface{"Carr
     expect(ne(cr::terminal(at, unknown), 0)) << "the exit code is the command's, through the launcher";
 }};
 
-Suite Carrier__AnUnreadableRecordOfWhereASubosRunsIsRefusedNotTakenAsLocal{"Carrier.AnUnreadableRecordOfWhereASubosRunsIsRefusedNotTakenAsLocal", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, cap::xlings_bin, [] {
+E2E Carrier__AnUnreadableRecordOfWhereASubosRunsIsRefusedNotTakenAsLocal{"Carrier.AnUnreadableRecordOfWhereASubosRunsIsRefusedNotTakenAsLocal", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("carrier-unreadable");
     expect(fatal(eq(home.xlings({"subos", "new", "box", "--carrier", "local"}).exit_code, 0)));
     tk::write_file(home.dir() / "config/subos/box/instance.json", "{ not json");

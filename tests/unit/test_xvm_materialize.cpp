@@ -25,7 +25,7 @@ void derived(const fs::path& source, const fs::path& destination) {
 }
 }
 
-Suite XvmMaterialize__SelectingAContestedFileRetiresOnlyThePreviousBindingAndKeepsDirectoryClaims{"XvmMaterialize.SelectingAContestedFileRetiresOnlyThePreviousBindingAndKeepsDirectoryClaims", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__SelectingAContestedFileRetiresOnlyThePreviousBindingAndKeepsDirectoryClaims{"XvmMaterialize.SelectingAContestedFileRetiresOnlyThePreviousBindingAndKeepsDirectoryClaims", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("contested-file-selection");
     const auto first = home.dir() / "data/xpkgs/first/1";
     const auto next = home.dir() / "data/xpkgs/next/1";
@@ -51,7 +51,7 @@ Suite XvmMaterialize__SelectingAContestedFileRetiresOnlyThePreviousBindingAndKee
     expect(eq(active.at("old"), "1"));
 }};
 
-Suite XvmMaterialize__RecordedHeaderClaimsSurviveMissingSourcesButIncomingAssetsRequireThem{"XvmMaterialize.RecordedHeaderClaimsSurviveMissingSourcesButIncomingAssetsRequireThem", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__RecordedHeaderClaimsSurviveMissingSourcesButIncomingAssetsRequireThem{"XvmMaterialize.RecordedHeaderClaimsSurviveMissingSourcesButIncomingAssetsRequireThem", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("asset-missing-source");
     const auto scope = home.dir() / "subos/default";
     const auto include = home.dir() / "data/xpkgs/demo/1/include";
@@ -68,7 +68,7 @@ Suite XvmMaterialize__RecordedHeaderClaimsSurviveMissingSourcesButIncomingAssets
         m::ClaimSource::Present)));
 }};
 
-Suite XvmMaterialize__MissingRegistrationsProveNoOldAssetsAndCannotAuthorizeAnIncomingOverwrite{"XvmMaterialize.MissingRegistrationsProveNoOldAssetsAndCannotAuthorizeAnIncomingOverwrite", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__MissingRegistrationsProveNoOldAssetsAndCannotAuthorizeAnIncomingOverwrite{"XvmMaterialize.MissingRegistrationsProveNoOldAssetsAndCannotAuthorizeAnIncomingOverwrite", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("missing-registration-claims");
     const auto scope = home.dir() / "subos/default";
     const xlings::xvm::WorkspaceInstalled installed{{"missing", {"9"}}};
@@ -86,7 +86,7 @@ Suite XvmMaterialize__MissingRegistrationsProveNoOldAssetsAndCannotAuthorizeAnIn
     expect(eq(tk::read_file(destination), "user data"));
 }};
 
-Suite XvmMaterialize__ReplacedPayloadRepairsProvenDanglingHeadersAndPreservesUnknownSiblings{"XvmMaterialize.ReplacedPayloadRepairsProvenDanglingHeadersAndPreservesUnknownSiblings", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__ReplacedPayloadRepairsProvenDanglingHeadersAndPreservesUnknownSiblings{"XvmMaterialize.ReplacedPayloadRepairsProvenDanglingHeadersAndPreservesUnknownSiblings", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     if constexpr (mcpplibs::os::is_windows) skip((std::ostringstream{} << "deleted sources cannot prove Windows hardlink ownership").str());
     auto home = tk::Home::isolated("asset-dangling-header");
     const auto scope = home.dir() / "subos/default";
@@ -124,7 +124,7 @@ Suite XvmMaterialize__ReplacedPayloadRepairsProvenDanglingHeadersAndPreservesUnk
     expect(!static_cast<bool>(fs::is_symlink(destination / "obsolete.h")));
 }};
 
-Suite XvmMaterialize__PreflightPreservesUnknownFilesDirectoriesAndLinks{"XvmMaterialize.PreflightPreservesUnknownFilesDirectoriesAndLinks", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__PreflightPreservesUnknownFilesDirectoriesAndLinks{"XvmMaterialize.PreflightPreservesUnknownFilesDirectoriesAndLinks", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("asset-user-data");
     const auto scope = home.dir() / "subos/default";
     const auto source = home.dir() / "data/xpkgs/demo/1/include/owned.h";
@@ -147,7 +147,7 @@ Suite XvmMaterialize__PreflightPreservesUnknownFilesDirectoriesAndLinks{"XvmMate
     expect(eq(tk::read_file(destination), "incoming"));
 }};
 
-Suite XvmMaterialize__ProvenReplacementCanRollbackAndCommitWithoutFixedStaging{"XvmMaterialize.ProvenReplacementCanRollbackAndCommitWithoutFixedStaging", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__ProvenReplacementCanRollbackAndCommitWithoutFixedStaging{"XvmMaterialize.ProvenReplacementCanRollbackAndCommitWithoutFixedStaging", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("asset-replace");
     const auto scope = home.dir() / "subos/default";
     const auto old = home.dir() / "data/xpkgs/demo/1/file";
@@ -178,7 +178,7 @@ Suite XvmMaterialize__ProvenReplacementCanRollbackAndCommitWithoutFixedStaging{"
     expect(eq(tk::read_file(old), "old"));
 }};
 
-Suite XvmMaterialize__PublicationConflictRestoresEarlierChanges{"XvmMaterialize.PublicationConflictRestoresEarlierChanges", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__PublicationConflictRestoresEarlierChanges{"XvmMaterialize.PublicationConflictRestoresEarlierChanges", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("asset-race");
     const auto scope = home.dir() / "subos/default";
     const auto source = home.dir() / "data/xpkgs/demo/1/file";
@@ -195,7 +195,7 @@ Suite XvmMaterialize__PublicationConflictRestoresEarlierChanges{"XvmMaterialize.
     expect(eq(tk::read_file(source), "payload"));
 }};
 
-Suite XvmMaterialize__DirectoryMergeAndLaterUpdateRequireTheLedger{"XvmMaterialize.DirectoryMergeAndLaterUpdateRequireTheLedger", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__DirectoryMergeAndLaterUpdateRequireTheLedger{"XvmMaterialize.DirectoryMergeAndLaterUpdateRequireTheLedger", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("asset-directory");
     const auto scope = home.dir() / "subos/default";
     const auto old = home.dir() / "data/xpkgs/demo/1/include/scsi";
@@ -237,7 +237,7 @@ Suite XvmMaterialize__DirectoryMergeAndLaterUpdateRequireTheLedger{"XvmMateriali
     expect(eq(tk::read_file(destination / "user.h"), "user"));
 }};
 
-Suite XvmMaterialize__AbandonedTransactionRestoresThePreviousFileObject{"XvmMaterialize.AbandonedTransactionRestoresThePreviousFileObject", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__AbandonedTransactionRestoresThePreviousFileObject{"XvmMaterialize.AbandonedTransactionRestoresThePreviousFileObject", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto home = tk::Home::isolated("asset-raii");
     const auto scope = home.dir() / "subos/default";
     const auto old = home.dir() / "data/xpkgs/demo/1/file";
@@ -263,7 +263,7 @@ Suite XvmMaterialize__AbandonedTransactionRestoresThePreviousFileObject{"XvmMate
     expect(eq(tk::read_file(destination), "same bytes"));
 }};
 
-Suite XvmMaterialize__UseConflictDoesNotPublishMetadataOrDeleteUserHeaders{"XvmMaterialize.UseConflictDoesNotPublishMetadataOrDeleteUserHeaders", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, cap::xlings_bin, [] {
+UTest XvmMaterialize__UseConflictDoesNotPublishMetadataOrDeleteUserHeaders{"XvmMaterialize.UseConflictDoesNotPublishMetadataOrDeleteUserHeaders", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("asset-use-conflict");
     auto init = home.xlings({"self", "init"});
     expect(fatal(eq(init.exit_code, 0))) << init.transcript();
@@ -293,7 +293,7 @@ Suite XvmMaterialize__UseConflictDoesNotPublishMetadataOrDeleteUserHeaders{"XvmM
     expect(eq(nlohmann::json::parse(tk::read_file(scope / ".xlings.json")), scopeConfig));
 }};
 
-Suite XvmMaterialize__AnAssetThePayloadDoesNotShipIsNotPlacedAndDoesNotRefuseTheRest{"XvmMaterialize.AnAssetThePayloadDoesNotShipIsNotPlacedAndDoesNotRefuseTheRest", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest XvmMaterialize__AnAssetThePayloadDoesNotShipIsNotPlacedAndDoesNotRefuseTheRest{"XvmMaterialize.AnAssetThePayloadDoesNotShipIsNotPlacedAndDoesNotRefuseTheRest", tag{"area:xvm"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     // gcc 15.1.0's recipe declares lib64/libasan.so, which that build does
     // not ship. The 2026.10.9.1 materializer refused the whole update over it
     // (fresh-install, gcc suite); an absent source is skipped, as it was
@@ -322,7 +322,7 @@ Suite XvmMaterialize__AnAssetThePayloadDoesNotShipIsNotPlacedAndDoesNotRefuseThe
 // repairs drift, not every switch). Before, every `use` and every
 // registration re-placed every active package's files, so switching one
 // cost the size of the whole SubOS.
-Suite XvmMaterialize__AProjectionChangeMovesOnlyTheNamesThatMove{"XvmMaterialize.AProjectionChangeMovesOnlyTheNamesThatMove", tag{"area:xvm"}, clause{"XVM-PROJECTION-DELTA"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest XvmMaterialize__AProjectionChangeMovesOnlyTheNamesThatMove{"XvmMaterialize.AProjectionChangeMovesOnlyTheNamesThatMove", tag{"area:xvm"}, clause{"XVM-PROJECTION-DELTA"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("projection-delta");
     const auto scope = home.dir() / "subos/default";
     const auto tool1 = home.dir() / "data/xpkgs/tool/1", tool2 = home.dir() / "data/xpkgs/tool/2";
@@ -375,7 +375,7 @@ Suite XvmMaterialize__AProjectionChangeMovesOnlyTheNamesThatMove{"XvmMaterialize
 // holds projection links that the scope never recorded. A link to exactly the
 // file a registered release places there is xlings' own and is replaced on the
 // next switch; a regular file at the same place is still the user's.
-Suite XvmMaterialize__AnUnrecordedLinkToARegisteredPlacementIsOwnedAndAUserFileIsNot{"XvmMaterialize.AnUnrecordedLinkToARegisteredPlacementIsOwnedAndAUserFileIsNot", tag{"area:xvm"}, clause{"XVM-UNRECORDED-ADOPT"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest XvmMaterialize__AnUnrecordedLinkToARegisteredPlacementIsOwnedAndAUserFileIsNot{"XvmMaterialize.AnUnrecordedLinkToARegisteredPlacementIsOwnedAndAUserFileIsNot", tag{"area:xvm"}, clause{"XVM-UNRECORDED-ADOPT"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("unrecorded-projection");
     const auto scope = home.dir() / "subos/default";
     const auto gcc15 = home.dir() / "data/xpkgs/gcc/15", gcc16 = home.dir() / "data/xpkgs/gcc/16";
@@ -446,7 +446,7 @@ std::expected<void, std::string> apply_(std::span<const m::AssetChange> changes,
 }
 }  // namespace
 
-Suite XvmMaterialize__AFileNoLinkReachesIsCopiedAndProvenByItsRecord{"XvmMaterialize.AFileNoLinkReachesIsCopiedAndProvenByItsRecord", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
+UTest XvmMaterialize__AFileNoLinkReachesIsCopiedAndProvenByItsRecord{"XvmMaterialize.AFileNoLinkReachesIsCopiedAndProvenByItsRecord", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
     auto home = tk::Home::isolated("asset-copy");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);
@@ -494,7 +494,7 @@ Suite XvmMaterialize__AFileNoLinkReachesIsCopiedAndProvenByItsRecord{"XvmMateria
 // still names the path; a Windows hard link holds the old file, and only its
 // record says xlings placed it (#754: a revision's reinstall left a withdrawn
 // completion behind on Windows, and refused to place it again).
-Suite XvmMaterialize__AFileWhosePayloadWasReplacedIsStillXlingsOwn{"XvmMaterialize.AFileWhosePayloadWasReplacedIsStillXlingsOwn", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
+UTest XvmMaterialize__AFileWhosePayloadWasReplacedIsStillXlingsOwn{"XvmMaterialize.AFileWhosePayloadWasReplacedIsStillXlingsOwn", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
     auto home = tk::Home::isolated("asset-payload-replaced");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);
@@ -525,7 +525,7 @@ Suite XvmMaterialize__AFileWhosePayloadWasReplacedIsStillXlingsOwn{"XvmMateriali
     expect(!static_cast<bool>(fs::exists(scope / ".placed-files.json", ec)));
 }};
 
-Suite XvmMaterialize__AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed{"XvmMaterialize.AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
+UTest XvmMaterialize__AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed{"XvmMaterialize.AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
     auto home = tk::Home::isolated("asset-copy-edited");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);
@@ -556,7 +556,7 @@ Suite XvmMaterialize__AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed{"XvmMat
     expect(!static_cast<bool>(fs::exists(fs::symlink_status(destination, ec))));
 }};
 
-Suite XvmMaterialize__ACopyOfASourceThatChangedIsReplaced{"XvmMaterialize.ACopyOfASourceThatChangedIsReplaced", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
+UTest XvmMaterialize__ACopyOfASourceThatChangedIsReplaced{"XvmMaterialize.ACopyOfASourceThatChangedIsReplaced", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
     auto home = tk::Home::isolated("asset-copy-refresh");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);
@@ -581,7 +581,7 @@ Suite XvmMaterialize__ACopyOfASourceThatChangedIsReplaced{"XvmMaterialize.ACopyO
     expect(eq(record[0]["source_time"].get<std::int64_t>(), static_cast<std::int64_t>(fs::last_write_time(source).time_since_epoch().count())));
 }};
 
-Suite XvmMaterialize__ACopyIsRecordedBeforeItIsPublishedAndARollbackTakesBoth{"XvmMaterialize.ACopyIsRecordedBeforeItIsPublishedAndARollbackTakesBoth", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
+UTest XvmMaterialize__ACopyIsRecordedBeforeItIsPublishedAndARollbackTakesBoth{"XvmMaterialize.ACopyIsRecordedBeforeItIsPublishedAndARollbackTakesBoth", tag{"area:xvm"}, clause{"PLACE-COPY-WHERE-NO-LINK"}, [] {
     auto home = tk::Home::isolated("asset-copy-rollback");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);

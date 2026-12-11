@@ -65,46 +65,46 @@ std::vector<std::string> split_lines(const std::string& s) {
 }  // namespace
 
 // ─── display width ────────────────────────────────────────────────
-Suite UiLayoutWidth__AsciiWidthIsLength{"UiLayoutWidth.AsciiWidthIsLength", [] {
+UTest UiLayoutWidth__AsciiWidthIsLength{"UiLayoutWidth.AsciiWidthIsLength", [] {
     expect(eq(layout::display_width("gcc@15.1.0"), 10));
     expect(eq(layout::display_width(""), 0));
 }};
 
-Suite UiLayoutWidth__WideGlyphsCountTwoColumnsNotThreeBytes{"UiLayoutWidth.WideGlyphsCountTwoColumnsNotThreeBytes", [] {
+UTest UiLayoutWidth__WideGlyphsCountTwoColumnsNotThreeBytes{"UiLayoutWidth.WideGlyphsCountTwoColumnsNotThreeBytes", [] {
     expect(eq(kHan.size(), 6u));
     expect(eq(layout::display_width(kHan), 4));
 }};
 
-Suite UiLayoutWidth__MaxLineWidthTakesTheWidestLine{"UiLayoutWidth.MaxLineWidthTakesTheWidestLine", [] {
+UTest UiLayoutWidth__MaxLineWidthTakesTheWidestLine{"UiLayoutWidth.MaxLineWidthTakesTheWidestLine", [] {
     expect(eq(layout::max_line_width("ab\nabcd\na"), 4));
     expect(eq(layout::max_line_width("solo"), 4));
 }};
 
 // ─── padding ──────────────────────────────────────────────────────
-Suite UiLayoutPad__PadsToColumnsNotBytes{"UiLayoutPad.PadsToColumnsNotBytes", [] {
+UTest UiLayoutPad__PadsToColumnsNotBytes{"UiLayoutPad.PadsToColumnsNotBytes", [] {
     expect(eq(layout::display_width(layout::pad_to_width("ab", 6)), 6));
     // The byte-based idiom this replaces padded 中文 by 6 and produced a
     // 10-column cell where a 6-column one was asked for.
     expect(eq(layout::display_width(layout::pad_to_width(kHan, 6)), 6));
 }};
 
-Suite UiLayoutPad__NeverShrinks{"UiLayoutPad.NeverShrinks", [] {
+UTest UiLayoutPad__NeverShrinks{"UiLayoutPad.NeverShrinks", [] {
     expect(eq(layout::pad_to_width("abcdef", 3), "abcdef"));
 }};
 
 // ─── truncation ───────────────────────────────────────────────────
-Suite UiLayoutTruncate__LeavesAFittingStringAlone{"UiLayoutTruncate.LeavesAFittingStringAlone", [] {
+UTest UiLayoutTruncate__LeavesAFittingStringAlone{"UiLayoutTruncate.LeavesAFittingStringAlone", [] {
     expect(eq(layout::truncate_to_width("abcdef", 6), "abcdef"));
     expect(eq(layout::truncate_to_width("abc", 10), "abc"));
 }};
 
-Suite UiLayoutTruncate__MarksTheCut{"UiLayoutTruncate.MarksTheCut", [] {
+UTest UiLayoutTruncate__MarksTheCut{"UiLayoutTruncate.MarksTheCut", [] {
     auto out = layout::truncate_to_width("abcdefgh", 5);
     expect(eq(layout::display_width(out), 5));
     expect(static_cast<bool>(out.ends_with(kEllipsis)));
 }};
 
-Suite UiLayoutTruncate__NeverExceedsTheBudgetOnWideGlyphs{"UiLayoutTruncate.NeverExceedsTheBudgetOnWideGlyphs", [] {
+UTest UiLayoutTruncate__NeverExceedsTheBudgetOnWideGlyphs{"UiLayoutTruncate.NeverExceedsTheBudgetOnWideGlyphs", [] {
     // 中文中文 is 8 columns; asking for 5 must not emit 6 by keeping a
     // double-width glyph that only half fits.
     auto out = layout::truncate_to_width(kHan + kHan, 5);
@@ -112,7 +112,7 @@ Suite UiLayoutTruncate__NeverExceedsTheBudgetOnWideGlyphs{"UiLayoutTruncate.Neve
     expect(static_cast<bool>(out.ends_with(kEllipsis)));
 }};
 
-Suite UiLayoutTruncate__NeverSplitsAUtf8Sequence{"UiLayoutTruncate.NeverSplitsAUtf8Sequence", [] {
+UTest UiLayoutTruncate__NeverSplitsAUtf8Sequence{"UiLayoutTruncate.NeverSplitsAUtf8Sequence", [] {
     // Every cut, at every budget, has to land on a sequence boundary — a
     // half-written glyph is a mojibake byte in the middle of the output.
     for (int budget = 0; budget <= 10; ++budget) {
@@ -122,13 +122,13 @@ Suite UiLayoutTruncate__NeverSplitsAUtf8Sequence{"UiLayoutTruncate.NeverSplitsAU
     }
 }};
 
-Suite UiLayoutTruncate__DegradesToABareMarker{"UiLayoutTruncate.DegradesToABareMarker", [] {
+UTest UiLayoutTruncate__DegradesToABareMarker{"UiLayoutTruncate.DegradesToABareMarker", [] {
     expect(eq(layout::truncate_to_width("abcdef", 1), kEllipsis));
     expect(eq(layout::truncate_to_width("abcdef", 0), ""));
 }};
 
 // ─── glyph splitting (progress bar) ───────────────────────────────
-Suite UiLayoutSplit__SplitsOnGlyphBoundaries{"UiLayoutSplit.SplitsOnGlyphBoundaries", [] {
+UTest UiLayoutSplit__SplitsOnGlyphBoundaries{"UiLayoutSplit.SplitsOnGlyphBoundaries", [] {
     expect(eq(layout::split_at_width("abcdef", 3), 3u));
     // Halfway through 中文 in columns is a whole glyph in bytes, never 3.
     expect(eq(layout::split_at_width(kHan, 2), 3u));
@@ -137,7 +137,7 @@ Suite UiLayoutSplit__SplitsOnGlyphBoundaries{"UiLayoutSplit.SplitsOnGlyphBoundar
 }};
 
 // ─── wrapping ─────────────────────────────────────────────────────
-Suite UiLayoutWrap__BreaksOnSpaces{"UiLayoutWrap.BreaksOnSpaces", [] {
+UTest UiLayoutWrap__BreaksOnSpaces{"UiLayoutWrap.BreaksOnSpaces", [] {
     auto lines = layout::wrap_to_width("one two three four", 9);
     expect(fatal(ge(lines.size(), 2u)));
     for (auto& l : lines) expect(le(layout::display_width(l), 9));
@@ -147,14 +147,14 @@ Suite UiLayoutWrap__BreaksOnSpaces{"UiLayoutWrap.BreaksOnSpaces", [] {
     expect(eq(joined, "one two three four"));
 }};
 
-Suite UiLayoutWrap__HardSplitsATokenWiderThanTheLine{"UiLayoutWrap.HardSplitsATokenWiderThanTheLine", [] {
+UTest UiLayoutWrap__HardSplitsATokenWiderThanTheLine{"UiLayoutWrap.HardSplitsATokenWiderThanTheLine", [] {
     auto lines = layout::wrap_to_width("aaaaaaaaaaaaaaa", 5);
     expect(fatal(eq(lines.size(), 3u)));
     for (auto& l : lines) expect(le(layout::display_width(l), 5));
     expect(eq(lines[0] + lines[1] + lines[2], "aaaaaaaaaaaaaaa"));
 }};
 
-Suite UiLayoutWrap__PrefersToBreakAPathAfterASeparator{"UiLayoutWrap.PrefersToBreakAPathAfterASeparator", [] {
+UTest UiLayoutWrap__PrefersToBreakAPathAfterASeparator{"UiLayoutWrap.PrefersToBreakAPathAfterASeparator", [] {
     auto lines = layout::wrap_to_width("@xlings/data/xpkgs/xim-x-gcc/16.1.0/bin", 20);
     expect(fatal(ge(lines.size(), 2u)));
     for (std::size_t i = 0; i + 1 < lines.size(); ++i) {
@@ -165,14 +165,14 @@ Suite UiLayoutWrap__PrefersToBreakAPathAfterASeparator{"UiLayoutWrap.PrefersToBr
     expect(eq(joined, "@xlings/data/xpkgs/xim-x-gcc/16.1.0/bin"));
 }};
 
-Suite UiLayoutWrap__HonorsEmbeddedNewlines{"UiLayoutWrap.HonorsEmbeddedNewlines", [] {
+UTest UiLayoutWrap__HonorsEmbeddedNewlines{"UiLayoutWrap.HonorsEmbeddedNewlines", [] {
     auto lines = layout::wrap_to_width("first\nsecond", 40);
     expect(fatal(eq(lines.size(), 2u)));
     expect(eq(lines[0], "first"));
     expect(eq(lines[1], "second"));
 }};
 
-Suite UiLayoutWrap__LosesNothingOnWideGlyphs{"UiLayoutWrap.LosesNothingOnWideGlyphs", [] {
+UTest UiLayoutWrap__LosesNothingOnWideGlyphs{"UiLayoutWrap.LosesNothingOnWideGlyphs", [] {
     auto lines = layout::wrap_to_width(kHan + kHan + kHan, 5);
     std::string joined;
     for (auto& l : lines) joined += l;
@@ -181,18 +181,18 @@ Suite UiLayoutWrap__LosesNothingOnWideGlyphs{"UiLayoutWrap.LosesNothingOnWideGly
 }};
 
 // ─── terminal width ───────────────────────────────────────────────
-Suite UiLayoutTermWidth__EnvOverrideWins{"UiLayoutTermWidth.EnvOverrideWins", [] {
+UTest UiLayoutTermWidth__EnvOverrideWins{"UiLayoutTermWidth.EnvOverrideWins", [] {
     TermWidth w("57");
     expect(fatal(static_cast<bool>(layout::term_width().has_value())));
     expect(eq(*layout::term_width(), 57));
 }};
 
-Suite UiLayoutTermWidth__ZeroMeansUnlimited{"UiLayoutTermWidth.ZeroMeansUnlimited", [] {
+UTest UiLayoutTermWidth__ZeroMeansUnlimited{"UiLayoutTermWidth.ZeroMeansUnlimited", [] {
     TermWidth w("0");
     expect(!static_cast<bool>(layout::term_width().has_value()));
 }};
 
-Suite UiLayoutFit__ClampsToTheTerminalAndNeverPast{"UiLayoutFit.ClampsToTheTerminalAndNeverPast", [] {
+UTest UiLayoutFit__ClampsToTheTerminalAndNeverPast{"UiLayoutFit.ClampsToTheTerminalAndNeverPast", [] {
     TermWidth w("60");
     expect(eq(layout::fit_width(200), 60));
     expect(eq(layout::fit_width(30), 30));
@@ -201,18 +201,18 @@ Suite UiLayoutFit__ClampsToTheTerminalAndNeverPast{"UiLayoutFit.ClampsToTheTermi
     expect(le(layout::fit_width(1000), 60));
 }};
 
-Suite UiLayoutFit__KeepsAFloorSoOutputStaysReadable{"UiLayoutFit.KeepsAFloorSoOutputStaysReadable", [] {
+UTest UiLayoutFit__KeepsAFloorSoOutputStaysReadable{"UiLayoutFit.KeepsAFloorSoOutputStaysReadable", [] {
     TermWidth w("5");
     expect(ge(layout::fit_width(80), layout::kMinCanvas));
 }};
 
-Suite UiLayoutFit__OffATerminalTheNaturalWidthStands{"UiLayoutFit.OffATerminalTheNaturalWidthStands", [] {
+UTest UiLayoutFit__OffATerminalTheNaturalWidthStands{"UiLayoutFit.OffATerminalTheNaturalWidthStands", [] {
     TermWidth w("0");
     expect(eq(layout::fit_width(200), 200));
 }};
 
 // ─── column planning ──────────────────────────────────────────────
-Suite UiLayoutColumns__IdentifierColumnKeepsItsFullWidth{"UiLayoutColumns.IdentifierColumnKeepsItsFullWidth", [] {
+UTest UiLayoutColumns__IdentifierColumnKeepsItsFullWidth{"UiLayoutColumns.IdentifierColumnKeepsItsFullWidth", [] {
     TermWidth w("60");
     auto P = layout::plan_two_column(/*markerW=*/4, /*gap=*/2,
                                      /*nameMax=*/33, /*descMax=*/80);
@@ -222,28 +222,28 @@ Suite UiLayoutColumns__IdentifierColumnKeepsItsFullWidth{"UiLayoutColumns.Identi
     expect(eq(P.lead + P.descW, 60));
 }};
 
-Suite UiLayoutColumns__DescriptionIsDroppedRatherThanTheName{"UiLayoutColumns.DescriptionIsDroppedRatherThanTheName", [] {
+UTest UiLayoutColumns__DescriptionIsDroppedRatherThanTheName{"UiLayoutColumns.DescriptionIsDroppedRatherThanTheName", [] {
     TermWidth w("40");
     auto P = layout::plan_two_column(4, 2, /*nameMax=*/33, /*descMax=*/80);
     expect(eq(P.nameW, 33));
     expect(eq(P.descW, 0));
 }};
 
-Suite UiLayoutColumns__StacksWhenTheIdentifiersAloneDoNotFit{"UiLayoutColumns.StacksWhenTheIdentifiersAloneDoNotFit", [] {
+UTest UiLayoutColumns__StacksWhenTheIdentifiersAloneDoNotFit{"UiLayoutColumns.StacksWhenTheIdentifiersAloneDoNotFit", [] {
     TermWidth w("30");
     auto P = layout::plan_two_column(4, 2, /*nameMax=*/40, /*descMax=*/20);
     expect(static_cast<bool>(P.stacked));
     expect(le(P.width, 30));
 }};
 
-Suite UiLayoutColumns__NarrowContentDoesNotStretchToTheTerminal{"UiLayoutColumns.NarrowContentDoesNotStretchToTheTerminal", [] {
+UTest UiLayoutColumns__NarrowContentDoesNotStretchToTheTerminal{"UiLayoutColumns.NarrowContentDoesNotStretchToTheTerminal", [] {
     TermWidth w("200");
     auto P = layout::plan_two_column(4, 2, /*nameMax=*/10, /*descMax=*/20);
     expect(eq(P.width, 4 + 10 + 2 + 20));
 }};
 
 // ─── rendered output ──────────────────────────────────────────────
-Suite UiLayoutRender__EmitsNoNulNoCrAndNoTrailingSpaces{"UiLayoutRender.EmitsNoNulNoCrAndNoTrailingSpaces", [] {
+UTest UiLayoutRender__EmitsNoNulNoCrAndNoTrailingSpaces{"UiLayoutRender.EmitsNoNulNoCrAndNoTrailingSpaces", [] {
     TermWidth w("40");
     auto doc = ftxui::vbox({
         ftxui::text("short"),
@@ -259,7 +259,7 @@ Suite UiLayoutRender__EmitsNoNulNoCrAndNoTrailingSpaces{"UiLayoutRender.EmitsNoN
     }
 }};
 
-Suite UiLayoutRender__NoLineExceedsTheCanvas{"UiLayoutRender.NoLineExceedsTheCanvas", [] {
+UTest UiLayoutRender__NoLineExceedsTheCanvas{"UiLayoutRender.NoLineExceedsTheCanvas", [] {
     TermWidth w("32");
     auto doc = ftxui::vbox({
         ftxui::text("0123456789012345678901234567890123456789"),

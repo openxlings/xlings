@@ -63,7 +63,7 @@ IndexManifest with_history(std::vector<IndexSnapshot> history) {
 // grammar, and stability of the published pointer format matters more than
 // deduplication — but the two must now AGREE on the versions both can see,
 // or we are back to two comparators giving two answers.
-Suite IndexContract__SemverNowExpressesXlingsOwnVersion{"IndexContract.SemverNowExpressesXlingsOwnVersion", [] {
+UTest IndexContract__SemverNowExpressesXlingsOwnVersion{"IndexContract.SemverNowExpressesXlingsOwnVersion", [] {
     expect(static_cast<bool>(xlings::semver::parse("2026.8.3.1").has_value()))
         << "the 2026.8.9.2 grammar generalization regressed";
     expect(static_cast<bool>(xlings::semver::satisfies_expr("2026.8.3.2", ">=2026.8.3.1")));
@@ -76,7 +76,7 @@ Suite IndexContract__SemverNowExpressesXlingsOwnVersion{"IndexContract.SemverNow
         << "date-based versions must outrank the legacy 0.4.x line";
 }};
 
-Suite IndexContract__BoundsAreMinInclusiveMaxExclusive{"IndexContract.BoundsAreMinInclusiveMaxExclusive", [] {
+UTest IndexContract__BoundsAreMinInclusiveMaxExclusive{"IndexContract.BoundsAreMinInclusiveMaxExclusive", [] {
     expect(static_cast<bool>(satisfies_requirement("2026.8.3.1", {.min = "2026.8.3.1"})));
     expect(!static_cast<bool>(satisfies_requirement("2026.8.3.1", {.max = "2026.8.3.1"})));
     expect(static_cast<bool>(satisfies_requirement("2026.8.3.1",
@@ -87,7 +87,7 @@ Suite IndexContract__BoundsAreMinInclusiveMaxExclusive{"IndexContract.BoundsAreM
 
 // Contract 2: a client under the newest floor lands on the newest snapshot it
 // DOES satisfy, and is told why.
-Suite IndexContract__RoutesBackToTheNewestCompatibleSnapshot{"IndexContract.RoutesBackToTheNewestCompatibleSnapshot", [] {
+UTest IndexContract__RoutesBackToTheNewestCompatibleSnapshot{"IndexContract.RoutesBackToTheNewestCompatibleSnapshot", [] {
     auto m = with_history({
         snap("e2aad0b", requires_xlings("2026.8.3.1")),
         snap("20e53c6", requires_xlings("2026.8.1.1")),
@@ -116,7 +116,7 @@ Suite IndexContract__RoutesBackToTheNewestCompatibleSnapshot{"IndexContract.Rout
 
 // Contract 3: nothing compatible is an error, never a silent fallback to the
 // newest -- that would hand the client exactly what it was routing away from.
-Suite IndexContract__NoCompatibleSnapshotIsAnError{"IndexContract.NoCompatibleSnapshotIsAnError", [] {
+UTest IndexContract__NoCompatibleSnapshotIsAnError{"IndexContract.NoCompatibleSnapshotIsAnError", [] {
     auto m = with_history({
         snap("e2aad0b", requires_xlings("2026.8.3.1")),
         snap("20e53c6", requires_xlings("2026.8.2.1")),
@@ -131,7 +131,7 @@ Suite IndexContract__NoCompatibleSnapshotIsAnError{"IndexContract.NoCompatibleSn
 
 // Contract 4: a pointer that predates history still gets checked. A client that
 // cannot use the only snapshot on offer must hear so, not use it anyway.
-Suite IndexContract__PointerWithoutHistoryIsStillChecked{"IndexContract.PointerWithoutHistoryIsStillChecked", [] {
+UTest IndexContract__PointerWithoutHistoryIsStillChecked{"IndexContract.PointerWithoutHistoryIsStillChecked", [] {
     IndexManifest m;
     m.format_version  = 1;
     m.index_version   = "e2aad0b";
@@ -157,7 +157,7 @@ Suite IndexContract__PointerWithoutHistoryIsStillChecked{"IndexContract.PointerW
 
 // Contract 5: a pin names a snapshot exactly. Missing is an error that lists
 // what exists; present is honoured even when the contract would not route there.
-Suite IndexContract__PinIsExactAndNeverFallsBack{"IndexContract.PinIsExactAndNeverFallsBack", [] {
+UTest IndexContract__PinIsExactAndNeverFallsBack{"IndexContract.PinIsExactAndNeverFallsBack", [] {
     auto m = with_history({
         snap("e2aad0b", requires_xlings("2026.8.3.1")),
         snap("20e53c6", requires_xlings("2026.8.1.1")),
@@ -189,7 +189,7 @@ Suite IndexContract__PinIsExactAndNeverFallsBack{"IndexContract.PinIsExactAndNev
 // Contract 7: xlings evaluates its own key and carries every other one
 // verbatim. This is what makes the mechanism general rather than a special case
 // for one consumer.
-Suite IndexContract__ForeignRequirementKeysArePassedThroughUntouched{"IndexContract.ForeignRequirementKeysArePassedThroughUntouched", [] {
+UTest IndexContract__ForeignRequirementKeysArePassedThroughUntouched{"IndexContract.ForeignRequirementKeysArePassedThroughUntouched", [] {
     nlohmann::json req = requires_xlings("2026.8.3.1");
     req["mcpp"]   = { {"min", "2026.8.3.3"} };
     req["weird"]  = { {"nested", {{"deep", "值"}}}, {"n", 7} };
@@ -211,7 +211,7 @@ Suite IndexContract__ForeignRequirementKeysArePassedThroughUntouched{"IndexContr
 
 // Contract 9's unit half: with neither history nor requirements, selection is
 // the single snapshot the manifest already named -- today's behaviour exactly.
-Suite IndexContract__DefaultPathIsUnchangedWhenThePointerSaysNothingNew{"IndexContract.DefaultPathIsUnchangedWhenThePointerSaysNothingNew", [] {
+UTest IndexContract__DefaultPathIsUnchangedWhenThePointerSaysNothingNew{"IndexContract.DefaultPathIsUnchangedWhenThePointerSaysNothingNew", [] {
     IndexManifest m;
     m.format_version  = 1;
     m.index_version   = "e2aad0b";
@@ -233,7 +233,7 @@ Suite IndexContract__DefaultPathIsUnchangedWhenThePointerSaysNothingNew{"IndexCo
 
 // The parser is additive: a v1 pointer body must survive unchanged, and a v2
 // body must not lose the fields the routing depends on.
-Suite IndexContract__ManifestParsingIsAdditive{"IndexContract.ManifestParsingIsAdditive", [] {
+UTest IndexContract__ManifestParsingIsAdditive{"IndexContract.ManifestParsingIsAdditive", [] {
     const auto v1 = R"({"format_version":1,"index_version":"20e53c6",
         "index_name":"xim","artifact":{"name":"a.tar.gz","sha256":"AB","size":7}})";
     auto legacy = parse_index_manifest(v1);
@@ -271,7 +271,7 @@ Suite IndexContract__ManifestParsingIsAdditive{"IndexContract.ManifestParsingIsA
 // that would let it move forward -- a deadlock guaranteed by construction. The
 // escape hatch has to ignore the contract, which is exactly what makes it an
 // escape hatch and why nothing else may use it.
-Suite IndexContract__NewestPinEscapesTheRoutingDeadlock{"IndexContract.NewestPinEscapesTheRoutingDeadlock", [] {
+UTest IndexContract__NewestPinEscapesTheRoutingDeadlock{"IndexContract.NewestPinEscapesTheRoutingDeadlock", [] {
     auto m = with_history({
         snap("e2aad0b", requires_xlings("2026.9.9.9")),   // unreachable for us
         snap("20e53c6", requires_xlings("2026.8.1.1")),

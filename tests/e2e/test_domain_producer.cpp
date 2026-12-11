@@ -15,7 +15,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
-Suite DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{"DomainProducer.InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData", tag{"area:subos"}, tag{"medium"}, clause{"DOM-BUILD-INSIDE"}, clause{"DOM-LAYOUTS"}, clause{"LUBAN-ENTER-QUIET"}, clause{"PERM-FETCH-ASK"}, clause{"SUBOS-DOMAIN-SESSION-GPU"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:DOM-BUILD-INSIDE"}, clause{"isolation:DOM-LAYOUTS"}, clause{"isolation:LUBAN-ENTER-QUIET"}, clause{"isolation:PERM-FETCH-ASK"}, clause{"isolation:SUBOS-DOMAIN-SESSION-GPU"}, [] {
+E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{"DomainProducer.InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData", tag{"area:subos"}, tag{"medium"}, clause{"DOM-BUILD-INSIDE"}, clause{"DOM-LAYOUTS"}, clause{"LUBAN-ENTER-QUIET"}, clause{"PERM-FETCH-ASK"}, clause{"SUBOS-DOMAIN-SESSION-GPU"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:DOM-BUILD-INSIDE"}, clause{"isolation:DOM-LAYOUTS"}, clause{"isolation:LUBAN-ENTER-QUIET"}, clause{"isolation:PERM-FETCH-ASK"}, clause{"isolation:SUBOS-DOMAIN-SESSION-GPU"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
     const auto executable = xlings::elfread::read(tk::xlings_binary());
@@ -437,7 +437,7 @@ Suite DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostDat
 
 // Each layer lists itself and what is below it (part 3 §3.2): the host counts
 // its Luban systems in one line, and a system does not list its siblings.
-Suite DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"DomainProducer.AHostCountsItsSystemsAndASystemDoesNotListItsSiblings", tag{"area:subos"}, tag{"medium"}, clause{"LAYER-VISIBILITY"}, clause{"SUBOS-DOMAIN-RELAYED"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:LAYER-VISIBILITY"}, clause{"isolation:SUBOS-DOMAIN-RELAYED"}, [] {
+E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"DomainProducer.AHostCountsItsSystemsAndASystemDoesNotListItsSiblings", tag{"area:subos"}, tag{"medium"}, clause{"LAYER-VISIBILITY"}, clause{"SUBOS-DOMAIN-RELAYED"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:LAYER-VISIBILITY"}, clause{"isolation:SUBOS-DOMAIN-RELAYED"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
     const auto executable = xlings::elfread::read(tk::xlings_binary());
@@ -516,7 +516,7 @@ Suite DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Dom
 // domain, one on glibc 1.0 and one on 2.0, share the one xz both use --
 // before, the second was refused ("xz is linked against glibc 1.0, which
 // subos ... still uses"). Each carries its own runtime in its generation.
-Suite DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSystemsOnTwoRuntimesShareOnePayload", tag{"area:subos"}, tag{"medium"}, clause{"RUNTIME-SCOPE"}, clause{"DOMAIN-LUBAN-SYSTEM"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:RUNTIME-SCOPE"}, clause{"isolation:DOMAIN-LUBAN-SYSTEM"}, [] {
+E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSystemsOnTwoRuntimesShareOnePayload", tag{"area:subos"}, tag{"medium"}, clause{"RUNTIME-SCOPE"}, clause{"DOMAIN-LUBAN-SYSTEM"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:RUNTIME-SCOPE"}, clause{"isolation:DOMAIN-LUBAN-SYSTEM"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
     const auto executable = xlings::elfread::read(tk::xlings_binary());
@@ -617,7 +617,7 @@ Suite DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.Two
 // -- not the tools judged. Where bwrap makes namespaces the domain's home is
 // initialised (the client's own `self init` runs there, static or not);
 // elsewhere an error says why.
-Suite DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"DomainProducer.ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts", tag{"area:subos"}, tag{"medium"}, clause{"DOM-CHECK-TRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"DomainProducer.ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts", tag{"area:subos"}, tag{"medium"}, clause{"DOM-CHECK-TRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     auto home = tk::Home::isolated("domain-check");
     const auto primary = home.root() / "primary";

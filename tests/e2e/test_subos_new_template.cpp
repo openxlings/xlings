@@ -80,7 +80,7 @@ end
 
 }  // namespace
 
-Suite SubosNewTemplate__AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs{"SubosNewTemplate.AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs", tag{"area:subos"}, tag{"medium"}, clause{"UX-NO-HANG"}, clause{"UX-ONE-PLAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs{"SubosNewTemplate.AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs", tag{"area:subos"}, tag{"medium"}, clause{"UX-NO-HANG"}, clause{"UX-ONE-PLAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-new-template");
     // Whatever this machine's own bwrap can do, the home's says yes: the
@@ -109,7 +109,7 @@ Suite SubosNewTemplate__AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHan
     expect(eq(made["edition"]["packages"]["fixture:hello"], "1.0.0")) << made.dump();
 }};
 
-Suite SubosNewTemplate__AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched{"SubosNewTemplate.AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched", tag{"area:subos"}, tag{"medium"}, clause{"UX-PREFLIGHT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched{"SubosNewTemplate.AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched", tag{"area:subos"}, tag{"medium"}, clause{"UX-PREFLIGHT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     if (tk::current_user() == "root") skip((std::ostringstream{} << "root is not who the user-namespace restriction is for").str());
     auto home = fixture_home("subos-new-preflight");
@@ -139,7 +139,7 @@ Suite SubosNewTemplate__AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched{"S
     }
 }};
 
-Suite SubosNewTemplate__AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefusedFirst{"SubosNewTemplate.AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefusedFirst", tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-ABI"}, clause{"LUBAN-EDITION-MIN-CLIENT"}, clause{"LUBAN-EDITION-RECORD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefusedFirst{"SubosNewTemplate.AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefusedFirst", tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-ABI"}, clause{"LUBAN-EDITION-MIN-CLIENT"}, clause{"LUBAN-EDITION-RECORD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-new-abi");
     const auto bwrap = home.dir() / "data/xpkgs/xim-x-bwrap/0.11.2/bin/bwrap";
@@ -193,7 +193,7 @@ Suite SubosNewTemplate__AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefus
     expect(!static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/xim-x-linux-kernel-virt"))) << "never installed into the root";
 }};
 
-Suite SubosNewTemplate__AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes{"SubosNewTemplate.AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes", tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-UPGRADE"}, clause{"LUBAN-EDITION-RECORD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes{"SubosNewTemplate.AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes", tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-UPGRADE"}, clause{"LUBAN-EDITION-RECORD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-upgrade");
     const auto bwrap = home.dir() / "data/xpkgs/xim-x-bwrap/0.11.2/bin/bwrap";
@@ -324,7 +324,7 @@ end
 // migrates what it can prove and reinstalls what it cannot -- instead of
 // failing every node that needs one and telling the user to run
 // `install --reconfig`.
-Suite SubosNewTemplate__AnOlderClientsPayloadsAreMigratedNotRefused{"SubosNewTemplate.AnOlderClientsPayloadsAreMigratedNotRefused", tag{"area:subos"}, tag{"medium"}, clause{"UPGRADE-OLD-HOME-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__AnOlderClientsPayloadsAreMigratedNotRefused{"SubosNewTemplate.AnOlderClientsPayloadsAreMigratedNotRefused", tag{"area:subos"}, tag{"medium"}, clause{"UPGRADE-OLD-HOME-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     // A root with a loader cache (an ldconfig) is one whose every payload is
     // checked against its resolution record when the root is refreshed.
@@ -404,7 +404,7 @@ end
 // against glibc 2.44, a root of 2.44.3) is reinstalled against the root's, in
 // place -- unless a subos still uses it with the old runtime, which is a real
 // conflict and is said before anything changes.
-Suite SubosNewTemplate__APayloadBuiltAgainstAnotherRuntimeIsRebuiltOrTheConflictNamed{"SubosNewTemplate.APayloadBuiltAgainstAnotherRuntimeIsRebuiltOrTheConflictNamed", tag{"area:subos"}, tag{"medium"}, clause{"UPGRADE-OLD-HOME-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__APayloadBuiltAgainstAnotherRuntimeIsRebuiltOrTheConflictNamed{"SubosNewTemplate.APayloadBuiltAgainstAnotherRuntimeIsRebuiltOrTheConflictNamed", tag{"area:subos"}, tag{"medium"}, clause{"UPGRADE-OLD-HOME-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     auto home = fixture_home("subos-new-rebind", [](const fs::path& repo) {
         tk::write_file(repo / "pkgs/l/libr.lua", R"LUA(
@@ -485,7 +485,7 @@ end
 // one line under the cause, not an error each; an unfinished environment is
 // finished by running the same command again -- never by a pasted
 // `xlings install` of every package.
-Suite SubosNewTemplate__TheEditionIsOneLineAndTheSameCommandFinishesWhatFailed{"SubosNewTemplate.TheEditionIsOneLineAndTheSameCommandFinishesWhatFailed", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-NEW-OUTPUT"}, clause{"LUBAN-NEW-RERUN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__TheEditionIsOneLineAndTheSameCommandFinishesWhatFailed{"SubosNewTemplate.TheEditionIsOneLineAndTheSameCommandFinishesWhatFailed", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-NEW-OUTPUT"}, clause{"LUBAN-NEW-RERUN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a rootfs SubOS is a Linux root").str());
     fs::path gate;
     auto home = fixture_home("subos-new-rerun", [&](const fs::path& repo) {
@@ -561,7 +561,7 @@ end
 // What a template would make, read and not made (design 2026-10-18 §5.3):
 // each layer of its chain with its index and its manifest as written, the
 // packages merged, as data and as lines; nothing in the home changes.
-Suite SubosNewTemplate__ADryRunSaysWhatTheChainIsAndMakesNothing{"SubosNewTemplate.ADryRunSaysWhatTheChainIsAndMakesNothing", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-FROM-CHAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosNewTemplate__ADryRunSaysWhatTheChainIsAndMakesNothing{"SubosNewTemplate.ADryRunSaysWhatTheChainIsAndMakesNothing", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-FROM-CHAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = fixture_home("subos-dry-run", [](const fs::path& repo) {
         tk::write_file(repo / "pkgs/t/t-luban.lua", template_recipe("t-luban",
             Json{{"subos_kind", "rootfs"}, {"from", "fixture:t-top@1.0.0"}, {"packages", Json::array()},

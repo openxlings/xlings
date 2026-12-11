@@ -145,7 +145,7 @@ void drop_lock_home_(const std::filesystem::path& home) {
     std::filesystem::remove_all(home, ec);
 }
 
-Suite XvmStateLock__IsHeldForTheHomeNotTheSubos{"XvmStateLock.IsHeldForTheHomeNotTheSubos", [] {
+UTest XvmStateLock__IsHeldForTheHomeNotTheSubos{"XvmStateLock.IsHeldForTheHomeNotTheSubos", [] {
     const auto home = lock_test_home_("scope");
     // The version database is shared by every subos under a home, so the
     // lock has to live at the home root to protect it.
@@ -153,7 +153,7 @@ Suite XvmStateLock__IsHeldForTheHomeNotTheSubos{"XvmStateLock.IsHeldForTheHomeNo
     drop_lock_home_(home);
 }};
 
-Suite XvmStateLock__AnUnrelatedHolderIsExcludedWithAnActionableMessage{"XvmStateLock.AnUnrelatedHolderIsExcludedWithAnActionableMessage", [] {
+UTest XvmStateLock__AnUnrelatedHolderIsExcludedWithAnActionableMessage{"XvmStateLock.AnUnrelatedHolderIsExcludedWithAnActionableMessage", [] {
     const auto home = lock_test_home_("contended");
     {
         auto first = xlings::xvm::acquire_state_lock(
@@ -179,7 +179,7 @@ Suite XvmStateLock__AnUnrelatedHolderIsExcludedWithAnActionableMessage{"XvmState
     drop_lock_home_(home);
 }};
 
-Suite XvmStateLock__ReleasesWhenTheHolderGoesOutOfScope{"XvmStateLock.ReleasesWhenTheHolderGoesOutOfScope", [] {
+UTest XvmStateLock__ReleasesWhenTheHolderGoesOutOfScope{"XvmStateLock.ReleasesWhenTheHolderGoesOutOfScope", [] {
     const auto home = lock_test_home_("released");
     {
         auto held = xlings::xvm::acquire_state_lock(home, std::chrono::milliseconds{50});
@@ -197,7 +197,7 @@ Suite XvmStateLock__ReleasesWhenTheHolderGoesOutOfScope{"XvmStateLock.ReleasesWh
 // Recipes shell out to xlings from their hooks -- d2mcpp's config hook runs
 // `xlings install`. The child would otherwise wait 30s for a lock its own
 // parent is holding and cannot release until the child returns.
-Suite XvmStateLock__AChildOfTheHolderProceedsWithoutWaiting{"XvmStateLock.AChildOfTheHolderProceedsWithoutWaiting", [] {
+UTest XvmStateLock__AChildOfTheHolderProceedsWithoutWaiting{"XvmStateLock.AChildOfTheHolderProceedsWithoutWaiting", [] {
     const auto home = lock_test_home_("reentrant");
     {
         auto outer = xlings::xvm::acquire_state_lock(
@@ -233,7 +233,7 @@ Suite XvmStateLock__AChildOfTheHolderProceedsWithoutWaiting{"XvmStateLock.AChild
 // The marker names the home it covers. A child working on a different home
 // must still lock it -- inheriting a bare flag would leave that home
 // unlocked while nobody holds it.
-Suite XvmStateLock__InheritanceDoesNotLeakToAnotherHome{"XvmStateLock.InheritanceDoesNotLeakToAnotherHome", [] {
+UTest XvmStateLock__InheritanceDoesNotLeakToAnotherHome{"XvmStateLock.InheritanceDoesNotLeakToAnotherHome", [] {
     const auto held = lock_test_home_("scoped-held");
     const auto other = lock_test_home_("scoped-other");
     {
@@ -262,7 +262,7 @@ Suite XvmStateLock__InheritanceDoesNotLeakToAnotherHome{"XvmStateLock.Inheritanc
 
 // Locking a second home while holding the first must not erase the first
 // one's marker, or a later child of the first would try to re-lock it.
-Suite XvmStateLock__NestingRestoresTheOuterMarker{"XvmStateLock.NestingRestoresTheOuterMarker", [] {
+UTest XvmStateLock__NestingRestoresTheOuterMarker{"XvmStateLock.NestingRestoresTheOuterMarker", [] {
     const auto outerHome = lock_test_home_("nest-outer");
     const auto innerHome = lock_test_home_("nest-inner");
     {
@@ -285,7 +285,7 @@ Suite XvmStateLock__NestingRestoresTheOuterMarker{"XvmStateLock.NestingRestoresT
     drop_lock_home_(innerHome);
 }};
 
-Suite XvmStateLock__LockFileContentsAreNeverRewritten{"XvmStateLock.LockFileContentsAreNeverRewritten", [] {
+UTest XvmStateLock__LockFileContentsAreNeverRewritten{"XvmStateLock.LockFileContentsAreNeverRewritten", [] {
     const auto home = lock_test_home_("inode");
     const auto path = xlings::xvm::state_lock_path(home);
     {
@@ -343,7 +343,7 @@ void write_home_config_(const std::filesystem::path& home,
 
 }  // namespace
 
-Suite HomeConfig__ReadsAMissingOrCorruptConfigAsEmpty{"HomeConfig.ReadsAMissingOrCorruptConfigAsEmpty", [] {
+UTest HomeConfig__ReadsAMissingOrCorruptConfigAsEmpty{"HomeConfig.ReadsAMissingOrCorruptConfigAsEmpty", [] {
     const auto home = home_config_test_home_("read");
     expect(static_cast<bool>(xlings::read_home_config(home).empty()));
 
@@ -364,7 +364,7 @@ Suite HomeConfig__ReadsAMissingOrCorruptConfigAsEmpty{"HomeConfig.ReadsAMissingO
 // The regression this module exists for. A caller reads the config, does slow
 // work, and commits. Anything another process wrote in between must survive,
 // and the caller must not resurrect the values it read at the start.
-Suite HomeConfig__CommitsAgainstTheDocumentAsItIsNowNotAsItWasRead{"HomeConfig.CommitsAgainstTheDocumentAsItIsNowNotAsItWasRead", [] {
+UTest HomeConfig__CommitsAgainstTheDocumentAsItIsNowNotAsItWasRead{"HomeConfig.CommitsAgainstTheDocumentAsItIsNowNotAsItWasRead", [] {
     const auto home = home_config_test_home_("lost_update");
     write_home_config_(home, nlohmann::json{
         {"versions", {{"gcc", "15.1.0"}}},
@@ -400,7 +400,7 @@ Suite HomeConfig__CommitsAgainstTheDocumentAsItIsNowNotAsItWasRead{"HomeConfig.C
     drop_lock_home_(home);
 }};
 
-Suite HomeConfig__DecliningToCommitLeavesTheFileByteForByte{"HomeConfig.DecliningToCommitLeavesTheFileByteForByte", [] {
+UTest HomeConfig__DecliningToCommitLeavesTheFileByteForByte{"HomeConfig.DecliningToCommitLeavesTheFileByteForByte", [] {
     const auto home = home_config_test_home_("declined");
     write_home_config_(home, nlohmann::json{{"lang", "zh"}});
     const auto before = xlings::platform::read_file_to_string(
@@ -424,7 +424,7 @@ Suite HomeConfig__DecliningToCommitLeavesTheFileByteForByte{"HomeConfig.Declinin
 // The mutation must not run at all while another process holds the lock --
 // otherwise the re-read it depends on is a re-read of a document that is
 // being replaced underneath it.
-Suite HomeConfig__RefusesWhileAnUnrelatedProcessHoldsTheLock{"HomeConfig.RefusesWhileAnUnrelatedProcessHoldsTheLock", [] {
+UTest HomeConfig__RefusesWhileAnUnrelatedProcessHoldsTheLock{"HomeConfig.RefusesWhileAnUnrelatedProcessHoldsTheLock", [] {
     const auto home = home_config_test_home_("contended");
     write_home_config_(home, nlohmann::json{{"lang", "zh"}});
 
@@ -454,7 +454,7 @@ Suite HomeConfig__RefusesWhileAnUnrelatedProcessHoldsTheLock{"HomeConfig.Refuses
 
 // A command that legitimately runs under an ancestor's lock -- a recipe hook
 // shelling out to xlings -- still gets to commit.
-Suite HomeConfig__CommitsUnderAnAncestorsLock{"HomeConfig.CommitsUnderAnAncestorsLock", [] {
+UTest HomeConfig__CommitsUnderAnAncestorsLock{"HomeConfig.CommitsUnderAnAncestorsLock", [] {
     const auto home = home_config_test_home_("reentrant");
     {
         auto outer = xlings::xvm::acquire_state_lock(

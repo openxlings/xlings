@@ -67,7 +67,7 @@ std::string row(const tk::RunResult& r, std::string_view name) {
 
 }  // namespace
 
-Suite LocalOverlay__ProvenanceVerbsAndTheGcOfWhatTheIndexCaughtUpWith{"LocalOverlay.ProvenanceVerbsAndTheGcOfWhatTheIndexCaughtUpWith", tag{"area:xim"}, clause{"LOCAL-OVERLAY"}, cap::xlings_bin, [] {
+E2E LocalOverlay__ProvenanceVerbsAndTheGcOfWhatTheIndexCaughtUpWith{"LocalOverlay.ProvenanceVerbsAndTheGcOfWhatTheIndexCaughtUpWith", tag{"area:xim"}, clause{"LOCAL-OVERLAY"}, cap::xlings_bin, [] {
     auto home = hc::seeded("local-overlay", {{"make", std::string(kMake)}});
     const auto upstream = hc::recipe_file(hc::index_of(home), "make");
     const auto overlay = home.dir() / "data" / "xim-pkgindex-local" / "pkgs";
@@ -166,7 +166,7 @@ Suite LocalOverlay__ProvenanceVerbsAndTheGcOfWhatTheIndexCaughtUpWith{"LocalOver
 // A recipe identical to the index's is named by the namespace it declares,
 // and the install it suggests is that full name (#754): `config:<name>`, not
 // the index's `xim:<name>`.
-Suite LocalOverlay__AnIdenticalRecipeIsNamedByTheNamespaceItDeclares{"LocalOverlay.AnIdenticalRecipeIsNamedByTheNamespaceItDeclares", tag{"area:xim"}, clause{"OVERLAY-IDENTICAL-NAME"}, cap::xlings_bin, [] {
+E2E LocalOverlay__AnIdenticalRecipeIsNamedByTheNamespaceItDeclares{"LocalOverlay.AnIdenticalRecipeIsNamedByTheNamespaceItDeclares", tag{"area:xim"}, clause{"OVERLAY-IDENTICAL-NAME"}, cap::xlings_bin, [] {
     const auto declared = replaced(local_only("cfgprobe", "a namespaced config"), "type = \"config\",",
                                    "type = \"config\", namespace = \"config\",");
     auto home = hc::seeded("overlay-identical-name", {{"make", std::string(kMake)}, {"cfgprobe", declared}});

@@ -65,7 +65,7 @@ void publish(const tk::Home& home, const std::string& text) {
 
 }  // namespace
 
-Suite RevisionReinstall__ARevisionThatDropsAMemberReinstallsAndTakesItAway{"RevisionReinstall.ARevisionThatDropsAMemberReinstallsAndTakesItAway", tag{"area:xim"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, cap::xlings_bin, [] {
+E2E RevisionReinstall__ARevisionThatDropsAMemberReinstallsAndTakesItAway{"RevisionReinstall.ARevisionThatDropsAMemberReinstallsAndTakesItAway", tag{"area:xim"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, cap::xlings_bin, [] {
     auto home = hc::seeded("revision-drops-member", {{"probe", recipe(1, true)}});
     const auto completion = home.dir() / "subos" / "default" / "usr" / "share" / "bash-completion"
                             / "completions" / "probe";

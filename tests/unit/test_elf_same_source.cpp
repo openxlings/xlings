@@ -69,21 +69,21 @@ const ec::CoreDirProbe GLIBC_CORE_DIR = [](const std::filesystem::path& path) {
 };
 }  // namespace
 
-Suite PayloadOf__TakesProviderAndVersionAndStopsThere{"PayloadOf.TakesProviderAndVersionAndStopsThere", [] {
+UTest PayloadOf__TakesProviderAndVersionAndStopsThere{"PayloadOf.TakesProviderAndVersionAndStopsThere", [] {
     expect(eq(ec::payload_of(glibc("2.39", "lib64/ld-linux-x86-64.so.2")), glibc("2.39")));
     expect(eq(ec::payload_of(glibc("2.44", "lib64")), glibc("2.44")));
     // Already a payload directory: idempotent.
     expect(eq(ec::payload_of(glibc("2.39")), glibc("2.39")));
 }};
 
-Suite PayloadOf__IsEmptyOutsideAStore{"PayloadOf.IsEmptyOutsideAStore", [] {
+UTest PayloadOf__IsEmptyOutsideAStore{"PayloadOf.IsEmptyOutsideAStore", [] {
     expect(eq(ec::payload_of("$ORIGIN"), ""));
     expect(eq(ec::payload_of("/home/u/.xlings/subos/default/lib"), ""));
     expect(eq(ec::payload_of("/usr/lib/x86_64-linux-gnu"), ""));
     expect(eq(ec::payload_of(""), ""));
 }};
 
-Suite ProviderOf__IsTheStoreDirectoryName{"ProviderOf.IsTheStoreDirectoryName", [] {
+UTest ProviderOf__IsTheStoreDirectoryName{"ProviderOf.IsTheStoreDirectoryName", [] {
     expect(eq(ec::provider_of(glibc("2.39")), "xim-x-glibc"));
     expect(eq(ec::provider_of(STORE + "/local-x-gcc/16.1.0"), "local-x-gcc"));
     expect(eq(ec::provider_of(""), ""));
@@ -94,7 +94,7 @@ Suite ProviderOf__IsTheStoreDirectoryName{"ProviderOf.IsTheStoreDirectoryName", 
 // way, because their results are compared against each other -- one normalized
 // slice and one original slice make a single store two different strings, and
 // that comparison would fail silently and only on Windows.
-Suite PayloadOf__AcceptsWindowsSeparators{"PayloadOf.AcceptsWindowsSeparators", [] {
+UTest PayloadOf__AcceptsWindowsSeparators{"PayloadOf.AcceptsWindowsSeparators", [] {
     const std::string store = R"(C:\Users\ci\.xlings\data\xpkgs)";
     const std::string payload = store + R"(\xim-x-glibc\2.44)";
     const std::string core = payload + R"(\lib64\libc.so.6)";
@@ -116,7 +116,7 @@ Suite PayloadOf__AcceptsWindowsSeparators{"PayloadOf.AcceptsWindowsSeparators", 
 }};
 
 // The case that motivated all of this, measured on a real binary.
-Suite SameSource__LoaderFromOnePayloadAndLibcFromAnotherIsAViolation{"SameSource.LoaderFromOnePayloadAndLibcFromAnotherIsAViolation", [] {
+UTest SameSource__LoaderFromOnePayloadAndLibcFromAnotherIsAViolation{"SameSource.LoaderFromOnePayloadAndLibcFromAnotherIsAViolation", [] {
     std::vector<std::string> rpath{
         STORE + "/local-x-gcc/16.1.0/lib64",
         glibc("2.44", "lib64"),
@@ -135,7 +135,7 @@ Suite SameSource__LoaderFromOnePayloadAndLibcFromAnotherIsAViolation{"SameSource
     expect(static_cast<bool>(names(msg, glibc("2.44")))) << msg;
 }};
 
-Suite SameSource__AgreementPasses{"SameSource.AgreementPasses", [] {
+UTest SameSource__AgreementPasses{"SameSource.AgreementPasses", [] {
     std::vector<std::string> rpath{
         STORE + "/local-x-gcc/16.1.0/lib64",
         glibc("2.44", "lib64"),
@@ -145,12 +145,12 @@ Suite SameSource__AgreementPasses{"SameSource.AgreementPasses", [] {
 }};
 
 // A shared library does not choose a loader; the program that loads it does.
-Suite SameSource__NoInterpreterSkips{"SameSource.NoInterpreterSkips", [] {
+UTest SameSource__NoInterpreterSkips{"SameSource.NoInterpreterSkips", [] {
     std::vector<std::string> rpath{glibc("2.44", "lib64")};
     expect(!static_cast<bool>(ec::check("libfoo.so.1", "", rpath).violated));
 }};
 
-Suite SameSource__ProviderAbsentFromRunpathPasses{"SameSource.ProviderAbsentFromRunpathPasses", [] {
+UTest SameSource__ProviderAbsentFromRunpathPasses{"SameSource.ProviderAbsentFromRunpathPasses", [] {
     std::vector<std::string> rpath{STORE + "/xim-x-binutils/2.42/lib"};
     expect(!static_cast<bool>(ec::check("tool", glibc("2.39", "lib64/ld-linux-x86-64.so.2"),
                            rpath).violated));
@@ -158,7 +158,7 @@ Suite SameSource__ProviderAbsentFromRunpathPasses{"SameSource.ProviderAbsentFrom
 
 // The loader uses the first directory that actually contains the SONAME.
 // A later same-source entry cannot wash out an earlier mismatching libc.
-Suite SameSource__FirstCoreRuntimeEntryDeterminesResult{"SameSource.FirstCoreRuntimeEntryDeterminesResult", [] {
+UTest SameSource__FirstCoreRuntimeEntryDeterminesResult{"SameSource.FirstCoreRuntimeEntryDeterminesResult", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto mismatchDir = tree.payload("2.39") / "lib64";
@@ -184,7 +184,7 @@ Suite SameSource__FirstCoreRuntimeEntryDeterminesResult{"SameSource.FirstCoreRun
 // binaries whose own glibc lib dir preceded a subos farm that had since moved
 // to another glibc. Every one of them ran; re-evaluated by the loader's rule,
 // 0 of 151 were splits. The same predicate refused installs.
-Suite SameSource__ACompleteFirstDirectoryAnswersEveryCoreSoname{"SameSource.ACompleteFirstDirectoryAnswersEveryCoreSoname", [] {
+UTest SameSource__ACompleteFirstDirectoryAnswersEveryCoreSoname{"SameSource.ACompleteFirstDirectoryAnswersEveryCoreSoname", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto laterDir = tree.payload("2.39") / "lib64";
@@ -208,7 +208,7 @@ Suite SameSource__ACompleteFirstDirectoryAnswersEveryCoreSoname{"SameSource.ACom
 // ...and the half of the old rule that was TRUE stays: when the first
 // directory is incomplete, the soname it lacks IS taken from the next directory
 // that has it, and that one has to come from the interpreter's payload.
-Suite SameSource__AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay{"SameSource.AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay", [] {
+UTest SameSource__AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay{"SameSource.AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto laterDir = tree.payload("2.39") / "lib64";
@@ -232,7 +232,7 @@ Suite SameSource__AnIncompleteFirstDirectoryLeavesLaterEntriesInPlay{"SameSource
 // binary's own 2.39 lib dir, then the subos farm -- a symlink farm that now
 // points at 2.44. The farm is a real directory of real symlinks, because a
 // directory of touched files is not the shape this check runs against.
-Suite SameSource__OwnGlibcAheadOfADriftedFarmIsNotASplit{"SameSource.OwnGlibcAheadOfADriftedFarmIsNotASplit", [] {
+UTest SameSource__OwnGlibcAheadOfADriftedFarmIsNotASplit{"SameSource.OwnGlibcAheadOfADriftedFarmIsNotASplit", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto own = tree.payload("2.39") / "lib64";
@@ -267,7 +267,7 @@ Suite SameSource__OwnGlibcAheadOfADriftedFarmIsNotASplit{"SameSource.OwnGlibcAhe
                           reversed).violated));
 }};
 
-Suite SameSource__RelativeAndNonStoreEntriesAreIgnored{"SameSource.RelativeAndNonStoreEntriesAreIgnored", [] {
+UTest SameSource__RelativeAndNonStoreEntriesAreIgnored{"SameSource.RelativeAndNonStoreEntriesAreIgnored", [] {
     std::vector<std::string> rpath{
         "$ORIGIN", "$ORIGIN/../lib",
         "/home/u/.xlings/subos/default/lib",
@@ -277,7 +277,7 @@ Suite SameSource__RelativeAndNonStoreEntriesAreIgnored{"SameSource.RelativeAndNo
                            rpath).violated));
 }};
 
-Suite SameSource__PayloadLoaderWithHostCoreRuntimeViolates{"SameSource.PayloadLoaderWithHostCoreRuntimeViolates", [] {
+UTest SameSource__PayloadLoaderWithHostCoreRuntimeViolates{"SameSource.PayloadLoaderWithHostCoreRuntimeViolates", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto hostLib = tree.root / "host" / "lib";
@@ -293,7 +293,7 @@ Suite SameSource__PayloadLoaderWithHostCoreRuntimeViolates{"SameSource.PayloadLo
     expect(static_cast<bool>(names(ec::describe(finding), (hostLib / "libc.so.6").string())));
 }};
 
-Suite SameSource__HostLoaderWithPayloadLibcIsAViolation{"SameSource.HostLoaderWithPayloadLibcIsAViolation", [] {
+UTest SameSource__HostLoaderWithPayloadLibcIsAViolation{"SameSource.HostLoaderWithPayloadLibcIsAViolation", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "libc.so.6");
@@ -309,7 +309,7 @@ Suite SameSource__HostLoaderWithPayloadLibcIsAViolation{"SameSource.HostLoaderWi
     expect(static_cast<bool>(names(message, payloadLib.string()))) << message;
 }};
 
-Suite SameSource__HostLoaderWithOrdinaryPayloadLibraryPasses{"SameSource.HostLoaderWithOrdinaryPayloadLibraryPasses", [] {
+UTest SameSource__HostLoaderWithOrdinaryPayloadLibraryPasses{"SameSource.HostLoaderWithOrdinaryPayloadLibraryPasses", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "libX11.so.6");
@@ -319,7 +319,7 @@ Suite SameSource__HostLoaderWithOrdinaryPayloadLibraryPasses{"SameSource.HostLoa
                            "/lib64/ld-linux-x86-64.so.2", rpath).violated));
 }};
 
-Suite SameSource__PayloadLoaderAndMatchingPayloadLibcPass{"SameSource.PayloadLoaderAndMatchingPayloadLibcPass", [] {
+UTest SameSource__PayloadLoaderAndMatchingPayloadLibcPass{"SameSource.PayloadLoaderAndMatchingPayloadLibcPass", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "libc.so.6");
@@ -330,7 +330,7 @@ Suite SameSource__PayloadLoaderAndMatchingPayloadLibcPass{"SameSource.PayloadLoa
                            rpath).violated));
 }};
 
-Suite SameSource__FilesystemAliasesOfOnePayloadStillPass{"SameSource.FilesystemAliasesOfOnePayloadStillPass", [] {
+UTest SameSource__FilesystemAliasesOfOnePayloadStillPass{"SameSource.FilesystemAliasesOfOnePayloadStillPass", [] {
     TempTree tree;
     const auto payloadLib = tree.payload("2.44") / "lib64";
     TempTree::touch(payloadLib / "ld-linux-x86-64.so.2");
@@ -347,7 +347,7 @@ Suite SameSource__FilesystemAliasesOfOnePayloadStillPass{"SameSource.FilesystemA
                            rpath).violated));
 }};
 
-Suite SameSource__PayloadLoaderAndDifferentPayloadLibcViolate{"SameSource.PayloadLoaderAndDifferentPayloadLibcViolate", [] {
+UTest SameSource__PayloadLoaderAndDifferentPayloadLibcViolate{"SameSource.PayloadLoaderAndDifferentPayloadLibcViolate", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -362,7 +362,7 @@ Suite SameSource__PayloadLoaderAndDifferentPayloadLibcViolate{"SameSource.Payloa
     expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
 }};
 
-Suite SameSource__DifferentProvidersStillCannotSplitLoaderAndLibc{"SameSource.DifferentProvidersStillCannotSplitLoaderAndLibc", [] {
+UTest SameSource__DifferentProvidersStillCannotSplitLoaderAndLibc{"SameSource.DifferentProvidersStillCannotSplitLoaderAndLibc", [] {
     TempTree tree;
     const auto loaderDir = tree.root / "data" / "xpkgs"
                          / "vendor-a-x-glibc" / "2.44" / "lib64";
@@ -379,7 +379,7 @@ Suite SameSource__DifferentProvidersStillCannotSplitLoaderAndLibc{"SameSource.Di
     expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
 }};
 
-Suite SameSource__OriginIsResolvedRelativeToTestedElf{"SameSource.OriginIsResolvedRelativeToTestedElf", [] {
+UTest SameSource__OriginIsResolvedRelativeToTestedElf{"SameSource.OriginIsResolvedRelativeToTestedElf", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -395,7 +395,7 @@ Suite SameSource__OriginIsResolvedRelativeToTestedElf{"SameSource.OriginIsResolv
     expect(eq(finding.reason, ec::Finding::Reason::PayloadMismatch));
 }};
 
-Suite SameSource__SubosSymlinkResolvingToPayloadLibcViolates{"SameSource.SubosSymlinkResolvingToPayloadLibcViolates", [] {
+UTest SameSource__SubosSymlinkResolvingToPayloadLibcViolates{"SameSource.SubosSymlinkResolvingToPayloadLibcViolates", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -415,7 +415,7 @@ Suite SameSource__SubosSymlinkResolvingToPayloadLibcViolates{"SameSource.SubosSy
     expect(static_cast<bool>(names(ec::describe(finding), subosLib.string())));
 }};
 
-Suite SameSource__SubosDirectoryCannotMixLoaderAndLibcSources{"SameSource.SubosDirectoryCannotMixLoaderAndLibcSources", [] {
+UTest SameSource__SubosDirectoryCannotMixLoaderAndLibcSources{"SameSource.SubosDirectoryCannotMixLoaderAndLibcSources", [] {
     TempTree tree;
     const auto loaderDir = tree.payload("2.44") / "lib64";
     const auto libcDir = tree.payload("2.39") / "lib64";
@@ -445,7 +445,7 @@ Suite SameSource__SubosDirectoryCannotMixLoaderAndLibcSources{"SameSource.SubosD
 // 145 "loader/libc split" findings, every one of them a payload loader paired
 // with a libc from the same payload. The RUNPATH side already resolved through
 // symlinks; resolving only one side is what made them disagree.
-Suite SameSource__InterpThroughASubosViewIsNotTheHostLoader{"SameSource.InterpThroughASubosViewIsNotTheHostLoader", [] {
+UTest SameSource__InterpThroughASubosViewIsNotTheHostLoader{"SameSource.InterpThroughASubosViewIsNotTheHostLoader", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-interp-view-{}", std::chrono::steady_clock::now()
@@ -476,7 +476,7 @@ Suite SameSource__InterpThroughASubosViewIsNotTheHostLoader{"SameSource.InterpTh
 }};
 
 // The reverse rule still has to fire for a genuine host interpreter.
-Suite SameSource__ARealHostInterpWithAPayloadCoreStillViolates{"SameSource.ARealHostInterpWithAPayloadCoreStillViolates", [] {
+UTest SameSource__ARealHostInterpWithAPayloadCoreStillViolates{"SameSource.ARealHostInterpWithAPayloadCoreStillViolates", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-host-interp-{}", std::chrono::steady_clock::now()
@@ -499,7 +499,7 @@ Suite SameSource__ARealHostInterpWithAPayloadCoreStillViolates{"SameSource.AReal
 // its own libdir into RUNPATH, so glibc binaries it produces carry a musl loader
 // on a path they never resolve libc through -- `libc.so.6` is not in there under
 // any name. Comparing across families reported that as a loader/libc split.
-Suite SameSource__AMuslLoaderIsNotAGlibcBinarysLibc{"SameSource.AMuslLoaderIsNotAGlibcBinarysLibc", [] {
+UTest SameSource__AMuslLoaderIsNotAGlibcBinarysLibc{"SameSource.AMuslLoaderIsNotAGlibcBinarysLibc", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto glibcLib = tree.payload("2.39") / "lib64";
@@ -529,7 +529,7 @@ Suite SameSource__AMuslLoaderIsNotAGlibcBinarysLibc{"SameSource.AMuslLoaderIsNot
 //
 // `touch`ing a plain file instead of the symlink is what hid this: the fixture
 // was not shaped like the thing it stands for.
-Suite SameSource__AMuslLoaderSymlinkedToLibcIsStillMusl{"SameSource.AMuslLoaderSymlinkedToLibcIsStillMusl", [] {
+UTest SameSource__AMuslLoaderSymlinkedToLibcIsStillMusl{"SameSource.AMuslLoaderSymlinkedToLibcIsStillMusl", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto glibcLib = tree.payload("2.44") / "lib64";
@@ -552,7 +552,7 @@ Suite SameSource__AMuslLoaderSymlinkedToLibcIsStillMusl{"SameSource.AMuslLoaderS
 
 // ...and the same across the other direction, so this is a family rule rather
 // than a musl exemption.
-Suite SameSource__AGlibcLoaderIsNotAMuslBinarysLibc{"SameSource.AGlibcLoaderIsNotAMuslBinarysLibc", [] {
+UTest SameSource__AGlibcLoaderIsNotAMuslBinarysLibc{"SameSource.AGlibcLoaderIsNotAMuslBinarysLibc", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto muslLib = tree.root / "data" / "xpkgs" / "xim-x-musl" / "1.2.5" / "lib";
@@ -570,7 +570,7 @@ Suite SameSource__AGlibcLoaderIsNotAMuslBinarysLibc{"SameSource.AGlibcLoaderIsNo
 
 // Within one family the rule is unchanged: a payload glibc loader with the
 // host's glibc libc is still the crash-before-main case (measured on godot).
-Suite SameSource__WithinAFamilyAHostLibcStillViolates{"SameSource.WithinAFamilyAHostLibcStillViolates", [] {
+UTest SameSource__WithinAFamilyAHostLibcStillViolates{"SameSource.WithinAFamilyAHostLibcStillViolates", [] {
     namespace fs = std::filesystem;
     TempTree tree;
     const auto payloadLib = tree.payload("2.39") / "lib64";
@@ -623,7 +623,7 @@ struct CacheTree {
 
 }  // namespace
 
-Suite PayloadScanCache__RepeatedScanOfAnUnchangedPayloadIsAHit{"PayloadScanCache.RepeatedScanOfAnUnchangedPayloadIsAHit", [] {
+UTest PayloadScanCache__RepeatedScanOfAnUnchangedPayloadIsAHit{"PayloadScanCache.RepeatedScanOfAnUnchangedPayloadIsAHit", [] {
     CacheTree tree;
     tree.write_stamp("{\"version\":\"1.0.0\"}\n");
 
@@ -641,7 +641,7 @@ Suite PayloadScanCache__RepeatedScanOfAnUnchangedPayloadIsAHit{"PayloadScanCache
 // The stamp is rewritten by every install (installer.cpp's
 // write_payload_stamp), so a changed stamp is exactly the signal that the
 // payload under it is not the one that was scanned.
-Suite PayloadScanCache__RewritingTheInstallStampInvalidates{"PayloadScanCache.RewritingTheInstallStampInvalidates", [] {
+UTest PayloadScanCache__RewritingTheInstallStampInvalidates{"PayloadScanCache.RewritingTheInstallStampInvalidates", [] {
     CacheTree tree;
     tree.write_stamp("{\"version\":\"1.0.0\"}\n");
 
@@ -663,7 +663,7 @@ Suite PayloadScanCache__RewritingTheInstallStampInvalidates{"PayloadScanCache.Re
 // still be cacheable, and must still notice a change. The directory's own
 // write time carries it: adding or removing an entry updates it, and an
 // install writes its stamp through a rename, which does too.
-Suite PayloadScanCache__UnstampedPayloadFallsBackToTheDirectory{"PayloadScanCache.UnstampedPayloadFallsBackToTheDirectory", [] {
+UTest PayloadScanCache__UnstampedPayloadFallsBackToTheDirectory{"PayloadScanCache.UnstampedPayloadFallsBackToTheDirectory", [] {
     CacheTree tree;
 
     ec::PayloadScanCache cache{".xpkg-install.json"};
@@ -683,7 +683,7 @@ Suite PayloadScanCache__UnstampedPayloadFallsBackToTheDirectory{"PayloadScanCach
 }};
 
 // Two different payloads are two entries, not one shared verdict.
-Suite PayloadScanCache__KeyedPerPayloadNotGlobally{"PayloadScanCache.KeyedPerPayloadNotGlobally", [] {
+UTest PayloadScanCache__KeyedPerPayloadNotGlobally{"PayloadScanCache.KeyedPerPayloadNotGlobally", [] {
     CacheTree tree;
     const auto other = tree.root / "data" / "xpkgs" / "xim-x-other" / "2.0.0";
     std::filesystem::create_directories(other);

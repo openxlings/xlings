@@ -22,7 +22,7 @@ namespace cap = xlings::test::cap;
 // x86_64 and aarch64.
 constexpr bool kFiltered = os::is_linux && (os::ARCH == os::architecture::x86_64 || os::ARCH == os::architecture::aarch64);
 
-Suite SubosSeccomp__TheProgramIsNonEmptyOnSupportedArchitectures{"SubosSeccomp.TheProgramIsNonEmptyOnSupportedArchitectures", [] {
+UTest SubosSeccomp__TheProgramIsNonEmptyOnSupportedArchitectures{"SubosSeccomp.TheProgramIsNonEmptyOnSupportedArchitectures", [] {
     auto p = xlings::platform::seccomp::block_terminal_injection();
     if constexpr (kFiltered) {
         expect(fatal(!static_cast<bool>(p.empty())));
@@ -33,7 +33,7 @@ Suite SubosSeccomp__TheProgramIsNonEmptyOnSupportedArchitectures{"SubosSeccomp.T
     }
 }};
 
-Suite SubosSeccomp__AProcessCarryingTheFilterCannotInjectIntoATerminal{"SubosSeccomp.AProcessCarryingTheFilterCannotInjectIntoATerminal", only{mcpplibs::mtest::platform::linux}, [] {
+UTest SubosSeccomp__AProcessCarryingTheFilterCannotInjectIntoATerminal{"SubosSeccomp.AProcessCarryingTheFilterCannotInjectIntoATerminal", only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (!kFiltered) {
         skip("the filter is written for x86_64 and aarch64");
     } else {
@@ -66,7 +66,7 @@ Suite SubosSeccomp__AProcessCarryingTheFilterCannotInjectIntoATerminal{"SubosSec
     }
 }};
 
-Suite SubosSeccomp__ExecRemainsBlockedUntilTheSupervisorAllowsOrDeniesIt{"SubosSeccomp.ExecRemainsBlockedUntilTheSupervisorAllowsOrDeniesIt", only{mcpplibs::mtest::platform::linux}, [] {
+UTest SubosSeccomp__ExecRemainsBlockedUntilTheSupervisorAllowsOrDeniesIt{"SubosSeccomp.ExecRemainsBlockedUntilTheSupervisorAllowsOrDeniesIt", only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (!kFiltered) {
         skip("the filter is written for x86_64 and aarch64");
     } else {
@@ -122,7 +122,7 @@ Suite SubosSeccomp__ExecRemainsBlockedUntilTheSupervisorAllowsOrDeniesIt{"SubosS
         }
     }
 }};
-Suite SubosSeccomp__OneListenerBlocksBothExecAndDatagramsUntilTheirAuditCompletes{"SubosSeccomp.OneListenerBlocksBothExecAndDatagramsUntilTheirAuditCompletes", only{mcpplibs::mtest::platform::linux}, [] {
+UTest SubosSeccomp__OneListenerBlocksBothExecAndDatagramsUntilTheirAuditCompletes{"SubosSeccomp.OneListenerBlocksBothExecAndDatagramsUntilTheirAuditCompletes", only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (!kFiltered) {
         skip("the filter is written for x86_64 and aarch64");
     } else {

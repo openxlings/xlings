@@ -78,7 +78,7 @@ std::string read_or_none(const fs::path& file) {
 
 }  // namespace
 
-Suite PkgCompletion__DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRelease{"PkgCompletion.DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRelease", tag{"area:xim"}, clause{"PKG-COMPLETION"}, cap::xlings_bin, [] {
+E2E PkgCompletion__DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRelease{"PkgCompletion.DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRelease", tag{"area:xim"}, clause{"PKG-COMPLETION"}, cap::xlings_bin, [] {
     auto home = hc::seeded("pkg-completion", {{"probe", std::string(kRecipe)}});
     const auto subos = home.dir() / "subos" / "default";
 
@@ -157,7 +157,7 @@ Suite PkgCompletion__DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRele
     }
 }};
 
-Suite PkgCompletion__AnUpgradeOfTheProfileKeepsWhatItReplaces{"PkgCompletion.AnUpgradeOfTheProfileKeepsWhatItReplaces", tag{"area:xim"}, clause{"PROFILE-UPGRADE-KEEPS"}, cap::xlings_bin, [] {
+E2E PkgCompletion__AnUpgradeOfTheProfileKeepsWhatItReplaces{"PkgCompletion.AnUpgradeOfTheProfileKeepsWhatItReplaces", tag{"area:xim"}, clause{"PROFILE-UPGRADE-KEEPS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("profile-upgrade-keeps", {});
     const auto profile = home.dir() / "config" / "shell" / "xlings-profile.sh";
     expect(fatal(static_cast<bool>(hc::has(tk::read_file(profile), "# xlings-profile-version: 14"))));
@@ -222,7 +222,7 @@ end
 
 }  // namespace
 
-Suite PkgCompletion__AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost{"PkgCompletion.AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost", tag{"area:xim"}, clause{"PKG-COMPLETION-PROTOCOL"}, cap::xlings_bin, [] {
+E2E PkgCompletion__AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost{"PkgCompletion.AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost", tag{"area:xim"}, clause{"PKG-COMPLETION-PROTOCOL"}, cap::xlings_bin, [] {
     auto home = hc::seeded("pkg-completion-protocol", {{"cmdprobe", std::string(kProtocolRecipe)}});
     const auto subos = home.dir() / "subos" / "default";
     const auto install = home.xlings({"install", "cmdprobe", "-y"});

@@ -54,7 +54,7 @@ end
 
 }  // namespace
 
-Suite SecondSubosInstall__APayloadOnDiskIsRegisteredInTheSecondSubosToo{"SecondSubosInstall.APayloadOnDiskIsRegisteredInTheSecondSubosToo", tag{"area:xim"}, clause{"SECOND-SUBOS-INSTALL"}, cap::xlings_bin, [] {
+E2E SecondSubosInstall__APayloadOnDiskIsRegisteredInTheSecondSubosToo{"SecondSubosInstall.APayloadOnDiskIsRegisteredInTheSecondSubosToo", tag{"area:xim"}, clause{"SECOND-SUBOS-INSTALL"}, cap::xlings_bin, [] {
     auto home = hc::seeded("second-subos-install", {{"libfixture", std::string(kLibfixture)}});
     expect(fatal(eq(hc::in(home, "default", {"install", "libfixture@1.0.0", "-y"}).exit_code, 0)));
     expect(fatal(static_cast<bool>(fs::is_directory(home.dir() / "data" / "xpkgs" / "xim-x-libfixture" / "1.0.0"))));
@@ -82,7 +82,7 @@ Suite SecondSubosInstall__APayloadOnDiskIsRegisteredInTheSecondSubosToo{"SecondS
     expect(static_cast<bool>(fs::exists(other / "usr" / "include" / "fixture.h")));
 }};
 
-Suite DoctorRemovedNotReinstalled__AFixThatCouldNotPutAPackageBackFails{"DoctorRemovedNotReinstalled.AFixThatCouldNotPutAPackageBackFails", tag{"area:self"}, clause{"DOCTOR-REMOVED-NOT-REINSTALLED"}, cap::xlings_bin, [] {
+E2E DoctorRemovedNotReinstalled__AFixThatCouldNotPutAPackageBackFails{"DoctorRemovedNotReinstalled.AFixThatCouldNotPutAPackageBackFails", tag{"area:self"}, clause{"DOCTOR-REMOVED-NOT-REINSTALLED"}, cap::xlings_bin, [] {
     // install() succeeds once, then never again: its marker lies outside the
     // payload, where no removal reaches.
     hc::Program unfixable{ .name = "unfixable", .guard = "if os.isfile(\"@MARKER@\") then return false end",

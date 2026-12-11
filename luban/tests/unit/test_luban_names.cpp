@@ -11,7 +11,7 @@ namespace cap = xlings::test::cap;
 namespace svc = luban::service;
 namespace tk = xlings::test;
 
-Suite LubanNames__OneProcessDoesNotTakeOverItsOwnMaking{"LubanNames.OneProcessDoesNotTakeOverItsOwnMaking", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-NAME-RESERVE"}, [] {
+UTest LubanNames__OneProcessDoesNotTakeOverItsOwnMaking{"LubanNames.OneProcessDoesNotTakeOverItsOwnMaking", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-NAME-RESERVE"}, [] {
     auto home = tk::Home::isolated("luban-names");
     auto first = svc::reserve_name(home.dir(), "desk");
     expect(fatal(static_cast<bool>(first.has_value()))) << first.error();
@@ -25,7 +25,7 @@ Suite LubanNames__OneProcessDoesNotTakeOverItsOwnMaking{"LubanNames.OneProcessDo
     expect(static_cast<bool>(again.has_value())) << "the name is free once its making ended";
 }};
 
-Suite LubanNames__AReservationOfAProcessThatIsGoneIsTakenOver{"LubanNames.AReservationOfAProcessThatIsGoneIsTakenOver", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-NAME-RESERVE"}, [] {
+UTest LubanNames__AReservationOfAProcessThatIsGoneIsTakenOver{"LubanNames.AReservationOfAProcessThatIsGoneIsTakenOver", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-NAME-RESERVE"}, [] {
     auto home = tk::Home::isolated("luban-names-stale");
     const auto dir = home.dir() / "run" / "luban" / "names";
     std::filesystem::create_directories(dir);
@@ -36,7 +36,7 @@ Suite LubanNames__AReservationOfAProcessThatIsGoneIsTakenOver{"LubanNames.AReser
     expect(static_cast<bool>(taken.has_value())) << (taken ? "" : taken.error());
 }};
 
-Suite LubanNames__WhatACancelledMakingSetAsideIsListedAndRemoved{"LubanNames.WhatACancelledMakingSetAsideIsListedAndRemoved", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CANCEL"}, [] {
+UTest LubanNames__WhatACancelledMakingSetAsideIsListedAndRemoved{"LubanNames.WhatACancelledMakingSetAsideIsListedAndRemoved", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CANCEL"}, [] {
     auto home = tk::Home::isolated("luban-unfinished");
     const auto in_home = home.dir() / "subos" / ".unfinished-desk-4242";
     const auto in_domain = home.dir() / "domains" / "xlings" / "private" / "subos" / ".unfinished-box-7";

@@ -25,7 +25,7 @@ std::vector<std::string> names(const xim::InstallPlan& plan) {
 }
 }
 
-Suite InstallToolOrder__RelocationToolRunsBeforeConsumersWithoutChangingTheirRuntimeClosure{"InstallToolOrder.RelocationToolRunsBeforeConsumersWithoutChangingTheirRuntimeClosure", tag{"area:xim"}, clause{"DOM-ELFPATCH-FAILCLOSED"}, [] {
+UTest InstallToolOrder__RelocationToolRunsBeforeConsumersWithoutChangingTheirRuntimeClosure{"InstallToolOrder.RelocationToolRunsBeforeConsumersWithoutChangingTheirRuntimeClosure", tag{"area:xim"}, clause{"DOM-ELFPATCH-FAILCLOSED"}, [] {
     xim::InstallPlan plan;
     auto xz = node("xz");
     xz.deps = {"glibc"};
@@ -39,7 +39,7 @@ Suite InstallToolOrder__RelocationToolRunsBeforeConsumersWithoutChangingTheirRun
     expect(eq(plan.nodes.back().depEdges.back().kind, xim::DepKind::Build));
 }};
 
-Suite InstallToolOrder__TheToolsOwnDependenciesPrecedeItWithoutCreatingABootstrapCycle{"InstallToolOrder.TheToolsOwnDependenciesPrecedeItWithoutCreatingABootstrapCycle", tag{"area:xim"}, clause{"DOM-ELFPATCH-FAILCLOSED"}, [] {
+UTest InstallToolOrder__TheToolsOwnDependenciesPrecedeItWithoutCreatingABootstrapCycle{"InstallToolOrder.TheToolsOwnDependenciesPrecedeItWithoutCreatingABootstrapCycle", tag{"area:xim"}, clause{"DOM-ELFPATCH-FAILCLOSED"}, [] {
     xim::InstallPlan plan;
     auto tool = node("patchelf");
     tool.depEdges = {{"glibc", xim::DepKind::Runtime, "xim:glibc@1"}};
@@ -49,7 +49,7 @@ Suite InstallToolOrder__TheToolsOwnDependenciesPrecedeItWithoutCreatingABootstra
     expect(static_cast<bool>(plan.nodes.front().depEdges.empty()));
 }};
 
-Suite InstallToolOrder__MissingToolsDependenciesAndCyclesLeaveThePlanUnchanged{"InstallToolOrder.MissingToolsDependenciesAndCyclesLeaveThePlanUnchanged", tag{"area:xim"}, clause{"DOM-ELFPATCH-FAILCLOSED"}, [] {
+UTest InstallToolOrder__MissingToolsDependenciesAndCyclesLeaveThePlanUnchanged{"InstallToolOrder.MissingToolsDependenciesAndCyclesLeaveThePlanUnchanged", tag{"area:xim"}, clause{"DOM-ELFPATCH-FAILCLOSED"}, [] {
     xim::InstallPlan plan;
     plan.nodes = {node("xz")};
     expect(!static_cast<bool>(xim::require_install_tool(plan, "xim:patchelf@1")));

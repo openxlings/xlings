@@ -32,7 +32,7 @@ fs::path temp_dir(std::string_view name) {
 
 }  // namespace
 
-Suite Guard__AutoYesConfirmsWithoutAskingAndRecordsTheSpelling{"Guard.AutoYesConfirmsWithoutAskingAndRecordsTheSpelling", [] {
+UTest Guard__AutoYesConfirmsWithoutAskingAndRecordsTheSpelling{"Guard.AutoYesConfirmsWithoutAskingAndRecordsTheSpelling", [] {
     ScriptedAsker asker;
     auto a = g::ask(asker, {.id = "x", .question = "?"}, true, "-y");
     expect(eq(a.outcome, g::Outcome::Confirmed));
@@ -41,7 +41,7 @@ Suite Guard__AutoYesConfirmsWithoutAskingAndRecordsTheSpelling{"Guard.AutoYesCon
     expect(eq(asker.asked, 0));
 }};
 
-Suite Guard__OnlyAnExplicitYesConfirms{"Guard.OnlyAnExplicitYesConfirms", [] {
+UTest Guard__OnlyAnExplicitYesConfirms{"Guard.OnlyAnExplicitYesConfirms", [] {
     ScriptedAsker yes;
     yes.reply = {.kind = g::Reply::Kind::Chosen, .value = "y"};
     auto a = g::ask(yes, {.id = "x", .question = "?"}, false, "-y");
@@ -62,14 +62,14 @@ Suite Guard__OnlyAnExplicitYesConfirms{"Guard.OnlyAnExplicitYesConfirms", [] {
     expect(!static_cast<bool>(n.token));
 }};
 
-Suite Guard__IsWithinIsLexical{"Guard.IsWithinIsLexical", [] {
+UTest Guard__IsWithinIsLexical{"Guard.IsWithinIsLexical", [] {
     expect(static_cast<bool>(g::is_within("/h/subos/a/home", "/h/subos/a")));
     expect(static_cast<bool>(g::is_within("/h/subos/a", "/h/subos/a/")));
     expect(!static_cast<bool>(g::is_within("/h/subos/ab", "/h/subos/a")));
     expect(!static_cast<bool>(g::is_within("/h/subos/a/../b", "/h/subos/a")));
 }};
 
-Suite Observe__JournalAppendsReadsAndRotates{"Observe.JournalAppendsReadsAndRotates", [] {
+UTest Observe__JournalAppendsReadsAndRotates{"Observe.JournalAppendsReadsAndRotates", [] {
     auto dir = temp_dir("journal");
     auto file = dir / "logs" / "events.ndjson";
     o::JournalLimits limits{.max_bytes = 200, .keep = 2};
@@ -86,7 +86,7 @@ Suite Observe__JournalAppendsReadsAndRotates{"Observe.JournalAppendsReadsAndRota
     fs::remove_all(dir);
 }};
 
-Suite Observe__AppendNeverThrowsOnAnUnwritablePath{"Observe.AppendNeverThrowsOnAnUnwritablePath", [] {
+UTest Observe__AppendNeverThrowsOnAnUnwritablePath{"Observe.AppendNeverThrowsOnAnUnwritablePath", [] {
     // A path whose parent is a regular file cannot be created.
     auto dir = temp_dir("unwritable");
     std::ofstream(dir / "file") << "x";
@@ -97,7 +97,7 @@ Suite Observe__AppendNeverThrowsOnAnUnwritablePath{"Observe.AppendNeverThrowsOnA
     fs::remove_all(dir);
 }};
 
-Suite Observe__RedactionKeepsNamesOnly{"Observe.RedactionKeepsNamesOnly", [] {
+UTest Observe__RedactionKeepsNamesOnly{"Observe.RedactionKeepsNamesOnly", [] {
     auto names = o::redact_env({{"GITHUB_TOKEN", "secret-value"}, {"PATH", "/bin"}});
     expect(eq(names, (std::vector<std::string>{"GITHUB_TOKEN", "PATH"})));
     expect(static_cast<bool>(o::looks_secret("GITHUB_TOKEN")));
@@ -106,7 +106,7 @@ Suite Observe__RedactionKeepsNamesOnly{"Observe.RedactionKeepsNamesOnly", [] {
     expect(!static_cast<bool>(o::looks_secret("LANG")));
 }};
 
-Suite Observe__DestructiveRecordIsNeverRotatedAndCarriesIdentity{"Observe.DestructiveRecordIsNeverRotatedAndCarriesIdentity", [] {
+UTest Observe__DestructiveRecordIsNeverRotatedAndCarriesIdentity{"Observe.DestructiveRecordIsNeverRotatedAndCarriesIdentity", [] {
     auto home = temp_dir("destructive");
     o::destructive::set_identity("9.9.9", "xlings subos remove x -y");
     o::destructive::record(home, {.op = "subos-remove", .path = home / "subos" / "x",
@@ -120,7 +120,7 @@ Suite Observe__DestructiveRecordIsNeverRotatedAndCarriesIdentity{"Observe.Destru
     fs::remove_all(home);
 }};
 
-Suite Observe__FailedRotationDoesNotPretendToStoreAnEvent{"Observe.FailedRotationDoesNotPretendToStoreAnEvent", [] {
+UTest Observe__FailedRotationDoesNotPretendToStoreAnEvent{"Observe.FailedRotationDoesNotPretendToStoreAnEvent", [] {
     auto dir = temp_dir("rotation-error");
     auto file = dir / "events.ndjson";
     expect(fatal(static_cast<bool>(o::append_checked(file, {.fields = {{"original", true}}}))));
@@ -134,7 +134,7 @@ Suite Observe__FailedRotationDoesNotPretendToStoreAnEvent{"Observe.FailedRotatio
     fs::remove_all(dir);
 }};
 
-Suite Observe__ADeviceThatOpensButCannotFlushReportsFailure{"Observe.ADeviceThatOpensButCannotFlushReportsFailure", [] {
+UTest Observe__ADeviceThatOpensButCannotFlushReportsFailure{"Observe.ADeviceThatOpensButCannotFlushReportsFailure", [] {
     if (!fs::exists("/dev/full")) skip((std::ostringstream{} << "requires a full-device fixture").str());
     expect(!static_cast<bool>(o::append_json_checked("/dev/full", {{"probe", true}}, {.max_bytes = 0})));
     expect(nothrow([&] { o::append_json("/dev/full", {{"probe", true}}, {.max_bytes = 0}); }));

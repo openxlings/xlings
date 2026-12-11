@@ -130,17 +130,17 @@ struct XlingsCatalogues {
 };
 xlings::test::global_environment<XlingsCatalogues> kXlingsCatalogues;
 
-Suite I18nTest__SetAndGetLanguageEn{"I18nTest.SetAndGetLanguageEn", [] {
+UTest I18nTest__SetAndGetLanguageEn{"I18nTest.SetAndGetLanguageEn", [] {
     xlings::i18n::set_language("en");
     expect(eq(xlings::i18n::language(), "en"));
 }};
 
-Suite I18nTest__SetAndGetLanguageZh{"I18nTest.SetAndGetLanguageZh", [] {
+UTest I18nTest__SetAndGetLanguageZh{"I18nTest.SetAndGetLanguageZh", [] {
     xlings::i18n::set_language("zh");
     expect(eq(xlings::i18n::language(), "zh"));
 }};
 
-Suite I18nTest__AutoMeansFollowTheSystem{"I18nTest.AutoMeansFollowTheSystem", [] {
+UTest I18nTest__AutoMeansFollowTheSystem{"I18nTest.AutoMeansFollowTheSystem", [] {
     // "" and "auto" both un-pin. Spelled as two cases because `--lang auto` is
     // how a user goes back to following the system after pinning, and an
     // implementation that only cleared on "" would silently keep the pin.
@@ -155,7 +155,7 @@ Suite I18nTest__AutoMeansFollowTheSystem{"I18nTest.AutoMeansFollowTheSystem", []
     }
 }};
 
-Suite I18nTest__ChineseOverridesEnglish{"I18nTest.ChineseOverridesEnglish", [] {
+UTest I18nTest__ChineseOverridesEnglish{"I18nTest.ChineseOverridesEnglish", [] {
     xlings::i18n::set_language("en");
     const auto en = xlings::i18n::tr("help.usage");
     xlings::i18n::set_language("zh");
@@ -164,7 +164,7 @@ Suite I18nTest__ChineseOverridesEnglish{"I18nTest.ChineseOverridesEnglish", [] {
     expect(ne(zh, en)) << "zh did not override a key it defines";
 }};
 
-Suite I18nTest__MissingChineseKeyFallsBackToEnglishPerKey{"I18nTest.MissingChineseKeyFallsBackToEnglishPerKey", [] {
+UTest I18nTest__MissingChineseKeyFallsBackToEnglishPerKey{"I18nTest.MissingChineseKeyFallsBackToEnglishPerKey", [] {
     // The overlay is per KEY, not per file: a language that translates some of
     // the catalogue must still render the rest, or landing a translation
     // incrementally would blank out everything not yet done.
@@ -176,7 +176,7 @@ Suite I18nTest__MissingChineseKeyFallsBackToEnglishPerKey{"I18nTest.MissingChine
     expect(ne(v, "common.builtin"));
 }};
 
-Suite I18nTest__EnglishIsComplete{"I18nTest.EnglishIsComplete", [] {
+UTest I18nTest__EnglishIsComplete{"I18nTest.EnglishIsComplete", [] {
     // English is the base and the last stop before a key renders as itself, so
     // an empty entry here would put a blank where a label belongs.
     xlings::i18n::set_language("en");
@@ -187,7 +187,7 @@ Suite I18nTest__EnglishIsComplete{"I18nTest.EnglishIsComplete", [] {
     }
 }};
 
-Suite I18nTest__UnknownKeyRendersAsItselfNotAsBlank{"I18nTest.UnknownKeyRendersAsItselfNotAsBlank", [] {
+UTest I18nTest__UnknownKeyRendersAsItselfNotAsBlank{"I18nTest.UnknownKeyRendersAsItselfNotAsBlank", [] {
     // A key nobody translated has to be visible and greppable. Returning ""
     // would silently delete a label and leave an empty column, which is the
     // failure mode this whole release is about.
@@ -195,7 +195,7 @@ Suite I18nTest__UnknownKeyRendersAsItselfNotAsBlank{"I18nTest.UnknownKeyRendersA
     expect(eq(xlings::i18n::tr("nobody.defined.this"), "nobody.defined.this"));
 }};
 
-Suite I18nTest__TheFallbackChainEndsInEnglish{"I18nTest.TheFallbackChainEndsInEnglish", [] {
+UTest I18nTest__TheFallbackChainEndsInEnglish{"I18nTest.TheFallbackChainEndsInEnglish", [] {
     using xlings::i18n::fallback_chain;
     expect(eq(fallback_chain("zh_CN.UTF-8"), (std::vector<std::string>{"zh-CN", "zh", "en"})));
     expect(eq(fallback_chain("en-GB"), (std::vector<std::string>{"en-GB", "en"})));
@@ -206,7 +206,7 @@ Suite I18nTest__TheFallbackChainEndsInEnglish{"I18nTest.TheFallbackChainEndsInEn
     expect(eq(xlings::i18n::language(), "zh"));
 }};
 
-Suite I18nTest__DomainsKeepTheirOwnWordsAndAreChecked{"I18nTest.DomainsKeepTheirOwnWordsAndAreChecked", [] {
+UTest I18nTest__DomainsKeepTheirOwnWordsAndAreChecked{"I18nTest.DomainsKeepTheirOwnWordsAndAreChecked", [] {
     using xlings::i18n::Entry;
     static constexpr Entry en[] = {{"test.dom.hello", "hello {}"}, {"test.dom.bye", "bye"}};
     static constexpr Entry zh[] = {{"test.dom.hello", "你好 {}"}, {"test.dom.orphan", "孤儿"}};
@@ -221,7 +221,7 @@ Suite I18nTest__DomainsKeepTheirOwnWordsAndAreChecked{"I18nTest.DomainsKeepTheir
     expect(static_cast<bool>(xlings::i18n::check("xlings").empty())) << xlings::i18n::check("xlings").front();
 }};
 
-Suite I18nTest__PickReadsDataAlongTheChain{"I18nTest.PickReadsDataAlongTheChain", [] {
+UTest I18nTest__PickReadsDataAlongTheChain{"I18nTest.PickReadsDataAlongTheChain", [] {
     xlings::i18n::set_language("zh");
     expect(eq(xlings::i18n::pick({{"en", "Compositor"}, {"zh", "合成器"}}), "合成器"));
     expect(eq(xlings::i18n::pick({{"en", "Compositor"}}), "Compositor"));
@@ -230,7 +230,7 @@ Suite I18nTest__PickReadsDataAlongTheChain{"I18nTest.PickReadsDataAlongTheChain"
     expect(eq(xlings::i18n::pick({{"zh-CN", "只有中文"}}), "只有中文")) << "any, rather than nothing";
 }};
 
-Suite I18nTest__TranslateFormat{"I18nTest.TranslateFormat", [] {
+UTest I18nTest__TranslateFormat{"I18nTest.TranslateFormat", [] {
     xlings::i18n::set_language("en");
     const auto msg = xlings::i18n::trf("{} installed", std::string("gcc@15.1.0"));
     expect(ne(msg.find("gcc@15.1.0"), std::string::npos));
@@ -240,7 +240,7 @@ Suite I18nTest__TranslateFormat{"I18nTest.TranslateFormat", [] {
 // ============================================================
 // log tests
 // ============================================================
-Suite LogTest__SetLevelByString{"LogTest.SetLevelByString", [] {
+UTest LogTest__SetLevelByString{"LogTest.SetLevelByString", [] {
     // Should not crash
     xlings::log::set_level("debug");
     xlings::log::set_level("info");
@@ -248,17 +248,17 @@ Suite LogTest__SetLevelByString{"LogTest.SetLevelByString", [] {
     xlings::log::set_level("error");
 }};
 
-Suite LogTest__SetLevelByEnum{"LogTest.SetLevelByEnum", [] {
+UTest LogTest__SetLevelByEnum{"LogTest.SetLevelByEnum", [] {
     xlings::log::set_level(xlings::log::Level::Debug);
     xlings::log::set_level(xlings::log::Level::Error);
 }};
 
-Suite LogTest__SetAndClearContext{"LogTest.SetAndClearContext", [] {
+UTest LogTest__SetAndClearContext{"LogTest.SetAndClearContext", [] {
     xlings::log::set_context("test-pkg");
     xlings::log::clear_context();
 }};
 
-Suite LogTest__LogToFile{"LogTest.LogToFile", [] {
+UTest LogTest__LogToFile{"LogTest.LogToFile", [] {
     namespace fs = std::filesystem;
     auto tmpFile = fs::temp_directory_path() / "xlings_test_log.txt";
     // Remove if exists
@@ -295,7 +295,7 @@ Suite LogTest__LogToFile{"LogTest.LogToFile", [] {
 // ============================================================
 // utils tests
 // ============================================================
-Suite UtilsTest__SplitString{"UtilsTest.SplitString", [] {
+UTest UtilsTest__SplitString{"UtilsTest.SplitString", [] {
     auto parts = xlings::utils::split_string("a:b:c", ':');
     expect(fatal(eq(parts.size(), 3u)));
     expect(eq(parts[0], "a"));
@@ -303,29 +303,29 @@ Suite UtilsTest__SplitString{"UtilsTest.SplitString", [] {
     expect(eq(parts[2], "c"));
 }};
 
-Suite UtilsTest__SplitStringEmpty{"UtilsTest.SplitStringEmpty", [] {
+UTest UtilsTest__SplitStringEmpty{"UtilsTest.SplitStringEmpty", [] {
     auto parts = xlings::utils::split_string("", ',');
     // Empty string splits to 0 parts with std::views::split
     expect(eq(parts.size(), 0u));
 }};
 
-Suite UtilsTest__TrimString{"UtilsTest.TrimString", [] {
+UTest UtilsTest__TrimString{"UtilsTest.TrimString", [] {
     expect(eq(xlings::utils::trim_string("  hello  "), "hello"));
     expect(eq(xlings::utils::trim_string("hello"), "hello"));
     expect(eq(xlings::utils::trim_string(""), ""));
 }};
 
-Suite UtilsTest__StripAnsi{"UtilsTest.StripAnsi", [] {
+UTest UtilsTest__StripAnsi{"UtilsTest.StripAnsi", [] {
     auto cleaned = xlings::utils::strip_ansi("\x1b[31mred\x1b[0m");
     expect(eq(cleaned, "red"));
 }};
 
-Suite UtilsTest__GetEnvOrDefault{"UtilsTest.GetEnvOrDefault", [] {
+UTest UtilsTest__GetEnvOrDefault{"UtilsTest.GetEnvOrDefault", [] {
     auto val = xlings::utils::get_env_or_default("XLINGS_TEST_NONEXISTENT_12345", "fallback");
     expect(eq(val, "fallback"));
 }};
 
-Suite CompactGitTest__MissingGitWithNeverInstallReturnsFalse{"CompactGitTest.MissingGitWithNeverInstallReturnsFalse", [] {
+UTest CompactGitTest__MissingGitWithNeverInstallReturnsFalse{"CompactGitTest.MissingGitWithNeverInstallReturnsFalse", [] {
     namespace fs = std::filesystem;
 
     auto missingGit = fs::temp_directory_path() / "xlings_missing_git_for_compact_test" / "git";
@@ -342,7 +342,7 @@ Suite CompactGitTest__MissingGitWithNeverInstallReturnsFalse{"CompactGitTest.Mis
     fs::remove_all(missingGit.parent_path());
 }};
 
-Suite CompactGitTest__MissingGitHonorsNoAutoInstallFlag{"CompactGitTest.MissingGitHonorsNoAutoInstallFlag", [] {
+UTest CompactGitTest__MissingGitHonorsNoAutoInstallFlag{"CompactGitTest.MissingGitHonorsNoAutoInstallFlag", [] {
     namespace fs = std::filesystem;
 
     auto missingGit = fs::temp_directory_path() / "xlings_missing_git_no_auto_test" / "git";
@@ -359,31 +359,31 @@ Suite CompactGitTest__MissingGitHonorsNoAutoInstallFlag{"CompactGitTest.MissingG
 }};
 
 // ── compact::git CA bundle resolution (#378) ──
-Suite CompactGitTest__CaBundleDefaultPresentReturnsEmpty{"CompactGitTest.CaBundleDefaultPresentReturnsEmpty", [] {
+UTest CompactGitTest__CaBundleDefaultPresentReturnsEmpty{"CompactGitTest.CaBundleDefaultPresentReturnsEmpty", [] {
     auto exists = [](const std::string& p) { return p == "/etc/ssl/cert.pem"; };
     expect(eq(xlings::compact::git::resolve_ca_bundle(exists), ""));
 }};
 
-Suite CompactGitTest__CaBundleDebianLayout{"CompactGitTest.CaBundleDebianLayout", [] {
+UTest CompactGitTest__CaBundleDebianLayout{"CompactGitTest.CaBundleDebianLayout", [] {
     auto exists = [](const std::string& p) {
         return p == "/etc/ssl/certs/ca-certificates.crt";
     };
     expect(eq(xlings::compact::git::resolve_ca_bundle(exists), "/etc/ssl/certs/ca-certificates.crt"));
 }};
 
-Suite CompactGitTest__CaBundleRhelLayout{"CompactGitTest.CaBundleRhelLayout", [] {
+UTest CompactGitTest__CaBundleRhelLayout{"CompactGitTest.CaBundleRhelLayout", [] {
     auto exists = [](const std::string& p) {
         return p == "/etc/pki/tls/certs/ca-bundle.crt";
     };
     expect(eq(xlings::compact::git::resolve_ca_bundle(exists), "/etc/pki/tls/certs/ca-bundle.crt"));
 }};
 
-Suite CompactGitTest__CaBundleNothingFoundReturnsEmpty{"CompactGitTest.CaBundleNothingFoundReturnsEmpty", [] {
+UTest CompactGitTest__CaBundleNothingFoundReturnsEmpty{"CompactGitTest.CaBundleNothingFoundReturnsEmpty", [] {
     auto exists = [](const std::string&) { return false; };
     expect(eq(xlings::compact::git::resolve_ca_bundle(exists), ""));
 }};
 
-Suite XimRepoTest__SyncWithoutGitPreservesExistingSnapshot{"XimRepoTest.SyncWithoutGitPreservesExistingSnapshot", [] {
+UTest XimRepoTest__SyncWithoutGitPreservesExistingSnapshot{"XimRepoTest.SyncWithoutGitPreservesExistingSnapshot", [] {
     namespace fs = std::filesystem;
 
     auto root = fs::temp_directory_path() / "xlings_sync_without_git_test";
@@ -415,7 +415,7 @@ Suite XimRepoTest__SyncWithoutGitPreservesExistingSnapshot{"XimRepoTest.SyncWith
 // Regression guard (2026-06-30 analysis): a fallback git clone must NEVER
 // destroy an artifact-managed index (pkgs/ + .xlings-index-version, no .git).
 // Wiping the version marker strands the official index on git permanently.
-Suite XimRepoTest__SyncPreservesArtifactManagedIndexNotDestroyed{"XimRepoTest.SyncPreservesArtifactManagedIndexNotDestroyed", [] {
+UTest XimRepoTest__SyncPreservesArtifactManagedIndexNotDestroyed{"XimRepoTest.SyncPreservesArtifactManagedIndexNotDestroyed", [] {
     namespace fs = std::filesystem;
     auto root = fs::temp_directory_path() / "xlings_sync_preserve_artifact_test";
     auto repo = root / "xim-pkgindex";
@@ -453,7 +453,7 @@ Suite XimRepoTest__SyncPreservesArtifactManagedIndexNotDestroyed{"XimRepoTest.Sy
 // ============================================================
 // cmdline tests
 // ============================================================
-Suite CmdlineTest__BasicParse{"CmdlineTest.BasicParse", [] {
+UTest CmdlineTest__BasicParse{"CmdlineTest.BasicParse", [] {
     using namespace mcpplibs;
     auto app = cmdline::App("test")
         .version("1.0")
@@ -471,7 +471,7 @@ Suite CmdlineTest__BasicParse{"CmdlineTest.BasicParse", [] {
     expect(eq(result->subcommand_name(), "install"));
 }};
 
-Suite CmdlineTest__GlobalOptionPropagation{"CmdlineTest.GlobalOptionPropagation", [] {
+UTest CmdlineTest__GlobalOptionPropagation{"CmdlineTest.GlobalOptionPropagation", [] {
     using namespace mcpplibs;
     bool actionCalled { false };
     auto app = cmdline::App("test")
@@ -489,7 +489,7 @@ Suite CmdlineTest__GlobalOptionPropagation{"CmdlineTest.GlobalOptionPropagation"
     expect(static_cast<bool>(actionCalled));
 }};
 
-Suite CmdlineTest__HelpTriggersNonError{"CmdlineTest.HelpTriggersNonError", [] {
+UTest CmdlineTest__HelpTriggersNonError{"CmdlineTest.HelpTriggersNonError", [] {
     using namespace mcpplibs;
     auto app = cmdline::App("test").version("1.0");
     auto result = app.parse_from("test --help");
@@ -497,7 +497,7 @@ Suite CmdlineTest__HelpTriggersNonError{"CmdlineTest.HelpTriggersNonError", [] {
     expect(!static_cast<bool>(result.error().is_error()));
 }};
 
-Suite CmdlineTest__UnknownOptionIsError{"CmdlineTest.UnknownOptionIsError", [] {
+UTest CmdlineTest__UnknownOptionIsError{"CmdlineTest.UnknownOptionIsError", [] {
     using namespace mcpplibs;
     auto app = cmdline::App("test");
     auto result = app.parse_from("test --bogus");
@@ -508,7 +508,7 @@ Suite CmdlineTest__UnknownOptionIsError{"CmdlineTest.UnknownOptionIsError", [] {
 // ============================================================
 // UI tests (non-interactive only)
 // ============================================================
-Suite UiTest__PrintProgressNocrash{"UiTest.PrintProgressNocrash", [] {
+UTest UiTest__PrintProgressNocrash{"UiTest.PrintProgressNocrash", [] {
     using namespace xlings::ui;
     std::vector<StatusEntry> entries = {
         { "glibc@2.39",    Phase::Done,        1.0f, "" },
@@ -519,7 +519,7 @@ Suite UiTest__PrintProgressNocrash{"UiTest.PrintProgressNocrash", [] {
     print_progress(entries);
 }};
 
-Suite UiTest__PhaseLabels{"UiTest.PhaseLabels", [] {
+UTest UiTest__PhaseLabels{"UiTest.PhaseLabels", [] {
     using namespace xlings::ui;
     expect(eq(phase_label(Phase::Pending), "pending"));
     expect(eq(phase_label(Phase::Done), "done"));
@@ -538,7 +538,7 @@ Suite UiTest__PhaseLabels{"UiTest.PhaseLabels", [] {
 // Display only. `${XLINGS_HOME}` stays the storage placeholder in the
 // version database; this one is never read back.
 // ============================================================
-Suite DisplayPath__LeavesAPathOutsideTheHomeAlone{"DisplayPath.LeavesAPathOutsideTheHomeAlone", [] {
+UTest DisplayPath__LeavesAPathOutsideTheHomeAlone{"DisplayPath.LeavesAPathOutsideTheHomeAlone", [] {
     // Substituting a prefix that does not apply would misstate where the
     // file is -- worse than the verbosity it saves. "Unchanged" includes the
     // separators: an earlier version normalized them and turned /usr/lib
@@ -547,7 +547,7 @@ Suite DisplayPath__LeavesAPathOutsideTheHomeAlone{"DisplayPath.LeavesAPathOutsid
     expect(eq(xlings::Config::display_path(outside), outside.string()));
 }};
 
-Suite DisplayPath__DoesNotMatchOnAPartialComponent{"DisplayPath.DoesNotMatchOnAPartialComponent", [] {
+UTest DisplayPath__DoesNotMatchOnAPartialComponent{"DisplayPath.DoesNotMatchOnAPartialComponent", [] {
     // A sibling directory whose name merely starts with the home's is not
     // inside it: ".xlings-backup" must not become "@xlings-backup".
     const auto& home = xlings::Config::paths().homeDir;
@@ -557,7 +557,7 @@ Suite DisplayPath__DoesNotMatchOnAPartialComponent{"DisplayPath.DoesNotMatchOnAP
     expect(eq(xlings::Config::display_path(sibling), sibling.string()));
 }};
 
-Suite DisplayPath__RewritesTheHomeAndItsChildren{"DisplayPath.RewritesTheHomeAndItsChildren", [] {
+UTest DisplayPath__RewritesTheHomeAndItsChildren{"DisplayPath.RewritesTheHomeAndItsChildren", [] {
     const auto& home = xlings::Config::paths().homeDir;
     if (home.empty()) skip((std::ostringstream{} << "no home resolved in this environment").str());
     expect(eq(xlings::Config::display_path(home), "@xlings"));
@@ -567,7 +567,7 @@ Suite DisplayPath__RewritesTheHomeAndItsChildren{"DisplayPath.RewritesTheHomeAnd
     expect(eq(xlings::Config::display_path(home / "data" / "xpkgs"), (std::filesystem::path("@xlings") / "data" / "xpkgs").string()));
 }};
 
-Suite DisplayPath__NormalizesBeforeComparing{"DisplayPath.NormalizesBeforeComparing", [] {
+UTest DisplayPath__NormalizesBeforeComparing{"DisplayPath.NormalizesBeforeComparing", [] {
     const auto& home = xlings::Config::paths().homeDir;
     if (home.empty()) skip((std::ostringstream{} << "no home resolved in this environment").str());
     // A path that reaches the same place by a longer route still belongs to

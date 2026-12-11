@@ -13,7 +13,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-Suite AdminSteps__AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot{"AdminSteps.AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot", tag{"area:xim"}, clause{"RECIPE-ADMIN-STEP"}, clause{"ELEVATION-NOBODY-TO-ASK"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
+E2E AdminSteps__AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot{"AdminSteps.AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot", tag{"area:xim"}, clause{"RECIPE-ADMIN-STEP"}, clause{"ELEVATION-NOBODY-TO-ASK"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("admin-steps");
     const auto repo = home.root() / "index";
     const auto primary = home.root() / "primary";

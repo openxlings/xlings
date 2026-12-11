@@ -195,7 +195,7 @@ struct Desk {
 // A covered window's bookmark comes out from under the window over it, at
 // its right edge -- a ribbon under a book's cover, in its own colour (design
 // 2026-10-24 §9.4, S6): its root under the cover, the rest on the screen.
-Suite LubanDesktopBus__ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt{"LubanDesktopBus.ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-BOOKMARK-TABS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanDesktopBus__ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt{"LubanDesktopBus.ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-BOOKMARK-TABS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
     if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
@@ -227,7 +227,7 @@ Suite LubanDesktopBus__ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt{"
 // The settings are a window of their own (design 2026-10-24 §9.6, S7): opened
 // at a page, it is laid out as any window, its page is clicked, its keys are
 // its own, Esc closes it, and it comes back at the page asked.
-Suite LubanDesktopBus__TheSettingsAreAWindowOfTheirOwn{"LubanDesktopBus.TheSettingsAreAWindowOfTheirOwn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SETTINGS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanDesktopBus__TheSettingsAreAWindowOfTheirOwn{"LubanDesktopBus.TheSettingsAreAWindowOfTheirOwn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SETTINGS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
     if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
@@ -291,7 +291,7 @@ std::array<int, 3> png_at_(const std::string& png, int width, int x, int y) {
 // The wallpaper (design 2026-10-24 §9.7, S8): a colour of the settings', a
 // workspace's own; the engine on the background layer, moving; paused while
 // a window covers the screen.
-Suite LubanDesktopBus__TheWallpaperIsAColourAPictureOrTheEngine{"LubanDesktopBus.TheWallpaperIsAColourAPictureOrTheEngine", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WALLPAPER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanDesktopBus__TheWallpaperIsAColourAPictureOrTheEngine{"LubanDesktopBus.TheWallpaperIsAColourAPictureOrTheEngine", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WALLPAPER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
     if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
@@ -327,7 +327,7 @@ Suite LubanDesktopBus__TheWallpaperIsAColourAPictureOrTheEngine{"LubanDesktopBus
     }
 }};
 
-Suite LubanDesktopBus__ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus{"LubanDesktopBus.ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, clause{"LUBAN-BUS-DESKTOP"}, clause{"LUBAN-DISPLAY-HOTPLUG"}, clause{"LUBAN-DESKTOP-APP-LOGS"}, clause{"LUBAN-DESKTOP-SESSION-END"}, clause{"LUBAN-CLIPBOARD-SESSION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanDesktopBus__ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus{"LubanDesktopBus.ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, clause{"LUBAN-BUS-DESKTOP"}, clause{"LUBAN-DISPLAY-HOTPLUG"}, clause{"LUBAN-DESKTOP-APP-LOGS"}, clause{"LUBAN-DESKTOP-SESSION-END"}, clause{"LUBAN-CLIPBOARD-SESSION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
     if (!luban) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
@@ -560,7 +560,7 @@ print(" ".join(names))
 // `desktop-control` -- reading its state is not -- the supervisor's own ops
 // too but its status; with the grant they are done. Every decision on an
 // agent is recorded; the owner needs no grant.
-Suite LubanDesktopBus__AnAgentDrivesADesktopOnlyWithItsGrant{"LubanDesktopBus.AnAgentDrivesADesktopOnlyWithItsGrant", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-CONTROL-GRANT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanDesktopBus__AnAgentDrivesADesktopOnlyWithItsGrant{"LubanDesktopBus.AnAgentDrivesADesktopOnlyWithItsGrant", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-CONTROL-GRANT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
     if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
@@ -598,7 +598,7 @@ Suite LubanDesktopBus__AnAgentDrivesADesktopOnlyWithItsGrant{"LubanDesktopBus.An
 // size, showing a workspace nobody shows; its picture is that output's, its
 // pointer lands there; a window carried across lands in its workspace; gone,
 // its workspace is remembered and comes back with it.
-Suite LubanDesktopBus__AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn{"LubanDesktopBus.AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-MULTI-OUTPUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanDesktopBus__AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn{"LubanDesktopBus.AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-MULTI-OUTPUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
     if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
@@ -667,7 +667,7 @@ Suite LubanDesktopBus__AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn{"L
 // session's selection as image/png; a program in the session copying an
 // image (data-control, as wl-copy does) gives it to the display -- its type
 // and size said, never its content.
-Suite LubanDesktopBus__AnImageCrossesTheClipboardBothWays{"LubanDesktopBus.AnImageCrossesTheClipboardBothWays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLIPBOARD-IMAGE"}, clause{"LUBAN-CLIPBOARD-FILES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanDesktopBus__AnImageCrossesTheClipboardBothWays{"LubanDesktopBus.AnImageCrossesTheClipboardBothWays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLIPBOARD-IMAGE"}, clause{"LUBAN-CLIPBOARD-FILES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
     if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());

@@ -24,7 +24,7 @@ std::string bytes(const fs::path& file, std::size_t offset, std::size_t n) {
 
 // Images are made on Linux (`subos export` refuses elsewhere); on Windows
 // libarchive's ISO writer looks the boot file up by a native path.
-Suite ArchiveFormats__ACdImageCarriesAnElToritoRecordForItsBootFile{"ArchiveFormats.ACdImageCarriesAnElToritoRecordForItsBootFile", tag{"area:luban"}, clause{"LUBAN-ISO"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest ArchiveFormats__ACdImageCarriesAnElToritoRecordForItsBootFile{"ArchiveFormats.ACdImageCarriesAnElToritoRecordForItsBootFile", tag{"area:luban"}, clause{"LUBAN-ISO"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("iso-write");
     auto tree = home.root() / "tree";
     if (const char* from = std::getenv("XTEST_ISO_FROM"); from && *from) tree = from;   // a real one, by hand
@@ -43,7 +43,7 @@ Suite ArchiveFormats__ACdImageCarriesAnElToritoRecordForItsBootFile{"ArchiveForm
     expect(eq(bytes(iso, 17 * 2048 + 7, 23), "EL TORITO SPECIFICATION"));
 }};
 
-Suite ArchiveFormats__AnInitramfsIsNewcCpioWithAConsole{"ArchiveFormats.AnInitramfsIsNewcCpioWithAConsole", tag{"area:luban"}, clause{"LUBAN-ISO"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest ArchiveFormats__AnInitramfsIsNewcCpioWithAConsole{"ArchiveFormats.AnInitramfsIsNewcCpioWithAConsole", tag{"area:luban"}, clause{"LUBAN-ISO"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("cpio-write");
     const auto tree = home.root() / "tree";
     tk::write_file(tree / "sbin/init", "#!/bin/sh\n");

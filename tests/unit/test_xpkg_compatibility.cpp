@@ -29,7 +29,7 @@ mcpplibs::xpkg::Package with_entry(
 
 // A resource that enumerates its architectures is describing artifacts, so a
 // missing one is a real answer: refuse, before any request is made.
-Suite XpkgCompatibility__StrongEvidenceRefusesAMissingArch{"XpkgCompatibility.StrongEvidenceRefusesAMissingArch", [] {
+UTest XpkgCompatibility__StrongEvidenceRefusesAMissingArch{"XpkgCompatibility.StrongEvidenceRefusesAMissingArch", [] {
     mcpplibs::xpkg::PlatformResource entry;
     entry.archs["x86_64"] = {.url = "https://example.invalid/x86_64.tar.gz"};
     auto package = with_entry("d2x", {"x86_64"}, "linux", "1.0.0", entry);
@@ -50,7 +50,7 @@ Suite XpkgCompatibility__StrongEvidenceRefusesAMissingArch{"XpkgCompatibility.St
 
 // Per-arch checksums are the same kind of claim, and so are per-arch upstream
 // aliases -- all three are what a V2 recipe writes.
-Suite XpkgCompatibility__PerArchChecksumsAndAliasesAreStrongToo{"XpkgCompatibility.PerArchChecksumsAndAliasesAreStrongToo", [] {
+UTest XpkgCompatibility__PerArchChecksumsAndAliasesAreStrongToo{"XpkgCompatibility.PerArchChecksumsAndAliasesAreStrongToo", [] {
     mcpplibs::xpkg::PlatformResource checksums;
     checksums.url = "https://example.invalid/tool-${arch}.tar.gz";
     checksums.sha256_by_arch["aarch64"] = "aa";
@@ -81,7 +81,7 @@ Suite XpkgCompatibility__PerArchChecksumsAndAliasesAreStrongToo{"XpkgCompatibili
 // artifact upstream ships. Refusing on the union rejects the very archive the
 // recipe was about to download. Same shape for `git`, `make`, `gcc` and ~60
 // other spec-V1 recipes on Linux aarch64.
-Suite XpkgCompatibility__WeakEvidenceInstallsAndOnlyAdvises{"XpkgCompatibility.WeakEvidenceInstallsAndOnlyAdvises", [] {
+UTest XpkgCompatibility__WeakEvidenceInstallsAndOnlyAdvises{"XpkgCompatibility.WeakEvidenceInstallsAndOnlyAdvises", [] {
     mcpplibs::xpkg::PlatformResource entry;
     entry.url = "https://go.dev/dl/go1.26.2.darwin-arm64.tar.gz";
     auto go = with_entry("go", {"x86_64"}, "macosx", "1.26.2", entry);
@@ -104,7 +104,7 @@ Suite XpkgCompatibility__WeakEvidenceInstallsAndOnlyAdvises{"XpkgCompatibility.W
 // A template (type = "subos", a Luban edition) ships no artifact: its archs
 // is the only statement of where it runs, so it decides -- an x86_64 edition
 // on aarch64 is refused before anything is made.
-Suite XpkgCompatibility__ATemplatesArchsDecide{"XpkgCompatibility.ATemplatesArchsDecide", [] {
+UTest XpkgCompatibility__ATemplatesArchsDecide{"XpkgCompatibility.ATemplatesArchsDecide", [] {
     mcpplibs::xpkg::PlatformResource entry;   // a template: nothing to download
     auto tiny = with_entry("luban-tiny", {"x86_64"}, "linux", "0.1.0", entry);
     tiny.type = mcpplibs::xpkg::PackageType::Subos;
@@ -120,7 +120,7 @@ Suite XpkgCompatibility__ATemplatesArchsDecide{"XpkgCompatibility.ATemplatesArch
 
 // An ${arch} template or an XLINGS_RES resource is arch-parametric by
 // construction. Nothing local can bound the set, so nothing local refuses.
-Suite XpkgCompatibility__OpenEvidenceNeverRefuses{"XpkgCompatibility.OpenEvidenceNeverRefuses", [] {
+UTest XpkgCompatibility__OpenEvidenceNeverRefuses{"XpkgCompatibility.OpenEvidenceNeverRefuses", [] {
     mcpplibs::xpkg::PlatformResource templated;
     templated.url = "https://example.invalid/tool-linux-${arch}.tar.gz";
     auto byTemplate = with_entry("tool", {"x86_64"}, "linux", "1.0.0", templated);
@@ -142,7 +142,7 @@ Suite XpkgCompatibility__OpenEvidenceNeverRefuses{"XpkgCompatibility.OpenEvidenc
                                            "linux", "aarch64").supported));
 }};
 
-Suite XpkgCompatibility__ArmAliasesMatchAndEmptyMeansPortable{"XpkgCompatibility.ArmAliasesMatchAndEmptyMeansPortable", [] {
+UTest XpkgCompatibility__ArmAliasesMatchAndEmptyMeansPortable{"XpkgCompatibility.ArmAliasesMatchAndEmptyMeansPortable", [] {
     mcpplibs::xpkg::PlatformResource entry;
     entry.url = "https://example.invalid/tool.tar.gz";
 
@@ -161,7 +161,7 @@ Suite XpkgCompatibility__ArmAliasesMatchAndEmptyMeansPortable{"XpkgCompatibility
 
 // No entry at all (unknown OS, unknown version) can only ever fall back to the
 // package claim, which is never enough to refuse.
-Suite XpkgCompatibility__AMissingEntryCannotRefuse{"XpkgCompatibility.AMissingEntryCannotRefuse", [] {
+UTest XpkgCompatibility__AMissingEntryCannotRefuse{"XpkgCompatibility.AMissingEntryCannotRefuse", [] {
     mcpplibs::xpkg::PlatformResource entry;
     entry.url = "https://example.invalid/tool.tar.gz";
     auto package = with_entry("tool", {"x86_64"}, "linux", "1.0.0", entry);
@@ -174,7 +174,7 @@ Suite XpkgCompatibility__AMissingEntryCannotRefuse{"XpkgCompatibility.AMissingEn
 
 // `latest -> 1.0.0` must reach the real resource, and a recipe whose aliases
 // form a cycle must report "no entry" rather than spin.
-Suite XpkgCompatibility__VersionAliasesAreFollowedAndBounded{"XpkgCompatibility.VersionAliasesAreFollowedAndBounded", [] {
+UTest XpkgCompatibility__VersionAliasesAreFollowedAndBounded{"XpkgCompatibility.VersionAliasesAreFollowedAndBounded", [] {
     mcpplibs::xpkg::PlatformResource concrete;
     concrete.archs["aarch64"] = {.url = "https://example.invalid/arm.tar.gz"};
     mcpplibs::xpkg::PlatformResource alias;

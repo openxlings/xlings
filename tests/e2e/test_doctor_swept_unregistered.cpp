@@ -88,7 +88,7 @@ std::string why(const tk::RunResult& r) {
 
 }  // namespace
 
-Suite DoctorSweptUnregistered__OneFixConvergesAndTheDirectoryIsAFreshInstall{"DoctorSweptUnregistered.OneFixConvergesAndTheDirectoryIsAFreshInstall", tag{"area:self"}, tag{"medium"}, clause{"DOCTOR-SWEPT-UNREGISTERED"}, clause{"DOCTOR-LADDER"}, cap::xlings_bin, [] {
+E2E DoctorSweptUnregistered__OneFixConvergesAndTheDirectoryIsAFreshInstall{"DoctorSweptUnregistered.OneFixConvergesAndTheDirectoryIsAFreshInstall", tag{"area:self"}, tag{"medium"}, clause{"DOCTOR-SWEPT-UNREGISTERED"}, clause{"DOCTOR-LADDER"}, cap::xlings_bin, [] {
     auto home = seeded_home();
     const auto payload = home.dir() / "data/xpkgs/fixture-x-swept/1.0.0";
     // The payload as the sweep left it, never installed through this home: no
@@ -118,7 +118,7 @@ Suite DoctorSweptUnregistered__OneFixConvergesAndTheDirectoryIsAFreshInstall{"Do
 // The installer, not the recipe, deletes the directory a removal takes out:
 // after the hook, whatever the hook did. A recipe whose hook reclaims nothing
 // leaves nothing behind.
-Suite DoctorSweptUnregistered__RemovalDeletesTheDirectoryAfterTheHook{"DoctorSweptUnregistered.RemovalDeletesTheDirectoryAfterTheHook", tag{"area:xim"}, clause{"DOCTOR-SWEPT-UNREGISTERED"}, cap::xlings_bin, [] {
+E2E DoctorSweptUnregistered__RemovalDeletesTheDirectoryAfterTheHook{"DoctorSweptUnregistered.RemovalDeletesTheDirectoryAfterTheHook", tag{"area:xim"}, clause{"DOCTOR-SWEPT-UNREGISTERED"}, cap::xlings_bin, [] {
     auto home = seeded_home();
     const auto payload = home.dir() / "data/xpkgs/fixture-x-swept/1.0.0";
     tk::write_file(payload / "bin/swept", "stale\n");

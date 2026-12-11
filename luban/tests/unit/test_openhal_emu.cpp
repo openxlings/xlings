@@ -30,7 +30,7 @@ std::vector<wire::Message> messages_(std::string_view bytes) {
 
 }  // namespace
 
-Suite OpenhalEmu__AModeARoleAndADisplaysNamesAreWhatTheSpecSays{"OpenhalEmu.AModeARoleAndADisplaysNamesAreWhatTheSpecSays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, [] {
+UTest OpenhalEmu__AModeARoleAndADisplaysNamesAreWhatTheSpecSays{"OpenhalEmu.AModeARoleAndADisplaysNamesAreWhatTheSpecSays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, [] {
     expect(eq(hd::parse_mode("1920x1080@1.25"), (hd::Mode{1920, 1080, 1.25})));
     expect(eq(hd::parse_mode("2560x1440"), (hd::Mode{2560, 1440, 1.0})));
     expect(eq(hd::format_mode({1920, 1080, 1.25}), "1920x1080@1.25"));
@@ -46,7 +46,7 @@ Suite OpenhalEmu__AModeARoleAndADisplaysNamesAreWhatTheSpecSays{"OpenhalEmu.AMod
     expect(eq(hd::control_path("host/a/device/display/3"), "host/a/device/display/3/control"));
 }};
 
-Suite OpenhalEmu__AVirtualDisplayKeepsWhatIsDrawnOnItAndPacesIt{"OpenhalEmu.AVirtualDisplayKeepsWhatIsDrawnOnItAndPacesIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, [] {
+UTest OpenhalEmu__AVirtualDisplayKeepsWhatIsDrawnOnItAndPacesIt{"OpenhalEmu.AVirtualDisplayKeepsWhatIsDrawnOnItAndPacesIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, [] {
     emu::VirtualDisplay v({64, 32, 1.0});
     // Hello for hello: its size and that it paces.
     auto back = messages_(v.feed(wire::encode('h', "1")));
@@ -110,7 +110,7 @@ Suite OpenhalEmu__AVirtualDisplayKeepsWhatIsDrawnOnItAndPacesIt{"OpenhalEmu.AVir
     expect(static_cast<bool>(beside.hello().ends_with(" extend virtual-1")));
 }};
 
-Suite OpenhalEmu__InputStepsAreTheEventsAWindowGives{"OpenhalEmu.InputStepsAreTheEventsAWindowGives", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, [] {
+UTest OpenhalEmu__InputStepsAreTheEventsAWindowGives{"OpenhalEmu.InputStepsAreTheEventsAWindowGives", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, [] {
     expect(eq(emu::parse_chord("Super+s")->keysym, std::uint32_t{'s'}));
     expect(eq(emu::parse_chord("Super+s")->mods, std::uint32_t{opensal::Super}));
     expect(eq(emu::parse_chord("Ctrl+Shift+v")->mods, std::uint32_t{opensal::Ctrl | opensal::Shift}));
@@ -156,7 +156,7 @@ Suite OpenhalEmu__InputStepsAreTheEventsAWindowGives{"OpenhalEmu.InputStepsAreTh
 // Frames by reference (opensal 0.7 Region): the rows in a region both sides
 // map, an 'r' message saying where -- what a machine's ivshmem BAR and a
 // desktop's frames file carry; the hello says it is taken.
-Suite OpenhalEmu__AFrameByReferenceIsReadInTheRegion{"OpenhalEmu.AFrameByReferenceIsReadInTheRegion", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-SHARED-FRAMES"}, [] {
+UTest OpenhalEmu__AFrameByReferenceIsReadInTheRegion{"OpenhalEmu.AFrameByReferenceIsReadInTheRegion", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-SHARED-FRAMES"}, [] {
     const auto f = wire::encode_region_frame({.rect = {2, 1, 3, 2}, .stride = 12, .offset = 64});
     const auto back = wire::decode_region_frame(std::string_view(f).substr(5));
     expect(fatal(static_cast<bool>(back)));

@@ -68,7 +68,7 @@ Measured timed_(const tk::Home& home, std::string_view profile, std::string_view
 
 }  // namespace
 
-Suite XdeskPerf__TheOverviewTenTimesStaysWithinItsCpuBudget{"XdeskPerf.TheOverviewTenTimesStaysWithinItsCpuBudget", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"XDESK-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
+E2E XdeskPerf__TheOverviewTenTimesStaysWithinItsCpuBudget{"XdeskPerf.TheOverviewTenTimesStaysWithinItsCpuBudget", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"XDESK-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("xdesk-perf-overview");
@@ -96,7 +96,7 @@ Suite XdeskPerf__TheOverviewTenTimesStaysWithinItsCpuBudget{"XdeskPerf.TheOvervi
 // A still desktop draws nothing, and a minimized window is sent nothing --
 // however much changes meanwhile; restored, all of it at once (design
 // 2026-10-20 §13.2, §13.3).
-Suite XdeskPerf__AStillDesktopSendsNoFramesAndAHiddenWindowNone{"XdeskPerf.AStillDesktopSendsNoFramesAndAHiddenWindowNone", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"XDESK-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
+E2E XdeskPerf__AStillDesktopSendsNoFramesAndAHiddenWindowNone{"XdeskPerf.AStillDesktopSendsNoFramesAndAHiddenWindowNone", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"XDESK-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("xdesk-perf-still");

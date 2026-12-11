@@ -201,7 +201,7 @@ fs::path write_elf(const fs::path& path, const ElfOptions& options);
 
 // What a case may need of the machine beyond its place, answered once per
 // process by probe(). A case names them as attributes:
-//   Suite s{"name", cap::sandbox, [] { ... }};
+//   UTest s{"name", cap::sandbox, [] { ... }};
 namespace cap {
 inline const mcpplibs::mtest::capability xlings_bin{"xlings-bin", {.test = [] { return !probe("xlings-bin"); }}};
 inline const mcpplibs::mtest::capability pty{"pty", {.test = [] { return !probe("pty"); }}};

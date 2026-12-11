@@ -12,7 +12,7 @@ namespace cap = xlings::test::cap;
 namespace xp = mcpplibs::xpkg;
 namespace protocol = xlings::xim::lua_protocol;
 
-Suite LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaProtocol.PreservesArchitectureResourcesAndAllDependencyDomains", [] {
+UTest LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaProtocol.PreservesArchitectureResourcesAndAllDependencyDomains", [] {
     xp::Package package;
     package.spec = "2";
     package.name = "tool";
@@ -53,7 +53,7 @@ Suite LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaPro
     expect(throws<nlohmann::json::exception>([&] { protocol::package(malformed); }));
 }};
 
-Suite LuaProtocol__PreservesResolvedDependenciesLogsAndDeferredScopeEffects{"LuaProtocol.PreservesResolvedDependenciesLogsAndDeferredScopeEffects", [] {
+UTest LuaProtocol__PreservesResolvedDependenciesLogsAndDeferredScopeEffects{"LuaProtocol.PreservesResolvedDependenciesLogsAndDeferredScopeEffects", [] {
     xp::HookInvocation invocation;
     invocation.action = xp::HookAction::RunHook;
     invocation.hook = xp::HookType::Config;
@@ -102,7 +102,7 @@ Suite LuaProtocol__PreservesResolvedDependenciesLogsAndDeferredScopeEffects{"Lua
 // What libxpkg 0.0.68 adds to a hook's result and to an entry crosses the
 // worker boundary as it is: a hook run in a worker says the same as one run in
 // this process (design 2026-11-27 §9.2, §9.3, §9.6, §9.7).
-Suite LuaProtocol__CarriesNoticesFailedCallsThePatchResultAndStrip{"LuaProtocol.CarriesNoticesFailedCallsThePatchResultAndStrip", tag{"area:xim"}, clause{"HOOK-BOUNDARY-RESULT"}, [] {
+UTest LuaProtocol__CarriesNoticesFailedCallsThePatchResultAndStrip{"LuaProtocol.CarriesNoticesFailedCallsThePatchResultAndStrip", tag{"area:xim"}, clause{"HOOK-BOUNDARY-RESULT"}, [] {
     xp::HookResponse response;
     response.result = {.success = true, .output = "out"};
     response.result.notices = {{.level = "warn", .text = "the GPU driver is old"},

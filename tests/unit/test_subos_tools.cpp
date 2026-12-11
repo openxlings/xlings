@@ -18,7 +18,7 @@ namespace tools = xlings::subos::tools;
 using xlings::subos::HomeView;
 using xlings::subos::Ports;
 
-Suite SubosTools__APayloadComesFromTheHomeAndAnUnknownNameFromNowhere{"SubosTools.APayloadComesFromTheHomeAndAnUnknownNameFromNowhere", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest SubosTools__APayloadComesFromTheHomeAndAnUnknownNameFromNowhere{"SubosTools.APayloadComesFromTheHomeAndAnUnknownNameFromNowhere", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-payload");
     const HomeView view{home.dir()};
     expect(static_cast<bool>(tools::candidates("no-such-tool", view, Ports{}).empty()));
@@ -50,7 +50,7 @@ Suite SubosTools__APayloadComesFromTheHomeAndAnUnknownNameFromNowhere{"SubosTool
     expect(eq(gl_tool->source, tools::Source::Payload));
 }};
 
-Suite SubosTools__AMachineBinaryThatIsAnotherHomesShimIsNotATool{"SubosTools.AMachineBinaryThatIsAnotherHomesShimIsNotATool", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest SubosTools__AMachineBinaryThatIsAnotherHomesShimIsNotATool{"SubosTools.AMachineBinaryThatIsAnotherHomesShimIsNotATool", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("tools-shim");
     const HomeView view{home.dir()};
     auto machine = tools::candidates("curl", view, Ports{});
@@ -65,7 +65,7 @@ Suite SubosTools__AMachineBinaryThatIsAnotherHomesShimIsNotATool{"SubosTools.AMa
 // The three layers (the aarch64 design §2.1): every tool is a package of the
 // index unless the operating system itself is the tool, and then it says
 // why; no hint ever names a machine's package manager.
-Suite SubosTools__EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich{"SubosTools.EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, [] {
+UTest SubosTools__EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich{"SubosTools.EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, [] {
     for (const auto& tool : tools::known()) {
         if (tool.package.empty()) {
             expect(!static_cast<bool>(tool.os.empty())) << tool.name << ": no package and no reason the OS provides it";
@@ -88,7 +88,7 @@ Suite SubosTools__EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich{"SubosTool
 
 // What a failed relocation says (design 2026-11-27 §9.3): how to get the tool
 // elfpatch names, from this table -- a package, or what macOS provides.
-Suite SubosTools__TheRelocationToolsSayHowToGetThem{"SubosTools.TheRelocationToolsSayHowToGetThem", tag{"area:subos"}, clause{"ELFPATCH-OUTCOME"}, [] {
+UTest SubosTools__TheRelocationToolsSayHowToGetThem{"SubosTools.TheRelocationToolsSayHowToGetThem", tag{"area:subos"}, clause{"ELFPATCH-OUTCOME"}, [] {
     expect(eq(tools::how_to_get("patchelf"), "xlings install patchelf"));
     const auto mac = tools::how_to_get("install_name_tool");
     expect(ne(mac.find("the operating system's"), std::string::npos)) << mac;
@@ -96,7 +96,7 @@ Suite SubosTools__TheRelocationToolsSayHowToGetThem{"SubosTools.TheRelocationToo
     expect(static_cast<bool>(tools::how_to_get("no-such-tool").empty()));
 }};
 
-Suite SubosTools__ATreeIsCopiedInProcessWithLinksModesAndTimes{"SubosTools.ATreeIsCopiedInProcessWithLinksModesAndTimes", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest SubosTools__ATreeIsCopiedInProcessWithLinksModesAndTimes{"SubosTools.ATreeIsCopiedInProcessWithLinksModesAndTimes", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-copy-tree");
     const auto from = home.root() / "from";
     tk::write_file(from / "usr/bin/tool", "#!/bin/sh\necho tool\n");
@@ -119,7 +119,7 @@ Suite SubosTools__ATreeIsCopiedInProcessWithLinksModesAndTimes{"SubosTools.ATree
     fs::permissions(to / "etc/ro", fs::perms::owner_all);
 }};
 
-Suite SubosTools__ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries{"SubosTools.ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest SubosTools__ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries{"SubosTools.ATarballIsWrittenInProcessWithLinksKeptAndRootOwnedEntries", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-tar");
     const auto tree = home.root() / "tree";
     tk::write_file(tree / "usr/bin/hello", "#!/bin/sh\necho hello\n");

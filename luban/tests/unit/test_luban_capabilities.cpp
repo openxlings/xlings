@@ -33,7 +33,7 @@ Json carrier_(std::string name, bool supported, std::string reason = {}, std::st
 
 }  // namespace
 
-Suite LubanCapabilities__LinuxRunsBothWaysAndSaysWhenAMachineIsEmulated{"LubanCapabilities.LinuxRunsBothWaysAndSaysWhenAMachineIsEmulated", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
+UTest LubanCapabilities__LinuxRunsBothWaysAndSaysWhenAMachineIsEmulated{"LubanCapabilities.LinuxRunsBothWaysAndSaysWhenAMachineIsEmulated", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
     auto f = facts_("linux", {{"ok", true}, {"backend", {{"name", "bwrap"}}}});
     f.kvm = true;
     auto c = svc::capabilities(f);
@@ -53,7 +53,7 @@ Suite LubanCapabilities__LinuxRunsBothWaysAndSaysWhenAMachineIsEmulated{"LubanCa
     expect(eq(c.mode("sandbox")->route, "luban setup"));
 }};
 
-Suite LubanCapabilities__AMacRunsSystemsInItsHostMachine{"LubanCapabilities.AMacRunsSystemsInItsHostMachine", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
+UTest LubanCapabilities__AMacRunsSystemsInItsHostMachine{"LubanCapabilities.AMacRunsSystemsInItsHostMachine", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
     auto c = svc::capabilities(facts_("macos", carrier_("vz", true)));
     expect(static_cast<bool>(c.mode("sandbox")->ready));
     expect(eq(c.mode("sandbox")->traits.at("carrier"), "vz"));
@@ -67,7 +67,7 @@ Suite LubanCapabilities__AMacRunsSystemsInItsHostMachine{"LubanCapabilities.AMac
     expect(!static_cast<bool>(c.mode("desktop")->ready));
 }};
 
-Suite LubanCapabilities__APcRunsMachinesOnItsHostMachinesKvmWhenWindowsGivesIt{"LubanCapabilities.APcRunsMachinesOnItsHostMachinesKvmWhenWindowsGivesIt", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
+UTest LubanCapabilities__APcRunsMachinesOnItsHostMachinesKvmWhenWindowsGivesIt{"LubanCapabilities.APcRunsMachinesOnItsHostMachinesKvmWhenWindowsGivesIt", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
     auto f = facts_("windows", carrier_("wsl2", true));
     // Not started yet: not known, and said so -- never guessed.
     auto c = svc::capabilities(f);
@@ -91,7 +91,7 @@ Suite LubanCapabilities__APcRunsMachinesOnItsHostMachinesKvmWhenWindowsGivesIt{"
 
 // The host machine's xlings, and an update that did not take, are said
 // where the sandbox mode is (#724 §4.4): the next use tries it again.
-Suite LubanCapabilities__TheHostMachinesXlingsAndALastUpdateThatFailedAreSaid{"LubanCapabilities.TheHostMachinesXlingsAndALastUpdateThatFailedAreSaid", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, clause{"CARRIER-GUEST-CURRENT"}, [] {
+UTest LubanCapabilities__TheHostMachinesXlingsAndALastUpdateThatFailedAreSaid{"LubanCapabilities.TheHostMachinesXlingsAndALastUpdateThatFailedAreSaid", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, clause{"CARRIER-GUEST-CURRENT"}, [] {
     auto f = facts_("windows", carrier_("wsl2", true));
     auto c = svc::capabilities(f);
     expect(!static_cast<bool>(c.mode("sandbox")->traits.contains("guest"))) << "not started yet: nothing to say";
@@ -105,7 +105,7 @@ Suite LubanCapabilities__TheHostMachinesXlingsAndALastUpdateThatFailedAreSaid{"L
     expect(ne(c.mode("sandbox")->how.find("did not take: cannot grant"), std::string::npos)) << c.mode("sandbox")->how;
 }};
 
-Suite LubanCapabilities__WhatCouldNotBeAskedIsSaidAndTheJsonCarriesItAll{"LubanCapabilities.WhatCouldNotBeAskedIsSaidAndTheJsonCarriesItAll", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
+UTest LubanCapabilities__WhatCouldNotBeAskedIsSaidAndTheJsonCarriesItAll{"LubanCapabilities.WhatCouldNotBeAskedIsSaidAndTheJsonCarriesItAll", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
     auto f = facts_("linux", Json());
     f.isolation.reset();
     f.app.clear();
@@ -127,7 +127,7 @@ Suite LubanCapabilities__WhatCouldNotBeAskedIsSaidAndTheJsonCarriesItAll{"LubanC
 
 // `xlings install luban-os` puts the app among the home's programs (its active
 // SubOS), not beside luban: the report and `--display window` find it there.
-Suite LubanCapabilities__TheInstalledAppIsFoundWhereXlingsPutsIt{"LubanCapabilities.TheInstalledAppIsFoundWhereXlingsPutsIt", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
+UTest LubanCapabilities__TheInstalledAppIsFoundWhereXlingsPutsIt{"LubanCapabilities.TheInstalledAppIsFoundWhereXlingsPutsIt", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
     auto home = xlings::test::Home::isolated("caps-app");
     const auto name = xlings::test::is_windows ? "luban-os.exe" : "luban-os";
     expect(static_cast<bool>(svc::luban_os_app(home.dir()).empty()));
@@ -140,7 +140,7 @@ Suite LubanCapabilities__TheInstalledAppIsFoundWhereXlingsPutsIt{"LubanCapabilit
 // What going in shows first (design 2026-10-18 §8): the desktop set, else the
 // first one there, else the console; a desktop set and not there is the
 // console with why and the next step -- never silent (E20).
-Suite LubanEnterPlan__ADesktopSetAndNotThereIsTheConsoleWithWhy{"LubanEnterPlan.ADesktopSetAndNotThereIsTheConsoleWithWhy", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, [] {
+UTest LubanEnterPlan__ADesktopSetAndNotThereIsTheConsoleWithWhy{"LubanEnterPlan.ADesktopSetAndNotThereIsTheConsoleWithWhy", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, [] {
     luban::service::Environment e;
     e.name = "box";
     auto plan = luban::service::enter_plan(e);
@@ -166,7 +166,7 @@ Suite LubanEnterPlan__ADesktopSetAndNotThereIsTheConsoleWithWhy{"LubanEnterPlan.
 
 // A system set to its console enters it whatever desktops it has; a session
 // renamed answers to its old name (design 2026-10-18 §8, §15.3).
-Suite LubanEnterPlan__TheConsoleWhenSetAndARenamedSessionByItsOldName{"LubanEnterPlan.TheConsoleWhenSetAndARenamedSessionByItsOldName", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, clause{"LUBAN-DESKTOP-SWITCH"}, [] {
+UTest LubanEnterPlan__TheConsoleWhenSetAndARenamedSessionByItsOldName{"LubanEnterPlan.TheConsoleWhenSetAndARenamedSessionByItsOldName", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, clause{"LUBAN-DESKTOP-SWITCH"}, [] {
     luban::service::Environment e;
     e.name = "box";
     e.desktops = {"labwc"};

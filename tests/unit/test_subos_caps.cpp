@@ -9,7 +9,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-Suite SubosCaps__ProbeRequestsUserNamespaceAndPreservesBackendFailure{"SubosCaps.ProbeRequestsUserNamespaceAndPreservesBackendFailure", tag{"area:subos"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest SubosCaps__ProbeRequestsUserNamespaceAndPreservesBackendFailure{"SubosCaps.ProbeRequestsUserNamespaceAndPreservesBackendFailure", tag{"area:subos"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("caps-probe");
     const auto backend = home.root() / "backend with spaces";
     tk::write_file(backend, R"SH(#!/bin/sh

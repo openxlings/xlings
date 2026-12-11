@@ -65,7 +65,7 @@ bool db_has(const tk::Home& home, std::string_view name, std::string_view versio
 
 }  // namespace
 
-Suite RemoveForce__AFailingUninstallHookWithdrawsStateAndForceExitsZero{"RemoveForce.AFailingUninstallHookWithdrawsStateAndForceExitsZero", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
+E2E RemoveForce__AFailingUninstallHookWithdrawsStateAndForceExitsZero{"RemoveForce.AFailingUninstallHookWithdrawsStateAndForceExitsZero", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
     auto r = make_home("remove-force-hook");
     auto& home = r.home;
 
@@ -88,7 +88,7 @@ Suite RemoveForce__AFailingUninstallHookWithdrawsStateAndForceExitsZero{"RemoveF
     hc::expect_gone(home, "hookfail", "1.0.0", "S2");
 }};
 
-Suite RemoveForce__APayloadDeletedByHandOrARecordWithoutABindingIsRemoved{"RemoveForce.APayloadDeletedByHandOrARecordWithoutABindingIsRemoved", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
+E2E RemoveForce__APayloadDeletedByHandOrARecordWithoutABindingIsRemoved{"RemoveForce.APayloadDeletedByHandOrARecordWithoutABindingIsRemoved", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
     auto r = make_home("remove-force-payload");
     auto& home = r.home;
     std::error_code ec;
@@ -118,7 +118,7 @@ Suite RemoveForce__APayloadDeletedByHandOrARecordWithoutABindingIsRemoved{"Remov
     hc::expect_gone(home, "plain", "1.0.0", "S5");
 }};
 
-Suite RemoveForce__AllSubosAndAllRemoveEverywhereAndEveryVersion{"RemoveForce.AllSubosAndAllRemoveEverywhereAndEveryVersion", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
+E2E RemoveForce__AllSubosAndAllRemoveEverywhereAndEveryVersion{"RemoveForce.AllSubosAndAllRemoveEverywhereAndEveryVersion", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
     auto r = make_home("remove-force-all");
     auto& home = r.home;
 
@@ -141,7 +141,7 @@ Suite RemoveForce__AllSubosAndAllRemoveEverywhereAndEveryVersion{"RemoveForce.Al
 
 // S8: an unreadable sibling subos might still use the payload: remove
 // detaches only, names every unreadable one, and --force does not override it.
-Suite RemoveForce__AnUnreadableSiblingKeepsThePayloadAndForceDoesNotOverrideIt{"RemoveForce.AnUnreadableSiblingKeepsThePayloadAndForceDoesNotOverrideIt", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
+E2E RemoveForce__AnUnreadableSiblingKeepsThePayloadAndForceDoesNotOverrideIt{"RemoveForce.AnUnreadableSiblingKeepsThePayloadAndForceDoesNotOverrideIt", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
     auto r = make_home("remove-force-unreadable");
     auto& home = r.home;
     expect(fatal(eq(home.xlings({"subos", "new", "other2"}).exit_code, 0)));
@@ -179,7 +179,7 @@ Suite RemoveForce__AnUnreadableSiblingKeepsThePayloadAndForceDoesNotOverrideIt{"
 
 // S9: absent here, present in one other subos: without -y remove stays and
 // offers --all-subos; with -y it reaches the subos that has it.
-Suite RemoveForce__YesReachesTheOneSubosThatHasIt{"RemoveForce.YesReachesTheOneSubosThatHasIt", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
+E2E RemoveForce__YesReachesTheOneSubosThatHasIt{"RemoveForce.YesReachesTheOneSubosThatHasIt", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
     auto r = make_home("remove-force-elsewhere");
     auto& home = r.home;
     expect(fatal(eq(home.xlings({"subos", "new", "other9"}).exit_code, 0)));
@@ -199,7 +199,7 @@ Suite RemoveForce__YesReachesTheOneSubosThatHasIt{"RemoveForce.YesReachesTheOneS
 
 // S3: the recipe has left the index: remove --force works from the record and
 // the recipe kept in the payload, as an ordinary removal.
-Suite RemoveForce__ARecipeGoneFromTheIndexIsRemovedFromItsRecord{"RemoveForce.ARecipeGoneFromTheIndexIsRemovedFromItsRecord", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
+E2E RemoveForce__ARecipeGoneFromTheIndexIsRemovedFromItsRecord{"RemoveForce.ARecipeGoneFromTheIndexIsRemovedFromItsRecord", tag{"area:xim"}, clause{"REMOVE-FORCE"}, cap::xlings_bin, [] {
     auto r = make_home("remove-force-gone");
     auto& home = r.home;
     expect(fatal(eq(home.xlings({"install", "plain@1.0.0", "-y"}).exit_code, 0)));

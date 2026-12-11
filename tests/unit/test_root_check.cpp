@@ -34,7 +34,7 @@ fs::path a_root(const fs::path& dir) {
 }
 }  // namespace
 
-Suite RootCheck__AUsableRootPassesTheFastCheck{"RootCheck.AUsableRootPassesTheFastCheck", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
+UTest RootCheck__AUsableRootPassesTheFastCheck{"RootCheck.AUsableRootPassesTheFastCheck", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "Luban roots are Linux").str());
     auto home = tk::Home::isolated("root-check");
     const auto root = a_root(home.root() / "tree");
@@ -50,7 +50,7 @@ Suite RootCheck__AUsableRootPassesTheFastCheck{"RootCheck.AUsableRootPassesTheFa
     expect(!static_cast<bool>(item(kitty, "terminfo")->ok));
 }};
 
-Suite RootCheck__NoUsrOrNoRootUserIsNotUsable{"RootCheck.NoUsrOrNoRootUserIsNotUsable", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
+UTest RootCheck__NoUsrOrNoRootUserIsNotUsable{"RootCheck.NoUsrOrNoRootUserIsNotUsable", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "Luban roots are Linux").str());
     auto home = tk::Home::isolated("root-check-bad");
     const auto root = a_root(home.root() / "tree");
@@ -67,7 +67,7 @@ Suite RootCheck__NoUsrOrNoRootUserIsNotUsable{"RootCheck.NoUsrOrNoRootUserIsNotU
     expect(ge(json["failed"].get<int>(), 2));
 }};
 
-Suite RootCheck__ADesktopListsApplicationsAndHasCursors{"RootCheck.ADesktopListsApplicationsAndHasCursors", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
+UTest RootCheck__ADesktopListsApplicationsAndHasCursors{"RootCheck.ADesktopListsApplicationsAndHasCursors", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "Luban roots are Linux").str());
     auto home = tk::Home::isolated("root-check-desktop");
     const auto root = a_root(home.root() / "tree");
@@ -87,7 +87,7 @@ Suite RootCheck__ADesktopListsApplicationsAndHasCursors{"RootCheck.ADesktopLists
 // entry where launchers look, and shown; `gui` and `sound` are a desktop
 // session's -- from outside a system nothing is run, and only what a file
 // says (a launcher's entry) is checked.
-Suite RootCheck__APackagesLauncherCheckLooksWhereLaunchersLook{"RootCheck.APackagesLauncherCheckLooksWhereLaunchersLook", tag{"area:luban"}, clause{"LUBAN-PACKAGE-CHECKS"}, [] {
+UTest RootCheck__APackagesLauncherCheckLooksWhereLaunchersLook{"RootCheck.APackagesLauncherCheckLooksWhereLaunchersLook", tag{"area:luban"}, clause{"LUBAN-PACKAGE-CHECKS"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "Luban roots are Linux").str());
     auto home = tk::Home::isolated("root-check-package");
     const auto root = a_root(home.root() / "tree");
@@ -109,7 +109,7 @@ Suite RootCheck__APackagesLauncherCheckLooksWhereLaunchersLook{"RootCheck.APacka
     expect(!static_cast<bool>(item(r, "falkon-listed")->ok)) << "hidden: not listed";
 }};
 
-Suite RootCheck__TheCommandAnswersOnlyInsideASystem{"RootCheck.TheCommandAnswersOnlyInsideASystem", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
+UTest RootCheck__TheCommandAnswersOnlyInsideASystem{"RootCheck.TheCommandAnswersOnlyInsideASystem", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
     if (fs::exists("/etc/xlings/usr")) skip((std::ostringstream{} << "this host is a Luban system").str());
     auto home = tk::Home::isolated("root-check-cmd");
@@ -124,7 +124,7 @@ Suite RootCheck__TheCommandAnswersOnlyInsideASystem{"RootCheck.TheCommandAnswers
     expect(eq(inside.exit_code, json["ok"].get<bool>() ? 0 : 1));
 }};
 
-Suite RootCheck__AProgramThatAnsweredStarted{"RootCheck.AProgramThatAnsweredStarted", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
+UTest RootCheck__AProgramThatAnsweredStarted{"RootCheck.AProgramThatAnsweredStarted", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
     expect(static_cast<bool>(rc::started(0, false, "bash 5.2")));
     expect(static_cast<bool>(rc::started(1, false, "unknown option --version"))) << "no --version is not a failure to start";
     expect(static_cast<bool>(rc::started(127, false, "lsattr: applet not found"))) << "BusyBox ran: an applet it was not built with";
@@ -136,7 +136,7 @@ Suite RootCheck__AProgramThatAnsweredStarted{"RootCheck.AProgramThatAnsweredStar
     expect(static_cast<bool>(rc::started(-1, true, ""))) << "still running when the limit came: it started";
 }};
 
-Suite RootCheck__AProgramIsCheckedByItsPackagesChecksOrWithoutADisplay{"RootCheck.AProgramIsCheckedByItsPackagesChecksOrWithoutADisplay", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, clause{"LUBAN-PACKAGE-CHECKS"}, [] {
+UTest RootCheck__AProgramIsCheckedByItsPackagesChecksOrWithoutADisplay{"RootCheck.AProgramIsCheckedByItsPackagesChecksOrWithoutADisplay", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, clause{"LUBAN-PACKAGE-CHECKS"}, [] {
     // A desktop's check said "falkon starts -- exit 134" though Falkon runs
     // (part 2 J42): it declares checks of its own, and Qt without a display aborts.
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "Luban roots are Linux").str());
@@ -163,7 +163,7 @@ echo "error while loading shared libraries: could not load the Qt platform plugi
 
 // The loader at the standard path is the one /xlings/abi binds (#724 §4.3):
 // said as an item, which a root whose two differ fails.
-Suite RootCheck__TheStandardLoaderIsTheRuntimes{"RootCheck.TheStandardLoaderIsTheRuntimes", tag{"area:luban"}, clause{"ROOT-STD-LOADER-RUNTIME"}, [] {
+UTest RootCheck__TheStandardLoaderIsTheRuntimes{"RootCheck.TheStandardLoaderIsTheRuntimes", tag{"area:luban"}, clause{"ROOT-STD-LOADER-RUNTIME"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "Luban roots are Linux").str());
     auto home = tk::Home::isolated("root-check-runtime");
     const auto root = a_root(home.root() / "tree");

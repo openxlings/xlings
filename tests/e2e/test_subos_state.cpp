@@ -13,7 +13,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-Suite SubosStateE2E__PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserData{"SubosStateE2E.PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserData", tag{"area:subos"}, clause{"DOM-LAYOUTS"}, clause{"ROOT-ROLE-TABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosStateE2E__PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserData{"SubosStateE2E.PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserData", tag{"area:subos"}, clause{"DOM-LAYOUTS"}, clause{"ROOT-ROLE-TABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux root instances").str());
     auto home = tk::Home::isolated("domain-adapter-state");
     auto domain = xlings::home::prefix_domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
@@ -54,7 +54,7 @@ Suite SubosStateE2E__PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUser
     expect(eq(tk::read_file(target), "user content"));
 }};
 
-Suite SubosStateE2E__InvalidInstanceMetadataBlocksStatusCopyConfigAndPackWithoutMutation{"SubosStateE2E.InvalidInstanceMetadataBlocksStatusCopyConfigAndPackWithoutMutation", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
+E2E SubosStateE2E__InvalidInstanceMetadataBlocksStatusCopyConfigAndPackWithoutMutation{"SubosStateE2E.InvalidInstanceMetadataBlocksStatusCopyConfigAndPackWithoutMutation", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("instance-state");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto file = home.dir() / "config/subos/box/instance.json";
@@ -77,7 +77,7 @@ Suite SubosStateE2E__InvalidInstanceMetadataBlocksStatusCopyConfigAndPackWithout
     }
 }};
 
-Suite SubosStateE2E__CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABootCommand{"SubosStateE2E.CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABootCommand", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
+E2E SubosStateE2E__CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABootCommand{"SubosStateE2E.CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABootCommand", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("boot-state");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto boot = home.dir() / "boot.json";
@@ -101,7 +101,7 @@ Suite SubosStateE2E__CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABoo
     expect(static_cast<bool>(fs::is_directory(home.dir() / "subos/box")));
 }};
 
-Suite SubosStateE2E__LegacyInstancesRemainViewsAndDanglingMetadataIsAnError{"SubosStateE2E.LegacyInstancesRemainViewsAndDanglingMetadataIsAnError", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
+E2E SubosStateE2E__LegacyInstancesRemainViewsAndDanglingMetadataIsAnError{"SubosStateE2E.LegacyInstancesRemainViewsAndDanglingMetadataIsAnError", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("legacy-state");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     auto status = home.xlings({"subos", "status", "box", "--json"});

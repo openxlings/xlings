@@ -11,7 +11,7 @@ using namespace xlings::platform;
 // The build target is what packages must match: this process's ABI. Reading it
 // from the machine would install aarch64 artifacts into an x86_64 process's
 // world the moment anyone runs the emulated build.
-Suite PlatformTarget__BuildDescribesThisProcess{"PlatformTarget.BuildDescribesThisProcess", [] {
+UTest PlatformTarget__BuildDescribesThisProcess{"PlatformTarget.BuildDescribesThisProcess", [] {
     expect(!static_cast<bool>(build().os.empty()));
     expect(ne(build().arch, "unknown"))
         << "this build has no arch token, so no package can be matched to it";
@@ -28,7 +28,7 @@ Suite PlatformTarget__BuildDescribesThisProcess{"PlatformTarget.BuildDescribesTh
 // The host is what the kernel reports, and it only ever differs under
 // emulation. Falling back to the build target means a caller never has to
 // handle "unknown machine" -- the only interesting case is disagreement.
-Suite PlatformTarget__HostIsReadableAndAgreesUnlessEmulated{"PlatformTarget.HostIsReadableAndAgreesUnlessEmulated", [] {
+UTest PlatformTarget__HostIsReadableAndAgreesUnlessEmulated{"PlatformTarget.HostIsReadableAndAgreesUnlessEmulated", [] {
     expect(!static_cast<bool>(xlings::platform::host().os.empty()));
     expect(!static_cast<bool>(xlings::platform::host().arch.empty()));
     expect(eq(xlings::platform::host().os, build().os)) << "the OS cannot be emulated away here";

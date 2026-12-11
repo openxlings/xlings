@@ -31,7 +31,7 @@ std::string through(const fs::path& home, std::string_view file) {
 }
 }  // namespace
 
-Suite Abi__AHomesRuntimeIsItsNewestOrItsPinAndSwitchesWholeWithOneRename{"Abi.AHomesRuntimeIsItsNewestOrItsPinAndSwitchesWholeWithOneRename", tag{"area:xim"}, clause{"RUNTIME-SCOPE"}, clause{"RUNTIME-PIN"}, [] {
+UTest Abi__AHomesRuntimeIsItsNewestOrItsPinAndSwitchesWholeWithOneRename{"Abi.AHomesRuntimeIsItsNewestOrItsPinAndSwitchesWholeWithOneRename", tag{"area:xim"}, clause{"RUNTIME-SCOPE"}, clause{"RUNTIME-PIN"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "the runtime indirection is Linux's").str());
     auto home = tk::Home::isolated("abi-home");
     const auto h = home.dir();
@@ -81,7 +81,7 @@ Suite Abi__AHomesRuntimeIsItsNewestOrItsPinAndSwitchesWholeWithOneRename{"Abi.AH
     expect(le(generations, 3u));
 }};
 
-Suite Abi__AConsumerIsBoundToTheIndirectionNotToAPayload{"Abi.AConsumerIsBoundToTheIndirectionNotToAPayload", tag{"area:xim"}, clause{"RUNTIME-SCOPE"}, [] {
+UTest Abi__AConsumerIsBoundToTheIndirectionNotToAPayload{"Abi.AConsumerIsBoundToTheIndirectionNotToAPayload", tag{"area:xim"}, clause{"RUNTIME-SCOPE"}, [] {
     expect(eq(rt::loader_path("/xlings", "linux-x86_64-glibc", "/x/xim-x-glibc/2.44.3/lib64/ld-linux-x86-64.so.2"), fs::path("/xlings/abi/linux-x86_64-glibc/ld-linux-x86-64.so.2")));
     expect(static_cast<bool>(rt::is_runtime("glibc")));
     expect(static_cast<bool>(rt::is_runtime("gcc-runtime")));

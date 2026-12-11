@@ -127,13 +127,13 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // through to V1 semantics silently. For spec "2" that meant skipping the
 // fail-closed arch gate, i.e. installing the wrong architecture without a
 // word, which is worse than refusing.
-Suite XpkgSpecGate__AbsentSpecIsV1AndSupported{"XpkgSpecGate.AbsentSpecIsV1AndSupported", [] {
+UTest XpkgSpecGate__AbsentSpecIsV1AndSupported{"XpkgSpecGate.AbsentSpecIsV1AndSupported", [] {
     const auto support = xlings::xim::xpkg_spec_support("");
     expect(static_cast<bool>(support.supported));
     expect(eq(support.declared, 1));
 }};
 
-Suite XpkgSpecGate__ImplementedRevisionsAreSupported{"XpkgSpecGate.ImplementedRevisionsAreSupported", [] {
+UTest XpkgSpecGate__ImplementedRevisionsAreSupported{"XpkgSpecGate.ImplementedRevisionsAreSupported", [] {
     for (const auto* spec : {"1", "2", "3"}) {
         const auto support = xlings::xim::xpkg_spec_support(spec);
         expect(static_cast<bool>(support.supported)) << "spec " << spec;
@@ -141,7 +141,7 @@ Suite XpkgSpecGate__ImplementedRevisionsAreSupported{"XpkgSpecGate.ImplementedRe
     expect(eq(xlings::xim::xpkg_spec_support("2").declared, 2));
 }};
 
-Suite XpkgSpecGate__NewerRevisionIsRefusedNotDowngraded{"XpkgSpecGate.NewerRevisionIsRefusedNotDowngraded", [] {
+UTest XpkgSpecGate__NewerRevisionIsRefusedNotDowngraded{"XpkgSpecGate.NewerRevisionIsRefusedNotDowngraded", [] {
     const auto support = xlings::xim::xpkg_spec_support("4");
     expect(!static_cast<bool>(support.supported));
     // Reported, not zero: the caller distinguishes "too new, go update" from
@@ -149,7 +149,7 @@ Suite XpkgSpecGate__NewerRevisionIsRefusedNotDowngraded{"XpkgSpecGate.NewerRevis
     expect(eq(support.declared, 4));
 }};
 
-Suite XpkgSpecGate__UnreadableSpecIsRefusedRatherThanAssumed{"XpkgSpecGate.UnreadableSpecIsRefusedRatherThanAssumed", [] {
+UTest XpkgSpecGate__UnreadableSpecIsRefusedRatherThanAssumed{"XpkgSpecGate.UnreadableSpecIsRefusedRatherThanAssumed", [] {
     // A value we cannot parse is exactly the case where guessing V1 is
     // unsafe -- "2.1" plainly asks for something, we just cannot tell what.
     for (const auto* spec : {"2.1", "v2", "abc", "0", "-1", " 2", "2 "}) {
@@ -159,7 +159,7 @@ Suite XpkgSpecGate__UnreadableSpecIsRefusedRatherThanAssumed{"XpkgSpecGate.Unrea
     }
 }};
 
-Suite XpkgSpecGate__TheCapMatchesWhatIsActuallyImplemented{"XpkgSpecGate.TheCapMatchesWhatIsActuallyImplemented", [] {
+UTest XpkgSpecGate__TheCapMatchesWhatIsActuallyImplemented{"XpkgSpecGate.TheCapMatchesWhatIsActuallyImplemented", [] {
     // A guard on the constant itself: bumping it without implementing the
     // revision is the failure mode this whole gate exists to prevent. The
     // revisions are libxpkg's to run; the client's cap is the one libxpkg

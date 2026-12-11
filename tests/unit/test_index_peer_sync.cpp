@@ -39,7 +39,7 @@ xlings::IndexRepo repo_(std::string name, std::string url) {
 // The key an entry is fetched under is its own name -- never a constant, and
 // never another entry's. `{}` used to mean "the official index" regardless of
 // which directory it was being written into.
-Suite IndexPeerSync__PointerKeyIsTheRepoName{"IndexPeerSync.PointerKeyIsTheRepoName", [] {
+UTest IndexPeerSync__PointerKeyIsTheRepoName{"IndexPeerSync.PointerKeyIsTheRepoName", [] {
     expect(eq(xim::index_pointer_key(
         repo_("xim", "https://github.com/openxlings/xim-pkgindex.git")), "xim"));
     expect(eq(xim::index_pointer_key(
@@ -51,7 +51,7 @@ Suite IndexPeerSync__PointerKeyIsTheRepoName{"IndexPeerSync.PointerKeyIsTheRepoN
 // #377: a repo that declares its own artifact base is fetched under that
 // source's key -- which artifact_source_for also derives from the repo, so it
 // is still one origin.
-Suite IndexPeerSync__DeclaredArtifactSourceKeepsItsOwnKey{"IndexPeerSync.DeclaredArtifactSourceKeepsItsOwnKey", [] {
+UTest IndexPeerSync__DeclaredArtifactSourceKeepsItsOwnKey{"IndexPeerSync.DeclaredArtifactSourceKeepsItsOwnKey", [] {
     auto r = repo_("mine", "https://example.com/o/mine.git");
     r.artifactBases = {{"", "https://example.com/o/mine-index"}};
     expect(eq(xim::index_pointer_key(r), "mine"));
@@ -64,7 +64,7 @@ Suite IndexPeerSync__DeclaredArtifactSourceKeepsItsOwnKey{"IndexPeerSync.Declare
 // `url.find("openxlings/xim-pkgindex") != npos` -- and every official
 // sub-index URL carries that as a prefix (`-scode`, `-awesome`, `-d2x`), which
 // is exactly what let a sub-index be treated as the official index.
-Suite IndexPeerSync__DeclaredSourceMatchIgnoresOnlyCosmeticSpelling{"IndexPeerSync.DeclaredSourceMatchIgnoresOnlyCosmeticSpelling", [] {
+UTest IndexPeerSync__DeclaredSourceMatchIgnoresOnlyCosmeticSpelling{"IndexPeerSync.DeclaredSourceMatchIgnoresOnlyCosmeticSpelling", [] {
     const std::string canonical = "https://github.com/openxlings/xim-pkgindex.git";
 
     expect(static_cast<bool>(xim::url_matches_declared_source(canonical, canonical)));
@@ -103,7 +103,7 @@ Suite IndexPeerSync__DeclaredSourceMatchIgnoresOnlyCosmeticSpelling{"IndexPeerSy
 // The decision table that replaced sub_should_attempt_artifact. A repo that
 // names its own artifact base has declared its source and needs no other
 // permission; a local tree is served by the filesystem and never by a pointer.
-Suite IndexPeerSync__ArtifactEntitlementFollowsTheDeclaration{"IndexPeerSync.ArtifactEntitlementFollowsTheDeclaration", [] {
+UTest IndexPeerSync__ArtifactEntitlementFollowsTheDeclaration{"IndexPeerSync.ArtifactEntitlementFollowsTheDeclaration", [] {
     auto declared = repo_("mine", "https://example.com/o/mine.git");
     declared.artifactBases = {{"", "https://example.com/o/mine-index"}};
     expect(static_cast<bool>(xim::artifact_is_declared_for(declared, /*projectScope=*/false)));
@@ -127,7 +127,7 @@ Suite IndexPeerSync__ArtifactEntitlementFollowsTheDeclaration{"IndexPeerSync.Art
 // can move it.
 //
 // It used to be repo_dir_for(index_repos[0]).
-Suite IndexPeerSync__DefaultIndexDirIsAConstantNotALookup{"IndexPeerSync.DefaultIndexDirIsAConstantNotALookup", [] {
+UTest IndexPeerSync__DefaultIndexDirIsAConstantNotALookup{"IndexPeerSync.DefaultIndexDirIsAConstantNotALookup", [] {
     auto expected = xlings::Config::global_data_dir()
                   / xlings::Config::DEFAULT_INDEX_REPO_DIR;
     expect(eq(xim::main_repo_dir(), expected));
@@ -136,7 +136,7 @@ Suite IndexPeerSync__DefaultIndexDirIsAConstantNotALookup{"IndexPeerSync.Default
 // repo_dir_for is the other half of that contract: the name `xim` maps onto
 // `xim-pkgindex`, every other name onto itself. Asserted here because
 // main_repo_dir()'s constancy depends on it and nothing else states it.
-Suite IndexPeerSync__DefaultNameMapsOntoTheDefaultDirectory{"IndexPeerSync.DefaultNameMapsOntoTheDefaultDirectory", [] {
+UTest IndexPeerSync__DefaultNameMapsOntoTheDefaultDirectory{"IndexPeerSync.DefaultNameMapsOntoTheDefaultDirectory", [] {
     auto root = xlings::Config::global_data_dir();
     expect(eq(xlings::Config::repo_dir_for(
                   repo_(std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME), "u"), false), root / xlings::Config::DEFAULT_INDEX_REPO_DIR));

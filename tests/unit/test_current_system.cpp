@@ -23,7 +23,7 @@ std::string active_line_(const tk::RunResult& r) {
 }
 }  // namespace
 
-Suite CurrentSystem__InsideARootTheSystemNamesItselfAsTheCurrentSubos{"CurrentSystem.InsideARootTheSystemNamesItselfAsTheCurrentSubos", tag{"area:subos"}, clause{"LUBAN-CURRENT-SYSTEM"}, [] {
+UTest CurrentSystem__InsideARootTheSystemNamesItselfAsTheCurrentSubos{"CurrentSystem.InsideARootTheSystemNamesItselfAsTheCurrentSubos", tag{"area:subos"}, clause{"LUBAN-CURRENT-SYSTEM"}, [] {
     auto home = tk::Home::isolated("current-system");
     expect(fatal(eq(home.xlings({"subos", "new", "sys1", "-y"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"subos", "new", "sys2", "-y"}).exit_code, 0)));
@@ -37,7 +37,7 @@ Suite CurrentSystem__InsideARootTheSystemNamesItselfAsTheCurrentSubos{"CurrentSy
     expect(ne(active_line_(inside).find("sys2"), std::string::npos)) << inside.out;
 }};
 
-Suite CurrentSystem__AnExplicitActiveSubosStillWins{"CurrentSystem.AnExplicitActiveSubosStillWins", tag{"area:subos"}, clause{"LUBAN-CURRENT-SYSTEM"}, [] {
+UTest CurrentSystem__AnExplicitActiveSubosStillWins{"CurrentSystem.AnExplicitActiveSubosStillWins", tag{"area:subos"}, clause{"LUBAN-CURRENT-SYSTEM"}, [] {
     auto home = tk::Home::isolated("current-system-explicit");
     expect(fatal(eq(home.xlings({"subos", "new", "sys1", "-y"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"subos", "new", "sys2", "-y"}).exit_code, 0)));
@@ -69,7 +69,7 @@ struct ReadOnly {
 };
 }  // namespace
 
-Suite CurrentSystem__ARegularUserInASystemHasAHomeOfTheirOwn{"CurrentSystem.ARegularUserInASystemHasAHomeOfTheirOwn", tag{"area:subos"}, clause{"LUBAN-USER-LAYER"}, [] {
+UTest CurrentSystem__ARegularUserInASystemHasAHomeOfTheirOwn{"CurrentSystem.ARegularUserInASystemHasAHomeOfTheirOwn", tag{"area:subos"}, clause{"LUBAN-USER-LAYER"}, [] {
     if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
     if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes every home").str());
     auto home = tk::Home::isolated("user-layer");

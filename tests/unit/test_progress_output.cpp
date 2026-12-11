@@ -31,7 +31,7 @@ constexpr xlings::ui::Detected kTerminal{
 // the UI mode, so `--ui-mode cli` -- documented as plain text -- still drew
 // progress bars on a terminal. `self update` relies on that flag to keep the
 // bars out of its child installs.
-Suite ProgressOutput__AgentRedirectionAndCliModeDisableTtyRewrite{"ProgressOutput.AgentRedirectionAndCliModeDisableTtyRewrite", [] {
+UTest ProgressOutput__AgentRedirectionAndCliModeDisableTtyRewrite{"ProgressOutput.AgentRedirectionAndCliModeDisableTtyRewrite", [] {
     expect(static_cast<bool>(redraws(std::nullopt, false, kTerminal)));
     expect(!static_cast<bool>(redraws(std::nullopt, true, kTerminal)));              // --agent
     expect(!static_cast<bool>(redraws(std::nullopt, false, xlings::ui::Detected{}))); // redirected
@@ -43,7 +43,7 @@ Suite ProgressOutput__AgentRedirectionAndCliModeDisableTtyRewrite{"ProgressOutpu
 // left `NO_COLOR=1 xlings install llvm` on a real terminal with no feedback at
 // all until the download finished -- a multi-minute silence that reads as a
 // hang. The two questions are answered by two predicates.
-Suite ProgressOutput__NoColorSuppressesColourButNotProgress{"ProgressOutput.NoColorSuppressesColourButNotProgress", [] {
+UTest ProgressOutput__NoColorSuppressesColourButNotProgress{"ProgressOutput.NoColorSuppressesColourButNotProgress", [] {
     const auto* previous_term = std::getenv("TERM");
     const std::string saved_term = previous_term ? previous_term : "";
     xlings::platform::set_env_variable("TERM", "xterm-256color");
@@ -73,7 +73,7 @@ Suite ProgressOutput__NoColorSuppressesColourButNotProgress{"ProgressOutput.NoCo
     xlings::platform::set_env_variable("TERM", saved_term);
 }};
 
-Suite ProgressOutput__RedirectedRenderingHasNoControlBytes{"ProgressOutput.RedirectedRenderingHasNoControlBytes", [] {
+UTest ProgressOutput__RedirectedRenderingHasNoControlBytes{"ProgressOutput.RedirectedRenderingHasNoControlBytes", [] {
     const std::vector<xlings::ui::DownloadProgressEntry> entries{{
         .name = "fixture",
         .totalBytes = 100,
@@ -91,7 +91,7 @@ Suite ProgressOutput__RedirectedRenderingHasNoControlBytes{"ProgressOutput.Redir
 // Protocol 1.3: the producer bounds what it sends. The first event and then at
 // most one per interval, the final event always and exactly once, nothing
 // after it. Measured against a clock the test controls, not the wall clock.
-Suite ProgressOutput__CoalescerSendsTheFirstOnePerIntervalAndTheFinalOnce{"ProgressOutput.CoalescerSendsTheFirstOnePerIntervalAndTheFinalOnce", [] {
+UTest ProgressOutput__CoalescerSendsTheFirstOnePerIntervalAndTheFinalOnce{"ProgressOutput.CoalescerSendsTheFirstOnePerIntervalAndTheFinalOnce", [] {
     using namespace std::chrono_literals;
     xlings::xim::ProgressCoalescer c;
     const auto t0 = std::chrono::steady_clock::time_point{} + 1h;
@@ -110,7 +110,7 @@ Suite ProgressOutput__CoalescerSendsTheFirstOnePerIntervalAndTheFinalOnce{"Progr
 // A thousand chunk reports in one second become at most eleven events: one per
 // 100 ms and the final one. This is the index download's shape, which sent all
 // thousand before 1.3.
-Suite ProgressOutput__CoalescerBoundsAChunkStorm{"ProgressOutput.CoalescerBoundsAChunkStorm", [] {
+UTest ProgressOutput__CoalescerBoundsAChunkStorm{"ProgressOutput.CoalescerBoundsAChunkStorm", [] {
     using namespace std::chrono_literals;
     xlings::xim::ProgressCoalescer c;
     const auto t0 = std::chrono::steady_clock::time_point{} + 1h;
@@ -122,7 +122,7 @@ Suite ProgressOutput__CoalescerBoundsAChunkStorm{"ProgressOutput.CoalescerBounds
     expect(ge(sent, 2));
 }};
 
-Suite ProgressOutput__BytesAreFormattedWithOneDecimal{"ProgressOutput.BytesAreFormattedWithOneDecimal", [] {
+UTest ProgressOutput__BytesAreFormattedWithOneDecimal{"ProgressOutput.BytesAreFormattedWithOneDecimal", [] {
     expect(eq(xlings::ui::format_bytes(0), "0 B"));
     expect(eq(xlings::ui::format_bytes(512), "512 B"));
     expect(eq(xlings::ui::format_bytes(1536), "1.5 KB"));
@@ -132,7 +132,7 @@ Suite ProgressOutput__BytesAreFormattedWithOneDecimal{"ProgressOutput.BytesAreFo
 
 // A destination that cannot be rewritten gets plain lines: no cursor control
 // and no carriage return, one line per call.
-Suite ProgressOutput__MilestonesArePlainLines{"ProgressOutput.MilestonesArePlainLines", [] {
+UTest ProgressOutput__MilestonesArePlainLines{"ProgressOutput.MilestonesArePlainLines", [] {
     const xlings::ui::DownloadProgressEntry done{
         .name = "fixture", .totalBytes = 2048, .downloadedBytes = 2048,
         .started = true, .finished = true, .success = true,

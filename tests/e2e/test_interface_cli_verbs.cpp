@@ -28,7 +28,7 @@ Json data_(const tk::RunResult& r, std::string_view kind) {
 
 }  // namespace
 
-Suite InterfaceCliVerbs__TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities{"InterfaceCliVerbs.TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities", tag{"area:interface"}, clause{"INTERFACE-CLI-VERBS"}, cap::xlings_bin, [] {
+E2E InterfaceCliVerbs__TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities{"InterfaceCliVerbs.TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities", tag{"area:interface"}, clause{"INTERFACE-CLI-VERBS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("interface-cli-verbs");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

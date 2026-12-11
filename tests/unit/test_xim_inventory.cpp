@@ -9,12 +9,12 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 using namespace xlings::xim;
 
-Suite XimInventory__StoreNamesPreserveCanonicalIdentity{"XimInventory.StoreNamesPreserveCanonicalIdentity", [] {
+UTest XimInventory__StoreNamesPreserveCanonicalIdentity{"XimInventory.StoreNamesPreserveCanonicalIdentity", [] {
     expect(eq(identity_from_store_name("mcpp"), (std::pair<std::string, std::string>{"", "mcpp"})));
     expect(eq(identity_from_store_name("d2x-x-mcpp"), (std::pair<std::string, std::string>{"d2x", "mcpp"})));
 }};
 
-Suite XimInventory__WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible{"XimInventory.WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible", [] {
+UTest XimInventory__WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible{"XimInventory.WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-{}", std::chrono::steady_clock::now()
@@ -55,7 +55,7 @@ Suite XimInventory__WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible
     fs::remove_all(root);
 }};
 
-Suite XimInventory__InstallerMetadataRetainsPackagesWithoutTargets{"XimInventory.InstallerMetadataRetainsPackagesWithoutTargets", [] {
+UTest XimInventory__InstallerMetadataRetainsPackagesWithoutTargets{"XimInventory.InstallerMetadataRetainsPackagesWithoutTargets", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-marker-{}",
@@ -77,7 +77,7 @@ Suite XimInventory__InstallerMetadataRetainsPackagesWithoutTargets{"XimInventory
     fs::remove_all(root);
 }};
 
-Suite XimInventory__MissingPayloadRootIsAnEmptyInventory{"XimInventory.MissingPayloadRootIsAnEmptyInventory", [] {
+UTest XimInventory__MissingPayloadRootIsAnEmptyInventory{"XimInventory.MissingPayloadRootIsAnEmptyInventory", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-empty-{}",
@@ -97,7 +97,7 @@ Suite XimInventory__MissingPayloadRootIsAnEmptyInventory{"XimInventory.MissingPa
 // dir. Deriving every payload path from one global store root reported all of
 // them as "degraded: payload missing" while the payload sat where the match
 // said it would.
-Suite XimInventory__PayloadPathFollowsTheRepoScope{"XimInventory.PayloadPathFollowsTheRepoScope", [] {
+UTest XimInventory__PayloadPathFollowsTheRepoScope{"XimInventory.PayloadPathFollowsTheRepoScope", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-scope-{}",
@@ -134,7 +134,7 @@ Suite XimInventory__PayloadPathFollowsTheRepoScope{"XimInventory.PayloadPathFoll
     fs::remove_all(root);
 }};
 
-Suite XimInventory__ProjectStampOverridesWorkspaceCatalogStoreRoot{"XimInventory.ProjectStampOverridesWorkspaceCatalogStoreRoot", [] {
+UTest XimInventory__ProjectStampOverridesWorkspaceCatalogStoreRoot{"XimInventory.ProjectStampOverridesWorkspaceCatalogStoreRoot", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-stamp-authority-{}",
@@ -212,7 +212,7 @@ xlings::xvm::VersionDB incoming_only_owner_db() {
 
 }  // namespace
 
-Suite XimInventoryFilter__AFilteredQueryEqualsFilteringTheFullQuery{"XimInventoryFilter.AFilteredQueryEqualsFilteringTheFullQuery", [] {
+UTest XimInventoryFilter__AFilteredQueryEqualsFilteringTheFullQuery{"XimInventoryFilter.AFilteredQueryEqualsFilteringTheFullQuery", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-filter-{}",
@@ -247,7 +247,7 @@ Suite XimInventoryFilter__AFilteredQueryEqualsFilteringTheFullQuery{"XimInventor
 
 // The reverse walk is what makes the above hold; state it directly so a
 // regression names the mechanism instead of only the symptom.
-Suite XimInventoryFilter__TheSkipDecisionFollowsEdgesBackwards{"XimInventoryFilter.TheSkipDecisionFollowsEdgesBackwards", [] {
+UTest XimInventoryFilter__TheSkipDecisionFollowsEdgesBackwards{"XimInventoryFilter.TheSkipDecisionFollowsEdgesBackwards", [] {
     const auto db = incoming_only_owner_db();
     const auto incoming = xlings::xim::detail::build_incoming_edges(db);
     const auto blind = xlings::xim::detail::shallow_owner_candidates_for(

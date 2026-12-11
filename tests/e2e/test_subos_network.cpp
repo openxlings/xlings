@@ -90,7 +90,7 @@ struct Box {
 
 }  // namespace
 
-Suite SubosNetworkE2E__ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit{"SubosNetworkE2E.ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-PROXY"}, clause{"OBS-NET"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-PROXY"}, clause{"isolation:OBS-NET"}, clause{"isolation:OBS-EXEC"}, [] {
+E2E SubosNetworkE2E__ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit{"SubosNetworkE2E.ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-PROXY"}, clause{"OBS-NET"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-PROXY"}, clause{"isolation:OBS-NET"}, clause{"isolation:OBS-EXEC"}, [] {
     if (!fs::is_regular_file("/usr/bin/curl")) skip((std::ostringstream{} << "curl HTTP probe unavailable").str());
     ProxyFixture proxy;
     Box box;
@@ -148,7 +148,7 @@ Suite SubosNetworkE2E__ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit{"
     expect(eq(proxy.connections.load(), 1)) << "direct probes cannot reach the proxy by bypassing the gate";
 }};
 
-Suite SubosNetworkE2E__NatAuditsConnectAndDnsPortRequestsBeforeContinuing{"SubosNetworkE2E.NatAuditsConnectAndDnsPortRequestsBeforeContinuing", tag{"area:subos"}, tag{"medium"}, clause{"OBS-NET"}, clause{"ISO-NET-NAT"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-NET"}, clause{"isolation:ISO-NET-NAT"}, clause{"isolation:OBS-EXEC"}, [] {
+E2E SubosNetworkE2E__NatAuditsConnectAndDnsPortRequestsBeforeContinuing{"SubosNetworkE2E.NatAuditsConnectAndDnsPortRequestsBeforeContinuing", tag{"area:subos"}, tag{"medium"}, clause{"OBS-NET"}, clause{"ISO-NET-NAT"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-NET"}, clause{"isolation:ISO-NET-NAT"}, clause{"isolation:OBS-EXEC"}, [] {
     Box box;
     const auto run = box.home.xlings({"subos", "exec", "box", "--sandbox=private", "--observe", "full",
         "--", "/bin/bash", "-c", "echo dns >/dev/udp/127.0.0.1/53 || true"});
@@ -177,7 +177,7 @@ Suite SubosNetworkE2E__NatAuditsConnectAndDnsPortRequestsBeforeContinuing{"Subos
 // user namespace has no capability over the runner's own files -- which is
 // also why it needs the release client (static-xlings): a development build's
 // runtime is in the runner's home.
-Suite SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.NatAsRootJoinsTheNamespaceAsItsOwner", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NAT-ROOT"}, clause{"ISO-NET-NAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::pasta, cap::sudo, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NAT-ROOT"}, clause{"isolation:ISO-NET-NAT"}, [] {
+E2E SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.NatAsRootJoinsTheNamespaceAsItsOwner", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NAT-ROOT"}, clause{"ISO-NET-NAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::pasta, cap::sudo, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NAT-ROOT"}, clause{"isolation:ISO-NET-NAT"}, [] {
     Box box;
     const auto args = std::vector<std::string>{"subos", "exec", "box", "--sandbox=private", "--",
                                                "/bin/sh", "-c", "tail -n +3 /proc/net/dev"};

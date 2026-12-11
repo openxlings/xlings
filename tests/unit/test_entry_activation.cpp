@@ -12,7 +12,7 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-Suite EntryActivation__AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner{"EntryActivation.AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner", [] {
+UTest EntryActivation__AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner{"EntryActivation.AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner", [] {
     xlings::xim::PlanNode node;
     node.name = "fixture";
     node.namespaceName = "xim";
@@ -120,10 +120,10 @@ void expect_borrowed_entry_preserved(std::string_view mode) {
 }
 } // namespace
 
-Suite EntryActivation__SameHomeBorrowedProvenancePreservesTheSharedEntry{"EntryActivation.SameHomeBorrowedProvenancePreservesTheSharedEntry", [] {
+UTest EntryActivation__SameHomeBorrowedProvenancePreservesTheSharedEntry{"EntryActivation.SameHomeBorrowedProvenancePreservesTheSharedEntry", [] {
     expect_borrowed_entry_preserved("same");
 }};
 
-Suite EntryActivation__MissingBorrowedSourcePreservesTheSharedEntryWithoutResolvingIt{"EntryActivation.MissingBorrowedSourcePreservesTheSharedEntryWithoutResolvingIt", [] {
+UTest EntryActivation__MissingBorrowedSourcePreservesTheSharedEntryWithoutResolvingIt{"EntryActivation.MissingBorrowedSourcePreservesTheSharedEntryWithoutResolvingIt", [] {
     expect_borrowed_entry_preserved("missing");
 }};

@@ -59,7 +59,7 @@ struct Timing { std::string command; long long ms; std::string trace; };
 
 }  // namespace
 
-Suite HomePerf__ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds{"HomePerf.ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds", tag{"area:xim"}, tag{"slow"}, clause{"PERF-LARGE-HOME"}, cap::xlings_bin, [] {
+E2E HomePerf__ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds{"HomePerf.ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds", tag{"area:xim"}, tag{"slow"}, clause{"PERF-LARGE-HOME"}, cap::xlings_bin, [] {
     // Only where its timings mean something: generating the home takes
     // minutes on an unoptimised build, and a suite that runs everything
     // (`mcpp test`, the root lane) has a per-binary limit.

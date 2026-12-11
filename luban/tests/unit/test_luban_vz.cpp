@@ -18,7 +18,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace vz = luban::vm::vz;
 
-Suite LubanVz__TheFrameworkJudgesTheHostMachinesWholeConfiguration{"LubanVz.TheFrameworkJudgesTheHostMachinesWholeConfiguration", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-VZ-HELPER"}, [] {
+UTest LubanVz__TheFrameworkJudgesTheHostMachinesWholeConfiguration{"LubanVz.TheFrameworkJudgesTheHostMachinesWholeConfiguration", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-VZ-HELPER"}, [] {
     auto home = tk::Home::isolated("luban-vz");
     const auto dir = home.root();
     tk::write_file(dir / "vmlinuz", std::string(4096, '\0'));

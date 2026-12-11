@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 
-Suite InterfaceSession__ACallEndsWhenItsCapabilityDoes{"InterfaceSession.ACallEndsWhenItsCapabilityDoes", tag{"area:interface"}, clause{"IFACE-CALL-ENDS"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
+UTest InterfaceSession__ACallEndsWhenItsCapabilityDoes{"InterfaceSession.ACallEndsWhenItsCapabilityDoes", tag{"area:interface"}, clause{"IFACE-CALL-ENDS"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("iface-call-ends");
     expect(fatal(eq(home.xlings({"interface", "--version"}).exit_code, 0)));   // warm the home
     std::chrono::milliseconds best { std::chrono::hours(1) };

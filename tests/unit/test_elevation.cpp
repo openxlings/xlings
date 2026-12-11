@@ -12,7 +12,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace door = xlings::subos::door;
 
-Suite Elevation__AgentModeAsksNobody{"Elevation.AgentModeAsksNobody", tag{"area:subos"}, clause{"ELEVATION-NOBODY-TO-ASK"}, [] {
+UTest Elevation__AgentModeAsksNobody{"Elevation.AgentModeAsksNobody", tag{"area:subos"}, clause{"ELEVATION-NOBODY-TO-ASK"}, [] {
     xlings::platform::set_env_variable("XLINGS_AGENT_MODE", "1");
     expect(!static_cast<bool>(door::can_ask()));
     xlings::platform::unset_env_variable("XLINGS_AGENT_MODE");
@@ -20,7 +20,7 @@ Suite Elevation__AgentModeAsksNobody{"Elevation.AgentModeAsksNobody", tag{"area:
     expect(ne(line.find("xlings subos use box"), std::string::npos)) << line;
 }};
 
-Suite Elevation__RepairChildrenReadNothingFromTheTerminal{"Elevation.RepairChildrenReadNothingFromTheTerminal", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, [] {
+UTest Elevation__RepairChildrenReadNothingFromTheTerminal{"Elevation.RepairChildrenReadNothingFromTheTerminal", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, [] {
     const auto suffix = xlings::xself::quiet_suffix();
     expect(ne(suffix.find(std::format("<{}", xlings::platform::null_device())), std::string::npos)) << suffix;
     if constexpr (mcpplibs::os::is_posix) {

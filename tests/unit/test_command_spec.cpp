@@ -8,14 +8,14 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 using namespace xlings::cli::spec;
 
-Suite CommandSpec__ResolvesNestedCommandsAndAliases{"CommandSpec.ResolvesNestedCommandsAndAliases", [] {
+UTest CommandSpec__ResolvesNestedCommandsAndAliases{"CommandSpec.ResolvesNestedCommandsAndAliases", [] {
     expect(ne(find(std::array<std::string_view, 2>{"subos", "use"}), nullptr));
     const auto* alias = find(std::array<std::string_view, 2>{"subos", "ls"});
     expect(fatal(ne(alias, nullptr)));
     expect(eq(alias->name, "list"));
 }};
 
-Suite CommandSpec__PublishesImplementedFlags{"CommandSpec.PublishesImplementedFlags", [] {
+UTest CommandSpec__PublishesImplementedFlags{"CommandSpec.PublishesImplementedFlags", [] {
     const auto* info = find(std::array<std::string_view, 1>{"info"});
     expect(fatal(ne(info, nullptr)));
     expect(static_cast<bool>(std::ranges::any_of(info->options, [](const auto& option) {
@@ -24,7 +24,7 @@ Suite CommandSpec__PublishesImplementedFlags{"CommandSpec.PublishesImplementedFl
     expect(static_cast<bool>(reference_json().contains("subcommands")));
 }};
 
-Suite CommandSpec__ValidatesManualNestedArguments{"CommandSpec.ValidatesManualNestedArguments", [] {
+UTest CommandSpec__ValidatesManualNestedArguments{"CommandSpec.ValidatesManualNestedArguments", [] {
     const auto* self = find(std::array<std::string_view, 1>{"self"});
     expect(fatal(ne(self, nullptr)));
     expect(static_cast<bool>(validate_manual_argv(*self,
@@ -48,7 +48,7 @@ Suite CommandSpec__ValidatesManualNestedArguments{"CommandSpec.ValidatesManualNe
 // A diagnostic that names only the leaf sends the user to a different command:
 // `xlings subos use` reported as `xlings use` is a real, unrelated command,
 // and `xlings self doctor` reported as `xlings doctor` does not exist at all.
-Suite CommandSpec__DiagnosticsNameTheInvokedPath{"CommandSpec.DiagnosticsNameTheInvokedPath", [] {
+UTest CommandSpec__DiagnosticsNameTheInvokedPath{"CommandSpec.DiagnosticsNameTheInvokedPath", [] {
     const auto* subos = find(std::array<std::string_view, 1>{"subos"});
     expect(fatal(ne(subos, nullptr)));
     auto surplus = validate_manual_argv(*subos,
@@ -70,7 +70,7 @@ Suite CommandSpec__DiagnosticsNameTheInvokedPath{"CommandSpec.DiagnosticsNameThe
 // that recognises only its own five-name whitelist turns a working spelling
 // into "surplus positional argument" -- and every future shell kind, sandbox
 // backend or storage mode repeats it.
-Suite CommandSpec__OptionalValuesAreNotWhitelisted{"CommandSpec.OptionalValuesAreNotWhitelisted", [] {
+UTest CommandSpec__OptionalValuesAreNotWhitelisted{"CommandSpec.OptionalValuesAreNotWhitelisted", [] {
     const auto* subos = find(std::array<std::string_view, 1>{"subos"});
     expect(fatal(ne(subos, nullptr)));
     for (const auto* kind : {"sh", "bash", "zsh", "fish", "pwsh",
@@ -96,7 +96,7 @@ Suite CommandSpec__OptionalValuesAreNotWhitelisted{"CommandSpec.OptionalValuesAr
 // qualification. Refusing them on a subcommand that cannot act on them makes
 // the documentation a trap -- and the agent skill's first rule is to always
 // pass `--yes`.
-Suite CommandSpec__GlobalOptionsAreAcceptedEverywhere{"CommandSpec.GlobalOptionsAreAcceptedEverywhere", [] {
+UTest CommandSpec__GlobalOptionsAreAcceptedEverywhere{"CommandSpec.GlobalOptionsAreAcceptedEverywhere", [] {
     expect(static_cast<bool>(is_global_option("--yes")));
     expect(static_cast<bool>(is_global_option("-y")));
     expect(static_cast<bool>(is_global_option("--agent")));
@@ -127,7 +127,7 @@ Suite CommandSpec__GlobalOptionsAreAcceptedEverywhere{"CommandSpec.GlobalOptions
 // `--yes --agent` on every line. A per-command walk that skips the root node
 // drops both flags entirely, leaving the RULES section referring to options
 // the reference below it never shows.
-Suite CommandSpec__AgentReferenceKeepsGlobalOptions{"CommandSpec.AgentReferenceKeepsGlobalOptions", [] {
+UTest CommandSpec__AgentReferenceKeepsGlobalOptions{"CommandSpec.AgentReferenceKeepsGlobalOptions", [] {
     const auto reference = agent_reference();
     expect(static_cast<bool>(reference.contains("--yes")));
     expect(static_cast<bool>(reference.contains("--agent")));

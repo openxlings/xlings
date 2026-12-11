@@ -21,7 +21,7 @@ const sl::Standard& x64() { return *sl::of_family("linux-x86_64-glibc"); }
 const sl::Standard& arm() { return *sl::of_family("linux-aarch64-glibc"); }
 }  // namespace
 
-Suite StdLoader__EachGlibcFamilyHasItsStandardDirectory{"StdLoader.EachGlibcFamilyHasItsStandardDirectory", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, [] {
+UTest StdLoader__EachGlibcFamilyHasItsStandardDirectory{"StdLoader.EachGlibcFamilyHasItsStandardDirectory", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, [] {
     expect(eq(x64().path(), fs::path("/lib64/ld-linux-x86-64.so.2")));
     expect(eq(arm().path(), fs::path("/lib/ld-linux-aarch64.so.1")));
     expect(eq(sl::of_arch("x86_64"), &x64()));
@@ -29,7 +29,7 @@ Suite StdLoader__EachGlibcFamilyHasItsStandardDirectory{"StdLoader.EachGlibcFami
     expect(eq(sl::of_family("linux-x86_64-musl"), nullptr)) << "musl's loader does not search its directory";
 }};
 
-Suite StdLoader__TheDecisionIsTheRootsStateOfTheStandardPath{"StdLoader.TheDecisionIsTheRootsStateOfTheStandardPath", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest StdLoader__TheDecisionIsTheRootsStateOfTheStandardPath{"StdLoader.TheDecisionIsTheRootsStateOfTheStandardPath", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("std-loader-decide");
     for (const auto* s : {&x64(), &arm()}) {
         const auto root = home.root() / std::string(s->arch);
@@ -59,7 +59,7 @@ Suite StdLoader__TheDecisionIsTheRootsStateOfTheStandardPath{"StdLoader.TheDecis
     expect(eq(sl::decide(linked, arm(), true), sl::Need::Merge));
 }};
 
-Suite StdLoader__AWorkersMountsAreFixedForLinkAndMerge{"StdLoader.AWorkersMountsAreFixedForLinkAndMerge", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, [] {
+UTest StdLoader__AWorkersMountsAreFixedForLinkAndMerge{"StdLoader.AWorkersMountsAreFixedForLinkAndMerge", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, [] {
     const std::vector<std::pair<std::string, fs::path>> family{
         {"ld-linux-aarch64.so.1", "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/ld-linux-aarch64.so.1"},
         {"libc.so.6", "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/libc.so.6"},
@@ -84,7 +84,7 @@ Suite StdLoader__AWorkersMountsAreFixedForLinkAndMerge{"StdLoader.AWorkersMounts
     expect(static_cast<bool>(sl::mounts(sl::Need::Unprovided, "/lib", family, {}).empty()));
 }};
 
-Suite StdLoader__AFamilysEntriesAreItsFilesResolved{"StdLoader.AFamilysEntriesAreItsFilesResolved", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest StdLoader__AFamilysEntriesAreItsFilesResolved{"StdLoader.AFamilysEntriesAreItsFilesResolved", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("std-loader-entries");
     const auto payload = home.root() / "glibc/lib64";
     tk::write_file(payload / "ld-linux-x86-64.so.2", "loader");
@@ -102,7 +102,7 @@ Suite StdLoader__AFamilysEntriesAreItsFilesResolved{"StdLoader.AFamilysEntriesAr
     expect(static_cast<bool>(sl::names_in(home.root() / "none").empty()));
 }};
 
-Suite StdLoader__AnOwnRootLinksItsStandardDirectoryOnlyWhenAbsent{"StdLoader.AnOwnRootLinksItsStandardDirectoryOnlyWhenAbsent", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, clause{"CARRIER-GUEST-CURRENT"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest StdLoader__AnOwnRootLinksItsStandardDirectoryOnlyWhenAbsent{"StdLoader.AnOwnRootLinksItsStandardDirectoryOnlyWhenAbsent", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, clause{"CARRIER-GUEST-CURRENT"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("std-loader-link");
     // x86_64: /lib64 is the loader's own directory; absent in a carrier.
     const auto root = home.root() / "carrier";
@@ -124,7 +124,7 @@ Suite StdLoader__AnOwnRootLinksItsStandardDirectoryOnlyWhenAbsent{"StdLoader.AnO
     expect(static_cast<bool>(fs::is_directory(fs::symlink_status(root / "lib"))));
 }};
 
-Suite StdLoader__AFailedHookSaysWhatRuntimeItSaw{"StdLoader.AFailedHookSaysWhatRuntimeItSaw", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, [] {
+UTest StdLoader__AFailedHookSaysWhatRuntimeItSaw{"StdLoader.AFailedHookSaysWhatRuntimeItSaw", tag{"area:subos"}, clause{"HOOK-RUNTIME-CONTRACT"}, [] {
     const auto& s = x64();
     // The contract met: nothing to add.
     expect(static_cast<bool>(sl::note(s, {.need = sl::Need::Link}).empty()));

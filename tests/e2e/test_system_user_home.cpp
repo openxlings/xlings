@@ -17,7 +17,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
-Suite SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"SystemUserHome.AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView", tag{"area:subos"}, clause{"SUBOS-READONLY-USER"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"SystemUserHome.AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView", tag{"area:subos"}, clause{"SUBOS-READONLY-USER"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-home");
@@ -60,7 +60,7 @@ Suite SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"Sys
 // What the system has is every user's: a user asking for it is told so, and
 // nothing is installed into their own home (design 2026-10-19 §27.5;
 // 2026-10-20 §4.3).
-Suite SystemUserHome__WhatTheSystemHasIsNotInstalledAgainForAUser{"SystemUserHome.WhatTheSystemHasIsNotInstalledAgainForAUser", tag{"area:subos"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__WhatTheSystemHasIsNotInstalledAgainForAUser{"SystemUserHome.WhatTheSystemHasIsNotInstalledAgainForAUser", tag{"area:subos"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-has");
@@ -102,7 +102,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
 // system default has (design 2026-10-20 §4.2; WuXian §13.3, H25): the
 // system's program through the system's shim, not "not installed in this
 // subos"; and self doctor finds nothing wrong with a view that only inherits.
-Suite SystemUserHome__AViewWithNothingOfItsOwnRunsTheSystemDefaults{"SystemUserHome.AViewWithNothingOfItsOwnRunsTheSystemDefaults", tag{"area:subos"}, clause{"SUBOS-USER-VIEW-INHERITS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__AViewWithNothingOfItsOwnRunsTheSystemDefaults{"SystemUserHome.AViewWithNothingOfItsOwnRunsTheSystemDefaults", tag{"area:subos"}, clause{"SUBOS-USER-VIEW-INHERITS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-inherits");
@@ -170,7 +170,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
 // no XLINGS_ACTIVE_SUBOS -- a machine's session -- the workspace read is the
 // system's, not the home's `default`. 2026.10.21.1's machines said "dsh is
 // not installed in this subos (e-desktop)" of a program the system had.
-Suite SystemUserHome__AShimInASystemReadsTheSystemsOwnWorkspace{"SystemUserHome.AShimInASystemReadsTheSystemsOwnWorkspace", tag{"area:subos"}, clause{"SUBOS-ROOT-INSTANCE-WORKSPACE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__AShimInASystemReadsTheSystemsOwnWorkspace{"SystemUserHome.AShimInASystemReadsTheSystemsOwnWorkspace", tag{"area:subos"}, clause{"SUBOS-ROOT-INSTANCE-WORKSPACE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     auto home = tk::Home::isolated("system-own-workspace");
     const auto repo = home.root() / "index";
@@ -216,7 +216,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
 // where to look -- the host, for a Luban system -- and quickly: no clone, no
 // git bootstrapped to clone with (design 2026-10-19 §27.4, F25: the same
 // failure five times over minutes).
-Suite SystemUserHome__NoNetworkIsSaidOnceWithWhereToLook{"SystemUserHome.NoNetworkIsSaidOnceWithWhereToLook", tag{"area:subos"}, clause{"LUBAN-MACHINE-NETWORK"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__NoNetworkIsSaidOnceWithWhereToLook{"SystemUserHome.NoNetworkIsSaidOnceWithWhereToLook", tag{"area:subos"}, clause{"LUBAN-MACHINE-NETWORK"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     if (std::system("unshare -rn true >/dev/null 2>&1") != 0) skip((std::ostringstream{} << "no unprivileged network namespace here").str());
     auto home = tk::Home::isolated("system-no-network");

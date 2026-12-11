@@ -17,7 +17,7 @@ void expect_no_staging(const fs::path& dir) {
 
 }  // namespace
 
-Suite SubosOutputSafety__PackPreservesExistingDirectoriesAndRefusesExistingArchives{"SubosOutputSafety.PackPreservesExistingDirectoriesAndRefusesExistingArchives", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, cap::xlings_bin, [] {
+E2E SubosOutputSafety__PackPreservesExistingDirectoriesAndRefusesExistingArchives{"SubosOutputSafety.PackPreservesExistingDirectoriesAndRefusesExistingArchives", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("pack-safety");
     const auto created = home.xlings({"subos", "new", "box"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
@@ -35,7 +35,7 @@ Suite SubosOutputSafety__PackPreservesExistingDirectoriesAndRefusesExistingArchi
     expect_no_staging(out);
 }};
 
-Suite SubosOutputSafety__PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFailure{"SubosOutputSafety.PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFailure", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, clause{"TOOL-RESOLVE"}, cap::xlings_bin, [] {
+E2E SubosOutputSafety__PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFailure{"SubosOutputSafety.PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFailure", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, clause{"TOOL-RESOLVE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("pack-errors");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto out = home.root() / "out";
@@ -74,7 +74,7 @@ Suite SubosOutputSafety__PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterA
     }
 }};
 
-Suite SubosOutputSafety__ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging{"SubosOutputSafety.ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosOutputSafety__ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging{"SubosOutputSafety.ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("export-safety");
     const auto created = home.xlings({"subos", "new", "box", "--rootfs"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();

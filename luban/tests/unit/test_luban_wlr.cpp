@@ -37,7 +37,7 @@ fs::path temp_dir_(std::string_view what) {
 }
 }  // namespace
 
-Suite LubanWlr__TheWaylandWireIsWordsAndPaddedStrings{"LubanWlr.TheWaylandWireIsWordsAndPaddedStrings", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+UTest LubanWlr__TheWaylandWireIsWordsAndPaddedStrings{"LubanWlr.TheWaylandWireIsWordsAndPaddedStrings", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     const auto m = wl::message(7, 3, wl::Args{}.u(42).i(-1).fixed(1.5).str("wl_shm"));
     // header 8 + u 4 + i 4 + fixed 4 + string (4 + "wl_shm\0" padded to 8)
     expect(fatal(eq(m.size(), 32u)));
@@ -64,7 +64,7 @@ Suite LubanWlr__TheWaylandWireIsWordsAndPaddedStrings{"LubanWlr.TheWaylandWireIs
     expect(!static_cast<bool>(bad.next().has_value()));
 }};
 
-Suite LubanWlr__ASessionIsAFreedesktopSessionFile{"LubanWlr.ASessionIsAFreedesktopSessionFile", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+UTest LubanWlr__ASessionIsAFreedesktopSessionFile{"LubanWlr.ASessionIsAFreedesktopSessionFile", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     auto s = wlr::parse_session("[Desktop Entry]\nName=Luban Desktop (labwc)\nExec=labwc\n"
                                 "X-Opensal-Interfaces=surface pointer keyboard mode\n[Other]\nExec=nope\n", "labwc-desktop");
     expect(fatal(static_cast<bool>(s)));
@@ -103,7 +103,7 @@ Suite LubanWlr__ASessionIsAFreedesktopSessionFile{"LubanWlr.ASessionIsAFreedeskt
     fs::remove_all(root, ec);
 }};
 
-Suite LubanWlr__ASessionsApplicationsAreItsDesktopEntries{"LubanWlr.ASessionsApplicationsAreItsDesktopEntries", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
+UTest LubanWlr__ASessionsApplicationsAreItsDesktopEntries{"LubanWlr.ASessionsApplicationsAreItsDesktopEntries", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
     // A session without a shell of its own uses the window's.
     using I = opensal::Interface;
     auto bare = wlr::parse_session("[Desktop Entry]\nExec=labwc\nX-Luban-Shell=none\nX-Opensal-Interfaces=surface\n", "compositor");
@@ -130,7 +130,7 @@ Suite LubanWlr__ASessionsApplicationsAreItsDesktopEntries{"LubanWlr.ASessionsApp
     }
 }};
 
-Suite LubanWlr__OneApplicationAloneIsRunByASessionThatSaysHow{"LubanWlr.OneApplicationAloneIsRunByASessionThatSaysHow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-APP-WINDOW"}, [] {
+UTest LubanWlr__OneApplicationAloneIsRunByASessionThatSaysHow{"LubanWlr.OneApplicationAloneIsRunByASessionThatSaysHow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-APP-WINDOW"}, [] {
     // `luban run --display window` (T0): the command, one word, given to the
     // first session that runs one application alone; no shell of the window's.
     const auto root = temp_dir_("luban-wlr-app");
@@ -155,7 +155,7 @@ Suite LubanWlr__OneApplicationAloneIsRunByASessionThatSaysHow{"LubanWlr.OneAppli
     fs::remove_all(root, ec);
 }};
 
-Suite LubanWlr__AKeysymIsTheEvdevKeyThatTypesIt{"LubanWlr.AKeysymIsTheEvdevKeyThatTypesIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+UTest LubanWlr__AKeysymIsTheEvdevKeyThatTypesIt{"LubanWlr.AKeysymIsTheEvdevKeyThatTypesIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     expect(eq(opensal::keys::evdev_key('a')->code, 30u));
     expect(!static_cast<bool>(opensal::keys::evdev_key('a')->shift));
     expect(eq(opensal::keys::evdev_key('A')->code, 30u));
@@ -429,7 +429,7 @@ struct Provider {
 
 }  // namespace
 
-Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.TheBridgeShowsTheCompositorsOutputAndGivesItTheInput", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+UTest LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.TheBridgeShowsTheCompositorsOutputAndGivesItTheInput", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     if constexpr (os::is_posix) {
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         const auto dir = temp_dir_("luban-wlr");
@@ -516,7 +516,7 @@ Suite LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.T
 // A bridged compositor's frames by reference too (opensal 0.7 Region, design
 // 2026-10-24 §5.4): where both sides map a region ($OPENSAL_REGION), the rows
 // are written there and only where they are crosses the stream.
-Suite LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCompositorsFramesGoThroughTheRegion", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-SHARED-FRAMES"}, [] {
+UTest LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCompositorsFramesGoThroughTheRegion", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-SHARED-FRAMES"}, [] {
     if constexpr (os::is_posix) {
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         const auto dir = temp_dir_("luban-wlr-region");
@@ -573,7 +573,7 @@ Suite LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCo
     }
 }};
 
-Suite LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACompositorsPointerCapturedApartIsTheWindowsToDraw", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, clause{"LUBAN-OS-POINTER"}, [] {
+UTest LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACompositorsPointerCapturedApartIsTheWindowsToDraw", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, clause{"LUBAN-OS-POINTER"}, [] {
     if constexpr (os::is_posix) {
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         // A compositor that captures its pointer apart: the bridge asks the
@@ -633,7 +633,7 @@ Suite LubanWlr__ACompositorsPointerCapturedApartIsTheWindowsToDraw{"LubanWlr.ACo
     }
 }};
 
-Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsTheShellOfASessionWithoutOne", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
+UTest LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsTheShellOfASessionWithoutOne", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, [] {
     if constexpr (os::is_posix) {
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         const auto dir = temp_dir_("luban-wlr-shell");
@@ -704,7 +704,7 @@ Suite LubanWlr__TheWindowIsTheShellOfASessionWithoutOne{"LubanWlr.TheWindowIsThe
     }
 }};
 
-Suite LubanWlr__ACompositorWithoutScreencopyIsSaidSo{"LubanWlr.ACompositorWithoutScreencopyIsSaidSo", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+UTest LubanWlr__ACompositorWithoutScreencopyIsSaidSo{"LubanWlr.ACompositorWithoutScreencopyIsSaidSo", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     if constexpr (os::is_posix) {
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Linux").str());
         const auto dir = temp_dir_("luban-wlr");
@@ -752,7 +752,7 @@ Suite LubanWlr__ACompositorWithoutScreencopyIsSaidSo{"LubanWlr.ACompositorWithou
     }
 }};
 
-Suite LubanWlr__ANativeSessionIsGivenTheStream{"LubanWlr.ANativeSessionIsGivenTheStream", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, clause{"XDESK-COMPOSITOR"}, [] {
+UTest LubanWlr__ANativeSessionIsGivenTheStream{"LubanWlr.ANativeSessionIsGivenTheStream", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, clause{"XDESK-COMPOSITOR"}, [] {
     if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Linux").str());
     // A session that speaks opensal.wire itself (xdesk) is the stream's other
     // end: what the provider sends reaches it, what it writes reaches the
@@ -792,7 +792,7 @@ Suite LubanWlr__ANativeSessionIsGivenTheStream{"LubanWlr.ANativeSessionIsGivenTh
 // §20 G27, wlr-data-control): text the desktop selects is the window's
 // ('b'), the window's is the desktop's selection -- and a selection that
 // came from the window is not sent back to it.
-Suite LubanWlr__TheDesktopsClipboardAndTheWindowsAreOne{"LubanWlr.TheDesktopsClipboardAndTheWindowsAreOne", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
+UTest LubanWlr__TheDesktopsClipboardAndTheWindowsAreOne{"LubanWlr.TheDesktopsClipboardAndTheWindowsAreOne", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-WLR"}, [] {
     if constexpr (os::is_posix) {
         if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "wl_shm needs memfd (Linux)").str());
         const auto dir = temp_dir_("luban-wlr-clipboard");

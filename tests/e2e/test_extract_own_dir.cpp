@@ -65,7 +65,7 @@ std::set<std::string> files_(const fs::path& dir) {
 
 }  // namespace
 
-Suite ExtractOwnDir__AFlatArchiveSeesOnlyItsOwnFiles{"ExtractOwnDir.AFlatArchiveSeesOnlyItsOwnFiles", tag{"area:xim"}, clause{"EXTRACT-OWN-DIR"}, cap::xlings_bin, [] {
+E2E ExtractOwnDir__AFlatArchiveSeesOnlyItsOwnFiles{"ExtractOwnDir.AFlatArchiveSeesOnlyItsOwnFiles", tag{"area:xim"}, clause{"EXTRACT-OWN-DIR"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("extract-own-dir");
     const auto root = home.root() / "fixture";
     const auto primary = root / "primary", index = root / "index", served = root / "served";

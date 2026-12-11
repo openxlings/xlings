@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 namespace tk = xlings::test;
 namespace pol = xlings::subos::policy;
 
-Suite Clipboard__ThroughTheTerminalIsOsc52WithBase64{"Clipboard.ThroughTheTerminalIsOsc52WithBase64", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
+UTest Clipboard__ThroughTheTerminalIsOsc52WithBase64{"Clipboard.ThroughTheTerminalIsOsc52WithBase64", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
     expect(eq(xlings::clipboard::osc52("hello"), "\x1b]52;c;aGVsbG8=\x07"));
     expect(eq(xlings::clipboard::osc52(""), "\x1b]52;c;\x07"));
     expect(eq(xlings::clipboard::osc52("ab"), "\x1b]52;c;YWI=\x07"));
@@ -29,7 +29,7 @@ Suite Clipboard__ThroughTheTerminalIsOsc52WithBase64{"Clipboard.ThroughTheTermin
     expect(eq(xlings::clipboard::osc52(std::string("\xff\x00\x10", 3)), "\x1b]52;c;/wAQ\x07"));
 }};
 
-Suite Clipboard__TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichClientReadsIt{"Clipboard.TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichClientReadsIt", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
+UTest Clipboard__TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichClientReadsIt{"Clipboard.TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichClientReadsIt", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
     using V = std::vector<std::string>;
     namespace b = xlings::subos::broker;
     auto copy = b::classify(V{"__clipboard", "copy"}, "box");
@@ -59,7 +59,7 @@ Suite Clipboard__TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichCl
     expect(eq(nlohmann::json::parse(tk::read_file(view.policy_file("driven")))["min_client"], std::string(pol::kDesktopControlMinClient)));
 }};
 
-Suite Clipboard__TheBridgeIsTheToolsNamesInAGrantedSandboxNeverAShim{"Clipboard.TheBridgeIsTheToolsNamesInAGrantedSandboxNeverAShim", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
+UTest Clipboard__TheBridgeIsTheToolsNamesInAGrantedSandboxNeverAShim{"Clipboard.TheBridgeIsTheToolsNamesInAGrantedSandboxNeverAShim", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
     if constexpr (os::is_windows) skip("the bridge lives in a Linux sandbox");
     using xlings::clipboard::bridge_tool;
     xlings::test::set_env("XLINGS_CLIPBOARD_BRIDGE", "/run/xlings/bin");

@@ -9,7 +9,7 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-Suite Sha512__MatchesThePublishedVectors{"Sha512.MatchesThePublishedVectors", tag{"area:libs"}, clause{"USER-PASSWORD"}, [] {
+UTest Sha512__MatchesThePublishedVectors{"Sha512.MatchesThePublishedVectors", tag{"area:libs"}, clause{"USER-PASSWORD"}, [] {
     expect(eq(xlings::sha512::hex("abc"), "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
               "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"));
     expect(eq(xlings::sha512::hex(""), "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce"
@@ -20,7 +20,7 @@ Suite Sha512__MatchesThePublishedVectors{"Sha512.MatchesThePublishedVectors", ta
               "501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909"));
 }};
 
-Suite Sha512__CryptMatchesTheSpecificationsVectors{"Sha512.CryptMatchesTheSpecificationsVectors", tag{"area:libs"}, clause{"USER-PASSWORD"}, [] {
+UTest Sha512__CryptMatchesTheSpecificationsVectors{"Sha512.CryptMatchesTheSpecificationsVectors", tag{"area:libs"}, clause{"USER-PASSWORD"}, [] {
     expect(eq(xlings::sha512::crypt("Hello world!", "saltstring"), "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1"));
     expect(eq(xlings::sha512::crypt("Hello world!", "saltstringsaltstring", 10000), "$6$rounds=10000$saltstringsaltst$OW1/O6BYHV6BcXZu8QVeXbDWra3Oeqh0sbHbbMCVNSnCM/UrjmM0Dp8vOuZeHBy/YTBmSK6H9qs/y3RnOaw5v."));
     expect(eq(xlings::sha512::crypt("we have a short salt string but not a short password", "short", 77777), "$6$rounds=77777$short$WuQyW2YR.hBNpjjRhpYD/ifIw05xdfeEyQoMxIXbkvr0gge1a1x3yRULJ5CCaUeOxFmtlcGZelFl5CxtgfiAc0"));

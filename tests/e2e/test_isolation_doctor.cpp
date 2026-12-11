@@ -12,7 +12,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-Suite IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationDoctor.ReportsEveryBackendItFoundAndWhatTheProbeSaid", tag{"area:subos"}, tag{"medium"}, clause{"DOC-ISOLATION"}, clause{"F10"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationDoctor.ReportsEveryBackendItFoundAndWhatTheProbeSaid", tag{"area:subos"}, tag{"medium"}, clause{"DOC-ISOLATION"}, clause{"F10"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("doctor-iso");
     home.seed_sandbox_backend();
     auto r = home.xlings({"self", "doctor", "--isolation", "--json"});
@@ -44,7 +44,7 @@ Suite IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationD
     expect(eq(r.out.find("chmod 4755"), std::string::npos));
 }};
 
-Suite IsolationDoctor__ProbesAreCachedPerBootAndTraced{"IsolationDoctor.ProbesAreCachedPerBootAndTraced", tag{"area:subos"}, tag{"medium"}, clause{"ISO-CAPS-CACHE"}, clause{"OBS-TRACE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E IsolationDoctor__ProbesAreCachedPerBootAndTraced{"IsolationDoctor.ProbesAreCachedPerBootAndTraced", tag{"area:subos"}, tag{"medium"}, clause{"ISO-CAPS-CACHE"}, clause{"OBS-TRACE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("caps-cache");
     home.seed_sandbox_backend();
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -58,7 +58,7 @@ Suite IsolationDoctor__ProbesAreCachedPerBootAndTraced{"IsolationDoctor.ProbesAr
     expect(static_cast<bool>(fs::exists(home.dir() / "state" / "isolation-caps.json")));
 }};
 
-Suite IsolationDoctor__APlatformWithoutTheIsolationSaysSoInOneFormat{"IsolationDoctor.APlatformWithoutTheIsolationSaysSoInOneFormat", tag{"area:subos"}, tag{"medium"}, clause{"PLAT-HINT"}, cap::xlings_bin, [] {
+E2E IsolationDoctor__APlatformWithoutTheIsolationSaysSoInOneFormat{"IsolationDoctor.APlatformWithoutTheIsolationSaysSoInOneFormat", tag{"area:subos"}, tag{"medium"}, clause{"PLAT-HINT"}, cap::xlings_bin, [] {
     if (tk::probe("linux")) {   // a reason it is not Linux: macOS or Windows
         auto home = tk::Home::isolated("plat-hint");
         expect(fatal(eq(home.xlings({"self", "init"}, {}, std::chrono::minutes(3)).exit_code, 0)));

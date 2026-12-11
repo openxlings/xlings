@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 
-Suite UpdateNotice__TheHomeTurnsItOffAndOn{"UpdateNotice.TheHomeTurnsItOffAndOn", tag{"area:xself"}, clause{"UPDATE-NOTICE"}, cap::xlings_bin, [] {
+E2E UpdateNotice__TheHomeTurnsItOffAndOn{"UpdateNotice.TheHomeTurnsItOffAndOn", tag{"area:xself"}, clause{"UPDATE-NOTICE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("update-notice-config");
     const auto off = home.xlings({"config", "--update-notice", "false"});
     expect(fatal(eq(off.exit_code, 0))) << off.transcript();

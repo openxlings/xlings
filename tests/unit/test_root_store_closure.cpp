@@ -18,7 +18,7 @@ namespace evidence = xlings::home::evidence;
 namespace rf = xlings::subos::rootfs;
 using Json = nlohmann::json;
 
-Suite RootStoreClosure__PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata{"RootStoreClosure.PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, clause{"LUBAN-TOOL-SHIPPED"}, [] {
+UTest RootStoreClosure__PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata{"RootStoreClosure.PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, clause{"LUBAN-TOOL-SHIPPED"}, [] {
     if constexpr (!tk::is_posix)
         skip((std::ostringstream{} << "root projection uses directory symlinks").str());
     auto home = tk::Home::isolated("root-store-closure");
@@ -81,7 +81,7 @@ Suite RootStoreClosure__PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata{"Ro
     expect(eq(tk::read_file(hidden / "private.txt"), "another scope's payload"));
 }};
 
-Suite RootStoreClosure__CheckedEvidenceTranslatesOnlyTheProvedRecordedHome{"RootStoreClosure.CheckedEvidenceTranslatesOnlyTheProvedRecordedHome", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, [] {
+UTest RootStoreClosure__CheckedEvidenceTranslatesOnlyTheProvedRecordedHome{"RootStoreClosure.CheckedEvidenceTranslatesOnlyTheProvedRecordedHome", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, [] {
     auto home = tk::Home::isolated("root-recorded-home");
     const auto recordedHome = fs::canonical(home.root()) / "recorded";
     const auto recordedSecond = recordedHome / "data/xpkgs/fixture-x-second/2.0.0";
@@ -120,7 +120,7 @@ Suite RootStoreClosure__CheckedEvidenceTranslatesOnlyTheProvedRecordedHome{"Root
     expect(!static_cast<bool>(evidence::read_checked_resolution(*owner, resolve)));
 }};
 
-Suite RootStoreClosure__BorrowedHomeMetadataIsLimitedToTheCheckedScope{"RootStoreClosure.BorrowedHomeMetadataIsLimitedToTheCheckedScope", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+UTest RootStoreClosure__BorrowedHomeMetadataIsLimitedToTheCheckedScope{"RootStoreClosure.BorrowedHomeMetadataIsLimitedToTheCheckedScope", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     if constexpr (!tk::is_posix)
         skip((std::ostringstream{} << "root projection uses directory symlinks").str());
     auto home = tk::Home::isolated("root-borrowed-closure");
@@ -186,7 +186,7 @@ Suite RootStoreClosure__BorrowedHomeMetadataIsLimitedToTheCheckedScope{"RootStor
 // NVIDIA's vendors): not a reason to refuse the root it is not in -- a second
 // desktop system came out without its desktop so -- while the payload's own
 // ELF naming a search path outside the closure still is.
-Suite RootStoreClosure__ALinkIntoAnotherPayloadIsThatPayloadsNotThisOnes{"RootStoreClosure.ALinkIntoAnotherPayloadIsThatPayloadsNotThisOnes", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, [] {
+UTest RootStoreClosure__ALinkIntoAnotherPayloadIsThatPayloadsNotThisOnes{"RootStoreClosure.ALinkIntoAnotherPayloadIsThatPayloadsNotThisOnes", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, [] {
     if constexpr (!tk::is_posix)
         skip((std::ostringstream{} << "root projection uses directory symlinks").str());
     auto home = tk::Home::isolated("root-store-closure-links");
@@ -234,7 +234,7 @@ Suite RootStoreClosure__ALinkIntoAnotherPayloadIsThatPayloadsNotThisOnes{"RootSt
 // placeholder interpreter its payload ships (/nonexistent/...), and the
 // closure check refuses the root that would take them, naming it -- what
 // keeps the standard loader path and /xlings/abi the same file (#724 §4.3).
-Suite RootStoreClosure__AGlibcThatIsNotTheRuntimeIsRefusedByItsInterpreter{"RootStoreClosure.AGlibcThatIsNotTheRuntimeIsRefusedByItsInterpreter", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, clause{"ROOT-STD-LOADER-RUNTIME"}, [] {
+UTest RootStoreClosure__AGlibcThatIsNotTheRuntimeIsRefusedByItsInterpreter{"RootStoreClosure.AGlibcThatIsNotTheRuntimeIsRefusedByItsInterpreter", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, clause{"ROOT-STD-LOADER-RUNTIME"}, [] {
     if constexpr (!tk::is_posix)
         skip((std::ostringstream{} << "root projection uses directory symlinks").str());
     auto home = tk::Home::isolated("root-store-closure-glibc");
@@ -268,7 +268,7 @@ Suite RootStoreClosure__AGlibcThatIsNotTheRuntimeIsRefusedByItsInterpreter{"Root
     expect(ne(refused.error().find(placeholder), std::string::npos)) << refused.error();
 }};
 
-Suite RootStoreClosure__AMemberTheScopeNeverTookIsNotProjectedNorABlock{"RootStoreClosure.AMemberTheScopeNeverTookIsNotProjectedNorABlock", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, [] {
+UTest RootStoreClosure__AMemberTheScopeNeverTookIsNotProjectedNorABlock{"RootStoreClosure.AMemberTheScopeNeverTookIsNotProjectedNorABlock", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, [] {
     // Systems sharing a home's store: another one installed a later revision
     // of the same release, which has a member this scope never took (J38: a
     // desktop's root could no longer be updated at all). The scope's root is

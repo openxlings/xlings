@@ -89,7 +89,7 @@ nlohmann::json data_event(const tk::RunResult& r, std::string_view kind) {
 
 }  // namespace
 
-Suite IndexStore__AnIndexKeepsItsDataAndPayloadsWhereItsOwnerSays{"IndexStore.AnIndexKeepsItsDataAndPayloadsWhereItsOwnerSays", tag{"area:xim"}, clause{"XIM-INDEX-DIR-STORE"}, cap::xlings_bin, [] {
+E2E IndexStore__AnIndexKeepsItsDataAndPayloadsWhereItsOwnerSays{"IndexStore.AnIndexKeepsItsDataAndPayloadsWhereItsOwnerSays", tag{"area:xim"}, clause{"XIM-INDEX-DIR-STORE"}, cap::xlings_bin, [] {
     auto scratch = tk::Home::isolated("index-store-repo");
     const auto repo = repo_with_demo(scratch.root());
     auto home = team_home("index-store", repo);
@@ -129,7 +129,7 @@ Suite IndexStore__AnIndexKeepsItsDataAndPayloadsWhereItsOwnerSays{"IndexStore.An
     expect(static_cast<bool>(fs::exists(home.root() / "indices" / "team" / "pkgs" / "o" / "other.lua")));
 }};
 
-Suite IndexStore__AnUpstreamPayloadIsLinkedNeverWrittenAndHealsWhenGone{"IndexStore.AnUpstreamPayloadIsLinkedNeverWrittenAndHealsWhenGone", tag{"area:xim"}, clause{"XIM-UPSTREAM"}, cap::xlings_bin, [] {
+E2E IndexStore__AnUpstreamPayloadIsLinkedNeverWrittenAndHealsWhenGone{"IndexStore.AnUpstreamPayloadIsLinkedNeverWrittenAndHealsWhenGone", tag{"area:xim"}, clause{"XIM-UPSTREAM"}, cap::xlings_bin, [] {
     auto scratch = tk::Home::isolated("upstream-repo");
     const auto repo = repo_with_demo(scratch.root());
     auto upstream = team_home("upstream-owner", repo);
@@ -165,7 +165,7 @@ Suite IndexStore__AnUpstreamPayloadIsLinkedNeverWrittenAndHealsWhenGone{"IndexSt
     expect(eq(data_event(healed, "install_targets")["targets"][0]["origin"], "local"));
 }};
 
-Suite IndexStore__TheHandshakeSaysWhatThisXlingsIs{"IndexStore.TheHandshakeSaysWhatThisXlingsIs", tag{"area:interface"}, clause{"XIM-HANDSHAKE"}, cap::xlings_bin, [] {
+E2E IndexStore__TheHandshakeSaysWhatThisXlingsIs{"IndexStore.TheHandshakeSaysWhatThisXlingsIs", tag{"area:interface"}, clause{"XIM-HANDSHAKE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("handshake");
     const auto r = home.xlings({"interface", "--version"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();

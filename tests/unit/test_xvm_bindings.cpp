@@ -138,7 +138,7 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // ============================================================
 // xvm types tests
 // ============================================================
-Suite XvmTypesTest__VDataConstruction{"XvmTypesTest.VDataConstruction", [] {
+UTest XvmTypesTest__VDataConstruction{"XvmTypesTest.VDataConstruction", [] {
     xlings::xvm::VData vdata;
     vdata.path = "/usr/bin";
     vdata.alias.push_back("15");
@@ -151,7 +151,7 @@ Suite XvmTypesTest__VDataConstruction{"XvmTypesTest.VDataConstruction", [] {
     expect(eq(vdata.envs.at("GCC_HOME"), "/usr/lib/gcc"));
 }};
 
-Suite XvmTypesTest__VInfoConstruction{"XvmTypesTest.VInfoConstruction", [] {
+UTest XvmTypesTest__VInfoConstruction{"XvmTypesTest.VInfoConstruction", [] {
     xlings::xvm::VInfo info;
     info.type = "program";
     info.filename = "gcc";
@@ -169,7 +169,7 @@ Suite XvmTypesTest__VInfoConstruction{"XvmTypesTest.VInfoConstruction", [] {
     expect(eq(info.bindings["g++"]["15.1.0"], "g++-15"));
 }};
 
-Suite XvmTypesTest__VersionDBAndWorkspace{"XvmTypesTest.VersionDBAndWorkspace", [] {
+UTest XvmTypesTest__VersionDBAndWorkspace{"XvmTypesTest.VersionDBAndWorkspace", [] {
     xlings::xvm::VersionDB db;
     expect(static_cast<bool>(db.empty()));
 
@@ -186,7 +186,7 @@ Suite XvmTypesTest__VersionDBAndWorkspace{"XvmTypesTest.VersionDBAndWorkspace", 
 // ============================================================
 // xvm db tests
 // ============================================================
-Suite XvmDbTest__AddAndRemoveVersion{"XvmDbTest.AddAndRemoveVersion", [] {
+UTest XvmDbTest__AddAndRemoveVersion{"XvmDbTest.AddAndRemoveVersion", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin", "program", "gcc");
@@ -212,7 +212,7 @@ Suite XvmDbTest__AddAndRemoveVersion{"XvmDbTest.AddAndRemoveVersion", [] {
 // OPPOSITE sides, and every renderer used to format the key form. `xlings
 // install mcpp@local:0.0.27` is not a typo the user can fix -- it parses as a
 // version named `local:0.0.27`, which no package has.
-Suite XvmDbTest__DisplayCoordinatePutsTheNamespaceInFront{"XvmDbTest.DisplayCoordinatePutsTheNamespaceInFront", [] {
+UTest XvmDbTest__DisplayCoordinatePutsTheNamespaceInFront{"XvmDbTest.DisplayCoordinatePutsTheNamespaceInFront", [] {
     expect(eq(xlings::xvm::display_coordinate("mcpp", "local:0.0.27"), "local:mcpp@0.0.27"));
     expect(eq(xlings::xvm::display_coordinate("VBoxHeadless", "config:7.2.8"), "config:VBoxHeadless@7.2.8"));
     expect(eq(xlings::xvm::display_coordinate("llvm", "20.1.7"), "llvm@20.1.7"));
@@ -221,7 +221,7 @@ Suite XvmDbTest__DisplayCoordinatePutsTheNamespaceInFront{"XvmDbTest.DisplayCoor
 
 // The rendered form has to be the form the catalog accepts, or the printed
 // remedy is a string that only looks like a command.
-Suite XvmDbTest__DisplayCoordinateRoundTripsThroughTheCatalogParser{"XvmDbTest.DisplayCoordinateRoundTripsThroughTheCatalogParser", [] {
+UTest XvmDbTest__DisplayCoordinateRoundTripsThroughTheCatalogParser{"XvmDbTest.DisplayCoordinateRoundTripsThroughTheCatalogParser", [] {
     struct Case { const char* target; const char* versionKey;
                   const char* ns; const char* version; };
     const Case cases[] = {
@@ -239,7 +239,7 @@ Suite XvmDbTest__DisplayCoordinateRoundTripsThroughTheCatalogParser{"XvmDbTest.D
     }
 }};
 
-Suite XvmDbTest__FuzzyVersionMatch{"XvmDbTest.FuzzyVersionMatch", [] {
+UTest XvmDbTest__FuzzyVersionMatch{"XvmDbTest.FuzzyVersionMatch", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin");
     xlings::xvm::add_version(db, "gcc", "14.2.0", "/opt/gcc14/bin");
@@ -263,7 +263,7 @@ Suite XvmDbTest__FuzzyVersionMatch{"XvmDbTest.FuzzyVersionMatch", [] {
     expect(eq(xlings::xvm::match_version(db, "nonexistent", "1"), ""));
 }};
 
-Suite XvmDbTest__GetActiveVersion{"XvmDbTest.GetActiveVersion", [] {
+UTest XvmDbTest__GetActiveVersion{"XvmDbTest.GetActiveVersion", [] {
     xlings::xvm::Workspace ws;
     ws["gcc"] = "15.1.0";
     ws["node"] = "22.0.0";
@@ -273,7 +273,7 @@ Suite XvmDbTest__GetActiveVersion{"XvmDbTest.GetActiveVersion", [] {
     expect(eq(xlings::xvm::get_active_version(ws, "python"), ""));
 }};
 
-Suite XvmDbTest__GetVDataAndVInfo{"XvmDbTest.GetVDataAndVInfo", [] {
+UTest XvmDbTest__GetVDataAndVInfo{"XvmDbTest.GetVDataAndVInfo", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin", "program", "gcc");
 
@@ -290,7 +290,7 @@ Suite XvmDbTest__GetVDataAndVInfo{"XvmDbTest.GetVDataAndVInfo", [] {
     expect(eq(xlings::xvm::get_vinfo(db, "nonexistent"), nullptr));
 }};
 
-Suite XvmDbTest__AddVersionStoresMaterializationMetadataPerVersion{"XvmDbTest.AddVersionStoresMaterializationMetadataPerVersion", [] {
+UTest XvmDbTest__AddVersionStoresMaterializationMetadataPerVersion{"XvmDbTest.AddVersionStoresMaterializationMetadataPerVersion", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "tool", "1.0.0", "/provider-a", "program", "tool-a", "", "repo-a");
@@ -317,7 +317,7 @@ Suite XvmDbTest__AddVersionStoresMaterializationMetadataPerVersion{"XvmDbTest.Ad
     expect(eq(legacyInfo->filename, "tool-a"));
 }};
 
-Suite XvmDbTest__AddVersionPreservesVirtualGroupWithoutProgramPayload{"XvmDbTest.AddVersionPreservesVirtualGroupWithoutProgramPayload", [] {
+UTest XvmDbTest__AddVersionPreservesVirtualGroupWithoutProgramPayload{"XvmDbTest.AddVersionPreservesVirtualGroupWithoutProgramPayload", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "provider-root", "1.0.0", "/provider", "group");
@@ -335,7 +335,7 @@ Suite XvmDbTest__AddVersionPreservesVirtualGroupWithoutProgramPayload{"XvmDbTest
     expect(static_cast<bool>(legacyInfo->filename.empty()));
 }};
 
-Suite XvmDbTest__GetBinding{"XvmDbTest.GetBinding", [] {
+UTest XvmDbTest__GetBinding{"XvmDbTest.GetBinding", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin");
     db["gcc"].bindings["g++"]["15.1.0"] = "g++-15";
@@ -347,7 +347,7 @@ Suite XvmDbTest__GetBinding{"XvmDbTest.GetBinding", [] {
     expect(eq(xlings::xvm::get_binding(db, "gcc", "clang", "15.1.0"), ""));
 }};
 
-Suite XvmDbTest__ExpandPath{"XvmDbTest.ExpandPath", [] {
+UTest XvmDbTest__ExpandPath{"XvmDbTest.ExpandPath", [] {
     expect(eq(xlings::xvm::expand_path("${XLINGS_HOME}/data/xpkgs/gcc", "/home/user/.xlings"), "/home/user/.xlings/data/xpkgs/gcc"));
     expect(eq(xlings::xvm::expand_path("/absolute/path", "/home/user/.xlings"), "/absolute/path"));
     expect(eq(xlings::xvm::expand_path("${XLINGS_HOME}/a/${XLINGS_HOME}/b", "/X"), "/X/a//X/b"));
@@ -405,7 +405,7 @@ void expect_metadata_integrity_failure(
 
 }  // namespace
 
-Suite XvmJsonTest__VDataRoundTrip{"XvmJsonTest.VDataRoundTrip", [] {
+UTest XvmJsonTest__VDataRoundTrip{"XvmJsonTest.VDataRoundTrip", [] {
     xlings::xvm::VData original;
     original.path = "/usr/bin";
     original.alias = {"15", "latest"};
@@ -420,7 +420,7 @@ Suite XvmJsonTest__VDataRoundTrip{"XvmJsonTest.VDataRoundTrip", [] {
     expect(eq(restored.envs, original.envs));
 }};
 
-Suite XvmJsonTest__VDataMinimal{"XvmJsonTest.VDataMinimal", [] {
+UTest XvmJsonTest__VDataMinimal{"XvmJsonTest.VDataMinimal", [] {
     xlings::xvm::VData original;
     original.path = "/usr/bin";
     // No alias, no envs
@@ -435,7 +435,7 @@ Suite XvmJsonTest__VDataMinimal{"XvmJsonTest.VDataMinimal", [] {
     expect(static_cast<bool>(restored.envs.empty()));
 }};
 
-Suite XvmJsonTest__BindingGroupManifestAndMaterializationRoundTrip{"XvmJsonTest.BindingGroupManifestAndMaterializationRoundTrip", [] {
+UTest XvmJsonTest__BindingGroupManifestAndMaterializationRoundTrip{"XvmJsonTest.BindingGroupManifestAndMaterializationRoundTrip", [] {
     xlings::xvm::VData original;
     original.path = "/pkg/gcc-15";
     original.kind = "group";
@@ -500,7 +500,7 @@ Suite XvmJsonTest__BindingGroupManifestAndMaterializationRoundTrip{"XvmJsonTest.
     expect(static_cast<bool>(restored.bindingIntegrityIssues.empty()));
 }};
 
-Suite XvmJsonTest__LegacyVDataOmitsProviderAndMaterializationMetadata{"XvmJsonTest.LegacyVDataOmitsProviderAndMaterializationMetadata", [] {
+UTest XvmJsonTest__LegacyVDataOmitsProviderAndMaterializationMetadata{"XvmJsonTest.LegacyVDataOmitsProviderAndMaterializationMetadata", [] {
     auto legacy = nlohmann::json::parse(R"({
         "path": "/usr/bin",
         "alias": ["15"]
@@ -525,7 +525,7 @@ Suite XvmJsonTest__LegacyVDataOmitsProviderAndMaterializationMetadata{"XvmJsonTe
     expect(!static_cast<bool>(serialized.contains("bindingIntegrityIssues")));
 }};
 
-Suite XvmJsonTest__MalformedCanonicalEntriesRecordAndPersistIntegrityIssues{"XvmJsonTest.MalformedCanonicalEntriesRecordAndPersistIntegrityIssues", [] {
+UTest XvmJsonTest__MalformedCanonicalEntriesRecordAndPersistIntegrityIssues{"XvmJsonTest.MalformedCanonicalEntriesRecordAndPersistIntegrityIssues", [] {
     auto corrupt = nlohmann::json::parse(R"({
         "path": "/pkg/provider",
         "bindingGroup": {
@@ -585,7 +585,7 @@ Suite XvmJsonTest__MalformedCanonicalEntriesRecordAndPersistIntegrityIssues{"Xvm
     expect(eq(restored.bindingIntegrityIssues[2].path, "/bindingHeaders/2/destinationPrefix"));
 }};
 
-Suite XvmJsonTest__MalformedCanonicalContainersRecordIntegrityIssues{"XvmJsonTest.MalformedCanonicalContainersRecordIntegrityIssues", [] {
+UTest XvmJsonTest__MalformedCanonicalContainersRecordIntegrityIssues{"XvmJsonTest.MalformedCanonicalContainersRecordIntegrityIssues", [] {
     auto corrupt = nlohmann::json::parse(R"({
         "path": "/pkg/provider",
         "bindingMembers": [],
@@ -603,7 +603,7 @@ Suite XvmJsonTest__MalformedCanonicalContainersRecordIntegrityIssues{"XvmJsonTes
     expect(eq(parsed.bindingIntegrityIssues[2].path, "/bindingGroup"));
 }};
 
-Suite XvmJsonTest__NonObjectBindingGroupPersistsIntegrityFailure{"XvmJsonTest.NonObjectBindingGroupPersistsIntegrityFailure", [] {
+UTest XvmJsonTest__NonObjectBindingGroupPersistsIntegrityFailure{"XvmJsonTest.NonObjectBindingGroupPersistsIntegrityFailure", [] {
     nlohmann::json malformed{
         {"path", "/subject"},
         {"kind", "program"},
@@ -627,7 +627,7 @@ Suite XvmJsonTest__NonObjectBindingGroupPersistsIntegrityFailure{"XvmJsonTest.No
     }
 }};
 
-Suite XvmJsonTest__EveryInvalidBindingGroupFieldPersistsIntegrityFailure{"XvmJsonTest.EveryInvalidBindingGroupFieldPersistsIntegrityFailure", [] {
+UTest XvmJsonTest__EveryInvalidBindingGroupFieldPersistsIntegrityFailure{"XvmJsonTest.EveryInvalidBindingGroupFieldPersistsIntegrityFailure", [] {
     const std::array<std::string_view, 5> fields{
         "provider",
         "version",
@@ -679,7 +679,7 @@ Suite XvmJsonTest__EveryInvalidBindingGroupFieldPersistsIntegrityFailure{"XvmJso
     }
 }};
 
-Suite XvmJsonTest__MalformedPersistedIssueStateBecomesDurableFailure{"XvmJsonTest.MalformedPersistedIssueStateBecomesDurableFailure", [] {
+UTest XvmJsonTest__MalformedPersistedIssueStateBecomesDurableFailure{"XvmJsonTest.MalformedPersistedIssueStateBecomesDurableFailure", [] {
     struct Case {
         std::string_view name;
         nlohmann::json issueState;
@@ -788,7 +788,7 @@ Suite XvmJsonTest__MalformedPersistedIssueStateBecomesDurableFailure{"XvmJsonTes
     }
 }};
 
-Suite XvmJsonTest__DuplicateDerivedIntegrityIssuesCollapseAcrossReloads{"XvmJsonTest.DuplicateDerivedIntegrityIssuesCollapseAcrossReloads", [] {
+UTest XvmJsonTest__DuplicateDerivedIntegrityIssuesCollapseAcrossReloads{"XvmJsonTest.DuplicateDerivedIntegrityIssuesCollapseAcrossReloads", [] {
     nlohmann::json malformed{
         {"path", "/subject"},
         {"kind", "program"},
@@ -825,7 +825,7 @@ Suite XvmJsonTest__DuplicateDerivedIntegrityIssuesCollapseAcrossReloads{"XvmJson
     }
 }};
 
-Suite XvmJsonTest__EmptyBindingMemberTargetAndVersionPersistFailures{"XvmJsonTest.EmptyBindingMemberTargetAndVersionPersistFailures", [] {
+UTest XvmJsonTest__EmptyBindingMemberTargetAndVersionPersistFailures{"XvmJsonTest.EmptyBindingMemberTargetAndVersionPersistFailures", [] {
     struct Case {
         std::string_view name;
         std::string target;
@@ -882,7 +882,7 @@ Suite XvmJsonTest__EmptyBindingMemberTargetAndVersionPersistFailures{"XvmJsonTes
     }
 }};
 
-Suite XvmJsonTest__EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid{"XvmJsonTest.EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid", [] {
+UTest XvmJsonTest__EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid{"XvmJsonTest.EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid", [] {
     nlohmann::json malformed{
         {"path", "/subject"},
         {"kind", "group"},
@@ -932,7 +932,7 @@ Suite XvmJsonTest__EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid{"XvmJso
     expect(static_cast<bool>(valid.bindingHeaders[0].destinationPrefix.empty()));
 }};
 
-Suite XvmJsonTest__PerVersionMetadataSupportsDifferentProvidersForOneTarget{"XvmJsonTest.PerVersionMetadataSupportsDifferentProvidersForOneTarget", [] {
+UTest XvmJsonTest__PerVersionMetadataSupportsDifferentProvidersForOneTarget{"XvmJsonTest.PerVersionMetadataSupportsDifferentProvidersForOneTarget", [] {
     xlings::xvm::VersionDB original;
     original["tool"].type = "program";
     original["tool"].filename = "first-provider-tool";
@@ -986,7 +986,7 @@ Suite XvmJsonTest__PerVersionMetadataSupportsDifferentProvidersForOneTarget{"Xvm
     expect(eq(restored.at("tool").filename, "first-provider-tool"));
 }};
 
-Suite XvmJsonTest__VInfoRoundTrip{"XvmJsonTest.VInfoRoundTrip", [] {
+UTest XvmJsonTest__VInfoRoundTrip{"XvmJsonTest.VInfoRoundTrip", [] {
     xlings::xvm::VInfo original;
     original.type = "program";
     original.filename = "gcc";
@@ -1009,7 +1009,7 @@ Suite XvmJsonTest__VInfoRoundTrip{"XvmJsonTest.VInfoRoundTrip", [] {
     expect(eq(restored.bindings.at("g++").at("15.1.0"), "g++-15"));
 }};
 
-Suite XvmJsonTest__VersionDBRoundTrip{"XvmJsonTest.VersionDBRoundTrip", [] {
+UTest XvmJsonTest__VersionDBRoundTrip{"XvmJsonTest.VersionDBRoundTrip", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin", "program", "gcc");
     xlings::xvm::add_version(db, "gcc", "14.2.0", "/opt/gcc14/bin", "program", "gcc");
@@ -1026,7 +1026,7 @@ Suite XvmJsonTest__VersionDBRoundTrip{"XvmJsonTest.VersionDBRoundTrip", [] {
     expect(eq(restored.at("gcc").type, "program"));
 }};
 
-Suite XvmJsonTest__WorkspaceRoundTrip{"XvmJsonTest.WorkspaceRoundTrip", [] {
+UTest XvmJsonTest__WorkspaceRoundTrip{"XvmJsonTest.WorkspaceRoundTrip", [] {
     xlings::xvm::Workspace ws;
     ws["gcc"] = "15.1.0";
     ws["node"] = "22.0.0";
@@ -1046,7 +1046,7 @@ Suite XvmJsonTest__WorkspaceRoundTrip{"XvmJsonTest.WorkspaceRoundTrip", [] {
 // subos has installed nothing" -- harmless while `use` opted a subos in
 // silently, and a refusal on the very version the file calls active once it
 // stopped (2026.7.31.3).
-Suite XvmSubosWorkspaceJsonTest__LegacyStringFormImpliesInstalled{"XvmSubosWorkspaceJsonTest.LegacyStringFormImpliesInstalled", [] {
+UTest XvmSubosWorkspaceJsonTest__LegacyStringFormImpliesInstalled{"XvmSubosWorkspaceJsonTest.LegacyStringFormImpliesInstalled", [] {
     auto j = nlohmann::json::parse(R"({ "gcc": "15.1.0" })");
     auto sws = xlings::xvm::subos_workspace_from_json(j);
 
@@ -1055,7 +1055,7 @@ Suite XvmSubosWorkspaceJsonTest__LegacyStringFormImpliesInstalled{"XvmSubosWorks
     expect(eq(sws.installed.at("gcc"), std::vector<std::string>{"15.1.0"}));
 }};
 
-Suite XvmSubosWorkspaceJsonTest__ActiveIsAddedToInstalledWhenMissing{"XvmSubosWorkspaceJsonTest.ActiveIsAddedToInstalledWhenMissing", [] {
+UTest XvmSubosWorkspaceJsonTest__ActiveIsAddedToInstalledWhenMissing{"XvmSubosWorkspaceJsonTest.ActiveIsAddedToInstalledWhenMissing", [] {
     auto j = nlohmann::json::parse(R"({
         "gcc": { "active": "16.1.0", "installed": ["15.1.0"] }
     })");
@@ -1067,7 +1067,7 @@ Suite XvmSubosWorkspaceJsonTest__ActiveIsAddedToInstalledWhenMissing{"XvmSubosWo
     expect(ne(std::find(installed.begin(), installed.end(), "15.1.0"), installed.end()));
 }};
 
-Suite XvmSubosWorkspaceJsonTest__InstalledIsNotDuplicated{"XvmSubosWorkspaceJsonTest.InstalledIsNotDuplicated", [] {
+UTest XvmSubosWorkspaceJsonTest__InstalledIsNotDuplicated{"XvmSubosWorkspaceJsonTest.InstalledIsNotDuplicated", [] {
     auto j = nlohmann::json::parse(R"({
         "gcc": { "active": "15.1.0", "installed": ["15.1.0", "16.1.0"] }
     })");
@@ -1075,7 +1075,7 @@ Suite XvmSubosWorkspaceJsonTest__InstalledIsNotDuplicated{"XvmSubosWorkspaceJson
     expect(eq(sws.installed.at("gcc").size(), 2u));
 }};
 
-Suite XvmSubosWorkspaceJsonTest__InstalledOnlyEntryKeepsNoActive{"XvmSubosWorkspaceJsonTest.InstalledOnlyEntryKeepsNoActive", [] {
+UTest XvmSubosWorkspaceJsonTest__InstalledOnlyEntryKeepsNoActive{"XvmSubosWorkspaceJsonTest.InstalledOnlyEntryKeepsNoActive", [] {
     // The one shape that must NOT gain an active version out of nowhere.
     auto j = nlohmann::json::parse(R"({
         "gcc": { "installed": ["15.1.0", "16.1.0"] }
@@ -1085,7 +1085,7 @@ Suite XvmSubosWorkspaceJsonTest__InstalledOnlyEntryKeepsNoActive{"XvmSubosWorksp
     expect(eq(sws.installed.at("gcc").size(), 2u));
 }};
 
-Suite XvmSubosWorkspaceJsonTest__PlatformConditionalFormImpliesInstalled{"XvmSubosWorkspaceJsonTest.PlatformConditionalFormImpliesInstalled", [] {
+UTest XvmSubosWorkspaceJsonTest__PlatformConditionalFormImpliesInstalled{"XvmSubosWorkspaceJsonTest.PlatformConditionalFormImpliesInstalled", [] {
     auto j = nlohmann::json::parse(R"({
         "node": { "default": "22.17.1", "linux": "20.19.0",
                   "windows": "22.18.0", "macosx": "21.0.0" }
@@ -1098,7 +1098,7 @@ Suite XvmSubosWorkspaceJsonTest__PlatformConditionalFormImpliesInstalled{"XvmSub
     expect(eq(sws.installed.at("node"), std::vector<std::string>{active}));
 }};
 
-Suite XvmSubosWorkspaceJsonTest__RoundTripIsAFixedPoint{"XvmSubosWorkspaceJsonTest.RoundTripIsAFixedPoint", [] {
+UTest XvmSubosWorkspaceJsonTest__RoundTripIsAFixedPoint{"XvmSubosWorkspaceJsonTest.RoundTripIsAFixedPoint", [] {
     auto j = nlohmann::json::parse(R"({ "gcc": "15.1.0" })");
     auto once = xlings::xvm::subos_workspace_from_json(j);
     auto written = xlings::xvm::subos_workspace_to_json(once);
@@ -1109,7 +1109,7 @@ Suite XvmSubosWorkspaceJsonTest__RoundTripIsAFixedPoint{"XvmSubosWorkspaceJsonTe
     expect(eq(written, xlings::xvm::subos_workspace_to_json(twice)));
 }};
 
-Suite XvmJsonTest__FromJsonEmptyObject{"XvmJsonTest.FromJsonEmptyObject", [] {
+UTest XvmJsonTest__FromJsonEmptyObject{"XvmJsonTest.FromJsonEmptyObject", [] {
     auto j = nlohmann::json::object();
     auto db = xlings::xvm::versions_from_json(j);
     expect(static_cast<bool>(db.empty()));
@@ -1118,7 +1118,7 @@ Suite XvmJsonTest__FromJsonEmptyObject{"XvmJsonTest.FromJsonEmptyObject", [] {
     expect(static_cast<bool>(ws.empty()));
 }};
 
-Suite XvmJsonTest__FromJsonNonObject{"XvmJsonTest.FromJsonNonObject", [] {
+UTest XvmJsonTest__FromJsonNonObject{"XvmJsonTest.FromJsonNonObject", [] {
     auto j = nlohmann::json::array();
     auto db = xlings::xvm::versions_from_json(j);
     expect(static_cast<bool>(db.empty()));
@@ -1127,7 +1127,7 @@ Suite XvmJsonTest__FromJsonNonObject{"XvmJsonTest.FromJsonNonObject", [] {
     expect(static_cast<bool>(ws.empty()));
 }};
 
-Suite XvmJsonTest__WorkspacePlatformAwareManifestParsing{"XvmJsonTest.WorkspacePlatformAwareManifestParsing", [] {
+UTest XvmJsonTest__WorkspacePlatformAwareManifestParsing{"XvmJsonTest.WorkspacePlatformAwareManifestParsing", [] {
     auto j = nlohmann::json::parse(R"({
         "node": {
             "default": "22.17.1",
@@ -1151,7 +1151,7 @@ Suite XvmJsonTest__WorkspacePlatformAwareManifestParsing{"XvmJsonTest.WorkspaceP
     else expect(static_cast<bool>(ws.find("rust") == ws.end()));
 }};
 
-Suite XvmJsonTest__FullConfigJsonRoundTrip{"XvmJsonTest.FullConfigJsonRoundTrip", [] {
+UTest XvmJsonTest__FullConfigJsonRoundTrip{"XvmJsonTest.FullConfigJsonRoundTrip", [] {
     // Simulate a complete .xlings.json
     std::string configJson = R"({
         "lang": "en",
@@ -1215,7 +1215,7 @@ Suite XvmJsonTest__FullConfigJsonRoundTrip{"XvmJsonTest.FullConfigJsonRoundTrip"
 // ============================================================
 // xvm VData new fields (includedir/libdir) tests
 // ============================================================
-Suite XvmVDataFieldsTest__IncludedirLibdirConstruction{"XvmVDataFieldsTest.IncludedirLibdirConstruction", [] {
+UTest XvmVDataFieldsTest__IncludedirLibdirConstruction{"XvmVDataFieldsTest.IncludedirLibdirConstruction", [] {
     xlings::xvm::VData vdata;
     vdata.path = "/usr/bin";
     vdata.includedir = "/opt/glibc/2.39/include";
@@ -1225,7 +1225,7 @@ Suite XvmVDataFieldsTest__IncludedirLibdirConstruction{"XvmVDataFieldsTest.Inclu
     expect(eq(vdata.libdir, "/opt/glibc/2.39/lib64"));
 }};
 
-Suite XvmVDataFieldsTest__IncludedirLibdirJsonRoundTrip{"XvmVDataFieldsTest.IncludedirLibdirJsonRoundTrip", [] {
+UTest XvmVDataFieldsTest__IncludedirLibdirJsonRoundTrip{"XvmVDataFieldsTest.IncludedirLibdirJsonRoundTrip", [] {
     xlings::xvm::VData original;
     original.path = "/opt/openssl/3.1.5";
     original.includedir = "/opt/openssl/3.1.5/include";
@@ -1243,7 +1243,7 @@ Suite XvmVDataFieldsTest__IncludedirLibdirJsonRoundTrip{"XvmVDataFieldsTest.Incl
     expect(eq(restored.alias, original.alias));
 }};
 
-Suite XvmVDataFieldsTest__EmptyIncludedirLibdirNotSerialized{"XvmVDataFieldsTest.EmptyIncludedirLibdirNotSerialized", [] {
+UTest XvmVDataFieldsTest__EmptyIncludedirLibdirNotSerialized{"XvmVDataFieldsTest.EmptyIncludedirLibdirNotSerialized", [] {
     xlings::xvm::VData vdata;
     vdata.path = "/usr/bin";
     // includedir and libdir are empty
@@ -1257,7 +1257,7 @@ Suite XvmVDataFieldsTest__EmptyIncludedirLibdirNotSerialized{"XvmVDataFieldsTest
     expect(static_cast<bool>(restored.libdir.empty()));
 }};
 
-Suite XvmVDataFieldsTest__FullConfigWithNewFields{"XvmVDataFieldsTest.FullConfigWithNewFields", [] {
+UTest XvmVDataFieldsTest__FullConfigWithNewFields{"XvmVDataFieldsTest.FullConfigWithNewFields", [] {
     std::string configJson = R"({
         "versions": {
             "glibc": {
@@ -1294,7 +1294,7 @@ Suite XvmVDataFieldsTest__FullConfigWithNewFields{"XvmVDataFieldsTest.FullConfig
 // ============================================================
 // xvm "latest" version resolution tests
 // ============================================================
-Suite XvmDbTest__MatchLatestPicksHighest{"XvmDbTest.MatchLatestPicksHighest", [] {
+UTest XvmDbTest__MatchLatestPicksHighest{"XvmDbTest.MatchLatestPicksHighest", [] {
     // "latest" isn't handled by match_version — it's handled in cmd_use.
     // But we can verify the underlying sort logic by checking match_version
     // with empty prefix returns nothing (since "" doesn't prefix-match digits),
@@ -1312,7 +1312,7 @@ Suite XvmDbTest__MatchLatestPicksHighest{"XvmDbTest.MatchLatestPicksHighest", []
     expect(eq(all.size(), 3u));
 }};
 
-Suite XvmDbTest__NamespacedVersionMatch{"XvmDbTest.NamespacedVersionMatch", [] {
+UTest XvmDbTest__NamespacedVersionMatch{"XvmDbTest.NamespacedVersionMatch", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "xim:15.1.0", "/a");
     xlings::xvm::add_version(db, "gcc", "xim:14.2.0", "/b");
@@ -1423,7 +1423,7 @@ void expect_binding_metadata_error(
 
 }  // namespace
 
-Suite XvmRegistrationTest__RegistersChildBeforeRootWithNamespacedTransformedVersions{"XvmRegistrationTest.RegistersChildBeforeRootWithNamespacedTransformedVersions", [] {
+UTest XvmRegistrationTest__RegistersChildBeforeRootWithNamespacedTransformedVersions{"XvmRegistrationTest.RegistersChildBeforeRootWithNamespacedTransformedVersions", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1551,7 +1551,7 @@ void expect_registration_state_unchanged(
 
 }  // namespace
 
-Suite XvmRegistrationTest__RootFirstAndRootLastSerializeIdentically{"XvmRegistrationTest.RootFirstAndRootLastSerializeIdentically", [] {
+UTest XvmRegistrationTest__RootFirstAndRootLastSerializeIdentically{"XvmRegistrationTest.RootFirstAndRootLastSerializeIdentically", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -1580,7 +1580,7 @@ Suite XvmRegistrationTest__RootFirstAndRootLastSerializeIdentically{"XvmRegistra
     expect(eq(rootFirstInstalled, rootLastInstalled));
 }};
 
-Suite XvmRegistrationErrorTest__RejectsPhantomRootWithoutMutation{"XvmRegistrationErrorTest.RejectsPhantomRootWithoutMutation", [] {
+UTest XvmRegistrationErrorTest__RejectsPhantomRootWithoutMutation{"XvmRegistrationErrorTest.RejectsPhantomRootWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     db["sentinel"].versions["0"].path = "/sentinel";
     xlings::xvm::Workspace workspace{{"sentinel", "0"}};
@@ -1603,7 +1603,7 @@ Suite XvmRegistrationErrorTest__RejectsPhantomRootWithoutMutation{"XvmRegistrati
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationErrorTest__RejectsSelfBindingWithoutMutation{"XvmRegistrationErrorTest.RejectsSelfBindingWithoutMutation", [] {
+UTest XvmRegistrationErrorTest__RejectsSelfBindingWithoutMutation{"XvmRegistrationErrorTest.RejectsSelfBindingWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1624,7 +1624,7 @@ Suite XvmRegistrationErrorTest__RejectsSelfBindingWithoutMutation{"XvmRegistrati
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationErrorTest__RejectsDuplicateExactNodeWithoutMutation{"XvmRegistrationErrorTest.RejectsDuplicateExactNodeWithoutMutation", [] {
+UTest XvmRegistrationErrorTest__RejectsDuplicateExactNodeWithoutMutation{"XvmRegistrationErrorTest.RejectsDuplicateExactNodeWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1642,7 +1642,7 @@ Suite XvmRegistrationErrorTest__RejectsDuplicateExactNodeWithoutMutation{"XvmReg
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationErrorTest__RejectsTwoVersionsOfOneTargetInOneGroupWithoutMutation{"XvmRegistrationErrorTest.RejectsTwoVersionsOfOneTargetInOneGroupWithoutMutation", [] {
+UTest XvmRegistrationErrorTest__RejectsTwoVersionsOfOneTargetInOneGroupWithoutMutation{"XvmRegistrationErrorTest.RejectsTwoVersionsOfOneTargetInOneGroupWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1667,7 +1667,7 @@ Suite XvmRegistrationErrorTest__RejectsTwoVersionsOfOneTargetInOneGroupWithoutMu
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationErrorTest__RejectsOneGroupLabelWithTwoRoots{"XvmRegistrationErrorTest.RejectsOneGroupLabelWithTwoRoots", [] {
+UTest XvmRegistrationErrorTest__RejectsOneGroupLabelWithTwoRoots{"XvmRegistrationErrorTest.RejectsOneGroupLabelWithTwoRoots", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1696,7 +1696,7 @@ Suite XvmRegistrationErrorTest__RejectsOneGroupLabelWithTwoRoots{"XvmRegistratio
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationErrorTest__RejectsOneRootAssignedToTwoGroups{"XvmRegistrationErrorTest.RejectsOneRootAssignedToTwoGroups", [] {
+UTest XvmRegistrationErrorTest__RejectsOneRootAssignedToTwoGroups{"XvmRegistrationErrorTest.RejectsOneRootAssignedToTwoGroups", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1722,7 +1722,7 @@ Suite XvmRegistrationErrorTest__RejectsOneRootAssignedToTwoGroups{"XvmRegistrati
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationErrorTest__RejectsInvalidBatchNodeAndBindingIdentity{"XvmRegistrationErrorTest.RejectsInvalidBatchNodeAndBindingIdentity", [] {
+UTest XvmRegistrationErrorTest__RejectsInvalidBatchNodeAndBindingIdentity{"XvmRegistrationErrorTest.RejectsInvalidBatchNodeAndBindingIdentity", [] {
     struct Case {
         xlings::xvm::RegistrationBatch batch;
         xlings::xvm::RegistrationErrorKind kind;
@@ -1799,7 +1799,7 @@ Suite XvmRegistrationErrorTest__RejectsInvalidBatchNodeAndBindingIdentity{"XvmRe
     }
 }};
 
-Suite XvmRegistrationErrorTest__RejectsInvalidNodePayloadAtIndexedPathWithoutMutation{"XvmRegistrationErrorTest.RejectsInvalidNodePayloadAtIndexedPathWithoutMutation", [] {
+UTest XvmRegistrationErrorTest__RejectsInvalidNodePayloadAtIndexedPathWithoutMutation{"XvmRegistrationErrorTest.RejectsInvalidNodePayloadAtIndexedPathWithoutMutation", [] {
     struct Case {
         xlings::xvm::RegistrationNode node;
         std::string path;
@@ -1868,7 +1868,7 @@ Suite XvmRegistrationErrorTest__RejectsInvalidNodePayloadAtIndexedPathWithoutMut
     }
 }};
 
-Suite XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDifferentRootWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedGroupLabelWithDifferentRootWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDifferentRootWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedGroupLabelWithDifferentRootWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef existingGroup{
         .provider = "repo:provider",
@@ -1910,7 +1910,7 @@ Suite XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDifferentRootW
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDuplicateRootsWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedGroupLabelWithDuplicateRootsWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDuplicateRootsWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedGroupLabelWithDuplicateRootsWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef oldGroup{
         .provider = "repo:provider",
@@ -1964,7 +1964,7 @@ Suite XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDuplicateRoots
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__MissingPersistedRootStillRequiresEveryOwnedMemberWithoutMutation{"XvmRegistrationOwnershipTest.MissingPersistedRootStillRequiresEveryOwnedMemberWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__MissingPersistedRootStillRequiresEveryOwnedMemberWithoutMutation{"XvmRegistrationOwnershipTest.MissingPersistedRootStillRequiresEveryOwnedMemberWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef existingGroup{
         .provider = "repo:provider",
@@ -2005,7 +2005,7 @@ Suite XvmRegistrationOwnershipTest__MissingPersistedRootStillRequiresEveryOwnedM
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__MissingPersistedRootRejectsDifferentIncomingGroupWithoutMutation{"XvmRegistrationOwnershipTest.MissingPersistedRootRejectsDifferentIncomingGroupWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__MissingPersistedRootRejectsDifferentIncomingGroupWithoutMutation{"XvmRegistrationOwnershipTest.MissingPersistedRootRejectsDifferentIncomingGroupWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const auto oldGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "old-group",
@@ -2039,7 +2039,7 @@ Suite XvmRegistrationOwnershipTest__MissingPersistedRootRejectsDifferentIncoming
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__RejectsPersistedTwoLabelsForOneRootWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedTwoLabelsForOneRootWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__RejectsPersistedTwoLabelsForOneRootWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedTwoLabelsForOneRootWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const auto alphaGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "alpha",
@@ -2077,7 +2077,7 @@ Suite XvmRegistrationOwnershipTest__RejectsPersistedTwoLabelsForOneRootWithoutMu
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__CompleteSameOwnerRootMigrationIsAtomicAndOrderIndependent{"XvmRegistrationOwnershipTest.CompleteSameOwnerRootMigrationIsAtomicAndOrderIndependent", [] {
+UTest XvmRegistrationOwnershipTest__CompleteSameOwnerRootMigrationIsAtomicAndOrderIndependent{"XvmRegistrationOwnershipTest.CompleteSameOwnerRootMigrationIsAtomicAndOrderIndependent", [] {
     const auto oldGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "shared",
         "old-root", "repo:old-root");
@@ -2216,7 +2216,7 @@ Suite XvmRegistrationOwnershipTest__CompleteSameOwnerRootMigrationIsAtomicAndOrd
             .bindings.at("new-root").at("repo:old-root"), "repo:new-root"));
 }};
 
-Suite XvmRegistrationOwnershipTest__RootMigrationRejectsOmittedManifestOnlyMemberWithoutMutation{"XvmRegistrationOwnershipTest.RootMigrationRejectsOmittedManifestOnlyMemberWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__RootMigrationRejectsOmittedManifestOnlyMemberWithoutMutation{"XvmRegistrationOwnershipTest.RootMigrationRejectsOmittedManifestOnlyMemberWithoutMutation", [] {
     const auto oldGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "shared",
         "old-root", "repo:old-root");
@@ -2272,7 +2272,7 @@ Suite XvmRegistrationOwnershipTest__RootMigrationRejectsOmittedManifestOnlyMembe
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__RejectsOtherProviderExactCollisionWithoutMutation{"XvmRegistrationOwnershipTest.RejectsOtherProviderExactCollisionWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__RejectsOtherProviderExactCollisionWithoutMutation{"XvmRegistrationOwnershipTest.RejectsOtherProviderExactCollisionWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     auto& existing = db["tool"].versions["repo:1.0.0"];
     existing.path = "/other/tool";
@@ -2310,7 +2310,7 @@ Suite XvmRegistrationOwnershipTest__RejectsOtherProviderExactCollisionWithoutMut
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__RejectsSameProviderDifferentReleaseCollisionWithoutMutation{"XvmRegistrationOwnershipTest.RejectsSameProviderDifferentReleaseCollisionWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__RejectsSameProviderDifferentReleaseCollisionWithoutMutation{"XvmRegistrationOwnershipTest.RejectsSameProviderDifferentReleaseCollisionWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     auto& existing = db["tool"].versions["repo:1.0.0"];
     existing.path = "/provider/old";
@@ -2344,7 +2344,7 @@ Suite XvmRegistrationOwnershipTest__RejectsSameProviderDifferentReleaseCollision
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationOwnershipTest__SameOwnerReregistrationIsIdempotent{"XvmRegistrationOwnershipTest.SameOwnerReregistrationIsIdempotent", [] {
+UTest XvmRegistrationOwnershipTest__SameOwnerReregistrationIsIdempotent{"XvmRegistrationOwnershipTest.SameOwnerReregistrationIsIdempotent", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -2424,7 +2424,7 @@ xlings::xvm::RegistrationBatch complete_legacy_adoption_batch() {
 
 }  // namespace
 
-Suite XvmRegistrationOwnershipTest__AdoptsCompatibleCompleteLegacyGroup{"XvmRegistrationOwnershipTest.AdoptsCompatibleCompleteLegacyGroup", [] {
+UTest XvmRegistrationOwnershipTest__AdoptsCompatibleCompleteLegacyGroup{"XvmRegistrationOwnershipTest.AdoptsCompatibleCompleteLegacyGroup", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2446,7 +2446,7 @@ Suite XvmRegistrationOwnershipTest__AdoptsCompatibleCompleteLegacyGroup{"XvmRegi
             .bindingGroup->provider, "repo:provider"));
 }};
 
-Suite XvmRegistrationOwnershipTest__AdoptsOwnerlessLegacyGroupWithNormalizedVirtualPayload{"XvmRegistrationOwnershipTest.AdoptsOwnerlessLegacyGroupWithNormalizedVirtualPayload", [] {
+UTest XvmRegistrationOwnershipTest__AdoptsOwnerlessLegacyGroupWithNormalizedVirtualPayload{"XvmRegistrationOwnershipTest.AdoptsOwnerlessLegacyGroupWithNormalizedVirtualPayload", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["virtual"];
     info.type = "group";
@@ -2483,7 +2483,7 @@ Suite XvmRegistrationOwnershipTest__AdoptsOwnerlessLegacyGroupWithNormalizedVirt
 // an llvm@20.1.7 whose recorded path used Windows backslashes ON LINUX, i.e.
 // a registration that is not merely different but wrong. Refusing to replace
 // it preserves the damage.
-Suite XvmRegistrationOwnershipTest__AdoptsIncompatibleLegacyPayloadInPlace{"XvmRegistrationOwnershipTest.AdoptsIncompatibleLegacyPayloadInPlace", [] {
+UTest XvmRegistrationOwnershipTest__AdoptsIncompatibleLegacyPayloadInPlace{"XvmRegistrationOwnershipTest.AdoptsIncompatibleLegacyPayloadInPlace", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace{{"tool", "repo:tool-1.0.0"}};
@@ -2505,7 +2505,7 @@ Suite XvmRegistrationOwnershipTest__AdoptsIncompatibleLegacyPayloadInPlace{"XvmR
 // rather than a hole: the next provider that tries to take the same
 // name@version now meets OwnershipConflict, which the owner-less entry could
 // never raise.
-Suite XvmRegistrationOwnershipTest__AdoptedLegacyEntryBecomesOwned{"XvmRegistrationOwnershipTest.AdoptedLegacyEntryBecomesOwned", [] {
+UTest XvmRegistrationOwnershipTest__AdoptedLegacyEntryBecomesOwned{"XvmRegistrationOwnershipTest.AdoptedLegacyEntryBecomesOwned", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2525,7 +2525,7 @@ Suite XvmRegistrationOwnershipTest__AdoptedLegacyEntryBecomesOwned{"XvmRegistrat
 // Silent adoption would be its own defect -- the payload behind a name
 // changed and nothing said so. The batch reports which members it took over
 // and on which field they differed, so the installer can print it.
-Suite XvmRegistrationOwnershipTest__ReportsWhichLegacyEntriesWereAdopted{"XvmRegistrationOwnershipTest.ReportsWhichLegacyEntriesWereAdopted", [] {
+UTest XvmRegistrationOwnershipTest__ReportsWhichLegacyEntriesWereAdopted{"XvmRegistrationOwnershipTest.ReportsWhichLegacyEntriesWereAdopted", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2547,7 +2547,7 @@ Suite XvmRegistrationOwnershipTest__ReportsWhichLegacyEntriesWereAdopted{"XvmReg
 
 // A re-registration that changes nothing is not an adoption, and must not be
 // announced as one.
-Suite XvmRegistrationOwnershipTest__UnchangedLegacyEntryIsNotReportedAdopted{"XvmRegistrationOwnershipTest.UnchangedLegacyEntryIsNotReportedAdopted", [] {
+UTest XvmRegistrationOwnershipTest__UnchangedLegacyEntryIsNotReportedAdopted{"XvmRegistrationOwnershipTest.UnchangedLegacyEntryIsNotReportedAdopted", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2573,7 +2573,7 @@ Suite XvmRegistrationOwnershipTest__UnchangedLegacyEntryIsNotReportedAdopted{"Xv
 // again. Detaching keeps the record (so nothing is destroyed here) and drops
 // only its edge into this release; `self doctor` is what decides whether the
 // leftover is prunable.
-Suite XvmRegistrationOwnershipTest__DetachesOwnerLessLegacyMemberSharingThePayload{"XvmRegistrationOwnershipTest.DetachesOwnerLessLegacyMemberSharingThePayload", [] {
+UTest XvmRegistrationOwnershipTest__DetachesOwnerLessLegacyMemberSharingThePayload{"XvmRegistrationOwnershipTest.DetachesOwnerLessLegacyMemberSharingThePayload", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2600,7 +2600,7 @@ Suite XvmRegistrationOwnershipTest__DetachesOwnerLessLegacyMemberSharingThePaylo
 // A Windows-style record must be recognised as the same payload on Linux;
 // otherwise the exact case this exists for -- separators from another
 // platform -- falls through to the refusal.
-Suite XvmRegistrationOwnershipTest__DetachesLegacyMemberRecordedWithForeignSeparators{"XvmRegistrationOwnershipTest.DetachesLegacyMemberRecordedWithForeignSeparators", [] {
+UTest XvmRegistrationOwnershipTest__DetachesLegacyMemberRecordedWithForeignSeparators{"XvmRegistrationOwnershipTest.DetachesLegacyMemberRecordedWithForeignSeparators", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     db.at("tool").versions.at("repo:tool-1.0.0").path =
@@ -2621,7 +2621,7 @@ Suite XvmRegistrationOwnershipTest__DetachesLegacyMemberRecordedWithForeignSepar
 
 // Evidence, not resemblance: a member whose payload is somewhere else is not
 // this package's leftover, so the batch is still refused whole.
-Suite XvmRegistrationOwnershipTest__RejectsIncompleteLegacyComponentFromAnotherPayload{"XvmRegistrationOwnershipTest.RejectsIncompleteLegacyComponentFromAnotherPayload", [] {
+UTest XvmRegistrationOwnershipTest__RejectsIncompleteLegacyComponentFromAnotherPayload{"XvmRegistrationOwnershipTest.RejectsIncompleteLegacyComponentFromAnotherPayload", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     db.at("tool").versions.at("repo:tool-1.0.0").path = "/pkg/elsewhere/1.0.0";
@@ -2651,7 +2651,7 @@ Suite XvmRegistrationOwnershipTest__RejectsIncompleteLegacyComponentFromAnotherP
 // does not deregister and does not deactivate -- the shim dispatches exactly
 // where it did before. Only the claim of membership in a release that no
 // longer registers the name goes away.
-Suite XvmRegistrationOwnershipTest__DetachesAnActiveOwnerLessLegacyMemberWithoutDeactivatingIt{"XvmRegistrationOwnershipTest.DetachesAnActiveOwnerLessLegacyMemberWithoutDeactivatingIt", [] {
+UTest XvmRegistrationOwnershipTest__DetachesAnActiveOwnerLessLegacyMemberWithoutDeactivatingIt{"XvmRegistrationOwnershipTest.DetachesAnActiveOwnerLessLegacyMemberWithoutDeactivatingIt", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace{{"tool", "repo:tool-1.0.0"}};
@@ -2671,7 +2671,7 @@ Suite XvmRegistrationOwnershipTest__DetachesAnActiveOwnerLessLegacyMemberWithout
     expect(eq(workspace.at("tool"), "repo:tool-1.0.0"));
 }};
 
-Suite XvmRegistrationOwnershipTest__RejectsIncomingOnlyLegacyEdgeWithoutMutation{"XvmRegistrationOwnershipTest.RejectsIncomingOnlyLegacyEdgeWithoutMutation", [] {
+UTest XvmRegistrationOwnershipTest__RejectsIncomingOnlyLegacyEdgeWithoutMutation{"XvmRegistrationOwnershipTest.RejectsIncomingOnlyLegacyEdgeWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     auto& toolInfo = db["tool"];
     toolInfo.type = "program";
@@ -2706,7 +2706,7 @@ Suite XvmRegistrationOwnershipTest__RejectsIncomingOnlyLegacyEdgeWithoutMutation
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationOwnershipTest__RejectsIncompleteSameOwnerGroupReconfiguration{"XvmRegistrationOwnershipTest.RejectsIncompleteSameOwnerGroupReconfiguration", [] {
+UTest XvmRegistrationOwnershipTest__RejectsIncompleteSameOwnerGroupReconfiguration{"XvmRegistrationOwnershipTest.RejectsIncompleteSameOwnerGroupReconfiguration", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef group{
         .provider = "repo:provider",
@@ -2755,7 +2755,7 @@ Suite XvmRegistrationOwnershipTest__RejectsIncompleteSameOwnerGroupReconfigurati
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationReconfigureTest__ReplacesCurrentExactEdgesAndPreservesAnotherVersion{"XvmRegistrationReconfigureTest.ReplacesCurrentExactEdgesAndPreservesAnotherVersion", [] {
+UTest XvmRegistrationReconfigureTest__ReplacesCurrentExactEdgesAndPreservesAnotherVersion{"XvmRegistrationReconfigureTest.ReplacesCurrentExactEdgesAndPreservesAnotherVersion", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef currentGroup{
         .provider = "repo:provider",
@@ -2857,7 +2857,7 @@ Suite XvmRegistrationReconfigureTest__ReplacesCurrentExactEdgesAndPreservesAnoth
             .bindings.at("root").at("repo:tool-0.9.0"), "repo:0.9.0"));
 }};
 
-Suite XvmRegistrationTest__KeepsProviderReleaseGroupsIndependent{"XvmRegistrationTest.KeepsProviderReleaseGroupsIndependent", [] {
+UTest XvmRegistrationTest__KeepsProviderReleaseGroupsIndependent{"XvmRegistrationTest.KeepsProviderReleaseGroupsIndependent", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -2897,7 +2897,7 @@ Suite XvmRegistrationTest__KeepsProviderReleaseGroupsIndependent{"XvmRegistratio
         })));
 }};
 
-Suite XvmRegistrationTest__SameTargetIndependentGroupsIgnoreBatchNodeOrder{"XvmRegistrationTest.SameTargetIndependentGroupsIgnoreBatchNodeOrder", [] {
+UTest XvmRegistrationTest__SameTargetIndependentGroupsIgnoreBatchNodeOrder{"XvmRegistrationTest.SameTargetIndependentGroupsIgnoreBatchNodeOrder", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -2937,7 +2937,7 @@ Suite XvmRegistrationTest__SameTargetIndependentGroupsIgnoreBatchNodeOrder{"XvmR
     expect(eq(forwardInstalled, reverseInstalled));
 }};
 
-Suite XvmRegistrationHeaderTest__RoutesExplicitHeaderToNamedGroupRoot{"XvmRegistrationHeaderTest.RoutesExplicitHeaderToNamedGroupRoot", [] {
+UTest XvmRegistrationHeaderTest__RoutesExplicitHeaderToNamedGroupRoot{"XvmRegistrationHeaderTest.RoutesExplicitHeaderToNamedGroupRoot", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -2975,7 +2975,7 @@ Suite XvmRegistrationHeaderTest__RoutesExplicitHeaderToNamedGroupRoot{"XvmRegist
     expect(eq(routed[0].destinationPrefix, "compiler"));
 }};
 
-Suite XvmRegistrationHeaderTest__AcceptsUngroupedHeaderForSingleGroup{"XvmRegistrationHeaderTest.AcceptsUngroupedHeaderForSingleGroup", [] {
+UTest XvmRegistrationHeaderTest__AcceptsUngroupedHeaderForSingleGroup{"XvmRegistrationHeaderTest.AcceptsUngroupedHeaderForSingleGroup", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3012,7 +3012,7 @@ Suite XvmRegistrationHeaderTest__AcceptsUngroupedHeaderForSingleGroup{"XvmRegist
 // The activation decision has to be made once per release: if any member is
 // already active, install leaves the whole release alone; a member that is
 // new in this release must not be activated on its own.
-Suite XvmRegistrationTest__InstallDoesNotSplitTheWorkspaceAcrossReleases{"XvmRegistrationTest.InstallDoesNotSplitTheWorkspaceAcrossReleases", [] {
+UTest XvmRegistrationTest__InstallDoesNotSplitTheWorkspaceAcrossReleases{"XvmRegistrationTest.InstallDoesNotSplitTheWorkspaceAcrossReleases", [] {
     auto oldGcc = make_registration_node("gcc", "15.1.0");
     auto oldCxx = make_registration_node("g++", "15.1.0");
     oldCxx.binding = xlings::xvm::RegistrationBinding{
@@ -3060,7 +3060,7 @@ Suite XvmRegistrationTest__InstallDoesNotSplitTheWorkspaceAcrossReleases{"XvmReg
 // never activated. Writing a shim for it was issue #452: the file can only
 // print "no active version", `self doctor` called it an orphan, and `--fix`
 // deleted a file the next install put straight back.
-Suite XvmRegistrationTest__AnUncontestedRootStillLosesWithItsGroup{"XvmRegistrationTest.AnUncontestedRootStillLosesWithItsGroup", [] {
+UTest XvmRegistrationTest__AnUncontestedRootStillLosesWithItsGroup{"XvmRegistrationTest.AnUncontestedRootStillLosesWithItsGroup", [] {
     auto glibcGcc = make_registration_node("gcc", "15.1.0");
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
@@ -3105,7 +3105,7 @@ Suite XvmRegistrationTest__AnUncontestedRootStillLosesWithItsGroup{"XvmRegistrat
 // which nothing else on the machine provides -- came out installed and
 // unreachable. Nothing reported it: `xlings list` showed the package as
 // installed, and `self doctor` had no check that looked at the selection.
-Suite XvmRegistrationTest__AForeignProvidersClaimDoesNotVetoItsSiblings{"XvmRegistrationTest.AForeignProvidersClaimDoesNotVetoItsSiblings", [] {
+UTest XvmRegistrationTest__AForeignProvidersClaimDoesNotVetoItsSiblings{"XvmRegistrationTest.AForeignProvidersClaimDoesNotVetoItsSiblings", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3147,7 +3147,7 @@ Suite XvmRegistrationTest__AForeignProvidersClaimDoesNotVetoItsSiblings{"XvmRegi
 // while the rest stay behind is the split the binding-group model exists to
 // prevent. Choosing between two releases of one package is `use`, not
 // install.
-Suite XvmRegistrationTest__TheSameProvidersOlderReleaseStillVetoesTheGroup{"XvmRegistrationTest.TheSameProvidersOlderReleaseStillVetoesTheGroup", [] {
+UTest XvmRegistrationTest__TheSameProvidersOlderReleaseStillVetoesTheGroup{"XvmRegistrationTest.TheSameProvidersOlderReleaseStillVetoesTheGroup", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3195,7 +3195,7 @@ Suite XvmRegistrationTest__TheSameProvidersOlderReleaseStillVetoesTheGroup{"XvmR
 // kind check -- and activating the root would write a shim that can only
 // print "no active version", which `--fix` then deletes and the next install
 // recreates.
-Suite XvmRegistrationTest__AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive{"XvmRegistrationTest.AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive", [] {
+UTest XvmRegistrationTest__AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive{"XvmRegistrationTest.AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3233,7 +3233,7 @@ Suite XvmRegistrationTest__AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive{"Xvm
 
 // `install --use` says the user typed the switch. Taking a contested name is
 // then not a surprise, it is the request.
-Suite XvmRegistrationTest__UseAfterInstallStillTakesAContestedName{"XvmRegistrationTest.UseAfterInstallStillTakesAContestedName", [] {
+UTest XvmRegistrationTest__UseAfterInstallStillTakesAContestedName{"XvmRegistrationTest.UseAfterInstallStillTakesAContestedName", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3260,7 +3260,7 @@ Suite XvmRegistrationTest__UseAfterInstallStillTakesAContestedName{"XvmRegistrat
     expect(eq(workspace.at("node"), "24.15.0"));
 }};
 
-Suite XvmRegistrationHeaderTest__UngroupedHeaderFallsBackToThePrimaryTarget{"XvmRegistrationHeaderTest.UngroupedHeaderFallsBackToThePrimaryTarget", [] {
+UTest XvmRegistrationHeaderTest__UngroupedHeaderFallsBackToThePrimaryTarget{"XvmRegistrationHeaderTest.UngroupedHeaderFallsBackToThePrimaryTarget", [] {
     auto program = make_registration_node("openssl", "repo:3.1.5");
     auto library = make_registration_node("libssl", "repo:3.1.5");
     library.kind = "lib";
@@ -3285,7 +3285,7 @@ Suite XvmRegistrationHeaderTest__UngroupedHeaderFallsBackToThePrimaryTarget{"Xvm
 // The tie-break is the package's own target, not "pick the first group".
 // When the package registers nothing under its own name there is genuinely
 // no owner to infer, and guessing would attach headers to an arbitrary group.
-Suite XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetIsNotRegistered{"XvmRegistrationHeaderTest.UngroupedHeaderStaysAmbiguousWhenPrimaryTargetIsNotRegistered", [] {
+UTest XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetIsNotRegistered{"XvmRegistrationHeaderTest.UngroupedHeaderStaysAmbiguousWhenPrimaryTargetIsNotRegistered", [] {
     auto first = make_registration_node("first", "repo:first");
     auto second = make_registration_node("second", "repo:second");
     auto batch = make_registration_batch({first, second});
@@ -3309,7 +3309,7 @@ Suite XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetI
 // identifies one owner, so the header is still ambiguous. (Registering one
 // target at two versions *without* bindings is rejected earlier as a
 // GroupConflict, so two roots are what actually reaches this branch.)
-Suite XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetSpansGroups{"XvmRegistrationHeaderTest.UngroupedHeaderStaysAmbiguousWhenPrimaryTargetSpansGroups", [] {
+UTest XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetSpansGroups{"XvmRegistrationHeaderTest.UngroupedHeaderStaysAmbiguousWhenPrimaryTargetSpansGroups", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -3339,7 +3339,7 @@ Suite XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetS
         << result.error().message;
 }};
 
-Suite XvmRegistrationHeaderErrorTest__RejectsAmbiguousUngroupedHeaderWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsAmbiguousUngroupedHeaderWithoutMutation", [] {
+UTest XvmRegistrationHeaderErrorTest__RejectsAmbiguousUngroupedHeaderWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsAmbiguousUngroupedHeaderWithoutMutation", [] {
     auto first = make_registration_node("first", "repo:first");
     auto second = make_registration_node("second", "repo:second");
     auto batch = make_registration_batch({first, second});
@@ -3367,7 +3367,7 @@ Suite XvmRegistrationHeaderErrorTest__RejectsAmbiguousUngroupedHeaderWithoutMuta
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmRegistrationHeaderErrorTest__RejectsMissingExplicitHeaderGroupWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsMissingExplicitHeaderGroupWithoutMutation", [] {
+UTest XvmRegistrationHeaderErrorTest__RejectsMissingExplicitHeaderGroupWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsMissingExplicitHeaderGroupWithoutMutation", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3393,7 +3393,7 @@ Suite XvmRegistrationHeaderErrorTest__RejectsMissingExplicitHeaderGroupWithoutMu
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationHeaderErrorTest__RejectsEmptyHeaderSourceWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsEmptyHeaderSourceWithoutMutation", [] {
+UTest XvmRegistrationHeaderErrorTest__RejectsEmptyHeaderSourceWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsEmptyHeaderSourceWithoutMutation", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3418,7 +3418,7 @@ Suite XvmRegistrationHeaderErrorTest__RejectsEmptyHeaderSourceWithoutMutation{"X
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XvmRegistrationHeaderTest__HeaderNeverCreatesTargetOrVersion{"XvmRegistrationHeaderTest.HeaderNeverCreatesTargetOrVersion", [] {
+UTest XvmRegistrationHeaderTest__HeaderNeverCreatesTargetOrVersion{"XvmRegistrationHeaderTest.HeaderNeverCreatesTargetOrVersion", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3444,7 +3444,7 @@ Suite XvmRegistrationHeaderTest__HeaderNeverCreatesTargetOrVersion{"XvmRegistrat
             .bindingHeaders.size(), 1u));
 }};
 
-Suite XvmRegistrationStateTest__RegistersEveryMemberOnceAndHonorsActivationPolicy{"XvmRegistrationStateTest.RegistersEveryMemberOnceAndHonorsActivationPolicy", [] {
+UTest XvmRegistrationStateTest__RegistersEveryMemberOnceAndHonorsActivationPolicy{"XvmRegistrationStateTest.RegistersEveryMemberOnceAndHonorsActivationPolicy", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace{
         {"root", "repo:0.9.0"},
@@ -3506,7 +3506,7 @@ Suite XvmRegistrationStateTest__RegistersEveryMemberOnceAndHonorsActivationPolic
             installed.at("tool"), "repo:tool-1.0.0"), 1));
 }};
 
-Suite XvmRegistrationStateTest__VirtualGroupRetainsEmptyPayloadAndNoSelfEdge{"XvmRegistrationStateTest.VirtualGroupRetainsEmptyPayloadAndNoSelfEdge", [] {
+UTest XvmRegistrationStateTest__VirtualGroupRetainsEmptyPayloadAndNoSelfEdge{"XvmRegistrationStateTest.VirtualGroupRetainsEmptyPayloadAndNoSelfEdge", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3529,7 +3529,7 @@ Suite XvmRegistrationStateTest__VirtualGroupRetainsEmptyPayloadAndNoSelfEdge{"Xv
     expect(eq(installed.at("root"), (std::vector<std::string>{"repo:1.0.0"})));
 }};
 
-Suite XvmRegistrationStateTest__FinalComponentValidationFailurePreservesEveryStateObject{"XvmRegistrationStateTest.FinalComponentValidationFailurePreservesEveryStateObject", [] {
+UTest XvmRegistrationStateTest__FinalComponentValidationFailurePreservesEveryStateObject{"XvmRegistrationStateTest.FinalComponentValidationFailurePreservesEveryStateObject", [] {
     xlings::xvm::VersionDB db;
     db["sentinel"].versions["0"].path = "/sentinel";
     const auto staleGroup = make_binding_group_ref(
@@ -3571,7 +3571,7 @@ Suite XvmRegistrationStateTest__FinalComponentValidationFailurePreservesEverySta
         dbBefore, workspaceBefore, installedBefore);
 }};
 
-Suite XvmBindingSelectionTest__ProviderGroupResolvesRootAndLeafExactly{"XvmBindingSelectionTest.ProviderGroupResolvesRootAndLeafExactly", [] {
+UTest XvmBindingSelectionTest__ProviderGroupResolvesRootAndLeafExactly{"XvmBindingSelectionTest.ProviderGroupResolvesRootAndLeafExactly", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "xim-gnu-gcc",
@@ -3617,7 +3617,7 @@ Suite XvmBindingSelectionTest__ProviderGroupResolvesRootAndLeafExactly{"XvmBindi
     expect(eq(fromRoot->members, expected));
 }};
 
-Suite XvmBindingSelectionTest__ProviderScopeSeparatesGroupsForSameTarget{"XvmBindingSelectionTest.ProviderScopeSeparatesGroupsForSameTarget", [] {
+UTest XvmBindingSelectionTest__ProviderScopeSeparatesGroupsForSameTarget{"XvmBindingSelectionTest.ProviderScopeSeparatesGroupsForSameTarget", [] {
     xlings::xvm::VersionDB db;
     db["cc"].type = "program";
     db["cc"].filename = "first-writer-cc";
@@ -3669,7 +3669,7 @@ Suite XvmBindingSelectionTest__ProviderScopeSeparatesGroupsForSameTarget{"XvmBin
               })));
 }};
 
-Suite XvmBindingSelectionTest__SameProviderVersionSeparatesGroupRootsAndMembers{"XvmBindingSelectionTest.SameProviderVersionSeparatesGroupRootsAndMembers", [] {
+UTest XvmBindingSelectionTest__SameProviderVersionSeparatesGroupRootsAndMembers{"XvmBindingSelectionTest.SameProviderVersionSeparatesGroupRootsAndMembers", [] {
     xlings::xvm::VersionDB db;
     const auto groupA = make_binding_group_ref(
         "repo:toolchain", "1.0.0", "c-tools",
@@ -3719,7 +3719,7 @@ Suite XvmBindingSelectionTest__SameProviderVersionSeparatesGroupRootsAndMembers{
         "cc", "repo:fc");
 }};
 
-Suite XvmBindingSelectionErrorTest__RejectsBindingMembersWithoutGroup{"XvmBindingSelectionErrorTest.RejectsBindingMembersWithoutGroup", [] {
+UTest XvmBindingSelectionErrorTest__RejectsBindingMembersWithoutGroup{"XvmBindingSelectionErrorTest.RejectsBindingMembersWithoutGroup", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["tool"].versions["1.0.0"];
     data.kind = "program";
@@ -3735,7 +3735,7 @@ Suite XvmBindingSelectionErrorTest__RejectsBindingMembersWithoutGroup{"XvmBindin
         "tool", "1.0.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__RejectsBindingHeadersWithoutGroup{"XvmBindingSelectionErrorTest.RejectsBindingHeadersWithoutGroup", [] {
+UTest XvmBindingSelectionErrorTest__RejectsBindingHeadersWithoutGroup{"XvmBindingSelectionErrorTest.RejectsBindingHeadersWithoutGroup", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["tool"].versions["1.0.0"];
     data.kind = "program";
@@ -3754,7 +3754,7 @@ Suite XvmBindingSelectionErrorTest__RejectsBindingHeadersWithoutGroup{"XvmBindin
         "tool", "1.0.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingMembersOnNonRoot{"XvmBindingSelectionErrorTest.ProviderGroupRejectsBindingMembersOnNonRoot", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingMembersOnNonRoot{"XvmBindingSelectionErrorTest.ProviderGroupRejectsBindingMembersOnNonRoot", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -3779,7 +3779,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingMembersOnNonRoot{
         "binding-metadata-on-non-root", "/bindingMembers");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingHeadersOnNonRoot{"XvmBindingSelectionErrorTest.ProviderGroupRejectsBindingHeadersOnNonRoot", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingHeadersOnNonRoot{"XvmBindingSelectionErrorTest.ProviderGroupRejectsBindingHeadersOnNonRoot", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -3807,7 +3807,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingHeadersOnNonRoot{
         "binding-metadata-on-non-root", "/bindingHeaders");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsPersistedEmptyNonRootMetadataFields{"XvmBindingSelectionErrorTest.ProviderGroupRejectsPersistedEmptyNonRootMetadataFields", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsPersistedEmptyNonRootMetadataFields{"XvmBindingSelectionErrorTest.ProviderGroupRejectsPersistedEmptyNonRootMetadataFields", [] {
     struct Case {
         std::string_view field;
         nlohmann::json emptyValue;
@@ -3853,7 +3853,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsPersistedEmptyNonRootMet
     }
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestTargetBeforeLookup{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootManifestTargetBeforeLookup", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestTargetBeforeLookup{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootManifestTargetBeforeLookup", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -3875,7 +3875,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestTargetB
         "binding-member-target-empty", "/bindingMembers/");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestVersionBeforeLookup{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootManifestVersionBeforeLookup", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestVersionBeforeLookup{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootManifestVersionBeforeLookup", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -3898,7 +3898,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestVersion
         "/bindingMembers/tool~1member~0alias");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootHeaderSource{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootHeaderSource", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootHeaderSource{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootHeaderSource", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -3928,7 +3928,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootHeaderSource{"X
         "/bindingHeaders/1/sourceDir");
 }};
 
-Suite XvmBindingSelectionErrorTest__RejectsEveryEmptyStartingGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyStartingGroupIdentityField", [] {
+UTest XvmBindingSelectionErrorTest__RejectsEveryEmptyStartingGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyStartingGroupIdentityField", [] {
     for (const auto& testCase : binding_group_identity_fields) {
         mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
@@ -3955,7 +3955,7 @@ Suite XvmBindingSelectionErrorTest__RejectsEveryEmptyStartingGroupIdentityField{
     }
 }};
 
-Suite XvmBindingSelectionErrorTest__RejectsEveryEmptyRootGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyRootGroupIdentityField", [] {
+UTest XvmBindingSelectionErrorTest__RejectsEveryEmptyRootGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyRootGroupIdentityField", [] {
     for (const auto& testCase : binding_group_identity_fields) {
         mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
@@ -3982,7 +3982,7 @@ Suite XvmBindingSelectionErrorTest__RejectsEveryEmptyRootGroupIdentityField{"Xvm
     }
 }};
 
-Suite XvmBindingSelectionErrorTest__RejectsEveryEmptyMemberGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyMemberGroupIdentityField", [] {
+UTest XvmBindingSelectionErrorTest__RejectsEveryEmptyMemberGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyMemberGroupIdentityField", [] {
     for (const auto& testCase : binding_group_identity_fields) {
         mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
@@ -4009,7 +4009,7 @@ Suite XvmBindingSelectionErrorTest__RejectsEveryEmptyMemberGroupIdentityField{"X
     }
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyRejectsProviderAwareNodeReachedByTraversal{"XvmBindingSelectionErrorTest.LegacyRejectsProviderAwareNodeReachedByTraversal", [] {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsProviderAwareNodeReachedByTraversal{"XvmBindingSelectionErrorTest.LegacyRejectsProviderAwareNodeReachedByTraversal", [] {
     xlings::xvm::VersionDB db;
     db["legacy"].type = "program";
     db["legacy"].versions["1.0.0"].path = "/legacy";
@@ -4031,7 +4031,7 @@ Suite XvmBindingSelectionErrorTest__LegacyRejectsProviderAwareNodeReachedByTrave
         "provider", "1.0.0");
 }};
 
-Suite XvmBindingSelectionTest__QueryContextReusesLegacyIncomingIndex{"XvmBindingSelectionTest.QueryContextReusesLegacyIncomingIndex", [] {
+UTest XvmBindingSelectionTest__QueryContextReusesLegacyIncomingIndex{"XvmBindingSelectionTest.QueryContextReusesLegacyIncomingIndex", [] {
     xlings::xvm::VersionDB db;
     constexpr std::size_t kComponentCount = 100;
     for (std::size_t index = 0; index < kComponentCount; ++index) {
@@ -4055,7 +4055,7 @@ Suite XvmBindingSelectionTest__QueryContextReusesLegacyIncomingIndex{"XvmBinding
     expect(eq(resolver.legacy_incoming_index_builds(), 1u));
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderResolutionRejectsPersistedIntegrityIssue{"XvmBindingSelectionErrorTest.ProviderResolutionRejectsPersistedIntegrityIssue", [] {
+UTest XvmBindingSelectionErrorTest__ProviderResolutionRejectsPersistedIntegrityIssue{"XvmBindingSelectionErrorTest.ProviderResolutionRejectsPersistedIntegrityIssue", [] {
     auto corruptRoot = nlohmann::json::parse(R"({
         "path": "/provider",
         "kind": "group",
@@ -4089,7 +4089,7 @@ Suite XvmBindingSelectionErrorTest__ProviderResolutionRejectsPersistedIntegrityI
     expect(ne(result.error().message.find("/bindingMembers/tool"), std::string::npos));
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyResolutionRejectsPersistedIntegrityIssue{"XvmBindingSelectionErrorTest.LegacyResolutionRejectsPersistedIntegrityIssue", [] {
+UTest XvmBindingSelectionErrorTest__LegacyResolutionRejectsPersistedIntegrityIssue{"XvmBindingSelectionErrorTest.LegacyResolutionRejectsPersistedIntegrityIssue", [] {
     auto corruptLegacy = nlohmann::json::parse(R"({
         "path": "/legacy",
         "bindingHeaders": [false]
@@ -4112,7 +4112,7 @@ Suite XvmBindingSelectionErrorTest__LegacyResolutionRejectsPersistedIntegrityIss
     expect(ne(result.error().message.find("/bindingHeaders/0"), std::string::npos));
 }};
 
-Suite XvmBindingSelectionErrorTest__RejectsMissingStartingTarget{"XvmBindingSelectionErrorTest.RejectsMissingStartingTarget", [] {
+UTest XvmBindingSelectionErrorTest__RejectsMissingStartingTarget{"XvmBindingSelectionErrorTest.RejectsMissingStartingTarget", [] {
     xlings::xvm::VersionDB db;
 
     auto result =
@@ -4123,7 +4123,7 @@ Suite XvmBindingSelectionErrorTest__RejectsMissingStartingTarget{"XvmBindingSele
         "missing", "1.0.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__RejectsMissingStartingVersion{"XvmBindingSelectionErrorTest.RejectsMissingStartingVersion", [] {
+UTest XvmBindingSelectionErrorTest__RejectsMissingStartingVersion{"XvmBindingSelectionErrorTest.RejectsMissingStartingVersion", [] {
     xlings::xvm::VersionDB db;
     db["tool"].versions["1.0.0"].path = "/tool";
 
@@ -4135,7 +4135,7 @@ Suite XvmBindingSelectionErrorTest__RejectsMissingStartingVersion{"XvmBindingSel
         "tool", "2.0.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingRootVersion{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingRootVersion", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingRootVersion{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingRootVersion", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4151,7 +4151,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingRootVersion{"XvmB
         "root", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresRootSelfReference{"XvmBindingSelectionErrorTest.ProviderGroupRequiresRootSelfReference", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresRootSelfReference{"XvmBindingSelectionErrorTest.ProviderGroupRequiresRootSelfReference", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4173,7 +4173,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresRootSelfReference{"XvmB
         "root", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresMatchingRootIdentity{"XvmBindingSelectionErrorTest.ProviderGroupRequiresMatchingRootIdentity", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresMatchingRootIdentity{"XvmBindingSelectionErrorTest.ProviderGroupRequiresMatchingRootIdentity", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4196,7 +4196,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresMatchingRootIdentity{"X
         "root", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresRootInManifest{"XvmBindingSelectionErrorTest.ProviderGroupRequiresRootInManifest", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresRootInManifest{"XvmBindingSelectionErrorTest.ProviderGroupRequiresRootInManifest", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4216,7 +4216,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresRootInManifest{"XvmBind
         "root", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresStartInManifest{"XvmBindingSelectionErrorTest.ProviderGroupRequiresStartInManifest", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresStartInManifest{"XvmBindingSelectionErrorTest.ProviderGroupRequiresStartInManifest", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4236,7 +4236,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRequiresStartInManifest{"XvmBin
         "gcc", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestTarget{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingManifestTarget", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestTarget{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingManifestTarget", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4255,7 +4255,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestTarget{"X
         "missing", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestVersion{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingManifestVersion", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestVersion{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingManifestVersion", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4276,7 +4276,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestVersion{"
         "gcc", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMemberBackReference{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMemberBackReference", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMemberBackReference{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMemberBackReference", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4299,7 +4299,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupRejectsMemberBackReference{"Xvm
         "gcc", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__ProviderGroupUsesPerVersionKind{"XvmBindingSelectionErrorTest.ProviderGroupUsesPerVersionKind", [] {
+UTest XvmBindingSelectionErrorTest__ProviderGroupUsesPerVersionKind{"XvmBindingSelectionErrorTest.ProviderGroupUsesPerVersionKind", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4321,7 +4321,7 @@ Suite XvmBindingSelectionErrorTest__ProviderGroupUsesPerVersionKind{"XvmBindingS
         "gcc", "15.1.0");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyRejectsMissingDestinationVersion{"XvmBindingSelectionErrorTest.LegacyRejectsMissingDestinationVersion", [] {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsMissingDestinationVersion{"XvmBindingSelectionErrorTest.LegacyRejectsMissingDestinationVersion", [] {
     xlings::xvm::VersionDB db;
     db["a"].type = "program";
     db["a"].versions["1"].path = "/a";
@@ -4336,7 +4336,7 @@ Suite XvmBindingSelectionErrorTest__LegacyRejectsMissingDestinationVersion{"XvmB
         result, xlings::xvm::BindingErrorKind::VersionNotFound, "b", "2");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyRejectsAsymmetricEdge{"XvmBindingSelectionErrorTest.LegacyRejectsAsymmetricEdge", [] {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsAsymmetricEdge{"XvmBindingSelectionErrorTest.LegacyRejectsAsymmetricEdge", [] {
     xlings::xvm::VersionDB db;
     db["a"].type = "program";
     db["a"].versions["1"].path = "/a";
@@ -4350,7 +4350,7 @@ Suite XvmBindingSelectionErrorTest__LegacyRejectsAsymmetricEdge{"XvmBindingSelec
         result, xlings::xvm::BindingErrorKind::AsymmetricEdge, "b", "1");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyRejectsIncomingOnlyEdgeFromStartingNode{"XvmBindingSelectionErrorTest.LegacyRejectsIncomingOnlyEdgeFromStartingNode", [] {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsIncomingOnlyEdgeFromStartingNode{"XvmBindingSelectionErrorTest.LegacyRejectsIncomingOnlyEdgeFromStartingNode", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4365,7 +4365,7 @@ Suite XvmBindingSelectionErrorTest__LegacyRejectsIncomingOnlyEdgeFromStartingNod
         result, xlings::xvm::BindingErrorKind::AsymmetricEdge, "peer", "1");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyIncomingEdgeRejectsMissingSourceVersion{"XvmBindingSelectionErrorTest.LegacyIncomingEdgeRejectsMissingSourceVersion", [] {
+UTest XvmBindingSelectionErrorTest__LegacyIncomingEdgeRejectsMissingSourceVersion{"XvmBindingSelectionErrorTest.LegacyIncomingEdgeRejectsMissingSourceVersion", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4380,7 +4380,7 @@ Suite XvmBindingSelectionErrorTest__LegacyIncomingEdgeRejectsMissingSourceVersio
         result, xlings::xvm::BindingErrorKind::VersionNotFound, "peer", "2");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyIncomingEdgeReportsMismatchedReciprocalSourceExactly{"XvmBindingSelectionErrorTest.LegacyIncomingEdgeReportsMismatchedReciprocalSourceExactly", [] {
+UTest XvmBindingSelectionErrorTest__LegacyIncomingEdgeReportsMismatchedReciprocalSourceExactly{"XvmBindingSelectionErrorTest.LegacyIncomingEdgeReportsMismatchedReciprocalSourceExactly", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4397,7 +4397,7 @@ Suite XvmBindingSelectionErrorTest__LegacyIncomingEdgeReportsMismatchedReciproca
         result, xlings::xvm::BindingErrorKind::AsymmetricEdge, "peer", "1");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyRejectsSelfEdge{"XvmBindingSelectionErrorTest.LegacyRejectsSelfEdge", [] {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsSelfEdge{"XvmBindingSelectionErrorTest.LegacyRejectsSelfEdge", [] {
     xlings::xvm::VersionDB db;
     db["a"].type = "program";
     db["a"].versions["1"].path = "/a";
@@ -4409,7 +4409,7 @@ Suite XvmBindingSelectionErrorTest__LegacyRejectsSelfEdge{"XvmBindingSelectionEr
         result, xlings::xvm::BindingErrorKind::SelfEdge, "a", "1");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyRejectsTargetVersionConflict{"XvmBindingSelectionErrorTest.LegacyRejectsTargetVersionConflict", [] {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsTargetVersionConflict{"XvmBindingSelectionErrorTest.LegacyRejectsTargetVersionConflict", [] {
     xlings::xvm::VersionDB db;
     for (const auto& [target, version] :
          std::vector<std::pair<std::string, std::string>>{
@@ -4431,7 +4431,7 @@ Suite XvmBindingSelectionErrorTest__LegacyRejectsTargetVersionConflict{"XvmBindi
         "a", "2");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyFallsBackToVInfoKind{"XvmBindingSelectionErrorTest.LegacyFallsBackToVInfoKind", [] {
+UTest XvmBindingSelectionErrorTest__LegacyFallsBackToVInfoKind{"XvmBindingSelectionErrorTest.LegacyFallsBackToVInfoKind", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "archive";
     db["tool"].versions["1"].path = "/tool";
@@ -4444,7 +4444,7 @@ Suite XvmBindingSelectionErrorTest__LegacyFallsBackToVInfoKind{"XvmBindingSelect
         "tool", "1");
 }};
 
-Suite XvmBindingSelectionErrorTest__LegacyPrefersVDataKindOverVInfo{"XvmBindingSelectionErrorTest.LegacyPrefersVDataKindOverVInfo", [] {
+UTest XvmBindingSelectionErrorTest__LegacyPrefersVDataKindOverVInfo{"XvmBindingSelectionErrorTest.LegacyPrefersVDataKindOverVInfo", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4458,7 +4458,7 @@ Suite XvmBindingSelectionErrorTest__LegacyPrefersVDataKindOverVInfo{"XvmBindingS
         "tool", "1");
 }};
 
-Suite XvmDbTest__AddVersionWithBinding{"XvmDbTest.AddVersionWithBinding", [] {
+UTest XvmDbTest__AddVersionWithBinding{"XvmDbTest.AddVersionWithBinding", [] {
     xlings::xvm::VersionDB db;
 
     // Simulate installing gcc package: xim-gnu-gcc is the parent package,
@@ -4492,7 +4492,7 @@ Suite XvmDbTest__AddVersionWithBinding{"XvmDbTest.AddVersionWithBinding", [] {
     expect(eq(ar_info->bindings.at("xim-gnu-gcc").at("gcc-15.1.0"), "15.1.0"));
 }};
 
-Suite XvmDbTest__AddVersionWithBindingMultipleVersions{"XvmDbTest.AddVersionWithBindingMultipleVersions", [] {
+UTest XvmDbTest__AddVersionWithBindingMultipleVersions{"XvmDbTest.AddVersionWithBindingMultipleVersions", [] {
     xlings::xvm::VersionDB db;
 
     // Install gcc 15.1.0
@@ -4520,7 +4520,7 @@ Suite XvmDbTest__AddVersionWithBindingMultipleVersions{"XvmDbTest.AddVersionWith
     expect(eq(gcc_info->bindings.at("xim-gnu-gcc").at("14.2.0"), "14.2.0"));
 }};
 
-Suite XvmExactRemovalTest__RemovesOnlyExactVersionReciprocalEdges{"XvmExactRemovalTest.RemovesOnlyExactVersionReciprocalEdges", [] {
+UTest XvmExactRemovalTest__RemovesOnlyExactVersionReciprocalEdges{"XvmExactRemovalTest.RemovesOnlyExactVersionReciprocalEdges", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(
@@ -4548,7 +4548,7 @@ Suite XvmExactRemovalTest__RemovesOnlyExactVersionReciprocalEdges{"XvmExactRemov
     expect(eq(db.at("toolchain").bindings.at("cc").at("14.2.0"), "14.2.0"));
 }};
 
-Suite XvmExactRemovalTest__AmbiguousBareVersionFailsWithoutMutation{"XvmExactRemovalTest.AmbiguousBareVersionFailsWithoutMutation", [] {
+UTest XvmExactRemovalTest__AmbiguousBareVersionFailsWithoutMutation{"XvmExactRemovalTest.AmbiguousBareVersionFailsWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "cc", "1.0.0", "/pkg/repo-a", "program",
@@ -4569,7 +4569,7 @@ Suite XvmExactRemovalTest__AmbiguousBareVersionFailsWithoutMutation{"XvmExactRem
     expect(eq(xlings::xvm::versions_to_json(db), before));
 }};
 
-Suite XvmRemovalBatchTest__LateAsymmetricEdgeFailsWithoutPartialMutation{"XvmRemovalBatchTest.LateAsymmetricEdgeFailsWithoutPartialMutation", [] {
+UTest XvmRemovalBatchTest__LateAsymmetricEdgeFailsWithoutPartialMutation{"XvmRemovalBatchTest.LateAsymmetricEdgeFailsWithoutPartialMutation", [] {
     xlings::xvm::VersionDB db;
     db["safe"].versions["repo:safe-1"].path = "/pkg/safe";
     db["a"].versions["repo:a-1"].path = "/pkg/a";
@@ -4614,7 +4614,7 @@ Suite XvmRemovalBatchTest__LateAsymmetricEdgeFailsWithoutPartialMutation{"XvmRem
     expect(eq(installed, installedBefore));
 }};
 
-Suite XvmExactRemovalTest__UnpairedIncomingEdgeFailsWithoutMutation{"XvmExactRemovalTest.UnpairedIncomingEdgeFailsWithoutMutation", [] {
+UTest XvmExactRemovalTest__UnpairedIncomingEdgeFailsWithoutMutation{"XvmExactRemovalTest.UnpairedIncomingEdgeFailsWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     db["a"].versions["repo:a-1"].path = "/pkg/a";
     db["b"].versions["repo:b-1"].path = "/pkg/b";
@@ -4683,7 +4683,7 @@ void add_provider_group_(xlings::xvm::VersionDB& db,
 // sitting in a Linux home makes `uninstall()` ask for `clang++.exe`; nothing
 // registered that name here, and refusing it used to take the whole batch down
 // -- so the package could be neither installed nor removed.
-Suite XvmRemovalSelectionTest__UnregisteredRecipeTargetIsANoOp{"XvmRemovalSelectionTest.UnregisteredRecipeTargetIsANoOp", [] {
+UTest XvmRemovalSelectionTest__UnregisteredRecipeTargetIsANoOp{"XvmRemovalSelectionTest.UnregisteredRecipeTargetIsANoOp", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:llvm", "20.1.7", "llvm",
                         {{"llvm", "20.1.7"}, {"clang", "20.1.7"}});
@@ -4709,7 +4709,7 @@ Suite XvmRemovalSelectionTest__UnregisteredRecipeTargetIsANoOp{"XvmRemovalSelect
 // the selection filter is what delivers it -- not the refusal. llvm's recipe
 // names `cc` unconditionally; gcc registered it. Skipping the op leaves gcc
 // intact and lets llvm come out, which refusing did not.
-Suite XvmRemovalSelectionTest__RegisteredOutOfSelectionTargetIsSkipped{"XvmRemovalSelectionTest.RegisteredOutOfSelectionTargetIsSkipped", [] {
+UTest XvmRemovalSelectionTest__RegisteredOutOfSelectionTargetIsSkipped{"XvmRemovalSelectionTest.RegisteredOutOfSelectionTargetIsSkipped", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:llvm", "20.1.7", "llvm",
                         {{"llvm", "20.1.7"}, {"clang", "20.1.7"}});
@@ -4733,7 +4733,7 @@ Suite XvmRemovalSelectionTest__RegisteredOutOfSelectionTargetIsSkipped{"XvmRemov
     expect(static_cast<bool>(db.at("gcc").versions.contains("15.1.0")));
 }};
 
-Suite XvmRemovalFallbackTest__IncoherentSurvivorDeactivatesTheWholeGroup{"XvmRemovalFallbackTest.IncoherentSurvivorDeactivatesTheWholeGroup", [] {
+UTest XvmRemovalFallbackTest__IncoherentSurvivorDeactivatesTheWholeGroup{"XvmRemovalFallbackTest.IncoherentSurvivorDeactivatesTheWholeGroup", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:gcc", "16.1.0", "gcc",
                         {{"gcc", "16.1.0"}, {"g++", "16.1.0"}});
@@ -4767,7 +4767,7 @@ Suite XvmRemovalFallbackTest__IncoherentSurvivorDeactivatesTheWholeGroup{"XvmRem
         << "g++ fell back to a different provider than gcc";
 }};
 
-Suite XvmRemovalFallbackTest__CoherentSurvivingGroupIsActivatedWholesale{"XvmRemovalFallbackTest.CoherentSurvivingGroupIsActivatedWholesale", [] {
+UTest XvmRemovalFallbackTest__CoherentSurvivingGroupIsActivatedWholesale{"XvmRemovalFallbackTest.CoherentSurvivingGroupIsActivatedWholesale", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:gcc", "16.1.0", "gcc",
                         {{"gcc", "16.1.0"}, {"g++", "16.1.0"}, {"gcc-ar", "16.1.0"}});
@@ -4795,7 +4795,7 @@ Suite XvmRemovalFallbackTest__CoherentSurvivingGroupIsActivatedWholesale{"XvmRem
     expect(eq(workspace.at("gcc-ar"), "15.1.0"));
 }};
 
-Suite XvmRemovalFallbackTest__NoCompleteSurvivorLeavesEveryMemberInactive{"XvmRemovalFallbackTest.NoCompleteSurvivorLeavesEveryMemberInactive", [] {
+UTest XvmRemovalFallbackTest__NoCompleteSurvivorLeavesEveryMemberInactive{"XvmRemovalFallbackTest.NoCompleteSurvivorLeavesEveryMemberInactive", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:gcc", "16.1.0", "gcc",
                         {{"gcc", "16.1.0"}, {"g++", "16.1.0"}});
@@ -4825,7 +4825,7 @@ Suite XvmRemovalFallbackTest__NoCompleteSurvivorLeavesEveryMemberInactive{"XvmRe
         << "a lone member was activated without the rest of its group";
 }};
 
-Suite XvmRemovalFallbackTest__ResultDoesNotDependOnInstalledOrder{"XvmRemovalFallbackTest.ResultDoesNotDependOnInstalledOrder", [] {
+UTest XvmRemovalFallbackTest__ResultDoesNotDependOnInstalledOrder{"XvmRemovalFallbackTest.ResultDoesNotDependOnInstalledOrder", [] {
     const auto run = [](std::vector<std::string> gccOrder) {
         xlings::xvm::VersionDB db;
         for (const auto* v : {"14.1.0", "15.1.0", "16.1.0"}) {
@@ -4855,7 +4855,7 @@ Suite XvmRemovalFallbackTest__ResultDoesNotDependOnInstalledOrder{"XvmRemovalFal
     expect(eq(ascending.at("gcc"), "15.1.0")) << "expected the highest survivor";
 }};
 
-Suite XvmRemovalFallbackTest__UngroupedLegacyTargetStillFallsBack{"XvmRemovalFallbackTest.UngroupedLegacyTargetStillFallsBack", [] {
+UTest XvmRemovalFallbackTest__UngroupedLegacyTargetStillFallsBack{"XvmRemovalFallbackTest.UngroupedLegacyTargetStillFallsBack", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1.0.0"].path = "/pkg/tool";
@@ -4874,7 +4874,7 @@ Suite XvmRemovalFallbackTest__UngroupedLegacyTargetStillFallsBack{"XvmRemovalFal
     expect(eq(workspace.at("tool"), "1.0.0"));
 }};
 
-Suite XvmRemovalBatchTest__RawEmptyOperationNeverMeansAllVersions{"XvmRemovalBatchTest.RawEmptyOperationNeverMeansAllVersions", [] {
+UTest XvmRemovalBatchTest__RawEmptyOperationNeverMeansAllVersions{"XvmRemovalBatchTest.RawEmptyOperationNeverMeansAllVersions", [] {
     xlings::xvm::VersionDB db;
     db["sibling"].versions["repo-a:1.0.0"].path = "/pkg/a";
     db["sibling"].versions["repo-b:1.0.0"].path = "/pkg/b";
@@ -4923,7 +4923,7 @@ Suite XvmRemovalBatchTest__RawEmptyOperationNeverMeansAllVersions{"XvmRemovalBat
         << "the sole record is what a versionless removal removes";
 }};
 
-Suite XvmRemovalBatchTest__LegacySnapshotRemovesTransformedNamespacedMembersExactly{"XvmRemovalBatchTest.LegacySnapshotRemovesTransformedNamespacedMembersExactly", [] {
+UTest XvmRemovalBatchTest__LegacySnapshotRemovesTransformedNamespacedMembersExactly{"XvmRemovalBatchTest.LegacySnapshotRemovesTransformedNamespacedMembersExactly", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain-15",
@@ -4998,7 +4998,7 @@ Suite XvmRemovalBatchTest__LegacySnapshotRemovesTransformedNamespacedMembersExac
     expect(eq(installed.at("cc"), (std::vector<std::string>{"repo-a:gcc-14.2.0"})));
 }};
 
-Suite XvmRemovalBatchTest__ProviderRootOperationRemovesWholeOwnedReleaseOnly{"XvmRemovalBatchTest.ProviderRootOperationRemovesWholeOwnedReleaseOnly", [] {
+UTest XvmRemovalBatchTest__ProviderRootOperationRemovesWholeOwnedReleaseOnly{"XvmRemovalBatchTest.ProviderRootOperationRemovesWholeOwnedReleaseOnly", [] {
     xlings::xvm::VersionDB db;
     auto addRelease = [&](const std::string& release,
                           const std::string& rootVersion,
@@ -5049,7 +5049,7 @@ Suite XvmRemovalBatchTest__ProviderRootOperationRemovesWholeOwnedReleaseOnly{"Xv
     expect(eq(workspace.at("cc"), "repo-a:gcc-2.0.0"));
 }};
 
-Suite XvmRemovalBatchTest__RemoveAllDeletesOnlyExecutingProviderAcrossReleases{"XvmRemovalBatchTest.RemoveAllDeletesOnlyExecutingProviderAcrossReleases", [] {
+UTest XvmRemovalBatchTest__RemoveAllDeletesOnlyExecutingProviderAcrossReleases{"XvmRemovalBatchTest.RemoveAllDeletesOnlyExecutingProviderAcrossReleases", [] {
     xlings::xvm::VersionDB db;
     auto& providerA1 = db["cc"].versions["repo-a:1.0.0"];
     providerA1.path = "/pkg/a/1";
@@ -5125,7 +5125,7 @@ Suite XvmRemovalBatchTest__RemoveAllDeletesOnlyExecutingProviderAcrossReleases{"
         })));
 }};
 
-Suite XvmRemovalBatchTest__RemoveAllRejectsMissingProviderContext{"XvmRemovalBatchTest.RemoveAllRejectsMissingProviderContext", [] {
+UTest XvmRemovalBatchTest__RemoveAllRejectsMissingProviderContext{"XvmRemovalBatchTest.RemoveAllRejectsMissingProviderContext", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["cc"].versions["repo-a:1.0.0"];
     data.path = "/pkg/a/1";
@@ -5162,7 +5162,7 @@ Suite XvmRemovalBatchTest__RemoveAllRejectsMissingProviderContext{"XvmRemovalBat
     expect(eq(installed, installedBefore));
 }};
 
-Suite XvmRemovalBatchTest__RemoveAllRejectsNoOwnedMatchingVersion{"XvmRemovalBatchTest.RemoveAllRejectsNoOwnedMatchingVersion", [] {
+UTest XvmRemovalBatchTest__RemoveAllRejectsNoOwnedMatchingVersion{"XvmRemovalBatchTest.RemoveAllRejectsNoOwnedMatchingVersion", [] {
     xlings::xvm::VersionDB db;
     auto& providerB = db["cc"].versions["repo-b:9.0.0"];
     providerB.path = "/pkg/b/9";
@@ -5203,7 +5203,7 @@ Suite XvmRemovalBatchTest__RemoveAllRejectsNoOwnedMatchingVersion{"XvmRemovalBat
     expect(eq(installed, installedBefore));
 }};
 
-Suite XvmRemovalBatchTest__ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelection{"XvmRemovalBatchTest.ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelection", [] {
+UTest XvmRemovalBatchTest__ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelection{"XvmRemovalBatchTest.ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelection", [] {
     xlings::xvm::VersionDB db;
     const auto groupA = make_binding_group_ref(
         "repo-a:provider", "1.0.0", "group-a",
@@ -5264,7 +5264,7 @@ Suite XvmRemovalBatchTest__ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelec
     expect(eq(installed, installedBefore));
 }};
 
-Suite XvmRemovalBatchTest__ProviderSnapshotIncludesEveryGroupOwnedByTheRelease{"XvmRemovalBatchTest.ProviderSnapshotIncludesEveryGroupOwnedByTheRelease", [] {
+UTest XvmRemovalBatchTest__ProviderSnapshotIncludesEveryGroupOwnedByTheRelease{"XvmRemovalBatchTest.ProviderSnapshotIncludesEveryGroupOwnedByTheRelease", [] {
     xlings::xvm::VersionDB db;
     const auto compilerGroup = make_binding_group_ref(
         "repo-a:toolchain", "1.0.0", "compiler",
@@ -5307,7 +5307,7 @@ Suite XvmRemovalBatchTest__ProviderSnapshotIncludesEveryGroupOwnedByTheRelease{"
         })));
 }};
 
-Suite XimXvmRegistrationAdapterTest__RootAfterChildProducesOneExactProviderGroup{"XimXvmRegistrationAdapterTest.RootAfterChildProducesOneExactProviderGroup", [] {
+UTest XimXvmRegistrationAdapterTest__RootAfterChildProducesOneExactProviderGroup{"XimXvmRegistrationAdapterTest.RootAfterChildProducesOneExactProviderGroup", [] {
     xlings::xim::PlanNode provider;
     provider.name = "toolchain";
     provider.version = "15.1.0";
@@ -5376,7 +5376,7 @@ Suite XimXvmRegistrationAdapterTest__RootAfterChildProducesOneExactProviderGroup
     expect(eq(installed.at("toolchain"), (std::vector<std::string>{"repo-a:15.1.0"})));
 }};
 
-Suite XimXvmRegistrationAdapterTest__NormalizesVersionNamespaceExactlyOnceAndRejectsConflicts{"XimXvmRegistrationAdapterTest.NormalizesVersionNamespaceExactlyOnceAndRejectsConflicts", [] {
+UTest XimXvmRegistrationAdapterTest__NormalizesVersionNamespaceExactlyOnceAndRejectsConflicts{"XimXvmRegistrationAdapterTest.NormalizesVersionNamespaceExactlyOnceAndRejectsConflicts", [] {
     xlings::xim::PlanNode provider;
     provider.name = "provider";
     provider.version = "1.0.0";
@@ -5423,7 +5423,7 @@ Suite XimXvmRegistrationAdapterTest__NormalizesVersionNamespaceExactlyOnceAndRej
     }
 }};
 
-Suite XimXvmRegistrationAdapterTest__RejectsMalformedLegacyBindingBeforeRegistration{"XimXvmRegistrationAdapterTest.RejectsMalformedLegacyBindingBeforeRegistration", [] {
+UTest XimXvmRegistrationAdapterTest__RejectsMalformedLegacyBindingBeforeRegistration{"XimXvmRegistrationAdapterTest.RejectsMalformedLegacyBindingBeforeRegistration", [] {
     xlings::xim::PlanNode provider;
     provider.name = "provider";
     provider.version = "1.0.0";
@@ -5457,7 +5457,7 @@ Suite XimXvmRegistrationAdapterTest__RejectsMalformedLegacyBindingBeforeRegistra
     }
 }};
 
-Suite XimXvmRegistrationAdapterTest__DeduplicatesEqualEnvironmentAndRejectsConflictingDuplicate{"XimXvmRegistrationAdapterTest.DeduplicatesEqualEnvironmentAndRejectsConflictingDuplicate", [] {
+UTest XimXvmRegistrationAdapterTest__DeduplicatesEqualEnvironmentAndRejectsConflictingDuplicate{"XimXvmRegistrationAdapterTest.DeduplicatesEqualEnvironmentAndRejectsConflictingDuplicate", [] {
     xlings::xim::PlanNode provider;
     provider.name = "provider";
     provider.version = "1.0.0";
@@ -5501,7 +5501,7 @@ Suite XimXvmRegistrationAdapterTest__DeduplicatesEqualEnvironmentAndRejectsConfl
     expect(!static_cast<bool>(conflict.error().message.empty()));
 }};
 
-Suite XimXvmRegistrationAdapterTest__CanonicalProviderAndVersionPayloadDriveDeferredEffects{"XimXvmRegistrationAdapterTest.CanonicalProviderAndVersionPayloadDriveDeferredEffects", [] {
+UTest XimXvmRegistrationAdapterTest__CanonicalProviderAndVersionPayloadDriveDeferredEffects{"XimXvmRegistrationAdapterTest.CanonicalProviderAndVersionPayloadDriveDeferredEffects", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-name";
     provider.version = "2.0.0";
@@ -5580,7 +5580,7 @@ Suite XimXvmRegistrationAdapterTest__CanonicalProviderAndVersionPayloadDriveDefe
     expect(eq(plan->effects[1].version, "repo-a:runtime-2.0.0"));
 }};
 
-Suite XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToOnlyRootWithoutPhantomProviderTarget{"XimXvmRegistrationAdapterTest.UngroupedHeaderRoutesToOnlyRootWithoutPhantomProviderTarget", [] {
+UTest XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToOnlyRootWithoutPhantomProviderTarget{"XimXvmRegistrationAdapterTest.UngroupedHeaderRoutesToOnlyRootWithoutPhantomProviderTarget", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-provider";
     provider.version = "1.0.0";
@@ -5629,7 +5629,7 @@ Suite XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToOnlyRootWithoutPhant
 // singleton groups, so before the primaryTarget tie-break this recipe failed
 // to install outright. Goes through the normalizer, so it also covers the
 // wiring -- that the batch carries the package's own name as the hint.
-Suite XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToThePackagesOwnTarget{"XimXvmRegistrationAdapterTest.UngroupedHeaderRoutesToThePackagesOwnTarget", [] {
+UTest XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToThePackagesOwnTarget{"XimXvmRegistrationAdapterTest.UngroupedHeaderRoutesToThePackagesOwnTarget", [] {
     xlings::xim::PlanNode provider;
     provider.name = "openssl";
     provider.version = "3.1.5";
@@ -5656,7 +5656,7 @@ Suite XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToThePackagesOwnTarget
     expect(static_cast<bool>(db.at("libssl").versions.at("3.1.5").bindingHeaders.empty()));
 }};
 
-Suite XimXvmRegistrationAdapterTest__UngroupedHeaderRejectsMultipleGroupsWithoutMutation{"XimXvmRegistrationAdapterTest.UngroupedHeaderRejectsMultipleGroupsWithoutMutation", [] {
+UTest XimXvmRegistrationAdapterTest__UngroupedHeaderRejectsMultipleGroupsWithoutMutation{"XimXvmRegistrationAdapterTest.UngroupedHeaderRejectsMultipleGroupsWithoutMutation", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-provider";
     provider.version = "1.0.0";
@@ -5700,7 +5700,7 @@ Suite XimXvmRegistrationAdapterTest__UngroupedHeaderRejectsMultipleGroupsWithout
     expect(eq(installed, installedBefore));
 }};
 
-Suite XimXvmRegistrationAdapterTest__RemoveHeadersProducesOnlyADeferredCompatibilityEffect{"XimXvmRegistrationAdapterTest.RemoveHeadersProducesOnlyADeferredCompatibilityEffect", [] {
+UTest XimXvmRegistrationAdapterTest__RemoveHeadersProducesOnlyADeferredCompatibilityEffect{"XimXvmRegistrationAdapterTest.RemoveHeadersProducesOnlyADeferredCompatibilityEffect", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-provider";
     provider.version = "1.0.0";
@@ -5722,7 +5722,7 @@ Suite XimXvmRegistrationAdapterTest__RemoveHeadersProducesOnlyADeferredCompatibi
     expect(eq(plan->effects[0].sourceDir, "/payload/include"));
 }};
 
-Suite XimXvmMetadataBatchTest__LateRegistrationConflictPreservesCallerStateAndArtifact{"XimXvmMetadataBatchTest.LateRegistrationConflictPreservesCallerStateAndArtifact", [] {
+UTest XimXvmMetadataBatchTest__LateRegistrationConflictPreservesCallerStateAndArtifact{"XimXvmMetadataBatchTest.LateRegistrationConflictPreservesCallerStateAndArtifact", [] {
     xlings::xvm::VersionDB db;
     auto& oldVersion = db["old-tool"].versions["repo:old-1.0.0"];
     oldVersion.path = "/old/tool";
@@ -5819,7 +5819,7 @@ Suite XimXvmMetadataBatchTest__LateRegistrationConflictPreservesCallerStateAndAr
     std::filesystem::remove_all(artifactDir, cleanupEc);
 }};
 
-Suite XimXvmMetadataBatchTest__RemoveOldAddNewCommitsAndPreservesAnotherProviderRelease{"XimXvmMetadataBatchTest.RemoveOldAddNewCommitsAndPreservesAnotherProviderRelease", [] {
+UTest XimXvmMetadataBatchTest__RemoveOldAddNewCommitsAndPreservesAnotherProviderRelease{"XimXvmMetadataBatchTest.RemoveOldAddNewCommitsAndPreservesAnotherProviderRelease", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -5948,7 +5948,7 @@ Suite XimXvmMetadataBatchTest__RemoveOldAddNewCommitsAndPreservesAnotherProvider
     expect(eq(newRoot.bindingMembers.size(), 3u));
 }};
 
-Suite XimXvmMetadataBatchTest__EmptyMetadataOperationsDoNotPurgeDiscoveredProviderSelection{"XimXvmMetadataBatchTest.EmptyMetadataOperationsDoNotPurgeDiscoveredProviderSelection", [] {
+UTest XimXvmMetadataBatchTest__EmptyMetadataOperationsDoNotPurgeDiscoveredProviderSelection{"XimXvmMetadataBatchTest.EmptyMetadataOperationsDoNotPurgeDiscoveredProviderSelection", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -5997,7 +5997,7 @@ Suite XimXvmMetadataBatchTest__EmptyMetadataOperationsDoNotPurgeDiscoveredProvid
     expect(eq(installed, installedBefore));
 }};
 
-Suite XimXvmMetadataBatchTest__RootOrderPermutationsSerializeIdenticallyThroughAdapter{"XimXvmMetadataBatchTest.RootOrderPermutationsSerializeIdenticallyThroughAdapter", [] {
+UTest XimXvmMetadataBatchTest__RootOrderPermutationsSerializeIdenticallyThroughAdapter{"XimXvmMetadataBatchTest.RootOrderPermutationsSerializeIdenticallyThroughAdapter", [] {
     xlings::xim::PlanNode provider;
     provider.name = "toolchain";
     provider.version = "1.0.0";
@@ -6048,7 +6048,7 @@ Suite XimXvmMetadataBatchTest__RootOrderPermutationsSerializeIdenticallyThroughA
     expect(eq(rootFirst, rootLast));
 }};
 
-Suite XimXvmMetadataBatchTest__PhantomAndSelfBindingsPropagateWithoutStateMutation{"XimXvmMetadataBatchTest.PhantomAndSelfBindingsPropagateWithoutStateMutation", [] {
+UTest XimXvmMetadataBatchTest__PhantomAndSelfBindingsPropagateWithoutStateMutation{"XimXvmMetadataBatchTest.PhantomAndSelfBindingsPropagateWithoutStateMutation", [] {
     struct InvalidCase {
         std::string binding;
         xlings::xvm::RegistrationErrorKind expected;
@@ -6107,7 +6107,7 @@ Suite XimXvmMetadataBatchTest__PhantomAndSelfBindingsPropagateWithoutStateMutati
     }
 }};
 
-Suite XimXvmMetadataBatchTest__AdoptsCompatibleLegacyStateAndRerunsIdempotentlyThroughAdapter{"XimXvmMetadataBatchTest.AdoptsCompatibleLegacyStateAndRerunsIdempotentlyThroughAdapter", [] {
+UTest XimXvmMetadataBatchTest__AdoptsCompatibleLegacyStateAndRerunsIdempotentlyThroughAdapter{"XimXvmMetadataBatchTest.AdoptsCompatibleLegacyStateAndRerunsIdempotentlyThroughAdapter", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -6172,7 +6172,7 @@ Suite XimXvmMetadataBatchTest__AdoptsCompatibleLegacyStateAndRerunsIdempotentlyT
     expect(eq(installed, installedAfterFirst));
 }};
 
-Suite XimXvmMetadataBatchTest__SameProviderDifferentReleaseCollisionPreservesState{"XimXvmMetadataBatchTest.SameProviderDifferentReleaseCollisionPreservesState", [] {
+UTest XimXvmMetadataBatchTest__SameProviderDifferentReleaseCollisionPreservesState{"XimXvmMetadataBatchTest.SameProviderDifferentReleaseCollisionPreservesState", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -6228,7 +6228,7 @@ Suite XimXvmMetadataBatchTest__SameProviderDifferentReleaseCollisionPreservesSta
     expect(eq(installed, installedBefore));
 }};
 
-Suite XimXvmMetadataBatchTest__ResolvesDeferredEffectsFromFinalExactMetadata{"XimXvmMetadataBatchTest.ResolvesDeferredEffectsFromFinalExactMetadata", [] {
+UTest XimXvmMetadataBatchTest__ResolvesDeferredEffectsFromFinalExactMetadata{"XimXvmMetadataBatchTest.ResolvesDeferredEffectsFromFinalExactMetadata", [] {
     xlings::xvm::VersionDB db;
     auto& oldProgram = db["cc"].versions["repo:cc-1.0.0"];
     oldProgram.path = "/old/bin";
@@ -6708,7 +6708,7 @@ int run_xvm_registration_production_child_(
 
 }  // namespace
 
-Suite XimXvmProductionPathTest__UsesMatchingScopedArtifactsAndSuppressesFailedEffects{"XimXvmProductionPathTest.UsesMatchingScopedArtifactsAndSuppressesFailedEffects", [] {
+UTest XimXvmProductionPathTest__UsesMatchingScopedArtifactsAndSuppressesFailedEffects{"XimXvmProductionPathTest.UsesMatchingScopedArtifactsAndSuppressesFailedEffects", [] {
     namespace fs = std::filesystem;
     const auto root =
         fs::temp_directory_path()
@@ -6732,7 +6732,7 @@ Suite XimXvmProductionPathTest__UsesMatchingScopedArtifactsAndSuppressesFailedEf
     fs::remove_all(root, ec);
 }};
 
-Suite XimXvmRemovalAdapterTest__PreSnapshotsUninstallSelectionForLaterVersionlessHookOps{"XimXvmRemovalAdapterTest.PreSnapshotsUninstallSelectionForLaterVersionlessHookOps", [] {
+UTest XimXvmRemovalAdapterTest__PreSnapshotsUninstallSelectionForLaterVersionlessHookOps{"XimXvmRemovalAdapterTest.PreSnapshotsUninstallSelectionForLaterVersionlessHookOps", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain",
@@ -6774,7 +6774,7 @@ Suite XimXvmRemovalAdapterTest__PreSnapshotsUninstallSelectionForLaterVersionles
     expect(!static_cast<bool>(db.contains("cc")));
 }};
 
-Suite XimXvmRemovalAdapterTest__AuthoritativePurgeRemovesSnapshotWhenHookHasNoRemoveOps{"XimXvmRemovalAdapterTest.AuthoritativePurgeRemovesSnapshotWhenHookHasNoRemoveOps", [] {
+UTest XimXvmRemovalAdapterTest__AuthoritativePurgeRemovesSnapshotWhenHookHasNoRemoveOps{"XimXvmRemovalAdapterTest.AuthoritativePurgeRemovesSnapshotWhenHookHasNoRemoveOps", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain",
@@ -6812,7 +6812,7 @@ Suite XimXvmRemovalAdapterTest__AuthoritativePurgeRemovesSnapshotWhenHookHasNoRe
     expect(static_cast<bool>(installed.empty()));
 }};
 
-Suite XimXvmRemovalAdapterTest__OperationsOnlyKeepsProviderSnapshotWhenConfigHookHasNoRemoveOps{"XimXvmRemovalAdapterTest.OperationsOnlyKeepsProviderSnapshotWhenConfigHookHasNoRemoveOps", [] {
+UTest XimXvmRemovalAdapterTest__OperationsOnlyKeepsProviderSnapshotWhenConfigHookHasNoRemoveOps{"XimXvmRemovalAdapterTest.OperationsOnlyKeepsProviderSnapshotWhenConfigHookHasNoRemoveOps", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo-a:toolchain", "15.1.0", "compiler",
@@ -6854,7 +6854,7 @@ Suite XimXvmRemovalAdapterTest__OperationsOnlyKeepsProviderSnapshotWhenConfigHoo
     expect(eq(installed, installedBefore));
 }};
 
-Suite XimXvmRemovalAdapterTest__PreSnapshotsConfigSelectionFromActiveRemovalTarget{"XimXvmRemovalAdapterTest.PreSnapshotsConfigSelectionFromActiveRemovalTarget", [] {
+UTest XimXvmRemovalAdapterTest__PreSnapshotsConfigSelectionFromActiveRemovalTarget{"XimXvmRemovalAdapterTest.PreSnapshotsConfigSelectionFromActiveRemovalTarget", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain",
@@ -6913,7 +6913,7 @@ Suite XimXvmRemovalAdapterTest__PreSnapshotsConfigSelectionFromActiveRemovalTarg
     expect(eq(singletonContext->members.at("base"), "repo-a:1.0.0"));
 }};
 
-Suite XimXvmRemovalAdapterTest__LegacyPreferredSelectionCannotAuthorizeCanonicalRemoveAll{"XimXvmRemovalAdapterTest.LegacyPreferredSelectionCannotAuthorizeCanonicalRemoveAll", [] {
+UTest XimXvmRemovalAdapterTest__LegacyPreferredSelectionCannotAuthorizeCanonicalRemoveAll{"XimXvmRemovalAdapterTest.LegacyPreferredSelectionCannotAuthorizeCanonicalRemoveAll", [] {
     xlings::xvm::VersionDB db;
     auto& legacy = db["cc"].versions["legacy:0.9.0"];
     legacy.path = "/pkg/legacy";
@@ -6964,7 +6964,7 @@ Suite XimXvmRemovalAdapterTest__LegacyPreferredSelectionCannotAuthorizeCanonical
     expect(eq(installed, installedBefore));
 }};
 
-Suite XimXvmRemovalAdapterTest__TransportsRemoveAllAsDistinctOperation{"XimXvmRemovalAdapterTest.TransportsRemoveAllAsDistinctOperation", [] {
+UTest XimXvmRemovalAdapterTest__TransportsRemoveAllAsDistinctOperation{"XimXvmRemovalAdapterTest.TransportsRemoveAllAsDistinctOperation", [] {
     xlings::xvm::VersionDB db;
     const auto groupA = make_binding_group_ref(
         "repo-a:provider", "1.0.0", "group-a",
@@ -7014,7 +7014,7 @@ Suite XimXvmRemovalAdapterTest__TransportsRemoveAllAsDistinctOperation{"XimXvmRe
     expect(eq(workspace.at("cc"), "repo-b:2.0.0"));
 }};
 
-Suite XimXvmRemovalArtifactTest__RemovesExactLibraryDestinationBeforeReplacement{"XimXvmRemovalArtifactTest.RemovesExactLibraryDestinationBeforeReplacement", [] {
+UTest XimXvmRemovalArtifactTest__RemovesExactLibraryDestinationBeforeReplacement{"XimXvmRemovalArtifactTest.RemovesExactLibraryDestinationBeforeReplacement", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7093,7 +7093,7 @@ Suite XimXvmRemovalArtifactTest__RemovesExactLibraryDestinationBeforeReplacement
     fs::remove_all(testRoot, ec);
 }};
 
-Suite XimXvmRemovalArtifactTest__UsesLegacyLibraryFilenameWhenVersionDestinationIsMissing{"XimXvmRemovalArtifactTest.UsesLegacyLibraryFilenameWhenVersionDestinationIsMissing", [] {
+UTest XimXvmRemovalArtifactTest__UsesLegacyLibraryFilenameWhenVersionDestinationIsMissing{"XimXvmRemovalArtifactTest.UsesLegacyLibraryFilenameWhenVersionDestinationIsMissing", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7133,7 +7133,7 @@ Suite XimXvmRemovalArtifactTest__UsesLegacyLibraryFilenameWhenVersionDestination
     fs::remove_all(testRoot, ec);
 }};
 
-Suite XimXvmRemovalArtifactTest__KeepsDestinationOwnedBySurvivingLibraryVersion{"XimXvmRemovalArtifactTest.KeepsDestinationOwnedBySurvivingLibraryVersion", [] {
+UTest XimXvmRemovalArtifactTest__KeepsDestinationOwnedBySurvivingLibraryVersion{"XimXvmRemovalArtifactTest.KeepsDestinationOwnedBySurvivingLibraryVersion", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7177,7 +7177,7 @@ Suite XimXvmRemovalArtifactTest__KeepsDestinationOwnedBySurvivingLibraryVersion{
     fs::remove_all(testRoot, ec);
 }};
 
-Suite XimXvmRemovalArtifactTest__KeepsProgramShimWhenUsableVersionSurvives{"XimXvmRemovalArtifactTest.KeepsProgramShimWhenUsableVersionSurvives", [] {
+UTest XimXvmRemovalArtifactTest__KeepsProgramShimWhenUsableVersionSurvives{"XimXvmRemovalArtifactTest.KeepsProgramShimWhenUsableVersionSurvives", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7216,7 +7216,7 @@ Suite XimXvmRemovalArtifactTest__KeepsProgramShimWhenUsableVersionSurvives{"XimX
     fs::remove_all(testRoot, ec);
 }};
 
-Suite XimXvmRemovalArtifactTest__VirtualGroupNeverOwnsSameNamedProgramShim{"XimXvmRemovalArtifactTest.VirtualGroupNeverOwnsSameNamedProgramShim", [] {
+UTest XimXvmRemovalArtifactTest__VirtualGroupNeverOwnsSameNamedProgramShim{"XimXvmRemovalArtifactTest.VirtualGroupNeverOwnsSameNamedProgramShim", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7250,7 +7250,7 @@ Suite XimXvmRemovalArtifactTest__VirtualGroupNeverOwnsSameNamedProgramShim{"XimX
     fs::remove_all(testRoot, ec);
 }};
 
-Suite XvmDbTest__AddVersionWithBindingNamespaced{"XvmDbTest.AddVersionWithBindingNamespaced", [] {
+UTest XvmDbTest__AddVersionWithBindingNamespaced{"XvmDbTest.AddVersionWithBindingNamespaced", [] {
     xlings::xvm::VersionDB db;
 
     // Simulate a non-primary repo with namespace
@@ -7268,7 +7268,7 @@ Suite XvmDbTest__AddVersionWithBindingNamespaced{"XvmDbTest.AddVersionWithBindin
     expect(eq(gcc_info->bindings.at("xim-gnu-gcc").at("xim:15.1.0"), "xim:15.1.0"));
 }};
 
-Suite XvmDbTest__BindingTreeTraversal{"XvmDbTest.BindingTreeTraversal", [] {
+UTest XvmDbTest__BindingTreeTraversal{"XvmDbTest.BindingTreeTraversal", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(db, "xim-gnu-gcc", "15.1.0", "/pkg/gcc-15");
@@ -7289,7 +7289,7 @@ Suite XvmDbTest__BindingTreeTraversal{"XvmDbTest.BindingTreeTraversal", [] {
               })));
 }};
 
-Suite XvmDbTest__BindingJsonRoundTrip{"XvmDbTest.BindingJsonRoundTrip", [] {
+UTest XvmDbTest__BindingJsonRoundTrip{"XvmDbTest.BindingJsonRoundTrip", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(db, "xim-gnu-gcc", "15.1.0", "/pkg/gcc-15");
@@ -7324,7 +7324,7 @@ Suite XvmDbTest__BindingJsonRoundTrip{"XvmDbTest.BindingJsonRoundTrip", [] {
 // Only a real recipe declaring an asset surfaced it: the assets still land,
 // because the activation pass places them by a different route.
 // ============================================================
-Suite XimXvmFileAssetEffect__ResolvesInsteadOfWarningAboutAChangedKind{"XimXvmFileAssetEffect.ResolvesInsteadOfWarningAboutAChangedKind", [] {
+UTest XimXvmFileAssetEffect__ResolvesInsteadOfWarningAboutAChangedKind{"XimXvmFileAssetEffect.ResolvesInsteadOfWarningAboutAChangedKind", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["demo.files.1"];
     info.type = "files";
@@ -7353,7 +7353,7 @@ Suite XimXvmFileAssetEffect__ResolvesInsteadOfWarningAboutAChangedKind{"XimXvmFi
     expect(static_cast<bool>(resolved->active));
 }};
 
-Suite XimXvmFileAssetEffect__StillRefusesWhenTheEntryIsNotAFileAsset{"XimXvmFileAssetEffect.StillRefusesWhenTheEntryIsNotAFileAsset", [] {
+UTest XimXvmFileAssetEffect__StillRefusesWhenTheEntryIsNotAFileAsset{"XimXvmFileAssetEffect.StillRefusesWhenTheEntryIsNotAFileAsset", [] {
     // The kind check has to keep rejecting a mismatch; widening it to three
     // spellings must not turn it into "anything goes".
     xlings::xvm::VersionDB db;
@@ -7382,7 +7382,7 @@ Suite XimXvmFileAssetEffect__StillRefusesWhenTheEntryIsNotAFileAsset{"XimXvmFile
 // no understanding of what put it in, which is the same reason removal sits
 // outside the xpackage spec gate.
 // ============================================================
-Suite XvmRemovalDangling__RemovalFallsBackToTheNamedEntry{"XvmRemovalDangling.RemovalFallsBackToTheNamedEntry", [] {
+UTest XvmRemovalDangling__RemovalFallsBackToTheNamedEntry{"XvmRemovalDangling.RemovalFallsBackToTheNamedEntry", [] {
     // gcc@15.1.0 bound to an anchor registered only at 16.1.0 -- the shape
     // found on a real machine.
     xlings::xvm::VersionDB db;
@@ -7407,7 +7407,7 @@ Suite XvmRemovalDangling__RemovalFallsBackToTheNamedEntry{"XvmRemovalDangling.Re
     expect(eq(context->members.at("gcc"), "15.1.0"));
 }};
 
-Suite XvmRemovalDangling__AResolvableReleaseStillRemovesEveryMember{"XvmRemovalDangling.AResolvableReleaseStillRemovesEveryMember", [] {
+UTest XvmRemovalDangling__AResolvableReleaseStillRemovesEveryMember{"XvmRemovalDangling.AResolvableReleaseStillRemovesEveryMember", [] {
     // The fallback must not swallow the normal case: when the release does
     // resolve, removal still takes the whole thing.
     xlings::xvm::VersionDB db;
@@ -7455,7 +7455,7 @@ xlings::xvm::VData make_group_root_(const std::string& provider,
 
 } // namespace
 
-Suite XvmGroupNormalize__RootManifestBecomesOneGroup{"XvmGroupNormalize.RootManifestBecomesOneGroup", [] {
+UTest XvmGroupNormalize__RootManifestBecomesOneGroup{"XvmGroupNormalize.RootManifestBecomesOneGroup", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].type = "program";
     db["gcc"].versions["15.1.0"] = make_group_root_(
@@ -7474,7 +7474,7 @@ Suite XvmGroupNormalize__RootManifestBecomesOneGroup{"XvmGroupNormalize.RootMani
     expect(eq(g.members.at("g++"), "15.1.0"));
 }};
 
-Suite XvmGroupNormalize__RootIsAMemberEvenIfManifestOmitsIt{"XvmGroupNormalize.RootIsAMemberEvenIfManifestOmitsIt", [] {
+UTest XvmGroupNormalize__RootIsAMemberEvenIfManifestOmitsIt{"XvmGroupNormalize.RootIsAMemberEvenIfManifestOmitsIt", [] {
     // Under the old model this omission was RootMissingFromManifest. Holding
     // the manifest is itself proof of membership, so it is no longer an error.
     xlings::xvm::VersionDB db;
@@ -7487,7 +7487,7 @@ Suite XvmGroupNormalize__RootIsAMemberEvenIfManifestOmitsIt{"XvmGroupNormalize.R
     expect(eq(table.begin()->second.members.at("gcc"), "15.1.0"));
 }};
 
-Suite XvmGroupNormalize__LegacyEdgesBecomeOneGroup{"XvmGroupNormalize.LegacyEdgesBecomeOneGroup", [] {
+UTest XvmGroupNormalize__LegacyEdgesBecomeOneGroup{"XvmGroupNormalize.LegacyEdgesBecomeOneGroup", [] {
     // <= 0.4.69 star edges. bindings[version][peer] = peerVersion.
     // bindings[peerTarget][ownVersion] = peerVersion -- peer first. db.cppm
     // writes both directions of every edge, which is why a transposed reading
@@ -7509,7 +7509,7 @@ Suite XvmGroupNormalize__LegacyEdgesBecomeOneGroup{"XvmGroupNormalize.LegacyEdge
     expect(static_cast<bool>(g.members.contains("cpp")));
 }};
 
-Suite XvmGroupNormalize__LegacyComponentIdIsStableAcrossInsertionOrder{"XvmGroupNormalize.LegacyComponentIdIsStableAcrossInsertionOrder", [] {
+UTest XvmGroupNormalize__LegacyComponentIdIsStableAcrossInsertionOrder{"XvmGroupNormalize.LegacyComponentIdIsStableAcrossInsertionOrder", [] {
     // The id must not depend on which member the walk happened to start from,
     // or the same component would get a different name on the next load.
     auto build = [](bool reversed) {
@@ -7530,7 +7530,7 @@ Suite XvmGroupNormalize__LegacyComponentIdIsStableAcrossInsertionOrder{"XvmGroup
     expect(eq(a.begin()->first, b.begin()->first));
 }};
 
-Suite XvmGroupNormalize__NewerFormWinsOverLegacyRemnant{"XvmGroupNormalize.NewerFormWinsOverLegacyRemnant", [] {
+UTest XvmGroupNormalize__NewerFormWinsOverLegacyRemnant{"XvmGroupNormalize.NewerFormWinsOverLegacyRemnant", [] {
     // An upgraded client rewrote the group in the newer form but the old
     // pairwise edges are still in the file. That is one group, not two.
     xlings::xvm::VersionDB db;
@@ -7546,14 +7546,14 @@ Suite XvmGroupNormalize__NewerFormWinsOverLegacyRemnant{"XvmGroupNormalize.Newer
     expect(eq(table.begin()->second.origin, "root-manifest"));
 }};
 
-Suite XvmGroupNormalize__LoneEdgeIsNotAGroup{"XvmGroupNormalize.LoneEdgeIsNotAGroup", [] {
+UTest XvmGroupNormalize__LoneEdgeIsNotAGroup{"XvmGroupNormalize.LoneEdgeIsNotAGroup", [] {
     xlings::xvm::VersionDB db;
     db["solo"].versions["1"] = xlings::xvm::VData{};
     auto table = xlings::xvm::normalize_binding_groups(db);
     expect(static_cast<bool>(table.empty()));
 }};
 
-Suite XvmGroupNormalize__FindLocatesMemberByExactVersion{"XvmGroupNormalize.FindLocatesMemberByExactVersion", [] {
+UTest XvmGroupNormalize__FindLocatesMemberByExactVersion{"XvmGroupNormalize.FindLocatesMemberByExactVersion", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].versions["15.1.0"] = make_group_root_(
         "gcc", "15.1.0", "toolchain", "gcc", "15.1.0",
@@ -7566,7 +7566,7 @@ Suite XvmGroupNormalize__FindLocatesMemberByExactVersion{"XvmGroupNormalize.Find
     expect(eq(xlings::xvm::find_binding_group(table, "g++", "14.0.0"), nullptr));
 }};
 
-Suite XvmGroupNormalize__TwoEntriesClaimingOneIdentityUnionRatherThanRace{"XvmGroupNormalize.TwoEntriesClaimingOneIdentityUnionRatherThanRace", [] {
+UTest XvmGroupNormalize__TwoEntriesClaimingOneIdentityUnionRatherThanRace{"XvmGroupNormalize.TwoEntriesClaimingOneIdentityUnionRatherThanRace", [] {
     // Drift the top-level table exists to expose: keeping only whichever the
     // map iterated to first would hide half the evidence.
     xlings::xvm::VersionDB db;
@@ -7584,7 +7584,7 @@ Suite XvmGroupNormalize__TwoEntriesClaimingOneIdentityUnionRatherThanRace{"XvmGr
 
 
 
-Suite XvmGroupNormalize__TransposedEdgeNestingDoesNotFormAGroup{"XvmGroupNormalize.TransposedEdgeNestingDoesNotFormAGroup", [] {
+UTest XvmGroupNormalize__TransposedEdgeNestingDoesNotFormAGroup{"XvmGroupNormalize.TransposedEdgeNestingDoesNotFormAGroup", [] {
     // Guard against the misreading that made all of the above pass while the
     // walk was wrong: with the levels swapped, "g++" is read as a version and
     // "15.1.0" as a peer target, so nothing real is reachable.
@@ -7602,7 +7602,7 @@ Suite XvmGroupNormalize__TransposedEdgeNestingDoesNotFormAGroup{"XvmGroupNormali
 
 
 
-Suite XvmGroupNormalize__TableAndResolverDivergeOnAOneDirectionalEdge{"XvmGroupNormalize.TableAndResolverDivergeOnAOneDirectionalEdge", [] {
+UTest XvmGroupNormalize__TableAndResolverDivergeOnAOneDirectionalEdge{"XvmGroupNormalize.TableAndResolverDivergeOnAOneDirectionalEdge", [] {
     // Documented divergence, not a fix. Shape from a real database on
     // 2026-07-27:
     //     xim-musl-gnu-gcc.bindings["gcc"]["15.1.0-musl"] = "15.1.0-musl"
@@ -7635,7 +7635,7 @@ Suite XvmGroupNormalize__TableAndResolverDivergeOnAOneDirectionalEdge{"XvmGroupN
     expect(eq(g->members.size(), 2u));
 }};
 
-Suite XvmGroupNormalize__APeerAtAnUnregisteredVersionIsNotAMember{"XvmGroupNormalize.APeerAtAnUnregisteredVersionIsNotAMember", [] {
+UTest XvmGroupNormalize__APeerAtAnUnregisteredVersionIsNotAMember{"XvmGroupNormalize.APeerAtAnUnregisteredVersionIsNotAMember", [] {
     // The other shape that looks like a broken edge, and must NOT become a
     // group: gcc@15.1.0 points at xim-gnu-gcc@15.1.0, which is registered
     // only at 16.1.0. The edge names something nobody can switch to, so a
@@ -7754,7 +7754,7 @@ fx::RegistrationNode flip_node(std::string target, std::string version,
 }  // namespace
 
 // ── D1: the verdict is a function of the name, never of array position ──
-Suite VersionKeyIdentity__TheDefaultIndexIsNamedNotPositioned{"VersionKeyIdentity.TheDefaultIndexIsNamedNotPositioned", [] {
+UTest VersionKeyIdentity__TheDefaultIndexIsNamedNotPositioned{"VersionKeyIdentity.TheDefaultIndexIsNamedNotPositioned", [] {
     using xlings::xim::detail_::version_namespace_;
     expect(eq(std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME), "xim"));
     expect(eq(version_namespace_("xim"), ""));
@@ -7764,7 +7764,7 @@ Suite VersionKeyIdentity__TheDefaultIndexIsNamedNotPositioned{"VersionKeyIdentit
 }};
 
 // ── D2: both spellings reach the record, and only the right ones ──
-Suite VersionKeyIdentity__AQueryMayStandForTheBareSpellingOfItsVersion{"VersionKeyIdentity.AQueryMayStandForTheBareSpellingOfItsVersion", [] {
+UTest VersionKeyIdentity__AQueryMayStandForTheBareSpellingOfItsVersion{"VersionKeyIdentity.AQueryMayStandForTheBareSpellingOfItsVersion", [] {
     expect(static_cast<bool>(fx::version_key_matches("2.1.222", "2.1.222")));
     expect(static_cast<bool>(fx::version_key_matches("xim:2.1.222", "2.1.222")));
     expect(static_cast<bool>(fx::version_key_matches("2.1.222", "xim:2.1.222")));
@@ -7775,7 +7775,7 @@ Suite VersionKeyIdentity__AQueryMayStandForTheBareSpellingOfItsVersion{"VersionK
     expect(!static_cast<bool>(fx::version_key_matches("xim:2.1.222", "2.1.223")));
 }};
 
-Suite VersionKeyIdentity__ANamespacedQueryResolvesTheBareRecord{"VersionKeyIdentity.ANamespacedQueryResolvesTheBareRecord", [] {
+UTest VersionKeyIdentity__ANamespacedQueryResolvesTheBareRecord{"VersionKeyIdentity.ANamespacedQueryResolvesTheBareRecord", [] {
     const auto db = flip_legacy_claude();
     auto resolved = fx::resolve_exact_version_key(db, "claude", "xim:2.1.222");
     expect(fatal(static_cast<bool>(resolved.has_value()))) << resolved.error().message;
@@ -7786,7 +7786,7 @@ Suite VersionKeyIdentity__ANamespacedQueryResolvesTheBareRecord{"VersionKeyIdent
     expect(eq(*resolved, "2.1.222"));
 }};
 
-Suite VersionKeyIdentity__ANamespacedQueryDoesNotReachAnotherNamespace{"VersionKeyIdentity.ANamespacedQueryDoesNotReachAnotherNamespace", [] {
+UTest VersionKeyIdentity__ANamespacedQueryDoesNotReachAnotherNamespace{"VersionKeyIdentity.ANamespacedQueryDoesNotReachAnotherNamespace", [] {
     fx::VersionDB db;
     db["foo"].versions["scode:1.0"].path = "/p/scode";
     const auto resolved = fx::resolve_exact_version_key(db, "foo", "xim:1.0");
@@ -7794,7 +7794,7 @@ Suite VersionKeyIdentity__ANamespacedQueryDoesNotReachAnotherNamespace{"VersionK
     expect(eq(resolved.error().kind, fx::RemovalErrorKind::VersionNotFound));
 }};
 
-Suite VersionKeyIdentity__ABareQueryStaysAmbiguousAcrossDifferentPayloads{"VersionKeyIdentity.ABareQueryStaysAmbiguousAcrossDifferentPayloads", [] {
+UTest VersionKeyIdentity__ABareQueryStaysAmbiguousAcrossDifferentPayloads{"VersionKeyIdentity.ABareQueryStaysAmbiguousAcrossDifferentPayloads", [] {
     fx::VersionDB db;
     db["foo"].versions["xim:1.0"].path = "/p/xim";
     db["foo"].versions["scode:1.0"].path = "/p/scode";
@@ -7804,7 +7804,7 @@ Suite VersionKeyIdentity__ABareQueryStaysAmbiguousAcrossDifferentPayloads{"Versi
 }};
 
 // ── twins: one registration written twice is one record ──
-Suite VersionKeyIdentity__TwinsCollapseToTheOwnedRecord{"VersionKeyIdentity.TwinsCollapseToTheOwnedRecord", [] {
+UTest VersionKeyIdentity__TwinsCollapseToTheOwnedRecord{"VersionKeyIdentity.TwinsCollapseToTheOwnedRecord", [] {
     const auto db = flip_twin_home();
     const auto twins = fx::twin_version_keys(db, "perl", "5.44.0");
     expect(fatal(eq(twins.size(), 2u)));
@@ -7824,7 +7824,7 @@ Suite VersionKeyIdentity__TwinsCollapseToTheOwnedRecord{"VersionKeyIdentity.Twin
     expect(eq(fx::match_version(db, "perl", "xim:5.44.0"), "xim:5.44.0"));
 }};
 
-Suite VersionKeyIdentity__OwnerlessTwinsStillCollapseToOneAnswer{"VersionKeyIdentity.OwnerlessTwinsStillCollapseToOneAnswer", [] {
+UTest VersionKeyIdentity__OwnerlessTwinsStillCollapseToOneAnswer{"VersionKeyIdentity.OwnerlessTwinsStillCollapseToOneAnswer", [] {
     fx::VersionDB db;
     db["foo"].versions["1.0"].path = "/p/same";
     db["foo"].versions["xim:1.0"].path = "/p/same";
@@ -7843,7 +7843,7 @@ Suite VersionKeyIdentity__OwnerlessTwinsStillCollapseToOneAnswer{"VersionKeyIden
     expect(eq(merges[0].loser, "xim:1.0"));
 }};
 
-Suite VersionKeyIdentity__TheSamePayloadIsTheEvidenceForATwin{"VersionKeyIdentity.TheSamePayloadIsTheEvidenceForATwin", [] {
+UTest VersionKeyIdentity__TheSamePayloadIsTheEvidenceForATwin{"VersionKeyIdentity.TheSamePayloadIsTheEvidenceForATwin", [] {
     fx::VersionDB db;
     db["foo"].versions["1.0"].path = "/p/a";
     db["foo"].versions["xim:1.0"].path = "/p/b";
@@ -7864,7 +7864,7 @@ Suite VersionKeyIdentity__TheSamePayloadIsTheEvidenceForATwin{"VersionKeyIdentit
     expect(eq(fx::match_version(db, "foo", "1.0"), "1.0"));
 }};
 
-Suite VersionKeyIdentity__RemovingOneTwinRemovesBoth{"VersionKeyIdentity.RemovingOneTwinRemovesBoth", [] {
+UTest VersionKeyIdentity__RemovingOneTwinRemovesBoth{"VersionKeyIdentity.RemovingOneTwinRemovesBoth", [] {
     auto db = flip_twin_home();
     fx::Workspace workspace{{"perl", "5.44.0"}};
     fx::WorkspaceInstalled installed{{"perl", {"5.44.0", "xim:5.44.0"}}};
@@ -7887,7 +7887,7 @@ Suite VersionKeyIdentity__RemovingOneTwinRemovesBoth{"VersionKeyIdentity.Removin
 }};
 
 // ── D3: a writer reuses the spelling already on disk ──
-Suite VersionKeyIdentity__RegisteredNamespaceFollowsTheRecordsOnDisk{"VersionKeyIdentity.RegisteredNamespaceFollowsTheRecordsOnDisk", [] {
+UTest VersionKeyIdentity__RegisteredNamespaceFollowsTheRecordsOnDisk{"VersionKeyIdentity.RegisteredNamespaceFollowsTheRecordsOnDisk", [] {
     const auto twins = flip_twin_home();
     // Owned record wins, whatever spelling the owner-less twin has.
     auto ns = fx::registered_namespace_for(
@@ -7913,7 +7913,7 @@ Suite VersionKeyIdentity__RegisteredNamespaceFollowsTheRecordsOnDisk{"VersionKey
     expect(!static_cast<bool>(ns.has_value()));
 }};
 
-Suite VersionKeyIdentity__TheEffectiveNamespaceReusesTheBareSpelling{"VersionKeyIdentity.TheEffectiveNamespaceReusesTheBareSpelling", [] {
+UTest VersionKeyIdentity__TheEffectiveNamespaceReusesTheBareSpelling{"VersionKeyIdentity.TheEffectiveNamespaceReusesTheBareSpelling", [] {
     const auto claude = flip_legacy_claude();
     // Today's verdict for `xim` is bare too, so this is the quiet case...
     expect(eq(xlings::xim::detail_::effective_version_namespace_(
@@ -7933,7 +7933,7 @@ Suite VersionKeyIdentity__TheEffectiveNamespaceReusesTheBareSpelling{"VersionKey
 }};
 
 // ── D5: the same release under two spellings is not a recipe with two roots ──
-Suite VersionKeyIdentity__ARespelledReleaseIsNamedAsSuchNotAsARecipeFault{"VersionKeyIdentity.ARespelledReleaseIsNamedAsSuchNotAsARecipeFault", [] {
+UTest VersionKeyIdentity__ARespelledReleaseIsNamedAsSuchNotAsARecipeFault{"VersionKeyIdentity.ARespelledReleaseIsNamedAsSuchNotAsARecipeFault", [] {
     fx::VersionDB db;
     fx::Workspace workspace;
     fx::WorkspaceInstalled installed;
@@ -7966,7 +7966,7 @@ Suite VersionKeyIdentity__ARespelledReleaseIsNamedAsSuchNotAsARecipeFault{"Versi
 }};
 
 // ── D6: report and repair share one predicate ──
-Suite VersionKeyIdentity__TwinMergePlanNamesTheLoserAndTheRepairConverges{"VersionKeyIdentity.TwinMergePlanNamesTheLoserAndTheRepairConverges", [] {
+UTest VersionKeyIdentity__TwinMergePlanNamesTheLoserAndTheRepairConverges{"VersionKeyIdentity.TwinMergePlanNamesTheLoserAndTheRepairConverges", [] {
     auto db = flip_twin_home();
     const auto merges = fx::plan_twin_merges(db);
     expect(fatal(eq(merges.size(), 1u)));
@@ -7999,7 +7999,7 @@ Suite VersionKeyIdentity__TwinMergePlanNamesTheLoserAndTheRepairConverges{"Versi
 // record did not exist, so `xvm.remove("fd")` from an uninstall hook failed
 // with "removal operation has no exact version" on the very state it is
 // written for. One record is not ambiguous; it is the answer.
-Suite XvmExactRemovalTest__VersionlessRemovalWithASingleRecordResolvesToIt{"XvmExactRemovalTest.VersionlessRemovalWithASingleRecordResolvesToIt", [] {
+UTest XvmExactRemovalTest__VersionlessRemovalWithASingleRecordResolvesToIt{"XvmExactRemovalTest.VersionlessRemovalWithASingleRecordResolvesToIt", [] {
     xlings::xvm::VersionDB db;
     db["fd"].versions["10.4.2"].path = "/pkg/fd/10.4.2";
     xlings::xvm::Workspace workspace;
@@ -8018,7 +8018,7 @@ Suite XvmExactRemovalTest__VersionlessRemovalWithASingleRecordResolvesToIt{"XvmE
 }};
 
 // ...and two records are still refused as ambiguous, not silently picked.
-Suite XvmExactRemovalTest__VersionlessRemovalWithTwoRecordsIsStillAmbiguous{"XvmExactRemovalTest.VersionlessRemovalWithTwoRecordsIsStillAmbiguous", [] {
+UTest XvmExactRemovalTest__VersionlessRemovalWithTwoRecordsIsStillAmbiguous{"XvmExactRemovalTest.VersionlessRemovalWithTwoRecordsIsStillAmbiguous", [] {
     xlings::xvm::VersionDB db;
     db["fd"].versions["10.4.2"].path = "/pkg/fd/10.4.2";
     db["fd"].versions["10.5.0"].path = "/pkg/fd/10.5.0";
@@ -8036,7 +8036,7 @@ Suite XvmExactRemovalTest__VersionlessRemovalWithTwoRecordsIsStillAmbiguous{"Xvm
     expect(eq(db["fd"].versions.size(), 2u));
 }};
 
-Suite XimXvmMetadataBatchTest__AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublication{"XimXvmMetadataBatchTest.AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublication", [] {
+UTest XimXvmMetadataBatchTest__AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublication{"XimXvmMetadataBatchTest.AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublication", [] {
     xlings::xvm::VersionDB db;
     db["gcc-specs-config"].versions["0.0.1"].path = "/shared/specs/bin";
     xlings::xvm::Workspace active{{"gcc-specs-config", "0.0.1"}};

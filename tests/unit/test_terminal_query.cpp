@@ -64,42 +64,42 @@ void write_all(int fd, std::string_view s) {
 }  // namespace
 
 // ── Pure parser ────────────────────────────────────────────────
-Suite TerminalQueryParse__DarkBackground{"TerminalQueryParse.DarkBackground", [] {
+UTest TerminalQueryParse__DarkBackground{"TerminalQueryParse.DarkBackground", [] {
     // 0x17 gray (Tabby's #171717) -> luma well below the mid threshold.
     auto r = parse_terminal_bg_is_light("\033]11;rgb:1717/1717/1717\033\\");
     expect(fatal(static_cast<bool>(r.has_value())));
     expect(!static_cast<bool>(*r));  // dark
 }};
 
-Suite TerminalQueryParse__LightBackground{"TerminalQueryParse.LightBackground", [] {
+UTest TerminalQueryParse__LightBackground{"TerminalQueryParse.LightBackground", [] {
     auto r = parse_terminal_bg_is_light("\033]11;rgb:eeee/eeee/eeee\033\\");
     expect(fatal(static_cast<bool>(r.has_value())));
     expect(static_cast<bool>(*r));  // light
 }};
 
-Suite TerminalQueryParse__BelTerminator{"TerminalQueryParse.BelTerminator", [] {
+UTest TerminalQueryParse__BelTerminator{"TerminalQueryParse.BelTerminator", [] {
     auto r = parse_terminal_bg_is_light("\033]11;rgb:ffff/ffff/ffff\a");
     expect(fatal(static_cast<bool>(r.has_value())));
     expect(static_cast<bool>(*r));
 }};
 
-Suite TerminalQueryParse__LeadingGarbageBeforeReply{"TerminalQueryParse.LeadingGarbageBeforeReply", [] {
+UTest TerminalQueryParse__LeadingGarbageBeforeReply{"TerminalQueryParse.LeadingGarbageBeforeReply", [] {
     // Unrelated bytes before the OSC reply must not defeat parsing.
     auto r = parse_terminal_bg_is_light("junk\033[2;1R\033]11;rgb:0000/0000/0000\033\\");
     expect(fatal(static_cast<bool>(r.has_value())));
     expect(!static_cast<bool>(*r));
 }};
 
-Suite TerminalQueryParse__MalformedHexRejected{"TerminalQueryParse.MalformedHexRejected", [] {
+UTest TerminalQueryParse__MalformedHexRejected{"TerminalQueryParse.MalformedHexRejected", [] {
     expect(!static_cast<bool>(parse_terminal_bg_is_light("\033]11;rgb:zzzz/0000/0000\033\\").has_value()));
 }};
 
-Suite TerminalQueryParse__NoRgbRejected{"TerminalQueryParse.NoRgbRejected", [] {
+UTest TerminalQueryParse__NoRgbRejected{"TerminalQueryParse.NoRgbRejected", [] {
     expect(!static_cast<bool>(parse_terminal_bg_is_light("\033[2;1R").has_value()));
     expect(!static_cast<bool>(parse_terminal_bg_is_light("").has_value()));
 }};
 
-Suite TerminalQueryParse__TruncatedReplyRejected{"TerminalQueryParse.TruncatedReplyRejected", [] {
+UTest TerminalQueryParse__TruncatedReplyRejected{"TerminalQueryParse.TruncatedReplyRejected", [] {
     // "rgb:" present but not enough channel bytes follow.
     expect(!static_cast<bool>(parse_terminal_bg_is_light("\033]11;rgb:1717/17").has_value()));
 }};
@@ -122,7 +122,7 @@ struct FramedRead {
 
 struct FramedRead__ImmediateCompleteReply : FramedRead { void body_(); };
 
-Suite FramedRead__ImmediateCompleteReply_case{"FramedRead.ImmediateCompleteReply", [] { FramedRead__ImmediateCompleteReply f; xlings::test::run_fixture(f); }};
+UTest FramedRead__ImmediateCompleteReply_case{"FramedRead.ImmediateCompleteReply", [] { FramedRead__ImmediateCompleteReply f; xlings::test::run_fixture(f); }};
 
 void FramedRead__ImmediateCompleteReply::body_() {
     write_all(wr(), osc_reply_st(0x17));
@@ -134,7 +134,7 @@ void FramedRead__ImmediateCompleteReply::body_() {
 
 struct FramedRead__DelayedReplyPast50ms : FramedRead { void body_(); };
 
-Suite FramedRead__DelayedReplyPast50ms_case{"FramedRead.DelayedReplyPast50ms", [] { FramedRead__DelayedReplyPast50ms f; xlings::test::run_fixture(f); }};
+UTest FramedRead__DelayedReplyPast50ms_case{"FramedRead.DelayedReplyPast50ms", [] { FramedRead__DelayedReplyPast50ms f; xlings::test::run_fixture(f); }};
 
 void FramedRead__DelayedReplyPast50ms::body_() {
     std::string payload = osc_reply_st(0xee);
@@ -151,7 +151,7 @@ void FramedRead__DelayedReplyPast50ms::body_() {
 
 struct FramedRead__FragmentedAcrossReads : FramedRead { void body_(); };
 
-Suite FramedRead__FragmentedAcrossReads_case{"FramedRead.FragmentedAcrossReads", [] { FramedRead__FragmentedAcrossReads f; xlings::test::run_fixture(f); }};
+UTest FramedRead__FragmentedAcrossReads_case{"FramedRead.FragmentedAcrossReads", [] { FramedRead__FragmentedAcrossReads f; xlings::test::run_fixture(f); }};
 
 void FramedRead__FragmentedAcrossReads::body_() {
     std::thread t([&] {
@@ -172,7 +172,7 @@ void FramedRead__FragmentedAcrossReads::body_() {
 
 struct FramedRead__BelTerminatedReply : FramedRead { void body_(); };
 
-Suite FramedRead__BelTerminatedReply_case{"FramedRead.BelTerminatedReply", [] { FramedRead__BelTerminatedReply f; xlings::test::run_fixture(f); }};
+UTest FramedRead__BelTerminatedReply_case{"FramedRead.BelTerminatedReply", [] { FramedRead__BelTerminatedReply f; xlings::test::run_fixture(f); }};
 
 void FramedRead__BelTerminatedReply::body_() {
     write_all(wr(), osc_reply_bel(0xff));
@@ -184,7 +184,7 @@ void FramedRead__BelTerminatedReply::body_() {
 
 struct FramedRead__StopsAtCprFence : FramedRead { void body_(); };
 
-Suite FramedRead__StopsAtCprFence_case{"FramedRead.StopsAtCprFence", [] { FramedRead__StopsAtCprFence f; xlings::test::run_fixture(f); }};
+UTest FramedRead__StopsAtCprFence_case{"FramedRead.StopsAtCprFence", [] { FramedRead__StopsAtCprFence f; xlings::test::run_fixture(f); }};
 
 void FramedRead__StopsAtCprFence::body_() {
     // Everything the terminal sends is consumed up to and including the CPR,
@@ -196,7 +196,7 @@ void FramedRead__StopsAtCprFence::body_() {
 
 struct FramedRead__NoResponseReturnsWithinDeadline : FramedRead { void body_(); };
 
-Suite FramedRead__NoResponseReturnsWithinDeadline_case{"FramedRead.NoResponseReturnsWithinDeadline", [] { FramedRead__NoResponseReturnsWithinDeadline f; xlings::test::run_fixture(f); }};
+UTest FramedRead__NoResponseReturnsWithinDeadline_case{"FramedRead.NoResponseReturnsWithinDeadline", [] { FramedRead__NoResponseReturnsWithinDeadline f; xlings::test::run_fixture(f); }};
 
 void FramedRead__NoResponseReturnsWithinDeadline::body_() {
     // Terminal answers neither OSC-11 nor DSR: must return bounded, not hang.

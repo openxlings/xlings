@@ -16,7 +16,7 @@ namespace xp = mcpplibs::xpkg;
 namespace protocol = xlings::xim::lua_protocol;
 namespace transport = xlings::platform::worker;
 
-Suite LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"LuaWorker.DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects", tag{"area:xim"}, cap::xlings_bin, [] {
+E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"LuaWorker.DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects", tag{"area:xim"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("lua-worker-protocol");
     const auto recipe = home.root() / "worker.lua";
     tk::write_file(recipe, R"LUA(
@@ -73,7 +73,7 @@ Suite LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"L
     expect(eq(executor->install_requests()[1].target, "fixture:old"));
 }};
 
-Suite LuaWorker__MalformedPolicyStopsBeforeAnyRecipeTopLevelCode{"LuaWorker.MalformedPolicyStopsBeforeAnyRecipeTopLevelCode", tag{"area:xim"}, cap::xlings_bin, [] {
+E2E LuaWorker__MalformedPolicyStopsBeforeAnyRecipeTopLevelCode{"LuaWorker.MalformedPolicyStopsBeforeAnyRecipeTopLevelCode", tag{"area:xim"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("lua-worker-no-fallback");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto marker = home.root() / "host-top-level";
@@ -87,7 +87,7 @@ Suite LuaWorker__MalformedPolicyStopsBeforeAnyRecipeTopLevelCode{"LuaWorker.Malf
     expect(ne(result.transcript().find("policy"), std::string::npos));
 }};
 
-Suite LuaWorker__DeclaredPolicyIsolatesWholeLuaIncludingIoExecuteAndPopen{"LuaWorker.DeclaredPolicyIsolatesWholeLuaIncludingIoExecuteAndPopen", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
+E2E LuaWorker__DeclaredPolicyIsolatesWholeLuaIncludingIoExecuteAndPopen{"LuaWorker.DeclaredPolicyIsolatesWholeLuaIncludingIoExecuteAndPopen", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     auto home = tk::Home::isolated("lua-worker-isolation");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -132,7 +132,7 @@ Suite LuaWorker__DeclaredPolicyIsolatesWholeLuaIncludingIoExecuteAndPopen{"LuaWo
     expect(static_cast<bool>(fs::is_symlink(script.parent_path())));
 }};
 
-Suite LuaWorker__RecipeLogDirectorySymlinkRefusesBeforeRecipeLoad{"LuaWorker.RecipeLogDirectorySymlinkRefusesBeforeRecipeLoad", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
+E2E LuaWorker__RecipeLogDirectorySymlinkRefusesBeforeRecipeLoad{"LuaWorker.RecipeLogDirectorySymlinkRefusesBeforeRecipeLoad", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     auto home = tk::Home::isolated("lua-log-symlink");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -224,15 +224,15 @@ void expect_payloadless_config_removal(bool sandbox) {
 }
 } // namespace
 
-Suite LuaWorker__PayloadlessConfigRemovalInspectsReadonlyAndRunsEachHookOnce{"LuaWorker.PayloadlessConfigRemovalInspectsReadonlyAndRunsEachHookOnce", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
+E2E LuaWorker__PayloadlessConfigRemovalInspectsReadonlyAndRunsEachHookOnce{"LuaWorker.PayloadlessConfigRemovalInspectsReadonlyAndRunsEachHookOnce", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     expect_payloadless_config_removal(true);
 }};
 
-Suite LuaWorker__UndeclaredPayloadlessConfigRemovalRunsWithoutASandbox{"LuaWorker.UndeclaredPayloadlessConfigRemovalRunsWithoutASandbox", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LuaWorker__UndeclaredPayloadlessConfigRemovalRunsWithoutASandbox{"LuaWorker.UndeclaredPayloadlessConfigRemovalRunsWithoutASandbox", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     expect_payloadless_config_removal(false);
 }};
 
-Suite LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly{"LuaWorker.RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
+E2E LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly{"LuaWorker.RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     const auto runtime = xlings::elfread::read(tk::xlings_binary());
     expect(fatal(static_cast<bool>(runtime)));
     if (runtime->interpreter.empty())
@@ -309,7 +309,7 @@ Suite LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReado
     expect(ne(journal.find("uname"), std::string::npos));
 }};
 
-Suite LuaWorker__FullObservationAuditsHookSubprocessesWithoutArgumentValues{"LuaWorker.FullObservationAuditsHookSubprocessesWithoutArgumentValues", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
+E2E LuaWorker__FullObservationAuditsHookSubprocessesWithoutArgumentValues{"LuaWorker.FullObservationAuditsHookSubprocessesWithoutArgumentValues", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     auto home = tk::Home::isolated("lua-worker-full-observe");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -333,7 +333,7 @@ Suite LuaWorker__FullObservationAuditsHookSubprocessesWithoutArgumentValues{"Lua
     expect(eq(journal.find(secret), std::string::npos));
 }};
 
-Suite LuaWorker__LockedAuditFailureRefusesLuaBeforeItsTopLevelRuns{"LuaWorker.LockedAuditFailureRefusesLuaBeforeItsTopLevelRuns", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
+E2E LuaWorker__LockedAuditFailureRefusesLuaBeforeItsTopLevelRuns{"LuaWorker.LockedAuditFailureRefusesLuaBeforeItsTopLevelRuns", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     auto home = tk::Home::isolated("lua-worker-locked-audit");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -350,7 +350,7 @@ Suite LuaWorker__LockedAuditFailureRefusesLuaBeforeItsTopLevelRuns{"LuaWorker.Lo
     expect(eq(result.transcript().find("RECIPE_TOP_LEVEL_MUST_NOT_RUN"), std::string::npos));
 }};
 
-Suite LuaWorker__HostEffectsRejectHostSourcesTraversalAndSymlinksButAcceptOwnedPayloadAssets{"LuaWorker.HostEffectsRejectHostSourcesTraversalAndSymlinksButAcceptOwnedPayloadAssets", tag{"area:xim"}, tag{"medium"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
+E2E LuaWorker__HostEffectsRejectHostSourcesTraversalAndSymlinksButAcceptOwnedPayloadAssets{"LuaWorker.HostEffectsRejectHostSourcesTraversalAndSymlinksButAcceptOwnedPayloadAssets", tag{"area:xim"}, tag{"medium"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     auto home = tk::Home::isolated("lua-worker-host-effects");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
     const auto secret = home.root() / "private-user-file";
@@ -438,7 +438,7 @@ Suite LuaWorker__HostEffectsRejectHostSourcesTraversalAndSymlinksButAcceptOwnedP
 // while a library that is itself such a link still is. A link to the
 // operating system's own library (a host link sentinel's: NVIDIA's driver) is
 // the host's, not a user's data, and is taken.
-Suite LuaWorker__ALibraryIsItsOwnFileNotTheLinksBesideIt{"LuaWorker.ALibraryIsItsOwnFileNotTheLinksBesideIt", tag{"area:xim"}, tag{"medium"}, clause{"XIM-LIB-EFFECT-SOURCE"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, [] {
+E2E LuaWorker__ALibraryIsItsOwnFileNotTheLinksBesideIt{"LuaWorker.ALibraryIsItsOwnFileNotTheLinksBesideIt", tag{"area:xim"}, tag{"medium"}, clause{"XIM-LIB-EFFECT-SOURCE"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("lua-worker-lib-effects");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
     const auto sibling = home.dir() / "data/xpkgs/unrelated-x-payload/1.0.0/lib/libvendor.so.0";

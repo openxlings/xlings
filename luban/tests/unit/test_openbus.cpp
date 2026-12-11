@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace ob = openbus;
 
-Suite Openbus__PathsAndPatterns{"Openbus.PathsAndPatterns", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
+UTest Openbus__PathsAndPatterns{"Openbus.PathsAndPatterns", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
     expect(static_cast<bool>(ob::valid_path("host/h1/system/desk/service/xdesk/state")));
     expect(!static_cast<bool>(ob::valid_path("host/H1")));
     expect(!static_cast<bool>(ob::valid_path("host//x")));
@@ -26,7 +26,7 @@ Suite Openbus__PathsAndPatterns{"Openbus.PathsAndPatterns", tag{"luban"}, tag{"a
     expect(eq(ob::endpoint_kind("device"), ob::EndpointKind::device));
 }};
 
-Suite Openbus__FramesRoundTripAndAStreamIsCutAnywhere{"Openbus.FramesRoundTripAndAStreamIsCutAnywhere", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
+UTest Openbus__FramesRoundTripAndAStreamIsCutAnywhere{"Openbus.FramesRoundTripAndAStreamIsCutAnywhere", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
     ob::Frame f{.kind = static_cast<std::uint8_t>(ob::Kind::reply), .flags = ob::with_priority(0, ob::Priority::bulk),
                 .codec = 1, .channel = 77, .seq = 5, .trace = 0xdeadbeef, .payload = "{\"ok\":true}"};
     const auto bytes = ob::encode(f) + ob::encode(ob::Frame{.kind = static_cast<std::uint8_t>(ob::Kind::reply_end), .channel = 77});
@@ -57,7 +57,7 @@ Suite Openbus__FramesRoundTripAndAStreamIsCutAnywhere{"Openbus.FramesRoundTripAn
     expect(eq(ob::name_of(static_cast<ob::Kind>(200)), "?"));
 }};
 
-Suite Openbus__FieldsAndEnvelopes{"Openbus.FieldsAndEnvelopes", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
+UTest Openbus__FieldsAndEnvelopes{"Openbus.FieldsAndEnvelopes", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
     ob::Fields f{{"path", "service/x"}, {"feature", "regions"}, {"feature", "direct"}};
     f.add("n", 42);
     const auto back = ob::Fields::decode(f.encode());
@@ -75,7 +75,7 @@ Suite Openbus__FieldsAndEnvelopes{"Openbus.FieldsAndEnvelopes", tag{"luban"}, ta
     expect(!static_cast<bool>(ob::addressed(static_cast<std::uint8_t>(ob::Kind::reply))));
 }};
 
-Suite Openbus__RegionsTasksAndTheHistogram{"Openbus.RegionsTasksAndTheHistogram", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
+UTest Openbus__RegionsTasksAndTheHistogram{"Openbus.RegionsTasksAndTheHistogram", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {
     const ob::RegionRef r{.id = 3, .offset = 1ull << 40, .length = 8294400, .version = 9};
     const auto back = ob::decode_region_ref(ob::encode(r));
     expect(fatal(static_cast<bool>(back.has_value())));

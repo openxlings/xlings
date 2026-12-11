@@ -54,14 +54,14 @@ fs::path make_home(const fs::path& root, std::string_view versionsJson = "{}") {
 } // namespace
 
 // ── home_identity::is_home ───────────────────────────────────────────
-Suite ShimAnchorHomeRoot__RealHomeMatches{"ShimAnchorHomeRoot.RealHomeMatches", [] {
+UTest ShimAnchorHomeRoot__RealHomeMatches{"ShimAnchorHomeRoot.RealHomeMatches", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
     make_home(home);
     expect(static_cast<bool>(xlings::home_identity::is_home(home)));
 }};
 
-Suite ShimAnchorHomeRoot__SubosDirDoesNotMatch{"ShimAnchorHomeRoot.SubosDirDoesNotMatch", [] {
+UTest ShimAnchorHomeRoot__SubosDirDoesNotMatch{"ShimAnchorHomeRoot.SubosDirDoesNotMatch", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
     make_home(home);
@@ -76,7 +76,7 @@ Suite ShimAnchorHomeRoot__SubosDirDoesNotMatch{"ShimAnchorHomeRoot.SubosDirDoesN
 // #617: every SubOS now has an empty `subos/` of its own, so a SubOS carries
 // the whole legacy layout. It is still not a home -- with the parent marked,
 // and with the parent recognised only by its layout.
-Suite ShimAnchorHomeRoot__SubosWithItsOwnSubosDirIsNotAHome{"ShimAnchorHomeRoot.SubosWithItsOwnSubosDirIsNotAHome", [] {
+UTest ShimAnchorHomeRoot__SubosWithItsOwnSubosDirIsNotAHome{"ShimAnchorHomeRoot.SubosWithItsOwnSubosDirIsNotAHome", [] {
     TempDir tmp;
     for (bool marked : {false, true}) {
         auto home = tmp.path / (marked ? "marked" : "legacy");
@@ -91,7 +91,7 @@ Suite ShimAnchorHomeRoot__SubosWithItsOwnSubosDirIsNotAHome{"ShimAnchorHomeRoot.
     }
 }};
 
-Suite ShimAnchorHomeRoot__ProjectStateDirDoesNotMatch{"ShimAnchorHomeRoot.ProjectStateDirDoesNotMatch", [] {
+UTest ShimAnchorHomeRoot__ProjectStateDirDoesNotMatch{"ShimAnchorHomeRoot.ProjectStateDirDoesNotMatch", [] {
     TempDir tmp;
     // <project>/.xlings has subos/ but no bin/xlings — a project state
     // dir owns no payloads and must never anchor a shim.
@@ -103,7 +103,7 @@ Suite ShimAnchorHomeRoot__ProjectStateDirDoesNotMatch{"ShimAnchorHomeRoot.Projec
 
 // The marker alone makes a home, whatever the layout; a legacy home is adopted
 // once and keeps its identity.
-Suite ShimAnchorHomeRoot__MarkerIsTheDeclarationAndAdoptionWritesItOnce{"ShimAnchorHomeRoot.MarkerIsTheDeclarationAndAdoptionWritesItOnce", [] {
+UTest ShimAnchorHomeRoot__MarkerIsTheDeclarationAndAdoptionWritesItOnce{"ShimAnchorHomeRoot.MarkerIsTheDeclarationAndAdoptionWritesItOnce", [] {
     TempDir tmp;
     auto bare = tmp.path / "bare";
     fs::create_directories(bare);
@@ -133,7 +133,7 @@ Suite ShimAnchorHomeRoot__MarkerIsTheDeclarationAndAdoptionWritesItOnce{"ShimAnc
 }};
 
 // ── resolve_owner_home ───────────────────────────────────────────────
-Suite ShimAnchorOwner__ShimInSubosBinAnchorsToHome{"ShimAnchorOwner.ShimInSubosBinAnchorsToHome", [] {
+UTest ShimAnchorOwner__ShimInSubosBinAnchorsToHome{"ShimAnchorOwner.ShimInSubosBinAnchorsToHome", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
     auto bin = make_home(home);
@@ -145,7 +145,7 @@ Suite ShimAnchorOwner__ShimInSubosBinAnchorsToHome{"ShimAnchorOwner.ShimInSubosB
     expect(eq(fs::weakly_canonical(*owner), fs::weakly_canonical(home)));
 }};
 
-Suite ShimAnchorOwner__NestedHomeAnchorsToInnermost{"ShimAnchorOwner.NestedHomeAnchorsToInnermost", [] {
+UTest ShimAnchorOwner__NestedHomeAnchorsToInnermost{"ShimAnchorOwner.NestedHomeAnchorsToInnermost", [] {
     TempDir tmp;
     auto outer = tmp.path / "outer";
     make_home(outer);
@@ -159,7 +159,7 @@ Suite ShimAnchorOwner__NestedHomeAnchorsToInnermost{"ShimAnchorOwner.NestedHomeA
     expect(eq(fs::weakly_canonical(*owner), fs::weakly_canonical(inner)));
 }};
 
-Suite ShimAnchorOwner__OrphanShimHasNoOwner{"ShimAnchorOwner.OrphanShimHasNoOwner", [] {
+UTest ShimAnchorOwner__OrphanShimHasNoOwner{"ShimAnchorOwner.OrphanShimHasNoOwner", [] {
     TempDir tmp;
     auto shim = tmp.path / "loose" / "tool";
     touch(shim);
@@ -169,7 +169,7 @@ Suite ShimAnchorOwner__OrphanShimHasNoOwner{"ShimAnchorOwner.OrphanShimHasNoOwne
     expect(!static_cast<bool>(owner.has_value()));
 }};
 
-Suite ShimAnchorOwner__ABareNameIsTheShimOnPathNotTheEntrysHome{"ShimAnchorOwner.ABareNameIsTheShimOnPathNotTheEntrysHome", [] {
+UTest ShimAnchorOwner__ABareNameIsTheShimOnPathNotTheEntrysHome{"ShimAnchorOwner.ABareNameIsTheShimOnPathNotTheEntrysHome", [] {
     // Part 2 J48: a user's view runs the system's xlings through shims of its
     // own; a shell gives argv[0] as the bare name, and the entry's home (the
     // system's) answered for the shim.
@@ -190,7 +190,7 @@ Suite ShimAnchorOwner__ABareNameIsTheShimOnPathNotTheEntrysHome{"ShimAnchorOwner
 }};
 
 // ── home_knows_program ───────────────────────────────────────────────
-Suite ShimAnchorKnows__DirectKeyMatch{"ShimAnchorKnows.DirectKeyMatch", [] {
+UTest ShimAnchorKnows__DirectKeyMatch{"ShimAnchorKnows.DirectKeyMatch", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
     make_home(home, R"({
@@ -201,7 +201,7 @@ Suite ShimAnchorKnows__DirectKeyMatch{"ShimAnchorKnows.DirectKeyMatch", [] {
     expect(!static_cast<bool>(xlings::xvm::home_knows_program(home, "python")));
 }};
 
-Suite ShimAnchorKnows__FilenameStemMatch{"ShimAnchorKnows.FilenameStemMatch", [] {
+UTest ShimAnchorKnows__FilenameStemMatch{"ShimAnchorKnows.FilenameStemMatch", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
     make_home(home, R"({
@@ -211,14 +211,14 @@ Suite ShimAnchorKnows__FilenameStemMatch{"ShimAnchorKnows.FilenameStemMatch", []
     expect(static_cast<bool>(xlings::xvm::home_knows_program(home, "python")));
 }};
 
-Suite ShimAnchorKnows__EmptyVersionsIsNotAHit{"ShimAnchorKnows.EmptyVersionsIsNotAHit", [] {
+UTest ShimAnchorKnows__EmptyVersionsIsNotAHit{"ShimAnchorKnows.EmptyVersionsIsNotAHit", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
     make_home(home, R"({ "git": { "type": "program", "versions": {} } })");
     expect(!static_cast<bool>(xlings::xvm::home_knows_program(home, "git")));
 }};
 
-Suite ShimAnchorKnows__MissingConfigIsNotAHit{"ShimAnchorKnows.MissingConfigIsNotAHit", [] {
+UTest ShimAnchorKnows__MissingConfigIsNotAHit{"ShimAnchorKnows.MissingConfigIsNotAHit", [] {
     TempDir tmp;
     expect(!static_cast<bool>(xlings::xvm::home_knows_program(tmp.path / "nope", "git")));
 }};
@@ -239,7 +239,7 @@ struct EnvGuard {
 
 } // namespace
 
-Suite ShimAnchorChain__OwnerWinsOverEnv{"ShimAnchorChain.OwnerWinsOverEnv", [] {
+UTest ShimAnchorChain__OwnerWinsOverEnv{"ShimAnchorChain.OwnerWinsOverEnv", [] {
     TempDir tmp;
     auto ownerHome = tmp.path / "owner";
     auto ownerBin = make_home(ownerHome, R"({
@@ -262,7 +262,7 @@ Suite ShimAnchorChain__OwnerWinsOverEnv{"ShimAnchorChain.OwnerWinsOverEnv", [] {
     expect(eq(fs::weakly_canonical(*chosen), fs::weakly_canonical(ownerHome)));
 }};
 
-Suite ShimAnchorChain__EnvFallbackWhenOwnerDoesNotKnow{"ShimAnchorChain.EnvFallbackWhenOwnerDoesNotKnow", [] {
+UTest ShimAnchorChain__EnvFallbackWhenOwnerDoesNotKnow{"ShimAnchorChain.EnvFallbackWhenOwnerDoesNotKnow", [] {
     TempDir tmp;
     auto ownerHome = tmp.path / "owner";
     auto ownerBin = make_home(ownerHome, "{}");
@@ -282,7 +282,7 @@ Suite ShimAnchorChain__EnvFallbackWhenOwnerDoesNotKnow{"ShimAnchorChain.EnvFallb
     expect(eq(fs::weakly_canonical(*chosen), fs::weakly_canonical(envHome)));
 }};
 
-Suite ShimAnchorChain__OwnerBoundOnTotalMiss{"ShimAnchorChain.OwnerBoundOnTotalMiss", [] {
+UTest ShimAnchorChain__OwnerBoundOnTotalMiss{"ShimAnchorChain.OwnerBoundOnTotalMiss", [] {
     TempDir tmp;
     auto ownerHome = tmp.path / "owner";
     auto ownerBin = make_home(ownerHome, "{}");
@@ -299,7 +299,7 @@ Suite ShimAnchorChain__OwnerBoundOnTotalMiss{"ShimAnchorChain.OwnerBoundOnTotalM
     expect(eq(fs::weakly_canonical(*chosen), fs::weakly_canonical(ownerHome)));
 }};
 
-Suite ShimAnchorChain__LegacyModeDisablesAnchoring{"ShimAnchorChain.LegacyModeDisablesAnchoring", [] {
+UTest ShimAnchorChain__LegacyModeDisablesAnchoring{"ShimAnchorChain.LegacyModeDisablesAnchoring", [] {
     TempDir tmp;
     auto ownerHome = tmp.path / "owner";
     auto ownerBin = make_home(ownerHome, R"({
@@ -317,7 +317,7 @@ Suite ShimAnchorChain__LegacyModeDisablesAnchoring{"ShimAnchorChain.LegacyModeDi
 
 // #617: a shim in a SubOS that has a `subos/` of its own anchors to the home
 // above it, not to the SubOS.
-Suite ShimAnchorOwner__ShimInASubosWithItsOwnSubosDirAnchorsToTheHome{"ShimAnchorOwner.ShimInASubosWithItsOwnSubosDirAnchorsToTheHome", [] {
+UTest ShimAnchorOwner__ShimInASubosWithItsOwnSubosDirAnchorsToTheHome{"ShimAnchorOwner.ShimInASubosWithItsOwnSubosDirAnchorsToTheHome", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
     make_home(home);
@@ -337,7 +337,7 @@ Suite ShimAnchorOwner__ShimInASubosWithItsOwnSubosDirAnchorsToTheHome{"ShimAncho
 // outer home's `subos/<name>/` segment precedes the inner home, and the path
 // is the inner home's: normalising it for the inner home's active SubOS must
 // leave it alone, while the inner home's own SubOS paths are still re-rooted.
-Suite ShimAnchorOwner__NestedHomePathsAreNotReRootedByTheOuterSubos{"ShimAnchorOwner.NestedHomePathsAreNotReRootedByTheOuterSubos", [] {
+UTest ShimAnchorOwner__NestedHomePathsAreNotReRootedByTheOuterSubos{"ShimAnchorOwner.NestedHomePathsAreNotReRootedByTheOuterSubos", [] {
     TempDir tmp;
     auto outer = tmp.path / ".xlings";
     make_home(outer);
@@ -357,7 +357,7 @@ Suite ShimAnchorOwner__NestedHomePathsAreNotReRootedByTheOuterSubos{"ShimAnchorO
 // package's binary outside every home. A shim's owner is where the SHIM is,
 // not where its link chain ends -- resolving the chain anchored every shim of
 // such a home to nothing.
-Suite ShimAnchorOwner__AShimOfAHomeWhoseEntryIsASystemBinaryAnchorsToThatHome{"ShimAnchorOwner.AShimOfAHomeWhoseEntryIsASystemBinaryAnchorsToThatHome", [] {
+UTest ShimAnchorOwner__AShimOfAHomeWhoseEntryIsASystemBinaryAnchorsToThatHome{"ShimAnchorOwner.AShimOfAHomeWhoseEntryIsASystemBinaryAnchorsToThatHome", [] {
     if constexpr (mcpplibs::os::is_windows) skip((std::ostringstream{} << "symlinked entries are POSIX").str());
     TempDir tmp;
     auto home = tmp.path / "home";

@@ -44,13 +44,13 @@ struct EnvGuard {
 };
 
 // ── Non-root invariants (the CI runtime) ────────────────────────────
-Suite Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", [] {
+UTest Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", [] {
     // CI / dev runs unprivileged. If this ever fails, the test runner is
     // root and the rest of the suite's assumptions don't hold.
     expect(!xlings::subos::door::is_admin());
 }};
 
-Suite Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequiredExactlyWhenNotRoot", [] {
+UTest Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequiredExactlyWhenNotRoot", [] {
     // Privileged steps run through the host door's elevate, which runs them directly when this
     // process already has the rights (sudo is often absent in minimal root containers) and asks
     // otherwise; the door says who the program runs as.
@@ -59,7 +59,7 @@ Suite Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequi
     if (id->admin) expect(xlings::subos::door::rights_without_question());
 }};
 
-Suite Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {
+UTest Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {
     // Even with SUDO_* present, a non-root process has no demotion target: the door reports an
     // invoker only for a program running as the administrator.
     EnvGuard env;
@@ -71,7 +71,7 @@ Suite Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {
     if (!id->admin) expect(!id->invoker.has_value());
 }};
 
-Suite Identity__ChownToInvokerIsNoOpWhenNonRoot{"Identity.ChownToInvokerIsNoOpWhenNonRoot", [] {
+UTest Identity__ChownToInvokerIsNoOpWhenNonRoot{"Identity.ChownToInvokerIsNoOpWhenNonRoot", [] {
     // Must be a harmless no-op off the sudo path (no throw, no effect).
     auto dir = std::filesystem::temp_directory_path()
              / ("xlings-id-test-" + std::to_string(
@@ -85,7 +85,7 @@ Suite Identity__ChownToInvokerIsNoOpWhenNonRoot{"Identity.ChownToInvokerIsNoOpWh
 }};
 
 // ── SUDO_* parsing (the host provider's, platform-independent) ─────
-Suite Identity__ParseSudoEnvWellFormed{"Identity.ParseSudoEnvWellFormed", [] {
+UTest Identity__ParseSudoEnvWellFormed{"Identity.ParseSudoEnvWellFormed", [] {
     auto inv = luban::hostdoor::host::parse_sudo("1000", "1001", "bob");
     expect(fatal(static_cast<bool>(inv.has_value())));
     expect(eq(inv->uid, 1000u));
@@ -93,19 +93,19 @@ Suite Identity__ParseSudoEnvWellFormed{"Identity.ParseSudoEnvWellFormed", [] {
     expect(eq(inv->user, "bob"));
 }};
 
-Suite Identity__ParseSudoEnvMissingReturnsNullopt{"Identity.ParseSudoEnvMissingReturnsNullopt", [] {
+UTest Identity__ParseSudoEnvMissingReturnsNullopt{"Identity.ParseSudoEnvMissingReturnsNullopt", [] {
     expect(!static_cast<bool>(luban::hostdoor::host::parse_sudo("", "", "").has_value()));
 }};
 
-Suite Identity__ParseSudoEnvMalformedReturnsNullopt{"Identity.ParseSudoEnvMalformedReturnsNullopt", [] {
+UTest Identity__ParseSudoEnvMalformedReturnsNullopt{"Identity.ParseSudoEnvMalformedReturnsNullopt", [] {
     expect(!static_cast<bool>(luban::hostdoor::host::parse_sudo("not-a-number", "1000", "").has_value()));
 }};
 
-Suite Identity__ParseSudoEnvTrailingGarbageRejected{"Identity.ParseSudoEnvTrailingGarbageRejected", [] {
+UTest Identity__ParseSudoEnvTrailingGarbageRejected{"Identity.ParseSudoEnvTrailingGarbageRejected", [] {
     expect(!static_cast<bool>(luban::hostdoor::host::parse_sudo("1000x", "1000", "").has_value()));
 }};
 
-Suite Identity__ParseSudoEnvUserOptional{"Identity.ParseSudoEnvUserOptional", [] {
+UTest Identity__ParseSudoEnvUserOptional{"Identity.ParseSudoEnvUserOptional", [] {
     // Numeric ids are sufficient; SUDO_USER may legitimately be absent.
     auto inv = luban::hostdoor::host::parse_sudo("1000", "1000", "");
     expect(fatal(static_cast<bool>(inv.has_value())));
@@ -113,7 +113,7 @@ Suite Identity__ParseSudoEnvUserOptional{"Identity.ParseSudoEnvUserOptional", []
 }};
 
 // ── target_home() ───────────────────────────────────────────────────
-Suite Identity__TargetHomeIsHomeWhenNonSudo{"Identity.TargetHomeIsHomeWhenNonSudo", [] {
+UTest Identity__TargetHomeIsHomeWhenNonSudo{"Identity.TargetHomeIsHomeWhenNonSudo", [] {
     // Off the sudo path, the target home must equal the ordinary home so rc
     // file placement is unchanged for the common case.
     const char* home = std::getenv("HOME");

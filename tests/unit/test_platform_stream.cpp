@@ -50,7 +50,7 @@ struct Gate {
 };
 }
 
-Suite PlatformStream__RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks{"PlatformStream.RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks", tag{"area:interface"}, clause{"IFACE-EXEC-STREAM"}, cap::xlings_bin, [] {
+UTest PlatformStream__RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks{"PlatformStream.RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks", tag{"area:interface"}, clause{"IFACE-EXEC-STREAM"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("interface-stream");
     const auto created = home.xlings({"subos", "new", "box"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
@@ -105,7 +105,7 @@ Suite PlatformStream__RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks{"Platf
     expect(static_cast<bool>(pending.empty()));
 }};
 
-Suite PlatformStream__SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlines{"PlatformStream.SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlines", tag{"area:platform"}, clause{"IFACE-EXEC-STREAM"}, [] {
+UTest PlatformStream__SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlines{"PlatformStream.SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlines", tag{"area:platform"}, clause{"IFACE-EXEC-STREAM"}, [] {
     auto home = tk::Home::isolated("stream-output");
     const auto gate_file = home.root() / "release gate with spaces";
     Gate gate{gate_file};
@@ -124,7 +124,7 @@ Suite PlatformStream__SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlin
     expect(le(maximum, 4096));
 }};
 
-Suite PlatformStream__CancellationReapsAChildBlockedAfterItsFirstOutput{"PlatformStream.CancellationReapsAChildBlockedAfterItsFirstOutput", tag{"area:platform"}, clause{"IFACE-EXEC-STREAM"}, [] {
+UTest PlatformStream__CancellationReapsAChildBlockedAfterItsFirstOutput{"PlatformStream.CancellationReapsAChildBlockedAfterItsFirstOutput", tag{"area:platform"}, clause{"IFACE-EXEC-STREAM"}, [] {
     auto home = tk::Home::isolated("stream-cancel");
     Gate gate{home.root() / "never-release"};
     const auto began = std::chrono::steady_clock::now();
@@ -137,7 +137,7 @@ Suite PlatformStream__CancellationReapsAChildBlockedAfterItsFirstOutput{"Platfor
     expect(lt(std::chrono::steady_clock::now() - began, std::chrono::seconds(2)));
 }};
 
-Suite PlatformStream__ACancelledChildIsAskedToStopFirst{"PlatformStream.ACancelledChildIsAskedToStopFirst", tag{"area:platform"}, clause{"LUBAN-CANCEL"}, [] {
+UTest PlatformStream__ACancelledChildIsAskedToStopFirst{"PlatformStream.ACancelledChildIsAskedToStopFirst", tag{"area:platform"}, clause{"LUBAN-CANCEL"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "a job object ends a Windows child").str());
     auto home = tk::Home::isolated("stream-cancel-term");
     const auto said = home.root() / "said";
@@ -150,7 +150,7 @@ Suite PlatformStream__ACancelledChildIsAskedToStopFirst{"PlatformStream.ACancell
     expect(eq(tk::read_file(said), "stopping\n")) << "it was killed without being asked to stop";
 }};
 
-Suite PlatformStream__InvalidArgvAndMissingExecutablesHaveStableExitCodes{"PlatformStream.InvalidArgvAndMissingExecutablesHaveStableExitCodes", tag{"area:platform"}, clause{"IFACE-EXEC-STREAM"}, [] {
+UTest PlatformStream__InvalidArgvAndMissingExecutablesHaveStableExitCodes{"PlatformStream.InvalidArgvAndMissingExecutablesHaveStableExitCodes", tag{"area:platform"}, clause{"IFACE-EXEC-STREAM"}, [] {
     const auto output = [](std::string_view, std::string_view) {};
     expect(eq(ps::run({}, output), 125));
     expect(eq(ps::run({std::string{"invalid\0argument", 16}}, output), 125));

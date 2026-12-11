@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace wx = openwx;
 
-Suite Openwx__AWorkspaceIsItsContentTimesItsScaleAndTheCameraMapsBothWays{"Openwx.AWorkspaceIsItsContentTimesItsScaleAndTheCameraMapsBothWays", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-MODEL"}, [] {
+UTest Openwx__AWorkspaceIsItsContentTimesItsScaleAndTheCameraMapsBothWays{"Openwx.AWorkspaceIsItsContentTimesItsScaleAndTheCameraMapsBothWays", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-MODEL"}, [] {
     const wx::Workspace w{.id = 2, .origin = {100, -50}, .scale = 0.5};
     expect(eq(wx::world_rect(w, {1200, 800}), (wx::Rect{100, -50, 600, 400})));
     expect(eq(wx::content_to_world(w, {200, 100}), (wx::Point{200, 0})));
@@ -33,7 +33,7 @@ Suite Openwx__AWorkspaceIsItsContentTimesItsScaleAndTheCameraMapsBothWays{"Openw
     expect(eq(wx::to_world(z, {300, 200}), wx::to_world(c, {300, 200})));
 }};
 
-Suite Openwx__WhatIsHitIsPinnedThenTheHighestLayerThenThePlane{"Openwx.WhatIsHitIsPinnedThenTheHighestLayerThenThePlane", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-MODEL"}, [] {
+UTest Openwx__WhatIsHitIsPinnedThenTheHighestLayerThenThePlane{"Openwx.WhatIsHitIsPinnedThenTheHighestLayerThenThePlane", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-MODEL"}, [] {
     using K = wx::Layer::Kind;
     const std::vector<wx::Layer> layers{
         {.kind = K::workspace, .workspace = 1, .world = {0, 0, 1000, 1000}, .z = 1},
@@ -51,7 +51,7 @@ Suite Openwx__WhatIsHitIsPinnedThenTheHighestLayerThenThePlane{"Openwx.WhatIsHit
     expect(eq(wx::hit(tie, {5, 5})->workspace, 2));
 }};
 
-Suite Openwx__ANewWorkspaceTakesTheSmallestFreeNumberAndANewWindowGoesWhereTheViewIs{"Openwx.ANewWorkspaceTakesTheSmallestFreeNumberAndANewWindowGoesWhereTheViewIs", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-MODEL"}, [] {
+UTest Openwx__ANewWorkspaceTakesTheSmallestFreeNumberAndANewWindowGoesWhereTheViewIs{"Openwx.ANewWorkspaceTakesTheSmallestFreeNumberAndANewWindowGoesWhereTheViewIs", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-MODEL"}, [] {
     const std::vector<wx::Workspace> ws{{.id = 1}, {.id = 3}};
     expect(eq(wx::next_id(ws), 2));
     const std::vector<wx::Workspace> full{{.id = 1}, {.id = 2}};
@@ -68,7 +68,7 @@ Suite Openwx__ANewWorkspaceTakesTheSmallestFreeNumberAndANewWindowGoesWhereTheVi
     expect(!static_cast<bool>(wx::rule_named("canvas")));
 }};
 
-Suite Openwx__TheStateReadsBackAsItWasWrittenItsLayoutUntouched{"Openwx.TheStateReadsBackAsItWasWrittenItsLayoutUntouched", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-STATE"}, [] {
+UTest Openwx__TheStateReadsBackAsItWasWrittenItsLayoutUntouched{"Openwx.TheStateReadsBackAsItWasWrittenItsLayoutUntouched", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-STATE"}, [] {
     wx::State s;
     s.view = wx::View::wuxian;
     s.current = 2;
@@ -95,7 +95,7 @@ Suite Openwx__TheStateReadsBackAsItWasWrittenItsLayoutUntouched{"Openwx.TheState
     expect(static_cast<bool>(wx::validate(*other).empty()));
 }};
 
-Suite Openwx__AStateThatIsNotThisVersionOrNotValidIsSaidSoNeverEmpty{"Openwx.AStateThatIsNotThisVersionOrNotValidIsSaidSoNeverEmpty", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-STATE"}, [] {
+UTest Openwx__AStateThatIsNotThisVersionOrNotValidIsSaidSoNeverEmpty{"Openwx.AStateThatIsNotThisVersionOrNotValidIsSaidSoNeverEmpty", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-STATE"}, [] {
     const auto newer = wx::parse(R"({"wuxian": 2, "workspaces": []})");
     expect(fatal(!static_cast<bool>(newer)));
     expect(ne(newer.error().find("version 2"), std::string::npos)) << newer.error();

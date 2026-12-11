@@ -68,7 +68,7 @@ end
 
 }  // namespace
 
-Suite MachineRule__AProgramOfAnotherMachineFailsTheInstallAndIsNotKept{"MachineRule.AProgramOfAnotherMachineFailsTheInstallAndIsNotKept", tag{"area:xim"}, clause{"ARCH-MACHINE-RULE"}, clause{"ARCH-DOCTOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E MachineRule__AProgramOfAnotherMachineFailsTheInstallAndIsNotKept{"MachineRule.AProgramOfAnotherMachineFailsTheInstallAndIsNotKept", tag{"area:xim"}, clause{"ARCH-MACHINE-RULE"}, clause{"ARCH-DOCTOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("machine-rule-install");
     const auto root = home.root() / "fixture";
     const auto primary = root / "primary", index = root / "index", served = root / "served";

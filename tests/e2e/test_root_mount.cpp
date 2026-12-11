@@ -218,10 +218,10 @@ void check_namespace_updates(bool locked) {
 
 } // namespace
 
-Suite RootMount__UpdatesOnlyTheCapturedSessionAndRollsBackAPartialMountBatch{"RootMount.UpdatesOnlyTheCapturedSessionAndRollsBackAPartialMountBatch", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-NO-HOST"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-NO-HOST"}, [] {
+E2E RootMount__UpdatesOnlyTheCapturedSessionAndRollsBackAPartialMountBatch{"RootMount.UpdatesOnlyTheCapturedSessionAndRollsBackAPartialMountBatch", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-NO-HOST"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-NO-HOST"}, [] {
     check_namespace_updates(false);
 }};
 
-Suite RootMount__LockedUserNamespaceAllowsOnlyTheTrustedOwnerToRefresh{"RootMount.LockedUserNamespaceAllowsOnlyTheTrustedOwnerToRefresh", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-NO-HOST"}, clause{"ROOT-STORE-CLOSURE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-NO-HOST"}, clause{"isolation:ROOT-STORE-CLOSURE"}, [] {
+E2E RootMount__LockedUserNamespaceAllowsOnlyTheTrustedOwnerToRefresh{"RootMount.LockedUserNamespaceAllowsOnlyTheTrustedOwnerToRefresh", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-NO-HOST"}, clause{"ROOT-STORE-CLOSURE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-NO-HOST"}, clause{"isolation:ROOT-STORE-CLOSURE"}, [] {
     check_namespace_updates(true);
 }};

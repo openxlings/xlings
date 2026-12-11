@@ -10,14 +10,14 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace st = xlings::store;
 
-Suite Store__APayloadRootIsTheVersionDirectoryUnderXpkgs{"Store.APayloadRootIsTheVersionDirectoryUnderXpkgs", tag{"area:store"}, clause{"ROOT-GC-ROOT"}, [] {
+UTest Store__APayloadRootIsTheVersionDirectoryUnderXpkgs{"Store.APayloadRootIsTheVersionDirectoryUnderXpkgs", tag{"area:store"}, clause{"ROOT-GC-ROOT"}, [] {
     expect(eq(st::payload_root("/h/data/xpkgs/xim-x-gcc/16.1.0/bin/gcc"), fs::path("/h/data/xpkgs/xim-x-gcc/16.1.0")));
     expect(eq(st::payload_root("/h/data/xpkgs/xim-x-gcc/16.1.0"), fs::path("/h/data/xpkgs/xim-x-gcc/16.1.0")));
     expect(!static_cast<bool>(st::payload_root("/h/data/xpkgs/xim-x-gcc")));
     expect(!static_cast<bool>(st::payload_root("/usr/bin/sh")));
 }};
 
-Suite Store__PinsNameEveryGenerationThatLinksIntoThePayloadAndEveryUnreadableOne{"Store.PinsNameEveryGenerationThatLinksIntoThePayloadAndEveryUnreadableOne", tag{"area:store"}, clause{"ROOT-GC-ROOT"}, [] {
+UTest Store__PinsNameEveryGenerationThatLinksIntoThePayloadAndEveryUnreadableOne{"Store.PinsNameEveryGenerationThatLinksIntoThePayloadAndEveryUnreadableOne", tag{"area:store"}, clause{"ROOT-GC-ROOT"}, [] {
     const fs::path payload = "/h/data/xpkgs/xim-x-tool/1";
     const std::vector<st::RootSet> roots{
         {"dev", 3, {"/h/data/xpkgs/xim-x-tool/1/bin/tool", "/h/data/xpkgs/xim-x-other/2/bin/o"}},
@@ -37,7 +37,7 @@ Suite Store__PinsNameEveryGenerationThatLinksIntoThePayloadAndEveryUnreadableOne
     expect(!static_cast<bool>(st::pins("/h/data/xpkgs/xim-x-absent/1", roots, {}).held()));
 }};
 
-Suite Store__TheLedgerIsAbsentEmptyAndAnUnparseableOneReleasesNothing{"Store.TheLedgerIsAbsentEmptyAndAnUnparseableOneReleasesNothing", tag{"area:store"}, clause{"ROOT-GC-ROOT"}, [] {
+UTest Store__TheLedgerIsAbsentEmptyAndAnUnparseableOneReleasesNothing{"Store.TheLedgerIsAbsentEmptyAndAnUnparseableOneReleasesNothing", tag{"area:store"}, clause{"ROOT-GC-ROOT"}, [] {
     auto home = tk::Home::isolated("store-ledger");
     const auto ledger = st::ledger_path(home.dir() / "data");
     auto empty = st::read_ledger(ledger);

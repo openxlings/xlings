@@ -21,7 +21,7 @@ sit::Touch touch(std::vector<std::string> argv) { return broker::classify(argv, 
 
 }  // namespace
 
-Suite SubosSituation__WhereAndWhoAndWhichStore{"SubosSituation.WhereAndWhoAndWhichStore", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, [] {
+UTest SubosSituation__WhereAndWhoAndWhichStore{"SubosSituation.WhereAndWhoAndWhichStore", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, [] {
     const auto host = sit::from({}, "/home/user/.xlings");
     expect(eq(host.place, sit::Place::Host));
     expect(eq(host.who, sit::Who::Owner));
@@ -52,7 +52,7 @@ Suite SubosSituation__WhereAndWhoAndWhichStore{"SubosSituation.WhereAndWhoAndWhi
     expect(eq(installed.store, sit::Store::Own));
 }};
 
-Suite SubosSituation__OneTableSaysWhereAChangeGoes{"SubosSituation.OneTableSaysWhereAChangeGoes", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, clause{"SUBOS-SUDO-SCOPE"}, [] {
+UTest SubosSituation__OneTableSaysWhereAChangeGoes{"SubosSituation.OneTableSaysWhereAChangeGoes", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, clause{"SUBOS-SUDO-SCOPE"}, [] {
     using sit::Way;
     const auto host = sit::from({}, "/home/user/.xlings");
     const auto user = sit::from(machine(false), "/home/user/.xlings");
@@ -88,7 +88,7 @@ Suite SubosSituation__OneTableSaysWhereAChangeGoes{"SubosSituation.OneTableSaysW
     }
 }};
 
-Suite SubosSituation__TheRootRecordNamesTheStoreAndTheSystem{"SubosSituation.TheRootRecordNamesTheStoreAndTheSystem", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, [] {
+UTest SubosSituation__TheRootRecordNamesTheStoreAndTheSystem{"SubosSituation.TheRootRecordNamesTheStoreAndTheSystem", tag{"area:subos"}, clause{"SUBOS-SITUATION"}, [] {
     const auto r = sit::parse_root_record("/home/user/.xlings/subos/desk/root/usr\n");
     expect(fatal(static_cast<bool>(r.has_value())));
     expect(eq(r->home.generic_string(), "/home/user/.xlings"));

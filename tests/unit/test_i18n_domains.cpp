@@ -9,7 +9,7 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-Suite I18nDomains__EachDomainsWordsAreWholeInEnglish{"I18nDomains.EachDomainsWordsAreWholeInEnglish", tag{"area:core"}, clause{"I18N-DOMAINS"}, [] {
+UTest I18nDomains__EachDomainsWordsAreWholeInEnglish{"I18nDomains.EachDomainsWordsAreWholeInEnglish", tag{"area:core"}, clause{"I18N-DOMAINS"}, [] {
     using xlings::i18n::Entry;
     luban::service::register_words();
     xlings::i18n::set_language("en");

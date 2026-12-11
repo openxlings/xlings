@@ -48,7 +48,7 @@ std::string alias_(const tk::Home& home) {
 
 }  // namespace
 
-Suite VersionAlias__AnAliasInstallsIsRememberedAndUpdateFollowsIt{"VersionAlias.AnAliasInstallsIsRememberedAndUpdateFollowsIt", tag{"area:xim"}, clause{"VERSION-ALIAS"}, cap::xlings_bin, [] {
+E2E VersionAlias__AnAliasInstallsIsRememberedAndUpdateFollowsIt{"VersionAlias.AnAliasInstallsIsRememberedAndUpdateFollowsIt", tag{"area:xim"}, clause{"VERSION-ALIAS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("version-alias");
     const auto primary = home.root() / "primary", index = home.root() / "index";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

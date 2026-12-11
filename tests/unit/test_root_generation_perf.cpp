@@ -22,7 +22,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace rf = xlings::subos::rootfs;
 
-Suite RootGenerationPerf__ThreeHundredPayloadsMeetBuildAndSwitchBudgets{"RootGenerationPerf.ThreeHundredPayloadsMeetBuildAndSwitchBudgets", tag{"area:subos"}, tag{"medium"}, clause{"PERF-GEN-BUILD"}, clause{"PERF-GEN-SWITCH"}, clause{"ROOT-SWITCH-SCALE"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest RootGenerationPerf__ThreeHundredPayloadsMeetBuildAndSwitchBudgets{"RootGenerationPerf.ThreeHundredPayloadsMeetBuildAndSwitchBudgets", tag{"area:subos"}, tag{"medium"}, clause{"PERF-GEN-BUILD"}, clause{"PERF-GEN-SWITCH"}, clause{"ROOT-SWITCH-SCALE"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("generation-perf");
     const auto scope = home.dir() / "subos/box";
     rf::Inputs inputs;
@@ -83,7 +83,7 @@ Suite RootGenerationPerf__ThreeHundredPayloadsMeetBuildAndSwitchBudgets{"RootGen
     expect(le(switches[1], 10'000));
 }};
 
-Suite RootGenerationPerf__ThreeThousandPayloadsSwitchWithinTheSameBudget{"RootGenerationPerf.ThreeThousandPayloadsSwitchWithinTheSameBudget", tag{"area:subos"}, tag{"slow"}, clause{"ROOT-SWITCH-SCALE"}, clause{"PERF-GEN-SWITCH"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest RootGenerationPerf__ThreeThousandPayloadsSwitchWithinTheSameBudget{"RootGenerationPerf.ThreeThousandPayloadsSwitchWithinTheSameBudget", tag{"area:subos"}, tag{"slow"}, clause{"ROOT-SWITCH-SCALE"}, clause{"PERF-GEN-SWITCH"}, only{mcpplibs::mtest::platform::linux}, [] {
     // Ten times the payloads, twice the switch budget: a checked switch
     // compares the recorded change stamps of a generation's directories and
     // stats its payloads; it does not read every link (design part 3 §7.2).
@@ -131,7 +131,7 @@ Suite RootGenerationPerf__ThreeThousandPayloadsSwitchWithinTheSameBudget{"RootGe
     expect(le(switches[1], 20'000));
 }};
 
-Suite RootGenerationPerf__OptimizedInventoryStillRefusesUnknownAndReplacedEntries{"RootGenerationPerf.OptimizedInventoryStillRefusesUnknownAndReplacedEntries", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, clause{"ROOT-ROLLBACK"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest RootGenerationPerf__OptimizedInventoryStillRefusesUnknownAndReplacedEntries{"RootGenerationPerf.OptimizedInventoryStillRefusesUnknownAndReplacedEntries", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, clause{"ROOT-ROLLBACK"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("generation-inventory");
     const auto scope = home.dir() / "subos/box";
     const auto source = home.dir() / "data/xpkgs/fixture-x-tool/1/bin/tool";

@@ -36,7 +36,7 @@ const gates::Status& row(const std::vector<gates::Status>& m, std::string_view g
 
 }  // namespace
 
-Suite Confine__EveryBackendHasOneImplementationAndEveryClaimNamesAnInterface{"Confine.EveryBackendHasOneImplementationAndEveryClaimNamesAnInterface", tag{"area:subos"}, clause{"GATE-CONFORM"}, [] {
+UTest Confine__EveryBackendHasOneImplementationAndEveryClaimNamesAnInterface{"Confine.EveryBackendHasOneImplementationAndEveryClaimNamesAnInterface", tag{"area:subos"}, clause{"GATE-CONFORM"}, [] {
     std::set<sp::Backend> seen;
     for (const auto& impl : cf::implementations()) {
         expect(static_cast<bool>(seen.insert(impl.backend).second)) << impl.name;
@@ -58,7 +58,7 @@ Suite Confine__EveryBackendHasOneImplementationAndEveryClaimNamesAnInterface{"Co
     }
 }};
 
-Suite Confine__TheMatrixIsTheStrongestClaimAndNamesTheRouteWhenNothingClaims{"Confine.TheMatrixIsTheStrongestClaimAndNamesTheRouteWhenNothingClaims", tag{"area:subos"}, clause{"GATE-CONFORM"}, [] {
+UTest Confine__TheMatrixIsTheStrongestClaimAndNamesTheRouteWhenNothingClaims{"Confine.TheMatrixIsTheStrongestClaimAndNamesTheRouteWhenNothingClaims", tag{"area:subos"}, clause{"GATE-CONFORM"}, [] {
     // Landlock's kernel fence outranks proot's advisory view.
     const auto fenced = gates::probe(linux_host(false, true, 3));
     expect(eq(row(fenced, "FsGate").enforced, gates::Enforced::Kernel));
@@ -71,7 +71,7 @@ Suite Confine__TheMatrixIsTheStrongestClaimAndNamesTheRouteWhenNothingClaims{"Co
     expect(static_cast<bool>(row(none, "SessionHost").supported)) << "the session host is not a backend's";
 }};
 
-Suite Confine__TheSelectorHonoursANamedBackendOrSaysWhyNotAndLandlockStartsAsThisBinary{"Confine.TheSelectorHonoursANamedBackendOrSaysWhyNotAndLandlockStartsAsThisBinary", tag{"area:subos"}, clause{"GATE-CONFORM"}, clause{"INTENT-EQ"}, [] {
+UTest Confine__TheSelectorHonoursANamedBackendOrSaysWhyNotAndLandlockStartsAsThisBinary{"Confine.TheSelectorHonoursANamedBackendOrSaysWhyNotAndLandlockStartsAsThisBinary", tag{"area:subos"}, clause{"GATE-CONFORM"}, clause{"INTENT-EQ"}, [] {
     sp::Request r;
     r.instance = "box";
     r.instance_dir = "/h/subos/box";
@@ -91,7 +91,7 @@ Suite Confine__TheSelectorHonoursANamedBackendOrSaysWhyNotAndLandlockStartsAsThi
     expect(eq(cf::launch_argv(launched, std::nullopt, "/self/xlings"), (std::vector<std::string>{"/self/xlings", "__session-init", "--", "make"})));
 }};
 
-Suite Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWithTheFix{"Confine.APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWithTheFix", tag{"area:subos"}, clause{"DOC-ISOLATION"}, clause{"INTENT-EQ"}, clause{"PRIVATE-USERNS-RESTRICTED-HOST"}, [] {
+UTest Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWithTheFix{"Confine.APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWithTheFix", tag{"area:subos"}, clause{"DOC-ISOLATION"}, clause{"INTENT-EQ"}, clause{"PRIVATE-USERNS-RESTRICTED-HOST"}, [] {
     // A setuid bwrap (a recipe's, where sudo needs no password) enters, but
     // does not support --disable-userns: bwrap failing after the entry left
     // the session without its init (xim-pkgindex #945, Ubuntu 24.04 runner).
@@ -123,7 +123,7 @@ Suite Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWith
 
 // A root's userland has its own glibc's locales, not the host's: a host's
 // LC_ALL named one it lacks, and bash said so on every start.
-Suite Confine__ARootSpeaksCUtf8WhateverTheHostsLocale{"Confine.ARootSpeaksCUtf8WhateverTheHostsLocale", tag{"area:subos"}, clause{"ROOT-LOCALE"}, [] {
+UTest Confine__ARootSpeaksCUtf8WhateverTheHostsLocale{"Confine.ARootSpeaksCUtf8WhateverTheHostsLocale", tag{"area:subos"}, clause{"ROOT-LOCALE"}, [] {
     auto home = xlings::test::Home::isolated("confine-locale");
     const auto root = home.dir() / "subos" / "box" / "rootfs";
     std::filesystem::create_directories(root / "etc");
@@ -149,7 +149,7 @@ Suite Confine__ARootSpeaksCUtf8WhateverTheHostsLocale{"Confine.ARootSpeaksCUtf8W
 // whatever the policy, with no degradation said; a caller's own --env is
 // still held to the policy's env_pass (an agent workspace said
 // "! env not in effect: --env LUBAN_KIND" on every command).
-Suite Confine__ASystemsOwnSessionFactsPassWhateverThePolicy{"Confine.ASystemsOwnSessionFactsPassWhateverThePolicy", tag{"area:subos"}, clause{"SUBOS-SYSTEM-ENV"}, [] {
+UTest Confine__ASystemsOwnSessionFactsPassWhateverThePolicy{"Confine.ASystemsOwnSessionFactsPassWhateverThePolicy", tag{"area:subos"}, clause{"SUBOS-SYSTEM-ENV"}, [] {
     auto home = xlings::test::Home::isolated("confine-system-env");
     const auto root = home.dir() / "subos" / "box" / "rootfs";
     std::filesystem::create_directories(root / "etc");
@@ -177,7 +177,7 @@ Suite Confine__ASystemsOwnSessionFactsPassWhateverThePolicy{"Confine.ASystemsOwn
 // persist home / none (Luban OS architecture §10.1): a root's own state is seen
 // through bwrap's memory overlay, so a session leaves nothing behind; /home
 // stays only with `home`; a backend without a mount namespace refuses.
-Suite Confine__PersistPutsTheRootsStateBehindAMemoryOverlay{"Confine.PersistPutsTheRootsStateBehindAMemoryOverlay", tag{"area:subos"}, clause{"LUBAN-PERSIST"}, [] {
+UTest Confine__PersistPutsTheRootsStateBehindAMemoryOverlay{"Confine.PersistPutsTheRootsStateBehindAMemoryOverlay", tag{"area:subos"}, clause{"LUBAN-PERSIST"}, [] {
     auto home = xlings::test::Home::isolated("confine-persist");
     const auto root = home.dir() / "subos" / "box" / "rootfs";
     for (const auto* d : {"etc", "var", "root", "home"}) std::filesystem::create_directories(root / d);
@@ -227,7 +227,7 @@ Suite Confine__PersistPutsTheRootsStateBehindAMemoryOverlay{"Confine.PersistPuts
 // A sandboxed SubOS shares the home's common part (payloads, indexes, shims)
 // and never another instance: their trees are behind an empty tmpfs, and of
 // config/ only its own directory is there, read-only.
-Suite Confine__AnInstanceSeesNoOtherInstanceOrItsConfig{"Confine.AnInstanceSeesNoOtherInstanceOrItsConfig", tag{"area:subos"}, clause{"SUBOS-INSTANCES-APART"}, [] {
+UTest Confine__AnInstanceSeesNoOtherInstanceOrItsConfig{"Confine.AnInstanceSeesNoOtherInstanceOrItsConfig", tag{"area:subos"}, clause{"SUBOS-INSTANCES-APART"}, [] {
     sp::Request r;
     r.instance = "box";
     r.instance_dir = "/h/subos/box";
@@ -251,7 +251,7 @@ Suite Confine__AnInstanceSeesNoOtherInstanceOrItsConfig{"Confine.AnInstanceSeesN
 // D2): a merged-/usr host's links resolve into /usr; Alpine's /lib (ld-musl)
 // and openSUSE Leap 15's /lib64 (ld-linux) are directories of their own, and
 // binding /usr/lib over them left /bin/sh without its loader.
-Suite Confine__TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve{"Confine.TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve", tag{"area:subos"}, clause{"SANDBOX-HOST-USERLAND"}, [] {
+UTest Confine__TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve{"Confine.TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve", tag{"area:subos"}, clause{"SANDBOX-HOST-USERLAND"}, [] {
     const xlings::subos::HomeView home{"/h"};
     auto mounts_on = [&](std::set<std::string_view> present, std::map<std::string_view, std::string> links) {
         sp::Request r;
@@ -288,7 +288,7 @@ Suite Confine__TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve{"Conf
 
 // A device mounted in (--mount /dev/kvm) is usable inside: a plain bind is
 // nodev in the sandbox's mount namespace, and opening the node failed.
-Suite Confine__AMountedDeviceNodeIsBoundWithItsDevicesUsable{"Confine.AMountedDeviceNodeIsBoundWithItsDevicesUsable", tag{"area:subos"}, clause{"ISO-MOUNT"}, [] {
+UTest Confine__AMountedDeviceNodeIsBoundWithItsDevicesUsable{"Confine.AMountedDeviceNodeIsBoundWithItsDevicesUsable", tag{"area:subos"}, clause{"ISO-MOUNT"}, [] {
     namespace policy = xlings::subos::policy;
     sp::Request r;
     r.instance = "box";

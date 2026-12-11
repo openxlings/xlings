@@ -36,7 +36,7 @@ struct Fixture {
 };
 }
 
-Suite DomainSource__FacadeUsesCheckedPathsAndPreservesPackageBytesAndUnknownFields{"DomainSource.FacadeUsesCheckedPathsAndPreservesPackageBytesAndUnknownFields", tag{"area:home"}, clause{"DOM-PREFIX"}, clause{"HOME-LAYER-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainSource__FacadeUsesCheckedPathsAndPreservesPackageBytesAndUnknownFields{"DomainSource.FacadeUsesCheckedPathsAndPreservesPackageBytesAndUnknownFields", tag{"area:home"}, clause{"DOM-PREFIX"}, clause{"HOME-LAYER-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto owner = tk::Home::isolated("domain-source-facade");
     Fixture original(owner.root() / "source");
     const auto originalConfig = tk::read_file(original.home / ".xlings.json");
@@ -70,7 +70,7 @@ Suite DomainSource__FacadeUsesCheckedPathsAndPreservesPackageBytesAndUnknownFiel
     expect(eq(next->payloads.size(), 1)) << "only inode-proved empty source slots are reusable";
 }};
 
-Suite DomainSource__UserOwnedPrivatePayloadIsNeverHiddenByAReadOnlySourceMount{"DomainSource.UserOwnedPrivatePayloadIsNeverHiddenByAReadOnlySourceMount", tag{"area:home"}, clause{"DOM-LAYOUTS"}, clause{"HOME-LAYER-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainSource__UserOwnedPrivatePayloadIsNeverHiddenByAReadOnlySourceMount{"DomainSource.UserOwnedPrivatePayloadIsNeverHiddenByAReadOnlySourceMount", tag{"area:home"}, clause{"DOM-LAYOUTS"}, clause{"HOME-LAYER-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto owner = tk::Home::isolated("domain-source-conflict");
     Fixture original(owner.root() / "source");
     auto selected = domain::resolve(owner.dir(), "/xlings", original.home);
@@ -86,7 +86,7 @@ Suite DomainSource__UserOwnedPrivatePayloadIsNeverHiddenByAReadOnlySourceMount{"
     expect(eq(tk::read_file(local / "sentinel"), "private user data"));
 }};
 
-Suite DomainSource__MissingEvidenceAndCorruptSlotAuthorityRefuseInsteadOfGuessing{"DomainSource.MissingEvidenceAndCorruptSlotAuthorityRefuseInsteadOfGuessing", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, clause{"DOM-PREFIX"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest DomainSource__MissingEvidenceAndCorruptSlotAuthorityRefuseInsteadOfGuessing{"DomainSource.MissingEvidenceAndCorruptSlotAuthorityRefuseInsteadOfGuessing", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, clause{"DOM-PREFIX"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto owner = tk::Home::isolated("domain-source-strict");
     Fixture original(owner.root() / "source");
     auto selected = domain::resolve(owner.dir(), "/xlings", original.home);

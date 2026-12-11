@@ -29,7 +29,7 @@ std::optional<fs::path> luban_binary() {
 // (part 4 §8.2): luban's agent on a relay's standard input and output, a
 // command on pipes (its bytes as written) and one on a terminal, each with
 // its exit code -- here with luban itself as the relay, as wsl.exe runs it there.
-Suite LubanRelay__TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal{"LubanRelay.TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-WSL2-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanRelay__TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal{"LubanRelay.TheAgentOnARelaysStdioRunsCommandsOnPipesAndOnATerminal", tag{"luban"}, tag{"area:luban"}, clause{"CARRIER-WSL2-LUBAN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto client = luban::vm::Client::through({bin->string(), "__agent-stdio"});

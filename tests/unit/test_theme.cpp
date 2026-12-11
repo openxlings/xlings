@@ -35,7 +35,7 @@ xlings::theme::Rgb slot_(const xlings::theme::Theme& t, Slot s, Background bg) {
 }  // namespace
 
 // ─── The rename moves no pixels ────────────────────────────
-Suite Theme__DefaultThemeMatchesThePaletteItReplaced{"Theme.DefaultThemeMatchesThePaletteItReplaced", [] {
+UTest Theme__DefaultThemeMatchesThePaletteItReplaced{"Theme.DefaultThemeMatchesThePaletteItReplaced", [] {
     const auto& d = xlings::theme::builtin_default();
     namespace pd = xlings::palette::dark_;
     namespace pl = xlings::palette::light_;
@@ -63,7 +63,7 @@ Suite Theme__DefaultThemeMatchesThePaletteItReplaced{"Theme.DefaultThemeMatchesT
     expect(static_cast<bool>(same_(slot_(d, Slot::Surface, Background::Light), pl::surface)));
 }};
 
-Suite Theme__EverySlotHasAName{"Theme.EverySlotHasAName", [] {
+UTest Theme__EverySlotHasAName{"Theme.EverySlotHasAName", [] {
     // A slot with no name cannot be written in a theme file, so it would be
     // themeable in the type system and not in practice.
     for (int i = 0; i < xlings::theme::kSlotCount; ++i) {
@@ -75,7 +75,7 @@ Suite Theme__EverySlotHasAName{"Theme.EverySlotHasAName", [] {
 }};
 
 // ─── Partial overlay ───────────────────────────────────────
-Suite Theme__UnmentionedSlotsKeepTheBaseColour{"Theme.UnmentionedSlotsKeepTheBaseColour", [] {
+UTest Theme__UnmentionedSlotsKeepTheBaseColour{"Theme.UnmentionedSlotsKeepTheBaseColour", [] {
     const auto& base = xlings::theme::builtin_default();
     auto r = xlings::theme::load_from_json(
         R"({"name":"mono","dark":{"accent":"#C9D1D9"}})", base);
@@ -91,7 +91,7 @@ Suite Theme__UnmentionedSlotsKeepTheBaseColour{"Theme.UnmentionedSlotsKeepTheBas
                       xlings::palette::dark_::red)));
 }};
 
-Suite Theme__DarkAndLightFallBackIndependently{"Theme.DarkAndLightFallBackIndependently", [] {
+UTest Theme__DarkAndLightFallBackIndependently{"Theme.DarkAndLightFallBackIndependently", [] {
     const auto& base = xlings::theme::builtin_default();
     auto r = xlings::theme::load_from_json(
         R"({"dark":{"accent":"#000000"}})", base);
@@ -104,7 +104,7 @@ Suite Theme__DarkAndLightFallBackIndependently{"Theme.DarkAndLightFallBackIndepe
                       xlings::palette::light_::cyan)));
 }};
 
-Suite Theme__ShortHexFormExpands{"Theme.ShortHexFormExpands", [] {
+UTest Theme__ShortHexFormExpands{"Theme.ShortHexFormExpands", [] {
     auto r = xlings::theme::load_from_json(
         R"({"dark":{"accent":"#abc"}})", xlings::theme::builtin_default());
     expect(fatal(static_cast<bool>(r.issues.empty())));
@@ -113,7 +113,7 @@ Suite Theme__ShortHexFormExpands{"Theme.ShortHexFormExpands", [] {
 }};
 
 // ─── Nothing fails silently ────────────────────────────────
-Suite Theme__UnknownSlotIsReportedWithASuggestion{"Theme.UnknownSlotIsReportedWithASuggestion", [] {
+UTest Theme__UnknownSlotIsReportedWithASuggestion{"Theme.UnknownSlotIsReportedWithASuggestion", [] {
     auto r = xlings::theme::load_from_json(
         R"({"dark":{"acent":"#000000"}})", xlings::theme::builtin_default());
 
@@ -124,7 +124,7 @@ Suite Theme__UnknownSlotIsReportedWithASuggestion{"Theme.UnknownSlotIsReportedWi
     expect(eq(r.issues[0].suggestion, "accent"));
 }};
 
-Suite Theme__WildlyWrongNameGetsNoSuggestionRatherThanANonsenseOne{"Theme.WildlyWrongNameGetsNoSuggestionRatherThanANonsenseOne", [] {
+UTest Theme__WildlyWrongNameGetsNoSuggestionRatherThanANonsenseOne{"Theme.WildlyWrongNameGetsNoSuggestionRatherThanANonsenseOne", [] {
     auto r = xlings::theme::load_from_json(
         R"({"dark":{"zzzzzzzzzz":"#000000"}})", xlings::theme::builtin_default());
     expect(fatal(eq(r.issues.size(), 1u)));
@@ -134,7 +134,7 @@ Suite Theme__WildlyWrongNameGetsNoSuggestionRatherThanANonsenseOne{"Theme.Wildly
     expect(static_cast<bool>(r.issues[0].suggestion.empty()));
 }};
 
-Suite Theme__BadColourIsReportedAndLeavesTheSlotAlone{"Theme.BadColourIsReportedAndLeavesTheSlotAlone", [] {
+UTest Theme__BadColourIsReportedAndLeavesTheSlotAlone{"Theme.BadColourIsReportedAndLeavesTheSlotAlone", [] {
     const auto& base = xlings::theme::builtin_default();
     for (auto* bad : { R"({"dark":{"accent":"C9D1D9"}})",     // no '#'
                        R"({"dark":{"accent":"#12345"}})",     // wrong length
@@ -148,7 +148,7 @@ Suite Theme__BadColourIsReportedAndLeavesTheSlotAlone{"Theme.BadColourIsReported
     }
 }};
 
-Suite Theme__BadJsonIsReportedAndYieldsAUsableTheme{"Theme.BadJsonIsReportedAndYieldsAUsableTheme", [] {
+UTest Theme__BadJsonIsReportedAndYieldsAUsableTheme{"Theme.BadJsonIsReportedAndYieldsAUsableTheme", [] {
     auto r = xlings::theme::load_from_json("{not json", xlings::theme::builtin_default());
     expect(fatal(eq(r.issues.size(), 1u)));
     expect(eq(r.issues[0].kind, LoadIssue::Kind::BadJson));
@@ -158,7 +158,7 @@ Suite Theme__BadJsonIsReportedAndYieldsAUsableTheme{"Theme.BadJsonIsReportedAndY
 }};
 
 // ─── The active theme actually reaches the colour lookup ───
-Suite Theme__SettingAThemeChangesWhatColorReturns{"Theme.SettingAThemeChangesWhatColorReturns", [] {
+UTest Theme__SettingAThemeChangesWhatColorReturns{"Theme.SettingAThemeChangesWhatColorReturns", [] {
     const auto saved = xlings::theme::current();
     auto r = xlings::theme::load_from_json(
         R"({"dark":{"accent":"#010203"},"light":{"accent":"#040506"}})",

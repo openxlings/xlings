@@ -13,7 +13,7 @@ using namespace xlings::xvm;
 // stripping the "<scope>:" prefix. A bootstrap "local:0.4.47" must NOT beat a
 // higher real release "0.4.52" (the bug that left `xlings self update` on the
 // old local version because lexicographic "local:..." > "0.4.52").
-Suite XvmLatest__PrefersHigherReleaseOverLocalScope{"XvmLatest.PrefersHigherReleaseOverLocalScope", [] {
+UTest XvmLatest__PrefersHigherReleaseOverLocalScope{"XvmLatest.PrefersHigherReleaseOverLocalScope", [] {
     std::map<std::string, VData> v;
     v["0.4.40"];
     v["0.4.52"];
@@ -21,14 +21,14 @@ Suite XvmLatest__PrefersHigherReleaseOverLocalScope{"XvmLatest.PrefersHigherRele
     expect(eq(pick_highest_version(v), "0.4.52"));
 }};
 
-Suite XvmLatest__LocalScopeWinsOnlyWhenActuallyHighest{"XvmLatest.LocalScopeWinsOnlyWhenActuallyHighest", [] {
+UTest XvmLatest__LocalScopeWinsOnlyWhenActuallyHighest{"XvmLatest.LocalScopeWinsOnlyWhenActuallyHighest", [] {
     std::map<std::string, VData> v;
     v["0.4.40"];
     v["local:0.4.99"];
     expect(eq(pick_highest_version(v), "local:0.4.99"));
 }};
 
-Suite XvmLatest__PlainNumericOrdering{"XvmLatest.PlainNumericOrdering", [] {
+UTest XvmLatest__PlainNumericOrdering{"XvmLatest.PlainNumericOrdering", [] {
     std::map<std::string, VData> v;
     v["0.4.9"];
     v["0.4.52"];

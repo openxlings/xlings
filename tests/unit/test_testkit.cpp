@@ -11,7 +11,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-Suite Testkit__RunReportsExitCodeAndBothStreams{"Testkit.RunReportsExitCodeAndBothStreams", tag{"area:testkit"}, clause{"TK-RUN"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest Testkit__RunReportsExitCodeAndBothStreams{"Testkit.RunReportsExitCodeAndBothStreams", tag{"area:testkit"}, clause{"TK-RUN"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto r = tk::run({ .argv = {"/bin/sh", "-c", "echo out; echo err >&2; exit 7"},
                        .env = {{"PATH", "/usr/bin:/bin"}} });
     expect(eq(r.exit_code, 7)) << r.transcript();
@@ -20,14 +20,14 @@ Suite Testkit__RunReportsExitCodeAndBothStreams{"Testkit.RunReportsExitCodeAndBo
     expect(!static_cast<bool>(r.timed_out));
 }};
 
-Suite Testkit__RunStartsFromTheGivenEnvironmentOnly{"Testkit.RunStartsFromTheGivenEnvironmentOnly", tag{"area:testkit"}, clause{"TK-HERMETIC"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest Testkit__RunStartsFromTheGivenEnvironmentOnly{"Testkit.RunStartsFromTheGivenEnvironmentOnly", tag{"area:testkit"}, clause{"TK-HERMETIC"}, except{mcpplibs::mtest::platform::windows}, [] {
     // Whatever the developer's shell exports must not reach the child: this
     // is the leak that made test_interface_protocol see the developer's subos.
     auto r = tk::run({ .argv = {"/usr/bin/env"}, .env = {{"ONLY", "1"}} });
     expect(eq(r.out, "ONLY=1\n")) << r.transcript();
 }};
 
-Suite Testkit__RunKillsATimedOutProcessGroup{"Testkit.RunKillsATimedOutProcessGroup", tag{"area:testkit"}, clause{"TK-TIMEOUT"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest Testkit__RunKillsATimedOutProcessGroup{"Testkit.RunKillsATimedOutProcessGroup", tag{"area:testkit"}, clause{"TK-TIMEOUT"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto r = tk::run({ .argv = {"/bin/sh", "-c", "sleep 30 & sleep 30"},
                        .env = {{"PATH", "/usr/bin:/bin"}},
                        .timeout = std::chrono::milliseconds(300) });
@@ -36,7 +36,7 @@ Suite Testkit__RunKillsATimedOutProcessGroup{"Testkit.RunKillsATimedOutProcessGr
     expect(lt(r.elapsed, std::chrono::seconds(5)));
 }};
 
-Suite Testkit__PtyWithNoInputExposesAProgramThatWaits{"Testkit.PtyWithNoInputExposesAProgramThatWaits", tag{"area:testkit"}, clause{"TK-PTY"}, cap::pty, [] {
+UTest Testkit__PtyWithNoInputExposesAProgramThatWaits{"Testkit.PtyWithNoInputExposesAProgramThatWaits", tag{"area:testkit"}, clause{"TK-PTY"}, cap::pty, [] {
     // `read` on a terminal nobody types into blocks: the agent contract scan
     // relies on exactly this to catch a command that asks a question.
     auto waits = tk::run({ .argv = {"/bin/sh", "-c", "read answer; echo got"},
@@ -52,7 +52,7 @@ Suite Testkit__PtyWithNoInputExposesAProgramThatWaits{"Testkit.PtyWithNoInputExp
     expect(ne(answered.out.find("got-y"), std::string::npos)) << answered.transcript();
 }};
 
-Suite Testkit__IsolatedHomeIsOutsideTheUsersHomeAndIsRemoved{"Testkit.IsolatedHomeIsOutsideTheUsersHomeAndIsRemoved", tag{"area:testkit"}, clause{"TK-HOME"}, [] {
+UTest Testkit__IsolatedHomeIsOutsideTheUsersHomeAndIsRemoved{"Testkit.IsolatedHomeIsOutsideTheUsersHomeAndIsRemoved", tag{"area:testkit"}, clause{"TK-HOME"}, [] {
     fs::path root;
     {
         auto home = tk::Home::isolated("self");
@@ -71,13 +71,13 @@ Suite Testkit__IsolatedHomeIsOutsideTheUsersHomeAndIsRemoved{"Testkit.IsolatedHo
     expect(!static_cast<bool>(fs::exists(root)));
 }};
 
-Suite Testkit__UnknownCapabilityIsNotPresent{"Testkit.UnknownCapabilityIsNotPresent", tag{"area:testkit"}, clause{"TK-CAPS"}, [] {
+UTest Testkit__UnknownCapabilityIsNotPresent{"Testkit.UnknownCapabilityIsNotPresent", tag{"area:testkit"}, clause{"TK-CAPS"}, [] {
     auto why = tk::probe("bwarp");
     expect(fatal(static_cast<bool>(why.has_value())));
     expect(ne(why->find("unknown capability"), std::string::npos)) << *why;
 }};
 
-Suite Testkit__NetworkIsOptIn{"Testkit.NetworkIsOptIn", tag{"area:testkit"}, clause{"TK-CAPS"}, [] {
+UTest Testkit__NetworkIsOptIn{"Testkit.NetworkIsOptIn", tag{"area:testkit"}, clause{"TK-CAPS"}, [] {
     if (std::getenv("XLINGS_TEST_NETWORK")) skip("this run opts in (XLINGS_TEST_NETWORK)");
     expect(static_cast<bool>(tk::probe("network").has_value()));
     expect(!static_cast<bool>(cap::network));

@@ -68,7 +68,7 @@ fs::path make_temp_dir(std::string_view tag) {
 } // namespace
 
 // ─── compute_desired: the workspace decides, and only the workspace ──
-Suite ShimTableDesired__ActiveProgramIsDesired{"ShimTableDesired.ActiveProgramIsDesired", [] {
+UTest ShimTableDesired__ActiveProgramIsDesired{"ShimTableDesired.ActiveProgramIsDesired", [] {
     auto db = db_with_program("node", "22.17.1");
     xvm::Workspace active{{"node", "22.17.1"}};
 
@@ -81,14 +81,14 @@ Suite ShimTableDesired__ActiveProgramIsDesired{"ShimTableDesired.ActiveProgramIs
 // The clause that actually excluded all 23 leaked names measured on a real
 // home. They were registered, they had payloads — they simply were not active
 // in the subos whose bin held the file.
-Suite ShimTableDesired__RegisteredButNotActiveIsNotDesired{"ShimTableDesired.RegisteredButNotActiveIsNotDesired", [] {
+UTest ShimTableDesired__RegisteredButNotActiveIsNotDesired{"ShimTableDesired.RegisteredButNotActiveIsNotDesired", [] {
     auto db = db_with_program("slang", "2025.10");
     xvm::Workspace active;   // nothing active here
 
     expect(static_cast<bool>(xvm::compute_desired(db, active, {}).empty()));
 }};
 
-Suite ShimTableDesired__EmptyVersionIsNotAnActiveVersion{"ShimTableDesired.EmptyVersionIsNotAnActiveVersion", [] {
+UTest ShimTableDesired__EmptyVersionIsNotAnActiveVersion{"ShimTableDesired.EmptyVersionIsNotAnActiveVersion", [] {
     auto db = db_with_program("node", "22.17.1");
     xvm::Workspace active{{"node", ""}};
 
@@ -97,7 +97,7 @@ Suite ShimTableDesired__EmptyVersionIsNotAnActiveVersion{"ShimTableDesired.Empty
 
 // lib and files packages are registered in xvm on purpose — they need version
 // management too — but nothing execs them, so they get no name on PATH.
-Suite ShimTableDesired__NonProgramKindsAreNotDesired{"ShimTableDesired.NonProgramKindsAreNotDesired", [] {
+UTest ShimTableDesired__NonProgramKindsAreNotDesired{"ShimTableDesired.NonProgramKindsAreNotDesired", [] {
     for (const auto* kind : {"lib", "files"}) {
         auto db = db_with_program("libfoo", "1.0", kind);
         xvm::Workspace active{{"libfoo", "1.0"}};
@@ -108,7 +108,7 @@ Suite ShimTableDesired__NonProgramKindsAreNotDesired{"ShimTableDesired.NonProgra
 
 // A name active in the workspace but absent from the DB cannot be spelled or
 // dispatched. Skipped rather than guessed at.
-Suite ShimTableDesired__ActiveWithoutDbEntryIsNotDesired{"ShimTableDesired.ActiveWithoutDbEntryIsNotDesired", [] {
+UTest ShimTableDesired__ActiveWithoutDbEntryIsNotDesired{"ShimTableDesired.ActiveWithoutDbEntryIsNotDesired", [] {
     xvm::VersionDB db;
     xvm::Workspace active{{"ghost", "1.0"}};
 
@@ -117,7 +117,7 @@ Suite ShimTableDesired__ActiveWithoutDbEntryIsNotDesired{"ShimTableDesired.Activ
 
 // The reason the table exists at all: a project's own bin is never on PATH, so
 // its command names have to appear in the bin directory that is.
-Suite ShimTableDesired__ProjectCommandsJoinTheTable{"ShimTableDesired.ProjectCommandsJoinTheTable", [] {
+UTest ShimTableDesired__ProjectCommandsJoinTheTable{"ShimTableDesired.ProjectCommandsJoinTheTable", [] {
     auto db = db_with_program("cmake", "3.30");
     xvm::Workspace active{{"cmake", "3.30"}};
 
@@ -135,7 +135,7 @@ Suite ShimTableDesired__ProjectCommandsJoinTheTable{"ShimTableDesired.ProjectCom
 // A project whose state file is gone or unparseable contributes nothing. This
 // IS the reclamation path for a deleted project: its names simply stop being
 // desired, and the next rebuild takes them out of every subos.
-Suite ShimTableDesired__UnreadableProjectContributesNothing{"ShimTableDesired.UnreadableProjectContributesNothing", [] {
+UTest ShimTableDesired__UnreadableProjectContributesNothing{"ShimTableDesired.UnreadableProjectContributesNothing", [] {
     xvm::VersionDB db;
     std::vector<xvm::ProjectContribution> projects{
         { .root = "/gone", .commands = {"node"}, .readable = false },
@@ -145,7 +145,7 @@ Suite ShimTableDesired__UnreadableProjectContributesNothing{"ShimTableDesired.Un
 }};
 
 // ─── plan_table: what a rebuild would change ────────────────────────
-Suite ShimTablePlan__AddsMissingAndRemovesStale{"ShimTablePlan.AddsMissingAndRemovesStale", [] {
+UTest ShimTablePlan__AddsMissingAndRemovesStale{"ShimTablePlan.AddsMissingAndRemovesStale", [] {
     std::set<std::string> desired{named("node"), named("npm")};
     xvm::ActualScan actual;
     actual.ours = {named("npm"), named("slang")};
@@ -158,7 +158,7 @@ Suite ShimTablePlan__AddsMissingAndRemovesStale{"ShimTablePlan.AddsMissingAndRem
     expect(eq(diff.toRemove.front(), named("slang")));
 }};
 
-Suite ShimTablePlan__MatchingTableIsEmptyDiff{"ShimTablePlan.MatchingTableIsEmptyDiff", [] {
+UTest ShimTablePlan__MatchingTableIsEmptyDiff{"ShimTablePlan.MatchingTableIsEmptyDiff", [] {
     std::set<std::string> desired{named("node")};
     xvm::ActualScan actual;
     actual.ours = {named("node")};
@@ -169,7 +169,7 @@ Suite ShimTablePlan__MatchingTableIsEmptyDiff{"ShimTablePlan.MatchingTableIsEmpt
 // Someone's own binary sitting in a bin directory. It is reported and left
 // alone — and, critically, a desired name that collides with it is NOT queued
 // for creation, because creating it would overwrite their file.
-Suite ShimTablePlan__ForeignFileIsNeverRemovedNorOverwritten{"ShimTablePlan.ForeignFileIsNeverRemovedNorOverwritten", [] {
+UTest ShimTablePlan__ForeignFileIsNeverRemovedNorOverwritten{"ShimTablePlan.ForeignFileIsNeverRemovedNorOverwritten", [] {
     std::set<std::string> desired{named("node"), named("npm")};
     xvm::ActualScan actual;
     actual.ours = {};
@@ -188,7 +188,7 @@ Suite ShimTablePlan__ForeignFileIsNeverRemovedNorOverwritten{"ShimTablePlan.Fore
 // installed the package. Nothing in the workspace justifies that file, so an
 // unguarded diff reads it as stale and deletes the one file every other shim
 // points at.
-Suite ShimTablePlan__ReservedNameIsNeverRemoved{"ShimTablePlan.ReservedNameIsNeverRemoved", [] {
+UTest ShimTablePlan__ReservedNameIsNeverRemoved{"ShimTablePlan.ReservedNameIsNeverRemoved", [] {
     std::set<std::string> desired;            // workspace knows nothing
     xvm::ActualScan actual;
     actual.ours = {named("xlings")};
@@ -201,7 +201,7 @@ Suite ShimTablePlan__ReservedNameIsNeverRemoved{"ShimTablePlan.ReservedNameIsNev
 
 // The other direction. `xlings` is also a real package: installing it into a
 // subos must give that subos its shim. Protection is removal-only.
-Suite ShimTablePlan__ReservedNameIsStillAddedWhenActive{"ShimTablePlan.ReservedNameIsStillAddedWhenActive", [] {
+UTest ShimTablePlan__ReservedNameIsStillAddedWhenActive{"ShimTablePlan.ReservedNameIsStillAddedWhenActive", [] {
     std::set<std::string> desired{named("xlings")};
     xvm::ActualScan actual;                   // nothing on disk yet
 
@@ -212,7 +212,7 @@ Suite ShimTablePlan__ReservedNameIsStillAddedWhenActive{"ShimTablePlan.ReservedN
 }};
 
 // ─── stale shims (#615): ours, so the same keep/remove rule ──────────
-Suite ShimTablePlan__DesiredStaleShimIsRepointedNotAdded{"ShimTablePlan.DesiredStaleShimIsRepointedNotAdded", [] {
+UTest ShimTablePlan__DesiredStaleShimIsRepointedNotAdded{"ShimTablePlan.DesiredStaleShimIsRepointedNotAdded", [] {
     xvm::ActualScan actual;
     actual.stale = {{named("mcpp"), false}};
 
@@ -225,7 +225,7 @@ Suite ShimTablePlan__DesiredStaleShimIsRepointedNotAdded{"ShimTablePlan.DesiredS
     expect(!static_cast<bool>(diff.empty()));
 }};
 
-Suite ShimTablePlan__UndesiredStaleShimIsRemoved{"ShimTablePlan.UndesiredStaleShimIsRemoved", [] {
+UTest ShimTablePlan__UndesiredStaleShimIsRemoved{"ShimTablePlan.UndesiredStaleShimIsRemoved", [] {
     xvm::ActualScan actual;
     actual.stale = {{named("gone"), true}};
 
@@ -238,7 +238,7 @@ Suite ShimTablePlan__UndesiredStaleShimIsRemoved{"ShimTablePlan.UndesiredStaleSh
 // The entry's own name in a subos that never installed the package: kept
 // by the reserved rule, and kept CURRENT -- this is the PATH `xlings` that
 // printed the previous version after every Windows upgrade.
-Suite ShimTablePlan__ReservedStaleShimIsRepointed{"ShimTablePlan.ReservedStaleShimIsRepointed", [] {
+UTest ShimTablePlan__ReservedStaleShimIsRepointed{"ShimTablePlan.ReservedStaleShimIsRepointed", [] {
     xvm::ActualScan actual;
     actual.stale = {{named("xlings"), false}};
 
@@ -248,7 +248,7 @@ Suite ShimTablePlan__ReservedStaleShimIsRepointed{"ShimTablePlan.ReservedStaleSh
     expect(static_cast<bool>(diff.toRemove.empty()));
 }};
 
-Suite ShimTablePlan__UnreadableFileIsNeverReplaced{"ShimTablePlan.UnreadableFileIsNeverReplaced", [] {
+UTest ShimTablePlan__UnreadableFileIsNeverReplaced{"ShimTablePlan.UnreadableFileIsNeverReplaced", [] {
     xvm::ActualScan actual;
     actual.unknown = {named("node")};
 
@@ -261,7 +261,7 @@ Suite ShimTablePlan__UnreadableFileIsNeverReplaced{"ShimTablePlan.UnreadableFile
 }};
 
 // ─── scan_actual: which files are ours ──────────────────────────────
-Suite ShimTableScan__ClassifiesLinksToTheEntryBinaryAsOurs{"ShimTableScan.ClassifiesLinksToTheEntryBinaryAsOurs", [] {
+UTest ShimTableScan__ClassifiesLinksToTheEntryBinaryAsOurs{"ShimTableScan.ClassifiesLinksToTheEntryBinaryAsOurs", [] {
     auto root = make_temp_dir("scan");
     auto entry = root / "xlings-entry";
     auto bin = root / "bin";
@@ -297,7 +297,7 @@ Suite ShimTableScan__ClassifiesLinksToTheEntryBinaryAsOurs{"ShimTableScan.Classi
 // still a link to the entry binary, so an unfiltered scan would claim it,
 // find no desired name matching, queue it for removal, and rename it aside
 // again — one suffix per rebuild, forever.
-Suite ShimTableScan__DisplacementDebrisIsNotAnEntry{"ShimTableScan.DisplacementDebrisIsNotAnEntry", [] {
+UTest ShimTableScan__DisplacementDebrisIsNotAnEntry{"ShimTableScan.DisplacementDebrisIsNotAnEntry", [] {
     auto root = make_temp_dir("debris");
     auto entry = root / "xlings-entry";
     auto bin = root / "bin";
@@ -322,14 +322,14 @@ Suite ShimTableScan__DisplacementDebrisIsNotAnEntry{"ShimTableScan.DisplacementD
     fs::remove_all(root, ec);
 }};
 
-Suite ShimTableScan__MissingBinDirectoryIsEmptyNotAnError{"ShimTableScan.MissingBinDirectoryIsEmptyNotAnError", [] {
+UTest ShimTableScan__MissingBinDirectoryIsEmptyNotAnError{"ShimTableScan.MissingBinDirectoryIsEmptyNotAnError", [] {
     auto scan = xvm::scan_actual("/nonexistent/xlings/bin", "/nonexistent/x");
     expect(static_cast<bool>(scan.ours.empty()));
     expect(static_cast<bool>(scan.foreign.empty()));
 }};
 
 // ─── apply_table: idempotent, and never touches what is not ours ────
-Suite ShimTableApply__CreatesRemovesAndConverges{"ShimTableApply.CreatesRemovesAndConverges", [] {
+UTest ShimTableApply__CreatesRemovesAndConverges{"ShimTableApply.CreatesRemovesAndConverges", [] {
     auto root = make_temp_dir("apply");
     auto entry = root / "xlings-entry";
     auto bin = root / "bin";
@@ -367,7 +367,7 @@ Suite ShimTableApply__CreatesRemovesAndConverges{"ShimTableApply.CreatesRemovesA
 
 // The invariant the whole design turns on, stated as a test so it cannot be
 // re-derived away: a file's presence is not a claim about any version.
-Suite ShimTableApply__PresenceOfAFileAssertsNothingAboutActivation{"ShimTableApply.PresenceOfAFileAssertsNothingAboutActivation", [] {
+UTest ShimTableApply__PresenceOfAFileAssertsNothingAboutActivation{"ShimTableApply.PresenceOfAFileAssertsNothingAboutActivation", [] {
     auto root = make_temp_dir("invariant");
     auto entry = root / "xlings-entry";
     auto bin = root / "bin";

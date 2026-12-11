@@ -60,7 +60,7 @@ auto runner_of(FakeRunner& f) {
 } // namespace
 
 // ---------------------------------------------------------------- R2
-Suite SelfRepairLadder__ReRegisterAloneIsEnoughWhenInstallSucceeds{"SelfRepairLadder.ReRegisterAloneIsEnoughWhenInstallSucceeds", [] {
+UTest SelfRepairLadder__ReRegisterAloneIsEnoughWhenInstallSucceeds{"SelfRepairLadder.ReRegisterAloneIsEnoughWhenInstallSucceeds", [] {
     FakeRunner f{.codes = {0}};
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f));
 
@@ -77,7 +77,7 @@ Suite SelfRepairLadder__ReRegisterAloneIsEnoughWhenInstallSucceeds{"SelfRepairLa
 // repair_swept_), so an `install` that trivially succeeds there is "already
 // installed", not a repair. Verified by the exact command sequence: R2 must
 // not even run.
-Suite SelfRepairLadder__SweptPayloadSkipsReRegisterAndGoesStraightToRemoveAndInstall{"SelfRepairLadder.SweptPayloadSkipsReRegisterAndGoesStraightToRemoveAndInstall", [] {
+UTest SelfRepairLadder__SweptPayloadSkipsReRegisterAndGoesStraightToRemoveAndInstall{"SelfRepairLadder.SweptPayloadSkipsReRegisterAndGoesStraightToRemoveAndInstall", [] {
     FakeRunner f{.codes = {0, 0}};   // remove ok, install ok -- only two calls
     auto t = task();
     t.kind = RepairKind::SweptPayload;
@@ -95,7 +95,7 @@ Suite SelfRepairLadder__SweptPayloadSkipsReRegisterAndGoesStraightToRemoveAndIns
 
 // A BrokenPayload task is unaffected: R2 still runs and can still heal on
 // its own, exactly as before this kind existed.
-Suite SelfRepairLadder__BrokenPayloadStillTriesReRegisterFirst{"SelfRepairLadder.BrokenPayloadStillTriesReRegisterFirst", [] {
+UTest SelfRepairLadder__BrokenPayloadStillTriesReRegisterFirst{"SelfRepairLadder.BrokenPayloadStillTriesReRegisterFirst", [] {
     FakeRunner f{.codes = {0}};
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f));
 
@@ -107,7 +107,7 @@ Suite SelfRepairLadder__BrokenPayloadStillTriesReRegisterFirst{"SelfRepairLadder
 // "Already installed, configuration current" exits 0 and changes nothing.
 // Taken at its word, doctor reported the finding healed and met it again on
 // the next pass. The rung is judged by the finding, not by the exit code.
-Suite SelfRepairLadder__AReRegisterThatLeavesTheFindingFallsThroughToReinstall{"SelfRepairLadder.AReRegisterThatLeavesTheFindingFallsThroughToReinstall", tag{"area:self"}, clause{"DOCTOR-LADDER"}, [] {
+UTest SelfRepairLadder__AReRegisterThatLeavesTheFindingFallsThroughToReinstall{"SelfRepairLadder.AReRegisterThatLeavesTheFindingFallsThroughToReinstall", tag{"area:self"}, clause{"DOCTOR-LADDER"}, [] {
     FakeRunner f{.codes = {0, 0, 0}};
     int asked = 0;
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f), nullptr, nullptr,
@@ -118,7 +118,7 @@ Suite SelfRepairLadder__AReRegisterThatLeavesTheFindingFallsThroughToReinstall{"
     expect(eq(f.ran[0], "xlings install linux-headers@5.11.1 --reconfig -y"));
 }};
 
-Suite SelfRepairLadder__AFindingThatOutlivesAReinstallBlamesTheCheck{"SelfRepairLadder.AFindingThatOutlivesAReinstallBlamesTheCheck", tag{"area:self"}, clause{"DOCTOR-LADDER"}, [] {
+UTest SelfRepairLadder__AFindingThatOutlivesAReinstallBlamesTheCheck{"SelfRepairLadder.AFindingThatOutlivesAReinstallBlamesTheCheck", tag{"area:self"}, clause{"DOCTOR-LADDER"}, [] {
     FakeRunner f{.codes = {0, 0, 0}};
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f), nullptr, nullptr, [] { return true; });
     expect(!static_cast<bool>(r.healed));
@@ -128,7 +128,7 @@ Suite SelfRepairLadder__AFindingThatOutlivesAReinstallBlamesTheCheck{"SelfRepair
 }};
 
 // ---------------------------------------------------------------- R3
-Suite SelfRepairLadder__FallsBackToRemoveThenInstall{"SelfRepairLadder.FallsBackToRemoveThenInstall", [] {
+UTest SelfRepairLadder__FallsBackToRemoveThenInstall{"SelfRepairLadder.FallsBackToRemoveThenInstall", [] {
     FakeRunner f{.codes = {1, 0, 0}};   // install fails, remove ok, install ok
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f));
 
@@ -143,7 +143,7 @@ Suite SelfRepairLadder__FallsBackToRemoveThenInstall{"SelfRepairLadder.FallsBack
 // The outcome that leaves the user worse off than before the repair. It must
 // be reported as a failure, must name the rung that did the damage, and must
 // hand back the command that finishes the job.
-Suite SelfRepairLadder__RemovedButCouldNotReinstallIsLoudAndActionable{"SelfRepairLadder.RemovedButCouldNotReinstallIsLoudAndActionable", [] {
+UTest SelfRepairLadder__RemovedButCouldNotReinstallIsLoudAndActionable{"SelfRepairLadder.RemovedButCouldNotReinstallIsLoudAndActionable", [] {
     FakeRunner f{.codes = {1, 0, 1}};   // install fails, remove ok, install fails
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f));
 
@@ -160,7 +160,7 @@ Suite SelfRepairLadder__RemovedButCouldNotReinstallIsLoudAndActionable{"SelfRepa
 // as "could not be removed" (as this rung used to) skipped the reinstall a
 // genuinely-removed package needed. The verifier, not the exit code, decides
 // both whether R3 succeeded and what gets reported.
-Suite SelfRepairLadder__RunsInstallEvenWhenRemoveExitsNonZeroAndReportsByVerifier{"SelfRepairLadder.RunsInstallEvenWhenRemoveExitsNonZeroAndReportsByVerifier", [] {
+UTest SelfRepairLadder__RunsInstallEvenWhenRemoveExitsNonZeroAndReportsByVerifier{"SelfRepairLadder.RunsInstallEvenWhenRemoveExitsNonZeroAndReportsByVerifier", [] {
     FakeRunner f{.codes = {1, 1, 0}};   // install fails, remove "fails" (hook), install ok
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
                         [](const std::string&, const std::string&) {
@@ -177,7 +177,7 @@ Suite SelfRepairLadder__RunsInstallEvenWhenRemoveExitsNonZeroAndReportsByVerifie
 // Same non-zero exit from remove, but the verifier says the record is still
 // there: reported as "still registered", never as a bare "could not be
 // removed" that hides whether the reinstall even ran.
-Suite SelfRepairLadder__RemoveExitingNonZeroWithASurvivingRecordIsReportedByTheVerifier{"SelfRepairLadder.RemoveExitingNonZeroWithASurvivingRecordIsReportedByTheVerifier", [] {
+UTest SelfRepairLadder__RemoveExitingNonZeroWithASurvivingRecordIsReportedByTheVerifier{"SelfRepairLadder.RemoveExitingNonZeroWithASurvivingRecordIsReportedByTheVerifier", [] {
     FakeRunner f{.codes = {1, 1, 0}};   // install fails, remove "fails", install ok
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
                         [](const std::string&, const std::string&) {
@@ -191,7 +191,7 @@ Suite SelfRepairLadder__RemoveExitingNonZeroWithASurvivingRecordIsReportedByTheV
 }};
 
 // ------------------------------------------------- destructive-rung gates
-Suite SelfRepairLadder__NeverRemovesWhatTheIndexCannotSupplyAgain{"SelfRepairLadder.NeverRemovesWhatTheIndexCannotSupplyAgain", [] {
+UTest SelfRepairLadder__NeverRemovesWhatTheIndexCannotSupplyAgain{"SelfRepairLadder.NeverRemovesWhatTheIndexCannotSupplyAgain", [] {
     FakeRunner f{.codes = {1}};
     auto r = repair_one(task(/*reinstallable=*/false), RepairPolicy{},
                         runner_of(f));
@@ -201,7 +201,7 @@ Suite SelfRepairLadder__NeverRemovesWhatTheIndexCannotSupplyAgain{"SelfRepairLad
     expect(ne(r.note.find("not available from the index"), std::string::npos));
 }};
 
-Suite SelfRepairLadder__ReinstallCanBeDisabledWithoutDisablingRepair{"SelfRepairLadder.ReinstallCanBeDisabledWithoutDisablingRepair", [] {
+UTest SelfRepairLadder__ReinstallCanBeDisabledWithoutDisablingRepair{"SelfRepairLadder.ReinstallCanBeDisabledWithoutDisablingRepair", [] {
     FakeRunner f{.codes = {1}};
     RepairPolicy p{.allowNetwork = true, .allowReinstall = false};
     auto r = repair_one(task(), p, runner_of(f));
@@ -211,7 +211,7 @@ Suite SelfRepairLadder__ReinstallCanBeDisabledWithoutDisablingRepair{"SelfRepair
     expect(ne(r.note.find("not permitted"), std::string::npos));
 }};
 
-Suite SelfRepairLadder__ALocalOnlyPassRunsNothing{"SelfRepairLadder.ALocalOnlyPassRunsNothing", [] {
+UTest SelfRepairLadder__ALocalOnlyPassRunsNothing{"SelfRepairLadder.ALocalOnlyPassRunsNothing", [] {
     FakeRunner f{.codes = {0}};
     RepairPolicy p{.allowNetwork = false};
     auto r = repair_one(task(), p, runner_of(f));
@@ -228,7 +228,7 @@ Suite SelfRepairLadder__ALocalOnlyPassRunsNothing{"SelfRepairLadder.ALocalOnlyPa
 // subos still references it. R3 read that zero as "the entry is gone" and
 // reported the version REMOVED -- a claim about the user's disk that was not
 // true, made in the one message they are most likely to act on.
-Suite SelfRepairLadder__DoesNotClaimRemovalWhenTheRecordSurvives{"SelfRepairLadder.DoesNotClaimRemovalWhenTheRecordSurvives", [] {
+UTest SelfRepairLadder__DoesNotClaimRemovalWhenTheRecordSurvives{"SelfRepairLadder.DoesNotClaimRemovalWhenTheRecordSurvives", [] {
     FakeRunner f{.codes = {1, 0, 0}};   // install fails, remove 0, reinstall 0
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
                         [](const std::string&, const std::string&) {
@@ -251,7 +251,7 @@ Suite SelfRepairLadder__DoesNotClaimRemovalWhenTheRecordSurvives{"SelfRepairLadd
 // targets the release does not own, those are skipped, so the finding's entry
 // outlived the removal -- and the ladder read "records survived" as a reason
 // not to reinstall the package it had just taken out.
-Suite SelfRepairLadder__ReinstallsEvenWhenTheRecordSurvivedRemoval{"SelfRepairLadder.ReinstallsEvenWhenTheRecordSurvivedRemoval", [] {
+UTest SelfRepairLadder__ReinstallsEvenWhenTheRecordSurvivedRemoval{"SelfRepairLadder.ReinstallsEvenWhenTheRecordSurvivedRemoval", [] {
     FakeRunner f{.codes = {1, 0, 0}};
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
                         [](const std::string&, const std::string&) {
@@ -266,7 +266,7 @@ Suite SelfRepairLadder__ReinstallsEvenWhenTheRecordSurvivedRemoval{"SelfRepairLa
 
 // ...and when that reinstall fails, the message is the one that says the user
 // is now worse off, not the survivor diagnosis.
-Suite SelfRepairLadder__ReportsRemovedWhenTheFollowUpInstallFails{"SelfRepairLadder.ReportsRemovedWhenTheFollowUpInstallFails", [] {
+UTest SelfRepairLadder__ReportsRemovedWhenTheFollowUpInstallFails{"SelfRepairLadder.ReportsRemovedWhenTheFollowUpInstallFails", [] {
     FakeRunner f{.codes = {1, 0, 1}};
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
                         [](const std::string&, const std::string&) {
@@ -282,7 +282,7 @@ Suite SelfRepairLadder__ReportsRemovedWhenTheFollowUpInstallFails{"SelfRepairLad
 // have broken. The dependents provider is asked ONLY here -- see the next
 // test -- and its answer lands on the result, not folded into `note`'s own
 // wording, so a caller can render it however it wants.
-Suite SelfRepairLadder__RemovedButCouldNotReinstallNamesItsDependents{"SelfRepairLadder.RemovedButCouldNotReinstallNamesItsDependents", [] {
+UTest SelfRepairLadder__RemovedButCouldNotReinstallNamesItsDependents{"SelfRepairLadder.RemovedButCouldNotReinstallNamesItsDependents", [] {
     FakeRunner f{.codes = {1, 0, 1}};
     bool consulted = false;
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
@@ -310,7 +310,7 @@ Suite SelfRepairLadder__RemovedButCouldNotReinstallNamesItsDependents{"SelfRepai
 // shape ("remove --force did not drop it"). Paying for a dependents lookup
 // on every ladder run just to answer a question nobody asked would be the
 // wrong trade for what is otherwise a rare, worst-case diagnostic.
-Suite SelfRepairLadder__DependentsProviderIsNotConsultedWhenNotNeeded{"SelfRepairLadder.DependentsProviderIsNotConsultedWhenNotNeeded", [] {
+UTest SelfRepairLadder__DependentsProviderIsNotConsultedWhenNotNeeded{"SelfRepairLadder.DependentsProviderIsNotConsultedWhenNotNeeded", [] {
     {
         FakeRunner f{.codes = {0}};   // R2 succeeds
         bool consulted = false;
@@ -364,7 +364,7 @@ Suite SelfRepairLadder__DependentsProviderIsNotConsultedWhenNotNeeded{"SelfRepai
 // A caller that supplies nothing gets the old behaviour: no dependents, no
 // crash from an unset std::function. This is what every OTHER test above
 // (written before this provider existed) already relies on.
-Suite SelfRepairLadder__NoDependentsProviderMeansNoDependentsReported{"SelfRepairLadder.NoDependentsProviderMeansNoDependentsReported", [] {
+UTest SelfRepairLadder__NoDependentsProviderMeansNoDependentsReported{"SelfRepairLadder.NoDependentsProviderMeansNoDependentsReported", [] {
     FakeRunner f{.codes = {1, 0, 1}};
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
                         [](const std::string&, const std::string&) {
@@ -374,7 +374,7 @@ Suite SelfRepairLadder__NoDependentsProviderMeansNoDependentsReported{"SelfRepai
     expect(static_cast<bool>(r.dependents.empty()));
 }};
 
-Suite SelfRepairLadder__ProceedsWhenTheVerifierConfirmsTheRemoval{"SelfRepairLadder.ProceedsWhenTheVerifierConfirmsTheRemoval", [] {
+UTest SelfRepairLadder__ProceedsWhenTheVerifierConfirmsTheRemoval{"SelfRepairLadder.ProceedsWhenTheVerifierConfirmsTheRemoval", [] {
     FakeRunner f{.codes = {1, 0, 0}};
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
                         [](const std::string& t, const std::string& v) {
@@ -391,7 +391,7 @@ Suite SelfRepairLadder__ProceedsWhenTheVerifierConfirmsTheRemoval{"SelfRepairLad
 // The verifier only ever runs after a removal, so a repair that never reaches
 // R3 must not pay for it -- and, more importantly, a caller passing one must
 // not change what R2 does.
-Suite SelfRepairLadder__VerifierIsNotConsultedWhenReRegisterSucceeds{"SelfRepairLadder.VerifierIsNotConsultedWhenReRegisterSucceeds", [] {
+UTest SelfRepairLadder__VerifierIsNotConsultedWhenReRegisterSucceeds{"SelfRepairLadder.VerifierIsNotConsultedWhenReRegisterSucceeds", [] {
     FakeRunner f{.codes = {0}};
     bool consulted = false;
     auto r = repair_one(task(), RepairPolicy{}, runner_of(f),
@@ -409,7 +409,7 @@ Suite SelfRepairLadder__VerifierIsNotConsultedWhenReRegisterSucceeds{"SelfRepair
 
 // Names come from the versions DB, which recipes write, and the ladder builds
 // command lines for std::system. A metacharacter here is not a repair case.
-Suite SelfRepairLadder__RefusesNamesThatAreNotSafeForAShell{"SelfRepairLadder.RefusesNamesThatAreNotSafeForAShell", [] {
+UTest SelfRepairLadder__RefusesNamesThatAreNotSafeForAShell{"SelfRepairLadder.RefusesNamesThatAreNotSafeForAShell", [] {
     for (const auto& bad : {"gcc; rm -rf /", "gcc$(id)", "gcc`id`",
                             "gcc|tee", "gcc&", "gcc>out", "a b", "-rf"}) {
         FakeRunner f{.codes = {0}};
@@ -423,7 +423,7 @@ Suite SelfRepairLadder__RefusesNamesThatAreNotSafeForAShell{"SelfRepairLadder.Re
     }
 }};
 
-Suite SelfRepairLadder__RefusesVersionsThatAreNotSafeForAShell{"SelfRepairLadder.RefusesVersionsThatAreNotSafeForAShell", [] {
+UTest SelfRepairLadder__RefusesVersionsThatAreNotSafeForAShell{"SelfRepairLadder.RefusesVersionsThatAreNotSafeForAShell", [] {
     FakeRunner f{.codes = {0}};
     auto t = task();
     t.version = "1.0; touch /tmp/pwned";
@@ -440,7 +440,7 @@ Suite SelfRepairLadder__RefusesVersionsThatAreNotSafeForAShell{"SelfRepairLadder
 // was started by absolute path -- which is exactly how the upgrade simulation
 // runs a candidate build, so the released client on PATH would otherwise be
 // the one doing the work.
-Suite SelfRepairLadder__UsesTheInjectedClientPathForEveryRung{"SelfRepairLadder.UsesTheInjectedClientPathForEveryRung", [] {
+UTest SelfRepairLadder__UsesTheInjectedClientPathForEveryRung{"SelfRepairLadder.UsesTheInjectedClientPathForEveryRung", [] {
     FakeRunner f{.codes = {1, 0, 0}};   // force all three commands
     RepairPolicy p;
     p.client = "/opt/xlings/bin/xlings";
@@ -454,7 +454,7 @@ Suite SelfRepairLadder__UsesTheInjectedClientPathForEveryRung{"SelfRepairLadder.
     }
 }};
 
-Suite SelfRepairProbe__UsesTheInjectedClientToo{"SelfRepairProbe.UsesTheInjectedClientToo", [] {
+UTest SelfRepairProbe__UsesTheInjectedClientToo{"SelfRepairProbe.UsesTheInjectedClientToo", [] {
     FakeRunner f{.codes = {0}};
     expect(static_cast<bool>(probe_reinstallable("llvm", "20.1.7", runner_of(f),
                                     "/opt/xlings/bin/xlings")));
@@ -463,7 +463,7 @@ Suite SelfRepairProbe__UsesTheInjectedClientToo{"SelfRepairProbe.UsesTheInjected
 }};
 
 // ---------------------------------------------------------------- probe
-Suite SelfRepairProbe__ReinstallabilityComesFromInfoNotFromInstallsExitCode{"SelfRepairProbe.ReinstallabilityComesFromInfoNotFromInstallsExitCode", [] {
+UTest SelfRepairProbe__ReinstallabilityComesFromInfoNotFromInstallsExitCode{"SelfRepairProbe.ReinstallabilityComesFromInfoNotFromInstallsExitCode", [] {
     FakeRunner ok{.codes = {0}};
     expect(static_cast<bool>(probe_reinstallable("llvm", "20.1.7", runner_of(ok))));
     expect(fatal(eq(ok.ran.size(), 1u)));
@@ -475,14 +475,14 @@ Suite SelfRepairProbe__ReinstallabilityComesFromInfoNotFromInstallsExitCode{"Sel
     expect(!static_cast<bool>(probe_reinstallable("nope", "1.0", runner_of(absent))));
 }};
 
-Suite SelfRepairProbe__RefusesToProbeUnsafeNames{"SelfRepairProbe.RefusesToProbeUnsafeNames", [] {
+UTest SelfRepairProbe__RefusesToProbeUnsafeNames{"SelfRepairProbe.RefusesToProbeUnsafeNames", [] {
     FakeRunner f{.codes = {0}};
     expect(!static_cast<bool>(probe_reinstallable("gcc; id", "1.0", runner_of(f))));
     expect(static_cast<bool>(f.ran.empty()));
 }};
 
 // ---------------------------------------------------------------- hint
-Suite SelfRepairHint__AppearsOnlyWhenTheRecordedClientDiffers{"SelfRepairHint.AppearsOnlyWhenTheRecordedClientDiffers", [] {
+UTest SelfRepairHint__AppearsOnlyWhenTheRecordedClientDiffers{"SelfRepairHint.AppearsOnlyWhenTheRecordedClientDiffers", [] {
     auto hint = migration_hint("v0.4.69", "2026.7.28.1");
     expect(fatal(static_cast<bool>(hint.has_value())));
     expect(ne(hint->find("0.4.69"), std::string::npos));
@@ -495,7 +495,7 @@ Suite SelfRepairHint__AppearsOnlyWhenTheRecordedClientDiffers{"SelfRepairHint.Ap
 // After a successful --fix stamps the field, the hint has to stop. The `v`
 // prefix is written by self install and not by the stamp, so the comparison
 // must ignore it or the nag would survive its own cure.
-Suite SelfRepairHint__StopsOnceTheVersionsAgree{"SelfRepairHint.StopsOnceTheVersionsAgree", [] {
+UTest SelfRepairHint__StopsOnceTheVersionsAgree{"SelfRepairHint.StopsOnceTheVersionsAgree", [] {
     expect(!static_cast<bool>(migration_hint("2026.7.28.1", "2026.7.28.1").has_value()));
     expect(!static_cast<bool>(migration_hint("v2026.7.28.1", "2026.7.28.1").has_value()));
     expect(!static_cast<bool>(migration_hint("2026.7.28.1", "v2026.7.28.1").has_value()));
@@ -503,12 +503,12 @@ Suite SelfRepairHint__StopsOnceTheVersionsAgree{"SelfRepairHint.StopsOnceTheVers
 
 // A home with no recorded version has nothing to compare against; nagging
 // about it would be permanent and unactionable.
-Suite SelfRepairHint__SaysNothingWhenThereIsNoRecord{"SelfRepairHint.SaysNothingWhenThereIsNoRecord", [] {
+UTest SelfRepairHint__SaysNothingWhenThereIsNoRecord{"SelfRepairHint.SaysNothingWhenThereIsNoRecord", [] {
     expect(!static_cast<bool>(migration_hint("", "2026.7.28.1").has_value()));
     expect(!static_cast<bool>(migration_hint("v", "2026.7.28.1").has_value()));
 }};
 
-Suite SelfRepairShellSafety__AcceptsTheShapesRealPackagesUse{"SelfRepairShellSafety.AcceptsTheShapesRealPackagesUse", [] {
+UTest SelfRepairShellSafety__AcceptsTheShapesRealPackagesUse{"SelfRepairShellSafety.AcceptsTheShapesRealPackagesUse", [] {
     expect(static_cast<bool>(is_shell_safe_token("gcc")));
     expect(static_cast<bool>(is_shell_safe_token("linux-headers")));
     expect(static_cast<bool>(is_shell_safe_token("libc++.so.1")));
@@ -532,12 +532,12 @@ Suite SelfRepairShellSafety__AcceptsTheShapesRealPackagesUse{"SelfRepairShellSaf
 //
 // The rule is about the PROVIDER, not the version. Both directions matter and
 // the wrong implementation passes only one of them.
-Suite SelfUpdateLanding__ABareVersionIsTheIndexBuild{"SelfUpdateLanding.ABareVersionIsTheIndexBuild", [] {
+UTest SelfUpdateLanding__ABareVersionIsTheIndexBuild{"SelfUpdateLanding.ABareVersionIsTheIndexBuild", [] {
     expect(static_cast<bool>(xlings::xself::update_landed_on_index_build("2026.8.17.1")));
     expect(static_cast<bool>(xlings::xself::update_landed_on_index_build("0.4.51")));
 }};
 
-Suite SelfUpdateLanding__ALocalBuildIsNot{"SelfUpdateLanding.ALocalBuildIsNot", [] {
+UTest SelfUpdateLanding__ALocalBuildIsNot{"SelfUpdateLanding.ALocalBuildIsNot", [] {
     expect(!static_cast<bool>(xlings::xself::update_landed_on_index_build("local:0.4.51")));
 }};
 
@@ -545,7 +545,7 @@ Suite SelfUpdateLanding__ALocalBuildIsNot{"SelfUpdateLanding.ALocalBuildIsNot", 
 // the default index may record `xim:2026.9.2.1` -- and a sub-index records its
 // own namespace. Both ARE index builds. Judging them by "has a colon" reported
 // a successful upgrade as "nothing was upgraded" on a real home (#579).
-Suite SelfUpdateLanding__ANamespacedIndexBuildStillIs{"SelfUpdateLanding.ANamespacedIndexBuildStillIs", [] {
+UTest SelfUpdateLanding__ANamespacedIndexBuildStillIs{"SelfUpdateLanding.ANamespacedIndexBuildStillIs", [] {
     expect(static_cast<bool>(xlings::xself::update_landed_on_index_build("xim:2026.9.2.1")));
     expect(static_cast<bool>(xlings::xself::update_landed_on_index_build("scode:1.0")));
 }};
@@ -553,7 +553,7 @@ Suite SelfUpdateLanding__ANamespacedIndexBuildStillIs{"SelfUpdateLanding.ANamesp
 // The false positive that the obvious implementation ships with: an
 // already-current home changes nothing, and that is success. A check on "did
 // the version move" fails every no-op update.
-Suite SelfUpdateLanding__AnAlreadyCurrentHomeIsNotAFailure{"SelfUpdateLanding.AnAlreadyCurrentHomeIsNotAFailure", [] {
+UTest SelfUpdateLanding__AnAlreadyCurrentHomeIsNotAFailure{"SelfUpdateLanding.AnAlreadyCurrentHomeIsNotAFailure", [] {
     expect(static_cast<bool>(xlings::xself::update_landed_on_index_build("2026.8.17.1")))
         << "running `self update` twice must not start failing the second time";
 }};
@@ -561,6 +561,6 @@ Suite SelfUpdateLanding__AnAlreadyCurrentHomeIsNotAFailure{"SelfUpdateLanding.An
 // No observation is not a verdict -- the same rule entry_binary::version_of
 // follows. A workspace that records no active version has a different defect,
 // and this command must not claim to have diagnosed it.
-Suite SelfUpdateLanding__NoRecordedActiveVersionIsNotAVerdict{"SelfUpdateLanding.NoRecordedActiveVersionIsNotAVerdict", [] {
+UTest SelfUpdateLanding__NoRecordedActiveVersionIsNotAVerdict{"SelfUpdateLanding.NoRecordedActiveVersionIsNotAVerdict", [] {
     expect(static_cast<bool>(xlings::xself::update_landed_on_index_build("")));
 }};

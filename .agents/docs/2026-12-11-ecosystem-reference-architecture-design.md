@@ -362,7 +362,7 @@ openkal-platform 0.32.5 的版本组，都已合入、发布、镜像到 GitCode
 | 三 | B0–B3 | 导出点一：base 仓库 | X2a–X2d、X3d、T0 | 新仓库的 CI |
 | 三 | L0–L5 | 导出点二：luban 仓库、`luban-init`、系统登记 ok 格式、并入 luban-os-ci | X3b、X3c、X3e、X3f、B0 | 新仓库的 CI |
 | 三 | K1a–K2b、M8 | 机器的执行上下文与后端（kvm、hvf、whp）；H3：机器的 `gpu` 设备与渲染者，镜像经通道共用 | X3e、L1、K0、M6 | Luban 的机器与一个 ok 程序都画到 GPU 上 |
-| 并行 | X1c | 测试按 mtest 的标准布局（§10.4，D43）：`tests/requirements.toml` 改为 ledger 与 waiver；`tests/` 下的自定义目录归入 `unit`、`e2e`、`cts`、`bench` 与各自的数据目录；`Suite` 改为按类型的对象；`tools/ci/tests.py` 里 mtest 已有的部分删去，缺口（U2）提给 mtest；Luban 的 `luban/tests` 同样 | X1、U2 | 门禁只由 `mtest gate` 判定；仓库里没有自定义的测试配置文件；CI 一次 |
+| 并行 | X1c | 测试按 mtest 的标准布局（§10.4，D43）：`tests/requirements.toml` 改为 ledger 与 waiver；`tests/` 下的自定义目录归入 `unit`、`e2e`、`cts`、`bench` 与各自的数据目录；`Suite` 改为按类型的对象；`tools/ci/tests.py` 里 mtest 已有的部分删去，缺口（U2）提给 mtest；Luban 的 `luban/tests` 同样 | X1、U2（需求文件的迁移等 mtest 的 `gate --group`：今天按主机限定的条款靠 `tests.py` 逐个运行判定时的过滤） | 门禁只由 `mtest gate` 判定；仓库里没有自定义的测试配置文件；CI 一次 |
 
 与主线并行、不阻塞它的：openlifa 的迁移（D41，先 openas，再 openhal 0.5 发布后）；openkal 的候选缺口"一个事件循环
 等多个端点"（三个使用者齐了按 7.11 准入）；mcpp-index 的 CI 升到 mcpp 2026.12.12.1 并删去

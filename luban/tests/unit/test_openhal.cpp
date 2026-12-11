@@ -48,7 +48,7 @@ static_assert(openhal::Source<openhal::host::Host>);
 static_assert(openhal::Source<Fixed>);
 static_assert(!openhal::Source<int>);
 
-Suite OpenHal__ThisMachinesSourceConforms{"OpenHal.ThisMachinesSourceConforms", tag{"luban"}, tag{"area:luban"}, clause{"HAL-DEVICES"}, [] {
+UTest OpenHal__ThisMachinesSourceConforms{"OpenHal.ThisMachinesSourceConforms", tag{"luban"}, tag{"area:luban"}, clause{"HAL-DEVICES"}, [] {
     const openhal::host::Host here;
     const auto report = openhal::conformance::check(here);
     for (const auto& f : report.failed) expect(false) << f;
@@ -61,7 +61,7 @@ Suite OpenHal__ThisMachinesSourceConforms{"OpenHal.ThisMachinesSourceConforms", 
     }
 }};
 
-Suite OpenHal__TheCheckRefusesEachBrokenClause{"OpenHal.TheCheckRefusesEachBrokenClause", tag{"luban"}, tag{"area:luban"}, clause{"HAL-DEVICES"}, [] {
+UTest OpenHal__TheCheckRefusesEachBrokenClause{"OpenHal.TheCheckRefusesEachBrokenClause", tag{"luban"}, tag{"area:luban"}, clause{"HAL-DEVICES"}, [] {
     namespace c = openhal::conformance;
     const Device gpu{Kind::Gpu, "pci:0000:01:00.0", "A GPU", "nvidia", {}};
     {
@@ -130,7 +130,7 @@ static_assert(!openhal::Granter<Fixed>);
 // A grant is whole or unavailable with its reason (openhal 0.5, §12.2): the check
 // holds a whole grant and a reasoned refusal, and refuses a grant given in part and
 // a refusal that says nothing.
-Suite OpenHal__AGrantIsWholeOrUnavailableWithItsReason{"OpenHal.AGrantIsWholeOrUnavailableWithItsReason", tag{"luban"}, tag{"area:luban"}, clause{"HAL-GRANT-WHOLE"}, [] {
+UTest OpenHal__AGrantIsWholeOrUnavailableWithItsReason{"OpenHal.AGrantIsWholeOrUnavailableWithItsReason", tag{"luban"}, tag{"area:luban"}, clause{"HAL-GRANT-WHOLE"}, [] {
     namespace c = openhal::conformance;
     const std::vector<openhal::GrantRequest> asked{
         {Kind::Gpu, "pci:0000:01:00.0", "sandbox:dev", {"render", "compute"}},

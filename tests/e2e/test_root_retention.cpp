@@ -25,7 +25,7 @@ fs::path tool_payload(const tk::Home& home) {
 
 }  // namespace
 
-Suite RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt{"RootRetention.RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt{"RootRetention.RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("root-retention");
     auto created = home.xlings({"subos", "new", "box", "--rootfs"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
@@ -58,7 +58,7 @@ Suite RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt
     expect(static_cast<bool>(fs::exists(box / "root/usr/bin/fixture-tool"))) << rolled.transcript();
 }};
 
-Suite RootRetention__PruningTheLastHolderReleasesTheRetainedPayload{"RootRetention.PruningTheLastHolderReleasesTheRetainedPayload", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-GEN-RETAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E RootRetention__PruningTheLastHolderReleasesTheRetainedPayload{"RootRetention.PruningTheLastHolderReleasesTheRetainedPayload", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-GEN-RETAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("root-release");
     expect(fatal(eq(home.xlings({"subos", "new", "box", "--rootfs"}).exit_code, 0)));
     const auto box = home.dir() / "subos/box";
@@ -84,7 +84,7 @@ Suite RootRetention__PruningTheLastHolderReleasesTheRetainedPayload{"RootRetenti
     expect(static_cast<bool>(ledger->empty()));
 }};
 
-Suite RootRetention__ARootPointerThatNamesNoGenerationPrunesNothing{"RootRetention.ARootPointerThatNamesNoGenerationPrunesNothing", tag{"area:subos"}, clause{"ROOT-GEN-RETAIN"}, except{mcpplibs::mtest::platform::windows}, [] {
+E2E RootRetention__ARootPointerThatNamesNoGenerationPrunesNothing{"RootRetention.ARootPointerThatNamesNoGenerationPrunesNothing", tag{"area:subos"}, clause{"ROOT-GEN-RETAIN"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("root-prune-unknown");
     const auto box = home.dir() / "subos/box";
     for (int i = 0; i != 8; ++i) {
@@ -99,7 +99,7 @@ Suite RootRetention__ARootPointerThatNamesNoGenerationPrunesNothing{"RootRetenti
     expect(eq(rf::generations(box), before));
 }};
 
-Suite RootGeneration__ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem{"RootGeneration.ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem", tag{"area:subos"}, clause{"ROOT-GEN-DURABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E RootGeneration__ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem{"RootGeneration.ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem", tag{"area:subos"}, clause{"ROOT-GEN-DURABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("root-durable");
     expect(fatal(eq(home.xlings({"subos", "new", "box", "--rootfs"}).exit_code, 0)));
     auto env = kBox;
@@ -136,7 +136,7 @@ Suite RootGeneration__ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem
     expect(static_cast<bool>(fs::exists(box / rf::kGenerations / std::format(".{}.inventory", *generation))));
 }};
 
-Suite RootGeneration__ACommitPublishesLinksToLogicalPathsThatExistOnlyWhereTheRootIsUsed{"RootGeneration.ACommitPublishesLinksToLogicalPathsThatExistOnlyWhereTheRootIsUsed", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-GEN-ATOMIC"}, except{mcpplibs::mtest::platform::windows}, [] {
+E2E RootGeneration__ACommitPublishesLinksToLogicalPathsThatExistOnlyWhereTheRootIsUsed{"RootGeneration.ACommitPublishesLinksToLogicalPathsThatExistOnlyWhereTheRootIsUsed", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-GEN-ATOMIC"}, except{mcpplibs::mtest::platform::windows}, [] {
     // An exported image's generation names payloads at the image home's
     // path; at export time they live in the staging tree, not there.
     auto home = tk::Home::isolated("root-logical");
@@ -151,7 +151,7 @@ Suite RootGeneration__ACommitPublishesLinksToLogicalPathsThatExistOnlyWhereTheRo
     expect(static_cast<bool>(rf::switch_to(image, *placed, rf::Flush::Durable, rf::Verify::Tree)));
 }};
 
-Suite RootGeneration__ASwitchRefusesAGenerationWhosePayloadIsGone{"RootGeneration.ASwitchRefusesAGenerationWhosePayloadIsGone", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-SWITCH-SCALE"}, except{mcpplibs::mtest::platform::windows}, [] {
+E2E RootGeneration__ASwitchRefusesAGenerationWhosePayloadIsGone{"RootGeneration.ASwitchRefusesAGenerationWhosePayloadIsGone", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-SWITCH-SCALE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("root-switch-gone");
     const auto box = home.dir() / "subos/box";
     const auto payload = home.dir() / "data/xpkgs/fixture-x-tool/1";

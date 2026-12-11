@@ -9,7 +9,7 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-Suite Opencaps__ANeedIsMetByTheSameNameAtItsLevelOrHigher{"Opencaps.ANeedIsMetByTheSameNameAtItsLevelOrHigher", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CAPS"}, [] {
+UTest Opencaps__ANeedIsMetByTheSameNameAtItsLevelOrHigher{"Opencaps.ANeedIsMetByTheSameNameAtItsLevelOrHigher", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CAPS"}, [] {
     auto need = opencaps::parse_need("root-layout>=2");
     expect(fatal(static_cast<bool>(need)));
     expect(eq(need->name, "root-layout"));
@@ -44,7 +44,7 @@ Suite Opencaps__ANeedIsMetByTheSameNameAtItsLevelOrHigher{"Opencaps.ANeedIsMetBy
     expect(ne(behind[0].why().find("root-layout 1 is provided"), std::string::npos)) << behind[0].why();
 }};
 
-Suite Opencaps__WhatAPartProvidesIsRegistered{"Opencaps.WhatAPartProvidesIsRegistered", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CAPS"}, [] {
+UTest Opencaps__WhatAPartProvidesIsRegistered{"Opencaps.WhatAPartProvidesIsRegistered", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CAPS"}, [] {
     expect(eq(opencaps::known_level("root-layout"), 2));
     expect(eq(opencaps::known_level("nothing-such"), 0));
     // Every registered name is a valid name, and its levels run from 1 without a gap.

@@ -35,7 +35,7 @@ struct Box {
 
 }  // namespace
 
-Suite NativeSession__TheHomeRedirectLaunchesAsTheSupervisorsSessionInit{"NativeSession.TheHomeRedirectLaunchesAsTheSupervisorsSessionInit", tag{"area:subos"}, clause{"SESSION-NATIVE-SUPERVISED"}, [] {
+E2E NativeSession__TheHomeRedirectLaunchesAsTheSupervisorsSessionInit{"NativeSession.TheHomeRedirectLaunchesAsTheSupervisorsSessionInit", tag{"area:subos"}, clause{"SESSION-NATIVE-SUPERVISED"}, [] {
     // The mechanism the macOS supervisor stands on, on any host: a home
     // redirect is started as this binary's __session-init with its command
     // after it -- the same entry a Linux sandbox's supervisor starts.
@@ -55,7 +55,7 @@ Suite NativeSession__TheHomeRedirectLaunchesAsTheSupervisorsSessionInit{"NativeS
     expect(eq(xlings::confine::launch_argv(launched, std::nullopt, "/Applications/x/bin/xlings"), (std::vector<std::string>{"/Applications/x/bin/xlings", "__session-init", "--", "/bin/echo", "hi"})));
 }};
 
-Suite NativeSession__MacosRunsTheHomeRedirectUnderTheSupervisor{"NativeSession.MacosRunsTheHomeRedirectUnderTheSupervisor", tag{"area:subos"}, tag{"medium"}, clause{"SESSION-NATIVE-SUPERVISED"}, only{mcpplibs::mtest::platform::macos}, cap::xlings_bin, [] {
+E2E NativeSession__MacosRunsTheHomeRedirectUnderTheSupervisor{"NativeSession.MacosRunsTheHomeRedirectUnderTheSupervisor", tag{"area:subos"}, tag{"medium"}, clause{"SESSION-NATIVE-SUPERVISED"}, only{mcpplibs::mtest::platform::macos}, cap::xlings_bin, [] {
     Box box;
     expect(eq(box.exec({"--", "/bin/sh", "-c", "exit 3"}).exit_code, 3));
     expect(eq(box.exec({"--", "no-such-program"}).exit_code, 127));
@@ -75,7 +75,7 @@ Suite NativeSession__MacosRunsTheHomeRedirectUnderTheSupervisor{"NativeSession.M
     expect(!static_cast<bool>(fs::exists(box.home.dir() / "run" / "subos" / "box" / "session.json")));
 }};
 
-Suite NativeSession__WindowsRunsTheCommandInAJobAndEndsTheWholeTreeAtTheTimeout{"NativeSession.WindowsRunsTheCommandInAJobAndEndsTheWholeTreeAtTheTimeout", tag{"area:subos"}, tag{"medium"}, clause{"SESSION-NATIVE-SUPERVISED"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E NativeSession__WindowsRunsTheCommandInAJobAndEndsTheWholeTreeAtTheTimeout{"NativeSession.WindowsRunsTheCommandInAJobAndEndsTheWholeTreeAtTheTimeout", tag{"area:subos"}, tag{"medium"}, clause{"SESSION-NATIVE-SUPERVISED"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     Box box;
     expect(eq(box.exec({"--", "cmd.exe", "/c", "exit 3"}).exit_code, 3));
     const auto started = std::chrono::steady_clock::now();

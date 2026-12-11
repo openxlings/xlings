@@ -60,7 +60,7 @@ fs::path iso_of(tk::Home& home, std::string_view boot, bool info_table) {
 // (no xorriso): an El Torito EFI entry, and the hybrid GPT whose EFI system
 // partition is that same FAT image -- the layout xorriso's
 // -efi-boot-part --efi-boot-image --protective-msdos-label writes.
-Suite LubanImage__AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne{"LubanImage.AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
+UTest LubanImage__AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne{"LubanImage.AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
     auto home = tk::Home::isolated("luban-iso-bios");
     const auto iso = iso_of(home, "boot/limine/limine-bios-cd.bin", true);
     const auto before = fs::file_size(iso);
@@ -102,7 +102,7 @@ Suite LubanImage__AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne{"LubanImage.A
     }
 }};
 
-Suite LubanImage__AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage{"LubanImage.AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
+UTest LubanImage__AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage{"LubanImage.AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
     auto home = tk::Home::isolated("luban-iso-efi");
     const auto iso = iso_of(home, "boot/limine/limine-uefi-cd.bin", false);
     auto efi = image::iso_find(iso, "boot/limine/limine-uefi-cd.bin");
@@ -119,7 +119,7 @@ Suite LubanImage__AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage{"LubanImage.AnI
     expect(static_cast<bool>(image::read_gpt(iso)));
 }};
 
-Suite LubanCli__LubanIsReleasedAsTheXlingsItDrives{"LubanCli.LubanIsReleasedAsTheXlingsItDrives", tag{"area:luban"}, clause{"LUBAN-TOOL-SHIPPED"}, [] {
+UTest LubanCli__LubanIsReleasedAsTheXlingsItDrives{"LubanCli.LubanIsReleasedAsTheXlingsItDrives", tag{"area:luban"}, clause{"LUBAN-TOOL-SHIPPED"}, [] {
     expect(eq(luban::cli::kVersion, xlings::Info::VERSION))
         << "bump luban/os/cli/src/cli.cppm kVersion with mcpp.toml and src/core/config.cppm";
 }};

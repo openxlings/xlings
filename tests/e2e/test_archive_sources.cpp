@@ -151,7 +151,7 @@ bool netns_available_() {
 }  // namespace
 
 // X1: by content, under any name, at any depth.
-Suite ArchiveSources__ADirectoryAnswersByContentUnderAnyName{"ArchiveSources.ADirectoryAnswersByContentUnderAnyName", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, clause{"ARCHIVE-DIR-VERIFIED"}, [] {
+E2E ArchiveSources__ADirectoryAnswersByContentUnderAnyName{"ArchiveSources.ADirectoryAnswersByContentUnderAnyName", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, clause{"ARCHIVE-DIR-VERIFIED"}, [] {
     auto home = tk::Home::isolated("archives-by-content");
     const auto dir = home.root() / "archives";
     tk::write_file(dir / "a" / "b" / "c" / "whatever name.dat", "the bytes");
@@ -171,7 +171,7 @@ Suite ArchiveSources__ADirectoryAnswersByContentUnderAnyName{"ArchiveSources.ADi
 
 // X1: the memo follows a file whose size or mtime changed, and forgets one
 // that is gone.
-Suite ArchiveSources__TheDirectoryIndexFollowsAChangedFile{"ArchiveSources.TheDirectoryIndexFollowsAChangedFile", tag{"area:xim"}, clause{"ARCHIVE-DIR-INDEX"}, [] {
+E2E ArchiveSources__TheDirectoryIndexFollowsAChangedFile{"ArchiveSources.TheDirectoryIndexFollowsAChangedFile", tag{"area:xim"}, clause{"ARCHIVE-DIR-INDEX"}, [] {
     auto home = tk::Home::isolated("archives-index");
     const auto dir = home.root() / "archives";
     const auto file = dir / "payload";
@@ -197,7 +197,7 @@ Suite ArchiveSources__TheDirectoryIndexFollowsAChangedFile{"ArchiveSources.TheDi
 // The manifest: a reader ignores what it does not know, and a writer keeps
 // it -- another program's tables (mcpp's [[git]]) and the keys a later format
 // 1 adds to the tables it knows.
-Suite ArchiveSources__ABundleManifestKeepsWhatItDoesNotKnow{"ArchiveSources.ABundleManifestKeepsWhatItDoesNotKnow", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, [] {
+E2E ArchiveSources__ABundleManifestKeepsWhatItDoesNotKnow{"ArchiveSources.ABundleManifestKeepsWhatItDoesNotKnow", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, [] {
     const std::string text = R"(# written by hand
 [bundle]
 format = 1
@@ -266,7 +266,7 @@ path = "index/fixture"
 // X1: XLINGS_ARCHIVES (several entries) before `archives` (one relative to
 // the home), by content; a file under the URL's own name whose bytes differ
 // is not taken.
-Suite ArchiveSources__DirectoriesAnswerInOrderAndOnlyByContent{"ArchiveSources.DirectoriesAnswerInOrderAndOnlyByContent", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, clause{"ARCHIVE-DIR-VERIFIED"}, clause{"ARCHIVE-DIR-ORDER"}, clause{"ARCHIVE-CONFIG"}, cap::xlings_bin, [] {
+E2E ArchiveSources__DirectoriesAnswerInOrderAndOnlyByContent{"ArchiveSources.DirectoriesAnswerInOrderAndOnlyByContent", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, clause{"ARCHIVE-DIR-VERIFIED"}, clause{"ARCHIVE-DIR-ORDER"}, clause{"ARCHIVE-CONFIG"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-order");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     auto config = config_(f);
@@ -299,7 +299,7 @@ Suite ArchiveSources__DirectoriesAnswerInOrderAndOnlyByContent{"ArchiveSources.D
 }};
 
 // The configuration of `archives`.
-Suite ArchiveSources__ConfigAddsAndRemovesArchiveDirectories{"ArchiveSources.ConfigAddsAndRemovesArchiveDirectories", tag{"area:xim"}, clause{"ARCHIVE-CONFIG"}, cap::xlings_bin, [] {
+E2E ArchiveSources__ConfigAddsAndRemovesArchiveDirectories{"ArchiveSources.ConfigAddsAndRemovesArchiveDirectories", tag{"area:xim"}, clause{"ARCHIVE-CONFIG"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-config");
     const auto dir = home.root() / "archives";
     fs::create_directories(dir);
@@ -320,7 +320,7 @@ Suite ArchiveSources__ConfigAddsAndRemovesArchiveDirectories{"ArchiveSources.Con
 }};
 
 // The download cache before `install --from` before XLINGS_ARCHIVES.
-Suite ArchiveSources__TheCacheThenFromThenTheEnvironment{"ArchiveSources.TheCacheThenFromThenTheEnvironment", tag{"area:xim"}, clause{"ARCHIVE-DIR-ORDER"}, cap::xlings_bin, [] {
+E2E ArchiveSources__TheCacheThenFromThenTheEnvironment{"ArchiveSources.TheCacheThenFromThenTheEnvironment", tag{"area:xim"}, clause{"ARCHIVE-DIR-ORDER"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-cache-first");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -343,7 +343,7 @@ Suite ArchiveSources__TheCacheThenFromThenTheEnvironment{"ArchiveSources.TheCach
 
 // A memo that claims a digest its file no longer has (same size and mtime,
 // other bytes) is caught when the file is taken, and the file is not used.
-Suite ArchiveSources__AStaleMemoEntryIsNotTrusted{"ArchiveSources.AStaleMemoEntryIsNotTrusted", tag{"area:xim"}, clause{"ARCHIVE-DIR-VERIFIED"}, clause{"ARCHIVE-DIR-INDEX"}, cap::xlings_bin, [] {
+E2E ArchiveSources__AStaleMemoEntryIsNotTrusted{"ArchiveSources.AStaleMemoEntryIsNotTrusted", tag{"area:xim"}, clause{"ARCHIVE-DIR-VERIFIED"}, clause{"ARCHIVE-DIR-INDEX"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-stale-memo");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -370,7 +370,7 @@ Suite ArchiveSources__AStaleMemoEntryIsNotTrusted{"ArchiveSources.AStaleMemoEntr
 
 // A symbolic link in an archive directory is taken as the file it names: the
 // cache holds the bytes, not a link that dangles once it is beside them.
-Suite ArchiveSources__ALinkIsTakenAsTheFileItNames{"ArchiveSources.ALinkIsTakenAsTheFileItNames", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
+E2E ArchiveSources__ALinkIsTakenAsTheFileItNames{"ArchiveSources.ALinkIsTakenAsTheFileItNames", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("archives-link");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -391,7 +391,7 @@ Suite ArchiveSources__ALinkIsTakenAsTheFileItNames{"ArchiveSources.ALinkIsTakenA
 // host lets a user make one, else with XLINGS_NET_UNREACHABLE (either way the
 // server is gone by then). gamma states no sha256: the bundle's manifest
 // names its bytes.
-Suite ArchiveSources__ABundleInstallsWhereThereIsNoNetwork{"ArchiveSources.ABundleInstallsWhereThereIsNoNetwork", tag{"area:xim"}, tag{"medium"}, clause{"ARCHIVE-BUNDLE-ROUNDTRIP"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, clause{"ARCHIVE-BUNDLE-NO-SHA"}, clause{"ARCHIVE-BUNDLE-SNAPSHOTS"}, cap::xlings_bin, [] {
+E2E ArchiveSources__ABundleInstallsWhereThereIsNoNetwork{"ArchiveSources.ABundleInstallsWhereThereIsNoNetwork", tag{"area:xim"}, tag{"medium"}, clause{"ARCHIVE-BUNDLE-ROUNDTRIP"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, clause{"ARCHIVE-BUNDLE-NO-SHA"}, clause{"ARCHIVE-BUNDLE-SNAPSHOTS"}, cap::xlings_bin, [] {
     auto online = tk::Home::isolated("archives-bundle-online");
     const auto root = online.root() / "fixture";
     fs::create_directories(root / "served");
@@ -458,7 +458,7 @@ Suite ArchiveSources__ABundleInstallsWhereThereIsNoNetwork{"ArchiveSources.ABund
 }};
 
 // The archives of another host's closure.
-Suite ArchiveSources__ADownloadForAnotherHostTakesThatHostsArchives{"ArchiveSources.ADownloadForAnotherHostTakesThatHostsArchives", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-HOST"}, cap::xlings_bin, [] {
+E2E ArchiveSources__ADownloadForAnotherHostTakesThatHostsArchives{"ArchiveSources.ADownloadForAnotherHostTakesThatHostsArchives", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-HOST"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-host");
     const auto root = home.root() / "fixture";
     fs::create_directories(root / "served");
@@ -488,7 +488,7 @@ Suite ArchiveSources__ADownloadForAnotherHostTakesThatHostsArchives{"ArchiveSour
 
 // A manifest that cannot be read stops `download --to` before anything is
 // written into its directory.
-Suite ArchiveSources__AnUnreadableManifestStopsADownload{"ArchiveSources.AnUnreadableManifestStopsADownload", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, cap::xlings_bin, [] {
+E2E ArchiveSources__AnUnreadableManifestStopsADownload{"ArchiveSources.AnUnreadableManifestStopsADownload", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-unreadable");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -502,7 +502,7 @@ Suite ArchiveSources__AnUnreadableManifestStopsADownload{"ArchiveSources.AnUnrea
 }};
 
 // X2: what no source has is said once, all of it, with the way out.
-Suite ArchiveSources__ArchivesNoSourceHasAreListedTogether{"ArchiveSources.ArchivesNoSourceHasAreListedTogether", tag{"area:xim"}, clause{"ARCHIVE-UNAVAILABLE"}, cap::xlings_bin, [] {
+E2E ArchiveSources__ArchivesNoSourceHasAreListedTogether{"ArchiveSources.ArchivesNoSourceHasAreListedTogether", tag{"area:xim"}, clause{"ARCHIVE-UNAVAILABLE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-missing");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -525,7 +525,7 @@ Suite ArchiveSources__ArchivesNoSourceHasAreListedTogether{"ArchiveSources.Archi
 
 // A download the network was asked for and failed is reported once, by its
 // package, with what failed -- not again as an archive no source had.
-Suite ArchiveSources__ANetworkFailureIsReportedOnceWithItsReason{"ArchiveSources.ANetworkFailureIsReportedOnceWithItsReason", tag{"area:xim"}, clause{"ARCHIVE-UNAVAILABLE"}, cap::xlings_bin, [] {
+E2E ArchiveSources__ANetworkFailureIsReportedOnceWithItsReason{"ArchiveSources.ANetworkFailureIsReportedOnceWithItsReason", tag{"area:xim"}, clause{"ARCHIVE-UNAVAILABLE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-404");
     const auto root = home.root() / "fixture";
     fs::create_directories(root / "nothing");

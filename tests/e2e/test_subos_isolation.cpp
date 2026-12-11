@@ -40,7 +40,7 @@ std::string trim(std::string s) {
 
 }  // namespace
 
-Suite SubosIsolation__OnlyAllowListedEnvironmentEnters{"SubosIsolation.OnlyAllowListedEnvironmentEnters", tag{"area:subos"}, tag{"medium"}, clause{"F3"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F3"}, [] {
+E2E SubosIsolation__OnlyAllowListedEnvironmentEnters{"SubosIsolation.OnlyAllowListedEnvironmentEnters", tag{"area:subos"}, tag{"medium"}, clause{"F3"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F3"}, [] {
     Box box;
     auto r = box.run("env", {{"GITHUB_TOKEN", "do-not-leak"}, {"SSH_AUTH_SOCK", "/tmp/agent"},
                              {"EDITOR", "vi"}, {"LANG", "C.UTF-8"}});
@@ -51,7 +51,7 @@ Suite SubosIsolation__OnlyAllowListedEnvironmentEnters{"SubosIsolation.OnlyAllow
     expect(ne(r.out.find("XLINGS_SUBOS_MODE=sandbox"), std::string::npos)) << r.out;
 }};
 
-Suite SubosIsolation__HostProcessesAreInvisible{"SubosIsolation.HostProcessesAreInvisible", tag{"area:subos"}, tag{"medium"}, clause{"F4"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F4"}, [] {
+E2E SubosIsolation__HostProcessesAreInvisible{"SubosIsolation.HostProcessesAreInvisible", tag{"area:subos"}, tag{"medium"}, clause{"F4"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F4"}, [] {
     Box box;
     auto r = box.run("ls /proc | grep -c '^[0-9][0-9]*$'");
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
@@ -64,7 +64,7 @@ Suite SubosIsolation__HostProcessesAreInvisible{"SubosIsolation.HostProcessesAre
     expect(lt(std::stoi(last), 10)) << r.out;
 }};
 
-Suite SubosIsolation__ANonInteractiveCommandHasNoControllingTerminal{"SubosIsolation.ANonInteractiveCommandHasNoControllingTerminal", tag{"area:subos"}, tag{"medium"}, clause{"F8"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F8"}, [] {
+E2E SubosIsolation__ANonInteractiveCommandHasNoControllingTerminal{"SubosIsolation.ANonInteractiveCommandHasNoControllingTerminal", tag{"area:subos"}, tag{"medium"}, clause{"F8"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F8"}, [] {
     Box box;
     // The case that matters: run from a terminal with stdin redirected. The
     // caller HAS a controlling terminal; the command inside must not, or it
@@ -81,7 +81,7 @@ Suite SubosIsolation__ANonInteractiveCommandHasNoControllingTerminal{"SubosIsola
     expect(ne(r.out.find("TTY_NR=0"), std::string::npos)) << r.transcript();
 }};
 
-Suite SubosIsolation__AnInteractiveSandboxCannotInjectIntoTheTerminal{"SubosIsolation.AnInteractiveSandboxCannotInjectIntoTheTerminal", tag{"area:subos"}, tag{"medium"}, clause{"F8"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F8"}, [] {
+E2E SubosIsolation__AnInteractiveSandboxCannotInjectIntoTheTerminal{"SubosIsolation.AnInteractiveSandboxCannotInjectIntoTheTerminal", tag{"area:subos"}, tag{"medium"}, clause{"F8"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F8"}, [] {
     Box box;
     tk::RunOptions o;
     o.argv = {"subos", "use", box.name, "--sandbox", "--cmd",
@@ -99,7 +99,7 @@ Suite SubosIsolation__AnInteractiveSandboxCannotInjectIntoTheTerminal{"SubosIsol
     expect(ne(r.out.find("TIOCSTI-ERRNO 1"), std::string::npos)) << r.transcript();
 }};
 
-Suite SubosIsolation__AFailedProbeQuotesBwrapAndNeverAdvisesASysctl{"SubosIsolation.AFailedProbeQuotesBwrapAndNeverAdvisesASysctl", tag{"area:subos"}, tag{"medium"}, clause{"F12"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosIsolation__AFailedProbeQuotesBwrapAndNeverAdvisesASysctl{"SubosIsolation.AFailedProbeQuotesBwrapAndNeverAdvisesASysctl", tag{"area:subos"}, tag{"medium"}, clause{"F12"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("probe-text");
     // A root-owned or system bwrap is tried before the payload, so the fake
     // below is only reached on a host where none of those works.
@@ -121,7 +121,7 @@ Suite SubosIsolation__AFailedProbeQuotesBwrapAndNeverAdvisesASysctl{"SubosIsolat
     expect(eq(all.find("sysctl -w"), std::string::npos)) << all;
 }};
 
-Suite SubosIsolation__LandlockFencesWritesWithoutANamespace{"SubosIsolation.LandlockFencesWritesWithoutANamespace", tag{"area:subos"}, tag{"medium"}, clause{"ISO-LANDLOCK"}, clause{"XIM-WORKER-REMOTE-HOME"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::landlock, tag{"proves:isolation"}, clause{"isolation:ISO-LANDLOCK"}, clause{"isolation:XIM-WORKER-REMOTE-HOME"}, [] {
+E2E SubosIsolation__LandlockFencesWritesWithoutANamespace{"SubosIsolation.LandlockFencesWritesWithoutANamespace", tag{"area:subos"}, tag{"medium"}, clause{"ISO-LANDLOCK"}, clause{"XIM-WORKER-REMOTE-HOME"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::landlock, tag{"proves:isolation"}, clause{"isolation:ISO-LANDLOCK"}, clause{"isolation:XIM-WORKER-REMOTE-HOME"}, [] {
     auto home = tk::Home::isolated("landlock");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto outside = home.root() / "outside";

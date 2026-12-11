@@ -62,7 +62,7 @@ end
 
 }  // namespace
 
-Suite HookRuntime__AHostMachineLikeRootRunsAHooksDownloadedProgram{"HookRuntime.AHostMachineLikeRootRunsAHooksDownloadedProgram", tag{"area:xim"}, tag{"slow"}, clause{"HOOK-RUNTIME-CONTRACT"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::bwrap, cap::userns, cap::network, [] {
+E2E HookRuntime__AHostMachineLikeRootRunsAHooksDownloadedProgram{"HookRuntime.AHostMachineLikeRootRunsAHooksDownloadedProgram", tag{"area:xim"}, tag{"slow"}, clause{"HOOK-RUNTIME-CONTRACT"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::bwrap, cap::userns, cap::network, [] {
     const bool arm = std::string_view(xlings::platform::build_arch()) != "x86_64";
     const std::string stdDir = arm ? "lib" : "lib64";
     const std::string standard = arm ? "/lib/ld-linux-aarch64.so.1" : "/lib64/ld-linux-x86-64.so.2";

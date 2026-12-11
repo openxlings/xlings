@@ -104,7 +104,7 @@ bool present_(const fs::path& p) {
 //
 // So this test is load-bearing twice: it asserts something true, and it must
 // stay above the fixture.
-Suite ReleaseFilePlacements__AnUnregisteredCoordinateAnswersNothing{"ReleaseFilePlacements.AnUnregisteredCoordinateAnswersNothing", [] {
+UTest ReleaseFilePlacements__AnUnregisteredCoordinateAnswersNothing{"ReleaseFilePlacements.AnUnregisteredCoordinateAnswersNothing", [] {
     VersionDB db;
     db["demo"].type = "program";
     expect(static_cast<bool>(xlings::xvm::release_file_placements(db, "demo", "1.0.0", kNoHome).empty()));
@@ -166,7 +166,7 @@ void declare_release_(VersionDB& db,
 // -- what the detach path asked for three releases running -- is empty for
 // every release that has ever declared one, so the sysroot teardown reclaimed
 // nothing and reported nothing.
-Suite ReleaseFilePlacements__WalksMembersRatherThanThePackageName{"ReleaseFilePlacements.WalksMembersRatherThanThePackageName", [] {
+UTest ReleaseFilePlacements__WalksMembersRatherThanThePackageName{"ReleaseFilePlacements.WalksMembersRatherThanThePackageName", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
@@ -191,7 +191,7 @@ Suite ReleaseFilePlacements__WalksMembersRatherThanThePackageName{"ReleaseFilePl
                                      "usr/include/demo/b.h"})));
 }};
 
-Suite ReleaseFilePlacements__AskingAboutAMemberFindsTheWholeRelease{"ReleaseFilePlacements.AskingAboutAMemberFindsTheWholeRelease", [] {
+UTest ReleaseFilePlacements__AskingAboutAMemberFindsTheWholeRelease{"ReleaseFilePlacements.AskingAboutAMemberFindsTheWholeRelease", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
@@ -203,7 +203,7 @@ Suite ReleaseFilePlacements__AskingAboutAMemberFindsTheWholeRelease{"ReleaseFile
                   .size(), 2u));
 }};
 
-Suite ReleaseFilePlacements__ARejectedDestinationYieldsNoPlacement{"ReleaseFilePlacements.ARejectedDestinationYieldsNoPlacement", [] {
+UTest ReleaseFilePlacements__ARejectedDestinationYieldsNoPlacement{"ReleaseFilePlacements.ARejectedDestinationYieldsNoPlacement", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
@@ -218,7 +218,7 @@ Suite ReleaseFilePlacements__ARejectedDestinationYieldsNoPlacement{"ReleaseFileP
 // Taking something out must not depend on understanding what put it in: a
 // release whose group metadata no longer resolves still has to be removable,
 // or the user is left with no command that gets them out.
-Suite ReleaseFilePlacements__FallsBackToTheNamedEntryWhenTheReleaseIsBroken{"ReleaseFilePlacements.FallsBackToTheNamedEntryWhenTheReleaseIsBroken", [] {
+UTest ReleaseFilePlacements__FallsBackToTheNamedEntryWhenTheReleaseIsBroken{"ReleaseFilePlacements.FallsBackToTheNamedEntryWhenTheReleaseIsBroken", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"}});
@@ -235,7 +235,7 @@ Suite ReleaseFilePlacements__FallsBackToTheNamedEntryWhenTheReleaseIsBroken{"Rel
 // ============================================================
 // What happens to a destination the release stops wanting?
 // ============================================================
-Suite ReclaimDeclaredAssets__RemovesWhatNothingActiveDeclares{"ReclaimDeclaredAssets.RemovesWhatNothingActiveDeclares", [] {
+UTest ReclaimDeclaredAssets__RemovesWhatNothingActiveDeclares{"ReclaimDeclaredAssets.RemovesWhatNothingActiveDeclares", [] {
     const auto root = scratch_("reclaim-basic");
     const auto payload = root / "store" / "demo" / "1.0.0";
     const auto subos = root / "subos";
@@ -274,7 +274,7 @@ Suite ReclaimDeclaredAssets__RemovesWhatNothingActiveDeclares{"ReclaimDeclaredAs
 //
 // Re-pointing restores the only declaration left standing. It is not a guess
 // about which package should win.
-Suite ReclaimDeclaredAssets__RePointsADestinationAnotherActiveReleaseDeclares{"ReclaimDeclaredAssets.RePointsADestinationAnotherActiveReleaseDeclares", [] {
+UTest ReclaimDeclaredAssets__RePointsADestinationAnotherActiveReleaseDeclares{"ReclaimDeclaredAssets.RePointsADestinationAnotherActiveReleaseDeclares", [] {
     const auto root = scratch_("reclaim-contested");
     const auto storeRoot = root / "store";
     const auto goingPayload = storeRoot / "going" / "1.0.0";
@@ -323,7 +323,7 @@ Suite ReclaimDeclaredAssets__RePointsADestinationAnotherActiveReleaseDeclares{"R
 // installed but not opted into this subos declares nothing about this
 // subos's sysroot, so leaving the link would leave a pointer into a payload
 // this operation is deleting.
-Suite ReclaimDeclaredAssets__RemovesWhenTheSurvivingClaimIsNotActiveHere{"ReclaimDeclaredAssets.RemovesWhenTheSurvivingClaimIsNotActiveHere", [] {
+UTest ReclaimDeclaredAssets__RemovesWhenTheSurvivingClaimIsNotActiveHere{"ReclaimDeclaredAssets.RemovesWhenTheSurvivingClaimIsNotActiveHere", [] {
     const auto root = scratch_("reclaim-inactive-claim");
     const auto storeRoot = root / "store";
     const auto payload = storeRoot / "other" / "2.0.0";
@@ -355,7 +355,7 @@ Suite ReclaimDeclaredAssets__RemovesWhenTheSurvivingClaimIsNotActiveHere{"Reclai
 // POSIX only: on Windows the asset is a hard link or a copy, which carries no
 // origin, so the database is the only authority there and this question
 // cannot be asked at all.
-Suite ReclaimDeclaredAssets__LeavesALinkThatPointsSomewhereElse{"ReclaimDeclaredAssets.LeavesALinkThatPointsSomewhereElse", except{mcpplibs::mtest::platform::windows}, [] {
+UTest ReclaimDeclaredAssets__LeavesALinkThatPointsSomewhereElse{"ReclaimDeclaredAssets.LeavesALinkThatPointsSomewhereElse", except{mcpplibs::mtest::platform::windows}, [] {
     const auto root = scratch_("reclaim-drift");
     const auto storeRoot = root / "store";
     const auto elsewhere = root / "elsewhere";
@@ -377,7 +377,7 @@ Suite ReclaimDeclaredAssets__LeavesALinkThatPointsSomewhereElse{"ReclaimDeclared
     fs::remove_all(root, ec);
 }};
 
-Suite PruneEmptyAssetDirs__StopsBeforeTheSysrootsOwnShape{"PruneEmptyAssetDirs.StopsBeforeTheSysrootsOwnShape", [] {
+UTest PruneEmptyAssetDirs__StopsBeforeTheSysrootsOwnShape{"PruneEmptyAssetDirs.StopsBeforeTheSysrootsOwnShape", [] {
     const auto root = scratch_("prune");
     const auto subos = root / "subos";
     fs::create_directories(subos / "usr" / "include" / "glib-2.0" / "gio");
@@ -394,7 +394,7 @@ Suite PruneEmptyAssetDirs__StopsBeforeTheSysrootsOwnShape{"PruneEmptyAssetDirs.S
     fs::remove_all(root, ec);
 }};
 
-Suite PruneEmptyAssetDirs__StopsAtADirectoryThatStillHoldsSomething{"PruneEmptyAssetDirs.StopsAtADirectoryThatStillHoldsSomething", [] {
+UTest PruneEmptyAssetDirs__StopsAtADirectoryThatStillHoldsSomething{"PruneEmptyAssetDirs.StopsAtADirectoryThatStillHoldsSomething", [] {
     const auto root = scratch_("prune-nonempty");
     const auto subos = root / "subos";
     fs::create_directories(subos / "usr" / "include" / "X11" / "extensions");
@@ -411,7 +411,7 @@ Suite PruneEmptyAssetDirs__StopsAtADirectoryThatStillHoldsSomething{"PruneEmptyA
     fs::remove_all(root, ec);
 }};
 
-Suite PruneEmptyAssetDirs__RefusesAPathOutsideTheSubos{"PruneEmptyAssetDirs.RefusesAPathOutsideTheSubos", [] {
+UTest PruneEmptyAssetDirs__RefusesAPathOutsideTheSubos{"PruneEmptyAssetDirs.RefusesAPathOutsideTheSubos", [] {
     const auto root = scratch_("prune-escape");
     fs::create_directories(root / "subos");
     fs::create_directories(root / "outside" / "deep" / "deeper");
@@ -442,7 +442,7 @@ Suite PruneEmptyAssetDirs__RefusesAPathOutsideTheSubos{"PruneEmptyAssetDirs.Refu
 // the directory link becomes a real directory holding one link per entry the
 // payload offered. Whichever of two packages sharing a directory is installed
 // first, neither loses a header.
-Suite PlaceAsset__DoesNotWriteThroughAPayloadDirectoryLink{"PlaceAsset.DoesNotWriteThroughAPayloadDirectoryLink", except{mcpplibs::mtest::platform::windows}, [] {
+UTest PlaceAsset__DoesNotWriteThroughAPayloadDirectoryLink{"PlaceAsset.DoesNotWriteThroughAPayloadDirectoryLink", except{mcpplibs::mtest::platform::windows}, [] {
     const auto store = xlings::Config::paths().dataDir / "xpkgs";
     const auto owner = store / "test-owner" / "1.0.0" / "include" / "scsi";
     const auto newcomer =
@@ -487,7 +487,7 @@ Suite PlaceAsset__DoesNotWriteThroughAPayloadDirectoryLink{"PlaceAsset.DoesNotWr
 // state the binding group exists to make unrepresentable. A declared asset
 // has no ownership contest: its destination is decided by the declaration and
 // by nothing else.
-Suite PlanUseSwitch__ReclaimsAssetsTheIncomingReleaseDoesNotDeclare{"PlanUseSwitch.ReclaimsAssetsTheIncomingReleaseDoesNotDeclare", [] {
+UTest PlanUseSwitch__ReclaimsAssetsTheIncomingReleaseDoesNotDeclare{"PlanUseSwitch.ReclaimsAssetsTheIncomingReleaseDoesNotDeclare", [] {
     VersionDB db;
     declare_release_(db, "demo", "2.0.0", "/pkg/demo/2.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
@@ -533,7 +533,7 @@ Suite PlanUseSwitch__ReclaimsAssetsTheIncomingReleaseDoesNotDeclare{"PlanUseSwit
 //
 // Tested directly because the two call sites are one line each and the
 // interesting behaviour is all here.
-Suite CleanupRemovedFileArtifacts__ReclaimsExactlyTheRemovedFilesEntries{"CleanupRemovedFileArtifacts.ReclaimsExactlyTheRemovedFilesEntries", [] {
+UTest CleanupRemovedFileArtifacts__ReclaimsExactlyTheRemovedFilesEntries{"CleanupRemovedFileArtifacts.ReclaimsExactlyTheRemovedFilesEntries", [] {
     const auto root = scratch_("cleanup-removed");
     const auto storeRoot = root / "store";
     const auto payload = storeRoot / "going" / "1.0.0";
@@ -571,7 +571,7 @@ Suite CleanupRemovedFileArtifacts__ReclaimsExactlyTheRemovedFilesEntries{"Cleanu
 // able to steer a delete. The registration layer already refuses such a
 // destination, so reaching this state means the file was edited by hand --
 // which is exactly when re-checking is worth its cost.
-Suite CleanupRemovedFileArtifacts__RefusesADestinationTheRulesWouldNotAllow{"CleanupRemovedFileArtifacts.RefusesADestinationTheRulesWouldNotAllow", [] {
+UTest CleanupRemovedFileArtifacts__RefusesADestinationTheRulesWouldNotAllow{"CleanupRemovedFileArtifacts.RefusesADestinationTheRulesWouldNotAllow", [] {
     const auto root = scratch_("cleanup-escape");
     const auto subos = root / "subos";
     const auto outside = root / "outside";
@@ -606,7 +606,7 @@ Suite CleanupRemovedFileArtifacts__RefusesADestinationTheRulesWouldNotAllow{"Cle
 // giving up linux-headers in one subos emptied `include/scsi/fc/` out of its
 // payload -- four headers gone from a package that was still installed and
 // still active in another subos.
-Suite ReclaimDeclaredAssets__NeverRemovesThroughAPayloadDirectoryLink{"ReclaimDeclaredAssets.NeverRemovesThroughAPayloadDirectoryLink", except{mcpplibs::mtest::platform::windows}, [] {
+UTest ReclaimDeclaredAssets__NeverRemovesThroughAPayloadDirectoryLink{"ReclaimDeclaredAssets.NeverRemovesThroughAPayloadDirectoryLink", except{mcpplibs::mtest::platform::windows}, [] {
     const auto root = scratch_("reclaim-through-link");
     const auto storeRoot = root / "store";
     const auto payload = storeRoot / "pkg" / "1.0.0" / "include" / "sub";
@@ -636,7 +636,7 @@ Suite ReclaimDeclaredAssets__NeverRemovesThroughAPayloadDirectoryLink{"ReclaimDe
 // this time, so nothing reclaims it, and a later removal of a leaf beneath it
 // deletes inside the payload (see the test above). Every FILE gets its own
 // link; every directory gets a real directory.
-Suite PlaceAsset__UnwrapsSubdirectoriesRatherThanRelinkingThem{"PlaceAsset.UnwrapsSubdirectoriesRatherThanRelinkingThem", except{mcpplibs::mtest::platform::windows}, [] {
+UTest PlaceAsset__UnwrapsSubdirectoriesRatherThanRelinkingThem{"PlaceAsset.UnwrapsSubdirectoriesRatherThanRelinkingThem", except{mcpplibs::mtest::platform::windows}, [] {
     const auto store = xlings::Config::paths().dataDir / "xpkgs";
     const auto owner = store / "test-nested-owner" / "1.0.0" / "include" / "sub";
     const auto newcomer =

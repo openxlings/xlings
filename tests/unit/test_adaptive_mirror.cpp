@@ -16,14 +16,14 @@ using xlings::tinyhttps::StallDetector;
 namespace adaptive = xlings::mirror::adaptive;
 
 // ── StallDetector ────────────────────────────────────────────────────
-Suite StallDetector__DisabledNeverStalls{"StallDetector.DisabledNeverStalls", [] {
+UTest StallDetector__DisabledNeverStalls{"StallDetector.DisabledNeverStalls", [] {
     StallDetector d(0, 0);
     expect(!static_cast<bool>(d.enabled()));
     expect(!static_cast<bool>(d.update(0, 0)));
     expect(!static_cast<bool>(d.update(100, 0)));
 }};
 
-Suite StallDetector__HealthySpeedSlidesWindow{"StallDetector.HealthySpeedSlidesWindow", [] {
+UTest StallDetector__HealthySpeedSlidesWindow{"StallDetector.HealthySpeedSlidesWindow", [] {
     StallDetector d(10 * 1024, 15);
     expect(!static_cast<bool>(d.update(0, 0)));
     // 1 MB in 16 s ≈ 64 KB/s — healthy, window slides.
@@ -32,7 +32,7 @@ Suite StallDetector__HealthySpeedSlidesWindow{"StallDetector.HealthySpeedSlidesW
     expect(!static_cast<bool>(d.update(32, 2 * 1024.0 * 1024)));
 }};
 
-Suite StallDetector__TrickleStallsAfterOneWindow{"StallDetector.TrickleStallsAfterOneWindow", [] {
+UTest StallDetector__TrickleStallsAfterOneWindow{"StallDetector.TrickleStallsAfterOneWindow", [] {
     StallDetector d(10 * 1024, 15);
     expect(!static_cast<bool>(d.update(0, 0)));
     // Inside the window: no verdict yet.
@@ -41,13 +41,13 @@ Suite StallDetector__TrickleStallsAfterOneWindow{"StallDetector.TrickleStallsAft
     expect(static_cast<bool>(d.update(16, 16 * 1024)));
 }};
 
-Suite StallDetector__ZeroBytesStalls{"StallDetector.ZeroBytesStalls", [] {
+UTest StallDetector__ZeroBytesStalls{"StallDetector.ZeroBytesStalls", [] {
     StallDetector d(10 * 1024, 15);
     expect(!static_cast<bool>(d.update(0, 0)));
     expect(static_cast<bool>(d.update(15.5, 0)));
 }};
 
-Suite StallDetector__FastThenThrottledStalls{"StallDetector.FastThenThrottledStalls", [] {
+UTest StallDetector__FastThenThrottledStalls{"StallDetector.FastThenThrottledStalls", [] {
     StallDetector d(10 * 1024, 15);
     expect(!static_cast<bool>(d.update(0, 0)));
     expect(!static_cast<bool>(d.update(15, 10 * 1024.0 * 1024)));  // 10 MB fast start
@@ -55,7 +55,7 @@ Suite StallDetector__FastThenThrottledStalls{"StallDetector.FastThenThrottledSta
     expect(static_cast<bool>(d.update(31, 10 * 1024.0 * 1024 + 30 * 1024)));
 }};
 
-Suite StallDetector__CounterResetRestartsWindow{"StallDetector.CounterResetRestartsWindow", [] {
+UTest StallDetector__CounterResetRestartsWindow{"StallDetector.CounterResetRestartsWindow", [] {
     StallDetector d(10 * 1024, 15);
     expect(!static_cast<bool>(d.update(0, 0)));
     expect(!static_cast<bool>(d.update(10, 5 * 1024.0 * 1024)));
@@ -97,7 +97,7 @@ const std::string kProxy  = "https://ghproxy.net/https://github.com/o/r/releases
 
 } // namespace
 
-Suite AdaptiveReorder__Sha256FullSortByLatency{"AdaptiveReorder.Sha256FullSortByLatency", [] {
+UTest AdaptiveReorder__Sha256FullSortByLatency{"AdaptiveReorder.Sha256FullSortByLatency", [] {
     adaptive::reset_for_tests();
     ProbeRecorder p;
     p.table = {{"https://github.com", 1.2},
@@ -111,7 +111,7 @@ Suite AdaptiveReorder__Sha256FullSortByLatency{"AdaptiveReorder.Sha256FullSortBy
     expect(eq(out[2], kGithub));
 }};
 
-Suite AdaptiveReorder__NoSha256KeepsReachablePrimaryFirst{"AdaptiveReorder.NoSha256KeepsReachablePrimaryFirst", [] {
+UTest AdaptiveReorder__NoSha256KeepsReachablePrimaryFirst{"AdaptiveReorder.NoSha256KeepsReachablePrimaryFirst", [] {
     adaptive::reset_for_tests();
     ProbeRecorder p;
     p.table = {{"https://github.com", 1.2},
@@ -125,7 +125,7 @@ Suite AdaptiveReorder__NoSha256KeepsReachablePrimaryFirst{"AdaptiveReorder.NoSha
     expect(eq(out[2], kProxy));
 }};
 
-Suite AdaptiveReorder__NoSha256DeadPrimaryIsDemoted{"AdaptiveReorder.NoSha256DeadPrimaryIsDemoted", [] {
+UTest AdaptiveReorder__NoSha256DeadPrimaryIsDemoted{"AdaptiveReorder.NoSha256DeadPrimaryIsDemoted", [] {
     adaptive::reset_for_tests();
     ProbeRecorder p;
     p.table = {{"https://ghfast.top", 0.05},
@@ -138,7 +138,7 @@ Suite AdaptiveReorder__NoSha256DeadPrimaryIsDemoted{"AdaptiveReorder.NoSha256Dea
     expect(eq(out[2], kGithub));
 }};
 
-Suite AdaptiveReorder__ProbeMemoizedPerHost{"AdaptiveReorder.ProbeMemoizedPerHost", [] {
+UTest AdaptiveReorder__ProbeMemoizedPerHost{"AdaptiveReorder.ProbeMemoizedPerHost", [] {
     adaptive::reset_for_tests();
     ProbeRecorder p;
     p.table = {{"https://github.com", 0.1},
@@ -151,7 +151,7 @@ Suite AdaptiveReorder__ProbeMemoizedPerHost{"AdaptiveReorder.ProbeMemoizedPerHos
     expect(eq(p.hits["https://ghproxy.net"], 1));
 }};
 
-Suite AdaptiveReorder__PenalizedHostGoesLast{"AdaptiveReorder.PenalizedHostGoesLast", [] {
+UTest AdaptiveReorder__PenalizedHostGoesLast{"AdaptiveReorder.PenalizedHostGoesLast", [] {
     adaptive::reset_for_tests();
     ProbeRecorder p;
     p.table = {{"https://github.com", 0.1},
@@ -166,7 +166,7 @@ Suite AdaptiveReorder__PenalizedHostGoesLast{"AdaptiveReorder.PenalizedHostGoesL
     expect(eq(p.hits["https://github.com"], 0));
 }};
 
-Suite AdaptiveReorder__SingleCandidateUnchangedAndUnprobed{"AdaptiveReorder.SingleCandidateUnchangedAndUnprobed", [] {
+UTest AdaptiveReorder__SingleCandidateUnchangedAndUnprobed{"AdaptiveReorder.SingleCandidateUnchangedAndUnprobed", [] {
     adaptive::reset_for_tests();
     ProbeRecorder p;
     auto out = adaptive::reorder({kGithub}, true, p.fn());
@@ -175,7 +175,7 @@ Suite AdaptiveReorder__SingleCandidateUnchangedAndUnprobed{"AdaptiveReorder.Sing
     expect(static_cast<bool>(p.hits.empty()));
 }};
 
-Suite AdaptiveReorder__EnvOffDisablesReordering{"AdaptiveReorder.EnvOffDisablesReordering", [] {
+UTest AdaptiveReorder__EnvOffDisablesReordering{"AdaptiveReorder.EnvOffDisablesReordering", [] {
     adaptive::reset_for_tests();
     ProbeRecorder p;
     p.table = {{"https://github.com", 9.0},

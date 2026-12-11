@@ -47,7 +47,7 @@ struct RunningRouter {
 
 }  // namespace
 
-Suite LubanBus__TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent{"LubanBus.TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BUS-LINK"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanBus__TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent{"LubanBus.TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BUS-LINK"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = tk::Home::isolated("luban-bus-link");
@@ -121,7 +121,7 @@ Suite LubanBus__TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent{"LubanBus.TheS
     expect(eq(links, 2));
 }};
 
-Suite LubanBus__TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt{"LubanBus.TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BUS-HOST"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanBus__TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt{"LubanBus.TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BUS-HOST"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = tk::Home::isolated("luban-bus-host");
@@ -153,7 +153,7 @@ Suite LubanBus__TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt{"LubanBus.T
 // `luban status --bus` (design 2026-10-22 §7): the host's bus -- the systems
 // linked under it -- and one system's, what its programs offer, seen through
 // the link; a home whose bus is not running says so.
-Suite LubanBus__StatusSaysWhatIsOnTheBus{"LubanBus.StatusSaysWhatIsOnTheBus", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-STATUS-BUS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E LubanBus__StatusSaysWhatIsOnTheBus{"LubanBus.StatusSaysWhatIsOnTheBus", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-STATUS-BUS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = tk::Home::isolated("luban-status-bus");

@@ -179,7 +179,7 @@ std::unique_ptr<Served> serve_(std::string_view name) {
 
 }  // namespace
 
-Suite XpkgSpec3__TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne{"XpkgSpec3.TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, clause{"SPEC-GATE"}, cap::xlings_bin, [] {
+E2E XpkgSpec3__TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne{"XpkgSpec3.TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, clause{"SPEC-GATE"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-landing");
     const auto landed = s->home.xlings({"install", "fixture:landed@1.0.0", "-y"});
     expect(fatal(eq(landed.exit_code, 0))) << landed.transcript();
@@ -199,7 +199,7 @@ Suite XpkgSpec3__TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne{"XpkgSpec3.T
         << old.transcript();
 }};
 
-Suite XpkgSpec3__AFailedInstallLeavesNothingInstalled{"XpkgSpec3.AFailedInstallLeavesNothingInstalled", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, cap::xlings_bin, [] {
+E2E XpkgSpec3__AFailedInstallLeavesNothingInstalled{"XpkgSpec3.AFailedInstallLeavesNothingInstalled", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-failing");
     const auto failed = s->home.xlings({"install", "fixture:failing@1.0.0", "-y"});
     const auto out = failed.transcript();
@@ -211,7 +211,7 @@ Suite XpkgSpec3__AFailedInstallLeavesNothingInstalled{"XpkgSpec3.AFailedInstallL
         expect(ne(tk::read_file(stamp).find("\"incomplete\": true"), std::string::npos)) << tk::read_file(stamp);
 }};
 
-Suite XpkgSpec3__AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember{"XpkgSpec3.AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember", tag{"area:xim"}, clause{"LAND-STRIP"}, cap::xlings_bin, [] {
+E2E XpkgSpec3__AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember{"XpkgSpec3.AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember", tag{"area:xim"}, clause{"LAND-STRIP"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-badlayout");
     const auto bad = s->home.xlings({"install", "fixture:badlayout@1.0.0", "-y"});
     const auto out = bad.transcript();
@@ -220,7 +220,7 @@ Suite XpkgSpec3__AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember{"XpkgSpec
     expect(ne(out.find("strip = 1"), std::string::npos)) << out;
 }};
 
-Suite XpkgSpec3__FsExtractIsTheClientsExtractor{"XpkgSpec3.FsExtractIsTheClientsExtractor", tag{"area:xim"}, clause{"FS-EXTRACT"}, cap::xlings_bin, [] {
+E2E XpkgSpec3__FsExtractIsTheClientsExtractor{"XpkgSpec3.FsExtractIsTheClientsExtractor", tag{"area:xim"}, clause{"FS-EXTRACT"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-extract");
     const auto r = s->home.xlings({"install", "fixture:extracting@1.0.0", "-y"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
@@ -232,7 +232,7 @@ Suite XpkgSpec3__FsExtractIsTheClientsExtractor{"XpkgSpec3.FsExtractIsTheClients
 // A recipe of a spec above the client's is refused package by package, and a
 // command with a refused package fails (design 2026-11-27 C1, E14); the rest
 // of the command installs.
-Suite XpkgSpec3__ARefusedPackageFailsTheCommandAndTheRestInstalls{"XpkgSpec3.ARefusedPackageFailsTheCommandAndTheRestInstalls", tag{"area:xim"}, clause{"SPEC-GATE"}, clause{"RESULT-OUTCOME"}, cap::xlings_bin, [] {
+E2E XpkgSpec3__ARefusedPackageFailsTheCommandAndTheRestInstalls{"XpkgSpec3.ARefusedPackageFailsTheCommandAndTheRestInstalls", tag{"area:xim"}, clause{"SPEC-GATE"}, clause{"RESULT-OUTCOME"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-refused");
     const auto r = s->home.xlings({"install", "fixture:newer@1.0.0", "fixture:bare@1.0.0", "-y"});
     const auto out = r.transcript();

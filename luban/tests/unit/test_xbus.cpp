@@ -59,7 +59,7 @@ std::shared_ptr<xbus::Node> node(const xbus::Address& at, std::string name) {
 
 }  // namespace
 
-Suite Xbus__TheRouterPassesOpenbusConformance{"Xbus.TheRouterPassesOpenbusConformance", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-CONFORMANCE"}, [] {
+UTest Xbus__TheRouterPassesOpenbusConformance{"Xbus.TheRouterPassesOpenbusConformance", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-CONFORMANCE"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "the Windows backend's local sockets are checked on Windows runners").str());
     auto home = tk::Home::isolated("xbus-conformance");
     Running r(home.root());
@@ -74,7 +74,7 @@ Suite Xbus__TheRouterPassesOpenbusConformance{"Xbus.TheRouterPassesOpenbusConfor
     expect(gt(report.held, 25));
 }};
 
-Suite Xbus__NodesOfferCallSubscribeAndPublish{"Xbus.NodesOfferCallSubscribeAndPublish", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-NODE"}, [] {
+UTest Xbus__NodesOfferCallSubscribeAndPublish{"Xbus.NodesOfferCallSubscribeAndPublish", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-NODE"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-node");
     Running r(home.root());
@@ -159,7 +159,7 @@ Suite Xbus__NodesOfferCallSubscribeAndPublish{"Xbus.NodesOfferCallSubscribeAndPu
     expect(eq(after.error().code, openbus::ErrorCode::not_found));
 }};
 
-Suite Xbus__ANodeFindsItsRouterAgainAndSaysEverythingAgain{"Xbus.ANodeFindsItsRouterAgainAndSaysEverythingAgain", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-NODE"}, [] {
+UTest Xbus__ANodeFindsItsRouterAgainAndSaysEverythingAgain{"Xbus.ANodeFindsItsRouterAgainAndSaysEverythingAgain", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-NODE"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-reconnect");
     auto r = std::make_unique<Running>(home.root());
@@ -178,7 +178,7 @@ Suite Xbus__ANodeFindsItsRouterAgainAndSaysEverythingAgain{"Xbus.ANodeFindsItsRo
     expect(eq(answer->front(), "yes"));
 }};
 
-Suite Xbus__APatientNodeWaitsForItsRouter{"Xbus.APatientNodeWaitsForItsRouter", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-NODE"}, [] {
+UTest Xbus__APatientNodeWaitsForItsRouter{"Xbus.APatientNodeWaitsForItsRouter", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-NODE"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-patient");
     const xbus::Address at{"local", (home.root() / "router.sock").string()};
@@ -208,7 +208,7 @@ Suite Xbus__APatientNodeWaitsForItsRouter{"Xbus.APatientNodeWaitsForItsRouter", 
     expect(gt(heard.load(), 0)) << "and its subscription made then";
 }};
 
-Suite Xbus__TwoRoutersLinkedOverAPipeSeeEachOther{"Xbus.TwoRoutersLinkedOverAPipeSeeEachOther", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-LINK"}, [] {
+UTest Xbus__TwoRoutersLinkedOverAPipeSeeEachOther{"Xbus.TwoRoutersLinkedOverAPipeSeeEachOther", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-LINK"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-link");
     fs::create_directories(home.root() / "host");
@@ -266,7 +266,7 @@ Suite Xbus__TwoRoutersLinkedOverAPipeSeeEachOther{"Xbus.TwoRoutersLinkedOverAPip
     expect(!static_cast<bool>(gone.has_value()));
 }};
 
-Suite Xbus__TheRouterSaysWhatItCarries{"Xbus.TheRouterSaysWhatItCarries", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-OBSERVE"}, [] {
+UTest Xbus__TheRouterSaysWhatItCarries{"Xbus.TheRouterSaysWhatItCarries", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-OBSERVE"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-observe");
     Running r(home.root());
@@ -306,7 +306,7 @@ Suite Xbus__TheRouterSaysWhatItCarries{"Xbus.TheRouterSaysWhatItCarries", tag{"l
     expect(ne(log.find("\"event\":\"offer\""), std::string::npos)) << log;
 }};
 
-Suite Xbus__ObjectsAreFoundByWhatTheyDoAndACompositeIsOneOfThem{"Xbus.ObjectsAreFoundByWhatTheyDoAndACompositeIsOneOfThem", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-OBJECTS"}, [] {
+UTest Xbus__ObjectsAreFoundByWhatTheyDoAndACompositeIsOneOfThem{"Xbus.ObjectsAreFoundByWhatTheyDoAndACompositeIsOneOfThem", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-OBJECTS"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-objects");
     Running r(home.root());
@@ -342,7 +342,7 @@ Suite Xbus__ObjectsAreFoundByWhatTheyDoAndACompositeIsOneOfThem{"Xbus.ObjectsAre
 // are joined by a call, and then what one machine has the other uses -- an
 // application on A finds a compute device on B by its interface, gives it
 // work and gets the result back (design 2026-10-22 §14a).
-Suite Xbus__TwoBusesAreJoinedByACallAndAComputeDeviceIsUsedAcrossThem{"Xbus.TwoBusesAreJoinedByACallAndAComputeDeviceIsUsedAcrossThem", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-BUS-OBJECT"}, [] {
+UTest Xbus__TwoBusesAreJoinedByACallAndAComputeDeviceIsUsedAcrossThem{"Xbus.TwoBusesAreJoinedByACallAndAComputeDeviceIsUsedAcrossThem", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-BUS-OBJECT"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-join");
     fs::create_directories(home.root() / "a");
@@ -391,7 +391,7 @@ Suite Xbus__TwoBusesAreJoinedByACallAndAComputeDeviceIsUsedAcrossThem{"Xbus.TwoB
     expect(!static_cast<bool>(app->call("host/b/device/gpu/0", "1", 1s).has_value()));
 }};
 
-Suite Xbus__EveryNodeAndTheRouterTellTheirTelemetry{"Xbus.EveryNodeAndTheRouterTellTheirTelemetry", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-TELEMETRY"}, [] {
+UTest Xbus__EveryNodeAndTheRouterTellTheirTelemetry{"Xbus.EveryNodeAndTheRouterTellTheirTelemetry", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-TELEMETRY"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-telemetry");
     Running r(home.root());
@@ -517,7 +517,7 @@ std::string read_exactly(xbus::Stream& s, std::size_t n) {
 
 }  // namespace
 
-Suite Xbus__AStreamCarriesBytesWithCreditAndARegionInPlace{"Xbus.AStreamCarriesBytesWithCreditAndARegionInPlace", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-STREAM"}, clause{"XBUS-REGION"}, [] {
+UTest Xbus__AStreamCarriesBytesWithCreditAndARegionInPlace{"Xbus.AStreamCarriesBytesWithCreditAndARegionInPlace", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-STREAM"}, clause{"XBUS-REGION"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-stream");
     Running r(home.root());
@@ -564,7 +564,7 @@ Suite Xbus__AStreamCarriesBytesWithCreditAndARegionInPlace{"Xbus.AStreamCarriesB
     for (auto& t : echo.threads) t.join();
 }};
 
-Suite Xbus__ARegionAcrossALinkIsCopiedInline{"Xbus.ARegionAcrossALinkIsCopiedInline", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-REGION"}, [] {
+UTest Xbus__ARegionAcrossALinkIsCopiedInline{"Xbus.ARegionAcrossALinkIsCopiedInline", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-REGION"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "see above").str());
     auto home = tk::Home::isolated("xbus-region-link");
     fs::create_directories(home.root() / "host");
@@ -629,7 +629,7 @@ Suite Xbus__ARegionAcrossALinkIsCopiedInline{"Xbus.ARegionAcrossALinkIsCopiedInl
 // a socket that takes a few KiB a write (macOS's 8 KiB buffer), a control
 // frame queued while a bulk one is half written waits for it -- between its
 // pieces it would put the reader out of frame ("bad magic", a lost router).
-Suite Xbus__AFrameBegunIsFinishedBeforeAnyOther{"Xbus.AFrameBegunIsFinishedBeforeAnyOther", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-STREAM"}, [] {
+UTest Xbus__AFrameBegunIsFinishedBeforeAnyOther{"Xbus.AFrameBegunIsFinishedBeforeAnyOther", tag{"luban"}, tag{"area:luban"}, clause{"XBUS-STREAM"}, [] {
     struct Trickle final : xbus::detail::Channel {
         std::string* sink;
         explicit Trickle(std::string* s) : sink(s) {}
@@ -675,7 +675,7 @@ Suite Xbus__AFrameBegunIsFinishedBeforeAnyOther{"Xbus.AFrameBegunIsFinishedBefor
 // (bus/system), it places whoever connects through it under the system's
 // path -- what it says of itself does not count: it cannot offer or publish
 // as the host or another system, nor be a link; it may still use the host's.
-Suite Xbus__ASystemsSocketPlacesItsNodesUnderTheSystem{"Xbus.ASystemsSocketPlacesItsNodesUnderTheSystem", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BUS-DESKTOP"}, [] {
+UTest Xbus__ASystemsSocketPlacesItsNodesUnderTheSystem{"Xbus.ASystemsSocketPlacesItsNodesUnderTheSystem", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-BUS-DESKTOP"}, [] {
     if constexpr (tk::is_windows) skip((std::ostringstream{} << "unix sockets for systems").str());
     auto home = tk::Home::isolated("xbus-system-socket");
     const auto at = xbus::Address{"local", (home.root() / "router.sock").string()};

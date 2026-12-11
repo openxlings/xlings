@@ -150,7 +150,7 @@ DirectBackend direct_backend(const Box& box, const std::vector<std::string>& com
 
 } // namespace
 
-Suite SubosPerf__AShimInsideASandboxDispatchesWithoutTheBroker{"SubosPerf.AShimInsideASandboxDispatchesWithoutTheBroker", tag{"area:subos"}, tag{"medium"}, clause{"PERF-SHIM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-SHIM"}, [] {
+E2E SubosPerf__AShimInsideASandboxDispatchesWithoutTheBroker{"SubosPerf.AShimInsideASandboxDispatchesWithoutTheBroker", tag{"area:subos"}, tag{"medium"}, clause{"PERF-SHIM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-SHIM"}, [] {
     if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
     fs::create_directories(box.home.dir() / "subos/box/bin");
@@ -196,7 +196,7 @@ Suite SubosPerf__AShimInsideASandboxDispatchesWithoutTheBroker{"SubosPerf.AShimI
     expect(eq(events.find("\"kind\":\"perm\""), std::string::npos)) << events;
 }};
 
-Suite SubosPerf__JoiningARunningSessionAddsAtMostFiveMilliseconds{"SubosPerf.JoiningARunningSessionAddsAtMostFiveMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-EXEC-HOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-EXEC-HOT"}, [] {
+E2E SubosPerf__JoiningARunningSessionAddsAtMostFiveMilliseconds{"SubosPerf.JoiningARunningSessionAddsAtMostFiveMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-EXEC-HOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-EXEC-HOT"}, [] {
     if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
     const auto started = box.home.xlings({"subos", "start", "box", "--sandbox=bwrap", "--ttl", "60s"});
@@ -212,7 +212,7 @@ Suite SubosPerf__JoiningARunningSessionAddsAtMostFiveMilliseconds{"SubosPerf.Joi
     expect(eq(tk::read_file(box.home.dir() / "run/subos/box/session.json"), session));
 }};
 
-Suite SubosPerf__ColdExecAddsAtMostTenMillisecondsToTheDirectProvider{"SubosPerf.ColdExecAddsAtMostTenMillisecondsToTheDirectProvider", tag{"area:subos"}, tag{"medium"}, clause{"PERF-EXEC-COLD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-EXEC-COLD"}, [] {
+E2E SubosPerf__ColdExecAddsAtMostTenMillisecondsToTheDirectProvider{"SubosPerf.ColdExecAddsAtMostTenMillisecondsToTheDirectProvider", tag{"area:subos"}, tag{"medium"}, clause{"PERF-EXEC-COLD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-EXEC-COLD"}, [] {
     if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
     const auto environment = box.home.env();
@@ -229,7 +229,7 @@ Suite SubosPerf__ColdExecAddsAtMostTenMillisecondsToTheDirectProvider{"SubosPerf
     expect(le(samples.median(), budget));
 }};
 
-Suite SubosPerf__RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds{"SubosPerf.RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-ROOT-ENTRY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-ROOT-ENTRY"}, [] {
+E2E SubosPerf__RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds{"SubosPerf.RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-ROOT-ENTRY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-ROOT-ENTRY"}, [] {
     if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
     const auto created = box.home.xlings({"subos", "new", "root-perf", "--rootfs"});

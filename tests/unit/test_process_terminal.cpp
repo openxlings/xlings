@@ -18,7 +18,7 @@ using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
 namespace px = xlings::test::sys::posix;
 namespace cap = xlings::test::cap;
-Suite ProcessTerminal__AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBack{"ProcessTerminal.AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBack", tag{"area:platform"}, clause{"PROCESS-TERMINAL-JOB"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBack{"ProcessTerminal.AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBack", tag{"area:platform"}, clause{"PROCESS-TERMINAL-JOB"}, except{mcpplibs::mtest::platform::windows}, [] {
     const int master = px::posix_openpt(px::o_rdwr | px::o_noctty);
     expect(fatal(ge(master, 0)));
     expect(fatal(eq(px::grantpt(master), 0)));
@@ -111,7 +111,7 @@ constexpr const char* kWhy =
 // that runs `sudo` itself asked for a password on a terminal the child could
 // not read from (`timeout` had put it in a background group), and Ctrl-C did
 // nothing: the person was stuck for the child's whole half-hour bound.
-Suite ProcessTerminal__AnUnattendedChildHasNoTerminalToAskOn{"ProcessTerminal.AnUnattendedChildHasNoTerminalToAskOn", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AnUnattendedChildHasNoTerminalToAskOn{"ProcessTerminal.AnUnattendedChildHasNoTerminalToAskOn", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     const int status = at_a_terminal([] { return xlings::platform::run_shell_unattended(kAsksNobody); });
     expect(fatal(static_cast<bool>(px::exited(status)))) << status;
     expect(eq(px::exit_status(status), 0)) << kWhy;
@@ -119,7 +119,7 @@ Suite ProcessTerminal__AnUnattendedChildHasNoTerminalToAskOn{"ProcessTerminal.An
 
 // The same for a child whose output is read, not shown (the luban service's
 // JSON calls, the Luban OS window's jobs): nobody sees a prompt it prints.
-Suite ProcessTerminal__AStreamedChildHasNoTerminalToAskOn{"ProcessTerminal.AStreamedChildHasNoTerminalToAskOn", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AStreamedChildHasNoTerminalToAskOn{"ProcessTerminal.AStreamedChildHasNoTerminalToAskOn", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     const int status = at_a_terminal([] {
         return xlings::platform::stream::run({"/bin/sh", "-c", kAsksNobody},
                                              [](std::string_view, std::string_view) {});
@@ -128,7 +128,7 @@ Suite ProcessTerminal__AStreamedChildHasNoTerminalToAskOn{"ProcessTerminal.AStre
     expect(eq(px::exit_status(status), 0)) << kWhy;
 }};
 
-Suite ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTerminal.CtrlCEndsAnUnattendedChildAndThenTheCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTerminal.CtrlCEndsAnUnattendedChildAndThenTheCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = xlings::test::Home::isolated("unattended-ctrl-c");
     const auto started = home.dir() / "started";
     const int pid = px::fork();
@@ -165,7 +165,7 @@ Suite ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTermin
 
 // A program that took its stop word over with a grace and does not finish within it is ended as
 // the request would have ended it (D36): Ctrl-C at a command that does not reach a safe point.
-Suite ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTerminal.AProgramThatDoesNotFinishIsEndedAfterItsGrace", tag{"area:platform"}, clause{"PROCESS-STOP-WORD"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTerminal.AProgramThatDoesNotFinishIsEndedAfterItsGrace", tag{"area:platform"}, clause{"PROCESS-STOP-WORD"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = xlings::test::Home::isolated("stop-grace");
     const auto armed = home.dir() / "armed";
     const int pid = px::fork();
@@ -197,7 +197,7 @@ Suite ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTer
     expect(eq(px::term_signal(status), px::sigint));
 }};
 
-Suite ProcessTerminal__AnUnattendedChildPastItsLimitIsEndedWhole{"ProcessTerminal.AnUnattendedChildPastItsLimitIsEndedWhole", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AnUnattendedChildPastItsLimitIsEndedWhole{"ProcessTerminal.AnUnattendedChildPastItsLimitIsEndedWhole", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     const auto started = std::chrono::steady_clock::now();
     const int rc = xlings::platform::run_shell_unattended("sleep 60 & sleep 60",
                                                           std::chrono::milliseconds(200));
@@ -205,7 +205,7 @@ Suite ProcessTerminal__AnUnattendedChildPastItsLimitIsEndedWhole{"ProcessTermina
     expect(lt(std::chrono::steady_clock::now() - started, std::chrono::seconds(5)));
 }};
 
-Suite ProcessTerminal__AnUnattendedChildDiesWithItsCaller{"ProcessTerminal.AnUnattendedChildDiesWithItsCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest ProcessTerminal__AnUnattendedChildDiesWithItsCaller{"ProcessTerminal.AnUnattendedChildDiesWithItsCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = xlings::test::Home::isolated("unattended-orphan");
     const auto started = home.dir() / "started";
     const int caller = px::fork();
@@ -236,7 +236,7 @@ Suite ProcessTerminal__AnUnattendedChildDiesWithItsCaller{"ProcessTerminal.AnUna
     expect(static_cast<bool>(gone)) << "the child outlived its caller";
 }};
 
-Suite ProcessTerminal__AJoinedCommandsTerminalFollowsTheCallersWindowSize{"ProcessTerminal.AJoinedCommandsTerminalFollowsTheCallersWindowSize", tag{"area:subos"}, clause{"SES-JOIN-TERMINAL"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AJoinedCommandsTerminalFollowsTheCallersWindowSize{"ProcessTerminal.AJoinedCommandsTerminalFollowsTheCallersWindowSize", tag{"area:subos"}, clause{"SES-JOIN-TERMINAL"}, except{mcpplibs::mtest::platform::windows}, [] {
     // The caller's terminal (its master stands for the terminal emulator) and
     // the joined command's, made by session-init; the relay between them.
     auto open_pair = [](int& master, int& slave) {
@@ -273,7 +273,7 @@ Suite ProcessTerminal__AJoinedCommandsTerminalFollowsTheCallersWindowSize{"Proce
 // No limit is no deadline (J69): milliseconds::max() in the clock's
 // nanoseconds overflowed into the past, and the child was ended at once with
 // 124 -- the way a session in a private domain (subos use, a desktop) runs.
-Suite ProcessTerminal__AChildWithoutALimitRunsToItsEnd{"ProcessTerminal.AChildWithoutALimitRunsToItsEnd", tag{"area:subos"}, clause{"SUBOS-DOMAIN-SESSION-UNLIMITED"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AChildWithoutALimitRunsToItsEnd{"ProcessTerminal.AChildWithoutALimitRunsToItsEnd", tag{"area:subos"}, clause{"SUBOS-DOMAIN-SESSION-UNLIMITED"}, except{mcpplibs::mtest::platform::windows}, [] {
     expect(eq(xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 1; exit 3"}, std::chrono::milliseconds::max()), 3));
     expect(eq(xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 5"}, std::chrono::milliseconds(300)), 124));
 }};
@@ -281,7 +281,7 @@ Suite ProcessTerminal__AChildWithoutALimitRunsToItsEnd{"ProcessTerminal.AChildWi
 // A working directory removed under the caller (a hook's directory, gone by the
 // time a root's library cache is made) is no reason to refuse the start: the
 // child runs in the system's root, and its program is found (it read as 127).
-Suite ProcessTerminal__AChildStartsWhereTheCallersDirectoryIsGone{"ProcessTerminal.AChildStartsWhereTheCallersDirectoryIsGone", tag{"area:platform"}, clause{"PROCESS-RUN-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__AChildStartsWhereTheCallersDirectoryIsGone{"ProcessTerminal.AChildStartsWhereTheCallersDirectoryIsGone", tag{"area:platform"}, clause{"PROCESS-RUN-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, [] {
     const auto before = std::filesystem::current_path();
     const auto gone = std::filesystem::temp_directory_path() / std::format("xlings-gone-{:x}", std::random_device{}());
     std::filesystem::create_directories(gone);

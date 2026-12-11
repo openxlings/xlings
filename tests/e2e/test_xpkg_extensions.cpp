@@ -24,7 +24,7 @@ nlohmann::json data_of(const tk::RunResult& r, std::string_view kind) {
 
 }  // namespace
 
-Suite XpkgExtensions__ARecipesExtensionsAndStatusAreHandedOnAsWritten{"XpkgExtensions.ARecipesExtensionsAndStatusAreHandedOnAsWritten", tag{"area:xim"}, clause{"XPKG-EXTENSIONS"}, cap::xlings_bin, [] {
+E2E XpkgExtensions__ARecipesExtensionsAndStatusAreHandedOnAsWritten{"XpkgExtensions.ARecipesExtensionsAndStatusAreHandedOnAsWritten", tag{"area:xim"}, clause{"XPKG-EXTENSIONS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("xpkg-extensions");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -84,7 +84,7 @@ package = { spec = '1', name = 'plain', description = 'nothing extra', type = 'p
 // A program reads which versions a package has as data (design 2026-10-23
 // part 3, U5: the rootfs self-update fixture picks the release before its
 // candidate this way, not by reading the recipe's text).
-Suite XpkgExtensions__PackageInfoListsThePlatformsVersionsNewestFirst{"XpkgExtensions.PackageInfoListsThePlatformsVersionsNewestFirst", tag{"area:xim"}, clause{"IFACE-PACKAGE-VERSIONS"}, cap::xlings_bin, [] {
+E2E XpkgExtensions__PackageInfoListsThePlatformsVersionsNewestFirst{"XpkgExtensions.PackageInfoListsThePlatformsVersionsNewestFirst", tag{"area:xim"}, clause{"IFACE-PACKAGE-VERSIONS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("package-versions");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

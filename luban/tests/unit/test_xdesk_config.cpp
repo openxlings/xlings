@@ -11,7 +11,7 @@ namespace cap = xlings::test::cap;
 namespace config = xdesk::config;
 namespace fs = std::filesystem;
 
-Suite XdeskConfig__AnIniIsReadAndWhatIsWrongIsSaidByLine{"XdeskConfig.AnIniIsReadAndWhatIsWrongIsSaidByLine", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, [] {
+UTest XdeskConfig__AnIniIsReadAndWhatIsWrongIsSaidByLine{"XdeskConfig.AnIniIsReadAndWhatIsWrongIsSaidByLine", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, [] {
     const auto s = config::Settings::parse("# a comment\n[Desktop]\nterminal = foot -e fish\nautostart = a\nautostart = b\n"
                                            "gap=12\n[theme]\naccent = #7aa2f7\nbackground = blue\noops\n[broken\n", "t.ini");
     expect(eq(s.get("desktop", "terminal"), "foot -e fish"));          // sections and keys by any case
@@ -25,7 +25,7 @@ Suite XdeskConfig__AnIniIsReadAndWhatIsWrongIsSaidByLine{"XdeskConfig.AnIniIsRea
     expect(eq(s.problems[1], "t.ini:11: a section without its ]"));
 }};
 
-Suite XdeskConfig__APersonsOwnFileWinsKeyByKeyOverTheProfiles{"XdeskConfig.APersonsOwnFileWinsKeyByKeyOverTheProfiles", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, [] {
+UTest XdeskConfig__APersonsOwnFileWinsKeyByKeyOverTheProfiles{"XdeskConfig.APersonsOwnFileWinsKeyByKeyOverTheProfiles", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, [] {
     const auto root = fs::temp_directory_path() / std::format("xdesk-config-{}", std::random_device{}());
     // $XDG_*_DIRS are ':'-separated POSIX paths (a drive letter's ':' is not
     // one of them): xdesk runs where they are.
@@ -55,7 +55,7 @@ Suite XdeskConfig__APersonsOwnFileWinsKeyByKeyOverTheProfiles{"XdeskConfig.APers
 // One settings file for every session (design 2026-10-20 WuXian §12.2): what
 // a person kept in their session's file of before becomes their xdesk.ini,
 // once, and the old file stays as it was.
-Suite XdeskConfig__APersonsSessionFileOfBeforeBecomesTheirXdeskIniOnce{"XdeskConfig.APersonsSessionFileOfBeforeBecomesTheirXdeskIniOnce", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, [] {
+UTest XdeskConfig__APersonsSessionFileOfBeforeBecomesTheirXdeskIniOnce{"XdeskConfig.APersonsSessionFileOfBeforeBecomesTheirXdeskIniOnce", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, [] {
     const auto root = fs::temp_directory_path() / std::format("xdesk-ini-{}", std::random_device{}());
     fs::create_directories(root / "xdesk");
     std::ofstream(root / "xdesk" / "classic.ini") << "[theme]\naccent = #123456\n";
@@ -76,7 +76,7 @@ Suite XdeskConfig__APersonsSessionFileOfBeforeBecomesTheirXdeskIniOnce{"XdeskCon
 
 // state.json and keys.json (design 2026-10-19 §16.4, §17.12): the person's,
 // read and written whole; one that cannot be read is said and left as it is.
-Suite XdeskConfig__ThePersonsStateAndKeysAreKeptAndABrokenOneIsSaid{"XdeskConfig.ThePersonsStateAndKeysAreKeptAndABrokenOneIsSaid", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, clause{"XDESK-ARRANGEMENTS"}, clause{"WUXIAN-STATE"}, [] {
+UTest XdeskConfig__ThePersonsStateAndKeysAreKeptAndABrokenOneIsSaid{"XdeskConfig.ThePersonsStateAndKeysAreKeptAndABrokenOneIsSaid", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-CONFIG"}, clause{"XDESK-ARRANGEMENTS"}, clause{"WUXIAN-STATE"}, [] {
     const auto root = fs::temp_directory_path() / std::format("xdesk-state-{}", std::random_device{}());
     const std::map<std::string, std::string> env{{"XDG_CONFIG_HOME", root.string()}};
     // Nothing there: the defaults.
@@ -129,7 +129,7 @@ Suite XdeskConfig__ThePersonsStateAndKeysAreKeptAndABrokenOneIsSaid{"XdeskConfig
     fs::remove_all(root, ec);
 }};
 
-Suite XdeskConfig__APagesSettingsGoBackToTheProfilesAndCanBePutBack{"XdeskConfig.APagesSettingsGoBackToTheProfilesAndCanBePutBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SETTINGS"}, [] {
+UTest XdeskConfig__APagesSettingsGoBackToTheProfilesAndCanBePutBack{"XdeskConfig.APagesSettingsGoBackToTheProfilesAndCanBePutBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SETTINGS"}, [] {
     const auto root = fs::temp_directory_path() / std::format("xdesk-unset-{}", std::random_device{}());
     const std::map<std::string, std::string> env{{"XDG_CONFIG_HOME", root.string()}};
     expect(fatal(static_cast<bool>(config::set_value("xdesk", env, "desktop", "inner_gap", "12"))));

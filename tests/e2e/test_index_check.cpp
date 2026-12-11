@@ -66,7 +66,7 @@ constexpr std::string_view kOld = R"LUA(package = {
 
 }  // namespace
 
-Suite IndexCheck__EachFindingWithItsLineAndAnErrorFails{"IndexCheck.EachFindingWithItsLineAndAnErrorFails", tag{"area:xim"}, clause{"INDEX-CHECK"}, cap::xlings_bin, [] {
+E2E IndexCheck__EachFindingWithItsLineAndAnErrorFails{"IndexCheck.EachFindingWithItsLineAndAnErrorFails", tag{"area:xim"}, clause{"INDEX-CHECK"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-check");
     const auto index = home.root() / "idx";
     tk::write_file(index / "pkgs" / "g" / "good.lua", kGood);

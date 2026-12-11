@@ -32,7 +32,7 @@ static xlings::IndexRepo mkrepo_chain(std::string name,
     return r;
 }
 
-Suite ArtifactSourceFor__GithubForgeBase{"ArtifactSourceFor.GithubForgeBase", [] {
+UTest ArtifactSourceFor__GithubForgeBase{"ArtifactSourceFor.GithubForgeBase", [] {
     auto s = xlings::xim::artifact_source_for(
         mkrepo("mcpplibs", "https://github.com/xlings-res/mcpp-index"));
     expect(fatal(static_cast<bool>(s.has_value())));
@@ -43,7 +43,7 @@ Suite ArtifactSourceFor__GithubForgeBase{"ArtifactSourceFor.GithubForgeBase", []
     expect(!static_cast<bool>(s->localDir.has_value()));
 }};
 
-Suite ArtifactSourceFor__GitcodeForgeBaseTrimsTrailingSlash{"ArtifactSourceFor.GitcodeForgeBaseTrimsTrailingSlash", [] {
+UTest ArtifactSourceFor__GitcodeForgeBaseTrimsTrailingSlash{"ArtifactSourceFor.GitcodeForgeBaseTrimsTrailingSlash", [] {
     auto s = xlings::xim::artifact_source_for(
         mkrepo("m", "https://gitcode.com/xlings-res/mcpp-index/"));
     expect(fatal(static_cast<bool>(s.has_value())));
@@ -52,7 +52,7 @@ Suite ArtifactSourceFor__GitcodeForgeBaseTrimsTrailingSlash{"ArtifactSourceFor.G
     expect(eq(s->repoName, "mcpp-index"));
 }};
 
-Suite ArtifactSourceFor__FlatHttpBase{"ArtifactSourceFor.FlatHttpBase", [] {
+UTest ArtifactSourceFor__FlatHttpBase{"ArtifactSourceFor.FlatHttpBase", [] {
     auto s = xlings::xim::artifact_source_for(
         mkrepo("m", "https://example.com/idx/myindex"));
     expect(fatal(static_cast<bool>(s.has_value())));
@@ -61,7 +61,7 @@ Suite ArtifactSourceFor__FlatHttpBase{"ArtifactSourceFor.FlatHttpBase", [] {
     expect(!static_cast<bool>(s->localDir.has_value()));
 }};
 
-Suite ArtifactSourceFor__LocalDirAndFileUrl{"ArtifactSourceFor.LocalDirAndFileUrl", [] {
+UTest ArtifactSourceFor__LocalDirAndFileUrl{"ArtifactSourceFor.LocalDirAndFileUrl", [] {
     auto s1 = xlings::xim::artifact_source_for(mkrepo("m", "/tmp/serve/myindex"));
     expect(fatal(static_cast<bool>(s1.has_value())));
     expect(fatal(static_cast<bool>(s1->localDir.has_value())));
@@ -73,11 +73,11 @@ Suite ArtifactSourceFor__LocalDirAndFileUrl{"ArtifactSourceFor.LocalDirAndFileUr
     expect(eq(s2->localDir->generic_string(), "/tmp/serve/myindex"));
 }};
 
-Suite ArtifactSourceFor__EmptyBaseIsNullopt{"ArtifactSourceFor.EmptyBaseIsNullopt", [] {
+UTest ArtifactSourceFor__EmptyBaseIsNullopt{"ArtifactSourceFor.EmptyBaseIsNullopt", [] {
     expect(!static_cast<bool>(xlings::xim::artifact_source_for(mkrepo("m", "")).has_value()));
 }};
 
-Suite SelectManifest__ExactMatchWins{"SelectManifest.ExactMatchWins", [] {
+UTest SelectManifest__ExactMatchWins{"SelectManifest.ExactMatchWins", [] {
     std::map<std::string, xlings::xim::IndexManifest> p;
     p["a"].index_name = "a";
     p["b"].index_name = "b";
@@ -86,21 +86,21 @@ Suite SelectManifest__ExactMatchWins{"SelectManifest.ExactMatchWins", [] {
     expect(eq(m->index_name, "b"));
 }};
 
-Suite SelectManifest__SoleEntryFallbackOnlyWhenEnabled{"SelectManifest.SoleEntryFallbackOnlyWhenEnabled", [] {
+UTest SelectManifest__SoleEntryFallbackOnlyWhenEnabled{"SelectManifest.SoleEntryFallbackOnlyWhenEnabled", [] {
     std::map<std::string, xlings::xim::IndexManifest> p;
     p["mcpp"].index_name = "mcpp";
     expect(ne(xlings::xim::select_manifest(p, "mcpplibs", true), nullptr));
     expect(eq(xlings::xim::select_manifest(p, "mcpplibs", false), nullptr));  // official: exact only
 }};
 
-Suite SelectManifest__MultiEntryMissIsNull{"SelectManifest.MultiEntryMissIsNull", [] {
+UTest SelectManifest__MultiEntryMissIsNull{"SelectManifest.MultiEntryMissIsNull", [] {
     std::map<std::string, xlings::xim::IndexManifest> p;
     p["a"].index_name = "a";
     p["b"].index_name = "b";
     expect(eq(xlings::xim::select_manifest(p, "c", true), nullptr));
 }};
 
-Suite IndexAssetUrls__CustomForgeVersionedTagFirstSingleServer{"IndexAssetUrls.CustomForgeVersionedTagFirstSingleServer", [] {
+UTest IndexAssetUrls__CustomForgeVersionedTagFirstSingleServer{"IndexAssetUrls.CustomForgeVersionedTagFirstSingleServer", [] {
     auto s = xlings::xim::artifact_source_for(
         mkrepo("m", "https://github.com/xlings-res/mcpp-index"));
     auto urls = index_asset_urls("mcpp-index-2e23e20.tar.gz", "GLOBAL", "2e23e20", &*s);
@@ -109,7 +109,7 @@ Suite IndexAssetUrls__CustomForgeVersionedTagFirstSingleServer{"IndexAssetUrls.C
     expect(eq(urls[1], "https://github.com/xlings-res/mcpp-index/releases/download/latest/mcpp-index-2e23e20.tar.gz"));
 }};
 
-Suite IndexAssetUrls__CustomFlatBase{"IndexAssetUrls.CustomFlatBase", [] {
+UTest IndexAssetUrls__CustomFlatBase{"IndexAssetUrls.CustomFlatBase", [] {
     auto s = xlings::xim::artifact_source_for(
         mkrepo("m", "https://example.com/idx/myindex"));
     auto urls = index_asset_urls("a.tar.gz", "GLOBAL", "1", &*s);
@@ -117,7 +117,7 @@ Suite IndexAssetUrls__CustomFlatBase{"IndexAssetUrls.CustomFlatBase", [] {
     expect(eq(urls[0], "https://example.com/idx/myindex/a.tar.gz"));
 }};
 
-Suite IndexPointerUrls__CustomForgeRawUrl{"IndexPointerUrls.CustomForgeRawUrl", [] {
+UTest IndexPointerUrls__CustomForgeRawUrl{"IndexPointerUrls.CustomForgeRawUrl", [] {
     auto s = xlings::xim::artifact_source_for(
         mkrepo("m", "https://github.com/xlings-res/mcpp-index"));
     auto urls = xlings::xim::index_pointer_urls("mcpp-index-pointers.json", "GLOBAL", &*s);
@@ -126,7 +126,7 @@ Suite IndexPointerUrls__CustomForgeRawUrl{"IndexPointerUrls.CustomForgeRawUrl", 
 }};
 
 // ── #598: a region chain is tried in order, not collapsed ────────
-Suite ArtifactSourceFor__ChainKeepsPreferredIdentityAndAlternates{"ArtifactSourceFor.ChainKeepsPreferredIdentityAndAlternates", [] {
+UTest ArtifactSourceFor__ChainKeepsPreferredIdentityAndAlternates{"ArtifactSourceFor.ChainKeepsPreferredIdentityAndAlternates", [] {
     auto s = xlings::xim::artifact_source_for(mkrepo_chain("mcpplibs", {
         {"CN",     "https://gitcode.com/xlings-res/mcpp-index"},
         {"GLOBAL", "https://github.com/xlings-res/mcpp-index"}}));
@@ -145,7 +145,7 @@ Suite ArtifactSourceFor__ChainKeepsPreferredIdentityAndAlternates{"ArtifactSourc
 // so this is a guard rather than a reported bug -- but "the first entry decides
 // for the whole declaration" is the exact shape #598 was, and it should not
 // come back one level down.
-Suite ArtifactSourceFor__FirstUnderivableBaseDoesNotCancelTheChain{"ArtifactSourceFor.FirstUnderivableBaseDoesNotCancelTheChain", [] {
+UTest ArtifactSourceFor__FirstUnderivableBaseDoesNotCancelTheChain{"ArtifactSourceFor.FirstUnderivableBaseDoesNotCancelTheChain", [] {
     auto s = xlings::xim::artifact_source_for(mkrepo_chain("m", {
         {"CN",     "/"},
         {"GLOBAL", "https://github.com/o/myindex"}}));
@@ -154,7 +154,7 @@ Suite ArtifactSourceFor__FirstUnderivableBaseDoesNotCancelTheChain{"ArtifactSour
     expect(static_cast<bool>(s->altBases.empty()));
 }};
 
-Suite IndexPointerUrls__CustomChainTriesEveryRegionInOrder{"IndexPointerUrls.CustomChainTriesEveryRegionInOrder", [] {
+UTest IndexPointerUrls__CustomChainTriesEveryRegionInOrder{"IndexPointerUrls.CustomChainTriesEveryRegionInOrder", [] {
     auto s = xlings::xim::artifact_source_for(mkrepo_chain("mcpplibs", {
         {"CN",     "https://gitcode.com/xlings-res/mcpp-index"},
         {"GLOBAL", "https://github.com/xlings-res/mcpp-index"}}));
@@ -166,7 +166,7 @@ Suite IndexPointerUrls__CustomChainTriesEveryRegionInOrder{"IndexPointerUrls.Cus
     expect(eq(urls[1], "https://raw.githubusercontent.com/xlings-res/mcpp-index/main/mcpp-index-pointers.json"));
 }};
 
-Suite IndexAssetUrls__CustomChainIsGroupedPerBaseVersionedTagFirst{"IndexAssetUrls.CustomChainIsGroupedPerBaseVersionedTagFirst", [] {
+UTest IndexAssetUrls__CustomChainIsGroupedPerBaseVersionedTagFirst{"IndexAssetUrls.CustomChainIsGroupedPerBaseVersionedTagFirst", [] {
     auto s = xlings::xim::artifact_source_for(mkrepo_chain("m", {
         {"CN",     "https://gitcode.com/xlings-res/mcpp-index"},
         {"GLOBAL", "https://github.com/xlings-res/mcpp-index"}}));
@@ -178,7 +178,7 @@ Suite IndexAssetUrls__CustomChainIsGroupedPerBaseVersionedTagFirst{"IndexAssetUr
     expect(eq(urls[3], "https://github.com/xlings-res/mcpp-index/releases/download/latest/mcpp-index-2e23e20.tar.gz"));
 }};
 
-Suite IndexPointerUrls__CustomChainMixesForgeAndFlatBases{"IndexPointerUrls.CustomChainMixesForgeAndFlatBases", [] {
+UTest IndexPointerUrls__CustomChainMixesForgeAndFlatBases{"IndexPointerUrls.CustomChainMixesForgeAndFlatBases", [] {
     auto s = xlings::xim::artifact_source_for(mkrepo_chain("m", {
         {"CN",     "https://mirror.example.cn/idx/myindex"},
         {"GLOBAL", "https://github.com/o/myindex"}}));
@@ -188,7 +188,7 @@ Suite IndexPointerUrls__CustomChainMixesForgeAndFlatBases{"IndexPointerUrls.Cust
     expect(eq(urls[1], "https://raw.githubusercontent.com/o/myindex/main/myindex-pointers.json"));
 }};
 
-Suite IndexPointerUrls__CustomChainSkipsLocalBasesInUrls{"IndexPointerUrls.CustomChainSkipsLocalBasesInUrls", [] {
+UTest IndexPointerUrls__CustomChainSkipsLocalBasesInUrls{"IndexPointerUrls.CustomChainSkipsLocalBasesInUrls", [] {
     // A local base is served by obtain_file's forced override, not by a URL.
     // It must not silently drop the remote base that follows it.
     auto s = xlings::xim::artifact_source_for(mkrepo_chain("m", {
@@ -199,7 +199,7 @@ Suite IndexPointerUrls__CustomChainSkipsLocalBasesInUrls{"IndexPointerUrls.Custo
     expect(eq(urls[0], "https://raw.githubusercontent.com/o/myindex/main/myindex-pointers.json"));
 }};
 
-Suite IndexManifest__ParsesValid{"IndexManifest.ParsesValid", [] {
+UTest IndexManifest__ParsesValid{"IndexManifest.ParsesValid", [] {
     auto m = parse_index_manifest(R"({
         "format_version": 1,
         "index_version": "0.4.52",
@@ -217,20 +217,20 @@ Suite IndexManifest__ParsesValid{"IndexManifest.ParsesValid", [] {
     expect(eq(m->artifact_size, 95000u));
 }};
 
-Suite IndexManifest__RejectsMissingArtifact{"IndexManifest.RejectsMissingArtifact", [] {
+UTest IndexManifest__RejectsMissingArtifact{"IndexManifest.RejectsMissingArtifact", [] {
     expect(!static_cast<bool>(parse_index_manifest(R"({"format_version":1})").has_value()));
 }};
 
-Suite IndexManifest__RejectsMissingSha256{"IndexManifest.RejectsMissingSha256", [] {
+UTest IndexManifest__RejectsMissingSha256{"IndexManifest.RejectsMissingSha256", [] {
     expect(!static_cast<bool>(parse_index_manifest(
         R"({"format_version":1,"artifact":{"name":"x.tar.gz"}})").has_value()));
 }};
 
-Suite IndexManifest__RejectsGarbage{"IndexManifest.RejectsGarbage", [] {
+UTest IndexManifest__RejectsGarbage{"IndexManifest.RejectsGarbage", [] {
     expect(!static_cast<bool>(parse_index_manifest("not json").has_value()));
 }};
 
-Suite IndexAssetUrls__BuildsReleaseDownloadUrlForGlobal{"IndexAssetUrls.BuildsReleaseDownloadUrlForGlobal", [] {
+UTest IndexAssetUrls__BuildsReleaseDownloadUrlForGlobal{"IndexAssetUrls.BuildsReleaseDownloadUrlForGlobal", [] {
     auto urls = index_asset_urls("xim-index-latest.json", "GLOBAL");
     expect(fatal(!static_cast<bool>(urls.empty())));
     // Must hit the xim-index repo's release-download path on a resource server.
@@ -245,7 +245,7 @@ Suite IndexAssetUrls__BuildsReleaseDownloadUrlForGlobal{"IndexAssetUrls.BuildsRe
     expect(static_cast<bool>(found)) << "no release-download URL for the pointer asset";
 }};
 
-Suite IndexAssetUrls__PrefersVersionedTagWhenVersionGiven{"IndexAssetUrls.PrefersVersionedTagWhenVersionGiven", [] {
+UTest IndexAssetUrls__PrefersVersionedTagWhenVersionGiven{"IndexAssetUrls.PrefersVersionedTagWhenVersionGiven", [] {
     // GitCode only serves assets via the versioned tag (`v<version>`), not the
     // rolling `latest` (404 on releases/download/latest/...). When the version
     // is known, the versioned-tag URL must be present and ordered before the
@@ -265,7 +265,7 @@ Suite IndexAssetUrls__PrefersVersionedTagWhenVersionGiven{"IndexAssetUrls.Prefer
 }};
 
 // ── reconcile_index_temps: recover interrupted swaps, sweep dead-pid leaks ──
-Suite ReconcileIndexTemps__RecoversOrphanSweepsDeadKeepsLive{"ReconcileIndexTemps.RecoversOrphanSweepsDeadKeepsLive", [] {
+UTest ReconcileIndexTemps__RecoversOrphanSweepsDeadKeepsLive{"ReconcileIndexTemps.RecoversOrphanSweepsDeadKeepsLive", [] {
     namespace fs = std::filesystem;
     auto data = fs::temp_directory_path() / "xlings_reconcile_temps_test";
     fs::remove_all(data);
@@ -302,7 +302,7 @@ Suite ReconcileIndexTemps__RecoversOrphanSweepsDeadKeepsLive{"ReconcileIndexTemp
 }};
 
 // A healthy base must not be clobbered by a stale `.old.<dead>` sibling.
-Suite ReconcileIndexTemps__KeepsHealthyBaseDropsStaleBackup{"ReconcileIndexTemps.KeepsHealthyBaseDropsStaleBackup", [] {
+UTest ReconcileIndexTemps__KeepsHealthyBaseDropsStaleBackup{"ReconcileIndexTemps.KeepsHealthyBaseDropsStaleBackup", [] {
     namespace fs = std::filesystem;
     auto data = fs::temp_directory_path() / "xlings_reconcile_keepbase_test";
     fs::remove_all(data);

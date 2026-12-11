@@ -47,7 +47,7 @@ package = {{
 
 }  // namespace
 
-Suite PlanRefusal__EveryNodeWithoutAnArtifactHereIsInOneReport{"PlanRefusal.EveryNodeWithoutAnArtifactHereIsInOneReport", tag{"area:xim"}, clause{"ARCH-PLAN-REFUSAL"}, cap::xlings_bin, [] {
+E2E PlanRefusal__EveryNodeWithoutAnArtifactHereIsInOneReport{"PlanRefusal.EveryNodeWithoutAnArtifactHereIsInOneReport", tag{"area:xim"}, clause{"ARCH-PLAN-REFUSAL"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("plan-refusal");
     const auto primary = home.root() / "primary", index = home.root() / "index";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

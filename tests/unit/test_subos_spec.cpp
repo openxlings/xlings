@@ -84,7 +84,7 @@ V concat(std::initializer_list<V> parts) {
 
 }  // namespace
 
-Suite SubosSpec__LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes{"SubosSpec.LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, clause{"COMPAT-UNDECLARED"}, [] {
+UTest SubosSpec__LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes{"SubosSpec.LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, clause{"COMPAT-UNDECLARED"}, [] {
     auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), request({"/bin/bash", "-c", "true"}));
     expect(fatal(static_cast<bool>(spec.has_value())));
     expect(eq(spec->backend, sp::Backend::Bwrap));
@@ -120,7 +120,7 @@ Suite SubosSpec__LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes{"SubosSpec.LegacyBwrap
     expect(eq(spec->env.at("XLINGS_SUBOS_MODE"), "sandbox"));
 }};
 
-Suite SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.LegacyInteractiveShellGetsDashIOnlyOnATerminal", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
+UTest SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.LegacyInteractiveShellGetsDashIOnlyOnATerminal", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
     auto r = request();
     r.interactive = true;
     auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r);
@@ -140,7 +140,7 @@ Suite SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.Legac
     expect(static_cast<bool>(script->block_tiocsti));
 }};
 
-Suite SubosSpec__LegacyTmpfsAndImageStorage{"SubosSpec.LegacyTmpfsAndImageStorage", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
+UTest SubosSpec__LegacyTmpfsAndImageStorage{"SubosSpec.LegacyTmpfsAndImageStorage", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
     auto r = request({"/bin/bash", "-c", "true"});
     r.storage = sp::Storage::Tmpfs;
     auto t = pv::bwrap_argv(*xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r));
@@ -158,7 +158,7 @@ Suite SubosSpec__LegacyTmpfsAndImageStorage{"SubosSpec.LegacyTmpfsAndImageStorag
     expect(ne(std::ranges::search(i, V{"--tmpfs", "/tmp"}).begin(), i.end()));
 }};
 
-Suite SubosSpec__LegacyProotArgvIsUnchanged{"SubosSpec.LegacyProotArgvIsUnchanged", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
+UTest SubosSpec__LegacyProotArgvIsUnchanged{"SubosSpec.LegacyProotArgvIsUnchanged", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
     auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false),
                             request({"/bin/bash", "-c", "true"}));
     expect(fatal(static_cast<bool>(spec.has_value())));
@@ -178,7 +178,7 @@ Suite SubosSpec__LegacyProotArgvIsUnchanged{"SubosSpec.LegacyProotArgvIsUnchange
     expect(eq(spec->env.at("PROOT_NO_SECCOMP"), "1"));
 }};
 
-Suite SubosSpec__BackendRefusalsSayWhatIsMissingAndHowToFixIt{"SubosSpec.BackendRefusalsSayWhatIsMissingAndHowToFixIt", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, [] {
+UTest SubosSpec__BackendRefusalsSayWhatIsMissingAndHowToFixIt{"SubosSpec.BackendRefusalsSayWhatIsMissingAndHowToFixIt", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, [] {
     caps::Caps none;
     none.platform = "linux";
     auto r = xlings::confine::compile(pol::legacy(), kHome, none, request());
@@ -200,7 +200,7 @@ Suite SubosSpec__BackendRefusalsSayWhatIsMissingAndHowToFixIt{"SubosSpec.Backend
     expect(eq(t.error().missing.front().dimension, "storage"));
 }};
 
-Suite SubosSpec__GpuGrantAddsOnlyTheDevicesThatExist{"SubosSpec.GpuGrantAddsOnlyTheDevicesThatExist", tag{"area:subos"}, clause{"ISO-GRANTS"}, [] {
+UTest SubosSpec__GpuGrantAddsOnlyTheDevicesThatExist{"SubosSpec.GpuGrantAddsOnlyTheDevicesThatExist", tag{"area:subos"}, clause{"ISO-GRANTS"}, [] {
     auto r = request();
     r.grants.insert("gpu");
     r.host_exists = [](std::string_view p) { return p == "/dev/nvidiactl" || p == "/dev/dri" || p == "/usr"; };
@@ -211,7 +211,7 @@ Suite SubosSpec__GpuGrantAddsOnlyTheDevicesThatExist{"SubosSpec.GpuGrantAddsOnly
     expect(ne(std::ranges::search(a, V{"--ro-bind", "/sys", "/sys"}).begin(), a.end()));
 }};
 
-Suite SubosSpec__HomeRedirectOnMacosAndWindows{"SubosSpec.HomeRedirectOnMacosAndWindows", tag{"area:subos"}, clause{"PLAT-HINT"}, [] {
+UTest SubosSpec__HomeRedirectOnMacosAndWindows{"SubosSpec.HomeRedirectOnMacosAndWindows", tag{"area:subos"}, clause{"PLAT-HINT"}, [] {
     caps::Caps mac;
     mac.platform = "macos";
     auto m = xlings::confine::compile(pol::legacy(), kHome, mac, request());
@@ -228,7 +228,7 @@ Suite SubosSpec__HomeRedirectOnMacosAndWindows{"SubosSpec.HomeRedirectOnMacosAnd
     expect(!static_cast<bool>(w->env.contains("HOME")));
 }};
 
-Suite SubosSpec__DescribeCarriesEnvironmentNamesNeverValues{"SubosSpec.DescribeCarriesEnvironmentNamesNeverValues", tag{"area:subos"}, clause{"OBS-REDACT"}, [] {
+UTest SubosSpec__DescribeCarriesEnvironmentNamesNeverValues{"SubosSpec.DescribeCarriesEnvironmentNamesNeverValues", tag{"area:subos"}, clause{"OBS-REDACT"}, [] {
     auto r = request();
     r.host_env = {{"GITHUB_TOKEN", "ghp_secret"}, {"LANG", "C.UTF-8"}};
     auto p = pol::legacy();
@@ -241,7 +241,7 @@ Suite SubosSpec__DescribeCarriesEnvironmentNamesNeverValues{"SubosSpec.DescribeC
     expect(!static_cast<bool>(spec->env.contains("GITHUB_TOKEN")));
 }};
 
-Suite SubosSpec__ThePlatformMatrixIsMeasured{"SubosSpec.ThePlatformMatrixIsMeasured", tag{"area:subos"}, clause{"PLAT-STATUS-MATRIX"}, [] {
+UTest SubosSpec__ThePlatformMatrixIsMeasured{"SubosSpec.ThePlatformMatrixIsMeasured", tag{"area:subos"}, clause{"PLAT-STATUS-MATRIX"}, [] {
     auto find = [](const std::vector<gates::Status>& v, std::string_view g) {
         return *std::ranges::find(v, g, &gates::Status::gate);
     };
@@ -258,7 +258,7 @@ Suite SubosSpec__ThePlatformMatrixIsMeasured{"SubosSpec.ThePlatformMatrixIsMeasu
     expect(!static_cast<bool>(find(m, "NetGate").route.empty()));
 }};
 
-Suite SubosSpec__TheEnvironmentIsAnAllowList{"SubosSpec.TheEnvironmentIsAnAllowList", tag{"area:subos"}, clause{"F3"}, [] {
+UTest SubosSpec__TheEnvironmentIsAnAllowList{"SubosSpec.TheEnvironmentIsAnAllowList", tag{"area:subos"}, clause{"F3"}, [] {
     auto r = request();
     r.host_env = {{"GITHUB_TOKEN", "x"}, {"SSH_AUTH_SOCK", "/run/a"}, {"XAUTHORITY", "/x"},
                   {"DBUS_SESSION_BUS_ADDRESS", "unix:"}, {"LANG", "C.UTF-8"}, {"LC_ALL", "C"},
@@ -272,7 +272,7 @@ Suite SubosSpec__TheEnvironmentIsAnAllowList{"SubosSpec.TheEnvironmentIsAnAllowL
     expect(eq(spec->env.at("USER"), "u"));
 }};
 
-Suite SubosSpec__ProotSaysWhatItCannotIsolate{"SubosSpec.ProotSaysWhatItCannotIsolate", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, [] {
+UTest SubosSpec__ProotSaysWhatItCannotIsolate{"SubosSpec.ProotSaysWhatItCannotIsolate", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, [] {
     auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false), request());
     expect(fatal(static_cast<bool>(spec.has_value())));
     expect(!static_cast<bool>(spec->unshare_pid));
@@ -280,7 +280,7 @@ Suite SubosSpec__ProotSaysWhatItCannotIsolate{"SubosSpec.ProotSaysWhatItCannotIs
 }};
 
 // ── Landlock (C18): a write fence without namespaces ─────────────────
-Suite SubosSpec__LandlockIsAskedForAndNeedsTheKernel{"SubosSpec.LandlockIsAskedForAndNeedsTheKernel", tag{"area:subos"}, clause{"ISO-LANDLOCK"}, [] {
+UTest SubosSpec__LandlockIsAskedForAndNeedsTheKernel{"SubosSpec.LandlockIsAskedForAndNeedsTheKernel", tag{"area:subos"}, clause{"ISO-LANDLOCK"}, [] {
     auto c = linux_caps(false, false);
     auto r = request({"make"});
     r.preferred = sp::Backend::Landlock;
@@ -294,7 +294,7 @@ Suite SubosSpec__LandlockIsAskedForAndNeedsTheKernel{"SubosSpec.LandlockIsAskedF
     expect(!static_cast<bool>(xlings::confine::compile(pol::preset(pol::Preset::Dev), kHome, c, request({"make"}))));
 }};
 
-Suite SubosSpec__LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite{"SubosSpec.LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite", tag{"area:subos"}, clause{"ISO-LANDLOCK"}, [] {
+UTest SubosSpec__LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite{"SubosSpec.LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite", tag{"area:subos"}, clause{"ISO-LANDLOCK"}, [] {
     auto c = linux_caps(false, false);
     c.landlock_abi = 3;
     auto r = request({"make"});

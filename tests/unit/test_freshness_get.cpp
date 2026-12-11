@@ -12,7 +12,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 
-Suite FreshnessGet__AHeadRefusedByMethodIsAskedWithGet{"FreshnessGet.AHeadRefusedByMethodIsAskedWithGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, [] {
+UTest FreshnessGet__AHeadRefusedByMethodIsAskedWithGet{"FreshnessGet.AHeadRefusedByMethodIsAskedWithGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, [] {
     for (const int refused : {401, 403, 405, 501})
         expect(static_cast<bool>(xlings::tinyhttps::head_refused(refused))) << refused;
     // Not there, or failed: GET would answer the same.
@@ -21,7 +21,7 @@ Suite FreshnessGet__AHeadRefusedByMethodIsAskedWithGet{"FreshnessGet.AHeadRefuse
 }};
 
 // The real server (CN mirror lanes only: it is a GitCode asset).
-Suite FreshnessGet__AGitCodeReleaseAssetHasItsSizeThroughGet{"FreshnessGet.AGitCodeReleaseAssetHasItsSizeThroughGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, cap::network, [] {
+UTest FreshnessGet__AGitCodeReleaseAssetHasItsSizeThroughGet{"FreshnessGet.AGitCodeReleaseAssetHasItsSizeThroughGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, cap::network, [] {
     const char* mirror = std::getenv("XLINGS_TEST_MIRROR");
     if (!mirror || std::string_view(mirror) != "CN") skip((std::ostringstream{} << "a GitCode asset: XLINGS_TEST_MIRROR=CN").str());
     const auto meta = xlings::tinyhttps::query_remote_meta(

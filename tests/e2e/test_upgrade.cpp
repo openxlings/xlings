@@ -39,7 +39,7 @@ void set_upgraded_to(const tk::Home& home, std::string_view version) {
 
 }  // namespace
 
-Suite Upgrade__TheFirstCommandOfANewClientUpgradesTheHomeByItselfAndSaysNothing{"Upgrade.TheFirstCommandOfANewClientUpgradesTheHomeByItselfAndSaysNothing", tag{"area:self"}, clause{"UPGRADE-LADDER"}, cap::xlings_bin, [] {
+E2E Upgrade__TheFirstCommandOfANewClientUpgradesTheHomeByItselfAndSaysNothing{"Upgrade.TheFirstCommandOfANewClientUpgradesTheHomeByItselfAndSaysNothing", tag{"area:self"}, clause{"UPGRADE-LADDER"}, cap::xlings_bin, [] {
     auto home = initialised("upgrade-silent");
     set_upgraded_to(home, "2026.1.1.1");
     // A read-only command leaves the home as it is, the upgrade record too.
@@ -58,7 +58,7 @@ Suite Upgrade__TheFirstCommandOfANewClientUpgradesTheHomeByItselfAndSaysNothing{
     expect(ne(tk::read_file(home.dir() / "logs" / "upgrade.ndjson").find("2026.1.1.1"), std::string::npos));
 }};
 
-Suite Upgrade__WhatItCannotDoByItselfIsSaidOnceWithItsCommand{"Upgrade.WhatItCannotDoByItselfIsSaidOnceWithItsCommand", tag{"area:self"}, clause{"UPGRADE-PENDING-ONCE"}, cap::xlings_bin, [] {
+E2E Upgrade__WhatItCannotDoByItselfIsSaidOnceWithItsCommand{"Upgrade.WhatItCannotDoByItselfIsSaidOnceWithItsCommand", tag{"area:self"}, clause{"UPGRADE-PENDING-ONCE"}, cap::xlings_bin, [] {
     auto home = initialised("upgrade-pending");
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
     tk::write_file(home.dir() / "subos" / "other" / ".xlings.json", "{not json");
@@ -79,7 +79,7 @@ Suite Upgrade__WhatItCannotDoByItselfIsSaidOnceWithItsCommand{"Upgrade.WhatItCan
     expect(eq(config_of(home)["upgrade"]["pending"].size(), 1u));
 }};
 
-Suite Upgrade__VerboseNamesTheItemsTheDefaultOnlyCounts{"Upgrade.VerboseNamesTheItemsTheDefaultOnlyCounts", tag{"area:self"}, clause{"UPGRADE-PENDING-ONCE"}, cap::xlings_bin, [] {
+E2E Upgrade__VerboseNamesTheItemsTheDefaultOnlyCounts{"Upgrade.VerboseNamesTheItemsTheDefaultOnlyCounts", tag{"area:self"}, clause{"UPGRADE-PENDING-ONCE"}, cap::xlings_bin, [] {
     auto home = initialised("upgrade-verbose");
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
     tk::write_file(home.dir() / "subos" / "other" / ".xlings.json", "{not json");
@@ -91,7 +91,7 @@ Suite Upgrade__VerboseNamesTheItemsTheDefaultOnlyCounts{"Upgrade.VerboseNamesThe
 
 // A home with no upgrade record has never been through the ladder: what it
 // finds was already there, and is not said as something this version did.
-Suite Upgrade__AHomeWithoutARecordReportsWhatWasAlreadyThere{"Upgrade.AHomeWithoutARecordReportsWhatWasAlreadyThere", tag{"area:self"}, clause{"UPGRADE-FIRST-RECORD"}, cap::xlings_bin, [] {
+E2E Upgrade__AHomeWithoutARecordReportsWhatWasAlreadyThere{"Upgrade.AHomeWithoutARecordReportsWhatWasAlreadyThere", tag{"area:self"}, clause{"UPGRADE-FIRST-RECORD"}, cap::xlings_bin, [] {
     auto home = initialised("upgrade-first-record");
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
     tk::write_file(home.dir() / "subos" / "other" / ".xlings.json", "{not json");
@@ -109,7 +109,7 @@ Suite Upgrade__AHomeWithoutARecordReportsWhatWasAlreadyThere{"Upgrade.AHomeWitho
     expect(static_cast<bool>(config_of(home)["upgrade"].value("first_record", false)));
 }};
 
-Suite Upgrade__AnOlderClientChangesNothingAndSaysHowToGoBack{"Upgrade.AnOlderClientChangesNothingAndSaysHowToGoBack", tag{"area:self"}, clause{"UPGRADE-DOWNGRADE"}, cap::xlings_bin, [] {
+E2E Upgrade__AnOlderClientChangesNothingAndSaysHowToGoBack{"Upgrade.AnOlderClientChangesNothingAndSaysHowToGoBack", tag{"area:self"}, clause{"UPGRADE-DOWNGRADE"}, cap::xlings_bin, [] {
     auto home = initialised("upgrade-downgrade");
     set_upgraded_to(home, "2099.1.1.1");
     auto first = home.xlings({"subos", "new", "probe"});
@@ -122,7 +122,7 @@ Suite Upgrade__AnOlderClientChangesNothingAndSaysHowToGoBack{"Upgrade.AnOlderCli
 
 // One broken file, one failure domain: every command still runs and names
 // it with the fix; the fix keeps the file and rebuilds what can be derived.
-Suite FaultIsolation__ABrokenHomeConfigIsNamedByEveryCommandAndRebuiltByTheFix{"FaultIsolation.ABrokenHomeConfigIsNamedByEveryCommandAndRebuiltByTheFix", tag{"area:self"}, clause{"FAULT-HOME-CONFIG"}, cap::xlings_bin, [] {
+E2E FaultIsolation__ABrokenHomeConfigIsNamedByEveryCommandAndRebuiltByTheFix{"FaultIsolation.ABrokenHomeConfigIsNamedByEveryCommandAndRebuiltByTheFix", tag{"area:self"}, clause{"FAULT-HOME-CONFIG"}, cap::xlings_bin, [] {
     auto home = initialised("fault-home-config");
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
     tk::write_file(home.dir() / ".xlings.json", "{\"mirror\": \"GLOBAL\", oops");
@@ -151,7 +151,7 @@ Suite FaultIsolation__ABrokenHomeConfigIsNamedByEveryCommandAndRebuiltByTheFix{"
     expect(eq(after.transcript().find("not readable JSON"), std::string::npos)) << after.transcript();
 }};
 
-Suite FaultIsolation__AFieldOfTheWrongShapeIsOneFindingNotAnEmptyHome{"FaultIsolation.AFieldOfTheWrongShapeIsOneFindingNotAnEmptyHome", tag{"area:self"}, clause{"FAULT-HOME-CONFIG"}, cap::xlings_bin, [] {
+E2E FaultIsolation__AFieldOfTheWrongShapeIsOneFindingNotAnEmptyHome{"FaultIsolation.AFieldOfTheWrongShapeIsOneFindingNotAnEmptyHome", tag{"area:self"}, clause{"FAULT-HOME-CONFIG"}, cap::xlings_bin, [] {
     auto home = initialised("fault-home-field");
     auto doc = config_of(home);
     doc["subos"] = Json::array({"default"});
@@ -166,7 +166,7 @@ Suite FaultIsolation__AFieldOfTheWrongShapeIsOneFindingNotAnEmptyHome{"FaultIsol
 
 // A SubOS whose state cannot be read is that SubOS's problem: the others,
 // and the commands that do not need it, carry on.
-Suite FaultIsolation__AnUnreadableSubosStopsNothingElse{"FaultIsolation.AnUnreadableSubosStopsNothingElse", tag{"area:subos"}, clause{"FAULT-ISOLATION"}, cap::xlings_bin, [] {
+E2E FaultIsolation__AnUnreadableSubosStopsNothingElse{"FaultIsolation.AnUnreadableSubosStopsNothingElse", tag{"area:subos"}, clause{"FAULT-ISOLATION"}, cap::xlings_bin, [] {
     auto home = initialised("fault-subos");
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"subos", "new", "third"}).exit_code, 0)));
@@ -184,7 +184,7 @@ Suite FaultIsolation__AnUnreadableSubosStopsNothingElse{"FaultIsolation.AnUnread
 // along with a moved home -- names recipe files outside this index. It is
 // rebuilt, not trusted: trusted, it sent every install to a path that was not
 // there (or, on one CI runner, not readable).
-Suite FaultIsolation__AnIndexCacheWrittenElsewhereIsRebuiltNotTrusted{"FaultIsolation.AnIndexCacheWrittenElsewhereIsRebuiltNotTrusted", tag{"area:xim"}, clause{"FAULT-ISOLATION"}, cap::xlings_bin, [] {
+E2E FaultIsolation__AnIndexCacheWrittenElsewhereIsRebuiltNotTrusted{"FaultIsolation.AnIndexCacheWrittenElsewhereIsRebuiltNotTrusted", tag{"area:xim"}, clause{"FAULT-ISOLATION"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("fault-index-cache");
     const auto primary = home.root() / "primary";
     const auto repo = home.root() / "index";
@@ -231,7 +231,7 @@ function install() return true end
 // package that links it pulls it in), so it is a notice -- also once the
 // home has packages. 2026.10.12.2 still warned as soon as one was active, on
 // every fresh home after its first install, and an upgrade reported it.
-Suite Upgrade__ADeclaredRuntimeNothingLinksIsANoticeNotAPendingStep{"Upgrade.ADeclaredRuntimeNothingLinksIsANoticeNotAPendingStep", tag{"area:self"}, clause{"UPGRADE-LADDER"}, cap::xlings_bin, [] {
+E2E Upgrade__ADeclaredRuntimeNothingLinksIsANoticeNotAPendingStep{"Upgrade.ADeclaredRuntimeNothingLinksIsANoticeNotAPendingStep", tag{"area:self"}, clause{"UPGRADE-LADDER"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("upgrade-runtime-notice");
     const auto primary = home.root() / "primary";
     const auto repo = home.root() / "index";
@@ -271,7 +271,7 @@ end
 // payload's root; its programs are registered under their own names. That is
 // not a broken payload: reinstalling changes nothing, and `--fix` once
 // "repaired" the same finding on every pass.
-Suite Doctor__ThePackagesOwnRegistrationIsNotABrokenProgram{"Doctor.ThePackagesOwnRegistrationIsNotABrokenProgram", tag{"area:self"}, clause{"DOCTOR-REMEDY-CLEARS"}, cap::xlings_bin, [] {
+E2E Doctor__ThePackagesOwnRegistrationIsNotABrokenProgram{"Doctor.ThePackagesOwnRegistrationIsNotABrokenProgram", tag{"area:self"}, clause{"DOCTOR-REMEDY-CLEARS"}, cap::xlings_bin, [] {
     auto home = initialised("doctor-umbrella");
     const auto payload = home.dir() / "data" / "xpkgs" / "xim-x-umbrella" / "1.0.0";
     fs::create_directories(payload / "bin");

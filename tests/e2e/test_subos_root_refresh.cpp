@@ -15,7 +15,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xvm = xlings::xvm;
 
-Suite SubosRootRefresh__MachineLayoutFailureRestoresThePreviousProjection{"SubosRootRefresh.MachineLayoutFailureRestoresThePreviousProjection", tag{"area:subos"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, [] {
+E2E SubosRootRefresh__MachineLayoutFailureRestoresThePreviousProjection{"SubosRootRefresh.MachineLayoutFailureRestoresThePreviousProjection", tag{"area:subos"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("root-layout-rollback");
     const auto box = home.dir() / "subos/box";
     expect(fatal(static_cast<bool>(xlings::subos_root::declare_kind(home.dir(), "box", xlings::subos::roles::Kind::Rootfs))));
@@ -35,7 +35,7 @@ Suite SubosRootRefresh__MachineLayoutFailureRestoresThePreviousProjection{"Subos
     expect(eq(tk::read_file(box / "rootfs/var"), "user data obstructing machine directories"));
 }};
 
-Suite SubosRootRefresh__UseReportsProjectionFailureAndRetryRepairsIt{"SubosRootRefresh.UseReportsProjectionFailureAndRetryRepairsIt", tag{"area:subos"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosRootRefresh__UseReportsProjectionFailureAndRetryRepairsIt{"SubosRootRefresh.UseReportsProjectionFailureAndRetryRepairsIt", tag{"area:subos"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("root-refresh");
     auto created = home.xlings({"subos", "new", "box", "--rootfs"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();

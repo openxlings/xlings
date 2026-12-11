@@ -41,7 +41,7 @@ std::size_t line_count_(std::string_view s) {
 }  // namespace
 
 // ─── Shape ─────────────────────────────────────────────────
-Suite Diag__RendersOneBlockNotSeveralMessages{"Diag.RendersOneBlockNotSeveralMessages", [] {
+UTest Diag__RendersOneBlockNotSeveralMessages{"Diag.RendersOneBlockNotSeveralMessages", [] {
     const auto text = xlings::diag::render(sample_());
     // Summary first, on its own line: it has to stand alone, because a
     // frontend that shows only one line shows this one.
@@ -52,7 +52,7 @@ Suite Diag__RendersOneBlockNotSeveralMessages{"Diag.RendersOneBlockNotSeveralMes
     expect(ne(text.find("xlings install llvm@22.1.8"), std::string::npos));
 }};
 
-Suite Diag__DetailRowsAlignOnTheWidestLabel{"Diag.DetailRowsAlignOnTheWidestLabel", [] {
+UTest Diag__DetailRowsAlignOnTheWidestLabel{"Diag.DetailRowsAlignOnTheWidestLabel", [] {
     Diagnostic d = sample_();
     d.facts.push_back(Fact{ "x", "short" });
 
@@ -76,7 +76,7 @@ Suite Diag__DetailRowsAlignOnTheWidestLabel{"Diag.DetailRowsAlignOnTheWidestLabe
     expect(eq(valueColumnOf(wide, std::string_view{"installed elsewhere"}.size()), valueColumnOf(narrow + 3, 1)));
 }};
 
-Suite Diag__SourceIsRenderedFirstBecauseItAnswersWhereThisCameFrom{"Diag.SourceIsRenderedFirstBecauseItAnswersWhereThisCameFrom", [] {
+UTest Diag__SourceIsRenderedFirstBecauseItAnswersWhereThisCameFrom{"Diag.SourceIsRenderedFirstBecauseItAnswersWhereThisCameFrom", [] {
     Diagnostic d = sample_();
     d.source = "./.xlings.json  ->  workspace.mcpp";
 
@@ -91,7 +91,7 @@ Suite Diag__SourceIsRenderedFirstBecauseItAnswersWhereThisCameFrom{"Diag.SourceI
     expect(ne(text.find("./.xlings.json"), std::string::npos));
 }};
 
-Suite Diag__NothingChangedIsRenderedOnlyWhenPromised{"Diag.NothingChangedIsRenderedOnlyWhenPromised", [] {
+UTest Diag__NothingChangedIsRenderedOnlyWhenPromised{"Diag.NothingChangedIsRenderedOnlyWhenPromised", [] {
     expect(eq(xlings::diag::render(sample_()).find("nothing was changed"), std::string::npos));
 
     Diagnostic d = sample_();
@@ -100,11 +100,11 @@ Suite Diag__NothingChangedIsRenderedOnlyWhenPromised{"Diag.NothingChangedIsRende
 }};
 
 // ─── Invariants ────────────────────────────────────────────
-Suite Diag__ValidDiagnosticPasses{"Diag.ValidDiagnosticPasses", [] {
+UTest Diag__ValidDiagnosticPasses{"Diag.ValidDiagnosticPasses", [] {
     expect(!static_cast<bool>(xlings::diag::validate(sample_()).has_value()));
 }};
 
-Suite Diag__ProblemWithoutAWayOutIsRejected{"Diag.ProblemWithoutAWayOutIsRejected", [] {
+UTest Diag__ProblemWithoutAWayOutIsRejected{"Diag.ProblemWithoutAWayOutIsRejected", [] {
     Diagnostic d = sample_();
     d.actions.clear();
     // The rule `xvm::errors.cppm` already stated for its own hints, made
@@ -119,7 +119,7 @@ Suite Diag__ProblemWithoutAWayOutIsRejected{"Diag.ProblemWithoutAWayOutIsRejecte
     expect(!static_cast<bool>(xlings::diag::validate(d).has_value()));
 }};
 
-Suite Diag__SummaryMayNotCarryItsOwnMarkerOrSpanLines{"Diag.SummaryMayNotCarryItsOwnMarkerOrSpanLines", [] {
+UTest Diag__SummaryMayNotCarryItsOwnMarkerOrSpanLines{"Diag.SummaryMayNotCarryItsOwnMarkerOrSpanLines", [] {
     Diagnostic d = sample_();
     d.summary = "[xlings:use] llvm is not installed";
     expect(static_cast<bool>(xlings::diag::validate(d).has_value()));
@@ -133,14 +133,14 @@ Suite Diag__SummaryMayNotCarryItsOwnMarkerOrSpanLines{"Diag.SummaryMayNotCarryIt
     expect(static_cast<bool>(xlings::diag::validate(d).has_value()));
 }};
 
-Suite Diag__CodeIsRequiredSoAFindingCanBeSearchedFor{"Diag.CodeIsRequiredSoAFindingCanBeSearchedFor", [] {
+UTest Diag__CodeIsRequiredSoAFindingCanBeSearchedFor{"Diag.CodeIsRequiredSoAFindingCanBeSearchedFor", [] {
     Diagnostic d = sample_();
     d.code.clear();
     expect(static_cast<bool>(xlings::diag::validate(d).has_value()));
 }};
 
 // ─── Candidate lists ───────────────────────────────────────
-Suite Diag__CandidatesAreNewestFirstNotMapOrder{"Diag.CandidatesAreNewestFirstNotMapOrder", [] {
+UTest Diag__CandidatesAreNewestFirstNotMapOrder{"Diag.CandidatesAreNewestFirstNotMapOrder", [] {
     // The real bug: `get_all_versions` walks a std::map, so callers printed
     // `0.0.100` before `0.0.24`. Lexicographic order on version strings is
     // not just ugly, it points the user at the wrong version.
@@ -149,7 +149,7 @@ Suite Diag__CandidatesAreNewestFirstNotMapOrder{"Diag.CandidatesAreNewestFirstNo
     expect(eq(f.value, "0.0.100, 0.0.24, 0.0.9"));
 }};
 
-Suite Diag__CandidatesAreCappedAndSayHowManyWereDropped{"Diag.CandidatesAreCappedAndSayHowManyWereDropped", [] {
+UTest Diag__CandidatesAreCappedAndSayHowManyWereDropped{"Diag.CandidatesAreCappedAndSayHowManyWereDropped", [] {
     std::vector<std::string> many;
     for (int i = 1; i <= 20; ++i) many.push_back(std::format("1.0.{}", i));
 
@@ -160,7 +160,7 @@ Suite Diag__CandidatesAreCappedAndSayHowManyWereDropped{"Diag.CandidatesAreCappe
     expect(eq(f.value, "1.0.20, 1.0.19, 1.0.18, +17 more (xlings list foo)"));
 }};
 
-Suite Diag__EmptyCandidateListSaysSoRatherThanRenderingBlank{"Diag.EmptyCandidateListSaysSoRatherThanRenderingBlank", [] {
+UTest Diag__EmptyCandidateListSaysSoRatherThanRenderingBlank{"Diag.EmptyCandidateListSaysSoRatherThanRenderingBlank", [] {
     const auto f = xlings::diag::candidates("available", {}, 6);
     expect(eq(f.value, "(none)"));
 }};

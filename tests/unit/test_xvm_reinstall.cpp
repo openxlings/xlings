@@ -12,7 +12,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace xvm = xlings::xvm;
 
-Suite XvmReinstall__AMemberTheReleaseNoLongerRegistersIsLeftOutAndNothingElse{"XvmReinstall.AMemberTheReleaseNoLongerRegistersIsLeftOutAndNothingElse", tag{"area:xvm"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, [] {
+UTest XvmReinstall__AMemberTheReleaseNoLongerRegistersIsLeftOutAndNothingElse{"XvmReinstall.AMemberTheReleaseNoLongerRegistersIsLeftOutAndNothingElse", tag{"area:xvm"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, [] {
     // The VersionDB is made here, in the test's body: see the note at the top
     // of test_xvm_bindings.cpp about GCC and a first instantiation of it.
     xvm::VersionDB db;
@@ -54,7 +54,7 @@ Suite XvmReinstall__AMemberTheReleaseNoLongerRegistersIsLeftOutAndNothingElse{"X
     expect(static_cast<bool>(xvm::members_left_out(db, batch).empty()));
 }};
 
-Suite XvmReinstall__AGroupWhoseRootTheBatchNamesIsRegisteredAgainEvenWithoutItsRootRecord{"XvmReinstall.AGroupWhoseRootTheBatchNamesIsRegisteredAgainEvenWithoutItsRootRecord", tag{"area:xvm"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, [] {
+UTest XvmReinstall__AGroupWhoseRootTheBatchNamesIsRegisteredAgainEvenWithoutItsRootRecord{"XvmReinstall.AGroupWhoseRootTheBatchNamesIsRegisteredAgainEvenWithoutItsRootRecord", tag{"area:xvm"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, [] {
     xvm::VersionDB db;
     const xvm::BindingGroupRef shared{.provider = "repo:provider", .providerVersion = "1.0.0", .group = "shared",
                                       .rootTarget = "root", .rootVersion = "repo:root"};

@@ -47,7 +47,7 @@ std::string overlay_recipe(std::string_view name) {
 
 }  // namespace
 
-Suite BrokenHomeIsolation__FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas{"BrokenHomeIsolation.FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas", tag{"area:xim"}, clause{"BROKEN-HOME-ISOLATION"}, cap::xlings_bin, [] {
+E2E BrokenHomeIsolation__FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas{"BrokenHomeIsolation.FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas", tag{"area:xim"}, clause{"BROKEN-HOME-ISOLATION"}, cap::xlings_bin, [] {
     hc::Program plain{ .name = "isoplain", .programs = true };
     hc::Program hookfail{ .name = "isohookfail", .uninstall = "xvm.remove(\"isohookfail\")\n    error(\"boom\")",
                           .programs = true };

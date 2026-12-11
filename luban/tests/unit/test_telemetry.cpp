@@ -28,7 +28,7 @@ std::vector<Json> lines_of(const fs::path& p) {
 
 }  // namespace
 
-Suite Telemetry__MetricsAreExactUnderThreadsAndQuantilesBounded{"Telemetry.MetricsAreExactUnderThreadsAndQuantilesBounded", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-METRICS"}, [] {
+UTest Telemetry__MetricsAreExactUnderThreadsAndQuantilesBounded{"Telemetry.MetricsAreExactUnderThreadsAndQuantilesBounded", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-METRICS"}, [] {
     telemetry::Registry r;
     auto& c = r.counter("t.calls");
     auto& h = r.histogram("t.latency");
@@ -68,7 +68,7 @@ Suite Telemetry__MetricsAreExactUnderThreadsAndQuantilesBounded{"Telemetry.Metri
     expect(eq(h.quantile(0.5), 0u));
 }};
 
-Suite Telemetry__TheRecorderKeepsTheLastInOrder{"Telemetry.TheRecorderKeepsTheLastInOrder", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-RECORDER"}, [] {
+UTest Telemetry__TheRecorderKeepsTheLastInOrder{"Telemetry.TheRecorderKeepsTheLastInOrder", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-RECORDER"}, [] {
     telemetry::Recorder rec(4);
     for (int k = 0; k < 10; ++k) rec.add(telemetry::Record{.name = std::to_string(k)});
     expect(eq(rec.total(), 10u));
@@ -87,7 +87,7 @@ Suite Telemetry__TheRecorderKeepsTheLastInOrder{"Telemetry.TheRecorderKeepsTheLa
     expect(eq(few.last()[0].name, "a"));
 }};
 
-Suite Telemetry__TheLogIsOneObjectALineFilteredRotatedAndRecorded{"Telemetry.TheLogIsOneObjectALineFilteredRotatedAndRecorded", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-LOG"}, [] {
+UTest Telemetry__TheLogIsOneObjectALineFilteredRotatedAndRecorded{"Telemetry.TheLogIsOneObjectALineFilteredRotatedAndRecorded", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-LOG"}, [] {
     auto home = tk::Home::isolated("telemetry-log");
     const auto file = home.root() / "logs" / "t.ndjson";
     telemetry::Log log({.file = file, .level = telemetry::Level::info, .component = "test", .rotate_bytes = 400, .keep = 2});
@@ -130,7 +130,7 @@ Suite Telemetry__TheLogIsOneObjectALineFilteredRotatedAndRecorded{"Telemetry.The
     expect(static_cast<bool>(said));
 }};
 
-Suite Telemetry__SpansFeedHistogramsAndWhileProfilingATrace{"Telemetry.SpansFeedHistogramsAndWhileProfilingATrace", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-PROFILE"}, [] {
+UTest Telemetry__SpansFeedHistogramsAndWhileProfilingATrace{"Telemetry.SpansFeedHistogramsAndWhileProfilingATrace", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-PROFILE"}, [] {
     telemetry::name_thread("test-main");
     auto& h = telemetry::metrics().histogram("t.span.work");
     h.reset();
@@ -166,7 +166,7 @@ Suite Telemetry__SpansFeedHistogramsAndWhileProfilingATrace{"Telemetry.SpansFeed
     expect(static_cast<bool>(thread_named));
 }};
 
-Suite Telemetry__ADumpGathersEverythingAndNamesAFailedProvider{"Telemetry.ADumpGathersEverythingAndNamesAFailedProvider", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-DUMP"}, [] {
+UTest Telemetry__ADumpGathersEverythingAndNamesAFailedProvider{"Telemetry.ADumpGathersEverythingAndNamesAFailedProvider", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-DUMP"}, [] {
     auto home = tk::Home::isolated("telemetry-dump");
     telemetry::identify("telemetry-test");
     telemetry::metrics().counter("t.dump.seen").add(3);

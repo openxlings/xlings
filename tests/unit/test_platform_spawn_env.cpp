@@ -29,7 +29,7 @@ std::string print_variable(std::string_view name) {
 
 }  // namespace
 
-Suite PlatformSpawnEnv__CapturedCommandSeesWhatWasSetSinceStart{"PlatformSpawnEnv.CapturedCommandSeesWhatWasSetSinceStart", tag{"area:platform"}, clause{"PLATFORM-SPAWN-LIVE-ENV"}, [] {
+UTest PlatformSpawnEnv__CapturedCommandSeesWhatWasSetSinceStart{"PlatformSpawnEnv.CapturedCommandSeesWhatWasSetSinceStart", tag{"area:platform"}, clause{"PLATFORM-SPAWN-LIVE-ENV"}, [] {
     xlings::platform::set_env_variable("XLINGS_TEST_LIVE_ENV", "set-after-start");
     const auto [code, out] = xlings::platform::run_command_capture(print_variable("XLINGS_TEST_LIVE_ENV"));
     xlings::platform::unset_env_variable("XLINGS_TEST_LIVE_ENV");
@@ -38,7 +38,7 @@ Suite PlatformSpawnEnv__CapturedCommandSeesWhatWasSetSinceStart{"PlatformSpawnEn
     expect(ne(out.find("on-stderr"), std::string::npos)) << "the error stream is in the output: " << out;
 }};
 
-Suite PlatformSpawnEnv__CancellableCommandSeesWhatWasSetSinceStart{"PlatformSpawnEnv.CancellableCommandSeesWhatWasSetSinceStart", tag{"area:platform"}, clause{"PLATFORM-SPAWN-LIVE-ENV"}, [] {
+UTest PlatformSpawnEnv__CancellableCommandSeesWhatWasSetSinceStart{"PlatformSpawnEnv.CancellableCommandSeesWhatWasSetSinceStart", tag{"area:platform"}, clause{"PLATFORM-SPAWN-LIVE-ENV"}, [] {
     xlings::platform::set_env_variable("XLINGS_TEST_LIVE_ENV", "set-after-start");
     auto child = xlings::platform::spawn_command(print_variable("XLINGS_TEST_LIVE_ENV"));
     xlings::platform::unset_env_variable("XLINGS_TEST_LIVE_ENV");
@@ -50,7 +50,7 @@ Suite PlatformSpawnEnv__CancellableCommandSeesWhatWasSetSinceStart{"PlatformSpaw
 
 // A program named without a place is found on PATH as it is now, which Windows spells `Path' (the
 // doctor's entry probe, `cmd /c exit 0', read as not found there), with and without a deadline.
-Suite PlatformSpawnEnv__AProgramNamedWithoutAPlaceIsFoundOnPath{"PlatformSpawnEnv.AProgramNamedWithoutAPlaceIsFoundOnPath", tag{"area:platform"}, clause{"PROCESS-RUN-BY-NAME"}, [] {
+UTest PlatformSpawnEnv__AProgramNamedWithoutAPlaceIsFoundOnPath{"PlatformSpawnEnv.AProgramNamedWithoutAPlaceIsFoundOnPath", tag{"area:platform"}, clause{"PROCESS-RUN-BY-NAME"}, [] {
     const std::vector<std::string> argv = tk::is_windows
         ? std::vector<std::string>{"cmd", "/c", "exit 3"}
         : std::vector<std::string>{"sh", "-c", "exit 3"};
@@ -63,7 +63,7 @@ Suite PlatformSpawnEnv__AProgramNamedWithoutAPlaceIsFoundOnPath{"PlatformSpawnEn
 // A bare name that PATH resolves to a command script (PATHEXT has .CMD) runs through the system's
 // cmd.exe under the same rule as a named script: an argument cmd reads as syntax is refused and
 // nothing runs (the class of CVE-2024-24576).
-Suite PlatformSpawnEnv__AScriptABareNameResolvesToIsHeldToTheScriptRule{"PlatformSpawnEnv.AScriptABareNameResolvesToIsHeldToTheScriptRule", tag{"area:platform"}, clause{"PROCESS-SCRIPT-BY-NAME"}, only{mcpplibs::mtest::platform::windows}, [] {
+UTest PlatformSpawnEnv__AScriptABareNameResolvesToIsHeldToTheScriptRule{"PlatformSpawnEnv.AScriptABareNameResolvesToIsHeldToTheScriptRule", tag{"area:platform"}, clause{"PROCESS-SCRIPT-BY-NAME"}, only{mcpplibs::mtest::platform::windows}, [] {
     const auto dir = std::filesystem::temp_directory_path() / std::format("xlings-script-{:x}", std::random_device{}());
     std::filesystem::create_directories(dir);
     const auto out = dir / "out.txt";
@@ -88,7 +88,7 @@ Suite PlatformSpawnEnv__AScriptABareNameResolvesToIsHeldToTheScriptRule{"Platfor
 // A program cmd.exe started carries cmd's "=C:=C:\\dir" records, which are not variables; what it
 // starts gets its environment without them (openkal refuses such a name: the doctor's entry probe
 // read "invalid argument").
-Suite PlatformSpawnEnv__AProgramStartedByCmdStartsAnother{"PlatformSpawnEnv.AProgramStartedByCmdStartsAnother", tag{"area:platform"}, clause{"PROCESS-RUN-BY-NAME"}, only{mcpplibs::mtest::platform::windows}, [] {
+UTest PlatformSpawnEnv__AProgramStartedByCmdStartsAnother{"PlatformSpawnEnv.AProgramStartedByCmdStartsAnother", tag{"area:platform"}, clause{"PROCESS-RUN-BY-NAME"}, only{mcpplibs::mtest::platform::windows}, [] {
     const auto self = xlings::platform::get_executable_path();
     xlings::platform::set_env_variable("XTEST_SPAWN_PROBE", "1");
     // One argument, quoted whole by the C runtime's rules, which cmd strips (no quotes inside it:

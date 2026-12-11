@@ -17,7 +17,7 @@ namespace tk = xlings::test;
 namespace policy = xlings::subos::policy;
 namespace spec = xlings::subos::spec;
 
-Suite SubosNetwork__ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes{"SubosNetwork.ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes", tag{"area:subos"}, [] {
+UTest SubosNetwork__ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes{"SubosNetwork.ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes", tag{"area:subos"}, [] {
     for (const auto* url : {"http://proxy:80", "socks5://proxy:1080", "socks5h://user:secret@proxy:1080",
                             "socks5h://proxy:0", "socks5h://proxy:65536", "socks5h://proxy:80/path"})
         expect(!static_cast<bool>(network::parse_proxy(url))) << url;
@@ -34,7 +34,7 @@ Suite SubosNetwork__ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes{"SubosNetwo
 
 // bwrap makes the proxy's network namespace (only lo): on a host restricting
 // unprivileged user namespaces only the bwrap its setup exempts may.
-Suite SubosNetwork__BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGateway{"SubosNetwork.BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGateway", tag{"area:subos"}, [] {
+UTest SubosNetwork__BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGateway{"SubosNetwork.BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGateway", tag{"area:subos"}, [] {
     auto requested = policy::preset(policy::Preset::Dev);
     requested.net = policy::Net::Proxy;
     requested.proxy = "socks5h://proxy.example:1080";
@@ -61,7 +61,7 @@ Suite SubosNetwork__BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGat
     }
 }};
 
-Suite SubosNetwork__AuditRefusalPrecedesAnyDialOfTheDeclaredProxy{"SubosNetwork.AuditRefusalPrecedesAnyDialOfTheDeclaredProxy", tag{"area:subos"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest SubosNetwork__AuditRefusalPrecedesAnyDialOfTheDeclaredProxy{"SubosNetwork.AuditRefusalPrecedesAnyDialOfTheDeclaredProxy", tag{"area:subos"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto upstream = xlings::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(upstream))) << upstream.error();
     auto resolved = network::resolve_proxy("socks5h://127.0.0.1:" + std::to_string(upstream->port()));

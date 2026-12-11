@@ -39,7 +39,7 @@ sp::Request req() {
 
 }  // namespace
 
-Suite SubosPolicy__PresetsSayWhatTheDesignSays{"SubosPolicy.PresetsSayWhatTheDesignSays", tag{"area:subos"}, clause{"POL-PRESETS"}, [] {
+UTest SubosPolicy__PresetsSayWhatTheDesignSays{"SubosPolicy.PresetsSayWhatTheDesignSays", tag{"area:subos"}, clause{"POL-PRESETS"}, [] {
     auto dev = pol::preset(pol::Preset::Dev);
     expect(eq(dev.net, pol::Net::Host));
     expect(eq(dev.fetch, pol::Fetch::Auto));
@@ -60,7 +60,7 @@ Suite SubosPolicy__PresetsSayWhatTheDesignSays{"SubosPolicy.PresetsSayWhatTheDes
     expect(static_cast<bool>(locked.grants_allowed.empty()));
 }};
 
-Suite SubosPolicy__TheFileFailsClosedOnWhatItDoesNotKnow{"SubosPolicy.TheFileFailsClosedOnWhatItDoesNotKnow", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
+UTest SubosPolicy__TheFileFailsClosedOnWhatItDoesNotKnow{"SubosPolicy.TheFileFailsClosedOnWhatItDoesNotKnow", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
     expect(!static_cast<bool>(pol::from_json(nlohmann::json::parse(R"({"isolation":{"net":"vpn"}})"))));
     expect(!static_cast<bool>(pol::from_json(nlohmann::json::parse(R"({"isolation":{"seccomp":"off"}})"))));
     expect(!static_cast<bool>(pol::from_json(nlohmann::json::parse(R"({"extends":"paranoid"})"))));
@@ -73,7 +73,7 @@ Suite SubosPolicy__TheFileFailsClosedOnWhatItDoesNotKnow{"SubosPolicy.TheFileFai
     expect(static_cast<bool>(pol::from_json(nlohmann::json::parse(R"({"comment":"x","x-team":"y","extends":"dev"})"))));
 }};
 
-Suite SubosPolicy__TheFileRoundTrips{"SubosPolicy.TheFileRoundTrips", tag{"area:subos"}, clause{"POL-PRESETS"}, [] {
+UTest SubosPolicy__TheFileRoundTrips{"SubosPolicy.TheFileRoundTrips", tag{"area:subos"}, clause{"POL-PRESETS"}, [] {
     auto doc = nlohmann::json::parse(R"({
       "extends": "private",
       "isolation": {"net": "none", "identity": {"tz": "Asia/Shanghai"}, "grants_allowed": ["gpu"]},
@@ -95,7 +95,7 @@ Suite SubosPolicy__TheFileRoundTrips{"SubosPolicy.TheFileRoundTrips", tag{"area:
     expect(static_cast<bool>(pol::diff(*p, *again).empty()));
 }};
 
-Suite SubosPolicy__ACallMayOnlyTighten{"SubosPolicy.ACallMayOnlyTighten", tag{"area:subos"}, clause{"POL-SANDBOX-ALIAS"}, [] {
+UTest SubosPolicy__ACallMayOnlyTighten{"SubosPolicy.ACallMayOnlyTighten", tag{"area:subos"}, clause{"POL-SANDBOX-ALIAS"}, [] {
     auto priv = pol::preset(pol::Preset::Private);
     expect(!static_cast<bool>(pol::apply(priv, {.net = pol::Net::Host})));
     expect(static_cast<bool>(pol::apply(priv, {.net = pol::Net::None})));
@@ -106,7 +106,7 @@ Suite SubosPolicy__ACallMayOnlyTighten{"SubosPolicy.ACallMayOnlyTighten", tag{"a
     expect(!static_cast<bool>(pol::apply(locked, {.allow = {"root"}})));      // not a grant at all
 }};
 
-Suite SubosPolicy__OneDecideAnswersFetchGrantsAndChanges{"SubosPolicy.OneDecideAnswersFetchGrantsAndChanges", tag{"area:subos"}, clause{"POL-DECIDE"}, clause{"POL-RULES"}, [] {
+UTest SubosPolicy__OneDecideAnswersFetchGrantsAndChanges{"SubosPolicy.OneDecideAnswersFetchGrantsAndChanges", tag{"area:subos"}, clause{"POL-DECIDE"}, clause{"POL-RULES"}, [] {
     auto p = *pol::from_json(nlohmann::json::parse(R"({"extends":"private",
         "permissions":{"fetch":{"default":"ask","rules":[
           {"match":"xim:*","index":"official","action":"auto"},
@@ -124,7 +124,7 @@ Suite SubosPolicy__OneDecideAnswersFetchGrantsAndChanges{"SubosPolicy.OneDecideA
     expect(!static_cast<bool>(pol::glob_match("xim:*", "community:gcc")));
 }};
 
-Suite SubosPolicy__LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespaces{"SubosPolicy.LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespaces", tag{"area:subos"}, clause{"POL-PRESETS"}, clause{"ISO-SPEC-GOLDEN"}, [] {
+UTest SubosPolicy__LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespaces{"SubosPolicy.LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespaces", tag{"area:subos"}, clause{"POL-PRESETS"}, clause{"ISO-SPEC-GOLDEN"}, [] {
     auto s = xlings::confine::compile(pol::preset(pol::Preset::Locked), HomeView{"/h"}, bwrap_host(), req());
     expect(fatal(static_cast<bool>(s.has_value())));
     expect(static_cast<bool>(s->unshare_net));
@@ -142,7 +142,7 @@ Suite SubosPolicy__LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespace
     expect(eq(std::ranges::find(a, "/etc/localtime"), a.end())) << "the host's zone stays outside";
 }};
 
-Suite SubosPolicy__AMustThisHostCannotMeetRefusesAndAShouldDegrades{"SubosPolicy.AMustThisHostCannotMeetRefusesAndAShouldDegrades", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, clause{"ISO-NO-DEGRADE"}, [] {
+UTest SubosPolicy__AMustThisHostCannotMeetRefusesAndAShouldDegrades{"SubosPolicy.AMustThisHostCannotMeetRefusesAndAShouldDegrades", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, clause{"ISO-NO-DEGRADE"}, [] {
     // private needs a private network; without pasta there is none to give.
     auto r = xlings::confine::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(), req());
     expect(fatal(!static_cast<bool>(r.has_value())));
@@ -164,7 +164,7 @@ Suite SubosPolicy__AMustThisHostCannotMeetRefusesAndAShouldDegrades{"SubosPolicy
     expect(!static_cast<bool>(xlings::confine::compile(strict, HomeView{"/h"}, proot, req())));
 }};
 
-Suite SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpensNothingUnlessPublishedOrGranted", tag{"area:subos"}, clause{"ISO-NET-NAT"}, clause{"ISO-GRANTS"}, [] {
+UTest SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpensNothingUnlessPublishedOrGranted", tag{"area:subos"}, clause{"ISO-NET-NAT"}, clause{"ISO-GRANTS"}, [] {
     auto r = req();
     auto s = xlings::confine::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), r);
     expect(fatal(static_cast<bool>(s.has_value())));
@@ -203,7 +203,7 @@ Suite SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpens
     expect(static_cast<bool>(std::ranges::any_of(d->degraded, [](auto& u) { return u.dimension == "publish"; })));
 }};
 
-Suite SubosPolicy__MountSpecsParseLikeDockerV{"SubosPolicy.MountSpecsParseLikeDockerV", tag{"area:subos"}, clause{"ISO-MOUNT"}, [] {
+UTest SubosPolicy__MountSpecsParseLikeDockerV{"SubosPolicy.MountSpecsParseLikeDockerV", tag{"area:subos"}, clause{"ISO-MOUNT"}, [] {
     auto a = pol::parse_mount("~/.gitconfig:ro", "/home/alice", "/w");
     expect(fatal(static_cast<bool>(a)));
     expect(eq(a->src, "/home/alice/.gitconfig"));
@@ -228,7 +228,7 @@ Suite SubosPolicy__MountSpecsParseLikeDockerV{"SubosPolicy.MountSpecsParseLikeDo
     expect(!static_cast<bool>(pol::apply(locked, {.mounts = {*b}})));
 }};
 
-Suite SubosPolicy__AMountMayNotReachTheHomeOrTheSystem{"SubosPolicy.AMountMayNotReachTheHomeOrTheSystem", tag{"area:subos"}, clause{"ISO-MOUNT"}, [] {
+UTest SubosPolicy__AMountMayNotReachTheHomeOrTheSystem{"SubosPolicy.AMountMayNotReachTheHomeOrTheSystem", tag{"area:subos"}, clause{"ISO-MOUNT"}, [] {
     auto refused = [&](std::string src, std::string dst) {
         auto p = pol::preset(pol::Preset::Dev);
         p.mounts.push_back({.src = src, .dst = dst});
@@ -241,7 +241,7 @@ Suite SubosPolicy__AMountMayNotReachTheHomeOrTheSystem{"SubosPolicy.AMountMayNot
     expect(!static_cast<bool>(refused("/data", "/work")));
 }};
 
-Suite SubosPolicy__AGrantOpensOneSocketAndPointsItsVariableAtIt{"SubosPolicy.AGrantOpensOneSocketAndPointsItsVariableAtIt", tag{"area:subos"}, clause{"ISO-GRANTS"}, [] {
+UTest SubosPolicy__AGrantOpensOneSocketAndPointsItsVariableAtIt{"SubosPolicy.AGrantOpensOneSocketAndPointsItsVariableAtIt", tag{"area:subos"}, clause{"ISO-GRANTS"}, [] {
     auto r = req();
     r.host_env = {{"SSH_AUTH_SOCK", "/run/user/1/ssh"}, {"DISPLAY", ":0"},
                   {"DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1/bus"}};
@@ -261,7 +261,7 @@ Suite SubosPolicy__AGrantOpensOneSocketAndPointsItsVariableAtIt{"SubosPolicy.AGr
     expect(!static_cast<bool>(none->env.contains("SSH_AUTH_SOCK")));
 }};
 
-Suite SubosPolicy__APackageReferenceNeedsItsResolutionAndKeepsIt{"SubosPolicy.APackageReferenceNeedsItsResolutionAndKeepsIt", tag{"area:subos"}, clause{"POL-PACK"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
+UTest SubosPolicy__APackageReferenceNeedsItsResolutionAndKeepsIt{"SubosPolicy.APackageReferenceNeedsItsResolutionAndKeepsIt", tag{"area:subos"}, clause{"POL-PACK"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
     namespace p = xlings::subos::policy;
     expect(static_cast<bool>(p::is_package_ref("xim:policy-ci-strict@1")));
     expect(!static_cast<bool>(p::is_package_ref("private")));
@@ -280,7 +280,7 @@ Suite SubosPolicy__APackageReferenceNeedsItsResolutionAndKeepsIt{"SubosPolicy.AP
     expect(eq(back["resolved"]["sha256"], "ab"));
 }};
 
-Suite SubosPolicy__APackageExtendsAPresetNeverAnotherPackage{"SubosPolicy.APackageExtendsAPresetNeverAnotherPackage", tag{"area:subos"}, clause{"POL-PACK"}, [] {
+UTest SubosPolicy__APackageExtendsAPresetNeverAnotherPackage{"SubosPolicy.APackageExtendsAPresetNeverAnotherPackage", tag{"area:subos"}, clause{"POL-PACK"}, [] {
     namespace p = xlings::subos::policy;
     auto ok = p::from_package(nlohmann::json{{"extends", "private"}, {"isolation", {{"net", "none"}}}},
                               "xim:a@1", {"xim:a@1.0.0", "00"});
@@ -296,7 +296,7 @@ Suite SubosPolicy__APackageExtendsAPresetNeverAnotherPackage{"SubosPolicy.APacka
 // `layer` (part 2 §3.3) installs into a root's own system scope: it parses
 // wherever it appears, is allowed by the decision, and is what tells the entry
 // that the instance must be a root (a view refuses to start with it).
-Suite SubosPolicy__FetchLayerIsTheRootsOwnScope{"SubosPolicy.FetchLayerIsTheRootsOwnScope", tag{"area:subos"}, clause{"PERM-FETCH-LAYER"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
+UTest SubosPolicy__FetchLayerIsTheRootsOwnScope{"SubosPolicy.FetchLayerIsTheRootsOwnScope", tag{"area:subos"}, clause{"PERM-FETCH-LAYER"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
     namespace p = xlings::subos::policy;
     expect(static_cast<bool>(p::fetch_from_string("layer")));
     auto file = p::from_json(nlohmann::json{{"extends", "dev"}, {"permissions", {{"fetch", "layer"}}}});
@@ -312,7 +312,7 @@ Suite SubosPolicy__FetchLayerIsTheRootsOwnScope{"SubosPolicy.FetchLayerIsTheRoot
     expect(!static_cast<bool>(p::from_json(nlohmann::json{{"isolation", {{"net", "vpn"}}}})));
 }};
 
-Suite SubosPolicy__MinimumClientVersionsCompareNumericallyAndValidateTheirSyntax{"SubosPolicy.MinimumClientVersionsCompareNumericallyAndValidateTheirSyntax", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
+UTest SubosPolicy__MinimumClientVersionsCompareNumericallyAndValidateTheirSyntax{"SubosPolicy.MinimumClientVersionsCompareNumericallyAndValidateTheirSyntax", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
     const auto compare = [](std::string_view a, std::string_view b, int expected) {
         const auto result = pol::compare_client_versions(a, b);
         expect(fatal(static_cast<bool>(result))) << result.error();
@@ -334,7 +334,7 @@ Suite SubosPolicy__MinimumClientVersionsCompareNumericallyAndValidateTheirSyntax
         expect(!static_cast<bool>(pol::compare_client_versions(bad, "2026.10.8.2"))) << bad;
 }};
 
-Suite SubosPolicy__MinimumClientRoundTripsAndRefusesAnOlderClient{"SubosPolicy.MinimumClientRoundTripsAndRefusesAnOlderClient", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
+UTest SubosPolicy__MinimumClientRoundTripsAndRefusesAnOlderClient{"SubosPolicy.MinimumClientRoundTripsAndRefusesAnOlderClient", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
     auto p = pol::from_json({{"extends", "dev"}, {"min_client", "2026.10.8.2"}});
     expect(fatal(static_cast<bool>(p))) << p.error();
     expect(eq(pol::to_json(*p)["min_client"], "2026.10.8.2"));
@@ -350,7 +350,7 @@ Suite SubosPolicy__MinimumClientRoundTripsAndRefusesAnOlderClient{"SubosPolicy.M
     expect(static_cast<bool>(pol::check_client(*old, "0.4.8")));
 }};
 
-Suite SubosPolicy__NewFilesDeclareASchemaFloorAndPreserveStricterMinimums{"SubosPolicy.NewFilesDeclareASchemaFloorAndPreserveStricterMinimums", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
+UTest SubosPolicy__NewFilesDeclareASchemaFloorAndPreserveStricterMinimums{"SubosPolicy.NewFilesDeclareASchemaFloorAndPreserveStricterMinimums", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
     namespace store = xlings::subos::policy_store;
     auto temp = xlings::test::Home::isolated("policy-client");
     const HomeView home{temp.dir()};
@@ -370,7 +370,7 @@ Suite SubosPolicy__NewFilesDeclareASchemaFloorAndPreserveStricterMinimums{"Subos
     expect(!static_cast<bool>(store::read(home, "box", pol::kPolicyMinClient)));
 }};
 
-Suite SubosPolicy__MissingPolicyIsLegacyButPresentInvalidStateRefuses{"SubosPolicy.MissingPolicyIsLegacyButPresentInvalidStateRefuses", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, clause{"POLICY-MIN-CLIENT"}, [] {
+UTest SubosPolicy__MissingPolicyIsLegacyButPresentInvalidStateRefuses{"SubosPolicy.MissingPolicyIsLegacyButPresentInvalidStateRefuses", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, clause{"POLICY-MIN-CLIENT"}, [] {
     namespace store = xlings::subos::policy_store;
     auto temp = xlings::test::Home::isolated("policy-state");
     const HomeView home{temp.dir()};

@@ -50,7 +50,7 @@ bool wait_for(const std::function<bool()>& pred, std::chrono::seconds limit = st
 
 }  // namespace
 
-Suite SubosSession__TheSupervisorRecordsTheSessionOutsideTheInstance{"SubosSession.TheSupervisorRecordsTheSessionOutsideTheInstance", tag{"area:subos"}, tag{"medium"}, clause{"SES-SUPERVISOR"}, clause{"OBS-LIFECYCLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosSession__TheSupervisorRecordsTheSessionOutsideTheInstance{"SubosSession.TheSupervisorRecordsTheSessionOutsideTheInstance", tag{"area:subos"}, tag{"medium"}, clause{"SES-SUPERVISOR"}, clause{"OBS-LIFECYCLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto r = box.cmd("exit 9");
     expect(eq(r.exit_code, 9)) << r.transcript();
@@ -64,7 +64,7 @@ Suite SubosSession__TheSupervisorRecordsTheSessionOutsideTheInstance{"SubosSessi
     expect(!static_cast<bool>(box.running())) << "an ended session leaves nothing behind";
 }};
 
-Suite SubosSession__ASecondCommandJoinsTheRunningSession{"SubosSession.ASecondCommandJoinsTheRunningSession", tag{"area:subos"}, tag{"medium"}, clause{"SES-JOIN"}, clause{"OBS-OPS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosSession__ASecondCommandJoinsTheRunningSession{"SubosSession.ASecondCommandJoinsTheRunningSession", tag{"area:subos"}, tag{"medium"}, clause{"SES-JOIN"}, clause{"OBS-OPS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     tk::RunResult first;
     std::thread t([&] { first = box.cmd("echo shared > /tmp/marker; sleep 2; echo first-done"); });
@@ -92,7 +92,7 @@ Suite SubosSession__ASecondCommandJoinsTheRunningSession{"SubosSession.ASecondCo
 // job control. Before, it was handed the caller's terminal, which already
 // belongs to the caller's session; it ran without job control, and fish
 // refused to run at all ("tcgetpgrp failed").
-Suite SubosSession__AnInteractiveJoinHasATerminalOfItsOwn{"SubosSession.AnInteractiveJoinHasATerminalOfItsOwn", tag{"area:subos"}, tag{"medium"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, [] {
+E2E SubosSession__AnInteractiveJoinHasATerminalOfItsOwn{"SubosSession.AnInteractiveJoinHasATerminalOfItsOwn", tag{"area:subos"}, tag{"medium"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, [] {
     Box box;
     // Both on a terminal: a session is joined only by a request of the same
     // isolation, and an interactive one is not the same as a script's.
@@ -118,7 +118,7 @@ Suite SubosSession__AnInteractiveJoinHasATerminalOfItsOwn{"SubosSession.AnIntera
     expect(eq(first.exit_code, 0)) << first.transcript();
 }};
 
-Suite SubosSession__PsListsAndStopEndsASession{"SubosSession.PsListsAndStopEndsASession", tag{"area:subos"}, tag{"medium"}, clause{"SES-START-STOP"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosSession__PsListsAndStopEndsASession{"SubosSession.PsListsAndStopEndsASession", tag{"area:subos"}, tag{"medium"}, clause{"SES-START-STOP"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     tk::RunResult first;
     std::thread t([&] { first = box.cmd("sleep 60"); });
@@ -145,7 +145,7 @@ Suite SubosSession__PsListsAndStopEndsASession{"SubosSession.PsListsAndStopEndsA
         return e.value("event", "") == "session-stop-requested"; })));
 }};
 
-Suite SubosSession__KeepAndTtlAreTheSessionsIdleTime{"SubosSession.KeepAndTtlAreTheSessionsIdleTime", tag{"area:subos"}, tag{"medium"}, clause{"F11"}, clause{"COMPAT-ALIASES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosSession__KeepAndTtlAreTheSessionsIdleTime{"SubosSession.KeepAndTtlAreTheSessionsIdleTime", tag{"area:subos"}, tag{"medium"}, clause{"F11"}, clause{"COMPAT-ALIASES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     // --ttl: the session outlives the command, then ends once idle that long.
     auto ttl = box.home.xlings({"subos", "use", "box", "--sandbox", "--ttl", "2", "--cmd", "echo hi"});
@@ -170,7 +170,7 @@ Suite SubosSession__KeepAndTtlAreTheSessionsIdleTime{"SubosSession.KeepAndTtlAre
     }
 }};
 
-Suite SubosSession__TermAndHupEndTheSessionAndCtrlCIsTheCommands{"SubosSession.TermAndHupEndTheSessionAndCtrlCIsTheCommands", tag{"area:subos"}, tag{"medium"}, clause{"SES-SIGNALS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosSession__TermAndHupEndTheSessionAndCtrlCIsTheCommands{"SubosSession.TermAndHupEndTheSessionAndCtrlCIsTheCommands", tag{"area:subos"}, tag{"medium"}, clause{"SES-SIGNALS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     // SIGINT to xlings alone (not the group, so not the command): it waits
     // on, like system(). Then SIGTERM, or SIGHUP, ends the session.
@@ -196,7 +196,7 @@ Suite SubosSession__TermAndHupEndTheSessionAndCtrlCIsTheCommands{"SubosSession.T
 // Terminals entering one environment are peers (Luban 2026-10-18 design §12,
 // E4): the one that came first leaves at once while another is in, and
 // Ctrl-C on one reaches only its own program.
-Suite SubosSession__TerminalsInOneEnvironmentArePeers{"SubosSession.TerminalsInOneEnvironmentArePeers", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-SESSION-PEERS"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, [] {
+E2E SubosSession__TerminalsInOneEnvironmentArePeers{"SubosSession.TerminalsInOneEnvironmentArePeers", tag{"area:subos"}, tag{"medium"}, clause{"LUBAN-SESSION-PEERS"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, [] {
     Box box;
     // Two terminals, typed into as a person would (python's pty: a real
     // controlling terminal for each).

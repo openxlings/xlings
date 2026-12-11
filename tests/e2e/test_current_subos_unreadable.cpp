@@ -18,7 +18,7 @@ namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;
 
-Suite CurrentSubosUnreadable__CommandsSurviveItAndNothingOverwritesIt{"CurrentSubosUnreadable.CommandsSurviveItAndNothingOverwritesIt", tag{"area:subos"}, clause{"CURRENT-SUBOS-UNREADABLE"}, cap::xlings_bin, [] {
+E2E CurrentSubosUnreadable__CommandsSurviveItAndNothingOverwritesIt{"CurrentSubosUnreadable.CommandsSurviveItAndNothingOverwritesIt", tag{"area:subos"}, clause{"CURRENT-SUBOS-UNREADABLE"}, cap::xlings_bin, [] {
     auto home = hc::seeded("current-subos-unreadable",
                            {{"csugood", hc::recipe({ .name = "csugood" })}, {"csusafe", hc::recipe({ .name = "csusafe" })}});
     expect(fatal(eq(hc::in(home, "default", {"subos", "new", "safe"}).exit_code, 0)));

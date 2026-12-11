@@ -13,7 +13,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
-Suite Layering__TheMachinesCommandsSayTheyAreLubans{"Layering.TheMachinesCommandsSayTheyAreLubans", tag{"area:subos"}, clause{"LAYER-LUBAN-OWNS-MACHINE"}, cap::xlings_bin, [] {
+E2E Layering__TheMachinesCommandsSayTheyAreLubans{"Layering.TheMachinesCommandsSayTheyAreLubans", tag{"area:subos"}, clause{"LAYER-LUBAN-OWNS-MACHINE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("layering-moved");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     auto boot = home.xlings({"subos", "boot", "box", "--once"});
@@ -28,7 +28,7 @@ Suite Layering__TheMachinesCommandsSayTheyAreLubans{"Layering.TheMachinesCommand
     expect(ne(entries.transcript().find("default"), std::string::npos)) << entries.transcript();
 }};
 
-Suite Layering__AnOlderHomesStageZeroBecomesLubanInit{"Layering.AnOlderHomesStageZeroBecomesLubanInit", tag{"area:subos"}, clause{"LAYER-LUBAN-OWNS-MACHINE"}, clause{"HOME-FORMAT-STEPS"}, cap::xlings_bin, [] {
+E2E Layering__AnOlderHomesStageZeroBecomesLubanInit{"Layering.AnOlderHomesStageZeroBecomesLubanInit", tag{"area:subos"}, clause{"LAYER-LUBAN-OWNS-MACHINE"}, clause{"HOME-FORMAT-STEPS"}, cap::xlings_bin, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "stage-0 is a Linux machine's").str());
     auto home = tk::Home::isolated("layering-stage0");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));

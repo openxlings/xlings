@@ -67,7 +67,7 @@ std::string read_or_none(const fs::path& file) {
 
 }  // namespace
 
-Suite CrossVolume__AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage{"CrossVolume.AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage", tag{"area:xvm"}, clause{"PLACE-CROSS-VOLUME"}, cap::xlings_bin, cap::other_volume, [] {
+E2E CrossVolume__AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage{"CrossVolume.AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage", tag{"area:xvm"}, clause{"PLACE-CROSS-VOLUME"}, cap::xlings_bin, cap::other_volume, [] {
     // Windows: a file is placed as a hard link, which cannot cross volumes.
     // A POSIX symbolic link does, so elsewhere this layout needs nothing.
     if constexpr (!tk::is_windows) skip((std::ostringstream{} << "a symbolic link crosses volumes").str());

@@ -66,14 +66,14 @@ const xvm::SamePlaceProbe kAlwaysSame =
 
 }  // namespace
 
-Suite Relocation__SplitsAtTheStoreSegment{"Relocation.SplitsAtTheStoreSegment", [] {
+UTest Relocation__SplitsAtTheStoreSegment{"Relocation.SplitsAtTheStoreSegment", [] {
     auto split = xvm::split_store_path("/home/u/.xlings/data/xpkgs/xim-x-a/1.0");
     expect(fatal(static_cast<bool>(split.has_value())));
     expect(eq(split->first, "/home/u/.xlings"));
     expect(eq(split->second, "data/xpkgs/xim-x-a/1.0"));
 }};
 
-Suite Relocation__SplitsAtTheFirstStoreSegmentNotTheLast{"Relocation.SplitsAtTheFirstStoreSegmentNotTheLast", [] {
+UTest Relocation__SplitsAtTheFirstStoreSegmentNotTheLast{"Relocation.SplitsAtTheFirstStoreSegmentNotTheLast", [] {
     // A payload that packages an xlings home of its own contains a second
     // `data/xpkgs`. The OUTER one is the one that says where this record's
     // home was.
@@ -83,7 +83,7 @@ Suite Relocation__SplitsAtTheFirstStoreSegmentNotTheLast{"Relocation.SplitsAtThe
     expect(eq(split->first, "/home/u/.xlings"));
 }};
 
-Suite Relocation__AcceptsBothSeparators{"Relocation.AcceptsBothSeparators", [] {
+UTest Relocation__AcceptsBothSeparators{"Relocation.AcceptsBothSeparators", [] {
     auto split = xvm::split_store_path(R"(C:\Users\me\.xlings\data\xpkgs\a\1.0)");
     expect(fatal(static_cast<bool>(split.has_value())));
     expect(eq(split->first, R"(C:\Users\me\.xlings)"));
@@ -95,20 +95,20 @@ Suite Relocation__AcceptsBothSeparators{"Relocation.AcceptsBothSeparators", [] {
     expect(eq(mixed->first, "C:/Users/me/.xlings"));
 }};
 
-Suite Relocation__NonStorePathsHaveNoRoot{"Relocation.NonStorePathsHaveNoRoot", [] {
+UTest Relocation__NonStorePathsHaveNoRoot{"Relocation.NonStorePathsHaveNoRoot", [] {
     expect(!static_cast<bool>(xvm::split_store_path("/usr/bin").has_value()));
     expect(!static_cast<bool>(xvm::split_store_path("/home/u/.cargo/bin").has_value()));
     // `data` and `xpkgs` must be adjacent path components, not a substring.
     expect(!static_cast<bool>(xvm::split_store_path("/home/u/metadata/xpkgsly").has_value()));
 }};
 
-Suite Relocation__SamePathTextIgnoresSeparatorSpelling{"Relocation.SamePathTextIgnoresSeparatorSpelling", [] {
+UTest Relocation__SamePathTextIgnoresSeparatorSpelling{"Relocation.SamePathTextIgnoresSeparatorSpelling", [] {
     expect(static_cast<bool>(xvm::same_path_text("/a/b", "/a/b/")));
     expect(static_cast<bool>(xvm::same_path_text(R"(C:\a\b)", "C:/a/b")));
     expect(!static_cast<bool>(xvm::same_path_text("/a/b", "/a/bc")));
 }};
 
-Suite Relocation__DetectsAMovedHome{"Relocation.DetectsAMovedHome", [] {
+UTest Relocation__DetectsAMovedHome{"Relocation.DetectsAMovedHome", [] {
     auto db = db_with({{"a", "/old/home/data/xpkgs/xim-x-a/1.0"},
                        {"b", "/old/home/data/xpkgs/xim-x-b/2.0"}});
     auto reloc = xvm::detect_relocation(db, "/new/home", kOldRootGone, kNeverSame);
@@ -119,7 +119,7 @@ Suite Relocation__DetectsAMovedHome{"Relocation.DetectsAMovedHome", [] {
     expect(eq(reloc->recoverable, 2u));
 }};
 
-Suite Relocation__RefusesWhenNothingIsRecoverable{"Relocation.RefusesWhenNothingIsRecoverable", [] {
+UTest Relocation__RefusesWhenNothingIsRecoverable{"Relocation.RefusesWhenNothingIsRecoverable", [] {
     // THE property that keeps a genuinely emptied home prunable. Without it,
     // "the recorded path does not exist" would be read as "the home moved"
     // and the dead registrations would be kept forever.
@@ -127,12 +127,12 @@ Suite Relocation__RefusesWhenNothingIsRecoverable{"Relocation.RefusesWhenNothing
     expect(!static_cast<bool>(xvm::detect_relocation(db, "/new/home", kNonePresent, kNeverSame).has_value()));
 }};
 
-Suite Relocation__HomeThatDidNotMoveIsNotRelocated{"Relocation.HomeThatDidNotMoveIsNotRelocated", [] {
+UTest Relocation__HomeThatDidNotMoveIsNotRelocated{"Relocation.HomeThatDidNotMoveIsNotRelocated", [] {
     auto db = db_with({{"a", "/new/home/data/xpkgs/xim-x-a/1.0"}});
     expect(!static_cast<bool>(xvm::detect_relocation(db, "/new/home", kOldRootGone, kNeverSame).has_value()));
 }};
 
-Suite Relocation__SelfManagedToolsDoNotDecideTheRoot{"Relocation.SelfManagedToolsDoNotDecideTheRoot", [] {
+UTest Relocation__SelfManagedToolsDoNotDecideTheRoot{"Relocation.SelfManagedToolsDoNotDecideTheRoot", [] {
     // 7 of 2908 records on the measured home look like this. A longest-common
     // -prefix derivation would answer `/`; the mode answers the store.
     auto db = db_with({{"a",  "/old/home/data/xpkgs/xim-x-a/1.0"},
@@ -147,7 +147,7 @@ Suite Relocation__SelfManagedToolsDoNotDecideTheRoot{"Relocation.SelfManagedTool
     expect(static_cast<bool>(xvm::relocated_path(*reloc, "/home/u/.cargo/bin").empty()));
 }};
 
-Suite Relocation__PicksTheDominantRootDeterministically{"Relocation.PicksTheDominantRootDeterministically", [] {
+UTest Relocation__PicksTheDominantRootDeterministically{"Relocation.PicksTheDominantRootDeterministically", [] {
     auto db = db_with({{"a", "/oldA/data/xpkgs/xim-x-a/1.0"},
                        {"b", "/oldB/data/xpkgs/xim-x-b/2.0"},
                        {"c", "/oldB/data/xpkgs/xim-x-c/3.0"}});
@@ -156,28 +156,28 @@ Suite Relocation__PicksTheDominantRootDeterministically{"Relocation.PicksTheDomi
     expect(eq(reloc->oldRoot, "/oldB"));
 }};
 
-Suite Relocation__TranslatesUnderTheCurrentRoot{"Relocation.TranslatesUnderTheCurrentRoot", [] {
+UTest Relocation__TranslatesUnderTheCurrentRoot{"Relocation.TranslatesUnderTheCurrentRoot", [] {
     xvm::HomeRelocation reloc{.oldRoot = "/old/home", .newRoot = "/new/home"};
     expect(eq(xvm::relocated_path(reloc, "/old/home/data/xpkgs/a/1.0/lib"), "/new/home/data/xpkgs/a/1.0/lib"));
     // The root itself.
     expect(eq(xvm::relocated_path(reloc, "/old/home"), "/new/home"));
 }};
 
-Suite Relocation__PrefixMustEndOnAPathBoundary{"Relocation.PrefixMustEndOnAPathBoundary", [] {
+UTest Relocation__PrefixMustEndOnAPathBoundary{"Relocation.PrefixMustEndOnAPathBoundary", [] {
     xvm::HomeRelocation reloc{.oldRoot = "/old/home", .newRoot = "/new/home"};
     expect(static_cast<bool>(xvm::relocated_path(reloc, "/old/home-backup/data").empty()));
     expect(static_cast<bool>(xvm::relocated_path(reloc, "/old/homely").empty()));
     expect(static_cast<bool>(xvm::relocated_path(reloc, "/other/home/data").empty()));
 }};
 
-Suite Relocation__TailIsCopiedVerbatim{"Relocation.TailIsCopiedVerbatim", [] {
+UTest Relocation__TailIsCopiedVerbatim{"Relocation.TailIsCopiedVerbatim", [] {
     // A pathological record survives translation unchanged rather than being
     // quietly normalised into a different path.
     xvm::HomeRelocation reloc{.oldRoot = "/old/home", .newRoot = "/new/home"};
     expect(eq(xvm::relocated_path(reloc, R"(/old/home\data\xpkgs\a)"), R"(/new/home\data\xpkgs\a)"));
 }};
 
-Suite Relocation__ALiveSecondHomeIsNotAMove{"Relocation.ALiveSecondHomeIsNotAMove", [] {
+UTest Relocation__ALiveSecondHomeIsNotAMove{"Relocation.ALiveSecondHomeIsNotAMove", [] {
     // The project scope. `Config::versions()` merges the global and project
     // databases into one view, so a project's records -- naming
     // `<checkout>/.xlings` while the home is `~/.xlings` -- look exactly like
@@ -193,7 +193,7 @@ Suite Relocation__ALiveSecondHomeIsNotAMove{"Relocation.ALiveSecondHomeIsNotAMov
                      .has_value()));
 }};
 
-Suite Relocation__TheCompensatingSymlinkIsStillAMove{"Relocation.TheCompensatingSymlinkIsStillAMove", [] {
+UTest Relocation__TheCompensatingSymlinkIsStillAMove{"Relocation.TheCompensatingSymlinkIsStillAMove", [] {
     // The old path exists, but it resolves to this home: the workaround users
     // reach for. Repairing it is what stops the home depending on that symlink
     // forever.

@@ -23,7 +23,7 @@ std::string repo_name(std::size_t i) { return std::format("case{}", i); }
 
 }  // namespace
 
-Suite XpkgConformance__EveryCaseInstalledThroughXlingsEndsAsItSays{"XpkgConformance.EveryCaseInstalledThroughXlingsEndsAsItSays", tag{"area:xim"}, clause{"XPKG-CONFORMANCE"}, cap::xlings_bin, [] {
+E2E XpkgConformance__EveryCaseInstalledThroughXlingsEndsAsItSays{"XpkgConformance.EveryCaseInstalledThroughXlingsEndsAsItSays", tag{"area:xim"}, clause{"XPKG-CONFORMANCE"}, cap::xlings_bin, [] {
     std::vector<const cf::Case*> cases;
     for (const auto& c : cf::cases())
         if (!c.install.empty()) cases.push_back(&c);

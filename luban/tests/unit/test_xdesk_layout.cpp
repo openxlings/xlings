@@ -41,7 +41,7 @@ layout::Match match_(layout::Id id) { return {.app_id = std::format("app{}", id)
 
 }  // namespace
 
-Suite XdeskLayout__ColumnsShareTheOutputUntilTooNarrowThenScrollWithTheFocus{"XdeskLayout.ColumnsShareTheOutputUntilTooNarrowThenScrollWithTheFocus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-TILE-SIZES"}, [] {
+UTest XdeskLayout__ColumnsShareTheOutputUntilTooNarrowThenScrollWithTheFocus{"XdeskLayout.ColumnsShareTheOutputUntilTooNarrowThenScrollWithTheFocus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-TILE-SIZES"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 10, .outer_gap = 10, .min_column_width = 300});
     l.add(1, {600, 400});
     auto ps = l.arrange(kOutput);
@@ -83,7 +83,7 @@ Suite XdeskLayout__ColumnsShareTheOutputUntilTooNarrowThenScrollWithTheFocus{"Xd
     expect(eq(l.focused(), 2u));
 }};
 
-Suite XdeskLayout__ColumnsGivenWidthsFillTheOutputInProportionAndScrollPastIt{"XdeskLayout.ColumnsGivenWidthsFillTheOutputInProportionAndScrollPastIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-TILE-SIZES"}, [] {
+UTest XdeskLayout__ColumnsGivenWidthsFillTheOutputInProportionAndScrollPastIt{"XdeskLayout.ColumnsGivenWidthsFillTheOutputInProportionAndScrollPastIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-TILE-SIZES"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 4, .outer_gap = 0});
     l.add(1, {600, 400});
     l.cycle_width();                                            // one column fills whatever its width says
@@ -119,7 +119,7 @@ Suite XdeskLayout__ColumnsGivenWidthsFillTheOutputInProportionAndScrollPastIt{"X
     expect(eq(of(ps, 1).rect.height, 800));
 }};
 
-Suite XdeskLayout__AVerticalFlowStacksColumnsAsRowsAndScrollsDown{"XdeskLayout.AVerticalFlowStacksColumnsAsRowsAndScrollsDown", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-TILE-SIZES"}, [] {
+UTest XdeskLayout__AVerticalFlowStacksColumnsAsRowsAndScrollsDown{"XdeskLayout.AVerticalFlowStacksColumnsAsRowsAndScrollsDown", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-TILE-SIZES"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 4, .outer_gap = 0, .min_column_width = 300, .flow = layout::Flow::vertical});
     constexpr layout::Size portrait { 800, 1200 };
     for (layout::Id id = 1; id <= 3; ++id) l.add(id, {600, 400});
@@ -141,7 +141,7 @@ Suite XdeskLayout__AVerticalFlowStacksColumnsAsRowsAndScrollsDown{"XdeskLayout.A
     expect(eq(l.flow(), layout::Flow::vertical));
 }};
 
-Suite XdeskLayout__AFloatingWindowIsCentredAboveAndStaysWhereItIsPut{"XdeskLayout.AFloatingWindowIsCentredAboveAndStaysWhereItIsPut", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
+UTest XdeskLayout__AFloatingWindowIsCentredAboveAndStaysWhereItIsPut{"XdeskLayout.AFloatingWindowIsCentredAboveAndStaysWhereItIsPut", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 10, .outer_gap = 10});
     l.add(1, {600, 400});
     l.add(2, {400, 300}, true);
@@ -162,7 +162,7 @@ Suite XdeskLayout__AFloatingWindowIsCentredAboveAndStaysWhereItIsPut{"XdeskLayou
     expect(eq(of(l.arrange(kOutput), 2).rect.width, 585));
 }};
 
-Suite XdeskLayout__ASpringArrivesWithoutOvershootingAndBendsToANewTarget{"XdeskLayout.ASpringArrivesWithoutOvershootingAndBendsToANewTarget", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
+UTest XdeskLayout__ASpringArrivesWithoutOvershootingAndBendsToANewTarget{"XdeskLayout.ASpringArrivesWithoutOvershootingAndBendsToANewTarget", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
     layout::Spring s { .value = 0, .target = 100 };
     double last = 0;
     int steps = 0;
@@ -185,7 +185,7 @@ Suite XdeskLayout__ASpringArrivesWithoutOvershootingAndBendsToANewTarget{"XdeskL
 }};
 
 // ── space x arrangement (design 2026-10-19 §17) ──────────────────────
-Suite XdeskLayout__AColumnHoldsWindowsOneAboveAnotherAndGivesThemBack{"XdeskLayout.AColumnHoldsWindowsOneAboveAnotherAndGivesThemBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-ARRANGEMENTS"}, [] {
+UTest XdeskLayout__AColumnHoldsWindowsOneAboveAnotherAndGivesThemBack{"XdeskLayout.AColumnHoldsWindowsOneAboveAnotherAndGivesThemBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"XDESK-ARRANGEMENTS"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 10, .outer_gap = 10});
     for (layout::Id id = 1; id <= 3; ++id) l.add(id, {600, 400});
     l.join();                                                   // Super+[: 3 into 2's column
@@ -222,7 +222,7 @@ Suite XdeskLayout__AColumnHoldsWindowsOneAboveAnotherAndGivesThemBack{"XdeskLayo
     expect(eq(of(ps, 2).rect.height, 780));
 }};
 
-Suite XdeskLayout__StackedWindowsOverlapOnTheOutputAndSnapToHalvesAndQuarters{"XdeskLayout.StackedWindowsOverlapOnTheOutputAndSnapToHalvesAndQuarters", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-ARRANGEMENTS"}, clause{"XDESK-STACK-OFFSCREEN"}, [] {
+UTest XdeskLayout__StackedWindowsOverlapOnTheOutputAndSnapToHalvesAndQuarters{"XdeskLayout.StackedWindowsOverlapOnTheOutputAndSnapToHalvesAndQuarters", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-ARRANGEMENTS"}, clause{"XDESK-STACK-OFFSCREEN"}, [] {
     Layout l({.rule = Rule::stack, .inner_gap = 10, .outer_gap = 10});
     l.add(1, {600, 400});
     l.add(2, {600, 400});
@@ -264,7 +264,7 @@ Suite XdeskLayout__StackedWindowsOverlapOnTheOutputAndSnapToHalvesAndQuarters{"X
     expect(static_cast<bool>(ps.back().floating));
 }};
 
-Suite XdeskLayout__TheMaximizeButtonsLayoutsLayOutTheRecentWindows{"XdeskLayout.TheMaximizeButtonsLayoutsLayOutTheRecentWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, [] {
+UTest XdeskLayout__TheMaximizeButtonsLayoutsLayOutTheRecentWindows{"XdeskLayout.TheMaximizeButtonsLayoutsLayOutTheRecentWindows", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 10, .outer_gap = 10});
     for (layout::Id id = 1; id <= 3; ++id) l.add(id, {600, 400});
     l.arrange(kOutput);
@@ -285,7 +285,7 @@ Suite XdeskLayout__TheMaximizeButtonsLayoutsLayOutTheRecentWindows{"XdeskLayout.
     expect(gt(of(ps, 1).rect.x, 590));
 }};
 
-Suite XdeskLayout__TheGapBetweenTwoWindowsOfAColumnResizesThem{"XdeskLayout.TheGapBetweenTwoWindowsOfAColumnResizesThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-RESIZE"}, [] {
+UTest XdeskLayout__TheGapBetweenTwoWindowsOfAColumnResizesThem{"XdeskLayout.TheGapBetweenTwoWindowsOfAColumnResizesThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-RESIZE"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 4, .outer_gap = 0});
     l.add(1, {600, 400});
     l.add(2, {600, 400});
@@ -300,7 +300,7 @@ Suite XdeskLayout__TheGapBetweenTwoWindowsOfAColumnResizesThem{"XdeskLayout.TheG
     expect(near(of(ps, 1).rect.height + of(ps, 2).rect.height + 4, 800, 1e-6));
 }};
 
-Suite XdeskLayout__ATiledStripScrolledByHandStaysUntilTheFocusMoves{"XdeskLayout.ATiledStripScrolledByHandStaysUntilTheFocusMoves", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
+UTest XdeskLayout__ATiledStripScrolledByHandStaysUntilTheFocusMoves{"XdeskLayout.ATiledStripScrolledByHandStaysUntilTheFocusMoves", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
     Layout l({.rule = Rule::tile, .inner_gap = 0, .outer_gap = 0, .min_column_width = 600});
     for (layout::Id id = 1; id <= 3; ++id) l.add(id, {600, 400});
     auto ps = l.arrange(kOutput);
@@ -313,7 +313,7 @@ Suite XdeskLayout__ATiledStripScrolledByHandStaysUntilTheFocusMoves{"XdeskLayout
     expect(static_cast<bool>(of(ps, 3).visible));
 }};
 
-Suite XdeskLayout__TheOverviewKeepsWhereWindowsAreAndFoldsALongStrip{"XdeskLayout.TheOverviewKeepsWhereWindowsAreAndFoldsALongStrip", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, [] {
+UTest XdeskLayout__TheOverviewKeepsWhereWindowsAreAndFoldsALongStrip{"XdeskLayout.TheOverviewKeepsWhereWindowsAreAndFoldsALongStrip", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SWITCHERS"}, [] {
     using xdesk::layout::Rect;
     const Rect area{0, 0, 1000, 600};
     // Two that fit: as they are, centred.
@@ -344,7 +344,7 @@ Suite XdeskLayout__TheOverviewKeepsWhereWindowsAreAndFoldsALongStrip{"XdeskLayou
     expect(static_cast<bool>(xdesk::layout::spread({}, area).empty()));
 }};
 
-Suite XdeskLayout__AFullScreenWindowTakesTheWholeOutputAboveTheRest{"XdeskLayout.AFullScreenWindowTakesTheWholeOutputAboveTheRest", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
+UTest XdeskLayout__AFullScreenWindowTakesTheWholeOutputAboveTheRest{"XdeskLayout.AFullScreenWindowTakesTheWholeOutputAboveTheRest", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
     xdesk::layout::Layout l;
     l.add(1, {400, 300});
     l.add(2, {400, 300});
@@ -362,7 +362,7 @@ Suite XdeskLayout__AFullScreenWindowTakesTheWholeOutputAboveTheRest{"XdeskLayout
 }};
 
 // ── workspaces on WuXian (design 2026-10-20 WuXian §3.1, §3.9) ───────
-Suite XdeskLayout__WorkspacesAreNumberedRegionsOfThePlaneMadeAndRemovedAsAsked{"XdeskLayout.WorkspacesAreNumberedRegionsOfThePlaneMadeAndRemovedAsAsked", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"WUXIAN-WORKSPACES"}, [] {
+UTest XdeskLayout__WorkspacesAreNumberedRegionsOfThePlaneMadeAndRemovedAsAsked{"XdeskLayout.WorkspacesAreNumberedRegionsOfThePlaneMadeAndRemovedAsAsked", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"WUXIAN-WORKSPACES"}, [] {
     Layout l({.inner_gap = 10, .outer_gap = 10});
     expect(eq(l.workspaces(), (std::vector<int>{1}))) << "a first start has one workspace";
     l.add(1, {600, 400});
@@ -407,7 +407,7 @@ Suite XdeskLayout__WorkspacesAreNumberedRegionsOfThePlaneMadeAndRemovedAsAsked{"
     expect(near(l.workspace_info(1)->scale, wx::kMaxScale, 1e-9));
 }};
 
-Suite XdeskLayout__TheWuXianViewShowsEveryWorkspaceScaledAndTheFreeWindowsBesideThem{"XdeskLayout.TheWuXianViewShowsEveryWorkspaceScaledAndTheFreeWindowsBesideThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"WUXIAN-VIEWS"}, [] {
+UTest XdeskLayout__TheWuXianViewShowsEveryWorkspaceScaledAndTheFreeWindowsBesideThem{"XdeskLayout.TheWuXianViewShowsEveryWorkspaceScaledAndTheFreeWindowsBesideThem", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, clause{"WUXIAN-VIEWS"}, [] {
     Layout l({.inner_gap = 10, .outer_gap = 10});
     l.add(1, {600, 400});
     expect(fatal(eq(l.add_workspace(Rule::tile), 2)));
@@ -465,7 +465,7 @@ Suite XdeskLayout__TheWuXianViewShowsEveryWorkspaceScaledAndTheFreeWindowsBeside
 // Collapsed (design 2026-10-21 §8.5, openwx §5.2): a workspace is its label
 // strip, its windows neither shown nor hit; a free window is its title bar.
 // Both are kept by the state.
-Suite XdeskLayout__ACollapsedWorkspaceIsItsLabelAndAFreeWindowItsTitleBar{"XdeskLayout.ACollapsedWorkspaceIsItsLabelAndAFreeWindowItsTitleBar", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-COLLAPSE"}, [] {
+UTest XdeskLayout__ACollapsedWorkspaceIsItsLabelAndAFreeWindowItsTitleBar{"XdeskLayout.ACollapsedWorkspaceIsItsLabelAndAFreeWindowItsTitleBar", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-COLLAPSE"}, [] {
     Layout l({.inner_gap = 4, .outer_gap = 0, .title = 26});
     l.add(1, {600, 400}, false, match_(1));
     expect(fatal(eq(l.add_workspace(Rule::stack), 2)));
@@ -520,7 +520,7 @@ Suite XdeskLayout__ACollapsedWorkspaceIsItsLabelAndAFreeWindowItsTitleBar{"Xdesk
 // Covered items (design 2026-10-21 §8.4): nothing of it on the screen --
 // under one, or under several together -- and the top-most over its centre
 // carries its bookmark; one off the screen is elsewhere, not covered.
-Suite XdeskLayout__AnItemOfWhichNothingShowsIsCoveredAndTheOneOverItsCentreCarriesItsBookmark{"XdeskLayout.AnItemOfWhichNothingShowsIsCoveredAndTheOneOverItsCentreCarriesItsBookmark", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-BOOKMARKS"}, [] {
+UTest XdeskLayout__AnItemOfWhichNothingShowsIsCoveredAndTheOneOverItsCentreCarriesItsBookmark{"XdeskLayout.AnItemOfWhichNothingShowsIsCoveredAndTheOneOverItsCentreCarriesItsBookmark", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-BOOKMARKS"}, [] {
     const Rect screen{0, 0, 1200, 800};
     // 0 under 2 entirely; 1 partly under 2; 3 under 4 and 5 together; 6 off the screen.
     const std::vector<Rect> items{{100, 100, 200, 150}, {500, 100, 300, 200}, {50, 50, 500, 300},
@@ -546,7 +546,7 @@ Suite XdeskLayout__AnItemOfWhichNothingShowsIsCoveredAndTheOneOverItsCentreCarri
 // A frame's damage in a few rectangles (design 2026-10-21 §5.6a): the
 // nearest merged until eight are left, every damaged pixel still in one, and
 // far less than the whole output for a handful of small changes.
-Suite XdeskLayout__ManyDamagedRectanglesAreMergedNotSentWhole{"XdeskLayout.ManyDamagedRectanglesAreMergedNotSentWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DAMAGE"}, [] {
+UTest XdeskLayout__ManyDamagedRectanglesAreMergedNotSentWhole{"XdeskLayout.ManyDamagedRectanglesAreMergedNotSentWhole", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DAMAGE"}, [] {
     std::vector<Rect> rs;
     for (int k = 0; k < 20; ++k) rs.push_back({double(30 + (k % 5) * 200), double(40 + (k / 5) * 150), 12, 10});
     const auto merged = layout::merge_damage(rs, 8);
@@ -563,7 +563,7 @@ Suite XdeskLayout__ManyDamagedRectanglesAreMergedNotSentWhole{"XdeskLayout.ManyD
 
 // The views' change starts and ends where the workspace view is: the
 // locked camera shows the workspace's content exactly as it does.
-Suite XdeskLayout__TheLockedCameraShowsTheWorkspaceAsTheWorkspaceViewDoes{"XdeskLayout.TheLockedCameraShowsTheWorkspaceAsTheWorkspaceViewDoes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-VIEWS"}, [] {
+UTest XdeskLayout__TheLockedCameraShowsTheWorkspaceAsTheWorkspaceViewDoes{"XdeskLayout.TheLockedCameraShowsTheWorkspaceAsTheWorkspaceViewDoes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-VIEWS"}, [] {
     Layout l({.inner_gap = 4, .outer_gap = 0, .min_column_width = 500});
     for (layout::Id id = 1; id <= 4; ++id) l.add(id, {600, 400});
     l.move_workspace(1, {300, -200});
@@ -580,7 +580,7 @@ Suite XdeskLayout__TheLockedCameraShowsTheWorkspaceAsTheWorkspaceViewDoes{"Xdesk
 }};
 
 // ── dragging (design 2026-10-20 WuXian §3.7, §3.8) ───────────────────
-Suite XdeskLayout__ATiledDragIsReadOffTheFrozenArrangementItsOwnPlaceKept{"XdeskLayout.ATiledDragIsReadOffTheFrozenArrangementItsOwnPlaceKept", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, clause{"WUXIAN-DRAG"}, [] {
+UTest XdeskLayout__ATiledDragIsReadOffTheFrozenArrangementItsOwnPlaceKept{"XdeskLayout.ATiledDragIsReadOffTheFrozenArrangementItsOwnPlaceKept", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, clause{"WUXIAN-DRAG"}, [] {
     Layout l({.inner_gap = 4, .outer_gap = 0, .min_column_width = 300});
     l.add(1, {600, 400});
     l.add(2, {600, 400});
@@ -639,7 +639,7 @@ Suite XdeskLayout__ATiledDragIsReadOffTheFrozenArrangementItsOwnPlaceKept{"Xdesk
     expect(eq(of(ps, 1).rect.width, of(ps, 3).rect.width));
 }};
 
-Suite XdeskLayout__StackedEdgesSnapAndAWindowLetGoStaysWhereItIs{"XdeskLayout.StackedEdgesSnapAndAWindowLetGoStaysWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, [] {
+UTest XdeskLayout__StackedEdgesSnapAndAWindowLetGoStaysWhereItIs{"XdeskLayout.StackedEdgesSnapAndAWindowLetGoStaysWhereItIs", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-DRAG-SNAP"}, [] {
     Layout s({.rule = Rule::stack, .inner_gap = 10, .outer_gap = 10});
     s.add(1, {600, 400});
     const auto ps = s.arrange(kOutput);
@@ -660,7 +660,7 @@ Suite XdeskLayout__StackedEdgesSnapAndAWindowLetGoStaysWhereItIs{"XdeskLayout.St
 
 // Snapped, picked up (design 2026-10-24 §9.2, J62): free again at the size
 // it had before, under the pointer at the same fraction of its width.
-Suite XdeskLayout__ASnappedWindowPickedUpHasItsOwnSizeBack{"XdeskLayout.ASnappedWindowPickedUpHasItsOwnSizeBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-STACK-EDGE-SNAP"}, [] {
+UTest XdeskLayout__ASnappedWindowPickedUpHasItsOwnSizeBack{"XdeskLayout.ASnappedWindowPickedUpHasItsOwnSizeBack", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-STACK-EDGE-SNAP"}, [] {
     Layout s({.rule = Rule::stack, .inner_gap = 10, .outer_gap = 10});
     s.add(1, {600, 400});
     auto r = of(s.arrange(kOutput), 1).rect;
@@ -680,7 +680,7 @@ Suite XdeskLayout__ASnappedWindowPickedUpHasItsOwnSizeBack{"XdeskLayout.ASnapped
 
 // A collapsed free window moved keeps the size it unfolds to (openwx 0.2
 // §5.2, J63): only where it is changes.
-Suite XdeskLayout__ACollapsedWindowMovedUnfoldsToItsSize{"XdeskLayout.ACollapsedWindowMovedUnfoldsToItsSize", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COLLAPSE-KEEPS-SIZE"}, [] {
+UTest XdeskLayout__ACollapsedWindowMovedUnfoldsToItsSize{"XdeskLayout.ACollapsedWindowMovedUnfoldsToItsSize", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-COLLAPSE-KEEPS-SIZE"}, [] {
     Layout l({.inner_gap = 4, .outer_gap = 0, .title = 26});
     l.add(1, {500, 300}, false, match_(1));
     l.set_view(View::wuxian);
@@ -705,7 +705,7 @@ Suite XdeskLayout__ACollapsedWindowMovedUnfoldsToItsSize{"XdeskLayout.ACollapsed
     expect(ne(of(ps, 1).rect.x, open.x)) << "where it was moved";
 }};
 
-Suite XdeskLayout__InTheWuXianViewAWindowGoesToAnotherWorkspaceOrThePlane{"XdeskLayout.InTheWuXianViewAWindowGoesToAnotherWorkspaceOrThePlane", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-DRAG"}, [] {
+UTest XdeskLayout__InTheWuXianViewAWindowGoesToAnotherWorkspaceOrThePlane{"XdeskLayout.InTheWuXianViewAWindowGoesToAnotherWorkspaceOrThePlane", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-DRAG"}, [] {
     Layout l({.inner_gap = 4, .outer_gap = 0});
     l.add(1, {600, 400});
     l.add(2, {600, 400});
@@ -754,7 +754,7 @@ Suite XdeskLayout__InTheWuXianViewAWindowGoesToAnotherWorkspaceOrThePlane{"Xdesk
 }};
 
 // ── the state (design 2026-10-20 WuXian §3.14) ───────────────────────
-Suite XdeskLayout__TheStateReadBackPutsEachWindowWhereItWasAsItComes{"XdeskLayout.TheStateReadBackPutsEachWindowWhereItWasAsItComes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-STATE"}, clause{"XDESK-CONFIG"}, [] {
+UTest XdeskLayout__TheStateReadBackPutsEachWindowWhereItWasAsItComes{"XdeskLayout.TheStateReadBackPutsEachWindowWhereItWasAsItComes", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-STATE"}, clause{"XDESK-CONFIG"}, [] {
     Layout a({.inner_gap = 4, .outer_gap = 0});
     for (layout::Id id = 1; id <= 3; ++id) a.add(id, {600, 400}, false, match_(id));
     a.join();                                   // 3 under 2
@@ -789,7 +789,7 @@ Suite XdeskLayout__TheStateReadBackPutsEachWindowWhereItWasAsItComes{"XdeskLayou
 }};
 
 // ── the wheel (design 2026-10-20 WuXian §4.4) ────────────────────────
-Suite XdeskLayout__TheWheelGoesAColumnAStepWhenSlowAndFurtherWhenFast{"XdeskLayout.TheWheelGoesAColumnAStepWhenSlowAndFurtherWhenFast", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
+UTest XdeskLayout__TheWheelGoesAColumnAStepWhenSlowAndFurtherWhenFast{"XdeskLayout.TheWheelGoesAColumnAStepWhenSlowAndFurtherWhenFast", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
     const layout::WheelSpeed s;
     expect(near(layout::wheel_distance(s, 1, 400), 60, 1e-9));
     expect(near(layout::wheel_distance(s, 1, 0), 60, 1e-9)) << "the first step";
@@ -859,13 +859,13 @@ private:
 
 }  // namespace
 
-Suite XdeskLayout__ItKeepsEveryRuleOfOpenwx{"XdeskLayout.ItKeepsEveryRuleOfOpenwx", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-CONFORMANCE"}, [] {
+UTest XdeskLayout__ItKeepsEveryRuleOfOpenwx{"XdeskLayout.ItKeepsEveryRuleOfOpenwx", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-CONFORMANCE"}, [] {
     const auto r = wx::conformance::run([] { return std::make_unique<Adapter>(); });
     for (const auto& f : r.failed) expect(false) << f;
     expect(ge(r.passed, 9));
 }};
 
-Suite XdeskLayout__TidyingUpPutsTheWorkspacesInARowAndTheViewGoesIntoTheOneAsked{"XdeskLayout.TidyingUpPutsTheWorkspacesInARowAndTheViewGoesIntoTheOneAsked", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-WORKSPACES"}, clause{"WUXIAN-VIEWS"}, [] {
+UTest XdeskLayout__TidyingUpPutsTheWorkspacesInARowAndTheViewGoesIntoTheOneAsked{"XdeskLayout.TidyingUpPutsTheWorkspacesInARowAndTheViewGoesIntoTheOneAsked", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-WORKSPACES"}, clause{"WUXIAN-VIEWS"}, [] {
     Layout l({.inner_gap = 4, .outer_gap = 0});
     l.add(1, {600, 400});
     expect(fatal(eq(l.add_workspace(Rule::stack, std::nullopt, wx::Point{-5000, 3000}), 2)));
@@ -886,7 +886,7 @@ Suite XdeskLayout__TidyingUpPutsTheWorkspacesInARowAndTheViewGoesIntoTheOneAsked
     expect(near(into.zoom, 1, 1e-9));
 }};
 
-Suite XdeskLayout__TheWheelScrollsAColumnAtATimeAndAFreeScrollLandsOnOne{"XdeskLayout.TheWheelScrollsAColumnAtATimeAndAFreeScrollLandsOnOne", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
+UTest XdeskLayout__TheWheelScrollsAColumnAtATimeAndAFreeScrollLandsOnOne{"XdeskLayout.TheWheelScrollsAColumnAtATimeAndAFreeScrollLandsOnOne", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-LAYOUT"}, [] {
     Layout l({.inner_gap = 0, .outer_gap = 0, .min_column_width = 500});
     for (layout::Id id = 1; id <= 4; ++id) l.add(id, {600, 400});
     l.focus(1);

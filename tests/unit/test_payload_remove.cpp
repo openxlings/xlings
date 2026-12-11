@@ -122,7 +122,7 @@ bool running_as_root() { return mcpplibs::os::is_windows || xlings::subos::door:
 }  // namespace
 
 // ── the ordinary case ────────────────────────────────────────────────
-Suite PayloadRemove__RemovesAnUnheldPayload{"PayloadRemove.RemovesAnUnheldPayload", [] {
+UTest PayloadRemove__RemovesAnUnheldPayload{"PayloadRemove.RemovesAnUnheldPayload", [] {
     StoreFixture fx{"plain"};
     fx.file("bin/node");
     fx.file("lib/x.so");
@@ -131,7 +131,7 @@ Suite PayloadRemove__RemovesAnUnheldPayload{"PayloadRemove.RemovesAnUnheldPayloa
     expect(!static_cast<bool>(fs::exists(fx.payload())));
 }};
 
-Suite PayloadRemove__AnAbsentPayloadIsAlreadyRemoved{"PayloadRemove.AnAbsentPayloadIsAlreadyRemoved", [] {
+UTest PayloadRemove__AnAbsentPayloadIsAlreadyRemoved{"PayloadRemove.AnAbsentPayloadIsAlreadyRemoved", [] {
     StoreFixture fx{"absent"};
     std::error_code ec;
     fs::remove_all(fx.payload(), ec);
@@ -140,7 +140,7 @@ Suite PayloadRemove__AnAbsentPayloadIsAlreadyRemoved{"PayloadRemove.AnAbsentPayl
 
 // A read-only file is the first of Windows' three refusals, and the only one
 // with a POSIX analogue we can set: clearing the bit must be enough.
-Suite PayloadRemove__ClearsReadOnlyAndRetries{"PayloadRemove.ClearsReadOnlyAndRetries", [] {
+UTest PayloadRemove__ClearsReadOnlyAndRetries{"PayloadRemove.ClearsReadOnlyAndRetries", [] {
     StoreFixture fx{"readonly"};
     fx.file("bin/node");
     std::error_code ec;
@@ -151,7 +151,7 @@ Suite PayloadRemove__ClearsReadOnlyAndRetries{"PayloadRemove.ClearsReadOnlyAndRe
 }};
 
 // ── where displaced files go ─────────────────────────────────────────
-Suite PayloadRemove__TrashLivesOutsideTheStore{"PayloadRemove.TrashLivesOutsideTheStore", [] {
+UTest PayloadRemove__TrashLivesOutsideTheStore{"PayloadRemove.TrashLivesOutsideTheStore", [] {
     StoreFixture fx{"trashroot"};
     const auto trash = xim::payload_trash_root(fx.payload());
 
@@ -167,7 +167,7 @@ Suite PayloadRemove__TrashLivesOutsideTheStore{"PayloadRemove.TrashLivesOutsideT
            "as a package";
 }};
 
-Suite PayloadRemove__APayloadOutsideAnyStoreIsNotDisplaced{"PayloadRemove.APayloadOutsideAnyStoreIsNotDisplaced", [] {
+UTest PayloadRemove__APayloadOutsideAnyStoreIsNotDisplaced{"PayloadRemove.APayloadOutsideAnyStoreIsNotDisplaced", [] {
     // No `xpkgs` ancestor -> the move strategy has nowhere legitimate to put
     // things, and an untouched payload beats one scattered somewhere nothing
     // will ever sweep.
@@ -198,7 +198,7 @@ Suite PayloadRemove__APayloadOutsideAnyStoreIsNotDisplaced{"PayloadRemove.APaylo
 // asserting on a path the test never enters -- a green that means nothing.
 // What IS asserted is the verdict function the branch ends in, driven with
 // real leftovers. It is production code, not a stub.
-Suite PayloadRemove__LeftoversAreStampedIncompleteSoAReinstallRebuilds{"PayloadRemove.LeftoversAreStampedIncompleteSoAReinstallRebuilds", [] {
+UTest PayloadRemove__LeftoversAreStampedIncompleteSoAReinstallRebuilds{"PayloadRemove.LeftoversAreStampedIncompleteSoAReinstallRebuilds", [] {
     StoreFixture fx{"partial"};
     fx.file("lib/held");   // what a holding process would leave behind
 
@@ -212,7 +212,7 @@ Suite PayloadRemove__LeftoversAreStampedIncompleteSoAReinstallRebuilds{"PayloadR
 // The other direction, and the one a wrong implementation passes by accident:
 // a payload that came off cleanly must NOT be stamped. Stamping there would
 // recreate the directory that was just deleted.
-Suite PayloadRemove__ACleanRemovalStampsNothing{"PayloadRemove.ACleanRemovalStampsNothing", [] {
+UTest PayloadRemove__ACleanRemovalStampsNothing{"PayloadRemove.ACleanRemovalStampsNothing", [] {
     StoreFixture fx{"nostamp"};
     fx.file("bin/f0");
 
@@ -224,7 +224,7 @@ Suite PayloadRemove__ACleanRemovalStampsNothing{"PayloadRemove.ACleanRemovalStam
 // A skeleton of empty directories is the third Windows refusal (a process
 // whose working directory is in the tree) and it is NOT a partial removal: a
 // payload with no files is not installed, which is what uninstall promises.
-Suite PayloadRemove__AnEmptySkeletonIsRemovedNotPartial{"PayloadRemove.AnEmptySkeletonIsRemovedNotPartial", [] {
+UTest PayloadRemove__AnEmptySkeletonIsRemovedNotPartial{"PayloadRemove.AnEmptySkeletonIsRemovedNotPartial", [] {
     StoreFixture fx{"skeleton"};
     // bin/ and lib/ exist, no files anywhere.
     expect(eq(xim::settle_removal(fx.payload(), "22.17.1"), xim::RemoveOutcome::Removed));
@@ -233,7 +233,7 @@ Suite PayloadRemove__AnEmptySkeletonIsRemovedNotPartial{"PayloadRemove.AnEmptySk
            "like a broken install forever";
 }};
 
-Suite PayloadRemove__AnAlreadyGonePayloadSettlesAsRemoved{"PayloadRemove.AnAlreadyGonePayloadSettlesAsRemoved", [] {
+UTest PayloadRemove__AnAlreadyGonePayloadSettlesAsRemoved{"PayloadRemove.AnAlreadyGonePayloadSettlesAsRemoved", [] {
     StoreFixture fx{"settled-gone"};
     std::error_code ec;
     fs::remove_all(fx.payload(), ec);
@@ -245,7 +245,7 @@ Suite PayloadRemove__AnAlreadyGonePayloadSettlesAsRemoved{"PayloadRemove.AnAlrea
 // staging directory used to be created beside the version directories, and
 // seven places in this tree enumerate `xpkgs/<pkg>/*` as versions without
 // skipping dotfiles.
-Suite PayloadRemove__RemovalAddsNothingTheStoreReadsAsAVersion{"PayloadRemove.RemovalAddsNothingTheStoreReadsAsAVersion", [] {
+UTest PayloadRemove__RemovalAddsNothingTheStoreReadsAsAVersion{"PayloadRemove.RemovalAddsNothingTheStoreReadsAsAVersion", [] {
     StoreFixture fx{"noversion"};
     for (int i = 0; i < 4; ++i) fx.file("bin/f" + std::to_string(i));
     fx.file("lib/g");
@@ -262,7 +262,7 @@ Suite PayloadRemove__RemovalAddsNothingTheStoreReadsAsAVersion{"PayloadRemove.Re
 }};
 
 // ── the sweep ────────────────────────────────────────────────────────
-Suite PayloadRemove__SweepClearsWhatAnEarlierRemovalParked{"PayloadRemove.SweepClearsWhatAnEarlierRemovalParked", [] {
+UTest PayloadRemove__SweepClearsWhatAnEarlierRemovalParked{"PayloadRemove.SweepClearsWhatAnEarlierRemovalParked", [] {
     StoreFixture fx{"sweep"};
     const auto trash = xim::payload_trash_root(fx.payload());
     std::error_code ec;
@@ -275,7 +275,7 @@ Suite PayloadRemove__SweepClearsWhatAnEarlierRemovalParked{"PayloadRemove.SweepC
         << "an empty trash directory is noise in the data dir";
 }};
 
-Suite PayloadRemove__SweepingNothingIsFine{"PayloadRemove.SweepingNothingIsFine", [] {
+UTest PayloadRemove__SweepingNothingIsFine{"PayloadRemove.SweepingNothingIsFine", [] {
     StoreFixture fx{"sweep-empty"};
     expect(eq(xim::sweep_payload_trash(xim::payload_trash_root(fx.payload())), 0));
     expect(eq(xim::sweep_payload_trash({}), 0));
@@ -297,7 +297,7 @@ std::string read_(const fs::path& p) {
 
 }  // namespace
 
-Suite PayloadReplace__SetAsideLeavesAnEmptyPathAndParksOutsideTheStore{"PayloadReplace.SetAsideLeavesAnEmptyPathAndParksOutsideTheStore", [] {
+UTest PayloadReplace__SetAsideLeavesAnEmptyPathAndParksOutsideTheStore{"PayloadReplace.SetAsideLeavesAnEmptyPathAndParksOutsideTheStore", [] {
     StoreFixture fx{"replace-aside"};
     fx.file("bin/node", "old");
     fx.file(".mcpp_ok", "mcpp");
@@ -316,7 +316,7 @@ Suite PayloadReplace__SetAsideLeavesAnEmptyPathAndParksOutsideTheStore{"PayloadR
     aside->commit();
 }};
 
-Suite PayloadReplace__CommitDeletesTheOldTreeWithWhatOtherToolsWroteIntoIt{"PayloadReplace.CommitDeletesTheOldTreeWithWhatOtherToolsWroteIntoIt", [] {
+UTest PayloadReplace__CommitDeletesTheOldTreeWithWhatOtherToolsWroteIntoIt{"PayloadReplace.CommitDeletesTheOldTreeWithWhatOtherToolsWroteIntoIt", [] {
     StoreFixture fx{"replace-commit"};
     fx.file("bin/node", "old");
     fx.file(".mcpp_ok", "mcpp");
@@ -337,7 +337,7 @@ Suite PayloadReplace__CommitDeletesTheOldTreeWithWhatOtherToolsWroteIntoIt{"Payl
         << "an empty parking directory is noise in the data dir";
 }};
 
-Suite PayloadReplace__RollbackPutsTheOldPayloadBackAndDropsThePartialOne{"PayloadReplace.RollbackPutsTheOldPayloadBackAndDropsThePartialOne", [] {
+UTest PayloadReplace__RollbackPutsTheOldPayloadBackAndDropsThePartialOne{"PayloadReplace.RollbackPutsTheOldPayloadBackAndDropsThePartialOne", [] {
     StoreFixture fx{"replace-rollback"};
     fx.file("bin/node", "old");
     fx.file(".mcpp_ok", "mcpp");
@@ -356,7 +356,7 @@ Suite PayloadReplace__RollbackPutsTheOldPayloadBackAndDropsThePartialOne{"Payloa
 
 // Every early exit of an install step is a scope exit. The destructor is what
 // makes all of them restore the old payload without each remembering to.
-Suite PayloadReplace__LeavingScopeWithoutCommitRollsBack{"PayloadReplace.LeavingScopeWithoutCommitRollsBack", [] {
+UTest PayloadReplace__LeavingScopeWithoutCommitRollsBack{"PayloadReplace.LeavingScopeWithoutCommitRollsBack", [] {
     StoreFixture fx{"replace-scope"};
     fx.file("bin/node", "old");
     {
@@ -367,7 +367,7 @@ Suite PayloadReplace__LeavingScopeWithoutCommitRollsBack{"PayloadReplace.Leaving
     expect(eq(read_(fx.payload() / "bin" / "node"), "old"));
 }};
 
-Suite PayloadReplace__AMoveThatIsRefusedLeavesThePayloadInPlace{"PayloadReplace.AMoveThatIsRefusedLeavesThePayloadInPlace", [] {
+UTest PayloadReplace__AMoveThatIsRefusedLeavesThePayloadInPlace{"PayloadReplace.AMoveThatIsRefusedLeavesThePayloadInPlace", [] {
     if (running_as_root()) skip((std::ostringstream{} << "root ignores directory write bits").str());
     StoreFixture fx{"replace-refused"};
     fx.file("bin/node", "old");
@@ -413,7 +413,7 @@ fs::path make_stale_root_(std::string_view tag) {
 
 }  // namespace
 
-Suite ParkedPayloadMarker__RoundTrips{"ParkedPayloadMarker.RoundTrips", [] {
+UTest ParkedPayloadMarker__RoundTrips{"ParkedPayloadMarker.RoundTrips", [] {
     auto stale = make_stale_root_("marker-roundtrip");
     const auto parked = stale / "xim-x-node-22.17.1.stale-4242";
     // A path with characters JSON would otherwise treat as its own escapes,
@@ -434,7 +434,7 @@ Suite ParkedPayloadMarker__RoundTrips{"ParkedPayloadMarker.RoundTrips", [] {
     fs::remove_all(stale, ec);
 }};
 
-Suite ParkedPayloadMarker__NoMarkerReadsAsNullopt{"ParkedPayloadMarker.NoMarkerReadsAsNullopt", [] {
+UTest ParkedPayloadMarker__NoMarkerReadsAsNullopt{"ParkedPayloadMarker.NoMarkerReadsAsNullopt", [] {
     auto stale = make_stale_root_("marker-absent");
     expect(!static_cast<bool>(xim::read_parked_payload_marker(stale / "nothing-here")
                      .has_value()));
@@ -442,7 +442,7 @@ Suite ParkedPayloadMarker__NoMarkerReadsAsNullopt{"ParkedPayloadMarker.NoMarkerR
     fs::remove_all(stale, ec);
 }};
 
-Suite RecoverParkedPayloads__RestoresAParkedPayloadWhoseOriginalPathIsMissing{"RecoverParkedPayloads.RestoresAParkedPayloadWhoseOriginalPathIsMissing", [] {
+UTest RecoverParkedPayloads__RestoresAParkedPayloadWhoseOriginalPathIsMissing{"RecoverParkedPayloads.RestoresAParkedPayloadWhoseOriginalPathIsMissing", [] {
     auto stale = make_stale_root_("recover-missing");
     const auto parked = stale / "xim-x-node-22.17.1.stale-1";
     std::error_code ec;
@@ -466,7 +466,7 @@ Suite RecoverParkedPayloads__RestoresAParkedPayloadWhoseOriginalPathIsMissing{"R
     fs::remove_all(original.parent_path(), ec);
 }};
 
-Suite RecoverParkedPayloads__RestoresAParkedPayloadWhoseOriginalIsTheEmptyPlaceholder{"RecoverParkedPayloads.RestoresAParkedPayloadWhoseOriginalIsTheEmptyPlaceholder", [] {
+UTest RecoverParkedPayloads__RestoresAParkedPayloadWhoseOriginalIsTheEmptyPlaceholder{"RecoverParkedPayloads.RestoresAParkedPayloadWhoseOriginalIsTheEmptyPlaceholder", [] {
     // The exact shape set_aside_payload leaves behind when a crash lands
     // between the rename and the destructor running: the parked copy holds
     // the old payload, and the real path holds the empty directory
@@ -491,7 +491,7 @@ Suite RecoverParkedPayloads__RestoresAParkedPayloadWhoseOriginalIsTheEmptyPlaceh
     fs::remove_all(original.parent_path(), ec);
 }};
 
-Suite RecoverParkedPayloads__DeletesAParkedPayloadWhoseOriginalHoldsANewerPayload{"RecoverParkedPayloads.DeletesAParkedPayloadWhoseOriginalHoldsANewerPayload", [] {
+UTest RecoverParkedPayloads__DeletesAParkedPayloadWhoseOriginalHoldsANewerPayload{"RecoverParkedPayloads.DeletesAParkedPayloadWhoseOriginalHoldsANewerPayload", [] {
     auto stale = make_stale_root_("recover-superseded");
     const auto parked = stale / "xim-x-node-22.17.1.stale-1";
     std::error_code ec;
@@ -516,7 +516,7 @@ Suite RecoverParkedPayloads__DeletesAParkedPayloadWhoseOriginalHoldsANewerPayloa
     fs::remove_all(original.parent_path(), ec);
 }};
 
-Suite RecoverParkedPayloads__EntriesOfALiveProcessAreUntouched{"RecoverParkedPayloads.EntriesOfALiveProcessAreUntouched", [] {
+UTest RecoverParkedPayloads__EntriesOfALiveProcessAreUntouched{"RecoverParkedPayloads.EntriesOfALiveProcessAreUntouched", [] {
     auto stale = make_stale_root_("recover-live");
     const auto parked = stale / "xim-x-node-22.17.1.stale-1";
     std::error_code ec;
@@ -542,7 +542,7 @@ Suite RecoverParkedPayloads__EntriesOfALiveProcessAreUntouched{"RecoverParkedPay
     fs::remove_all(original.parent_path(), ec);
 }};
 
-Suite RecoverParkedPayloads__AnEntryWithNoMarkerIsLeftAlone{"RecoverParkedPayloads.AnEntryWithNoMarkerIsLeftAlone", [] {
+UTest RecoverParkedPayloads__AnEntryWithNoMarkerIsLeftAlone{"RecoverParkedPayloads.AnEntryWithNoMarkerIsLeftAlone", [] {
     // Not every directory under stale/ is necessarily ours: nothing says a
     // marker-less one is safe to touch, so it is left exactly as found.
     auto stale = make_stale_root_("recover-no-marker");
@@ -557,7 +557,7 @@ Suite RecoverParkedPayloads__AnEntryWithNoMarkerIsLeftAlone{"RecoverParkedPayloa
     fs::remove_all(stale, ec);
 }};
 
-Suite RecoverParkedPayloads__SweepingAnAbsentStaleRootIsFine{"RecoverParkedPayloads.SweepingAnAbsentStaleRootIsFine", [] {
+UTest RecoverParkedPayloads__SweepingAnAbsentStaleRootIsFine{"RecoverParkedPayloads.SweepingAnAbsentStaleRootIsFine", [] {
     expect(eq(xim::recover_parked_payloads({}), 0));
     expect(eq(xim::recover_parked_payloads(
                   fs::temp_directory_path() / "xlings-no-such-stale-root"), 0));

@@ -33,7 +33,7 @@ std::expected<std::string, std::string> fetch(std::uint16_t port, std::string re
 }
 }
 
-Suite TestFixture__RealLoopbackServerServesExactBytesAndStopsWithItsOwner{"TestFixture.RealLoopbackServerServesExactBytesAndStopsWithItsOwner", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
+UTest TestFixture__RealLoopbackServerServesExactBytesAndStopsWithItsOwner{"TestFixture.RealLoopbackServerServesExactBytesAndStopsWithItsOwner", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("http-fixture");
     const std::string payload{"payload\0binary", 14};
     tk::write_file(home.root() / "fixture/payload.bin", payload);
@@ -59,7 +59,7 @@ Suite TestFixture__RealLoopbackServerServesExactBytesAndStopsWithItsOwner{"TestF
     expect(!static_cast<bool>(xlings::platform::TcpStream::connect_loopback(port, std::chrono::milliseconds(200))));
 }};
 
-Suite TestFixture__RejectsTraversalMalformedPathsAndSymlinkEscapes{"TestFixture.RejectsTraversalMalformedPathsAndSymlinkEscapes", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
+UTest TestFixture__RejectsTraversalMalformedPathsAndSymlinkEscapes{"TestFixture.RejectsTraversalMalformedPathsAndSymlinkEscapes", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("http-boundary");
     tk::write_file(home.root() / "fixture/ok.txt", "ok");
     tk::write_file(home.root() / "secret.txt", "private");
@@ -76,7 +76,7 @@ Suite TestFixture__RejectsTraversalMalformedPathsAndSymlinkEscapes{"TestFixture.
     if (!ec) expect(eq(fixture::respond(root, "GET /escape.txt HTTP/1.1\r\n\r\n").status, 403));
 }};
 
-Suite TestFixture__ConcurrentOwnersReserveDifferentPortsAndSlowRequestsCannotBlockShutdown{"TestFixture.ConcurrentOwnersReserveDifferentPortsAndSlowRequestsCannotBlockShutdown", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
+UTest TestFixture__ConcurrentOwnersReserveDifferentPortsAndSlowRequestsCannotBlockShutdown{"TestFixture.ConcurrentOwnersReserveDifferentPortsAndSlowRequestsCannotBlockShutdown", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("http-lifecycle");
     auto first = fixture::Server::start(home.root());
     auto second = fixture::Server::start(home.root());
@@ -94,7 +94,7 @@ Suite TestFixture__ConcurrentOwnersReserveDifferentPortsAndSlowRequestsCannotBlo
     expect(static_cast<bool>(response->starts_with("HTTP/1.1 404 Not Found\r\n")));
 }};
 
-Suite LoopbackHttp__DownloadsExactBytesAndAttributesADestinationFailure{"LoopbackHttp.DownloadsExactBytesAndAttributesADestinationFailure", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
+UTest LoopbackHttp__DownloadsExactBytesAndAttributesADestinationFailure{"LoopbackHttp.DownloadsExactBytesAndAttributesADestinationFailure", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("loopback-transfer");
     const std::string body{"payload\0binary", 14};
     tk::write_file(home.root() / "served/data.bin", body);
@@ -117,7 +117,7 @@ Suite LoopbackHttp__DownloadsExactBytesAndAttributesADestinationFailure{"Loopbac
     expect(eq(tk::read_file(home.root() / "download"), body));
 }};
 
-Suite LoopbackHttp__RejectsExternalAddressesAndMalformedSourcesBeforeWriting{"LoopbackHttp.RejectsExternalAddressesAndMalformedSourcesBeforeWriting", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
+UTest LoopbackHttp__RejectsExternalAddressesAndMalformedSourcesBeforeWriting{"LoopbackHttp.RejectsExternalAddressesAndMalformedSourcesBeforeWriting", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("loopback-protocol");
     const auto destination = home.root() / "user-file";
     tk::write_file(destination, "keep");
@@ -151,7 +151,7 @@ Suite LoopbackHttp__RejectsExternalAddressesAndMalformedSourcesBeforeWriting{"Lo
     }
 }};
 
-Suite LoopbackHttp__CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline{"LoopbackHttp.CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
+UTest LoopbackHttp__CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline{"LoopbackHttp.CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("loopback-cancel");
     auto listener = xlings::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(listener)));

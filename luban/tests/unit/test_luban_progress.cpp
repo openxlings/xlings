@@ -18,7 +18,7 @@ svc::Event progress_(std::string phase, double percent) {
 }
 }  // namespace
 
-Suite LubanProgress__TheWholeOperationIsOneProgressThatNeverGoesBack{"LubanProgress.TheWholeOperationIsOneProgressThatNeverGoesBack", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-PROGRESS"}, [] {
+UTest LubanProgress__TheWholeOperationIsOneProgressThatNeverGoesBack{"LubanProgress.TheWholeOperationIsOneProgressThatNeverGoesBack", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-PROGRESS"}, [] {
     // A sandbox: fetch, unpack, configure and verify -- no start (55 + 15 + 15 + 5 = 90).
     svc::Overall o;
     auto e = svc::phase("prepare", "begin", "making box");
@@ -58,7 +58,7 @@ Suite LubanProgress__TheWholeOperationIsOneProgressThatNeverGoesBack{"LubanProgr
     expect(near(verify.overall, 1.0, 1e-9));
 }};
 
-Suite LubanProgress__AMachineStartsInAStageOfItsOwnAndTheOldCheckIsReadAsBefore{"LubanProgress.AMachineStartsInAStageOfItsOwnAndTheOldCheckIsReadAsBefore", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-PROGRESS"}, [] {
+UTest LubanProgress__AMachineStartsInAStageOfItsOwnAndTheOldCheckIsReadAsBefore{"LubanProgress.AMachineStartsInAStageOfItsOwnAndTheOldCheckIsReadAsBefore", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-PROGRESS"}, [] {
     svc::Overall o(true, true, false);
     auto first = svc::phase("prepare", "begin", "starting box");
     o.take(first);
@@ -86,7 +86,7 @@ Suite LubanProgress__AMachineStartsInAStageOfItsOwnAndTheOldCheckIsReadAsBefore{
     expect(eq(svc::Overall::stage_of("preflight"), 3));
 }};
 
-Suite LubanProgress__AStepEndingDoesNotFillItsStage{"LubanProgress.AStepEndingDoesNotFillItsStage", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-PROGRESS"}, [] {
+UTest LubanProgress__AStepEndingDoesNotFillItsStage{"LubanProgress.AStepEndingDoesNotFillItsStage", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-PROGRESS"}, [] {
     // J6: one configuration step done put "configure" at 100% for the 80
     // seconds its desktop then took to install.
     svc::Overall o;

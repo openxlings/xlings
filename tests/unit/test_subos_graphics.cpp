@@ -107,7 +107,7 @@ void wire_or_skip(T& t) {
 // Most subos do no graphics. They must be untouched by this — an extra
 // section on every `subos info` would be noise, and worse, a "graphics: none"
 // row invites the reading that something is missing.
-Suite SubosGraphics__NoDispatchMeansTheSubosSimplyDoesNoGL{"SubosGraphics.NoDispatchMeansTheSubosSimplyDoesNoGL", [] {
+UTest SubosGraphics__NoDispatchMeansTheSubosSimplyDoesNoGL{"SubosGraphics.NoDispatchMeansTheSubosSimplyDoesNoGL", [] {
     Tree t("nodispatch");
     auto w = gfx::read_graphics_wiring(t.subos);
     expect(eq(w.status, gfx::WiringStatus::NoDispatch));
@@ -117,7 +117,7 @@ Suite SubosGraphics__NoDispatchMeansTheSubosSimplyDoesNoGL{"SubosGraphics.NoDisp
 // The failure the whole mechanism exists to catch, and the one that needs no
 // record: glvnd with an empty vendor directory dispatches to nothing, falls
 // back to llvmpipe, and reports success.
-Suite SubosGraphics__DispatchWithNoVendorsIsTheSoftwareFallbackFailure{"SubosGraphics.DispatchWithNoVendorsIsTheSoftwareFallbackFailure", [] {
+UTest SubosGraphics__DispatchWithNoVendorsIsTheSoftwareFallbackFailure{"SubosGraphics.DispatchWithNoVendorsIsTheSoftwareFallbackFailure", [] {
     Tree t("novendors");
     wire_or_skip(t);
     auto w = gfx::read_graphics_wiring(t.subos);
@@ -129,7 +129,7 @@ Suite SubosGraphics__DispatchWithNoVendorsIsTheSoftwareFallbackFailure{"SubosGra
 // A stack wired by a graphics recipe older than the probe. The vendors may
 // well be fine — but nothing measured them, and reporting "ok" for an
 // unmeasured vendor is the silent-success bug in a new place.
-Suite SubosGraphics__VendorsWithNoRecordAreUnrecordedNotHealthy{"SubosGraphics.VendorsWithNoRecordAreUnrecordedNotHealthy", [] {
+UTest SubosGraphics__VendorsWithNoRecordAreUnrecordedNotHealthy{"SubosGraphics.VendorsWithNoRecordAreUnrecordedNotHealthy", [] {
     Tree t("unrecorded");
     wire_or_skip(t);
     t.add_vendor("libGLX_nvidia.so.0");
@@ -143,7 +143,7 @@ Suite SubosGraphics__VendorsWithNoRecordAreUnrecordedNotHealthy{"SubosGraphics.V
 // A farm entry pointing at a payload that has been deleted is a BROKEN stack,
 // not an absent one. `fs::exists` follows the link and answers no, which
 // would report "this subos does no GL" about a subos wired to something gone.
-Suite SubosGraphics__DanglingDispatchSymlinkIsNotReadAsNoGraphics{"SubosGraphics.DanglingDispatchSymlinkIsNotReadAsNoGraphics", [] {
+UTest SubosGraphics__DanglingDispatchSymlinkIsNotReadAsNoGraphics{"SubosGraphics.DanglingDispatchSymlinkIsNotReadAsNoGraphics", [] {
     Tree t("dangling");
     wire_or_skip(t);
     fs::remove_all(t.payload);
@@ -153,7 +153,7 @@ Suite SubosGraphics__DanglingDispatchSymlinkIsNotReadAsNoGraphics{"SubosGraphics
 }};
 
 // ─── the record ────────────────────────────────────────────────────────────
-Suite SubosGraphics__RecordedStatesAreReadBackPerVendor{"SubosGraphics.RecordedStatesAreReadBackPerVendor", [] {
+UTest SubosGraphics__RecordedStatesAreReadBackPerVendor{"SubosGraphics.RecordedStatesAreReadBackPerVendor", [] {
     Tree t("recorded");
     wire_or_skip(t);
     t.add_vendor("libGLX_nvidia.so.0");
@@ -187,7 +187,7 @@ Suite SubosGraphics__RecordedStatesAreReadBackPerVendor{"SubosGraphics.RecordedS
 // The measured shape on a real NVIDIA host: GLX loads and renders on the GPU
 // while all three of the same vendor's other entry points cannot load at all.
 // A probe covering only what the GLX wiring touches called this stack healthy.
-Suite SubosGraphics__OneVendorCanBeGoodOnGLXAndBrokenOnEveryOtherEntryPoint{"SubosGraphics.OneVendorCanBeGoodOnGLXAndBrokenOnEveryOtherEntryPoint", [] {
+UTest SubosGraphics__OneVendorCanBeGoodOnGLXAndBrokenOnEveryOtherEntryPoint{"SubosGraphics.OneVendorCanBeGoodOnGLXAndBrokenOnEveryOtherEntryPoint", [] {
     Tree t("percontext");
     wire_or_skip(t);
     t.write_record(
@@ -204,7 +204,7 @@ Suite SubosGraphics__OneVendorCanBeGoodOnGLXAndBrokenOnEveryOtherEntryPoint{"Sub
 // The farm was rebuilt onto a different libglvnd without re-running the
 // assembler, so the record describes libraries nobody here will load. Silence
 // about that would present another stack's verdict as this one's.
-Suite SubosGraphics__RecordFromAnotherPayloadIsFlaggedAsStale{"SubosGraphics.RecordFromAnotherPayloadIsFlaggedAsStale", [] {
+UTest SubosGraphics__RecordFromAnotherPayloadIsFlaggedAsStale{"SubosGraphics.RecordFromAnotherPayloadIsFlaggedAsStale", [] {
     Tree t("stale");
     wire_or_skip(t);
     t.write_record(
@@ -220,7 +220,7 @@ Suite SubosGraphics__RecordFromAnotherPayloadIsFlaggedAsStale{"SubosGraphics.Rec
 // payload by a different string, and a textual compare would report every
 // such machine as stale. One-sided resolution has produced exactly this class
 // of false finding here before.
-Suite SubosGraphics__EquivalentPathsSpelledDifferentlyAreNotStale{"SubosGraphics.EquivalentPathsSpelledDifferentlyAreNotStale", [] {
+UTest SubosGraphics__EquivalentPathsSpelledDifferentlyAreNotStale{"SubosGraphics.EquivalentPathsSpelledDifferentlyAreNotStale", [] {
     Tree t("canonical");
     wire_or_skip(t);
     auto viaDotDot = t.payload / "lib" / ".." ;
@@ -235,7 +235,7 @@ Suite SubosGraphics__EquivalentPathsSpelledDifferentlyAreNotStale{"SubosGraphics
 // A newer writer must be able to add a key without this reader reporting an
 // empty stack. Forward compatibility here is not politeness: the index ships
 // independently of the client, so a new field WILL reach an old xlings.
-Suite SubosGraphics__UnknownKeysAndLinesAreSkippedNotFatal{"SubosGraphics.UnknownKeysAndLinesAreSkippedNotFatal", [] {
+UTest SubosGraphics__UnknownKeysAndLinesAreSkippedNotFatal{"SubosGraphics.UnknownKeysAndLinesAreSkippedNotFatal", [] {
     auto rec = gfx::parse_wiring_record(
         "schema=2\n"
         "dispatch=/p\n"
@@ -252,7 +252,7 @@ Suite SubosGraphics__UnknownKeysAndLinesAreSkippedNotFatal{"SubosGraphics.Unknow
 // carrying no state. Rendering it as a row with a blank name and an unknown
 // verdict would put a fourth meaning on the panel; dropping it leaves the
 // stack described by the lines that did land.
-Suite SubosGraphics__ATruncatedRecordDropsTheIncompleteEntry{"SubosGraphics.ATruncatedRecordDropsTheIncompleteEntry", [] {
+UTest SubosGraphics__ATruncatedRecordDropsTheIncompleteEntry{"SubosGraphics.ATruncatedRecordDropsTheIncompleteEntry", [] {
     auto rec = gfx::parse_wiring_record(
         "vendor=libGLX_nvidia.so.0 state=ok\n"
         "vendor=");
@@ -261,7 +261,7 @@ Suite SubosGraphics__ATruncatedRecordDropsTheIncompleteEntry{"SubosGraphics.ATru
 }};
 
 // A vendor line with no state must not read as a pass.
-Suite SubosGraphics__AMissingStateFailsClosed{"SubosGraphics.AMissingStateFailsClosed", [] {
+UTest SubosGraphics__AMissingStateFailsClosed{"SubosGraphics.AMissingStateFailsClosed", [] {
     auto rec = gfx::parse_wiring_record("vendor=libEGL_nvidia.so.0\n");
     expect(fatal(eq(rec.vendors.size(), 1u)));
     expect(eq(rec.vendors[0].state, "unverified"));
@@ -277,7 +277,7 @@ Suite SubosGraphics__AMissingStateFailsClosed{"SubosGraphics.AMissingStateFailsC
 // DT_RPATH is transitive and covers the whole chain, so the same vendor is
 // usable from an installed program and unusable from one the user just built.
 // Measured: DT_RUNPATH consumer cannot open libEGL_nvidia, DT_RPATH loads it.
-Suite SubosGraphics__NeedsTransitiveConsumerIsNeitherOkNorBroken{"SubosGraphics.NeedsTransitiveConsumerIsNeitherOkNorBroken", [] {
+UTest SubosGraphics__NeedsTransitiveConsumerIsNeitherOkNorBroken{"SubosGraphics.NeedsTransitiveConsumerIsNeitherOkNorBroken", [] {
     auto rec = gfx::parse_wiring_record(
         "vendor=libEGL_nvidia.so.0 state=needs-transitive-consumer\n");
     expect(fatal(eq(rec.vendors.size(), 1u)));
@@ -293,14 +293,14 @@ Suite SubosGraphics__NeedsTransitiveConsumerIsNeitherOkNorBroken{"SubosGraphics.
 // The description has to answer the question that brings someone to the panel:
 // "the GL app I just compiled renders in software — why". Naming the tag alone
 // would read as trivia.
-Suite SubosGraphics__NeedsTransitiveConsumerSaysWhichProgramsAreAffected{"SubosGraphics.NeedsTransitiveConsumerSaysWhichProgramsAreAffected", [] {
+UTest SubosGraphics__NeedsTransitiveConsumerSaysWhichProgramsAreAffected{"SubosGraphics.NeedsTransitiveConsumerSaysWhichProgramsAreAffected", [] {
     gfx::VendorWiring v{"libEGL_nvidia.so.0", "needs-transitive-consumer", "", {}};
     auto d = gfx::describe(v);
     expect(ne(d.find("installed"), std::string::npos));
     expect(ne(d.find("build"), std::string::npos));
 }};
 
-Suite SubosGraphics__AnUnknownStateIsNeitherOkNorBroken{"SubosGraphics.AnUnknownStateIsNeitherOkNorBroken", [] {
+UTest SubosGraphics__AnUnknownStateIsNeitherOkNorBroken{"SubosGraphics.AnUnknownStateIsNeitherOkNorBroken", [] {
     auto rec = gfx::parse_wiring_record("vendor=libGLX_x.so.0 state=quarantined\n");
     expect(fatal(eq(rec.vendors.size(), 1u)));
     expect(!static_cast<bool>(rec.vendors[0].is_ok()));
@@ -308,13 +308,13 @@ Suite SubosGraphics__AnUnknownStateIsNeitherOkNorBroken{"SubosGraphics.AnUnknown
 }};
 
 // Paths may contain spaces; `dispatch=` therefore takes the rest of its line.
-Suite SubosGraphics__ADispatchPathWithSpacesSurvives{"SubosGraphics.ADispatchPathWithSpacesSurvives", [] {
+UTest SubosGraphics__ADispatchPathWithSpacesSurvives{"SubosGraphics.ADispatchPathWithSpacesSurvives", [] {
     auto rec = gfx::parse_wiring_record("dispatch=/home/a b/xlings/store\n");
     expect(eq(rec.dispatch, "/home/a b/xlings/store"));
 }};
 
 // ─── display mapping ───────────────────────────────────────────────────────
-Suite SubosGraphics__EveryEntryPointGetsAReadableLabel{"SubosGraphics.EveryEntryPointGetsAReadableLabel", [] {
+UTest SubosGraphics__EveryEntryPointGetsAReadableLabel{"SubosGraphics.EveryEntryPointGetsAReadableLabel", [] {
     struct { std::string_view soname, vendor, api; } cases[] = {
         {"libGLX_nvidia.so.0",       "nvidia", "GLX"},
         {"libEGL_nvidia.so.0",       "nvidia", "EGL"},
@@ -332,7 +332,7 @@ Suite SubosGraphics__EveryEntryPointGetsAReadableLabel{"SubosGraphics.EveryEntry
 
 // An entry point this client does not know is shown verbatim rather than
 // guessed at — the caller falls back to the SONAME when there is no label.
-Suite SubosGraphics__AnUnrecognizedSonameHasNoLabel{"SubosGraphics.AnUnrecognizedSonameHasNoLabel", [] {
+UTest SubosGraphics__AnUnrecognizedSonameHasNoLabel{"SubosGraphics.AnUnrecognizedSonameHasNoLabel", [] {
     expect(!static_cast<bool>(gfx::label_for("libGLX_.so.0").has_value()));
     expect(!static_cast<bool>(gfx::label_for("libVulkan_nvidia.so.1").has_value()));
 }};
@@ -341,7 +341,7 @@ Suite SubosGraphics__AnUnrecognizedSonameHasNoLabel{"SubosGraphics.AnUnrecognize
 // its own reads as "this feature is unavailable"; what actually happens is
 // that GL keeps working on a different driver and says nothing, which is why
 // nobody noticed for so long.
-Suite SubosGraphics__ABrokenVendorSaysWhatWillActuallyHappen{"SubosGraphics.ABrokenVendorSaysWhatWillActuallyHappen", [] {
+UTest SubosGraphics__ABrokenVendorSaysWhatWillActuallyHappen{"SubosGraphics.ABrokenVendorSaysWhatWillActuallyHappen", [] {
     gfx::VendorWiring v{"libEGL_nvidia.so.0", "broken", "runpath-not-transitive", {}};
     auto d = gfx::describe(v);
     expect(ne(d.find("BROKEN"), std::string::npos));
@@ -352,7 +352,7 @@ Suite SubosGraphics__ABrokenVendorSaysWhatWillActuallyHappen{"SubosGraphics.ABro
 // this xlings has never heard of is a matter of time. Showing the bare word
 // would read as a state that is fine — the panel has to say it cannot
 // interpret it.
-Suite SubosGraphics__AnUnknownStateSaysThisClientCannotReadIt{"SubosGraphics.AnUnknownStateSaysThisClientCannotReadIt", [] {
+UTest SubosGraphics__AnUnknownStateSaysThisClientCannotReadIt{"SubosGraphics.AnUnknownStateSaysThisClientCannotReadIt", [] {
     gfx::VendorWiring v{"libGLX_x.so.0", "quarantined", "", {}};
     auto d = gfx::describe(v);
     expect(ne(d.find("quarantined"), std::string::npos));
@@ -366,7 +366,7 @@ Suite SubosGraphics__AnUnknownStateSaysThisClientCannotReadIt{"SubosGraphics.AnU
 // is in lockstep with the host's kernel module, so we link to the host's files
 // rather than shipping them, and a distribution update moves it under us. The
 // wiring recorded at install then describes a driver that is no longer there.
-Suite SubosGraphics__AgreeingDriverVersionsAreNotDrift{"SubosGraphics.AgreeingDriverVersionsAreNotDrift", [] {
+UTest SubosGraphics__AgreeingDriverVersionsAreNotDrift{"SubosGraphics.AgreeingDriverVersionsAreNotDrift", [] {
     Tree t("drift-same");
     wire_or_skip(t);
     t.add_vendor("libGLX_nvidia.so.0");
@@ -381,7 +381,7 @@ Suite SubosGraphics__AgreeingDriverVersionsAreNotDrift{"SubosGraphics.AgreeingDr
 // reporting that as a change would cry wolf on every laptop with the GPU
 // asleep, which is how the previous generation of hints in this codebase
 // became noise and got commented out.
-Suite SubosGraphics__AnUnreadableSideIsNotDrift{"SubosGraphics.AnUnreadableSideIsNotDrift", [] {
+UTest SubosGraphics__AnUnreadableSideIsNotDrift{"SubosGraphics.AnUnreadableSideIsNotDrift", [] {
     Tree t("drift-unknown");
     wire_or_skip(t);
     t.add_vendor("libGLX_nvidia.so.0");
@@ -399,7 +399,7 @@ Suite SubosGraphics__AnUnreadableSideIsNotDrift{"SubosGraphics.AnUnreadableSideI
 
 // A stack with no stamp at all (installed by a recipe older than the stamp)
 // must not be reported as drifted — nobody recorded what it was built for.
-Suite SubosGraphics__NoStampIsNotDrift{"SubosGraphics.NoStampIsNotDrift", [] {
+UTest SubosGraphics__NoStampIsNotDrift{"SubosGraphics.NoStampIsNotDrift", [] {
     Tree t("drift-nostamp");
     wire_or_skip(t);
     t.add_vendor("libGLX_nvidia.so.0");
@@ -408,7 +408,7 @@ Suite SubosGraphics__NoStampIsNotDrift{"SubosGraphics.NoStampIsNotDrift", [] {
     expect(!static_cast<bool>(d.drifted()));
 }};
 
-Suite SubosGraphics__AMissingClosureNamesTheLibraries{"SubosGraphics.AMissingClosureNamesTheLibraries", [] {
+UTest SubosGraphics__AMissingClosureNamesTheLibraries{"SubosGraphics.AMissingClosureNamesTheLibraries", [] {
     gfx::VendorWiring v{"libGLX_nvidia.so.0", "broken", "",
                         {"libpthread.so.0", "librt.so.1"}};
     auto d = gfx::describe(v);
@@ -428,7 +428,7 @@ Suite SubosGraphics__AMissingClosureNamesTheLibraries{"SubosGraphics.AMissingClo
 // an instant local query by contract and must not parse the index. So the
 // question is never "is this the current version of that package" — it is
 // "does the symlink still land where the verdict says it was measured".
-Suite SubosGraphics__PayloadIsParsedAndTakesTheRestOfTheLine{"SubosGraphics.PayloadIsParsedAndTakesTheRestOfTheLine", [] {
+UTest SubosGraphics__PayloadIsParsedAndTakesTheRestOfTheLine{"SubosGraphics.PayloadIsParsedAndTakesTheRestOfTheLine", [] {
     // A path may contain a space, which is why the writer puts it last and
     // this takes the remainder — the same rule `dispatch=` already follows.
     auto rec = gfx::parse_wiring_record(
@@ -438,7 +438,7 @@ Suite SubosGraphics__PayloadIsParsedAndTakesTheRestOfTheLine{"SubosGraphics.Payl
     expect(eq(rec.vendors[0].payload, "/store/my payloads/nv/0.1"));
 }};
 
-Suite SubosGraphics__AVendorWiredElsewhereThanRecordedIsStale{"SubosGraphics.AVendorWiredElsewhereThanRecordedIsStale", [] {
+UTest SubosGraphics__AVendorWiredElsewhereThanRecordedIsStale{"SubosGraphics.AVendorWiredElsewhereThanRecordedIsStale", [] {
     Tree t("stale-moved");
     wire_or_skip(t);
     // Two payload versions of the same vendor; wire the NEW one, record the OLD.
@@ -473,7 +473,7 @@ Suite SubosGraphics__AVendorWiredElsewhereThanRecordedIsStale{"SubosGraphics.AVe
     expect(eq(d.find("ok  ("), std::string::npos));
 }};
 
-Suite SubosGraphics__AVendorStillInsideItsRecordedPayloadIsNotStale{"SubosGraphics.AVendorStillInsideItsRecordedPayloadIsNotStale", [] {
+UTest SubosGraphics__AVendorStillInsideItsRecordedPayloadIsNotStale{"SubosGraphics.AVendorStillInsideItsRecordedPayloadIsNotStale", [] {
     Tree t("stale-ok");
     wire_or_skip(t);
     auto nv = t.root / "store" / "nvidia" / "0.1.2";
@@ -496,7 +496,7 @@ Suite SubosGraphics__AVendorStillInsideItsRecordedPayloadIsNotStale{"SubosGraphi
 // EGL and GLES vendors are found through the glvnd JSON, not through
 // glx-vendor/ — so there is no symlink to follow. The record is still about a
 // file, so ask whether that file is still there.
-Suite SubosGraphics__AnUnwiredVendorIsStaleWhenItsPayloadNoLongerHoldsIt{"SubosGraphics.AnUnwiredVendorIsStaleWhenItsPayloadNoLongerHoldsIt", [] {
+UTest SubosGraphics__AnUnwiredVendorIsStaleWhenItsPayloadNoLongerHoldsIt{"SubosGraphics.AnUnwiredVendorIsStaleWhenItsPayloadNoLongerHoldsIt", [] {
     Tree t("stale-gone");
     wire_or_skip(t);
     auto nv = t.root / "store" / "nvidia" / "0.1.2";
@@ -524,7 +524,7 @@ Suite SubosGraphics__AnUnwiredVendorIsStaleWhenItsPayloadNoLongerHoldsIt{"SubosG
 // stale would mark every existing home's stack suspect on the strength of a
 // field nobody wrote — the same mistake as spending an absent `registered`
 // count as a zero.
-Suite SubosGraphics__ARecordWithoutProvenanceProducesNoVerdict{"SubosGraphics.ARecordWithoutProvenanceProducesNoVerdict", [] {
+UTest SubosGraphics__ARecordWithoutProvenanceProducesNoVerdict{"SubosGraphics.ARecordWithoutProvenanceProducesNoVerdict", [] {
     Tree t("stale-oldrecord");
     wire_or_skip(t);
     t.add_vendor("libGLX_nvidia.so.0");

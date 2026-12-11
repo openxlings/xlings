@@ -46,7 +46,7 @@ tk::Home home_with_(std::string_view tag, const std::vector<std::string>& names)
 
 }  // namespace
 
-Suite ResolutionWords__ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing{"ResolutionWords.ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing", tag{"area:xim"}, clause{"XIM-UNREADABLE-RECIPE"}, cap::xlings_bin, [] {
+E2E ResolutionWords__ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing{"ResolutionWords.ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing", tag{"area:xim"}, clause{"XIM-UNREADABLE-RECIPE"}, cap::xlings_bin, [] {
     auto home = home_with_("resolution-unreadable", {"widget"});
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"info", "fixture:widget"}).exit_code, 0))) << "read, before it breaks";
@@ -69,7 +69,7 @@ Suite ResolutionWords__ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing{"Resoluti
     expect(eq(install.transcript().find("matches more than one"), std::string::npos)) << install.transcript();
 }};
 
-Suite ResolutionWords__AmbiguousNamesAreListedNearestFirstAndOnlyAFullCoordinateIsOffered{"ResolutionWords.AmbiguousNamesAreListedNearestFirstAndOnlyAFullCoordinateIsOffered", tag{"area:xim"}, clause{"XIM-FUZZY-ORDER"}, cap::xlings_bin, [] {
+E2E ResolutionWords__AmbiguousNamesAreListedNearestFirstAndOnlyAFullCoordinateIsOffered{"ResolutionWords.AmbiguousNamesAreListedNearestFirstAndOnlyAFullCoordinateIsOffered", tag{"area:xim"}, clause{"XIM-FUZZY-ORDER"}, cap::xlings_bin, [] {
     std::vector<std::string> names{"zz-widgetry", "awidget", "widget-tools", "my-widget-kit", "widgetor"};
     for (int k = 0; k < 9; ++k) names.push_back(std::format("other-widget-{}", k));
     auto home = home_with_("resolution-fuzzy", names);

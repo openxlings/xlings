@@ -84,7 +84,7 @@ const std::vector<std::string_view> kHosts { "powershell", "pwsh" };
 // -NoProfile matters: without it the probe would source the very profile it
 // is about to edit, and on a half-configured home that profile can fail.
 // -NonInteractive keeps a misbehaving profile from parking on a prompt.
-Suite ShellProfileProbe__ProbeCommandStartsHostWithoutItsOwnProfile{"ShellProfileProbe.ProbeCommandStartsHostWithoutItsOwnProfile", [] {
+UTest ShellProfileProbe__ProbeCommandStartsHostWithoutItsOwnProfile{"ShellProfileProbe.ProbeCommandStartsHostWithoutItsOwnProfile", [] {
     auto cmd = sp::probe_command("pwsh");
     expect(static_cast<bool>(cmd.starts_with("pwsh "))) << cmd;
     expect(ne(cmd.find("-NoProfile"), std::string::npos)) << cmd;
@@ -95,7 +95,7 @@ Suite ShellProfileProbe__ProbeCommandStartsHostWithoutItsOwnProfile{"ShellProfil
 // The answer is tagged rather than read as "whatever the process printed":
 // the runner merges stderr into stdout, so an unrelated warning line would
 // otherwise be adopted as a profile path and written to.
-Suite ShellProfileProbe__ProbeCommandTagsTheAnswer{"ShellProfileProbe.ProbeCommandTagsTheAnswer", [] {
+UTest ShellProfileProbe__ProbeCommandTagsTheAnswer{"ShellProfileProbe.ProbeCommandTagsTheAnswer", [] {
     expect(ne(sp::probe_command("powershell").find(sp::kProbePrefix), std::string::npos));
 }};
 
@@ -111,7 +111,7 @@ Suite ShellProfileProbe__ProbeCommandTagsTheAnswer{"ShellProfileProbe.ProbeComma
 // mode expanding a bare word, which pwsh 7 does and Windows PowerShell 5.1
 // does not — 5.1 answered a literal `XLINGS_PROFILE=` with the path missing,
 // which is indistinguishable from a host with no profile at all.
-Suite ShellProfileProbe__ProbeCommandIsASingleUnquotedExpression{"ShellProfileProbe.ProbeCommandIsASingleUnquotedExpression", [] {
+UTest ShellProfileProbe__ProbeCommandIsASingleUnquotedExpression{"ShellProfileProbe.ProbeCommandIsASingleUnquotedExpression", [] {
     for (auto host : sp::kPowerShellHosts) {
         auto cmd = sp::probe_command(host);
         expect(eq(cmd.find('"'), std::string::npos)) << cmd;
@@ -123,7 +123,7 @@ Suite ShellProfileProbe__ProbeCommandIsASingleUnquotedExpression{"ShellProfilePr
 }};
 
 // ─── parse_probe_output ─────────────────────────────────────────────
-Suite ShellProfileParse__ReadsTheTaggedPath{"ShellProfileParse.ReadsTheTaggedPath", [] {
+UTest ShellProfileParse__ReadsTheTaggedPath{"ShellProfileParse.ReadsTheTaggedPath", [] {
     auto p = sp::parse_probe_output(
         "XLINGS_PROFILE=C:\\Users\\me\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1\n");
     expect(fatal(static_cast<bool>(p.has_value())));
@@ -132,7 +132,7 @@ Suite ShellProfileParse__ReadsTheTaggedPath{"ShellProfileParse.ReadsTheTaggedPat
 
 // The failure this guards: a deprecation warning printed before the answer
 // used to be indistinguishable from the answer itself.
-Suite ShellProfileParse__IgnoresUntaggedNoise{"ShellProfileParse.IgnoresUntaggedNoise", [] {
+UTest ShellProfileParse__IgnoresUntaggedNoise{"ShellProfileParse.IgnoresUntaggedNoise", [] {
     auto p = sp::parse_probe_output(
         "WARNING: module 'foo' shadowed\n"
         "XLINGS_PROFILE=C:\\p\\profile.ps1\n"
@@ -142,26 +142,26 @@ Suite ShellProfileParse__IgnoresUntaggedNoise{"ShellProfileParse.IgnoresUntagged
 }};
 
 // _popen hands back CRLF; an unstripped CR becomes part of the filename.
-Suite ShellProfileParse__StripsCarriageReturnAndSurroundingSpace{"ShellProfileParse.StripsCarriageReturnAndSurroundingSpace", [] {
+UTest ShellProfileParse__StripsCarriageReturnAndSurroundingSpace{"ShellProfileParse.StripsCarriageReturnAndSurroundingSpace", [] {
     auto p = sp::parse_probe_output("XLINGS_PROFILE=  C:\\p\\profile.ps1  \r\n");
     expect(fatal(static_cast<bool>(p.has_value())));
     expect(eq(p->string(), "C:\\p\\profile.ps1"));
 }};
 
-Suite ShellProfileParse__RejectsOutputWithoutTheTag{"ShellProfileParse.RejectsOutputWithoutTheTag", [] {
+UTest ShellProfileParse__RejectsOutputWithoutTheTag{"ShellProfileParse.RejectsOutputWithoutTheTag", [] {
     expect(!static_cast<bool>(sp::parse_probe_output("'pwsh' is not recognized\n").has_value()));
     expect(!static_cast<bool>(sp::parse_probe_output("").has_value()));
 }};
 
 // A host that answers with an empty $PROFILE has nothing to hook; treating
 // that as a path would create a file named after the current directory.
-Suite ShellProfileParse__RejectsBlankTaggedValue{"ShellProfileParse.RejectsBlankTaggedValue", [] {
+UTest ShellProfileParse__RejectsBlankTaggedValue{"ShellProfileParse.RejectsBlankTaggedValue", [] {
     expect(!static_cast<bool>(sp::parse_probe_output("XLINGS_PROFILE=\n").has_value()));
     expect(!static_cast<bool>(sp::parse_probe_output("XLINGS_PROFILE=   \r\n").has_value()));
 }};
 
 // ─── probe_hosts ────────────────────────────────────────────────────
-Suite ShellProfileProbeHosts__ReportsThePathEachHostAnswered{"ShellProfileProbeHosts.ReportsThePathEachHostAnswered", [] {
+UTest ShellProfileProbeHosts__ReportsThePathEachHostAnswered{"ShellProfileProbeHosts.ReportsThePathEachHostAnswered", [] {
     FakeRunner run {{
         {sp::probe_command("powershell"), ok("XLINGS_PROFILE=C:\\ps5\\profile.ps1\r\n")},
         {sp::probe_command("pwsh"),       ok("XLINGS_PROFILE=C:\\ps7\\profile.ps1\r\n")},
@@ -180,7 +180,7 @@ Suite ShellProfileProbeHosts__ReportsThePathEachHostAnswered{"ShellProfileProbeH
 
 // The regression under test, from the other side: a machine WITH pwsh must
 // yield a pwsh target. Before the fix there was no pwsh entry to yield.
-Suite ShellProfileProbeHosts__HooksPwshEvenWhenItsProfileDiffersFromPowerShell5{"ShellProfileProbeHosts.HooksPwshEvenWhenItsProfileDiffersFromPowerShell5", [] {
+UTest ShellProfileProbeHosts__HooksPwshEvenWhenItsProfileDiffersFromPowerShell5{"ShellProfileProbeHosts.HooksPwshEvenWhenItsProfileDiffersFromPowerShell5", [] {
     FakeRunner run {{
         {sp::probe_command("powershell"),
          ok("XLINGS_PROFILE=C:\\U\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1\r\n")},
@@ -198,7 +198,7 @@ Suite ShellProfileProbeHosts__HooksPwshEvenWhenItsProfileDiffersFromPowerShell5{
 // said something unusable: the first is the ordinary 5.1-only machine, the
 // second is a bug worth showing the user. They used to be the same silent
 // `continue`, which is how a whole missing host went unnoticed for a release.
-Suite ShellProfileProbeHosts__DistinguishesNotInstalledFromUnusableAnswer{"ShellProfileProbeHosts.DistinguishesNotInstalledFromUnusableAnswer", [] {
+UTest ShellProfileProbeHosts__DistinguishesNotInstalledFromUnusableAnswer{"ShellProfileProbeHosts.DistinguishesNotInstalledFromUnusableAnswer", [] {
     FakeRunner run {{
         // pwsh absent -> FakeRunner's default: non-zero + cmd.exe's message.
         {sp::probe_command("powershell"), ok("WARNING: something odd\r\n")},
@@ -213,7 +213,7 @@ Suite ShellProfileProbeHosts__DistinguishesNotInstalledFromUnusableAnswer{"Shell
 
 // The raw text is what a maintainer needs to see when a host answers
 // something unexpected — without it the report is "it did not work".
-Suite ShellProfileProbeHosts__KeepsTheUnusableAnswerForTheReport{"ShellProfileProbeHosts.KeepsTheUnusableAnswerForTheReport", [] {
+UTest ShellProfileProbeHosts__KeepsTheUnusableAnswerForTheReport{"ShellProfileProbeHosts.KeepsTheUnusableAnswerForTheReport", [] {
     FakeRunner run {{
         {sp::probe_command("powershell"), ok("Missing expression after unary operator\r\n")},
     }};
@@ -228,7 +228,7 @@ Suite ShellProfileProbeHosts__KeepsTheUnusableAnswerForTheReport{"ShellProfilePr
 // Every host gets an entry whatever happens. A host that vanishes from the
 // result cannot be reported on, and an unreported host is how #387 looked
 // from the outside: `self install` printed success and hooked nothing.
-Suite ShellProfileProbeHosts__ReturnsOneEntryPerHostEvenWhenNoneAnswer{"ShellProfileProbeHosts.ReturnsOneEntryPerHostEvenWhenNoneAnswer", [] {
+UTest ShellProfileProbeHosts__ReturnsOneEntryPerHostEvenWhenNoneAnswer{"ShellProfileProbeHosts.ReturnsOneEntryPerHostEvenWhenNoneAnswer", [] {
     FakeRunner run {};
 
     auto probes = sp::probe_hosts(kHosts, std::ref(run));
@@ -242,7 +242,7 @@ Suite ShellProfileProbeHosts__ReturnsOneEntryPerHostEvenWhenNoneAnswer{"ShellPro
 // The shipped host list is the thing install.cppm actually passes, so assert
 // on it rather than only on the hand-rolled list the other cases use. pwsh
 // missing from it is the whole of #387.
-Suite ShellProfileProbeHosts__TheShippedHostListCoversBothWindowsPowerShellHosts{"ShellProfileProbeHosts.TheShippedHostListCoversBothWindowsPowerShellHosts", [] {
+UTest ShellProfileProbeHosts__TheShippedHostListCoversBothWindowsPowerShellHosts{"ShellProfileProbeHosts.TheShippedHostListCoversBothWindowsPowerShellHosts", [] {
     FakeRunner run {{
         {sp::probe_command("powershell"), ok("XLINGS_PROFILE=C:\\ps5\\profile.ps1\r\n")},
         {sp::probe_command("pwsh"),       ok("XLINGS_PROFILE=C:\\ps7\\profile.ps1\r\n")},
@@ -259,7 +259,7 @@ Suite ShellProfileProbeHosts__TheShippedHostListCoversBothWindowsPowerShellHosts
 
 // Each host is started once. Probing pwsh twice would double a ~1s startup
 // on every `self install` / `self update`.
-Suite ShellProfileProbeHosts__StartsEachHostExactlyOnce{"ShellProfileProbeHosts.StartsEachHostExactlyOnce", [] {
+UTest ShellProfileProbeHosts__StartsEachHostExactlyOnce{"ShellProfileProbeHosts.StartsEachHostExactlyOnce", [] {
     FakeRunner run {{
         {sp::probe_command("powershell"), ok("XLINGS_PROFILE=C:\\ps5\\profile.ps1\r\n")},
         {sp::probe_command("pwsh"),       ok("XLINGS_PROFILE=C:\\ps7\\profile.ps1\r\n")},
@@ -273,7 +273,7 @@ Suite ShellProfileProbeHosts__StartsEachHostExactlyOnce{"ShellProfileProbeHosts.
 }};
 
 // ─── powershell_snippet ─────────────────────────────────────────────
-Suite ShellProfileSnippet__SourcesTheScriptBehindAnExistenceGuard{"ShellProfileSnippet.SourcesTheScriptBehindAnExistenceGuard", [] {
+UTest ShellProfileSnippet__SourcesTheScriptBehindAnExistenceGuard{"ShellProfileSnippet.SourcesTheScriptBehindAnExistenceGuard", [] {
     auto s = sp::powershell_snippet("C:\\home\\config\\shell\\xlings-profile.ps1");
     expect(ne(s.find("Test-Path"), std::string::npos)) << s;
     expect(ne(s.find("C:\\home\\config\\shell\\xlings-profile.ps1"), std::string::npos)) << s;
@@ -281,7 +281,7 @@ Suite ShellProfileSnippet__SourcesTheScriptBehindAnExistenceGuard{"ShellProfileS
 
 // hook() is idempotent by looking for the marker in the file, so the snippet
 // it writes must carry that marker.
-Suite ShellProfileSnippet__CarriesTheIdempotencyMarker{"ShellProfileSnippet.CarriesTheIdempotencyMarker", [] {
+UTest ShellProfileSnippet__CarriesTheIdempotencyMarker{"ShellProfileSnippet.CarriesTheIdempotencyMarker", [] {
     auto s = sp::powershell_snippet("C:\\home\\config\\shell\\xlings-profile.ps1");
     expect(ne(s.find(sp::kMarker), std::string::npos)) << s;
 }};
@@ -289,7 +289,7 @@ Suite ShellProfileSnippet__CarriesTheIdempotencyMarker{"ShellProfileSnippet.Carr
 // A quote in the home path used to close the PowerShell string literal early
 // and leave a syntactically broken profile behind — every later shell then
 // started with a parse error. PowerShell escapes ' inside '...' by doubling.
-Suite ShellProfileSnippet__EscapesSingleQuotesInThePath{"ShellProfileSnippet.EscapesSingleQuotesInThePath", [] {
+UTest ShellProfileSnippet__EscapesSingleQuotesInThePath{"ShellProfileSnippet.EscapesSingleQuotesInThePath", [] {
     auto s = sp::powershell_snippet("C:\\Users\\o'brien\\.xlings\\xlings-profile.ps1");
     expect(eq(s.find("o'brien"), std::string::npos))
         << "raw quote left unescaped: " << s;
@@ -301,7 +301,7 @@ struct ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent : Shel
 
                                                                        
 
-Suite ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent_case{"ShellProfileFileTest.AppendsToAnExistingProfileAndKeepsItsContent", [] { ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent_case{"ShellProfileFileTest.AppendsToAnExistingProfileAndKeepsItsContent", [] { ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent f; xlings::test::run_fixture(f); }};
 
                                                                        
 
@@ -319,7 +319,7 @@ void ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent::body_()
 
 struct ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical : ShellProfileFileTest { void body_(); };
 
-Suite ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical_case{"ShellProfileFileTest.SecondHookLeavesTheFileByteIdentical", [] { ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical_case{"ShellProfileFileTest.SecondHookLeavesTheFileByteIdentical", [] { ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical f; xlings::test::run_fixture(f); }};
 
 void ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical::body_() {
     auto prof = dir / "profile.ps1";
@@ -337,7 +337,7 @@ void ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical::body_() {
 struct ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories : ShellProfileFileTest { void body_(); };
 
                                                                         
-Suite ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories_case{"ShellProfileFileTest.CreatesTheProfileAndItsParentDirectories", [] { ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories_case{"ShellProfileFileTest.CreatesTheProfileAndItsParentDirectories", [] { ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories f; xlings::test::run_fixture(f); }};
 
                                                                         
 void ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories::body_() {
@@ -358,7 +358,7 @@ struct ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable : ShellP
                                                                           
                                                                         
                                                            
-Suite ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable_case{"ShellProfileFileTest.ReportsFailureWhenTheProfilePathIsUnusable", [] { ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable_case{"ShellProfileFileTest.ReportsFailureWhenTheProfilePathIsUnusable", [] { ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable f; xlings::test::run_fixture(f); }};
 
                                                                           
                                                                         

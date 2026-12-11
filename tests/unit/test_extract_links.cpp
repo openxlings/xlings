@@ -48,7 +48,7 @@ std::string ustar_entry(std::string_view name, char type, std::string_view link,
 
 }  // namespace
 
-Suite ExtractLinks__ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries{"ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries", tag{"area:xim"}, clause{"EXTRACT-DIR-LINKS"}, [] {
+UTest ExtractLinks__ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries{"ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries", tag{"area:xim"}, clause{"EXTRACT-DIR-LINKS"}, [] {
     auto home = tk::Home::isolated("extract-dir-links");
     const auto archive = home.root() / "links-to-directories.tar";
     {
@@ -76,7 +76,7 @@ Suite ExtractLinks__ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries{"Ex
     expect(static_cast<bool>(fs::is_symlink(*r / "inc/nothing")));
 }};
 
-Suite ExtractLinks__FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks{"ExtractLinks.FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
+UTest ExtractLinks__FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks{"ExtractLinks.FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
     auto home = tk::Home::isolated("extract-file-links");
     xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
     const auto archive = home.root() / "file-links.tar";
@@ -100,7 +100,7 @@ Suite ExtractLinks__FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks{
     expect(ne(note.find("2 linked file(s)"), std::string::npos));
 }};
 
-Suite ExtractLinks__FileLinkCopiesRequireAnArchivedRegularFile{"ExtractLinks.FileLinkCopiesRequireAnArchivedRegularFile", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
+UTest ExtractLinks__FileLinkCopiesRequireAnArchivedRegularFile{"ExtractLinks.FileLinkCopiesRequireAnArchivedRegularFile", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
     auto home = tk::Home::isolated("extract-file-link-rejections");
     xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
     xlings::xim::ExtractOptions options;

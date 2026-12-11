@@ -127,13 +127,13 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // ============================================================
 
 // ── shim env merge: scalar vars must not be blindly PATH-appended (#378) ──
-Suite XvmShimEnvTest__EmptyExistingUsesExpanded{"XvmShimEnvTest.EmptyExistingUsesExpanded", [] {
+UTest XvmShimEnvTest__EmptyExistingUsesExpanded{"XvmShimEnvTest.EmptyExistingUsesExpanded", [] {
     auto v = xlings::xvm::merge_shim_env_value("/etc/ssl/certs/ca.crt", "");
     expect(fatal(static_cast<bool>(v.has_value())));
     expect(eq(*v, "/etc/ssl/certs/ca.crt"));
 }};
 
-Suite XvmShimEnvTest__IdenticalExistingIsNoop{"XvmShimEnvTest.IdenticalExistingIsNoop", [] {
+UTest XvmShimEnvTest__IdenticalExistingIsNoop{"XvmShimEnvTest.IdenticalExistingIsNoop", [] {
     // Both the caller (compact::git CA pin) and the shim's lua envs resolve
     // the same path; re-appending would corrupt it into "x:x".
     auto v = xlings::xvm::merge_shim_env_value("/etc/ssl/certs/ca.crt",
@@ -141,18 +141,18 @@ Suite XvmShimEnvTest__IdenticalExistingIsNoop{"XvmShimEnvTest.IdenticalExistingI
     expect(!static_cast<bool>(v.has_value()));
 }};
 
-Suite XvmShimEnvTest__ComponentAlreadyPresentIsNoop{"XvmShimEnvTest.ComponentAlreadyPresentIsNoop", [] {
+UTest XvmShimEnvTest__ComponentAlreadyPresentIsNoop{"XvmShimEnvTest.ComponentAlreadyPresentIsNoop", [] {
     std::string existing = std::string("/a/lib") + xlings::platform::path_separator() + "/b/lib";
     expect(!static_cast<bool>(xlings::xvm::merge_shim_env_value("/b/lib", existing).has_value()));
 }};
 
-Suite XvmShimEnvTest__NewComponentPrepends{"XvmShimEnvTest.NewComponentPrepends", [] {
+UTest XvmShimEnvTest__NewComponentPrepends{"XvmShimEnvTest.NewComponentPrepends", [] {
     auto v = xlings::xvm::merge_shim_env_value("/new/lib", "/old/lib");
     expect(fatal(static_cast<bool>(v.has_value())));
     expect(eq(*v, std::string("/new/lib") + xlings::platform::path_separator() + "/old/lib"));
 }};
 
-Suite XvmShimTest__ExtractProgramName{"XvmShimTest.ExtractProgramName", [] {
+UTest XvmShimTest__ExtractProgramName{"XvmShimTest.ExtractProgramName", [] {
     expect(eq(xlings::xvm::extract_program_name("/usr/bin/gcc"), "gcc"));
     expect(eq(xlings::xvm::extract_program_name("./gcc"), "gcc"));
     expect(eq(xlings::xvm::extract_program_name("gcc"), "gcc"));
@@ -160,7 +160,7 @@ Suite XvmShimTest__ExtractProgramName{"XvmShimTest.ExtractProgramName", [] {
     expect(eq(xlings::xvm::extract_program_name("/path/to/xlings"), "xlings"));
 }};
 
-Suite XvmShimTest__ResolveExecutableFindsProgram{"XvmShimTest.ResolveExecutableFindsProgram", [] {
+UTest XvmShimTest__ResolveExecutableFindsProgram{"XvmShimTest.ResolveExecutableFindsProgram", [] {
     // resolve_executable only looks up program_name as a file.
     // Alias handling is done separately in shim_dispatch via platform::exec.
     namespace fs = std::filesystem;
@@ -184,7 +184,7 @@ Suite XvmShimTest__ResolveExecutableFindsProgram{"XvmShimTest.ResolveExecutableF
     fs::remove_all(testDir);
 }};
 
-Suite XvmShimTest__IsXlingsBinary{"XvmShimTest.IsXlingsBinary", [] {
+UTest XvmShimTest__IsXlingsBinary{"XvmShimTest.IsXlingsBinary", [] {
     // 0.4.8 collapsed the multicall surface to a single canonical name.
     // {xim, xvm, xself, xsubos, xinstall} are deprecated aliases that
     // main.cpp short-circuits to a migration error — they must NOT be
@@ -199,7 +199,7 @@ Suite XvmShimTest__IsXlingsBinary{"XvmShimTest.IsXlingsBinary", [] {
     expect(!static_cast<bool>(xlings::xvm::is_xlings_binary("")));
 }};
 
-Suite XvmShimTest__ResolveAliasCommandToFullPath{"XvmShimTest.ResolveAliasCommandToFullPath", [] {
+UTest XvmShimTest__ResolveAliasCommandToFullPath{"XvmShimTest.ResolveAliasCommandToFullPath", [] {
     // Test: alias command's first word resolves to full path
     namespace fs = std::filesystem;
     auto testDir = fs::temp_directory_path() / "xlings_alias_resolve_test";
@@ -222,7 +222,7 @@ Suite XvmShimTest__ResolveAliasCommandToFullPath{"XvmShimTest.ResolveAliasComman
     fs::remove_all(testDir);
 }};
 
-Suite XvmShimTest__ResolveAliasDirectPath{"XvmShimTest.ResolveAliasDirectPath", [] {
+UTest XvmShimTest__ResolveAliasDirectPath{"XvmShimTest.ResolveAliasDirectPath", [] {
     // Test: when path root directly contains the binary (no bin/ subdir)
     namespace fs = std::filesystem;
     auto testDir = fs::temp_directory_path() / "xlings_alias_direct_test";
@@ -284,7 +284,7 @@ struct AliasFixture {
 
 }  // namespace
 
-Suite AliasResolutionTest__ItsOwnPayloadWins{"AliasResolutionTest.ItsOwnPayloadWins", [] {
+UTest AliasResolutionTest__ItsOwnPayloadWins{"AliasResolutionTest.ItsOwnPayloadWins", [] {
     AliasFixture fx{"xlings_alias_tier_payload"};
     fx.put(fx.payload / "bin", "tool");
     fx.put(fx.subosBin, "tool");
@@ -299,7 +299,7 @@ Suite AliasResolutionTest__ItsOwnPayloadWins{"AliasResolutionTest.ItsOwnPayloadW
 // existed: the package that registers the short commands ships no payload at
 // all, and every one of its aliases names a program another package
 // installed.
-Suite AliasResolutionTest__ASiblingShimInTheSubosResolves{"AliasResolutionTest.ASiblingShimInTheSubosResolves", [] {
+UTest AliasResolutionTest__ASiblingShimInTheSubosResolves{"AliasResolutionTest.ASiblingShimInTheSubosResolves", [] {
     AliasFixture fx{"xlings_alias_tier_sibling"};
     fx.put(fx.subosBin, "mcpp");
 
@@ -309,7 +309,7 @@ Suite AliasResolutionTest__ASiblingShimInTheSubosResolves{"AliasResolutionTest.A
     expect(eq(r.path, fx.subosBin / "mcpp"));
 }};
 
-Suite AliasResolutionTest__AHostCommandIsFoundAndNamedAsSuch{"AliasResolutionTest.AHostCommandIsFoundAndNamedAsSuch", [] {
+UTest AliasResolutionTest__AHostCommandIsFoundAndNamedAsSuch{"AliasResolutionTest.AHostCommandIsFoundAndNamedAsSuch", [] {
     AliasFixture fx{"xlings_alias_tier_host"};
     fx.put(fx.hostBin, "sh");
 
@@ -319,7 +319,7 @@ Suite AliasResolutionTest__AHostCommandIsFoundAndNamedAsSuch{"AliasResolutionTes
     expect(eq(r.path, fx.hostBin / "sh"));
 }};
 
-Suite AliasResolutionTest__TheSubosComesBeforeTheHost{"AliasResolutionTest.TheSubosComesBeforeTheHost", [] {
+UTest AliasResolutionTest__TheSubosComesBeforeTheHost{"AliasResolutionTest.TheSubosComesBeforeTheHost", [] {
     // Order matters: the runtime PREPENDS the subos bin dir, so a name that
     // exists in both is xlings's, not the host's. Getting this backwards
     // would report a working sibling command as a portability problem.
@@ -332,7 +332,7 @@ Suite AliasResolutionTest__TheSubosComesBeforeTheHost{"AliasResolutionTest.TheSu
     expect(eq(r.origin, xlings::xvm::AliasOrigin::SubosBin));
 }};
 
-Suite AliasResolutionTest__NothingAnywhereIsNowhere{"AliasResolutionTest.NothingAnywhereIsNowhere", [] {
+UTest AliasResolutionTest__NothingAnywhereIsNowhere{"AliasResolutionTest.NothingAnywhereIsNowhere", [] {
     AliasFixture fx{"xlings_alias_tier_nowhere"};
 
     const auto r = xlings::xvm::resolve_alias_program(
@@ -345,7 +345,7 @@ Suite AliasResolutionTest__NothingAnywhereIsNowhere{"AliasResolutionTest.Nothing
 // had five `claude` entries whose alias is a full path into xlings's own
 // payload store; calling those "satisfied by the host" inverts the
 // portability fact they represent.
-Suite AliasResolutionTest__AnAbsolutePathThatExistsIsItsOwnAnswer{"AliasResolutionTest.AnAbsolutePathThatExistsIsItsOwnAnswer", [] {
+UTest AliasResolutionTest__AnAbsolutePathThatExistsIsItsOwnAnswer{"AliasResolutionTest.AnAbsolutePathThatExistsIsItsOwnAnswer", [] {
     AliasFixture fx{"xlings_alias_tier_abs"};
     fx.put(fx.payload, "pinned");
 
@@ -357,7 +357,7 @@ Suite AliasResolutionTest__AnAbsolutePathThatExistsIsItsOwnAnswer{"AliasResoluti
 
 // ...and the shape doctor could never report before, because it skipped
 // absolute aliases without looking at them.
-Suite AliasResolutionTest__AnAbsolutePathThatIsGoneIsNowhere{"AliasResolutionTest.AnAbsolutePathThatIsGoneIsNowhere", [] {
+UTest AliasResolutionTest__AnAbsolutePathThatIsGoneIsNowhere{"AliasResolutionTest.AnAbsolutePathThatIsGoneIsNowhere", [] {
     AliasFixture fx{"xlings_alias_tier_abs_gone"};
 
     const auto r = xlings::xvm::resolve_alias_program(
@@ -368,7 +368,7 @@ Suite AliasResolutionTest__AnAbsolutePathThatIsGoneIsNowhere{"AliasResolutionTes
 
 // A caller that cannot see a representative PATH must not conclude the alias
 // is broken on the strength of its own stripped environment.
-Suite AliasResolutionTest__AnEmptySearchPathIsNotSearched{"AliasResolutionTest.AnEmptySearchPathIsNotSearched", [] {
+UTest AliasResolutionTest__AnEmptySearchPathIsNotSearched{"AliasResolutionTest.AnEmptySearchPathIsNotSearched", [] {
     AliasFixture fx{"xlings_alias_tier_nopath"};
     fx.put(fx.hostBin, "tool");
 
@@ -398,7 +398,7 @@ struct XvmConfigTest {
 
 struct XvmConfigTest__WriteAndReadGlobalConfig : XvmConfigTest { void body_(); };
 
-Suite XvmConfigTest__WriteAndReadGlobalConfig_case{"XvmConfigTest.WriteAndReadGlobalConfig", [] { XvmConfigTest__WriteAndReadGlobalConfig f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__WriteAndReadGlobalConfig_case{"XvmConfigTest.WriteAndReadGlobalConfig", [] { XvmConfigTest__WriteAndReadGlobalConfig f; xlings::test::run_fixture(f); }};
 
 void XvmConfigTest__WriteAndReadGlobalConfig::body_() {
     namespace fs = std::filesystem;
@@ -442,7 +442,7 @@ void XvmConfigTest__WriteAndReadGlobalConfig::body_() {
 
 struct XvmConfigTest__WriteAndReadSubosWorkspace : XvmConfigTest { void body_(); };
 
-Suite XvmConfigTest__WriteAndReadSubosWorkspace_case{"XvmConfigTest.WriteAndReadSubosWorkspace", [] { XvmConfigTest__WriteAndReadSubosWorkspace f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__WriteAndReadSubosWorkspace_case{"XvmConfigTest.WriteAndReadSubosWorkspace", [] { XvmConfigTest__WriteAndReadSubosWorkspace f; xlings::test::run_fixture(f); }};
 
 void XvmConfigTest__WriteAndReadSubosWorkspace::body_() {
     namespace fs = std::filesystem;
@@ -475,7 +475,7 @@ void XvmConfigTest__WriteAndReadSubosWorkspace::body_() {
 
 struct XvmConfigTest__ProjectConfigOverridesWorkspace : XvmConfigTest { void body_(); };
 
-Suite XvmConfigTest__ProjectConfigOverridesWorkspace_case{"XvmConfigTest.ProjectConfigOverridesWorkspace", [] { XvmConfigTest__ProjectConfigOverridesWorkspace f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__ProjectConfigOverridesWorkspace_case{"XvmConfigTest.ProjectConfigOverridesWorkspace", [] { XvmConfigTest__ProjectConfigOverridesWorkspace f; xlings::test::run_fixture(f); }};
 
 void XvmConfigTest__ProjectConfigOverridesWorkspace::body_() {
     // Simulate: subos workspace has gcc=15.1.0, project has gcc=14.2.0
@@ -498,7 +498,7 @@ void XvmConfigTest__ProjectConfigOverridesWorkspace::body_() {
 
 struct XvmConfigTest__CreateSubosDirectoryStructure : XvmConfigTest { void body_(); };
 
-Suite XvmConfigTest__CreateSubosDirectoryStructure_case{"XvmConfigTest.CreateSubosDirectoryStructure", [] { XvmConfigTest__CreateSubosDirectoryStructure f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__CreateSubosDirectoryStructure_case{"XvmConfigTest.CreateSubosDirectoryStructure", [] { XvmConfigTest__CreateSubosDirectoryStructure f; xlings::test::run_fixture(f); }};
 
 void XvmConfigTest__CreateSubosDirectoryStructure::body_() {
     namespace fs = std::filesystem;
@@ -550,7 +550,7 @@ struct XvmHeaderSymlinkTest {
 
 struct XvmHeaderSymlinkTest__InstallAndRemoveHeaders : XvmHeaderSymlinkTest { void body_(); };
 
-Suite XvmHeaderSymlinkTest__InstallAndRemoveHeaders_case{"XvmHeaderSymlinkTest.InstallAndRemoveHeaders", [] { XvmHeaderSymlinkTest__InstallAndRemoveHeaders f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__InstallAndRemoveHeaders_case{"XvmHeaderSymlinkTest.InstallAndRemoveHeaders", [] { XvmHeaderSymlinkTest__InstallAndRemoveHeaders f; xlings::test::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__InstallAndRemoveHeaders::body_() {
     namespace fs = std::filesystem;
@@ -613,7 +613,7 @@ struct XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks : XvmHeaderSyml
                                                                            
                                                                            
                              
-Suite XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks_case{"XvmHeaderSymlinkTest.AnOutOfHomeSourceWarnsAndStillLinks", [] { XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks_case{"XvmHeaderSymlinkTest.AnOutOfHomeSourceWarnsAndStillLinks", [] { XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks f; xlings::test::run_fixture(f); }};
 
                                                    
   
@@ -652,7 +652,7 @@ void XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks::body_() {
 
 struct XvmHeaderSymlinkTest__InstallHeadersOverwrite : XvmHeaderSymlinkTest { void body_(); };
 
-Suite XvmHeaderSymlinkTest__InstallHeadersOverwrite_case{"XvmHeaderSymlinkTest.InstallHeadersOverwrite", [] { XvmHeaderSymlinkTest__InstallHeadersOverwrite f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__InstallHeadersOverwrite_case{"XvmHeaderSymlinkTest.InstallHeadersOverwrite", [] { XvmHeaderSymlinkTest__InstallHeadersOverwrite f; xlings::test::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__InstallHeadersOverwrite::body_() {
     namespace fs = std::filesystem;
@@ -687,7 +687,7 @@ void XvmHeaderSymlinkTest__InstallHeadersOverwrite::body_() {
 
 struct XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir : XvmHeaderSymlinkTest { void body_(); };
 
-Suite XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir_case{"XvmHeaderSymlinkTest.RemoveHeadersNonexistentDir", [] { XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir_case{"XvmHeaderSymlinkTest.RemoveHeadersNonexistentDir", [] { XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir f; xlings::test::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir::body_() {
     namespace fs = std::filesystem;
@@ -717,7 +717,7 @@ struct XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand : XvmHead
                                                                           
                                                                          
                                              
-Suite XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand_case{"XvmHeaderSymlinkTest.ADestinationPrefixDecidesWhereHeadersLand", [] { XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand_case{"XvmHeaderSymlinkTest.ADestinationPrefixDecidesWhereHeadersLand", [] { XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand f; xlings::test::run_fixture(f); }};
 
                                                                           
                                                                              
@@ -759,7 +759,7 @@ void XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand::body_() {
 
 struct XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval : XvmHeaderSymlinkTest { void body_(); };
 
-Suite XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval_case{"XvmHeaderSymlinkTest.APrefixDirectoryWithOtherContentSurvivesRemoval", [] { XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval_case{"XvmHeaderSymlinkTest.APrefixDirectoryWithOtherContentSurvivesRemoval", [] { XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval f; xlings::test::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval::body_() {
     namespace fs = std::filesystem;
@@ -815,7 +815,7 @@ struct ShimCreateTest {
 
 struct ShimCreateTest__CreatesShimOnUnix : ShimCreateTest { void body_(); };
 
-Suite ShimCreateTest__CreatesShimOnUnix_case{"ShimCreateTest.CreatesShimOnUnix", [] { ShimCreateTest__CreatesShimOnUnix f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__CreatesShimOnUnix_case{"ShimCreateTest.CreatesShimOnUnix", [] { ShimCreateTest__CreatesShimOnUnix f; xlings::test::run_fixture(f); }};
 
 void ShimCreateTest__CreatesShimOnUnix::body_() {
     namespace fs = std::filesystem;
@@ -835,7 +835,7 @@ void ShimCreateTest__CreatesShimOnUnix::body_() {
 
 struct ShimCreateTest__SymlinkIsRelative : ShimCreateTest { void body_(); };
 
-Suite ShimCreateTest__SymlinkIsRelative_case{"ShimCreateTest.SymlinkIsRelative", [] { ShimCreateTest__SymlinkIsRelative f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__SymlinkIsRelative_case{"ShimCreateTest.SymlinkIsRelative", [] { ShimCreateTest__SymlinkIsRelative f; xlings::test::run_fixture(f); }};
 
 void ShimCreateTest__SymlinkIsRelative::body_() {
     namespace fs = std::filesystem;
@@ -852,7 +852,7 @@ void ShimCreateTest__SymlinkIsRelative::body_() {
 
 struct ShimCreateTest__OverwritesExisting : ShimCreateTest { void body_(); };
 
-Suite ShimCreateTest__OverwritesExisting_case{"ShimCreateTest.OverwritesExisting", [] { ShimCreateTest__OverwritesExisting f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__OverwritesExisting_case{"ShimCreateTest.OverwritesExisting", [] { ShimCreateTest__OverwritesExisting f; xlings::test::run_fixture(f); }};
 
 void ShimCreateTest__OverwritesExisting::body_() {
     namespace fs = std::filesystem;
@@ -873,7 +873,7 @@ void ShimCreateTest__OverwritesExisting::body_() {
 
 struct ShimCreateTest__OverwritesExistingSymlink : ShimCreateTest { void body_(); };
 
-Suite ShimCreateTest__OverwritesExistingSymlink_case{"ShimCreateTest.OverwritesExistingSymlink", [] { ShimCreateTest__OverwritesExistingSymlink f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__OverwritesExistingSymlink_case{"ShimCreateTest.OverwritesExistingSymlink", [] { ShimCreateTest__OverwritesExistingSymlink f; xlings::test::run_fixture(f); }};
 
 void ShimCreateTest__OverwritesExistingSymlink::body_() {
     namespace fs = std::filesystem;
@@ -893,7 +893,7 @@ void ShimCreateTest__OverwritesExistingSymlink::body_() {
 
 struct ShimCreateTest__SourceNotExistReturnsFailed : ShimCreateTest { void body_(); };
 
-Suite ShimCreateTest__SourceNotExistReturnsFailed_case{"ShimCreateTest.SourceNotExistReturnsFailed", [] { ShimCreateTest__SourceNotExistReturnsFailed f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__SourceNotExistReturnsFailed_case{"ShimCreateTest.SourceNotExistReturnsFailed", [] { ShimCreateTest__SourceNotExistReturnsFailed f; xlings::test::run_fixture(f); }};
 
 void ShimCreateTest__SourceNotExistReturnsFailed::body_() {
     auto dst = testDir_ / "dst" / "gcc";
@@ -904,7 +904,7 @@ void ShimCreateTest__SourceNotExistReturnsFailed::body_() {
 
 struct ShimCreateTest__IsBuiltinShimCoversAll : ShimCreateTest { void body_(); };
 
-Suite ShimCreateTest__IsBuiltinShimCoversAll_case{"ShimCreateTest.IsBuiltinShimCoversAll", [] { ShimCreateTest__IsBuiltinShimCoversAll f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__IsBuiltinShimCoversAll_case{"ShimCreateTest.IsBuiltinShimCoversAll", [] { ShimCreateTest__IsBuiltinShimCoversAll f; xlings::test::run_fixture(f); }};
 
 void ShimCreateTest__IsBuiltinShimCoversAll::body_() {
     // 0.4.8: only the canonical `xlings` is a builtin shim. The legacy
@@ -923,7 +923,7 @@ void ShimCreateTest__IsBuiltinShimCoversAll::body_() {
 
 struct ShimCreateTest__EnsureSubosShimsCreatesAll : ShimCreateTest { void body_(); };
 
-Suite ShimCreateTest__EnsureSubosShimsCreatesAll_case{"ShimCreateTest.EnsureSubosShimsCreatesAll", [] { ShimCreateTest__EnsureSubosShimsCreatesAll f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__EnsureSubosShimsCreatesAll_case{"ShimCreateTest.EnsureSubosShimsCreatesAll", [] { ShimCreateTest__EnsureSubosShimsCreatesAll f; xlings::test::run_fixture(f); }};
 
 void ShimCreateTest__EnsureSubosShimsCreatesAll::body_() {
     namespace fs = std::filesystem;
@@ -952,7 +952,7 @@ struct ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks : Shim
 
                                                                                       
                                                                     
-Suite ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks_case{"ShimCreateTest.CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks", [] { ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks_case{"ShimCreateTest.CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks", [] { ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks f; xlings::test::run_fixture(f); }};
 
                                                                                       
                                                                     
@@ -1004,56 +1004,56 @@ std::string norm(const std::string& text,
 }
 }  // namespace
 
-Suite SubosPathNormalizeTest__RewritesBakedSysrootToActiveSubos{"SubosPathNormalizeTest.RewritesBakedSysrootToActiveSubos", [] {
+UTest SubosPathNormalizeTest__RewritesBakedSysrootToActiveSubos{"SubosPathNormalizeTest.RewritesBakedSysrootToActiveSubos", [] {
     expect(eq(norm("g++ --sysroot=/home/u/.xlings/subos/dev-hello",
                    "/home/u/.xlings", "/home/u/.xlings/subos/default"), "g++ --sysroot=/home/u/.xlings/subos/default"));
 }};
 
-Suite SubosPathNormalizeTest__KeepsSuffixAfterSubosName{"SubosPathNormalizeTest.KeepsSuffixAfterSubosName", [] {
+UTest SubosPathNormalizeTest__KeepsSuffixAfterSubosName{"SubosPathNormalizeTest.KeepsSuffixAfterSubosName", [] {
     expect(eq(norm("cc -I/home/u/.xlings/subos/dev/usr/include -O2",
                    "/home/u/.xlings", "/home/u/.xlings/subos/default"), "cc -I/home/u/.xlings/subos/default/usr/include -O2"));
 }};
 
-Suite SubosPathNormalizeTest__LeavesForeignSubosPathsAlone{"SubosPathNormalizeTest.LeavesForeignSubosPathsAlone", [] {
+UTest SubosPathNormalizeTest__LeavesForeignSubosPathsAlone{"SubosPathNormalizeTest.LeavesForeignSubosPathsAlone", [] {
     // A user's own /opt/subos/... is not ours. Byte-identical passthrough.
     const std::string cmd = "tool --root=/opt/subos/foo/bar";
     expect(eq(norm(cmd, "/home/u/.xlings", "/home/u/.xlings/subos/default"), cmd));
 }};
 
-Suite SubosPathNormalizeTest__AcceptsProjectSubosByDotXlingsSuffix{"SubosPathNormalizeTest.AcceptsProjectSubosByDotXlingsSuffix", [] {
+UTest SubosPathNormalizeTest__AcceptsProjectSubosByDotXlingsSuffix{"SubosPathNormalizeTest.AcceptsProjectSubosByDotXlingsSuffix", [] {
     // Project mode bakes <projectDir>/.xlings/subos/<name>, which is not under
     // homeDir at all -- the `.xlings` suffix rule is what catches it.
     expect(eq(norm("g++ --sysroot=/w/proj/.xlings/subos/anon",
                    "/home/u/.xlings", "/w/proj/.xlings/subos/dev"), "g++ --sysroot=/w/proj/.xlings/subos/dev"));
 }};
 
-Suite SubosPathNormalizeTest__IsIdempotent{"SubosPathNormalizeTest.IsIdempotent", [] {
+UTest SubosPathNormalizeTest__IsIdempotent{"SubosPathNormalizeTest.IsIdempotent", [] {
     const std::string cmd = "g++ --sysroot=/home/u/.xlings/subos/default";
     auto once = norm(cmd, "/home/u/.xlings", "/home/u/.xlings/subos/default");
     expect(eq(once, cmd));
     expect(eq(norm(once, "/home/u/.xlings", "/home/u/.xlings/subos/default"), cmd));
 }};
 
-Suite SubosPathNormalizeTest__RewritesEveryOccurrence{"SubosPathNormalizeTest.RewritesEveryOccurrence", [] {
+UTest SubosPathNormalizeTest__RewritesEveryOccurrence{"SubosPathNormalizeTest.RewritesEveryOccurrence", [] {
     expect(eq(norm("g++ --sysroot=/h/.xlings/subos/a -B/h/.xlings/subos/a/usr/lib",
                    "/h/.xlings", "/h/.xlings/subos/b"), "g++ --sysroot=/h/.xlings/subos/b -B/h/.xlings/subos/b/usr/lib"));
 }};
 
-Suite SubosPathNormalizeTest__EmptyActiveDirIsNoOp{"SubosPathNormalizeTest.EmptyActiveDirIsNoOp", [] {
+UTest SubosPathNormalizeTest__EmptyActiveDirIsNoOp{"SubosPathNormalizeTest.EmptyActiveDirIsNoOp", [] {
     // Never rewrite to nothing: an unresolvable active subos must leave the
     // alias as it was, so any failure names the real path.
     const std::string cmd = "g++ --sysroot=/h/.xlings/subos/a";
     expect(eq(norm(cmd, "/h/.xlings", ""), cmd));
 }};
 
-Suite SubosPathNormalizeTest__HandlesPathListSeparators{"SubosPathNormalizeTest.HandlesPathListSeparators", [] {
+UTest SubosPathNormalizeTest__HandlesPathListSeparators{"SubosPathNormalizeTest.HandlesPathListSeparators", [] {
     // A colon-separated list is two tokens, and only the ours-prefixed one
     // may move.
     expect(eq(norm("/h/.xlings/subos/a/bin:/opt/subos/x/bin",
                    "/h/.xlings", "/h/.xlings/subos/b"), "/h/.xlings/subos/b/bin:/opt/subos/x/bin"));
 }};
 
-Suite SubosPathNormalizeTest__HandlesWindowsSeparators{"SubosPathNormalizeTest.HandlesWindowsSeparators", [] {
+UTest SubosPathNormalizeTest__HandlesWindowsSeparators{"SubosPathNormalizeTest.HandlesWindowsSeparators", [] {
     // The drive letter must survive: ':' is a token boundary, so without the
     // drive-letter step-back the prefix would be `\Users\u\.xlings` and the
     // result would splice a second drive spec onto the surviving `C:`.
@@ -1061,7 +1061,7 @@ Suite SubosPathNormalizeTest__HandlesWindowsSeparators{"SubosPathNormalizeTest.H
                    "C:\\Users\\u\\.xlings", "C:\\Users\\u\\.xlings\\subos\\default"), "g++ --sysroot=C:\\Users\\u\\.xlings\\subos\\default"));
 }};
 
-Suite SubosPathNormalizeTest__LeavesTrailingSubosMarkerAlone{"SubosPathNormalizeTest.LeavesTrailingSubosMarkerAlone", [] {
+UTest SubosPathNormalizeTest__LeavesTrailingSubosMarkerAlone{"SubosPathNormalizeTest.LeavesTrailingSubosMarkerAlone", [] {
     // A path that ends at the marker has no name segment to replace.
     const std::string cmd = "tool --dir=/h/.xlings/subos/";
     expect(eq(norm(cmd, "/h/.xlings", "/h/.xlings/subos/b"), cmd));
@@ -1104,11 +1104,11 @@ std::string unpin(std::string_view text, std::string_view subos) {
 }
 }  // namespace
 
-Suite SubosPlaceholderTest__PinsAnAliasSysroot{"SubosPlaceholderTest.PinsAnAliasSysroot", [] {
+UTest SubosPlaceholderTest__PinsAnAliasSysroot{"SubosPlaceholderTest.PinsAnAliasSysroot", [] {
     expect(eq(pin("g++ --sysroot=/home/u/.xlings/subos/default", "/home/u/.xlings"), "g++ --sysroot=${XLINGS_DYNAMIC_SUBOS_DIR}"));
 }};
 
-Suite SubosPlaceholderTest__PinsAFlagSpellingTheCoreHasNeverHeardOf{"SubosPlaceholderTest.PinsAFlagSpellingTheCoreHasNeverHeardOf", [] {
+UTest SubosPlaceholderTest__PinsAFlagSpellingTheCoreHasNeverHeardOf{"SubosPlaceholderTest.PinsAFlagSpellingTheCoreHasNeverHeardOf", [] {
     // The whole point: the core substitutes a value, so the argument syntax is
     // the recipe's business. None of these spellings appear anywhere in xlings.
     expect(eq(pin("clang -isysroot /home/u/.xlings/subos/dev", "/home/u/.xlings"), "clang -isysroot ${XLINGS_DYNAMIC_SUBOS_DIR}"));
@@ -1116,45 +1116,45 @@ Suite SubosPlaceholderTest__PinsAFlagSpellingTheCoreHasNeverHeardOf{"SubosPlaceh
                   "/home/u/.xlings"), "clang --gcc-toolchain=${XLINGS_DYNAMIC_SUBOS_DIR}/usr"));
 }};
 
-Suite SubosPlaceholderTest__PinsAnEnvValue{"SubosPlaceholderTest.PinsAnEnvValue", [] {
+UTest SubosPlaceholderTest__PinsAnEnvValue{"SubosPlaceholderTest.PinsAnEnvValue", [] {
     // envs were unreachable when this was a flag -- there is no `--sysroot` to
     // recognise in a PKG_CONFIG_PATH.
     expect(eq(pin("/home/u/.xlings/subos/dev/usr/lib/pkgconfig", "/home/u/.xlings"), "${XLINGS_DYNAMIC_SUBOS_DIR}/usr/lib/pkgconfig"));
 }};
 
-Suite SubosPlaceholderTest__PinsEveryOccurrence{"SubosPlaceholderTest.PinsEveryOccurrence", [] {
+UTest SubosPlaceholderTest__PinsEveryOccurrence{"SubosPlaceholderTest.PinsEveryOccurrence", [] {
     expect(eq(pin("-I/home/u/.xlings/subos/a/usr/include "
                   "-L/home/u/.xlings/subos/a/lib", "/home/u/.xlings"), "-I${XLINGS_DYNAMIC_SUBOS_DIR}/usr/include -L${XLINGS_DYNAMIC_SUBOS_DIR}/lib"));
 }};
 
-Suite SubosPlaceholderTest__PinsAProjectSubosToo{"SubosPlaceholderTest.PinsAProjectSubosToo", [] {
+UTest SubosPlaceholderTest__PinsAProjectSubosToo{"SubosPlaceholderTest.PinsAProjectSubosToo", [] {
     // <projectDir>/.xlings/subos/<n> is not under the home and is still ours.
     expect(eq(pin("g++ --sysroot=/w/proj/.xlings/subos/pa", "/home/u/.xlings"), "g++ --sysroot=${XLINGS_DYNAMIC_SUBOS_DIR}"));
 }};
 
-Suite SubosPlaceholderTest__LeavesAPayloadPathAlone{"SubosPlaceholderTest.LeavesAPayloadPathAlone", [] {
+UTest SubosPlaceholderTest__LeavesAPayloadPathAlone{"SubosPlaceholderTest.LeavesAPayloadPathAlone", [] {
     // A path inside the payload store is already correct from every subos.
     const std::string cmd =
         "g++ --sysroot=/home/u/.xlings/data/xpkgs/xim-x-gcc/15.1.0";
     expect(eq(pin(cmd, "/home/u/.xlings"), cmd));
 }};
 
-Suite SubosPlaceholderTest__LeavesAForeignPathAlone{"SubosPlaceholderTest.LeavesAForeignPathAlone", [] {
+UTest SubosPlaceholderTest__LeavesAForeignPathAlone{"SubosPlaceholderTest.LeavesAForeignPathAlone", [] {
     const std::string cmd = "g++ --sysroot=/opt/toolchain/sysroot";
     expect(eq(pin(cmd, "/home/u/.xlings"), cmd));
 }};
 
-Suite SubosPlaceholderTest__IsIdempotent{"SubosPlaceholderTest.IsIdempotent", [] {
+UTest SubosPlaceholderTest__IsIdempotent{"SubosPlaceholderTest.IsIdempotent", [] {
     const auto once = pin("g++ --sysroot=/home/u/.xlings/subos/default",
                           "/home/u/.xlings");
     expect(eq(pin(once, "/home/u/.xlings"), once));
 }};
 
-Suite SubosPlaceholderTest__ExpandsBackToTheActiveSubos{"SubosPlaceholderTest.ExpandsBackToTheActiveSubos", [] {
+UTest SubosPlaceholderTest__ExpandsBackToTheActiveSubos{"SubosPlaceholderTest.ExpandsBackToTheActiveSubos", [] {
     expect(eq(unpin("g++ --sysroot=${XLINGS_DYNAMIC_SUBOS_DIR}", "/home/u/.xlings/subos/dev"), "g++ --sysroot=/home/u/.xlings/subos/dev"));
 }};
 
-Suite SubosPlaceholderTest__RoundTripsToWhicheverSubosIsActive{"SubosPlaceholderTest.RoundTripsToWhicheverSubosIsActive", [] {
+UTest SubosPlaceholderTest__RoundTripsToWhicheverSubosIsActive{"SubosPlaceholderTest.RoundTripsToWhicheverSubosIsActive", [] {
     // The property that matters: what was recorded in one subos comes back
     // correct in another, with no migration and no repair.
     const auto stored = pin("g++ --sysroot=/home/u/.xlings/subos/default",
@@ -1163,26 +1163,26 @@ Suite SubosPlaceholderTest__RoundTripsToWhicheverSubosIsActive{"SubosPlaceholder
     expect(eq(unpin(stored, "/w/proj/.xlings/subos/pa"), "g++ --sysroot=/w/proj/.xlings/subos/pa"));
 }};
 
-Suite SubosPlaceholderTest__ExpandingWithNoActiveSubosLeavesTheMarker{"SubosPlaceholderTest.ExpandingWithNoActiveSubosLeavesTheMarker", [] {
+UTest SubosPlaceholderTest__ExpandingWithNoActiveSubosLeavesTheMarker{"SubosPlaceholderTest.ExpandingWithNoActiveSubosLeavesTheMarker", [] {
     // Better a visible marker than a path built from an empty string.
     const std::string cmd = "g++ --sysroot=${XLINGS_DYNAMIC_SUBOS_DIR}";
     expect(eq(unpin(cmd, ""), cmd));
 }};
 
-Suite SubosPathNormalizeTest__TheCurrentSpellingStillNormalizesAtExecTime{"SubosPathNormalizeTest.TheCurrentSpellingStillNormalizesAtExecTime", [] {
+UTest SubosPathNormalizeTest__TheCurrentSpellingStillNormalizesAtExecTime{"SubosPathNormalizeTest.TheCurrentSpellingStillNormalizesAtExecTime", [] {
     // It has to. `current` tracks the GLOBAL selection only, so under
     // XLINGS_ACTIVE_SUBOS or a project subos it is the wrong directory.
     expect(eq(norm("g++ --sysroot=/home/u/.xlings/subos/current/usr",
                    "/home/u/.xlings", "/home/u/.xlings/subos/dev"), "g++ --sysroot=/home/u/.xlings/subos/dev/usr"));
 }};
 
-Suite SubosPathNormalizeTest__NormalizingTowardsCurrentLeavesTheCurrentSpelling{"SubosPathNormalizeTest.NormalizingTowardsCurrentLeavesTheCurrentSpelling", [] {
+UTest SubosPathNormalizeTest__NormalizingTowardsCurrentLeavesTheCurrentSpelling{"SubosPathNormalizeTest.NormalizingTowardsCurrentLeavesTheCurrentSpelling", [] {
     // The doctor probe: unchanged => nothing is pinned => no finding.
     const std::string cmd = "g++ --sysroot=/home/u/.xlings/subos/current/usr";
     expect(eq(norm(cmd, "/home/u/.xlings", "/home/u/.xlings/subos/current"), cmd));
 }};
 
-Suite SubosPathNormalizeTest__NormalizingTowardsCurrentStillMovesAPinnedSubos{"SubosPathNormalizeTest.NormalizingTowardsCurrentStillMovesAPinnedSubos", [] {
+UTest SubosPathNormalizeTest__NormalizingTowardsCurrentStillMovesAPinnedSubos{"SubosPathNormalizeTest.NormalizingTowardsCurrentStillMovesAPinnedSubos", [] {
     // ...and the same probe still catches the spelling that froze.
     expect(eq(norm("g++ --sysroot=/home/u/.xlings/subos/dev-hello/usr",
                    "/home/u/.xlings", "/home/u/.xlings/subos/current"), "g++ --sysroot=/home/u/.xlings/subos/current/usr"));
@@ -1208,14 +1208,14 @@ std::optional<std::string> vanishing(std::string_view text) {
 }
 }  // namespace
 
-Suite VanishingMarker__AnUnexpandedMarkerIsCaught{"VanishingMarker.AnUnexpandedMarkerIsCaught", [] {
+UTest VanishingMarker__AnUnexpandedMarkerIsCaught{"VanishingMarker.AnUnexpandedMarkerIsCaught", [] {
     ScopedEnvVar unset("XLINGS_DYNAMIC_SUBOS_DIR", "");
     auto v = vanishing("gcc --sysroot=${XLINGS_DYNAMIC_SUBOS_DIR}");
     expect(fatal(static_cast<bool>(v.has_value())));
     expect(eq(*v, "XLINGS_DYNAMIC_SUBOS_DIR"));
 }};
 
-Suite VanishingMarker__AMarkerThisClientHasNeverHeardOfIsCaught{"VanishingMarker.AMarkerThisClientHasNeverHeardOfIsCaught", [] {
+UTest VanishingMarker__AMarkerThisClientHasNeverHeardOfIsCaught{"VanishingMarker.AMarkerThisClientHasNeverHeardOfIsCaught", [] {
     // The whole point. No dictionary could contain this name, because the
     // failure mode is a name a newer index invents after this binary ships.
     ScopedEnvVar unset("XLINGS_SOMETHING_FROM_2027", "");
@@ -1224,14 +1224,14 @@ Suite VanishingMarker__AMarkerThisClientHasNeverHeardOfIsCaught{"VanishingMarker
     expect(eq(*v, "XLINGS_SOMETHING_FROM_2027"));
 }};
 
-Suite VanishingMarker__AVariableThatIsActuallySetIsLetThrough{"VanishingMarker.AVariableThatIsActuallySetIsLetThrough", [] {
+UTest VanishingMarker__AVariableThatIsActuallySetIsLetThrough{"VanishingMarker.AVariableThatIsActuallySetIsLetThrough", [] {
     // `ld` reads XLINGS_SUBOS_LIB deliberately; a recipe deferring to a value
     // xlings exports is doing the right thing and must not be refused.
     ScopedEnvVar e("XLINGS_SUBOS_LIB", "/home/u/.xlings/subos/default/lib");
     expect(!static_cast<bool>(vanishing("ld -rpath-link ${XLINGS_SUBOS_LIB}").has_value()));
 }};
 
-Suite VanishingMarker__AVariableSetButEmptyStillVanishes{"VanishingMarker.AVariableSetButEmptyStillVanishes", [] {
+UTest VanishingMarker__AVariableSetButEmptyStillVanishes{"VanishingMarker.AVariableSetButEmptyStillVanishes", [] {
     // Empty is the damage, not absence -- `--sysroot=` came from a variable
     // that expanded to nothing, however it got that way.
     ScopedEnvVar e("XLINGS_SUBOS_LIB", "");
@@ -1240,7 +1240,7 @@ Suite VanishingMarker__AVariableSetButEmptyStillVanishes{"VanishingMarker.AVaria
     expect(eq(*v, "XLINGS_SUBOS_LIB"));
 }};
 
-Suite VanishingMarker__ANonXlingsVariableIsNoneOfOurBusiness{"VanishingMarker.ANonXlingsVariableIsNoneOfOurBusiness", [] {
+UTest VanishingMarker__ANonXlingsVariableIsNoneOfOurBusiness{"VanishingMarker.ANonXlingsVariableIsNoneOfOurBusiness", [] {
     // A recipe may reference any other shell variable and mean it. Policing
     // all of `${...}` would kill the legitimate use to catch the illegitimate.
     ScopedEnvVar unset("SOME_USER_THING", "");
@@ -1248,7 +1248,7 @@ Suite VanishingMarker__ANonXlingsVariableIsNoneOfOurBusiness{"VanishingMarker.AN
     expect(!static_cast<bool>(vanishing("tool --flag=$HOME/x").has_value()));
 }};
 
-Suite VanishingMarker__TheExpandedFormIsClean{"VanishingMarker.TheExpandedFormIsClean", [] {
+UTest VanishingMarker__TheExpandedFormIsClean{"VanishingMarker.TheExpandedFormIsClean", [] {
     // After expansion there is nothing left to refuse -- otherwise this guard
     // would degenerate into "always fail", which is the other way to get it
     // wrong.
@@ -1258,7 +1258,7 @@ Suite VanishingMarker__TheExpandedFormIsClean{"VanishingMarker.TheExpandedFormIs
     expect(!static_cast<bool>(vanishing(expanded).has_value()));
 }};
 
-Suite VanishingMarker__AnUnterminatedReferenceIsNotJudged{"VanishingMarker.AnUnterminatedReferenceIsNotJudged", [] {
+UTest VanishingMarker__AnUnterminatedReferenceIsNotJudged{"VanishingMarker.AnUnterminatedReferenceIsNotJudged", [] {
     ScopedEnvVar unset("XLINGS_NOPE", "");
     expect(!static_cast<bool>(vanishing("cc --x=${XLINGS_NOPE").has_value()));
 }};

@@ -54,7 +54,7 @@ struct Store {
 
 }  // namespace
 
-Suite StoreGc__AViewLinkADependencyClosureAndARootEachKeepTheirPayload{"StoreGc.AViewLinkADependencyClosureAndARootEachKeepTheirPayload", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+UTest StoreGc__AViewLinkADependencyClosureAndARootEachKeepTheirPayload{"StoreGc.AViewLinkADependencyClosureAndARootEachKeepTheirPayload", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "the fixture's links are symbolic links").str());
     Store s("store-gc-references");
     const auto viewed = s.payload("scode-x-linux-headers", "5.11.1");
@@ -86,7 +86,7 @@ Suite StoreGc__AViewLinkADependencyClosureAndARootEachKeepTheirPayload{"StoreGc.
     expect(!static_cast<bool>(fs::is_symlink(fs::symlink_status(dangling, ec)))) << "a dangling root is removed";
 }};
 
-Suite StoreGc__RootsThatCannotBeReadRefuseTheCollection{"StoreGc.RootsThatCannotBeReadRefuseTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+UTest StoreGc__RootsThatCannotBeReadRefuseTheCollection{"StoreGc.RootsThatCannotBeReadRefuseTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "permissions are POSIX's").str());
     if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root reads a directory whatever its mode").str());
     Store s("store-gc-unreadable-roots");
@@ -100,7 +100,7 @@ Suite StoreGc__RootsThatCannotBeReadRefuseTheCollection{"StoreGc.RootsThatCannot
     expect(static_cast<bool>(fs::exists(rooted / "share/sentinel")));
 }};
 
-Suite StoreGc__AnUnreadableInstallRecordRefusesTheCollection{"StoreGc.AnUnreadableInstallRecordRefusesTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+UTest StoreGc__AnUnreadableInstallRecordRefusesTheCollection{"StoreGc.AnUnreadableInstallRecordRefusesTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "the fixture's links are symbolic links").str());
     Store s("store-gc-unreadable-record");
     const auto rooted = s.payload("xim-x-gcc", "16.1.0");
@@ -111,7 +111,7 @@ Suite StoreGc__AnUnreadableInstallRecordRefusesTheCollection{"StoreGc.AnUnreadab
     expect(static_cast<bool>(fs::exists(unused / "share/sentinel"))) << "a refusal removes nothing";
 }};
 
-Suite StoreGc__ARootNamesItsPayloadByItsTarget{"StoreGc.ARootNamesItsPayloadByItsTarget", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+UTest StoreGc__ARootNamesItsPayloadByItsTarget{"StoreGc.ARootNamesItsPayloadByItsTarget", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "the fixture's links are symbolic links").str());
     Store s("store-gc-root-scan");
     const auto payload = s.payload("xim-x-gcc", "16.1.0");

@@ -86,7 +86,7 @@ xvm::VersionDB ledger_with(const std::string& target,
 // The state that used to be unrecoverable. A hook that fails leaves a payload
 // directory behind; every older probe answered "already installed" from that
 // directory alone, so the hook never ran again and the failure was permanent.
-Suite InstallState__FailedInstallIsIncompleteAndRerunsTheHook{"InstallState.FailedInstallIsIncompleteAndRerunsTheHook", [] {
+UTest InstallState__FailedInstallIsIncompleteAndRerunsTheHook{"InstallState.FailedInstallIsIncompleteAndRerunsTheHook", [] {
     const auto home = make_temp_root("failed");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     write_file(dir / "lib" / "libdemo.so", "partial");
@@ -103,7 +103,7 @@ Suite InstallState__FailedInstallIsIncompleteAndRerunsTheHook{"InstallState.Fail
 // The same failure, with nothing unpacked at all. Both shapes a failed install
 // leaves must reach the same verdict, or the retry depends on how far the hook
 // got before it died.
-Suite InstallState__FailedInstallWithEmptyPayloadIsAlsoIncomplete{"InstallState.FailedInstallWithEmptyPayloadIsAlsoIncomplete", [] {
+UTest InstallState__FailedInstallWithEmptyPayloadIsAlsoIncomplete{"InstallState.FailedInstallWithEmptyPayloadIsAlsoIncomplete", [] {
     const auto home = make_temp_root("failed-empty");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     xim::write_payload_failure_marker(dir, "1.0", "install hook returned false");
@@ -120,7 +120,7 @@ Suite InstallState__FailedInstallWithEmptyPayloadIsAlsoIncomplete{"InstallState.
 
 // An install that recorded work it cannot show. This is the graphics stack's
 // shape on a real home: stamp present, `installed` reported, ledger empty.
-Suite InstallState__StampClaimingRegistrationsTheLedgerLacksIsIncomplete{"InstallState.StampClaimingRegistrationsTheLedgerLacksIsIncomplete", [] {
+UTest InstallState__StampClaimingRegistrationsTheLedgerLacksIsIncomplete{"InstallState.StampClaimingRegistrationsTheLedgerLacksIsIncomplete", [] {
     const auto home = make_temp_root("claimed");
     const auto dir = payload_dir(home, "xim", "libglvnd", "1.7.0.1");
     write_file(dir / "lib" / "libGLX.so.0", "payload");
@@ -136,7 +136,7 @@ Suite InstallState__StampClaimingRegistrationsTheLedgerLacksIsIncomplete{"Instal
 }};
 
 // The other direction of divergence: records naming files that are gone.
-Suite InstallState__LedgerWithoutPayloadIsIncomplete{"InstallState.LedgerWithoutPayloadIsIncomplete", [] {
+UTest InstallState__LedgerWithoutPayloadIsIncomplete{"InstallState.LedgerWithoutPayloadIsIncomplete", [] {
     const auto home = make_temp_root("no-payload");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     const auto db = ledger_with("libdemo.so", "1.0", dir);
@@ -155,7 +155,7 @@ Suite InstallState__LedgerWithoutPayloadIsIncomplete{"InstallState.LedgerWithout
 // include tree, twenty-five old `xlings`. They have no stamp because they
 // predate it. Reporting them would reinstall them forever -- the
 // non-convergence this repo already has a postmortem about.
-Suite InstallState__PreStampPayloadWithNoLedgerEntryGetsNoVerdict{"InstallState.PreStampPayloadWithNoLedgerEntryGetsNoVerdict", [] {
+UTest InstallState__PreStampPayloadWithNoLedgerEntryGetsNoVerdict{"InstallState.PreStampPayloadWithNoLedgerEntryGetsNoVerdict", [] {
     const auto home = make_temp_root("pre-stamp");
     const auto dir = payload_dir(home, "xim", "linux-headers", "5.11.1");
     write_file(dir / "include" / "linux" / "types.h", "typedef int a;");
@@ -172,7 +172,7 @@ Suite InstallState__PreStampPayloadWithNoLedgerEntryGetsNoVerdict{"InstallState.
 
 // A package that legitimately registers nothing declares it, and zero is a
 // declaration -- not the absence of one.
-Suite InstallState__StampDeclaringZeroRegistrationsIsInstalled{"InstallState.StampDeclaringZeroRegistrationsIsInstalled", [] {
+UTest InstallState__StampDeclaringZeroRegistrationsIsInstalled{"InstallState.StampDeclaringZeroRegistrationsIsInstalled", [] {
     const auto home = make_temp_root("zero");
     const auto dir = payload_dir(home, "xim", "graphics", "0.1.3");
     write_file(dir / ".xpkg.lua", "-- meta package");
@@ -189,7 +189,7 @@ Suite InstallState__StampDeclaringZeroRegistrationsIsInstalled{"InstallState.Sta
 
 // The ordinary healthy case, and the one that must never pay for the checks
 // above: payload on disk, ledger pointing into it.
-Suite InstallState__PayloadAndLedgerAgreeingIsInstalled{"InstallState.PayloadAndLedgerAgreeingIsInstalled", [] {
+UTest InstallState__PayloadAndLedgerAgreeingIsInstalled{"InstallState.PayloadAndLedgerAgreeingIsInstalled", [] {
     const auto home = make_temp_root("healthy");
     const auto dir = payload_dir(home, "xim", "zlib", "1.3.1");
     write_file(dir / "lib" / "libz.so.1", "payload");
@@ -205,7 +205,7 @@ Suite InstallState__PayloadAndLedgerAgreeingIsInstalled{"InstallState.PayloadAnd
 }};
 
 // Nothing anywhere.
-Suite InstallState__NothingOnDiskAndNothingRecordedIsAbsent{"InstallState.NothingOnDiskAndNothingRecordedIsAbsent", [] {
+UTest InstallState__NothingOnDiskAndNothingRecordedIsAbsent{"InstallState.NothingOnDiskAndNothingRecordedIsAbsent", [] {
     const auto home = make_temp_root("absent");
     const auto dir = payload_dir(home, "xim", "demo", "9.9");
 
@@ -220,7 +220,7 @@ Suite InstallState__NothingOnDiskAndNothingRecordedIsAbsent{"InstallState.Nothin
 // A ledger entry for a DIFFERENT version must not vouch for this one. The
 // store keys payloads by version and so must the predicate; without this the
 // upgrade case ("0.1.1 is registered, 0.1.2 is a wreck") reads as healthy.
-Suite InstallState__LedgerEntryForAnotherVersionDoesNotCount{"InstallState.LedgerEntryForAnotherVersionDoesNotCount", [] {
+UTest InstallState__LedgerEntryForAnotherVersionDoesNotCount{"InstallState.LedgerEntryForAnotherVersionDoesNotCount", [] {
     const auto home = make_temp_root("other-version");
     const auto older = payload_dir(home, "xim", "demo", "0.1.1");
     const auto newer = payload_dir(home, "xim", "demo", "0.1.2");
@@ -242,7 +242,7 @@ Suite InstallState__LedgerEntryForAnotherVersionDoesNotCount{"InstallState.Ledge
 // Absent is not zero. A stamp written before the field existed describes a run
 // we never observed, and a default in place of an observation states something
 // about it we do not know.
-Suite InstallState__StampWithoutTheFieldReportsUnrecordedNotZero{"InstallState.StampWithoutTheFieldReportsUnrecordedNotZero", [] {
+UTest InstallState__StampWithoutTheFieldReportsUnrecordedNotZero{"InstallState.StampWithoutTheFieldReportsUnrecordedNotZero", [] {
     const auto home = make_temp_root("unrecorded");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     write_file(dir / "lib" / "libdemo.so", "payload");
@@ -255,7 +255,7 @@ Suite InstallState__StampWithoutTheFieldReportsUnrecordedNotZero{"InstallState.S
 
 // A successful install must clear a previous failure, or the marker outlives
 // the repair and the package is stuck the other way round.
-Suite InstallState__SuccessfulStampClearsAnEarlierFailureMarker{"InstallState.SuccessfulStampClearsAnEarlierFailureMarker", [] {
+UTest InstallState__SuccessfulStampClearsAnEarlierFailureMarker{"InstallState.SuccessfulStampClearsAnEarlierFailureMarker", [] {
     const auto home = make_temp_root("clears");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     write_file(dir / "lib" / "libdemo.so", "payload");
@@ -270,7 +270,7 @@ Suite InstallState__SuccessfulStampClearsAnEarlierFailureMarker{"InstallState.Su
 // The failure marker is diagnostic, and the reader is hand-written. A reason
 // carrying a quote must not make the stamp unreadable -- an unparseable stamp
 // reads as "no failure recorded", which is the failure hiding itself.
-Suite InstallState__FailureReasonWithQuotesStaysReadable{"InstallState.FailureReasonWithQuotesStaysReadable", [] {
+UTest InstallState__FailureReasonWithQuotesStaysReadable{"InstallState.FailureReasonWithQuotesStaysReadable", [] {
     const auto home = make_temp_root("quotes");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     write_file(dir / "lib" / "libdemo.so", "payload");
@@ -300,7 +300,7 @@ void write_prerevision_stamp(const fs::path& dir, const std::string& version) {
 
 }  // namespace
 
-Suite InstallStateRevision__TheStampRecordsTheRevisionItWasGiven{"InstallStateRevision.TheStampRecordsTheRevisionItWasGiven", [] {
+UTest InstallStateRevision__TheStampRecordsTheRevisionItWasGiven{"InstallStateRevision.TheStampRecordsTheRevisionItWasGiven", [] {
     const auto home = make_temp_root("rev-roundtrip");
     const auto dir = payload_dir(home, "xim", "glibc", "2.44.3");
     write_file(dir / "lib" / "libc.so.6", "payload");
@@ -323,7 +323,7 @@ Suite InstallStateRevision__TheStampRecordsTheRevisionItWasGiven{"InstallStateRe
     fs::remove_all(home);
 }};
 
-Suite InstallStateRevision__AStampWithoutTheFieldIsRevisionZero{"InstallStateRevision.AStampWithoutTheFieldIsRevisionZero", [] {
+UTest InstallStateRevision__AStampWithoutTheFieldIsRevisionZero{"InstallStateRevision.AStampWithoutTheFieldIsRevisionZero", [] {
     const auto home = make_temp_root("rev-absent");
     const auto dir = payload_dir(home, "xim", "glibc", "2.44.3");
     write_file(dir / "lib" / "libc.so.6", "payload");
@@ -342,7 +342,7 @@ Suite InstallStateRevision__AStampWithoutTheFieldIsRevisionZero{"InstallStateRev
     fs::remove_all(home);
 }};
 
-Suite InstallStateRevision__CurrentIffTheTwoRevisionsAreEqual{"InstallStateRevision.CurrentIffTheTwoRevisionsAreEqual", [] {
+UTest InstallStateRevision__CurrentIffTheTwoRevisionsAreEqual{"InstallStateRevision.CurrentIffTheTwoRevisionsAreEqual", [] {
     const auto home = make_temp_root("rev-equal");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     write_file(dir / "bin" / "demo", "payload");
@@ -357,7 +357,7 @@ Suite InstallStateRevision__CurrentIffTheTwoRevisionsAreEqual{"InstallStateRevis
 }};
 
 // The falsification half: nothing observed, nothing decided.
-Suite InstallStateRevision__NoStampGivesNoVerdict{"InstallStateRevision.NoStampGivesNoVerdict", [] {
+UTest InstallStateRevision__NoStampGivesNoVerdict{"InstallStateRevision.NoStampGivesNoVerdict", [] {
     const auto home = make_temp_root("rev-nostamp");
     const auto dir = payload_dir(home, "xim", "linux-headers", "5.11.1");
     write_file(dir / "include" / "linux" / "types.h", "payload");
@@ -371,7 +371,7 @@ Suite InstallStateRevision__NoStampGivesNoVerdict{"InstallStateRevision.NoStampG
 
 // An incomplete payload is reinstalled by the incomplete path; the revision
 // verdict does not claim it a second time, and an absent payload is not stale.
-Suite InstallStateRevision__IncompleteOrAbsentPayloadIsNotStale{"InstallStateRevision.IncompleteOrAbsentPayloadIsNotStale", [] {
+UTest InstallStateRevision__IncompleteOrAbsentPayloadIsNotStale{"InstallStateRevision.IncompleteOrAbsentPayloadIsNotStale", [] {
     const auto home = make_temp_root("rev-incomplete");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     write_file(dir / "lib" / "libdemo.so", "partial");
@@ -390,7 +390,7 @@ Suite InstallStateRevision__IncompleteOrAbsentPayloadIsNotStale{"InstallStateRev
 // the scope's record names the recipe's current revision AND every ledger
 // entry the payload owns is claimed by the scope's installed[]. Anything less
 // configures again -- the safe direction.
-Suite ConfiguredVerdict__NoRecordConfiguresAgain{"ConfiguredVerdict.NoRecordConfiguresAgain", [] {
+UTest ConfiguredVerdict__NoRecordConfiguresAgain{"ConfiguredVerdict.NoRecordConfiguresAgain", [] {
     const auto home = make_temp_root("cv-norecord");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     auto db = ledger_with("demo", "1.0", dir);
@@ -402,7 +402,7 @@ Suite ConfiguredVerdict__NoRecordConfiguresAgain{"ConfiguredVerdict.NoRecordConf
     fs::remove_all(home);
 }};
 
-Suite ConfiguredVerdict__OtherRevisionConfiguresAgain{"ConfiguredVerdict.OtherRevisionConfiguresAgain", [] {
+UTest ConfiguredVerdict__OtherRevisionConfiguresAgain{"ConfiguredVerdict.OtherRevisionConfiguresAgain", [] {
     const auto home = make_temp_root("cv-rev");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     auto db = ledger_with("demo", "1.0", dir);
@@ -414,7 +414,7 @@ Suite ConfiguredVerdict__OtherRevisionConfiguresAgain{"ConfiguredVerdict.OtherRe
     fs::remove_all(home);
 }};
 
-Suite ConfiguredVerdict__RecordAndClaimedRegistrationsAreConfigured{"ConfiguredVerdict.RecordAndClaimedRegistrationsAreConfigured", [] {
+UTest ConfiguredVerdict__RecordAndClaimedRegistrationsAreConfigured{"ConfiguredVerdict.RecordAndClaimedRegistrationsAreConfigured", [] {
     const auto home = make_temp_root("cv-ok");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     auto db = ledger_with("demo", "1.0", dir);
@@ -427,7 +427,7 @@ Suite ConfiguredVerdict__RecordAndClaimedRegistrationsAreConfigured{"ConfiguredV
 
 // The record outlived its binding: a registration this scope does not claim
 // means config must run again, whatever the record says.
-Suite ConfiguredVerdict__UnclaimedRegistrationConfiguresAgain{"ConfiguredVerdict.UnclaimedRegistrationConfiguresAgain", [] {
+UTest ConfiguredVerdict__UnclaimedRegistrationConfiguresAgain{"ConfiguredVerdict.UnclaimedRegistrationConfiguresAgain", [] {
     const auto home = make_temp_root("cv-unclaimed");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     auto db = ledger_with("demo", "1.0", dir);
@@ -440,7 +440,7 @@ Suite ConfiguredVerdict__UnclaimedRegistrationConfiguresAgain{"ConfiguredVerdict
 }};
 
 // A package that registers nothing has nothing to claim: the record decides.
-Suite ConfiguredVerdict__NoRegistrationsIsDecidedByTheRecord{"ConfiguredVerdict.NoRegistrationsIsDecidedByTheRecord", [] {
+UTest ConfiguredVerdict__NoRegistrationsIsDecidedByTheRecord{"ConfiguredVerdict.NoRegistrationsIsDecidedByTheRecord", [] {
     const auto home = make_temp_root("cv-noreg");
     payload_dir(home, "xim", "demo", "1.0");
     xvm::VersionDB db;
@@ -454,7 +454,7 @@ Suite ConfiguredVerdict__NoRegistrationsIsDecidedByTheRecord{"ConfiguredVerdict.
 
 // Version keys are spelled bare or namespaced in different records; the claim
 // is about the version, not its spelling.
-Suite ConfiguredVerdict__BareAndNamespacedKeysAreOneClaim{"ConfiguredVerdict.BareAndNamespacedKeysAreOneClaim", [] {
+UTest ConfiguredVerdict__BareAndNamespacedKeysAreOneClaim{"ConfiguredVerdict.BareAndNamespacedKeysAreOneClaim", [] {
     const auto home = make_temp_root("cv-ns");
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     auto db = ledger_with("demo", "xim:1.0", dir);
@@ -465,7 +465,7 @@ Suite ConfiguredVerdict__BareAndNamespacedKeysAreOneClaim{"ConfiguredVerdict.Bar
 }};
 
 // Another package's registrations are not this one's to claim.
-Suite ConfiguredVerdict__AnotherPackagesRegistrationIsIgnored{"ConfiguredVerdict.AnotherPackagesRegistrationIsIgnored", [] {
+UTest ConfiguredVerdict__AnotherPackagesRegistrationIsIgnored{"ConfiguredVerdict.AnotherPackagesRegistrationIsIgnored", [] {
     const auto home = make_temp_root("cv-other");
     const auto other = payload_dir(home, "xim", "other", "1.0");
     payload_dir(home, "xim", "demo", "1.0");
@@ -476,6 +476,6 @@ Suite ConfiguredVerdict__AnotherPackagesRegistrationIsIgnored{"ConfiguredVerdict
     fs::remove_all(home);
 }};
 
-Suite ConfiguredVerdict__IdentityIsNamespaceNameAndVersion{"ConfiguredVerdict.IdentityIsNamespaceNameAndVersion", [] {
+UTest ConfiguredVerdict__IdentityIsNamespaceNameAndVersion{"ConfiguredVerdict.IdentityIsNamespaceNameAndVersion", [] {
     expect(eq(xim::configured_identity("xim", "glibc", "2.44"), "xim:glibc@2.44"));
 }};

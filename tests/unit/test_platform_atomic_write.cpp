@@ -10,7 +10,7 @@ namespace fs = std::filesystem;
 namespace tk = xlings::test;
 namespace p = xlings::platform;
 
-Suite PlatformAtomicWrite__ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName{"PlatformAtomicWrite.ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName", [] {
+UTest PlatformAtomicWrite__ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName{"PlatformAtomicWrite.ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName", [] {
     auto home = tk::Home::isolated("atomic-file");
     const auto target = home.root() / "policy.json";
     const auto sentinel = home.root() / (".policy.json.xlings-tmp." + std::to_string(p::get_pid()));
@@ -21,7 +21,7 @@ Suite PlatformAtomicWrite__ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedS
     expect(eq(tk::read_file(sentinel), "unowned scratch name"));
 }};
 
-Suite PlatformAtomicWrite__PublicationFailurePreservesThePreviousDestination{"PlatformAtomicWrite.PublicationFailurePreservesThePreviousDestination", [] {
+UTest PlatformAtomicWrite__PublicationFailurePreservesThePreviousDestination{"PlatformAtomicWrite.PublicationFailurePreservesThePreviousDestination", [] {
     auto home = tk::Home::isolated("atomic-failure");
     const auto target = home.root() / "policy.json";
     fs::create_directories(target);
@@ -35,7 +35,7 @@ Suite PlatformAtomicWrite__PublicationFailurePreservesThePreviousDestination{"Pl
     expect(eq(entries, 0u)) << "only an owned, unpublished scratch may be cleaned";
 }};
 
-Suite PlatformAtomicWrite__FollowsAUserSymlinkWithoutReplacingTheLink{"PlatformAtomicWrite.FollowsAUserSymlinkWithoutReplacingTheLink", [] {
+UTest PlatformAtomicWrite__FollowsAUserSymlinkWithoutReplacingTheLink{"PlatformAtomicWrite.FollowsAUserSymlinkWithoutReplacingTheLink", [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "symlink privileges are not available on every Windows host").str());
     auto home = tk::Home::isolated("atomic-link");
     const auto original = home.root() / "user-rc";
@@ -47,7 +47,7 @@ Suite PlatformAtomicWrite__FollowsAUserSymlinkWithoutReplacingTheLink{"PlatformA
     expect(eq(tk::read_file(original), "new rc"));
 }};
 
-Suite PlatformAtomicWrite__PublicationWithoutReplacementPreservesEveryExistingDestination{"PlatformAtomicWrite.PublicationWithoutReplacementPreservesEveryExistingDestination", [] {
+UTest PlatformAtomicWrite__PublicationWithoutReplacementPreservesEveryExistingDestination{"PlatformAtomicWrite.PublicationWithoutReplacementPreservesEveryExistingDestination", [] {
     auto home = tk::Home::isolated("atomic-publish");
     const auto source = home.root() / "scratch";
     const auto existing = home.root() / "existing";
@@ -81,7 +81,7 @@ Suite PlatformAtomicWrite__PublicationWithoutReplacementPreservesEveryExistingDe
 // 2026-10-15-filesystem-capabilities): each strategy, chosen by what the
 // filesystem was measured to do, is driven here on this one by stating the
 // capabilities -- the NFSv3 lane proves the measurement on the real thing.
-Suite AtomicPublication__EveryStrategyPublishesAndNoneReplaces{"AtomicPublication.EveryStrategyPublishesAndNoneReplaces", tag{"area:platform"}, clause{"ATOMIC-PUBLICATION"}, [] {
+UTest AtomicPublication__EveryStrategyPublishesAndNoneReplaces{"AtomicPublication.EveryStrategyPublishesAndNoneReplaces", tag{"area:platform"}, clause{"ATOMIC-PUBLICATION"}, [] {
     auto home = tk::Home::isolated("publication-strategies");
     const auto root = home.root();
     p::FsCaps noFlag;                         // NFSv3: no rename flags, hard links
@@ -121,7 +121,7 @@ Suite AtomicPublication__EveryStrategyPublishesAndNoneReplaces{"AtomicPublicatio
 }};
 
 // The measurement: what this test's own filesystem does, found by trying.
-Suite AtomicPublication__AFilesystemIsMeasuredWhereItIs{"AtomicPublication.AFilesystemIsMeasuredWhereItIs", tag{"area:platform"}, clause{"ATOMIC-PUBLICATION"}, [] {
+UTest AtomicPublication__AFilesystemIsMeasuredWhereItIs{"AtomicPublication.AFilesystemIsMeasuredWhereItIs", tag{"area:platform"}, clause{"ATOMIC-PUBLICATION"}, [] {
     auto home = tk::Home::isolated("fs-caps");
     const auto caps = p::probe_fs_caps(home.root());
     expect(static_cast<bool>(caps.measured));

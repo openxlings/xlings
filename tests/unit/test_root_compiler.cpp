@@ -14,7 +14,7 @@ namespace fs = std::filesystem;
 namespace xvm = xlings::xvm;
 namespace rf = xlings::subos::rootfs;
 
-Suite RootCompiler__LogicalLoaderIsSelectedOnlyForARegisteredDriverInsideItsOwnProjection{"RootCompiler.LogicalLoaderIsSelectedOnlyForARegisteredDriverInsideItsOwnProjection", tag{"area:subos"}, clause{"ROOT-LIBSEARCH"}, [] {
+UTest RootCompiler__LogicalLoaderIsSelectedOnlyForARegisteredDriverInsideItsOwnProjection{"RootCompiler.LogicalLoaderIsSelectedOnlyForARegisteredDriverInsideItsOwnProjection", tag{"area:subos"}, clause{"ROOT-LIBSEARCH"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "logical ELF loader is a Linux capability").str());
     auto home = tk::Home::isolated("root-compiler");
     const auto scope = home.dir() / "subos/box";

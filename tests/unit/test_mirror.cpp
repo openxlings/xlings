@@ -50,36 +50,36 @@ bool any_starts_with(const std::vector<std::string>& urls, std::string_view pref
 // ============================================================
 // classify()
 // ============================================================
-Suite MirrorClassify__ReleaseAsset{"MirrorClassify.ReleaseAsset", [] {
+UTest MirrorClassify__ReleaseAsset{"MirrorClassify.ReleaseAsset", [] {
     expect(eq(classify("https://github.com/owner/repo/releases/download/v1.0/asset.tar.gz"), ResourceType::Release));
 }};
 
-Suite MirrorClassify__ObjectsHostIsRelease{"MirrorClassify.ObjectsHostIsRelease", [] {
+UTest MirrorClassify__ObjectsHostIsRelease{"MirrorClassify.ObjectsHostIsRelease", [] {
     expect(eq(classify("https://objects.githubusercontent.com/..."), ResourceType::Release));
 }};
 
-Suite MirrorClassify__RawHost{"MirrorClassify.RawHost", [] {
+UTest MirrorClassify__RawHost{"MirrorClassify.RawHost", [] {
     expect(eq(classify("https://raw.githubusercontent.com/owner/repo/main/file.txt"), ResourceType::Raw));
 }};
 
-Suite MirrorClassify__ArchiveByPath{"MirrorClassify.ArchiveByPath", [] {
+UTest MirrorClassify__ArchiveByPath{"MirrorClassify.ArchiveByPath", [] {
     expect(eq(classify("https://github.com/owner/repo/archive/v1.tar.gz"), ResourceType::Archive));
 }};
 
-Suite MirrorClassify__CodeloadIsArchive{"MirrorClassify.CodeloadIsArchive", [] {
+UTest MirrorClassify__CodeloadIsArchive{"MirrorClassify.CodeloadIsArchive", [] {
     expect(eq(classify("https://codeload.github.com/owner/repo/tar.gz/refs/heads/main"), ResourceType::Archive));
 }};
 
-Suite MirrorClassify__GitDotGitSuffix{"MirrorClassify.GitDotGitSuffix", [] {
+UTest MirrorClassify__GitDotGitSuffix{"MirrorClassify.GitDotGitSuffix", [] {
     expect(eq(classify("https://github.com/owner/repo.git"), ResourceType::Git));
 }};
 
-Suite MirrorClassify__BareGithubIsUnknown{"MirrorClassify.BareGithubIsUnknown", [] {
+UTest MirrorClassify__BareGithubIsUnknown{"MirrorClassify.BareGithubIsUnknown", [] {
     // Without a /releases/, /archive/, or .git suffix, the URL is ambiguous.
     expect(eq(classify("https://github.com/owner/repo"), ResourceType::Unknown));
 }};
 
-Suite MirrorClassify__NonGithubIsUnknown{"MirrorClassify.NonGithubIsUnknown", [] {
+UTest MirrorClassify__NonGithubIsUnknown{"MirrorClassify.NonGithubIsUnknown", [] {
     expect(eq(classify("https://gitee.com/owner/repo"), ResourceType::Unknown));
     expect(eq(classify("https://example.com/foo.tar.gz"), ResourceType::Unknown));
 }};
@@ -87,7 +87,7 @@ Suite MirrorClassify__NonGithubIsUnknown{"MirrorClassify.NonGithubIsUnknown", []
 // ============================================================
 // is_github_url()
 // ============================================================
-Suite MirrorIsGithub__ClassifiesGithubFamily{"MirrorIsGithub.ClassifiesGithubFamily", [] {
+UTest MirrorIsGithub__ClassifiesGithubFamily{"MirrorIsGithub.ClassifiesGithubFamily", [] {
     expect(static_cast<bool>(is_github_url("https://github.com/x/y")));
     expect(static_cast<bool>(is_github_url("https://raw.githubusercontent.com/x/y/main/f")));
     expect(static_cast<bool>(is_github_url("https://codeload.github.com/x/y/tar/v1")));
@@ -100,7 +100,7 @@ Suite MirrorIsGithub__ClassifiesGithubFamily{"MirrorIsGithub.ClassifiesGithubFam
 // ============================================================
 // expand() — Off mode
 // ============================================================
-Suite MirrorExpand__OffModeReturnsOnlyOriginal{"MirrorExpand.OffModeReturnsOnlyOriginal", [] {
+UTest MirrorExpand__OffModeReturnsOnlyOriginal{"MirrorExpand.OffModeReturnsOnlyOriginal", [] {
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz",
                        {.type = ResourceType::Release, .mode = Mode::Off});
     expect(fatal(eq(urls.size(), 1u)));
@@ -110,7 +110,7 @@ Suite MirrorExpand__OffModeReturnsOnlyOriginal{"MirrorExpand.OffModeReturnsOnlyO
 // ============================================================
 // expand() — Auto mode
 // ============================================================
-Suite MirrorExpand__AutoModeOriginalIsFirst{"MirrorExpand.AutoModeOriginalIsFirst", [] {
+UTest MirrorExpand__AutoModeOriginalIsFirst{"MirrorExpand.AutoModeOriginalIsFirst", [] {
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz",
                        {.type = ResourceType::Release, .mode = Mode::Auto});
     expect(fatal(!static_cast<bool>(urls.empty())));
@@ -118,25 +118,25 @@ Suite MirrorExpand__AutoModeOriginalIsFirst{"MirrorExpand.AutoModeOriginalIsFirs
     expect(gt(urls.size(), 1u)) << "Auto mode should produce mirror fallbacks";
 }};
 
-Suite MirrorExpand__AutoModeProducesPrefixMirror{"MirrorExpand.AutoModeProducesPrefixMirror", [] {
+UTest MirrorExpand__AutoModeProducesPrefixMirror{"MirrorExpand.AutoModeProducesPrefixMirror", [] {
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz",
                        {.type = ResourceType::Release, .mode = Mode::Auto});
     expect(static_cast<bool>(any_starts_with(urls, "https://ghfast.top/")));
 }};
 
-Suite MirrorExpand__AutoModeProducesHostReplaceMirror{"MirrorExpand.AutoModeProducesHostReplaceMirror", [] {
+UTest MirrorExpand__AutoModeProducesHostReplaceMirror{"MirrorExpand.AutoModeProducesHostReplaceMirror", [] {
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz",
                        {.type = ResourceType::Release, .mode = Mode::Auto});
     expect(static_cast<bool>(any_starts_with(urls, "https://kkgithub.com/")));
 }};
 
-Suite MirrorExpand__RawUrlGetsJsdelivrMirror{"MirrorExpand.RawUrlGetsJsdelivrMirror", [] {
+UTest MirrorExpand__RawUrlGetsJsdelivrMirror{"MirrorExpand.RawUrlGetsJsdelivrMirror", [] {
     auto urls = expand("https://raw.githubusercontent.com/x/y/main/file.txt",
                        {.type = ResourceType::Raw, .mode = Mode::Auto});
     expect(static_cast<bool>(any_starts_with(urls, "https://cdn.jsdelivr.net/gh/")));
 }};
 
-Suite MirrorExpand__GitTypeGetsGitMirrors{"MirrorExpand.GitTypeGetsGitMirrors", [] {
+UTest MirrorExpand__GitTypeGetsGitMirrors{"MirrorExpand.GitTypeGetsGitMirrors", [] {
     auto urls = expand("https://github.com/x/y.git",
                        {.type = ResourceType::Git, .mode = Mode::Auto});
     // jsdelivr does NOT support git; only prefix + host-replace mirrors.
@@ -144,7 +144,7 @@ Suite MirrorExpand__GitTypeGetsGitMirrors{"MirrorExpand.GitTypeGetsGitMirrors", 
     expect(static_cast<bool>(any_starts_with(urls, "https://ghfast.top/")));
 }};
 
-Suite MirrorExpand__GitTypeFiltersOutJsdelivr{"MirrorExpand.GitTypeFiltersOutJsdelivr", [] {
+UTest MirrorExpand__GitTypeFiltersOutJsdelivr{"MirrorExpand.GitTypeFiltersOutJsdelivr", [] {
     // Even for a raw-shaped URL, if caller says it's git, jsdelivr is excluded
     // (jsdelivr doesn't handle git).
     auto urls = expand("https://github.com/x/y",
@@ -155,7 +155,7 @@ Suite MirrorExpand__GitTypeFiltersOutJsdelivr{"MirrorExpand.GitTypeFiltersOutJsd
 // ============================================================
 // expand() — Force mode
 // ============================================================
-Suite MirrorExpand__ForceModeSkipsOriginal{"MirrorExpand.ForceModeSkipsOriginal", [] {
+UTest MirrorExpand__ForceModeSkipsOriginal{"MirrorExpand.ForceModeSkipsOriginal", [] {
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz",
                        {.type = ResourceType::Release, .mode = Mode::Force});
     expect(!static_cast<bool>(urls.empty()));
@@ -165,20 +165,20 @@ Suite MirrorExpand__ForceModeSkipsOriginal{"MirrorExpand.ForceModeSkipsOriginal"
 // ============================================================
 // expand() — non-GitHub passthrough
 // ============================================================
-Suite MirrorExpand__GiteeUrlIsNotExpanded{"MirrorExpand.GiteeUrlIsNotExpanded", [] {
+UTest MirrorExpand__GiteeUrlIsNotExpanded{"MirrorExpand.GiteeUrlIsNotExpanded", [] {
     auto urls = expand("https://gitee.com/owner/repo/releases/download/v1/asset.tar.gz",
                        {.mode = Mode::Auto});
     expect(fatal(eq(urls.size(), 1u)));
     expect(eq(urls[0], "https://gitee.com/owner/repo/releases/download/v1/asset.tar.gz"));
 }};
 
-Suite MirrorExpand__CustomHostIsNotExpanded{"MirrorExpand.CustomHostIsNotExpanded", [] {
+UTest MirrorExpand__CustomHostIsNotExpanded{"MirrorExpand.CustomHostIsNotExpanded", [] {
     auto urls = expand("https://internal.corp.com/foo.tar.gz",
                        {.mode = Mode::Auto});
     expect(fatal(eq(urls.size(), 1u)));
 }};
 
-Suite MirrorExpand__EmptyUrlReturnsEmpty{"MirrorExpand.EmptyUrlReturnsEmpty", [] {
+UTest MirrorExpand__EmptyUrlReturnsEmpty{"MirrorExpand.EmptyUrlReturnsEmpty", [] {
     auto urls = expand("", {.mode = Mode::Auto});
     expect(static_cast<bool>(urls.empty()));
 }};
@@ -186,7 +186,7 @@ Suite MirrorExpand__EmptyUrlReturnsEmpty{"MirrorExpand.EmptyUrlReturnsEmpty", []
 // ============================================================
 // expand() — Unknown type doesn't expand
 // ============================================================
-Suite MirrorExpand__UnknownTypeReturnsOnlyOriginal{"MirrorExpand.UnknownTypeReturnsOnlyOriginal", [] {
+UTest MirrorExpand__UnknownTypeReturnsOnlyOriginal{"MirrorExpand.UnknownTypeReturnsOnlyOriginal", [] {
     // Bare github.com URL with no hint → classify returns Unknown.
     auto urls = expand("https://github.com/x/y", {.mode = Mode::Auto});
     expect(fatal(eq(urls.size(), 1u)));
@@ -196,7 +196,7 @@ Suite MirrorExpand__UnknownTypeReturnsOnlyOriginal{"MirrorExpand.UnknownTypeRetu
 // ============================================================
 // expand() — file size filtering
 // ============================================================
-Suite MirrorExpand__LargeFileFiltersOutJsdelivr{"MirrorExpand.LargeFileFiltersOutJsdelivr", [] {
+UTest MirrorExpand__LargeFileFiltersOutJsdelivr{"MirrorExpand.LargeFileFiltersOutJsdelivr", [] {
     // jsdelivr has limit_bytes = 50 MB. A 60 MB raw file should not include it.
     auto urls = expand("https://raw.githubusercontent.com/x/y/main/big.bin",
                        {.type = ResourceType::Raw,
@@ -205,7 +205,7 @@ Suite MirrorExpand__LargeFileFiltersOutJsdelivr{"MirrorExpand.LargeFileFiltersOu
     expect(!static_cast<bool>(any_starts_with(urls, "https://cdn.jsdelivr.net/")));
 }};
 
-Suite MirrorExpand__SmallFileIncludesJsdelivr{"MirrorExpand.SmallFileIncludesJsdelivr", [] {
+UTest MirrorExpand__SmallFileIncludesJsdelivr{"MirrorExpand.SmallFileIncludesJsdelivr", [] {
     // 1 MB file is well under jsdelivr's 50 MB cap.
     auto urls = expand("https://raw.githubusercontent.com/x/y/main/small.txt",
                        {.type = ResourceType::Raw,
@@ -214,7 +214,7 @@ Suite MirrorExpand__SmallFileIncludesJsdelivr{"MirrorExpand.SmallFileIncludesJsd
     expect(static_cast<bool>(any_starts_with(urls, "https://cdn.jsdelivr.net/")));
 }};
 
-Suite MirrorExpand__UnknownSizeIncludesAllMirrors{"MirrorExpand.UnknownSizeIncludesAllMirrors", [] {
+UTest MirrorExpand__UnknownSizeIncludesAllMirrors{"MirrorExpand.UnknownSizeIncludesAllMirrors", [] {
     // expected_size = 0 means "unknown" — we must not filter by limit_bytes.
     auto urls = expand("https://raw.githubusercontent.com/x/y/main/file.txt",
                        {.type = ResourceType::Raw,
@@ -226,7 +226,7 @@ Suite MirrorExpand__UnknownSizeIncludesAllMirrors{"MirrorExpand.UnknownSizeInclu
 // ============================================================
 // expand() — host-replace path rewriting for raw URLs
 // ============================================================
-Suite MirrorExpand__HostReplaceRewritesRawPath{"MirrorExpand.HostReplaceRewritesRawPath", [] {
+UTest MirrorExpand__HostReplaceRewritesRawPath{"MirrorExpand.HostReplaceRewritesRawPath", [] {
     auto urls = expand("https://raw.githubusercontent.com/x/y/main/path/file.txt",
                        {.type = ResourceType::Raw, .mode = Mode::Auto});
     // kkgithub host-replace must inject "/raw/" between repo and ref.
@@ -237,7 +237,7 @@ Suite MirrorExpand__HostReplaceRewritesRawPath{"MirrorExpand.HostReplaceRewrites
     expect(eq(*kk_it, "https://kkgithub.com/x/y/raw/main/path/file.txt"));
 }};
 
-Suite MirrorExpand__JsdelivrRewriteShape{"MirrorExpand.JsdelivrRewriteShape", [] {
+UTest MirrorExpand__JsdelivrRewriteShape{"MirrorExpand.JsdelivrRewriteShape", [] {
     auto urls = expand("https://raw.githubusercontent.com/x/y/main/path/file.txt",
                        {.type = ResourceType::Raw, .mode = Mode::Auto});
     auto js_it = std::ranges::find_if(urls, [](const auto& u) {
@@ -247,7 +247,7 @@ Suite MirrorExpand__JsdelivrRewriteShape{"MirrorExpand.JsdelivrRewriteShape", []
     expect(eq(*js_it, "https://cdn.jsdelivr.net/gh/x/y@main/path/file.txt"));
 }};
 
-Suite MirrorExpand__PrefixRewriteShape{"MirrorExpand.PrefixRewriteShape", [] {
+UTest MirrorExpand__PrefixRewriteShape{"MirrorExpand.PrefixRewriteShape", [] {
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz",
                        {.type = ResourceType::Release, .mode = Mode::Auto});
     auto pref_it = std::ranges::find_if(urls, [](const auto& u) {
@@ -260,7 +260,7 @@ Suite MirrorExpand__PrefixRewriteShape{"MirrorExpand.PrefixRewriteShape", [] {
 // ============================================================
 // expand() — no duplicates
 // ============================================================
-Suite MirrorExpand__NoDuplicateUrls{"MirrorExpand.NoDuplicateUrls", [] {
+UTest MirrorExpand__NoDuplicateUrls{"MirrorExpand.NoDuplicateUrls", [] {
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz",
                        {.type = ResourceType::Release, .mode = Mode::Auto});
     std::set<std::string> uniq(urls.begin(), urls.end());
@@ -270,7 +270,7 @@ Suite MirrorExpand__NoDuplicateUrls{"MirrorExpand.NoDuplicateUrls", [] {
 // ============================================================
 // expand() — defaults (no opts) classify automatically
 // ============================================================
-Suite MirrorExpand__AutoClassifiesReleaseUrl{"MirrorExpand.AutoClassifiesReleaseUrl", [] {
+UTest MirrorExpand__AutoClassifiesReleaseUrl{"MirrorExpand.AutoClassifiesReleaseUrl", [] {
     set_mode(Mode::Auto);
     auto urls = expand("https://github.com/x/y/releases/download/v1/asset.tar.gz");
     expect(fatal(!static_cast<bool>(urls.empty())));
@@ -281,7 +281,7 @@ Suite MirrorExpand__AutoClassifiesReleaseUrl{"MirrorExpand.AutoClassifiesRelease
 // ============================================================
 // Mode setter (test affordance)
 // ============================================================
-Suite MirrorMode__SetModeAffectsCurrentMode{"MirrorMode.SetModeAffectsCurrentMode", [] {
+UTest MirrorMode__SetModeAffectsCurrentMode{"MirrorMode.SetModeAffectsCurrentMode", [] {
     auto saved = current_mode();
     set_mode(Mode::Off);
     expect(eq(current_mode(), Mode::Off));

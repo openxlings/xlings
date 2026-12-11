@@ -41,7 +41,7 @@ std::size_t count(std::string_view text, std::string_view needle) {
 
 }  // namespace
 
-Suite NoticeOnce__AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet{"NoticeOnce.AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet", tag{"area:cli"}, clause{"NOTICE-ONCE"}, cap::pty, cap::xlings_bin, [] {
+E2E NoticeOnce__AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet{"NoticeOnce.AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet", tag{"area:cli"}, clause{"NOTICE-ONCE"}, cap::pty, cap::xlings_bin, [] {
     auto home = hc::seeded("notice-once", {});
     const auto config = home.dir() / ".xlings.json";
 
@@ -75,7 +75,7 @@ Suite NoticeOnce__AnUpgradeIsAnnouncedOnceAndAConvergedHomeIsQuiet{"NoticeOnce.A
 }};
 
 // I3: the per-process hint is deleted, not merely unreached.
-Suite NoticeOnce__TheOldPerProcessHintIsNotInTheBinary{"NoticeOnce.TheOldPerProcessHintIsNotInTheBinary", tag{"area:cli"}, clause{"NOTICE-ONCE"}, cap::xlings_bin, [] {
+E2E NoticeOnce__TheOldPerProcessHintIsNotInTheBinary{"NoticeOnce.TheOldPerProcessHintIsNotInTheBinary", tag{"area:cli"}, clause{"NOTICE-ONCE"}, cap::xlings_bin, [] {
     const auto binary = tk::read_file(tk::xlings_binary());
     expect(fatal(!static_cast<bool>(binary.empty())));
     expect(eq(binary.find("packages installed by the previous client"), std::string::npos));

@@ -10,7 +10,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-Suite PolicyCompatibility__NewPoliciesDeclareTheirMinimumClient{"PolicyCompatibility.NewPoliciesDeclareTheirMinimumClient", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, cap::xlings_bin, [] {
+E2E PolicyCompatibility__NewPoliciesDeclareTheirMinimumClient{"PolicyCompatibility.NewPoliciesDeclareTheirMinimumClient", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("policy-client-new");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     auto set = home.xlings({"subos", "config", "box", "--sandbox", "dev"});
@@ -23,7 +23,7 @@ Suite PolicyCompatibility__NewPoliciesDeclareTheirMinimumClient{"PolicyCompatibi
     expect(eq(nlohmann::json::parse(show.out)["min_client"], doc["min_client"]));
 }};
 
-Suite PolicyCompatibility__OldPolicyFilesRemainReadable{"PolicyCompatibility.OldPolicyFilesRemainReadable", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, cap::xlings_bin, [] {
+E2E PolicyCompatibility__OldPolicyFilesRemainReadable{"PolicyCompatibility.OldPolicyFilesRemainReadable", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("policy-client-old");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     tk::write_file(home.dir() / "config" / "subos" / "box" / "policy.json", R"({"extends":"dev"})");
@@ -32,7 +32,7 @@ Suite PolicyCompatibility__OldPolicyFilesRemainReadable{"PolicyCompatibility.Old
     expect(eq(nlohmann::json::parse(show.out)["source"], "file"));
 }};
 
-Suite PolicyCompatibility__ANewerPolicyRefusesEntryAndDoctorExplainsTheUpgrade{"PolicyCompatibility.ANewerPolicyRefusesEntryAndDoctorExplainsTheUpgrade", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, cap::xlings_bin, [] {
+E2E PolicyCompatibility__ANewerPolicyRefusesEntryAndDoctorExplainsTheUpgrade{"PolicyCompatibility.ANewerPolicyRefusesEntryAndDoctorExplainsTheUpgrade", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("policy-client-future");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto policy = home.dir() / "config" / "subos" / "box" / "policy.json";
@@ -61,7 +61,7 @@ Suite PolicyCompatibility__ANewerPolicyRefusesEntryAndDoctorExplainsTheUpgrade{"
     expect(eq(tk::read_file(policy), original));
 }};
 
-Suite PolicyCompatibility__DanglingPolicyDoesNotFallBackToAnUnsandboxedCommand{"PolicyCompatibility.DanglingPolicyDoesNotFallBackToAnUnsandboxedCommand", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E PolicyCompatibility__DanglingPolicyDoesNotFallBackToAnUnsandboxedCommand{"PolicyCompatibility.DanglingPolicyDoesNotFallBackToAnUnsandboxedCommand", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("policy-dangling");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto policy = home.dir() / "config" / "subos" / "box" / "policy.json";
@@ -76,7 +76,7 @@ Suite PolicyCompatibility__DanglingPolicyDoesNotFallBackToAnUnsandboxedCommand{"
     expect(eq(fs::read_symlink(policy), "missing-policy-target"));
 }};
 
-Suite PolicyCompatibility__APolicyEditLeavesUnrelatedTemporaryFilesAndRejectsMalformedPolicies{"PolicyCompatibility.APolicyEditLeavesUnrelatedTemporaryFilesAndRejectsMalformedPolicies", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, cap::xlings_bin, [] {
+E2E PolicyCompatibility__APolicyEditLeavesUnrelatedTemporaryFilesAndRejectsMalformedPolicies{"PolicyCompatibility.APolicyEditLeavesUnrelatedTemporaryFilesAndRejectsMalformedPolicies", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("policy-write-safety");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto policy = home.dir() / "config" / "subos" / "box" / "policy.json";

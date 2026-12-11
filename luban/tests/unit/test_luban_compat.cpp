@@ -12,7 +12,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace compat = luban::compat;
 
-Suite LubanCompat__AFrozenEditionNameMovesToItsSuccessor{"LubanCompat.AFrozenEditionNameMovesToItsSuccessor", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, [] {
+UTest LubanCompat__AFrozenEditionNameMovesToItsSuccessor{"LubanCompat.AFrozenEditionNameMovesToItsSuccessor", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, [] {
     expect(static_cast<bool>(compat::frozen_edition("subos:luban-desktop@2026.10.15.1")));
     expect(!static_cast<bool>(compat::frozen_edition("luban:desktop@2026.10.18.1")));
     expect(eq(compat::without_frozen_prefix("subos:luban-core@1"), "core@1"));
@@ -24,14 +24,14 @@ Suite LubanCompat__AFrozenEditionNameMovesToItsSuccessor{"LubanCompat.AFrozenEdi
     expect(!static_cast<bool>(compat::frozen_package("subos", "luban-core", "tiny")));
 }};
 
-Suite LubanCompat__AnOldXdeskSessionGetsTheHostsArrow{"LubanCompat.AnOldXdeskSessionGetsTheHostsArrow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, [] {
+UTest LubanCompat__AnOldXdeskSessionGetsTheHostsArrow{"LubanCompat.AnOldXdeskSessionGetsTheHostsArrow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, [] {
     expect(static_cast<bool>(compat::legacy_xdesk_pointer("xdesk-classic", false)));
     expect(static_cast<bool>(compat::legacy_xdesk_pointer("xdesk-canvas", false)));
     expect(!static_cast<bool>(compat::legacy_xdesk_pointer("xdesk-classic", true))) << "a new xdesk asks: the host draws its shapes";
     expect(!static_cast<bool>(compat::legacy_xdesk_pointer("labwc", false))) << "an old labwc draws its own: no second pointer";
 }};
 
-Suite LubanCompat__OldLubanOsWindowsAreFoundNotEnded{"LubanCompat.OldLubanOsWindowsAreFoundNotEnded", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
+UTest LubanCompat__OldLubanOsWindowsAreFoundNotEnded{"LubanCompat.OldLubanOsWindowsAreFoundNotEnded", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto none = compat::unregistered_luban_os({});
     expect(eq(none.looked, xlings::platform::can_list_processes()));
     if (!none.looked) skip((std::ostringstream{} << "this system's processes cannot be listed").str());
@@ -42,7 +42,7 @@ Suite LubanCompat__OldLubanOsWindowsAreFoundNotEnded{"LubanCompat.OldLubanOsWind
     expect(static_cast<bool>(compat::unregistered_luban_os(all).found.empty())) << "a registered window is not an old one";
 }};
 
-Suite LubanCompat__EveryEntryIsListedWhereItIsDocumented{"LubanCompat.EveryEntryIsListedWhereItIsDocumented", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, [] {
+UTest LubanCompat__EveryEntryIsListedWhereItIsDocumented{"LubanCompat.EveryEntryIsListedWhereItIsDocumented", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, [] {
     const auto spec = tk::read_file(std::filesystem::current_path() / "docs/specs/upgrade-and-compatibility.md");
     const auto readme = tk::read_file(std::filesystem::current_path() / "luban/os/compat/README.md");
     for (const auto& e : compat::kEntries) {

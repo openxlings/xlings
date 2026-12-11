@@ -94,7 +94,7 @@ std::string marker(const Probe& p, std::string_view which) {
 
 }  // namespace
 
-Suite KeptRecipe__TheRemovalRunsWithTheLibsTheInstallHad{"KeptRecipe.TheRemovalRunsWithTheLibsTheInstallHad", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
+E2E KeptRecipe__TheRemovalRunsWithTheLibsTheInstallHad{"KeptRecipe.TheRemovalRunsWithTheLibsTheInstallHad", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-libs");
     auto& home = p.home;
 
@@ -119,7 +119,7 @@ Suite KeptRecipe__TheRemovalRunsWithTheLibsTheInstallHad{"KeptRecipe.TheRemovalR
     hc::expect_gone(home, "probe", "1.0.0", "kept");
 }};
 
-Suite KeptRecipe__AnOlderClientsRecipeAloneIsBroughtForward{"KeptRecipe.AnOlderClientsRecipeAloneIsBroughtForward", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
+E2E KeptRecipe__AnOlderClientsRecipeAloneIsBroughtForward{"KeptRecipe.AnOlderClientsRecipeAloneIsBroughtForward", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-legacy");
     auto& home = p.home;
     expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));
@@ -140,7 +140,7 @@ Suite KeptRecipe__AnOlderClientsRecipeAloneIsBroughtForward{"KeptRecipe.AnOlderC
     hc::expect_gone(home, "probe", "1.0.0", "legacy");
 }};
 
-Suite KeptRecipe__ALibThatIsNowhereFailsTheHookByName{"KeptRecipe.ALibThatIsNowhereFailsTheHookByName", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
+E2E KeptRecipe__ALibThatIsNowhereFailsTheHookByName{"KeptRecipe.ALibThatIsNowhereFailsTheHookByName", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-nowhere");
     auto& home = p.home;
     expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));
@@ -161,7 +161,7 @@ Suite KeptRecipe__ALibThatIsNowhereFailsTheHookByName{"KeptRecipe.ALibThatIsNowh
     hc::expect_gone(home, "probe", "1.0.0", "nowhere");
 }};
 
-Suite KeptRecipe__AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped{"KeptRecipe.AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
+E2E KeptRecipe__AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped{"KeptRecipe.AKeptRecipeThatCannotBeReadFailsTheHookNotSwapped", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, cap::xlings_bin, [] {
     auto p = make_home("kept-recipe-unreadable");
     auto& home = p.home;
     expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));

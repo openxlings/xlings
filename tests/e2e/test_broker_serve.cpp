@@ -26,7 +26,7 @@ std::vector<Json> events(const tk::Home& home, std::string_view instance) {
 
 }  // namespace
 
-Suite BrokerServe__TheHostJudgesRecordsAndRunsWhatRootInsideAsked{"BrokerServe.TheHostJudgesRecordsAndRunsWhatRootInsideAsked", tag{"area:subos"}, clause{"SUBOS-MACHINE-BROKER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E BrokerServe__TheHostJudgesRecordsAndRunsWhatRootInsideAsked{"BrokerServe.TheHostJudgesRecordsAndRunsWhatRootInsideAsked", tag{"area:subos"}, clause{"SUBOS-MACHINE-BROKER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban machine's host is Linux here").str());
     auto home = tk::Home::isolated("broker-serve");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));

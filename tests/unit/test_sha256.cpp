@@ -14,26 +14,26 @@ namespace cap = xlings::test::cap;
 namespace sha = xlings::sha256;
 
 // ── FIPS 180-4 / NIST test vectors ───────────────────────────────────
-Suite Sha256__EmptyString{"Sha256.EmptyString", [] {
+UTest Sha256__EmptyString{"Sha256.EmptyString", [] {
     expect(eq(sha::hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
 }};
 
-Suite Sha256__Abc{"Sha256.Abc", [] {
+UTest Sha256__Abc{"Sha256.Abc", [] {
     expect(eq(sha::hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
 }};
 
-Suite Sha256__TwoBlockMessage{"Sha256.TwoBlockMessage", [] {
+UTest Sha256__TwoBlockMessage{"Sha256.TwoBlockMessage", [] {
     expect(eq(sha::hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"));
 }};
 
-Suite Sha256__MillionA{"Sha256.MillionA", [] {
+UTest Sha256__MillionA{"Sha256.MillionA", [] {
     sha::Hasher h;
     std::string chunk(1000, 'a');
     for (int i = 0; i < 1000; ++i) h.update(chunk.data(), chunk.size());
     expect(eq(h.hex_digest(), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
 }};
 
-Suite Sha256__PaddingBoundaries{"Sha256.PaddingBoundaries", [] {
+UTest Sha256__PaddingBoundaries{"Sha256.PaddingBoundaries", [] {
     // 55/56/63/64 bytes straddle the length-padding block boundary.
     expect(eq(sha::hex(std::string(55, 'x')), sha::hex(std::string(55, 'x'))));
     std::string s56(56, 'a');
@@ -45,7 +45,7 @@ Suite Sha256__PaddingBoundaries{"Sha256.PaddingBoundaries", [] {
     expect(eq(sha::hex(s64).size(), 64u));
 }};
 
-Suite Sha256__FileDigestMatchesBufferDigest{"Sha256.FileDigestMatchesBufferDigest", [] {
+UTest Sha256__FileDigestMatchesBufferDigest{"Sha256.FileDigestMatchesBufferDigest", [] {
     auto p = std::filesystem::temp_directory_path() / "xlings-sha256-test.bin";
     std::string payload = "the quick brown fox jumps over the lazy dog\n";
     { std::ofstream(p, std::ios::binary) << payload; }
@@ -55,7 +55,7 @@ Suite Sha256__FileDigestMatchesBufferDigest{"Sha256.FileDigestMatchesBufferDiges
     std::filesystem::remove(p);
 }};
 
-Suite Sha256__MissingFileReturnsNullopt{"Sha256.MissingFileReturnsNullopt", [] {
+UTest Sha256__MissingFileReturnsNullopt{"Sha256.MissingFileReturnsNullopt", [] {
     expect(!static_cast<bool>(sha::hex_file("/nonexistent/xlings-sha256").has_value()));
 }};
 
@@ -68,7 +68,7 @@ Suite Sha256__MissingFileReturnsNullopt{"Sha256.MissingFileReturnsNullopt", [] {
 
 namespace th = xlings::tinyhttps;
 
-Suite DownloadVerify__RejectedCandidateFallsThroughToNext{"DownloadVerify.RejectedCandidateFallsThroughToNext", [] {
+UTest DownloadVerify__RejectedCandidateFallsThroughToNext{"DownloadVerify.RejectedCandidateFallsThroughToNext", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlverify-1.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -102,7 +102,7 @@ Suite DownloadVerify__RejectedCandidateFallsThroughToNext{"DownloadVerify.Reject
     std::filesystem::remove(dest);
 }};
 
-Suite DownloadVerify__AllCandidatesRejectedFails{"DownloadVerify.AllCandidatesRejectedFails", [] {
+UTest DownloadVerify__AllCandidatesRejectedFails{"DownloadVerify.AllCandidatesRejectedFails", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlverify-2.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -123,7 +123,7 @@ Suite DownloadVerify__AllCandidatesRejectedFails{"DownloadVerify.AllCandidatesRe
     expect(!static_cast<bool>(std::filesystem::exists(dest)));
 }};
 
-Suite DownloadVerify__NoVerifyHookKeepsFirstSuccess{"DownloadVerify.NoVerifyHookKeepsFirstSuccess", [] {
+UTest DownloadVerify__NoVerifyHookKeepsFirstSuccess{"DownloadVerify.NoVerifyHookKeepsFirstSuccess", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlverify-3.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -148,7 +148,7 @@ Suite DownloadVerify__NoVerifyHookKeepsFirstSuccess{"DownloadVerify.NoVerifyHook
 // ~105 KB/s -- too slow to finish, too fast to look stalled.
 //
 // The attempt budget per candidate is unchanged; only the order is.
-Suite DownloadOrder__EveryCandidateIsTriedBeforeAnyIsRetried{"DownloadOrder.EveryCandidateIsTriedBeforeAnyIsRetried", [] {
+UTest DownloadOrder__EveryCandidateIsTriedBeforeAnyIsRetried{"DownloadOrder.EveryCandidateIsTriedBeforeAnyIsRetried", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlorder-1.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -173,7 +173,7 @@ Suite DownloadOrder__EveryCandidateIsTriedBeforeAnyIsRetried{"DownloadOrder.Ever
     std::filesystem::remove(dest);
 }};
 
-Suite DownloadOrder__ATransientFailureStillGetsItsRetries{"DownloadOrder.ATransientFailureStillGetsItsRetries", [] {
+UTest DownloadOrder__ATransientFailureStillGetsItsRetries{"DownloadOrder.ATransientFailureStillGetsItsRetries", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlorder-2.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -195,7 +195,7 @@ Suite DownloadOrder__ATransientFailureStillGetsItsRetries{"DownloadOrder.ATransi
     expect(eq(attempts["https://b/x"], 3));
 }};
 
-Suite DownloadOrder__AStalledHostIsNotVisitedAgainInLaterRounds{"DownloadOrder.AStalledHostIsNotVisitedAgainInLaterRounds", [] {
+UTest DownloadOrder__AStalledHostIsNotVisitedAgainInLaterRounds{"DownloadOrder.AStalledHostIsNotVisitedAgainInLaterRounds", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlorder-3.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -219,7 +219,7 @@ Suite DownloadOrder__AStalledHostIsNotVisitedAgainInLaterRounds{"DownloadOrder.A
     expect(eq(attempts["https://alsobad/x"], 3));
 }};
 
-Suite DownloadOrder__ARejectedCandidateIsNotRetriedInALaterRound{"DownloadOrder.ARejectedCandidateIsNotRetriedInALaterRound", [] {
+UTest DownloadOrder__ARejectedCandidateIsNotRetriedInALaterRound{"DownloadOrder.ARejectedCandidateIsNotRetriedInALaterRound", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlorder-4.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -247,7 +247,7 @@ Suite DownloadOrder__ARejectedCandidateIsNotRetriedInALaterRound{"DownloadOrder.
     expect(eq(attempts["https://down/x"], 3));
 }};
 
-Suite DownloadOrder__TheWinningCandidateIsReported{"DownloadOrder.TheWinningCandidateIsReported", [] {
+UTest DownloadOrder__TheWinningCandidateIsReported{"DownloadOrder.TheWinningCandidateIsReported", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlorder-5.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -277,7 +277,7 @@ Suite DownloadOrder__TheWinningCandidateIsReported{"DownloadOrder.TheWinningCand
 // host was demoted and its retries skipped -- a local failure blamed on the
 // source. What landed is now checked against what was reported before the
 // content is judged.
-Suite DownloadAttribution__FileShorterThanReportedIsLocalAndStopsEveryCandidate{"DownloadAttribution.FileShorterThanReportedIsLocalAndStopsEveryCandidate", [] {
+UTest DownloadAttribution__FileShorterThanReportedIsLocalAndStopsEveryCandidate{"DownloadAttribution.FileShorterThanReportedIsLocalAndStopsEveryCandidate", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlattr-1.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -304,7 +304,7 @@ Suite DownloadAttribution__FileShorterThanReportedIsLocalAndStopsEveryCandidate{
     expect(!static_cast<bool>(std::filesystem::exists(dest)));
 }};
 
-Suite DownloadAttribution__CompleteFileWithWrongContentStaysTheSourcesFault{"DownloadAttribution.CompleteFileWithWrongContentStaysTheSourcesFault", [] {
+UTest DownloadAttribution__CompleteFileWithWrongContentStaysTheSourcesFault{"DownloadAttribution.CompleteFileWithWrongContentStaysTheSourcesFault", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlattr-2.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -324,7 +324,7 @@ Suite DownloadAttribution__CompleteFileWithWrongContentStaysTheSourcesFault{"Dow
     expect(eq(blamed.size(), 2u));
 }};
 
-Suite DownloadAttribution__ShortTransferIsTheTransfersFaultAndRetried{"DownloadAttribution.ShortTransferIsTheTransfersFaultAndRetried", [] {
+UTest DownloadAttribution__ShortTransferIsTheTransfersFaultAndRetried{"DownloadAttribution.ShortTransferIsTheTransfersFaultAndRetried", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlattr-3.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -345,7 +345,7 @@ Suite DownloadAttribution__ShortTransferIsTheTransfersFaultAndRetried{"DownloadA
     expect(ne(r.error.find("wrote 3 of 10 bytes"), std::string::npos)) << r.error;
 }};
 
-Suite DownloadAttribution__ALocalFailureFromTheTransferStopsEveryCandidate{"DownloadAttribution.ALocalFailureFromTheTransferStopsEveryCandidate", [] {
+UTest DownloadAttribution__ALocalFailureFromTheTransferStopsEveryCandidate{"DownloadAttribution.ALocalFailureFromTheTransferStopsEveryCandidate", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlattr-4.bin";
     th::DownloadOptions o;
     o.destFile = dest;
@@ -367,7 +367,7 @@ Suite DownloadAttribution__ALocalFailureFromTheTransferStopsEveryCandidate{"Down
     expect(eq(blamed, 0));
 }};
 
-Suite DownloadAttribution__SpaceShortfallIsZeroWhenItFitsOrIsUnknown{"DownloadAttribution.SpaceShortfallIsZeroWhenItFitsOrIsUnknown", [] {
+UTest DownloadAttribution__SpaceShortfallIsZeroWhenItFitsOrIsUnknown{"DownloadAttribution.SpaceShortfallIsZeroWhenItFitsOrIsUnknown", [] {
     namespace d = th::detail_;
     expect(eq(d::space_shortfall_(std::nullopt, 100), 0u));   // unknown: never refuse
     expect(eq(d::space_shortfall_(200u, 100), 0u));

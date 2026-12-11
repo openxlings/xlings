@@ -239,7 +239,7 @@ struct RunningView {
 };
 } // namespace
 
-Suite RootStoreClosureIsolation__BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply{"RootStoreClosureIsolation.BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, [] {
+E2E RootStoreClosureIsolation__BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply{"RootStoreClosureIsolation.BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, [] {
     if constexpr (!tk::is_linux)
         skip((std::ostringstream{} << "Linux mount namespaces").str());
     if (const auto why = tk::probe("bwrap"))
@@ -285,7 +285,7 @@ Suite RootStoreClosureIsolation__BrokerSuccessPublishesNewPayloadAndProjectionBe
     expect(eq(tk::read_file(running.home.root() / "parked-old-payload/bin/old-visible"), "old visible sentinel"));
 }};
 
-Suite RootStoreClosureIsolation__FailedNamespaceRefreshReturns125AndEndsTheSession{"RootStoreClosureIsolation.FailedNamespaceRefreshReturns125AndEndsTheSession", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, clause{"isolation:ROOT-REFRESH-FAIL"}, [] {
+E2E RootStoreClosureIsolation__FailedNamespaceRefreshReturns125AndEndsTheSession{"RootStoreClosureIsolation.FailedNamespaceRefreshReturns125AndEndsTheSession", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, clause{"isolation:ROOT-REFRESH-FAIL"}, [] {
     if constexpr (!tk::is_linux)
         skip((std::ostringstream{} << "Linux mount namespaces").str());
     if (const auto why = tk::probe("bwrap"))

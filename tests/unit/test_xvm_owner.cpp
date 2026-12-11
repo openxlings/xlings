@@ -46,7 +46,7 @@ std::string store_path(std::string_view ns, std::string_view name,
 
 // mcpp#533 exactly: two packages, same short name, same upstream version, two
 // namespaces. Mesa always pulls in the first, so the second was never built.
-Suite PayloadOwnership__SameShortNameInAnotherNamespaceIsAnotherPackage{"PayloadOwnership.SameShortNameInAnotherNamespaceIsAnotherPackage", [] {
+UTest PayloadOwnership__SameShortNameInAnotherNamespaceIsAnotherPackage{"PayloadOwnership.SameShortNameInAnotherNamespaceIsAnotherPackage", [] {
     const auto ximPayload = store_path("xim", "libdrm", "2.4.123");
 
     expect(static_cast<bool>(xvm::payload_path_names_another_package(ximPayload, "compat",
@@ -60,7 +60,7 @@ Suite PayloadOwnership__SameShortNameInAnotherNamespaceIsAnotherPackage{"Payload
 
 // The whole ecosystem shape, not one instance: these short names each occupy
 // two or more namespaces in a real store today.
-Suite PayloadOwnership__EveryCrossNamespaceShortNameCollisionIsCaught{"PayloadOwnership.EveryCrossNamespaceShortNameCollisionIsCaught", [] {
+UTest PayloadOwnership__EveryCrossNamespaceShortNameCollisionIsCaught{"PayloadOwnership.EveryCrossNamespaceShortNameCollisionIsCaught", [] {
     struct Row {
         const char* owner;
         const char* asker;
@@ -83,7 +83,7 @@ Suite PayloadOwnership__EveryCrossNamespaceShortNameCollisionIsCaught{"PayloadOw
 }};
 
 // ─── the cases that must stay accepted ──────────────────────────────────────
-Suite PayloadOwnership__OwnPayloadIsNotForeign{"PayloadOwnership.OwnPayloadIsNotForeign", [] {
+UTest PayloadOwnership__OwnPayloadIsNotForeign{"PayloadOwnership.OwnPayloadIsNotForeign", [] {
     expect(!static_cast<bool>(xvm::payload_path_names_another_package(
         store_path("compat", "libdrm", "2.4.123"), "compat", "libdrm")));
 }};
@@ -91,14 +91,14 @@ Suite PayloadOwnership__OwnPayloadIsNotForeign{"PayloadOwnership.OwnPayloadIsNot
 // A different VERSION of the same package is that package's own business. The
 // caller has already resolved a version through the DB; this predicate answers
 // identity only.
-Suite PayloadOwnership__DifferentVersionOfTheSamePackageIsNotForeign{"PayloadOwnership.DifferentVersionOfTheSamePackageIsNotForeign", [] {
+UTest PayloadOwnership__DifferentVersionOfTheSamePackageIsNotForeign{"PayloadOwnership.DifferentVersionOfTheSamePackageIsNotForeign", [] {
     expect(!static_cast<bool>(xvm::payload_path_names_another_package(
         store_path("compat", "libdrm", "2.4.100"), "compat", "libdrm")));
 }};
 
 // The compatibility guarantee. Anything that does not parse as a store
 // coordinate proves nothing, so the caller keeps its previous behaviour.
-Suite PayloadOwnership__UnparseablePathsProveNothing{"PayloadOwnership.UnparseablePathsProveNothing", [] {
+UTest PayloadOwnership__UnparseablePathsProveNothing{"PayloadOwnership.UnparseablePathsProveNothing", [] {
     const char* paths[] = {
         "",
         "/usr/local/bin/tool",              // installed outside the store
@@ -116,7 +116,7 @@ Suite PayloadOwnership__UnparseablePathsProveNothing{"PayloadOwnership.Unparseab
 // An unnamespaced payload (`<store>/xpkgs/<name>/<version>`) is its own
 // identity, and asking about it from a namespace is a genuine mismatch —
 // but asking about it as unnamespaced is not.
-Suite PayloadOwnership__UnnamespacedPayloadsCompareOnTheEmptyNamespace{"PayloadOwnership.UnnamespacedPayloadsCompareOnTheEmptyNamespace", [] {
+UTest PayloadOwnership__UnnamespacedPayloadsCompareOnTheEmptyNamespace{"PayloadOwnership.UnnamespacedPayloadsCompareOnTheEmptyNamespace", [] {
     const auto bare = store_path("", "libdrm", "2.4.123");
     expect(!static_cast<bool>(xvm::payload_path_names_another_package(bare, "", "libdrm")));
     expect(static_cast<bool>(xvm::payload_path_names_another_package(bare, "compat",
@@ -126,7 +126,7 @@ Suite PayloadOwnership__UnnamespacedPayloadsCompareOnTheEmptyNamespace{"PayloadO
 // Windows-written records reach a Linux reader with backslashes, and that
 // record is exactly the one nothing else can identify — so the predicate must
 // not start guessing there either.
-Suite PayloadOwnership__SeparatorStyleDoesNotChangeTheAnswer{"PayloadOwnership.SeparatorStyleDoesNotChangeTheAnswer", [] {
+UTest PayloadOwnership__SeparatorStyleDoesNotChangeTheAnswer{"PayloadOwnership.SeparatorStyleDoesNotChangeTheAnswer", [] {
     const std::string win =
         R"(C:\Users\u\.xlings\data\xpkgs\xim-x-libdrm\2.4.123)";
     expect(static_cast<bool>(xvm::payload_path_names_another_package(win, "compat", "libdrm")));
@@ -136,7 +136,7 @@ Suite PayloadOwnership__SeparatorStyleDoesNotChangeTheAnswer{"PayloadOwnership.S
 // A payload path pointing INTO the package (a bindir) still identifies it:
 // coordinate_from_payload_path keeps the two components after `xpkgs` and
 // discards the rest, and the DB stores bindirs.
-Suite PayloadOwnership__BindirPathsStillIdentifyTheOwner{"PayloadOwnership.BindirPathsStillIdentifyTheOwner", [] {
+UTest PayloadOwnership__BindirPathsStillIdentifyTheOwner{"PayloadOwnership.BindirPathsStillIdentifyTheOwner", [] {
     const auto bindir =
         store_path("xim", "libdrm", "2.4.123") + "/bin";
     expect(static_cast<bool>(xvm::payload_path_names_another_package(bindir, "compat", "libdrm")));
@@ -149,7 +149,7 @@ Suite PayloadOwnership__BindirPathsStillIdentifyTheOwner{"PayloadOwnership.Bindi
 // catalog. Dispatch and `use` print on the error path with no catalog loaded,
 // and 218 of 338 program names on a measured home are not package names -- so
 // what they print has to come from a record or not be printed at all.
-Suite RecordedOwner__ThePayloadPathNamesThePackageNotTheProgram{"RecordedOwner.ThePayloadPathNamesThePackageNotTheProgram", [] {
+UTest RecordedOwner__ThePayloadPathNamesThePackageNotTheProgram{"RecordedOwner.ThePayloadPathNamesThePackageNotTheProgram", [] {
     xlings::xvm::VersionDB db;
     db["g++"].versions["11.5.0"].path =
         "/home/u/.xlings/data/xpkgs/xim-x-gcc/11.5.0/bin";
@@ -159,7 +159,7 @@ Suite RecordedOwner__ThePayloadPathNamesThePackageNotTheProgram{"RecordedOwner.T
         << "`xlings install g++@11.5.0` cannot run; the path says who can";
 }};
 
-Suite RecordedOwner__TheRecordedProviderWinsOverThePath{"RecordedOwner.TheRecordedProviderWinsOverThePath", [] {
+UTest RecordedOwner__TheRecordedProviderWinsOverThePath{"RecordedOwner.TheRecordedProviderWinsOverThePath", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["slang"].versions["0.1.3"];
     data.path = "/home/u/.xlings/data/xpkgs/xim-x-d2x/0.1.3/bin";
@@ -172,7 +172,7 @@ Suite RecordedOwner__TheRecordedProviderWinsOverThePath{"RecordedOwner.TheRecord
     expect(eq(owner->canonical(), "xim:d2x@0.1.3"));
 }};
 
-Suite RecordedOwner__NoRecordIsNoAnswerNotAGuess{"RecordedOwner.NoRecordIsNoAnswerNotAGuess", [] {
+UTest RecordedOwner__NoRecordIsNoAnswerNotAGuess{"RecordedOwner.NoRecordIsNoAnswerNotAGuess", [] {
     xlings::xvm::VersionDB db;
     // A self-managed tool: registered, but its path is not a store path.
     db["tool"].versions["1.0"].path = "/opt/self-managed/tool";

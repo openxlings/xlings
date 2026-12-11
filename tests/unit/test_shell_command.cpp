@@ -6,7 +6,7 @@ import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-Suite ShellCommand__BuildsPlatformArguments{"ShellCommand.BuildsPlatformArguments", [] {
+UTest ShellCommand__BuildsPlatformArguments{"ShellCommand.BuildsPlatformArguments", [] {
     expect(eq(xlings::platform::shell_command_argv("/bin/sh", "exit 37", false), (std::vector<std::string>{"/bin/sh", "-c", "exit 37"})));
     expect(eq(xlings::platform::shell_command_argv("pwsh.exe", "exit 37", false), (std::vector<std::string>{"pwsh.exe", "-NoLogo", "-NonInteractive",
                                         "-Command", "exit 37"})));
@@ -16,7 +16,7 @@ Suite ShellCommand__BuildsPlatformArguments{"ShellCommand.BuildsPlatformArgument
 // One priority chain for both families. Windows honoured XLINGS_SHELL while
 // POSIX read only SHELL, so the documented override worked on one platform and
 // was silently ignored on the other.
-Suite ShellCommand__XlingsShellOverridesOnEveryPlatform{"ShellCommand.XlingsShellOverridesOnEveryPlatform", [] {
+UTest ShellCommand__XlingsShellOverridesOnEveryPlatform{"ShellCommand.XlingsShellOverridesOnEveryPlatform", [] {
     const auto* previous = std::getenv("XLINGS_SHELL");
     const std::string saved = previous ? previous : "";
 
@@ -38,7 +38,7 @@ Suite ShellCommand__XlingsShellOverridesOnEveryPlatform{"ShellCommand.XlingsShel
 }};
 
 // Luban design §A4: a shim's alias that is plain words runs without a shell.
-Suite ShellCommand__PlainWordsSplitAndShellSyntaxDoesNot{"ShellCommand.PlainWordsSplitAndShellSyntaxDoesNot", [] {
+UTest ShellCommand__PlainWordsSplitAndShellSyntaxDoesNot{"ShellCommand.PlainWordsSplitAndShellSyntaxDoesNot", [] {
     using V = std::vector<std::string>;
     const auto split = [](std::string_view c) { return xlings::platform::split_plain_words(c); };
     expect(eq(split("/opt/gcc/bin/gcc --sysroot=/x/y -B /a"), (V{"/opt/gcc/bin/gcc", "--sysroot=/x/y", "-B", "/a"})));

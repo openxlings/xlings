@@ -80,7 +80,7 @@ void write_pair(const fs::path& repo, std::string_view base, bool baseFails) {
 // "installed but registered none of its programs" -- the original cause was
 // the first of four error lines, and the last one, the one a user reads,
 // blamed the wrong package.
-Suite InstallFailure__ADependentOfAFailedPackageIsNotRunAndNotBlamed{"InstallFailure.ADependentOfAFailedPackageIsNotRunAndNotBlamed", tag{"area:xim"}, cap::xlings_bin, [] {
+E2E InstallFailure__ADependentOfAFailedPackageIsNotRunAndNotBlamed{"InstallFailure.ADependentOfAFailedPackageIsNotRunAndNotBlamed", tag{"area:xim"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("install-failure-cascade");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -116,7 +116,7 @@ Suite InstallFailure__ADependentOfAFailedPackageIsNotRunAndNotBlamed{"InstallFai
 // into cannot take a new generation -- is a failed install. The rollback put
 // the registrations back; that is not success: no "installed", no hint to
 // switch to a version that is not registered, a nonzero exit (#724 §4.5).
-Suite InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APublishTheRootRefusesIsAFailedInstall", tag{"area:xim"}, clause{"INSTALL-PUBLISH-FAILURE"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
+E2E InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APublishTheRootRefusesIsAFailedInstall", tag{"area:xim"}, clause{"INSTALL-PUBLISH-FAILURE"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("install-publish-failure");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

@@ -86,7 +86,7 @@ fs::path payload(const tk::Home& home, std::string_view name, std::string_view v
 // resolved another version is not affected; one that only runs the target's
 // program is satisfied by another installed version; only one that links the
 // payload (or would be left with nothing) blocks.
-Suite RemoveVersions__OnlyARemovalThatBreaksADependentIsRefused{"RemoveVersions.OnlyARemovalThatBreaksADependentIsRefused", tag{"area:xim"}, clause{"XIM-REMOVE-GUARD-VERSION"}, cap::xlings_bin, [] {
+E2E RemoveVersions__OnlyARemovalThatBreaksADependentIsRefused{"RemoveVersions.OnlyARemovalThatBreaksADependentIsRefused", tag{"area:xim"}, clause{"XIM-REMOVE-GUARD-VERSION"}, cap::xlings_bin, [] {
     auto home = seeded_home("remove-guard-version", [](const fs::path& repo) {
         write_pkg(repo, "tool", {"1.0.0", "2.0.0"}, false);
         write_pkg(repo, "runner", {"1.0.0"}, false, "fixture:tool");
@@ -129,7 +129,7 @@ Suite RemoveVersions__OnlyARemovalThatBreaksADependentIsRefused{"RemoveVersions.
 // `remove <name> --older-than V` removes what is older and unused, and keeps
 // -- saying why -- what is active somewhere. --dry-run and an agent without -y
 // change nothing.
-Suite RemoveVersions__OlderThanRemovesWhatNothingUsesAndSaysWhatStays{"RemoveVersions.OlderThanRemovesWhatNothingUsesAndSaysWhatStays", tag{"area:xim"}, clause{"XIM-REMOVE-OLDER-THAN"}, cap::xlings_bin, [] {
+E2E RemoveVersions__OlderThanRemovesWhatNothingUsesAndSaysWhatStays{"RemoveVersions.OlderThanRemovesWhatNothingUsesAndSaysWhatStays", tag{"area:xim"}, clause{"XIM-REMOVE-OLDER-THAN"}, cap::xlings_bin, [] {
     auto home = seeded_home("remove-older-than", [](const fs::path& repo) {
         write_pkg(repo, "tool", {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}, false);
     });
@@ -170,7 +170,7 @@ Suite RemoveVersions__OlderThanRemovesWhatNothingUsesAndSaysWhatStays{"RemoveVer
 // #708: a known project whose directory is gone uses nothing -- its entry is
 // forgotten and the removal goes on; one whose state cannot be read stops the
 // command before anything is removed, naming the file (design 2026-11-27 §6.2).
-Suite RemoveVersions__OlderThanForgetsAGoneProjectAndStopsOnAnUnreadableOne{"RemoveVersions.OlderThanForgetsAGoneProjectAndStopsOnAnUnreadableOne", tag{"area:xim"}, clause{"REMOVE-OLDER-THAN-STATE"}, cap::xlings_bin, [] {
+E2E RemoveVersions__OlderThanForgetsAGoneProjectAndStopsOnAnUnreadableOne{"RemoveVersions.OlderThanForgetsAGoneProjectAndStopsOnAnUnreadableOne", tag{"area:xim"}, clause{"REMOVE-OLDER-THAN-STATE"}, cap::xlings_bin, [] {
     auto home = seeded_home("remove-older-than-projects", [](const fs::path& repo) {
         write_pkg(repo, "tool", {"1.0.0", "2.0.0"}, false);
     });
@@ -210,7 +210,7 @@ Suite RemoveVersions__OlderThanForgetsAGoneProjectAndStopsOnAnUnreadableOne{"Rem
 // package and not a version of the first is a second package: a usage error,
 // exit 2, naming both ways to say it -- it used to remove "ripgrep@gh" and
 // answer that it was not found, the plan line saying `ripgrep@gh@gh`.
-Suite RemoveVersions__ASecondPackageIsAUsageErrorAndAVersionIsSaidOnce{"RemoveVersions.ASecondPackageIsAUsageErrorAndAVersionIsSaidOnce", tag{"area:xim"}, clause{"REMOVE-ONE-PACKAGE"}, cap::xlings_bin, [] {
+E2E RemoveVersions__ASecondPackageIsAUsageErrorAndAVersionIsSaidOnce{"RemoveVersions.ASecondPackageIsAUsageErrorAndAVersionIsSaidOnce", tag{"area:xim"}, clause{"REMOVE-ONE-PACKAGE"}, cap::xlings_bin, [] {
     auto home = seeded_home("remove-one-package", [](const fs::path& repo) {
         write_pkg(repo, "ripgrep", {"1.0.0"}, false);
         write_pkg(repo, "gh", {"1.0.0"}, false);

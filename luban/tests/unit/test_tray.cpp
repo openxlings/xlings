@@ -21,7 +21,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace dbus = tray::dbus;
 
-Suite Tray__AMessageIsTheSameAfterTheWire{"Tray.AMessageIsTheSameAfterTheWire", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, [] {
+UTest Tray__AMessageIsTheSameAfterTheWire{"Tray.AMessageIsTheSameAfterTheWire", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, [] {
     using V = dbus::Value;
     dbus::Message m{.type = dbus::Type::Call, .serial = 7, .path = "/MenuBar", .interface = "com.canonical.dbusmenu",
                     .member = "Event", .destination = ":1.2",
@@ -51,7 +51,7 @@ Suite Tray__AMessageIsTheSameAfterTheWire{"Tray.AMessageIsTheSameAfterTheWire", 
     expect(eq(dbus::session_socket("tcp:host=x;unix:abstract=/tmp/dbus-XYZ,guid=1"), "@/tmp/dbus-XYZ"));
 }};
 
-Suite Tray__APictureIsItsPixelMapScaledByWholeSteps{"Tray.APictureIsItsPixelMapScaledByWholeSteps", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, [] {
+UTest Tray__APictureIsItsPixelMapScaledByWholeSteps{"Tray.APictureIsItsPixelMapScaledByWholeSteps", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, [] {
     const std::array<std::string_view, 2> map{"X.", ".X"};
     const auto img = tray::rasterize(map, [](char c) -> std::uint32_t { return c == 'X' ? 0xff112233u : 0; }, 8);
     expect(fatal(eq(img.argb.size(), 64u)));
@@ -112,7 +112,7 @@ struct Bus {
 
 }  // namespace
 
-Suite Tray__AHostSeesTheIconAndItsMenuAndWhatIsChosenComesBack{"Tray.AHostSeesTheIconAndItsMenuAndWhatIsChosenComesBack", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest Tray__AHostSeesTheIconAndItsMenuAndWhatIsChosenComesBack{"Tray.AHostSeesTheIconAndItsMenuAndWhatIsChosenComesBack", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (os::is_linux) {
         Bus bus;
         if (bus.address.empty()) skip((std::ostringstream{} << "no dbus-daemon here").str());

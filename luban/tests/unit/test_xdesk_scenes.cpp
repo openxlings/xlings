@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace scenes = xdesk::scenes;
 
-Suite XdeskScenes__EveryScenePaintsMovesAndIsTheSameFromItsSeed{"XdeskScenes.EveryScenePaintsMovesAndIsTheSameFromItsSeed", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WALLPAPER"}, [] {
+UTest XdeskScenes__EveryScenePaintsMovesAndIsTheSameFromItsSeed{"XdeskScenes.EveryScenePaintsMovesAndIsTheSameFromItsSeed", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WALLPAPER"}, [] {
     expect(fatal(ge(scenes::names().size(), 10u)));
     expect(eq(scenes::names().front(), "reaction-diffusion")) << "the default first: slow and quiet";
     constexpr int W = 96, H = 54;

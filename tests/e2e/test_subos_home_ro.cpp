@@ -31,7 +31,7 @@ struct Box {
 
 }  // namespace
 
-Suite SubosHomeReadOnly__TheHomeIsReadOnlyExceptTheInstancesOwnTree{"SubosHomeReadOnly.TheHomeIsReadOnlyExceptTheInstancesOwnTree", tag{"area:subos"}, tag{"medium"}, clause{"F1"}, clause{"POL-OUTSIDE-INSTANCE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F1"}, clause{"isolation:POL-OUTSIDE-INSTANCE"}, [] {
+E2E SubosHomeReadOnly__TheHomeIsReadOnlyExceptTheInstancesOwnTree{"SubosHomeReadOnly.TheHomeIsReadOnlyExceptTheInstancesOwnTree", tag{"area:subos"}, tag{"medium"}, clause{"F1"}, clause{"POL-OUTSIDE-INSTANCE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F1"}, clause{"isolation:POL-OUTSIDE-INSTANCE"}, [] {
     Box box;
     expect(fatal(eq(box.home.xlings({"subos", "config", "box", "--sandbox=dev"}).exit_code, 0)));
     const auto h = box.home.dir().string();
@@ -50,7 +50,7 @@ Suite SubosHomeReadOnly__TheHomeIsReadOnlyExceptTheInstancesOwnTree{"SubosHomeRe
     expect(!static_cast<bool>(fs::exists(box.home.dir() / "bin" / "evil")));
 }};
 
-Suite SubosHomeReadOnly__OtherInstancesAndTheAuditAreOutOfSight{"SubosHomeReadOnly.OtherInstancesAndTheAuditAreOutOfSight", tag{"area:subos"}, tag{"medium"}, clause{"F6"}, clause{"F15"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F6"}, clause{"isolation:F15"}, [] {
+E2E SubosHomeReadOnly__OtherInstancesAndTheAuditAreOutOfSight{"SubosHomeReadOnly.OtherInstancesAndTheAuditAreOutOfSight", tag{"area:subos"}, tag{"medium"}, clause{"F6"}, clause{"F15"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F6"}, clause{"isolation:F15"}, [] {
     Box box;
     tk::write_file(box.home.dir() / "subos" / "other" / "home" / "secret", "x");
     // Some audit exists before this session starts.
@@ -66,7 +66,7 @@ Suite SubosHomeReadOnly__OtherInstancesAndTheAuditAreOutOfSight{"SubosHomeReadOn
     expect(static_cast<bool>(fs::exists(box.home.dir() / "logs" / "subos" / "box" / "events.ndjson")));
 }};
 
-Suite SubosHomeReadOnly__ReadingWorksInsideAndWritesGoThroughTheBroker{"SubosHomeReadOnly.ReadingWorksInsideAndWritesGoThroughTheBroker", tag{"area:subos"}, tag{"medium"}, clause{"OBS-PERM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosHomeReadOnly__ReadingWorksInsideAndWritesGoThroughTheBroker{"SubosHomeReadOnly.ReadingWorksInsideAndWritesGoThroughTheBroker", tag{"area:subos"}, tag{"medium"}, clause{"OBS-PERM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto r = box.in("xlings --version && xlings subos list >/dev/null && echo READS-OK; "
                     "xlings remove not-installed-anywhere -y; echo remove=$?");
@@ -82,7 +82,7 @@ Suite SubosHomeReadOnly__ReadingWorksInsideAndWritesGoThroughTheBroker{"SubosHom
         << log.transcript();
 }};
 
-Suite SubosHomeReadOnly__WhatOnlyTheOwnerDoesIsRefusedInside{"SubosHomeReadOnly.WhatOnlyTheOwnerDoesIsRefusedInside", tag{"area:subos"}, tag{"medium"}, clause{"EXIT-13"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosHomeReadOnly__WhatOnlyTheOwnerDoesIsRefusedInside{"SubosHomeReadOnly.WhatOnlyTheOwnerDoesIsRefusedInside", tag{"area:subos"}, tag{"medium"}, clause{"EXIT-13"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto r = box.in("xlings self update; echo self=$?; "
                     "xlings subos remove other -y; echo subos=$?; "
@@ -98,7 +98,7 @@ Suite SubosHomeReadOnly__WhatOnlyTheOwnerDoesIsRefusedInside{"SubosHomeReadOnly.
 // at the broker, which only ever acts on the session's home. Before, its
 // `self init` was refused as owner-only and mcpp stopped with "sandbox not
 // initialized". The session's home is still the broker's.
-Suite SubosHomeReadOnly__AHomeOfTheSandboxsOwnIsWrittenInside{"SubosHomeReadOnly.AHomeOfTheSandboxsOwnIsWrittenInside", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-OWN-HOME-INSIDE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosHomeReadOnly__AHomeOfTheSandboxsOwnIsWrittenInside{"SubosHomeReadOnly.AHomeOfTheSandboxsOwnIsWrittenInside", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-OWN-HOME-INSIDE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto r = box.in("XLINGS_HOME=$HOME/own xlings self init >/dev/null 2>&1; echo own=$?; "
                     "test -f $HOME/own/subos/default/.xlings.json && echo OWN-INIT; "
@@ -111,7 +111,7 @@ Suite SubosHomeReadOnly__AHomeOfTheSandboxsOwnIsWrittenInside{"SubosHomeReadOnly
     expect(ne(r.out.find("self=13"), std::string::npos)) << r.transcript();
 }};
 
-Suite SubosHomeReadOnly__FetchDenyAndAskAreDecidedOutside{"SubosHomeReadOnly.FetchDenyAndAskAreDecidedOutside", tag{"area:subos"}, tag{"medium"}, clause{"PERM-FETCH-DENY"}, clause{"PERM-FETCH-ASK"}, clause{"EXIT-75"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosHomeReadOnly__FetchDenyAndAskAreDecidedOutside{"SubosHomeReadOnly.FetchDenyAndAskAreDecidedOutside", tag{"area:subos"}, tag{"medium"}, clause{"PERM-FETCH-DENY"}, clause{"PERM-FETCH-ASK"}, clause{"EXIT-75"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     expect(fatal(eq(box.home.xlings({"subos", "config", "box", "--fetch", "deny"}).exit_code, 0)));
     auto denied = box.in("xlings install -y anything; echo rc=$?");
@@ -132,7 +132,7 @@ Suite SubosHomeReadOnly__FetchDenyAndAskAreDecidedOutside{"SubosHomeReadOnly.Fet
     expect(ne(log.find("request-denied"), std::string::npos));
 }};
 
-Suite SubosHomeReadOnly__AutoFetchInstallsFromInsideAndInstallSubosFromOutside{"SubosHomeReadOnly.AutoFetchInstallsFromInsideAndInstallSubosFromOutside", tag{"area:subos"}, tag{"slow"}, clause{"PERM-FETCH-AUTO"}, clause{"PERM-INSTALL-SUBOS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::network, resource{"serial:sandbox"}, [] {
+E2E SubosHomeReadOnly__AutoFetchInstallsFromInsideAndInstallSubosFromOutside{"SubosHomeReadOnly.AutoFetchInstallsFromInsideAndInstallSubosFromOutside", tag{"area:subos"}, tag{"slow"}, clause{"PERM-FETCH-AUTO"}, clause{"PERM-INSTALL-SUBOS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::network, resource{"serial:sandbox"}, [] {
     Box box{true};
     expect(fatal(eq(box.home.xlings({"self", "init"}, {}, std::chrono::minutes(5)).exit_code, 0)));
     auto outside = box.home.xlings({"install", "-y", "ninja", "--subos", "other"}, {},
@@ -160,7 +160,7 @@ const char* kRawBrokerRequest =
     "print('REPLY', s.recv(65536).decode())\n";
 }
 
-Suite SubosHomeReadOnly__TheBrokerRunsOnlyWhatChangesThisInstance{"SubosHomeReadOnly.TheBrokerRunsOnlyWhatChangesThisInstance", tag{"area:subos"}, tag{"medium"}, clause{"OBS-PERM"}, clause{"EXIT-13"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-PERM"}, clause{"isolation:EXIT-13"}, [] {
+E2E SubosHomeReadOnly__TheBrokerRunsOnlyWhatChangesThisInstance{"SubosHomeReadOnly.TheBrokerRunsOnlyWhatChangesThisInstance", tag{"area:subos"}, tag{"medium"}, clause{"OBS-PERM"}, clause{"EXIT-13"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-PERM"}, clause{"isolation:EXIT-13"}, [] {
     Box box;
     // `interface` is what the client runs locally; run OUTSIDE, as the
     // owner, it would create an instance. The broker must refuse it.

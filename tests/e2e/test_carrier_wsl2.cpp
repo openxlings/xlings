@@ -31,7 +31,7 @@ std::string read_or_empty(const fs::path& p) {
 
 }  // namespace
 
-Suite CarrierWsl2__ItsListingIsReadInEitherEncodingAndItsNameIsTheHomes{"CarrierWsl2.ItsListingIsReadInEitherEncodingAndItsNameIsTheHomes", tag{"area:subos"}, clause{"CARRIER-WSL-LIFECYCLE"}, [] {
+E2E CarrierWsl2__ItsListingIsReadInEitherEncodingAndItsNameIsTheHomes{"CarrierWsl2.ItsListingIsReadInEitherEncodingAndItsNameIsTheHomes", tag{"area:subos"}, clause{"CARRIER-WSL-LIFECYCLE"}, [] {
     using namespace std::string_literals;
     expect(eq(w2::parse_list("Ubuntu\r\nxlings-abc\r\n"), (std::vector<std::string>{"Ubuntu", "xlings-abc"})));
     // UTF-16LE with a BOM, as wsl.exe answers without WSL_UTF8.
@@ -47,7 +47,7 @@ Suite CarrierWsl2__ItsListingIsReadInEitherEncodingAndItsNameIsTheHomes{"Carrier
 // index's MSI and the Virtual Machine Platform, each a Windows program under
 // System32 (run through the elevation door); never `wsl --install` from the
 // Microsoft Store, never a command the user types.
-Suite CarrierWsl2__ItsOneTimeSetupIsTheIndexsWslAndTheVirtualMachinePlatform{"CarrierWsl2.ItsOneTimeSetupIsTheIndexsWslAndTheVirtualMachinePlatform", tag{"area:subos"}, clause{"CARRIER-WSL-SETUP"}, [] {
+E2E CarrierWsl2__ItsOneTimeSetupIsTheIndexsWslAndTheVirtualMachinePlatform{"CarrierWsl2.ItsOneTimeSetupIsTheIndexsWslAndTheVirtualMachinePlatform", tag{"area:subos"}, clause{"CARRIER-WSL-SETUP"}, [] {
     const auto steps = w2::setup_steps("C:/h/data/xpkgs/xim-x-wsl-installer/3.0.1/wsl.msi", "C:/Windows/System32");
     expect(fatal(eq(steps.size(), 2u)));
     expect(eq(steps[0], (std::vector<std::string>{(fs::path("C:/Windows/System32") / "msiexec.exe").string(), "/i",
@@ -58,7 +58,7 @@ Suite CarrierWsl2__ItsOneTimeSetupIsTheIndexsWslAndTheVirtualMachinePlatform{"Ca
     expect(eq(w2::kSetupCommand, "xlings self doctor --isolation --fix"));
 }};
 
-Suite CarrierWsl2__TheImageTurnsInteropAndAutomountOffAndAGrantIsOnlyUnderGrant{"CarrierWsl2.TheImageTurnsInteropAndAutomountOffAndAGrantIsOnlyUnderGrant", tag{"area:subos"}, clause{"CARRIER-WSL-INTEROP-OFF"}, clause{"CARRIER-WSL-GRANT"}, [] {
+E2E CarrierWsl2__TheImageTurnsInteropAndAutomountOffAndAGrantIsOnlyUnderGrant{"CarrierWsl2.TheImageTurnsInteropAndAutomountOffAndAGrantIsOnlyUnderGrant", tag{"area:subos"}, clause{"CARRIER-WSL-INTEROP-OFF"}, clause{"CARRIER-WSL-GRANT"}, [] {
     std::string conf;
     bool init_link = false;
     for (const auto& f : w2::image_files()) {
@@ -76,7 +76,7 @@ Suite CarrierWsl2__TheImageTurnsInteropAndAutomountOffAndAGrantIsOnlyUnderGrant{
     expect(eq(w2::guest_grant(mode), 2));
 }};
 
-Suite CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{"CarrierWsl2.ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere", tag{"area:subos"}, clause{"CARRIER-WSL-LIFECYCLE"}, clause{"PLATFORM-CAPS"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{"CarrierWsl2.ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere", tag{"area:subos"}, clause{"CARRIER-WSL-LIFECYCLE"}, clause{"PLATFORM-CAPS"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("carrier-wsl2");
     const auto wsl = home.root() / "wsl";
     fs::create_directories(wsl);
@@ -215,7 +215,7 @@ Suite CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{
 // carrier runs there as `interface subos_command` and its events come back
 // (#724 §4.2): the guest's own error -- not "no error detail" -- a hook log
 // it names, fetched into this home, and a guest that failed without a word.
-Suite CarrierWsl2__AnInterfaceCallThereComesBackAsItsEvents{"CarrierWsl2.AnInterfaceCallThereComesBackAsItsEvents", tag{"area:subos"}, clause{"CARRIER-RELAY-EVENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E CarrierWsl2__AnInterfaceCallThereComesBackAsItsEvents{"CarrierWsl2.AnInterfaceCallThereComesBackAsItsEvents", tag{"area:subos"}, clause{"CARRIER-RELAY-EVENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("carrier-wsl2-relay");
     const auto wsl = home.root() / "wsl";
     fs::create_directories(wsl);

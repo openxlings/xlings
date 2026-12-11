@@ -28,7 +28,7 @@ struct Box {
 
 }  // namespace
 
-Suite SubosObserve__EveryProgramALockedSandboxRunsIsRecorded{"SubosObserve.EveryProgramALockedSandboxRunsIsRecorded", tag{"area:subos"}, tag{"medium"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-EXEC"}, [] {
+E2E SubosObserve__EveryProgramALockedSandboxRunsIsRecorded{"SubosObserve.EveryProgramALockedSandboxRunsIsRecorded", tag{"area:subos"}, tag{"medium"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-EXEC"}, [] {
     Box box;
     auto r = box.home.xlings({"subos", "exec", "box", "--sandbox=locked", "--", "/bin/sh", "-c",
                               "ls / >/dev/null; uname >/dev/null; echo done"});
@@ -50,7 +50,7 @@ Suite SubosObserve__EveryProgramALockedSandboxRunsIsRecorded{"SubosObserve.Every
     expect(static_cast<bool>(j["sessions"].back()["exec_traced"].get<bool>()));
 }};
 
-Suite SubosObserve__FilesChangedInAReadWriteMountAreListed{"SubosObserve.FilesChangedInAReadWriteMountAreListed", tag{"area:subos"}, tag{"medium"}, clause{"OBS-FS"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosObserve__FilesChangedInAReadWriteMountAreListed{"SubosObserve.FilesChangedInAReadWriteMountAreListed", tag{"area:subos"}, tag{"medium"}, clause{"OBS-FS"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto work = box.home.root() / "work";
     fs::create_directories(work);
@@ -72,7 +72,7 @@ Suite SubosObserve__FilesChangedInAReadWriteMountAreListed{"SubosObserve.FilesCh
     expect(ne(report.out.find("files changed in rw mounts"), std::string::npos)) << report.out;
 }};
 
-Suite SubosObserve__TheInterfaceReadsTheAudit{"SubosObserve.TheInterfaceReadsTheAudit", tag{"area:subos"}, tag{"medium"}, clause{"OBS-IFACE-EVENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosObserve__TheInterfaceReadsTheAudit{"SubosObserve.TheInterfaceReadsTheAudit", tag{"area:subos"}, tag{"medium"}, clause{"OBS-IFACE-EVENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     expect(fatal(eq(box.home.xlings({"subos", "exec", "box", "--sandbox", "--", "true"}).exit_code, 0)));
     auto r = box.home.xlings({"interface", "subos_events", "--args",
@@ -86,7 +86,7 @@ Suite SubosObserve__TheInterfaceReadsTheAudit{"SubosObserve.TheInterfaceReadsThe
     expect(ge(events, 2)) << r.transcript();
 }};
 
-Suite SubosObserve__TheAuditHasNamesNeverValues{"SubosObserve.TheAuditHasNamesNeverValues", tag{"area:subos"}, tag{"medium"}, clause{"OBS-REDACT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosObserve__TheAuditHasNamesNeverValues{"SubosObserve.TheAuditHasNamesNeverValues", tag{"area:subos"}, tag{"medium"}, clause{"OBS-REDACT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     expect(fatal(eq(box.home.xlings({"subos", "config", "box", "--env-pass", "GITHUB_TOKEN"}).exit_code, 0)));
     const std::map<std::string, std::string> env{{"GITHUB_TOKEN", "ghp-do-not-record-me"}};
@@ -104,7 +104,7 @@ Suite SubosObserve__TheAuditHasNamesNeverValues{"SubosObserve.TheAuditHasNamesNe
     expect(eq(all.find("also-not-me"), std::string::npos));
 }};
 
-Suite SubosObserve__InitialCommandArgumentsAreRedacted{"SubosObserve.InitialCommandArgumentsAreRedacted", tag{"area:subos"}, tag{"medium"}, clause{"OBS-REDACT"}, clause{"OBS-LIFECYCLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosObserve__InitialCommandArgumentsAreRedacted{"SubosObserve.InitialCommandArgumentsAreRedacted", tag{"area:subos"}, tag{"medium"}, clause{"OBS-REDACT"}, clause{"OBS-LIFECYCLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto r = box.home.xlings({"subos", "exec", "box", "--sandbox", "--", "/bin/sh", "-c",
                               "test -n \"$1\" && echo executed", "_", "observe-argv-secret"});
@@ -127,7 +127,7 @@ Suite SubosObserve__InitialCommandArgumentsAreRedacted{"SubosObserve.InitialComm
     expect(static_cast<bool>(started));
 }};
 
-Suite SubosObserve__LockedRefusesAnUnwritableAuditBeforeStartingTheCommand{"SubosObserve.LockedRefusesAnUnwritableAuditBeforeStartingTheCommand", tag{"area:subos"}, tag{"medium"}, clause{"OBS-AUDIT-FAIL"}, clause{"OBS-LIFECYCLE"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosObserve__LockedRefusesAnUnwritableAuditBeforeStartingTheCommand{"SubosObserve.LockedRefusesAnUnwritableAuditBeforeStartingTheCommand", tag{"area:subos"}, tag{"medium"}, clause{"OBS-AUDIT-FAIL"}, clause{"OBS-LIFECYCLE"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     const auto journal = box.home.dir() / "logs" / "subos" / "box" / "events.ndjson";
     std::error_code ec;
@@ -141,7 +141,7 @@ Suite SubosObserve__LockedRefusesAnUnwritableAuditBeforeStartingTheCommand{"Subo
     expect(!static_cast<bool>(fs::exists(box.home.dir() / "run" / "subos" / "box" / "session.json")));
 }};
 
-Suite SubosObserve__DevWarnsAndContinuesWhenTheAuditCannotBeWritten{"SubosObserve.DevWarnsAndContinuesWhenTheAuditCannotBeWritten", tag{"area:subos"}, tag{"medium"}, clause{"OBS-AUDIT-FAIL"}, clause{"OBS-LIFECYCLE"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosObserve__DevWarnsAndContinuesWhenTheAuditCannotBeWritten{"SubosObserve.DevWarnsAndContinuesWhenTheAuditCannotBeWritten", tag{"area:subos"}, tag{"medium"}, clause{"OBS-AUDIT-FAIL"}, clause{"OBS-LIFECYCLE"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     const auto journal = box.home.dir() / "logs" / "subos" / "box" / "events.ndjson";
     std::error_code ec;
@@ -154,7 +154,7 @@ Suite SubosObserve__DevWarnsAndContinuesWhenTheAuditCannotBeWritten{"SubosObserv
     expect(ne(r.out.find("AUDIT_COMMAND_RAN"), std::string::npos));
 }};
 
-Suite SubosObserve__LockedEndsALiveSessionWhenTheAuditBecomesUnwritable{"SubosObserve.LockedEndsALiveSessionWhenTheAuditBecomesUnwritable", tag{"area:subos"}, tag{"medium"}, clause{"OBS-AUDIT-FAIL"}, clause{"OBS-LIFECYCLE"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosObserve__LockedEndsALiveSessionWhenTheAuditBecomesUnwritable{"SubosObserve.LockedEndsALiveSessionWhenTheAuditBecomesUnwritable", tag{"area:subos"}, tag{"medium"}, clause{"OBS-AUDIT-FAIL"}, clause{"OBS-LIFECYCLE"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto declared = box.home.xlings({"subos", "config", "box", "--sandbox", "locked"});
     expect(fatal(eq(declared.exit_code, 0))) << declared.transcript();

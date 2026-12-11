@@ -15,7 +15,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 using Json = nlohmann::json;
 
-Suite OpenAs__AnActorTravelsAsTextAndDelegationOnlyAddsToItsChain{"OpenAs.AnActorTravelsAsTextAndDelegationOnlyAddsToItsChain", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-PRINCIPAL"}, [] {
+UTest OpenAs__AnActorTravelsAsTextAndDelegationOnlyAddsToItsChain{"OpenAs.AnActorTravelsAsTextAndDelegationOnlyAddsToItsChain", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-PRINCIPAL"}, [] {
     const auto alice = openas::parse("person:alice");
     expect(fatal(static_cast<bool>(alice)));
     expect(eq(alice->kind, openas::Kind::Person));
@@ -36,7 +36,7 @@ Suite OpenAs__AnActorTravelsAsTextAndDelegationOnlyAddsToItsChain{"OpenAs.AnActo
         expect(!static_cast<bool>(openas::parse(bad))) << bad;
 }};
 
-Suite OpenAs__EffectsNameThemselvesAndTheUndoableOnesAskFirst{"OpenAs.EffectsNameThemselvesAndTheUndoableOnesAskFirst", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, [] {
+UTest OpenAs__EffectsNameThemselvesAndTheUndoableOnesAskFirst{"OpenAs.EffectsNameThemselvesAndTheUndoableOnesAskFirst", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, [] {
     for (auto e : {openas::Effect::Read, openas::Effect::Reversible, openas::Effect::Irreversible, openas::Effect::External})
         expect(eq(openas::effect_from(openas::name_of(e)), e));
     expect(!static_cast<bool>(openas::effect_from("dangerous")));
@@ -46,7 +46,7 @@ Suite OpenAs__EffectsNameThemselvesAndTheUndoableOnesAskFirst{"OpenAs.EffectsNam
     expect(static_cast<bool>(openas::asks_first(openas::Effect::External)));
 }};
 
-Suite OpenAs__TheCheckRefusesEachBrokenClause{"OpenAs.TheCheckRefusesEachBrokenClause", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, [] {
+UTest OpenAs__TheCheckRefusesEachBrokenClause{"OpenAs.TheCheckRefusesEachBrokenClause", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, [] {
     using V = openas::Verb;
     const auto yes = openas::Param{.name = "yes", .flag = true};
     const auto failed = [](const std::vector<V>& vs, std::string_view clause) {
@@ -63,7 +63,7 @@ Suite OpenAs__TheCheckRefusesEachBrokenClause{"OpenAs.TheCheckRefusesEachBrokenC
     expect(static_cast<bool>(failed({V{.name = "rm", .summary = "x", .effect = openas::Effect::Irreversible, .options = {yes}}}, "6.6")));
 }};
 
-Suite OpenAs__LubansVerbsConformAndTheirArgumentsBecomeItsCommandLine{"OpenAs.LubansVerbsConformAndTheirArgumentsBecomeItsCommandLine", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, [] {
+UTest OpenAs__LubansVerbsConformAndTheirArgumentsBecomeItsCommandLine{"OpenAs.LubansVerbsConformAndTheirArgumentsBecomeItsCommandLine", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, [] {
     const auto verbs = luban::cli::verbs();
     const auto report = openas::conformance::check(verbs);
     for (const auto& f : report.failed) expect(false) << f;

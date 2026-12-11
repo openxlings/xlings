@@ -24,7 +24,7 @@ fs::path fresh_home(std::string_view name) {
 }
 }  // namespace
 
-Suite HomeContext__DeclaredModeAndLayoutComeFromTheMarker{"HomeContext.DeclaredModeAndLayoutComeFromTheMarker", tag{"area:home"}, clause{"HOME-CONTEXT"}, clause{"HOME-MODE-DECLARED"}, [] {
+UTest HomeContext__DeclaredModeAndLayoutComeFromTheMarker{"HomeContext.DeclaredModeAndLayoutComeFromTheMarker", tag{"area:home"}, clause{"HOME-CONTEXT"}, clause{"HOME-MODE-DECLARED"}, [] {
     auto home = fresh_home("declared");
     tk::write_file(home / ".xlings-home",
                    R"({"schema":1,"id":"abc","mode":"system","layout":2,"future":{"k":1}})");
@@ -37,7 +37,7 @@ Suite HomeContext__DeclaredModeAndLayoutComeFromTheMarker{"HomeContext.DeclaredM
     fs::remove_all(home);
 }};
 
-Suite HomeContext__AMarkerWithoutAModeIsInferredAndSaysSo{"HomeContext.AMarkerWithoutAModeIsInferredAndSaysSo", tag{"area:home"}, clause{"HOME-CONTEXT"}, [] {
+UTest HomeContext__AMarkerWithoutAModeIsInferredAndSaysSo{"HomeContext.AMarkerWithoutAModeIsInferredAndSaysSo", tag{"area:home"}, clause{"HOME-CONTEXT"}, [] {
     auto home = fresh_home("inferred");
     tk::write_file(home / ".xlings-home", R"({"schema":1,"id":"abc"})");
     auto env = h::describe(home, h::Source::Env);
@@ -48,7 +48,7 @@ Suite HomeContext__AMarkerWithoutAModeIsInferredAndSaysSo{"HomeContext.AMarkerWi
     fs::remove_all(home);
 }};
 
-Suite HomeContext__DeclareKeepsUnknownKeysAndOnlyRaisesTheLayout{"HomeContext.DeclareKeepsUnknownKeysAndOnlyRaisesTheLayout", tag{"area:home"}, clause{"HOME-KEEP-UNKNOWN-KEYS"}, clause{"HOME-MODE-DECLARED"}, [] {
+UTest HomeContext__DeclareKeepsUnknownKeysAndOnlyRaisesTheLayout{"HomeContext.DeclareKeepsUnknownKeysAndOnlyRaisesTheLayout", tag{"area:home"}, clause{"HOME-KEEP-UNKNOWN-KEYS"}, clause{"HOME-MODE-DECLARED"}, [] {
     auto home = fresh_home("declare");
     tk::write_file(home / ".xlings-home", R"({"schema":1,"id":"abc","layout":5,"future":true})");
     expect(fatal(static_cast<bool>(h::declare(home, h::Mode::User, 2).has_value())));
@@ -60,7 +60,7 @@ Suite HomeContext__DeclareKeepsUnknownKeysAndOnlyRaisesTheLayout{"HomeContext.De
     fs::remove_all(home);
 }};
 
-Suite HomeContext__AHigherLayoutAllowsOnlyReadOnlyCommands{"HomeContext.AHigherLayoutAllowsOnlyReadOnlyCommands", tag{"area:home"}, clause{"HOME-LAYOUT-READONLY"}, [] {
+UTest HomeContext__AHigherLayoutAllowsOnlyReadOnlyCommands{"HomeContext.AHigherLayoutAllowsOnlyReadOnlyCommands", tag{"area:home"}, clause{"HOME-LAYOUT-READONLY"}, [] {
     using v = std::vector<std::string_view>;
     auto ro = [](v a) { return h::is_read_only_command(a); };
     expect(static_cast<bool>(ro({"list"})));
@@ -82,7 +82,7 @@ Suite HomeContext__AHigherLayoutAllowsOnlyReadOnlyCommands{"HomeContext.AHigherL
     expect(!static_cast<bool>(newer.writable()));
 }};
 
-Suite HomeContext__ACommandDeclaresTheModeAndLayoutOnce{"HomeContext.ACommandDeclaresTheModeAndLayoutOnce", tag{"area:home"}, tag{"medium"}, clause{"HOME-MODE-DECLARED"}, cap::xlings_bin, [] {
+UTest HomeContext__ACommandDeclaresTheModeAndLayoutOnce{"HomeContext.ACommandDeclaresTheModeAndLayoutOnce", tag{"area:home"}, tag{"medium"}, clause{"HOME-MODE-DECLARED"}, cap::xlings_bin, [] {
     // A home from before the marker: the first command adopts it (writes the
     // marker) and declares what it is. No network, no `self init`.
     auto home = tk::Home::isolated("home-ctx");
@@ -96,7 +96,7 @@ Suite HomeContext__ACommandDeclaresTheModeAndLayoutOnce{"HomeContext.ACommandDec
     expect(eq(j.value("layout", 0), h::kLayout));
 }};
 
-Suite HomeContext__ANewerLayoutIsReadNeverWritten{"HomeContext.ANewerLayoutIsReadNeverWritten", tag{"area:home"}, tag{"medium"}, clause{"HOME-LAYOUT-READONLY"}, cap::xlings_bin, [] {
+UTest HomeContext__ANewerLayoutIsReadNeverWritten{"HomeContext.ANewerLayoutIsReadNeverWritten", tag{"area:home"}, tag{"medium"}, clause{"HOME-LAYOUT-READONLY"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("home-newer");
     fs::create_directories(home.dir() / "subos" / "default");
     expect(fatal(eq(home.xlings({"subos", "list"}).exit_code, 0)));
@@ -116,7 +116,7 @@ Suite HomeContext__ANewerLayoutIsReadNeverWritten{"HomeContext.ANewerLayoutIsRea
     expect(eq(nlohmann::json::parse(tk::read_file(marker))["layout"], h::kLayout + 7));
 }};
 
-Suite WriterRules__AnUnparseableDocumentIsAnErrorNotAnEmptyOne{"WriterRules.AnUnparseableDocumentIsAnErrorNotAnEmptyOne", tag{"area:home"}, clause{"HOME-KEEP-UNKNOWN-KEYS"}, [] {
+UTest WriterRules__AnUnparseableDocumentIsAnErrorNotAnEmptyOne{"WriterRules.AnUnparseableDocumentIsAnErrorNotAnEmptyOne", tag{"area:home"}, clause{"HOME-KEEP-UNKNOWN-KEYS"}, [] {
     auto home = fresh_home("writer");
     auto missing = h::read_json_for_update(home / "absent.json");
     expect(fatal(static_cast<bool>(missing.has_value())));
@@ -134,7 +134,7 @@ Suite WriterRules__AnUnparseableDocumentIsAnErrorNotAnEmptyOne{"WriterRules.AnUn
     fs::remove_all(home);
 }};
 
-Suite WriterRules__SubosNewDoesNotBlankAnUnparseableManifest{"WriterRules.SubosNewDoesNotBlankAnUnparseableManifest", tag{"area:home"}, tag{"medium"}, clause{"HOME-KEEP-UNKNOWN-KEYS"}, cap::xlings_bin, [] {
+UTest WriterRules__SubosNewDoesNotBlankAnUnparseableManifest{"WriterRules.SubosNewDoesNotBlankAnUnparseableManifest", tag{"area:home"}, tag{"medium"}, clause{"HOME-KEEP-UNKNOWN-KEYS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("writer-subos");
     fs::create_directories(home.dir() / "subos" / "default");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -149,7 +149,7 @@ Suite WriterRules__SubosNewDoesNotBlankAnUnparseableManifest{"WriterRules.SubosN
 }};
 
 // ── Deployment S and M (design §4) ───────────────────────────────────
-Suite Deployment__AUserCannotCreateOrMutateASystemLayerEvenWhenItsPathIsWritable{"Deployment.AUserCannotCreateOrMutateASystemLayerEvenWhenItsPathIsWritable", tag{"area:home"}, clause{"DEPLOY-M-SYSTEM"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+UTest Deployment__AUserCannotCreateOrMutateASystemLayerEvenWhenItsPathIsWritable{"Deployment.AUserCannotCreateOrMutateASystemLayerEvenWhenItsPathIsWritable", tag{"area:home"}, clause{"DEPLOY-M-SYSTEM"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "requires an unprivileged caller").str());
     auto home = tk::Home::isolated("system-root-authority");
     const auto layer = home.root() / "system-layer";
@@ -165,7 +165,7 @@ Suite Deployment__AUserCannotCreateOrMutateASystemLayerEvenWhenItsPathIsWritable
     expect(!static_cast<bool>(fs::exists(layer / "bin")));
 }};
 
-Suite Deployment__AnEntryIsASystemPackagesOnlyWhereRootInstallsThem{"Deployment.AnEntryIsASystemPackagesOnlyWhereRootInstallsThem", tag{"area:home"}, clause{"HOME-SYSTEM-MODE"}, [] {
+UTest Deployment__AnEntryIsASystemPackagesOnlyWhereRootInstallsThem{"Deployment.AnEntryIsASystemPackagesOnlyWhereRootInstallsThem", tag{"area:home"}, clause{"HOME-SYSTEM-MODE"}, [] {
     auto home = tk::Home::isolated("entry");
     expect(!static_cast<bool>(xlings::home::describe_entry(home.dir() / "bin" / "xlings", home.dir()).system))
         << "the home's own entry";
@@ -180,7 +180,7 @@ Suite Deployment__AnEntryIsASystemPackagesOnlyWhereRootInstallsThem{"Deployment.
     }
 }};
 
-Suite Deployment__TheSystemConfigIsADefaultTheHomeOverrides{"Deployment.TheSystemConfigIsADefaultTheHomeOverrides", tag{"area:home"}, tag{"medium"}, clause{"HOME-SYSTEM-MODE"}, cap::xlings_bin, [] {
+UTest Deployment__TheSystemConfigIsADefaultTheHomeOverrides{"Deployment.TheSystemConfigIsADefaultTheHomeOverrides", tag{"area:home"}, tag{"medium"}, clause{"HOME-SYSTEM-MODE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("sysconfig");
     const auto sys = home.root() / "etc" / "config.json";
     tk::write_file(sys, R"({"lang":"zh","mirror":"CN"})");
@@ -204,7 +204,7 @@ Suite Deployment__TheSystemConfigIsADefaultTheHomeOverrides{"Deployment.TheSyste
 }};
 
 // #640 F14: the AUR package made its shared config world-writable (766).
-Suite Deployment__ThePackageRecipesInstallNothingWorldWritable{"Deployment.ThePackageRecipesInstallNothingWorldWritable", tag{"area:home"}, clause{"F14"}, [] {
+UTest Deployment__ThePackageRecipesInstallNothingWorldWritable{"Deployment.ThePackageRecipesInstallNothingWorldWritable", tag{"area:home"}, clause{"F14"}, [] {
     const auto recipe = fs::current_path() / "config" / "aur" / "PKGBUILD";
     if (!fs::exists(recipe)) skip((std::ostringstream{} << "not run from the repository root").str());
     const auto text = tk::read_file(recipe);
@@ -218,7 +218,7 @@ Suite Deployment__ThePackageRecipesInstallNothingWorldWritable{"Deployment.ThePa
 // XLINGS_HOME; `self init --home` selects a home persistently through the raw
 // home's home.json, followed one hop; a locator naming nothing usable is
 // refused with the repair, never stepped over to another home.
-Suite HomeContext__HomeIsSelectedForOneRunByFlagAndPersistentlyByLocator{"HomeContext.HomeIsSelectedForOneRunByFlagAndPersistentlyByLocator", tag{"area:home"}, clause{"HOME-SELECT"}, cap::xlings_bin, [] {
+UTest HomeContext__HomeIsSelectedForOneRunByFlagAndPersistentlyByLocator{"HomeContext.HomeIsSelectedForOneRunByFlagAndPersistentlyByLocator", tag{"area:home"}, clause{"HOME-SELECT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("home-select");
     const auto actual = home.root() / "actual-home";
     auto init = home.xlings({"self", "init", "--home", actual.string()}, {}, std::chrono::minutes(3));

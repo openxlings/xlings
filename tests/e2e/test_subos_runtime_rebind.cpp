@@ -63,7 +63,7 @@ std::string active_(const tk::Home& home) {
 
 }  // namespace
 
-Suite SubosRuntimeRebind__TheDeclarationAndTheActiveVersionMoveTogether{"SubosRuntimeRebind.TheDeclarationAndTheActiveVersionMoveTogether", tag{"area:subos"}, clause{"RESULT-OUTCOME"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
+E2E SubosRuntimeRebind__TheDeclarationAndTheActiveVersionMoveTogether{"SubosRuntimeRebind.TheDeclarationAndTheActiveVersionMoveTogether", tag{"area:subos"}, clause{"RESULT-OUTCOME"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("subos-runtime-rebind");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

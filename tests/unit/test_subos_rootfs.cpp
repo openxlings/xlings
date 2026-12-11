@@ -50,7 +50,7 @@ fs::path target_of(const rf::Plan& p, std::string_view rel) {
 
 }  // namespace
 
-Suite SubosRootfs__AProjectionIsWhatADistributionWouldInstall{"SubosRootfs.AProjectionIsWhatADistributionWouldInstall", tag{"area:subos"}, clause{"ROOT-PROJECT"}, [] {
+UTest SubosRootfs__AProjectionIsWhatADistributionWouldInstall{"SubosRootfs.AProjectionIsWhatADistributionWouldInstall", tag{"area:subos"}, clause{"ROOT-PROJECT"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("plan");
     const auto busybox = t.dir / "xpkgs" / "busybox" / "1.0";
@@ -98,7 +98,7 @@ Suite SubosRootfs__AProjectionIsWhatADistributionWouldInstall{"SubosRootfs.AProj
     expect(eq(c->kept, "program"));
 }};
 
-Suite SubosRootfs__AGenerationSwitchIsOneRenameAndARollbackMovesThePointer{"SubosRootfs.AGenerationSwitchIsOneRenameAndARollbackMovesThePointer", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, clause{"ROOT-ROLLBACK"}, [] {
+UTest SubosRootfs__AGenerationSwitchIsOneRenameAndARollbackMovesThePointer{"SubosRootfs.AGenerationSwitchIsOneRenameAndARollbackMovesThePointer", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, clause{"ROOT-ROLLBACK"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("gen");
     const auto subos = t.dir / "subos" / "box";
@@ -166,7 +166,7 @@ Suite SubosRootfs__AGenerationSwitchIsOneRenameAndARollbackMovesThePointer{"Subo
     expect(eq(rf::generations(subos).size(), 3u));
 }};
 
-Suite SubosRootfs__StagingAndPrunePreserveEverythingNotProvenDerived{"SubosRootfs.StagingAndPrunePreserveEverythingNotProvenDerived", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, clause{"ROOT-ROLLBACK"}, [] {
+UTest SubosRootfs__StagingAndPrunePreserveEverythingNotProvenDerived{"SubosRootfs.StagingAndPrunePreserveEverythingNotProvenDerived", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, clause{"ROOT-ROLLBACK"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections require symlinks").str());
     Tmp t("ownership");
     const auto subos = t.dir / "subos/box";
@@ -189,7 +189,7 @@ Suite SubosRootfs__StagingAndPrunePreserveEverythingNotProvenDerived{"SubosRootf
     expect(!static_cast<bool>(rf::switch_to(subos, 1).has_value())) << "a modified tree cannot become a projection";
 }};
 
-Suite SubosRootfs__UnsafePlansAndForeignPointersAreRefusedWithoutWritingOutsideTheStage{"SubosRootfs.UnsafePlansAndForeignPointersAreRefusedWithoutWritingOutsideTheStage", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, [] {
+UTest SubosRootfs__UnsafePlansAndForeignPointersAreRefusedWithoutWritingOutsideTheStage{"SubosRootfs.UnsafePlansAndForeignPointersAreRefusedWithoutWritingOutsideTheStage", tag{"area:subos"}, clause{"ROOT-GEN-ATOMIC"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections require symlinks").str());
     Tmp t("unsafe-plan");
     const auto subos = t.dir / "subos";
@@ -212,7 +212,7 @@ Suite SubosRootfs__UnsafePlansAndForeignPointersAreRefusedWithoutWritingOutsideT
         expect(!static_cast<bool>(entry.path().filename().string().starts_with(".xlings-stage-")));
 }};
 
-Suite SubosRootfs__MachineStateIsFilledNeverOverwritten{"SubosRootfs.MachineStateIsFilledNeverOverwritten", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
+UTest SubosRootfs__MachineStateIsFilledNeverOverwritten{"SubosRootfs.MachineStateIsFilledNeverOverwritten", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root trees are Linux").str());
     Tmp t("etc");
     const auto root = t.dir / "root";
@@ -262,7 +262,7 @@ Suite SubosRootfs__MachineStateIsFilledNeverOverwritten{"SubosRootfs.MachineStat
     expect(static_cast<bool>(usersAgain->empty())) << "nothing twice";
 }};
 
-Suite SubosRootfs__LayoutPreservesForeignStagingAndReportsMachineStateConflicts{"SubosRootfs.LayoutPreservesForeignStagingAndReportsMachineStateConflicts", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
+UTest SubosRootfs__LayoutPreservesForeignStagingAndReportsMachineStateConflicts{"SubosRootfs.LayoutPreservesForeignStagingAndReportsMachineStateConflicts", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root trees require symlinks").str());
     Tmp t("layout-conflict");
     const auto root = t.dir / "root";
@@ -276,7 +276,7 @@ Suite SubosRootfs__LayoutPreservesForeignStagingAndReportsMachineStateConflicts{
     expect(eq(tk::read_file(root / "tmp"), "user-owned file"));
 }};
 
-Suite SubosRootfs__MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData{"SubosRootfs.MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
+UTest SubosRootfs__MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData{"SubosRootfs.MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "anchored root machine writes require POSIX").str());
     Tmp t("etc-escape");
     const auto root = t.dir / "root";
@@ -315,7 +315,7 @@ Suite SubosRootfs__MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData{"Su
     expect(!static_cast<bool>(fs::exists(outside / "root")));
 }};
 
-Suite SubosRootfs__FactoryProjectionLeavesUseLexicalDestinationsAndPrivateAccountCopies{"SubosRootfs.FactoryProjectionLeavesUseLexicalDestinationsAndPrivateAccountCopies", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
+UTest SubosRootfs__FactoryProjectionLeavesUseLexicalDestinationsAndPrivateAccountCopies{"SubosRootfs.FactoryProjectionLeavesUseLexicalDestinationsAndPrivateAccountCopies", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "anchored root machine writes require POSIX").str());
     Tmp t("factory-source-link");
     const auto root = t.dir / "root";
@@ -347,7 +347,7 @@ Suite SubosRootfs__FactoryProjectionLeavesUseLexicalDestinationsAndPrivateAccoun
     expect(eq(tk::read_file(root / "etc" / "passwd"), machine_passwd));
 }};
 
-Suite SubosRootfs__SysusersRefusesUnknownLinksAndSharedFilesWithoutChangingTheirTargets{"SubosRootfs.SysusersRefusesUnknownLinksAndSharedFilesWithoutChangingTheirTargets", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
+UTest SubosRootfs__SysusersRefusesUnknownLinksAndSharedFilesWithoutChangingTheirTargets{"SubosRootfs.SysusersRefusesUnknownLinksAndSharedFilesWithoutChangingTheirTargets", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "anchored root machine writes require POSIX").str());
     Tmp t("sysusers-links");
     const auto etc = t.dir / "root" / "etc";
@@ -366,7 +366,7 @@ Suite SubosRootfs__SysusersRefusesUnknownLinksAndSharedFilesWithoutChangingTheir
     expect(!static_cast<bool>(fs::exists(etc / "group")));
 }};
 
-Suite SubosRootfs__AnchoredMachineDirectoryKeepsItsAuthorityWhenThePathIsReplaced{"SubosRootfs.AnchoredMachineDirectoryKeepsItsAuthorityWhenThePathIsReplaced", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
+UTest SubosRootfs__AnchoredMachineDirectoryKeepsItsAuthorityWhenThePathIsReplaced{"SubosRootfs.AnchoredMachineDirectoryKeepsItsAuthorityWhenThePathIsReplaced", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "anchored root machine writes require POSIX").str());
     Tmp t("etc-anchored");
     const auto etc = t.dir / "root" / "etc";
@@ -387,7 +387,7 @@ Suite SubosRootfs__AnchoredMachineDirectoryKeepsItsAuthorityWhenThePathIsReplace
     expect(!static_cast<bool>(fs::exists(t.dir / "root" / "escaped")));
 }};
 
-Suite SubosBoot__ATrialIsUsedOnceAndAnUnconfirmedDefaultFallsBack{"SubosBoot.ATrialIsUsedOnceAndAnUnconfirmedDefaultFallsBack", tag{"area:subos"}, clause{"BOOT-ONCE-FALLBACK"}, [] {
+UTest SubosBoot__ATrialIsUsedOnceAndAnUnconfirmedDefaultFallsBack{"SubosBoot.ATrialIsUsedOnceAndAnUnconfirmedDefaultFallsBack", tag{"area:subos"}, clause{"BOOT-ONCE-FALLBACK"}, [] {
     auto all = [](std::string_view) { return true; };
     bt::Config c;
     c.default_entry = "core";
@@ -424,7 +424,7 @@ Suite SubosBoot__ATrialIsUsedOnceAndAnUnconfirmedDefaultFallsBack{"SubosBoot.ATr
     expect(static_cast<bool>(again.good));
 }};
 
-Suite SubosRoles__EveryOperationOnEveryKindAndRoleHasOneAnswer{"SubosRoles.EveryOperationOnEveryKindAndRoleHasOneAnswer", tag{"area:subos"}, clause{"ROOT-ROLE-TABLE"}, [] {
+UTest SubosRoles__EveryOperationOnEveryKindAndRoleHasOneAnswer{"SubosRoles.EveryOperationOnEveryKindAndRoleHasOneAnswer", tag{"area:subos"}, clause{"ROOT-ROLE-TABLE"}, [] {
     const rl::Role none{}, host{.host = true}, entry{.boot_entry = true};
     for (auto op : rl::kOps) {
         for (auto kind : {rl::Kind::View, rl::Kind::Rootfs}) {
@@ -451,7 +451,7 @@ Suite SubosRoles__EveryOperationOnEveryKindAndRoleHasOneAnswer{"SubosRoles.Every
     expect(!static_cast<bool>(rl::kind_from_string("vm").has_value()));
 }};
 
-Suite SubosRootfs__RunningProjectionAcceptsAPinnedGenerationAndRejectsAnUnrelatedUsr{"SubosRootfs.RunningProjectionAcceptsAPinnedGenerationAndRejectsAnUnrelatedUsr", tag{"area:subos"}, clause{"ROOT-LIBSEARCH"}, clause{"ROOT-GEN-ATOMIC"}, [] {
+UTest SubosRootfs__RunningProjectionAcceptsAPinnedGenerationAndRejectsAnUnrelatedUsr{"SubosRootfs.RunningProjectionAcceptsAPinnedGenerationAndRejectsAnUnrelatedUsr", tag{"area:subos"}, clause{"ROOT-LIBSEARCH"}, clause{"ROOT-GEN-ATOMIC"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "requires directory symlinks").str());
     Tmp t("running-projection");
     const auto scope = t.dir / "home/subos/box";
@@ -477,7 +477,7 @@ Suite SubosRootfs__RunningProjectionAcceptsAPinnedGenerationAndRejectsAnUnrelate
     expect(!static_cast<bool>(rf::running_projection(machine, scope)));
 }};
 
-Suite SubosRootfs__AShareDirectoryManyPackagesWriteIntoIsMergedFileByFile{"SubosRootfs.AShareDirectoryManyPackagesWriteIntoIsMergedFileByFile", tag{"area:subos"}, clause{"LUBAN-SHARE-PROJECTION"}, [] {
+UTest SubosRootfs__AShareDirectoryManyPackagesWriteIntoIsMergedFileByFile{"SubosRootfs.AShareDirectoryManyPackagesWriteIntoIsMergedFileByFile", tag{"area:subos"}, clause{"LUBAN-SHARE-PROJECTION"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("share");
     const auto foot = t.dir / "xpkgs" / "foot" / "1.0";
@@ -509,7 +509,7 @@ Suite SubosRootfs__AShareDirectoryManyPackagesWriteIntoIsMergedFileByFile{"Subos
 // a name several have is merged one level down; a file two packages both have
 // is a conflict, reported. Upstream programs that name /usr/lib/qt6/plugins or
 // /usr/libexec find them.
-Suite SubosRootfs__ALibDirectoryAndLibexecReachTheirFhsPaths{"SubosRootfs.ALibDirectoryAndLibexecReachTheirFhsPaths", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
+UTest SubosRootfs__ALibDirectoryAndLibexecReachTheirFhsPaths{"SubosRootfs.ALibDirectoryAndLibexecReachTheirFhsPaths", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("libexec");
     const auto qtbase = t.dir / "xpkgs" / "qt-base" / "6.0";
@@ -545,7 +545,7 @@ Suite SubosRootfs__ALibDirectoryAndLibexecReachTheirFhsPaths{"SubosRootfs.ALibDi
     expect(ne(std::ranges::find(p.conflicts, "usr/libexec/helper", &rf::Conflict::rel), p.conflicts.end()));
 }};
 
-Suite SubosRootfs__ALinkNeverHasALinkAboveOrBelowIt{"SubosRootfs.ALinkNeverHasALinkAboveOrBelowIt", tag{"area:subos"}, clause{"LUBAN-SHARE-PROJECTION"}, [] {
+UTest SubosRootfs__ALinkNeverHasALinkAboveOrBelowIt{"SubosRootfs.ALinkNeverHasALinkAboveOrBelowIt", tag{"area:subos"}, clause{"LUBAN-SHARE-PROJECTION"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("nested");
     const auto a = t.dir / "xpkgs" / "a" / "1.0";
@@ -561,7 +561,7 @@ Suite SubosRootfs__ALinkNeverHasALinkAboveOrBelowIt{"SubosRootfs.ALinkNeverHasAL
     expect(ne(std::ranges::find(p.conflicts, "usr/share/doc", &rf::Conflict::rel), p.conflicts.end()));
 }};
 
-Suite SubosRootfs__ADirectoryOfAGenerationIsAMountPointNotALinkIntoTheStore{"SubosRootfs.ADirectoryOfAGenerationIsAMountPointNotALinkIntoTheStore", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
+UTest SubosRootfs__ADirectoryOfAGenerationIsAMountPointNotALinkIntoTheStore{"SubosRootfs.ADirectoryOfAGenerationIsAMountPointNotALinkIntoTheStore", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("mounts");
     const auto subos = t.dir / "subos" / "box";
@@ -586,7 +586,7 @@ Suite SubosRootfs__ADirectoryOfAGenerationIsAMountPointNotALinkIntoTheStore{"Sub
     expect(eq(*again, *first)) << "the same records in the same form are the same generation";
 }};
 
-Suite SubosRootfs__WhatTheHostReadsAndAnImageThatMountsNothingKeepTheirLinks{"SubosRootfs.WhatTheHostReadsAndAnImageThatMountsNothingKeepTheirLinks", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
+UTest SubosRootfs__WhatTheHostReadsAndAnImageThatMountsNothingKeepTheirLinks{"SubosRootfs.WhatTheHostReadsAndAnImageThatMountsNothingKeepTheirLinks", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("linked");
     const auto factory = t.dir / "template" / "share" / "factory";
@@ -624,7 +624,7 @@ Suite SubosRootfs__WhatTheHostReadsAndAnImageThatMountsNothingKeepTheirLinks{"Su
     expect(ne(*remounted, *l));
 }};
 
-Suite SubosRootfs__AnExportedRootKeepsTheLinkAndAPathOfTheRootIsReadThroughItsUsr{"SubosRootfs.AnExportedRootKeepsTheLinkAndAPathOfTheRootIsReadThroughItsUsr", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
+UTest SubosRootfs__AnExportedRootKeepsTheLinkAndAPathOfTheRootIsReadThroughItsUsr{"SubosRootfs.AnExportedRootKeepsTheLinkAndAPathOfTheRootIsReadThroughItsUsr", tag{"area:subos"}, clause{"LUBAN-FHS-PATHS"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root trees are Linux").str());
     Tmp t("forms");
     const auto home = fs::path("/xlings");
@@ -647,7 +647,7 @@ Suite SubosRootfs__AnExportedRootKeepsTheLinkAndAPathOfTheRootIsReadThroughItsUs
 
 // A root's layout, read off the tree (design 2026-10-18 §9): /usr a link is the
 // layout before 2026.10.16.1 (1), a mount point the one after (2).
-Suite SubosRootfs__ARootsLayoutIsWhatItsTreeIs{"SubosRootfs.ARootsLayoutIsWhatItsTreeIs", tag{"area:subos"}, clause{"LUBAN-CAPS"}, [] {
+UTest SubosRootfs__ARootsLayoutIsWhatItsTreeIs{"SubosRootfs.ARootsLayoutIsWhatItsTreeIs", tag{"area:subos"}, clause{"LUBAN-CAPS"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root projections are Linux").str());
     Tmp t("layout");
     expect(eq(rf::layout_of(t.dir / "none"), 0));
@@ -661,7 +661,7 @@ Suite SubosRootfs__ARootsLayoutIsWhatItsTreeIs{"SubosRootfs.ARootsLayoutIsWhatIt
     expect(eq(rf::kLayout, 2));
 }};
 
-Suite SubosRootfs__ASystemHasAMachineIdAndThisComputersZoneUnlessItSetItsOwn{"SubosRootfs.ASystemHasAMachineIdAndThisComputersZoneUnlessItSetItsOwn", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
+UTest SubosRootfs__ASystemHasAMachineIdAndThisComputersZoneUnlessItSetItsOwn{"SubosRootfs.ASystemHasAMachineIdAndThisComputersZoneUnlessItSetItsOwn", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     // Part 2 J43: no machine-id, and a machine ran on UTC.
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root trees are Linux").str());
     namespace re = xlings::subos::root_etc;

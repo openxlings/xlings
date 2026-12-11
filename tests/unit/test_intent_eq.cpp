@@ -210,7 +210,7 @@ std::vector<Case> cases() {
 
 }  // namespace
 
-Suite IntentEq__TheCompiledSandboxIsByteIdenticalToTheRecordedGolden{"IntentEq.TheCompiledSandboxIsByteIdenticalToTheRecordedGolden", tag{"area:subos"}, clause{"INTENT-EQ"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest IntentEq__TheCompiledSandboxIsByteIdenticalToTheRecordedGolden{"IntentEq.TheCompiledSandboxIsByteIdenticalToTheRecordedGolden", tag{"area:subos"}, clause{"INTENT-EQ"}, except{mcpplibs::mtest::platform::windows}, [] {
     // One line per case: its name, a summary, and the sha256 of everything
     // it compiled to (description, argv, environment). A difference prints
     // the whole of what it compiles to now.

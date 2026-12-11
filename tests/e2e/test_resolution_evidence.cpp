@@ -27,7 +27,7 @@ nlohmann::json local_indexes(const fs::path& fixture) {
 }
 } // namespace
 
-Suite ResolutionEvidence__FreshLeafAndExplicitMigrationAreCheckedBeforeSuccess{"ResolutionEvidence.FreshLeafAndExplicitMigrationAreCheckedBeforeSuccess", tag{"area:xim"}, clause{"HOME-LAYER-RESOLVE"}, cap::xlings_bin, [] {
+E2E ResolutionEvidence__FreshLeafAndExplicitMigrationAreCheckedBeforeSuccess{"ResolutionEvidence.FreshLeafAndExplicitMigrationAreCheckedBeforeSuccess", tag{"area:xim"}, clause{"HOME-LAYER-RESOLVE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("resolution-evidence");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -78,7 +78,7 @@ Suite ResolutionEvidence__FreshLeafAndExplicitMigrationAreCheckedBeforeSuccess{"
     expect(eq(tk::read_file(evidence / "sentinel"), "must survive failed recording"));
 }};
 
-Suite EntryActivationE2E__ARecipeCannotClaimTheSharedEntryInAFreshHome{"EntryActivationE2E.ARecipeCannotClaimTheSharedEntryInAFreshHome", tag{"area:xim"}, cap::xlings_bin, [] {
+E2E EntryActivationE2E__ARecipeCannotClaimTheSharedEntryInAFreshHome{"EntryActivationE2E.ARecipeCannotClaimTheSharedEntryInAFreshHome", tag{"area:xim"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("entry-activation-forgery");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -115,7 +115,7 @@ Suite EntryActivationE2E__ARecipeCannotClaimTheSharedEntryInAFreshHome{"EntryAct
     expect(eq(home.xlings({"--version"}).exit_code, 0));
 }};
 
-Suite HomeLayerInstall__BorrowedPayloadUsesTheCurrentScopeAndAReadonlyWorker{"HomeLayerInstall.BorrowedPayloadUsesTheCurrentScopeAndAReadonlyWorker", tag{"area:xim"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:HOME-LAYER-RESOLVE"}, [] {
+E2E HomeLayerInstall__BorrowedPayloadUsesTheCurrentScopeAndAReadonlyWorker{"HomeLayerInstall.BorrowedPayloadUsesTheCurrentScopeAndAReadonlyWorker", tag{"area:xim"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:HOME-LAYER-RESOLVE"}, [] {
     using Json = nlohmann::json;
     auto user = tk::Home::isolated("borrowed-install");
     expect(fatal(static_cast<bool>(user.seed_sandbox_backend())));
@@ -193,7 +193,7 @@ Suite HomeLayerInstall__BorrowedPayloadUsesTheCurrentScopeAndAReadonlyWorker{"Ho
     expect(eq(scope.at("configured").at("fixture:layer-recipe@1.0.0").get<int>(), 0));
 }};
 
-Suite InstallerMaterialization__AUserFileRefusesTheWholeRegistrationBeforeMetadataChanges{"InstallerMaterialization.AUserFileRefusesTheWholeRegistrationBeforeMetadataChanges", tag{"area:xim"}, cap::xlings_bin, [] {
+E2E InstallerMaterialization__AUserFileRefusesTheWholeRegistrationBeforeMetadataChanges{"InstallerMaterialization.AUserFileRefusesTheWholeRegistrationBeforeMetadataChanges", tag{"area:xim"}, cap::xlings_bin, [] {
     using Json = nlohmann::json;
     auto home = tk::Home::isolated("installer-user-file");
     const auto repo = home.root() / "index";

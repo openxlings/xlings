@@ -27,7 +27,7 @@ fs::path scratch(std::string_view name) {
 
 }  // namespace
 
-Suite KeptRecipe__TheLibsAreTheClosureOfWhatTheRecipeImports{"KeptRecipe.TheLibsAreTheClosureOfWhatTheRecipeImports", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, [] {
+UTest KeptRecipe__TheLibsAreTheClosureOfWhatTheRecipeImports{"KeptRecipe.TheLibsAreTheClosureOfWhatTheRecipeImports", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, [] {
     const auto dir = scratch("closure");
     const auto libs = dir / "libs";
     tk::write_file(libs / "a.lua", "import(\"xim.pkgindex.b\")\nreturn {}\n");
@@ -41,7 +41,7 @@ Suite KeptRecipe__TheLibsAreTheClosureOfWhatTheRecipeImports{"KeptRecipe.TheLibs
     fs::remove_all(dir);
 }};
 
-Suite KeptRecipe__KeepingReplacesEitherLayoutWithTheIndexOfOne{"KeptRecipe.KeepingReplacesEitherLayoutWithTheIndexOfOne", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, [] {
+UTest KeptRecipe__KeepingReplacesEitherLayoutWithTheIndexOfOne{"KeptRecipe.KeepingReplacesEitherLayoutWithTheIndexOfOne", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, [] {
     const auto dir = scratch("layout");
     const auto payload = dir / "payload";
     const auto libs = dir / "libs";
@@ -75,7 +75,7 @@ Suite KeptRecipe__KeepingReplacesEitherLayoutWithTheIndexOfOne{"KeptRecipe.Keepi
     fs::remove_all(dir);
 }};
 
-Suite KeptRecipe__AKeptRecipeThatCannotBeReadIsAnErrorNotNone{"KeptRecipe.AKeptRecipeThatCannotBeReadIsAnErrorNotNone", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest KeptRecipe__AKeptRecipeThatCannotBeReadIsAnErrorNotNone{"KeptRecipe.AKeptRecipeThatCannotBeReadIsAnErrorNotNone", tag{"area:xim"}, clause{"XPKG-SNAPSHOT-LIBS"}, only{mcpplibs::mtest::platform::linux}, [] {
     const auto dir = scratch("unreadable");
     const auto payload = dir / "payload";
     expect(!static_cast<bool>(xim::kept_recipe(payload).value().has_value()));   // kept none

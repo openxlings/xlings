@@ -30,7 +30,7 @@ struct Box {
 
 }  // namespace
 
-Suite SubosExec__ArgvIsPassedVerbatimAndTheExitCodeIsTheCommands{"SubosExec.ArgvIsPassedVerbatimAndTheExitCodeIsTheCommands", tag{"area:subos"}, tag{"medium"}, clause{"F16"}, clause{"EXIT-CMD"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E SubosExec__ArgvIsPassedVerbatimAndTheExitCodeIsTheCommands{"SubosExec.ArgvIsPassedVerbatimAndTheExitCodeIsTheCommands", tag{"area:subos"}, tag{"medium"}, clause{"F16"}, clause{"EXIT-CMD"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     Box box;
     // No shell between us and the command: the space and the quote arrive as
     // one argument each, untouched.
@@ -41,7 +41,7 @@ Suite SubosExec__ArgvIsPassedVerbatimAndTheExitCodeIsTheCommands{"SubosExec.Argv
     expect(eq(r.err.find("entering"), std::string::npos)) << "exec announces nothing";
 }};
 
-Suite SubosExec__TheExitCodeTable{"SubosExec.TheExitCodeTable", tag{"area:subos"}, tag{"medium"}, clause{"EXIT-125"}, clause{"EXIT-126"}, clause{"EXIT-127"}, clause{"EXIT-124"}, clause{"EXIT-SIGNAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosExec__TheExitCodeTable{"SubosExec.TheExitCodeTable", tag{"area:subos"}, tag{"medium"}, clause{"EXIT-125"}, clause{"EXIT-126"}, clause{"EXIT-127"}, clause{"EXIT-124"}, clause{"EXIT-SIGNAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     expect(eq(box.exec({"nosuch", "--", "true"}).exit_code, 125)) << "no such instance";
     expect(eq(box.exec({"box", "--sandbox", "--", "no-such-program"}).exit_code, 127));
@@ -57,7 +57,7 @@ Suite SubosExec__TheExitCodeTable{"SubosExec.TheExitCodeTable", tag{"area:subos"
     expect(eq(result["mode"], "sandbox"));
 }};
 
-Suite SubosExec__StartRunsAHotSessionThatExecJoinsAndStopEnds{"SubosExec.StartRunsAHotSessionThatExecJoinsAndStopEnds", tag{"area:subos"}, tag{"medium"}, clause{"SES-START-STOP"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosExec__StartRunsAHotSessionThatExecJoinsAndStopEnds{"SubosExec.StartRunsAHotSessionThatExecJoinsAndStopEnds", tag{"area:subos"}, tag{"medium"}, clause{"SES-START-STOP"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto s = box.home.xlings({"subos", "start", "box", "--ttl", "60"});
     expect(fatal(eq(s.exit_code, 0))) << s.transcript();
@@ -70,7 +70,7 @@ Suite SubosExec__StartRunsAHotSessionThatExecJoinsAndStopEnds{"SubosExec.StartRu
     expect(!static_cast<bool>(fs::exists(box.home.dir() / "run" / "subos" / "box" / "session.json")));
 }};
 
-Suite SubosExec__ATemporaryInstanceGoesAndItsAuditStays{"SubosExec.ATemporaryInstanceGoesAndItsAuditStays", tag{"area:subos"}, tag{"medium"}, clause{"SES-TEMP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosExec__ATemporaryInstanceGoesAndItsAuditStays{"SubosExec.ATemporaryInstanceGoesAndItsAuditStays", tag{"area:subos"}, tag{"medium"}, clause{"SES-TEMP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto r = box.exec({"--temp", "--sandbox", "--json", "--", "/bin/sh", "-c", "echo t; exit 2"});
     expect(eq(r.exit_code, 2)) << r.transcript();
@@ -84,7 +84,7 @@ Suite SubosExec__ATemporaryInstanceGoesAndItsAuditStays{"SubosExec.ATemporaryIns
     expect(eq(list.out.find(name), std::string::npos)) << "unregistered too";
 }};
 
-Suite SubosExec__CpCopiesIntoAndOutOfTheInstancesOwnTreesOnly{"SubosExec.CpCopiesIntoAndOutOfTheInstancesOwnTreesOnly", tag{"area:subos"}, tag{"medium"}, clause{"SES-CP"}, cap::xlings_bin, [] {
+E2E SubosExec__CpCopiesIntoAndOutOfTheInstancesOwnTreesOnly{"SubosExec.CpCopiesIntoAndOutOfTheInstancesOwnTreesOnly", tag{"area:subos"}, tag{"medium"}, clause{"SES-CP"}, cap::xlings_bin, [] {
     Box box;
     auto host_file = box.home.root() / "in.txt";
     tk::write_file(host_file, "payload");
@@ -104,7 +104,7 @@ Suite SubosExec__CpCopiesIntoAndOutOfTheInstancesOwnTreesOnly{"SubosExec.CpCopie
 // What the instance planted in its own tree must not steer the owner's copy
 // (docker's CVE-2018-15664 shape): a link is replaced or copied as a link,
 // never written or read through.
-Suite SubosExec__CpNeverFollowsALinkTheInstancePlanted{"SubosExec.CpNeverFollowsALinkTheInstancePlanted", tag{"area:subos"}, tag{"medium"}, clause{"SES-CP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, tag{"proves:isolation"}, clause{"isolation:SES-CP"}, [] {
+E2E SubosExec__CpNeverFollowsALinkTheInstancePlanted{"SubosExec.CpNeverFollowsALinkTheInstancePlanted", tag{"area:subos"}, tag{"medium"}, clause{"SES-CP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, tag{"proves:isolation"}, clause{"isolation:SES-CP"}, [] {
     Box box;
     const auto tmp = box.home.dir() / "subos" / "box" / "tmp";
     const auto victim = box.home.root() / "owner-bashrc";
@@ -137,7 +137,7 @@ Suite SubosExec__CpNeverFollowsALinkTheInstancePlanted{"SubosExec.CpNeverFollows
     expect(static_cast<bool>(fs::is_symlink(got))) << "the link's target was read on the owner's behalf";
 }};
 
-Suite SubosExec__TheInterfaceRunsArgvAndReturnsTheExitCode{"SubosExec.TheInterfaceRunsArgvAndReturnsTheExitCode", tag{"area:subos"}, tag{"medium"}, clause{"F16"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E SubosExec__TheInterfaceRunsArgvAndReturnsTheExitCode{"SubosExec.TheInterfaceRunsArgvAndReturnsTheExitCode", tag{"area:subos"}, tag{"medium"}, clause{"F16"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     Box box;
     nlohmann::json args{{"name", "box"}, {"argv", {"/bin/sh", "-c", "echo from-iface; exit 3"}}};
     auto r = box.home.xlings({"interface", "subos_exec", "--args", args.dump()});
@@ -153,7 +153,7 @@ Suite SubosExec__TheInterfaceRunsArgvAndReturnsTheExitCode{"SubosExec.TheInterfa
     expect(eq(*exitCode, 3));
 }};
 
-Suite SubosExec__TheInterfaceSaysWhatASubosDeclaresForItsPrograms{"SubosExec.TheInterfaceSaysWhatASubosDeclaresForItsPrograms", tag{"area:subos"}, tag{"medium"}, clause{"IFACE-SUBOS-ENV"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E SubosExec__TheInterfaceSaysWhatASubosDeclaresForItsPrograms{"SubosExec.TheInterfaceSaysWhatASubosDeclaresForItsPrograms", tag{"area:subos"}, tag{"medium"}, clause{"IFACE-SUBOS-ENV"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     Box box;
     // What a package's config declares (subos.env), as it is recorded: the
     // active version's section counts, a dormant one's does not.

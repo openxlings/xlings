@@ -12,7 +12,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-Suite HttpFixture__DefaultHomeInitializesAndInstallsThroughItsOwnedLoopbackMirror{"HttpFixture.DefaultHomeInitializesAndInstallsThroughItsOwnedLoopbackMirror", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, cap::xlings_bin, [] {
+E2E HttpFixture__DefaultHomeInitializesAndInstallsThroughItsOwnedLoopbackMirror{"HttpFixture.DefaultHomeInitializesAndInstallsThroughItsOwnedLoopbackMirror", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("default-http");
     const auto config = nlohmann::json::parse(tk::read_file(home.dir() / ".xlings.json"));
     const auto base = xlings::test::index_fixture::url();

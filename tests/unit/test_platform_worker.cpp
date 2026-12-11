@@ -11,7 +11,7 @@ namespace fs = std::filesystem;
 namespace tk = xlings::test;
 namespace worker = xlings::platform::worker;
 
-Suite PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformWorker.RecipeCaptureIncludesBothStreamsAndExecChildren", [] {
+UTest PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformWorker.RecipeCaptureIncludesBothStreamsAndExecChildren", [] {
     if constexpr (!tk::is_posix)
         skip((std::ostringstream{} << "fork-based child output test is POSIX only").str());
     auto home = tk::Home::isolated("worker-capture");
@@ -45,7 +45,7 @@ Suite PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformW
     expect(eq(tk::read_file(next), "restored and recaptured\n"));
 }};
 
-Suite PlatformWorker__RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure{"PlatformWorker.RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure", [] {
+UTest PlatformWorker__RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure{"PlatformWorker.RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure", [] {
     auto home = tk::Home::isolated("worker-log-type");
     const auto directory = home.root() / "directory";
     fs::create_directory(directory);
@@ -73,7 +73,7 @@ Suite PlatformWorker__RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure
     }
 }};
 
-Suite PlatformWorker__OwnedLogReadsRefuseTraversalAndNonRegularFiles{"PlatformWorker.OwnedLogReadsRefuseTraversalAndNonRegularFiles", [] {
+UTest PlatformWorker__OwnedLogReadsRefuseTraversalAndNonRegularFiles{"PlatformWorker.OwnedLogReadsRefuseTraversalAndNonRegularFiles", [] {
     auto home = tk::Home::isolated("worker-log-read");
     tk::write_file(home.root() / "output.log", "diagnostic output");
     const auto text = worker::read_log(home.root(), "output.log");

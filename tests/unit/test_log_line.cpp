@@ -44,7 +44,7 @@ std::vector<std::string> lines_of(std::string_view text) {
 
 }  // namespace
 
-Suite LogLine__SingleLineCarriesItsPrefix{"LogLine.SingleLineCarriesItsPrefix", [] {
+UTest LogLine__SingleLineCarriesItsPrefix{"LogLine.SingleLineCarriesItsPrefix", [] {
     xlings::log::enable_color(false);
     xlings::log::clear_context();
 
@@ -63,7 +63,7 @@ Suite LogLine__SingleLineCarriesItsPrefix{"LogLine.SingleLineCarriesItsPrefix", 
 // The downloader's mirror-candidate list is a real multi-line message and was
 // hand-indenting with "\n    " to compensate. This is that behaviour, done in
 // one place for every caller.
-Suite LogLine__ContinuationLinesAreIndentedToThePrefixWidth{"LogLine.ContinuationLinesAreIndentedToThePrefixWidth", [] {
+UTest LogLine__ContinuationLinesAreIndentedToThePrefixWidth{"LogLine.ContinuationLinesAreIndentedToThePrefixWidth", [] {
     xlings::log::enable_color(false);
     xlings::log::clear_context();
 
@@ -79,7 +79,7 @@ Suite LogLine__ContinuationLinesAreIndentedToThePrefixWidth{"LogLine.Continuatio
     expect(eq(got[2], "         https://b/x.tgz"));
 }};
 
-Suite LogLine__ContextTagWidensTheIndent{"LogLine.ContextTagWidensTheIndent", [] {
+UTest LogLine__ContextTagWidensTheIndent{"LogLine.ContextTagWidensTheIndent", [] {
     xlings::log::enable_color(false);
     xlings::log::set_context("gcc");
 
@@ -94,7 +94,7 @@ Suite LogLine__ContextTagWidensTheIndent{"LogLine.ContextTagWidensTheIndent", []
     expect(eq(got[1], "               two"));
 }};
 
-Suite LogLine__WarningsGoToStderrAsOneLine{"LogLine.WarningsGoToStderrAsOneLine", [] {
+UTest LogLine__WarningsGoToStderrAsOneLine{"LogLine.WarningsGoToStderrAsOneLine", [] {
     xlings::log::enable_color(false);
     xlings::log::clear_context();
 
@@ -112,7 +112,7 @@ Suite LogLine__WarningsGoToStderrAsOneLine{"LogLine.WarningsGoToStderrAsOneLine"
 // starts with a known prefix or is a continuation indent. A torn line -- a
 // prefix with another thread's message welded onto it -- is what the lock
 // exists to prevent, and what this fails on.
-Suite LogLine__ConcurrentLoggersDoNotTearEachOthersLines{"LogLine.ConcurrentLoggersDoNotTearEachOthersLines", [] {
+UTest LogLine__ConcurrentLoggersDoNotTearEachOthersLines{"LogLine.ConcurrentLoggersDoNotTearEachOthersLines", [] {
     xlings::log::enable_color(false);
     xlings::log::clear_context();
 
@@ -148,7 +148,7 @@ Suite LogLine__ConcurrentLoggersDoNotTearEachOthersLines{"LogLine.ConcurrentLogg
 // trailing newline that produces a final line consisting only of spaces --
 // invisible on a terminal, and trailing whitespace everywhere the output is
 // captured. Found by re-reading the loop, not by any test failing.
-Suite LogLine__TrailingNewlineDoesNotProduceALineOfSpaces{"LogLine.TrailingNewlineDoesNotProduceALineOfSpaces", [] {
+UTest LogLine__TrailingNewlineDoesNotProduceALineOfSpaces{"LogLine.TrailingNewlineDoesNotProduceALineOfSpaces", [] {
     xlings::log::enable_color(false);
     xlings::log::clear_context();
 
@@ -160,7 +160,7 @@ Suite LogLine__TrailingNewlineDoesNotProduceALineOfSpaces{"LogLine.TrailingNewli
 }};
 
 // And the message keeps exactly one terminator either way.
-Suite LogLine__MessageWithoutNewlineGetsExactlyOne{"LogLine.MessageWithoutNewlineGetsExactlyOne", [] {
+UTest LogLine__MessageWithoutNewlineGetsExactlyOne{"LogLine.MessageWithoutNewlineGetsExactlyOne", [] {
     xlings::log::enable_color(false);
     xlings::log::clear_context();
 

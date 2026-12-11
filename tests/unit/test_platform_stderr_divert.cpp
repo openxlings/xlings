@@ -12,7 +12,7 @@ namespace libc = mcpplibs::mwrap::libc::macros;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 
-Suite PlatformStderr__ALineDivertedGoesToItsSinkAndTheOthersStay{"PlatformStderr.ALineDivertedGoesToItsSinkAndTheOthersStay", tag{"area:platform"}, clause{"LUBAN-OS-QUIET-TERMINAL"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest PlatformStderr__ALineDivertedGoesToItsSinkAndTheOthersStay{"PlatformStderr.ALineDivertedGoesToItsSinkAndTheOthersStay", tag{"area:platform"}, clause{"LUBAN-OS-QUIET-TERMINAL"}, except{mcpplibs::mtest::platform::windows}, [] {
     std::mutex m;
     std::vector<std::string> diverted;
     xlings::platform::divert_stderr_lines([](std::string_view l) { return l.find("imDefLkup.c") != std::string_view::npos; },
@@ -32,7 +32,7 @@ Suite PlatformStderr__ALineDivertedGoesToItsSinkAndTheOthersStay{"PlatformStderr
 // A program started detached after the divert holds none of this process's
 // descriptors past its own streams (2026.10.24.2: a machine's supervisor kept
 // the original stderr, and whoever read the window's output waited for it).
-Suite PlatformStderr__ADetachedProgramHoldsNothingOfItsStarter{"PlatformStderr.ADetachedProgramHoldsNothingOfItsStarter", tag{"area:platform"}, clause{"LUBAN-OS-QUIET-TERMINAL"}, only{mcpplibs::mtest::platform::linux}, [] {
+UTest PlatformStderr__ADetachedProgramHoldsNothingOfItsStarter{"PlatformStderr.ADetachedProgramHoldsNothingOfItsStarter", tag{"area:platform"}, clause{"LUBAN-OS-QUIET-TERMINAL"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("detached-fds");
     xlings::platform::divert_stderr_lines([](std::string_view) { return false; }, [](std::string_view) {});
     const auto out = home.root() / "fds.txt";

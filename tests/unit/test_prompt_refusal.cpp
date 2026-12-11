@@ -54,7 +54,7 @@ PromptEvent confirm_(std::string id, std::string def) {
 
 }  // namespace
 
-Suite PromptRefusal__NonInteractiveReturnsCannotAskNotTheDefault{"PromptRefusal.NonInteractiveReturnsCannotAskNotTheDefault", [] {
+UTest PromptRefusal__NonInteractiveReturnsCannotAskNotTheDefault{"PromptRefusal.NonInteractiveReturnsCannotAskNotTheDefault", [] {
     EventStream stream;
     stream.set_interactive(false);
 
@@ -64,7 +64,7 @@ Suite PromptRefusal__NonInteractiveReturnsCannotAskNotTheDefault{"PromptRefusal.
     expect(static_cast<bool>(nobody_to_ask(stream.prompt(confirm_("confirm_remove", "n")))));
 }};
 
-Suite PromptRefusal__CannotAskIsDistinctFromCancelled{"PromptRefusal.CannotAskIsDistinctFromCancelled", [] {
+UTest PromptRefusal__CannotAskIsDistinctFromCancelled{"PromptRefusal.CannotAskIsDistinctFromCancelled", [] {
     // A cancel is the user's answer; nobody-to-ask is the absence of one, and
     // callers must react differently. These were both encoded in one string
     // ("" vs a sentinel), which is precisely how "cancelled" ended up standing
@@ -85,7 +85,7 @@ Suite PromptRefusal__CannotAskIsDistinctFromCancelled{"PromptRefusal.CannotAskIs
     expect(static_cast<bool>(nobody_to_ask(silent.prompt(confirm_("confirm_remove", "n")))));
 }};
 
-Suite PromptRefusal__NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer{"PromptRefusal.NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer", [] {
+UTest PromptRefusal__NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer{"PromptRefusal.NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer", [] {
     EventStream stream;
     int prompts = 0;
     stream.on_event([&](const xlings::Event& e) {
@@ -99,7 +99,7 @@ Suite PromptRefusal__NonInteractiveDoesNotEmitAQuestionNobodyCanAnswer{"PromptRe
     expect(eq(prompts, 0));
 }};
 
-Suite PromptRefusal__RegisteredResponderOutranksNonInteractivity{"PromptRefusal.RegisteredResponderOutranksNonInteractivity", [] {
+UTest PromptRefusal__RegisteredResponderOutranksNonInteractivity{"PromptRefusal.RegisteredResponderOutranksNonInteractivity", [] {
     EventStream stream;
     stream.set_interactive(false);
     // An explicit auto-responder IS somebody answering -- just not a human.
@@ -110,7 +110,7 @@ Suite PromptRefusal__RegisteredResponderOutranksNonInteractivity{"PromptRefusal.
     expect(eq(chosen_or_empty(stream.prompt(confirm_("confirm_remove", "n"))), "y"));
 }};
 
-Suite PromptRefusal__InteractiveStreamsStillPromptNormally{"PromptRefusal.InteractiveStreamsStillPromptNormally", [] {
+UTest PromptRefusal__InteractiveStreamsStillPromptNormally{"PromptRefusal.InteractiveStreamsStillPromptNormally", [] {
     EventStream stream;
     // Default is interactive: a terminal session must be unaffected.
     expect(static_cast<bool>(stream.interactive()));

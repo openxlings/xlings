@@ -36,7 +36,7 @@ std::vector<Json> lines(const fs::path& f) {
 
 }  // namespace
 
-Suite OpsJournal__AnOperationIsOneFileItsChildrenJoin{"OpsJournal.AnOperationIsOneFileItsChildrenJoin", tag{"area:self"}, clause{"OPS-JOURNAL"}, cap::xlings_bin, [] {
+E2E OpsJournal__AnOperationIsOneFileItsChildrenJoin{"OpsJournal.AnOperationIsOneFileItsChildrenJoin", tag{"area:self"}, clause{"OPS-JOURNAL"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("ops-journal");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     auto made = home.xlings({"subos", "new", "probe", "--proxy", "socks5h://me:secret@127.0.0.1:1080"},
@@ -77,7 +77,7 @@ Suite OpsJournal__AnOperationIsOneFileItsChildrenJoin{"OpsJournal.AnOperationIsO
     expect(eq(tk::read_file(bundleFile).find(home.dir().string()), std::string::npos)) << "the home's path is in the bundle";
 }};
 
-Suite OpsJournal__CredentialsAndPathsAreTakenOut{"OpsJournal.CredentialsAndPathsAreTakenOut", tag{"area:self"}, clause{"OPS-JOURNAL"}, [] {
+E2E OpsJournal__CredentialsAndPathsAreTakenOut{"OpsJournal.CredentialsAndPathsAreTakenOut", tag{"area:self"}, clause{"OPS-JOURNAL"}, [] {
     namespace ops = xlings::observe::ops;
     const std::vector<std::string> argv{"install", "--token", "abc", "--password=x", "https://u:p@host/x", "plain",
                                         "--env", "PLAIN=v", "--env=K=v2", "API_SECRET=s", "a=b"};
@@ -93,7 +93,7 @@ Suite OpsJournal__CredentialsAndPathsAreTakenOut{"OpsJournal.CredentialsAndPaths
 // it (design 2026-10-21 §7.4): `self log` follows a link line into the other
 // home's journal of the same trace, and `--subos` names the latest operation
 // on a subos (`luban status <name> --log`).
-Suite OpsJournal__ALinkLeadsToTheSystemsOwnRecord{"OpsJournal.ALinkLeadsToTheSystemsOwnRecord", tag{"area:self"}, clause{"OPS-LINK"}, cap::xlings_bin, [] {
+E2E OpsJournal__ALinkLeadsToTheSystemsOwnRecord{"OpsJournal.ALinkLeadsToTheSystemsOwnRecord", tag{"area:self"}, clause{"OPS-LINK"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("ops-link");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto domain = home.root() / "domain-home";

@@ -30,7 +30,7 @@ std::size_t staging_files(const fs::path& dir) {
 // readers do) keeps its handle and the old content; the name is replaced at
 // once (POSIX-semantics rename on Windows -- a plain MoveFileExW is refused
 // for as long as any handle is open).
-Suite SharedReplace__AReaderSharingDeleteDoesNotStopTheReplacement{"SharedReplace.AReaderSharingDeleteDoesNotStopTheReplacement", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
+UTest SharedReplace__AReaderSharingDeleteDoesNotStopTheReplacement{"SharedReplace.AReaderSharingDeleteDoesNotStopTheReplacement", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("replace-shared-delete");
     const auto target = home.root() / ".xlings.json";
     tk::write_file(target, "old");
@@ -49,7 +49,7 @@ Suite SharedReplace__AReaderSharingDeleteDoesNotStopTheReplacement{"SharedReplac
 // A reader that did not share delete (std::ifstream, _wfopen, another
 // program) blocks the replacement on Windows while it holds the file; the
 // replacement waits for it, within its bound, and then succeeds.
-Suite SharedReplace__AReaderThatLetsGoInTimeIsWaitedFor{"SharedReplace.AReaderThatLetsGoInTimeIsWaitedFor", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
+UTest SharedReplace__AReaderThatLetsGoInTimeIsWaitedFor{"SharedReplace.AReaderThatLetsGoInTimeIsWaitedFor", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("replace-waits");
     const auto target = home.root() / ".xlings.json";
     tk::write_file(target, "old");
@@ -71,7 +71,7 @@ Suite SharedReplace__AReaderThatLetsGoInTimeIsWaitedFor{"SharedReplace.AReaderTh
 
 // A reader that never lets go: the replacement gives up after its bound,
 // reports the failure, and leaves the previous content and no staging file.
-Suite SharedReplace__AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound{"SharedReplace.AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, only{mcpplibs::mtest::platform::windows}, [] {
+UTest SharedReplace__AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound{"SharedReplace.AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, only{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("replace-bound");
     const auto target = home.root() / ".xlings.json";
     tk::write_file(target, "old");
@@ -90,7 +90,7 @@ Suite SharedReplace__AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound{"Sh
 // The #715 shape: one process rewrites the file while others read it in a
 // loop through xlings' own reader. No write fails, and every read sees one
 // whole version.
-Suite SharedReplace__ConcurrentReadersAndAWriterNeverFail{"SharedReplace.ConcurrentReadersAndAWriterNeverFail", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
+UTest SharedReplace__ConcurrentReadersAndAWriterNeverFail{"SharedReplace.ConcurrentReadersAndAWriterNeverFail", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("replace-concurrent");
     const auto target = home.root() / ".xlings.json";
     const std::string a(4096, 'a');
@@ -123,7 +123,7 @@ Suite SharedReplace__ConcurrentReadersAndAWriterNeverFail{"SharedReplace.Concurr
     expect(eq(staging_files(home.root()), 0u));
 }};
 
-Suite SharedReplace__ReadFileReadsWholeOrAPrefixAndNamesAMissingFile{"SharedReplace.ReadFileReadsWholeOrAPrefixAndNamesAMissingFile", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
+UTest SharedReplace__ReadFileReadsWholeOrAPrefixAndNamesAMissingFile{"SharedReplace.ReadFileReadsWholeOrAPrefixAndNamesAMissingFile", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("read-file");
     const auto file = home.root() / "f";
     tk::write_file(file, "0123456789");

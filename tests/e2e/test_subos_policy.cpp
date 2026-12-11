@@ -32,7 +32,7 @@ std::string trim(std::string s) {
 
 }  // namespace
 
-Suite SubosPolicyE2E__ConfigDeclaresOutsideTheInstanceAndStatusReportsIt{"SubosPolicyE2E.ConfigDeclaresOutsideTheInstanceAndStatusReportsIt", tag{"area:subos"}, tag{"medium"}, clause{"POL-CONFIG-STATUS"}, clause{"PLAT-STATUS-MATRIX"}, cap::xlings_bin, [] {
+E2E SubosPolicyE2E__ConfigDeclaresOutsideTheInstanceAndStatusReportsIt{"SubosPolicyE2E.ConfigDeclaresOutsideTheInstanceAndStatusReportsIt", tag{"area:subos"}, tag{"medium"}, clause{"POL-CONFIG-STATUS"}, clause{"PLAT-STATUS-MATRIX"}, cap::xlings_bin, [] {
     Box box;
     auto c = box.run({"subos", "config", "box", "--sandbox=locked", "--json"});
     expect(fatal(eq(c.exit_code, 0))) << c.transcript();
@@ -51,7 +51,7 @@ Suite SubosPolicyE2E__ConfigDeclaresOutsideTheInstanceAndStatusReportsIt{"SubosP
     expect(eq(j["effective"]["gates"].size(), 8u));
 }};
 
-Suite SubosPolicyE2E__ADeclaredInstanceIsIsolatedHoweverItIsEntered{"SubosPolicyE2E.ADeclaredInstanceIsIsolatedHoweverItIsEntered", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NONE"}, clause{"F5"}, clause{"F7"}, clause{"ISO-DISABLE-USERNS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NONE"}, clause{"isolation:F5"}, clause{"isolation:F7"}, clause{"isolation:ISO-DISABLE-USERNS"}, [] {
+E2E SubosPolicyE2E__ADeclaredInstanceIsIsolatedHoweverItIsEntered{"SubosPolicyE2E.ADeclaredInstanceIsIsolatedHoweverItIsEntered", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NONE"}, clause{"F5"}, clause{"F7"}, clause{"ISO-DISABLE-USERNS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NONE"}, clause{"isolation:F5"}, clause{"isolation:F7"}, clause{"isolation:ISO-DISABLE-USERNS"}, [] {
     Box box;
     expect(fatal(eq(box.run({"subos", "config", "box", "--sandbox=locked"}).exit_code, 0)));
     // No --sandbox anywhere: the instance's declaration is what counts.
@@ -71,7 +71,7 @@ Suite SubosPolicyE2E__ADeclaredInstanceIsIsolatedHoweverItIsEntered{"SubosPolicy
     expect(ne(r.out.find("nested=no"), std::string::npos)) << r.out;
 }};
 
-Suite SubosPolicyE2E__APresetIsPickedPerCallAndCanOnlyTighten{"SubosPolicyE2E.APresetIsPickedPerCallAndCanOnlyTighten", tag{"area:subos"}, tag{"medium"}, clause{"POL-SANDBOX-ALIAS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E SubosPolicyE2E__APresetIsPickedPerCallAndCanOnlyTighten{"SubosPolicyE2E.APresetIsPickedPerCallAndCanOnlyTighten", tag{"area:subos"}, tag{"medium"}, clause{"POL-SANDBOX-ALIAS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto host = box.run({"subos", "exec", "box", "--sandbox", "--", "/bin/sh", "-c",
                          "tail -n +3 /proc/net/dev | wc -l"});
@@ -89,7 +89,7 @@ Suite SubosPolicyE2E__APresetIsPickedPerCallAndCanOnlyTighten{"SubosPolicyE2E.AP
     expect(eq(dev.exit_code, 125)) << dev.transcript();
 }};
 
-Suite SubosPolicyE2E__APolicyThisVersionCannotEnforceIsRefused{"SubosPolicyE2E.APolicyThisVersionCannotEnforceIsRefused", tag{"area:subos"}, tag{"medium"}, clause{"POL-UNKNOWN-REFUSED"}, cap::xlings_bin, [] {
+E2E SubosPolicyE2E__APolicyThisVersionCannotEnforceIsRefused{"SubosPolicyE2E.APolicyThisVersionCannotEnforceIsRefused", tag{"area:subos"}, tag{"medium"}, clause{"POL-UNKNOWN-REFUSED"}, cap::xlings_bin, [] {
     Box box;
     tk::write_file(box.policy_file(), R"({"extends":"dev","isolation":{"net":"vpn"}})");
     auto r = box.run({"subos", "exec", "box", "--", "true"});
@@ -97,7 +97,7 @@ Suite SubosPolicyE2E__APolicyThisVersionCannotEnforceIsRefused{"SubosPolicyE2E.A
     expect(ne(r.transcript().find("vpn"), std::string::npos)) << r.transcript();
 }};
 
-Suite SubosPolicyE2E__OnlyTheOwnerOutsideChangesThePolicy{"SubosPolicyE2E.OnlyTheOwnerOutsideChangesThePolicy", tag{"area:subos"}, tag{"medium"}, clause{"POL-DECIDE"}, clause{"EXIT-13"}, cap::xlings_bin, [] {
+E2E SubosPolicyE2E__OnlyTheOwnerOutsideChangesThePolicy{"SubosPolicyE2E.OnlyTheOwnerOutsideChangesThePolicy", tag{"area:subos"}, tag{"medium"}, clause{"POL-DECIDE"}, clause{"EXIT-13"}, cap::xlings_bin, [] {
     Box box;
     auto r = box.home.xlings({"subos", "config", "box", "--net", "host"},
                              {{"XLINGS_SUBOS_MODE", "sandbox"}});
@@ -116,7 +116,7 @@ const char* kAbstractProbe =
     "except OSError as e: print('BLOCKED', e.errno)\n";
 }
 
-Suite SubosPolicyE2E__TheHostsAbstractSocketsAreOutOfReachWithAPrivateNetwork{"SubosPolicyE2E.TheHostsAbstractSocketsAreOutOfReachWithAPrivateNetwork", tag{"area:subos"}, tag{"medium"}, clause{"F2"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F2"}, [] {
+E2E SubosPolicyE2E__TheHostsAbstractSocketsAreOutOfReachWithAPrivateNetwork{"SubosPolicyE2E.TheHostsAbstractSocketsAreOutOfReachWithAPrivateNetwork", tag{"area:subos"}, tag{"medium"}, clause{"F2"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:F2"}, [] {
     Box box;
     // The host listens on an abstract socket, as an X server does.
     const auto name = std::format("xlings-f2-{}", std::chrono::steady_clock::now().time_since_epoch().count());
@@ -139,7 +139,7 @@ Suite SubosPolicyE2E__TheHostsAbstractSocketsAreOutOfReachWithAPrivateNetwork{"S
     expect(ne(locked.out.find("BLOCKED"), std::string::npos)) << locked.transcript();
 }};
 
-Suite SubosPolicyE2E__NatGivesAPrivateNetworkThroughPasta{"SubosPolicyE2E.NatGivesAPrivateNetworkThroughPasta", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NAT"}, clause{"F5"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NAT"}, clause{"isolation:F5"}, [] {
+E2E SubosPolicyE2E__NatGivesAPrivateNetworkThroughPasta{"SubosPolicyE2E.NatGivesAPrivateNetworkThroughPasta", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NAT"}, clause{"F5"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NAT"}, clause{"isolation:F5"}, [] {
     Box box;
     auto r = box.run({"subos", "exec", "box", "--sandbox=private", "--", "/bin/sh", "-c",
         "echo ifaces=$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | sort | tr '\\n' ,); "
@@ -155,7 +155,7 @@ Suite SubosPolicyE2E__NatGivesAPrivateNetworkThroughPasta{"SubosPolicyE2E.NatGiv
     expect(eq(std::ranges::count(line.substr(0, line.find('\n')), ','), 2)) << r.out;
 }};
 
-Suite SubosPolicyE2E__MountsMapHostPathsReadWriteOrReadOnly{"SubosPolicyE2E.MountsMapHostPathsReadWriteOrReadOnly", tag{"area:subos"}, tag{"medium"}, clause{"ISO-MOUNT"}, clause{"ISO-GRANTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-MOUNT"}, clause{"isolation:ISO-GRANTS"}, [] {
+E2E SubosPolicyE2E__MountsMapHostPathsReadWriteOrReadOnly{"SubosPolicyE2E.MountsMapHostPathsReadWriteOrReadOnly", tag{"area:subos"}, tag{"medium"}, clause{"ISO-MOUNT"}, clause{"ISO-GRANTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-MOUNT"}, clause{"isolation:ISO-GRANTS"}, [] {
     Box box;
     auto work = box.home.root() / "work";
     auto ref = box.home.root() / "ref";
@@ -219,7 +219,7 @@ end
 }
 }  // namespace
 
-Suite SubosPolicyE2E__APolicyPackageIsSelectedLockedAndUpgradedByTheOwner{"SubosPolicyE2E.APolicyPackageIsSelectedLockedAndUpgradedByTheOwner", tag{"area:subos"}, tag{"slow"}, clause{"POL-PACK"}, cap::xlings_bin, cap::network, [] {   // install syncs the index first
+E2E SubosPolicyE2E__APolicyPackageIsSelectedLockedAndUpgradedByTheOwner{"SubosPolicyE2E.APolicyPackageIsSelectedLockedAndUpgradedByTheOwner", tag{"area:subos"}, tag{"slow"}, clause{"POL-PACK"}, cap::xlings_bin, cap::network, [] {   // install syncs the index first
     Box box;
     const auto recipe = box.home.root() / "policy-ci.lua";
     tk::write_file(recipe, policy_recipe({"1.0.0"},
@@ -272,7 +272,7 @@ Suite SubosPolicyE2E__APolicyPackageIsSelectedLockedAndUpgradedByTheOwner{"Subos
     expect(eq(box.run({"subos", "config", "box", "--sandbox", "local:../../etc@1"}).exit_code, 2));
 }};
 
-Suite SubosPolicyE2E__DoctorSaysWhatEachInstanceCanDoHere{"SubosPolicyE2E.DoctorSaysWhatEachInstanceCanDoHere", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-DOCTOR"}, clause{"ISO-PROBE-SAME-SPEC"}, cap::xlings_bin, [] {
+E2E SubosPolicyE2E__DoctorSaysWhatEachInstanceCanDoHere{"SubosPolicyE2E.DoctorSaysWhatEachInstanceCanDoHere", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-DOCTOR"}, clause{"ISO-PROBE-SAME-SPEC"}, cap::xlings_bin, [] {
     Box box;
     expect(fatal(eq(box.run({"subos", "new", "broken"}).exit_code, 0)));
     tk::write_file(box.home.dir() / "config" / "subos" / "broken" / "policy.json",
@@ -306,7 +306,7 @@ Suite SubosPolicyE2E__DoctorSaysWhatEachInstanceCanDoHere{"SubosPolicyE2E.Doctor
 
 // How isolated an instance is, said once when it is made: every later entry
 // is that, without being told; a copy is isolated as its source was.
-Suite SubosPolicyE2E__IsolationIsDeclaredWhenTheInstanceIsMade{"SubosPolicyE2E.IsolationIsDeclaredWhenTheInstanceIsMade", tag{"area:subos"}, tag{"medium"}, clause{"POL-DECLARE-AT-NEW"}, cap::xlings_bin, [] {
+E2E SubosPolicyE2E__IsolationIsDeclaredWhenTheInstanceIsMade{"SubosPolicyE2E.IsolationIsDeclaredWhenTheInstanceIsMade", tag{"area:subos"}, tag{"medium"}, clause{"POL-DECLARE-AT-NEW"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("declare-at-new");
     home.seed_sandbox_backend();
     auto made = home.xlings({"subos", "new", "agent", "--sandbox=locked"});

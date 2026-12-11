@@ -50,7 +50,7 @@ Diagnostic sample_() {
 
 }  // namespace
 
-Suite Notice__PrintsOnceThenRemembers{"Notice.PrintsOnceThenRemembers", [] {
+UTest Notice__PrintsOnceThenRemembers{"Notice.PrintsOnceThenRemembers", [] {
     FakeHome home;
     auto memo = home.memo();
 
@@ -63,7 +63,7 @@ Suite Notice__PrintsOnceThenRemembers{"Notice.PrintsOnceThenRemembers", [] {
     expect(eq(home.markCalls, 1));
 }};
 
-Suite Notice__DifferentFingerprintPrintsAgain{"Notice.DifferentFingerprintPrintsAgain", [] {
+UTest Notice__DifferentFingerprintPrintsAgain{"Notice.DifferentFingerprintPrintsAgain", [] {
     FakeHome home;
     auto memo = home.memo();
 
@@ -75,7 +75,7 @@ Suite Notice__DifferentFingerprintPrintsAgain{"Notice.DifferentFingerprintPrints
     expect(eq(home.markCalls, 2));
 }};
 
-Suite Notice__MarkThrowingDoesNotPropagate{"Notice.MarkThrowingDoesNotPropagate", [] {
+UTest Notice__MarkThrowingDoesNotPropagate{"Notice.MarkThrowingDoesNotPropagate", [] {
     FakeHome home;
     home.markThrows = true;
     auto memo = home.memo();

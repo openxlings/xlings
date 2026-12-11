@@ -30,7 +30,7 @@ const char* kProbe =
 
 }  // namespace
 
-Suite AgentPrivacy__NothingTheHostPlantsIsVisibleAndThePersonaHolds{"AgentPrivacy.NothingTheHostPlantsIsVisibleAndThePersonaHolds", tag{"area:subos"}, tag{"medium"}, clause{"PRIVACY-LEAK-PROBE"}, clause{"PRIVACY-PERSONA-STABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PRIVACY-LEAK-PROBE"}, clause{"isolation:PRIVACY-PERSONA-STABLE"}, [] {
+E2E AgentPrivacy__NothingTheHostPlantsIsVisibleAndThePersonaHolds{"AgentPrivacy.NothingTheHostPlantsIsVisibleAndThePersonaHolds", tag{"area:subos"}, tag{"medium"}, clause{"PRIVACY-LEAK-PROBE"}, clause{"PRIVACY-PERSONA-STABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PRIVACY-LEAK-PROBE"}, clause{"isolation:PRIVACY-PERSONA-STABLE"}, [] {
     auto home = tk::Home::isolated("privacy");
     home.seed_sandbox_backend();
     expect(fatal(eq(home.xlings({"subos", "new", "agent"}).exit_code, 0)));
@@ -69,7 +69,7 @@ Suite AgentPrivacy__NothingTheHostPlantsIsVisibleAndThePersonaHolds{"AgentPrivac
     expect(!static_cast<bool>(s["identity"]["exposed"].empty())) << "what a shared kernel cannot hide is said\n" << status.out;
 }};
 
-Suite AgentPrivacy__TheZoneIsTheProxysExitAskedThroughTheProxy{"AgentPrivacy.TheZoneIsTheProxysExitAskedThroughTheProxy", tag{"area:subos"}, tag{"medium"}, clause{"PRIVACY-TZ-PROXY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+E2E AgentPrivacy__TheZoneIsTheProxysExitAskedThroughTheProxy{"AgentPrivacy.TheZoneIsTheProxysExitAskedThroughTheProxy", tag{"area:subos"}, tag{"medium"}, clause{"PRIVACY-TZ-PROXY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("privacy-tz");
     home.seed_sandbox_backend();
     // The home's curl, which the tool table prefers: it records how it was

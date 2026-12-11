@@ -96,7 +96,7 @@ nlohmann::json read_json(const fs::path& file) {
 // acts on that subos -- its workspace, its shim table -- and leaves the
 // project's file and every other program's shim alone. The project's file holds
 // what the project installed, not a copy of the home's database.
-Suite ScopeOneAnswer__ARemovalInsideAProjectActsOnTheSubosThatHasThePackage{"ScopeOneAnswer.ARemovalInsideAProjectActsOnTheSubosThatHasThePackage", tag{"area:xim"}, clause{"SCOPE-ONE-ANSWER"}, cap::xlings_bin, [] {
+E2E ScopeOneAnswer__ARemovalInsideAProjectActsOnTheSubosThatHasThePackage{"ScopeOneAnswer.ARemovalInsideAProjectActsOnTheSubosThatHasThePackage", tag{"area:xim"}, clause{"SCOPE-ONE-ANSWER"}, cap::xlings_bin, [] {
     auto home = fixture_home("scope-one-answer", {"tool", "other", "projtool"});
     for (const auto* t : {"fixture:tool", "fixture:other"})
         expect(fatal(eq(home.xlings({"install", t, "-y"}).exit_code, 0))) << t;
@@ -129,7 +129,7 @@ Suite ScopeOneAnswer__ARemovalInsideAProjectActsOnTheSubosThatHasThePackage{"Sco
 // #748: the first install of a home nobody laid out (the binary and a
 // configuration, no subos yet) makes the program's shim; a named subos that
 // does not exist is not created by installing into it.
-Suite ScopeOneAnswer__TheFirstInstallOfAHomeMakesItsShims{"ScopeOneAnswer.TheFirstInstallOfAHomeMakesItsShims", tag{"area:xim"}, clause{"FIRST-INSTALL-SHIM"}, cap::xlings_bin, [] {
+E2E ScopeOneAnswer__TheFirstInstallOfAHomeMakesItsShims{"ScopeOneAnswer.TheFirstInstallOfAHomeMakesItsShims", tag{"area:xim"}, clause{"FIRST-INSTALL-SHIM"}, cap::xlings_bin, [] {
     auto home = fixture_home("first-install-shim", {"tool"}, /*init=*/false);
     expect(fatal(!static_cast<bool>(fs::exists(home.dir() / "subos" / "default"))));
     auto first = home.xlings({"install", "fixture:tool", "-y"});
@@ -147,7 +147,7 @@ Suite ScopeOneAnswer__TheFirstInstallOfAHomeMakesItsShims{"ScopeOneAnswer.TheFir
 // #749 (its comment): a package installed from a local recipe is removed after
 // the recipe is: from the scope's record and the payload's kept recipe, not
 // from an index that never had it.
-Suite ScopeOneAnswer__ALocalPackageIsRemovedAfterItsRecipe{"ScopeOneAnswer.ALocalPackageIsRemovedAfterItsRecipe", tag{"area:xim"}, clause{"REMOVE-FROM-RECORDS"}, cap::xlings_bin, [] {
+E2E ScopeOneAnswer__ALocalPackageIsRemovedAfterItsRecipe{"ScopeOneAnswer.ALocalPackageIsRemovedAfterItsRecipe", tag{"area:xim"}, clause{"REMOVE-FROM-RECORDS"}, cap::xlings_bin, [] {
     auto home = fixture_home("remove-from-records", {});
     const auto file = home.root() / "mine.lua";
     tk::write_file(file, recipe("mine"));
@@ -166,7 +166,7 @@ Suite ScopeOneAnswer__ALocalPackageIsRemovedAfterItsRecipe{"ScopeOneAnswer.ALoca
 // #750 and #747: the overlay takes a recipe or refuses it by the catalog's one
 // decision; `local:<name>` is the overlay's recipe whatever namespace it
 // declares, the index's copy of the same package keeps its full name.
-Suite ScopeOneAnswer__TheOverlayTakesOrRefusesByTheCatalogsDecision{"ScopeOneAnswer.TheOverlayTakesOrRefusesByTheCatalogsDecision", tag{"area:xim"}, clause{"OVERLAY-ACCEPT"}, cap::xlings_bin, [] {
+E2E ScopeOneAnswer__TheOverlayTakesOrRefusesByTheCatalogsDecision{"ScopeOneAnswer.TheOverlayTakesOrRefusesByTheCatalogsDecision", tag{"area:xim"}, clause{"OVERLAY-ACCEPT"}, cap::xlings_bin, [] {
     auto home = fixture_home("overlay-accept", {"shared"});
     tk::write_file(home.root() / "empty.lua", "");
     auto empty = home.xlings({"config", "--add-xpkg", (home.root() / "empty.lua").string()});
@@ -203,7 +203,7 @@ Suite ScopeOneAnswer__TheOverlayTakesOrRefusesByTheCatalogsDecision{"ScopeOneAns
 // index's libs, as its hooks run -- not refused as "not in an index" at the
 // read while its hooks would have found them (xim-pkgindex#1477's registration
 // test with 2026.12.5.1).
-Suite ScopeOneAnswer__ALocalRecipeReadsThePrimaryIndexLibs{"ScopeOneAnswer.ALocalRecipeReadsThePrimaryIndexLibs", tag{"area:xim"}, clause{"OVERLAY-HOST-LIBS"}, cap::xlings_bin, [] {
+E2E ScopeOneAnswer__ALocalRecipeReadsThePrimaryIndexLibs{"ScopeOneAnswer.ALocalRecipeReadsThePrimaryIndexLibs", tag{"area:xim"}, clause{"OVERLAY-HOST-LIBS"}, cap::xlings_bin, [] {
     auto home = fixture_home("overlay-host-libs", {});
     tk::write_file(home.root() / "primary" / "libs" / "probelib.lua",
                    "local M = {}\nfunction M.word() return 'primary' end\nreturn M\n");
@@ -235,7 +235,7 @@ end
 // #751: a package the synced index does not have is answered with how old the
 // snapshot is and, through a regional mirror, how to read the global one --
 // never "the index is current" on the strength of a fresh fetch.
-Suite ScopeOneAnswer__NotFoundSaysHowOldTheSnapshotIs{"ScopeOneAnswer.NotFoundSaysHowOldTheSnapshotIs", tag{"area:xim"}, clause{"INDEX-SNAPSHOT-AGE"}, cap::xlings_bin, [] {
+E2E ScopeOneAnswer__NotFoundSaysHowOldTheSnapshotIs{"ScopeOneAnswer.NotFoundSaysHowOldTheSnapshotIs", tag{"area:xim"}, clause{"INDEX-SNAPSHOT-AGE"}, cap::xlings_bin, [] {
     auto home = fixture_home("index-snapshot-age", {"tool"});
     expect(fatal(eq(home.xlings({"install", "fixture:tool", "-y"}).exit_code, 0)));
     const auto threeDaysAgo = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now() - std::chrono::days{3});
@@ -253,7 +253,7 @@ Suite ScopeOneAnswer__NotFoundSaysHowOldTheSnapshotIs{"ScopeOneAnswer.NotFoundSa
 // #749 (a): a project's binding written by another home (a run with
 // XLINGS_HOME=<other> inside the project) runs this home's copy of the same
 // payload once that home is gone, instead of a path into it.
-Suite ScopeOneAnswer__ABindingAnotherHomeRecordedRunsThisHomesPayload{"ScopeOneAnswer.ABindingAnotherHomeRecordedRunsThisHomesPayload", tag{"area:xim"}, clause{"PROJECT-OTHER-HOME"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
+E2E ScopeOneAnswer__ABindingAnotherHomeRecordedRunsThisHomesPayload{"ScopeOneAnswer.ABindingAnotherHomeRecordedRunsThisHomesPayload", tag{"area:xim"}, clause{"PROJECT-OTHER-HOME"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto mine = fixture_home("other-home-mine", {"tool"});
     auto other = fixture_home("other-home-other", {"tool"});
     expect(fatal(eq(mine.xlings({"install", "fixture:tool", "-y"}).exit_code, 0)));

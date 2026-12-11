@@ -16,7 +16,7 @@ namespace svc = luban::service;
 namespace tk = xlings::test;
 using V = std::vector<std::string>;
 
-Suite LubanCli__ACommandLineIsItsWordsItsOptionsAndWhatFollowsTheDoubleDash{"LubanCli.ACommandLineIsItsWordsItsOptionsAndWhatFollowsTheDoubleDash", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLI-MAP"}, [] {
+UTest LubanCli__ACommandLineIsItsWordsItsOptionsAndWhatFollowsTheDoubleDash{"LubanCli.ACommandLineIsItsWordsItsOptionsAndWhatFollowsTheDoubleDash", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLI-MAP"}, [] {
     auto p = cli::parse(V{"new", "box", "--edition", "tiny", "--proxy=socks5h://127.0.0.1:1080"});
     expect(fatal(static_cast<bool>(p))) << p.error();
     expect(eq(p->command, "new"));
@@ -37,7 +37,7 @@ Suite LubanCli__ACommandLineIsItsWordsItsOptionsAndWhatFollowsTheDoubleDash{"Lub
     expect(!static_cast<bool>(cli::parse(V{"config", "box", "--mode"}))) << "a value is missing";
 }};
 
-Suite LubanCli__EditionsAndFormatsAreNamedTheUsersWay{"LubanCli.EditionsAndFormatsAreNamedTheUsersWay", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLI-MAP"}, [] {
+UTest LubanCli__EditionsAndFormatsAreNamedTheUsersWay{"LubanCli.EditionsAndFormatsAreNamedTheUsersWay", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLI-MAP"}, [] {
     // A system is named by its layers (design 2026-10-18 §4.5): an official
     // edition as Luban's, a community one with the edition it is built on.
     svc::Lineage official{.layers = {{"luban:desktop@2026.10.19.1", "xim", {}}}};
@@ -66,7 +66,7 @@ Suite LubanCli__EditionsAndFormatsAreNamedTheUsersWay{"LubanCli.EditionsAndForma
     expect(eq(svc::export_format("box.bin"), ""));
 }};
 
-Suite LubanCli__MachineSettingsAreCheckedAndEveryOtherKeySurvives{"LubanCli.MachineSettingsAreCheckedAndEveryOtherKeySurvives", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, [] {
+UTest LubanCli__MachineSettingsAreCheckedAndEveryOtherKeySurvives{"LubanCli.MachineSettingsAreCheckedAndEveryOtherKeySurvives", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, [] {
     auto home = tk::Home::isolated("luban-settings");
     auto defaults = svc::read_settings(home.dir(), "box");
     expect(fatal(static_cast<bool>(defaults)));
@@ -95,7 +95,7 @@ Suite LubanCli__MachineSettingsAreCheckedAndEveryOtherKeySurvives{"LubanCli.Mach
     expect(!static_cast<bool>(svc::read_settings(home.dir(), "box"))) << "could not read is not the defaults";
 }};
 
-Suite LubanCli__AnEditionsDefaultsAreBehindWhatTheUserSet{"LubanCli.AnEditionsDefaultsAreBehindWhatTheUserSet", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, [] {
+UTest LubanCli__AnEditionsDefaultsAreBehindWhatTheUserSet{"LubanCli.AnEditionsDefaultsAreBehindWhatTheUserSet", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SETTINGS"}, [] {
     auto home = tk::Home::isolated("luban-settings-edition");
     // The root an edition made: its /etc, and its defaults in /usr/share/luban.
     const auto root = home.dir() / "subos" / "desk" / "rootfs";
@@ -119,7 +119,7 @@ Suite LubanCli__AnEditionsDefaultsAreBehindWhatTheUserSet{"LubanCli.AnEditionsDe
     expect(eq(again->mode, "sandbox"));
 }};
 
-Suite LubanCli__AnArchiveCarriesTheManifestAndTheRootsStateAndNothingThatLeaves{"LubanCli.AnArchiveCarriesTheManifestAndTheRootsStateAndNothingThatLeaves", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-ARCHIVE"}, [] {
+UTest LubanCli__AnArchiveCarriesTheManifestAndTheRootsStateAndNothingThatLeaves{"LubanCli.AnArchiveCarriesTheManifestAndTheRootsStateAndNothingThatLeaves", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-ARCHIVE"}, [] {
     namespace archive = luban::service::archive;
     auto home = tk::Home::isolated("luban-archive");
     const auto root = home.root() / "root";
@@ -147,7 +147,7 @@ Suite LubanCli__AnArchiveCarriesTheManifestAndTheRootsStateAndNothingThatLeaves{
     expect(!static_cast<bool>(archive::read(home.root() / "plain.tar"))) << "no manifest, not an archive";
 }};
 
-Suite LubanCli__ADriveIsWrittenOnlyWhenItIsAWholeDriveNobodyUses{"LubanCli.ADriveIsWrittenOnlyWhenItIsAWholeDriveNobodyUses", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-WRITE-SAFE"}, [] {
+UTest LubanCli__ADriveIsWrittenOnlyWhenItIsAWholeDriveNobodyUses{"LubanCli.ADriveIsWrittenOnlyWhenItIsAWholeDriveNobodyUses", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-WRITE-SAFE"}, [] {
     auto home = tk::Home::isolated("drives");
     const auto sys = home.root() / "sys";
     const auto block = sys / "class/block";

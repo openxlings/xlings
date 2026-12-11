@@ -108,7 +108,7 @@ struct ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest : ShimViewTest {
 
                                                                        
 
-Suite ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest_case{"ShimViewTest.AbortCaptureStopsAtVersionsAndKeepsTheRest", [] { ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest_case{"ShimViewTest.AbortCaptureStopsAtVersionsAndKeepsTheRest", [] { ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest f; xlings::test::run_fixture(f); }};
 
                                                                        
 
@@ -135,7 +135,7 @@ void ShimViewTest__AbortCaptureStopsAtVersionsAndKeepsTheRest::body_() {
 
 struct ShimViewTest__SkipCaptureLosesOnlyVersions : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__SkipCaptureLosesOnlyVersions_case{"ShimViewTest.SkipCaptureLosesOnlyVersions", [] { ShimViewTest__SkipCaptureLosesOnlyVersions f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__SkipCaptureLosesOnlyVersions_case{"ShimViewTest.SkipCaptureLosesOnlyVersions", [] { ShimViewTest__SkipCaptureLosesOnlyVersions f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__SkipCaptureLosesOnlyVersions::body_() {
     writeHomeConfig(kHomeConfig);
@@ -153,7 +153,7 @@ void ShimViewTest__SkipCaptureLosesOnlyVersions::body_() {
 
 struct ShimViewTest__NestedStructureSurvivesTheCapture : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__NestedStructureSurvivesTheCapture_case{"ShimViewTest.NestedStructureSurvivesTheCapture", [] { ShimViewTest__NestedStructureSurvivesTheCapture f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__NestedStructureSurvivesTheCapture_case{"ShimViewTest.NestedStructureSurvivesTheCapture", [] { ShimViewTest__NestedStructureSurvivesTheCapture f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__NestedStructureSurvivesTheCapture::body_() {
     writeHomeConfig(R"({
@@ -184,7 +184,7 @@ struct ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort : ShimViewTest 
 
                                                                     
                                                                     
-Suite ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort_case{"ShimViewTest.UnsortedFileDegradesToFullLexInsteadOfAbort", [] { ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort_case{"ShimViewTest.UnsortedFileDegradesToFullLexInsteadOfAbort", [] { ShimViewTest__UnsortedFileDegradesToFullLexInsteadOfAbort f; xlings::test::run_fixture(f); }};
 
                                                                     
                                                                     
@@ -217,7 +217,7 @@ struct ShimViewTest__AppendedKeyAfterVersionsIsCaptured : ShimViewTest { void bo
                                                                           
                                                                           
          
-Suite ShimViewTest__AppendedKeyAfterVersionsIsCaptured_case{"ShimViewTest.AppendedKeyAfterVersionsIsCaptured", [] { ShimViewTest__AppendedKeyAfterVersionsIsCaptured f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__AppendedKeyAfterVersionsIsCaptured_case{"ShimViewTest.AppendedKeyAfterVersionsIsCaptured", [] { ShimViewTest__AppendedKeyAfterVersionsIsCaptured f; xlings::test::run_fixture(f); }};
 
                                                                          
                                                                       
@@ -247,7 +247,7 @@ struct ShimViewTest__AbortOnlyWithMatchingStamp : ShimViewTest { void body_(); }
 
                                                                           
                                                    
-Suite ShimViewTest__AbortOnlyWithMatchingStamp_case{"ShimViewTest.AbortOnlyWithMatchingStamp", [] { ShimViewTest__AbortOnlyWithMatchingStamp f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__AbortOnlyWithMatchingStamp_case{"ShimViewTest.AbortOnlyWithMatchingStamp", [] { ShimViewTest__AbortOnlyWithMatchingStamp f; xlings::test::run_fixture(f); }};
 
                                                                           
                                                    
@@ -265,7 +265,7 @@ void ShimViewTest__AbortOnlyWithMatchingStamp::body_() {
 
 struct ShimViewTest__MalformedConfigIsNotOkAndNotAnException : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__MalformedConfigIsNotOkAndNotAnException_case{"ShimViewTest.MalformedConfigIsNotOkAndNotAnException", [] { ShimViewTest__MalformedConfigIsNotOkAndNotAnException f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__MalformedConfigIsNotOkAndNotAnException_case{"ShimViewTest.MalformedConfigIsNotOkAndNotAnException", [] { ShimViewTest__MalformedConfigIsNotOkAndNotAnException f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__MalformedConfigIsNotOkAndNotAnException::body_() {
     writeHomeConfig("{\"activeSubos\": ");
@@ -277,7 +277,7 @@ void ShimViewTest__MalformedConfigIsNotOkAndNotAnException::body_() {
 
 struct ShimViewTest__MissingFileYieldsNullCapture : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__MissingFileYieldsNullCapture_case{"ShimViewTest.MissingFileYieldsNullCapture", [] { ShimViewTest__MissingFileYieldsNullCapture f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__MissingFileYieldsNullCapture_case{"ShimViewTest.MissingFileYieldsNullCapture", [] { ShimViewTest__MissingFileYieldsNullCapture f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__MissingFileYieldsNullCapture::body_() {
     auto cap = xlings::home_config_capture(
@@ -287,7 +287,7 @@ void ShimViewTest__MissingFileYieldsNullCapture::body_() {
 
 struct ShimViewTest__MemoServesSameFileAndInvalidatesOnChange : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__MemoServesSameFileAndInvalidatesOnChange_case{"ShimViewTest.MemoServesSameFileAndInvalidatesOnChange", [] { ShimViewTest__MemoServesSameFileAndInvalidatesOnChange f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__MemoServesSameFileAndInvalidatesOnChange_case{"ShimViewTest.MemoServesSameFileAndInvalidatesOnChange", [] { ShimViewTest__MemoServesSameFileAndInvalidatesOnChange f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__MemoServesSameFileAndInvalidatesOnChange::body_() {
     writeHomeConfig(kHomeConfig);
@@ -313,7 +313,7 @@ struct ShimViewTest__VersionsDbFileWinsWhenStampMatches : ShimViewTest { void bo
 
                                                                        
 
-Suite ShimViewTest__VersionsDbFileWinsWhenStampMatches_case{"ShimViewTest.VersionsDbFileWinsWhenStampMatches", [] { ShimViewTest__VersionsDbFileWinsWhenStampMatches f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__VersionsDbFileWinsWhenStampMatches_case{"ShimViewTest.VersionsDbFileWinsWhenStampMatches", [] { ShimViewTest__VersionsDbFileWinsWhenStampMatches f; xlings::test::run_fixture(f); }};
 
                                                                        
 
@@ -336,7 +336,7 @@ struct ShimViewTest__StaleStampFallsBackToHomeConfig : ShimViewTest { void body_
                                                                          
                                                                         
                                                                 
-Suite ShimViewTest__StaleStampFallsBackToHomeConfig_case{"ShimViewTest.StaleStampFallsBackToHomeConfig", [] { ShimViewTest__StaleStampFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__StaleStampFallsBackToHomeConfig_case{"ShimViewTest.StaleStampFallsBackToHomeConfig", [] { ShimViewTest__StaleStampFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
 
                                                                            
                                                                          
@@ -356,7 +356,7 @@ void ShimViewTest__StaleStampFallsBackToHomeConfig::body_() {
 
 struct ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig_case{"ShimViewTest.MissingStampOrFormatFallsBackToHomeConfig", [] { ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig_case{"ShimViewTest.MissingStampOrFormatFallsBackToHomeConfig", [] { ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig::body_() {
     writeHomeConfig(kHomeConfig);
@@ -370,7 +370,7 @@ void ShimViewTest__MissingStampOrFormatFallsBackToHomeConfig::body_() {
 
 struct ShimViewTest__CorruptDbFileFallsBackToHomeConfig : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__CorruptDbFileFallsBackToHomeConfig_case{"ShimViewTest.CorruptDbFileFallsBackToHomeConfig", [] { ShimViewTest__CorruptDbFileFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__CorruptDbFileFallsBackToHomeConfig_case{"ShimViewTest.CorruptDbFileFallsBackToHomeConfig", [] { ShimViewTest__CorruptDbFileFallsBackToHomeConfig f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__CorruptDbFileFallsBackToHomeConfig::body_() {
     writeHomeConfig(kHomeConfig);
@@ -382,7 +382,7 @@ void ShimViewTest__CorruptDbFileFallsBackToHomeConfig::body_() {
 
 struct ShimViewTest__AbsentDbFileReadsHomeConfigField : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__AbsentDbFileReadsHomeConfigField_case{"ShimViewTest.AbsentDbFileReadsHomeConfigField", [] { ShimViewTest__AbsentDbFileReadsHomeConfigField f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__AbsentDbFileReadsHomeConfigField_case{"ShimViewTest.AbsentDbFileReadsHomeConfigField", [] { ShimViewTest__AbsentDbFileReadsHomeConfigField f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__AbsentDbFileReadsHomeConfigField::body_() {
     writeHomeConfig(kHomeConfig);
@@ -393,7 +393,7 @@ void ShimViewTest__AbsentDbFileReadsHomeConfigField::body_() {
 
 struct ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty_case{"ShimViewTest.ReadableHomeWithoutVersionsIsObservedEmpty", [] { ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty_case{"ShimViewTest.ReadableHomeWithoutVersionsIsObservedEmpty", [] { ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty::body_() {
     writeHomeConfig(R"({"activeSubos": "default"})");
@@ -405,7 +405,7 @@ void ShimViewTest__ReadableHomeWithoutVersionsIsObservedEmpty::body_() {
 
 struct ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty_case{"ShimViewTest.UnreadableEverywhereIsNulloptNeverEmpty", [] { ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty_case{"ShimViewTest.UnreadableEverywhereIsNulloptNeverEmpty", [] { ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__UnreadableEverywhereIsNulloptNeverEmpty::body_() {
     // A home whose config exists but cannot be parsed: no observed state,
@@ -420,7 +420,7 @@ struct ShimViewTest__ProgramIndexMapsNamesToFilenameStems : ShimViewTest { void 
 
                                                                        
 
-Suite ShimViewTest__ProgramIndexMapsNamesToFilenameStems_case{"ShimViewTest.ProgramIndexMapsNamesToFilenameStems", [] { ShimViewTest__ProgramIndexMapsNamesToFilenameStems f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__ProgramIndexMapsNamesToFilenameStems_case{"ShimViewTest.ProgramIndexMapsNamesToFilenameStems", [] { ShimViewTest__ProgramIndexMapsNamesToFilenameStems f; xlings::test::run_fixture(f); }};
 
                                                                        
 
@@ -446,7 +446,7 @@ struct ShimViewTest__HomeKnowsProgramViaIndexAndStem : ShimViewTest { void body_
 
                                                                        
 
-Suite ShimViewTest__HomeKnowsProgramViaIndexAndStem_case{"ShimViewTest.HomeKnowsProgramViaIndexAndStem", [] { ShimViewTest__HomeKnowsProgramViaIndexAndStem f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__HomeKnowsProgramViaIndexAndStem_case{"ShimViewTest.HomeKnowsProgramViaIndexAndStem", [] { ShimViewTest__HomeKnowsProgramViaIndexAndStem f; xlings::test::run_fixture(f); }};
 
                                                                        
 
@@ -464,7 +464,7 @@ void ShimViewTest__HomeKnowsProgramViaIndexAndStem::body_() {
 
 struct ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile_case{"ShimViewTest.HomeKnowsProgramFallsBackToVersionsDbFile", [] { ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile_case{"ShimViewTest.HomeKnowsProgramFallsBackToVersionsDbFile", [] { ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__HomeKnowsProgramFallsBackToVersionsDbFile::body_() {
     // A migrated home: dbIndex absent from the config (older client wrote
@@ -482,7 +482,7 @@ struct ShimViewTest__ViewStoreLoadRoundTrip : ShimViewTest { void body_(); };
 
                                                                        
 
-Suite ShimViewTest__ViewStoreLoadRoundTrip_case{"ShimViewTest.ViewStoreLoadRoundTrip", [] { ShimViewTest__ViewStoreLoadRoundTrip f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__ViewStoreLoadRoundTrip_case{"ShimViewTest.ViewStoreLoadRoundTrip", [] { ShimViewTest__ViewStoreLoadRoundTrip f; xlings::test::run_fixture(f); }};
 
                                                                        
 
@@ -514,7 +514,7 @@ void ShimViewTest__ViewStoreLoadRoundTrip::body_() {
 
 struct ShimViewTest__ViewMissesOnAnyFingerprintMismatch : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__ViewMissesOnAnyFingerprintMismatch_case{"ShimViewTest.ViewMissesOnAnyFingerprintMismatch", [] { ShimViewTest__ViewMissesOnAnyFingerprintMismatch f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__ViewMissesOnAnyFingerprintMismatch_case{"ShimViewTest.ViewMissesOnAnyFingerprintMismatch", [] { ShimViewTest__ViewMissesOnAnyFingerprintMismatch f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__ViewMissesOnAnyFingerprintMismatch::body_() {
     xlings::xvm::ShimView view;
@@ -541,7 +541,7 @@ void ShimViewTest__ViewMissesOnAnyFingerprintMismatch::body_() {
 
 struct ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage_case{"ShimViewTest.ViewMissesOnWrongProgramContextOrGarbage", [] { ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage_case{"ShimViewTest.ViewMissesOnWrongProgramContextOrGarbage", [] { ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage::body_() {
     xlings::xvm::ShimView view;
@@ -587,7 +587,7 @@ struct ShimViewTest__VersionsDbRootShapeIsTheVersionsMap : ShimViewTest { void b
                                                                        
                                                                      
             
-Suite ShimViewTest__VersionsDbRootShapeIsTheVersionsMap_case{"ShimViewTest.VersionsDbRootShapeIsTheVersionsMap", [] { ShimViewTest__VersionsDbRootShapeIsTheVersionsMap f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__VersionsDbRootShapeIsTheVersionsMap_case{"ShimViewTest.VersionsDbRootShapeIsTheVersionsMap", [] { ShimViewTest__VersionsDbRootShapeIsTheVersionsMap f; xlings::test::run_fixture(f); }};
 
                                                                        
   
@@ -620,7 +620,7 @@ struct ShimViewTest__FingerprintAbsentMarkRoundTrips : ShimViewTest { void body_
                                                                       
                                                                            
                                                                         
-Suite ShimViewTest__FingerprintAbsentMarkRoundTrips_case{"ShimViewTest.FingerprintAbsentMarkRoundTrips", [] { ShimViewTest__FingerprintAbsentMarkRoundTrips f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__FingerprintAbsentMarkRoundTrips_case{"ShimViewTest.FingerprintAbsentMarkRoundTrips", [] { ShimViewTest__FingerprintAbsentMarkRoundTrips f; xlings::test::run_fixture(f); }};
 
                                                                         
                                                                     
@@ -666,7 +666,7 @@ struct ShimViewTest__RestampSkipsWhenVersionsDiffer : ShimViewTest { void body_(
                                                                        
                                                                             
               
-Suite ShimViewTest__RestampSkipsWhenVersionsDiffer_case{"ShimViewTest.RestampSkipsWhenVersionsDiffer", [] { ShimViewTest__RestampSkipsWhenVersionsDiffer f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__RestampSkipsWhenVersionsDiffer_case{"ShimViewTest.RestampSkipsWhenVersionsDiffer", [] { ShimViewTest__RestampSkipsWhenVersionsDiffer f; xlings::test::run_fixture(f); }};
 
                                                                        
 
@@ -695,7 +695,7 @@ void ShimViewTest__RestampSkipsWhenVersionsDiffer::body_() {
 
 struct ShimViewTest__RestampAppliesWhenVersionsEqual : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__RestampAppliesWhenVersionsEqual_case{"ShimViewTest.RestampAppliesWhenVersionsEqual", [] { ShimViewTest__RestampAppliesWhenVersionsEqual f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__RestampAppliesWhenVersionsEqual_case{"ShimViewTest.RestampAppliesWhenVersionsEqual", [] { ShimViewTest__RestampAppliesWhenVersionsEqual f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__RestampAppliesWhenVersionsEqual::body_() {
     writeHomeConfig(kHomeConfig);
@@ -715,7 +715,7 @@ void ShimViewTest__RestampAppliesWhenVersionsEqual::body_() {
 
 struct ShimViewTest__RestampLeavesCorruptDbAlone : ShimViewTest { void body_(); };
 
-Suite ShimViewTest__RestampLeavesCorruptDbAlone_case{"ShimViewTest.RestampLeavesCorruptDbAlone", [] { ShimViewTest__RestampLeavesCorruptDbAlone f; xlings::test::run_fixture(f); }};
+UTest ShimViewTest__RestampLeavesCorruptDbAlone_case{"ShimViewTest.RestampLeavesCorruptDbAlone", [] { ShimViewTest__RestampLeavesCorruptDbAlone f; xlings::test::run_fixture(f); }};
 
 void ShimViewTest__RestampLeavesCorruptDbAlone::body_() {
     writeHomeConfig(kHomeConfig);
