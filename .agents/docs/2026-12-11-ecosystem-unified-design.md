@@ -1280,10 +1280,10 @@ X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 |---|---|---|---|
 | U2 | `mtest.toml` 写了 `[host]` 时每次运行都先 `mcpp test --no-run` | `mtest run --no-host`：只跑 `mtest.toml` 列出的程序（没有构建的脚本 job、gate） | `tests.py --no-host`、`gate`：读一份去掉 `[host]` 的 `mtest.toml` |
 | U2 | 主机的参数只在 `[host] args` | 一次运行给 mcpp 的参数（`--profile asan`） | `tests.py --host-args` |
-| U2 | 用例里问不到"到目前为止失败了没有" | `current_case().failed()` | 夹具只在展开（致命的期望）时保留 home |
+| U2 | 用例里问不到"到目前为止失败了没有" | `current_case_failed()` | 已解决：mtest 0.11.4（mcpp-community/mtest#35），夹具在非致命的失败后也保留 home |
 | U2 | 能力的判定只回答真假，跳过的理由是"its test does not hold" | 判定带理由，跳过时写出 | 无；夹具的 `probe()` 有理由，未接到 mtest |
 | U2 | `--shard i/n` 按程序分：一个程序（`tests/unit`，1,810 个用例）整个落在一台机器上 | 按用例分片（一个程序的用例按预计时间分到几台） | `UNIT_SHARDS` 不超过程序数（4） |
-| U2 | 期望的消息（`<<` 的右边）不论成立与否都求值（没有宏） | 消息惰性求值（一个返回字符串的函数） | 约定：消息里没有副作用（`finish()`、写文件、发请求）；评审时查 |
+| U2 | 期望的消息（`<<` 的右边）不论成立与否都求值（没有宏） | 消息惰性求值（一个返回字符串的函数） | 已解决：mtest 0.11.4 的 `<< [&] { ... }` 只在失败时调用；有代价或有副作用的消息这样写 |
 | U2 | 测试程序不认识的选项被忽略，照常跑全部用例 | 不认识的选项是用法错误（退出码 2），`--help` 打印用法 | 无 |
 | U3 | `process` 不能在伪终端上启动程序，没有作业控制 | `spawn_options` 的终端与进程组 | 封装模块的运行器（POSIX） |
 | U1 | 项目索引的 `rev`（`[indices] x = { url, rev }`、`mcpp index pin`）不生效：mcpp 不把它交给 xlings，索引总是取默认分支的最新提交，也不报错；于是索引的分支不能像依赖那样按 git + 提交交叉验证 | mcpp 把 `rev`/`tag` 写进 xlings 的 `index_repos`，xlings 的索引仓库按它取出（取不到时报错） | 无：索引的修复（mcpp-index#1011）要发布后 xlings 的 CI 才用得到 |

@@ -221,7 +221,7 @@ mwrap.libarchive = "3.8.7.1"
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1, X1).
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.4"
 # The tests branch on mcpplibs.os' platform constants (`if constexpr`, never the preprocessor) and
 # take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc (a dependency above);
 # the system calls below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).

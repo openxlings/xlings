@@ -554,9 +554,9 @@ Home& Home::operator=(Home&& o) noexcept {
 
 Home::~Home() {
     if (root_.empty()) return;
-    // A fatal expectation, a skip or an exception is unwinding the case.
-    // (mtest has no query for a non-fatal failure yet: an mtest gap of X1.)
-    const bool failed = std::uncaught_exceptions() > 0;
+    // A fatal expectation, a skip or an exception is unwinding the case, or a non-fatal
+    // expectation of the case has failed (mtest 0.11.4).
+    const bool failed = std::uncaught_exceptions() > 0 || mcpplibs::mtest::current_case_failed();
     std::error_code ec;
     if (failed) {
         // Keep what explains the failure: the home's config, logs and state.

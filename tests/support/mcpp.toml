@@ -29,7 +29,7 @@ sources = ["src/sys/posix.cpp", "src/sys/linux.cpp"]
 sources = ["src/sys/posix.cpp", "src/sys/macos.cpp"]
 
 [dependencies]
-mcpplibs.mtest = "0.11.3"
+mcpplibs.mtest = "0.11.4"
 # The platform's constants, the environment, programs and the standard streams (design 2026-12-11
 # §9): what the support and the tests branch on and use.
 mcpplibs.os = "0.4.10"
