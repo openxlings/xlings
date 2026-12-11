@@ -11,6 +11,16 @@ namespace tk = xlings::test;
 
 namespace {
 
+// Started with XTEST_SPAWN_PROBE set, this binary only runs `cmd /c exit 3' as the doctor's entry
+// probe does and exits with what that returned: run from under cmd.exe, it has cmd's "=C:"
+// records in its environment.
+[[maybe_unused]] const bool kSpawnProbe = [] {
+    const char* probe = std::getenv("XTEST_SPAWN_PROBE");
+    if (!probe || !*probe) return false;
+    std::fflush(nullptr);
+    std::_Exit(xlings::platform::run_argv_with_timeout({"cmd", "/c", "exit 3"}, std::chrono::minutes(1)));
+}();
+
 // A command that prints the variable's value and a marker on its error stream.
 std::string print_variable(std::string_view name) {
     if constexpr (tk::is_windows) return std::format("echo [%{}%] & echo on-stderr 1>&2", name);
@@ -73,4 +83,18 @@ Suite PlatformSpawnEnv__AScriptABareNameResolvesToIsHeldToTheScriptRule{"Platfor
     expect(!static_cast<bool>(std::filesystem::exists(dir / "marker"))) << "text after `&` ran as a command";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+}};
+
+// A program cmd.exe started carries cmd's "=C:=C:\\dir" records, which are not variables; what it
+// starts gets its environment without them (openkal refuses such a name: the doctor's entry probe
+// read "invalid argument").
+Suite PlatformSpawnEnv__AProgramStartedByCmdStartsAnother{"PlatformSpawnEnv.AProgramStartedByCmdStartsAnother", tag{"area:platform"}, clause{"PROCESS-RUN-BY-NAME"}, only{mcpplibs::mtest::platform::windows}, [] {
+    const auto self = xlings::platform::get_executable_path();
+    xlings::platform::set_env_variable("XTEST_SPAWN_PROBE", "1");
+    // One argument, quoted whole by the C runtime's rules, which cmd strips (no quotes inside it:
+    // cmd does not read a backslash before one).
+    expect(fatal(eq(self.string().find(' '), std::string::npos))) << "the test binary's path has no space";
+    const int rc = xlings::platform::run_argv({"cmd", "/d", "/c", "cd /d %TEMP% && " + self.string()});
+    xlings::platform::unset_env_variable("XTEST_SPAWN_PROBE");
+    expect(eq(rc, 3)) << "the program cmd started started its own";
 }};

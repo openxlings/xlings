@@ -159,6 +159,7 @@ void exit_now(int code) { std::_Exit(code); }
 std::map<std::string, std::string> environment() {
     std::map<std::string, std::string> env;
     for (const auto& entry : platform_impl::live_environment()) {
+        if (entry.empty() || entry.front() == '=') continue;
         const auto eq = entry.find('=', 1);
         if (eq == std::string::npos) continue;
         env[entry.substr(0, eq)] = entry.substr(eq + 1);
@@ -248,7 +249,10 @@ namespace xlings::platform_impl {
 void with_live_environment(os::process::spawn_options& o) {
     o.clear_env = true;
     for (const auto& entry : live_environment()) {
-        const auto eq = entry.find('=', 1);   // Windows' "=C:=C:\\dir" names begin with '='
+        // Windows' "=C:=C:\\dir" entries are cmd's record of each drive's directory, not variables:
+        // a program cmd.exe started has them, and openkal refuses a name that begins with '='.
+        if (entry.empty() || entry.front() == '=') continue;
+        const auto eq = entry.find('=', 1);
         if (eq == std::string::npos) continue;
         o.env.emplace_back(entry.substr(0, eq), entry.substr(eq + 1));
     }
