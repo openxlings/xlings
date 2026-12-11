@@ -235,6 +235,15 @@ openkal 的停止字（`kal_process_stop_requested`）一经接管就是整个�
 | M7 | X3d：会话族改为启动程序与单元操作（不再复制自身），句柄经通道；镜像的链接收口 | M4、M6 | 镜像构建通过；CI 一次 |
 | M8 | H3：机器的 `gpu` 设备与渲染者；镜像经通道使用同一渲染者 | M6、K1 | Luban 的机器与一个 ok 程序都画到 GPU 上 |
 
+**状态（2026-12-12）。** M1 推送，CI 一次。M2 即本文。M3：`mcpplibs.os`（os#32）有命令脚本的规则（`process::script`，
+Windows 上启动 `.bat`、`.cmd` 经系统的 cmd.exe，拒绝 cmd 当作语法读的参数）与停止字的令牌（`interrupt::token()`，一个
+等待者阻塞在停止字上，不轮询）；xlings 删去自己的一份。M4 的停止字一项（D36）完成：程序启动时接管，命令有两秒的
+收尾，之后按请求结束；interface 用停止回调取消（Windows 也能取消）；`run_shell_unattended` 一份实现；`run_argv`、
+`run_shell_command` 像 shell 那样启动作业（单元持有终端前台）。M4 的宿主之门协议族尚未开始。M6：openkal 0.26.3 加
+`openkal.channel` 与 `KAL_PROCESS_PROP_UNIT_HELD`（条款 7.22、第 11 节第 70 条，了结第 9 条）；openkal-linux 实现并通过
+符合性套件 438 项（含跨启动的通道），openkal-macos（本地流 socket 加分帧）、openkal-windows（消息模式管道，句柄由
+接收者从发送者取出；声明单元持有成员）已实现，待各自的 CI；`mcpplibs.os` 的通道表面在三者都通过之后。
+
 ```
 M1 ── M2 ─┬─ M3 ── M4 ─┬─ M5
           │            └─────────┐
