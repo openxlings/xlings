@@ -153,6 +153,10 @@ status = "required"
 text = "a child run with a deadline and named without a place is found on the caller's PATH as it is now (spelled Path on Windows)"
 status = "required"
 
+[PROCESS-SCRIPT-BY-NAME]
+text = "on Windows a command script that a bare name resolves to on PATH runs through the system's cmd.exe and an argument cmd reads as syntax is refused (126), as when the script is named"
+status = "required"
+
 [PROCESS-RUN-REMOVED-CWD]
 text = "a child run with a deadline starts where the caller's working directory has been removed (a hook's directory, gone): in the system's root, not refused as a program not found"
 status = "required"

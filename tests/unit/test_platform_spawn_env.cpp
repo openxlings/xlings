@@ -49,3 +49,28 @@ Suite PlatformSpawnEnv__AProgramNamedWithoutAPlaceIsFoundOnPath{"PlatformSpawnEn
     expect(eq(xlings::platform::run_argv_with_timeout(argv, std::chrono::milliseconds::max()), 3));
     expect(eq(xlings::platform::run_argv({"xlings-no-such-program-here"}), 127));
 }};
+
+// A bare name that PATH resolves to a command script (PATHEXT has .CMD) runs through the system's
+// cmd.exe under the same rule as a named script: an argument cmd reads as syntax is refused and
+// nothing runs (the class of CVE-2024-24576).
+Suite PlatformSpawnEnv__AScriptABareNameResolvesToIsHeldToTheScriptRule{"PlatformSpawnEnv.AScriptABareNameResolvesToIsHeldToTheScriptRule", tag{"area:platform"}, clause{"PROCESS-SCRIPT-BY-NAME"}, only{mcpplibs::mtest::platform::windows}, [] {
+    const auto dir = std::filesystem::temp_directory_path() / std::format("xlings-script-{:x}", std::random_device{}());
+    std::filesystem::create_directories(dir);
+    const auto out = dir / "out.txt";
+    tk::write_file(dir / "xlingsprobe.cmd", "@echo off\r\n>\"" + out.string() + "\" echo [%~1]\r\nexit /b 7\r\n");
+    std::string path;   // Windows' names have no case
+    for (const auto& [name, value] : xlings::platform::environment())
+        if (std::ranges::equal(name, std::string_view("PATH"), [](char a, char b) { return std::toupper(static_cast<unsigned char>(a)) == b; }))
+            path = value;
+    expect(fatal(!path.empty())) << "the process has a PATH";
+    xlings::platform::set_env_variable("Path", dir.string() + ";" + path);
+    const int plain = xlings::platform::run_argv({"xlingsprobe", "plain"});
+    const int refused = xlings::platform::run_argv({"xlingsprobe", "a&echo injected>" + (dir / "marker").string()});
+    xlings::platform::set_env_variable("Path", path);
+    expect(eq(plain, 7));
+    expect(static_cast<bool>(std::filesystem::exists(out)));
+    expect(eq(refused, 126));
+    expect(!static_cast<bool>(std::filesystem::exists(dir / "marker"))) << "text after `&` ran as a command";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}};

@@ -35,13 +35,52 @@ void say_not_started_(std::string_view name, std::string_view why) {
     std::println(std::cerr, "xlings: cannot start {}: {}", name, why);
 }
 
+// What starts argv's program, in `o' (with this process's environment): the program found as
+// program_on_path_ says, and on Windows a command script (`.bat', `.cmd' -- named, or what a bare
+// name resolved to) run by the system's cmd.exe with the line windows_script_command_line spells,
+// refused (126) when command_script_problem refuses an argument: cmd.exe reads its arguments as
+// its own syntax. 0 when `o' is ready, else the status to return.
+int prepare_(os::process::spawn_options& o, const std::vector<std::string>& argv) {
+    auto program = program_on_path_(o, argv.front());
+    if (!program) {
+        say_not_started_(argv.front(), "not found on PATH");
+        return 127;
+    }
+    o.program = *program;
+    if constexpr (is_windows) {
+        if (is_command_script(o.program)) {
+            auto named = argv;
+            named.front() = os::fs::utf8(o.program);
+            if (auto problem = command_script_problem(named); !problem.empty()) {
+                say_not_started_(argv.front(), problem);
+                return 126;
+            }
+            std::error_code ec;
+            if (!std::filesystem::exists(o.program, ec)) {
+                say_not_started_(argv.front(), "not found");
+                return 127;
+            }
+            auto root = os::env::get("SystemRoot");
+            if (!root || root->empty()) {
+                say_not_started_(argv.front(), "SystemRoot is not set: the system's cmd.exe is not known");
+                return 126;
+            }
+            o.program = os::fs::from_utf8(*root) / "System32" / "cmd.exe";
+            o.argv0 = "cmd.exe";
+            o.one_string = true;
+            o.args = {windows_script_command_line(named)};
+        }
+    }
+    return 0;
+}
+
 // Started with this program's three streams and environment and waited for: its status in the
 // shell's convention (128 + n for signal n); unexpected 127 when its program is not found, 126 when
 // it cannot be started. `name' is looked for as program_on_path_ says, unless `o.program' is set.
 // `quiet': a candidate among others (a shell), whose failure to start is not the caller's answer.
 std::expected<int, int> run_inherited_(os::process::spawn_options o, const std::string& name, bool quiet = false) {
     o.in = o.out = o.err = os::process::stdio::inherit;
-    platform_impl::with_live_environment(o);
+    if (!o.clear_env) platform_impl::with_live_environment(o);
     if (o.program.empty()) {
         auto program = program_on_path_(o, name);
         if (!program) {
@@ -77,12 +116,7 @@ int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::mil
     o.own_unit = true;
     o.foreground = true;
     platform_impl::with_live_environment(o);
-    auto program = program_on_path_(o, argv.front());
-    if (!program) {
-        say_not_started_(argv.front(), "not found on PATH");
-        return 127;
-    }
-    o.program = *program;
+    if (const int refused = prepare_(o, argv)) return refused;
     // The program's handle is released before the foreground is taken back: an ended program the
     // system keeps until it is collected is still a member of its unit (openkal 0.26.3, clause 7.20).
     int code = 126;
@@ -135,10 +169,9 @@ std::map<std::string, std::string> environment() {
 bool stdout_is_terminal() { return os::terminal::interactive(os::terminal::stream::out); }
 
 // Run as they are, with this process's streams and environment, and waited for (platform.cppm):
-// one implementation over mcpplibs.os for every target. On Windows a command script runs through
-// the system's own cmd.exe, handed the line windows_script_command_line spells, and is refused
-// (126) when command_script_problem refuses an argument; every other program is started
-// directly, its argv joined by the C runtime's rules, never through cmd.exe.
+// one implementation over mcpplibs.os for every target. A command script on Windows as prepare_
+// says; every other program is started directly, its argv joined by the C runtime's rules, never
+// through cmd.exe.
 int run_argv(const std::vector<std::string>& argv) {
     if (argv.empty()) return 127;
     std::cout.flush();
@@ -146,19 +179,8 @@ int run_argv(const std::vector<std::string>& argv) {
     os::process::spawn_options o;
     o.argv0 = argv.front();
     o.args.assign(argv.begin() + 1, argv.end());
-    if constexpr (is_windows) {
-        if (is_command_script(os::fs::from_utf8(argv.front()))) {
-            if (!command_script_problem(argv).empty()) return 126;
-            std::error_code ec;
-            if (!std::filesystem::exists(os::fs::from_utf8(argv.front()), ec)) return 127;
-            auto root = os::env::get("SystemRoot");
-            if (!root || root->empty()) return 126;
-            o.program = os::fs::from_utf8(*root) / "System32" / "cmd.exe";
-            o.argv0 = "cmd.exe";
-            o.one_string = true;
-            o.args = {windows_script_command_line(argv)};
-        }
-    }
+    platform_impl::with_live_environment(o);
+    if (const int refused = prepare_(o, argv)) return refused;
     auto status = run_inherited_(std::move(o), argv.front());
     return status ? *status : status.error();
 }
