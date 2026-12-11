@@ -178,6 +178,21 @@ shim 与剪贴板桥的 exec 是 `platform::become`（`mcpplibs.os` 的 `process
 xlings 此后不再因 Ctrl-C 结束。所以它随 X2b 一起换：xlings 启动时接管停止字，一个监视者把请求变成全局的取消，给进行
 中的工作一个短的收尾，再按请求结束（130）；`run_shell_unattended` 那时在请求到来时结束它的单元。
 
+第三片：一个程序自己的状态（`exit_code`、`exit_now`、此刻的环境、标准输出是否终端）各一份实现；镜像单元补上
+`unset_env_variable`。复核中发现并修正一处：Windows 上一个不带位置的名字经 PATHEXT 可能解析到 `.cmd`、`.bat`，
+脚本规则（`command_script_problem`）因此按解析后的程序判断（PROCESS-SCRIPT-BY-NAME）。镜像的链接停在 43 个名字（第一片
+之后是 48 个）；它们就是 O4 剩下的部分，按归属：
+
+| 名字 | 归属 | 随 |
+|---|---|---|
+| `kal_process_job_foreground` | openkal 0.26.3 的操作，装载器的平台发布后即有 | O2 的发布 |
+| `worker::*`（12 个：Lua worker 的通道、日志、追踪） | 钩子沙箱的执行者；通道改为启动时按名字授予的流（D28 第三项） | X3d |
+| `fork_process`、`exec_program`、`new_session`、`redirect_stdio`、`reset_signals`、`wait_process`、`open_for_read`、`open_for_append`、`open_null`、`close_fds`、`make_pipe`、`poll_fds` | SubOS 会话与 broker、根的检查（`root_check`）：改为启动一个程序（第 8 条拒绝复制自身） | X3d |
+| `send_message`、`receive_message`、`unix_connect` | 运行中传递句柄（D29，暂留宿主之门） | X2b、X3d |
+| `route_signals`、`pending_signals`、`send_signal`、`send_signal_group`、`sig::*`、`run_shell_unattended` | 停止字（整个程序的）与结束一个不是自己启动的程序（`mcpplibs.os` 尚无，U3 一类的缺口） | X2b |
+| `make_terminal_raw`、`restore_terminal`、`is_terminal`、`in_terminal_foreground` | 终端：`mcpplibs.os` 的 `terminal::raw_mode` 与前台；会话的伪终端是 openhal 的终端设备 | X3d、H1 之后 |
+| `user_ids`、`error_text`、`last_error` | 身份经宿主之门；错误随所在的进程族一起去掉 | X2b |
+
 H1 在 xlings 的分支上（`luban/specs/openhal`，0.5，第二、三部分为草案）：§1.1 两个视角与每种设备在两个视角里的形状；
 种类 `terminal`；特征 `terminal-kind`、`driver-version`、`api`；第三部分 §10 终端（在终端上启动程序是提供者的操作）、
 §11 跨边界的 GPU（`openhal.gpu@0.5`，`venus` 或 `virgl` 命令流，与机器剖面 §8.5 新的可选设备 `gpu` 同一种）、§12 授予
