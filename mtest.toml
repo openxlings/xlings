@@ -166,6 +166,10 @@ tags = ["suite:lint"]
 command = ["bash", "-c", "bash tools/lint_layer_deps.sh"]
 tags = ["suite:lint"]
 
+[programs."lint/lint_host_door"]
+command = ["bash", "-c", "bash tools/lint_host_door.sh"]
+tags = ["suite:lint"]
+
 [programs."lint/lint_compat"]
 command = ["bash", "-c", "bash tools/lint_compat.sh"]
 tags = ["suite:lint"]

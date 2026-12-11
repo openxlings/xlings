@@ -6,6 +6,7 @@ import xlings.observe;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 import xlings.platform;
+import xlings.subos.door;
 
 namespace xlings::subos::broker {
 
@@ -213,11 +214,10 @@ int forward(std::span<const std::string> argv, std::span<const int> stdio_in, bo
     // At a terminal the command runs on one of its own, relayed through this
     // terminal: raw here, so every key -- Ctrl-C included -- reaches it.
     const bool tty = platform::is_terminal(stdio[0]);
-    // Who asked, for the record: the person behind sudo, else this user.
-    const auto env = platform::environment();
+    // Who asked, for the record: the person behind sudo, else this user (the host door's identity).
     std::string actor;
-    for (const auto* k : {"SUDO_USER", "USER", "LOGNAME"})
-        if (auto it = env.find(k); it != env.end() && !it->second.empty()) { actor = it->second; break; }
+    if (auto id = door::identity())
+        actor = id->invoker && !id->invoker->user.empty() ? id->invoker->user : id->user;
     nlohmann::json req{{"op", "run"}, {"argv", std::vector<std::string>(argv.begin(), argv.end())}, {"tty", tty},
                        {"actor", actor}};
     if (!platform::send_message(fd, req.dump(), stdio)) {
