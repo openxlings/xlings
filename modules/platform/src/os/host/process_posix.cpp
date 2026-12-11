@@ -230,64 +230,6 @@ void redirect_stdio(std::span<const int> fds) {
 }
 
 namespace {
-// The terminal this process group holds in the foreground, if any.
-int foreground_terminal_() {
-    for (int fd = 0; fd != 3; ++fd)
-        if (::isatty(fd) && ::tcgetpgrp(fd) == ::getpgrp()) return fd;
-    return -1;
-}
-// tcsetpgrp from a background group raises SIGTTOU; a blocked one does not.
-void give_terminal_(int fd, int pgid) {
-    sigset_t ttou, saved;
-    sigemptyset(&ttou);   // unqualified: a macro on macOS
-    sigaddset(&ttou, SIGTTOU);
-    ::sigprocmask(SIG_BLOCK, &ttou, &saved);
-    (void)::tcsetpgrp(fd, pgid);
-    ::sigprocmask(SIG_SETMASK, &saved, nullptr);
-}
-}
-
-int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::milliseconds limit) {
-    if (argv.empty()) return 127;
-    // The child gets its own process group so a late one is killed whole. A
-    // group that is not the terminal's foreground is stopped by the kernel
-    // the moment it touches the terminal (SIGTTOU/SIGTTIN) -- an install's
-    // progress, an editor -- and the deadline is all that ends it. So, as a
-    // shell does for a job: the terminal goes to the child's group while it
-    // runs (Ctrl-C reaches it) and comes back after.
-    const int terminal = foreground_terminal_();
-    const int pid = fork_process();
-    if (pid < 0) return 126;
-    if (pid == 0) {
-        ::setpgid(0, 0);
-        if (terminal >= 0) give_terminal_(terminal, ::getpgrp());
-        const int e = exec_program(argv, environment());
-        ::_exit(e == ENOENT ? 127 : 126);
-    }
-    ::setpgid(pid, pid);
-    if (terminal >= 0) give_terminal_(terminal, pid);
-    struct Reclaim {
-        int fd;
-        ~Reclaim() { if (fd >= 0) give_terminal_(fd, ::getpgrp()); }
-    } reclaim{terminal};
-    // No limit (a year or more, milliseconds::max()): never late -- the sum
-    // in the clock's nanoseconds would overflow into the past.
-    const bool limited = limit < std::chrono::hours(24 * 365);
-    const auto deadline = limited ? std::chrono::steady_clock::now() + limit : std::chrono::steady_clock::time_point::max();
-    while (true) {
-        if (auto s = wait_process(pid, false)) return exit_code(*s);
-        if (limited && std::chrono::steady_clock::now() >= deadline) {
-            send_signal_group(pid, SIGTERM);
-            std::this_thread::sleep_for(std::chrono::seconds(2));
-            send_signal_group(pid, SIGKILL);
-            (void)wait_process(pid, true);
-            return 124;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-}
-
-namespace {
 volatile std::sig_atomic_t g_unattended_stop = 0;
 void note_unattended_stop_(int signal) { g_unattended_stop = signal; }
 }

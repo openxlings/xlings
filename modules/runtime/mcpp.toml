@@ -27,4 +27,4 @@ libs = { path = "../libs" }
 
 [dependencies.mcpplibs]
 # The platform constants (design 2026-12-11 §9: no preprocessor branches).
-os = "0.4.10"
+os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/split" }   # 0.4.11 until released (design O3)

@@ -8,6 +8,63 @@ import xlings.runtime.cancellation;
 
 namespace os = mcpplibs::os;
 
+namespace xlings::platform {
+
+// argv with a deadline, in a unit of its own that holds the terminal's foreground while it runs
+// (openkal 0.27, clause 7.20; mcpplibs.os spawn_options::foreground), so an editor or an installer
+// drawing progress is not stopped the first time it touches the terminal. Late, the program is asked
+// to end, given two seconds, and its unit is then ended whole (124); a unit cannot be asked politely
+// (openkal), its program can. The foreground is taken back once it has ended. The program is found
+// on this process's PATH as it is now, as the environment it receives is (with_live_environment).
+// One implementation for every target.
+int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::milliseconds limit) {
+    if (argv.empty()) return 127;
+    os::process::spawn_options o;
+    o.args.assign(argv.begin() + 1, argv.end());
+    o.in = o.out = o.err = os::process::stdio::inherit;
+    o.own_unit = true;
+    o.foreground = true;
+    platform_impl::with_live_environment(o);
+    o.program = argv.front();
+    if (!os::fs::names_a_place(argv.front())) {
+        std::string path;
+        for (const auto& [name, value] : o.env)
+            if (name == "PATH" && value) path = *value;
+        auto found = os::env::find_executable(argv.front(), path);
+        if (!found) return 127;
+        o.program = *found;
+    }
+    // The program's handle is released before the foreground is taken back: an ended program the
+    // system keeps until it is collected is still a member of its unit (openkal 0.27, clause 7.20).
+    int code = 126;
+    {
+        auto p = os::process::process::spawn(o);
+        if (!p) return p.error().code == os::errc::not_found ? 127 : 126;
+        // No limit (a year or more, milliseconds::max()): never late.
+        const bool limited = limit < std::chrono::hours(24 * 365);
+        std::optional<os::process::exit_status> ended;
+        if (!limited) {
+            if (auto st = p->wait()) ended = *st;
+        } else if (auto st = p->wait_for(limit); st && *st) {
+            ended = **st;
+        }
+        if (!ended && limited) {
+            p->terminate();
+            if (auto st = p->wait_for(std::chrono::seconds(2)); !st || !*st) {
+                p->kill();
+                (void)p->wait();
+            }
+            code = 124;
+        } else if (ended) {
+            code = ended->shell_code();
+        }
+    }
+    (void)os::process::take_foreground();
+    return code;
+}
+
+}  // namespace xlings::platform
+
 namespace xlings::platform_impl {
 
 // What a program xlings starts inherits: this process's environment now, set_env_variable's

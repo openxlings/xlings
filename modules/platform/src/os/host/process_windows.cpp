@@ -100,28 +100,6 @@ int run_shell_unattended(const std::string& command, std::optional<std::chrono::
     return run_line_with_timeout_(L"cmd.exe /d /s /c \"" + std::filesystem::path(command).wstring() + L"\"",
                                   *limit);
 }
-int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::milliseconds limit) {
-    if (argv.empty()) return 127;
-    std::wstring line;
-    for (const auto& a : argv) {
-        if (!line.empty()) line += L' ';
-        const auto w = std::filesystem::path(a).wstring();
-        const bool quote = w.empty() || w.find_first_of(L" \t\"") != std::wstring::npos;
-        if (!quote) { line += w; continue; }
-        line += L'"';
-        std::size_t slashes = 0;
-        for (wchar_t c : w) {
-            if (c == L'\\') { ++slashes; continue; }
-            if (c == L'"') line.append(slashes * 2 + 1, L'\\');
-            else line.append(slashes, L'\\');
-            slashes = 0;
-            line += c;
-        }
-        line.append(slashes * 2, L'\\');
-        line += L'"';
-    }
-    return run_line_with_timeout_(std::move(line), limit);
-}
 UserIds user_ids() { return {}; }
 bool stdout_is_terminal() { return ::_isatty(1) != 0; }
 bool in_terminal_foreground() { return true; }
