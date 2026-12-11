@@ -102,3 +102,45 @@ Suite OpenHal__TheCheckRefusesEachBrokenClause{"OpenHal.TheCheckRefusesEachBroke
         expect(static_cast<bool>(failed_(c::check(unstable), "4.6")));
     }
 }};
+
+namespace {
+// A granter that answers as told: a whole grant, one with a right dropped, or
+// unavailable with or without a reason.
+struct Told {
+    enum class How { whole, partial, reasoned, silent } how { How::whole };
+    openhal::Granted grant(const openhal::GrantRequest& r) {
+        switch (how) {
+        case How::whole: return openhal::Grant{r, {"/dev/dri/renderD128"}};
+        case How::partial: {
+            auto less = r;
+            if (!less.rights.empty()) less.rights.pop_back();
+            return openhal::Grant{less, {}};
+        }
+        case How::reasoned: return std::unexpected(openhal::Unavailable{"no render node on this host"});
+        case How::silent: return std::unexpected(openhal::Unavailable{""});
+        }
+        return std::unexpected(openhal::Unavailable{"unreachable"});
+    }
+};
+}  // namespace
+
+static_assert(openhal::Granter<Told>);
+static_assert(!openhal::Granter<Fixed>);
+
+// A grant is whole or unavailable with its reason (openhal 0.5, §12.2): the check
+// holds a whole grant and a reasoned refusal, and refuses a grant given in part and
+// a refusal that says nothing.
+Suite OpenHal__AGrantIsWholeOrUnavailableWithItsReason{"OpenHal.AGrantIsWholeOrUnavailableWithItsReason", tag{"luban"}, tag{"area:luban"}, clause{"HAL-GRANT-WHOLE"}, [] {
+    namespace c = openhal::conformance;
+    const std::vector<openhal::GrantRequest> asked{
+        {Kind::Gpu, "pci:0000:01:00.0", "sandbox:dev", {"render", "compute"}},
+    };
+    Told whole;
+    expect(static_cast<bool>(c::check_grants(whole, asked).ok()));
+    Told reasoned{Told::How::reasoned};
+    expect(static_cast<bool>(c::check_grants(reasoned, asked).ok()));
+    Told partial{Told::How::partial};
+    expect(static_cast<bool>(failed_(c::check_grants(partial, asked), "12.2")));
+    Told silent{Told::How::silent};
+    expect(static_cast<bool>(failed_(c::check_grants(silent, asked), "12.2")));
+}};

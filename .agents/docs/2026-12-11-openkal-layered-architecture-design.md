@@ -171,6 +171,13 @@ openkal 0.26.3（mcpplibs/openkal#74：条款 7.20、7.21，第 11 节第 68、6
 xlings 此后不再因 Ctrl-C 结束。所以它随 X2b 一起换：xlings 启动时接管停止字，一个监视者把请求变成全局的取消，给进行
 中的工作一个短的收尾，再按请求结束（130）；`run_shell_unattended` 那时在请求到来时结束它的单元。
 
+H1 在 xlings 的分支上（`luban/specs/openhal`，0.5，第二、三部分为草案）：§1.1 两个视角与每种设备在两个视角里的形状；
+种类 `terminal`；特征 `terminal-kind`、`driver-version`、`api`；第三部分 §10 终端（在终端上启动程序是提供者的操作）、
+§11 跨边界的 GPU（`openhal.gpu@0.5`，`venus` 或 `virgl` 命令流，与机器剖面 §8.5 新的可选设备 `gpu` 同一种）、§12 授予
+（整个授予或不可用并说明理由，按持有者所用的视角成为端点、设备节点或机器的设备；执行在宿主之门或提供者）。C++ 一侧：
+`Kind::Terminal`、`GrantRequest`、`Grant`、`Unavailable`、概念 `Granter`、符合性 `check_grants`（需求 HAL-GRANT-WHOLE）；
+openhal-host 在三个系统上列出机器的控制台。H2、H3 未开始。
+
 ```
 本文评审 ─┬─ O1 ── O2 ── O3 ── O4 ──┐
           └─ H1 ─┬─ H2 ─────────────┤

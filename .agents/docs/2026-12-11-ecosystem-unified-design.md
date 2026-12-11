@@ -1841,7 +1841,9 @@ host     机器的 kit：各设备在宿主一侧的实现、内容表成为 gue
 | openkal | 程序与环境之间的接口；各宿主系统上的实现；两个不经宿主系统的实现 | 接口不变。两处核对：机器的 kit 的可移植部分要的能力是否都有（把一段内存映射成 guest 的内存、线程、等待事件，V24）；"建在机器剖面上的实现"作为符合性的一个档，留给以后的 ok guest |
 | opensubos | 四个档位 | `machine` 档位写实：内容表经文件共享成为 guest 的根；内核是内容的一部分；VIEW-KERNEL-EQ（同一份内容在每种后端上得到相同的 root 视图）是它的符合性用例 |
 
-openkal 与 openhal 的分工因此是一句话：**openkal 是程序看到的那一面，openhal 是机器给内核的那一面。** 中间夹着
+openkal 与 openhal 的分工因此是一句话：**openkal 是程序看到的那一面（内核 ABI），openhal 是设备那一面**——它有两个
+视角：机器给内核的设备（内核视角，第二部分），与程序经总线使用的设备服务（HAL 视角，第一、三部分；openhal 0.5，
+子设计 `2026-12-11-openkal-layered-architecture-design.md` D27）。 中间夹着
 Linux 内核时，openkal-linux 把上面接好；以后不要 Linux 时，是 openkal 自己直接接到 openhal 的机器剖面上。两份
 规范之间不需要第三份。
 

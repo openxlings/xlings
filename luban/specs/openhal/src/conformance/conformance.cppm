@@ -47,4 +47,26 @@ Report check(const S& source) {
     return r;
 }
 
+// A granter against §12.2 (0.5): each request is answered whole -- the grant names
+// exactly what was asked -- or unavailable with a reason.
+template <Granter G>
+Report check_grants(G& granter, const std::vector<GrantRequest>& requests) {
+    Report r;
+    const auto hold = [&](bool b, std::string what) {
+        if (b) ++r.held;
+        else r.failed.push_back(std::move(what));
+    };
+    for (const auto& q : requests) {
+        const auto answer = granter.grant(q);
+        if (!answer) {
+            hold(!answer.error().reason.empty(), std::format("12.2 {} {}: unavailable, and says why", name_of(q.kind), q.device));
+            continue;
+        }
+        hold(answer->given.kind == q.kind && answer->given.device == q.device && answer->given.holder == q.holder
+                 && answer->given.rights == q.rights,
+             std::format("12.2 {} {}: a grant is whole, as asked", name_of(q.kind), q.device));
+    }
+    return r;
+}
+
 }  // namespace openhal::conformance

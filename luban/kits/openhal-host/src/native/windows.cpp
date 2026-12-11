@@ -139,6 +139,10 @@ Listing list(Kind kind) {
     case Kind::AudioOutput:
     case Kind::AudioInput: return audio_(kind);
     case Kind::Input: return inputs_();
+    case Kind::Terminal:
+        // The system's console (openhal 0.5, §10.1): every program of a console session
+        // reaches it; a pseudo console exists once a provider makes one.
+        return std::vector<Device>{Device{Kind::Terminal, "console", "The system console", {}, {{"terminal-kind", "console"}}}};
     }
     return std::vector<Device>{};
 }

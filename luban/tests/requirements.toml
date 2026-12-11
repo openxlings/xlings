@@ -364,8 +364,12 @@ status = "required"
 text = "the welcome is two columns without a frame, at most 72 columns, ASCII when the locale is not UTF-8, colour only where it shows and never needed to read it; it names the system, how it runs (shared or its own kernel), what it keeps, who logs in, what xlings manages and the time, and how to leave"
 status = "required"
 
+[HAL-GRANT-WHOLE]
+text = "a device given to a program or an environment is given whole, as asked, or is unavailable with its reason; the conformance check refuses a grant given in part (openhal 0.5, §12.2)"
+status = "required"
+
 [HAL-DEVICES]
-text = "openhal lists a machine's GPUs, displays, audio endpoints and input devices on Linux, macOS and Windows; what it cannot read it says with a reason, never as an empty list; every source passes the conformance check"
+text = "openhal lists a machine's GPUs, displays, audio endpoints, input devices and terminals on Linux, macOS and Windows; what it cannot read it says with a reason, never as an empty list; every source passes the conformance check"
 status = "required"
 
 [CONTROL-DESCRIBE]

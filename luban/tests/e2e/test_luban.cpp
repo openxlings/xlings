@@ -284,7 +284,7 @@ Suite Luban__TheHostStatusSaysWhatThisComputerCanRun{"Luban.TheHostStatusSaysWha
         if (m["name"] != "desktop" && m["ready"].get<bool>()) any = true;
     }
     expect(eq(st.exit_code, any ? 0 : 1)) << st.transcript();
-    for (const auto* kind : {"gpu", "display", "audio-output", "audio-input", "input"})
+    for (const auto* kind : {"gpu", "display", "audio-output", "audio-input", "input", "terminal"})
         expect(static_cast<bool>(j["devices"].contains(kind))) << kind;
     auto text = luban(home, {"status"});
     for (const auto* word : {"sandbox", "machine", "desktop", "devices"})
