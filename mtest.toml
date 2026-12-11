@@ -143,7 +143,6 @@ tags = ["suite:contract-scripts"]
 
 [programs."contract-scripts/test_i18n_coverage"]
 command = ["bash", "-c", "python3 tests/scripts/test_i18n_coverage.py"]
-env = { XLINGS_BIN = "${XLINGS_BIN}" }
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
