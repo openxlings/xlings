@@ -165,6 +165,13 @@ openkal 0.26.3（mcpplibs/openkal#74：条款 7.20、7.21，第 11 节第 68、6
 `no_terminal`、`process::take_foreground`）。O4 的第一片在 xlings 的分支上：`run_argv_with_timeout` 一份实现，
 经 `mcpplibs.os` 的启动与单元的前台，POSIX 与 Windows 的两份删去。一处在实现中发现并写进规范：环境保留已结束
 的程序直到它被收集时，它在调用者释放句柄（`kal_process_close`）之前仍是单元的成员，前台在那之后收回。
+第二片：`run_argv`、`run_shell_command`、交互 shell 的替换各是一份实现（三个目标各一份删去），取镜像单元的做法；
+shim 与剪贴板桥的 exec 是 `platform::become`（`mcpplibs.os` 的 `process::exec`：能替换映像的系统上替换，其余系统由
+调用者启动并等待，Windows 上程序自己的子进程照旧不随 shim 结束）。迁移中发现两处并修正：一个已被删除的工作目录
+没有名字，经 openkal 启动时被当成"找不到程序"（127，钩子的目录已删时生成根的库缓存失败）—— 归 `mcpplibs.os`，
+在那里改为从文件系统的根启动（需求 PROCESS-RUN-REMOVED-CWD、SHIM-REMOVED-CWD；xlings 从这样的目录启动时读运行
+目录也不再中止）；Windows 的变量名不分大小写，`Path` 须按 `PATH` 找（PROCESS-RUN-BY-NAME）。启动失败时说出系统
+给的理由，不只留下 127/126。
 `run_shell_unattended` 已核对：它的调用方（`xself` 的修复与 doctor，9 处）都在命令行里把三个流重定向到空设备或日志，
 所以外层 shell 的流取空设备，满足 7.21 的拒绝规则；它剩下的一项是 Ctrl-C：今天在等待时截住信号、结束整个组、再按
 原信号结束自己。openkal 的形状是停止字（`interrupt::requested`），而停止字一经接管就是整个程序的，只在这一处接管会让
