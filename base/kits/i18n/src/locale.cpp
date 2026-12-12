@@ -1,8 +1,8 @@
-module i18n;
+module luban.i18n;
 
 import std;
 
-namespace i18n {
+namespace luban::i18n {
 
 std::string normalize(std::string_view tag) {
     if (const auto at = tag.find_first_of(".@"); at != std::string_view::npos) tag = tag.substr(0, at);
@@ -83,4 +83,4 @@ const std::string& language() {
 
 void forget_resolved_language() { resolved_().clear(); }
 
-}  // namespace i18n
+}  // namespace luban::i18n

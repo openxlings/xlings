@@ -216,7 +216,7 @@ void Server::collapse_workspace(int id) {
 
 void Server::collapse_focused() {
     if (!wuxian()) {
-        show_hint(i18n::tr("Collapsing is the WuXian view's (Super+O)"), 2500);
+        show_hint(luban::i18n::tr("Collapsing is the WuXian view's (Super+O)"), 2500);
         return;
     }
     if (const auto f = lay.focused(); f && lay.is_free(*f)) return collapse_window(*f);

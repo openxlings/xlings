@@ -32,7 +32,7 @@ namespace fs = std::filesystem;
 void Server::draw_title(View& v, int width, bool active, bool rounded) {
     // A free window in the WuXian view folds: its mark, and folded, said (design 2026-10-24 §9.3).
     const int fold = wuxian() && lay.is_free(v.id) ? (lay.collapsed(v.id) ? 2 : 1) : 0;
-    const std::string title = fold == 2 ? std::format("{} · {}", name_of(v), i18n::tr("collapsed")) : name_of(v);
+    const std::string title = fold == 2 ? std::format("{} · {}", name_of(v), luban::i18n::tr("collapsed")) : name_of(v);
     const bool hover = close_hover == v.id, max = max_hover == v.id;
     // Its application's icon (design 2026-10-24 §9.5).
     const auto* icon = v.toplevel->app_id ? icon_of(v.toplevel->app_id, shell::kTitleIcon) : nullptr;
@@ -135,12 +135,12 @@ void Server::open_launcher() {
                           Page{"keys", "Settings: keys", "shortcut keyboard keys 按键 快捷键 键位"},
                           Page{"apps", "Settings: applications", "applications programs logs crash 应用 程序 日志 崩溃"},
                           Page{"about", "Settings: about", "version system about information 版本 系统 信息"}})
-        all.push_back({.id = std::format("xdesk:settings:{}", p.id), .name = std::string(i18n::tr(p.en)),
+        all.push_back({.id = std::format("xdesk:settings:{}", p.id), .name = std::string(luban::i18n::tr(p.en)),
                        .generic = p.id == "keys" ? std::string("Super+/") : std::string("Super+I"), .keywords = std::string(p.words)});
-    all.push_back({.id = "xdesk:tour", .name = std::string(i18n::tr("Tour of the desktop")), .keywords = "tour help start learn 上手 入门 教程"});
+    all.push_back({.id = "xdesk:tour", .name = std::string(luban::i18n::tr("Tour of the desktop")), .keywords = "tour help start learn 上手 入门 教程"});
     for (const auto& a : actions()) {
         const auto chords = keys.chords(a.action);
-        all.push_back({.id = std::format("xdesk:action:{}", a.name), .name = std::string(i18n::tr(a.en)),
+        all.push_back({.id = std::format("xdesk:action:{}", a.name), .name = std::string(luban::i18n::tr(a.en)),
                        .generic = chords.empty() ? std::string{} : chord_text(chords.front()),
                        .keywords = std::format("{} {}", a.name, a.en)});
     }
@@ -234,7 +234,7 @@ void Server::launch(const std::vector<std::string>& argv, std::string id, std::s
         if (out) os::close((*out)[0]);
         log("cannot start " + argv[0]);
         publish("app-exit", {{"id", id}, {"error", "it could not be started"}});
-        show_hint(std::format("{}: {}", name, i18n::tr("it could not be started")), 6000);
+        show_hint(std::format("{}: {}", name, luban::i18n::tr("it could not be started")), 6000);
         return;
     }
     children.push_back(pid);

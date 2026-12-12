@@ -23,7 +23,7 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-i18nkit = { path = "../../kits/i18n" }
+luban.i18n = { path = "../../../base/kits/i18n" }
 
 # xdesk.os, one side per target (src/os/): chosen here, never by the preprocessor (design 2026-12-11,
 # principle 20, D26). An image has no side yet: its links name what is missing.

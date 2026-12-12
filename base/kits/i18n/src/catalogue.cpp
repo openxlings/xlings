@@ -1,8 +1,8 @@
-module i18n;
+module luban.i18n;
 
 import std;
 
-namespace i18n {
+namespace luban::i18n {
 
 namespace {
 
@@ -136,4 +136,4 @@ std::vector<std::string> check(std::string_view domain) {
     return problems;
 }
 
-}  // namespace i18n
+}  // namespace luban::i18n

@@ -150,7 +150,7 @@ void Server::fall_back(std::string why) {
     gpu = false;
     renderer_text = std::format("software (pixman): {}", why);
     log("renderer: " + renderer_text);
-    show_hint(i18n::tr("The GPU is gone: drawing in software"), 6000);
+    show_hint(luban::i18n::tr("The GPU is gone: drawing in software"), 6000);
     for (auto& l : links) l.whole = true;
     wlr_output_schedule_frame(output);
 }
@@ -423,8 +423,8 @@ bool Server::start_() {
             if (const View* v = self->view_of(id); v && v->mapped) ++left;
         self->closing.clear();
         if (left > 0)
-            self->show_hint(left == 1 ? std::string(i18n::tr("1 window did not close: on WuXian"))
-                                      : i18n::trf("{} windows did not close: on WuXian", left), 5000);
+            self->show_hint(left == 1 ? std::string(luban::i18n::tr("1 window did not close: on WuXian"))
+                                      : luban::i18n::trf("{} windows did not close: on WuXian", left), 5000);
         return 0;
     }, this);
     // The person's keys and state; each workspace's arrangement as they left it.

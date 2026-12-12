@@ -11,7 +11,7 @@ Design records live in `.agents/docs/` (the current architecture:
 ```
 modules/   shared libraries (libs, runtime, platform, home, i18n, ui, subos, confine, carrier, image)
 base/      Luban OS's base, shaped here before its own repository: specs/ (opensubos, opencaps), kits/
-           (hostdoor, hostdoor-host, confine, guard, climodel, journal); modules `luban.*`, used by xlings and Luban both
+           (hostdoor, hostdoor-host, confine, guard, climodel, journal, i18n); modules `luban.*`, used by xlings and Luban both
 luban/     specs/ (opensal, openhal, openas, openwx, openbus), kits/ (libraries: their
            in-process implementations, reusable components), services/ (base services with a process
            and a protocol: xbus), xdesk/ (the desktop: base, layout, compositor, app) -- independent
@@ -29,7 +29,8 @@ a spec imports only the standard library and itself; a kit (and xdesk) never imp
 `luban.*`; `os/service` imports no presentation (`luban/README.md`).
 What xlings and Luban both read (boot.json, a root's /etc, image formats) is a module.
 A kit (`luban/kits/*`) is an independent project that xlings may build on too
-(`xlings.i18n` is the i18n kit; nlohmann.json comes from mcpp-index, one copy).
+(`luban.i18n` in base is the i18n kit, `xlings.i18n` xlings' words over it; nlohmann.json comes from
+mcpp-index, one copy).
 Luban is kept here until it has its own repository: what of xlings each Luban package may
 import is `luban/DEPENDENCIES.toml` (base and shared modules; xlings' domain through `Port`).
 

@@ -4,9 +4,9 @@
 # the system's language is the environment's unless the program gives its
 # own source. xlings.i18n and xdesk use it.
 [package]
-namespace = "i18nkit"
-name      = "i18nkit"
+namespace = "luban"
+name      = "i18n"
 version   = "0.1.0"
 
-[targets.i18nkit]
+[targets.i18n]
 kind = "lib"

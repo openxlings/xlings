@@ -3,7 +3,8 @@
 What goes to the shared base repository `luban-os/base` takes shape here first
 (design `.agents/docs/2026-12-11-ecosystem-unified-design.md` §17.1, §26.3): the
 specifications `opensubos` and `opencaps`, and the kits `subos`, `confine`,
-`hostdoor`, `journal`, `guard`, `climodel`, `i18nkit`.
+`hostdoor`, `journal`, `guard`, `climodel`, `i18n` (luban.i18n: words in a person's language,
+which xlings.i18n and xdesk's words are built on).
 
 Admission rule: xlings and Luban both link it, and it knows neither "package" nor
 "machine". Nothing here imports `xlings.*` or Luban's system modules (`tools/lint_layer_deps.sh`).

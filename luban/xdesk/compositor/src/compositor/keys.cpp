@@ -10,13 +10,13 @@ namespace xdesk::compositor {
 
 std::string_view group_label(Group g, bool zh) {
     switch (g) {
-        case Group::find: return i18n::tr("Find");
-        case Group::focus: return i18n::tr("Focus and move");
-        case Group::window: return i18n::tr("Windows");
-        case Group::size: return i18n::tr("Size");
-        case Group::arrangement: return i18n::tr("Arrangements");
-        case Group::workspace: return i18n::tr("Workspaces");
-        case Group::open: return i18n::tr("Open");
+        case Group::find: return luban::i18n::tr("Find");
+        case Group::focus: return luban::i18n::tr("Focus and move");
+        case Group::window: return luban::i18n::tr("Windows");
+        case Group::size: return luban::i18n::tr("Size");
+        case Group::arrangement: return luban::i18n::tr("Arrangements");
+        case Group::workspace: return luban::i18n::tr("Workspaces");
+        case Group::open: return luban::i18n::tr("Open");
     }
     return "";
 }
@@ -216,11 +216,11 @@ std::vector<Chord> Bindings::chords(Action a) const {
 std::string keys_markdown(bool zh) {
     // The table in the language asked, whatever this process speaks.
     xdesk::words::register_words();
-    const std::string was = i18n::language();
-    i18n::set_language(zh ? "zh" : "en");
-    struct Back { std::string lang; ~Back() { i18n::set_language(lang); } } back{was};
-    std::string out(i18n::tr("| Group | Action | Keys |\n|---|---|---|\n"));
-    out = std::string(i18n::tr("Super alone: the applications. Super held a second: the keys used most.\n\n")) + out;
+    const std::string was = luban::i18n::language();
+    luban::i18n::set_language(zh ? "zh" : "en");
+    struct Back { std::string lang; ~Back() { luban::i18n::set_language(lang); } } back{was};
+    std::string out(luban::i18n::tr("| Group | Action | Keys |\n|---|---|---|\n"));
+    out = std::string(luban::i18n::tr("Super alone: the applications. Super held a second: the keys used most.\n\n")) + out;
     std::optional<Group> group;
     for (const auto& a : actions()) {
         std::string chords;
@@ -232,7 +232,7 @@ std::string keys_markdown(bool zh) {
             }
         const auto label = group == a.group ? std::string_view{} : group_label(a.group, zh);
         group = a.group;
-        out += std::format("| {} | {} | {} |\n", label, i18n::tr(a.en), chords);
+        out += std::format("| {} | {} | {} |\n", label, luban::i18n::tr(a.en), chords);
     }
     return out;
 }

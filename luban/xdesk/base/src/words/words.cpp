@@ -1,7 +1,7 @@
 module xdesk.words;
 
 import std;
-import i18n;
+import luban.i18n;
 
 namespace xdesk::words {
 
@@ -9,7 +9,7 @@ namespace {
 
 // English: the source's text is its own, but for a word with neither a
 // space nor a capital, which would read as a key -- said here as itself.
-constexpr i18n::Entry kEn[] = {
+constexpr luban::i18n::Entry kEn[] = {
     {"auto", "auto"},
     {"collapsed", "collapsed"},
     {"reaction-diffusion", "reaction-diffusion"},
@@ -32,7 +32,7 @@ constexpr i18n::Entry kEn[] = {
 };
 
 // Chinese (zh): the source's English, translated.
-constexpr i18n::Entry kZh[] = {
+constexpr luban::i18n::Entry kZh[] = {
     {"Your applications", "你的应用"},
     {"Press Super alone: the applications, and everything the desktop does, by name", "单按 Super：应用，以及桌面能做的一切，按名字找"},
     {"A terminal", "终端"},
@@ -329,14 +329,14 @@ constexpr i18n::Entry kZh[] = {
 
 void register_words() {
     static const bool once = [] {
-        i18n::set_default_domain("xdesk");
-        i18n::register_catalogue("xdesk", "en", kEn);
-        i18n::register_catalogue("xdesk", "zh", kZh);
+        luban::i18n::set_default_domain("xdesk");
+        luban::i18n::register_catalogue("xdesk", "en", kEn);
+        luban::i18n::register_catalogue("xdesk", "zh", kZh);
         return true;
     }();
     (void)once;
 }
 
-bool chinese() { return i18n::language().starts_with("zh"); }
+bool chinese() { return luban::i18n::language().starts_with("zh"); }
 
 }  // namespace xdesk::words

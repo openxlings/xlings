@@ -64,8 +64,8 @@ members = [
     "base/kits/guard",
     "base/kits/climodel",
     "base/kits/journal",
+    "base/kits/i18n",
     "base/specs/opencaps",
-    "luban/kits/i18n",
     "luban/kits/cursor/tool",
     "luban/services/xbus",
     "luban/services/xbus/tool",
@@ -248,7 +248,7 @@ xdesk-layout = { path = "luban/xdesk/layout" }
 tray       = { path = "luban/kits/tray" }
 cursorkit  = { path = "luban/kits/cursor" }
 telemetry  = { path = "luban/kits/telemetry" }
-i18nkit    = { path = "luban/kits/i18n" }
+luban.i18n = { path = "base/kits/i18n" }
 hostdoor   = { path = "base/kits/hostdoor" }
 hostdoor-host = { path = "base/kits/hostdoor-host" }
 luban.confine = { path = "base/kits/confine" }   # one start into a sandbox (C1)

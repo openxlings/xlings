@@ -11,11 +11,11 @@
 // string keys, and one catalogue per language and domain. Keys are dotted and
 // stable; a domain's keys start with the domain (`luban.os.quick.create`);
 // a key no domain claims is the default domain's (set_default_domain).
-export module i18n;
+export module luban.i18n;
 
 import std;
 
-export namespace i18n {
+export namespace luban::i18n {
 
 // One catalogue entry. `constexpr`, so a language file is a compile-time table
 // and costs no startup work.
@@ -86,9 +86,9 @@ void register_glossary(std::string_view domain, std::span<const Term> terms);
 // The languages to look a word up in, most specific first, English last.
 [[nodiscard]] std::vector<std::string> fallback_chain(std::string_view tag);
 
-}  // namespace i18n
+}  // namespace luban::i18n
 
-namespace i18n {
+namespace luban::i18n {
 // A catalogue registered: the resolved language is asked again.
 void forget_resolved_language();
-}  // namespace i18n
+}  // namespace luban::i18n

@@ -6,29 +6,29 @@
 export module xlings.i18n;
 
 import std;
-export import i18n;
+export import luban.i18n;
 import xlings.platform;
 
 export namespace xlings::i18n {
 
-using ::i18n::Entry;
-using ::i18n::Term;
-using ::i18n::register_catalogue;
-using ::i18n::domains;
-using ::i18n::catalogue;
-using ::i18n::speaks;
-using ::i18n::set_override_env;
-using ::i18n::set_language;
-using ::i18n::language;
-using ::i18n::tr;
-using ::i18n::trf;
-using ::i18n::check;
-using ::i18n::pick;
-using ::i18n::register_glossary;
-using ::i18n::glossary;
-using ::i18n::explain;
-using ::i18n::normalize;
-using ::i18n::fallback_chain;
+using ::luban::i18n::Entry;
+using ::luban::i18n::Term;
+using ::luban::i18n::register_catalogue;
+using ::luban::i18n::domains;
+using ::luban::i18n::catalogue;
+using ::luban::i18n::speaks;
+using ::luban::i18n::set_override_env;
+using ::luban::i18n::set_language;
+using ::luban::i18n::language;
+using ::luban::i18n::tr;
+using ::luban::i18n::trf;
+using ::luban::i18n::check;
+using ::luban::i18n::pick;
+using ::luban::i18n::register_glossary;
+using ::luban::i18n::glossary;
+using ::luban::i18n::explain;
+using ::luban::i18n::normalize;
+using ::luban::i18n::fallback_chain;
 
 // Every key xlings' English catalogue defines (the domain "xlings").
 [[nodiscard]] std::span<const Entry> english_catalogue();
@@ -41,8 +41,8 @@ namespace {
 // Before anything asks: xlings' domain is the default one, the system's
 // language is the platform's.
 [[maybe_unused]] const bool installed_ = [] {
-    ::i18n::set_default_domain("xlings");
-    ::i18n::set_system_language_source([] { return xlings::platform::get_system_language(); });
+    ::luban::i18n::set_default_domain("xlings");
+    ::luban::i18n::set_system_language_source([] { return xlings::platform::get_system_language(); });
     return true;
 }();
 }  // namespace
