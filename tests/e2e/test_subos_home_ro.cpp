@@ -150,14 +150,18 @@ E2E SubosHomeReadOnly__AutoFetchInstallsFromInsideAndInstallSubosFromOutside{"Su
 
 namespace {
 // Talk to the broker the way a hostile process inside would: directly, with
-// any argv, skipping the client's own classification.
+// any argv, skipping the client's own classification. The channel's message
+// as openkal-linux frames it: the number of handles, each one's kind (1, a
+// stream), then the bytes; the descriptors beside it.
 const char* kRawBrokerRequest =
-    "import socket,json,array,sys,os\n"
+    "import socket,json,array,sys,os,struct\n"
     "s=socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)\n"
-    "s.connect(os.environ.get('XLINGS_BROKER_SOCKET') or '/run/xlings/broker.sock')\n"
-    "s.sendmsg([json.dumps({'op':'run','argv':sys.argv[1:]}).encode()],\n"
+    "s.connect(os.environ.get('XLINGS_BROKER_SOCKET') or '/run/xlings/broker')\n"
+    "head=struct.pack('<4I',3,1,1,1)\n"
+    "s.sendmsg([head+json.dumps({'op':'run','argv':sys.argv[1:]}).encode()],\n"
     "          [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array('i',[0,1,2]))])\n"
-    "print('REPLY', s.recv(65536).decode())\n";
+    "r=s.recv(65536); n=struct.unpack('<I',r[:4])[0]\n"
+    "print('REPLY', r[4+4*n:].decode())\n";
 }
 
 E2E SubosHomeReadOnly__TheBrokerRunsOnlyWhatChangesThisInstance{"SubosHomeReadOnly.TheBrokerRunsOnlyWhatChangesThisInstance", tag{"area:subos"}, tag{"medium"}, clause{"OBS-PERM"}, clause{"EXIT-13"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-PERM"}, clause{"isolation:EXIT-13"}, [] {

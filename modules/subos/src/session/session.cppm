@@ -8,23 +8,25 @@ import xlings.subos.policy;
 // Sessions (design §12, §16): one running sandbox per instance, hosted by a
 // supervisor outside it.
 //
-//   host:     supervisor (an xlings process) -- exec.sock, audit, signals
-//                 |  fork + wait (no more execvp: something outside the
-//                 |  sandbox stays to watch it, F15)
+//   host:     supervisor (an xlings process) -- the session's name, audit
+//                 |  started through luban.confine: a channel at its input,
+//                 |  the backend and all it starts one unit (session family
+//                 |  design §2a, S3b)
 //   sandbox:  session-init (xlings in an internal mode, the first process)
 //                 |-- the main command (the shell of `use`, or `--cmd`)
 //                 `-- commands that joined (`exec`, a second `use`)
 //
-// A client joins by connecting to <home>/run/subos/<n>/exec.sock and passing
-// its stdin/stdout/stderr with SCM_RIGHTS. The supervisor records the request
-// and hands request and descriptors to session-init over a private socket;
-// the process inside reads and writes the client's terminal or pipes
-// directly -- nothing relays the bytes. The exit status comes back the same
-// way. Clients never talk to the sandbox: only the supervisor does, so the
-// sandbox cannot answer for it.
+// A client joins by connecting to the name "session" in <home>/run/subos/<n>/
+// (a mcpplibs.os channel) and handing over its standard input, output and
+// error as streams. The supervisor records the request and hands request and
+// streams to session-init on its channel; the command inside reads and writes
+// the client's terminal or pipes directly -- nothing relays the bytes. The
+// exit status comes back the same way. Clients never talk to the sandbox:
+// only the supervisor does, so the sandbox cannot answer for it.
 //
-// Messages are one JSON object per SOCK_SEQPACKET datagram, descriptors
-// attached to the datagram they belong to.
+// Messages are one JSON object each, the streams handed over with the message
+// they belong to (xlings.subos.session.wire). No program is given a
+// descriptor by its number.
 export namespace xlings::subos::session {
 
 namespace fs = std::filesystem;
@@ -70,7 +72,6 @@ struct Launch {
     std::string instance;
     std::vector<std::string> argv;               // the backend's argv, session-init inside
     std::map<std::string, std::string> env;      // the backend's environment
-    std::vector<int> keep_fds;                   // descriptors the backend must inherit
     std::string backend;
     std::string digest;
     nlohmann::json spec;                         // SandboxSpec::describe(), for the audit
@@ -106,17 +107,14 @@ struct Launch {
     std::function<void()> finalize_root;
 };
 
-// The environment variables session-init reads its control socket and its
-// idle TTL from. `host` sets both; the caller does not.
-inline constexpr std::string_view kControlFdEnv = "XLINGS_SESSION_FD";
+// What session-init reads from its environment (`host` sets them; none is a
+// descriptor's number): its idle TTL, whether it captures the root's mount
+// view for the owner.
 inline constexpr std::string_view kTtlEnv = "XLINGS_SESSION_TTL";
 inline constexpr std::string_view kRootViewEnv = "XLINGS_SESSION_ROOT_VIEW";
-// net=proxy: the descriptor of the bridge to the supervisor's relay.
-// session-init -- inside bwrap's network namespace, where only lo exists --
-// runs the loopback gateway on it. The namespace is bwrap's: on hosts that
-// restrict unprivileged user namespaces (Ubuntu 23.10+) only the bwrap the
-// one-time setup exempts may make one, never this client.
-inline constexpr std::string_view kProxyFdEnv = "XLINGS_SESSION_PROXY_FD";
+// The terminal-injection filter (TIOCSTI, TIOCLINUX): session-init puts it up
+// itself for everything it starts (SF7), where bwrap was handed it before.
+inline constexpr std::string_view kBlockInjectionEnv = "XLINGS_SESSION_BLOCK_TIOCSTI";
 // --sandbox landlock: the writable paths, one per line; session-init fences
 // itself with them before it starts anything.
 inline constexpr std::string_view kLandlockRwEnv = "XLINGS_SESSION_LANDLOCK_RW";
@@ -155,7 +153,8 @@ ExecResult join(const HomeView& home, std::string_view instance, const ExecReque
 std::map<std::string, std::string> joined_env(const std::map<std::string, std::string>& session_env,
                                               const nlohmann::json& request, const std::vector<std::string>& pass);
 
-// Ask a live session to end (SIGTERM to its sandbox through the supervisor).
+// Ask a live session to end (its supervisor ends the sandbox; the host door
+// ends it outright when the supervisor does not).
 bool stop(const HomeView& home, std::string_view instance);
 
 // ── Inside ───────────────────────────────────────────────────────────

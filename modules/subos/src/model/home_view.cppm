@@ -42,7 +42,9 @@ struct HomeView {
     fs::path caps_cache() const { return state_dir() / "isolation-caps.json"; }
     // Requests waiting for the owner's approval (design §8.2), hidden inside.
     fs::path requests_dir(std::string_view name) const { return state_dir() / "subos" / name / "requests"; }
-    fs::path broker_socket(std::string_view name) const { return run_dir(name) / "broker.sock"; }
+    // The name the session's broker listens at (a mcpplibs.os channel, session
+    // family design S4).
+    fs::path broker_name(std::string_view name) const { return run_dir(name) / "broker"; }
 };
 
 }  // namespace xlings::subos

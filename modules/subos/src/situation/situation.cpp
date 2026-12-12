@@ -9,8 +9,10 @@ namespace xlings::subos::situation {
 namespace {
 
 // Where xlings inside a system reaches its broker (xlings.subos.broker): a
-// sandbox's bind mount or a machine's agent at the inside path; a sandbox
-// without a view of its own (Landlock) names the host path.
+// sandbox's bind of the supervisor's name, or a machine's agent at the
+// socket's inside path; a sandbox without a view of its own (Landlock) names
+// the host path.
+constexpr std::string_view kNameInside = "/run/xlings/broker";
 constexpr std::string_view kSocketInside = "/run/xlings/broker.sock";
 constexpr std::string_view kSocketEnv = "XLINGS_BROKER_SOCKET";
 
@@ -91,9 +93,10 @@ Situation measure(const fs::path& home) {
         // A sandbox names its socket or has it inside; a machine's agent has
         // it inside, root's alone -- and `sudo` clears XLINGS_*, so a machine
         // is known by its kernel, not by a variable.
-        auto socket = get(kSocketEnv);
-        if (socket.empty()) socket = std::string(kSocketInside);
-        if (f.mode == "sandbox" || f.machine) f.broker = fs::exists(socket, ec);
+        const auto named = get(kSocketEnv);
+        if (f.mode == "sandbox" || f.machine)
+            f.broker = named.empty() ? fs::exists(kNameInside, ec) || fs::exists(kSocketInside, ec)
+                                     : fs::exists(named, ec);
     }
     return from(f, home);
 }

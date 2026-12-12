@@ -130,7 +130,7 @@ nlohmann::json outcome(const pol::Policy& p, const caps::Caps& c, const sp::Requ
     const auto& s = *compiled;
     nlohmann::json j{{"spec", s.describe()}};
     j["backend_bin"] = s.backend_bin.generic_string();
-    if (s.backend == sp::Backend::Bwrap || s.backend == sp::Backend::Fake) j["argv"] = pv::bwrap_argv(s, 7);
+    if (s.backend == sp::Backend::Bwrap || s.backend == sp::Backend::Fake) j["argv"] = pv::bwrap_argv(s);
     if (s.backend == sp::Backend::Proot) j["argv"] = pv::proot_argv(s);
     // An unprivileged supervisor, the identity the goldens were written for:
     // the runner's own (root in a container) would change them.

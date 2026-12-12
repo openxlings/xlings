@@ -88,7 +88,7 @@ UTest Confine__TheSelectorHonoursANamedBackendOrSaysWhyNotAndLandlockStartsAsThi
     expect(eq(fenced->backend, sp::Backend::Landlock));
     auto launched = *fenced;
     launched.argv = {"/run/xlings/xlings", "__session-init", "--", "make"};
-    expect(eq(cf::launch_argv(launched, std::nullopt, "/self/xlings"), (std::vector<std::string>{"/self/xlings", "__session-init", "--", "make"})));
+    expect(eq(cf::launch_argv(launched, "/self/xlings"), (std::vector<std::string>{"/self/xlings", "__session-init", "--", "make"})));
 }};
 
 UTest Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWithTheFix{"Confine.APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWithTheFix", tag{"area:subos"}, clause{"DOC-ISOLATION"}, clause{"INTENT-EQ"}, clause{"PRIVATE-USERNS-RESTRICTED-HOST"}, [] {
@@ -207,7 +207,7 @@ UTest Confine__PersistPutsTheRootsStateBehindAMemoryOverlay{"Confine.PersistPuts
     auto none = cf::compile(xlings::subos::policy::legacy(), view, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(none)));
     expect(eq(overlays(*none), (std::set<std::string>{"/etc", "/home", "/root", "/var"})));
-    const auto argv = cf::launch_argv(*none, std::nullopt, "/self/xlings");
+    const auto argv = cf::launch_argv(*none, "/self/xlings");
     expect(ne(std::ranges::find(argv, std::string("--tmp-overlay")), argv.end()));
     // The store's binds land under the home (/h/... here, /home/<user>/.xlings
     // on a machine): every overlay and /tmp comes first, or they hide them.
@@ -309,7 +309,7 @@ UTest Confine__AMountedDeviceNodeIsBoundWithItsDevicesUsable{"Confine.AMountedDe
     expect(eq(kind_of("/dev/kvm"), sp::MountKind::DevBind));
     expect(eq(kind_of("/data"), sp::MountKind::Bind)) << "a directory stays a plain bind";
     expect(eq(kind_of("/ro"), sp::MountKind::RoBind));
-    const auto argv = cf::launch_argv(*s, std::nullopt, "/self/xlings");
+    const auto argv = cf::launch_argv(*s, "/self/xlings");
     const auto at = std::ranges::find(argv, "--dev-bind");
     expect(fatal(ne(at, argv.end())));
     expect(eq(*(at + 1), "/dev/kvm"));

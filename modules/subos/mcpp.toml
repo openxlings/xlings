@@ -29,3 +29,4 @@ home     = { path = "../home" }       # xlings.store: payload roots of a generat
 runtime  = { path = "../runtime" }   # guard, observe
 hostdoor      = { path = "../../base/kits/hostdoor" }        # the host door: protocol and client
 hostdoor-host = { path = "../../base/kits/hostdoor-host" }   # its provider on this host
+luban.confine = { path = "../../base/kits/confine" }       # a start into a sandbox: the session's (session family design C1)

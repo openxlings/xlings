@@ -4,6 +4,7 @@ module;
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstddef>
+#include <fcntl.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include "seccomp_abi.hpp"
@@ -80,6 +81,18 @@ std::optional<Notice> next(int listenerFd) {
             const auto end = std::find(text.begin(), text.begin() + bytes, '\0');
             result.execPath.append(text.begin(), end);
             if (end != text.begin() + bytes) break;
+        }
+        // execveat names the program relative to a directory it holds (how mcpplibs.os starts one),
+        // or by that descriptor alone (AT_EMPTY_PATH): the name recorded is the absolute one.
+        if (request.data.nr == SYS_execveat && !result.execPath.starts_with('/')) {
+            const auto dirfd = static_cast<int>(request.data.args[0]);
+            const bool alone = (request.data.args[4] & AT_EMPTY_PATH) != 0 && result.execPath.empty();
+            const auto base = dirfd == AT_FDCWD ? std::format("/proc/{}/cwd", request.pid)
+                                                : std::format("/proc/{}/fd/{}", request.pid, dirfd);
+            std::error_code ec;
+            const auto where = std::filesystem::read_symlink(base, ec);
+            if (!ec && where.is_absolute())
+                result.execPath = alone ? where.string() : (where / result.execPath).lexically_normal().string();
         }
     } else if (request.data.nr == SYS_connect) {
         result.syscall = "connect";

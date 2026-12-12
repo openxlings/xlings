@@ -1049,21 +1049,6 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         if (opts.announce) stream.emit(DataEvent{"subos_entering", payload.dump()});
         std::fflush(nullptr);
 
-        // The terminal-injection filter travels to bwrap on an inherited pipe
-        // (`--seccomp <fd>`); bwrap reads it and installs it for the command.
-        std::vector<int> keep_fds;
-        std::optional<int> seccomp_fd;
-        if (sb.backend == spec::Backend::Bwrap && sb.block_tiocsti) {
-            auto program = platform::seccomp::block_terminal_injection();
-            if (auto fds = platform::make_pipe(); !program.empty() && fds) {
-                (void)platform::write_fd((*fds)[1], std::string_view(
-                    reinterpret_cast<const char*>(program.data()), program.size()));
-                platform::close_fd((*fds)[1]);
-                seccomp_fd = (*fds)[0];
-                keep_fds.push_back((*fds)[0]);
-            }
-        }
-
         // session-init is this very binary, read-only at a fixed path inside; a
         // dynamically linked build brings its loader and library directories.
         auto launched = sb;
@@ -1089,11 +1074,11 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             }
             launched.mounts.push_back(std::move(mount));
         }
-        // The broker's socket, made by the supervisor before the backend starts.
+        // The broker's name, where the supervisor listens before the backend starts.
         const bool brokered = sb.backend == spec::Backend::Bwrap || sb.backend == spec::Backend::Landlock;
         if (sb.backend == spec::Backend::Bwrap)
-            launched.mounts.push_back({spec::MountKind::Bind, home.broker_socket(name).string(),
-                                       std::string(broker::kSocketInside)});
+            launched.mounts.push_back({spec::MountKind::Bind, home.broker_name(name).string(),
+                                       std::string(broker::kNameInside)});
         launched.argv = {std::string(kSessionInitPath), "__session-init"};
         if (!opts.detached) {
             // A detached session has no main command: it idles until its TTL or
@@ -1104,7 +1089,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         // The implementation's command (xlings.confine): bwrap's or proot's
         // argv around session-init, or -- Landlock, no view to mount it into
         // -- this binary where it is, fencing itself before it starts anything.
-        const auto argv = xlings::confine::launch_argv(launched, seccomp_fd, host_exe_());
+        const auto argv = xlings::confine::launch_argv(launched, host_exe_());
 
         if (observe::trace_enabled("provider")) {
             std::string line;
@@ -1119,7 +1104,6 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .instance = name,
             .argv = std::move(argv),
             .env = xlings::confine::provider::process_env(sb, request.host_env),
-            .keep_fds = keep_fds,
             .backend = backend_name,
             .digest = digest,
             .spec = sb.describe(),

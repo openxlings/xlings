@@ -303,6 +303,15 @@ std::string read_remote_string(pid_t pid, std::uint64_t addr) {
 
 }  // namespace
 
+bool install(std::span<const std::uint8_t> program) {
+    if (program.empty() || program.size() % sizeof(Insn) != 0) return false;
+    std::vector<Insn> insns(program.size() / sizeof(Insn));
+    std::memcpy(insns.data(), program.data(), program.size());
+    struct Prog { unsigned short len; Insn* filter; } p{static_cast<unsigned short>(insns.size()), insns.data()};
+    if (::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return false;
+    return ::syscall(SYS_seccomp, kSetModeFilter, 0, &p) == 0;
+}
+
 int exec_listener() {
     if (kArch == 0) return -1;
     Insn prog[] = {

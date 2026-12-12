@@ -455,6 +455,10 @@ status = "required"
 text = "SIGTERM/SIGHUP reach the session; the supervisor ignores SIGINT while waiting"
 status = "required"
 
+[SES-COMPAT]
+text = "a session whose supervisor an older xlings started (a local socket, exec.sock) is listed, joined and stopped as it speaks until 2027.4 (COMPAT)"
+status = "required"
+
 # ── broker and permissions (design §8, §9) ─────────────────────────
 
 [PERM-FETCH-AUTO]

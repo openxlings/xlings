@@ -13,6 +13,7 @@ import xlings.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 import xlings.confine.gates;
+import xlings.subos.session;
 
 import mcpplibs.mtest;
 
@@ -127,12 +128,14 @@ UTest SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.Legac
     expect(fatal(static_cast<bool>(spec.has_value())));
     expect(eq(spec->argv, (V{"/bin/bash", "-i"})));
     // Interactive or not, the same sandbox (a terminal joins it as a peer):
-    // a new session and the seccomp filter; job control is the terminal the
-    // session makes for the command.
+    // a new session and the terminal-injection filter, which session-init puts
+    // up itself (no descriptor handed to bwrap); job control is the terminal
+    // the session makes for the command.
     expect(static_cast<bool>(spec->new_session));
     expect(static_cast<bool>(spec->block_tiocsti));
-    auto a = pv::bwrap_argv(*spec, 7);
-    expect(ne(std::ranges::search(a, V{"--seccomp", "7"}).begin(), a.end()));
+    auto a = pv::bwrap_argv(*spec);
+    expect(eq(std::ranges::find(a, std::string("--seccomp")), a.end()));
+    expect(eq(pv::process_env(*spec, {}).at(std::string(xlings::subos::session::kBlockInjectionEnv)), std::string("1")));
     r.interactive = false;
     auto script = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r);
     expect(eq(script->argv, (V{"/bin/bash"})));
@@ -311,7 +314,7 @@ UTest SubosSpec__LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite{"SubosSp
     expect(eq(rw, (V{"/h/subos/box", "/dev", "/proc", "/work"}))) << "never the host's /tmp, never /ref";
     expect(eq(s->env.at("HOME"), "/h/subos/box/home/u"));
     expect(eq(s->env.at("TMPDIR"), "/h/subos/box/tmp"));
-    expect(eq(s->env.at("XLINGS_BROKER_SOCKET"), kHome.broker_socket("box").generic_string()));
+    expect(eq(s->env.at("XLINGS_BROKER_SOCKET"), kHome.broker_name("box").generic_string()));
     expect(eq(s->argv, V{"make"}));
     // What it does not give is said, not implied.
     std::set<std::string> degraded;

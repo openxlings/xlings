@@ -3,6 +3,7 @@
 import xlings.test.support;
 import std;
 import xlings.libs.json;
+import xlings.platform;
 
 import mcpplibs.mtest;
 
@@ -286,5 +287,56 @@ print("b-left", os.waitstatus_to_exitcode(status))
     expect(lt(std::stod(r.out.substr(at + 7)), 5.0)) << r.transcript();
     // The session ends a moment after its last terminal.
     expect(static_cast<bool>(wait_for([&] { return !box.running(); }))) << "the session outlived its terminals";
+}};
+
+// COMPAT: 2027.4 -- a session whose supervisor an xlings before 2026.12 started listens on exec.sock
+// and speaks one JSON object a datagram. A client that finds nobody at the new name lists that
+// session and asks it to end the way it speaks (session family design §2a).
+E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.AnOlderSupervisorIsListedAndStoppedAsItSpeaks", tag{"area:subos"}, clause{"SES-COMPAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    namespace p = xlings::platform;
+    auto home = tk::Home::isolated("session-compat");
+    auto created = home.xlings({"subos", "new", "box"});
+    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
+    const auto run = home.dir() / "run" / "subos" / "box";
+    fs::create_directories(run);
+    const int listener = p::unix_listen(run / "exec.sock");
+    expect(fatal(ge(listener, 0)));
+    tk::write_file(run / "session.json", nlohmann::json{{"instance", "box"}, {"id", "older"},
+        {"supervisor_pid", p::get_pid()}, {"sandbox_pid", 0}, {"backend", "bwrap"}, {"digest", "older"},
+        {"ttl", 0}, {"detached", true}}.dump());
+    // The older supervisor: answers whoever connects, and ends the session when asked to stop.
+    std::atomic<bool> asked{false};
+    std::jthread older([&](std::stop_token stop) {
+        while (!stop.stop_requested()) {
+            p::PollFd waiting{listener};
+            if (p::poll_fds(std::span(&waiting, 1), 100) <= 0) continue;
+            const int c = p::unix_accept(listener);
+            if (c < 0) continue;
+            p::PollFd said{c};
+            if (p::poll_fds(std::span(&said, 1), 2000) > 0) {
+                if (auto m = p::receive_message(c)) {
+                    p::close_fds(m->fds);
+                    const auto j = nlohmann::json::parse(m->data, nullptr, false);
+                    if (j.is_object() && j.value("op", "") == "stop") {
+                        asked = true;
+                        std::error_code ec;
+                        fs::remove(run / "session.json", ec);
+                        (void)p::send_message(c, nlohmann::json{{"ok", true}}.dump(), {});
+                    }
+                }
+            }
+            p::close_fd(c);
+        }
+    });
+    auto ps = home.xlings({"subos", "ps", "--json"});
+    expect(eq(ps.exit_code, 0)) << ps.transcript();
+    const auto lines = ps.json_lines();
+    expect(eq(lines.size(), 1u)) << "the older session is listed: " << ps.transcript();
+    auto stop = home.xlings({"subos", "stop", "box"});
+    expect(eq(stop.exit_code, 0)) << stop.transcript();
+    expect(static_cast<bool>(asked.load())) << "asked as the older supervisor speaks";
+    older.request_stop();
+    older.join();
+    p::close_fd(listener);
 }};
 

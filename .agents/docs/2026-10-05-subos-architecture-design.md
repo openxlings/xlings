@@ -151,7 +151,7 @@ Part VIII 质量与交付 ...... §24 测试、CI 与开发工具（testkit / xd
 | `sandbox-root/`、`subos/`（空标记） | sandbox 初始化 | 派生 |
 | `.xlings-layer/`（新，`fetch=layer`） | 实例内的 xlings | 派生 |
 | `rootfs/`（新） | 实例内的包管理器 | **用户数据** |
-| `run/`（新：`broker.sock`、`exec.sock`） | supervisor | 派生 |
+| `run/`（新：`broker.sock`、`exec.sock`；2026-12 起为通道的名字 `session`、`broker`，会话族设计 S4） | supervisor | 派生 |
 | `logs/`（新：沙箱内的调试日志） | 实例内的 xlings | 派生（**不作为审计依据**） |
 
 ### 6.3 规范
@@ -411,9 +411,9 @@ Policy + HomeView + Caps → SandboxSpec（纯数据）→ Provider（平台抽�
            └── exec 请求派生出的进程（exec / 再次 use）
 ```
 
-- **加入会话**：后来的 `use` / `exec` 连接 `exec.sock`，**通过 `SCM_RIGHTS` 把自己的 stdin / stdout / stderr（或终端）fd 直接交给 session-init**，由它在沙箱里派生进程。进程直接拿到真实的终端，**不经过任何中继**（零拷贝，作业控制和窗口大小都正常）。退出码通过 socket 返回。
+- **加入会话**：后来的 `use` / `exec` 连接 `exec.sock`，**通过 `SCM_RIGHTS` 把自己的 stdin / stdout / stderr（或终端）fd 直接交给 session-init**，由它在沙箱里派生进程。（2026-12 起：监督者经 luban.confine 启动沙箱，连接是 `mcpplibs.os` 的通道——运行目录里的名字 `session`、`broker`，三个流作为句柄随消息交出，不给任何程序写描述符号码；结构见 `2026-12-12-session-family-design.md` §2a。）进程直接拿到真实的终端，**不经过任何中继**（零拷贝，作业控制和窗口大小都正常）。退出码通过 socket 返回。
 - **信号**：supervisor 在等待期间忽略 SIGINT / SIGQUIT（与 `system()` 的做法相同，Ctrl-C 直接送给前台进程组），把 SIGTERM / SIGHUP 转发进会话，退出码按 §12.2 返回。
-- **终端注入**：非交互（`exec`）时加 `--new-session`；交互时 `--new-session` 会破坏作业控制，所以改用 seccomp 按参数过滤 `ioctl(TIOCSTI / TIOCLINUX)`。
+- **终端注入**：非交互（`exec`）时加 `--new-session`；交互时 `--new-session` 会破坏作业控制，所以改用 seccomp 按参数过滤 `ioctl(TIOCSTI / TIOCLINUX)`。（2026-12 起由 session-init 自己装这个过滤器，不再经 bwrap 的 `--seccomp <fd>`。）
 - **keeper** 被会话模型取代：`--keep` / `--ttl` / `start --ttl` 的含义是"会话空闲多久后结束"。
 - **hook 沙箱**：broker 代为安装时，recipe 的 hook 在同一个编译器生成的受限 spec 里运行。
 - **没有沙箱的实例**（shell 模式）：没有 supervisor；`exec` 直接执行；`ops` 事件由 xlings 自己写入。

@@ -2,7 +2,10 @@ import xlings.test.support;
 import std;
 import xlings.platform;
 import xlings.subos.session;
+import xlings.subos.session.wire;
 import xlings.libs.json;
+import luban.confine;
+import mcpplibs.os;
 
 import mcpplibs.mtest;
 
@@ -14,56 +17,56 @@ using Json = nlohmann::json;
 
 namespace {
 
+namespace ch = mcpplibs::os::channel;
+namespace wire = xlings::subos::session::wire;
+
+// session-init itself: a copy of this program, started as the supervisor starts it.
+child session_init_child{"session-init", [](std::vector<std::string> args) {
+    return session::session_init(args);
+}};
+
+// A session-init started as the supervisor starts it (luban.confine: a channel at its input, its
+// unit), handed the null device as the caller's input; what it says is read by a thread of its
+// own, so a reply is waited for with a bound.
 struct Init {
-    int fd { -1 };
-    int pid { -1 };
+    std::shared_ptr<luban::confine::Started> started;
+    std::uint64_t pid{0};
+    std::shared_ptr<wire::Queue<std::optional<Json>>> said = std::make_shared<wire::Queue<std::optional<Json>>>();
 
     explicit Init(std::vector<std::string> args = {}) {
-        const auto pair = xlings::platform::unix_pair();
-        if (!pair) throw std::runtime_error("cannot create the session control socket");
-        pid = xlings::platform::fork_process();
-        if (pid == 0) {
-            xlings::platform::close_fd((*pair)[0]);
-            xlings::platform::reset_signals();
-            for (const auto* name : {"XLINGS_SESSION_ROOT_VIEW", "XLINGS_SESSION_LANDLOCK_RW",
-                                     "XLINGS_SESSION_NET_TRACE", "XLINGS_SESSION_TRACE"})
-                xlings::platform::unset_env_variable(name);
-            xlings::platform::set_env_variable(std::string(session::kControlFdEnv), std::to_string((*pair)[1]));
-            xlings::platform::set_env_variable(std::string(session::kTtlEnv), "0");
-            xlings::platform::exit_now(session::session_init(args));
-        }
-        xlings::platform::close_fd((*pair)[1]);
-        if (pid < 0) {
-            xlings::platform::close_fd((*pair)[0]);
-            throw std::runtime_error("cannot start session-init");
-        }
-        fd = (*pair)[0];
+        luban::confine::Start s;
+        s.argv = child_command("session-init", args);
+        for (const auto& [k, v] : tk::inherited_env())
+            if (!k.starts_with("XLINGS_SESSION_")) s.env.emplace_back(k, v);
+        s.env.emplace_back(std::string(session::kTtlEnv), "0");
+        s.carry_streams.push_back(xlings::platform::stream_of_descriptor(xlings::platform::open_null()));
+        auto launched = luban::confine::start(std::move(s));
+        if (!launched) throw std::runtime_error("cannot start session-init: " + launched.error());
+        started = std::make_shared<luban::confine::Started>(std::move(*launched));
+        pid = started->backend().id();
+        std::thread([said = said, started = started] {
+            while (auto m = wire::receive(started->channel())) said->push(m->json);
+            said->push(std::nullopt);   // its end
+        }).detach();
     }
 
-    ~Init() {
-        xlings::platform::close_fd(fd);
-        if (pid > 0) {
-            xlings::platform::send_signal(pid, xlings::platform::sig::kill);
-            (void)xlings::platform::wait_process(pid, true);
-        }
-    }
-
+    // The next thing it says within the bound; nullopt when it said nothing (or ended: `ended`).
     std::optional<Json> reply(int timeoutMs) const {
-        xlings::platform::PollFd watched{fd};
-        if (xlings::platform::poll_fds(std::span(&watched, 1), timeoutMs) <= 0) return std::nullopt;
-        auto message = xlings::platform::receive_message(fd);
-        if (!message) return std::nullopt;
-        xlings::platform::close_fds(message->fds);
-        return Json::parse(message->data);
+        auto m = said->pop(std::chrono::milliseconds(timeoutMs));
+        return m ? *m : std::nullopt;
+    }
+    // Whether its channel closed (it ended) within the bound.
+    bool ended(int timeoutMs) const {
+        auto m = said->pop(std::chrono::milliseconds(timeoutMs));
+        return m && !*m;
     }
 
     bool exec(int id, std::vector<std::string> argv) const {
-        const int null = xlings::platform::open_null();
-        const int stdio[]{null, null, null};
-        const bool sent = xlings::platform::send_message(fd,
-            Json{{"op", "exec"}, {"id", id}, {"argv", argv}, {"cwd", "/"}}.dump(), stdio);
-        xlings::platform::close_fd(null);
-        return sent;
+        const auto a = xlings::platform::stream_of_descriptor(xlings::platform::open_null());
+        const auto b = xlings::platform::stream_of_descriptor(xlings::platform::open_null());
+        const auto c = xlings::platform::stream_of_descriptor(xlings::platform::open_null());
+        const ch::stream* stdio[] = {&a, &b, &c};
+        return wire::send(started->channel(), Json{{"op", "exec"}, {"id", id}, {"argv", argv}, {"cwd", "/"}}, stdio);
     }
 };
 
@@ -147,15 +150,15 @@ UTest SessionWakeup__AColdChildExitsWithoutWaitingForTheControlPollTick{"Session
         if (text.empty() || (close != std::string::npos && close + 2 < text.size() && text[close + 2] == 'Z')) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    xlings::platform::PollFd watched{init.fd};
-    // Keep the control peer open without sending traffic. The child's exit
-    // must wake init instead of waiting its 200 ms tick.
-    expect(fatal(gt(xlings::platform::poll_fds(std::span(&watched, 1), 100), 0)));
-    expect(static_cast<bool>(watched.closed));
-    const auto status = xlings::platform::wait_process(init.pid, true);
-    init.pid = -1;
+    // Keep the control peer open without sending traffic. The child's exit must wake init instead
+    // of waiting its 200 ms tick: it says the main command ended, then ends.
+    const auto main_ended = init.reply(100);
+    expect(fatal(static_cast<bool>(main_ended)));
+    expect(eq((*main_ended)["op"], "main-ended"));
+    expect(static_cast<bool>(init.ended(100)));
+    const auto status = init.started->backend().wait();
     expect(fatal(static_cast<bool>(status)));
-    expect(eq(xlings::platform::exit_code(*status), 7));
+    expect(eq(status->shell_code(), 7));
 }};
 
 UTest SessionWakeup__JoinedChildrenReportCompletionSignalsAndExecFailureImmediately{"SessionWakeup.JoinedChildrenReportCompletionSignalsAndExecFailureImmediately", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {

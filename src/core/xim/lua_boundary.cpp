@@ -958,11 +958,9 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
             // runtime, from a pure function with its own fixtures.
             for (const auto& mount : runtime_mounts)
                 sandbox.mounts.push_back(mount);
-            command = xlings::confine::provider::bwrap_argv(sandbox);
             // nat: bwrap makes the network namespace and pasta joins it before the worker runs
-            // (luban.confine, SF7); the session's still pre-made one keeps the provider's rule
-            // until it starts the same way (S3b).
-            if (sandbox.net_nat) command.insert(command.begin() + 1, "--unshare-net");
+            // (luban.confine, SF7).
+            command = xlings::confine::provider::bwrap_argv(sandbox);
         } else if (sandbox.backend == subos::spec::Backend::Landlock) {
             // The fence the worker puts up before it reads anything
             // (worker_main): it writes its scratch, the devices, its hook

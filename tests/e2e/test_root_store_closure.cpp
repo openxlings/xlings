@@ -1,5 +1,6 @@
 import xlings.test.support;
 import std;
+import mcpplibs.os;
 import xlings.platform;
 import xlings.libs.json;
 import xlings.core.config;
@@ -164,8 +165,8 @@ struct RunningView {
                         {"--ro-bind", binding.source.string(), binding.destination.string()});
         argv.insert(argv.end(),
                     {"--bind", (home.root() / "results").string(), "/run/root-view-result", "--bind",
-                     xlings::subos::HomeView{home.dir()}.broker_socket("box").string(),
-                     std::string(xlings::subos::broker::kSocketInside), "--",
+                     xlings::subos::HomeView{home.dir()}.broker_name("box").string(),
+                     std::string(xlings::subos::broker::kNameInside), "--",
                      p::get_executable_path().string()});
         auto environment = tk::inherited_env();
         environment[roleVariable] = "init";
@@ -203,33 +204,25 @@ struct RunningView {
     }
 
     Json command(const std::vector<std::string>& arguments) {
-        const auto fd = p::unix_connect(xlings::subos::HomeView{home.dir()}.broker_socket("box"));
-        if (fd < 0)
+        namespace ch = mcpplibs::os::channel;
+        auto peer = ch::endpoint::connect(xlings::subos::HomeView{home.dir()}.run_dir("box"), "broker");
+        if (!peer)
             throw std::runtime_error("fixture broker unavailable");
-        const int input = p::open_null();
-        const int output = p::open_for_append(home.root() / "broker.log");
-        const std::array<int, 3> stdio{input, output, output};
+        auto input = p::stream_of_descriptor(p::open_null());
+        auto output = p::stream_of_descriptor(p::open_for_append(home.root() / "broker.log"));
+        const ch::stream* stdio[] = {&input, &output, &output};
         const Json request{{"op", "run"}, {"argv", arguments}};
-        if (!p::send_message(fd, request.dump(), stdio))
+        if (!peer->send(request.dump(), {}, stdio))
             throw std::runtime_error("cannot send fixture install");
-        p::close_fd(input);
-        p::close_fd(output);
+        input.close();
+        output.close();
         for (;;) {
-            p::PollFd descriptor{fd};
-            if (p::poll_fds(std::span(&descriptor, 1), 30000) <= 0) {
-                p::close_fd(fd);
-                throw std::runtime_error("fixture broker timeout");
-            }
-            auto packet = p::receive_message(fd);
-            if (!packet) {
-                p::close_fd(fd);
+            auto packet = peer->receive();
+            if (!packet)
                 throw std::runtime_error("fixture broker closed before reply");
-            }
-            p::close_fds(packet->fds);
-            auto reply = Json::parse(packet->data);
+            auto reply = Json::parse(packet->bytes);
             if (reply.contains("started"))
                 continue;
-            p::close_fd(fd);
             return reply;
         }
     }

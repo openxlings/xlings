@@ -11,6 +11,7 @@
 export module xlings.platform:process;
 
 import std;
+import mcpplibs.os;
 
 export namespace xlings::platform {
 
@@ -147,6 +148,16 @@ bool copy_window_size(int from, int to);
 // terminal) on it. Allocates nothing.
 void relay_terminal(int master, int in, int out);
 int open_null();
+
+// ── descriptors as mcpplibs.os streams ───────────────────────────────
+//
+// A descriptor this program holds, taken as a stream to hand over on a
+// channel (the stream closes it), and the descriptor a stream is: what the
+// supervisor's pseudo-terminals and audit listeners still need by number,
+// inside this module. On Windows a stream is no descriptor: an empty stream
+// and -1.
+mcpplibs::os::channel::stream stream_of_descriptor(int fd);
+int descriptor_of(const mcpplibs::os::channel::stream& s);
 // Owner-only (0600), created when missing, appended to.
 int open_for_append(const std::filesystem::path& path);
 int open_for_read(const std::filesystem::path& path);           // -1 when it cannot

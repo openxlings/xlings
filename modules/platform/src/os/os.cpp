@@ -515,3 +515,18 @@ void make_files_executable(const std::filesystem::path& dir) {
 bool can_write(const std::filesystem::path& p) { return os::fs::writable(p); }
 
 }  // namespace xlings::platform_impl
+
+namespace xlings::platform {
+
+// On POSIX openkal's stream is the descriptor itself (openkal-linux, openkal-macos).
+mcpplibs::os::channel::stream stream_of_descriptor(int fd) {
+    if constexpr (!is_posix) return {};
+    if (fd < 0) return {};
+    return mcpplibs::os::channel::stream::adopt(static_cast<std::uintptr_t>(fd));
+}
+int descriptor_of(const mcpplibs::os::channel::stream& s) {
+    if constexpr (!is_posix) return -1;
+    return s ? static_cast<int>(s.handle()) : -1;
+}
+
+}  // namespace xlings::platform

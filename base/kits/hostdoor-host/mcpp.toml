@@ -30,4 +30,4 @@ sources = ["src/none.cpp"]
 
 [dependencies]
 hostdoor = { path = "../hostdoor" }
-mcpplibs.os = "0.4.12"
+mcpplibs.os = "0.4.13"

@@ -8,6 +8,7 @@ import xlings.subos.policy;
 import mcpplibs.os;
 import xlings.platform;
 import xlings.subos.door;
+import xlings.subos.session.wire;
 
 namespace xlings::subos::broker {
 
@@ -195,58 +196,106 @@ std::optional<Request> take(const HomeView& home, std::string_view instance, std
 // ── client ───────────────────────────────────────────────────────────
 
 namespace {
-std::string socket_path() {
+
+namespace ch = mcpplibs::os::channel;
+
+// Where the broker is: a sandbox's bind of the supervisor's name, or the host path a sandbox
+// without a view of its own names.
+std::filesystem::path name_path() {
     const auto env = platform::environment();
     auto it = env.find(std::string(kSocketEnv));
-    return it != env.end() && !it->second.empty() ? it->second : std::string(kSocketInside);
+    return it != env.end() && !it->second.empty() ? std::filesystem::path(it->second) : std::filesystem::path(kNameInside);
 }
-}  // namespace
 
-int forward(std::span<const std::string> argv, std::span<const int> stdio_in, bool quiet_refusal) {
-    const auto path = socket_path();
+// The answer to a request: its exit code, what it says printed (unless a refusal is quiet).
+int answered(const nlohmann::json& j, bool quiet_refusal) {
+    const int code = j.value("exit", kExitPermission);
+    if (quiet_refusal && code == kExitPermission) return code;
+    if (auto e = j.value("error", ""); !e.empty()) std::println(std::cerr, "[xlings] {}", e);
+    if (auto h = j.value("hint", ""); !h.empty()) std::println(std::cerr, "[xlings] {}", h);
+    return code;
+}
+
+// COMPAT: 2027.4 -- a machine's agent and a supervisor started by an xlings before 2026.12 listen
+// on a local socket and take the request with descriptors attached.
+int forward_compat(const std::filesystem::path& path, const nlohmann::json& req,
+                   std::span<const ch::stream* const> given, bool quiet_refusal) {
+    if constexpr (mcpplibs::os::is_openkal) return kExitPermission;
     const int fd = platform::unix_connect(path);
     if (fd < 0) {
-        std::println(std::cerr, "xlings: the broker is not reachable at {} ({})", path,
+        std::println(std::cerr, "xlings: the broker is not reachable at {} ({})", path.string(),
                      platform::error_text(platform::last_error()));
         return kExitPermission;
     }
-    const int standard[3] = {0, 1, 2};
-    const std::span<const int> stdio = stdio_in.size() == 3 ? stdio_in : std::span<const int>(standard);
-    // At a terminal the command runs on one of its own, relayed through this
-    // terminal: raw here, so every key -- Ctrl-C included -- reaches it. The
-    // terminal is this program's own input (a caller that hands other streams,
-    // the clipboard, hands none that is one).
-    const bool tty = (stdio_in.size() != 3 || stdio_in[0] == 0)
-                     && mcpplibs::os::terminal::interactive(mcpplibs::os::terminal::stream::in);
+    int stdio[3] = {0, 1, 2};
+    if (given.size() == 3)
+        for (int i = 0; i < 3; ++i) stdio[i] = platform::descriptor_of(*given[i]);
+    if (!platform::send_message(fd, req.dump(), stdio)) {
+        platform::close_fd(fd);
+        return kExitPermission;
+    }
+    int code = kExitPermission;
+    while (auto m = platform::receive_message(fd, 1 << 16)) {
+        platform::close_fds(m->fds);
+        auto j = nlohmann::json::parse(m->data, nullptr, false);
+        if (j.is_discarded() || j.contains("started")) continue;
+        code = answered(j, quiet_refusal);
+        break;
+    }
+    platform::close_fd(fd);
+    return code;
+}
+
+}  // namespace
+
+int forward(std::span<const std::string> argv, std::span<const ch::stream* const> given, bool quiet_refusal) {
+    const auto where = name_path();
+    // At a terminal the command runs on one of its own, relayed through this terminal: raw here,
+    // so every key -- Ctrl-C included -- reaches it. The terminal is this program's own input (a
+    // caller that hands other streams, the clipboard, hands none that is one).
+    const bool tty = given.size() != 3 && mcpplibs::os::terminal::interactive(mcpplibs::os::terminal::stream::in);
     // Who asked, for the record: the person behind sudo, else this user (the host door's identity).
     std::string actor;
     if (auto id = door::identity())
         actor = id->invoker && !id->invoker->user.empty() ? id->invoker->user : id->user;
     nlohmann::json req{{"op", "run"}, {"argv", std::vector<std::string>(argv.begin(), argv.end())}, {"tty", tty},
                        {"actor", actor}};
-    if (!platform::send_message(fd, req.dump(), stdio)) {
-        platform::close_fd(fd);
-        return kExitPermission;
-    }
-    int code = kExitPermission;
-    // Raw, and what the command's terminal produces reaches this one as written
-    // (a lone line feed moves down a line); the mode comes back when this ends.
+    // Raw, and what the command's terminal produces reaches this one as written (a lone line feed
+    // moves down a line); the mode comes back when this ends.
     std::optional<mcpplibs::os::terminal::raw_mode> raw;
-    if (tty)
-        if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
-            raw.emplace(std::move(*entered));
-    while (auto m = platform::receive_message(fd, 1 << 16)) {
-        platform::close_fds(m->fds);
-        auto j = nlohmann::json::parse(m->data, nullptr, false);
-        if (j.is_discarded() || j.contains("started")) continue;
-        code = j.value("exit", kExitPermission);
-        if (quiet_refusal && code == kExitPermission) break;
-        if (auto e = j.value("error", ""); !e.empty()) std::println(std::cerr, "[xlings] {}", e);
-        if (auto h = j.value("hint", ""); !h.empty()) std::println(std::cerr, "[xlings] {}", h);
-        break;
+    auto enter_raw = [&] {
+        if (tty)
+            if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+                raw.emplace(std::move(*entered));
+    };
+    // A sandbox an older xlings started names its socket (broker.sock): that supervisor is spoken
+    // to as it speaks, never reached at it as a channel.
+    if (where.filename() == "broker.sock") {
+        enter_raw();
+        return forward_compat(where, req, given, quiet_refusal);
     }
-    platform::close_fd(fd);
-    return code;
+    auto peer = ch::endpoint::connect(where.parent_path(), where.filename().string());
+    if (!peer) {
+        if (peer.error().code != mcpplibs::os::errc::not_found) {
+            std::println(std::cerr, "xlings: the broker is not reachable at {} ({})", where.string(), peer.error().message());
+            return kExitPermission;
+        }
+        // Nobody at the name: a machine's agent or an older supervisor, at the socket.
+        const auto socket = where == std::filesystem::path(kNameInside) ? std::filesystem::path(kSocketInside)
+                                                                         : where.parent_path() / "broker.sock";
+        enter_raw();
+        return forward_compat(socket, req, given, quiet_refusal);
+    }
+    const auto in = ch::stream::standard(0), out = ch::stream::standard(1), err = ch::stream::standard(2);
+    const ch::stream* standard[] = {&in, &out, &err};
+    const auto handed = given.size() == 3 ? given : std::span<const ch::stream* const>(standard);
+    if (!session::wire::send(*peer, req, handed)) return kExitPermission;
+    enter_raw();
+    while (auto m = session::wire::receive(*peer)) {
+        if (m->json.contains("started")) continue;
+        return answered(m->json, quiet_refusal);
+    }
+    return kExitPermission;
 }
 
 }  // namespace xlings::subos::broker

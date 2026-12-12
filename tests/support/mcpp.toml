@@ -32,7 +32,7 @@ sources = ["src/sys/posix.cpp", "src/sys/macos.cpp"]
 mcpplibs.mtest = "0.11.5"
 # The platform's constants, the environment, programs and the standard streams (design 2026-12-11
 # §9): what the support and the tests branch on and use.
-mcpplibs.os = "0.4.12"
+mcpplibs.os = "0.4.13"
 # The C standard library's macros (errno) as names: the tests read no C header (D25).
 mcpplibs.mwrap.libc = "17.0.0.1"
 libs = { path = "../../modules/libs" }
