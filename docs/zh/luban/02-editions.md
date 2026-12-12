@@ -84,7 +84,7 @@ edition 的包锁定到确切版本，所以今天和下个月用同一版本创
 | `replaces` | 它接替的包（只在同一 index 内认可） |
 | `luban.os` | 它怎样称呼自己：`luban status` 显示 "MyOS 1.0.0（Luban core）"，`/etc/os-release` 是它自己的 |
 | `luban.settings` | 它为 `luban config` 预设的值（`mode`、`enter`、`desktop`、`login_shell`、`persist`、`on_close`）：低于用户的设置 |
-| `luban.requires` | 它对读取或运行它的一方要求的能力，按名字与级别（[opencaps](https://github.com/openxlings/xlings/tree/main/luban/specs/opencaps)）：不认识的名字即不满足 |
+| `luban.requires` | 它对读取或运行它的一方要求的能力，按名字与级别（[opencaps](https://github.com/openxlings/xlings/tree/main/base/specs/opencaps)）：不认识的名字即不满足 |
 
 根里的 `usr/share/luban/settings.json` 为旧 luban 保存同样的预设，`share/wayland-sessions/<id>.desktop` 是它的包带来的桌面会话
 （[桌面](08-desktop.md)）。

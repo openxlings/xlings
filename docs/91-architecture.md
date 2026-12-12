@@ -9,14 +9,19 @@ a SubOS work inside.
 ## Packages
 
 ```text
+base/               Luban OS's base, shared by xlings and Luban (modules `luban.*`)
+  specs/            opensubos, opencaps (what parts provide and need)
+  kits/             hostdoor, hostdoor-host (what the host system answers), confine (one start
+                    into a sandbox), guard (confirmation tokens), journal (audit, redaction),
+                    climodel (one declared command tree: help by level, completion, the parser
+                    made from it), i18n (tr, the language, catalogues, the glossary), diag (one
+                    problem as one object: its text and record)
 modules/            linked into xlings, one per responsibility
   libs/             json, sha256, tinyhttps -- nothing of xlings
-  runtime/          cancellation, guard (confirmation tokens), observe (audit, redaction)
+  runtime/          cancellation
   platform/         the OS boundary: every system header and call
-  i18n/             the i18n mechanism: tr, the language, catalogues by domain, pick, the glossary
+  i18n/             xlings' words over the i18n kit
   ui/               theme, xlings' catalogues
-  cli/              the command model: one declared tree, help by level, completion, and the
-                    parser (mcpplibs.cmdline) made from it
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
   subos/            the SubOS core: model, policy, intent, sandbox, views, session
   confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
@@ -28,8 +33,8 @@ apps/               programs on the host: luban (and stage-0 as luban-init), lub
 src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
 ```
 
-Layers import downward only: `luban/` uses `modules/`; `modules/` never uses
-`luban` or the frontend. System headers and calls live in `modules/platform` and
+Layers import downward only: `luban/` uses `modules/` and `base/`; `modules/` uses `base/` and
+never `luban` or the frontend; a kit of `base/` uses neither. System headers and calls live in `modules/platform` and
 nowhere else; a platform is chosen with `if constexpr`, so every build compiles
 every branch. These are build rules (`tools/lint_*.sh`), not conventions.
 
