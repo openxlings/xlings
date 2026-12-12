@@ -66,6 +66,11 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 - **兼容（无感升级）**：一个会话的监督者可以比它里面的 xlings 旧（`self update` 之后，会话仍在跑）。新的通道用新的
   名字；客户端先连新名字，没有人在听时说旧的协议（本地套接字），标 `COMPAT: 2027.4`；镜像里没有旧的监督者，
   这条只在本机构建里。
+- **本程序的三个流作为句柄**：broker 的调用者与加入者把自己的标准输入、输出、错误放进消息。openkal 的
+  `kal_stdin` 等就是句柄，发送不改变它的归属；`mcpplibs.os` 的 `channel::stream` 却拥有它包着的句柄、析构时关闭，
+  没有借用的形态——缺 `channel::stream::standard(which)`（不关闭的视图）。与 S5 的输出位置合成一次上游的发布：
+  openkal 0.26.4（`KAL_TERM_PASS_OUTPUT`，可拒绝）、`mcpplibs.os` 0.4.12（`raw_options::pass_output`、标准流的视图），
+  走 openkal 发布的同一条路（实现、镜像的绑定、平台组、索引）。
 - **伪终端**：加入的命令与 broker 的命令在一个新开的伪终端上运行、中继到调用者的终端，这要 openhal 的终端设备
   （H1）；在它之前这一处保留今天的做法，是镜像里剩下的名字之一，由 H1 收口。
 
@@ -93,6 +98,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | S2c | 镜像：门的 `confine_start` 动词调用 C1，门监督（网络的中继、追踪的审计）；12 个 `worker::` 名字消失 | S2b | 镜像的拒绝里没有 `worker::` |
 | S3a | 不进沙箱的启动与结束：`stream::run` 一份实现（三个目标的单元删去）、root_check 的运行、旧版守护进程的结束与 init 的交接经宿主之门（`end_program`、`restart_user_space`） | — | 流与根检查的单测、门的用例通过 |
 | S3b | 会话的启动与结束（监督者一侧）：监督者经 C1 启动沙箱，控制的套接字与代理的桥作为"走"里的句柄（不再经环境变量写号码），终端注入的 seccomp 由 session-init 自己装（SF7），结束与等待是单元的操作；脱离终端的监督者是一个启动的程序（`__session-supervise`，没有控制终端、不绑在调用者上），不再两次复制。session-init 在沙箱里为加入的命令开伪终端并启动它们，要 openhal 的终端设备（H1），随 S4 | S3a、C1 | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
-| S4 | 会话的连接改为通道（broker、session、network） | S3b | 加入、交接终端、网络命名空间的 e2e 通过 |
-| S5 | 终端的模式：openkal 加 `KAL_TERM_PASS_OUTPUT`（规范与 linux、macos、windows、musl 的实现），`mcpplibs.os` 的 `raw_options::pass_output`；xlings 与 Luban 的九处改为 `raw_mode`，`make_terminal_raw`、`terminal_state`、`restore_terminal` 删去 | — | 会话里的原始模式与恢复在三个系统上通过；全屏程序在会话里画面正确 |
+| S4 | 会话的连接改为通道（broker、session、network），照 §2a：端点的线程与一条队列，会合经 `listener`，旧的监督者经 `COMPAT` | S3b、U-S（`mcpplibs.os` 0.4.12 的标准流视图） | 加入、交接终端、网络命名空间的 e2e 通过 |
+| S5 | 终端的模式：openkal 加 `KAL_TERM_PASS_OUTPUT`（规范与 linux、macos、windows、musl 的实现），`mcpplibs.os` 的 `raw_options::pass_output`；xlings 与 Luban 的九处改为 `raw_mode`，`make_terminal_raw`、`terminal_state`、`restore_terminal` 删去 | U-S（openkal 0.26.4、`mcpplibs.os` 0.4.12） | 会话里的原始模式与恢复在三个系统上通过；全屏程序在会话里画面正确 |
+| U-S | 上游的一次发布：openkal 0.26.4（`KAL_TERM_PASS_OUTPUT`：规范、linux、macos、windows、musl、镜像的绑定），`mcpplibs.os` 0.4.12（`raw_options::pass_output`、`channel::stream::standard`），平台组 0.32.6，索引 | — | 各仓库的 CI；xlings 照新版本构建 |
 | S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |
