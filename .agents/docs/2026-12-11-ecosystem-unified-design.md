@@ -2468,22 +2468,31 @@ mtest 0.11.4 与 0.11.5（U2 的一部分，§16.1）、mcpp-index 的 compat.li
 **下一步**（按 §25.3 的关键路径）：X2b（宿主之门）、X2c、X2d、X3d 到导出点一；U1（mcpp 把索引的 `rev` 交给
 xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例分片）、U3（`mcpplibs.os` 的缺口）随各自的仓库发布。
 
-**2026-12-12 的进展。** 宿主之门（X2b，参考设计 M4）：`base/kits/hostdoor`、`hostdoor-host`（`luban.hostdoor*`）、
-客户端 `xlings.subos.door` 与 `__door`；身份、所有者、提权、结束程序、`confine_start` 经它。会话一族（M7、X3d 的进程族
-部分，`2026-12-12-session-family-design.md`）：S1、S2a–c、S3a–b、S4、S5、C1 完成——启动进沙箱只有 `luban.confine`
-一处，会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码，终端的模式经 `raw_mode`；S3c 随后完成（脱离终端的监督者是
-启动的程序 `__session-supervise`，Launch 与根视图的状态经通道交出）；S6 随后完成（镜像链接、打包时 `okld check` 无拒绝、经运行器回答，CI 的镜像作业改为必过）。X2c 的六项（余下 subos 的 kit，随 X3d）与 X2d 的第一项（`Diagnostic` 的类型、文本、记录与约束进 `base/kits/diag`，`luban.diag`；xlings 的 `diag` 只剩写日志与候选版本；机器接口的 `diagnostic` 数据事件带整条记录，特性 `diagnostics`；码表与 `DIAG-ACTIONS-RUNNABLE` 未开始）：opencaps 进 `base/specs/opencaps`（模块 `luban.opencaps`、`luban.opencaps.conformance`，D42、D44）；guard 进 `base/kits/guard`（`luban.guard`）；命令行的模型进 `base/kits/climodel`（`luban.climodel`、`luban.climodel.cmdline`；xlings 的命令树以 using 声明说它的词汇）；事件模型与日志进 `base/kits/journal`（`luban.journal`，原 `xlings.observe`）；i18n 的 kit 进 `base/kits/i18n`（`luban.i18n`，原 `luban/kits/i18n` 的 `i18n`）；cmdline 0.5.0，`CLI-SHORT-CLUSTER` 由用例满足（`list -av` 等于 `list -a -v`，未声明的短选项退出 2）。
-M5（H2）：宿主之门的
-`devices` 动词给出 GPU，沙箱与根只绑定它给的，没有时列为降级、`--no-degrade` 时拒绝；opencaps 登记 `gpu`。上游列车 U-S、U-S2 已发布并进索引：openkal 0.26.4 一族、openkal-platform
-0.32.6、`mcpplibs.os` 0.4.12、0.4.13；mtest 0.11.6（`gate --group` 与台账的 `hosts`、`tags`，U2 的一项）在评审。找到并带测试修复的：
-Windows 上流式运行的子程序脱离控制台、孙程序的输出到不了调用者（UP-W1）；被忽略的信号会留给经 openkal 启动的每个
-程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字。
-X1c 的需求一项：`tests/requirements.toml` 与 `luban/tests/requirements.toml` 改为 mtest 的台账文件
-（`tests/ledgers/{requirements,isolation,windows}.txt`、`luban/tests/ledgers/luban.txt`，一行一个，说明在上方的注释），
-未实现的经 `mtest.toml` 的 waiver 写明原因，`tools/ci/requirement_ids.py` 删去；只有 Windows 能证明的与 Luban 的，
-由 mtest 0.11.6 新增的台账 `hosts`、`tags` 说明证据在哪里，没有这样的运行的组记下"未判定"。门禁是
-`mtest gate --group`。`tests/` 下的自定义目录归入标准布局：合同脚本到 `tests/unit/scripts/`，向量到 `tests/unit/data/`，
-安装与主机矩阵的套件到 `tests/e2e/{install,fresh-install,candidate-install,host-matrix}/`，E0 的探针（不是测试）到 `tools/`。
+**2026-12-12 的进展。**
+
+- **宿主之门（X2b，参考设计 M4）**：`base/kits/hostdoor`、`hostdoor-host`（`luban.hostdoor*`），客户端
+  `xlings.subos.door` 与 `__door`；身份、所有者、提权、结束程序、`confine_start` 经它。M5（H2）：`devices` 动词给出
+  这台机器的 GPU（Linux；其他系统说明理由），沙箱与根只绑定它给的，没有时列为降级 `gpu`、`--no-degrade` 时拒绝；
+  opencaps 登记 `gpu`。
+- **会话一族（M7、X3d 的进程族部分，`2026-12-12-session-family-design.md`）**：S1–S6 与 C1 完成。启动进沙箱只有
+  `luban.confine` 一处；会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码；终端的模式经 `raw_mode`；脱离
+  终端的监督者是启动的程序 `__session-supervise`，Launch 与根视图的状态经通道分段交出；镜像链接、打包时 `okld check`
+  无拒绝、经运行器回答，CI 的镜像作业改为必过。
+- **base（X2c、X2d，D42、D44）**：opencaps（`luban.opencaps`）、guard（`luban.guard`）、命令行的模型（`luban.climodel`、
+  `luban.climodel.cmdline`；xlings 的命令树以 using 声明说它的词汇）、事件模型与日志（`luban.journal`，原
+  `xlings.observe`）、i18n 的 kit（`luban.i18n`，包名 `luban.i18nkit`）、提示的形状（`luban.diag`：类型、文本、记录与
+  约束）进 `base/`。机器接口的 `diagnostic` 数据事件带整条记录（特性 `diagnostics`）。cmdline 0.5.0：短选项连写等于
+  分开写，未声明的短选项退出 2（`CLI-SHORT-CLUSTER`）；V17 没有差异。
+- **测试（X1c，D43）**：需求是 mtest 的台账文件（`tests/ledgers/`、`luban/tests/ledgers/`，一行一个，说明在上方的
+  注释），未实现的经 `mtest.toml` 的 waiver 写明原因；只有 Windows 能证明的与 Luban 的由台账的 `hosts`、`tags`
+  （mtest 0.11.6）说明证据在哪里；门禁是 `mtest gate --group`。`tests/` 下的自定义目录归入标准布局。
+- **上游**：openkal 0.26.4 一族、openkal-platform 0.32.6、`mcpplibs.os` 0.4.12 与 0.4.13、mtest 0.11.6 已发布并进
+  两个索引（CN 镜像已读回）。找到并带测试修复的：Windows 上流式运行的子程序脱离控制台（UP-W1）；被忽略的信号留给经
+  openkal 启动的每个程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字；同名的两个路径包有一个不进
+  链接（UP-C2，kit 改名绕开）。
+
+**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的码表与 `DIAG-ACTIONS-RUNNABLE`；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
+的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录
 
