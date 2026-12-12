@@ -14,4 +14,4 @@ kind = "lib"
 
 [dependencies]
 platform = { path = "../platform" }   # the system's language
-luban.i18n = { path = "../../base/kits/i18n" }   # the mechanism (a kit of base: xdesk uses it too)
+luban.i18nkit = { path = "../../base/kits/i18n" }   # the mechanism (a kit of base: xdesk uses it too)

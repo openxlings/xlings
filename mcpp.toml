@@ -252,7 +252,7 @@ xdesk-layout = { path = "luban/xdesk/layout" }
 tray       = { path = "luban/kits/tray" }
 cursorkit  = { path = "luban/kits/cursor" }
 telemetry  = { path = "luban/kits/telemetry" }
-luban.i18n = { path = "base/kits/i18n" }
+luban.i18nkit = { path = "base/kits/i18n" }
 hostdoor   = { path = "base/kits/hostdoor" }
 hostdoor-host = { path = "base/kits/hostdoor-host" }
 luban.confine = { path = "base/kits/confine" }   # one start into a sandbox (C1)
