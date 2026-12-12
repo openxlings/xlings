@@ -2472,7 +2472,7 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
 客户端 `xlings.subos.door` 与 `__door`；身份、所有者、提权、结束程序、`confine_start` 经它。会话一族（M7、X3d 的进程族
 部分，`2026-12-12-session-family-design.md`）：S1、S2a–c、S3a–b、S4、S5、C1 完成——启动进沙箱只有 `luban.confine`
 一处，会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码，终端的模式经 `raw_mode`；S3c 随后完成（脱离终端的监督者是
-启动的程序 `__session-supervise`，Launch 与根视图的状态经通道交出）；S6 随后完成（镜像链接、打包时 `okld check` 无拒绝、经运行器回答，CI 的镜像作业改为必过）。X2c 的四项：opencaps 进 `base/specs/opencaps`（模块 `luban.opencaps`、`luban.opencaps.conformance`，D42、D44）；guard 进 `base/kits/guard`（`luban.guard`）；命令行的模型进 `base/kits/climodel`（`luban.climodel`、`luban.climodel.cmdline`；xlings 的命令树以 using 声明说它的词汇）；cmdline 0.5.0，`CLI-SHORT-CLUSTER` 由用例满足（`list -av` 等于 `list -a -v`，未声明的短选项退出 2）。
+启动的程序 `__session-supervise`，Launch 与根视图的状态经通道交出）；S6 随后完成（镜像链接、打包时 `okld check` 无拒绝、经运行器回答，CI 的镜像作业改为必过）。X2c 的五项（余下 i18nkit 与 subos 的 kit，后者随 X3d）：opencaps 进 `base/specs/opencaps`（模块 `luban.opencaps`、`luban.opencaps.conformance`，D42、D44）；guard 进 `base/kits/guard`（`luban.guard`）；命令行的模型进 `base/kits/climodel`（`luban.climodel`、`luban.climodel.cmdline`；xlings 的命令树以 using 声明说它的词汇）；事件模型与日志进 `base/kits/journal`（`luban.journal`，原 `xlings.observe`）；cmdline 0.5.0，`CLI-SHORT-CLUSTER` 由用例满足（`list -av` 等于 `list -a -v`，未声明的短选项退出 2）。
 M5（H2）：宿主之门的
 `devices` 动词给出 GPU，沙箱与根只绑定它给的，没有时列为降级、`--no-degrade` 时拒绝；opencaps 登记 `gpu`。上游列车 U-S、U-S2 已发布并进索引：openkal 0.26.4 一族、openkal-platform
 0.32.6、`mcpplibs.os` 0.4.12、0.4.13；mtest 0.11.6（`gate --group` 与台账的 `hosts`、`tags`，U2 的一项）在评审。找到并带测试修复的：

@@ -14,7 +14,7 @@ import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.libs.elfread;
 import xlings.core.log;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xim.payload;
 import xlings.core.xim.extract;
 import xlings.core.xim.lua_protocol;
@@ -126,8 +126,8 @@ struct Worker {
     Json effects = Json::object();
     std::shared_ptr<AuditState> audit_state = std::make_shared<AuditState>();
     bool audit(Json event) {
-        if (observe::append_checked(audit_state->path,
-                                    {.kind = observe::Kind::Ops, .fields = std::move(event)}))
+        if (luban::journal::append_checked(audit_state->path,
+                                    {.kind = luban::journal::Kind::Ops, .fields = std::move(event)}))
             return true;
         if (audit_state->required) {
             failure = "locked Lua worker audit could not be persisted";
@@ -570,8 +570,8 @@ worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::stri
         network.relay_fds = [relay] { return relay->fds(); };
         network.relay_tick = [relay, state = state_ptr] {
             relay->tick([state](const subos::network::Event& event) {
-                bool stored = observe::append_checked(
-                    state->path, {.kind = observe::Kind::Net,
+                bool stored = luban::journal::append_checked(
+                    state->path, {.kind = luban::journal::Kind::Net,
                                   .fields = {{"event", event.event},
                                              {"worker", "lua"},
                                              {"connection", event.connection},
@@ -594,7 +594,7 @@ worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::stri
     trace.enabled = full_trace;
     trace.audit = [state = state_ptr](int pid, std::string_view path) {
         const bool stored =
-            observe::append_checked(state->path, {.kind = observe::Kind::Exec,
+            luban::journal::append_checked(state->path, {.kind = luban::journal::Kind::Exec,
                                                   .fields = {{"event", "exec"},
                                                              {"worker", "lua"},
                                                              {"pid", pid},
@@ -611,8 +611,8 @@ worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::stri
     };
     trace.net_audit = [state =
                            state_ptr](const platform::net_notify::Notice& notification) {
-        const bool stored = observe::append_checked(
-            state->path, {.kind = observe::Kind::Net,
+        const bool stored = luban::journal::append_checked(
+            state->path, {.kind = luban::journal::Kind::Net,
                           .fields = {{"event", "net-attempt"},
                                      {"worker", "lua"},
                                      {"pid", notification.pid},

@@ -38,7 +38,7 @@ import xlings.subos.session;
 import xlings.subos.policy;
 import xlings.subos.policy_store;
 import xlings.subos.broker;
-import xlings.observe;
+import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;

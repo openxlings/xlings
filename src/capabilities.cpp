@@ -25,7 +25,7 @@ import xlings.core.xself;
 import xlings.platform;
 import xlings.runtime.cancellation;
 import xlings.core.utf8;
-import xlings.observe;
+import luban.journal;
 import xlings.subos.home_view;
 import xlings.core.subos.ports;
 
@@ -1045,7 +1045,7 @@ auto SubosEvents::execute(Params params, EventStream& stream) -> Result {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = home.error(), .recoverable = false });
         return exit_result(1);
     }
-    auto events = observe::read(home->logs_dir(name) / "events.ndjson");
+    auto events = luban::journal::read(home->logs_dir(name) / "events.ndjson");
     std::vector<nlohmann::json> shown;
     for (auto& e : events) {
         if (!kind.empty() && e.value("kind", "") != kind) continue;

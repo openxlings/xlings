@@ -3,7 +3,7 @@ module xlings.core.xim.installer;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
-import xlings.observe;
+import luban.journal;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.compat;
@@ -1685,8 +1685,8 @@ void collect_hook_report_(std::string_view hook, const mcpplibs::xpkg::HookResul
 void record_finding_(std::string_view package, std::string_view version, std::string_view rule,
                      const std::string& text, const std::filesystem::path& payload) {
     log::debug("[{}@{}] {}: {}", package, version, rule, text);
-    observe::append_json(Config::paths().homeDir / "logs" / "findings.ndjson",
-        {{"ts", observe::utc_now()},
+    luban::journal::append_json(Config::paths().homeDir / "logs" / "findings.ndjson",
+        {{"ts", luban::journal::utc_now()},
          {"package", package},
          {"version", version}, {"rule", rule}, {"message", text},
          {"payload", payload.generic_string()}});
@@ -2509,7 +2509,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
                                  ? Config::paths().homeDir / ".xlings.json"
                                  : Config::project_state_path();
     const auto workspacePath = Config::workspace_config_path(false);
-    observe::Timed publishTimed(node.name + " metadata (read, save, verify)");
+    luban::journal::Timed publishTimed(node.name + " metadata (read, save, verify)");
     auto oldVersionDocument = home::read_json_for_update(versionPath);
     auto oldWorkspaceDocument = home::read_json_for_update(workspacePath);
     if (!oldVersionDocument || !oldWorkspaceDocument) {
@@ -2647,7 +2647,7 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
     {
         HookHeartbeat_ heartbeat(onStatus, node.name, plan_key_(node),
                                  "config", ctx.hook_log);
-        observe::Timed timed(plan_key_(node) + " config hook");
+        luban::journal::Timed timed(plan_key_(node) + " config hook");
         hookResult = executor.run_hook(mcpplibs::xpkg::HookType::Config, ctx);
     }
     const auto hookLog = std::exchange(ctx.hook_log, {});
@@ -3988,7 +3988,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             {
                 detail_::HookHeartbeat_ heartbeat(onStatus, node.name, planKey,
                                                   "install", ctx.hook_log);
-                observe::Timed timed(planKey + " install hook");
+                luban::journal::Timed timed(planKey + " install hook");
                 hookResult = executor.run_hook(
                     mcpplibs::xpkg::HookType::Install, ctx);
             }

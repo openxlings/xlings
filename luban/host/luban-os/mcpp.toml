@@ -21,6 +21,7 @@ luban-compat = { path = "../../os/compat" }
 libs               = { path = "../../../modules/libs" }
 platform           = { path = "../../../modules/platform" }
 runtime            = { path = "../../../modules/runtime" }
+luban.journal      = { path = "../../../base/kits/journal" }
 subos              = { path = "../../../modules/subos" }
 luban-service      = { path = "../../os/service" }
 luban-vm           = { path = "../../os/vm" }

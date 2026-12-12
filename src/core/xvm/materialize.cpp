@@ -2,7 +2,7 @@ module xlings.core.xvm.materialize;
 
 import std;
 import xlings.libs.json;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.core.log;
 import xlings.core.xvm.db;
@@ -897,7 +897,7 @@ std::expected<Prepared, std::string> prepare_projection_change(
     const std::set<std::string>& reconfigured,
     const fs::path& subosRoot, const fs::path& libraryRoot, const std::string& home,
     std::span<const fs::path> releasedSources) {
-    observe::Timed timed("projection");
+    luban::journal::Timed timed("projection");
     std::set<std::string> moved(reconfigured.begin(), reconfigured.end());
     const auto differs = [&](const auto& before, const auto& after) {
         for (const auto& [name, value] : after) {

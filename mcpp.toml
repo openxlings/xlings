@@ -63,6 +63,7 @@ members = [
     "base/kits/confine",
     "base/kits/guard",
     "base/kits/climodel",
+    "base/kits/journal",
     "base/specs/opencaps",
     "luban/kits/i18n",
     "luban/kits/cursor/tool",
@@ -252,6 +253,7 @@ hostdoor   = { path = "base/kits/hostdoor" }
 hostdoor-host = { path = "base/kits/hostdoor-host" }
 luban.confine = { path = "base/kits/confine" }   # one start into a sandbox (C1)
 luban.guard = { path = "base/kits/guard" }       # asking before what cannot be undone
+luban.journal = { path = "base/kits/journal" }   # one event model, one journal
 xbus       = { path = "luban/services/xbus" }
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the

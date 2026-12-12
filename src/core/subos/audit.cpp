@@ -30,7 +30,7 @@ import xlings.subos.policy;
 import xlings.subos.policy_store;
 import xlings.subos.broker;
 import xlings.subos.home_view;
-import xlings.observe;
+import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.prefix_domain;
@@ -55,7 +55,7 @@ record_homes_(std::string_view name) {
 std::vector<nlohmann::json> events_of_(std::string_view name) {
     std::vector<nlohmann::json> all;
     for (const auto& [home, domain] : record_homes_(name))
-        for (auto& e : observe::read(home.logs_dir(name) / "events.ndjson")) all.push_back(std::move(e));
+        for (auto& e : luban::journal::read(home.logs_dir(name) / "events.ndjson")) all.push_back(std::move(e));
     std::ranges::stable_sort(all, {}, [](const nlohmann::json& e) { return e.value("ts", std::string{}); });
     return all;
 }
@@ -130,14 +130,14 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
     }
     const auto logfile = home.logs_dir(name) / "events.ndjson";
     if (sub == "deny") {
-        observe::append(logfile, observe::Event{ .kind = observe::Kind::Perm,
+        luban::journal::append(logfile, luban::journal::Event{ .kind = luban::journal::Kind::Perm,
             .fields = {{"event", "request-denied"}, {"instance", name}, {"request", r->id},
                        {"program", r->argv.empty() ? "" : r->argv[0]}}});
         log::info("denied {}", r->id);
         return 0;
     }
     // Approved: run it for that instance, as the broker would have.
-    observe::append(logfile, observe::Event{ .kind = observe::Kind::Perm,
+    luban::journal::append(logfile, luban::journal::Event{ .kind = luban::journal::Kind::Perm,
         .fields = {{"event", "request-approved"}, {"instance", name}, {"request", r->id},
                    {"program", r->argv.empty() ? "" : r->argv[0]}}});
     std::vector<std::string> full{ platform::get_executable_path().string() };
@@ -145,7 +145,7 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
     if (std::ranges::find(full, std::string("-y")) == full.end()) full.push_back("-y");
     platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
     const int rc = platform::run_argv(full);
-    observe::append(logfile, observe::Event{ .kind = observe::Kind::Perm,
+    luban::journal::append(logfile, luban::journal::Event{ .kind = luban::journal::Kind::Perm,
         .fields = {{"event", "request-done"}, {"instance", name}, {"request", r->id}, {"exit", rc}}});
     return rc;
 }
@@ -205,7 +205,7 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     event["instance"] = name;
     event["via"] = "machine";
     if (!actor.empty()) event["actor"] = actor;
-    if (!observe::append_checked(logfile, observe::Event{.kind = observe::Kind::Perm, .fields = event})
+    if (!luban::journal::append_checked(logfile, luban::journal::Event{.kind = luban::journal::Kind::Perm, .fields = event})
         && policy->preset == subos::policy::Preset::Locked) {
         std::println(std::cerr, "[xlings] E_AUDIT_WRITE: cannot write {}", logfile.string());
         return subos::session::kExitSetup;
@@ -225,7 +225,7 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     std::error_code ec;
     fs::current_path(home.home, ec);
     const int rc = platform::run_argv(full);
-    observe::append(logfile, observe::Event{.kind = observe::Kind::Perm,
+    luban::journal::append(logfile, luban::journal::Event{.kind = luban::journal::Kind::Perm,
         .fields = {{"event", "broker-done"}, {"instance", name}, {"via", "machine"}, {"actor", actor},
                    {"program", request.front()}, {"exit", rc}}});
     return rc;

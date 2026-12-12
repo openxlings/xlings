@@ -19,7 +19,7 @@ import xlings.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
 import xlings.libs.sha512;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.target;
 import luban.desktop.host;
@@ -314,7 +314,7 @@ void make_(App& a, bool agreed) {
                     // Made is entered (design 2026-10-16 L §13.5): a console or
                     // a desktop; nano, its commands.
                     if (goes_in) { app.enter(name); return; }
-                    app.settings.last_used[name] = xlings::observe::utc_now();
+                    app.settings.last_used[name] = luban::journal::utc_now();
                     write_app_settings(app.home, app.settings);
                     app.open_run(name);
                 });

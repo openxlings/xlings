@@ -2,7 +2,7 @@ module xlings.subos.broker;
 
 import std;
 import xlings.libs.json;
-import xlings.observe;
+import luban.journal;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 import mcpplibs.os;
@@ -157,7 +157,7 @@ std::expected<std::string, std::string> enqueue(const HomeView& home, std::strin
     fs::create_directories(dir, ec);
     if (ec) return std::unexpected(std::format("cannot make {}: {}", dir.string(), ec.message()));
     nlohmann::json j{{"id", id}, {"argv", std::vector<std::string>(argv.begin(), argv.end())},
-                     {"created", observe::utc_now()}, {"reason", std::string(reason)}};
+                     {"created", luban::journal::utc_now()}, {"reason", std::string(reason)}};
     std::ofstream out(dir / (id + ".json"));
     out << j.dump(2);
     out.close();

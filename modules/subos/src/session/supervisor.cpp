@@ -11,7 +11,7 @@ import std;
 import mcpplibs.os;
 import luban.confine;
 import xlings.libs.json;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.root_mount;
 import xlings.subos.home_view;
@@ -194,18 +194,18 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
     std::mutex auditing;
     std::atomic<bool> audit_failed{false};
     bool audit_warned = false;
-    auto audit = [&](nlohmann::json fields, observe::Kind kind = observe::Kind::Lifecycle) {
+    auto audit = [&](nlohmann::json fields, luban::journal::Kind kind = luban::journal::Kind::Lifecycle) {
         std::lock_guard hold(auditing);
         if (audit_failed.load()) return false;
         fields["instance"] = L.instance;
-        observe::trace(kind == observe::Kind::Perm ? "broker" : "session", fields.dump());
+        luban::journal::trace(kind == luban::journal::Kind::Perm ? "broker" : "session", fields.dump());
         const auto file = home.logs_dir(L.instance) / "events.ndjson";
-        const observe::Event event{.kind = kind, .ts = observe::utc_now(), .fields = std::move(fields)};
+        const luban::journal::Event event{.kind = kind, .ts = luban::journal::utc_now(), .fields = std::move(fields)};
         auto failed_file = file;
-        bool written = observe::append_checked(file, event);
+        bool written = luban::journal::append_checked(file, event);
         if (written) {
             failed_file = home.logs_dir(L.instance) / "sessions" / (info.id + ".ndjson");
-            written = observe::append_checked(failed_file, event);
+            written = luban::journal::append_checked(failed_file, event);
         }
         if (!written) {
             if (!audit_warned)
@@ -246,7 +246,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
         // domain names remain SOCKS wire bytes and go to the remote proxy.
         if (!audit({{"event", "proxy-endpoint-resolved"}, {"session", info.id},
                     {"proxy_host", resolved->declared.host}, {"proxy_port", resolved->declared.port},
-                    {"resolution", "host-proxy-endpoint-only"}}, observe::Kind::Net)) {
+                    {"resolution", "host-proxy-endpoint-only"}}, luban::journal::Kind::Net)) {
             ready(false);
             return kExitSetup;
         }
@@ -366,7 +366,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
                 proxyRelay->tick([&](const network::Event& event) {
                     return audit({{"event", event.event}, {"session", info.id}, {"connection", event.connection},
                         {"target", event.target}, {"port", event.port}, {"remote_dns", event.remote_dns},
-                        {"reason", event.reason}, {"mode", "proxy"}}, observe::Kind::Net);
+                        {"reason", event.reason}, {"mode", "proxy"}}, luban::journal::Kind::Net);
                 });
                 std::vector<platform::PollFd> watched;
                 if (open_bridge >= 0) watched.push_back({open_bridge});
@@ -386,7 +386,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
                         if (client->data == "proxy-client" && descriptors.size() == 1) {
                             if (!proxyRelay->add(descriptors.front()))
                                 audit({{"event", "denied"}, {"session", info.id}, {"mode", "proxy"},
-                                       {"reason", "gateway connection limit"}}, observe::Kind::Net);
+                                       {"reason", "gateway connection limit"}}, luban::journal::Kind::Net);
                             descriptors.clear();
                         }
                         platform::close_fds(descriptors);
@@ -411,14 +411,14 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
                 if (request->kind == platform::net_notify::Kind::Exec) {
                     allowed = audit({{"event", "exec"}, {"session", info.id},
                         {"path", request->execPath.empty() ? std::string("?") : request->execPath},
-                        {"pid", request->pid}}, observe::Kind::Exec);
+                        {"pid", request->pid}}, luban::journal::Kind::Exec);
                 } else {
                     // A destination-less sendmsg may be control traffic; it remains attempted I/O,
                     // never a connection success.
                     allowed = audit({{"event", "net-attempt"}, {"session", info.id},
                         {"mode", proxyRelay ? "proxy" : "nat"}, {"syscall", request->syscall}, {"pid", request->pid},
                         {"address", request->address}, {"port", request->port},
-                        {"address_readable", request->address_readable}, {"result", "unknown"}}, observe::Kind::Net);
+                        {"address_readable", request->address_readable}, {"result", "unknown"}}, luban::journal::Kind::Net);
                 }
                 (void)platform::net_notify::complete(fd, request->id, allowed);
             }
@@ -450,7 +450,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
                           {"program", c.argv0}, {"ms", ms}};
         for (auto k : {"exit", "signal", "error", "timeout"})
             if (reply.contains(k)) ev[k] = reply[k];
-        if (!audit(ev, observe::Kind::Ops))
+        if (!audit(ev, luban::journal::Kind::Ops))
             reply = {{"error", "E_AUDIT_WRITE: session ended"}, {"phase", "setup"}};
         wire::send(*c.peer, reply);
         c.peer.reset();   // the joiner's reader ends when the joiner closes its end
@@ -476,14 +476,14 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
         auto ev = verdict.event;
         ev["session"] = info.id;
         if (!verdict.run) {
-            audit(ev, observe::Kind::Perm);
+            audit(ev, luban::journal::Kind::Perm);
             nlohmann::json reply{{"exit", verdict.exit}, {"error", verdict.error}, {"hint", verdict.hint}};
             if (!verdict.request.empty()) reply["request"] = verdict.request;
             wire::send(*b.peer, reply);
             b.peer.reset();
             return;
         }
-        if (!audit(ev, observe::Kind::Perm)) {
+        if (!audit(ev, luban::journal::Kind::Perm)) {
             wire::send(*b.peer, {{"exit", kExitSetup}, {"error", "E_AUDIT_WRITE: session ended"}});
             b.peer.reset();
             return;
@@ -594,7 +594,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
             kill_at.reset();
         }
         if (gateway_lost_at && !status && now >= *gateway_lost_at + std::chrono::seconds(1)) {
-            audit({{"event", "proxy-gateway-lost"}, {"session", info.id}}, observe::Kind::Net);
+            audit({{"event", "proxy-gateway-lost"}, {"session", info.id}}, luban::journal::Kind::Net);
             sandbox->backend().kill();
             gateway_lost_at.reset();
         }
@@ -670,7 +670,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
                     it->caller_gone = true;
                     end_brokered(*it, false);
                     audit({{"event", "broker-caller-gone"}, {"session", info.id}, {"program", it->program}},
-                          observe::Kind::Perm);
+                          luban::journal::Kind::Perm);
                 } else if (!it->running) {
                     brokered.erase(it);
                 }
@@ -701,13 +701,13 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
                     root_failed = true;
                     report("root refresh refused: " + refreshError);
                     (void)audit({{"event", "root-refresh-failed"}, {"session", info.id},
-                                 {"reason", refreshError}}, observe::Kind::Ops);
+                                 {"reason", refreshError}}, luban::journal::Kind::Ops);
                 } else {
-                    (void)audit({{"event", "root-refresh-done"}, {"session", info.id}}, observe::Kind::Ops);
+                    (void)audit({{"event", "root-refresh-done"}, {"session", info.id}}, luban::journal::Kind::Ops);
                 }
             }
             const bool recorded = audit({{"event", "broker-done"}, {"session", info.id},
-                                         {"program", it->program}, {"exit", code}}, observe::Kind::Perm);
+                                         {"program", it->program}, {"exit", code}}, luban::journal::Kind::Perm);
             auto reply = recorded ? nlohmann::json{{"exit", code}}
                                   : nlohmann::json{{"exit", kExitSetup}, {"error", "E_AUDIT_WRITE: session ended"}};
             if (!refreshError.empty()) reply["error"] = refreshError;
@@ -754,7 +754,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
                                   {"tty", m.json.value("tty", false)}};
                 ev["env"] = nlohmann::json::array();
                 for (auto& [k, v] : env) ev["env"].push_back(k);   // names, never values
-                if (!audit(ev, observe::Kind::Ops)) {
+                if (!audit(ev, luban::journal::Kind::Ops)) {
                     wire::send(*it->peer, {{"error", "E_AUDIT_WRITE: session ended"}, {"phase", "setup"}});
                     it->peer.reset();
                     break;
@@ -785,7 +785,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
         auto [files, truncated] = changed_since(root, fs_since, 200);
         if (files.empty()) continue;
         audit({{"event", "changed"}, {"session", info.id}, {"mount", root},
-               {"count", files.size()}, {"truncated", truncated}, {"files", files}}, observe::Kind::Fs);
+               {"count", files.size()}, {"truncated", truncated}, {"files", files}}, luban::journal::Kind::Fs);
     }
     std::error_code ec;
     fs::remove(wire::info_path(home, L.instance), ec);
@@ -824,7 +824,7 @@ int host(const HomeView& home, Launch L) {
     if (L.trace_net) L.env["XLINGS_SESSION_NET_TRACE"] = "1";
 
     Info info{ .instance = L.instance, .id = new_id(), .supervisor_pid = platform::get_pid(),
-               .started = observe::utc_now(), .backend = L.backend, .digest = L.digest,
+               .started = luban::journal::utc_now(), .backend = L.backend, .digest = L.digest,
                .ttl = L.ttl, .detached = L.detached, .persist = L.persist.empty() ? std::string("all") : L.persist };
 
     if (!L.detached) {

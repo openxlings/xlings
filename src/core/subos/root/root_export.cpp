@@ -27,7 +27,7 @@ import xlings.subos.root_check;
 import xlings.subos.library_cache;
 import xlings.subos.roles;
 import xlings.subos.boot;
-import xlings.observe;
+import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.xself;
 import xlings.core.xim.extract;
@@ -874,8 +874,8 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
             return 1;
         }
     }
-    observe::append(HomeView{home}.logs_dir(name) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Lifecycle,
+    luban::journal::append(HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "export"}, {"instance", name}, {"to", fs::absolute(out).string()},
                    {"with_data", with_data}}});
     log::info("'{}' exported to {} (its system home: {})", name, fs::absolute(out).string(),

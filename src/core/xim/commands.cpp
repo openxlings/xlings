@@ -14,7 +14,7 @@ import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
 import mcpplibs.mwrap.libc.macros;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.xpkg;
@@ -1220,7 +1220,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     }
 
     // Resolve dependencies
-    std::optional<observe::Timed> planTimed(std::in_place, "plan");
+    std::optional<luban::journal::Timed> planTimed(std::in_place, "plan");
     auto planResult = resolve(catalog, targetVec, platform, subos_version_of_);
     planTimed.reset();
     if (!planResult) {
@@ -1592,7 +1592,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     static std::atomic<int> installBatches{0};
     DownloadProgressSink dlSink = download_progress_sink(stream, std::format("install:{}", ++installBatches));
 
-    observe::Timed executeTimed("install (download, hooks, registration)");
+    luban::journal::Timed executeTimed("install (download, hooks, registration)");
     // Steps its recipes declared only an administrator may take: settled
     // once, after the install, never by a recipe's own sudo (part 3 §8.2).
     std::vector<admin_steps::Step> adminSteps;
@@ -2271,7 +2271,7 @@ int cmd_remove_resolved_(const std::string& target,
 
         // With a resolved payload the question is about THIS version
         // (removal_check); without one, by name, as before.
-        observe::Timed guardTimed("remove guard");
+        luban::journal::Timed guardTimed("remove guard");
         RemovalCheck check;
         if (match && !match->version.empty()) {
             const auto storeRoot = match->storeRoot.empty()
@@ -2342,7 +2342,7 @@ int cmd_remove_resolved_(const std::string& target,
     }
 
     Installer installer(catalog);
-    std::optional<observe::Timed> uninstallTimed(std::in_place, "uninstall");
+    std::optional<luban::journal::Timed> uninstallTimed(std::in_place, "uninstall");
     auto result = installer.uninstall(resolveTarget, force);
     uninstallTimed.reset();
     if (!result) {

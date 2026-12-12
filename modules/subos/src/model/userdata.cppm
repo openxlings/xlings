@@ -2,7 +2,7 @@ export module xlings.subos.userdata;
 
 import std;
 import luban.guard;
-import xlings.observe;
+import luban.journal;
 import xlings.subos.home_view;
 
 // SubOS user data.
@@ -20,7 +20,7 @@ import xlings.subos.home_view;
 export namespace xlings::subos::userdata {
 
 struct Census {
-    observe::destructive::Size home;       // home/ and a home.img
+    luban::journal::destructive::Size home;       // home/ and a home.img
     std::uintmax_t otherFiles { 0 };  // regular files outside them, not links into packages
 };
 

@@ -31,7 +31,7 @@ import luban.hostdoor;
 import luban.hostdoor.host;
 import mcpplibs.os;
 import xlings.core.subos.ports;
-import xlings.observe;
+import luban.journal;
 import xlings.home.format;
 import xlings.subos.broker;
 import xlings.subos.policy;
@@ -1817,7 +1817,7 @@ bool changes_nothing_(std::span<const std::string_view> words) {
 // xlings behaves, never what a user's other programs keep there.
 std::vector<std::string> journal_env_names_() {
     std::vector<std::string> out;
-    for (const auto& name : observe::redact_env(platform::environment())) {
+    for (const auto& name : luban::journal::redact_env(platform::environment())) {
         const bool kept = name.starts_with("XLINGS_") || name.starts_with("LUBAN_") || name == "LANG"
             || name.starts_with("LC_") || name == "TERM" || name == "SHELL" || name == "DISPLAY"
             || name == "WAYLAND_DISPLAY" || name.ends_with("_PROXY") || name.ends_with("_proxy");
@@ -2454,7 +2454,7 @@ int dispatch_(int argc, char* argv[]) {
     const bool self_ = cmd == "self" && commandWords.size() > 1;
     if (!cmd.empty() && !(self_ && (commandWords[1] == "log" || commandWords[1] == "uninstall"))
         && (joining || !changes_nothing_(commandWords))) {
-        const auto trace = observe::ops::trace_from_environment();
+        const auto trace = luban::journal::ops::trace_from_environment();
         std::vector<std::string> words;
         bool agentFlag = false;
         for (int i = 1; i < fargc; ++i) {
@@ -2476,9 +2476,9 @@ int dispatch_(int argc, char* argv[]) {
             principal = a;
             principalSource = "inherited";
         }
-        observe::ops::begin(Config::paths().homeDir, trace,
+        luban::journal::ops::begin(Config::paths().homeDir, trace,
                             nlohmann::json{{"client", "xlings"}, {"version", std::string(Info::VERSION)},
-                                           {"argv", observe::ops::redact_argv(words)},
+                                           {"argv", luban::journal::ops::redact_argv(words)},
                                            {"platform", std::string(platform::os_name())},
                                            {"layout", home::format::kLayout},
                                            {"actor", agent ? "agent" : cmd == "interface" ? "program" : "cli"},
@@ -2487,7 +2487,7 @@ int dispatch_(int argc, char* argv[]) {
                             !(inherited && trace == inherited));
         platform::set_env_variable("XLINGS_TRACE_ID", trace);
         platform::set_env_variable("XLINGS_ACTOR", principal);
-        if (const auto proc = observe::ops::proc(); !proc.empty()) platform::set_env_variable("XLINGS_OPS_PARENT", proc);
+        if (const auto proc = luban::journal::ops::proc(); !proc.empty()) platform::set_env_variable("XLINGS_OPS_PARENT", proc);
     }
 
     // Told once per version, not once per command -- see
@@ -2990,7 +2990,7 @@ int run_guarded_(int argc, char* argv[]);
 
 int run(int argc, char* argv[]) {
     const int rc = run_guarded_(argc, argv);
-    observe::ops::end(rc);
+    luban::journal::ops::end(rc);
     return rc;
 }
 

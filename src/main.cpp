@@ -14,7 +14,7 @@ import xlings.core.subos.sandbox;
 import xlings.core.clipboard;
 import xlings.carrier;
 import xlings.carrier.wsl2;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
 // Cross-version compat shims (alias migrations, profile auto-upgrade).
@@ -295,7 +295,7 @@ int main(int argc, char* argv[]) {
         bool refused = false;
         if (is_cli) {
             const auto& ctx = xlings::Config::home_context();
-            xlings::observe::trace("home", std::format("{} source={} mode={}{} layout={}", ctx.home.string(),
+            luban::journal::trace("home", std::format("{} source={} mode={}{} layout={}", ctx.home.string(),
                 xlings::home::to_string(ctx.source), xlings::home::to_string(ctx.mode),
                 ctx.modeDeclared ? "" : " (inferred)", ctx.layout));
             if (!ctx.writable()) {
@@ -349,7 +349,7 @@ int main(int argc, char* argv[]) {
             // A tool shim never takes it over: it becomes its program, or waits for it on Windows.
             xlings::platform::take_over_stop(interface_call
                 ? std::nullopt : std::optional<std::chrono::milliseconds>(std::chrono::seconds(2)));
-            xlings::observe::Timed timed("command");
+            luban::journal::Timed timed("command");
             rc = xlings::cli::run(argc, argv);
             if (rc == 0) xlings::cli::after_command(argc, argv);
         } else {

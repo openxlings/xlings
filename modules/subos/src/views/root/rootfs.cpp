@@ -3,7 +3,7 @@ module xlings.subos.rootfs;
 import std;
 import xlings.libs.json;
 import xlings.platform;
-import xlings.observe;
+import luban.journal;
 import xlings.store;
 
 namespace xlings::subos::rootfs {
@@ -132,7 +132,7 @@ bool safe_relative_link(const fs::path& path) {
 // order, which is what the test of it reads.
 
 void trace_sync(std::string_view what, const fs::path& path) {
-    if (observe::trace_enabled("durability")) observe::trace("durability", std::format("{} {}", what, path.string()));
+    if (luban::journal::trace_enabled("durability")) luban::journal::trace("durability", std::format("{} {}", what, path.string()));
 }
 
 void sync_file(const fs::path& path) {

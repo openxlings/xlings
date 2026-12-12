@@ -29,7 +29,7 @@ import xlings.subos.root_check;
 import xlings.subos.library_cache;
 import xlings.subos.roles;
 import xlings.subos.boot;
-import xlings.observe;
+import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.subos.sandbox;
 import xlings.core.xself;

@@ -203,10 +203,11 @@ UTest SubosSpec__BackendRefusalsSayWhatIsMissingAndHowToFixIt{"SubosSpec.Backend
     expect(eq(t.error().missing.front().dimension, "storage"));
 }};
 
-UTest SubosSpec__GpuGrantAddsOnlyTheDevicesThatExist{"SubosSpec.GpuGrantAddsOnlyTheDevicesThatExist", tag{"area:subos"}, clause{"ISO-GRANTS"}, [] {
+UTest SubosSpec__GpuGrantBindsOnlyTheDevicesTheHostDoorGives{"SubosSpec.GpuGrantBindsOnlyTheDevicesTheHostDoorGives", tag{"area:subos"}, clause{"ISO-GRANTS"}, clause{"ISO-GPU-DOOR"}, [] {
     auto r = request();
     r.grants.insert("gpu");
-    r.host_exists = [](std::string_view p) { return p == "/dev/nvidiactl" || p == "/dev/dri" || p == "/usr"; };
+    r.gpu_nodes = {"/dev/nvidiactl", "/dev/dri"};   // the door's answer (`devices gpu`)
+    r.gpu_views = {"/sys"};
     auto a = pv::bwrap_argv(*xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r));
     expect(ne(std::ranges::search(a, V{"--dev-bind", "/dev/nvidiactl", "/dev/nvidiactl"}).begin(), a.end()));
     expect(ne(std::ranges::search(a, V{"--dev-bind", "/dev/dri", "/dev/dri"}).begin(), a.end()));

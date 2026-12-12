@@ -10,7 +10,7 @@ import xlings.libs.json;
 import xlings.platform;
 import xlings.platform.stream;
 import xlings.runtime.cancellation;
-import xlings.observe;
+import luban.journal;
 import xlings.subos.home_view;
 import xlings.subos.rootfs;
 import xlings.subos.caps;
@@ -515,7 +515,7 @@ std::expected<int, std::string> run(const Domain& domain, std::span<const std::s
     if (xlings::stop_requested()) return std::unexpected(std::string("cancelled"));
     // What it records goes to its own home's journal, under this operation's
     // trace: the link says where (design 2026-10-21 §7.4).
-    observe::ops::event("link", {{"home", domain.physicalHome.string()}, {"trace", observe::ops::trace()}});
+    luban::journal::ops::event("link", {{"home", domain.physicalHome.string()}, {"trace", luban::journal::ops::trace()}});
     auto argv = command(domain, arguments, output, facade ? &*facade : nullptr, runtime);
     if (!argv) return std::unexpected(argv.error());
     if (!lines) return platform::run_argv_with_timeout(*argv, limit.value_or(std::chrono::milliseconds::max()));

@@ -7,7 +7,7 @@ import xlings.platform;
 import xbus.router;
 import telemetry;
 import xlings.libs.json;
-import xlings.observe;
+import luban.journal;
 import luban.service;
 
 namespace luban::vm {
@@ -57,7 +57,7 @@ bool desktop_control_allowed(const fs::path& home, std::string_view actor, std::
         const auto log = home / "logs" / "openbus" / "desktop-control.ndjson";
         std::error_code ec;
         fs::create_directories(log.parent_path(), ec);
-        std::ofstream(log, std::ios::app) << nlohmann::json{{"t", xlings::observe::utc_now()}, {"actor", actor}, {"system", system},
+        std::ofstream(log, std::ios::app) << nlohmann::json{{"t", luban::journal::utc_now()}, {"actor", actor}, {"system", system},
                                                             {"path", path}, {"op", op}, {"allowed", ok}}.dump() << "\n";
         return ok;
     };

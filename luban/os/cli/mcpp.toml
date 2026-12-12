@@ -14,6 +14,7 @@ luban-compat = { path = "../compat" }
 libs     = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }
 runtime  = { path = "../../../modules/runtime" }
+luban.journal = { path = "../../../base/kits/journal" }
 subos    = { path = "../../../modules/subos" }
 luban.climodel = { path = "../../../base/kits/climodel" }
 i18n     = { path = "../../../modules/i18n" }

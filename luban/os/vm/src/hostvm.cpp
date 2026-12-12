@@ -24,7 +24,7 @@ import mcpplibs.os;
 import xlings.libs.json;
 import xlings.platform;
 import xlings.platform.stream;
-import xlings.observe;
+import luban.journal;
 import xlings.image;
 import xlings.subos.home_view;
 import xlings.subos.ports;
@@ -190,7 +190,7 @@ int start_(const fs::path& home, const Args& a) {
         std::println(std::cerr, "luban __vm: {}", w.error());
         return 1;
     }
-    const Json state{{"name", a.name}, {"hypervisor", "vz"}, {"started", xlings::observe::utc_now()},
+    const Json state{{"name", a.name}, {"hypervisor", "vz"}, {"started", luban::journal::utc_now()},
                      {"vz", {{"kernel", kernel.string()}, {"initrd", (dir / "initramfs.cpio").string()},
                              {"cmdline", "console=hvc0 quiet panic=-1 ip=dhcp luban.carrier=1 luban.fs=virtiofs"},
                              {"cpus", 2}, {"memory", 2048}, {"grants", true}, {"network", true},

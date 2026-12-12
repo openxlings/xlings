@@ -14,7 +14,7 @@ import mcpplibs.cmdline;
 import xlings.libs.json;
 import xlings.platform;
 import xlings.runtime;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xim.index;
 import xlings.core.config;
 import xlings.core.home;
@@ -265,7 +265,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     // in time. The program's stop word (reference architecture D36), so the
     // request reaches it on every system, with no thread and no pipe of its own.
     std::stop_callback cancelled(platform::stop_token(), [&token] {
-        observe::ops::event("cancelled", {{"by", "request"}});
+        luban::journal::ops::event("cancelled", {{"by", "request"}});
         xlings::request_stop();
         token.cancel();
     });

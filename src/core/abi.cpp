@@ -3,7 +3,7 @@ module xlings.core.abi;
 import std;
 import xlings.libs.json;
 import xlings.platform;
-import xlings.observe;
+import luban.journal;
 import xlings.core.version_order;
 import xlings.core.home;
 import xlings.core.home_identity;
@@ -231,8 +231,8 @@ std::expected<Switched, std::string> refresh(const fs::path& reached, std::strin
 
     platform::write_file_atomic((home / "abi.json").string(),
         nlohmann::json{{"generation", next}, {"families", now}}.dump(2) + "\n");
-    observe::append_json(home / "logs" / "abi.ndjson",
-        {{"ts", observe::utc_now()}, {"generation", next}, {"reason", std::string(reason)},
+    luban::journal::append_json(home / "logs" / "abi.ndjson",
+        {{"ts", luban::journal::utc_now()}, {"generation", next}, {"reason", std::string(reason)},
          {"before", previous}, {"after", now}});
     // The three newest stay, for a rollback by pin.
     std::vector<int> all;

@@ -19,7 +19,7 @@ import xlings.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
 import xlings.libs.sha512;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.target;
 import luban.desktop.host;

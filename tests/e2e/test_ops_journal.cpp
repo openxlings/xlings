@@ -5,7 +5,7 @@
 import xlings.test.support;
 import std;
 import xlings.libs.json;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xself.oplog;
 
 import mcpplibs.mtest;
@@ -78,7 +78,7 @@ E2E OpsJournal__AnOperationIsOneFileItsChildrenJoin{"OpsJournal.AnOperationIsOne
 }};
 
 E2E OpsJournal__CredentialsAndPathsAreTakenOut{"OpsJournal.CredentialsAndPathsAreTakenOut", tag{"area:self"}, clause{"OPS-JOURNAL"}, [] {
-    namespace ops = xlings::observe::ops;
+    namespace ops = luban::journal::ops;
     const std::vector<std::string> argv{"install", "--token", "abc", "--password=x", "https://u:p@host/x", "plain",
                                         "--env", "PLAIN=v", "--env=K=v2", "API_SECRET=s", "a=b"};
     const auto r = ops::redact_argv(argv);

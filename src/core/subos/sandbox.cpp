@@ -26,7 +26,7 @@ import xlings.core.abi;
 import xlings.subos.broker;
 import xlings.libs.elfread;
 import xlings.core.confirm;
-import xlings.observe;
+import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
@@ -1001,7 +1001,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         auto trace_spec = sb.describe();
         trace_spec.erase("argv");
         trace_spec["argc"] = sb.argv.size();
-        observe::trace("spec", trace_spec.dump());
+        luban::journal::trace("spec", trace_spec.dump());
         if (pol.preset != policy::Preset::Legacy) report_degraded_(sb);
         // proot because bwrap is there and cannot make a sandbox (Ubuntu 24.04's
         // AppArmor restriction, most often): never silently. Asked for by name,
@@ -1100,10 +1100,10 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         // -- this binary where it is, fencing itself before it starts anything.
         const auto argv = xlings::confine::launch_argv(launched, host_exe_());
 
-        if (observe::trace_enabled("provider")) {
+        if (luban::journal::trace_enabled("provider")) {
             std::string line;
             line = std::format("{} ({} arguments)", backend_name, argv.size());
-            observe::trace("provider", line);
+            luban::journal::trace("provider", line);
         }
         std::vector<std::string> pass(policy::kBaseEnvPass.begin(), policy::kBaseEnvPass.end());
         pass.insert(pass.end(), pol.env_pass.begin(), pol.env_pass.end());

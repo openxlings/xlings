@@ -8,7 +8,7 @@ import xlings.libs.sha512;
 import luban.climodel;
 import xlings.libs.json;
 import xlings.i18n;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.stream;
 import xlings.subos.home_view;
@@ -1267,7 +1267,7 @@ int interface_(std::span<const std::string> rest, const Globals& g) {
     const auto fail = [&](std::string text, std::string hint, int code) {
         line({{"kind", "error"}, {"text", std::move(text)}, {"hint", std::move(hint)}, {"code", "E_INVALID_ARGS"}});
         line({{"kind", "result"}, {"exitCode", code}, {"actor", openas::format(principal(g))},
-              {"trace", xlings::observe::ops::trace()}});
+              {"trace", luban::journal::ops::trace()}});
         return code;
     };
     auto parsed = parse(rest);
@@ -1320,7 +1320,7 @@ int interface_(std::span<const std::string> rest, const Globals& g) {
         }
     });
     for (auto& [stream, rest_of] : pending) emit(stream, rest_of);
-    line({{"kind", "result"}, {"exitCode", rc}, {"actor", openas::format(principal(g))}, {"trace", xlings::observe::ops::trace()}});
+    line({{"kind", "result"}, {"exitCode", rc}, {"actor", openas::format(principal(g))}, {"trace", luban::journal::ops::trace()}});
     return rc;
 }
 
@@ -1814,12 +1814,12 @@ int run(int argc, char* argv[]) {
                    .sink = [&render](const svc::Event& e) { render(e); }, .yes = g.yes};
     if (!rest.empty()) {
         // The operation journal: luban's own, which the xlings it runs joins.
-        const auto trace = xlings::observe::ops::trace_from_environment();
+        const auto trace = luban::journal::ops::trace_from_environment();
         const char* inherited = std::getenv("XLINGS_TRACE_ID");
         const auto who = openas::format(principal(g));
-        xlings::observe::ops::begin(c.home, trace,
+        luban::journal::ops::begin(c.home, trace,
                                     Json{{"client", "luban"}, {"version", std::string(kVersion)},
-                                         {"argv", xlings::observe::ops::redact_argv(rest)},
+                                         {"argv", luban::journal::ops::redact_argv(rest)},
                                          {"actor", g.agent ? "agent" : "cli"}, {"principal", who},
                                          {"principal_source", std::string(principal_source(g))}},
                                     !(inherited && trace == inherited));
@@ -1827,7 +1827,7 @@ int run(int argc, char* argv[]) {
         // What this runs acts as this does (openas §2.5), and names this step
         // as its cause.
         xlings::platform::set_env_variable("XLINGS_ACTOR", who);
-        if (const auto proc = xlings::observe::ops::proc(); !proc.empty())
+        if (const auto proc = luban::journal::ops::proc(); !proc.empty())
             xlings::platform::set_env_variable("XLINGS_OPS_PARENT", proc);
     }
     const int rc = [&]() -> int {
@@ -1902,7 +1902,7 @@ int run(int argc, char* argv[]) {
         if (p.command == "interface") return interface_(rest, g);
         return unknown_command(cmd, g);
     }();
-    xlings::observe::ops::end(rc);
+    luban::journal::ops::end(rc);
     return rc;
 }
 

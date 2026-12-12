@@ -3,7 +3,7 @@ module xlings.subos.userdata;
 import std;
 import xlings.platform;
 import luban.guard;
-import xlings.observe;
+import luban.journal;
 import xlings.subos.home_view;
 
 namespace fs = std::filesystem;
@@ -16,8 +16,8 @@ namespace xlings::subos::userdata {
 // shim) sits in a SubOS, and it is not the user's.
 Census census(const fs::path& dir) {
     Census c;
-    c.home = observe::destructive::measure(dir / "home");
-    const auto image = observe::destructive::measure(dir / "home.img");
+    c.home = luban::journal::destructive::measure(dir / "home");
+    const auto image = luban::journal::destructive::measure(dir / "home.img");
     c.home.bytes += image.bytes;
     c.home.files += image.files;
 
@@ -46,7 +46,7 @@ Census census(const fs::path& dir) {
 
 std::string describe(const Census& c) {
     std::string out = std::format("home {} in {} file(s)",
-                                  observe::destructive::human_bytes(c.home.bytes),
+                                  luban::journal::destructive::human_bytes(c.home.bytes),
                                   c.home.files);
     if (c.otherFiles > 0) {
         out += std::format(", plus {} other file(s) outside home/", c.otherFiles);
@@ -115,9 +115,9 @@ delete_subos(const HomeView& home, const fs::path& dir, std::string_view op,
             "(`xlings subos stop {}`) or unmount it first",
             dir.string(), mount->string(), name));
     }
-    const auto size = observe::destructive::measure(target);
+    const auto size = luban::journal::destructive::measure(target);
     fs::remove_all(target, ec);  // subos-remove-all-ok: THE deletion entry point; caller holds UserConfirmed
-    observe::destructive::record(home.home, {
+    luban::journal::destructive::record(home.home, {
         .op = std::string(op),
         .path = target,
         .bytes = size.bytes,

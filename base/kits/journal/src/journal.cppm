@@ -1,7 +1,7 @@
-export module xlings.observe;
+export module luban.journal;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 // The event model and the journal (design §22).
 //
@@ -12,7 +12,7 @@ import xlings.libs.json;
 // A journal is an NDJSON file. `append()` creates its directory, rotates it
 // when it passes `max_bytes` (file -> file.1 -> ... -> file.<keep>), and
 // reports failures through append_checked(); the compatibility append() ignores them.
-export namespace xlings::observe {
+export namespace luban::journal {
 
 enum class Kind { Ops, Lifecycle, Perm, Exec, Net, Fs, Destructive, Trace };
 
@@ -87,7 +87,7 @@ private:
     std::shared_ptr<struct TimedWatch> watch_;
 };
 
-}  // namespace xlings::observe
+}  // namespace luban::journal
 
 // ── The operation journal (Luban OS architecture design §13) ────────────
 //
@@ -99,7 +99,7 @@ private:
 // milliseconds and result), `event`, `end` (the exit code). What the screen
 // shows at each level is a filter of these lines; `xlings self log` reads them.
 // Nothing here is sent anywhere.
-export namespace xlings::observe::ops {
+export namespace luban::journal::ops {
 
 // XLINGS_TRACE_ID when a parent set it, else a new one (16 hex digits).
 std::string trace_from_environment();
@@ -141,9 +141,9 @@ private:
 // `***@`; the value after an option whose name looks secret is `***`.
 std::vector<std::string> redact_argv(std::span<const std::string> argv);
 
-}  // namespace xlings::observe::ops
+}  // namespace luban::journal::ops
 
-export namespace xlings::observe::destructive {
+export namespace luban::journal::destructive {
 
 // The destructive-operation record (AGENTS.md "SubOS user data"), moved here
 // from src/core/destructive_log with its fields unchanged.
@@ -171,4 +171,4 @@ Size measure(const std::filesystem::path& root);
 // "2.5 GB", "812 KB", "0 B"
 std::string human_bytes(std::uintmax_t bytes);
 
-}  // namespace xlings::observe::destructive
+}  // namespace luban::journal::destructive

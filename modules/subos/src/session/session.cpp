@@ -6,7 +6,7 @@ module xlings.subos.session;
 import std;
 import mcpplibs.os;
 import xlings.libs.json;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.subos.door;
 import xlings.subos.home_view;

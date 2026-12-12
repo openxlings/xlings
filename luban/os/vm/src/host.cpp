@@ -5,7 +5,7 @@ import mcpplibs.os;
 import xlings.subos.located;
 import xlings.subos.root_etc;
 import xlings.libs.json;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.stream;
 import xlings.image;
@@ -278,7 +278,7 @@ void stamp_identity_(const service::Context& c, std::string_view name) {
     if (const auto root = service::root_of(c.home, name))
         for (auto written : {xlings::subos::root_etc::ensure_machine_id(*root / "etc"),
                              xlings::subos::root_etc::ensure_localtime(*root / "etc")})
-            if (!written) xlings::observe::ops::event("identity", {{"system", std::string(name)}, {"error", written.error()}});
+            if (!written) luban::journal::ops::event("identity", {{"system", std::string(name)}, {"error", written.error()}});
 }
 
 // Starts the machine's supervisor and waits for its agent.
@@ -486,7 +486,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
             (void)c.port.capability("install_packages", {{"targets", Json::array({"xim:virtiofsd"})}, {"yes", true}}, c.sink);
             found = xlings::subos::door::first_tool("virtiofsd", view, xlings::subos::Ports{});
             say_(c, service::phase("files", found ? "done" : "failed", "installing virtio-fs for machines"));
-            if (!found) platform::write_file_atomic(tried.string(), xlings::observe::utc_now() + "\n");
+            if (!found) platform::write_file_atomic(tried.string(), luban::journal::utc_now() + "\n");
         }
         if (found) {
             const bool sandboxed = unprivileged_userns();
@@ -529,7 +529,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     q.insert(q.end(), gpu.args.begin(), gpu.args.end());
     q.insert(q.end(), net.args.begin(), net.args.end());
     Json state{{"name", name}, {"qemu", q}, {"persist", persist}, {"temp", o.temp}, {"scratch", persist == "all" ? "" : share.string()},
-               {"env", net.env}, {"started", xlings::observe::utc_now()}, {"accel", kvm ? "kvm" : "tcg"}, {"memory", memory},
+               {"env", net.env}, {"started", luban::journal::utc_now()}, {"accel", kvm ? "kvm" : "tcg"}, {"memory", memory},
                {"gpu", gpu.summary}, {"files", mapped_home ? files + ", /home over 9p (users of their own)" : files},
                {"kernel", mk->version}, {"cpus", cpus}};
     if (!frames_region.empty()) {
@@ -1192,7 +1192,7 @@ int start_vz_(const service::Context& c, std::string_view name, const EnterOptio
     const auto memory = o.memory.empty() ? std::string("2048") : o.memory;
     const Json state{{"name", name}, {"hypervisor", "vz"}, {"persist", persist}, {"temp", o.temp},
                      {"scratch", persist == "all" ? "" : share.string()}, {"env", Json::object()},
-                     {"started", xlings::observe::utc_now()}, {"accel", "vz"}, {"memory", memory},
+                     {"started", luban::journal::utc_now()}, {"accel", "vz"}, {"memory", memory},
                      {"vz", {{"kernel", kernel.string()}, {"initrd", (dir / "initramfs.cpio").string()},
                              {"cmdline", std::format("console=hvc0 quiet panic=-1 luban.home=/xlings luban.name={} luban.userhome=0 luban.fs=virtiofs", name)},
                              {"cpus", 2}, {"memory", std::stoull(memory)}, {"network", true},

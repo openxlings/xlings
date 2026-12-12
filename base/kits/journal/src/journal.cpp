@@ -1,10 +1,10 @@
-module xlings.observe;
+module luban.journal;
 
 import std;
 import mcpplibs.os;
-import xlings.libs.json;
+import nlohmann.json;
 
-namespace xlings::observe {
+namespace luban::journal {
 
 namespace fs = std::filesystem;
 
@@ -228,9 +228,9 @@ Timed::~Timed() {
     std::cerr << "[trace:timing] " << phase_ << " " << ms << " ms\n";
 }
 
-}  // namespace xlings::observe
+}  // namespace luban::journal
 
-namespace xlings::observe::ops {
+namespace luban::journal::ops {
 
 namespace {
 
@@ -420,9 +420,9 @@ std::vector<std::string> redact_argv(std::span<const std::string> argv) {
     return out;
 }
 
-}  // namespace xlings::observe::ops
+}  // namespace luban::journal::ops
 
-namespace xlings::observe::destructive {
+namespace luban::journal::destructive {
 
 namespace fs = std::filesystem;
 
@@ -532,4 +532,4 @@ std::string human_bytes(std::uintmax_t bytes) {
     return std::format("{:.1f} {}", value, units[unit]);
 }
 
-}  // namespace xlings::observe::destructive
+}  // namespace luban::journal::destructive

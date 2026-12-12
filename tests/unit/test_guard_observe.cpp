@@ -1,9 +1,9 @@
-// xlings.guard and xlings.observe (modules/runtime, C1): the confirmation token, the Asker
+// luban.guard and luban.journal (base/kits, C1): the confirmation token, the Asker
 // port, the journal and redaction. Both were lifted out of src/core with
 // their behaviour unchanged; these pin that behaviour at the new seam.
 import std;
 import luban.guard;
-import xlings.observe;
+import luban.journal;
 import xlings.libs.json;
 
 import mcpplibs.mtest;
@@ -12,7 +12,7 @@ import xlings.test.support;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace g = luban::guard;
-namespace o = xlings::observe;
+namespace o = luban::journal;
 namespace fs = std::filesystem;
 
 namespace {

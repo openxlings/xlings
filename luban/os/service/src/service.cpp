@@ -7,7 +7,7 @@ import xlings.libs.json;
 import luban.opencaps;
 import xlings.platform;
 import xlings.subos.door;
-import xlings.observe;
+import luban.journal;
 import xlings.subos.home_view;
 import xlings.subos.located;
 import xlings.carrier;
@@ -61,7 +61,7 @@ Outcome missing_(const Context& c, std::string_view name) {
 int step_(const Context& c, std::string phase_name, std::string text, std::span<const std::string> argv, bool yes = false,
           std::string done = {}) {
     if (c.sink) c.sink(phase(phase_name, "begin", text));
-    xlings::observe::ops::Span span(phase_name);
+    luban::journal::ops::Span span(phase_name);
     const int rc = c.port.subos(argv, yes, c.sink);
     if (rc != 0) span.fail(std::format("exit {}", rc));
     if (c.sink) c.sink(phase(phase_name, rc == 0 ? "done" : "failed", rc == 0 && !done.empty() ? done : text));
@@ -964,7 +964,7 @@ Outcome upgrade(const Context& c, std::string_view name, std::string_view to, bo
     const auto text = dry_run ? std::format("planning {}'s upgrade", name)
                               : std::format("moving {} to its edition's newest", name);
     if (c.sink) c.sink(phase("upgrade", "begin", text));
-    xlings::observe::ops::Span span("upgrade");
+    luban::journal::ops::Span span("upgrade");
     const int rc = c.port.subos(args, c.yes, watched);
     if (rc != 0) span.fail(std::format("exit {}", rc));
     const bool upToDate = rc == 0 && plan.value("up_to_date", false);
