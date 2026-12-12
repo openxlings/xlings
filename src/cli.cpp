@@ -1943,6 +1943,7 @@ int dispatch_(int argc, char* argv[]) {
             EventStream stream;
             auto provider = luban::hostdoor::host::provider();
             subos::door::add_environment_verbs(provider, subos::make_ports(stream));
+            xim::lua_boundary::add_door_verbs(provider);
             provider.serve(*channel);
             return 0;
         }

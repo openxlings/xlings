@@ -169,6 +169,23 @@ std::expected<Process, std::string> Process::launch(const std::vector<std::strin
     return Process(std::move(state));
 }
 
+std::pair<os::channel::stream, os::channel::stream> Process::release_exchange() {
+    return {std::move(state_->requests), std::move(state_->answers)};
+}
+
+Process Process::adopt(os::channel::stream requests, os::channel::stream answers) {
+    auto state = std::make_unique<State>();
+    state->requests = std::move(requests);
+    state->answers = std::move(answers);
+    return Process(std::move(state));
+}
+
+bool Process::ended() {
+    if (!state_ || !state_->started) return true;
+    auto status = state_->started->backend().try_wait();
+    return !status || status->has_value();
+}
+
 std::expected<std::string, std::string> Process::exchange(std::string_view message) {
     if (!state_) return std::unexpected("Lua worker process unavailable");
     if (!write_frame(state_->requests, message)) return std::unexpected("cannot write Lua worker request");

@@ -5,6 +5,8 @@ import xlings.platform.worker;
 import xlings.core.xim.lua_protocol;
 import xlings.libs.elfread;
 import xlings.libs.json;
+import luban.hostdoor;
+import mcpplibs.os;
 
 import mcpplibs.mtest;
 
@@ -68,6 +70,56 @@ E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"Lua
     expect(eq(executor->xvm_operations()[0].args, (std::vector<std::string>{"space value"})));
     expect(fatal(eq(executor->install_requests().size(), 2u)));
     expect(eq(executor->install_requests()[1].target, "fixture:old"));
+}};
+
+// The host door's program starts a worker for an image (session family design S2c): it holds the
+// worker's unit and hands back the exchange, over which a hook runs as over a worker this program
+// started itself.
+E2E LuaWorker__TheHostDoorStartsAWorkerAndHandsBackItsExchange{"LuaWorker.TheHostDoorStartsAWorkerAndHandsBackItsExchange", tag{"area:xim"}, clause{"HOSTDOOR-CONFINE-START"}, cap::xlings_bin, [] {
+    if (!mcpplibs::os::channel::available())
+        skip((std::ostringstream{} << "no channels on this system").str());
+    auto home = tk::Home::isolated("lua-worker-door");
+    const auto recipe = home.root() / "worker.lua";
+    tk::write_file(recipe, R"LUA(
+        import('xim.libxpkg.xvm')
+        function install()
+            xvm.add('first', {version='1.0.0'})
+            return true
+        end
+    )LUA");
+    luban::hostdoor::Client door{luban::hostdoor::start(tk::xlings_binary(), {"__door"})};
+    nlohmann::json env = nlohmann::json::object();
+    for (const auto& [k, v] : home.env()) env[k] = v;
+    auto started = door.call("confine_start", nlohmann::json{{"argv", {tk::xlings_binary().string(), "__xpkg-worker"}},
+                                                             {"env", env}});
+    expect(fatal(static_cast<bool>(started))) << started.reason;
+    expect(fatal(eq(started.streams.size(), 2u)));
+    auto process = transport::Process::adopt(std::move(started.streams[0]), std::move(started.streams[1]));
+    auto invoke = [&](xp::HookInvocation request) {
+        nlohmann::json input = {{"protocol", xp::kHookBoundaryProtocol},
+                                {"operation", "executor"},
+                                {"invocation", protocol::encode(request)},
+                                {"environment", nlohmann::json::object()},
+                                {"cwd", home.root().generic_string()},
+                                {"capture_log", (home.root() / "recipe.log").generic_string()}};
+        auto wire = process.exchange(input.dump());
+        if (!wire)
+            throw std::runtime_error(wire.error());
+        auto answer = nlohmann::json::parse(*wire);
+        if (!answer.at("ok").get<bool>())
+            throw std::runtime_error(answer.at("error").get<std::string>());
+        return protocol::response(answer.at("value"));
+    };
+    auto executor = xp::create_executor(recipe, invoke);
+    expect(fatal(static_cast<bool>(executor))) << executor.error();
+    xp::ExecutionContext context;
+    context.install_dir = home.root() / "payload";
+    context.pkg_name = "worker";
+    context.version = "1.0.0";
+    expect(fatal(static_cast<bool>(executor->run_hook(xp::HookType::Install, context).success)));
+    expect(eq(executor->xvm_operations().size(), 1u));
+    expect(eq(door.call("confine_start", nlohmann::json{{"argv", nlohmann::json::array()}}).kind,
+              luban::hostdoor::Answer::Kind::Failed)) << "nothing to start";
 }};
 
 E2E LuaWorker__MalformedPolicyStopsBeforeAnyRecipeTopLevelCode{"LuaWorker.MalformedPolicyStopsBeforeAnyRecipeTopLevelCode", tag{"area:xim"}, cap::xlings_bin, [] {

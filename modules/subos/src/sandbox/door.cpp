@@ -173,6 +173,17 @@ bool end_program(std::uint64_t id, std::chrono::milliseconds grace) {
     return a && a.value.value("ended", false);
 }
 
+std::expected<std::pair<os::channel::stream, os::channel::stream>, std::string>
+confine_start(const ConfineStart& r) {
+    auto a = client().call("confine_start", json{{"argv", r.argv}, {"env", r.env}, {"pasta", r.pasta},
+                                                 {"proxy_url", r.proxy_url}, {"trace", r.trace},
+                                                 {"audit_log", r.audit_log.string()},
+                                                 {"audit_required", r.audit_required}});
+    if (!a) return std::unexpected(a.reason.empty() ? std::string("the host door did not start the worker") : a.reason);
+    if (a.streams.size() != 2) return std::unexpected("the host door did not hand the worker's exchange back");
+    return std::pair{std::move(a.streams[0]), std::move(a.streams[1])};
+}
+
 std::optional<std::string> restart_user_space() {
     auto a = client().call("restart_user_space");
     if (a) return std::nullopt;

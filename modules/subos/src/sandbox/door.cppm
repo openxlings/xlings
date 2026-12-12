@@ -2,6 +2,7 @@ export module xlings.subos.door;
 
 import std;
 export import luban.hostdoor;
+import mcpplibs.os;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.tools;
@@ -80,5 +81,20 @@ bool end_program(std::uint64_t id, std::chrono::milliseconds grace = std::chrono
 // The machine's init asked to hand user space over to its next entry; the reason when it could
 // not be asked.
 std::optional<std::string> restart_user_space();
+
+// A hook worker the host door's program starts confined for this program (an image's; session
+// family design S2c): the door holds its unit, its proxy relay and its audits, and hands back the
+// exchange's two pipes (requests written, answers read).
+struct ConfineStart {
+    std::vector<std::string> argv;
+    std::map<std::string, std::string> env;
+    std::vector<std::string> pasta;   // net=nat: pasta's command without its target
+    std::string proxy_url;            // net=proxy
+    bool trace = false;               // the exec and network trace
+    fs::path audit_log;               // where the audits are recorded
+    bool audit_required = false;      // a record that cannot be written ends the worker
+};
+std::expected<std::pair<mcpplibs::os::channel::stream, mcpplibs::os::channel::stream>, std::string>
+confine_start(const ConfineStart& request);
 
 }  // namespace xlings::subos::door

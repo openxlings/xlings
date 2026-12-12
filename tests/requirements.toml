@@ -1601,6 +1601,10 @@ status = "required"
 text = "a request for administrator rights runs nothing where nobody may and can be asked and no right is held, and every request is recorded"
 status = "required"
 
+[HOSTDOOR-CONFINE-START]
+text = "the host door's program starts a hook worker confined for the program that asks (an image), holds its unit, relay and audits, and hands back the worker's exchange, over which hooks run as over a worker started in process"
+status = "required"
+
 [HOSTDOOR-HOST-END-PROGRAM]
 text = "a program this one did not start is ended through the host door by its identifier (asked first, then by force), and a machine's init is asked to hand user space over only where there is a Linux init"
 status = "required"

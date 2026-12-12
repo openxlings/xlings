@@ -84,4 +84,5 @@ cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 sources = ["src/os/host/openkal.cpp", "src/os/host/fs_openkal.cpp",
            "src/os/host/network_none.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/sockets_openkal.cpp",
-           "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp"]
+           "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
+           "src/os/host/worker_openkal.cpp"]

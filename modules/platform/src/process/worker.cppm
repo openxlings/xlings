@@ -66,5 +66,12 @@ class Process {
                                                       const Network& network = {},
                                                       const Trace& trace = {});
     std::expected<std::string, std::string> exchange(std::string_view message);
+    // The exchange's two pipes taken out (this side's: requests written, answers read): the host
+    // door hands them to the image that asked for the worker and keeps the worker's unit (S2c).
+    std::pair<mcpplibs::os::channel::stream, mcpplibs::os::channel::stream> release_exchange();
+    // A worker the host door started for this program: its exchange alone.
+    static Process adopt(mcpplibs::os::channel::stream requests, mcpplibs::os::channel::stream answers);
+    // Whether the worker has ended (nothing of its unit runs).
+    bool ended();
 };
 } // namespace xlings::platform::worker
