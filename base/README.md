@@ -5,8 +5,9 @@ What goes to the shared base repository `luban-os/base` takes shape here first
 specifications `opensubos`, `opencaps`, `opensal` (a surface) and `openbus` (the bus), the service
 `xbus` (openbus's implementation, module `luban.xbus.*`), and the kits `telemetry` (`luban.telemetry`), `subos`, `confine`,
 `hostdoor`, `journal`, `guard`, `climodel`, `i18n` (luban.i18n: words in a person's language,
-which xlings.i18n and xdesk's words are built on), `term` (a terminal's screen) and `sysio` (what a
-program needs to speak another program's wire protocol), which Luban and the desktop both use.
+which xlings.i18n and xdesk's words are built on) and `term` (a terminal's screen), which Luban and
+the desktop both use. What a program asks of the system is `mcpplibs.os`'s; base keeps no system
+layer of its own (D63).
 
 Admission rule: two or more of xlings, Luban, the desktop (xdesk) and Luban's openhal providers
 (hal) use it, and it knows neither "package", "machine" nor a desktop's policy (design

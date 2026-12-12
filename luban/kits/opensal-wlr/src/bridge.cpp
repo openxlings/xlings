@@ -3,12 +3,12 @@ module opensal.wlr;
 import std;
 import opensal;
 import opensal.wire;
-import luban.sysio;
+import mcpplibs.os;
 import opensal.wlr.wayland;
 
 namespace opensal::wlr {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
 namespace wl = opensal::wlr::wayland;
 using namespace opensal::keys;
 
@@ -89,7 +89,8 @@ struct Global { std::uint32_t name { 0 }; std::uint32_t version { 0 }; };
 // first -- the same frames, its input the desktop's (its size is its own
 // business). A bridged desktop ends with its first window.
 struct Mirror {
-    int fd { -1 };
+    std::uint64_t id { 0 };         // its reader's, in what the loop is brought
+    std::shared_ptr<os::ipc::connection> conn;
     opensal::wire::Decoder decoder;
     opensal::Interfaces provided { 0 };
     bool hello { false };
@@ -101,9 +102,79 @@ struct Mirror {
     opensal::Size own;              // its size, from its hello and its resizes
 };
 
+// What the readers bring the loop (design 2026-12-12 §4.7, D63): the provider's
+// bytes, a mirror's, a window joining, the desktop's selection as it is read --
+// each read by a thread of its own and handed over here, where the loop waits
+// with its deadline. The compositor's events wait in its connection, which
+// rings here too. An empty `bytes` is the end of what it came from.
+struct Arrival {
+    enum class From { provider, mirror, joined, selection } from;
+    std::uint64_t id { 0 };                       // a mirror's, or a selection read's
+    std::string bytes;
+    std::shared_ptr<os::ipc::connection> joined;
+};
+
+class Feed {
+public:
+    void post(Arrival a) {
+        { std::lock_guard g(m_); q_.push_back(std::move(a)); }
+        cv_.notify_one();
+    }
+    void ring() {
+        { std::lock_guard g(m_); rung_ = true; }
+        cv_.notify_one();
+    }
+    // What came, waiting up to `most` for anything.
+    std::deque<Arrival> wait(std::chrono::milliseconds most) {
+        std::unique_lock g(m_);
+        cv_.wait_for(g, most, [&] { return rung_ || !q_.empty(); });
+        rung_ = false;
+        return std::exchange(q_, {});
+    }
+    std::atomic<bool> stopping { false };
+
+private:
+    std::mutex m_;
+    std::condition_variable cv_;
+    std::deque<Arrival> q_;
+    bool rung_ { false };
+};
+
+// Memory with no name, mapped here and handed to the compositor.
+struct Shm {
+    os::file file;
+    os::mapping map;
+    static std::optional<Shm> make(std::size_t bytes) {
+        auto f = os::file::anonymous(bytes);
+        if (!f) return std::nullopt;
+        auto m = os::mapping::map(*f, bytes);
+        if (!m) return std::nullopt;
+        return Shm{std::move(*f), std::move(*m)};
+    }
+};
+
+// Reads a stream until its end, each chunk posted as `from`.
+template <class Source>
+void read_into_(std::shared_ptr<Feed> feed, std::shared_ptr<Source> source, Arrival::From from, std::uint64_t id) {
+    std::thread([feed, source, from, id] {
+        for (;;) {
+            auto b = source->read();
+            const bool end = !b || b->empty();
+            feed->post({.from = from, .id = id, .bytes = end ? std::string{} : std::move(*b)});
+            if (end) return;
+        }
+    }).detach();
+}
+
 class Bridge {
 public:
-    Bridge(const Options& o, wl::Connection c) : o_(o), c_(std::move(c)), start_(std::chrono::steady_clock::now()) {}
+    Bridge(const Options& o, wl::Connection c)
+        : o_(o), c_(std::move(c)), start_(std::chrono::steady_clock::now()),
+          in_(o.in ? o.in : std::make_shared<os::channel::stream>(os::channel::stream::standard(0))),
+          out_(o.out ? o.out : std::make_shared<os::channel::stream>(os::channel::stream::standard(1))) {
+        c_.on_arrival([f = feed_] { f->ring(); });
+    }
+    ~Bridge();
     int run();
 
 private:
@@ -130,19 +201,21 @@ private:
     void shell_(const opensal::Event& e);
     void tell_windows_();
     void tell_applications_();
-    bool send_(std::string_view bytes) { return os::write_all(o_.out, bytes); }
+    bool send_(std::string_view bytes) { return out_->write(bytes).has_value(); }
+    static bool write_(Mirror& m, std::string_view bytes) { return m.conn->write(bytes).has_value(); }
     // To the first window and the mirrors (what is not a frame); whether the first took it.
     bool tell_(std::string_view bytes) {
         for (auto& m : mirrors_)
-            if (m.hello && !m.gone && !os::write_all(m.fd, bytes)) m.gone = true;
+            if (m.hello && !m.gone && !write_(m, bytes)) m.gone = true;
         return send_(bytes);
     }
-    void accept_mirror_();
+    void accept_mirror_(std::shared_ptr<os::ipc::connection> conn);
     bool mirror_(Mirror& m, std::string_view bytes);
     void tell_roles_();
     // Rows to a window: into the region both sides map when it takes them
     // there (opensal 0.7 Region), else on its stream; whether it took them.
-    bool send_rects_(int fd, opensal::Interfaces provided, const opensal::Pixels& surface, std::span<const opensal::Rect> rects);
+    bool send_rects_(const std::function<bool(std::string_view)>& write, opensal::Interfaces provided, const opensal::Pixels& surface,
+                     std::span<const opensal::Rect> rects);
     Mirror* primary_mirror_() {
         Mirror* p = nullptr;
         for (auto& m : mirrors_)
@@ -151,8 +224,10 @@ private:
     }
 
     const Options& o_;
+    std::shared_ptr<Feed> feed_ { std::make_shared<Feed>() };
     wl::Connection c_;
     std::chrono::steady_clock::time_point start_;
+    std::shared_ptr<os::channel::stream> in_, out_;
     std::uint32_t registry_ { 0 };
     std::map<std::string, Global> globals_;
     std::uint32_t sync_ { 0 };
@@ -174,7 +249,7 @@ private:
     std::chrono::steady_clock::time_point last_frame_ {};
     std::chrono::steady_clock::time_point retry_at_ {};
     // The buffer it copies into, kept while the size holds.
-    os::SharedMemory shm_mem_;
+    std::optional<Shm> shm_mem_;
     std::uint32_t pool_ { 0 }, buffer_ { 0 };
     Offer buffer_shape_;
 
@@ -202,7 +277,7 @@ private:
     std::vector<Application> apps_;
     bool apps_told_ { false };
     std::chrono::steady_clock::time_point apps_read_ {};
-    std::vector<int> launched_;
+    std::vector<os::process::process> launched_;
 
     // The session's pointer apart from its frames (design 2026-10-19 §15.2):
     // when the compositor captures it on its own (ext-image-copy-capture's
@@ -214,7 +289,7 @@ private:
     bool host_cursor_ { false };
     opensal::CursorImage cursor_;
     bool cursor_argb_ { false };
-    os::SharedMemory cursor_mem_;
+    std::optional<Shm> cursor_mem_;
     std::uint32_t cursor_pool_ { 0 }, cursor_buffer_ { 0 };
     opensal::Size cursor_buffer_size_;
     std::string cursor_sent_;
@@ -224,19 +299,22 @@ private:
     std::uint32_t dc_manager_ { 0 }, dc_device_ { 0 }, dc_source_ { 0 };
     std::map<std::uint32_t, std::vector<std::string>> offers_;
     std::string selection_set_, selection_told_;
-    int reading_ { -1 };
+    std::uint64_t reading_ { 0 };   // the selection read now (0: none); an older one's bytes are dropped
     std::string read_;
     void selection_(std::uint32_t offer);
     void set_selection_(const std::string& text);
 
-    // The other windows (displays), at o_.displays.
-    int displays_ { -1 };
+    // The other windows (displays), at o_.displays: accepted by a thread of
+    // their own, each read by one.
+    std::shared_ptr<os::ipc::listener> displays_;
+    std::thread acceptor_;
+    std::uint64_t next_id_ { 0 };
     std::list<Mirror> mirrors_;
     opensal::Size provider_own_;    // the first window's size: the output's again when a primary that came goes
 
     // Frames by reference (opensal 0.7 Region): the region the windows map
     // too ($OPENSAL_REGION), and where the next rows go in it.
-    std::optional<os::SharedMemory> region_;
+    std::optional<os::mapping> region_;
     std::size_t region_at_ { 0 };
 };
 
@@ -287,10 +365,7 @@ void Bridge::handle_(const wl::Event& e) {
     if (dc_source_ && e.object == dc_source_) {
         if (e.opcode == dc::source_send) {
             (void)r.str();
-            if (const int fd = c_.take_fd(); fd >= 0) {
-                (void)os::write_all(fd, selection_set_);
-                os::close(fd);
-            }
+            if (auto f = c_.take_file()) (void)f->write(selection_set_);
         } else if (e.opcode == dc::source_cancelled) {
             c_.send(dc_source_, dc::source_destroy, wl::Args{});
             dc_source_ = 0;
@@ -375,7 +450,7 @@ void Bridge::handle_(const wl::Event& e) {
     }
     if (cursor_frame_ && e.object == cursor_frame_) {
         if (e.opcode == op::capture_ready) {
-            cursor_.bytes.assign(reinterpret_cast<const char*>(cursor_mem_.data), std::size_t{cursor_.size.width} * cursor_.size.height * 4);
+            if (cursor_mem_) cursor_.bytes.assign(reinterpret_cast<const char*>(cursor_mem_->map.data()), std::size_t{cursor_.size.width} * cursor_.size.height * 4);
             c_.send(cursor_frame_, op::capture_destroy, wl::Args{});
             cursor_frame_ = 0;
             cursor_ready_();
@@ -501,12 +576,10 @@ void Bridge::capture_cursor_() {
     if (!cursor_buffer_ || cursor_buffer_size_ != cursor_.size) {
         if (cursor_buffer_) c_.send(cursor_buffer_, op::buffer_destroy, wl::Args{});
         if (cursor_pool_) c_.send(cursor_pool_, op::pool_destroy, wl::Args{});
-        os::release(cursor_mem_);
-        auto m = os::shared_memory(bytes);
-        if (!m) { log_("no shared memory for the pointer"); return; }
-        cursor_mem_ = *m;
+        cursor_mem_ = Shm::make(bytes);
+        if (!cursor_mem_) { log_("no shared memory for the pointer"); return; }
         cursor_pool_ = c_.new_id();
-        c_.send(shm_, op::shm_create_pool, wl::Args{}.u(cursor_pool_).fd(cursor_mem_.fd).i(std::int32_t(bytes)));
+        c_.send(shm_, op::shm_create_pool, wl::Args{}.u(cursor_pool_).fd(cursor_mem_->file).i(std::int32_t(bytes)));
         cursor_buffer_ = c_.new_id();
         c_.send(cursor_pool_, op::pool_create_buffer, wl::Args{}.u(cursor_buffer_).i(0).i(std::int32_t(w)).i(std::int32_t(h))
                                                          .i(std::int32_t(w * 4)).u(kShmArgb));
@@ -538,12 +611,10 @@ void Bridge::copy_() {
     if (!buffer_ || buffer_shape_.size != f.size || buffer_shape_.stride != f.stride || buffer_shape_.format != f.format) {
         if (buffer_) c_.send(buffer_, op::buffer_destroy, wl::Args{});
         if (pool_) c_.send(pool_, op::pool_destroy, wl::Args{});
-        os::release(shm_mem_);
-        auto m = os::shared_memory(bytes);
-        if (!m) { log_("no shared memory for a frame"); provider_gone_ = true; return; }
-        shm_mem_ = *m;
+        shm_mem_ = Shm::make(bytes);
+        if (!shm_mem_) { log_("no shared memory for a frame"); provider_gone_ = true; return; }
         pool_ = c_.new_id();
-        c_.send(shm_, op::shm_create_pool, wl::Args{}.u(pool_).fd(shm_mem_.fd).i(std::int32_t(bytes)));
+        c_.send(shm_, op::shm_create_pool, wl::Args{}.u(pool_).fd(shm_mem_->file).i(std::int32_t(bytes)));
         buffer_ = c_.new_id();
         c_.send(pool_, op::pool_create_buffer, wl::Args{}.u(buffer_).i(0).i(std::int32_t(f.size.width))
                                                      .i(std::int32_t(f.size.height)).i(std::int32_t(f.stride)).u(f.format));
@@ -575,7 +646,7 @@ void Bridge::frame_ready_() {
         send_(opensal::wire::encode('s', std::format("{} {}", f.size.width, f.size.height)));
         told_ = f.size;
     }
-    auto* px = shm_mem_.data;
+    auto* px = shm_mem_->map.data();
     for (const auto& d : rects) {
         // XRGB's fourth byte is undefined; opensal's pixels are opaque there.
         if (f.format == kShmXrgb) {
@@ -585,21 +656,21 @@ void Bridge::frame_ready_() {
                 for (std::uint64_t x = std::uint64_t(std::max(0, d.x)); x < x1; ++x)
                     px[y * f.stride + x * 4 + 3] = std::byte{0xff};
         }
-        const opensal::Pixels surface{f.size, f.stride, std::span<const std::byte>(px, shm_mem_.size)};
-        if (!send_rects_(o_.out, provided_, surface, std::span(&d, 1))) { provider_gone_ = true; break; }
+        const opensal::Pixels surface{f.size, f.stride, std::span<const std::byte>(px, shm_mem_->map.size())};
+        if (!send_rects_([&](std::string_view b) { return send_(b); }, provided_, surface, std::span(&d, 1))) { provider_gone_ = true; break; }
     }
     // The mirrors: the same picture (all of it to one that has not had it).
-    const opensal::Pixels surface{f.size, f.stride, std::span<const std::byte>(px, shm_mem_.size)};
+    const opensal::Pixels surface{f.size, f.stride, std::span<const std::byte>(px, shm_mem_->map.size())};
     bool resized = false;
     for (auto& m : mirrors_) {
         if (!m.hello || m.gone) continue;
         if (m.told != f.size) {
-            m.gone = !os::write_all(m.fd, opensal::wire::encode('s', std::format("{} {}", f.size.width, f.size.height)));
+            m.gone = !write_(m, opensal::wire::encode('s', std::format("{} {}", f.size.width, f.size.height)));
             m.told = f.size;
             resized = true;
         }
         const auto all = std::exchange(m.whole, false) ? std::vector{whole} : rects;
-        if (!m.gone && !send_rects_(m.fd, m.provided, surface, all)) m.gone = true;
+        if (!m.gone && !send_rects_([&](std::string_view b) { return write_(m, b); }, m.provided, surface, all)) m.gone = true;
     }
     if (resized) tell_roles_();
     first_ = false;
@@ -681,10 +752,11 @@ void Bridge::shell_(const opensal::Event& ev) {
         auto argv = app->argv;
         if (app->terminal) argv.insert(argv.begin(), "xdg-terminal-exec");
         const auto home = o_.env.find("HOME");
-        const int pid = os::spawn({.argv = argv, .env = o_.env,
-                                   .cwd = home != o_.env.end() ? fs::path(home->second) : fs::path{}});
-        if (pid < 0) log_(std::format("could not start {} ({})", app->id, argv[0]));
-        else launched_.push_back(pid);
+        auto p = detail::start(argv, o_.env, home != o_.env.end() ? fs::path(home->second) : fs::path{},
+                               {.in = os::process::stdio::null, .out = os::process::stdio::null, .err = os::process::stdio::null,
+                                .own_unit = true, .no_terminal = true});
+        if (!p) log_(std::format("could not start {} ({}: {})", app->id, argv[0], p.error()));
+        else launched_.push_back(std::move(*p));
     } else if (const auto* a = std::get_if<opensal::Activate>(&ev)) {
         const auto w = windows_.find(a->window);
         if (w == windows_.end() || !seat_) return;
@@ -734,13 +806,15 @@ void Bridge::selection_(std::uint32_t offer) {
     for (const auto* want : {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"})
         if (std::ranges::find(mimes, std::string_view(want)) != mimes.end()) { mime = want; break; }
     if (mime.empty()) return;
-    auto ends = os::pipe();
+    auto ends = os::channel::stream::pipe();
     if (!ends) return;
-    if (reading_ >= 0) os::close(reading_);
-    c_.send(offer, dc::offer_receive, wl::Args{}.str(mime).fd((*ends)[1]));
-    os::close((*ends)[1]);
-    reading_ = (*ends)[0];
+    c_.send(offer, dc::offer_receive, wl::Args{}.str(mime).fd(ends->second));
+    ends->second.close();
+    // Read until the source closes it; a read still running for an older selection
+    // ends the same way, and what it brings is dropped.
+    reading_ = ++next_id_;
     read_.clear();
+    read_into_(feed_, std::make_shared<os::channel::stream>(std::move(ends->first)), Arrival::From::selection, reading_);
 }
 
 // The window's clipboard, the desktop's selection (offered as text).
@@ -756,14 +830,14 @@ void Bridge::set_selection_(const std::string& text) {
     selection_set_ = text;
 }
 
-void Bridge::accept_mirror_() {
-    const int fd = os::accept(displays_);
-    if (fd < 0) return;
+void Bridge::accept_mirror_(std::shared_ptr<os::ipc::connection> conn) {
     std::uint32_t n = 2;
     while (std::ranges::any_of(mirrors_, [&](const Mirror& m) { return m.number == n; })) ++n;
     auto& m = mirrors_.emplace_back();
-    m.fd = fd;
+    m.id = ++next_id_;
+    m.conn = std::move(conn);
     m.number = n;
+    read_into_(feed_, m.conn, Arrival::From::mirror, m.id);
     log_(std::format("display {} joined (a mirror of display 1)", n));
     using I = opensal::Interface;
     opensal::Interfaces wanted = I::Surface | I::Mode;
@@ -773,7 +847,7 @@ void Bridge::accept_mirror_() {
     if (region_) wanted |= static_cast<opensal::Interfaces>(I::Region);
     if (host_cursor_ || cursor_session_) wanted |= I::Cursor | I::CursorImage;
     if (o_.shell) wanted |= static_cast<opensal::Interfaces>(I::Shell);
-    if (!os::write_all(fd, opensal::wire::encode('h', std::to_string(wanted)))) m.gone = true;
+    if (!write_(m, opensal::wire::encode('h', std::to_string(wanted)))) m.gone = true;
 }
 
 // A mirror's stream: its hello (then what it is told, and what the others
@@ -804,7 +878,7 @@ bool Bridge::mirror_(Mirror& m, std::string_view bytes) {
             m.whole = true;
             tell_roles_();
             if (!cursor_sent_.empty())
-                (void)os::write_all(m.fd, cursor_sent_ == "none" ? opensal::wire::encode('c', "none") : cursor_sent_);
+                (void)write_(m, cursor_sent_ == "none" ? opensal::wire::encode('c', "none") : cursor_sent_);
             windows_changed_ = true;
             apps_told_ = false;
             if (o_.shell) tell_applications_();
@@ -824,25 +898,26 @@ bool Bridge::mirror_(Mirror& m, std::string_view bytes) {
     }
 }
 
-bool Bridge::send_rects_(int fd, opensal::Interfaces provided, const opensal::Pixels& surface, std::span<const opensal::Rect> rects) {
+bool Bridge::send_rects_(const std::function<bool(std::string_view)>& write, opensal::Interfaces provided, const opensal::Pixels& surface,
+                         std::span<const opensal::Rect> rects) {
     for (const auto& d : rects) {
         if (d.width == 0 || d.height == 0) continue;
         const std::size_t row = std::size_t(d.width) * 4, rows = row * d.height;
-        if (region_ && opensal::has(provided, opensal::Interface::Region) && rows <= region_->size) {
-            if (region_at_ + rows > region_->size) region_at_ = 0;
-            auto* dst = reinterpret_cast<std::byte*>(region_->data) + region_at_;
+        if (region_ && opensal::has(provided, opensal::Interface::Region) && rows <= region_->size()) {
+            if (region_at_ + rows > region_->size()) region_at_ = 0;
+            auto* dst = region_->data() + region_at_;
             for (std::uint32_t y = 0; y < d.height; ++y)
                 std::memcpy(dst + std::size_t(y) * row, surface.bytes.data() + (std::size_t(d.y) + y) * surface.stride + std::size_t(d.x) * 4, row);
             const auto msg = opensal::wire::encode_region_frame({.rect = d, .stride = static_cast<std::uint32_t>(row), .offset = region_at_});
             region_at_ += rows;
-            if (!os::write_all(fd, msg)) return false;
+            if (!write(msg)) return false;
             continue;
         }
         // A window across a narrow channel takes the rows compressed (opensal 0.6).
         auto frame = opensal::wire::encode_frame(surface, d);
         if (opensal::has(provided, opensal::Interface::Compressed))
             if (auto z = opensal::wire::encode_compressed(std::string_view(frame).substr(5))) frame = opensal::wire::encode('z', *z);
-        if (!os::write_all(fd, frame)) return false;
+        if (!write(frame)) return false;
     }
     return true;
 }
@@ -860,7 +935,7 @@ void Bridge::tell_roles_() {
         (void)send_(opensal::wire::encode('d', opensal::wire::encode_display(role(1))));
     for (auto& m : mirrors_) {
         if (!m.hello || m.gone || !opensal::has(m.provided, opensal::Interface::Displays) || told_.width == 0) continue;
-        if (!os::write_all(m.fd, opensal::wire::encode('d', opensal::wire::encode_display(role(m.number))))) m.gone = true;
+        if (!write_(m, opensal::wire::encode('d', opensal::wire::encode_display(role(m.number))))) m.gone = true;
     }
 }
 
@@ -922,10 +997,9 @@ int Bridge::run() {
         c_.send(vkbd_manager_, op::vkbd_manager_create, wl::Args{}.u(seat_).u(vkbd_));
         std::string keymap(kKeymap);
         keymap.push_back('\0');
-        if (auto m = os::shared_memory(keymap.size())) {
-            std::memcpy(m->data, keymap.data(), keymap.size());
-            c_.send(vkbd_, op::vkbd_keymap, wl::Args{}.u(1).fd(m->fd).u(std::uint32_t(keymap.size())));
-            os::release(*m);
+        if (auto m = Shm::make(keymap.size())) {
+            std::memcpy(m->map.data(), keymap.data(), keymap.size());
+            c_.send(vkbd_, op::vkbd_keymap, wl::Args{}.u(1).fd(m->file).u(std::uint32_t(keymap.size())));
         }
     } else {
         log_("no virtual keyboard: the desktop is shown without keys");
@@ -941,9 +1015,16 @@ int Bridge::run() {
     }
     if (!roundtrip_()) return 1;
     // A region the windows map too (a machine's frames: opensal 0.7 Region).
-    if (const auto env = os::environment(); env.contains("OPENSAL_REGION") && env.contains("OPENSAL_REGION_SIZE")) {
-        const auto size = static_cast<std::size_t>(std::strtoull(env.at("OPENSAL_REGION_SIZE").c_str(), nullptr, 10));
-        if (size >= (1u << 20)) region_ = os::map_file(env.at("OPENSAL_REGION"), size);
+    // Named in the session's environment, else this program's.
+    const auto named = [&](const std::string& k) -> std::optional<std::string> {
+        if (const auto it = o_.env.find(k); it != o_.env.end()) return it->second;
+        return os::env::get(k);
+    };
+    if (const auto where = named("OPENSAL_REGION"), bytes = named("OPENSAL_REGION_SIZE"); where && bytes) {
+        const auto size = static_cast<std::size_t>(std::strtoull(bytes->c_str(), nullptr, 10));
+        if (size >= (1u << 20))
+            if (auto f = os::file::open(*where, {.read = true, .write = true}))
+                if (auto m = os::mapping::map(*f, size)) region_ = std::move(*m);
         log_(region_ ? std::format("frames go through a shared region ({} MiB)", size >> 20)
                      : std::string("the shared region for frames could not be mapped: frames go on the channel"));
     }
@@ -963,89 +1044,101 @@ int Bridge::run() {
     if (!send_(opensal::wire::encode('h', std::to_string(wanted)))) return 0;
 
     const auto period = std::chrono::milliseconds(1000 / std::max(1, o_.max_fps));
-    std::array<char, 65536> buf{};
     if (!o_.displays.empty()) {
-        displays_ = os::listen_unix(o_.displays);
-        if (displays_ < 0) log_("no displays socket at " + o_.displays.string() + " (one window only)");
-    }
-    struct Closer {
-        Bridge& b;
-        ~Closer() {
-            for (auto& m : b.mirrors_) os::close(m.fd);
-            if (b.displays_ >= 0) {
-                os::close(b.displays_);
-                std::error_code ec;
-                fs::remove(b.o_.displays, ec);
-            }
+        if (auto l = os::ipc::listener::listen(o_.displays.parent_path(), o_.displays.filename().string())) {
+            displays_ = std::make_shared<os::ipc::listener>(std::move(*l));
+            acceptor_ = std::thread([feed = feed_, l = displays_] {
+                while (!feed->stopping) {
+                    auto c = l->accept_for(std::chrono::milliseconds(200));
+                    if (!c) return;
+                    if (*c) feed->post({.from = Arrival::From::joined, .joined = std::make_shared<os::ipc::connection>(std::move(**c))});
+                }
+            });
+        } else {
+            log_(std::format("no displays socket at {} ({}): one window only", o_.displays.string(), l.error().message()));
         }
-    } closer{*this};
+    }
+    read_into_(feed_, in_, Arrival::From::provider, 0);
     while (!provider_gone_) {
         if (o_.alive && !o_.alive()) { log_("the compositor ended"); return 1; }
         const auto now = std::chrono::steady_clock::now();
         if (!capturing_ && now >= last_frame_ + period && now >= retry_at_) capture_();
-        std::vector<os::PollFd> p{{.fd = o_.in}, {.fd = c_.fd()}, {.fd = reading_}};
-        if (displays_ >= 0) p.push_back({.fd = displays_});
-        for (const auto& m : mirrors_) p.push_back({.fd = m.fd});
         const auto wait = capturing_ ? 500 : static_cast<int>(std::max<std::int64_t>(1,
             std::chrono::duration_cast<std::chrono::milliseconds>(last_frame_ + period - now).count()));
-        os::poll(p, std::min(wait, 500));
-        // The desktop's selection, as it comes; told when it has all come.
-        if (reading_ >= 0 && (p[2].readable || p[2].closed)) {
-            const auto n = os::read_some(reading_, buf);
-            if (n && *n > 0 && read_.size() < (1u << 20)) read_.append(buf.data(), *n);
-            else {
-                os::close(reading_);
-                reading_ = -1;
+        for (auto& a : feed_->wait(std::chrono::milliseconds(std::min(wait, 500)))) {
+            switch (a.from) {
+            case Arrival::From::provider:
+                if (a.bytes.empty() || !provider_(a.bytes)) return 0;
+                break;
+            case Arrival::From::selection:
+                // The desktop's selection, as it comes; told when it has all come.
+                if (a.id != reading_) break;
+                if (!a.bytes.empty()) {
+                    if (read_.size() < (1u << 20)) read_.append(a.bytes);
+                    break;
+                }
+                reading_ = 0;
                 if (!read_.empty() && read_ != selection_set_ && read_ != selection_told_) {
                     selection_told_ = read_;
                     if (!tell_(opensal::wire::encode('b', read_))) provider_gone_ = true;
                 }
+                break;
+            case Arrival::From::joined:
+                accept_mirror_(std::move(a.joined));
+                break;
+            case Arrival::From::mirror:
+                for (auto& m : mirrors_)
+                    if (m.id == a.id && !m.gone && (a.bytes.empty() || !mirror_(m, a.bytes))) m.gone = true;
+                break;
             }
-        }
-        std::size_t at = 3;
-        if (displays_ >= 0 && (p[at++].readable)) accept_mirror_();
-        for (auto& m : mirrors_) {
-            if (at >= p.size()) break;
-            const auto& q = p[at++];
-            if (!q.readable && !q.closed) continue;
-            auto n = os::read_some(m.fd, buf);
-            if (!n || *n == 0 || !mirror_(m, std::string_view(buf.data(), *n))) m.gone = true;
         }
         const bool had_primary = primary_mirror_() != nullptr;
         bool left = false;
         for (auto it = mirrors_.begin(); it != mirrors_.end();)
-            if (it->gone) { log_(std::format("display {} left", it->number)); os::close(it->fd); it = mirrors_.erase(it); left = true; }
-            else ++it;
+            if (it->gone) {
+                log_(std::format("display {} left", it->number));
+                it->conn->shutdown();   // its reader ends
+                it = mirrors_.erase(it);
+                left = true;
+            } else {
+                ++it;
+            }
         // The primary that came went: the output is the first window's size again.
         if (left && had_primary) {
             if (const auto* p = primary_mirror_()) resize_(p->own);
             else if (provider_own_.width > 0) resize_(provider_own_);
             tell_roles_();
         }
-        if (p[0].readable || p[0].closed) {
-            auto n = os::read_some(o_.in, buf);
-            if (!n || *n == 0) return 0;
-            if (!provider_(std::string_view(buf.data(), *n))) return 0;
-        }
-        if (p[1].readable || p[1].closed) {
-            auto events = c_.poll(0);
-            if (!events) { log_("the compositor closed its socket"); return 1; }
-            for (const auto& e : *events) handle_(e);
-        }
+        auto events = c_.poll(0);
+        if (!events) { log_("the compositor closed its socket"); return 1; }
+        for (const auto& e : *events) handle_(e);
         if (windows_changed_) tell_windows_();
         if (o_.shell && apps_told_ && std::chrono::steady_clock::now() - apps_read_ > std::chrono::seconds(5)) tell_applications_();
-        std::erase_if(launched_, [](int pid) { return os::exited(pid).has_value(); });
+        std::erase_if(launched_, [](os::process::process& p) {
+            auto st = p.try_wait();
+            return !st || st->has_value();
+        });
     }
     return 0;
+}
+
+// The readers left behind end with what they read (a mirror's connection shut
+// down here, the provider's input at the program's end); a program the shell
+// started is the session's and goes on.
+Bridge::~Bridge() {
+    feed_->stopping = true;
+    if (acceptor_.joinable()) acceptor_.join();
+    displays_.reset();   // the name removed
+    for (auto& m : mirrors_) m.conn->shutdown();
+    for (auto& p : launched_) p.detach();
 }
 
 }  // namespace
 
 int bridge(const Options& o) {
-    // A peer that has gone (the window, the compositor) is a write that
-    // fails, not a signal that ends this process before it stops its
-    // compositor. Set here, after the compositor was started: it is inherited.
-    os::ignore_broken_pipes();
+    // A peer that has gone (the window, the compositor) is a write that fails,
+    // not a signal that ends this process before it stops its compositor:
+    // openkal, beneath mcpplibs.os, ignores broken pipes from the program's start.
     auto c = wl::Connection::connect(o.socket);
     if (!c) { if (o.log) o.log(c.error()); return 2; }
     Bridge b(o, std::move(*c));

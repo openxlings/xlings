@@ -1,11 +1,11 @@
 module opensal.wlr.wayland;
 
 import std;
-import luban.sysio;
+import mcpplibs.os;
 
 namespace opensal::wlr::wayland {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
 namespace fs = std::filesystem;
 
 namespace {
@@ -39,7 +39,6 @@ Args& Args::words(std::span<const std::uint32_t> v) {
     for (auto w : v) word_(bytes_, w);
     return *this;
 }
-Args& Args::fd(int descriptor) { fds_.push_back(descriptor); return *this; }
 
 std::string message(std::uint32_t object, std::uint16_t opcode, const Args& a) {
     std::string out;
@@ -91,21 +90,67 @@ std::expected<std::optional<Event>, std::string> Decoder::next() {
     return std::optional<Event>{std::move(e)};
 }
 
+// What the reading thread brings: the bytes and files read, until the end.
+struct Connection::Reading {
+    os::ipc::connection conn;
+    std::mutex m;
+    std::condition_variable cv;
+    std::string bytes;
+    std::deque<os::file> files;
+    bool ended { false };
+    std::function<void()> wake;
+    std::thread reader;
+
+    void read() {
+        for (;;) {
+            auto got = conn.read_with();
+            std::function<void()> w;
+            {
+                std::lock_guard g(m);
+                if (!got || (got->bytes.empty() && got->files.empty())) ended = true;
+                else {
+                    bytes.append(got->bytes);
+                    for (auto& f : got->files) files.push_back(std::move(f));
+                }
+                w = wake;
+            }
+            cv.notify_all();
+            if (w) w();
+            if (!got || (got->bytes.empty() && got->files.empty())) return;
+        }
+    }
+};
+
 std::expected<Connection, std::string> Connection::connect(const fs::path& socket) {
-    const int fd = os::connect_unix(socket);
-    if (fd < 0) return std::unexpected("nothing listens at " + socket.string());
-    return Connection(fd);
+    auto c = os::ipc::connection::connect(socket.parent_path(), socket.filename().string(), os::ipc::carrying::handles);
+    if (!c) return std::unexpected(std::format("nothing listens at {} ({})", socket.string(), c.error().message()));
+    auto r = std::make_unique<Reading>();
+    r->conn = std::move(*c);
+    r->reader = std::thread([p = r.get()] { p->read(); });
+    return Connection(std::move(r));
 }
+
+Connection::Connection(std::unique_ptr<Reading> r) : r_(std::move(r)) {}
+
+Connection::Connection(Connection&& o) noexcept
+    : r_(std::move(o.r_)), next_id_(o.next_id_), free_(std::move(o.free_)), decoder_(std::move(o.decoder_)),
+      files_(std::move(o.files_)) {}
 
 Connection::~Connection() {
-    os::close(fd_);
-    for (const int f : fds_) os::close(f);
+    if (!r_) return;
+    r_->conn.shutdown();
+    if (r_->reader.joinable()) r_->reader.join();
 }
 
-int Connection::take_fd() {
-    if (fds_.empty()) return -1;
-    const int f = fds_.front();
-    fds_.pop_front();
+void Connection::on_arrival(std::function<void()> wake) {
+    std::lock_guard g(r_->m);
+    r_->wake = std::move(wake);
+}
+
+std::optional<os::file> Connection::take_file() {
+    if (files_.empty()) return std::nullopt;
+    auto f = std::move(files_.front());
+    files_.pop_front();
     return f;
 }
 
@@ -120,21 +165,25 @@ std::uint32_t Connection::new_id() {
 
 bool Connection::send(std::uint32_t object, std::uint16_t opcode, const Args& a) {
     const auto m = message(object, opcode, a);
-    if (a.fds().empty()) return os::write_all(fd_, m);
-    return os::send_with_fds(fd_, m, a.fds());
+    if (!a.streams().empty()) return r_->conn.write(m, a.streams()).has_value();
+    if (!a.files().empty()) return r_->conn.write(m, a.files()).has_value();
+    return r_->conn.write(m).has_value();
 }
 
 std::optional<std::vector<Event>> Connection::poll(int timeout_ms) {
-    std::array<os::PollFd, 1> p{{{.fd = fd_}}};
-    os::poll(p, timeout_ms);
+    std::string bytes;
+    bool ended = false;
+    {
+        std::unique_lock g(r_->m);
+        r_->cv.wait_for(g, std::chrono::milliseconds(std::max(0, timeout_ms)),
+                        [&] { return r_->ended || !r_->bytes.empty() || !r_->files.empty(); });
+        bytes = std::exchange(r_->bytes, {});
+        for (auto& f : r_->files) files_.push_back(std::move(f));
+        r_->files.clear();
+        ended = r_->ended;
+    }
     std::vector<Event> out;
-    if (!p[0].readable && !p[0].closed) return out;
-    std::array<char, 65536> buf{};
-    std::vector<int> fds;
-    auto n = os::recv_with_fds(fd_, buf, fds);
-    for (const int f : fds) fds_.push_back(f);
-    if (!n || *n == 0) return std::nullopt;
-    decoder_.feed(std::string_view(buf.data(), *n));
+    decoder_.feed(bytes);
     for (;;) {
         auto e = decoder_.next();
         if (!e) return std::nullopt;
@@ -148,6 +197,7 @@ std::optional<std::vector<Event>> Connection::poll(int timeout_ms) {
         }
         out.push_back(std::move(**e));
     }
+    if (ended && out.empty()) return std::nullopt;
     return out;
 }
 

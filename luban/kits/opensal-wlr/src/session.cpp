@@ -2,12 +2,12 @@ module opensal.wlr;
 
 import std;
 import opensal;
-import luban.sysio;
+import mcpplibs.os;
 import opensal.wlr.wayland;
 
 namespace opensal::wlr {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
 
 namespace {
 
@@ -243,32 +243,90 @@ namespace {
 
 // Another window's stream joined to a running desktop's displays socket,
 // both ways, until either side ends; nullopt when nothing listens there.
-std::optional<int> relay_(const fs::path& socket, int in, int out) {
-    const int fd = os::connect_unix(socket);
-    if (fd < 0) return std::nullopt;
-    std::array<char, 65536> buf{};
-    for (bool open = true; open;) {
-        std::array<os::PollFd, 2> p{{{.fd = in}, {.fd = fd}}};
-        os::poll(p, 1000);
-        for (int k = 0; k < 2 && open; ++k) {
-            if (!p[static_cast<std::size_t>(k)].readable && !p[static_cast<std::size_t>(k)].closed) continue;
-            const auto n = os::read_some(k == 0 ? in : fd, buf);
-            open = n && *n > 0 && os::write_all(k == 0 ? fd : out, std::string_view(buf.data(), *n));
+std::optional<int> relay_(const fs::path& socket, std::shared_ptr<os::channel::stream> in,
+                          std::shared_ptr<os::channel::stream> out) {
+    auto c = os::ipc::connection::connect(socket.parent_path(), socket.filename().string());
+    if (!c) return std::nullopt;
+    auto conn = std::make_shared<os::ipc::connection>(std::move(*c));
+    struct Ended {
+        std::mutex m;
+        std::condition_variable cv;
+        bool done { false };
+        void now() { { std::lock_guard g(m); done = true; } cv.notify_all(); }
+    };
+    auto ended = std::make_shared<Ended>();
+    // The window's input waits in a read nothing can interrupt: it is left to
+    // the program's end.
+    std::thread([conn, ended, in] {
+        for (;;) {
+            auto b = in->read();
+            if (!b || b->empty() || !conn->write(*b)) break;
         }
+        ended->now();
+    }).detach();
+    std::thread back([conn, ended, out] {
+        for (;;) {
+            auto b = conn->read();
+            if (!b || b->empty() || !out->write(*b)) break;
+        }
+        ended->now();
+    });
+    {
+        std::unique_lock g(ended->m);
+        ended->cv.wait(g, [&] { return ended->done; });
     }
-    os::close(fd);
+    conn->shutdown();
+    back.join();
     return 0;
+}
+
+// Where a bare name is found on the environment's PATH (a login's search).
+fs::path on_path_(const std::string& name, const std::map<std::string, std::string>& env) {
+    if (name.find('/') != std::string::npos) return name;
+    const std::string path = env.contains("PATH") ? env.at("PATH") : std::string("/usr/bin:/bin");
+    for (const auto part : std::views::split(path, ':')) {
+        const fs::path dir(std::string(part.begin(), part.end()));
+        const auto candidate = (dir.empty() ? fs::path(".") : dir) / name;
+        std::error_code ec;
+        const auto st = fs::status(candidate, ec);
+        if (!ec && fs::is_regular_file(st) && (st.permissions() & (fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec)) != fs::perms::none)
+            return candidate;
+    }
+    return name;
 }
 
 }  // namespace
 
-int run_session(const Session& s, int in, int out, const SessionOptions& o) {
+namespace detail {
+
+std::expected<os::process::process, std::string> start(const std::vector<std::string>& argv,
+                                                       const std::map<std::string, std::string>& env, const fs::path& cwd,
+                                                       os::process::spawn_options how) {
+    if (argv.empty()) return std::unexpected(std::string("nothing to start"));
+    how.program = on_path_(argv[0], env);
+    how.argv0 = argv[0];
+    how.args.assign(argv.begin() + 1, argv.end());
+    how.cwd = cwd;
+    how.clear_env = true;
+    how.env.clear();
+    for (const auto& [k, v] : env) how.env.emplace_back(k, v);
+    auto p = os::process::process::spawn(how);
+    if (!p) return std::unexpected(p.error().message());
+    return std::move(*p);
+}
+
+}  // namespace detail
+
+int run_session(const Session& s, const SessionOptions& o) {
     std::error_code ec;
     // The desktop already runs: this window is another display of it.
     fs::create_directories(o.runtime_root, ec);
     const auto displays = displays_socket(o.runtime_root, s.id);
+    const auto in = o.in ? o.in : std::make_shared<os::channel::stream>(os::channel::stream::standard(0));
+    const auto out = o.out ? o.out : std::make_shared<os::channel::stream>(os::channel::stream::standard(1));
     if (auto joined = relay_(displays, in, out)) return *joined;
-    const auto runtime = o.runtime_root / std::format("display-{}", os::pid());
+    const auto self = os::process::self();
+    const auto runtime = o.runtime_root / std::format("display-{}", self ? self->id : 0);
     fs::remove_all(runtime, ec);
     fs::create_directories(runtime, ec);
     fs::permissions(runtime, fs::perms::owner_all, fs::perm_options::replace, ec);
@@ -291,59 +349,68 @@ int run_session(const Session& s, int in, int out, const SessionOptions& o) {
     // Its errors: the log asked for, else this process's own standard error
     // -- what the session's caller keeps (design 2026-10-24 §6.1: nothing it
     // says is lost).
-    const int log = o.log.empty() ? 2 : os::open_append(o.log);
+    std::optional<os::file> log;
+    if (!o.log.empty())
+        if (auto f = os::file::open(o.log, {.read = false, .write = true, .create = true, .append = true})) log = std::move(*f);
+    const auto log_stream = log ? std::optional<os::channel::stream>(log->stream()) : std::nullopt;
+    auto to_log = [&](os::process::spawn_options how) {
+        if (log_stream) {
+            how.out_stream = &*log_stream;
+            how.err_stream = &*log_stream;
+            how.out = how.err = os::process::stdio::inherit;
+        } else {
+            how.out = os::process::stdio::error;
+            how.err = os::process::stdio::inherit;
+        }
+        return how;
+    };
     // Its sound (xlings design 2026-10-20 §20.1): a system with luban:audio
     // runs it for the session -- unless the session already has the host's
     // sound server (a sandbox granted it: PULSE_SERVER).
-    int sound = -1;
+    std::optional<os::process::process> sound;
     if (!env.contains("PULSE_SERVER") && env.contains("PATH")) {
         for (const auto& dir : std::views::split(env.at("PATH"), ':')) {
             const fs::path starter = fs::path(std::string_view(dir.begin(), dir.end())) / "luban-audio";
             if (std::error_code e; !fs::is_regular_file(starter, e)) continue;
-            sound = os::spawn({.argv = {starter.string()}, .env = env, .stdio = {-1, log, log}});
+            if (auto p = detail::start({starter.string()}, env, {}, to_log({.in = os::process::stdio::null}))) sound = std::move(*p);
             break;
         }
     }
     struct SoundStop {
-        int pid;
-        // It and what it started (its own process group).
-        ~SoundStop() { if (pid > 0) { os::terminate(-pid); (void)os::wait(pid); } }
-    } sound_stop{sound};
-    const int pid = os::spawn({.argv = {"/bin/sh", "-c", "exec " + s.exec}, .env = env,
-                               .cwd = env.contains("HOME") ? fs::path(env.at("HOME")) : fs::path{},
-                               .stdio = {s.native ? in : -1, s.native ? out : log, log}});
-    if (log != 2) os::close(log);
-    if (pid < 0) return 2;
-    if (s.native) {
-        // It is the desktop and the stream's other end: done when it is --
-        // or, when this window's stream ends while it still runs, it serves
-        // other displays and goes on without this one.
-        for (;;) {
-            if (const auto st = os::exited(pid)) {
-                fs::remove_all(runtime, ec);
-                return *st == 0 ? 0 : 1;
-            }
-            // Its input is the desktop's to read: only its end is looked for.
-            std::array<os::PollFd, 1> p{{{.fd = in}}};
-            os::poll(p, 500);
-            if (!p[0].closed) {
-                if (p[0].readable) std::this_thread::sleep_for(std::chrono::milliseconds(200));
-                continue;
-            }
-            for (int k = 0; k < 40; ++k) {
-                if (const auto st = os::exited(pid)) {
-                    fs::remove_all(runtime, ec);
-                    return *st == 0 ? 0 : 1;
-                }
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            }
-            sound_stop.pid = -1;   // the sound stays with the desktop that goes on
-            return 0;
+        std::optional<os::process::process>& p;
+        // It is asked to end, and what it started with it; ended outright if it does not.
+        ~SoundStop() {
+            if (!p) return;
+            p->terminate();
+            if (auto st = p->wait_for(std::chrono::seconds(2)); !st || !*st) { p->kill(); (void)p->wait(); }
         }
+    } sound_stop{sound};
+    os::process::spawn_options how{.in = os::process::stdio::null};
+    how = to_log(how);
+    if (s.native) {
+        // The window's stream is the compositor's own.
+        how.in = os::process::stdio::inherit;
+        how.out = os::process::stdio::inherit;
+        how.in_stream = o.in ? o.in.get() : nullptr;
+        how.out_stream = o.out ? o.out.get() : nullptr;
+    }
+    auto started = detail::start({"/bin/sh", "-c", "exec " + s.exec}, env,
+                                 env.contains("HOME") ? fs::path(env.at("HOME")) : fs::path{}, how);
+    log.reset();
+    if (!started) return 2;
+    auto& compositor = *started;
+    if (s.native) {
+        // It is the desktop and the stream's other end: done when it is. One
+        // that serves other displays goes on when this window's stream ends,
+        // and so does this call, until it ends too.
+        auto st = compositor.wait();
+        fs::remove_all(runtime, ec);
+        return st && st->success() ? 0 : 1;
     }
     bool ended = false;
     auto alive = [&] {
-        if (!ended && os::exited(pid)) ended = true;
+        if (!ended)
+            if (auto st = compositor.try_wait(); !st || *st) ended = true;
         return !ended;
     };
     std::optional<fs::path> socket;
@@ -361,9 +428,9 @@ int run_session(const Session& s, int in, int out, const SessionOptions& o) {
                        .displays = displays});
     }
     if (alive()) {
-        os::terminate(pid);
+        compositor.terminate();
         for (int i = 0; i < 30 && alive(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        if (alive()) { os::kill(pid); (void)os::wait(pid); }
+        if (alive()) { compositor.kill(); (void)compositor.wait(); }
     }
     fs::remove_all(runtime, ec);
     return code;

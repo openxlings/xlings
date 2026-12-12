@@ -22,4 +22,5 @@ that does not draw pointers, the pointer is in the frames as before.
 It speaks the Wayland wire itself, so a static program can carry it without
 libwayland.
 
-Depends on: `opensal`, base's `luban.sysio`.
+Depends on: `opensal`, `mcpplibs.os` (the Wayland socket as a connection carrying handles, shared memory
+with no name, programs).

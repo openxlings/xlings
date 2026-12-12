@@ -6,8 +6,8 @@
 #   xdesk.config  a desktop's settings: a profile's defaults and a person's
 #                 own (INI under the XDG config directories)
 #
-# The system calls (luban.sysio) and a terminal's screen (luban.term) are
-# base's kits: Luban uses them too (design 2026-12-12, supplement one, J1).
+# A terminal's screen (luban.term) is base's kit: Luban uses it too (design
+# 2026-12-12, supplement one, J1). The system is reached through mcpplibs.os (D63).
 # Where windows go is xdesk-layout. What draws or serves Wayland -- and so
 # needs the C graphics libraries -- is xdesk-compositor. Neither imports anything of xlings or Luban
 # (tools/lint_layer_deps.sh).

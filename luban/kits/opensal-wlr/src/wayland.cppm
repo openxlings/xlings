@@ -6,10 +6,14 @@
 //   [object id: 4][size << 16 | opcode: 4][arguments]
 //
 // What is here is the encoding and the connection; which interfaces exist
-// and what their opcodes mean is the caller's (opensal.wlr).
+// and what their opcodes mean is the caller's (opensal.wlr). The connection is
+// mcpplibs.os' local connection carrying handles (openkal.conn's
+// KAL_CONN_HANDLES): a descriptor travels as a file, or a pipe's end as a
+// stream, and one the server sends arrives as a file.
 export module opensal.wlr.wayland;
 
 import std;
+import mcpplibs.os;
 
 export namespace opensal::wlr::wayland {
 
@@ -24,12 +28,18 @@ public:
     Args& fixed(double v);
     Args& str(std::string_view s);
     Args& words(std::span<const std::uint32_t> v);   // an array of 32-bit values
-    Args& fd(int descriptor);              // carried beside the bytes
+    // A descriptor argument, carried beside the bytes: a file (shared memory, a
+    // keymap), or a pipe's end for the server to write into. One request carries
+    // files or a stream, as Wayland's do; the caller keeps it open until sent.
+    Args& fd(const mcpplibs::os::file& f) { files_.push_back(&f); return *this; }
+    Args& fd(const mcpplibs::os::channel::stream& s) { streams_.push_back(&s); return *this; }
     const std::string& bytes() const { return bytes_; }
-    const std::vector<int>& fds() const { return fds_; }
+    std::span<const mcpplibs::os::file* const> files() const { return files_; }
+    std::span<const mcpplibs::os::channel::stream* const> streams() const { return streams_; }
 private:
     std::string bytes_;
-    std::vector<int> fds_;
+    std::vector<const mcpplibs::os::file*> files_;
+    std::vector<const mcpplibs::os::channel::stream*> streams_;
 };
 
 // One message, header and arguments.
@@ -68,34 +78,37 @@ private:
 };
 
 // A client's connection: the socket, the ids it hands out (a deleted one is
-// used again, as the server expects), and its events.
+// used again, as the server expects), and its events. A thread of its own reads
+// the socket, so a caller waits on it with others (`on_arrival`).
 class Connection {
 public:
     static std::expected<Connection, std::string> connect(const std::filesystem::path& socket);
-    Connection(Connection&& o) noexcept
-        : fd_(std::exchange(o.fd_, -1)), next_id_(o.next_id_), free_(std::move(o.free_)), decoder_(std::move(o.decoder_)),
-          fds_(std::move(o.fds_)) {}
+    Connection(Connection&&) noexcept;
     Connection& operator=(Connection&&) = delete;
     ~Connection();
 
     std::uint32_t new_id();
     bool send(std::uint32_t object, std::uint16_t opcode, const Args& a);
-    // The events that arrived within `timeout_ms` (wl_display.delete_id taken
-    // here); nullopt once the server is gone or sent what is not Wayland.
+    // The events that arrived, waiting up to `timeout_ms` for the first
+    // (wl_display.delete_id taken here); nullopt once the server is gone or
+    // sent what is not Wayland.
     std::optional<std::vector<Event>> poll(int timeout_ms);
-    int fd() const { return fd_; }
-    // A descriptor the server sent beside its events, in order (an event
-    // with an fd argument -- a data source asked to send -- takes the next);
-    // -1 when none came.
-    int take_fd();
+    // Called on the reading thread when something arrived (or the end): the
+    // caller's loop is woken there, and polls.
+    void on_arrival(std::function<void()> wake);
+    // A file the server sent beside its events, in order (an event with an fd
+    // argument -- a data source asked to send -- takes the next); none when
+    // none came.
+    std::optional<mcpplibs::os::file> take_file();
 
 private:
-    explicit Connection(int fd) : fd_(fd) {}
-    int fd_ { -1 };
+    struct Reading;
+    explicit Connection(std::unique_ptr<Reading> r);
+    std::unique_ptr<Reading> r_;
     std::uint32_t next_id_ { 2 };
     std::vector<std::uint32_t> free_;
     Decoder decoder_;
-    std::deque<int> fds_;
+    std::deque<mcpplibs::os::file> files_;
 };
 
 // The socket a client connects to: $WAYLAND_DISPLAY under `runtime_dir`

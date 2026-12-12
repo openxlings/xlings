@@ -2694,9 +2694,9 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X2c | 完成，除轻量环境的 SubOS kit（随 X3d） |
 | X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
 | X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
-| J1、J2 | 完成（2026-12-13）；J1b 等 U8、U9 |
+| J1、J2、J1b | 完成（2026-12-13）；J1b 按分支依赖 `mcpplibs.os`，随 U9 的发布换成版本 |
 | U8 | 实现完成，PR 在 `openkal-org` 的 15 个仓库（各 PR #1）与 mcpp 的 `observes`（mcpp#1082）；CI 在跑。发布按 openkal → 各实现 → openkal-image（ld）→ openkal-musl → openkal-llvm-runtime → mcpp.plugins（`mcpplibs.os` 0.4.14）→ openkal-platform 0.33.0 |
-| U9 | `mcpplibs.os` 0.4.14（os#35）：公开 API 不变，后端用 `openkal.conn`、`kal_close`、`kal_process_pipe`；托管检查以分支的 C 库与 C++ 运行时验证，发布随 U8 |
+| U9 | `mcpplibs.os` 0.4.14（os#35）：已有 API 不变，后端用 `openkal.conn`、`kal_close`、`kal_process_pipe`；新增文件与映射、带句柄的连接（文件与管道的一端）；托管检查以分支的 C 库与 C++ 运行时验证，发布随 U8 |
 | 新仓库 | `luban-os/base`、`luban`、`xdesk`、`hal`、`xim-pkgindex-luban` 与 `openlifa/openhal` 已建（初始提交）；`openlifa/openidl` 未建 |
 | 导出点一（B0–B2、X6a） | 未开始 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
@@ -2706,7 +2706,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 **主线。** 按关键路径，每段一个 checkpoint、一次 CI：
 
 1. **导出点一就绪**：J1、J2 已完成；X2d 的余下 → X3d 的轻量环境 kit（连同 X2c 的 SubOS kit），这是导出点一之前最大的
-   一块。同时在上游：U8（openkal 0.27 的收敛与各实现）→ U9（`mcpplibs.os`），赶得上则 J1b 在导出点一之前。
+   一块。同时在上游：U8（openkal 0.27 的收敛与各实现）→ U9（`mcpplibs.os`）；J1b 已在导出点一之前完成。
 2. **导出点一**：建 `luban-os/base`，T0 带历史导出（B0 到 B2）；xlings 分支删除 `base/`，按分支依赖它（X6a）；三个系统
    与 aarch64 全量通过。
 3. **作用域与接口**（xlings 分支）：X3a 的余下 → X3b → X3c、X3e、X3f；同时 J4（`luban/hal/`）、J5（base 分支）、J3 与

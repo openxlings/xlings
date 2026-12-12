@@ -240,7 +240,10 @@ std::expected<Session, std::string> desktop_(const Json& display, std::map<std::
         // A desktop is its user's (part 3 §6.1): a browser or an Electron
         // application refuses root, or runs without its sandbox.
         as_login_(who);
-        platform::exit_now(wlr::run_session(*session, (*to)[0], (*from)[1], o));
+        // The window's stream is the session's standard input and output.
+        const std::array<int, 2> stdio{(*to)[0], (*from)[1]};
+        platform::redirect_stdio(stdio);
+        platform::exit_now(wlr::run_session(*session, o));
     }
     std::vector<int> mine{(*to)[0], (*from)[1]};
     platform::close_fds(mine);

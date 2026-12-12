@@ -143,7 +143,7 @@ while read -r where module; do
   esac
 done < <(imports base luban src modules apps tests)
 # The desktop is a repository of its own (design 2026-12-12, supplement one, D45): nothing of Luban
-# imports it. What both use is base's (luban.term, luban.sysio); xdesk's tests are its own.
+# imports it. What both use is base's (luban.term); xdesk's tests are its own.
 if [ -d luban/xdesk ]; then
   while read -r where module; do
     case "${where%%:*}" in luban/xdesk/*|luban/tests/*) continue ;; esac

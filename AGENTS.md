@@ -11,7 +11,7 @@ Design records live in `.agents/docs/` (the current architecture:
 ```
 modules/   shared libraries (libs, runtime, platform, home, i18n, ui, subos, confine, carrier, image)
 base/      Luban OS's base, shaped here before its own repository: specs/ (opensubos, opencaps, opensal, openbus),
-           kits/ (hostdoor, hostdoor-host, confine, guard, climodel, journal, i18n, diag, term, sysio, telemetry),
+           kits/ (hostdoor, hostdoor-host, confine, guard, climodel, journal, i18n, diag, term, telemetry),
            services/ (xbus); modules `luban.*`,
            used by two or more of xlings, Luban and the desktop
 luban/     specs/ (openhal, openas), kits/ (libraries: their in-process implementations, reusable

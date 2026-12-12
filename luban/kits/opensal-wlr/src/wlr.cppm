@@ -25,6 +25,7 @@ export module opensal.wlr;
 
 import std;
 import opensal;
+import mcpplibs.os;
 export import opensal.keys;
 
 export namespace opensal::wlr {
@@ -85,14 +86,18 @@ inline constexpr std::string_view kKeymap =
     "};\n";
 
 struct Options {
-    int in { 0 };                   // opensal.wire from the provider
-    int out { 1 };                  // and to it
+    // opensal.wire from the provider and to it: this program's standard input
+    // and output where none is given.
+    std::shared_ptr<mcpplibs::os::channel::stream> in;
+    std::shared_ptr<mcpplibs::os::channel::stream> out;
     fs::path socket;                // the compositor's
     std::function<bool()> alive;    // whether the compositor still runs
     int max_fps { 30 };
     std::function<void(std::string_view)> log;
     // Shell, when the session has none of its own: what a launched program
-    // is started with (the session's, WAYLAND_DISPLAY its compositor).
+    // is started with (the session's, WAYLAND_DISPLAY its compositor). The
+    // frames' region (OPENSAL_REGION, OPENSAL_REGION_SIZE) is read here first,
+    // then in this program's environment.
     bool shell { false };
     std::map<std::string, std::string> env;
     // Displays (design 2026-10-20 §11): where other windows of the desktop
@@ -106,14 +111,18 @@ struct Options {
 int bridge(const Options& o);
 
 struct SessionOptions {
+    // The window's stream: this program's standard input and output where none is given.
+    std::shared_ptr<mcpplibs::os::channel::stream> in;
+    std::shared_ptr<mcpplibs::os::channel::stream> out;
     opensal::Size size { 1280, 800 };       // until the provider says
     std::map<std::string, std::string> env; // the session's (HOME, PATH, LANG, ...)
     fs::path runtime_root { "/run/luban" };
     fs::path log;                           // the compositor's output
 };
 
-// A session as a headless desktop on `in` / `out` -- given them when it is
-// native, bridged otherwise: the compositor
+// A session as a headless desktop on the window's stream (`o.in`, `o.out`;
+// this program's standard input and output where none is given) -- given it
+// when it is native, bridged otherwise: the compositor
 // (wlroots' headless backend, software rendering) in a runtime directory of
 // its own, stopped when the bridge ends. What a machine's agent runs for the
 // Luban OS window, and what a sandbox runs for it.
@@ -122,8 +131,20 @@ struct SessionOptions {
 // that desktop (design 2026-10-20 §11): its stream is joined to the
 // session's displays socket (`displays_socket`) and nothing more is started.
 // A native session is told the socket in OPENSAL_DISPLAYS; one that serves
-// other displays outlives its first window's stream.
-int run_session(const Session& s, int in, int out, const SessionOptions& o);
+// other displays outlives its first window's stream, and this call returns when
+// it ends (the stream is the session's to read, so its end is the session's to
+// see).
+int run_session(const Session& s, const SessionOptions& o);
 fs::path displays_socket(const fs::path& runtime_root, std::string_view session_id);
 
 }  // namespace opensal::wlr
+
+// Shared by the module's units, not exported.
+namespace opensal::wlr::detail {
+// A program started with exactly `env` (PATH looked through in it, as a login's
+// would be), in `cwd` when given; `how` says the rest (its streams, its unit).
+std::expected<mcpplibs::os::process::process, std::string> start(const std::vector<std::string>& argv,
+                                                                 const std::map<std::string, std::string>& env,
+                                                                 const std::filesystem::path& cwd,
+                                                                 mcpplibs::os::process::spawn_options how);
+}  // namespace opensal::wlr::detail

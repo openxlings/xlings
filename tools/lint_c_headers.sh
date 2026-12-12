@@ -6,7 +6,7 @@
 #
 # In base/, luban/ and apps/, an #include is allowed only in:
 #   base/kits/*/src/{posix,linux,macos,windows}.cpp  a base kit's unit for one target, which the
-#                                              manifest selects (luban.sysio, luban.hostdoor.host)
+#                                              manifest selects (luban.hostdoor.host)
 #   luban/xdesk/*/src/native/                  xdesk.native.wayland / .text (xkbcommon,
 #                                              pixman, FreeType, HarfBuzz, wlroots' missing two)
 #   luban/kits/*/src/native/                   a kit's binding to its platform (openhal-host)

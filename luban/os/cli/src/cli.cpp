@@ -1664,13 +1664,15 @@ int desktop_(const std::vector<std::string>& rest) {
             }
         }
     }
-    int in = 0, out = 1;
+    // The window's stream is this program's standard input and output: a
+    // display on the bus is placed there.
     if (!display.empty()) {
         auto fd = bus_display_(display, role);
         if (!fd) { log(fd.error()); return 1; }
-        in = out = *fd;
+        const std::array<int, 2> stdio{*fd, *fd};
+        xlings::platform::redirect_stdio(stdio);
     }
-    if (!socket.empty()) return wlr::bridge({.in = in, .out = out, .socket = socket, .log = log});
+    if (!socket.empty()) return wlr::bridge({.socket = socket, .log = log, .env = xlings::platform::environment()});
     auto env = xlings::platform::environment();
     const auto dirs = wlr::session_dirs(env);
     std::optional<wlr::Session> session;
@@ -1688,7 +1690,7 @@ int desktop_(const std::vector<std::string>& rest) {
     o.env = std::move(env);
     const fs::path runtime = o.env.contains("XDG_RUNTIME_DIR") ? fs::path(o.env.at("XDG_RUNTIME_DIR")) : fs::temp_directory_path();
     o.runtime_root = runtime / "luban";
-    return wlr::run_session(*session, in, out, o);
+    return wlr::run_session(*session, o);
 }
 
 // `luban __audio [FIFO]`: a system's sound, out to the window that shows it
