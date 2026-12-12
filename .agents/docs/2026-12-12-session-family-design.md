@@ -29,8 +29,14 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 - **会话的连接 → 通道**：监督者以 `channel::listener::listen(run_dir, "broker")` 等待加入者，加入者
   `endpoint::connect`；终端的三个流与沙箱后端要继承的描述符作为句柄放在消息里（D39）。多个端点今天一个端点一个
   线程（事件循环是 openkal 的候选缺口，三个使用者齐了再准入）。
-- **钩子的工作进程 → 启动程序加通道**：工作进程以 `input_channel` 启动，请求与回答一条消息一个；输出的捕获用
-  进程的输出流，日志照旧写文件。
+- **钩子的工作进程 → 受限启动加通道**：工作进程不只是一个进程——它在沙箱里启动（bwrap、带 pasta 与网关的网络
+  命名空间、seccomp 的追踪通道），今天把描述符号码写在它的命令行上。改为：
+  - 本机构建：`confine` 的 kit（X3d）照今天组装沙箱，以 `spawn_options::input_channel` 启动工作进程，工作进程在沙箱
+    里以 `endpoint::from_input()` 取得通道（bwrap 原样传下标准输入）；请求与回答一条消息一个；描述符号码的约定删去。
+  - 镜像：宿主之门的动词 `confine_start`（意图：读写的目录、网络、追踪、作业）由门的原生进程组装同一个沙箱、启动
+    工作进程，回答里带工作进程那条通道的一端（通道的消息可以携带通道）；镜像此后直接与工作进程交换，门做监督者
+    （网络的中继、追踪的审计在门里跑）。宿主之门的回答因此要能带句柄（`Answer` 加 `channels`、`streams`）。
+  - 输出的捕获用进程的输出流，日志照旧写文件。
 - **终端 → openhal 的终端设备**（H1）：原始模式与恢复是终端设备的操作；进程内的本机构建暂由宿主之门回答
   （`terminal_mode` 动词），镜像经门得到同一回答。
 - **其余**：`user_ids` 改为宿主之门的 `identity`；`open_*`、`last_error`、`error_text` 改为 `mcpplibs.os` 的文件与错误。
@@ -46,6 +52,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | SF2 | 加入者经按名字到达的通道连接监督者，句柄在消息里；本地 socket 与 `SCM_RIGHTS` 删去 | 采纳 |
 | SF3 | 结束是单元的操作，不路由信号；`sig::*`、`send_signal*`、`reset_signals` 删去 | 采纳 |
 | SF4 | 终端的模式是 openhal 终端设备的操作，宿主之门在它之前回答 | 采纳 |
+| SF6 | 钩子的工作进程在镜像里由宿主之门的 `confine_start` 启动并监督，回答带回工作进程的通道；本机构建由 `confine` 的 kit 在进程内做同一件事 | 采纳 |
 | SF5 | Luban 的同类调用（`luban/os/vm`、`luban/host`）随 Luban 自己的镜像线迁移，用同一组替换 | 采纳 |
 
 ## 4. 计划与任务依赖
@@ -53,7 +60,9 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
 | S1 | 其余：`user_ids`、`open_*`、`last_error`、`error_text` | M4 | 这些名字不在镜像的拒绝里 |
-| S2 | 钩子的工作进程改为启动程序加通道 | M4 | 钩子的 e2e 与单测通过；12 个 `worker::` 名字消失 |
+| S2a | 宿主之门的回答带句柄（`Answer` 的 `channels`、`streams`；编码不变，句柄随消息） | M4 | 协议的用例：一条回答带回一个通道，经它往返 |
+| S2b | 本机：工作进程以 `input_channel` 启动，沙箱里 `from_input()`；描述符号码的约定删去 | S2a | 钩子的 e2e 与单测通过（隔离不弱于今天） |
+| S2c | 镜像：门的 `confine_start` 动词，门组装沙箱并监督；12 个 `worker::` 名字消失 | S2b、X3d 的 confine kit | 镜像的拒绝里没有 `worker::` |
 | S3 | 启动与结束改为 `os::process` 与单元（session、root_check、run、root_upgrade） | — | 会话与根的 e2e 通过 |
 | S4 | 会话的连接改为通道（broker、session、network） | S3 | 加入、交接终端、网络命名空间的 e2e 通过 |
 | S5 | 终端的模式：宿主之门的 `terminal_mode` 动词 | M4 | 会话里的原始模式与恢复在三个系统上通过 |
