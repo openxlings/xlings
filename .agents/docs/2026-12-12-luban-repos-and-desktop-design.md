@@ -256,7 +256,7 @@ openbus（命名、调用、主题、带额度的流、就地的区域），领�
 
 | 规范 | 变化 | 版本 |
 |---|---|---|
-| openhal | 迁到 `openlifa/openhal`（移走不是复制，D41）；§6.7 加规范自己的接口名 `openhal.clipboard`，`luban.clipboard@1` 作别名 | 0.6（只加名字，已有的实现不受影响） |
+| openhal | 迁到 `openlifa/openhal`（移走不是复制，D41）；§6.7 加规范自己的接口名 `openhal.clipboard`，`luban.clipboard@1` 作别名；同一个版本按补充二 §8 改结构（模型、设备类、资源接口、机器剖面、授予、一致性与生成） | 0.6（新增部分与名字；已有的编码保留为别名，补充二 §9） |
 | opensal | 可选接口 `Toplevel`（§4.3）；一致性用例 | 0.8（只加可选接口，已有的实现不受影响） |
 | openwx | 不变，随 xdesk | 0.2 |
 

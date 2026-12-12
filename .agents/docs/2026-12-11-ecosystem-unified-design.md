@@ -33,7 +33,8 @@
 
 - 结构：§0 到 §4 总览与分层；§5 到 §12 设计；§13 到 §19 仓库、命令、兼容、测试、联动、风险与检查；§20 决定；
   §21 到 §23 隔离、机器与生态的全图；§24 规范；§25、§26 实施计划、任务依赖与实施方式；附录；补充一（Luban OS 的
-  仓库划分与平台无关的桌面，修订 §13.1 的仓库数）。
+  仓库划分与平台无关的桌面，修订 §13.1 的仓库数）；补充二（openhal 的设备模型：一个设备的完整实现、放置、接口描述与
+  生成）。
 
 ## 0. 一句话与文档地图
 
@@ -73,6 +74,7 @@
 | 生态的五个部分各负责什么 | openkal 与 openhal、mcpp、xlings、共用仓库、Luban OS | §23 |
 | 有哪些规范、怎样写 | 规范清单、共同的写法、三处新内容的草案条款 | §24 |
 | Luban OS 分几个仓库、桌面怎样与平台无关 | base、luban、xdesk、hal 四个仓库；openhal 的规范在 openlifa；桌面下边 openhal、上边 opensal | 补充一 |
+| 一个设备怎样实现、程序怎样用 | 接口加用户态部分（必须）加内核态部分（可选），放置由实现者选；一份接口描述生成 C++、编码、用例 | 补充二 |
 
 ## 1. 目标与不做
 
@@ -2252,6 +2254,18 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | J6a–J6e | xdesk 分支上：V31 与画面基线；输出改为 openhal display；切出 wm、core、shell；Wayland 收成来源；嵌套运行 | J8；J6b 要 J4，J6d 要 J5 | `XDESK-FRAMES-EQ`、`XDESK-CORE-PORTABLE`、`XDESK-NESTED`；交互用例不变 |
 | J7 | xdesk、hal、luban 的 CI 终态；luban 的桌面场景用 xdesk 分支的产物 | J6e | G2 的条件之一 |
 
+**设备模型（补充二 §13，D53 到 D60）**
+
+| 任务 | 内容 | 依赖 | 完成标准 |
+|---|---|---|---|
+| H1 | openlifa 公共模型（草案）与接口描述 0.1 | — | 评审通过；与现成接口语言的比较写明 |
+| H2 | 生成器 0.1：C++ 模块（类型、concept、编解码、直接绑定、channel 的两端）、JSON 投影、用例骨架 | H1 | 三个平台构建；样例的用例通过 |
+| H3 | openhal 0.6 的文本（模型、设备类、资源接口、机器剖面、授予、一致性与生成），随 J3 | — | 评审通过 |
+| H4 | 六类写成接口描述，生成的模块替换手写的；0.3 编码的协商与别名 | H2、H3 | 与上一个发布的 guest 互通 |
+| H5 | 六类的一致性用例；hal 的三个提供者在 S 与 X 两种放置上通过 | H4、J8 | `HAL-CLASS-CONFORMANCE` |
+| H6 | 登记处：有名字的授予、运行目录的汇合、链接式 | H4 | `HAL-REGISTRY-REACH`；V32 |
+| H7 | openbus 承载：生成的桥，xdesk 与 luban 改用生成的客户端 | H4、J2 | 现有显示、输入、剪贴板用例经桥通过 |
+
 **收口**
 
 | 任务 | 内容 | 依赖 | 完成标准 |
@@ -2324,7 +2338,14 @@ flowchart LR
   X4a --> X5b
   X3i & X4b --> X5c
   E1 --> B3
-  X5c & L45 & I & B3 & K1c & K1d & K2a & K2b & J7 --> G2{G2} --> X7 --> G3{G3} --> M[5 合入: M1, M2, M3, M4]
+  subgraph W3h[3 · openlifa 与 hal · 设备模型]
+    H1 --> H2 --> H4 --> H5
+    H3 --> H4
+    H4 --> H6
+    H4 --> H7
+  end
+  E2 --> H5
+  X5c & L45 & I & B3 & K1c & K1d & K2a & K2b & J7 & H5 & H6 & H7 --> G2{G2} --> X7 --> G3{G3} --> M[5 合入: M1, M2, M3, M4]
 ```
 
 - **关键路径**：X0，X1，X2a，X2c，X3d，导出点一，X3a，X3b，X3f，导出点二，X5a，X5b，X5c，G2，X7，G3。最长的两段是 X1
@@ -2352,7 +2373,7 @@ flowchart LR
 | 闸 | 何时 | 通过的条件 | 不通过时 |
 |---|---|---|---|
 | G1 | X0、U0、S1、S2、E0 之后 | 每个编不过的依赖都有去处（上游修、换一个库、去掉）；规范评审通过（含新增的六章与 `xlings.toml`）；E0 的三组现象各有结论 | 回到本文修订受影响的章节，再开始波次 1 |
-| G2 | X5c 与 L2 到 L5 之后 | 联调清单上的同一组提交在三条拆分分支上全部通过（三个系统）；R9 的预算通过；§16.3 的检查全绿；E0 的三组现象不再出现；机器的最小模型 K1a 到 K1d、K2a、K2b 完成（K2 在没有硬件虚拟化的 runner 上时是实机上的记录，V28）；桌面的线到 J7（`XDESK-FRAMES-EQ`、`XDESK-CORE-PORTABLE`、`XDESK-NESTED`、`HAL-WINDOW-DISPLAY`、`OPENSAL-TOPLEVEL`、`LAYER-REPO-RULES`；V30、V31 有结论）；V2 到 V7、V9、V10、V14 到 V28 都有结论 | 不进入验证；在分支上解决 |
+| G2 | X5c 与 L2 到 L5 之后 | 联调清单上的同一组提交在三条拆分分支上全部通过（三个系统）；R9 的预算通过；§16.3 的检查全绿；E0 的三组现象不再出现；机器的最小模型 K1a 到 K1d、K2a、K2b 完成（K2 在没有硬件虚拟化的 runner 上时是实机上的记录，V28）；桌面的线到 J7（`XDESK-FRAMES-EQ`、`XDESK-CORE-PORTABLE`、`XDESK-NESTED`、`HAL-WINDOW-DISPLAY`、`OPENSAL-TOPLEVEL`、`LAYER-REPO-RULES`；V30、V31 有结论）；设备模型到 H7（`HAL-CLASS-CONFORMANCE`、`HAL-REGISTRY-REACH`；V32、V33 有结论）；V2 到 V7、V9、V10、V14 到 V28 都有结论 | 不进入验证；在分支上解决 |
 | G3 | 各仓库的 PR 就绪（都未合入） | §26.4 的每个角度在它的平台上通过；candidate-install 在三个系统上通过；luban 的机器线对 xlings 的候选通过；每个 PR 一次多视角自我 review，没有未处理的发现 | 不提请合入 |
 | G4 | 发布之后 | §25.5 的每一项通过 | 修复并发补丁版本；不关闭 issue |
 
@@ -2483,7 +2504,8 @@ flowchart LR
 | `luban-os/luban`（新） | L0 到 L5；呈现者一侧的变量、档位、F1 到 F5；机器的最小模型 K1a 到 K1d、K2a、K2b | base、hal；xlings 分支的候选构建；桌面场景取 xdesk 分支的产物 |
 | `luban-os/hal`（新） | J8 导出；J7 的 CI | base；`openlifa/openhal` |
 | `luban-os/xdesk`（新） | J8 导出；J6a 到 J6e；J7 | base、hal |
-| `openlifa/openhal`（新） | J3 | — |
+| `openlifa/openhal`（新） | J3、H3 到 H6 的规范一侧 | `openlifa/openidl` |
+| `openlifa/openidl`（新） | H1、H2：公共模型、接口描述、生成器 | — |
 | `luban-os/xim-pkgindex-luban`（新） | N1 | — |
 | `openxlings/xim-pkgindex` | I1 到 I3 | 用 xlings 的候选构建做检查 |
 
@@ -2788,3 +2810,22 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 （D41）；命名按 D44。Luban OS 没有桌面也完整可用，桌面是一个系统按会话选择的包。已发布的包名、会话、配置与总线上的
 接口名都不变（接口名改为规范自己的名字时保留旧名字作别名到 2027.4）。
 
+## 补充二：openhal 的设备模型（2026-12-13）
+
+全文：`2026-12-13-openhal-device-model-design.md`（评审中）。这里写它改变了本文的什么。
+
+**为什么补充。** 补充一把设备放在 openhal、把平台差异限在提供者里，但没有说一个设备的实现由哪几部分组成、能不能在
+内核里、接口以什么为正本。openkal 之下不只是主流系统，还有嵌入式与 openkal 规范的内核；openhal 0.5 却把显示绑在
+openbus 上，用 C++ 的 concept 与四种手写的编码定义契约。
+
+**改变了什么。**
+
+| 本文 | 补充二 |
+|---|---|
+| §22、§24：openhal 的两个视角（HAL、内核） | 视角（谁用）与放置（实现在哪）是两条独立的轴；一个设备的完整实现是接口、用户态部分（必须）、内核态部分（可选），放置 U、R、K、S 由实现者选（D54、D55） |
+| §24：规范的写法 | 一份接口描述（openlifa 公共模型的一部分）生成 C++、编码、JSON 投影、用例骨架；openhal、opensal、openbus、openwx 共用（D57）；新仓库 `openlifa/openidl`（D60） |
+| openhal 0.5 §6：显示是 openbus 上的端点 | openhal 不依赖 openbus；openbus 经生成的桥承载 openhal（D53） |
+| §25：任务 | 增加 H1 到 H7（§25.2 的"设备模型"），不在导出点的条件上，在 G2 汇合 |
+
+**不变的。** openkal 不认识设备、不定义驱动接口；平台差异只在 openkal 的实现、openhal 的实现与宿主之门；关键路径与
+两个导出点的条件不变；已发布的编码与名字保留到 2027.4。
