@@ -1321,15 +1321,15 @@ X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 | U2 | 主机的参数只在 `[host] args` | 一次运行给 mcpp 的参数（`--profile asan`） | `tests.py --host-args` |
 | U2 | 用例里问不到"到目前为止失败了没有" | `current_case_failed()` | 已解决：mtest 0.11.4（mcpp-community/mtest#35），夹具在非致命的失败后也保留 home |
 | U2 | 能力的判定只回答真假，跳过的理由是"its test does not hold" | 判定带理由，跳过时写出 | 无；夹具的 `probe()` 有理由，未接到 mtest |
-| U2 | `mtest gate` 判一次运行，没有 `--group`；`ci report` 只报告、总是成功（X1 的 `gate --group` 是用法错误，report 每轮都失败） | `gate --group`：一个组的结论 | `tests.py gate`：逐个判组里的运行（台账本就按组判：组里任一通过的用例满足一条要求） |
+| U2 | `mtest gate` 判一次运行，没有 `--group`；`ci report` 只报告、总是成功（X1 的 `gate --group` 是用法错误，report 每轮都失败） | `gate --group`：一个组的结论 | mtest 0.11.6 加上（mcpp-community/mtest#37）；在它进索引之前 `tests.py gate` 逐个判组里的运行 |
 | U2 | `mtest ci coverage` 判一个组的全部程序，不分主机：一个系统的 CI 组里没有另一个系统的运行，只在那里运行的用例都算"没跑" | `coverage --host`：只判本主机该跑的；`[discover]` 的 `exclude`（另一程序运行的脚本） | `tests.py gate`：只在别的系统运行的问题留给那个系统；`run_all.sh` 的 ORPHAN_EXEMPT 以 `--exclude-program` 除去（mtest 0.11.5 起 coverage 才应用它，mcpp-community/mtest#36） |
 | U2 | `--shard i/n` 按程序分：一个程序（`tests/unit`，1,810 个用例）整个落在一台机器上 | 按用例分片（一个程序的用例按预计时间分到几台） | `UNIT_SHARDS` 不超过程序数（4） |
 | U2 | 期望的消息（`<<` 的右边）不论成立与否都求值（没有宏） | 消息惰性求值（一个返回字符串的函数） | 已解决：mtest 0.11.4 的 `<< [&] { ... }` 只在失败时调用；有代价或有副作用的消息这样写 |
 | U2 | 测试程序不认识的选项被忽略，照常跑全部用例 | 不认识的选项是用法错误（退出码 2），`--help` 打印用法 | 无 |
-| U3 | `process` 不能在伪终端上启动程序，没有作业控制 | 没有控制终端的会话与单元持有前台进 openkal（D28，任务 O1 到 O3）；伪终端是 openhal 的终端设备（H1） | 封装模块的运行器（POSIX） |
+| U3 | `process` 不能在伪终端上启动程序，没有作业控制 | 没有控制终端的会话与单元持有前台进 openkal（D28，任务 O1 到 O3）；伪终端是 openhal 的终端设备（H1） | 前一半已解决：openkal 0.26.3、`mcpplibs.os` 0.4.11（`no_terminal`、`foreground`）；伪终端仍在封装模块与会话的终端一步，等 H1 |
 | U1 | 项目索引的 `rev`（`[indices] x = { url, rev }`、`mcpp index pin`）不生效：mcpp 不把它交给 xlings，索引总是取默认分支的最新提交，也不报错；于是索引的分支不能像依赖那样按 git + 提交交叉验证 | mcpp 把 `rev`/`tag` 写进 xlings 的 `index_repos`，xlings 的索引仓库按它取出（取不到时报错） | 无：索引的修复（mcpp-index#1011）要发布后 xlings 的 CI 才用得到 |
-| U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 封装模块的 `send_with_descriptors` |
-| U3 | `process` 的单元不是一个没有控制终端的会话：子程序要问人时会等在终端上，而不是立刻失败 | `spawn_options` 的"自己的会话" | `platform.stream` 的 POSIX 宿主单元（`src/os/host/stream_posix.cpp`） |
+| U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 已解决：`mcpplibs.os` 0.4.11 的 `channel`（消息带通道与流）、0.4.12 的 `stream::standard`、0.4.13 以交来的流启动程序；会话一族改用它（会话族设计 S4） |
+| U3 | `process` 的单元不是一个没有控制终端的会话：子程序要问人时会等在终端上，而不是立刻失败 | `spawn_options` 的"自己的会话" | 已解决：`mcpplibs.os` 0.4.11 的 `no_terminal`；`platform.stream` 一份实现（会话族设计 S3a）。Windows 上它是脱离控制台，后代各得一个控制台（xlings#741 UP-W1），那里不用它 |
 | U3 | `process` 启动的程序默认得到的是本程序启动时的环境（openkal 在启动时记下 envp），本程序之后设的变量（`setenv`）不在里面 | 不是 `mcpplibs.os` 的缺口：openkal 的概念里本进程的环境不改，子进程的环境在 `spawn_options.env` 里写明（§9.1 的对照）；xlings 改为写明它，不再 `setenv` | 在调用方改完之前：`platform_impl::live_environment()` 与 `with_live_environment`，需求 `PLATFORM-SPAWN-LIVE-ENV`；随 X2b 删去 |
 | U3 | `process` 的标准错误不能直接写到一个文件 | `stdio` 加"到文件" | `platform.duplex` 用一个读线程把它抄进日志 |
 | U3 | 锁不一致（已核对）：`fs::lock` 在 Linux 上是 OFD 记录锁（`F_OFD_SETLK`），xlings 与它的老版本用 `flock`，Linux 上两种锁互不排斥，升级时新老两个 xlings 会同时以为自己拿到了锁；文件身份（`identity_of`）与槽位记录里写下的设备号是否同一编码未核对 | `mcpplibs.os` 写明锁的种类；xlings 的过渡是一段时间里同时拿两种锁，之后只拿 `fs::lock` | 宿主单元里的 `FileLock`、`file_identity` |
@@ -2467,6 +2467,15 @@ mtest 0.11.4 与 0.11.5（U2 的一部分，§16.1）、mcpp-index 的 compat.li
 
 **下一步**（按 §25.3 的关键路径）：X2b（宿主之门）、X2c、X2d、X3d 到导出点一；U1（mcpp 把索引的 `rev` 交给
 xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例分片）、U3（`mcpplibs.os` 的缺口）随各自的仓库发布。
+
+**2026-12-12 的进展。** 宿主之门（X2b，参考设计 M4）：`base/kits/hostdoor`、`hostdoor-host`（`luban.hostdoor*`）、
+客户端 `xlings.subos.door` 与 `__door`；身份、所有者、提权、结束程序、`confine_start` 经它。会话一族（M7、X3d 的进程族
+部分，`2026-12-12-session-family-design.md`）：S1、S2a–c、S3a–b、S4、S5、C1 完成——启动进沙箱只有 `luban.confine`
+一处，会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码，终端的模式经 `raw_mode`；余下 S3c（脱离终端的
+监督者是启动的程序）与 S6（镜像线）。上游列车 U-S、U-S2 已发布并进索引：openkal 0.26.4 一族、openkal-platform
+0.32.6、`mcpplibs.os` 0.4.12、0.4.13；mtest 0.11.6（`gate --group`，U2 的一项）在评审。找到并带测试修复的：
+Windows 上流式运行的子程序脱离控制台、孙程序的输出到不了调用者（UP-W1）；被忽略的信号会留给经 openkal 启动的每个
+程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字。
 
 ## 附录 A：多角度检查的记录
 
