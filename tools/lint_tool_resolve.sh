@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lint: the SubOS code reaches external programs through one table
 # (xlings.subos.tools) and administrator rights through one door
-# (xlings.subos.elevation) -- SubOS design part 3 §6.4.
+# (the host door's elevate, xlings.subos.door) -- SubOS design part 3 §6.4, design 2026-12-12-host-door-design.md.
 #
 # In modules/subos, src/core/subos, src/core/home and luban/ (its tests, in
 # luban/tests, as tests/ are not):
@@ -12,10 +12,10 @@
 #      decision and `self doctor --isolation --json` can report it;
 #   3. an argv that starts with an administrator's command (mount, chown,
 #      install, apparmor_parser, sudo) only as the argument of
-#      elevation::run, which records it.
+#      door::elevate, which records it.
 # The table itself (modules/subos/src/sandbox/tools.cpp) names the tools; a
 # line that spells a name for another reason (a package list, a JSON key, an
-# argv handed to elevation::run below) says so with `tool-ok: <why>`.
+# argv handed to door::elevate below) says so with `tool-ok: <why>`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -35,14 +35,14 @@ while IFS= read -r hit; do flag "unresolved tool (use xlings.subos.tools)" "$hit
     | grep -v '^luban/tests/' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
 
 admin='mount|umount|chown|install|apparmor_parser|sudo'
-while IFS= read -r hit; do flag "administrator command outside elevation::run" "$hit"; done < <(
+while IFS= read -r hit; do flag "administrator command outside door::elevate" "$hit"; done < <(
   grep -rnE --include='*.cpp' --include='*.cppm' \
        "\{[[:space:]]*\"($admin)\"[[:space:]]*,[[:space:]]*(\"-|[A-Za-z_>.-]+\.string\(\)|[a-z_]+ \+ \")" "${dirs[@]}" \
-    | grep -v 'elevation::run' | grep -v 'tool-ok:' \
+    | grep -v 'door::elevate' | grep -v 'tool-ok:' \
     | grep -v '^luban/tests/' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
 
 if [ "$bad" -gt 0 ]; then
   echo "tool resolution lint: FAIL ($bad finding(s))"
   exit 1
 fi
-echo "tool resolution lint: PASS (one table, one elevation path)"
+echo "tool resolution lint: PASS (one table, one elevation path: the host door)"
