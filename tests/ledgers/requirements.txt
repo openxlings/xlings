@@ -1040,6 +1040,10 @@ REMOVE-ONE-PACKAGE
 # LUBAN_CI=on, the PR label ci:luban, or a dispatch with luban=true): off, the lane plan leaves
 # out the tests under luban/tests and the report Luban's requirements
 CI-LUBAN-SWITCH
+# the gate judges the runs of one CI run's group at once (`mtest gate --group`): a ledger is met by
+# any passing case of the group, and one whose hosts or tags no run of the group had is noted, not
+# judged
+CI-GATE-GROUP
 
 # ── ecosystem split (design 2026-12-11 §16.3, §24) ──────────────────────────────────────────────
 

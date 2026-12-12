@@ -91,6 +91,37 @@ def test_the_engines_own_failure_is_the_jobs():
     assert code == 1
 
 
+GATE_MTEST = r'''
+import json, os, sys
+with open(os.environ["FAKE_CALLS"], "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\n")
+'''
+
+
+def test_the_gate_judges_the_runs_of_its_group_at_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        (tmp / "fake_mtest.py").write_text(GATE_MTEST)
+        if os.name == "nt":
+            (bin_dir / "mtest.cmd").write_text(f'@"{sys.executable}" "{tmp / "fake_mtest.py"}" %*\n')
+        else:
+            launcher = bin_dir / "mtest"
+            launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{tmp / "fake_mtest.py"}" "$@"\n')
+            launcher.chmod(0o755)
+        (tmp / "runs").mkdir()
+        e = {k: v for k, v in os.environ.items() if k not in ("LUBAN_CI", "GITHUB_STEP_SUMMARY")}
+        e.update({"PATH": str(bin_dir) + os.pathsep + e.get("PATH", ""), "GITHUB_RUN_ID": "42",
+                  "FAKE_CALLS": str(tmp / "calls.ndjson")})
+        r = subprocess.run([sys.executable, str(ROOT / "tools/ci/tests.py"), "gate", "--host", "linux",
+                            "--in", str(tmp / "runs"), "--set", "full"],
+                           env=e, cwd=tmp, capture_output=True, text=True)
+        calls = [json.loads(line) for line in (tmp / "calls.ndjson").read_text().splitlines()]
+        assert ["gate", "--group", "42", "--set", "full"] in calls, (calls, r.stdout + r.stderr)
+        assert not any(c[0] == "gate" and "--run" in c for c in calls), calls
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):
@@ -104,3 +135,4 @@ if __name__ == "__main__":
     if failures:
         raise SystemExit(f"{failures} CI test-run contract(s) failed")
     print("CI test runs: ok")
+

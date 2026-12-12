@@ -526,7 +526,7 @@ clauses = ["TOOL-RESOLVE"]
 clauses = ["TOOLS-PROVENANCE"]
 
 [cases."contract-scripts/test_ci_tests"]
-clauses = ["CI-LUBAN-SWITCH"]
+clauses = ["CI-LUBAN-SWITCH", "CI-GATE-GROUP"]
 
 [cases."wsl/wsl_import"]
 clauses = ["EXPORT-WSL"]
