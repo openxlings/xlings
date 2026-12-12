@@ -12,13 +12,6 @@ std::filesystem::path environment_declaration(const std::filesystem::path& envir
 
 std::filesystem::path home_declaration(const std::filesystem::path& home) { return home / "xlings.toml"; }
 
-bool is_home_environment(const std::filesystem::path& dir) {
-    const auto parent = dir.parent_path();
-    if (parent.filename() != "subos") return false;
-    std::error_code ec;
-    return std::filesystem::is_regular_file(parent.parent_path() / ".xlings.json", ec);
-}
-
 std::string Scope::id() const {
     return is_project() ? "project:" + project.string() : "home:" + name;
 }

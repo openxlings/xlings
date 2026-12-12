@@ -10,6 +10,7 @@ import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
 import xlings.core.home;
+import xlings.core.home_identity;
 import xlings.core.abi;
 import xlings.core.home.domain_producer;
 import xlings.core.notice;
@@ -974,7 +975,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
         auto curNorm = fs::weakly_canonical(cur, ec);
         auto homeNorm = fs::weakly_canonical(homeDir, ec);
         // The home and its environments are not projects (an environment's xlings.toml is its own).
-        if (curNorm == homeNorm || view::is_home_environment(cur)) {
+        if (curNorm == homeNorm || home_identity::is_subos_of_a_home(cur)) {
             auto parent = cur.parent_path();
             if (parent == cur) break;
             cur = parent;

@@ -32,10 +32,6 @@ struct ProjectPlace {
 std::filesystem::path environment_declaration(const std::filesystem::path& environment);
 std::filesystem::path home_declaration(const std::filesystem::path& home);
 
-// A directory that is an environment of a home (<home>/subos/<n>, its xlings.toml the
-// environment's): never a project root, though it may hold an xlings.toml.
-bool is_home_environment(const std::filesystem::path& dir);
-
 // What the project search found: the root, the declaration and what it stacks on.
 struct FoundProject {
     std::filesystem::path root;
