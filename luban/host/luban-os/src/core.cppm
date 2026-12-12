@@ -10,7 +10,7 @@ import imkit;
 import tray;
 import luban.service;
 import luban.vm;
-import xdesk.term;
+import luban.term;
 import opensal;
 import opensal.wire;
 import openhal.audio;
@@ -31,7 +31,7 @@ import xbus.node;
 namespace luban::os {
 
 namespace fs = std::filesystem;
-namespace term = xdesk::term;
+namespace term = luban::term;
 namespace service = luban::service;
 namespace vm = luban::vm;
 namespace platform = xlings::platform;

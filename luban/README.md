@@ -47,7 +47,7 @@ Luban, their comments and documents do not point into this repository, their
 versions move on their own. Moving one to its own repository is a subtree
 split and a changed dependency line. `tools/lint_layer_deps.sh` checks the
 imports; `tools/lint_c_headers.sh` and `tools/lint_platform_headers.sh` keep C
-and system headers in the binding modules (`src/native/`, `xdesk.os`).
+and system headers in the binding modules (`src/native/`; base's per-target units such as `luban.sysio`).
 
 The specifications are perspectives on one machine, not layers: openkal
 (a kernel's resources; its own repository, a dependency), openhal (which
@@ -84,7 +84,8 @@ implements.
 
 ## xdesk/
 
-- `base` (xdesk-base) -- the system calls, a terminal's screen, applications, settings.
+- `base` (xdesk-base) -- applications, settings, scenes, words (the system calls and a terminal's
+  screen are base's `luban.sysio` and `luban.term`: Luban uses them too).
 - `layout` (xdesk-layout) -- where windows go: pure logic.
 - `compositor` (xdesk-compositor) -- the Wayland compositor whose output is an opensal surface, its drawing and shell.
 - `app` (xdesk-app) -- the `xdesk` program a Luban system's desktop session runs.

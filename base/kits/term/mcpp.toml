@@ -1,0 +1,10 @@
+# term: a terminal's screen from the bytes a program writes, and the keys it is
+# sent (README.md). A kit of base: the standard library only. Luban OS' console
+# and the desktop's terminal both use it (design 2026-12-12, supplement one, J1).
+[package]
+namespace = "luban"
+name      = "termkit"
+version   = "0.1.0"
+
+[targets.termkit]
+kind = "lib"

@@ -18,7 +18,7 @@
 module xdesk.compositor;
 
 import std;
-import xdesk.os;
+import luban.sysio;
 import xdesk.draw;
 import xdesk.shell;
 import xdesk.config;
@@ -33,7 +33,7 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace draw = xdesk::draw;
 namespace fs = std::filesystem;
 

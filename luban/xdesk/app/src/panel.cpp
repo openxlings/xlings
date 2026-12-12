@@ -7,10 +7,10 @@
 export module xdesk.panel;
 
 import std;
-import xdesk.os;
+import luban.sysio;
 import xdesk.waywire;
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace ww = xdesk::waywire;
 
 export namespace xdesk::panel {

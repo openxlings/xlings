@@ -1,11 +1,11 @@
 module opensal.wlr.wayland;
 
 import std;
-import xdesk.os;
+import luban.sysio;
 
 namespace opensal::wlr::wayland {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace fs = std::filesystem;
 
 namespace {

@@ -10,7 +10,7 @@ module xdesk.compositor;
 import std;
 import opensal;
 import opensal.wire;
-import xdesk.os;
+import luban.sysio;
 import wlroots;
 import xdesk.native.wayland;
 import freedesktop.wayland.server;
@@ -19,7 +19,7 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace layout = xdesk::layout;
 
 std::string Server::hello() const {

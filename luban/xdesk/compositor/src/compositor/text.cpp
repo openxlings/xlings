@@ -5,7 +5,7 @@ import std;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import xdesk.os;
+import luban.sysio;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -38,7 +38,7 @@ void Server::copy_paste(bool paste) {
     wlr_seat_keyboard_notify_modifiers(seat, &keyboard.modifiers);
 }
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;

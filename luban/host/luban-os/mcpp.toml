@@ -28,7 +28,7 @@ luban-service      = { path = "../../os/service" }
 luban-vm           = { path = "../../os/vm" }
 opensal            = { path = "../../specs/opensal" }
 openhal            = { path = "../../specs/openhal" }
-xdesk-base = { path = "../../xdesk/base" }
+luban.termkit = { path = "../../../base/kits/term" }
 luban-desktop-host = { path = "../../os/window" }
 imkit              = { path = "../../kits/imkit" }
 tray               = { path = "../../kits/tray" }

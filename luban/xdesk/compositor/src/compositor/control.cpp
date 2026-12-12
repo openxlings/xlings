@@ -25,7 +25,7 @@
 module xdesk.compositor;
 
 import std;
-import xdesk.os;
+import luban.sysio;
 import xdesk.config;
 import xdesk.apps;
 import xdesk.layout;
@@ -39,7 +39,7 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace config = xdesk::config;
 namespace apps = xdesk::apps;
 namespace layout = xdesk::layout;

@@ -3,12 +3,12 @@ module opensal.wlr;
 import std;
 import opensal;
 import opensal.wire;
-import xdesk.os;
+import luban.sysio;
 import opensal.wlr.wayland;
 
 namespace opensal::wlr {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace wl = opensal::wlr::wayland;
 using namespace opensal::keys;
 

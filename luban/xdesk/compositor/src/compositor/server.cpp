@@ -6,7 +6,7 @@ import xdesk.words;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import xdesk.os;
+import luban.sysio;
 import xdesk.layout;
 import openwx;
 import xdesk.draw;
@@ -19,7 +19,7 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;

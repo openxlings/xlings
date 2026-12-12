@@ -4,8 +4,9 @@
 # where a name is used spreads its macros and declarations into every unit
 # that includes it; a module exports just the names, macros as constants.
 #
-# In luban/ and apps/, an #include is allowed only in:
-#   luban/xdesk/base/src/os/                   xdesk.os, the desktop family's system layer
+# In base/, luban/ and apps/, an #include is allowed only in:
+#   base/kits/*/src/{posix,linux,macos,windows}.cpp  a base kit's unit for one target, which the
+#                                              manifest selects (luban.sysio, luban.hostdoor.host)
 #   luban/xdesk/*/src/native/                  xdesk.native.wayland / .text (xkbcommon,
 #                                              pixman, FreeType, HarfBuzz, wlroots' missing two)
 #   luban/kits/*/src/native/                   a kit's binding to its platform (openhal-host)
@@ -18,9 +19,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|import)' luban apps --include='*.cpp' --include='*.cppm' --include='*.mm' \
+hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|import)' base luban apps --include='*.cpp' --include='*.cppm' --include='*.mm' \
         | grep -v '/tests/' \
-        | grep -v '^luban/xdesk/base/src/os/' \
+        | grep -vE '^base/kits/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
         | grep -vE '^luban/kits/[^/]+/src/native/' | grep -vE '^luban/services/[^/]+/src/backend/' \
         | grep -vE '^luban/xdesk/[^/]+/src/native/' \
         | grep -v '^luban/os/window/src/' \

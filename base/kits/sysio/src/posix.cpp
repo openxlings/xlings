@@ -1,6 +1,6 @@
 module;
 
-// The POSIX side of xdesk.os (os_windows.cpp is the other; os_linux.cpp and os_macos.cpp what the
+// The POSIX side of luban.sysio (windows.cpp is the other; linux.cpp and macos.cpp what the
 // two POSIX systems answer apart). The manifest selects the units per target.
 #include <cerrno>
 #include <csignal>
@@ -14,11 +14,11 @@ module;
 #include <sys/wait.h>
 #include <unistd.h>
 
-module xdesk.os;
+module luban.sysio;
 
 import std;
 
-namespace xdesk::os {
+namespace luban::sysio {
 
 namespace {
 
@@ -276,4 +276,4 @@ int wait(int pid) {
 bool terminate(int pid) { return ::kill(pid, SIGTERM) == 0; }
 bool kill(int pid) { return ::kill(pid, SIGKILL) == 0; }
 
-}  // namespace xdesk::os
+}  // namespace luban::sysio

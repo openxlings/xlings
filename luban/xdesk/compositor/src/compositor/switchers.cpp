@@ -7,7 +7,7 @@ module xdesk.compositor;
 
 import std;
 import opensal;
-import xdesk.os;
+import luban.sysio;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -20,7 +20,7 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;

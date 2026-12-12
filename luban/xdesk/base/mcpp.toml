@@ -1,16 +1,13 @@
 # xdesk-base: the parts of xdesk that need nothing but C++ and the operating
 # system, each usable on its own:
 #
-#   xdesk.os      the few system calls xdesk and opensal-wlr make: descriptors,
-#                 poll, a socket that carries descriptors, shared memory,
-#                 starting a program (POSIX; the system headers are here only)
-#   xdesk.term    a terminal's screen from the bytes a program writes, and the
-#                 keys it is sent (the Luban OS window's console uses it)
 #   xdesk.apps    the applications on the system (desktop entries): found,
 #                 searched, started -- a launcher's model
 #   xdesk.config  a desktop's settings: a profile's defaults and a person's
 #                 own (INI under the XDG config directories)
 #
+# The system calls (luban.sysio) and a terminal's screen (luban.term) are
+# base's kits: Luban uses them too (design 2026-12-12, supplement one, J1).
 # Where windows go is xdesk-layout. What draws or serves Wayland -- and so
 # needs the C graphics libraries -- is xdesk-compositor. Neither imports anything of xlings or Luban
 # (tools/lint_layer_deps.sh).
@@ -25,17 +22,5 @@ kind = "lib"
 [dependencies]
 luban.i18nkit = { path = "../../../base/kits/i18n" }
 
-# xdesk.os, one side per target (src/os/): chosen here, never by the preprocessor (design 2026-12-11,
-# principle 20, D26). An image has no side yet: its links name what is missing.
 [build]
-sources = ["src/apps/*.cpp*", "src/config/*.cpp*", "src/scenes/*.cpp*", "src/term/*.cpp*", "src/words/*.cpp*",
-           "src/os/os.cppm"]
-
-[target.linux.build]
-sources = ["src/os/os_posix.cpp", "src/os/os_linux.cpp"]
-
-[target.macos.build]
-sources = ["src/os/os_posix.cpp", "src/os/os_macos.cpp"]
-
-[target.windows.build]
-sources = ["src/os/os_windows.cpp"]
+sources = ["src/apps/*.cpp*", "src/config/*.cpp*", "src/scenes/*.cpp*", "src/words/*.cpp*"]

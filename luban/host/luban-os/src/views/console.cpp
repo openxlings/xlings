@@ -5,7 +5,7 @@ import imkit.imgui;
 import nlohmann.json;
 import xlings.platform;
 import luban.vm;
-import xdesk.term;
+import luban.term;
 import :core;
 
 namespace luban::os {

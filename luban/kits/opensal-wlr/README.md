@@ -22,4 +22,4 @@ that does not draw pointers, the pointer is in the frames as before.
 It speaks the Wayland wire itself, so a static program can carry it without
 libwayland.
 
-Depends on: `opensal`, `xdesk-base` (`xdesk.os`).
+Depends on: `opensal`, base's `luban.sysio`.

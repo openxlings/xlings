@@ -9,13 +9,13 @@
 export module xdesk.engine;
 
 import std;
-import xdesk.os;
+import luban.sysio;
 import xdesk.waywire;
 import xdesk.scenes;
 import xdesk.config;
 import xbus.node;
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 namespace ww = xdesk::waywire;
 
 namespace {

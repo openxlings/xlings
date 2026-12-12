@@ -7,7 +7,7 @@
 module xdesk.compositor;
 
 import std;
-import xdesk.os;
+import luban.sysio;
 import openbus;
 import xbus.node;
 import telemetry;
@@ -62,7 +62,7 @@ std::optional<std::string> base64_decode_(std::string_view in) {
 
 }  // namespace
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 
 void Server::post(std::function<void()> f) {
     bool knock = false;

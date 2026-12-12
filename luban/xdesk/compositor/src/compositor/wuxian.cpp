@@ -11,7 +11,7 @@ import std;
 import xdesk.words;
 import opensal;
 import openwx;
-import xdesk.os;
+import luban.sysio;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;

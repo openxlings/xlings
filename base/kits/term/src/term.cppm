@@ -11,11 +11,11 @@
 // erase, insert and delete, scroll regions, the alternate screen, SGR in all
 // three colour depths, wide characters, bracketed paste, mouse reporting, the
 // title. xterm's meaning for each.
-export module xdesk.term;
+export module luban.term;
 
 import std;
 
-export namespace xdesk::term {
+export namespace luban::term {
 
 struct Color {
     enum class Kind : std::uint8_t { Default, Indexed, Rgb };
@@ -147,4 +147,4 @@ enum class MouseEvent { Press, Release, Motion, WheelUp, WheelDown };
 // `button`: 0 left, 1 middle, 2 right, -1 none (motion without a button).
 std::string encode_mouse(MouseEvent event, int button, int row, int col, std::uint32_t mods, bool sgr);
 
-}  // namespace xdesk::term
+}  // namespace luban::term

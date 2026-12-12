@@ -5,11 +5,11 @@
 export module xdesk.waywire;
 
 import std;
-import xdesk.os;
+import luban.sysio;
 
 export namespace xdesk::waywire {
 
-namespace os = xdesk::os;
+namespace os = luban::sysio;
 
 inline std::string u32(std::uint32_t v) { return std::string(reinterpret_cast<const char*>(&v), 4); }
 inline std::string i32(std::int32_t v) { return std::string(reinterpret_cast<const char*>(&v), 4); }

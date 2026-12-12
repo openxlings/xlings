@@ -8,7 +8,7 @@ import imkit;
 import tray;
 import luban.service;
 import luban.vm;
-import xdesk.term;
+import luban.term;
 import opensal;
 import opensal.wire;
 import xlings.subos.home_view;

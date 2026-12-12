@@ -1,8 +1,8 @@
-module xdesk.term;
+module luban.term;
 
 import std;
 
-namespace xdesk::term {
+namespace luban::term {
 
 namespace {
 
@@ -563,4 +563,4 @@ std::string encode_mouse(MouseEvent event, int button, int row, int col, std::ui
     return out;
 }
 
-}  // namespace xdesk::term
+}  // namespace luban::term

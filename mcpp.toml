@@ -66,6 +66,8 @@ members = [
     "base/kits/journal",
     "base/kits/i18n",
     "base/kits/diag",
+    "base/kits/term",
+    "base/kits/sysio",
     "base/specs/opencaps",
     "luban/kits/cursor/tool",
     "luban/services/xbus",
@@ -259,6 +261,8 @@ luban.i18nkit = { path = "base/kits/i18n" }
 hostdoor   = { path = "base/kits/hostdoor" }
 hostdoor-host = { path = "base/kits/hostdoor-host" }
 luban.confine = { path = "base/kits/confine" }   # one start into a sandbox (C1)
+luban.termkit = { path = "base/kits/term" }
+luban.sysio   = { path = "base/kits/sysio" }
 xbus       = { path = "luban/services/xbus" }
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the

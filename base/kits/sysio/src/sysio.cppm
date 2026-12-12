@@ -1,11 +1,13 @@
-// xdesk.os: what xdesk's components need of the operating system, and no more.
-// Values in, values out; a failure is a value (nullopt, false, -1), never an
-// exception. The system headers are in os.cpp only.
-export module xdesk.os;
+// luban.sysio: the descriptors, local sockets that carry descriptors, shared memory and processes a
+// program needs to speak another program's wire protocol itself (Wayland, opensal.wire) -- what xdesk
+// and opensal-wlr both use. Values in, values out; a failure is a value (nullopt, false, -1), never an
+// exception. The system headers are in the per-target units only (posix.cpp, linux.cpp, macos.cpp,
+// windows.cpp).
+export module luban.sysio;
 
 import std;
 
-export namespace xdesk::os {
+export namespace luban::sysio {
 
 namespace fs = std::filesystem;
 
@@ -85,12 +87,12 @@ int wait(int pid);
 bool terminate(int pid);
 bool kill(int pid);
 
-}  // namespace xdesk::os
+}  // namespace luban::sysio
 
 // What Linux and macOS answer apart, for the POSIX side (os_linux.cpp, os_macos.cpp).
-namespace xdesk::os::detail {
+namespace luban::sysio::detail {
 int receive_flags();            // MSG_CMSG_CLOEXEC, or 0
 int send_flags();               // MSG_NOSIGNAL, or 0
 int anonymous_file();           // a memfd, or -1
 char** environment_block();     // environ, or _NSGetEnviron()
-}  // namespace xdesk::os::detail
+}  // namespace luban::sysio::detail

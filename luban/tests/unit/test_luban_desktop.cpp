@@ -6,13 +6,13 @@ import std;
 import opensal;
 import opensal.wire;
 import openhal.audio;
-import xdesk.term;
+import luban.term;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace term = xdesk::term;
+namespace term = luban::term;
 namespace wire = opensal::wire;
 
 namespace {

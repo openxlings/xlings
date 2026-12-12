@@ -139,6 +139,16 @@ while read -r where module; do
       case "${where%%:*}" in luban/services/"$owner"/*|luban/tests/unit/test_"$owner"*) ;; *) report "${where%%:*}" "imports $module ($where): a service's detail modules are its own" ;; esac ;;
   esac
 done < <(imports luban src modules apps tests)
+# The desktop is a repository of its own (design 2026-12-12, supplement one, D45): nothing of Luban
+# imports it. What both use is base's (luban.term, luban.sysio); xdesk's tests are its own.
+if [ -d luban/xdesk ]; then
+  while read -r where module; do
+    case "${where%%:*}" in luban/xdesk/*|luban/tests/*) continue ;; esac
+    case "${module:-}" in
+      xdesk|xdesk.*) report "${where%%:*}" "imports $module ($where): Luban does not depend on the desktop; what both use belongs in base" ;;
+    esac
+  done < <(imports luban)
+fi
 if [ -d luban/os/service ]; then
   while read -r where module; do
     case "${module:-}" in

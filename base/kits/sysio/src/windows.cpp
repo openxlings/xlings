@@ -1,17 +1,16 @@
 module;
 
-// The Windows side of xdesk.os: xdesk's desktop runs on POSIX (a Linux
-// guest or host), so here each call fails as a value -- what the interface
-// promises for a system that has not got it -- and what builds on xdesk.os
-// still builds.
+// The Windows side of luban.sysio: the wire protocols it serves are POSIX ones (a Linux guest or
+// host), so here each call fails as a value -- what the interface promises for a system that has
+// not got it -- and what builds on luban.sysio still builds.
 #include <process.h>
 #include <stdlib.h>
 
-module xdesk.os;
+module luban.sysio;
 
 import std;
 
-namespace xdesk::os {
+namespace luban::sysio {
 
 int poll(std::span<PollFd>, int) { return -1; }
 std::optional<std::size_t> read_some(int, std::span<char>) { return std::nullopt; }
@@ -45,4 +44,4 @@ int wait(int) { return -1; }
 bool terminate(int) { return false; }
 bool kill(int) { return false; }
 
-}  // namespace xdesk::os
+}  // namespace luban::sysio
