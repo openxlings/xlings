@@ -3361,6 +3361,16 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
             status += status.empty() ? "" : " \u00b7 ";
             status += "in " + where;
         }
+        // The version in effect because the scope's declaration says so (XT-8): `info` names the file.
+        // A declaration names a package (its workspace key), or one of its programs.
+        const auto bareName = match.canonicalName.substr(match.canonicalName.find(':') + 1);
+        if (Config::declared_version(bareName) == match.version
+            || std::ranges::any_of(match.programs, [&](std::string_view program) {
+                   return Config::declared_version(program) && served_by_this_row(program, match.version);
+               })) {
+            status += status.empty() ? "" : " \u00b7 ";
+            status += "declared";
+        }
         // The view sees the system's store: a package it has not chosen
         // itself is the system's (its programs are not in the view's own scope).
         if (systemProvided.contains(match.canonicalName)
