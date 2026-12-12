@@ -353,6 +353,10 @@ tags = ["suite:lint"]
 command = ["bash", "-c", "bash tools/lint_subos_remove_all.sh"]
 tags = ["suite:lint"]
 
+[programs."lint/lint_scope_paths"]
+command = ["bash", "-c", "bash tools/lint_scope_paths.sh"]
+tags = ["suite:lint"]
+
 [programs."lint/lint_platform_headers"]
 command = ["bash", "-c", "bash tools/lint_platform_headers.sh"]
 tags = ["suite:lint"]

@@ -16,7 +16,9 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.home_config;
 import xlings.core.view.declaration;
+import xlings.core.view.scope;
 import xlings.subos.situation;
+import xlings.subos.home_view;
 
 namespace xlings {
 
@@ -49,35 +51,37 @@ using detail_::configured_from_json_;
     return scope.name;
 }
 
+[[nodiscard]] view::Ask Config::scope_ask_() const {
+    view::Ask ask{
+        .home = paths_.homeDir,
+        // An explicit override wins over everything, a project included: a command that must act
+        // on a subos it just created (`subos new --runtime` installing what it declared).
+        .subos = activeSubosOverride_,
+        .global = forceGlobalScope_,
+        .active_env = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS"),
+        // Inside a Luban system "this subos" is the system itself, in a sandbox and a machine
+        // alike (design 2026-10-16 L §9): the root names itself with XLINGS_ROOT_INSTANCE, which a
+        // sandbox's session and a machine's init both carry. The home's own activeSubos is its
+        // owner's choice on the host -- `default` for a system made in the owner's prefix -- and
+        // a shim that read it said "vim is not installed in this subos (default)" in a machine
+        // whose generation had just placed vim. A user's own home is not the system's.
+        .home_active = globalActiveSubos_,
+    };
+    // Read only when it is asked (it may read the root's record).
+    if (ask.subos.empty() && ask.active_env.empty()) ask.root_instance = root_instance_name_();
+    if (hasProjectConfig_)
+        ask.project = view::FoundProject{
+            .root = projectDir_,
+            .declares = projectDeclaration_,
+            .base = projectBase_,
+            .local = projectSubosName_.empty() ? std::string("_") : projectSubosName_,
+        };
+    return ask;
+}
+
 [[nodiscard]] SubosScope Config::resolve_subos_scope_() const {
-    // An explicit override wins over everything, including a project
-    // config. It exists for the case where a command must act on a subos
-    // it just created rather than on the one the user is standing in —
-    // `subos new --runtime` installing what it declared.
-    if (!activeSubosOverride_.empty()) {
-        return {activeSubosOverride_,
-                paths_.homeDir / "subos" / activeSubosOverride_};
-    }
-    const bool useProject = acts_on_project_();
-    if (useProject && projectSubosMode_ == ProjectSubosMode::Named
-        && !projectSubosName_.empty()) {
-        return {projectSubosName_, project_subos_dir_()};
-    }
-    if (useProject && projectSubosMode_ == ProjectSubosMode::Anonymous) {
-        return {"_", project_subos_dir_()};
-    }
-    auto name = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-    // Inside a Luban system "this subos" is the system itself, in a sandbox and
-    // a machine alike (design 2026-10-16 L §9): the root names itself with
-    // XLINGS_ROOT_INSTANCE, which a sandbox's session and a machine's init
-    // both carry. The home's own activeSubos is its owner's choice on the host
-    // -- `default` for a system made in the owner's prefix -- and a shim that
-    // read it said "vim is not installed in this subos (default)" in a
-    // machine whose generation had just placed vim.
-    // A user's own home is not the system's: its subos is its own.
-    if (name.empty()) name = root_instance_name_();
-    if (name.empty()) name = globalActiveSubos_;
-    return {name, paths_.homeDir / "subos" / name};
+    const auto scope = view::resolve(scope_ask_());
+    return {scope.name, scope.dir};
 }
 
 void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
@@ -86,7 +90,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     // then not read as one (XT-25). Else the .xlings.json a person wrote (XT-26).
     nlohmann::json json;
     std::error_code tec;
-    if (const auto toml = dir / "xlings.toml"; fs::is_regular_file(toml, tec)) {
+    if (const auto toml = view::ProjectPlace{dir}.declaration(); fs::is_regular_file(toml, tec)) {
         log::debug("config: loading project declaration from {}", toml.string());
         auto declared = view::read(toml);
         if (!declared) {
@@ -108,7 +112,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
         projectBase_ = declared->base;
         projectDeclaration_ = toml;
     } else {
-        auto cfg = dir / ".xlings.json";
+        auto cfg = view::ProjectPlace{dir}.legacy_declaration();
         log::debug("config: loading project config from {}", cfg.string());
         try {
             json = nlohmann::json::parse(platform::read_file_to_string(cfg.string()), nullptr, false);
@@ -153,6 +157,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             // A local environment of its own is the person's .xlings.json's `subos` (XT-26); in
             // xlings.toml the project is that environment, `base = "none"`.
             if (projectDeclaration_.filename() == ".xlings.json") projectSubosName_ = load_project_subos_name_(json);
+            if (!projectSubosName_.empty()) projectBase_ = {.kind = view::Base::Kind::None};
 
             auto projectStatePath = project_state_path_();
             nlohmann::json projectStateJson;
@@ -282,7 +287,8 @@ void Config::load_project_config_() {
     fs::path cur = startDir;
     // A project is a directory with xlings.toml, or (XT-26) a person's .xlings.json (XT-1).
     const auto declares = [&](const fs::path& dir) {
-        return fs::is_regular_file(dir / "xlings.toml", ec) || fs::is_regular_file(dir / ".xlings.json", ec);
+        const view::ProjectPlace place{dir};
+        return fs::is_regular_file(place.declaration(), ec) || fs::is_regular_file(place.legacy_declaration(), ec);
     };
     while (!cur.empty()) {
         if (declares(cur)) {
@@ -391,7 +397,7 @@ void Config::load_project_config_() {
         if (self.projectBase_.kind == view::Base::Kind::None) return {};
         if (self.projectBase_.kind == view::Base::Kind::Named) {
             if (claims(self.project_base_layer_()))
-                return { display_path(self.paths_.homeDir / "subos" / self.projectBase_.name / ".xlings.json"), false };
+                return { display_path(subos::HomeView{self.paths_.homeDir}.instance(self.projectBase_.name) / ".xlings.json"), false };
             return {};
         }
     }
@@ -478,14 +484,18 @@ void Config::load_project_config_() {
 // one -- read, never written (XT-12).
 [[nodiscard]] const xvm::Workspace& Config::project_base_layer_() {
     static const xvm::Workspace none;
-    if (projectBase_.kind == view::Base::Kind::None) return none;
+    const auto ask = scope_ask_();
+    const auto layers = view::chain(view::resolve(ask), ask);
+    const auto base = std::ranges::find(layers, view::Layer::Role::Base, &view::Layer::role);
+    if (base == layers.end()) return none;
     if (projectBase_.kind == view::Base::Kind::Named) {
         if (!baseWorkspaceLoaded_) {
             baseWorkspaceLoaded_ = true;
-            baseWorkspace_ = load_workspace_from_file_(paths_.homeDir / "subos" / projectBase_.name / ".xlings.json").active;
+            baseWorkspace_ = load_workspace_from_file_(base->dir / ".xlings.json").active;
         }
         return baseWorkspace_;
     }
+    // The shell's environment: the one this process has read already.
     ensure_global_workspace_();
     return globalWorkspace_;
 }

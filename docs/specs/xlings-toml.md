@@ -5,8 +5,11 @@
 > `[vars]`, `[runners]` and `[isolation]` are refused by name until the release that applies them
 > (XT-23). In a project the declaration comes before its selections (XT-5, XT-7, XT-15); the home's
 > and an environment's `xlings.toml` (XT-3), the origin `info` and `list` report and the doctor's
-> clearing (XT-8) come with the scope module. Implemented in `src/core/view/declaration`
-> (toml++ from mcpp-index). The sections every environment shares (`base`, `[workspace]`, `[vars]`,
+> clearing (XT-8) come with the rest of the scope module. Implemented in `src/core/view`: the
+> file in `declaration` (toml++ from mcpp-index); where a command acts and its layers in `scope`
+> (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which XT-4's lint
+> holds every other unit to; a home environment's places are `xlings.subos.home_view`'s). The
+> state files are still opened by the configuration that reads them for the scope. The sections every environment shares (`base`, `[workspace]`, `[vars]`,
 > `[runners]`, `[isolation]`) are also the "declaration" chapter of opensubos; this file adds the
 > keys that are xlings' own and the mapping from a project's `.xlings.json`.
 

@@ -44,6 +44,7 @@ import xlings.core.update_notice;
 import xlings.core.diag;
 import xlings.core.xvm.errors;
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.core.home.domain_producer_source;
@@ -2876,7 +2877,7 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
     // command stops before removing anything.
     std::vector<std::string> gone;
     for (const auto& root : Config::known_projects()) {
-        const auto statePath = root / ".xlings" / ".xlings.json";
+        const auto statePath = view::ProjectPlace{root}.state_file();
         std::error_code ec;
         if (!fs::exists(statePath, ec) && !ec) {
             gone.push_back(root.string());

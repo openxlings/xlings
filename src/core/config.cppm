@@ -8,6 +8,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.home;
 import xlings.core.view.declaration;
+import xlings.core.view.scope;
 
 namespace xlings {
 
@@ -463,6 +464,9 @@ private:
     // another is not a bug that can be fixed at a call site; it is what having
     // two authorities means.
     [[nodiscard]] SubosScope resolve_subos_scope_() const;
+    // What view::resolve reads, from this process's command line, environment and project search
+    // (design 2026-12-11 §5.2); the scope and its layers are view::resolve and view::chain of it.
+    [[nodiscard]] view::Ask scope_ask_() const;
 
     // Whether this command acts on the project's scope -- its subos, its
     // workspace, its version database. ONE answer for the directory and the

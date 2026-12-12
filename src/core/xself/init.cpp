@@ -4,6 +4,7 @@ module xlings.core.xself.init;
 import std;
 import luban.journal;
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
@@ -597,7 +598,7 @@ std::vector<xvm::ProjectContribution> project_contributions() {
     for (const auto& root : Config::known_projects()) {
         xvm::ProjectContribution contribution{ .root = root };
 
-        auto statePath = root / ".xlings" / ".xlings.json";
+        auto statePath = view::ProjectPlace{root}.state_file();
         std::error_code ec;
         if (!fs::is_regular_file(statePath, ec)) {
             contribution.readable = false;
@@ -866,7 +867,7 @@ std::vector<fs::path> shim_bin_dirs_(const fs::path& home) {
                           == fs::weakly_canonical(Config::paths().homeDir, ec);
     if (thisHome) {
         for (const auto& project : Config::known_projects()) {
-            add_subos_root(project / ".xlings" / "subos");
+            add_subos_root(view::ProjectPlace{project}.environments());
         }
     }
     return out;

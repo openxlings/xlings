@@ -44,6 +44,7 @@ import xlings.core.subos;
 import xlings.core.subos.root;
 import xlings.subos.roles;
 import xlings.core.view.declaration;
+import xlings.core.view.scope;
 import xlings.core.xself;
 import xlings.core.xself.init;
 import xlings.core.xim.commands;
@@ -980,7 +981,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
 
         // The declaration a person writes (design 2026-12-11 §5.3): xlings.toml first; a
         // .xlings.json beside it is not read as one (XT-25).
-        if (const auto toml = cur / "xlings.toml"; fs::is_regular_file(toml, ec)) {
+        if (const auto toml = view::ProjectPlace{cur}.declaration(); fs::is_regular_file(toml, ec)) {
             auto declared = view::read(toml);
             if (!declared) {
                 log::error("{}", declared.error());
@@ -3059,8 +3060,9 @@ void bring_project_forward_() {
     namespace fs = std::filesystem;
     if (!Config::has_project_config()) return;
     const auto project = Config::project_dir();
-    const auto legacy = project / ".xlings.json";
-    const auto toml = project / "xlings.toml";
+    const view::ProjectPlace place{project};
+    const auto legacy = place.legacy_declaration();
+    const auto toml = place.declaration();
     std::error_code ec;
     if (!fs::is_regular_file(legacy, ec)) return;
     nlohmann::json person;
@@ -3121,7 +3123,7 @@ void bring_project_forward_() {
     // `versions`, are the project state's (.xlings/.xlings.json); the directory is the project's
     // own (.xlings/subos/_/).
     const auto local = view::legacy_local_name(person);
-    const auto state = project / ".xlings";
+    const auto state = place.state();
     const auto read_object = [&](const fs::path& file) -> std::optional<nlohmann::json> {
         if (!fs::is_regular_file(file, ec)) return nlohmann::json::object();
         try {
@@ -3131,21 +3133,21 @@ void bring_project_forward_() {
         }
         return std::nullopt;   // could not read is never empty: left as it is
     };
-    auto own = read_object(state / ".xlings.json");
+    auto own = read_object(place.state_file());
     if (!own) return;
     bool changed = false;
-    if (!local.empty() && local != "_" && fs::is_directory(state / "subos" / local, ec)) {
+    if (!local.empty() && local != "_" && fs::is_directory(place.environment(local), ec)) {
         // An unnamed environment already there: only its empty skeleton gives way (a command made
         // its directories); one with anything in it is the person's to decide, and nothing moves.
-        if (fs::exists(state / "subos" / "_", ec)) {
-            for (auto it = fs::recursive_directory_iterator(state / "subos" / "_", ec);
+        if (fs::exists(place.environment("_"), ec)) {
+            for (auto it = fs::recursive_directory_iterator(place.environment("_"), ec);
                  !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
                 if (!it->is_directory(ec)) return;
             if (ec) return;
-            fs::remove_all(state / "subos" / "_", ec);   // subos-remove-all-ok: an empty skeleton, no file in it (checked above)
+            fs::remove_all(place.environment("_"), ec);   // subos-remove-all-ok: an empty skeleton, no file in it (checked above)
             if (ec) return;
         }
-        auto named = read_object(state / "subos" / local / ".xlings.json");
+        auto named = read_object(place.environment(local) / ".xlings.json");
         if (!named) return;
         for (auto it = named->begin(); it != named->end(); ++it)
             if (!own->contains(it.key())) {
@@ -3159,10 +3161,10 @@ void bring_project_forward_() {
     }
     if (changed) {
         fs::create_directories(state, ec);
-        platform::write_file_atomic((state / ".xlings.json").string(), own->dump(2) + "\n");
+        platform::write_file_atomic(place.state_file().string(), own->dump(2) + "\n");
     }
-    if (!local.empty() && local != "_" && fs::is_directory(state / "subos" / local, ec)) {
-        fs::rename(state / "subos" / local, state / "subos" / "_", ec);
+    if (!local.empty() && local != "_" && fs::is_directory(place.environment(local), ec)) {
+        fs::rename(place.environment(local), place.environment("_"), ec);
         if (ec) return;   // not brought forward: the next writing command tries again
     }
     platform::write_file_atomic(toml.string(), *text);

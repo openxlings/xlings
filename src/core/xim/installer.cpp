@@ -26,6 +26,7 @@ import xlings.core.log;
 import xlings.platform;
 import xlings.platform.target;
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.core.home.evidence;
@@ -1772,7 +1773,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
         if (!projectRoot.empty()) {
             push(Config::project_manifest_path());
             push(Config::project_state_path());
-            auto subosRoot = projectRoot / ".xlings" / "subos";
+            auto subosRoot = view::ProjectPlace{projectRoot}.environments();
             std::error_code ec;
             if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
                 for (auto& entry : platform::dir_entries(subosRoot)) {

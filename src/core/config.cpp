@@ -14,6 +14,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.home_config;
 import xlings.subos.situation;
+import xlings.core.view.scope;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 
@@ -549,11 +550,11 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 }
 
 [[nodiscard]] std::filesystem::path Config::project_data_dir_() const {
-    return projectDir_.empty() ? std::filesystem::path{} : projectDir_ / ".xlings" / "data";
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.data();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_home_dir_() const {
-    return projectDir_.empty() ? std::filesystem::path{} : projectDir_ / ".xlings";
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.state();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_state_path_() const {
@@ -565,30 +566,23 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 [[nodiscard]] std::filesystem::path Config::project_manifest_path_() const {
     // The declaration it was read from: xlings.toml, or the .xlings.json a person wrote.
     if (!projectDeclaration_.empty()) return projectDeclaration_;
-    return projectDir_.empty() ? std::filesystem::path{} : projectDir_ / ".xlings.json";
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.legacy_declaration();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_subos_dir_() const {
     if (projectDir_.empty()) return {};
-    if (!projectSubosName_.empty()) return projectDir_ / ".xlings" / "subos" / projectSubosName_;
-    if (projectSubosMode_ == ProjectSubosMode::Anonymous) return projectDir_ / ".xlings" / "subos" / "_";
+    if (!projectSubosName_.empty()) return view::ProjectPlace{projectDir_}.environment(projectSubosName_);
+    if (projectSubosMode_ == ProjectSubosMode::Anonymous) return view::ProjectPlace{projectDir_}.environment("_");
     return {};
 }
 
 [[nodiscard]] std::string Config::global_subos_name_() const {
-    // Override first. Every caller of `set_active_subos_override` pairs it with
-    // XLINGS_ACTIVE_SUBOS today (xim/commands.cpp, subos.cpp x2,
-    // xself/doctor.cpp), so honoring it here changes no behaviour -- it removes
-    // the asymmetry that made "set only one of the two" a recurring defect.
-    if (!activeSubosOverride_.empty()) return activeSubosOverride_;
-    auto env = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-    if (!env.empty()) return env;
-    // Inside a Luban system, the system itself, as resolve_subos_scope_
-    // names it: the scope said "h25" while the workspace was read from the
-    // home's `default`, and in a machine (no XLINGS_ACTIVE_SUBOS) every
-    // program the system had placed was "not installed in this subos (h25)".
-    if (auto root = root_instance_name_(); !root.empty()) return root;
-    return globalActiveSubos_;
+    // The shell's environment, as view::resolve names it outside a project: the override (every
+    // caller of `set_active_subos_override` pairs it with XLINGS_ACTIVE_SUBOS), then
+    // XLINGS_ACTIVE_SUBOS, then the Luban system this runs in (the scope said "h25" while the
+    // workspace was read from the home's `default`, and in a machine every program the system had
+    // placed was "not installed in this subos (h25)"), then the home's activeSubos.
+    return view::shell_environment(scope_ask_());
 }
 
 [[nodiscard]] std::string Config::root_instance_name_() const {

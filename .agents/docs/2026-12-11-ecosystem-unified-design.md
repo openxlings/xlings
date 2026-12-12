@@ -2574,10 +2574,16 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
 - **声明先于选择（X3g 的一部分，§5.4）**：项目这一层里声明在它的选择之后合并，所以项目声明的就是运行的；`use` 一个
   声明不钉的版本是 `xvm.pinned_by_declaration`（两条出路：改声明再 `install`，或 `use … -g`，`use` 因此有了
   `-g`）；声明了而在项目里没装的版本不会由别处登记的载荷代替运行（#765）。`SCOPE-PIN-PRECEDENCE` 不再豁免。
+- **作用域是一个值（X3a 的第二步，§5.2）**：`src/core/view/scope` 的 `Scope`（home 的环境或项目、声明文件、写的
+  目录、base、呈现者 `overlay`）、`view::resolve`（`--subos` / `-g` > 项目 > `XLINGS_ACTIVE_SUBOS` > 所在的 Luban
+  系统 > `activeSubos`）与 `view::chain`（项目层、它的 base；home 的环境一层）。`Config` 的作用域、shell 所在的环境与
+  项目的 base 层都由它们回答，行为不变；人写的 `.xlings.json` 里有名字的本地环境读作 `base = "none"`（与合并一致，
+  `version_origin` 不再指向不参与合并的那一层）。项目的位置只由 `view::ProjectPlace` 说，`tools/lint_scope_paths.sh`
+  检查别处不拼（XT-4）；home 环境的位置是 `xlings.subos.home_view` 的。
 
 **余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
-X3a 的余下（`Scope` 类型、`view::resolve`/`chain`、home 与环境的 `xlings.toml`、作用域路径的 lint、接口 B 的世代与
-呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
+X3a 的余下（home 与环境的 `xlings.toml` 与 home 的全局层进链、状态文件只由 `view` 打开、home 环境路径的
+lint、接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录
 
