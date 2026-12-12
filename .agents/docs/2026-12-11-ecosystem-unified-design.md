@@ -32,7 +32,8 @@
   `Ports`、Intent）保留并在这里走到底。
 
 - 结构：§0 到 §4 总览与分层；§5 到 §12 设计；§13 到 §19 仓库、命令、兼容、测试、联动、风险与检查；§20 决定；
-  §21 到 §23 隔离、机器与生态的全图；§24 规范；§25、§26 实施计划、任务依赖与实施方式；附录。
+  §21 到 §23 隔离、机器与生态的全图；§24 规范；§25、§26 实施计划、任务依赖与实施方式；附录；补充一（Luban OS 的
+  仓库划分与平台无关的桌面，修订 §13.1 的仓库数）。
 
 ## 0. 一句话与文档地图
 
@@ -71,6 +72,7 @@
 | 真的内核是不是一定要一台机器 | 不一定：也可以托管在一个接口上；本轮只核对，不实现 | §21.9 |
 | 生态的五个部分各负责什么 | openkal 与 openhal、mcpp、xlings、共用仓库、Luban OS | §23 |
 | 有哪些规范、怎样写 | 规范清单、共同的写法、三处新内容的草案条款 | §24 |
+| Luban OS 分几个仓库、桌面怎样与平台无关 | base、luban、xdesk、hal 四个仓库；openhal 的规范在 openlifa；桌面下边 openhal、上边 opensal | 补充一 |
 
 ## 1. 目标与不做
 
@@ -1148,6 +1150,9 @@ ABI，按 openkal 自己的准入规则补进 openkal（SPEC 7.11、7.1、6.2）
 
 依赖顺序是一条线：openkal 与 mcpp 生态，base，xlings，luban。仓库一级没有环：luban 对 xlings 的需要只在运行
 与测试时，用的是已发布的版本。
+
+（补充一 D45 修订本节：`luban-os` 下是四个代码仓库，base、luban、xdesk、hal；openhal 的规范在 `openlifa/openhal`。
+下面的表与这一段说的是修订前的划分，xlings、libxpkg、索引各行不变。）
 
 为什么是两个新代码仓库而不是一个或更多：一个仓库时 xlings 构建依赖它、它的测试又依赖 xlings 的发布，成环；
 按规范、kit、xdesk 再拆则与 §2.3 的共改相反。base 的边界由准入规则与 lint 守住。
@@ -2693,3 +2698,27 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | 提示 | ⑨ | `Diagnostic` 是唯一的形状，在 base | X2d | `DIAG-ACTIONS-RUNNABLE` |
 | 自己写的通用库 | ⑧ | 来自 mcpp-index | X0、X2a | 库的来源 lint |
 | 每一层的声明 | ①② | `xlings.toml` 在项目、home 的全局层与环境含义相同 | S2、X3a | `SCOPE-PIN-PRECEDENCE`（含 home 的设置） |
+
+## 补充一：Luban OS 的仓库划分与平台无关的桌面（2026-12-12）
+
+全文：`2026-12-12-luban-repos-and-desktop-design.md`（评审中）。这里写它改变了本文的什么。
+
+**为什么补充。** 本文 §13.1 把 Luban 定为一个仓库（xdesk 在内），理由是 §2.3 的共改。拆分 base 与 luban 的工作量出
+来之后，代码给出了另外两件事：xdesk 依赖系统的规范与服务，系统反过来只借了 xdesk 的两个内部库（`xdesk.term`、
+`xdesk.os`）；xdesk 本身已经是 opensal 的消费端、总线可选，openhal 0.3 §6 已经把桌面需要的硬件写成设备。也就是说，
+桌面与系统之间的边界已经由规范定义，只差把它落成仓库与检查。共改说明规范还在变，不说明桌面与系统是一个东西。
+
+**改变了什么。**
+
+| 本文 | 补充一 |
+|---|---|
+| §13.1：两个新代码仓库（base、luban） | 四个：base（平台）、luban（OS 核心）、xdesk（桌面）、hal（openhal 的实现）；openhal 的规范在 `openlifa/openhal`（D45、D47） |
+| R1：base 的准入是"两边都链接" | "两个及以上的仓库使用"；opensal、openbus、xbus、telemetry、term 因此进 base（D46） |
+| §13.2：openhal-host、openhal-emu 留在 Luban | 移到 hal，加上窗口提供者 `luban.hal.window`（D47、D49） |
+| §12、桌面第二部分：xdesk 是一个 wlroots 合成器 | xdesk 是平台无关的桌面：下边 openhal，上边每个窗口是一个 opensal surface（新可选接口 `Toplevel`）；合成器只合成 surface，Wayland 是窗口来源的适配器（D48） |
+| §25：导出点一（B0–B3）、导出点二（L0–L5） | 增加 J0 到 J8（补充一 §11）：J2 在导出点一之前把新增的包交给 base；xdesk 与 hal 在导出点二与 luban 一起导出（J8）；关键路径的顺序不变 |
+
+**不变的。** 依赖仍是一棵树：xlings 只依赖 base；luban 对 xlings 只在运行与测试时依赖已发布的版本；规范归 openlifa
+（D41）；命名按 D44。Luban OS 没有桌面也完整可用，桌面是一个系统按会话选择的包。已发布的包名、会话、配置与总线上的
+接口名都不变（接口名改为规范自己的名字时保留旧名字作别名到 2027.4）。
+

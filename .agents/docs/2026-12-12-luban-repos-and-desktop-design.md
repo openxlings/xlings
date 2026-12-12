@@ -1,0 +1,301 @@
+# 补充方案：Luban OS 的仓库划分与平台无关的桌面
+
+- 日期：2026-12-12。状态：**评审中**。
+- 补充的主方案：`2026-12-11-ecosystem-unified-design.md`（§12、§13.1、§13.5、§20、§25）；参考架构
+  `2026-12-11-ecosystem-reference-architecture-design.md`（D41、D42、D44）；桌面第二部分
+  `2026-10-13-luban-os-desktop-part2-design.md`（xdesk 家族与独立复用）。
+- 范围：`luban-os` 组织下的代码仓库怎样划分、每个包归谁；openhal 的规范与实现放在哪；xdesk 怎样做到与平台无关、
+  合成器怎样可替换。不含：桌面界面本身的改进（以后用一个 UI 框架实现，本方案只留出它的边界）。
+- 结论先行：
+  1. `luban-os` 下四个代码仓库：`base`（平台）、`luban`（OS 核心）、`xdesk`（桌面）、`hal`（openhal 的实现）；
+     openhal 的规范在 `openlifa/openhal`。xlings、luban、xdesk 之间没有构建依赖，只在运行时经规范与索引里的包相遇。
+  2. Luban OS 没有桌面也完整可用；桌面是一个系统按会话选择的包。
+  3. 桌面的两条边界：**下边是 openhal**（显示、输入、GPU、剪贴板、音频都是设备），**上边是 opensal**（每个应用窗口
+     是一个 opensal surface，加上窗口的元数据）。xdesk 的合成器只合成 surface；Wayland 是窗口来源的一个适配器。
+     有了某个平台的 openhal 实现，xdesk 就能在那个平台上运行。
+
+## 1. 现状（2026-12-12，`eco/split`）
+
+### 1.1 包与规模
+
+| 部分 | 包（源码行数） |
+|---|---|
+| 规范 | opensal（975）、openbus（772）、openwx（1,113）、openhal（453）、openas（237）；base 里另有 opensubos、opencaps |
+| kit | opensal-wlr（1,834）、telemetry（715）、cursor（649）、imkit（979）、tray（1,497）、openhal-host（567）、openhal-emu（514） |
+| 服务 | xbus（3,836） |
+| OS | os/service（4,317）、os/vm（4,861）、os/cli（2,758）、os/window（1,513）、os/system（322）、os/compat（138）；host/luban-os（7,687） |
+| 桌面 | xdesk-base（3,376）、xdesk-layout（2,993）、xdesk-compositor（12,397）、xdesk-app（587） |
+
+### 1.2 谁用谁
+
+| 包 | 使用者 |
+|---|---|
+| opensal | os/window、os/vm、os/cli、host/luban-os、kits/opensal-wlr、kits/openhal-emu、xdesk-compositor、xdesk-app |
+| openbus、xbus | os/cli、os/vm、host/luban-os、xdesk-compositor、xdesk-app |
+| telemetry | xbus、os/vm、xdesk-compositor、xdesk-app |
+| openhal | os/service、os/cli、os/vm、host/luban-os、kits/openhal-host、kits/openhal-emu |
+| openwx | 只有 xdesk-layout |
+| openas | 只有 os/cli |
+| cursor、imkit、tray、opensal-wlr、openhal-emu、openhal-host | 只有 OS 一侧 |
+
+反向的两条：`host/luban-os` 导入 `xdesk.term`（终端屏幕，10 处）；`kits/opensal-wlr` 导入 `xdesk.os`。其余方向都是
+桌面依赖系统的规范与服务，或系统依赖自己的 kit。
+
+### 1.3 已经具备的抽象
+
+- xdesk 的合成器是 opensal 的消费端：`xdesk` 在标准输入输出上说 opensal.wire，提供画面的是 Luban 的窗口或机器的
+  显示，xdesk 不知道是哪一个。
+- 总线是可选的：连不上 xbus 时 xdesk 记一行，照常运行。
+- 外层的可替换已经成立：经 opensal-wlr，任何 wlroots 系合成器都能作为一个系统的桌面会话。
+- `xdesk-base` 的 `xdesk.os` 已有 Linux、macOS、Windows、POSIX 的实现单元；`xdesk.layout`、`xdesk.apps`、
+  `xdesk.term` 只需要 C++ 与操作系统。只绑定 Linux 的是 `xdesk-compositor`（wlroots、wayland-server）。
+- openhal 0.3 §6 已经把桌面需要的硬件写成设备："display 是桌面画在上面的设备——物理显示器、显示桌面的窗口、
+  只在内存里的虚拟显示、另一台机器的显示，桌面不在乎是哪一种"；输入（§6.6）、剪贴板（§6.7）、GPU（§11）、
+  音频（§5）同样。`openhal-host` 在三个平台上能列出这些设备，还不能提供它们。
+
+### 1.4 共改
+
+2026-10-12 以来碰到 `luban/`、`base/`、`src/`、`modules/` 的 135 个提交里：10 个碰 xdesk，没有一个只碰 xdesk；
+19 个碰 base，3 个只碰 base。其中有一部分是本轮的全仓库机械改动（改名、导入、去掉预处理器），真正针对桌面的改动
+多同时改规范与 `os`（主方案 §2.3：12 个里 6 个）。共改说明规范还在变，不说明桌面与系统是一个东西。
+
+## 2. 原则
+
+1. **按角色划分，按使用者归属**（D42 的延续）：一个包放在它扮演的角色所在的仓库；被两个及以上的仓库使用的，放在
+   它们共同依赖的那一层。
+2. **规范与实现分开**（D41）：协议族的规范归 `openlifa`，实现归使用它的产品或独立的实现仓库；规范从不依赖实现。
+3. **桌面与平台无关是检查出来的**：核心在三个平台的 CI 上构建并运行测试；与平台有关的代码只在适配器与提供者里。
+4. **构建依赖是一棵树，运行时经规范相遇**：产品之间（xlings、luban、xdesk）没有构建依赖。
+5. **不留过渡方案**：本轮把边界做成最终的形状；能力缺口（共享缓冲区、宿主原生窗口）作为后续的 checkpoint，不为它们
+   留临时的结构。
+
+## 3. 仓库与依赖归属
+
+### 3.1 仓库
+
+| 仓库 | 角色 | 内容 | 构建依赖 |
+|---|---|---|---|
+| `openlifa/openhal` | 规范 | openhal 的 `SPEC.md`、只导出类型的模块、一致性套件、`LICENSE-SPEC` | 标准库；openkal 的传输原语（版本范围，D32） |
+| `luban-os/base` | 平台 | 规范 opensubos、opencaps、opensal、openbus；kit hostdoor、hostdoor-host、confine、guard、climodel、journal、i18n、diag、telemetry、term；服务 xbus | openkal、mcpp-index 的库 |
+| `luban-os/hal` | openhal 的实现 | 提供者：`host`（列出本机的设备；提供虚拟 display 与剪贴板）、`window`（一个窗口作为 display 与 input，SDL3，三个平台）、`emu`（机器的模拟设备）、以后的 `drm`（物理显示，Linux） | openhal、base |
+| `luban-os/luban` | OS 核心 | `os/`（stage-0、service、vm、cli、window、compat）、`host/`（luban、luban-os 应用）、只有 OS 用的规范与 kit（openas 在迁往 openlifa 之前、opensal-wlr、cursor、imkit、tray）、测试、工具、`docs/luban`、`luban:` 子索引 | base、hal；运行与测试时一个已发布的 xlings |
+| `luban-os/xdesk` | 桌面 | 规范 openwx（在迁往 openlifa 之前）；包 xdesk-base、xdesk-layout、xdesk-wm、xdesk-core、xdesk-shell、xdesk-wayland、xdesk（会话）；测试、文档、发布 | base、hal |
+| `openxlings/xlings` | 包管理 | 不变 | base |
+
+```
+ openkal、mcpp-index 的库          openlifa：openhal（以后：opensal、openbus、opencaps、openwx、openas）
+              └──────────────┬──────────────┘
+                       luban-os/base
+              ┌──────────────┼──────────────┐
+      openxlings/xlings   luban-os/hal       │
+                        ┌─────┴─────┐        │
+                  luban-os/luban  luban-os/xdesk
+运行时：luban 用已发布的 xlings；一个系统的桌面会话是索引里的 luban:xdesk（或任何 wlroots 系合成器）
+```
+
+### 3.2 归属规则
+
+- **base**：被 xlings、luban、xdesk、hal 中两个及以上使用，且不知道"包"、"机器"与"桌面的策略"。主方案 R1 的准入
+  规则（"两边都链接"）推广为"两个及以上"；被移出的使用者减到一个时，包随它离开 base。
+- **协议族的规范**：最终在 `openlifa`（D41）。openhal 本轮迁出；opensal、openbus、opencaps 在迁出之前放在 base；
+  openwx 在迁出之前随它唯一的实现放在 xdesk；openas 已在 openlifa 发布，本仓库的 0.1 随 luban 的迁移改依赖组织的
+  版本。
+- **实现**：openhal 的实现集中在 `luban-os/hal`，因为它们由 luban（service、vm、cli、host）与 xdesk 两方使用，
+  且按平台各有实现，独立成仓库让每个平台的提供者有自己的 CI 与发布。
+- **只有一方使用的**留在那一方：opensal-wlr、cursor、imkit、tray 在 luban；xdesk 的包在 xdesk。
+
+### 3.3 命名
+
+按 D44：`luban-os` 下各仓库的模块以 `luban.` 开头——`luban.term`、`luban.telemetry`、`luban.xbus`，
+`luban.hal.host`、`luban.hal.window`、`luban.hal.emu`，`luban.xdesk.*`。规范的模块保留规范自己的名字（`openhal`、
+`opensal`、`openbus`）。这取代桌面第二部分 §2.0 的"名字不带 luban"：组织的前缀说的是归属，不是对 Luban OS 的依赖；
+xdesk 在别的系统上运行时不需要 Luban 的任何部分。openhal §6.7 里写死的产品接口名 `luban.clipboard@1` 改为规范自己的 `openhal.clipboard@0.6`，
+旧名字作为别名保留到 2027.4（COMPAT）。
+
+### 3.4 检查
+
+`tools/lint_layer_deps.sh` 的规则按仓库写，拆出后随各仓库走：
+
+| 包 | 可以导入 | 不可以导入 |
+|---|---|---|
+| base | 标准库、mcpp-index 的库、openlifa 的规范、base 自己 | 其余一切 |
+| hal | base、openhal、平台的 C 库（只在绑定模块里） | `luban.os*`、`luban.xdesk*`、`xlings.*` |
+| luban | base、hal、luban 自己 | `luban.xdesk.*`、xlings 的领域（经 `Port`，现有规则） |
+| xdesk | base、hal、xdesk 自己；只有 xdesk-wayland 可以导入 wlroots 与 wayland | `luban.os*`、`xlings.*`；核心包（base、layout、wm、core、shell）不导入任何适配器与平台的 C 库 |
+
+另加一条：一个包被两个及以上的仓库依赖时必须在 base（或 hal、openlifa）里。
+
+## 4. 桌面的架构
+
+### 4.1 分层
+
+```
+              xdesk（会话：一份配置；选择窗口来源与显示）
+                  │
+   xdesk-shell：界面（面板、启动器、设置、覆盖层）——以后换成 UI 框架
+                  │
+   xdesk-core：openwx 的平面与工作区（xdesk-layout）、焦点与键位、设置、应用的发现与启动、总线
+                  │
+   合成：把若干个窗口 surface 合成到 display 上（与平台无关）
+          │                                        │
+   窗口来源（xdesk-wm）                          设备（openhal，经 hal 的提供者）
+   窗口 = 一个 opensal surface + Toplevel           display、input、clipboard、gpu、audio
+     · Wayland 适配器（xdesk-wayland，Linux）
+     · 远程：Luban 的环境或机器、任何发布窗口的 openbus 节点
+     · 宿主原生窗口的适配器（可选，每个平台一个）
+     · 以后：用 UI 框架写的原生应用
+```
+
+### 4.2 下边：openhal
+
+桌面画到 openhal 的 display 上、从 openhal 的 input 收输入，剪贴板、GPU、音频同样经 openhal。提供者在 hal：
+
+| display 的种类（openhal §6.1） | 提供者 | 平台 |
+|---|---|---|
+| window | `luban.hal.window`（SDL3；即现在 `os/window` 里的宿主一侧，抽出后 Luban 的窗口与 xdesk 共用） | Linux、macOS、Windows |
+| physical | `luban.hal.drm`（DRM/KMS、libinput、libseat）；macOS、Windows 上是一个全屏窗口 | 后续 checkpoint |
+| virtual | 内存里的画面，`luban.hal.host` 提供 | 全部（无头测试） |
+| remote | 另一台机器的显示，经 openbus | 全部 |
+
+同一台机器上，提供者链接进 xdesk 的进程（opensal 的 S/L 边界），画面不经拷贝；跨进程、跨机器时经 openbus 的
+display 端点（openhal §6.2）。桌面的代码对两者一样。
+
+### 4.3 上边：窗口是 opensal surface
+
+- 一个应用窗口是一个 opensal surface（给它像素、它还回事件），加上窗口的元数据。元数据是 opensal 的新可选接口
+  `Toplevel`（opensal 0.8）：标题、应用 id、父窗口、角色（普通、对话框、弹出）、尺寸约束、关闭与激活的请求。
+  显示器与窗口说同一个规范。
+- xdesk-wm 定义窗口来源的接口：列出窗口、窗口的出现与消失、元数据的变化、放置与尺寸、焦点、关闭；能力按集合查询
+  （同 opensal 2.3），不靠试探。
+- xdesk 的合成器只做一件事：按 openwx 的平面与 shell 的指示，把窗口 surface 合成到 display 上。它与平台无关
+  （pixman 或经 openhal 的 GPU）。
+- **合成器的可替换**在两层：外层，整个桌面会话可以换成任何 wlroots 系合成器（opensal-wlr，现状）；内层，xdesk
+  里的窗口来源可以替换，合成与界面不变。
+
+### 4.4 窗口来源
+
+| 来源 | 做法 | 平台 | 本轮 |
+|---|---|---|---|
+| Wayland | `xdesk-wayland`：用 wlroots 作 Wayland 服务端，每个顶层窗口成为一个 surface。与 xdesk 同进程时，wlroots 的缓冲区直接交给合成（不拷贝，性能与现在相同） | Linux | 是（由现在的合成器改成） |
+| 远程 | 适配器跑在应用所在的 Linux 系统里（Luban 的环境或机器），窗口经 openbus 送到任何平台上的 xdesk | 全部 | 否（需要共享缓冲区，§5.2） |
+| 宿主原生窗口 | macOS（辅助功能、屏幕捕获）、Windows（Win32、图形捕获）。两种模式由适配器声明：放置（宿主合成，xdesk 只摆放窗口；openwx 的缩放与全览按宿主允许的程度降级并说出来）、合成（捕获窗口内容画进平面） | macOS、Windows | 否 |
+| UI 框架的原生应用 | 在 xdesk 进程里或经 opensal 提供 surface | 全部 | 否 |
+
+宿主原生窗口属于宿主的窗口系统，不是设备，openhal 不覆盖它们；只有在 xdesk 要管理宿主自己的应用时才需要这类
+适配器。
+
+### 4.5 平台
+
+| 平台 | 本轮 | 之后 |
+|---|---|---|
+| Luban（Linux 根） | Wayland 来源；display 由 Luban 的窗口或机器提供（现状不变） | — |
+| Linux，作为另一个桌面里的窗口 | Wayland 来源 + `luban.hal.window` | — |
+| Linux，裸机会话 | — | `luban.hal.drm` + `xdesk-session`（由登录管理器启动） |
+| macOS、Windows | 核心（base、layout、wm、core、shell）构建并运行测试，窗口来源用测试用的假来源；`luban.hal.window` 可运行 | 宿主原生窗口的适配器；远程来源 |
+
+### 4.6 界面的边界
+
+`xdesk-shell` 是以后换 UI 框架的地方：面板、启动器、设置、覆盖层与它们的绘制（现在的 `xdesk.draw` 与
+`shell/`）。`xdesk-core`、`xdesk-layout`、`xdesk-wm`、合成与各来源不依赖它。本轮只切出边界，不改界面与交互：
+现有的交互端到端用例（`XdeskInteraction.*`、`LubanOs.Xdesk*`）不变，加上拆分前后同一组场景的画面逐字节
+相同（`XDESK-FRAMES-EQ`，经 openhal display 的 `capture`），是这一步的验收。
+
+## 5. 规范的变化
+
+### 5.1 本轮
+
+| 规范 | 变化 | 版本 |
+|---|---|---|
+| openhal | 迁到 `openlifa/openhal`（移走不是复制，D41）；§6.7 加规范自己的接口名 `openhal.clipboard`，`luban.clipboard@1` 作别名 | 0.6（只加名字，已有的实现不受影响） |
+| opensal | 可选接口 `Toplevel`（§4.3）；一致性用例 | 0.8（只加可选接口，已有的实现不受影响） |
+| openwx | 不变，随 xdesk | 0.2 |
+
+### 5.2 后续
+
+- **共享缓冲区**：openhal §11.4 与 opensal 都还没定下双方映射的内存怎样共享（Linux 上是 dmabuf；HAL 视角里是总线的
+  共享内存）。远程窗口与物理显示之前必须定下；同进程的路径不受影响。
+- openhal 第二部分（机器的规格与执行环境）与第一、三部分（设备）的使用者不同，是否分成两个规范，在它迁到 openlifa
+  之后、第二部分稳定时再定。
+
+## 6. 兼容与无感升级
+
+- 已发布的系统与索引：`luban:xdesk`、`xim:xdesk` 的包名、会话文件（`xdesk-classic.desktop`、
+  `xdesk-canvas.desktop`）、配置路径不变；拆仓库只改构建与发布的来源。
+- 总线上的接口名：`luban.clipboard@1` 作为 `openhal.clipboard` 的别名保留到 2027.4，已发布的 xdesk 与 Luban 窗口照常
+  互通。
+- 模块改名（D44）只在源码里，不进任何落盘的格式。
+- 用户的 xdesk 设置与键位文件不动；改名的只有代码里的模块。
+
+## 7. 测试与 CI
+
+| 仓库 | CI |
+|---|---|
+| base | Linux、macOS、Windows：单元与一致性；`openkal` 镜像目标构建 |
+| hal | 三个平台：提供者的一致性（openhal 的套件）；`window` 提供者的无头运行（隐藏窗口） |
+| xdesk | 三个平台：核心的单元测试（假窗口来源）；Linux：Wayland 来源的端到端，经 `luban.hal.window`（隐藏窗口）与虚拟 display；现有的交互用例与 `XDESK-FRAMES-EQ` |
+| luban | 现有的 Linux、macOS、Windows 线与 luban-fresh；桌面场景用 xdesk 的发布制品或 git 提交 |
+
+需求台账随仓库走（D43）：新增的需求 `XDESK-CORE-PORTABLE`（核心在三个平台构建并通过）、`XDESK-NESTED`（在一个窗口
+display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗口提供者满足 openhal §6 的 display 与 input）、
+`OPENSAL-TOPLEVEL`（`Toplevel` 的一致性）、`LAYER-REPO-RULES`（§3.4 的检查）、`XDESK-FRAMES-EQ`（拆分前后固定场景的
+画面逐字节相同；拆分完成后它成为画面的回归基线）。
+
+## 8. 决定
+
+| 编号 | 决定 | 排除的做法 | 状态 |
+|---|---|---|---|
+| D45 | `luban-os` 下四个代码仓库：base、luban、xdesk、hal；修订主方案 §13.1 的"两个新代码仓库"与 D42 的仓库部分 | xdesk 留在 luban；openhal 的实现留在 luban | 采纳 |
+| D46 | 归属规则（§3.2）：两个及以上的使用者进 base；协议族的规范最终在 openlifa，迁出前 opensal、openbus 在 base，openwx 在 xdesk | 以规范单独成一个仓库；把只有一方用的放进 base | 采纳 |
+| D47 | openhal 的规范迁到 `openlifa/openhal`（本轮）；实现集中在 `luban-os/hal` | 规范与实现同仓；实现分散在 luban 与 xdesk | 采纳 |
+| D48 | 桌面的两条边界：下边 openhal，上边窗口是 opensal surface 加 `Toplevel`；合成器只合成 surface，Wayland 是窗口来源的适配器 | 只在 xdesk 内部抽一个窗口接口而 Wayland 仍是核心；每个平台一个合成器 | 采纳 |
+| D49 | 窗口显示提供者 `luban.hal.window` 与嵌套运行在本轮 | 放到以后 | 采纳 |
+| D50 | 宿主原生窗口的适配器支持放置与合成两种模式，由适配器声明，缺省放置 | 只做一种 | 建议 |
+| D51 | 实现仓库名 `luban-os/hal`，模块 `luban.hal.*` | `openhal-impl`、`openhal-providers` | 建议 |
+
+## 9. 风险与待核对
+
+| 编号 | 风险 | 处理 |
+|---|---|---|
+| Q1 | 合成器（12,397 行）改成"合成 surface + Wayland 来源"，改动最大 | 只拆不改：先把输出换成 openhal display，再把 wlroots 收进来源；每一步交互用例不变、`XDESK-FRAMES-EQ` 通过 |
+| Q2 | Wayland 来源与合成之间若经 opensal 的值传递，每帧多一次拷贝 | 同进程走 S/L 边界，传缓冲区的引用；在 CI 的基准用例里量一次帧的时间，与拆分前比较 |
+| Q3 | 四个仓库加 openlifa，跨仓库的改动变多 | 拆出前后都按 git 加提交交叉验证（主方案 §13.5）；规范稳定后改依赖发布版本 |
+| Q4 | openlifa 的迁移需要组织的权限与章程流程 | openhal 按 openas 已走过的形状迁；迁出前 luban 与 hal 依赖本仓库里的那一份，迁出是一次依赖行的改变 |
+| Q5 | 宿主原生窗口在 macOS、Windows 上要系统权限 | 不在本轮；适配器的设计单独成文 |
+| Q6 | base 收下 opensal、openbus、xbus 等之后变大，xlings 会不会因此多依赖 | base 里每个包是独立的 mcpp 包，xlings 只拉取它声明的那些；准入规则（两个及以上的使用者）防止 base 变成杂物间 |
+| V30 | 待核对：`luban.hal.window` 在 macOS、Windows 的 CI 上能否以隐藏窗口运行 | 本轮的 hal CI 回答 |
+| V31 | 待核对：wlroots 0.20 的缓冲区能否不经拷贝交给与平台无关的合成（pixman 与 GLES 两种渲染器） | J6 的第一步回答 |
+
+## 10. 多角度检查
+
+| 角度 | 问题 | 回答 |
+|---|---|---|
+| 架构 | 依赖是不是一棵树 | 是：base 下面是 openlifa 与 mcpp 生态；hal 在 base 上；luban、xdesk 在 hal 上；xlings 在 base 上；产品之间没有构建依赖 |
+| 架构 | 平台无关落在哪里 | 下边 openhal、上边 opensal；与平台有关的只在 hal 的提供者与 xdesk 的来源适配器里，由 §3.4 检查 |
+| 稳定性 | 拆分会不会改变行为 | 只拆不改；交互用例、拆分前后画面逐字节相同、Luban 的全部测试作为验收 |
+| 优雅简洁 | 有没有多出的层或进程 | 显示器与窗口用同一个规范；同进程不经线协议；提供者只有 hal 一处 |
+| 用户体验 | 用户看到什么变化 | 本轮没有：会话、配置、键位不变；新增的是在另一个桌面里以窗口运行 xdesk |
+| 兼容性 | 已发布的部分 | 包名、会话、配置不变；接口名有别名到 2027.4 |
+| 跨平台 | 是检查出来的吗 | 核心在三个平台的 CI 上构建并测试；hal 的窗口提供者在三个平台运行 |
+| 一致性 | 与主方案、D41、D42、D44 是否一致 | D45 修订主方案 §13.1 的仓库数，理由是 §1.2 的依赖与 §1.3 的抽象；规范归 openlifa 同 D41；命名同 D44 |
+| 无感升级 | 用户需要做什么 | 不需要；索引里的包与路径不变 |
+
+## 11. 实施计划与任务依赖
+
+编号 J，避开主方案已用的 L（luban 的导出）与 K（机器）。base 与 luban 仍在主方案的两个导出点导出（§26.3：导出点一
+B0–B3，导出点二 L0–L5）；本方案让 base 在导出点一之前收下它新增的包，让 xdesk 与 hal 和 luban 一起在导出点二导出。
+
+| 任务 | 内容 | 依赖 | 验收 |
+|---|---|---|---|
+| J0 | 本方案；主方案追加"补充一"并在 §13.1 注明修订 | — | 评审通过 |
+| J1 | 断开反向依赖：`xdesk.term` 改为 base 的 `luban.term`；`opensal-wlr` 从 `xdesk.os` 拿的改用 `mcpplibs.os`；lint：luban 不导入 xdesk | J0 | 构建与测试不变；lint 通过 |
+| J2 | 归位：opensal、openbus、xbus、telemetry 进 base；openwx 随 xdesk；§3.4 的规则进 `lint_layer_deps` | J1 | lint 通过；全部测试不变；在导出点一（B0）之前完成 |
+| J3 | openhal：`luban/specs/openhal` 迁到 `openlifa/openhal`（0.6）；本仓库改按 git 加提交依赖它 | J0 | 一致性套件在组织的仓库通过；本仓库不再有 openhal 的副本 |
+| J4 | hal：`openhal-host`、`openhal-emu` 移到 `luban/hal`（导出前的位置）；从 `os/window` 抽出 `luban.hal.window`；`luban.hal.host` 提供虚拟 display | J2、J3 | `HAL-WINDOW-DISPLAY`；Luban 的窗口改用它后行为不变 |
+| J5 | opensal 0.8 `Toplevel` 与一致性用例 | J2 | `OPENSAL-TOPLEVEL` |
+| J6 | xdesk：输出改为 openhal display；切出 xdesk-wm、xdesk-core、xdesk-shell；现在的合成器改为 xdesk-wayland 来源（同进程不拷贝） | J4、J5 | 交互用例不变；`XDESK-FRAMES-EQ`；`XDESK-CORE-PORTABLE`；`XDESK-NESTED`；V31 |
+| J7 | CI：xdesk 与 hal 三个平台的线；luban 的桌面场景改用 xdesk 的产物 | J6 | 全部通过 |
+| J8 | 导出：xdesk 与 hal 在导出点二与 luban（L0）一起，用 `tools/split/export.sh` 带历史导出；互相按 git 加提交依赖 | J7、L0 的前置 | 各自的仓库里 CI 通过；本仓库改依赖它们 |
+| 后续 | 共享缓冲区（§5.2）→ 远程来源；`luban.hal.drm` 与 `xdesk-session`；宿主原生窗口的适配器（D50）；UI 框架替换 xdesk-shell | J8 | 各自的设计 |
+
+关键路径：J0 → J1 → J2 → J4 → J6 → J7 → J8。J3 与 J1、J2 并行；J5 与 J4 并行。J2 落在主方案的导出点一之前，J8 落在
+导出点二，不改变主方案的关键路径的顺序，只给导出点二多加了两个仓库。
