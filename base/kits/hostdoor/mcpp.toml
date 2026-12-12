@@ -12,5 +12,5 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-mcpplibs.os = "0.4.13"
+mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge" }   # "0.4.14" once released (openkal 0.27)
 nlohmann.json = "3.12.0"

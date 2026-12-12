@@ -42,7 +42,7 @@ runtime = { path = "../runtime" }   # cancellation
 # a start without a controlling terminal; design O3, O4); 0.4.12 (openkal 0.26.4: output passed
 # as written in raw mode, the terminal's modes kept, the standard streams to hand on; S5); 0.4.13
 # (a program started on streams handed over, a wait that leaves ending to another thread; S4).
-mcpplibs.os = "0.4.13"
+mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge" }   # "0.4.14" once released (openkal 0.27)
 # One start into a sandbox (session family design C1): the hook worker is started through it.
 luban.confine = { path = "../../base/kits/confine" }
 
