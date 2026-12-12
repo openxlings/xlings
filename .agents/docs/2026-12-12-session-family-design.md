@@ -63,6 +63,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | SF4 | 终端的模式是 `mcpplibs.os` 的 `raw_mode`（openkal 的终端模式）；中继要的"写出不改写"是 openkal 的一个新的可拒绝位置，先补上游 | 采纳 |
 | SF6 | 钩子的工作进程在镜像里由宿主之门的 `confine_start` 启动并监督，回答带回工作进程的通道；本机构建由 `confine` 的 kit 在进程内做同一件事 | 采纳 |
 | SF7 | 启动不带"执行之前"的钩子：命名空间由沙箱后端建（bwrap 的 `--info-fd`、`--block-fd`），pasta 接在后端说出的进程上 | 采纳 |
+| SF8 | 进沙箱的启动只有一处：confine kit 的 `start`（意图进，单元、通道与流出），本机在进程内调用、镜像经门的 `confine_start`；它的 POSIX 单元是宿主一侧唯一给外部工具写描述符号码的地方。钩子的工作进程与会话的监督者都是它的使用者 | 采纳 |
 | SF5 | Luban 的同类调用（`luban/os/vm`、`luban/host`）随 Luban 自己的镜像线迁移，用同一组替换 | 采纳 |
 
 ## 4. 计划与任务依赖
@@ -71,10 +72,11 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 |---|---|---|---|
 | S1 | 其余：`user_ids`、`open_*`、`last_error`、`error_text` | M4 | 这些名字不在镜像的拒绝里 |
 | S2a | 宿主之门的回答带句柄（`Answer` 的 `channels`、`streams`；编码不变，句柄随消息） | M4 | 协议的用例：一条回答带回一个通道，经它往返 |
-| S2b | 本机：工作进程以 `input_channel` 启动，沙箱里 `from_input()`；描述符号码的约定删去 | S2a | 钩子的 e2e 与单测通过（隔离不弱于今天） |
-| S2c | 镜像：门的 `confine_start` 动词，门组装沙箱并监督；12 个 `worker::` 名字消失 | S2b、X3d 的 confine kit | 镜像的拒绝里没有 `worker::` |
+| C1 | confine kit 的 `start`（X3d 的第一步，SF7、SF8）：意图（读写的目录、网络 none/nat/proxy、追踪、作业、环境变量）到单元、一条通道与三个流；POSIX 单元组装 bwrap（`--info-fd`、`--block-fd`、seccomp 的描述符）、接上 pasta；Windows、macOS 与镜像回答它们的后端或拒绝 | S2a | kit 的单测：一个受限的程序经通道往返、作业结束时它结束、nat 下它的网络命名空间有网关 |
+| S2b | 本机：工作进程经 C1 启动，通道在它的输入上，沙箱里 `from_input()`；描述符号码的约定（`@XLINGS_WORKER_*@`）删去 | S2a、C1 | 钩子的 e2e 与单测通过（隔离不弱于今天） |
+| S2c | 镜像：门的 `confine_start` 动词调用 C1，门监督（网络的中继、追踪的审计）；12 个 `worker::` 名字消失 | S2b | 镜像的拒绝里没有 `worker::` |
 | S3a | 不进沙箱的启动与结束：`stream::run` 一份实现（三个目标的单元删去）、root_check 的运行、旧版守护进程的结束与 init 的交接经宿主之门（`end_program`、`restart_user_space`） | — | 流与根检查的单测、门的用例通过 |
-| S3b | 会话的启动与结束（session 的监督者、pasta）改为 `os::process` 与单元；沙箱本身的启动与 S2c 同一机制（confine kit 的启动，句柄号码留在宿主一侧），net=nat 照 SF7 | S3a、S2c | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
+| S3b | 会话的启动与结束：监督者经 C1 启动沙箱，结束是单元的操作；pasta 是监督者用 `os::process` 启动的程序 | S3a、C1 | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
 | S4 | 会话的连接改为通道（broker、session、network） | S3b | 加入、交接终端、网络命名空间的 e2e 通过 |
 | S5 | 终端的模式：openkal 加 `KAL_TERM_PASS_OUTPUT`（规范与 linux、macos、windows、musl 的实现），`mcpplibs.os` 的 `raw_options::pass_output`；xlings 与 Luban 的九处改为 `raw_mode`，`make_terminal_raw`、`terminal_state`、`restore_terminal` 删去 | — | 会话里的原始模式与恢复在三个系统上通过；全屏程序在会话里画面正确 |
 | S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |
