@@ -17,3 +17,10 @@ SUBOS-CMD-WIN-QUOTING
 # places files (its completion) as copies, switches its version and removes it, leaving no file
 # and no record (#755)
 PLACE-CROSS-VOLUME
+# on Windows a command script that a bare name resolves to on PATH runs through the system's
+# cmd.exe and an argument cmd reads as syntax is refused (126), as when the script is named
+PROCESS-SCRIPT-BY-NAME
+# a shim whose program is a .bat or .cmd script runs it through cmd.exe and refuses, naming it, an
+# argument that interpreter reads as syntax (`%^&|<>"`, a line break) instead of escaping it;
+# nothing runs
+SHIM-SCRIPT-ARGV

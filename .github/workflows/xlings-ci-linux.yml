@@ -923,6 +923,10 @@ jobs:
           $tar = Get-ChildItem -Recurse root -Filter tiny.tar.gz | Select-Object -First 1
           if (-not $tar) { Write-Host "::error::no tarball from the distro job"; exit 1 }
           $env:LUBAN_TINY_TAR = $tar.FullName
+          # A lane of its own on a Windows machine (WSL 2), not the Windows CI: its run in this
+          # group must not make the group judge what only xlings-ci-windows.yml proves
+          # ([ledger.windows] hosts).
+          $env:MTEST_HOST = "windows-wsl"
           python tools/ci/tests.py run --no-host --out target/mtest/windows-wsl --count 1 -- --tag suite:wsl
           exit $LASTEXITCODE
 

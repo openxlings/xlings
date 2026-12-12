@@ -2491,7 +2491,7 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
   openkal 启动的每个程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字；同名的两个路径包有一个不进
   链接（UP-C2，kit 改名绕开）。
 
-**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的码表与 `DIAG-ACTIONS-RUNNABLE`；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
+**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的码表与 `DIAG-ACTIONS-RUNNABLE`；Windows 的台账由 xlings-ci-windows.yml 的组判定（它还没有门禁作业：今天这几条与拆分前一样不被判定；Linux 组里 WSL 车道的运行记为主机 `windows-wsl`）；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
 的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录
