@@ -67,7 +67,7 @@ UTest ViewScope__AProjectStacksOnWhatItsBaseSays{"ViewScope.AProjectStacksOnWhat
 
     // Not written: the project's layer on the shell's environment.
     auto c = layers({});
-    expect(fatal(eq(c.size(), 2uz)));
+    expect(fatal(eq(c.size(), std::size_t{2})));
     expect(eq(role_(c[0]), static_cast<int>(view::Layer::Role::Project)));
     expect(c[0].written);
     expect(eq(role_(c[1]), static_cast<int>(view::Layer::Role::Base)));
@@ -77,12 +77,12 @@ UTest ViewScope__AProjectStacksOnWhatItsBaseSays{"ViewScope.AProjectStacksOnWhat
 
     // "none": the project alone.
     c = layers({.kind = view::Base::Kind::None});
-    expect(fatal(eq(c.size(), 1uz)));
+    expect(fatal(eq(c.size(), std::size_t{1})));
     expect(eq(role_(c[0]), static_cast<int>(view::Layer::Role::Project)));
 
     // "<n>": that home environment, whichever the shell is in.
     c = layers({.kind = view::Base::Kind::Named, .name = "develop"});
-    expect(fatal(eq(c.size(), 2uz)));
+    expect(fatal(eq(c.size(), std::size_t{2})));
     expect(eq(c[1].name, std::string("develop")));
     expect(eq(c[1].dir, fs::path("/h/subos/develop")));
     expect(!c[1].written);
@@ -90,7 +90,7 @@ UTest ViewScope__AProjectStacksOnWhatItsBaseSays{"ViewScope.AProjectStacksOnWhat
     // A home environment is one layer, written.
     ask.project.reset();
     c = view::chain(view::resolve(ask), ask);
-    expect(fatal(eq(c.size(), 1uz)));
+    expect(fatal(eq(c.size(), std::size_t{1})));
     expect(eq(role_(c[0]), static_cast<int>(view::Layer::Role::Environment)));
     expect(c[0].written);
 }};
