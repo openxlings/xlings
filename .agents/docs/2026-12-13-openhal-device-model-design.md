@@ -168,8 +168,12 @@ openhal、opensal、openbus、openwx 共用一份公共模型，写在 openlifa�
 枚举，上界、版本、条款、不可用的理由是 C++26 的标注（`[[=openidl::max{128}]]`、`[[=openidl::since{0, 6}]]`），
 `openidl` 模块给出词汇（`Handle<Kind>`、`Stream<T>`、`Bounded<T, N>`）。生成器是一个 C++26 程序，用静态反射读这些
 声明（字段与名字、成员函数的参数与返回类型、枚举值、标注）。GCC 16.1 的 `-freflection` 已能读出全部这些（本方案写作时
-实测）；clang 与 MSVC 还不能，所以生成器在 Linux 与 CI 上运行，生成物是普通的 C++23 与 C，提交进仓库，CI 检查重新生成
-的结果相同，使用方在任何编译器上只编译生成物。clang 与 MSVC 支持反射之后，生成可以改在编译时进行。
+实测）。
+
+**生成是 mcpp 的一个构建插件。** openidl 带一个 mcpp 构建插件：一个包在清单里声明它的接口描述，构建时插件用 GCC 16
+（mcpp 在 Linux 与 Windows 上提供）编译并运行生成器，把生成的 C++23 模块、C 头文件、JSON 投影与用例骨架放进这次构建。
+构建这个包的工具链没有反射时（macOS 的 clang、MSVC），插件用随包发布的生成物，CI 在有 GCC 16 的主机上检查它们与重新
+生成的结果相同。其他编译器支持反射之后，插件在那里也直接生成，随包的生成物随之退出。
 
 与 TS 子集比：C++ 不多一种语言，整数宽度与上界是原生的，编译器就是解析器，与 openhal 已有的 C++ 契约一脉相承；TS 的
 工具更成熟、在三个平台都能运行生成器。TS 子集是退路：V34 的核对（模块与反射一起、模板的词汇、作为 mcpp 工具构建）
@@ -235,7 +239,7 @@ openkal 规范的内核出现后）上都跑。hal 的 CI 对每个提供者在 
 | D58 | 每个设备类一套一致性用例，对接口测，每种放置上跑同一套；剖面（桌面、嵌入式、机器）规定必需的类 | 按实现写用例 | 采纳 |
 | D59 | openhal 0.6 的结构（§8）：模型、设备类、资源接口、机器剖面、授予、一致性与生成 | 在 0.5 上逐节追加 | 采纳 |
 | D60 | 公共模型、接口描述与生成器放在 `openlifa/openidl`（新仓库）；openhal 的接口描述、生成的模块与用例在 `openlifa/openhal` | 生成器放在 openhal 里（opensal、openbus 以后还要用）；放在 base | 采纳 |
-| D61 | 接口描述用 C++ 写：模块里的声明加 C++26 标注，生成器用静态反射（GCC 16）读它，生成物是 C++23 与 C 并提交进仓库；TS 子集是退路（V34） | TS 子集作为正本（多一种语言）；FIDL、Cap'n Proto、FlatBuffers、protobuf（自带运行时，handle 不是一等类型）；自定语法 | 采纳 |
+| D61 | 接口描述用 C++ 写：模块里的声明加 C++26 标注，生成器用静态反射读它；生成由 openidl 的 mcpp 构建插件在构建时完成（GCC 16，Linux 与 Windows），没有反射的工具链用随包的生成物；TS 子集是退路（V34） | TS 子集作为正本（多一种语言）；FIDL、Cap'n Proto、FlatBuffers、protobuf（自带运行时，handle 不是一等类型）；自定语法 | 采纳 |
 
 ## 11. 风险与待核对
 
@@ -246,7 +250,7 @@ openkal 规范的内核出现后）上都跑。hal 的 CI 对每个提供者在 
 | Q9 | 反射是 C++26 的新特性，GCC 16 的实现可能有缺陷（GCC 16 的模块已遇到过） | V34 先行；生成物是普通 C++23，缺陷只影响生成器；TS 子集是退路 |
 | Q10 | K 形态在本轮没有内核可测 | 用例经生成的客户端对接口测，K 只是又一个服务端；第一个 openkal 规范的内核出现时把它加进 CI |
 | V32 | 待核对：启动时的有名字授予（经标准流上的 channel）在三个 openkal 实现上的可用性，与没有启动 channel 的程序（由 shell 启动）走运行目录汇合 | DM6 的第一步 |
-| V34 | 待核对：接口写在模块里（`import openidl;`）与反射一起用；`Handle<Kind>`、`Stream<T>` 这类模板的反射；生成器作为 mcpp 的工具构建 | DM1 的第一步 |
+| V34 | 待核对：接口写在模块里（`import openidl;`）与反射一起用；`Handle<Kind>`、`Stream<T>` 这类模板的反射；mcpp 构建插件的形状（声明、在构建中编译并运行生成器、把生成物交给这次构建）与 Windows 上的 GCC 16 | DM1 的第一步 |
 | V33 | 待核对：生成的编解码在控制面上的开销（数据面走缓冲区） | DM5 的基准用例 |
 
 ## 12. 多角度检查
@@ -270,7 +274,7 @@ openkal 规范的内核出现后）上都跑。hal 的 CI 对每个提供者在 
 |---|---|---|---|---|
 | DM0 | 本方案；主方案追加"补充二" | — | xlings | 评审通过 |
 | DM1 | V34 的核对；openlifa 公共模型（草案）与接口描述 0.1：词汇模块 `openidl`、标注、语义、版本规则、条款与用例 ID | DM0 | `openlifa/openidl` | 评审通过；比较的结论写明 |
-| DM2 | 生成器 0.1（mcpp 的工具）：§7.2 的产物；它自己的一致性用例（一份覆盖全部构造的样例描述） | DM1 | `openlifa/openidl` | 生成的 C++ 在三个平台构建，样例的往返与状态机用例通过 |
+| DM2 | 生成器 0.1 与 mcpp 构建插件：§7.2 的产物；它自己的一致性用例（一份覆盖全部构造的样例描述） | DM1 | `openlifa/openidl` | 生成的 C++ 在三个平台构建，样例的往返与状态机用例通过 |
 | DM3 | openhal 0.6 的文本（§8），与 J3 同一个版本迁到 `openlifa/openhal` | DM0 | `openlifa/openhal` | 评审通过；每条"必须"旁有用例 ID |
 | DM4 | 六类写成接口描述；生成的模块替换手写的 `openhal`、`openhal.audio`、`openhal.display`，使用方同时改，不留旧编码 | DM2、DM3 | `openlifa/openhal`；使用方在 hal、luban、xdesk 的分支 | 现有的 Luban 与 xdesk 用例不变；仓库里没有 0.5 的编码 |
 | DM5 | 六类的一致性用例；hal 的三个提供者（host、window、emu）在 S 与 X 两种放置上通过 | DM4、J8 | `openlifa/openhal`、`luban-os/hal` | `HAL-CLASS-CONFORMANCE`（每类、每种放置） |
