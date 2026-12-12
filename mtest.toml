@@ -79,10 +79,6 @@ item   = "SCOPE-FOREIGN-RECORD"
 reason = "planned: lands at checkpoint X4a"
 
 [[ledger.requirements.waiver]]
-item   = "SCOPE-PIN-PRECEDENCE"
-reason = "planned: lands at checkpoint X3g"
-
-[[ledger.requirements.waiver]]
 item   = "SCOPE-TXN-POSTCONDITION"
 reason = "planned: lands at checkpoint X3g"
 

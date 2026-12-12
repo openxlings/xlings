@@ -47,6 +47,10 @@ llvm  = { macosx = "20.1.7", windows = "19.1.0" }
 | `"none"` | 什么都没有 | 只有项目声明的 |
 | `"<name>"` | home 里的 SubOS `<name>`，不管 shell 在哪个 | 几个项目共用的一套工具链 |
 
+项目里运行的是项目声明的版本：在项目里 `xlings use` 另一个版本会被拒绝（`xvm.pinned_by_declaration`：改
+`xlings.toml` 再 `xlings install`；或者用 `-g` 作用在 shell 所在的 SubOS），声明了而还没安装的版本不会有别的版本
+代替它运行（`xlings install` 把它装好）。
+
 base 只被读：在项目里安装，装进项目自己那一层；两个项目以同一个环境为 base 时互不影响。要装进 home 的某个
 SubOS，用 `--subos <name>` 或 `-g`。
 

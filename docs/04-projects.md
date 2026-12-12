@@ -51,6 +51,11 @@ named: it is never ignored.
 | `"none"` | nothing | only what the project declares |
 | `"<name>"` | the home's SubOS `<name>`, whichever the shell is in | a toolchain several projects share |
 
+What the project declares is what runs in it: `xlings use` of another version there
+is refused (`xvm.pinned_by_declaration`: change `xlings.toml`, then `xlings install`;
+or `-g` for the shell's SubOS), and a declared version not installed yet runs
+nothing in its place (`xlings install` sets it up).
+
 A base is only read: an install inside the project goes to the project's own layer,
 and two projects on one base do not affect each other. To install into a SubOS of the
 home, use `--subos <name>` or `-g`.

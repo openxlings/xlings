@@ -878,6 +878,9 @@ public:
     [[nodiscard]] static bool project_declaration_legacy();
     // What the project stacks on (XT-9 to XT-11).
     [[nodiscard]] static const view::Base& project_base();
+    // The version the project's declaration pins `target` to, when this command acts on the
+    // project and the declaration names it (XT-7): a selection of another would not take effect.
+    [[nodiscard]] static std::optional<std::string> declared_version(std::string_view target);
     // Why the project's xlings.toml could not be read -- its line, the key -- or empty (XT-23,
     // XT-24). A command acting on the project stops with it.
     [[nodiscard]] static const std::string& project_declaration_error();

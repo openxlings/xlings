@@ -283,6 +283,22 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         return 1;
     }
 
+    // A declaration comes before the selections of its layer (design 2026-12-11 §5.4, XT-7): a
+    // version the project's declaration does not pin would be selected and never run.
+    if (const auto declared = Config::declared_version(target); declared && !version.empty() && *declared != version) {
+        diag::emit({
+            .code    = "xvm.pinned_by_declaration",
+            .summary = std::format("{} is {} in this project's declaration, so {} would not run here",
+                                   target, *declared, version),
+            .source  = Config::version_origin(target).source,
+            .facts   = { { "to switch", "change the version there, then install it" } },
+            .actions = { { "after changing the declaration", "xlings install" },
+                         { "or in the shell's SubOS instead", std::format("xlings use {} {} -g", target, version) } },
+            .nothingChanged = true,
+        });
+        return 1;
+    }
+
     // Self-heal a dangling legacy edge before planning anything.
     //
     // State written by <= 0.4.69 can carry a pairwise edge pointing at a

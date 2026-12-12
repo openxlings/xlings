@@ -308,6 +308,19 @@ UTest ConfigTest__MergedWorkspaceNamedDoesNotInheritGlobal{"ConfigTest.MergedWor
     expect(!static_cast<bool>(effective.contains("node")));
 }};
 
+// Within the project's layer the declaration comes before its selections (XT-5): a `use` there
+// does not outrank what the project declares.
+UTest ConfigTest__TheProjectsDeclarationComesBeforeItsSelections{"ConfigTest.TheProjectsDeclarationComesBeforeItsSelections", clause{"SCOPE-PIN-PRECEDENCE"}, [] {
+    xlings::xvm::Workspace globalWs{{"gcc", "15.1.0"}, {"node", "22.0.0"}};
+    xlings::xvm::Workspace declared{{"gcc", "14.2.0"}};
+    xlings::xvm::Workspace selected{{"gcc", "13.1.0"}, {"cmake", "3.30.0"}};
+    for (const auto mode : {xlings::ProjectSubosMode::Anonymous, xlings::ProjectSubosMode::Named}) {
+        auto effective = xlings::Config::merged_workspace(globalWs, declared, selected, mode);
+        expect(eq(effective["gcc"], "14.2.0"));
+        expect(eq(effective["cmake"], "3.30.0"));
+    }
+}};
+
 UTest ConfigTest__MergedVersionsProjectOverridesGlobal{"ConfigTest.MergedVersionsProjectOverridesGlobal", [] {
     xlings::xvm::VersionDB globalDb;
     xlings::xvm::add_version(globalDb, "gcc", "15.1.0", "/global/gcc-15");

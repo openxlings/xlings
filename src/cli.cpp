@@ -2963,6 +2963,7 @@ int dispatch_(int argc, char* argv[]) {
     // global view (every version every subos has ever installed).
     actions["use"] = [&stream](const cmdline::ParsedArgs& args) -> int {
         apply_global_opts_(args);
+        if (args.is_flag_set("global")) Config::set_force_global_scope(true);
         auto n = args.positional_count();
         if (n == 0) {
             log::error("missing target argument");

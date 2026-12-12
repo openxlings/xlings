@@ -169,3 +169,28 @@ E2E ProjectDeclaration__WhatCannotBeReadStopsWhatActsOnTheProject{"ProjectDeclar
     expect(eq(broken.exit_code, 1)) << broken.transcript();
     expect(ne(broken.transcript().find("xlings.toml:2"), std::string::npos)) << broken.transcript();
 }};
+
+E2E ProjectDeclaration__TheDeclarationComesBeforeItsLayersSelections{"ProjectDeclaration.TheDeclarationComesBeforeItsLayersSelections", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-PIN-PRECEDENCE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("project-pin");
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");
+    expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
+    expect(fatal(eq(in_(home, project, {"install", "demo@2.0.0", "-y"}).exit_code, 0)));
+    // A selection the declaration overrides is refused, and what runs is the declared version.
+    const auto use = in_(home, project, {"use", "demo", "2.0.0"});
+    expect(eq(use.exit_code, 1)) << use.transcript();
+    expect(ne(use.transcript().find("demo is 1.0.0 in this project's declaration"), std::string::npos)) << use.transcript();
+    expect(ne(use.transcript().find("xlings use demo 2.0.0 -g"), std::string::npos)) << use.transcript();
+    auto ran = program_(home, project, "demo");
+    expect(ne(ran.out.find("demo 1.0.0"), std::string::npos)) << ran.transcript();
+    // A declared version not installed in the project: no other version runs in its place (#765).
+    expect(fatal(eq(in_(home, project, {"remove", "demo@2.0.0", "-y"}).exit_code, 0)));
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"2.0.0\"\n");
+    ran = program_(home, project, "demo");
+    expect(ne(ran.exit_code, 0)) << ran.transcript();
+    expect(eq(ran.out.find("demo 1.0.0"), std::string::npos)) << ran.transcript();
+    expect(ne(ran.transcript().find("demo@2.0.0 is the version this project asks for"), std::string::npos)) << ran.transcript();
+    expect(eq(in_(home, project, {"install"}).exit_code, 0));
+    ran = program_(home, project, "demo");
+    expect(ne(ran.out.find("demo 2.0.0"), std::string::npos)) << ran.transcript();
+}};

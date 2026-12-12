@@ -1105,6 +1105,13 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
 
     // Resolve version (fuzzy match)
     auto resolved_version = match_version(db, program_name, version);
+    // A version the project declares is the project's only once it is installed there: a payload
+    // another scope registered is not this scope's (#765, XT-15).
+    if (!resolved_version.empty() && Config::declared_version(program_name)) {
+        const auto it = installed.find(program_name);
+        if (it == installed.end() || std::ranges::find(it->second, resolved_version) == it->second.end())
+            resolved_version.clear();
+    }
     if (resolved_version.empty()) {
         // The user did not type this version. Something pinned it -- most
         // often a project `.xlings.json` -- and before `version_source` there

@@ -2571,6 +2571,9 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
   指出那一行），从不忽略。人写的 `.xlings.json` 照旧可用；第一次写项目的命令由它写出 `xlings.toml`（toml++ 写），
   把命名环境的状态带到 `.xlings/`（命名项目的命令从此在 PATH 上，#764），两个文件并存时说一次。`SCOPE-BASE`、
   `SCOPE-LEGACY-FILE` 不再豁免。JSON 一律直接用 mcpp-index 的 `nlohmann.json`（`xlings.libs.json` 删除）。
+- **声明先于选择（X3g 的一部分，§5.4）**：项目这一层里声明在它的选择之后合并，所以项目声明的就是运行的；`use` 一个
+  声明不钉的版本是 `xvm.pinned_by_declaration`（两条出路：改声明再 `install`，或 `use … -g`，`use` 因此有了
+  `-g`）；声明了而在项目里没装的版本不会由别处登记的载荷代替运行（#765）。`SCOPE-PIN-PRECEDENCE` 不再豁免。
 
 **余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
 X3a 的余下（`Scope` 类型、`view::resolve`/`chain`、home 与环境的 `xlings.toml`、作用域路径的 lint、接口 B 的世代与

@@ -107,7 +107,8 @@ const CommandSpec& root() {
             {"why", "Show why a dependency resolved to the version it did", {},
                 {{"package", "Installed package name", true}, {"dep", "Optional dependency name", false}}, {}, {}, Level::More},
             {"use", "Switch tool version", {}, {{"target", "Tool name", true}, {"version", "Optional version", false}},
-                {{"-a, --all", "Show every subos"}, {"--strict", "Require a coherent release"}}, {}},
+                {{"-a, --all", "Show every subos"}, {"--strict", "Require a coherent release"},
+                 {"-g, --global", "Switch in the shell's SubOS, not the project's"}}, {}},
             {"config", "Show or modify configuration", {}, {},
                 {{"--lang <LANG>", "Set language"}, {"--mirror <MIRROR>", "Set mirror"}, {"--runtime <LIBC@VERSION>", "Pin this home's default runtime (glibc@2.44.3), or follow the newest installed (glibc@latest)"}, {"--ui-mode <MODE>", "Set UI mode (cli/tui/auto)"}, {"--theme <THEME>", "Set colour theme (name, path, or list)"}, {"--interactive <BOOL>", "Inline prompts in tui mode"}, {"--update-notice <BOOL>", "Say when a newer xlings is published"}, {"--add-xpkg <FILE>", "Add package recipe"}, {"--list-xpkg", "List local recipes and how they relate to the synced index"}, {"--remove-xpkg <NAME>", "Remove one local recipe"}, {"--clear-xpkg <all|stale|refused>", "Remove local recipes (all; stale = identical/behind the synced index; refused = the catalog does not take them)"}, {"--index-repo <NS:URL>", "Add index repository"}, {"--rm-index-repo <NAME>", "Remove index repository"}, {"--add-archives <DIR>", "Add a directory whose files are taken by content before the network"}, {"--rm-archives <DIR>", "Remove an archive directory"}}, {}},
             {"subos", "Manage SubOS environments", {}, {}, {}, {

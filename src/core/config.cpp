@@ -1331,16 +1331,18 @@ void Config::reload_state_() {
                                                          const xvm::Workspace& projectWorkspace,
                                                          const xvm::Workspace& projectSubosWorkspace,
                                                          ProjectSubosMode mode) {
+    // Within the project's layer the declaration comes before its selections (design 2026-12-11
+    // §5.4, XT-5): what the project declares is what runs, a `use` there notwithstanding.
     if (mode == ProjectSubosMode::Named) {
-        auto ws = projectWorkspace;
-        merge_workspace_into_(ws, projectSubosWorkspace);
+        auto ws = projectSubosWorkspace;
+        merge_workspace_into_(ws, projectWorkspace);
         return ws;
     }
 
     if (mode == ProjectSubosMode::Anonymous) {
         auto ws = globalWorkspace;
-        merge_workspace_into_(ws, projectWorkspace);
         merge_workspace_into_(ws, projectSubosWorkspace);
+        merge_workspace_into_(ws, projectWorkspace);
         return ws;
     }
 
@@ -1740,13 +1742,6 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     // worse than saying nothing -- it sends the user to edit a file that is
     // not in control.
     if (self.acts_on_project_()) {
-        if (claims(self.projectSubosWorkspace_)) {
-            // NOT `fromProjectManifest`: a bare `xlings install` does not read
-            // this file, so offering it as the fix would exit 0 and change
-            // nothing here.
-            return { display_path(self.project_subos_dir_() / ".xlings.json"),
-                     false };
-        }
         if (claims(self.projectWorkspace_)) {
             // The project manifest is the layer users actually hand-edit, so
             // name the field too -- "which file" is half an answer when the
@@ -1761,6 +1756,13 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
                          ? "./xlings.toml  ->  [workspace] " + target
                          : "./.xlings.json  ->  workspace." + target,
                      true };
+        }
+        if (claims(self.projectSubosWorkspace_)) {
+            // NOT `fromProjectManifest`: a bare `xlings install` does not read
+            // this file, so offering it as the fix would exit 0 and change
+            // nothing here.
+            return { display_path(self.project_subos_dir_() / ".xlings.json"),
+                     false };
         }
         // What the project stacks on (XT-9 to XT-11): `none`, nothing; a named base, its file.
         if (self.projectBase_.kind == view::Base::Kind::None) return {};
@@ -1838,6 +1840,14 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 }
 
 [[nodiscard]] const view::Base& Config::project_base() { return instance_().projectBase_; }
+
+[[nodiscard]] std::optional<std::string> Config::declared_version(std::string_view target) {
+    auto& self = instance_();
+    if (!self.acts_on_project_()) return std::nullopt;
+    const auto it = self.projectWorkspace_.find(std::string(target));
+    if (it == self.projectWorkspace_.end() || it->second.empty()) return std::nullopt;
+    return it->second;
+}
 
 [[nodiscard]] const std::string& Config::project_declaration_error() { return instance_().projectDeclarationError_; }
 

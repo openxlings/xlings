@@ -443,6 +443,18 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
     s.take(s.raised(s.run({"use", "demo"}), "xvm.not_in_subos"));
     s.env.erase("XLINGS_ACTIVE_SUBOS");
 
+    // A use the project's declaration would override: change the declaration and install, or
+    // switch in the shell's SubOS.
+    const auto pinned = home.root() / "pinned";
+    tk::write_file(pinned / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");
+    s.cwd = pinned;
+    expect(fatal(eq(s.run({"install"}).exit_code, 0)));
+    const auto refused = s.run({"use", "demo", "3.0.0"});
+    tk::write_file(pinned / "xlings.toml", "[workspace]\ndemo = \"3.0.0\"\n");   // the change the label asks for
+    s.take(s.raised(refused, "xvm.pinned_by_declaration"));
+    s.cwd.clear();
+    runs("demo", pinned, "3.0.0");
+
     // A name on PATH that nothing declares or records: find its package.
     shim("demo4");
     s.take(s.raised(s.program(bin / "demo4", home.root()), "xvm.not_in_subos"));
