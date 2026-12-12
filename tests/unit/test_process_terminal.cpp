@@ -128,24 +128,51 @@ UTest ProcessTerminal__AStreamedChildHasNoTerminalToAskOn{"ProcessTerminal.AStre
     expect(eq(px::exit_status(status), 0)) << kWhy;
 }};
 
+namespace {
+
+// This program again as the child `name' (given `path'), started as its own image so that it takes
+// its stop word over itself; its identifier, to send the request to.
+int start_copy(std::string_view name, const std::filesystem::path& path) {
+    const auto command = child_command(name, std::vector<std::string>{path.string()});
+    const int pid = px::fork();
+    if (pid == 0) {
+        (void)px::exec(command.front(), command);
+        px::exit_now(127);
+    }
+    expect(fatal(ge(pid, 0)));
+    return pid;
+}
+
+}  // namespace
+
+// A program that took its stop word over (D36): the request ends the child's unit, the run answers
+// 130, and the program then ends as the request would have ended it.
+child process_terminal_request_child{"process-terminal-request", [](std::vector<std::string> args) {
+    xlings::platform::take_over_stop(std::nullopt);
+    const int rc = xlings::platform::run_shell_unattended(
+        std::format("echo $$ > '{}'; exec sleep 60", args.at(0)));
+    if (rc != 130) return 80;
+    xlings::platform::end_as_requested();
+    return 0;   // not reached: the request ends the program
+}};
+
+// A program that took its stop word over with a grace and never finishes in order.
+child process_terminal_grace_child{"process-terminal-grace", [](std::vector<std::string> args) {
+    xlings::platform::take_over_stop(std::chrono::milliseconds(300));
+    std::ofstream(args.at(0)) << "armed";
+    std::this_thread::sleep_for(std::chrono::seconds(30));
+    return 0;
+}};
+
 UTest ProcessTerminal__ARequestToEndEndsAnUnattendedChildAndThenTheCaller{"ProcessTerminal.ARequestToEndEndsAnUnattendedChildAndThenTheCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = xlings::test::Home::isolated("unattended-ctrl-c");
     const auto started = home.dir() / "started";
-    const int pid = px::fork();
-    expect(fatal(ge(pid, 0)));
-    if (pid == 0) {
-        // A program that took its stop word over (D36): the request ends the child's unit, the run
-        // answers 130, and the program then ends as the request would have ended it. The request is
-        // SIGTERM, one of the three the stop word takes (Ctrl-C, SIGTERM, the terminal closing): a
-        // CI runner starts its steps with Ctrl-C ignored, and a request the starter ignored stays so
-        // (openkal's take-over rule) in this process and in what it forks.
-        xlings::platform::take_over_stop(std::nullopt);
-        const int rc = xlings::platform::run_shell_unattended(
-            std::format("echo $$ > '{}'; exec sleep 60", started.string()));
-        if (rc != 130) px::exit_now(80);
-        xlings::platform::end_as_requested();
-        px::exit_now(0);   // not reached: the request ends the program
-    }
+    // The program is a fresh copy of this one (the child below), not a fork: a forked process keeps
+    // the state of a stop word this one may already watch, without the thread that watches it. The
+    // request is SIGTERM, one of the three the stop word takes (Ctrl-C, SIGTERM, the terminal
+    // closing): a CI runner starts its steps with Ctrl-C ignored, and a request the starter ignored
+    // stays so (openkal's take-over rule).
+    const int pid = start_copy("process-terminal-request", started);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (!std::filesystem::exists(started) && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -172,14 +199,7 @@ UTest ProcessTerminal__ARequestToEndEndsAnUnattendedChildAndThenTheCaller{"Proce
 UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTerminal.AProgramThatDoesNotFinishIsEndedAfterItsGrace", tag{"area:platform"}, clause{"PROCESS-STOP-WORD"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = xlings::test::Home::isolated("stop-grace");
     const auto armed = home.dir() / "armed";
-    const int pid = px::fork();
-    expect(fatal(ge(pid, 0)));
-    if (pid == 0) {
-        xlings::platform::take_over_stop(std::chrono::milliseconds(300));
-        std::ofstream(armed) << "armed";
-        std::this_thread::sleep_for(std::chrono::seconds(30));   // never finishes in order
-        px::exit_now(0);
-    }
+    const int pid = start_copy("process-terminal-grace", armed);   // a fresh copy, as above
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     while (!std::filesystem::exists(armed) && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));

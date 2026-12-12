@@ -41,50 +41,53 @@ int run(const std::vector<std::string>& argv,
         }
     }
     auto& child = *started;
+    // Each stream is read by a thread of its own, as it arrives: where the system cannot bound a
+    // read of a pipe (Windows) a read waits for its stream alone, and one stream waited on in turn
+    // with the other would hold back what the other already said. The callback hears one stream
+    // at a time, in chunks of at most 4096 bytes (stream.cppm).
+    std::mutex speaking;
+    std::atomic<bool> stop{false};
+    std::atomic<int> finished{0};   // readers that met their stream's end
+    const auto reader = [&](bool error) {
+        struct Done { std::atomic<int>& n; ~Done() { ++n; } } done{finished};
+        while (!stop.load()) {
+            auto chunk = error ? child.read_error_for(std::chrono::milliseconds{50})
+                               : child.read_output_for(std::chrono::milliseconds{50});
+            if (!chunk) return;
+            if (!*chunk) continue;
+            if ((*chunk)->empty()) return;
+            std::lock_guard hold(speaking);
+            const std::string_view all = **chunk;
+            for (std::size_t at = 0; at < all.size(); at += 4096)
+                output(error ? "stderr" : "stdout", all.substr(at, 4096));
+        }
+    };
+    std::jthread out_reader(reader, false), err_reader(reader, true);
     bool was_cancelled = false;
     std::chrono::steady_clock::time_point term_sent{};
     constexpr auto kCancelGrace = std::chrono::seconds(10);
-    // Both streams read in turn, each for a moment, the callback hearing one at a time; once the
-    // program ended its unit is ended too, and what is still in the pipes is read for a second at
-    // most: a descendant that kept a stream open does not hold the caller.
-    bool out_open = true, err_open = true;
     std::optional<os::process::exit_status> status;
-    std::optional<std::chrono::steady_clock::time_point> drain_deadline;
-    const auto read_one = [&](bool& open, bool error) {
-        if (!open) return;
-        auto chunk = error ? child.read_error_for(std::chrono::milliseconds{10})
-                           : child.read_output_for(std::chrono::milliseconds{10});
-        if (!chunk) { open = false; return; }
-        if (!*chunk) return;
-        if ((*chunk)->empty()) { open = false; return; }
-        // The callers' bound: a chunk of at most 4096 bytes (stream.cppm).
-        const std::string_view all = **chunk;
-        for (std::size_t at = 0; at < all.size(); at += 4096)
-            output(error ? "stderr" : "stdout", all.substr(at, 4096));
-    };
-    for (;;) {
-        read_one(out_open, false);
-        read_one(err_open, true);
-        if (!status && cancelled && cancelled()) {
+    while (!status) {
+        if (cancelled && cancelled()) {
             // Asked to end first (it finishes the step it is in and says so), ended by force only
             // when it has not after a while (design 2026-10-21 §7.3, J7).
             const auto now = std::chrono::steady_clock::now();
             if (!was_cancelled) { was_cancelled = true; term_sent = now; child.terminate(); }
             else if (now - term_sent >= kCancelGrace) child.kill();
         }
-        if (!status) {
-            // Both streams closed while it runs: wait for its end a moment at a time instead.
-            auto ended = out_open || err_open ? child.try_wait() : child.wait_for(std::chrono::milliseconds{20});
-            if (!ended) return 125;
-            if (*ended) {
-                status = **ended;
-                child.end_unit();
-                drain_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-            }
-        }
-        if (status && !out_open && !err_open) break;
-        if (drain_deadline && std::chrono::steady_clock::now() >= *drain_deadline) break;
+        auto ended = child.wait_for(std::chrono::milliseconds{20});
+        if (!ended) { child.end_unit(); stop.store(true); return 125; }   // the readers meet their ends
+        if (*ended) status = **ended;
     }
+    // What it left running ends with it, and what is still in the pipes is read for a second at
+    // most: a descendant that kept a stream open does not hold the caller.
+    child.end_unit();
+    const auto drained_by = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (finished.load() < 2 && std::chrono::steady_clock::now() < drained_by)
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    stop.store(true);
+    out_reader.join();
+    err_reader.join();
     if (was_cancelled) return 130;
     return status->shell_code();
 }
