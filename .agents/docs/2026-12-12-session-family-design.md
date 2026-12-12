@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 实施中：S1、S2a、S3a、C1、S2b、S2c 完成；S3b、S4、S5、S6 待做 |
+| 状态 | 实施中：S1、S2a、S3a、C1、S2b、S2c 完成（镜像的拒绝由 37 个降到 13 个：会话的连接、终端的模式与几处零散的调用）；S3b、S4、S5、S6 待做 |
 | 上位设计 | `2026-12-11-ecosystem-reference-architecture-design.md` §4.4（D37、D39）、§6.1（D40）、§8（D36）、§10.2（M7）；`2026-12-12-host-door-design.md` |
 | 完成的标志 | `x86_64-openkal` 的 xlings 镜像通过 `okld check`（今天拒绝 37 个名字）；钩子的隔离不弱于今天（现有 e2e）；三个系统的 CI 一次 |
 
