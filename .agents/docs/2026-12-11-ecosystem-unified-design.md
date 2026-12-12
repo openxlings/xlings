@@ -2484,14 +2484,15 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
   约束）进 `base/`。机器接口的 `diagnostic` 数据事件带整条记录（特性 `diagnostics`）。cmdline 0.5.0：短选项连写等于
   分开写，未声明的短选项退出 2（`CLI-SHORT-CLUSTER`）；V17 没有差异。
 - **测试（X1c，D43）**：需求是 mtest 的台账文件（`tests/ledgers/`、`luban/tests/ledgers/`，一行一个，说明在上方的
-  注释），未实现的经 `mtest.toml` 的 waiver 写明原因；只有 Windows 能证明的与 Luban 的由台账的 `hosts`、`tags`
-  （mtest 0.11.6）说明证据在哪里；门禁是 `mtest gate --group`。`tests/` 下的自定义目录归入标准布局。
+  注释），未实现的经 `mtest.toml` 的 waiver 写明原因；每本台账由证据所在的 CI 组判定（台账的 `hosts`、`tags`，
+  mtest 0.11.6）：xlings 与 Luban 的需求由 Linux 工作流的组，只有 Windows 能证明的由 Windows 工作流自己的组；门禁是
+  `mtest gate --group`。`tests/` 下的自定义目录归入标准布局。
 - **上游**：openkal 0.26.4 一族、openkal-platform 0.32.6、`mcpplibs.os` 0.4.12 与 0.4.13、mtest 0.11.6 已发布并进
   两个索引（CN 镜像已读回）。找到并带测试修复的：Windows 上流式运行的子程序脱离控制台（UP-W1）；被忽略的信号留给经
   openkal 启动的每个程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字；同名的两个路径包有一个不进
   链接（UP-C2，kit 改名绕开）。
 
-**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的码表与 `DIAG-ACTIONS-RUNNABLE`；Windows 的台账由 xlings-ci-windows.yml 的组判定（它还没有门禁作业：今天这几条与拆分前一样不被判定；Linux 组里 WSL 车道的运行记为主机 `windows-wsl`）；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
+**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的码表与 `DIAG-ACTIONS-RUNNABLE`；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
 的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录

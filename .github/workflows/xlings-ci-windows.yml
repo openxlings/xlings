@@ -490,6 +490,16 @@ jobs:
           Write-Host "::error::unit tests failed (see the 'Build and run unit tests' step)"
           exit 1
 
+      # This CI group's gate: what only Windows proves ([ledger.windows], whose `hosts` is this
+      # system) is met by a passing case of this group; the other ledgers are the Linux group's
+      # and are noted, not judged, here.
+      - name: Gate (Windows' ledger)
+        if: always() && steps.unit.outcome == 'success'
+        shell: pwsh
+        run: |
+          mtest gate --group $env:GITHUB_RUN_ID --set full
+          exit $LASTEXITCODE
+
   # Luban OS on Windows, for real (part 4 §11.3): a Luban system in the Luban
   # host machine on the runner's WSL 2. The hosted runner has nested
   # virtualization, which WSL 2 needs, but GitHub does not promise it: a

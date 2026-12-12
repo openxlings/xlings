@@ -32,15 +32,19 @@ resources = ["serial:fixture-index"]
 # file is met by a passing case's clause (`clause{"ID"}`) over the runs of a group of a set that runs
 # every case (`full`), or waived below with its reason; a waiver a case has made stale fails the gate.
 # An isolation requirement is met only by a case that runs a real sandbox, which states
-# `clause{"isolation:ID"}` beside the ID. Windows' are judged by a group with a run on Windows;
-# Luban's by a group whose runs selected its cases (tag `luban`, left out while Luban's CI is paused).
+# `clause{"isolation:ID"}` beside the ID. Each ledger is judged by the CI group its evidence is in
+# (`hosts`): the Linux workflow's for xlings' and Luban's requirements, the Windows workflow's for
+# what only Windows proves; Luban's also only where its cases were selected (tag `luban`, left out
+# while Luban's CI is paused).
 [ledger.requirements]
 file     = "tests/ledgers/requirements.txt"
 evidence = "clauses"
+hosts    = ["linux"]
 
 [ledger.isolation]
 file     = "tests/ledgers/isolation.txt"
 evidence = "clauses"
+hosts    = ["linux"]
 
 [ledger.windows]
 file     = "tests/ledgers/windows.txt"
@@ -50,6 +54,7 @@ hosts    = ["windows"]
 [ledger.luban]
 file     = "luban/tests/ledgers/luban.txt"
 evidence = "clauses"
+hosts    = ["linux"]
 tags     = ["luban"]
 
 # Requirements designed and not met yet: what each waits for.
