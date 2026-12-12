@@ -175,7 +175,7 @@ bool end_program(std::uint64_t id, std::chrono::milliseconds grace) {
 
 std::expected<std::pair<os::channel::stream, os::channel::stream>, std::string>
 confine_start(const ConfineStart& r) {
-    auto a = client().call("confine_start", json{{"argv", r.argv}, {"env", r.env}, {"pasta", r.pasta},
+    auto a = client().call("confine_start", json{{"argv", r.argv}, {"env", r.env}, {"pasta", r.pasta},   // tool-ok: a JSON key
                                                  {"proxy_url", r.proxy_url}, {"trace", r.trace},
                                                  {"audit_log", r.audit_log.string()},
                                                  {"audit_required", r.audit_required}});
