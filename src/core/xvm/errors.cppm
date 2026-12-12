@@ -75,8 +75,6 @@ struct NotInSubos {
     // Versions this home has for `target`, in any subos. Rendered newest-first
     // and capped by diag::candidates.
     std::vector<std::string> versionsElsewhere;
-    // Subos names that DO have it, when the caller took the trouble to look.
-    std::vector<std::string> otherSubos;
     // The version to offer installing here. Empty picks the newest of
     // `versionsElsewhere`.
     std::string suggestedVersion;

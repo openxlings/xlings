@@ -121,4 +121,83 @@ nlohmann::json to_json(const Diagnostic& d) {
     return std::nullopt;
 }
 
+bool matches(std::string_view shape, std::string_view command) {
+    // Split the shape into its literal parts; a hole stands for at least one character.
+    std::vector<std::string_view> parts;
+    std::size_t at = 0;
+    while (true) {
+        const auto open = shape.find('{', at);
+        if (open == std::string_view::npos) { parts.push_back(shape.substr(at)); break; }
+        const auto close = shape.find('}', open);
+        if (close == std::string_view::npos) return false;
+        parts.push_back(shape.substr(at, open - at));
+        at = close + 1;
+    }
+    if (parts.size() == 1) return command == parts.front();
+    if (!command.starts_with(parts.front()) || !command.ends_with(parts.back())) return false;
+    if (command.size() < parts.front().size() + parts.back().size() + (parts.size() - 1)) return false;
+    // Each hole takes at least one character; the literal parts between are found in order.
+    std::size_t pos = parts.front().size();
+    const auto end = command.size() - parts.back().size();
+    for (std::size_t i = 1; i + 1 < parts.size(); ++i) {
+        const auto found = command.find(parts[i], pos + 1);
+        if (found == std::string_view::npos || found + parts[i].size() > end) return false;
+        pos = found + parts[i].size();
+    }
+    return pos < end;
+}
+
+const Way* way_of(const Row& row, const Action& action) {
+    // Of the ways a command fits, the one whose shape says the most of it (`... --force -y` over
+    // `... -y`, whose hole would take `--force` too).
+    const auto literal = [](std::string_view shape) {
+        std::size_t n = 0;
+        bool hole = false;
+        for (const char c : shape) {
+            if (c == '{') hole = true;
+            else if (c == '}') hole = false;
+            else if (!hole) ++n;
+        }
+        return n;
+    };
+    const Way* best = nullptr;
+    for (const auto& w : row.ways)
+        if (w.label == action.label && matches(w.shape, action.command)
+            && (!best || literal(w.shape) > literal(best->shape)))
+            best = &w;
+    return best;
+}
+
+std::optional<std::string> check(std::span<const Row> table, const Diagnostic& d) {
+    const auto row = std::ranges::find(table, std::string_view{d.code}, &Row::code);
+    if (row == table.end()) return std::format("'{}' is not in the code table", d.code);
+    if (std::ranges::find(row->levels, d.level) == row->levels.end())
+        return std::format("'{}' is emitted as {}, which its row does not have", d.code, to_string(d.level));
+    for (const auto& a : d.actions) {
+        if (a.command.contains('<') && a.command.contains('>'))
+            return std::format("'{}': the way '{}' has a placeholder: {}", d.code, a.label, a.command);
+        if (!way_of(*row, a))
+            return std::format("'{}': '{}' -> '{}' is not a way of its row", d.code, a.label, a.command);
+    }
+    return std::nullopt;
+}
+
+std::string_view to_string(Reach reach) { return reach == Reach::Here ? "here" : "elsewhere"; }
+
+nlohmann::json to_json(std::span<const Row> table) {
+    nlohmann::json rows = nlohmann::json::array();
+    for (const auto& r : table) {
+        nlohmann::json levels = nlohmann::json::array();
+        for (const auto l : r.levels) levels.push_back(std::string(to_string(l)));
+        nlohmann::json ways = nlohmann::json::array();
+        for (const auto& w : r.ways)
+            ways.push_back({{"label", std::string(w.label)}, {"shape", std::string(w.shape)},
+                            {"reach", std::string(to_string(w.reach))}});
+        rows.push_back({{"code", std::string(r.code)}, {"levels", std::move(levels)},
+                        {"meaning", std::string(r.meaning)}, {"ways", std::move(ways)},
+                        {"proof", std::string(r.proof)}});
+    }
+    return rows;
+}
+
 }  // namespace luban::diag

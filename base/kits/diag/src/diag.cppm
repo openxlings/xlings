@@ -98,4 +98,44 @@ struct Diagnostic {
 // a warning or an error with no way out, a label that is not ASCII), or nothing.
 [[nodiscard]] std::optional<std::string> validate(const Diagnostic& d);
 
+// ─── A program's code table (design 2026-12-11 §6.4.1) ─────────────────────
+//
+// Each code a program emits is one row: its level (or levels, where the situation decides), what it
+// means, and its ways out. A way is a label and the shape of its command -- the command with
+// `{...}` where the emitting site fills in what it knows (`xlings install {package}`). The table is
+// the program's; the row type and the check are here, so every program's codes are the same shape.
+
+// Where a way's command runs: where the diagnostic was shown, or where its label says (the
+// administrator, the host, a terminal someone answers, a machine with a network).
+enum class Reach { Here, Elsewhere };
+
+struct Way {
+    std::string_view label;
+    std::string_view shape;
+    Reach reach { Reach::Here };
+};
+
+struct Row {
+    std::string_view code;
+    std::vector<Level> levels;     // the first is the usual one
+    std::string_view meaning;      // one sentence: what happened
+    std::vector<Way> ways;
+    std::string_view proof;        // the scenario that runs every way; empty for a row with none
+};
+
+// Whether `command` has the shape `shape`: the literal parts in order, each `{...}` standing for
+// one or more characters.
+[[nodiscard]] bool matches(std::string_view shape, std::string_view command);
+
+// The way of `row` that `action` is (its label, and a command of that way's shape; of several, the
+// shape with the most literal text), or nothing.
+[[nodiscard]] const Way* way_of(const Row& row, const Action& action);
+
+// Why `d` does not fit its row of `table` (no row, another level, a way the row does not have, a
+// command with a `<...>` placeholder), or nothing.
+[[nodiscard]] std::optional<std::string> check(std::span<const Row> table, const Diagnostic& d);
+
+[[nodiscard]] std::string_view to_string(Reach reach);
+[[nodiscard]] nlohmann::json to_json(std::span<const Row> table);
+
 }  // namespace luban::diag

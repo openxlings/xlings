@@ -20,6 +20,7 @@ import xlings.core.home_config;
 import xlings.libs.json;
 import xlings.core.log;
 import xlings.core.diag;
+import xlings.core.diag.codes;
 import xlings.core.uimode;
 import xlings.theme;
 import xlings.runtime;
@@ -716,8 +717,8 @@ void show_upgrade_notice_once_() {
         }
     }
     d.actions.push_back({ "fix", "xlings self doctor --fix" });
-    d.actions.push_back({ "details", std::format("xlings self doctor   (log: {})",
-                                                 Config::display_path(Config::paths().homeDir / "logs" / "upgrade.ndjson")) });
+    d.facts.push_back({ "log", Config::display_path(Config::paths().homeDir / "logs" / "upgrade.ndjson") });
+    d.actions.push_back({ "details", "xlings self doctor" });
     if (outcome->canGoBack && !outcome->firstRecord)
         d.actions.push_back({ "or go back", std::format("xlings use xlings {}", outcome->from) });
     diag::emit(d);
@@ -1111,7 +1112,7 @@ std::optional<std::string> choose_setting_value_(EventStream& stream,
     }
 
     diag::emit({
-        .code    = std::string("cli.") + std::string(setting.key) + "_needs_value",
+        .code    = "cli.setting_needs_value",
         .summary = std::format("--{} needs a value", setting.key),
         .facts   = {
             { "values", joined },
@@ -1257,10 +1258,9 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                         .source  = probe.empty() ? std::string{}
                                                  : Config::display_path(probe),
                         .facts   = { diag::candidates("available", known,
-                                                      known.size()) },
-                        .actions = { { "see them", "xlings config --theme list" },
-                                     { "or point at a file",
-                                       "xlings config --theme ./my-theme.json" } },
+                                                      known.size()),
+                                     { "or a file", "the path of a theme's .json" } },
+                        .actions = { { "see them", "xlings config --theme list" } },
                         .nothingChanged = true,
                     });
                     return 2;
@@ -1710,7 +1710,7 @@ void load_configured_theme_() {
             .source  = Config::display_path(path),
             .facts   = { { "using instead", "the built-in default" } },
             .actions = { { "list what is available", "xlings config --theme list" },
-                         { "or go back to default", "xlings config --theme default" } },
+                         { "go back to default", "xlings config --theme default" } },
         });
         return;
     }
@@ -1725,8 +1725,9 @@ void load_configured_theme_() {
             .code    = "theme.unreadable",
             .summary = "the configured theme file could not be read",
             .source  = Config::display_path(path),
-            .facts   = { { "using instead", "the built-in default" } },
-            .actions = { { "check permissions", "ls -l " + path.string() } },
+            .facts   = { { "using instead", "the built-in default" },
+                         { "check", "its permissions" } },
+            .actions = { { "go back to default", "xlings config --theme default" } },
         });
         return;
     }
@@ -1739,28 +1740,30 @@ void load_configured_theme_() {
         diag::Diagnostic d {
             .level  = diag::Level::Warn,
             .source = Config::display_path(path),
+            .facts  = { { "using instead", "the parts that parsed, the default for the rest" } },
+            .actions = { { "go back to default", "xlings config --theme default" } },
         };
         switch (issue.kind) {
             case theme::LoadIssue::Kind::BadJson:
                 d.code = "theme.bad_json";
                 d.summary = "the theme file is not valid JSON";
-                d.actions = { { "using instead", "the built-in default" } };
+                d.facts = { { "using instead", "the built-in default" } };
                 break;
             case theme::LoadIssue::Kind::UnknownSlot:
                 d.code = "theme.unknown_slot";
                 d.summary = std::format("'{}' is not a colour slot", issue.detail);
                 if (!issue.suggestion.empty()) {
-                    d.actions = { { "did you mean", issue.suggestion } };
+                    d.facts.push_back({ "did you mean", issue.suggestion });
                 } else {
-                    d.actions = { { "valid slots",
+                    d.facts.push_back({ "valid slots",
                         "accent, alt, success, warn, error, text, muted, "
-                        "border, surface" } };
+                        "border, surface" });
                 }
                 break;
             default:
                 d.code = "theme.bad_color";
                 d.summary = std::format("'{}' is not a colour", issue.detail);
-                d.actions = { { "expected", "#RRGGBB or #RGB" } };
+                d.facts.push_back({ "expected", "#RRGGBB or #RGB" });
                 break;
         }
         diag::emit(d);
@@ -1866,7 +1869,7 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
                 .summary = s.place == where::Place::Sandbox
                     ? "E_PERMISSION: only the owner, outside the sandbox, can do this"
                     : "E_PERMISSION: this computer's store is its owner's: do it on the host",
-                .actions = { { s.place == where::Place::Sandbox ? "outside the sandbox" : "on the host", "xlings" + line } },
+                .actions = { { "as the owner, on the host", "xlings" + line } },
             });
             return subos::broker::kExitPermission;
         case where::Way::NoBroker:
@@ -2011,6 +2014,11 @@ int dispatch_(int argc, char* argv[]) {
     if (argc == 2
         && std::string_view{argv[1]} == "--xpkg-api-json") {
         std::println("{}", xim::xpkg_interface_json().dump());
+        return 0;
+    }
+    if (argc == 2
+        && std::string_view{argv[1]} == "--diagnostic-codes-json") {
+        std::println("{}", luban::diag::to_json(diag::codes::table()).dump());
         return 0;
     }
     using namespace mcpplibs;
@@ -2228,7 +2236,8 @@ int dispatch_(int argc, char* argv[]) {
                     .code    = "cli.bad_ui_mode",
                     .summary = std::format("'{}' is not a UI mode", uiModeFlag),
                     .facts   = { { "valid", "cli, tui, auto" } },
-                    .actions = { { "try", "xlings --ui-mode tui list" } },
+                    .actions = { { "set one", "xlings config --ui-mode tui" },
+                                 { "for one command", "xlings --ui-mode tui list" } },
                 });
                 return 2;
             }
@@ -2590,13 +2599,13 @@ int dispatch_(int argc, char* argv[]) {
                 std::string name;
                 for (int i = 3; i < fargc && name.empty(); ++i)
                     if (fargv[i][0] != '-') name = fargv[i];
+                if (name.empty()) name = "default";
                 diag::emit({
                     .code    = "subos.interactive_in_agent_mode",
                     .summary = "`subos use` without --cmd opens an interactive shell, "
                                "and in agent mode nothing waits for input",
-                    .actions = { { "run a command", std::format("xlings subos exec {} -- <command...>",
-                                                                name.empty() ? "<name>" : name) },
-                                 { "keep a session", std::format("xlings subos start {}", name.empty() ? "<name>" : name) } },
+                    .actions = { { "run a command in it", std::format("xlings subos exec {} -- xlings list", name) },
+                                 { "keep a session", std::format("xlings subos start {}", name) } },
                 });
                 return 2;
             }

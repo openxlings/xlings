@@ -11,6 +11,7 @@
 // the logger's own continuation indent is already covered by test_log_line.cpp.
 import std;
 import xlings.core.diag;
+import xlings.core.diag.codes;
 import xlings.libs.json;
 
 import mcpplibs.mtest;
@@ -203,3 +204,72 @@ UTest Diag__AnObserverHearsEveryDiagnosticAsTheObject{"Diag.AnObserverHearsEvery
     expect(eq(j.at("level").get<std::string>(), "note"));
 }};
 
+
+// ─── The code table (design 2026-12-11 §6.4.1) ─────────────
+UTest Diag__AWayIsItsLabelAndACommandOfItsShape{"Diag.AWayIsItsLabelAndACommandOfItsShape", clause{"DIAG-CODE-TABLE"}, [] {
+    using luban::diag::matches;
+    expect(matches("xlings list", "xlings list"));
+    expect(!matches("xlings list", "xlings list -a"));
+    expect(matches("xlings install {package}", "xlings install llvm@22.1.8"));
+    expect(!matches("xlings install {package}", "xlings install "));   // a hole is at least one character
+    expect(matches("xlings use {program} {version}", "xlings use gcc 15.1.0"));
+    expect(!matches("xlings use {program} {version}", "xlings use gcc"));
+    expect(matches("xlings remove {package} --subos {subos} -y", "xlings remove d --subos dev -y"));
+    // A hole takes what is between the literal parts, spaces too ("dev --force"): the table lists
+    // the --force way as its own shape so the reference shows it, not to tell the two apart.
+    expect(matches("xlings remove {package} --subos {subos} -y", "xlings remove d --subos dev --force -y"));
+    const luban::diag::Row remove{"demo.remove", {Level::Error}, "m",
+                                  {{"to proceed", "xlings remove {package} --subos {subos} -y"},
+                                   {"to proceed", "xlings remove {package} --subos {subos} --force -y"}}, "Demo.Case"};
+    const auto* way = luban::diag::way_of(remove, Action{"to proceed", "xlings remove d --subos dev --force -y"});
+    expect(fatal(static_cast<bool>(way)));
+    expect(eq(std::string(way->shape), "xlings remove {package} --subos {subos} --force -y"));
+    expect(matches("sudo xlings {command}", "sudo xlings update"));
+    expect(!matches("sudo xlings {command}", "xlings update"));
+
+    const luban::diag::Row row{"demo.code", {Level::Error, Level::Warn}, "m",
+                               {{"install it", "xlings install {package}"}}, "Demo.Case"};
+    const std::vector<luban::diag::Row> table{row};
+    Diagnostic d{.level = Level::Warn, .code = "demo.code", .summary = "s",
+                 .actions = {Action{"install it", "xlings install demo@1.0"}}};
+    expect(!static_cast<bool>(luban::diag::check(table, d)));
+    d.level = Level::Note;
+    expect(static_cast<bool>(luban::diag::check(table, d)));   // a level the row does not have
+    d.level = Level::Error;
+    d.actions = {Action{"install it", "xlings install <package>"}};
+    expect(static_cast<bool>(luban::diag::check(table, d)));   // a placeholder is not a command
+    d.actions = {Action{"to proceed", "re-run with -y"}};   // prose, as this used to say
+    expect(static_cast<bool>(luban::diag::check(table, d)));   // prose is not a way of the row
+    d.code = "demo.other";
+    d.actions.clear();
+    expect(static_cast<bool>(luban::diag::check(table, d)));   // a code the table does not have
+}};
+
+// Every code the product writes is a row, and every row is a code the product writes: the source
+// is read for the literals a Diagnostic's code is given (`.code = "..."`, `d.code = "..."`).
+UTest Diag__TheTableIsEveryCodeTheProductEmits{"Diag.TheTableIsEveryCodeTheProductEmits", clause{"DIAG-CODE-TABLE"}, [] {
+    namespace fs = std::filesystem;
+    const auto root = fs::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path();
+    const std::regex literal(R"re(\.code\s*=\s*"([a-z_]+\.[a-z_.]+)")re");
+    std::set<std::string> emitted;
+    for (const auto* dir : {"src", "modules", "apps"}) {
+        for (const auto& e : fs::recursive_directory_iterator(root / dir)) {
+            const auto ext = e.path().extension();
+            if (!e.is_regular_file() || (ext != ".cpp" && ext != ".cppm")) continue;
+            if (e.path().filename() == "diag_codes.cpp") continue;
+            std::ifstream in(e.path());
+            std::stringstream text;
+            text << in.rdbuf();
+            const auto content = text.str();
+            for (auto it = std::sregex_iterator(content.begin(), content.end(), literal); it != std::sregex_iterator(); ++it)
+                emitted.insert((*it)[1].str());
+        }
+    }
+    // Codes of other shapes than a Diagnostic's: an event's kind (`gui.*`) and xvm's errors.
+    std::erase_if(emitted, [](const std::string& c) { return c.starts_with("gui."); });
+    std::set<std::string> rows;
+    for (const auto& r : xlings::diag::codes::table()) rows.insert(std::string(r.code));
+    for (const auto& c : emitted) expect(static_cast<bool>(rows.contains(c))) << c << " is emitted and has no row";
+    for (const auto& c : rows) expect(static_cast<bool>(emitted.contains(c))) << c << " has a row and is emitted nowhere";
+    expect(ge(rows.size(), std::size_t{30}));
+}};

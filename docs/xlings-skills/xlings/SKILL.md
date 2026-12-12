@@ -61,7 +61,9 @@ change the user asked for: removing a SubOS deletes the user's files.
 
 ## When xlings misbehaves
 
-1. Read the error: its code and the commands under it are the first remedy.
+1. Read the error: its code and the commands under it are the first remedy;
+   each command runs as written. `xlings --diagnostic-codes-json` lists every
+   code and its ways out; `XLINGS_TRACE=diag` prints a diagnostic's record.
 2. Look closer: `xlings self doctor`, `xlings self log` (the latest
    operations), `-v` on the command; `xlings --version` when a shim is odd.
 3. Work around, and say that you did: `xlings self doctor --fix`,

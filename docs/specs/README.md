@@ -30,7 +30,8 @@ The command reference is generated from the command tree:
 [xlings](../generated/command-reference.md),
 [luban](../generated/luban-command-reference.md). The hook interface's
 reference is generated from libxpkg's interface manifest:
-[xpkg hook API](../generated/xpkg-hook-api.md).
+[xpkg hook API](../generated/xpkg-hook-api.md). The diagnostic codes are generated from the code
+table: [diagnostic codes](../generated/diagnostic-codes.md).
 
 "xpkg manifest v1" ([xpkg-manifest-v1.md](xpkg-manifest-v1.md)) is replaced by
 [the xpkg format](xpkg.md); the old address points there.

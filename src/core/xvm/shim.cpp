@@ -1173,8 +1173,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                 // already on the `from` row two lines up, and an action row
                 // that restates its own context is how these blocks get long
                 // enough that nobody finishes reading them.
-                d.actions.push_back({ "or change the pin",
-                                      "edit the file above" });
+                d.facts.push_back({ "to change the pin", "edit the file above" });
             }
         }
         diag::emit(d);

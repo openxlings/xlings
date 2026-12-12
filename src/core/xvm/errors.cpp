@@ -289,20 +289,6 @@ diag::Diagnostic not_in_subos(const NotInSubos& what) {
         return d;
     }
 
-    // Naming the subos that DO have it is worth more than listing versions,
-    // because it turns "why is this missing" into a two-word answer, so it
-    // goes first when the caller bothered to look.
-    if (!what.otherSubos.empty()) {
-        std::string list;
-        for (const auto& n : what.otherSubos) {
-            if (!list.empty()) list += ", ";
-            list += n;
-        }
-        d.facts.push_back({ "installed in subos", std::move(list) });
-        d.actions.push_back({ "switch there",
-            std::format("xlings subos use {}", what.otherSubos.front()) });
-    }
-
     if (!what.versionsElsewhere.empty()) {
         d.facts.push_back(diag::candidates(
             "installed elsewhere", what.versionsElsewhere, 6,

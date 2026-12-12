@@ -102,11 +102,13 @@ enum class WhenNobodyCanAnswer {
 };
 
 // Returns true to proceed. On refusal it has already emitted the diagnostic;
-// `*rc` carries the exit code the command should return.
+// `*rc` carries the exit code the command should return. `again` is the command
+// that answers it (the one asked, with `-y`): what a refusal offers.
 bool confirmed_or_refused_(EventStream& stream, std::string id,
                            std::string question, std::string defaultValue,
                            std::string_view what,
-                           WhenNobodyCanAnswer policy, int* rc) {
+                           WhenNobodyCanAnswer policy, int* rc,
+                           std::string_view again = {}) {
     PromptEvent req;
     req.id = std::move(id);
     req.question = std::move(question);
@@ -133,7 +135,7 @@ bool confirmed_or_refused_(EventStream& stream, std::string id,
                 .code    = "cli.needs_confirmation",
                 .summary = "this needs confirmation, and there is nobody to ask",
                 .facts   = { { "what it would do", std::string(what) } },
-                .actions = { { "to proceed", "re-run with -y" } },
+                .actions = { { "to proceed", std::string(again) } },
                 .nothingChanged = true,
             });
             *rc = 2;
@@ -1055,7 +1057,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                         std::vector<diag::Action> actions{
                             { "name one", std::format("xlings install {}", options.front()) }};
                         if (more > 0)
-                            actions.push_back({ std::format("{} more", more), std::format("xlings search {}", target) });
+                            actions.push_back({ "the rest", std::format("xlings search {}", target) });
                         diag::emit({
                             .code    = "xim.ambiguous_target",
                             .summary = std::format(
@@ -2336,7 +2338,8 @@ int cmd_remove_resolved_(const std::string& target,
                 "n",
                 std::format("remove {}{} from subos '{}'",
                             displayName, suffix, subos),
-                WhenNobodyCanAnswer::Refuse, &rc)) {
+                WhenNobodyCanAnswer::Refuse, &rc,
+                std::format("xlings remove {} --subos {}{} -y", target, subos, force ? " --force" : ""))) {
             return rc;
         }
     }
@@ -2982,7 +2985,8 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
                 "n",
                 std::format("remove {} version(s) of {} older than {}", going.size(),
                             bareName, threshold),
-                WhenNobodyCanAnswer::Refuse, &rc)) {
+                WhenNobodyCanAnswer::Refuse, &rc,
+                std::format("xlings remove {} --older-than {} -y", bareName, threshold))) {
             return rc;
         }
     }
@@ -3241,9 +3245,9 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
                 .level   = diag::Level::Note,
                 .code    = "xim.subos_unreadable",
                 .summary = std::format(
-                    "{} subos could not be read and are not shown here: {}; "
-                    "see `xlings self doctor`",
+                    "{} subos could not be read and are not shown here: {}",
                     unreadableSubos.size(), names),
+                .actions = { { "see why", "xlings self doctor" } },
             });
         }
     }
@@ -3542,7 +3546,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                                        target),
                 .facts   = { diag::candidates("candidates", names, names.size()) },
                 .actions = more > 0 ? std::vector<diag::Action>{ { "name one", std::format("xlings info {}", names.front()) },
-                                                                { std::format("{} more", more), std::format("xlings search {}", target) } }
+                                                                { "the rest", std::format("xlings search {}", target) } }
                                     : std::vector<diag::Action>{ { "name one", std::format("xlings info {}", names.front()) } },
                 .nothingChanged = true,
             });

@@ -774,6 +774,39 @@ read    = ["${home}/Android/Sdk"]       # 默认：只读的 store 与系统的�
 | `xim.payload_not_in_store` | error | 登记的身份在本 home 的 store 里没有（F2） | `xlings install <包>@<版本>` |
 | `cli.unknown_option` | error（退出 2） | 像选项的词不是选项（F6） | 相近的选项；要把它当值时写在 `--` 之后 |
 
+#### 6.4.1 码表与它的检查（X2d 的落地）
+
+- **码表**：`xlings.core.diag.codes`（`src/core/diag_codes.cppm`）里一张表，一行一个码：级别、含义（一句）、
+  出路。每条出路是 `label`、命令的形状（`xlings install {target}`：`{…}` 是发出时填入的部分）与它在哪里运行。
+  发出的提示由 `codes::check` 对照这一行：码在表里，级别相同，每条出路的 `label` 是这一行的，命令合乎形状、
+  没有 `<…>` 占位、不是一句话。`emit` 对不符合的在 debug 级报告（与 `validate` 一样：提示照常给用户）。
+- **出路在哪里运行**：`here`（就在提示出现的地方）；`elsewhere`（`label` 说的别处：管理员、宿主、能回答的终端、
+  有网络的机器，宿主上的另一个程序如 `luban upgrade` 也是）。`here` 的出路由场景用例原样运行并达到 `label` 说的
+  结果；停在一个没人能回答的确认上的，按它自己的提示（`cli.needs_confirmation` 的出路，带 `-y` 的同一条命令）
+  回答。`elsewhere` 的命令由它那个程序的命令树检查（`sudo` 一词除外：命令路径存在，写出的每个选项是那个命令的），
+  它在别处的运行是那里的测试的事（broker、宿主之门、`self install`）。
+- **记录可得**：`XLINGS_TRACE=diag` 把每条提示的整条记录（`to_json`）写到 stderr（`[trace:diag] {…}`），
+  在命令解析之前发出的也一样；操作日志开着时同一条记录是它的 `diagnostic` 行（`xlings self log` 读得到）。
+  场景用例读这条记录，不解析文本。
+- **文档由表生成**：`xlings --diagnostic-codes-json`（plumbing，与 `--command-reference-json` 同类）生成
+  `docs/generated/diagnostic-codes.md`；脚本检查它不过期，并按两棵命令树检查每个形状的命令路径。
+  `docs/specs/diagnostics.md` 与 agent 手册指向它。
+- **表与源码一致**：单元用例扫描产品源码里写出的每个码，与表比对，两边都不能多。
+- **每行有证明**：有出路的行写明证明它的场景用例（`proof`）；那个用例结束时断言它运行过这一行的每条出路。
+  没有出路的行（note）不需要场景。
+
+落地时改正的出路（它们不能原样运行）：主题的三个码把"用什么代替""合法的槽""颜色的写法"放进事实，出路是
+`xlings config --theme default`；`cli.needs_confirmation` 的出路是加上 `-y` 的那条命令本身，不是"re-run with -y"；
+`self.upgrade_pending` 的 `details` 是 `xlings self doctor`，日志的路径是事实；`xim.download_*` 与
+`subos.interactive_in_agent_mode` 填入真实的包名与 SubOS 名，不留 `<package>`、`<name>`；`xim.subos_unreadable`
+的 `self doctor` 从结论里移到出路；同一个码的同一种出路只有一个 `label`（`subos.owner_only`、`cli.bad_ui_mode`、
+`xim.ambiguous_target`）。场景还找到：`config --ui-mode <坏值>` 总被全局选项先拒绝，它的 `set one` 从未出现过
+（全局的拒绝现在两条都给）；`xvm.not_in_subos` 的 `switch there` 没有调用方填它（删去）；`cli.<键>_needs_value`
+是随键变化的码（合成 `cli.setting_needs_value`，键是事实）。
+
+还不是这个形状的：命令里直接打印的错误与 `ErrorEvent`（例如包名有歧义时的候选、视图里"系统的索引不可用"），
+它们有出路但不是 `Diagnostic`、不在码表里。改成提示是 X2d 的余下部分（与 luban 的提示改用同一个类型一起）。
+
 ## 7. 程序格式与运行器（通用）
 
 ### 7.1 概念
@@ -2481,7 +2514,10 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
 - **base（X2c、X2d，D42、D44）**：opencaps（`luban.opencaps`）、guard（`luban.guard`）、命令行的模型（`luban.climodel`、
   `luban.climodel.cmdline`；xlings 的命令树以 using 声明说它的词汇）、事件模型与日志（`luban.journal`，原
   `xlings.observe`）、i18n 的 kit（`luban.i18n`，包名 `luban.i18nkit`）、提示的形状（`luban.diag`：类型、文本、记录与
-  约束）进 `base/`。机器接口的 `diagnostic` 数据事件带整条记录（特性 `diagnostics`）。cmdline 0.5.0：短选项连写等于
+  约束，以及码表的行与检查）进 `base/`。机器接口的 `diagnostic` 数据事件带整条记录（特性 `diagnostics`）。
+  码表（§6.4.1）：xlings 的 38 个码各是一行，`docs/generated/diagnostic-codes.md` 由它生成；`test_diag_actions` 的
+  13 个场景触发每个码、原样运行每条出路（`DIAG-ACTIONS-RUNNABLE` 不再豁免）；`XLINGS_TRACE=diag` 与日志的
+  `diagnostic` 行给出整条记录。cmdline 0.5.0：短选项连写等于
   分开写，未声明的短选项退出 2（`CLI-SHORT-CLUSTER`）；V17 没有差异。
 - **测试（X1c，D43）**：需求是 mtest 的台账文件（`tests/ledgers/`、`luban/tests/ledgers/`，一行一个，说明在上方的
   注释），未实现的经 `mtest.toml` 的 waiver 写明原因；每本台账由证据所在的 CI 组判定（台账的 `hosts`、`tags`，
@@ -2492,7 +2528,7 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
   openkal 启动的每个程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字；同名的两个路径包有一个不进
   链接（UP-C2，kit 改名绕开）。
 
-**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的码表与 `DIAG-ACTIONS-RUNNABLE`；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
+**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
 的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录

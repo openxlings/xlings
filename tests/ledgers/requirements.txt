@@ -1099,13 +1099,23 @@ ENV-SANDBOX-DECLARED
 # when no back end can enforce the declared isolation the program does not start and
 # env.isolation_unavailable gives a runnable way out; it never runs unconfined
 ENV-SANDBOX-UNAVAILABLE
-# every diagnostic code's every action command runs as written in the scenario that raises it and
-# reaches what its label says
+# every way out of every diagnostic code runs as written in the scenario that raises it and reaches
+# what its label says; a way whose label puts it elsewhere (the administrator, the host, a terminal
+# someone answers, a machine with a network) is a command of that program's command tree, checked
+# there with the words the diagnostic gave
 DIAG-ACTIONS-RUNNABLE
 # a diagnostic is one shape (luban.diag, base): its record carries the level, the code, the summary, the
 # source, the facts, the actions each with its command, and whether nothing changed -- the object its
 # text is rendered from
 DIAG-RECORD
+# every code a diagnostic of xlings carries is one row of the code table (xlings.core.diag.codes) and
+# every row's code is emitted somewhere; each diagnostic fits its row (level, ways, a command of the
+# way's shape, no placeholder); the reference (docs/generated/diagnostic-codes.md) is generated from
+# the table and is not stale; every way's command path and options are in its program's command tree
+DIAG-CODE-TABLE
+# XLINGS_TRACE=diag writes every diagnostic's whole record to stderr, also one emitted before the
+# command is parsed; an operation's journal has it as a `diagnostic` line
+DIAG-RECORD-TRACE
 # [runners] in a scope's declaration selects a format's runner by package and version; it never
 # brings a command
 RUNNER-SCOPE-CONFIG

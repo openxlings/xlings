@@ -3,6 +3,9 @@ module xlings.core.diag;
 import std;
 import xlings.core.log;
 import xlings.core.version_order;
+import xlings.core.diag.codes;
+import luban.journal;
+import nlohmann.json;
 
 namespace xlings::diag {
 
@@ -32,6 +35,15 @@ void emit(const Diagnostic& d) {
         log::debug("[diag] '{}' violates the diagnostic contract: {}",
                    d.code.empty() ? "<no code>" : d.code, *why);
     }
+
+    // And against its row of the code table (§6.4.1), the same way: the scenarios that run every
+    // way fail on it, the user still gets the diagnostic.
+    if (auto why = luban::diag::check(codes::table(), d)) {
+        log::debug("[diag] {}", *why);
+    }
+    // The whole record, for whoever asks (`XLINGS_TRACE=diag`) and for the operation's journal.
+    if (luban::journal::trace_enabled("diag")) luban::journal::trace("diag", to_json(d).dump());
+    luban::journal::ops::event("diagnostic", to_json(d));
 
     const auto text = gShowCodes_ && !d.code.empty() ? d.code + ": " + render(d) : render(d);
     switch (d.level) {

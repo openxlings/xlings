@@ -131,10 +131,6 @@ item   = "ENV-SANDBOX-UNAVAILABLE"
 reason = "planned: lands at checkpoint X3i"
 
 [[ledger.requirements.waiver]]
-item   = "DIAG-ACTIONS-RUNNABLE"
-reason = "planned: lands at checkpoint X2d"
-
-[[ledger.requirements.waiver]]
 item   = "RUNNER-SCOPE-CONFIG"
 reason = "planned: lands at checkpoint X4a"
 
@@ -338,6 +334,14 @@ tags = ["suite:contract-scripts"]
 command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_xpkg_hook_api.py --xlings ${XLINGS_BIN}"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
+
+[programs."contract-scripts/test_generated_diagnostic_codes"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_diagnostic_codes.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[cases."contract-scripts/test_generated_diagnostic_codes"]
+clauses = ["DIAG-CODE-TABLE"]
 
 [programs."contract-scripts/test_cli_spec_parity"]
 command = ["bash", "-c", "python3 tests/unit/scripts/test_cli_spec_parity.py --xlings ${XLINGS_BIN}"]
