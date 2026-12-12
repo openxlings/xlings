@@ -19,6 +19,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.commands;
 import xlings.core.xim.commands;
 import xlings.subos.gpu;
+import xlings.subos.door;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
 import xlings.subos.manifest;
@@ -390,7 +391,8 @@ void warn_sandbox_without_gpu_(const std::string& name, bool gpu,
     if (gpu) return;
     auto w = xlings::subos::graphics::read_graphics_wiring(Config::subos_dir(name));
     if (!w.has_dispatch()) return;
-    if (!xlings::subos::gpu::host_has_gpu_devices()) return;
+    const auto devices = xlings::subos::door::devices("gpu");
+    if (!devices || devices->nodes.empty()) return;
     stream.emit(DataEvent{"tip", nlohmann::json{
         {"message",
          "this subos has a GL stack but the sandbox exposes no GPU device; "

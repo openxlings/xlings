@@ -292,6 +292,13 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
         }
     }
 
+    // The GPU a grant asked for and the host door did not give (H2): judged with the rest, so
+    // --no-degrade (or a policy's `needs`) refuses where it would otherwise enter without it.
+    for (auto it = s.degraded.begin(); it != s.degraded.end();) {
+        if (it->dimension != "gpu") { ++it; continue; }
+        unmet.push_back(*it);
+        it = s.degraded.erase(it);
+    }
     sp::Refusal refusal;
     for (auto& u : unmet) {
         if (u.need == policy::Need::Must) refusal.missing.push_back(u);

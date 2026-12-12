@@ -5,12 +5,10 @@ import xlings.subos.home_view;
 import xlings.subos.intent;
 import xlings.subos.policy;
 import xlings.subos.spec;
-import xlings.subos.gpu;
 
 namespace xlings::confine::common {
 
 namespace policy = xlings::subos::policy;
-namespace gpu = xlings::subos::gpu;
 using sp::MountKind;
 
 std::string posix(const fs::path& p) { return p.generic_string(); }
@@ -95,14 +93,14 @@ void instance_files(std::vector<sp::MountOp>& m, const HomeView& home, const in:
         m.push_back({MountKind::Bind, posix(i.id.etc_dir / f), std::string("/etc/") + f});
 }
 
-std::vector<sp::MountOp> gpu_mounts(const in::Intent& i) {
-    std::vector<sp::MountOp> m;
-    auto args = gpu::passthrough_args([&](const std::string& p) { return i.exists(p); });
-    for (std::size_t k = 0; k + 2 < args.size(); k += 3) {
-        auto kind = args[k] == "--dev-bind" ? MountKind::DevBind : MountKind::RoBind;
-        m.push_back({kind, args[k + 1], args[k + 2]});
-    }
-    return m;
+void gpu_grant(const in::Intent& i, sp::SandboxSpec& s) {
+    for (const auto& node : i.gpu_nodes) s.mounts.push_back({MountKind::DevBind, node, node});
+    for (const auto& view : i.gpu_views) s.mounts.push_back({MountKind::RoBind, view, view});
+    if (i.gpu_nodes.empty())
+        s.degraded.push_back({"gpu",
+                              i.gpu_absent.empty() ? std::string("this machine has no GPU device to give")
+                                                   : i.gpu_absent,
+                              "", i.need("gpu")});
 }
 
 void proxy_env(sp::SandboxSpec& s) {

@@ -124,6 +124,8 @@ std::optional<std::string> restart_user_space() { return std::string("no init to
 std::optional<std::string> unanswered(std::string_view verb) {
     if (verb == "owner" || verb == "own") return std::string("owners are not numbers on Windows");
     if (verb == "restart_user_space") return std::string("only a Linux machine's init hands user space over");
+    if (verb == "devices")
+        return std::string("a device is given to an environment by binding its node, which only Linux's sandboxes do");
     return std::nullopt;
 }
 

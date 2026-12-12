@@ -15,6 +15,7 @@ import xlings.subos.home_view;
 import xlings.subos.rootfs;
 import xlings.subos.caps;
 import xlings.subos.gpu;
+import xlings.subos.door;
 import xlings.subos.ports;
 
 namespace xlings::home::domain_producer {
@@ -432,9 +433,10 @@ std::expected<std::vector<std::string>, std::string> command(const Domain& domai
     // composed in software, the domain's /dev having no render node). Only
     // the device nodes; /sys is bound read-only above.
     if (arguments.size() >= 2 && arguments[0] == "subos" && (arguments[1] == "use" || arguments[1] == "exec" || arguments[1] == "start")) {
-        const auto gpu = subos::gpu::passthrough_args();
-        for (std::size_t k = 0; k + 2 < gpu.size(); ++k)
-            if (gpu[k] == "--dev-bind") { argv.insert(argv.end(), {gpu[k], gpu[k + 1], gpu[k + 2]}); k += 2; }
+        if (const auto devices = subos::door::devices("gpu")) {
+            const auto gpu = subos::gpu::passthrough_args(devices->nodes, {});
+            argv.insert(argv.end(), gpu.begin(), gpu.end());
+        }
     }
     argv.insert(argv.end(), {"--clearenv",
         "--setenv", "XLINGS_HOME", domain.logicalHome.string(), "--setenv", "HOME", domain.logicalHome.string(),

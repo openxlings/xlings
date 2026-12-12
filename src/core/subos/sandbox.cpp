@@ -708,6 +708,15 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     if (preferred_backend == "proot") request.preferred = spec::Backend::Proot;
     if (preferred_backend == "landlock") request.preferred = spec::Backend::Landlock;
     if (gpu) request.grants.insert("gpu");
+    // The host's GPU, as the host door gives it (H2): asked only when it is granted.
+    if (gpu || pol.grants.contains("gpu")) {
+        if (auto devices = subos::door::devices("gpu")) {
+            request.gpu_nodes = std::move(devices->nodes);
+            request.gpu_views = std::move(devices->views);
+        } else {
+            request.gpu_absent = devices.error();
+        }
+    }
     if constexpr (platform::is_posix) request.interactive = platform::stdin_is_terminal();
     if (!cmd.empty()) request.argv = {request.shell, "-c", cmd};
     else if (!opts.argv.empty()) request.argv = opts.argv;
@@ -1180,6 +1189,14 @@ nlohmann::json preview(const std::string& name, const policy::Policy& pol, Event
     const auto dir = Config::paths().homeDir / "subos" / name;
     spec::Request request{ .instance = name, .instance_dir = dir, .user = user,
                            .storage = to_spec_storage_(read_storage_mode_(dir)) };
+    if (pol.grants.contains("gpu")) {
+        if (auto devices = subos::door::devices("gpu")) {
+            request.gpu_nodes = std::move(devices->nodes);
+            request.gpu_views = std::move(devices->views);
+        } else {
+            request.gpu_absent = devices.error();
+        }
+    }
     const auto host_caps = caps::probe(home, ports);
     nlohmann::json out;
     auto compiled = xlings::confine::compile(pol, home, host_caps, request);

@@ -207,6 +207,9 @@ ISO-MUST-SHOULD
 ISO-NO-DEGRADE
 # --allow <grant> opens exactly one named capability
 ISO-GRANTS
+# a granted GPU is what the host door gives (`devices gpu`): its nodes bound as devices, /sys
+# read-only; none given, the sandbox enters without it and says why, and --no-degrade refuses
+ISO-GPU-DOOR
 # nat and proxy network attempts are journaled before the supervisor permits them
 OBS-NET
 

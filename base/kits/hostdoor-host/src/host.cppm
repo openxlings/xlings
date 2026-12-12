@@ -8,7 +8,7 @@ export import luban.hostdoor;
 
 export namespace luban::hostdoor::host {
 
-// identity, home_of, owner, own, writable, can_ask, elevate: each offered where this system
+// identity, home_of, owner, own, writable, can_ask, elevate, devices: each offered where this system
 // answers it, and declined with the reason where it does not. An environment adds its own
 // verbs to the provider it is given (the external programs' table is SubOS's).
 hostdoor::Provider provider();
@@ -22,6 +22,18 @@ struct Invoker {
     std::string user;
 };
 std::optional<Invoker> parse_sudo(std::string_view uid, std::string_view gid, std::string_view user);
+
+// THE HOST'S DEVICES GIVEN TO AN ENVIRONMENT (`devices', H2 of the openkal layered design):
+// where a sandbox or a root is given a device by binding its node (Linux), the nodes of a kind
+// this machine has -- for `gpu': NVIDIA's control, UVM and modeset nodes and one per GPU, the DRM
+// directory (every vendor's render and card nodes), WSL's /dev/dxg -- and the views the driver
+// reads beside them (/sys, read-only). Nothing of the kind here is an answer: an empty list.
+// `exists' is the filesystem's question, a seam for the tests.
+struct DeviceNodes {
+    std::vector<std::string> nodes;
+    std::vector<std::string> views;
+};
+std::optional<DeviceNodes> device_nodes(std::string_view kind, const std::function<bool(const std::string&)>& exists);
 
 // What `elevate' answers when nobody can be asked and no right is held without a question
 // (sysexits' EX_NOPERM): the command was not run.

@@ -82,6 +82,15 @@ bool end_program(std::uint64_t id, std::chrono::milliseconds grace = std::chrono
 // not be asked.
 std::optional<std::string> restart_user_space();
 
+// The host's devices of a kind an environment is given (`devices`, H2): their nodes and the
+// views beside them, bound as they are; empty lists where this machine has none. The reason
+// where devices are not given here (a system whose sandboxes bind no node).
+struct Devices {
+    std::vector<std::string> nodes;
+    std::vector<std::string> views;
+};
+std::expected<Devices, std::string> devices(std::string_view kind);
+
 // A hook worker the host door's program starts confined for this program (an image's; session
 // family design S2c): the door holds its unit, its proxy relay and its audits, and hands back the
 // exchange's two pipes (requests written, answers read).

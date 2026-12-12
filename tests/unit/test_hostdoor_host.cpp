@@ -110,6 +110,29 @@ UTest HostDoorHost__AProgramIsEndedByItsIdentifier{"HostDoorHost.AProgramIsEnded
     if constexpr (!os::is_linux) expect(door.unavailable("restart_user_space").has_value());
 }};
 
+UTest HostDoorHost__TheDevicesOfAKindAreTheNodesThisMachineHas{"HostDoorHost.TheDevicesOfAKindAreTheNodesThisMachineHas", tag{"area:hostdoor"}, clause{"ISO-GPU-DOOR"}, [] {
+    // The answer from what exists: WSL's GPU alone is a GPU; none at all is an empty list.
+    const auto wsl = hostdoor::host::device_nodes("gpu", [](const std::string& p) { return p == "/dev/dxg"; });
+    expect(fatal(static_cast<bool>(wsl)));
+    expect(eq(wsl->nodes, std::vector<std::string>{"/dev/dxg"}));
+    expect(eq(wsl->views, std::vector<std::string>{"/sys"}));
+    const auto none = hostdoor::host::device_nodes("gpu", [](const std::string&) { return false; });
+    expect(fatal(static_cast<bool>(none)));
+    expect(static_cast<bool>(none->nodes.empty()));
+    expect(!static_cast<bool>(hostdoor::host::device_nodes("camera", [](const std::string&) { return true; })));
+    // The verb: answered where a sandbox binds a node (Linux), declined with its reason elsewhere.
+    const auto provider = hostdoor::host::provider();
+    hostdoor::Client door{hostdoor::in_process(provider)};
+    if constexpr (os::is_linux) {
+        auto a = door.call("devices", hostdoor::json{{"kind", "gpu"}});
+        expect(fatal(static_cast<bool>(a))) << a.reason;
+        expect(a.value.at("nodes").is_array());
+        expect(door.call("devices", hostdoor::json{{"kind", "camera"}}).kind == hostdoor::Answer::Kind::Failed);
+    } else {
+        expect(door.unavailable("devices").has_value());
+    }
+}};
+
 // The door program an image starts (D4): the same answers over the channel at its input as in
 // this process, the SubOS environment's tool verb with them.
 UTest HostDoorHost__TheDoorProgramAnswersOverAChannel{"HostDoorHost.TheDoorProgramAnswersOverAChannel", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, cap::xlings_bin, [] {

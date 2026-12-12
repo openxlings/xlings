@@ -90,6 +90,11 @@ struct Request {
     std::function<std::string(std::string_view)> host_resolve;
     // Whether a host path is a device node, likewise.
     std::function<bool(std::string_view)> host_device;
+    // The host's GPU as the host door gives it (`devices gpu`, H2): its nodes and the views beside
+    // them, or why none is given; asked only when the GPU is granted.
+    std::vector<std::string> gpu_nodes;
+    std::vector<std::string> gpu_views;
+    std::string gpu_absent;
     std::vector<MountOp> root_mounts; // Owner-checked, private skeleton and exact RO leaves.
     Persist persist { Persist::All };     // a root's state after the session
     // Who logs in to a root (part 3 §6.1): its passwd's answer. root unless

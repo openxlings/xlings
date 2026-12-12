@@ -184,6 +184,17 @@ confine_start(const ConfineStart& r) {
     return std::pair{std::move(a.streams[0]), std::move(a.streams[1])};
 }
 
+std::expected<Devices, std::string> devices(std::string_view kind) {
+    auto a = client().call("devices", json{{"kind", std::string(kind)}});
+    if (!a) return std::unexpected(a.reason.empty() ? std::string("the host door did not answer") : a.reason);
+    Devices d;
+    for (const auto* key : {"nodes", "views"})
+        if (auto it = a.value.find(key); it != a.value.end() && it->is_array())
+            for (const auto& v : *it)
+                if (v.is_string()) (std::string_view(key) == "nodes" ? d.nodes : d.views).push_back(v.get<std::string>());
+    return d;
+}
+
 std::optional<std::string> restart_user_space() {
     auto a = client().call("restart_user_space");
     if (a) return std::nullopt;

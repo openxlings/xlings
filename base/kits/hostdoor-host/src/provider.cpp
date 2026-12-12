@@ -57,6 +57,23 @@ std::optional<Invoker> parse_sudo(std::string_view uid, std::string_view gid, st
     return Invoker{*u, *g, std::string(user)};
 }
 
+std::optional<DeviceNodes> device_nodes(std::string_view kind, const std::function<bool(const std::string&)>& exists) {
+    if (kind != "gpu") return std::nullopt;
+    DeviceNodes out;
+    const auto node = [&](std::string path) {
+        if (exists(path)) out.nodes.push_back(std::move(path));
+    };
+    // NVIDIA's single nodes, then one per GPU (16: an 8-GPU node with room).
+    for (const auto* n : {"/dev/nvidiactl", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools", "/dev/nvidia-modeset"}) node(n);
+    for (int i = 0; i < 16; ++i) node("/dev/nvidia" + std::to_string(i));
+    // DRM: every vendor's render and card nodes. WSL2's GPU has no DRM node: /dev/dxg is it.
+    node("/dev/dri");
+    node("/dev/dxg");
+    // The driver's view of the bus (libcuda, nvml, mesa enumerate PCI devices through it).
+    out.views.push_back("/sys");
+    return out;
+}
+
 hostdoor::Provider provider() {
     hostdoor::Provider p;
     offer(p, "identity", [](hostdoor::Request&) {
@@ -121,6 +138,15 @@ hostdoor::Provider provider() {
         if (id == 0) return Answer::failed("no program named");
         const auto grace = std::chrono::milliseconds(r.args.value("grace_ms", 2000));
         return Answer::ok(json{{"ended", system::end_program(id, grace)}});
+    });
+    offer(p, "devices", [](hostdoor::Request& r) {
+        const auto kind = r.args.value("kind", std::string());
+        auto found = device_nodes(kind, [](const std::string& path) {
+            std::error_code ec;
+            return std::filesystem::exists(path, ec);
+        });
+        if (!found) return Answer::failed(std::format("no device of the kind '{}' is given here", kind));
+        return Answer::ok(json{{"nodes", found->nodes}, {"views", found->views}});
     });
     offer(p, "restart_user_space", [](hostdoor::Request&) {
         if (auto why = system::restart_user_space()) return Answer::failed(*why);

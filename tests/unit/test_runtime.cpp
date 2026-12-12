@@ -40,6 +40,7 @@ import xlings.libs.json;
 import xlings.core.xself;
 import xlings.core.profile;
 import xlings.subos.gpu;
+import luban.hostdoor.host;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
@@ -1660,6 +1661,12 @@ UTest ThemeIcons__InfoPanelEmitsIconBytesToStdout{"ThemeIcons.InfoPanelEmitsIcon
 
 namespace {
 
+// The host door's answer for `devices gpu' (luban.hostdoor.host, H2) in bwrap's words.
+std::vector<std::string> gpu_args_(std::function<bool(const std::string&)> exists) {
+    const auto found = luban::hostdoor::host::device_nodes("gpu", exists);
+    return found ? xlings::subos::gpu::passthrough_args(found->nodes, found->views) : std::vector<std::string>{};
+}
+
 bool contains_triple(const std::vector<std::string>& argv,
                      std::string_view flag,
                      std::string_view src,
@@ -1675,7 +1682,7 @@ bool contains_triple(const std::vector<std::string>& argv,
 }  // namespace
 
 UTest SubosGpu__EmptyHostStillBindsSys{"SubosGpu.EmptyHostStillBindsSys", [] {
-    auto args = xlings::subos::gpu::passthrough_args(
+    auto args = gpu_args_(
         [](const std::string&) { return false; });
     // No /dev/* bindings, but /sys --ro-bind must always be present.
     expect(eq(args.size(), 3u));
@@ -1683,7 +1690,7 @@ UTest SubosGpu__EmptyHostStillBindsSys{"SubosGpu.EmptyHostStillBindsSys", [] {
 }};
 
 UTest SubosGpu__BindsNvidiactlWhenPresent{"SubosGpu.BindsNvidiactlWhenPresent", [] {
-    auto args = xlings::subos::gpu::passthrough_args(
+    auto args = gpu_args_(
         [](const std::string& p) { return p == "/dev/nvidiactl"; });
     expect(static_cast<bool>(contains_triple(args, "--dev-bind",
                                 "/dev/nvidiactl", "/dev/nvidiactl")));
@@ -1692,7 +1699,7 @@ UTest SubosGpu__BindsNvidiactlWhenPresent{"SubosGpu.BindsNvidiactlWhenPresent", 
 
 UTest SubosGpu__EnumeratesPerGpuNodesUpTo16{"SubosGpu.EnumeratesPerGpuNodesUpTo16", [] {
     int probe_count = 0;
-    auto args = xlings::subos::gpu::passthrough_args(
+    auto args = gpu_args_(
         [&](const std::string& p) {
             // Count probes that target /dev/nvidia<digit>
             if (p.size() > 11 && p.starts_with("/dev/nvidia")
@@ -1712,7 +1719,7 @@ UTest SubosGpu__EnumeratesPerGpuNodesUpTo16{"SubosGpu.EnumeratesPerGpuNodesUpTo1
 }};
 
 UTest SubosGpu__BindsDriWhenPresent{"SubosGpu.BindsDriWhenPresent", [] {
-    auto args = xlings::subos::gpu::passthrough_args(
+    auto args = gpu_args_(
         [](const std::string& p) { return p == "/dev/dri"; });
     expect(static_cast<bool>(contains_triple(args, "--dev-bind",
                                 "/dev/dri", "/dev/dri")));
@@ -1723,7 +1730,7 @@ UTest SubosGpu__BindsDriWhenPresent{"SubosGpu.BindsDriWhenPresent", [] {
 // a sandbox got the /sys-only degradation -- byte-identical to the output for a
 // machine with no GPU at all.
 UTest SubosGpu__BindsDxgWhenPresent{"SubosGpu.BindsDxgWhenPresent", [] {
-    auto args = xlings::subos::gpu::passthrough_args(
+    auto args = gpu_args_(
         [](const std::string& p) { return p == "/dev/dxg"; });
     expect(static_cast<bool>(contains_triple(args, "--dev-bind",
                                 "/dev/dxg", "/dev/dxg")));
@@ -1732,7 +1739,7 @@ UTest SubosGpu__BindsDxgWhenPresent{"SubosGpu.BindsDxgWhenPresent", [] {
 }};
 
 UTest SubosGpu__FullHostBindsAllKnownNodes{"SubosGpu.FullHostBindsAllKnownNodes", [] {
-    auto args = xlings::subos::gpu::passthrough_args(
+    auto args = gpu_args_(
         [](const std::string&) { return true; });
     for (auto path : {"/dev/nvidiactl", "/dev/nvidia-uvm",
                       "/dev/nvidia-uvm-tools", "/dev/nvidia-modeset",

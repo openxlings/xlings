@@ -55,20 +55,14 @@ std::optional<sp::Unmet> namespaces_view(const in::Intent& i, const HomeView& ho
         s.unshare_user = true;
         s.uid = i.root_login.uid;
         s.gid = i.root_login.gid;
-        if (i.gpu) {
-            auto g = common::gpu_mounts(i);
-            s.mounts.insert(s.mounts.end(), g.begin(), g.end());
-        }
+        if (i.gpu) common::gpu_grant(i, s);
         return std::nullopt;
     }
     s.mounts.push_back({MountKind::Dev, "", "/dev"});
     s.mounts.push_back({MountKind::Proc, "", "/proc"});
     common::host_userland(s.mounts, i, i.storage, !i.id.neutral);
     common::instance_files(s.mounts, home, i, i.storage, /*read_only_home=*/true);
-    if (i.gpu) {
-        auto g = common::gpu_mounts(i);
-        s.mounts.insert(s.mounts.end(), g.begin(), g.end());
-    }
+    if (i.gpu) common::gpu_grant(i, s);
     if (i.storage == sp::Storage::Tmpfs) {
         s.mounts.push_back({MountKind::Tmpfs, "", i.id.home_inside});
         s.mounts.push_back({MountKind::Tmpfs, "", "/tmp"});

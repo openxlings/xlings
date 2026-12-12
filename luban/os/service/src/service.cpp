@@ -363,7 +363,11 @@ void preset_login_shell_(const Context& c, std::string_view name, std::string sh
 }  // namespace
 
 opencaps::Provides luban_provides() {
-    return {{"root-layout", xlings::subos::rootfs::kLayout}, {"luban-manifest", 1}};
+    opencaps::Provides provides{{"root-layout", xlings::subos::rootfs::kLayout}, {"luban-manifest", 1}};
+    // The host's GPU, where the host door gives it (H2): a GPU-less machine does not provide it.
+    if (const auto devices = xlings::subos::door::devices("gpu"); devices && !devices->nodes.empty())
+        provides["gpu"] = 1;
+    return provides;
 }
 
 std::vector<opencaps::Verdict> unmet_needs(const Environment& e, const opencaps::Provides& reader) {

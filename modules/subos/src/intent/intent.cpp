@@ -75,6 +75,9 @@ Intent lower(const policy::Policy& policy, const HomeView& home, const spec::Req
     in.root = r.root;
     in.root_mounts = r.root_mounts;
     in.gpu = r.grants.contains("gpu") || policy.grants.contains("gpu");
+    in.gpu_nodes = r.gpu_nodes;
+    in.gpu_views = r.gpu_views;
+    in.gpu_absent = r.gpu_absent;
     in.grants = policy.grants;
     in.grants.insert(r.grants.begin(), r.grants.end());
     in.net.mode = policy.net;

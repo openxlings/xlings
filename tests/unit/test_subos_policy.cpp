@@ -262,6 +262,38 @@ UTest SubosPolicy__AGrantOpensOneSocketAndPointsItsVariableAtIt{"SubosPolicy.AGr
     expect(!static_cast<bool>(none->env.contains("SSH_AUTH_SOCK")));
 }};
 
+UTest SubosPolicy__TheGpuIsWhatTheHostDoorGivesAndItsAbsenceIsSaid{"SubosPolicy.TheGpuIsWhatTheHostDoorGivesAndItsAbsenceIsSaid", tag{"area:subos"}, clause{"ISO-GPU-DOOR"}, [] {
+    // Given: each node bound as a device, the view read-only; nothing degraded.
+    auto r = req();
+    r.grants = {"gpu"};
+    r.gpu_nodes = {"/dev/dri", "/dev/nvidiactl"};
+    r.gpu_views = {"/sys"};
+    auto s = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), r);
+    expect(fatal(static_cast<bool>(s.has_value())));
+    auto has = [&](sp::MountKind kind, std::string path) {
+        return std::ranges::any_of(s->mounts, [&](const sp::MountOp& m) { return m.kind == kind && m.src == path && m.dst == path; });
+    };
+    expect(static_cast<bool>(has(sp::MountKind::DevBind, "/dev/dri")));
+    expect(static_cast<bool>(has(sp::MountKind::DevBind, "/dev/nvidiactl")));
+    expect(static_cast<bool>(has(sp::MountKind::RoBind, "/sys")));
+    expect(static_cast<bool>(std::ranges::none_of(s->degraded, [](auto& u) { return u.dimension == "gpu"; })));
+    // None given: it enters without, and says why (the door's reason when it gave one).
+    auto bare = req();
+    bare.grants = {"gpu"};
+    bare.gpu_absent = "a device is given to an environment by binding its node, which only Linux's sandboxes do";
+    auto without = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), bare);
+    expect(fatal(static_cast<bool>(without.has_value())));
+    const auto gpu = std::ranges::find(without->degraded, std::string("gpu"), &sp::Unmet::dimension);
+    expect(fatal(gpu != without->degraded.end()));
+    expect(eq(gpu->reason, bare.gpu_absent));
+    // --no-degrade: refused, the GPU named.
+    auto strict = pol::preset(pol::Preset::Dev);
+    strict.no_degrade = true;
+    auto refused = xlings::confine::compile(strict, HomeView{"/h"}, bwrap_host(), bare);
+    expect(fatal(!static_cast<bool>(refused.has_value())));
+    expect(static_cast<bool>(std::ranges::any_of(refused.error().missing, [](auto& u) { return u.dimension == "gpu"; })));
+}};
+
 UTest SubosPolicy__APackageReferenceNeedsItsResolutionAndKeepsIt{"SubosPolicy.APackageReferenceNeedsItsResolutionAndKeepsIt", tag{"area:subos"}, clause{"POL-PACK"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
     namespace p = xlings::subos::policy;
     expect(static_cast<bool>(p::is_package_ref("xim:policy-ci-strict@1")));

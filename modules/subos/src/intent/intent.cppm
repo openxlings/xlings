@@ -65,6 +65,9 @@ struct Intent {
     std::vector<Grant> mounts;                    // in the policy's order
     std::set<std::string, std::less<>> grants;    // named grants: policy's and this call's
     bool gpu { false };
+    std::vector<std::string> gpu_nodes;           // the host door's answer (Request::gpu_nodes)
+    std::vector<std::string> gpu_views;
+    std::string gpu_absent;
     Network net;
     Environment env;
     bool disable_userns { false };

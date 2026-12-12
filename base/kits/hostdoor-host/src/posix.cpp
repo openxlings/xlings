@@ -131,6 +131,8 @@ std::optional<std::string> restart_user_space() {
 
 std::optional<std::string> unanswered(std::string_view verb) {
     if (verb == "restart_user_space" && !os::is_linux) return std::string("only a Linux machine's init hands user space over");
+    if (verb == "devices" && !os::is_linux)
+        return std::string("a device is given to an environment by binding its node, which only Linux's sandboxes do");
     return std::nullopt;
 }
 

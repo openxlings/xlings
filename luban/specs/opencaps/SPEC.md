@@ -54,6 +54,7 @@ is behind.
 | `agent-display` | 1 | A machine's agent opens a desktop session on a display channel and bridges it (opensal.wire) | a machine's agent | | Luban 2026.10.13 |
 | `desktop-cursor` | 1 | A system has a default cursor theme (`/usr/share/icons/default`) | a system | `luban:cursors` | Luban 2026.10.16.1 |
 | `host-gpu` | 1 | The window that shows a system draws on the host's GPU | the Luban OS app | | Luban 2026.10.19 |
+| `gpu` | 1 | A system is given the host's GPU through the host door (`devices gpu`: its nodes, `/sys` read-only); a system that is not runs and says so (degraded `gpu`), or is refused under `--no-degrade` | luban, where the host door gives it | | Luban 2026.12.12 |
 | `app-capabilities` | 1 | The app answers `luban-os __capabilities --json` (version, provides, needs) before it opens a display | the Luban OS app | | Luban 2026.10.19.2 |
 | `tray-protocol` | 1 | One tray process per home; its windows register, report jobs and are raised over its socket (NDJSON) | the Luban OS tray and its windows | | Luban 2026.10.19.2 |
 | `virtio-fs` | 1 | The kernel mounts virtio-fs shares (`FUSE_FS`, `VIRTIO_FS`) | a machine's kernel | `xim:linux-kernel-virt` | Luban 2026.10.24.2 |

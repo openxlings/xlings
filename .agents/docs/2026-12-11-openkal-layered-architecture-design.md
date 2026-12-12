@@ -199,7 +199,9 @@ H1 在 xlings 的分支上（`luban/specs/openhal`，0.5，第二、三部分为
 §11 跨边界的 GPU（`openhal.gpu@0.5`，`venus` 或 `virgl` 命令流，与机器剖面 §8.5 新的可选设备 `gpu` 同一种）、§12 授予
 （整个授予或不可用并说明理由，按持有者所用的视角成为端点、设备节点或机器的设备；执行在宿主之门或提供者）。C++ 一侧：
 `Kind::Terminal`、`GrantRequest`、`Grant`、`Unavailable`、概念 `Granter`、符合性 `check_grants`（需求 HAL-GRANT-WHOLE）；
-openhal-host 在三个系统上列出机器的控制台。H2、H3 未开始。
+openhal-host 在三个系统上列出机器的控制台。H2 完成：宿主之门的 `devices` 动词回答这台机器给环境的 GPU 节点与视图
+（Linux；其他系统说明理由），沙箱与根的 `--gpu`/授予 `gpu` 只绑定它给的；没有就照常进入并列为降级 `gpu`，
+`--no-degrade` 时拒绝；opencaps 登记 `gpu`（luban 在宿主之门给出 GPU 时提供）。H3 未开始。
 
 ```
 本文评审 ─┬─ O1 ── O2 ── O3 ── O4 ──┐
