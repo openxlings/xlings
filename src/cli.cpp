@@ -50,7 +50,7 @@ import xlings.core.xvm.commands;
 import xlings.core.profile;
 import xlings.core.utf8;
 import xlings.cli.spec;
-import xlings.cli.cmdline;
+import luban.climodel.cmdline;
 import mcpplibs.cmdline.agent_skills;
 import xlings.skills;
 import xlings.cli.completion;
@@ -1886,8 +1886,8 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
 // sheets -- docs/xlings-skills, rendered into xlings.skills by build.mcpp --
 // answering `--agent-skill-doc` on every command (design 2026-11-27 §22.3
 // item 4). The sheet of a command without its own is its nearest parent's.
-mcpplibs::cmdline::App make_app_(const cli::Binder& bind = {}) {
-    auto app = cli::to_cmdline(spec::root(), Info::VERSION, bind);
+mcpplibs::cmdline::App make_app_(const luban::climodel::Binder& bind = {}) {
+    auto app = luban::climodel::to_cmdline(spec::root(), Info::VERSION, bind);
     mcpplibs::cmdline::agent_skills::install_default(app, xlings::skills::sheets);
     return app;
 }

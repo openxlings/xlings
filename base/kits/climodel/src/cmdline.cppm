@@ -2,13 +2,13 @@
 // the CommandSpec tree is the one declaration; the parse, the usage errors,
 // the completion protocol and `--agent-skill-doc` read the mcpplibs.cmdline
 // App made from it here, so no second list of commands exists to drift.
-export module xlings.cli.cmdline;
+export module luban.climodel.cmdline;
 
 import std;
 export import mcpplibs.cmdline;
-import xlings.cli.model;
+import luban.climodel;
 
-export namespace xlings::cli {
+export namespace luban::climodel {
 
 // Called for every command made, with its dotted path (`install`,
 // `subos.exec`): where a program attaches the command's action.
@@ -21,7 +21,7 @@ using Binder = std::function<void(mcpplibs::cmdline::App&, std::string_view path
 // words (and its declaration still checks them, `validate_in`).
 // `provider`, when given, answers a Tab on every argument and option value
 // (the program's live values: installed packages, SubOS names), as it does
-// for the engine in xlings.cli.model. The caller enables the completion
+// for the engine in luban.climodel. The caller enables the completion
 // entry (`App::completion`) and `help <command>` (HelpOptions) if it wants them.
 mcpplibs::cmdline::App to_cmdline(const spec::CommandSpec& root, std::string_view version,
                                   const Binder& bind = {}, const completion::Provider& provider = {});
@@ -29,4 +29,4 @@ mcpplibs::cmdline::App to_cmdline(const spec::CommandSpec& root, std::string_vie
 // One option's parse facts, read from its syntax (`-n, --lines <N>`).
 mcpplibs::cmdline::Option option_of(const spec::OptionSpec& option);
 
-}  // namespace xlings::cli
+}  // namespace luban::climodel

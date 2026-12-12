@@ -1,10 +1,10 @@
 // A command tree, declared once, and everything derived from it.
-export module xlings.cli.model;
+export module luban.climodel;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
-export namespace xlings::cli::spec {
+export namespace luban::climodel::spec {
 
 // How far into the help a command or an option is shown. `--help` lists the
 // common ones; `help --all` adds more; the expert ones are in `help --all
@@ -95,9 +95,9 @@ std::string render_help(const CommandSpec& root, const CommandSpec& command, std
 // `token` starts with '-'), nearest first.
 std::vector<std::string> suggest(const CommandSpec& root, const CommandSpec& command, std::string_view token);
 
-}  // namespace xlings::cli::spec
+}  // namespace luban::climodel::spec
 
-export namespace xlings::cli::completion {
+export namespace luban::climodel::completion {
 
 struct Candidate {
     std::string value;
@@ -119,4 +119,4 @@ using Provider = std::function<std::vector<Candidate>(const Request&)>;
 std::vector<Candidate> complete_in(const spec::CommandSpec& root, std::span<const std::string> words,
                                    const Provider& provider);
 
-}  // namespace xlings::cli::completion
+}  // namespace luban::climodel::completion

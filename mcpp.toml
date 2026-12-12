@@ -37,7 +37,6 @@ members = [
     "modules/home",
     "modules/i18n",
     "modules/ui",
-    "modules/cli",
     "modules/subos",
     "modules/confine",
     "modules/carrier",
@@ -63,6 +62,7 @@ members = [
     "base/kits/hostdoor-host",
     "base/kits/confine",
     "base/kits/guard",
+    "base/kits/climodel",
     "base/specs/opencaps",
     "luban/kits/i18n",
     "luban/kits/cursor/tool",
@@ -203,7 +203,7 @@ platform = { path = "modules/platform" }
 home     = { path = "modules/home" }
 i18n     = { path = "modules/i18n" }
 ui       = { path = "modules/ui" }
-cli      = { path = "modules/cli" }
+luban.climodel = { path = "base/kits/climodel" }
 subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
 carrier  = { path = "modules/carrier" }

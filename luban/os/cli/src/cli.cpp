@@ -5,7 +5,7 @@ import mcpplibs.os;
 import luban.compat;
 import xlings.subos.root_etc;
 import xlings.libs.sha512;
-import xlings.cli.model;
+import luban.climodel;
 import xlings.libs.json;
 import xlings.i18n;
 import xlings.observe;
@@ -28,7 +28,7 @@ import :render;
 
 namespace luban::cli {
 
-namespace spec = xlings::cli::spec;
+namespace spec = luban::climodel::spec;
 namespace svc = luban::service;
 namespace vm = luban::vm;
 using spec::Level;
@@ -1766,8 +1766,8 @@ int run(int argc, char* argv[]) {
     if (!rest.empty() && rest.front() == "__complete") {
         std::vector<std::string> words(rest.begin() + 1, rest.end());
         if (!words.empty() && (words.front() == "luban" || words.front() == "luban.exe")) words.erase(words.begin());
-        const auto systems = [](const xlings::cli::completion::Request& r) {
-            std::vector<xlings::cli::completion::Candidate> out;
+        const auto systems = [](const luban::climodel::completion::Request& r) {
+            std::vector<luban::climodel::completion::Candidate> out;
             if (r.argument.empty()) return out;
             std::error_code ec;
             for (const auto& e : std::filesystem::directory_iterator(home_dir_() / "subos", ec))
@@ -1775,7 +1775,7 @@ int run(int argc, char* argv[]) {
                     out.push_back({e.path().filename().string(), {}});
             return out;
         };
-        for (const auto& c : xlings::cli::completion::complete_in(tree(), words, systems)) {
+        for (const auto& c : luban::climodel::completion::complete_in(tree(), words, systems)) {
             if (c.description.empty()) std::println("{}", c.value);
             else std::println("{}\t{}", c.value, c.description);
         }

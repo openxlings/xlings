@@ -1,4 +1,4 @@
-// Shell tab-completion for xlings: the shared engine (xlings.cli.model)
+// Shell tab-completion for xlings: the shared engine (luban.climodel)
 // over xlings's command tree.
 //
 // The engine is PURE: it knows the command tree, resolves which command and
@@ -10,9 +10,15 @@
 export module xlings.cli.completion;
 
 import std;
-export import xlings.cli.model;
+export import luban.climodel;
 
 export namespace xlings::cli::completion {
+
+using luban::climodel::completion::Candidate;
+using luban::climodel::completion::Request;
+using luban::climodel::completion::Provider;
+using luban::climodel::completion::complete_in;
+
 
 std::vector<Candidate> complete(std::span<const std::string> words, const Provider& provider);
 

@@ -1,10 +1,10 @@
-module xlings.cli.cmdline;
+module luban.climodel.cmdline;
 
 import std;
 import mcpplibs.cmdline;
-import xlings.cli.model;
+import luban.climodel;
 
-namespace xlings::cli {
+namespace luban::climodel {
 
 namespace cl = mcpplibs::cmdline;
 
@@ -37,7 +37,7 @@ std::string long_name_(const spec::OptionSpec& option) {
 }
 
 // The values a Tab offers for an argument or an option's value: the
-// program's provider, asked as the engine in xlings.cli.model asks it.
+// program's provider, asked as the engine in luban.climodel asks it.
 cl::DescribedCandidates candidates_(const completion::Provider& provider, completion::Request request) {
     return [provider, request = std::move(request)](std::string_view prefix, const cl::CompletionContext&) {
         std::vector<cl::completions::Candidate> out;
@@ -114,4 +114,4 @@ cl::App to_cmdline(const spec::CommandSpec& root, std::string_view version, cons
     return app;
 }
 
-}  // namespace xlings::cli
+}  // namespace luban::climodel

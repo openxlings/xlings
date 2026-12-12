@@ -9,9 +9,9 @@ Design records live in `.agents/docs/` (the current architecture:
 ## Layout and layers
 
 ```
-modules/   shared libraries (libs, runtime, platform, home, i18n, ui, cli, subos, confine, carrier, image)
+modules/   shared libraries (libs, runtime, platform, home, i18n, ui, subos, confine, carrier, image)
 base/      Luban OS's base, shaped here before its own repository: specs/ (opensubos, opencaps), kits/
-           (hostdoor, hostdoor-host, confine, guard); modules `luban.*`, used by xlings and Luban both
+           (hostdoor, hostdoor-host, confine, guard, climodel); modules `luban.*`, used by xlings and Luban both
 luban/     specs/ (opensal, openhal, openas, openwx, openbus), kits/ (libraries: their
            in-process implementations, reusable components), services/ (base services with a process
            and a protocol: xbus), xdesk/ (the desktop: base, layout, compositor, app) -- independent
@@ -78,7 +78,7 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.
   with `__` and is never in help or completion; every addition updates the spec
   (with its effect and scope), its agent sheet (`docs/xlings-skills/xlings-<command>/SKILL.md`,
   what `--agent-skill-doc` prints, at most 100 lines), `docs/generated/`, and a test.
-  The parser is built from the same tree (`xlings.cli.cmdline`); a usage error exits 2.
+  The parser is built from the same tree (`luban.climodel.cmdline`, base); a usage error exits 2.
 - **"Could not read" is never "empty".** A broken file stops only what needs it and
   is named with its fix (`docs/specs/upgrade-and-compatibility.md`).
 - **A SubOS's home is user data**: only a confirmed SubOS deletion removes it

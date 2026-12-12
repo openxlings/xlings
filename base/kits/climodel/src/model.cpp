@@ -1,9 +1,9 @@
-module xlings.cli.model;
+module luban.climodel;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
-namespace xlings::cli::spec {
+namespace luban::climodel::spec {
 
 namespace {
 
@@ -276,9 +276,9 @@ std::vector<std::string> suggest(const CommandSpec& root, const CommandSpec& com
     return out;
 }
 
-}  // namespace xlings::cli::spec
+}  // namespace luban::climodel::spec
 
-namespace xlings::cli::completion {
+namespace luban::climodel::completion {
 
 namespace {
 
@@ -404,4 +404,4 @@ std::vector<Candidate> complete_in(const spec::CommandSpec& root, std::span<cons
     return out;
 }
 
-}  // namespace xlings::cli::completion
+}  // namespace luban::climodel::completion

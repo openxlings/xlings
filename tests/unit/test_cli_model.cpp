@@ -2,13 +2,13 @@
 // shown by level, suggestions for a mistyped word.
 import xlings.test.support;
 import std;
-import xlings.cli.model;
+import luban.climodel;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace spec = xlings::cli::spec;
+namespace spec = luban::climodel::spec;
 using spec::Level;
 
 namespace {

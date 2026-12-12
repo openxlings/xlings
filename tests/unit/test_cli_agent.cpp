@@ -6,7 +6,7 @@ import std;
 import mcpplibs.cmdline;
 import mcpplibs.cmdline.agent_skills;
 import xlings.cli.spec;
-import xlings.cli.cmdline;
+import luban.climodel.cmdline;
 import xlings.skills;
 
 import mcpplibs.mtest;
@@ -19,7 +19,7 @@ namespace spec = xlings::cli::spec;
 namespace {
 
 cl::App app_() {
-    auto app = xlings::cli::to_cmdline(spec::root(), "0.0.0");
+    auto app = luban::climodel::to_cmdline(spec::root(), "0.0.0");
     cl::agent_skills::install_default(app, xlings::skills::sheets);
     return app;
 }
