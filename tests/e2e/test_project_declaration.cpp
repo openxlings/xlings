@@ -183,6 +183,9 @@ E2E ProjectDeclaration__TheDeclarationComesBeforeItsLayersSelections{"ProjectDec
     expect(ne(use.transcript().find("xlings use demo 2.0.0 -g"), std::string::npos)) << use.transcript();
     auto ran = program_(home, project, "demo");
     expect(ne(ran.out.find("demo 1.0.0"), std::string::npos)) << ran.transcript();
+    // info names where the version in effect comes from: the file and the key (XT-8).
+    const auto info = in_(home, project, {"info", "demo"});
+    expect(ne(info.out.find("./xlings.toml -> [workspace] demo"), std::string::npos)) << info.transcript();
     // A declared version not installed in the project: no other version runs in its place (#765).
     expect(fatal(eq(in_(home, project, {"remove", "demo@2.0.0", "-y"}).exit_code, 0)));
     tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"2.0.0\"\n");

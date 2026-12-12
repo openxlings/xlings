@@ -4,8 +4,9 @@
 > xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29);
 > for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]`,
 > `[runners]` and `[isolation]` are refused by name until the release that applies them (XT-23).
-> In each layer the declaration comes before its selections (XT-5, XT-7, XT-15); the origin `info`
-> and `list` report and the doctor's clearing (XT-8) come with the rest of the scope module. Implemented in `src/core/view`: the
+> In each layer the declaration comes before its selections (XT-5, XT-7, XT-15). Of XT-8, `info`
+> names the origin of the active version (`from`); `list`'s and the doctor's clearing come with the
+> scope transaction (X3g). Implemented in `src/core/view`: the
 > file in `declaration` (toml++ from mcpp-index); where a command acts and its layers in `scope`
 > (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which XT-4's lint
 > holds every other unit to; a home environment's places are `xlings.subos.home_view`'s). The
