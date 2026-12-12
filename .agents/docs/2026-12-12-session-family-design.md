@@ -75,7 +75,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | S2b | 本机：工作进程经 C1 启动，通道在它的输入上，沙箱里 `from_input()`；描述符号码的约定（`@XLINGS_WORKER_*@`）删去 | S2a、C1 | 钩子的 e2e 与单测通过（隔离不弱于今天） |
 | S2c | 镜像：门的 `confine_start` 动词调用 C1，门监督（网络的中继、追踪的审计）；12 个 `worker::` 名字消失 | S2b | 镜像的拒绝里没有 `worker::` |
 | S3a | 不进沙箱的启动与结束：`stream::run` 一份实现（三个目标的单元删去）、root_check 的运行、旧版守护进程的结束与 init 的交接经宿主之门（`end_program`、`restart_user_space`） | — | 流与根检查的单测、门的用例通过 |
-| S3b | 会话的启动与结束：监督者经 C1 启动沙箱，结束是单元的操作；pasta 是监督者用 `os::process` 启动的程序 | S3a、C1 | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
+| S3b | 会话的启动与结束（监督者一侧）：监督者经 C1 启动沙箱，控制的套接字与代理的桥作为"走"里的句柄（不再经环境变量写号码），终端注入的 seccomp 由 session-init 自己装（SF7），结束与等待是单元的操作；脱离终端的监督者是一个启动的程序（`__session-supervise`，没有控制终端、不绑在调用者上），不再两次复制。session-init 在沙箱里为加入的命令开伪终端并启动它们，要 openhal 的终端设备（H1），随 S4 | S3a、C1 | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
 | S4 | 会话的连接改为通道（broker、session、network） | S3b | 加入、交接终端、网络命名空间的 e2e 通过 |
 | S5 | 终端的模式：openkal 加 `KAL_TERM_PASS_OUTPUT`（规范与 linux、macos、windows、musl 的实现），`mcpplibs.os` 的 `raw_options::pass_output`；xlings 与 Luban 的九处改为 `raw_mode`，`make_terminal_raw`、`terminal_state`、`restore_terminal` 删去 | — | 会话里的原始模式与恢复在三个系统上通过；全屏程序在会话里画面正确 |
 | S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |
