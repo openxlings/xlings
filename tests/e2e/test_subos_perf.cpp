@@ -206,7 +206,10 @@ E2E SubosPerf__JoiningARunningSessionAddsAtMostFiveMilliseconds{"SubosPerf.Joini
     Samples samples;
     expect(fatal(nothrow([&] { samples = paired(box.exec("box", {"/bin/true"}), {"/bin/true"},
                                     box.home.env(), box.home.env(), box.home.root()); })));
-    const auto budget = samples.budget(5'000, 508);
+    // The direct baseline is a bare start, and a start is mcpplibs.os' since the platform moved onto
+    // it: on the same runners it takes 0.42 of what the former start took (1065-1141 us -> 449 us),
+    // so the reference, set with the former start (508 us), is that ratio of it.
+    const auto budget = samples.budget(5'000, 215);
     samples.print("hot_exec_vs_direct_exec", budget);
     expect(le(samples.median(), budget));
     expect(eq(tk::read_file(box.home.dir() / "run/subos/box/session.json"), session));
