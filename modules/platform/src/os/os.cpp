@@ -348,6 +348,10 @@ void with_live_environment(os::process::spawn_options& o) {
     }
 }
 
+std::optional<std::filesystem::path> program_on_path(const os::process::spawn_options& o, const std::string& name) {
+    return xlings::platform::program_on_path_(o, name);
+}
+
 namespace {
 
 // The system's shell running one command line: `/bin/sh -c <cmd>`, or `cmd.exe /c <cmd>` handed the

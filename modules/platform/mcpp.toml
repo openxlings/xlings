@@ -52,7 +52,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/fs/*.cpp*", "src/isolation/*.cpp*", "
 # (src/os/host): one unit per target, the names declared once in src/os/os.cppm.
 [target.linux.build]
 sources = ["src/os/host/posix.cpp", "src/os/host/linux.cpp", "src/os/host/fs_linux.cpp",
-           "src/os/host/network_linux.cpp", "src/os/host/stream_posix.cpp",
+           "src/os/host/network_linux.cpp",
            "src/os/host/machine_etc_posix.cpp",
            "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
            "src/os/host/isolation_linux.cpp", "src/os/host/net_notify_linux.cpp", "src/os/host/root_mount_linux.cpp",
@@ -60,7 +60,7 @@ sources = ["src/os/host/posix.cpp", "src/os/host/linux.cpp", "src/os/host/fs_lin
 
 [target.macos.build]
 sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_macos.cpp",
-           "src/os/host/network_none.cpp", "src/os/host/stream_posix.cpp",
+           "src/os/host/network_none.cpp",
            "src/os/host/machine_etc_posix.cpp",
            "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
@@ -70,7 +70,7 @@ sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_mac
 # bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
 [target.windows.build]
 sources = ["src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",
-           "src/os/host/network_none.cpp", "src/os/host/stream_windows.cpp",
+           "src/os/host/network_none.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/tcp_windows.cpp", "src/os/host/local_socket_windows.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
            "src/os/host/process_windows.cpp", "src/os/host/worker_windows.cpp"]
@@ -80,6 +80,6 @@ cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 
 [target.'cfg(os = "openkal")'.build]
 sources = ["src/os/host/openkal.cpp", "src/os/host/fs_openkal.cpp",
-           "src/os/host/network_none.cpp", "src/os/host/stream_openkal.cpp",
+           "src/os/host/network_none.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/sockets_openkal.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp"]

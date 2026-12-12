@@ -247,6 +247,10 @@ namespace platform_impl {
     export std::vector<std::string> live_environment();
     // `o` given that environment (clear_env and every variable).
     export void with_live_environment(mcpplibs::os::process::spawn_options& o);
+    // The program `name` names for a start given `o`: a place as it is, a bare name looked for on the
+    // PATH of the environment `o` gives (Windows' names have no case); nothing when there is none.
+    export std::optional<std::filesystem::path> program_on_path(const mcpplibs::os::process::spawn_options& o,
+                                                                const std::string& name);
 
     // ─── What this program may write ───
     // Whether this process may write into p (its effective identity). Who it runs as, owners and

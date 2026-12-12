@@ -3,6 +3,7 @@ module xlings.subos.root_check;
 import std;
 import xlings.libs.json;
 import xlings.libs.elfread;
+import mcpplibs.os;
 import xlings.platform;
 import xlings.subos.door;
 import xlings.subos.rootfs;
@@ -10,6 +11,8 @@ import xlings.subos.root_etc;
 import xlings.subos.std_loader;
 
 namespace xlings::subos::root_check {
+
+namespace os = mcpplibs::os;
 
 namespace {
 
@@ -50,63 +53,66 @@ struct Ran {
     std::string output;
 };
 
-// `argv` for nobody: its own session, the null device as input, stdout and
-// stderr into one file read back; ended whole when late.
+// `argv` for nobody: a unit of its own without a controlling terminal, the null device as input,
+// both of its streams read as one; ended whole when late. An empty value in `env` removes the
+// variable.
 Ran run_(const std::vector<std::string>& argv, std::chrono::seconds limit,
          const std::map<std::string, std::string>& env = {}) {
-    static std::atomic<unsigned> counter { 0 };
-    const auto log = fs::temp_directory_path()
-        / std::format("luban-check-{}-{}", subos::door::user_ids().uid,
-                      std::chrono::steady_clock::now().time_since_epoch().count() + counter++);
     Ran ran;
-    const int out = platform::open_for_append(log);
-    const int in = platform::open_null();
-    if (out < 0 || in < 0) {
-        std::vector<int> fds{out, in};
-        platform::close_fds(fds);
-        ran.output = "cannot capture its output";
+    os::process::spawn_options o;
+    o.args.assign(argv.begin() + 1, argv.end());
+    o.in = os::process::stdio::null;
+    o.out = os::process::stdio::pipe;
+    o.err = os::process::stdio::output;
+    o.own_unit = true;
+    o.no_terminal = true;
+    platform_impl::with_live_environment(o);
+    for (const auto& [k, v] : env) {
+        std::erase_if(o.env, [&](const auto& e) { return e.first == k; });
+        if (!v.empty()) o.env.emplace_back(k, v);
+    }
+    const auto program = platform_impl::program_on_path(o, argv.front());
+    if (!program) {
+        ran.code = 127;
+        ran.output = "not found";
         return ran;
     }
-    const int pid = platform::fork_process();
-    if (pid == 0) {
-        platform::new_session();
-        platform::reset_signals();
-        const std::array<int, 3> stdio{in, out, out};
-        platform::redirect_stdio(stdio);
-        auto vars = platform::environment();
-        for (const auto& [k, v] : env) {
-            if (v.empty()) vars.erase(k);
-            else vars[k] = v;
-        }
-        platform::exec_program(argv, vars);
-        platform::exit_now(127);
-    }
-    {
-        std::vector<int> fds{out, in};
-        platform::close_fds(fds);
-    }
-    if (pid < 0) {
-        ran.output = "cannot start it";
+    o.program = *program;
+    auto started = os::process::process::spawn(o);
+    if (!started) {
+        ran.code = started.error().code == os::errc::not_found ? 127 : 126;
+        ran.output = "cannot start it: " + started.error().message();
         return ran;
     }
+    auto& child = *started;
     const auto deadline = std::chrono::steady_clock::now() + limit;
-    std::optional<platform::ExitStatus> status;
-    while (!(status = platform::wait_process(pid, false))) {
-        if (std::chrono::steady_clock::now() >= deadline) {
-            platform::send_signal_group(pid, platform::sig::kill);
-            status = platform::wait_process(pid, true);
-            ran.timed_out = true;
-            break;
+    std::optional<os::process::exit_status> status;
+    std::optional<std::chrono::steady_clock::time_point> drained_by;   // once it ended: a second
+    for (bool open = true; open;) {
+        const auto now = std::chrono::steady_clock::now();
+        if (!status && now >= deadline) { ran.timed_out = true; break; }
+        if (drained_by && now >= *drained_by) break;
+        auto chunk = child.read_output_for(std::chrono::milliseconds{20});
+        if (!chunk || (*chunk && (*chunk)->empty())) open = false;
+        else if (*chunk) ran.output += **chunk;
+        if (!status) {
+            if (auto w = child.try_wait(); w && *w) {
+                status = **w;
+                child.end_unit();   // what it left running ends with it
+                drained_by = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    if (status) ran.code = platform::exit_code(*status);
-    {
-        std::ifstream f(log, std::ios::binary);
-        ran.output.assign(std::istreambuf_iterator<char>(f), {});
+    if (!status && !ran.timed_out) {   // its output closed, it still runs: until the limit
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (auto w = child.wait_for(std::max(left, std::chrono::milliseconds::zero())); w && *w) status = **w;
+        else ran.timed_out = true;
     }
-    std::error_code ec;
-    fs::remove(log, ec);
+    child.end_unit();
+    if (!status) {
+        if (auto w = child.wait_for(std::chrono::seconds(5)); w && *w) status = **w;
+    }
+    if (status) ran.code = status->shell_code();
     return ran;
 }
 
