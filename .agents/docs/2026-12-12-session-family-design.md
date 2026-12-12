@@ -1,0 +1,60 @@
+# 会话族改为启动程序、单元与通道（M7 / X3d 的进程族部分）
+
+| 项 | 值 |
+|---|---|
+| 状态 | 设计 |
+| 上位设计 | `2026-12-11-ecosystem-reference-architecture-design.md` §4.4（D37、D39）、§6.1（D40）、§8（D36）、§10.2（M7）；`2026-12-12-host-door-design.md` |
+| 完成的标志 | `x86_64-openkal` 的 xlings 镜像通过 `okld check`（今天拒绝 37 个名字）；钩子的隔离不弱于今天（现有 e2e）；三个系统的 CI 一次 |
+
+## 1. 问题
+
+xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字：它们都是 `xlings.platform` 里只在宿主单元定义、镜像
+单元没有的进程族原语。按用处分五组：
+
+| 组 | 名字 | 调用方（xlings 镜像内） | 今天的做法 |
+|---|---|---|---|
+| 钩子的工作进程 | `worker::Process`、`exchange`、`send`、`receive`、`OutputCapture`、`prepare_log`、`read_log` 等 12 个 | `src/core/xim/lua_boundary.cpp` | 复制自身或启动工作进程，自定义的帧经管道往返 |
+| 启动与结束 | `fork_process`、`exec_program`、`new_session`、`redirect_stdio`、`close_fds`、`open_null`、`open_for_append`、`wait_process`、`reset_signals`、`send_signal`、`send_signal_group`、`sig::*` | `modules/subos/src/session/session.cpp`、`views/root/root_check.cpp`、`src/core/subos/run.cpp`、`root_upgrade.cpp` | POSIX 的 fork 加 exec，按信号结束进程组 |
+| 会话的连接 | `unix_connect`、`send_message`、`receive_message`、`poll_fds` | `session/session.cpp`、`session/broker.cpp`、`sandbox/network.cpp` | 本地 socket 加描述符（`SCM_RIGHTS`），poll 多个描述符 |
+| 终端 | `make_terminal_raw`、`restore_terminal`、`is_terminal` | `session/session.cpp`、`session/broker.cpp` | termios |
+| 其余 | `user_ids`、`open_for_read`、`last_error`、`error_text` | init、doctor、sandbox、clipboard、session | 系统调用与 errno |
+
+## 2. 替换
+
+每组换成 openkal 0.26.3 与 mcpplibs.os 0.4.11 已有的东西，不新增原语：
+
+- **启动与结束 → `os::process` 与单元**：`spawn_options` 的 `own_unit`、`foreground`、`no_terminal`、
+  `bound_lifetime`、`input_channel`，`kill`、`terminate`、`end_unit`、`wait`；"自己的会话"是没有控制终端的启动；
+  请求结束是对单元的操作，不再路由信号（D36）；程序自己的结束经 `interrupt::token()`。
+- **会话的连接 → 通道**：监督者以 `channel::listener::listen(run_dir, "broker")` 等待加入者，加入者
+  `endpoint::connect`；终端的三个流与沙箱后端要继承的描述符作为句柄放在消息里（D39）。多个端点今天一个端点一个
+  线程（事件循环是 openkal 的候选缺口，三个使用者齐了再准入）。
+- **钩子的工作进程 → 启动程序加通道**：工作进程以 `input_channel` 启动，请求与回答一条消息一个；输出的捕获用
+  进程的输出流，日志照旧写文件。
+- **终端 → openhal 的终端设备**（H1）：原始模式与恢复是终端设备的操作；进程内的本机构建暂由宿主之门回答
+  （`terminal_mode` 动词），镜像经门得到同一回答。
+- **其余**：`user_ids` 改为宿主之门的 `identity`；`open_*`、`last_error`、`error_text` 改为 `mcpplibs.os` 的文件与错误。
+
+宿主一侧必须由原生程序做的（bwrap、seccomp、命名空间、按描述符号码传给外部工具的参数）在镜像里由宿主之门的
+进程承担（D40）：门做监督者，加入者经按名字到达的通道连接它。
+
+## 3. 决定
+
+| 编号 | 决定 | 状态 |
+|---|---|---|
+| SF1 | 会话族不复制自身：监督者与成员都是启动的程序，归属是单元 | 采纳 |
+| SF2 | 加入者经按名字到达的通道连接监督者，句柄在消息里；本地 socket 与 `SCM_RIGHTS` 删去 | 采纳 |
+| SF3 | 结束是单元的操作，不路由信号；`sig::*`、`send_signal*`、`reset_signals` 删去 | 采纳 |
+| SF4 | 终端的模式是 openhal 终端设备的操作，宿主之门在它之前回答 | 采纳 |
+| SF5 | Luban 的同类调用（`luban/os/vm`、`luban/host`）随 Luban 自己的镜像线迁移，用同一组替换 | 采纳 |
+
+## 4. 计划与任务依赖
+
+| 任务 | 内容 | 依赖 | 完成标准 |
+|---|---|---|---|
+| S1 | 其余：`user_ids`、`open_*`、`last_error`、`error_text` | M4 | 这些名字不在镜像的拒绝里 |
+| S2 | 钩子的工作进程改为启动程序加通道 | M4 | 钩子的 e2e 与单测通过；12 个 `worker::` 名字消失 |
+| S3 | 启动与结束改为 `os::process` 与单元（session、root_check、run、root_upgrade） | — | 会话与根的 e2e 通过 |
+| S4 | 会话的连接改为通道（broker、session、network） | S3 | 加入、交接终端、网络命名空间的 e2e 通过 |
+| S5 | 终端的模式：宿主之门的 `terminal_mode` 动词 | M4 | 会话里的原始模式与恢复在三个系统上通过 |
+| S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |
