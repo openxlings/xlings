@@ -284,7 +284,7 @@ void Config::load_project_config_() {
     // environment's (XT-3), never a project's.
     auto looks_like_xlings_home = [&](const fs::path& dir) {
         std::error_code lec;
-        return fs::is_directory(dir / "subos", lec) || home_identity::is_subos_of_a_home(dir);
+        return fs::is_directory(subos::HomeView{dir}.subos_root(), lec) || home_identity::is_subos_of_a_home(dir);
     };
 
     fs::path cur = startDir;

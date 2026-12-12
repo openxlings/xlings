@@ -10,6 +10,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
 import xlings.libs.elfread;
 import xlings.subos.rootfs;
+import xlings.subos.home_view;
 
 namespace xlings::subos_root::store_closure {
 namespace ev = home::evidence;
@@ -355,7 +356,7 @@ std::expected<Inputs, std::string> read_scope(const fs::path& home, const std::s
     Inputs inputs;
     inputs.home = snapshot->home;
     inputs.scope = snapshot->scope;
-    inputs.instance = snapshot->home / "subos" / snapshot->scope;
+    inputs.instance = subos::HomeView{snapshot->home}.instance(snapshot->scope);
     inputs.root = root;
     inputs.versions = std::move(snapshot->versions);
     inputs.active = std::move(snapshot->workspace.active);

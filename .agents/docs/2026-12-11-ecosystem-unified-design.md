@@ -2586,10 +2586,12 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
   索引），先于 `config` 写的，`config` 改它是 `cli.setting_declared`。读不了的环境声明让作用在它上面的命令与分发停下；
   home 的则每条命令都说出来并用选择（与 home 配置同一个失败域）。分发缓存的指纹改为链上每一层的声明与选择（此前以
   名字为 base 的环境的选择不在指纹里）。
+- **作用域的位置只说一次（XT-4）**：xlings 与 Luban 的代码里 home 环境的位置（`subos/<n>`、`config/subos`、
+  `run/subos`）都经 `HomeView`（加了 `config_root`、`run_root`），项目的经 `view::ProjectPlace`；
+  `tools/lint_scope_paths.sh` 两者都查（测试从外面描述布局，不查）。`info` 的 `from` 写明生效版本的来源（XT-8 的一半）。
 
 **余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
-X3a 的余下（状态文件只由 `view` 打开、home 环境路径的 lint、`info`/`list` 的来源与 doctor 的清理（XT-8）、
-接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
+X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor 的清理（XT-8，随 X3g）、接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录
 

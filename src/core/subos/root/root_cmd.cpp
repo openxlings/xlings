@@ -276,7 +276,7 @@ std::expected<int, std::string> initialize_domain_(const xlings::home::prefix_do
 // initialised inside has its default SubOS.
 bool domain_built_(const xlings::home::prefix_domain::Domain& selected, const std::expected<int, std::string>& init) {
     std::error_code ec;
-    return init && *init == 0 && fs::is_directory(selected.physicalHome / "subos" / "default", ec);
+    return init && *init == 0 && fs::is_directory(subos::HomeView{selected.physicalHome}.instance("default"), ec);
 }
 
 }  // namespace

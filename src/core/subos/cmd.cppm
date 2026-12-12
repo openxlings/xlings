@@ -25,6 +25,7 @@ import xlings.carrier;
 
 // What the root commands' files share (root/root_shared.cppm).
 export import :root_shared;
+import xlings.subos.home_view;
 
 namespace xlings::subos {
 
@@ -217,7 +218,7 @@ inline std::string rebuild_path_for_subos_(const std::string& orig_path,
                                           const fs::path& home_dir,
                                           const fs::path& new_bin) {
     const char SEP = platform::path_separator();
-    auto subos_root = (home_dir / "subos").string();
+    auto subos_root = (subos::HomeView{home_dir}.subos_root()).string();
     std::string out;
     out.reserve(orig_path.size() + new_bin.string().size() + 1);
 

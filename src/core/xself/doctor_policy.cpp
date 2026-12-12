@@ -13,7 +13,7 @@ namespace xlings::xself {
 std::vector<Finding> detect_policy_clients_(const fs::path& homeDir, std::string_view entryVersion) {
     std::vector<Finding> out;
     const subos::HomeView home{homeDir};
-    const auto root = homeDir / "config" / "subos";
+    const auto root = subos::HomeView{homeDir}.config_root();
     std::error_code ec;
     const bool exists = fs::exists(root, ec);
     if (!exists && !ec) return out;

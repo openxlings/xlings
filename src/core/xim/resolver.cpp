@@ -16,6 +16,7 @@ import xlings.core.profile;
 import xlings.core.xvm.db;
 import nlohmann.json;
 import xlings.core.abi;
+import xlings.subos.home_view;
 
 namespace xlings::xim {
 
@@ -127,8 +128,8 @@ bool within_(const fs::path& root, const fs::path& path) {
 bool installs_into_root_() {
     const auto dir = Config::xvm_artifact_subos_dir();
     const auto home = Config::paths().homeDir;
-    if (dir.parent_path() != home / "subos") return false;
-    const auto instance = home / "config" / "subos" / dir.filename() / "instance.json";
+    if (dir.parent_path() != subos::HomeView{home}.subos_root()) return false;
+    const auto instance = subos::HomeView{home}.config_dir(dir.filename().string()) / "instance.json";
     std::error_code ec;
     if (!fs::is_regular_file(instance, ec)) return false;
     auto doc = nlohmann::json::parse(platform::read_file_to_string(instance.string()), nullptr, false);

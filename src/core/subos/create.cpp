@@ -44,6 +44,7 @@ import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.libs.sha256;
 import xlings.core.version_order;
+import xlings.subos.home_view;
 
 namespace xlings::subos {
 
@@ -296,7 +297,7 @@ int create(const std::string& name, const fs::path& customDir,
         return 1;
     }
 
-    auto dir = customDir.empty() ? (p.homeDir / "subos" / name) : customDir;
+    auto dir = customDir.empty() ? (subos::HomeView{p.homeDir}.instance(name)) : customDir;
 
     // A directory that is already there but is not a registered subos holds
     // somebody's files: a subos whose registration was lost, or -- through
@@ -780,7 +781,7 @@ int new_from(const std::string& name, const fs::path& customDir,
     } else {
         // ── local fork path: source is an existing subos by name ──────
         if (reject_unrouted_domain_(fromSpec, "forking", stream)) return 1;
-        baseDir = p.homeDir / "subos" / fromSpec;
+        baseDir = subos::HomeView{p.homeDir}.instance(fromSpec);
         if (!fs::is_directory(baseDir)) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::NotFound,
@@ -851,7 +852,7 @@ int new_from(const std::string& name, const fs::path& customDir,
         return rc;
     }
 
-    auto dstDir = customDir.empty() ? (p.homeDir / "subos" / name) : customDir;
+    auto dstDir = customDir.empty() ? (subos::HomeView{p.homeDir}.instance(name)) : customDir;
 
     // Overlay base content on top — workspace (.xlings.json), any
     // templates/static files. We re-issue create()'s file writes

@@ -38,6 +38,7 @@ import luban.journal;
 import xlings.core.home;
 import xlings.libs.sha256;
 import xlings.core.version_order;
+import xlings.subos.home_view;
 
 namespace xlings::subos {
 
@@ -399,7 +400,7 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
         };
         // The manifest: what the instance holds. Unreadable is not empty.
         {
-            const auto manifest = Config::paths().homeDir / "subos" / name / ".xlings.json";
+            const auto manifest = subos::HomeView{Config::paths().homeDir}.instance(name) / ".xlings.json";
             std::error_code ec;
             if (fs::exists(manifest, ec)) {
                 std::ifstream in(manifest, std::ios::binary);

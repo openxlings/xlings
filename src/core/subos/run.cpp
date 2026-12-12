@@ -261,10 +261,10 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             if (ec) return fail("--cwd: " + cwd + ": " + ec.message());
         }
         auto& p = Config::paths();
-        auto bin_dir = p.homeDir / "subos" / name / "bin";
+        auto bin_dir = subos::HomeView{p.homeDir}.instance(name) / "bin";
         platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         platform::set_env_variable("XLINGS_BIN", bin_dir.string());
-        platform::set_env_variable("XLINGS_SUBOS_LIB", (p.homeDir / "subos" / name / "lib").string());
+        platform::set_env_variable("XLINGS_SUBOS_LIB", (subos::HomeView{p.homeDir}.instance(name) / "lib").string());
         platform::set_env_variable("PATH", use_detail_::rebuild_path_for_subos_(
             utils::get_env_or_default("PATH"), p.homeDir, bin_dir));
         use_detail_::apply_subos_env_(name);
@@ -365,7 +365,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
 // A keeper process an xlings before 2026.10 left behind (sessions replaced
 // it): `subos stop` still ends it. COMPAT: drop in 2027.4.
 void stop_legacy_keeper_(const std::string& name) {
-    const auto pid_file = Config::paths().homeDir / "subos" / name / ".keeper.pid";
+    const auto pid_file = subos::HomeView{Config::paths().homeDir}.instance(name) / ".keeper.pid";
     std::error_code ec;
     if (!fs::exists(pid_file, ec)) return;
     int pid = 0;

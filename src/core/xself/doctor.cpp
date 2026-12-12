@@ -46,6 +46,7 @@ import xlings.platform.target;
 import xlings.core.home_identity;
 import xlings.core.admin_steps;
 import xlings.core.abi;
+import xlings.subos.home_view;
 
 namespace xlings::xself {
 
@@ -1937,7 +1938,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             std::error_code sec;
             const auto activeRoot = fs::weakly_canonical(p.subosDir, sec);
             for (const auto& name : Config::list_subos_names()) {
-                auto root = p.homeDir / "subos" / name;
+                auto root = subos::HomeView{p.homeDir}.instance(name);
                 std::error_code rec;
                 if (fs::weakly_canonical(root, rec) == activeRoot) continue;
                 sysrootRoots.push_back({name, std::move(root)});
@@ -2463,7 +2464,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             report({});
             for (const auto& name : Config::list_subos_names()) {
                 std::error_code rec;
-                if (fs::weakly_canonical(p.homeDir / "subos" / name, rec) == activeRoot) continue;
+                if (fs::weakly_canonical(subos::HomeView{p.homeDir}.instance(name), rec) == activeRoot) continue;
                 report(name);
             }
         }
@@ -2704,7 +2705,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             .detail     = std::format("subos '{}' has an unreadable {}",
                                        name,
                                        Config::display_path(
-                                           p.homeDir / "subos" / name / ".xlings.json")),
+                                           subos::HomeView{p.homeDir}.instance(name) / ".xlings.json")),
             .remedy     = "xlings self doctor --fix",
             .remedyNote = "--fix keeps the unreadable file as "
                           ".xlings.json.corrupt-<time> and writes a fresh one; "
@@ -2723,7 +2724,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                 registered.insert(it.key());
         }
         std::error_code ec;
-        for (auto it = fs::directory_iterator(p.homeDir / "subos", ec);
+        for (auto it = fs::directory_iterator(subos::HomeView{p.homeDir}.subos_root(), ec);
              !ec && it != std::default_sentinel; it.increment(ec)) {
             const auto name = it->path().filename().string();
             if (name.empty() || name.starts_with('.') || name == "current") continue;
@@ -3324,7 +3325,7 @@ void repair_home_layout_(const Scan& scan, bool dryRun, RepairReport& out) {
                    : std::format("deleted {} ({})", Config::display_path(legacy),
                                  destructive_log::human_bytes(size.bytes)));
         } else if (f.kind == FindingKind::SubosUnreadable) {
-            const auto config = p.homeDir / "subos" / f.target / ".xlings.json";
+            const auto config = subos::HomeView{p.homeDir}.instance(f.target) / ".xlings.json";
             if (dryRun) {
                 out.planned.push_back(std::format(
                     "keep {} as .xlings.json.corrupt-<time> and write a fresh one",
@@ -4705,7 +4706,7 @@ void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out) {
         std::error_code sec;
         const auto activeRoot = fs::weakly_canonical(p.subosDir, sec);
         for (const auto& name : Config::list_subos_names()) {
-            auto root = p.homeDir / "subos" / name;
+            auto root = subos::HomeView{p.homeDir}.instance(name);
             std::error_code rec;
             if (fs::weakly_canonical(root, rec) == activeRoot) continue;
             subosRoots.push_back(std::move(root));

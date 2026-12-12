@@ -8,6 +8,7 @@ import xlings.core.log;
 import xlings.core.xim.payload;
 import xlings.core.xim.installer;
 import xlings.core.xim.libxpkg.types.type;
+import xlings.subos.home_view;
 
 namespace xlings::xim::retention {
 
@@ -22,7 +23,7 @@ fs::path ledger() { return store::ledger_path(Config::paths().dataDir); }
 store::Pins generation_pins(const fs::path& payload) {
     std::vector<store::RootSet> roots;
     std::vector<std::string> unreadable;
-    const auto subosRoot = Config::paths().homeDir / "subos";
+    const auto subosRoot = subos::HomeView{Config::paths().homeDir}.subos_root();
     std::error_code ec;
     for (auto it = fs::directory_iterator(subosRoot, ec); !ec && it != fs::directory_iterator();
          it.increment(ec)) {

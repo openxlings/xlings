@@ -20,6 +20,7 @@ import xlings.core.confirm;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
 import xlings.core.subos.ports;
+import xlings.subos.home_view;
 
 namespace xlings::xself {
 
@@ -231,7 +232,7 @@ fs::path detect_existing_home() {
         // Walk upward from the executable directory and locate install root by markers.
         // Note: path("/").parent_path() returns "/" on Unix (root's parent is itself) — must check to avoid infinite loop.
         for (auto cur = p.parent_path(); cur != cur.parent_path(); cur = cur.parent_path()) {
-            if (!fs::exists(cur / "bin") || !fs::exists(cur / "subos")) continue;
+            if (!fs::exists(cur / "bin") || !fs::exists(subos::HomeView{cur}.subos_root())) continue;
             // Ignore temp extract dir (quick_install) — install to ~/.xlings instead.
             if (!is_under_temp_dir(cur))
                 return cur;
@@ -366,7 +367,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
 }
 
 void setup_windows_profiles_(const fs::path& homeDir) {
-    auto xlingsBin = homeDir / "subos" / "current" / "bin";
+    auto xlingsBin = subos::HomeView{homeDir}.instance("current") / "bin";
     std::string setHomeCmd = "powershell -NoProfile -Command \""
         "[System.Environment]::SetEnvironmentVariable('XLINGS_HOME','"
         + homeDir.string() + "','User');"
@@ -693,7 +694,7 @@ int cmd_install(EventStream& stream) {
                 std::println("[xlings:self] cancelled\n");
                 return 0;
             }
-            if (fs::exists(targetHome / "data") || fs::exists(targetHome / "subos")) {
+            if (fs::exists(targetHome / "data") || fs::exists(subos::HomeView{targetHome}.subos_root())) {
                 // Destructive and unrecoverable: it discards installed
                 // packages and every subos, HOMES INCLUDED. The question used
                 // to be four words that said neither; it now names each subos
@@ -701,7 +702,7 @@ int cmd_install(EventStream& stream) {
                 std::string question = "overwrite data and subos? This deletes every "
                                        "installed package and every subos with its home:";
                 std::error_code listEc;
-                for (auto it = fs::directory_iterator(targetHome / "subos", listEc);
+                for (auto it = fs::directory_iterator(subos::HomeView{targetHome}.subos_root(), listEc);
                      !listEc && it != std::default_sentinel; it.increment(listEc)) {
                     std::error_code e;
                     if (it->is_symlink(e) || !it->is_directory(e)) continue;
@@ -725,7 +726,7 @@ int cmd_install(EventStream& stream) {
                 overwriteConfirmed = std::move(asked.token);
                 overwriteDataSubos = overwriteConfirmed.has_value();
             }
-        } else if (fs::exists(targetHome / "bin") && fs::exists(targetHome / "subos")) {
+        } else if (fs::exists(targetHome / "bin") && fs::exists(subos::HomeView{targetHome}.subos_root())) {
             // Name both versions, and say which DIRECTION this is.
             //
             // The prompt used to read "overwrite existing installation?" with
@@ -866,7 +867,7 @@ int cmd_install(EventStream& stream) {
                 continue;
         }
         if (name == "subos") {
-            if (fs::exists(targetHome / "subos") && fs::is_directory(targetHome / "subos")) {
+            if (fs::exists(subos::HomeView{targetHome}.subos_root()) && fs::is_directory(subos::HomeView{targetHome}.subos_root())) {
                 continue;  // 已有 subos 则完全保留，不合并（多 subos 且 bin 等无需覆盖）
             }
         }
@@ -909,8 +910,8 @@ int cmd_install(EventStream& stream) {
     if (!fs::exists(targetHome / "data") && fs::exists(srcDir / "data")) {
         copy_directory_contents(srcDir / "data", targetHome / "data");
     }
-    if (!fs::exists(targetHome / "subos") && fs::exists(srcDir / "subos")) {
-        copy_directory_contents(srcDir / "subos", targetHome / "subos");
+    if (!fs::exists(subos::HomeView{targetHome}.subos_root()) && fs::exists(subos::HomeView{srcDir}.subos_root())) {
+        copy_directory_contents(subos::HomeView{srcDir}.subos_root(), subos::HomeView{targetHome}.subos_root());
     }
     if (!fs::exists(targetHome / "config") && fs::exists(srcDir / "config")) {
         copy_directory_contents(srcDir / "config", targetHome / "config");
@@ -967,7 +968,7 @@ int cmd_install(EventStream& stream) {
 
     if (platform::is_linux && fs::exists(verifyBin)) {
         platform::set_env_variable("XLINGS_HOME", targetHome.string());
-        auto binDir = (targetHome / "subos" / "current" / "bin").string();
+        auto binDir = (subos::HomeView{targetHome}.instance("current") / "bin").string();
         auto existingPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
         platform::set_env_variable("PATH", binDir + platform::path_separator() + existingPath);
 

@@ -9,6 +9,7 @@ module luban.desktop.host;
 
 import std;
 import opensal;
+import xlings.subos.home_view;
 
 namespace luban::desktop::host {
 
@@ -143,7 +144,7 @@ std::optional<fs::path> shipped_font_dir() {
     else if (const char* u = std::getenv("HOME"); u && *u) home = fs::path(u) / ".xlings";
     else if (const char* p = std::getenv("USERPROFILE"); p && *p) home = fs::path(p) / ".xlings";
     if (!home.empty()) {
-        candidates.push_back(home / "subos" / "current" / "share" / "fonts" / "luban");
+        candidates.push_back(xlings::subos::HomeView{home}.instance("current") / "share" / "fonts" / "luban");
         std::vector<fs::path> versions;
         for (fs::directory_iterator it(home / "data" / "xpkgs" / "xim-x-luban-fonts", ec), end; !ec && it != end; it.increment(ec))
             versions.push_back(it->path());

@@ -1141,7 +1141,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // What the system's scope took in, configuration included.
             const auto configured = [&] {
                 auto doc = nlohmann::json::parse(platform::read_file_to_string(
-                    (system->home / "subos" / system->scope / ".xlings.json").string()), nullptr, false);
+                    (subos::HomeView{system->home}.instance(system->scope) / ".xlings.json").string()), nullptr, false);
                 const auto c = doc.is_object() ? doc.value("configured", nlohmann::json::object()) : nlohmann::json::object();
                 return c.is_object() ? c : nlohmann::json::object();
             }();

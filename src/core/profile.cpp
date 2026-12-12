@@ -14,6 +14,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.types;
 import xlings.store;
 import xlings.subos.rootfs;
+import xlings.subos.home_view;
 
 namespace xlings::profile {
 
@@ -158,7 +159,7 @@ rollback(const fs::path& envDir, int targetGen) {
 std::vector<SubosSnapshot> load_subos_snapshots(const fs::path& xlingsHome,
                                                  std::vector<std::string>* unreadable) {
     std::vector<SubosSnapshot> snapshots;
-    auto subosDir = xlingsHome / "subos";
+    auto subosDir = subos::HomeView{xlingsHome}.subos_root();
     std::error_code ec;
     if (!fs::is_directory(subosDir, ec)) return snapshots;
 
@@ -350,7 +351,7 @@ add_view_links_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
         for (const auto& link : walk.links) add_link_target_(link.target, referenced);
         for (auto& u : walk.unreadable) unreadable.push_back(std::move(u));
     };
-    const auto subosRoot = xlingsHome / "subos";
+    const auto subosRoot = subos::HomeView{xlingsHome}.subos_root();
     std::error_code ec;
     for (auto it = fs::directory_iterator(subosRoot, ec); !ec && it != fs::directory_iterator();
          it.increment(ec)) {

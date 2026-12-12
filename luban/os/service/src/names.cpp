@@ -89,7 +89,7 @@ bool name_left_over(const fs::path& home, std::string_view name) {
 
 std::vector<Unfinished> unfinished(const fs::path& home) {
     std::vector<Unfinished> out;
-    for (const auto& dir : {home / "subos", home / "domains" / "xlings" / "private" / "subos"}) {
+    for (const auto& dir : {xlings::subos::HomeView{home}.subos_root(), xlings::subos::HomeView{home / "domains" / "xlings" / "private"}.subos_root()}) {
         std::error_code ec;
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             const auto file = it->path().filename().string();

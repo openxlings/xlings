@@ -89,7 +89,7 @@ std::expected<void, std::string> committed_(const fs::path& instance) {
 
 std::expected<std::optional<Scope>, std::string> read_scope(const fs::path& ownerHome, std::string_view name) {
     if (auto valid = name_(name); !valid) return std::unexpected(valid.error());
-    const auto control = ownerHome / "subos" / name;
+    const auto control = subos::HomeView{ownerHome}.instance(name);
     auto exists = present_(control);
     if (!exists) return std::unexpected(exists.error());
     if (!*exists) return std::optional<Scope>{};
@@ -101,7 +101,7 @@ std::expected<std::optional<Scope>, std::string> read_scope(const fs::path& owne
     auto selected = prefix_domain::parse((*metadata)["prefix_domain"].dump(), ownerHome);
     if (!selected) return std::unexpected(selected.error());
     if (!selected->privateHome) return std::optional<Scope>{};
-    const auto producer = selected->physicalHome / "subos" / name;
+    const auto producer = subos::HomeView{selected->physicalHome}.instance(name);
     if (auto real = directory_(producer); !real) return std::unexpected(real.error());
     const auto producerFile = subos::HomeView{selected->physicalHome}.instance_file(name);
     if (auto regular = regular_(producerFile); !regular) return std::unexpected(regular.error());
@@ -110,7 +110,7 @@ std::expected<std::optional<Scope>, std::string> read_scope(const fs::path& owne
     if (!actual->contains("kind") || (*actual)["kind"] != "rootfs")
         return std::unexpected(producerFile.string() + ": prefix-domain producer is not a rootfs instance");
     if (auto committed = committed_(producer); !committed) return std::unexpected(committed.error());
-    return std::optional<Scope>{Scope{*selected, control, producer, selected->logicalHome / "subos" / name}};
+    return std::optional<Scope>{Scope{*selected, control, producer, subos::HomeView{selected->logicalHome}.instance(name)}};
 }
 
 std::expected<void, std::string> refresh_entry(const Domain& domain, const fs::path& entry) {
@@ -441,7 +441,7 @@ std::expected<std::vector<std::string>, std::string> command(const Domain& domai
     argv.insert(argv.end(), {"--clearenv",
         "--setenv", "XLINGS_HOME", domain.logicalHome.string(), "--setenv", "HOME", domain.logicalHome.string(),
         "--setenv", "TMPDIR", (domain.logicalHome / "tmp").string(), "--setenv", "PATH",
-        (domain.logicalHome / "subos/default/bin").string() + ":" +
+        (subos::HomeView{domain.logicalHome}.instance("default") / "bin").string() + ":" +
             (domain.logicalHome / "bin").string() + ":/usr/sbin:/usr/bin:/sbin:/bin",
         "--chdir", domain.logicalHome.string()});
     // The proxy, and how the command is to speak and whether it may ask:
@@ -536,7 +536,7 @@ std::expected<void, std::string> check_control_removal(const Scope& scope, std::
     if (auto valid = name_(name); !valid) return valid;
     const subos::HomeView owner{scope.domain.ownerHome};
     if (scope.controlInstance != owner.instance(name) ||
-        scope.producerInstance != scope.domain.physicalHome / "subos" / name)
+        scope.producerInstance != subos::HomeView{scope.domain.physicalHome}.instance(name))
         return std::unexpected("domain removal scope does not match its owner");
     for (const auto& path : {owner.subos_root(), scope.controlInstance, scope.domain.ownerHome / "config",
                              scope.domain.ownerHome / "config/subos", owner.config_dir(name)})
@@ -591,7 +591,7 @@ std::expected<void, std::string> remove_control(const Scope& scope, std::string_
 
 std::expected<void, std::string> publish_scope(const Domain& domain, std::string_view name) {
     if (auto valid = name_(name); !valid) return valid;
-    const auto actual = domain.physicalHome / "subos" / name;
+    const auto actual = subos::HomeView{domain.physicalHome}.instance(name);
     if (auto directory = directory_(actual); !directory) return directory;
     auto actualMetadata = read_json_for_update(subos::HomeView{domain.physicalHome}.instance_file(name));
     if (!actualMetadata) return std::unexpected(actualMetadata.error());
@@ -605,8 +605,8 @@ std::expected<void, std::string> publish_scope(const Domain& domain, std::string
                                            (domain.ownerHome / ".xlings.json").string()));
     if (registry->contains("subos") && (*registry)["subos"].contains(std::string(name)))
         return std::unexpected(std::format("subos '{}' already exists", name));
-    if (auto dir = mkdir_(domain.ownerHome / "subos"); !dir) return dir;
-    const auto control = domain.ownerHome / "subos" / name;
+    if (auto dir = mkdir_(subos::HomeView{domain.ownerHome}.subos_root()); !dir) return dir;
+    const auto control = subos::HomeView{domain.ownerHome}.instance(name);
     std::error_code ec;
     if (!fs::create_directory(control, ec) || ec)
         return std::unexpected(control.string() + ": control instance conflict; produced domain retained");

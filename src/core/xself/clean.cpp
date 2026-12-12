@@ -5,6 +5,7 @@ import xlings.core.config;
 import xlings.core.log;
 import xlings.platform;
 import xlings.core.profile;
+import xlings.subos.home_view;
 
 namespace xlings::xself {
 
@@ -23,7 +24,7 @@ int cmd_clean(bool dryRun) {
     const bool isUserHome = !userHome.empty()
         && fs::equivalent(p.homeDir, fs::path(userHome), sameEc);
     const bool looksLikeHome = fs::exists(cachedir / ".xlings.json")
-        || fs::exists(cachedir / "subos") || fs::exists(cachedir / "data");
+        || fs::exists(subos::HomeView{cachedir}.subos_root()) || fs::exists(cachedir / "data");
     if (fs::is_directory(cachedir) && (isUserHome || looksLikeHome)) {
         log::println("  kept {}: it is an xlings home, not a cache", cachedir.string());
     } else if (fs::exists(cachedir) && fs::is_directory(cachedir)) {

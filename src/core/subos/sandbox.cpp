@@ -126,7 +126,7 @@ void init_sandbox_dirs_(const fs::path& subos_dir,
     // `<subos>/.xlings/subos/_/` tree disjoint from where PATH points.
     // Empty `<subos>/subos/` ≈ "this is an xlings-managed dir, not a
     // user project root" — boundary check terminates the walk.
-    fs::create_directories(subos_dir / "subos");
+    fs::create_directories(subos::HomeView{subos_dir}.subos_root());
 
     // Pseudo-root for proot chroot (`-r`). Using an empty directory
     // that is NOT the subos_dir itself avoids a proot detranslate_path
@@ -606,7 +606,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     }
 
     auto& p = Config::paths();
-    auto subos_dir = p.homeDir / "subos" / name;
+    auto subos_dir = subos::HomeView{p.homeDir}.instance(name);
     auto storage = read_storage_mode_(subos_dir);
 
     auto user = utils::get_env_or_default(platform::is_windows ? "USERNAME" : "USER");
@@ -1186,7 +1186,7 @@ nlohmann::json preview(const std::string& name, const policy::Policy& pol, Event
     const auto ports = subos::make_ports(stream);
     auto user = utils::get_env_or_default(platform::os_name() == "windows" ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
-    const auto dir = Config::paths().homeDir / "subos" / name;
+    const auto dir = subos::HomeView{Config::paths().homeDir}.instance(name);
     spec::Request request{ .instance = name, .instance_dir = dir, .user = user,
                            .storage = to_spec_storage_(read_storage_mode_(dir)) };
     if (pol.grants.contains("gpu")) {

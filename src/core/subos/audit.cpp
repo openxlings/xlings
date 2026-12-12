@@ -350,7 +350,7 @@ int run_ps_(int argc, char* argv[], EventStream& stream) {
     // (part 2 J40) -- one luban started where its system lives.
     auto sessions = session::list(home_view());
     if (auto domain = xlings::home::prefix_domain::resolve(Config::paths().homeDir); domain && domain->privateHome)
-        if (std::error_code dec; fs::is_directory(domain->physicalHome / "run" / "subos", dec))
+        if (std::error_code dec; fs::is_directory(subos::HomeView{domain->physicalHome}.run_root(), dec))
             for (auto& i : session::list(HomeView{domain->physicalHome})) sessions.push_back(std::move(i));
     if (json) {
         for (auto& i : sessions) std::println(std::cout, "{}", session::to_json(i).dump());

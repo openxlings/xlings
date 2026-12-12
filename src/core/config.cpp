@@ -16,6 +16,7 @@ import xlings.core.home_config;
 import xlings.subos.situation;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
+import xlings.subos.home_view;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 
@@ -237,10 +238,10 @@ std::expected<void, std::string> Config::start_own_home() {
     // Its subos: the system's description (its runtime binding, its envs), a
     // workspace of its own -- `self doctor` reads a subos with no subos_info
     // block as broken.
-    const auto manifest = p.homeDir / "subos" / "default" / ".xlings.json";
+    const auto manifest = subos::HomeView{p.homeDir}.instance("default") / ".xlings.json";
     if (!fs::exists(manifest, ec)) {
         auto theirs = nlohmann::json::parse(
-            platform::read_file_to_string((p.systemLayer / "subos" / "default" / ".xlings.json").string()), nullptr, false);
+            platform::read_file_to_string((subos::HomeView{p.systemLayer}.instance("default") / ".xlings.json").string()), nullptr, false);
         auto view = nlohmann::json::object();
         view["workspace"] = nlohmann::json::object();
         if (theirs.is_object() && theirs.contains("subos_info")) view["subos_info"] = theirs["subos_info"];
@@ -256,7 +257,7 @@ std::expected<void, std::string> Config::start_own_home() {
     }
     // `subos/current`, as a home has it: a user's PATH puts its bin first
     // (profile.d/xlings-user.sh, and a machine's commands run for them).
-    if (const auto current = p.homeDir / "subos" / "current"; !fs::exists(fs::symlink_status(current, ec)))
+    if (const auto current = subos::HomeView{p.homeDir}.instance("current"); !fs::exists(fs::symlink_status(current, ec)))
         platform::create_directory_link(current, manifest.parent_path());
     return {};
 }
@@ -597,7 +598,7 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 }
 
 [[nodiscard]] std::filesystem::path Config::global_subos_dir_() const {
-    return paths_.homeDir / "subos" / global_subos_name_();
+    return subos::HomeView{paths_.homeDir}.instance(global_subos_name_());
 }
 
 [[nodiscard]] std::vector<std::string> Config::lookup_resource_servers_in_(const MirrorServerMap& source, std::string_view mirror) {
@@ -1450,7 +1451,7 @@ std::string Config::set_active_subos_override(std::string name) {
 }
 
 std::filesystem::path Config::subos_dir(const std::string& name) {
-    return instance_().paths_.homeDir / "subos" / name;
+    return subos::HomeView{instance_().paths_.homeDir}.instance(name);
 }
 
 [[nodiscard]] std::filesystem::path Config::global_subos_dir() {
@@ -1479,7 +1480,7 @@ std::filesystem::path Config::subos_dir(const std::string& name) {
 
 std::vector<std::string> Config::list_subos_names() {
     std::vector<std::string> names;
-    auto dir = instance_().paths_.homeDir / "subos";
+    auto dir = subos::HomeView{instance_().paths_.homeDir}.subos_root();
     if (!std::filesystem::exists(dir)) return names;
     for (auto& entry : platform::dir_entries(dir)) {
         if (entry.is_directory()) {

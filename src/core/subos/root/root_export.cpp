@@ -590,7 +590,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     if (!scratch) { error_(stream, scratch.error(), {}, ErrorCode::Internal); return 1; }
     const auto stage = scratch->path() / "rootfs";
     const auto image_home = stage / home.relative_path();
-    const auto image_default = image_home / "subos" / "default";
+    const auto image_default = subos::HomeView{image_home}.instance("default");
     log::info("exporting '{}' ...", name);
 
     // The image's own system home: this instance is its `default`.
@@ -675,7 +675,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     // sysroot now at subos/default.
     {
         auto plan = rf::plan(subos_root::inputs(home, instance, ws->active, exportedVersions));
-        const auto from = instance.generic_string(), to = (home / "subos" / "default").generic_string();
+        const auto from = instance.generic_string(), to = (subos::HomeView{home}.instance("default")).generic_string();
         for (auto& l : plan.links) {
             auto t = l.target.generic_string();
             if (t.starts_with(from + "/") || t == from) l.target = to + t.substr(from.size());
@@ -689,9 +689,9 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
             return 1;
         }
     }
-    fs::create_directories(image_home / "subos", ec);
+    fs::create_directories(subos::HomeView{image_home}.subos_root(), ec);
     if (!check_io()) return 1;
-    fs::create_directory_symlink("default", image_home / "subos" / "current", ec);
+    fs::create_directory_symlink("default", subos::HomeView{image_home}.instance("current"), ec);
     if (!check_io()) return 1;
     fs::create_directories(image_home / "bin", ec);
     if (!check_io()) return 1;
@@ -768,9 +768,9 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         const bool multi = home == fs::path("/xlings");
         nlohmann::json marker{{"layout", multi ? "multi" : "single"}, {"mode", "root"}, {"root_layout", multi ? "multi" : "single"}};
         if (!write_json(image_home / ".xlings-home", marker)) return 1;
-        fs::create_directories(image_home / "config" / "subos" / "default", ec);
+        fs::create_directories(subos::HomeView{image_home}.config_dir("default"), ec);
         if (!check_io()) return 1;
-        if (!write_json(image_home / "config" / "subos" / "default" / "instance.json",
+        if (!write_json(subos::HomeView{image_home}.config_dir("default") / "instance.json",
                         nlohmann::json{{"kind", "rootfs"}})) return 1;
         bt::Config boot;
         if (auto saved = bt::save(image_home / "boot.json", boot); !saved) {
@@ -811,7 +811,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         }
         // After the machine's /etc: its record of what its /usr presents is
         // this host's, and the image's is the image's own default.
-        if (auto l = rf::lay_out(stage, rf::usr_of(home / "subos" / "default"), home, usrForm); !l) {
+        if (auto l = rf::lay_out(stage, rf::usr_of(subos::HomeView{home}.instance("default")), home, usrForm); !l) {
             error_(stream, l.error(), {}, ErrorCode::Internal);
             return 1;
         }

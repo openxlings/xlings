@@ -15,6 +15,7 @@ import xlings.home.format;
 import xlings.core.home;
 import xlings.core.home_identity;
 import xlings.subos.manifest;
+import xlings.subos.home_view;
 
 namespace xlings::xself::upgrade {
 
@@ -45,7 +46,7 @@ std::vector<std::pair<fs::path, std::string>> runtime_declarations_to_bring_(con
     namespace mf = xlings::subos::manifest;
     std::vector<std::pair<fs::path, std::string>> out;
     std::error_code ec;
-    if (!fs::is_directory(home / "subos", ec)) return out;
+    if (!fs::is_directory(subos::HomeView{home}.subos_root(), ec)) return out;
     const auto db = Config::versions();
     const auto installed = [&](std::string_view binding) {
         const auto* vi = xvm::get_vinfo(db, std::string(mf::binding_name(binding)));
@@ -57,7 +58,7 @@ std::vector<std::pair<fs::path, std::string>> runtime_declarations_to_bring_(con
         }
         return false;
     };
-    for (const auto& entry : fs::directory_iterator(home / "subos", ec)) {
+    for (const auto& entry : fs::directory_iterator(subos::HomeView{home}.subos_root(), ec)) {
         if (!entry.is_directory(ec)) continue;
         const auto doc = mf::read_document(entry.path());
         if (!doc) continue;

@@ -8,6 +8,7 @@ import xlings.core.home.layers;
 import xlings.core.home.domain_producer_source;
 import xlings.core.xvm.db;
 import xlings.subos.rootfs;
+import xlings.subos.home_view;
 
 namespace xlings::subos_root::root_view {
 namespace {
@@ -430,7 +431,7 @@ class PrivateView final : public View {
                 bind(sourceHome, marker, marker);
         }
         for (const auto& source : closure.sources) {
-            const auto path = source.executionHome / "subos" / source.scope / ".xlings.json";
+            const auto path = subos::HomeView{source.executionHome}.instance(source.scope) / ".xlings.json";
             auto document = home::read_json_for_update(path);
             if (!document)
                 throw std::runtime_error(document.error());
@@ -452,7 +453,7 @@ class PrivateView final : public View {
             metadata(source.executionHome, path, *document);
         }
 
-        const auto guestInstance = guestHome / "subos" / inputs.scope;
+        const auto guestInstance = subos::HomeView{guestHome}.instance(inputs.scope);
         instance_ = mountpoint(guestHome, guestInstance, true);
         const auto pointer = fs::path("root.gen") / std::to_string(closure.generation);
         fs::create_directory_symlink(pointer, instance_ / "root");
@@ -477,8 +478,8 @@ class PrivateView final : public View {
         for (const auto& [rel, target] : subos::rootfs::mounts_of(closure.generationUsr.parent_path()))
             root_bind(physical(target), fs::path("/") / rel);
         if (inputs.scope != "default")
-            fs::create_directory_symlink(inputs.scope, skeletons_.at(guestHome) / "subos/default");
-        fs::create_directory_symlink(inputs.scope, skeletons_.at(guestHome) / "subos/current");
+            fs::create_directory_symlink(inputs.scope, subos::HomeView{skeletons_.at(guestHome)}.instance("default"));
+        fs::create_directory_symlink(inputs.scope, subos::HomeView{skeletons_.at(guestHome)}.instance("current"));
 
         // etc: what a package places into the system (ca-certificates' bundle,
         // the files a recipe declares), which the root's /etc links name.

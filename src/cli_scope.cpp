@@ -50,7 +50,7 @@ int project_refusal_(const std::vector<std::string>& words) {
     const auto& base = Config::project_base();
     if (base.kind != view::Base::Kind::Named) return -1;
     std::error_code ec;
-    if (!std::filesystem::is_directory(Config::paths().homeDir / "subos" / base.name, ec)) {
+    if (!std::filesystem::is_directory(subos::HomeView{Config::paths().homeDir}.instance(base.name), ec)) {
         diag::emit({
             .code    = "xim.subos_absent",
             .summary = std::format("subos '{}', this project's base, does not exist", base.name),

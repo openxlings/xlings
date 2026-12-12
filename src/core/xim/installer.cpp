@@ -56,6 +56,7 @@ import xlings.core.xvm.shim;
 import xlings.core.xim.libxpkg.types.script;
 import xlings.core.xim.libxpkg.types.subos;
 import xlings.runtime.cancellation;
+import xlings.subos.home_view;
 
 namespace xlings::xim {
 
@@ -1785,7 +1786,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
         }
     }
 
-    auto subosRoot = Config::paths().homeDir / "subos";
+    auto subosRoot = ::xlings::subos::HomeView{Config::paths().homeDir}.subos_root();
     std::error_code ec;
     if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
         for (auto& entry : platform::dir_entries(subosRoot)) {
@@ -1856,7 +1857,7 @@ std::string scope_label_(const std::filesystem::path& configPath) {
     namespace fs = std::filesystem;
     const auto dir = configPath.parent_path();
     std::error_code ec;
-    const auto homeSubos = fs::weakly_canonical(Config::paths().homeDir / "subos", ec);
+    const auto homeSubos = fs::weakly_canonical(::xlings::subos::HomeView{Config::paths().homeDir}.subos_root(), ec);
     if (fs::weakly_canonical(dir.parent_path(), ec) == homeSubos) return dir.filename().string();
     const auto project = Config::project_dir();
     if (!project.empty()) {
@@ -2481,7 +2482,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     for (const auto& name : pinning) {
         if (name == Config::paths().activeSubos)
             continue;
-        const auto root = Config::paths().homeDir / "subos" / name;
+        const auto root = ::xlings::subos::HomeView{Config::paths().homeDir}.instance(name);
         if (root == scope)
             continue;
         auto workspace = load_workspace_file_checked_(root / ".xlings.json");

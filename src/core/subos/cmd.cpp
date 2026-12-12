@@ -44,6 +44,7 @@ import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.libs.sha256;
 import xlings.core.version_order;
+import xlings.subos.home_view;
 
 namespace xlings::subos {
 
@@ -269,7 +270,7 @@ UseNameResolution_ resolve_use_name_(std::string_view query,
 void update_current_symlink_(EventStream& stream,
                               const fs::path& homeDir,
                               const fs::path& targetDir) {
-    auto linkPath = homeDir / "subos" / "current";
+    auto linkPath = subos::HomeView{homeDir}.instance("current");
     std::error_code ec;
     fs::remove(linkPath, ec);
     // The same helper `self init` uses to create this link, rather than
@@ -402,7 +403,7 @@ void warn_sandbox_without_gpu_(const std::string& name, bool gpu,
 
 void warn_storage_dormant_on_shell_(const std::string& name) {
     auto& p = Config::paths();
-    auto storage = sandbox::read_storage_mode_(p.homeDir / "subos" / name);
+    auto storage = sandbox::read_storage_mode_(subos::HomeView{p.homeDir}.instance(name));
     if (storage == sandbox::StorageMode::Shared) return;
     // Hint disabled: wording was ambiguous ("use --sandbox to activate"
     // reads as either the verb or the `subos use` command) and it fired
@@ -423,7 +424,7 @@ int use_emit_shell(const std::string& name,
     warn_storage_dormant_on_shell_(name);
 
     auto& p = Config::paths();
-    auto bin_dir = p.homeDir / "subos" / name / "bin";
+    auto bin_dir = subos::HomeView{p.homeDir}.instance(name) / "bin";
 
     bool is_fish = (shell_kind == "fish");
     bool is_pwsh = (shell_kind == "pwsh" || shell_kind == "powershell" ||
@@ -617,7 +618,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     }
 
     auto& p = Config::paths();
-    auto bin_dir = p.homeDir / "subos" / name / "bin";
+    auto bin_dir = subos::HomeView{p.homeDir}.instance(name) / "bin";
 
     auto orig_path = utils::get_env_or_default("PATH");
     auto new_path  = use_detail_::rebuild_path_for_subos_(
@@ -645,7 +646,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // out, not because anything promised it.
     platform::set_env_variable(
         "XLINGS_SUBOS_LIB",
-        (p.homeDir / "subos" / name / "lib").string());
+        (subos::HomeView{p.homeDir}.instance(name) / "lib").string());
     platform::set_env_variable("PATH", new_path);
 
     // The subos's declared environment, applied to this process before it is

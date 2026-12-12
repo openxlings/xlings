@@ -234,7 +234,7 @@ std::optional<Info> find(const HomeView& home, std::string_view instance) {
 
 std::vector<Info> list(const HomeView& home) {
     std::vector<Info> out;
-    auto root = home.home / "run" / "subos";
+    auto root = home.run_root();
     std::error_code ec;
     if (!fs::is_directory(root, ec)) return out;
     for (auto it = fs::directory_iterator(root, ec); !ec && it != std::default_sentinel;

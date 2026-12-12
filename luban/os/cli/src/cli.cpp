@@ -1770,7 +1770,7 @@ int run(int argc, char* argv[]) {
             std::vector<luban::climodel::completion::Candidate> out;
             if (r.argument.empty()) return out;
             std::error_code ec;
-            for (const auto& e : std::filesystem::directory_iterator(home_dir_() / "subos", ec))
+            for (const auto& e : std::filesystem::directory_iterator(xlings::subos::HomeView{home_dir_()}.subos_root(), ec))
                 if (e.is_directory(ec) && e.path().filename() != "current" && !e.path().filename().string().starts_with("."))
                     out.push_back({e.path().filename().string(), {}});
             return out;

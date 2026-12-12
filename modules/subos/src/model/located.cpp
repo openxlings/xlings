@@ -16,7 +16,7 @@ Located locate(const HomeView& owner, std::string_view name) {
     if (doc.value("carrier", std::string{}) == "vz") {
         std::error_code ec;
         const auto tree = owner.home / "carriers" / "vz" / "root" / "xlings";
-        if (std::filesystem::is_directory(tree / "subos" / name, ec)) return {HomeView{tree}, "/xlings", true};
+        if (std::filesystem::is_directory(HomeView{tree}.instance(name), ec)) return {HomeView{tree}, "/xlings", true};
         return here;
     }
     const auto d = doc.find("prefix_domain");
