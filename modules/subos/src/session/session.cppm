@@ -157,6 +157,18 @@ std::map<std::string, std::string> joined_env(const std::map<std::string, std::s
 // ends it outright when the supervisor does not).
 bool stop(const HomeView& home, std::string_view instance);
 
+// ── net=nat ──────────────────────────────────────────────────────────
+
+// A backend's command started inside the user and network namespace that
+// `xlings __netns` makes and holds while it runs; pasta joins that namespace
+// through the holder's first child (luban.confine). A namespace bwrap makes
+// itself refuses pasta (EPERM switching to its user namespace).
+std::vector<std::string> in_private_network(const std::vector<std::string>& argv);
+// `xlings __netns <uid> <gid> -- <argv...>`: the holder. It makes the
+// namespace while it is the only thread, then starts argv in it and ends as
+// that ends; a request to end it is asked of argv.
+int network_holder(std::span<const std::string> args);
+
 // ── Inside ───────────────────────────────────────────────────────────
 
 // `xlings __session-init [-- <argv...>]`: the sandbox's first process.

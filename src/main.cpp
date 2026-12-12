@@ -22,6 +22,11 @@ import xlings.core.xself.compat;
 
 
 int main(int argc, char* argv[]) {
+    // net=nat's namespace holder: first, while this program has one thread (session.cppm).
+    if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
+        std::vector<std::string> args(argv + 2, argv + argc);
+        return xlings::subos::session::network_holder(args);
+    }
     // xlings' words, before anything can ask for one (design 2026-10-19 §7).
     xlings::ui::register_catalogues();
     // `xlings __carrier-env K=V ... -- <args>`: a carrier's launcher carries

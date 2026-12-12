@@ -39,10 +39,10 @@ E2E SubosObserve__EveryProgramALockedSandboxRunsIsRecorded{"SubosObserve.EveryPr
         return std::ranges::any_of(paths, [&](auto& p) { return p.ends_with(tail); });
     };
     // The command itself, as the system ran it: started by its descriptor (mcpplibs.os), its record
-    // names the file /bin/sh resolves to.
+    // names the file /bin/sh is (dash, say), by whichever directory the system reached it.
     std::error_code ec;
-    const auto shell = fs::canonical("/bin/sh", ec).string();
-    expect(static_cast<bool>(ran("/sh") || (!shell.empty() && ran(shell)))) << nlohmann::json(paths).dump();
+    const auto shell = fs::canonical("/bin/sh", ec).filename().string();
+    expect(static_cast<bool>(ran("/sh") || (!shell.empty() && ran("/" + shell)))) << nlohmann::json(paths).dump();
     expect(static_cast<bool>(ran("/ls"))) << nlohmann::json(paths).dump();
     expect(static_cast<bool>(ran("/uname"))) << nlohmann::json(paths).dump();
 

@@ -27,7 +27,9 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
   `bound_lifetime`、`input_channel`，`kill`、`terminate`、`end_unit`、`wait`；"自己的会话"是没有控制终端的启动；
   请求结束是对单元的操作，不再路由信号（D36）；程序自己的结束经 `interrupt::token()`。
   启动没有"复制之后、执行之前"的一步，也不给程序写描述符号码（SF7）：今天在这一步建网络命名空间、让 pasta
-  接上的（net=nat），改为沙箱后端自己建命名空间，沙箱里的程序在通道上说"到了"，宿主一侧接上 pasta 后说"走"。
+  接上的（net=nat），改为一个启动的程序（`xlings __netns`）建并持有用户与网络命名空间、在里面启动沙箱后端；
+  沙箱里的程序在通道上说"到了"，宿主一侧接上 pasta 后说"走"。bwrap 自己建的用户命名空间 pasta 进不去（切换
+  命名空间时 EPERM，本机与 CI 上都实测到），所以 nat 时 bwrap 不带 `--unshare-net`，在持有者的命名空间里运行。
 - **会话的连接 → 通道**：监督者以 `channel::listener::listen(run_dir, "broker")` 等待加入者，加入者
   `endpoint::connect`；终端的三个流与沙箱后端要继承的描述符作为句柄放在消息里（D39）。多个端点今天一个端点一个
   线程（事件循环是 openkal 的候选缺口，三个使用者齐了再准入）。
@@ -89,8 +91,8 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
   沙箱的结束、brokered 命令的结束、审计的监听与代理的中继各一个线程，事件进一条队列（`xlings.subos.session.wire`
   的 `Queue`）。session-init（`init.cpp`）经 `arrive()` 取得通道与带来的流，主命令与不在终端上的加入命令以
   收到的流启动、各在自己的单元里（0.4.13），在终端上的命令仍是伪终端加复制（H1 收口）；终端注入的过滤器由它
-  自己装（`platform::seccomp::install`），bwrap 不再拿 `--seccomp <fd>`；net=nat 由 bwrap 建命名空间、pasta 经 kit
-  接上（与钩子的工作进程同一条路）。加入者的结束请求是一条消息（`end`），session-init 对单元做 `terminate`；
+  自己装（`platform::seccomp::install`），bwrap 不再拿 `--seccomp <fd>`；net=nat 由持有者 `xlings __netns`（只有一个线程时
+  `unshare`，再启动后端）建命名空间，pasta 经 kit 从它的第一个子进程接上（与钩子的工作进程同一条路）。加入者的结束请求是一条消息（`end`），session-init 对单元做 `terminate`；
   监督者与 session-init 对信号是"接住再放下"，不再 `SIG_IGN`——被忽略的信号在每个启动的程序里仍被忽略。
 - **兼容（COMPAT: 2027.4）**：客户端在新名字上没人听时说旧的协议——`session.cpp` 的 `compat`（`exec.sock` 的
   加入、停止、发现）与 `broker.cpp` 的 `forward_compat`（`broker.sock`：旧的监督者，及机器的代理）。机器的
@@ -108,7 +110,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | SF3 | 结束是单元的操作，不路由信号；`sig::*`、`send_signal*`、`reset_signals` 删去 | 采纳 |
 | SF4 | 终端的模式是 `mcpplibs.os` 的 `raw_mode`（openkal 的终端模式）；中继要的"写出不改写"是 openkal 的一个新的可拒绝位置，先补上游 | 采纳 |
 | SF6 | 钩子的工作进程在镜像里由宿主之门的 `confine_start` 启动并监督，回答带回工作进程的通道；本机构建由 `confine` 的 kit 在进程内做同一件事 | 采纳 |
-| SF7 | 启动不带"执行之前"的一步，也不给任何程序写描述符号码：命名空间由沙箱后端建（bwrap 的 `--unshare-net`）；沙箱里的程序先在输入的通道上说"到了"并等着，宿主一侧从后端进程的子进程（`/proc/<pid>/task/<pid>/children`）找到命名空间里的进程、接上 pasta，再说"走"；终端注入的 seccomp 过滤由沙箱里的程序自己装（与追踪一样），不经 bwrap 的 `--seccomp` | 采纳 |
+| SF7 | 启动不带"执行之前"的一步，也不给任何程序写描述符号码：net=nat 的命名空间由一个启动的程序（`xlings __netns`）建并持有，后端在它里面运行（bwrap 自己建的用户命名空间 pasta 进不去）；沙箱里的程序先在输入的通道上说"到了"并等着，宿主一侧从后端进程的子进程（`/proc/<pid>/task/<pid>/children`）找到命名空间里的进程、接上 pasta，再说"走"；终端注入的 seccomp 过滤由沙箱里的程序自己装（与追踪一样），不经 bwrap 的 `--seccomp` | 采纳 |
 | SF8 | 进沙箱的启动只有一处：confine kit 的 `start`——`os::process` 启动后端（`input_channel`、自己的单元），意图进，单元与通道出；本机在进程内调用、镜像经门的 `confine_start`。钩子的工作进程与会话的监督者都是它的使用者 | 采纳 |
 | SF5 | Luban 的同类调用（`luban/os/vm`、`luban/host`）随 Luban 自己的镜像线迁移，用同一组替换 | 采纳 |
 

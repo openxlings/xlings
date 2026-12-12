@@ -229,16 +229,8 @@ ExecResult join(const HomeView& home, std::string_view instance, const ExecReque
     const ch::stream* handed[] = {&in, &out, &err};
     // A request to end this client (Ctrl-C where its input is no terminal, a closed window) is the
     // command's: it is asked to end, and this client waits for what that ends with (D36).
-    (void)os::interrupt::requested();   // taken over before the command starts
     if (!wire::send(*peer, req, handed)) return {kExitSetup, "setup", "could not reach the session"};
-    std::jthread watcher([peer](std::stop_token stop) {
-        while (!stop.stop_requested()) {
-            if (os::interrupt::wait(std::chrono::milliseconds(100))) {
-                (void)wire::send(*peer, {{"op", "end"}});
-                return;
-            }
-        }
-    });
+    std::stop_callback ask_to_end(os::interrupt::token(), [peer] { (void)wire::send(*peer, {{"op", "end"}}); });
     ExecResult result{kExitSetup, "setup", "the session ended"};
     while (auto m = wire::receive(*peer)) {
         const auto& j = m->json;
@@ -253,8 +245,15 @@ ExecResult join(const HomeView& home, std::string_view instance, const ExecReque
         }
         break;
     }
-    watcher.request_stop();
     return result;
+}
+
+std::vector<std::string> in_private_network(const std::vector<std::string>& argv) {
+    const auto ids = door::user_ids();
+    std::vector<std::string> out{platform::get_executable_path().string(), "__netns", std::to_string(ids.uid),
+                                 std::to_string(ids.gid), "--"};
+    out.insert(out.end(), argv.begin(), argv.end());
+    return out;
 }
 
 bool stop(const HomeView& home, std::string_view instance) {

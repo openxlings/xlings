@@ -176,10 +176,10 @@ UTest SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpens
     expect(static_cast<bool>(has({"-t", "none"})));
     expect(static_cast<bool>(has({"-T", "none"})));
     expect(static_cast<bool>(has({"--no-map-gw"})));
-    // bwrap makes the network namespace and pasta joins it before the program
-    // inside runs (luban.confine, SF7): one namespace, pasta's network.
+    // bwrap must not make a second network namespace: it runs in the one the
+    // holder made and pasta joined (session::in_private_network).
     auto b = xlings::confine::provider::bwrap_argv(*s);
-    expect(ne(std::ranges::find(b, "--unshare-net"), b.end()));
+    expect(eq(std::ranges::find(b, "--unshare-net"), b.end()));
 
     r.publish = {"18080:80"};
     r.grants = {"host-loopback"};

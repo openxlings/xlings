@@ -74,6 +74,26 @@ struct Running {
 
 // Starts argv on `streams` (input, output, error): on a terminal made here when `tty`, else in a
 // unit without one. Its end is put into `queue` under `id`.
+// The program a command names, found as execvp finds it -- against the command's own PATH, a name
+// with a slash taken where it says -- and then as the file it is: a start resolves the name beneath a
+// directory it was given and follows no link outside it, where a root's /bin/sh may be one.
+std::optional<fs::path> program_for(const std::string& name, const std::map<std::string, std::string>& env,
+                                    const fs::path& cwd) {
+    fs::path found;
+    if (name.find('/') != std::string::npos) {
+        found = fs::path(name).is_absolute() ? fs::path(name) : cwd / name;
+    } else {
+        const auto path = env.contains("PATH") ? env.at("PATH") : std::string("/usr/local/bin:/usr/bin:/bin");
+        auto located = os::env::find_executable(name, path);
+        if (!located) return std::nullopt;
+        found = *located;
+    }
+    std::error_code ec;
+    auto real = fs::canonical(found, ec);
+    if (ec) return fs::exists(found, ec) ? std::optional(found) : std::nullopt;
+    return real;
+}
+
 // The directories of a Landlock fence, held open by everything started under it (J1): a
 // filesystem that keeps no inodes would forget a rule's directory otherwise.
 std::vector<fs::path> g_fenced;
@@ -146,12 +166,17 @@ std::expected<Running, nlohmann::json> run_here(const std::vector<std::string>& 
         return r;
     }
     os::process::spawn_options o;
-    o.program = argv.front();
+    std::error_code ec;
+    o.cwd = fs::is_directory(cwd, ec) ? cwd : fs::path("/");
+    const auto program = program_for(argv.front(), env, o.cwd);
+    if (!program)
+        return std::unexpected(nlohmann::json{{"error", std::format("{}: not found", argv.front())},
+                                              {"code", kExitNotFound}});
+    o.program = *program;
+    o.argv0 = argv.front();   // as given: a multicall program reads its name there
     o.args.assign(argv.begin() + 1, argv.end());
     o.clear_env = true;
     for (const auto& [k, v] : env) o.env.emplace_back(k, v);
-    std::error_code ec;
-    o.cwd = fs::is_directory(cwd, ec) ? cwd : fs::path("/");
     if (!streams.empty()) o.in_stream = &streams[0];
     else o.in = os::process::stdio::null;
     if (streams.size() > 1) o.out_stream = &streams[1];
@@ -191,6 +216,37 @@ std::expected<Running, nlohmann::json> run_here(const std::vector<std::string>& 
 }
 
 }  // namespace
+
+int network_holder(std::span<const std::string> args) {
+    if constexpr (!platform::is_linux) return kExitSetup;
+    const auto dash = std::ranges::find(args, std::string("--"));
+    if (dash == args.end() || dash - args.begin() != 2 || std::next(dash) == args.end()) {
+        std::println(std::cerr, "usage: xlings __netns <uid> <gid> -- <argv...>");
+        return kExitSetup;
+    }
+    const auto uid = static_cast<unsigned>(std::strtoul(args[0].c_str(), nullptr, 10));
+    const auto gid = static_cast<unsigned>(std::strtoul(args[1].c_str(), nullptr, 10));
+    // Before anything here starts a thread: a program with more than one cannot enter a new user
+    // namespace.
+    if (!platform::enter_private_network(uid, gid)) {
+        std::println(std::cerr, "xlings: net=nat: the private network namespace could not be made");
+        return kExitSetup;
+    }
+    os::process::spawn_options o;
+    o.program = *std::next(dash);
+    o.args.assign(std::next(dash, 2), args.end());
+    o.in = o.out = o.err = os::process::stdio::inherit;   // its input is the start's channel
+    o.bound_lifetime = true;
+    auto backend = os::process::process::spawn(o);
+    if (!backend) {
+        std::println(std::cerr, "xlings: net=nat: {}", backend.error().message());
+        return kExitSetup;
+    }
+    // A request to end this program is the backend's.
+    std::stop_callback ask(os::interrupt::token(), [&] { backend->terminate(); });
+    const auto st = backend->wait();
+    return st ? st->shell_code() : kExitSetup;
+}
 
 int session_init(std::span<const std::string> args) {
     if constexpr (!kInitSessions) return kExitSetup;

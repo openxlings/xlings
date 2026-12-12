@@ -281,7 +281,8 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
     // write the moment the sandbox is let go on.
     const auto fs_since = fs::file_time_type::clock::now();
     luban::confine::Start start;
-    start.argv = L.argv;
+    // net=nat: the backend runs in the namespace the holder makes, which pasta joins.
+    start.argv = L.pasta.empty() ? L.argv : in_private_network(L.argv);
     for (const auto& [k, v] : L.env) start.env.emplace_back(k, v);
     if (!L.pasta.empty()) start.nat = luban::confine::Nat{L.pasta};
     // The caller's input, which session-init's own input (the channel) no longer is; the null

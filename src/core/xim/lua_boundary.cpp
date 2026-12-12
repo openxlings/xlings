@@ -958,8 +958,6 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
             // runtime, from a pure function with its own fixtures.
             for (const auto& mount : runtime_mounts)
                 sandbox.mounts.push_back(mount);
-            // nat: bwrap makes the network namespace and pasta joins it before the worker runs
-            // (luban.confine, SF7).
             command = xlings::confine::provider::bwrap_argv(sandbox);
         } else if (sandbox.backend == subos::spec::Backend::Landlock) {
             // The fence the worker puts up before it reads anything
@@ -1021,6 +1019,8 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
             if (!watch)
                 return std::unexpected(watch.error());
             auto& [network, trace] = *watch;
+            // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
+            if (!network.pasta.empty()) command = subos::session::in_private_network(command);
             auto child = platform::worker::Process::launch(command, env, network, trace);
             if (!child)
                 return std::unexpected(child.error());
@@ -1259,6 +1259,8 @@ void add_door_verbs(luban::hostdoor::Provider& provider) {
                                   r.args.value("trace", false));
         if (!watch)
             return Answer::failed(watch.error());
+        // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
+        if (!watch->first.pasta.empty()) argv = subos::session::in_private_network(argv);
         auto child = platform::worker::Process::launch(argv, env, watch->first, watch->second);
         if (!child)
             return Answer::failed(child.error());
