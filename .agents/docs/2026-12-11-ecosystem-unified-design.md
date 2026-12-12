@@ -2662,9 +2662,14 @@ mtest 0.11.4 与 0.11.5（U2 的一部分，§16.1）、mcpp-index 的 compat.li
   只指文件系统的链接，`channel` 不再使用。迁移说明与机器可读的迁移表，`check-surface --migration` 确认旧名字不再导出。
 - **构建的信息**（条款 6.8）：`openkal.buildinfo` 由 openkal 的 `build.mcpp` 为每次构建生成——规范版本、构建解析到的实现的
   包、它声明的接口、目标——让程序以 `if constexpr` 选代码，没有声明时问 `kal_interfaces`。规范不能 `requires` 一个实现
-  （库只从规范构建），所以 mcpp 加了通用的 `observes = ["mcpp:kernel-abi"]`（被告知而不需求，mcpp#1082）；旧的 mcpp 什么都
-  不告诉，模块说"没有声明"。不加命名的接口集合（条款 3.3）。
-- **实现与验证**：openkal-linux 的一致性 278 项成立、0 项不成立；macOS、Windows、emscripten、dos、uefi、posix、freebsd、svr4、
+  （库只从规范构建），所以 mcpp 加了通用的 `observes = ["mcpp:kernel-abi"]`（被告知而不需求，mcpp#1082，发布为
+  2026.12.13.1）。构建程序用引擎的接口写（`import mcpp;`、`import std;`，不用头文件、不自己读环境变量或打印指令），故
+  openkal 0.27 与平台 0.33.0 声明 `mcpp >= 2026.12.13.1`，一族的 CI 统一到这个版本；mcpp 文档以头文件开头的示例误导了先例
+  （mcpp#1083）。不加命名的接口集合（条款 3.3）。
+- **mcpp 的修正**：描述项目（`emit build-database`，编辑器离线时问的）时构建程序在缓存下的目录里规划，没有锁，构建程序的库
+  经 git 分支到达的依赖被重新解析——离线被拒、在线移到分支新提交。子构建现在读项目的锁（mcpp#1084，2026.12.13.2）；
+  mcpp-plugins 的编辑器检查在 os 按分支联调期间依赖它。
+- **实现与验证**：openkal-linux 的一致性 469 项成立、0 项不成立（构建信息为已声明）；macOS、Windows、emscripten、dos、uefi、posix、freebsd、svr4、
   opensbi 的导出面经交叉编译与 `check-surface --complete --migration` 一致；openkal-image 的运行器绑定新的面，`conn`、`weak`、
   `later`、`names` 镜像在本机运行；openkal-musl 0.31、openkal-llvm-runtime 0.22、`mcpplibs.os` 0.4.14 的测试通过。
 - **仓库**：openkal 一族的 15 个仓库迁到 `github.com/openkal-org`（历史与标签全部推送；包的标识不变，仍是 `mcpplibs.*`），
