@@ -4,7 +4,7 @@
 # registry of names, their parsing and comparison, and a conformance check; it
 # depends on nothing but the standard library.
 [package]
-namespace = "opencaps"
+namespace = "luban"
 name      = "opencaps"
 version   = "0.1.0"
 

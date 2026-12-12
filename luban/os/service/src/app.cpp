@@ -6,7 +6,7 @@ import std;
 import xlings.libs.json;
 import xlings.platform;
 import xlings.platform.stream;
-import opencaps;
+import luban.opencaps;
 
 namespace luban::service {
 

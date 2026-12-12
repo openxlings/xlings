@@ -1,8 +1,8 @@
-module opencaps;
+module luban.opencaps;
 
 import std;
 
-namespace opencaps {
+namespace luban::opencaps {
 
 namespace {
 
@@ -121,4 +121,4 @@ std::vector<Verdict> unmet(std::span<const Need> needs, const Provides& provides
     return all;
 }
 
-}  // namespace opencaps
+}  // namespace luban::opencaps

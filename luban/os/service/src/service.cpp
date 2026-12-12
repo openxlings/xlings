@@ -4,7 +4,7 @@ import std;
 import xlings.i18n;
 import luban.compat;
 import xlings.libs.json;
-import opencaps;
+import luban.opencaps;
 import xlings.platform;
 import xlings.subos.door;
 import xlings.observe;

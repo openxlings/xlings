@@ -7,7 +7,7 @@ import xlings.image;
 import luban.vm;
 import luban.service;
 import luban.vm.protocol;
-import opencaps;
+import luban.opencaps;
 
 import mcpplibs.mtest;
 
@@ -182,7 +182,7 @@ UTest LubanVm__AKernelsCapabilitiesComeFromItsConfig{"LubanVm.AKernelsCapabiliti
     expect(static_cast<bool>(luban::vm::kernel_caps("").empty()));
     // Each is a registered capability (opencaps §5).
     for (const auto& c : luban::vm::kernel_caps(first + "CONFIG_FUSE_FS=y\nCONFIG_VIRTIO_FS=y\nCONFIG_UDMABUF=y\nCONFIG_VIRTIO_VSOCKETS=y\n"))
-        expect(eq(opencaps::known_level(c), 1)) << c;
+        expect(eq(luban::opencaps::known_level(c), 1)) << c;
 }};
 
 // The kernel a machine boots is its system's (§7.1): the version it declares

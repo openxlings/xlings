@@ -1,9 +1,9 @@
-module opencaps.conformance;
+module luban.opencaps.conformance;
 
 import std;
-import opencaps;
+import luban.opencaps;
 
-namespace opencaps::conformance {
+namespace luban::opencaps::conformance {
 
 Report check(const Provides& provides) {
     Report r;
@@ -17,4 +17,4 @@ Report check(const Provides& provides) {
     return r;
 }
 
-}  // namespace opencaps::conformance
+}  // namespace luban::opencaps::conformance

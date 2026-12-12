@@ -60,7 +60,7 @@ reference one another; implementations connect them.
 - `opensal` -- a surface: given pixels, gives back events; `opensal.wire` carries one across an address space.
 - `openhal` -- devices: which GPUs, displays, audio endpoints and input devices a machine has.
 - `openas` -- actors (people, agents, programs, services), what they did and what they may do: the envelope, the actor, the effect classes.
-- `opencaps` -- what the parts of a system provide and need, by name and level, so that parts released apart can tell whether they work together.
+- `opencaps` -- what the parts of a system provide and need, by name and level, so that parts released apart can tell whether they work together. It is base's (`base/specs/opencaps`, module `luban.opencaps`): xlings and Luban both read it.
 - `openwx` -- open WuXian: one infinite plane a desktop is, workspaces on it as windows of a kind, two views; its state (`wuxian.json`) and conformance cases.
 
 ## kits/

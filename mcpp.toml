@@ -50,7 +50,6 @@ members = [
     "luban/specs/opensal",
     "luban/specs/openhal",
     "luban/specs/openas",
-    "luban/specs/opencaps",
     "luban/specs/openwx",
     "luban/specs/openbus",
     "luban/kits/imkit",
@@ -63,6 +62,7 @@ members = [
     "base/kits/hostdoor",
     "base/kits/hostdoor-host",
     "base/kits/confine",
+    "base/specs/opencaps",
     "luban/kits/i18n",
     "luban/kits/cursor/tool",
     "luban/services/xbus",
@@ -235,7 +235,7 @@ luban-compat = { path = "luban/os/compat" }
 opensal     = { path = "luban/specs/opensal" }
 openhal     = { path = "luban/specs/openhal" }
 openas      = { path = "luban/specs/openas" }
-opencaps    = { path = "luban/specs/opencaps" }
+luban.opencaps = { path = "base/specs/opencaps" }
 openwx      = { path = "luban/specs/openwx" }
 openbus     = { path = "luban/specs/openbus" }
 openhal-host = { path = "luban/kits/openhal-host" }
