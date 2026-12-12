@@ -1,11 +1,11 @@
 # `xlings.toml`
 
-> Status: in force for a project's file from the release after 2026.12.5.3: `base`, `[workspace]`,
-> xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29).
-> `[vars]`, `[runners]` and `[isolation]` are refused by name until the release that applies them
-> (XT-23). In a project the declaration comes before its selections (XT-5, XT-7, XT-15); the home's
-> and an environment's `xlings.toml` (XT-3), the origin `info` and `list` report and the doctor's
-> clearing (XT-8) come with the rest of the scope module. Implemented in `src/core/view`: the
+> Status: in force from the release after 2026.12.5.3 for a project's file: `base`, `[workspace]`,
+> xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29);
+> for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]`,
+> `[runners]` and `[isolation]` are refused by name until the release that applies them (XT-23).
+> In each layer the declaration comes before its selections (XT-5, XT-7, XT-15); the origin `info`
+> and `list` report and the doctor's clearing (XT-8) come with the rest of the scope module. Implemented in `src/core/view`: the
 > file in `declaration` (toml++ from mcpp-index); where a command acts and its layers in `scope`
 > (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which XT-4's lint
 > holds every other unit to; a home environment's places are `xlings.subos.home_view`'s). The
@@ -37,7 +37,7 @@ clause is named beside it; the IDs are the requirements of `tests/ledgers/`.
 |---|---|---|
 | XT-1 | A directory is a project when it holds `xlings.toml`, or (compatibility, XT-26) a `.xlings.json` that does not say `projectScope = false`. The search walks from the working directory to the root and stops at the first project; a directory that holds `.xlings.json` and `subos/` is a home and ends the search | `SCOPE-BASE` |
 | XT-2 | A project's state directory is `<project>/.xlings/`. A project has no name | `SCOPE-BASE` |
-| XT-3 | The home's `xlings.toml` and an environment's `xlings.toml` are optional. Without them every value of that layer is a selection, as before this file existed | `SCOPE-BASE` |
+| XT-3 | The home's `xlings.toml` and an environment's `xlings.toml` are optional. Without them every value of that layer is a selection, as before this file existed. An environment's declares `[workspace]` (a bare `xlings install` outside a project installs it); the home's, the settings (xlings' own keys other than `[workspace]`). A key of another layer is refused, naming where it goes. An environment's directory is never a project root | `SCOPE-BASE` |
 | XT-4 | Only the scope module opens these files; no other code joins their paths (`tools/lint_scope_paths.sh`) | lint |
 
 ### The layers and their order

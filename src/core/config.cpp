@@ -14,6 +14,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.home_config;
 import xlings.subos.situation;
+import xlings.core.view.declaration;
 import xlings.core.view.scope;
 
 using mcpplibs::mwrap::libc::macros::stdout;
@@ -860,6 +861,26 @@ Config::Config() {
             lang_ = json["lang"].get<std::string>();
         load_ui_prefs_from_json_(json);
     }
+    // The home's declaration (<home>/xlings.toml, XT-3): its settings come before the selections
+    // `xlings config` wrote. One that cannot be used is said by every command, which goes on with
+    // the selections (the home config's own policy: one failure domain, never silently).
+    {
+        std::error_code tec;
+        if (const auto toml = view::home_declaration(paths_.homeDir); std::filesystem::is_regular_file(toml, tec)) {
+            homeDeclaration_ = toml;
+            if (auto d = view::read(toml, view::Declares::Home)) {
+                homeDeclared_ = std::move(d->settings);
+                homeDeclared_.erase("workspace");
+                if (const auto it = homeDeclared_.find("mirror"); it != homeDeclared_.end() && it->is_string())
+                    mirror_ = it->get<std::string>();
+                if (const auto it = homeDeclared_.find("lang"); it != homeDeclared_.end() && it->is_string())
+                    lang_ = it->get<std::string>();
+                load_ui_prefs_from_json_(homeDeclared_);
+            } else {
+                homeDeclarationError_ = d.error();
+            }
+        }
+    }
     paths_.dataDir  = paths_.homeDir / "data";
     update_effective_paths_();
 
@@ -916,6 +937,9 @@ void Config::ensure_index_config_() {
         cap && cap->ok) {
         json = cap->json;
     }
+    // The home's declaration over its selections (XT-3); a user's view takes the system's index.
+    if (paths_.systemLayer.empty())
+        for (auto it = homeDeclared_.begin(); it != homeDeclared_.end(); ++it) json[it.key()] = *it;
     // BEFORE parse_index_repos_json / default_global_index_repos_:
     // both of those ask what the default index's URL is, and this
     // is where the answer comes from. `mirror_` is already read
@@ -1011,6 +1035,7 @@ void Config::reload_state_() {
     // a capture taken after the write this reload follows reflects it.
     globalVersionsLoaded_ = false;
     globalWorkspaceLoaded_ = false;
+    environmentDeclarations_.clear();
     indexConfigLoaded_ = false;
     if (auto cap = home_config_capture(paths_.homeDir / ".xlings.json",
                                        HomeCaptureMode::AbortAtVersions);

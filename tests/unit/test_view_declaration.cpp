@@ -99,3 +99,26 @@ UTest ViewDeclaration__APersonsJsonIsWrittenAsTheSameToml{"ViewDeclaration.APers
     expect(fatal(!static_cast<bool>(unmapped)));
     expect(eq(unmapped.error(), std::string("colour")));
 }};
+
+UTest ViewDeclaration__EachLayerReadsItsOwnKeys{"ViewDeclaration.EachLayerReadsItsOwnKeys", tag{"area:scope"}, clause{"SCOPE-BASE"}, [] {
+    using view::Declares;
+    // An environment of the home declares its tools; the home, its settings (XT-3).
+    const auto env = view::read(file_("xlings.toml", "[workspace]\nmcpp = \"2026.12.7.2\"\n"), Declares::Environment);
+    expect(fatal(static_cast<bool>(env))) << (env ? "" : env.error());
+    expect(eq(env->settings["workspace"]["mcpp"].get<std::string>(), std::string("2026.12.7.2")));
+    const auto home = view::read(file_("xlings.toml", "mirror = \"CN\"\nlang = \"zh\"\n"), Declares::Home);
+    expect(fatal(static_cast<bool>(home))) << (home ? "" : home.error());
+    expect(eq(home->settings["mirror"].get<std::string>(), std::string("CN")));
+
+    // A key of another layer is refused with where it goes, never ignored.
+    const auto refused = [](std::string_view content, Declares of, std::string_view says) {
+        const auto d = view::read(file_("xlings.toml", content), of);
+        expect(fatal(!static_cast<bool>(d))) << content;
+        expect(ne(d.error().find(says), std::string::npos)) << d.error();
+    };
+    refused("mirror = \"CN\"\n", Declares::Environment, ":1: mirror is the home's setting");
+    refused("base = \"none\"\n", Declares::Environment, "base is a project's key");
+    refused("[workspace]\nmcpp = \"1\"\n", Declares::Home, "declared per environment, in subos/<name>/xlings.toml");
+    refused("project = false\n", Declares::Home, "project is a project's key");
+    refused("[vars]\nA = \"1\"\n", Declares::Environment, "[vars] is not applied");
+}};

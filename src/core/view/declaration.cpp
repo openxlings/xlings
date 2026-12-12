@@ -119,7 +119,7 @@ void push_(toml::array& into, const Json& value) {
 
 }  // namespace
 
-std::expected<Declaration, std::string> read(const fs::path& file) {
+std::expected<Declaration, std::string> read(const fs::path& file, Declares of) {
     std::string content;
     try {
         content = platform::read_file_to_string(file.string());
@@ -136,6 +136,19 @@ std::expected<Declaration, std::string> read(const fs::path& file) {
     Declaration d{.file = file};
     for (auto&& [key, value] : root) {
         const auto k = key.str();
+        // A key of another layer is not this file's: said with where it goes.
+        if (of != Declares::Project && (k == "base" || k == "project"))
+            return std::unexpected(std::format("{}: {} is a project's key; {} stacks on nothing", where_(file, value), k,
+                                               of == Declares::Home ? "the home" : "an environment of the home"));
+        if (of == Declares::Home && k == "workspace")
+            return std::unexpected(std::format(
+                "{}: the home's tools are declared per environment, in subos/<name>/xlings.toml; move [workspace] there",
+                where_(file, value)));
+        if (of == Declares::Environment && k != "workspace"
+            && std::ranges::find(kOwn, k, &std::pair<std::string_view, std::string_view>::first) != kOwn.end())
+            return std::unexpected(std::format(
+                "{}: {} is the home's setting, in the home's xlings.toml (or `xlings config`); move it there",
+                where_(file, value), k));
         if (k == "base") {
             const auto name = value.value<std::string>();
             if (!name || !value.is_string() || name->empty())

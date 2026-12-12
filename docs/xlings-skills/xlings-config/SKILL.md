@@ -32,6 +32,8 @@ xlings config --add-archives /mnt/archives
   nothing is added.
 - `xim.overlay_identical`: the synced index already has the same recipe;
   nothing is added.
+- `cli.setting_declared`: the home's `~/.xlings/xlings.toml` declares the
+  setting; change it there (`xlings config` shows the file). Nothing is written.
 
 ## Related
 

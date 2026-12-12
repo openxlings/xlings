@@ -326,10 +326,27 @@ private:
     std::filesystem::path projectDeclaration_;
     view::Base projectBase_;
     std::string projectDeclarationError_;
+    // The home's xlings.toml (XT-3): its settings in .xlings.json's shape, or why it cannot be used.
+    std::filesystem::path homeDeclaration_;
+    nlohmann::json homeDeclared_ = nlohmann::json::object();
+    std::string homeDeclarationError_;
     // base = "<name>": that home environment's selections, the layer under the project.
     xvm::Workspace baseWorkspace_;
     bool baseWorkspaceLoaded_ = false;
+    // The layer under the project: its selections, its declaration over them (XT-5).
+    xvm::Workspace baseEffective_;
     [[nodiscard]] const xvm::Workspace& project_base_layer_();
+    // A home environment's declaration (<env>/xlings.toml, XT-3), read once per process and
+    // environment: its [workspace], or why it cannot be used. No file declares nothing.
+    struct EnvironmentDeclaration {
+        std::filesystem::path file;
+        xvm::Workspace workspace;
+        std::string error;
+    };
+    std::map<std::string, EnvironmentDeclaration> environmentDeclarations_;
+    [[nodiscard]] const EnvironmentDeclaration& environment_declaration_(const std::filesystem::path& environment);
+    // The home environment this command's scope reads: the one it acts on, or the project's base.
+    [[nodiscard]] std::optional<view::Layer> environment_layer_() const;
     mutable std::mutex resourceServerMutex_;
     mutable std::unordered_map<std::string, std::string> selectedResourceServerCache_;
 
@@ -823,7 +840,12 @@ public:
         //   - the project-subos file is not read by it either.
         // Pointing a user at a command that succeeds without fixing anything
         // is the failure this whole diagnostic exists to stop.
-        bool fromProjectManifest { false };
+        //
+        // A home environment's xlings.toml is the same case: a bare `xlings install` outside a
+        // project installs what the environment declares (XT-3).
+        bool fromDeclaration { false };
+        // Who declared it: "this project" or "this environment" (empty unless fromDeclaration).
+        std::string declarer;
     };
     [[nodiscard]] static VersionOrigin version_origin(const std::string& target);
 
@@ -888,12 +910,31 @@ public:
     [[nodiscard]] static bool project_declaration_legacy();
     // What the project stacks on (XT-9 to XT-11).
     [[nodiscard]] static const view::Base& project_base();
-    // The version the project's declaration pins `target` to, when this command acts on the
-    // project and the declaration names it (XT-7): a selection of another would not take effect.
+    // The version the declaration of this command's scope pins `target` to -- the project's, or
+    // outside a project the environment's (XT-3, XT-7): a selection of another would not take
+    // effect.
     [[nodiscard]] static std::optional<std::string> declared_version(std::string_view target);
     // Why the project's xlings.toml could not be read -- its line, the key -- or empty (XT-23,
     // XT-24). A command acting on the project stops with it.
     [[nodiscard]] static const std::string& project_declaration_error();
+    // The home environment's xlings.toml this command's scope reads (the one it acts on, or the
+    // project's base) when it cannot be used: the file and why (XT-3, XT-24). A command acting on
+    // that scope stops with it.
+    struct DeclarationError {
+        std::filesystem::path file;
+        std::string why;
+    };
+    // The home's xlings.toml when it declares the setting `key` (.xlings.json's name: mirror, lang,
+    // uiMode, theme, tui, ...): `xlings config` writing it would not take effect (XT-7).
+    [[nodiscard]] static std::optional<std::filesystem::path> home_declares(std::string_view key);
+    // Why the home's xlings.toml cannot be used, with the file; empty when it can (or is absent).
+    [[nodiscard]] static std::optional<DeclarationError> home_declaration_error();
+    // Every file the layers of this command's scope are read from: each layer's declaration and
+    // its selections, top down (view::chain). What a cache of the scope's answer is stamped with.
+    [[nodiscard]] static std::vector<std::filesystem::path> scope_files();
+    // `environment`: that home environment's instead (a command's --subos, or -g in a project).
+    [[nodiscard]] static std::optional<DeclarationError> environment_declaration_error(
+        const std::optional<std::filesystem::path>& environment = std::nullopt);
     // `name` is the subos of the project this command stands in (`_` for an
     // anonymous one): `--subos _` inside a project means the project's subos,
     // as the output's "(subos: _)" says, not a home subos called `_`.

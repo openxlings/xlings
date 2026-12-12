@@ -119,6 +119,16 @@ xlings config --mirror GLOBAL   # GitHub first
 | GLOBAL | github.com/xlings-res | everywhere |
 | CN | gitcode.com/xlings-res | mainland China |
 
+A home may declare its settings in `~/.xlings/xlings.toml` (optional): `mirror`,
+`lang`, `ui_mode`, `theme`, `[tui]`, `index_repos`, `resource_servers`,
+`default_index`. A declared setting comes before what `xlings config` writes, so
+`config` does not change it (`cli.setting_declared`); `xlings config` shows the
+file. A project's own value still comes first in the project.
+
+```toml
+mirror = "CN"
+```
+
 A download that fails on one region is tried on the other. A failed download
 says whose fault it was: the source (wrong bytes, HTTP error — the next
 candidate is tried), the transfer (timeout, short read — retried), or this

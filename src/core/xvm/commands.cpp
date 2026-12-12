@@ -286,14 +286,19 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
     // A declaration comes before the selections of its layer (design 2026-12-11 §5.4, XT-7): a
     // version the project's declaration does not pin would be selected and never run.
     if (const auto declared = Config::declared_version(target); declared && !version.empty() && *declared != version) {
+        const auto origin = Config::version_origin(target);
+        std::vector<diag::Action> ways{ { "after changing the declaration", "xlings install" } };
+        // In a project the shell's SubOS is another layer; an environment's own declaration has
+        // no layer above it to switch in (XT-3).
+        if (Config::has_project_config() && origin.declarer == "this project")
+            ways.push_back({ "or in the shell's SubOS instead", std::format("xlings use {} {} -g", target, version) });
         diag::emit({
             .code    = "xvm.pinned_by_declaration",
-            .summary = std::format("{} is {} in this project's declaration, so {} would not run here",
-                                   target, *declared, version),
-            .source  = Config::version_origin(target).source,
+            .summary = std::format("{} is {} in {}'s declaration, so {} would not run here",
+                                   target, *declared, origin.declarer.empty() ? "this scope" : origin.declarer, version),
+            .source  = origin.source,
             .facts   = { { "to switch", "change the version there, then install it" } },
-            .actions = { { "after changing the declaration", "xlings install" },
-                         { "or in the shell's SubOS instead", std::format("xlings use {} {} -g", target, version) } },
+            .actions = std::move(ways),
             .nothingChanged = true,
         });
         return 1;
@@ -430,7 +435,8 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
             .subos             = Config::subos_scope().name,
             .suggestedVersion  = resolved,
             .source            = origin.source,
-            .fromProject       = origin.fromProjectManifest,
+            .fromProject       = origin.fromDeclaration,
+            .declarer          = origin.declarer,
             .nothingChanged    = true,
             .installCoordinate = std::move(installCoordinate),
         }));
@@ -890,7 +896,8 @@ collect_version_candidates_(const std::string& target, bool all) {
             .subos             = Config::subos_scope().name,
             .versionsElsewhere = global_all,
             .source            = origin.source,
-            .fromProject       = origin.fromProjectManifest,
+            .fromProject       = origin.fromDeclaration,
+            .declarer          = origin.declarer,
             .installCoordinate = std::move(installCoordinate),
         });
         if (!global_all.empty()) {

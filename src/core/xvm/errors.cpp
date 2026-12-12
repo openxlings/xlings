@@ -270,8 +270,8 @@ diag::Diagnostic not_in_subos(const NotInSubos& what) {
             // know which version was asked for -- the shim's own diagnostic
             // does and says `name@version`. Saying "{} is the version ..."
             // here made the package name stand where a version belongs.
-            ? std::format("this project asks for a version of {} that is not "
-                          "installed yet", what.target)
+            ? std::format("{} asks for a version of {} that is not "
+                          "installed yet", what.declarer.empty() ? "this project" : what.declarer, what.target)
             : std::format("{} is not installed in this subos ({})",
                           what.target,
                           what.subos.empty() ? "default" : what.subos),
@@ -285,7 +285,8 @@ diag::Diagnostic not_in_subos(const NotInSubos& what) {
                 "installed", what.versionsElsewhere, 2,
                 std::format("xlings list {}", what.target)));
         }
-        d.actions.push_back({ "set this project up", "xlings install" });
+        d.actions.push_back({ what.declarer == "this environment" ? "set this environment up" : "set this project up",
+                              "xlings install" });
         return d;
     }
 

@@ -194,3 +194,51 @@ E2E ProjectDeclaration__TheDeclarationComesBeforeItsLayersSelections{"ProjectDec
     ran = program_(home, project, "demo");
     expect(ne(ran.out.find("demo 2.0.0"), std::string::npos)) << ran.transcript();
 }};
+
+E2E ProjectDeclaration__AnEnvironmentAndTheHomeDeclareTheirOwn{"ProjectDeclaration.AnEnvironmentAndTheHomeDeclareTheirOwn", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-BASE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("env-declaration");
+    const auto env = home.dir() / "subos" / "default";
+    // An environment's xlings.toml (XT-3): a bare install outside a project sets up what it
+    // declares, and its version is the one that runs.
+    tk::write_file(env / "xlings.toml", "[workspace]\ntool = \"2.0.0\"\n");
+    const auto outside = home.root();
+    auto r = in_(home, outside, {"install", "-y"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(fatal(eq(home.xlings({"install", "tool@1.0.0", "-y"}).exit_code, 0)));
+    r = program_(home, outside, "tool");
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(ne(r.out.find("tool 2.0.0"), std::string::npos)) << r.transcript();
+    // A project on it reads its declaration too; the project's own comes first.
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[workspace]\n");
+    r = program_(home, project, "tool");
+    expect(ne(r.out.find("tool 2.0.0"), std::string::npos)) << r.transcript();
+
+    // The home environment's directory is not a project, though it holds an xlings.toml.
+    r = in_(home, env, {"install", "-y"});
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(!fs::exists(env / ".xlings")) << "the environment was taken for a project";
+
+    // A key of another layer, or a file that is not TOML, stops what acts on the environment and
+    // its programs, the line named; it is never read as empty.
+    tk::write_file(env / "xlings.toml", "mirror = \"CN\"\n");
+    r = home.xlings({"use", "tool", "1.0.0"});
+    expect(eq(r.exit_code, 1)) << r.transcript();
+    expect(ne(r.err.find("xlings.toml cannot be used"), std::string::npos)) << r.transcript();
+    expect(ne(r.err.find("xlings.toml:1"), std::string::npos)) << r.transcript();
+    r = program_(home, outside, "tool");
+    expect(ne(r.exit_code, 0)) << r.transcript();
+    expect(ne(r.err.find("xlings.toml cannot be used"), std::string::npos)) << r.transcript();
+    fs::remove(env / "xlings.toml");
+
+    // The home's xlings.toml declares its settings: they take effect, and config does not write
+    // over them.
+    tk::write_file(home.dir() / "xlings.toml", "lang = \"zh\"\n");
+    r = home.xlings({"config", "--lang", "en"});
+    expect(eq(r.exit_code, 1)) << r.transcript();
+    expect(ne(r.err.find("is declared in the home's xlings.toml"), std::string::npos)) << r.transcript();
+    expect(eq(Json::parse(tk::read_file(home.dir() / ".xlings.json")).value("lang", ""), std::string(""))) << "config wrote over a declaration";
+    tk::write_file(home.dir() / "xlings.toml", "[workspace]\ntool = \"1.0.0\"\n");
+    r = home.xlings({"config"});
+    expect(ne(r.err.find("subos/<name>/xlings.toml"), std::string::npos)) << r.transcript();
+}};

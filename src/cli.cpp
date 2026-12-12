@@ -45,6 +45,7 @@ import xlings.core.subos.root;
 import xlings.subos.roles;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
+import xlings.subos.home_view;
 import xlings.core.xself;
 import xlings.core.xself.init;
 import xlings.core.xim.commands;
@@ -972,7 +973,8 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
     while (!cur.empty()) {
         auto curNorm = fs::weakly_canonical(cur, ec);
         auto homeNorm = fs::weakly_canonical(homeDir, ec);
-        if (curNorm == homeNorm) {
+        // The home and its environments are not projects (an environment's xlings.toml is its own).
+        if (curNorm == homeNorm || view::is_home_environment(cur)) {
             auto parent = cur.parent_path();
             if (parent == cur) break;
             cur = parent;
@@ -1054,6 +1056,27 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
         auto parent = cur.parent_path();
         if (parent == cur) break;
         cur = parent;
+    }
+
+    // Outside a project: what the environment the shell is in declares (<home>/subos/<n>/xlings.toml,
+    // XT-3).
+    if (const auto toml = view::environment_declaration(Config::global_subos_dir()); fs::is_regular_file(toml, ec)) {
+        auto declared = view::read(toml, view::Declares::Environment);
+        if (!declared) {
+            log::error("{}", declared.error());
+            return 1;
+        }
+        auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
+        if (auto targets = Config::workspace_install_targets(workspace); !targets.empty())
+            return xim::cmd_install(targets, true, false, stream,
+                                    /*forceGlobal=*/false,
+                                    /*cancel=*/nullptr,
+                                    /*dryRun=*/false,
+                                    /*useAfterInstall=*/true,
+                                    /*allInStore=*/nullptr,
+                                    reconfig);
+        log::println("{} declares no tools ([workspace] is empty)", toml.string());
+        return 0;
     }
 
     ui::print_tip("write the project's tools in <project>/xlings.toml ([workspace]), or run `xlings install <package>`");
@@ -1161,6 +1184,24 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
     // core/home_config.cppm. Validation and the user-facing logging stay out
     // here so a rejected argument never reaches the lock.
     std::vector<std::function<void(nlohmann::json&)>> edits;
+
+    // A setting the home's xlings.toml declares comes before the one this would write (XT-3, XT-7):
+    // written, it would not take effect, so nothing is.
+    for (const auto& [flag, key] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
+             {"lang", "lang"}, {"mirror", "mirror"}, {"ui-mode", "uiMode"}, {"theme", "theme"}, {"interactive", "tui"}}) {
+        if (!args.value(flag)) continue;
+        if (const auto file = Config::home_declares(key)) {
+            diag::emit({
+                .code    = "cli.setting_declared",
+                .summary = std::format("{} is declared in the home's xlings.toml, so a value set here would not take effect", flag),
+                .source  = Config::display_path(*file),
+                .facts   = { { "to change it", "edit it there" } },
+                .actions = { { "see the settings in effect, and the file", "xlings config" } },
+                .nothingChanged = true,
+            });
+            return 1;
+        }
+    }
 
     // --lang
     if (auto lang = args.value("lang")) {
@@ -1912,6 +1953,31 @@ int project_refusal_(const std::vector<std::string>& words) {
     return -1;
 }
 
+// A command that acts on a home environment whose xlings.toml cannot be used (XT-3, XT-24): the
+// one it names with --subos, the shell's with -g, else the one its scope reads (the environment
+// it acts on, or the project's base). -1: the caller goes on; else the exit code.
+int environment_refusal_(const std::vector<std::string>& words) {
+    static const std::set<std::string_view> acts{"install", "use", "remove", "list", "info",
+                                                 "why", "update", "search", "download"};
+    if (words.empty() || !acts.contains(words.front())) return -1;
+    std::optional<std::filesystem::path> environment;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        if (words[i] == "--subos" && i + 1 < words.size()) environment = subos::HomeView{Config::paths().homeDir}.instance(words[i + 1]);
+        else if (words[i].starts_with("--subos=")) environment = subos::HomeView{Config::paths().homeDir}.instance(words[i].substr(8));
+        else if ((words[i] == "-g" || words[i] == "--global") && !environment) environment = Config::global_subos_dir();
+    }
+    const auto broken = Config::environment_declaration_error(environment);
+    if (!broken) return -1;
+    diag::emit({
+        .code    = "scope.declaration_unreadable",
+        .summary = "this environment's xlings.toml cannot be used, so nothing acts on it",
+        .source  = Config::display_path(broken->file),
+        .facts   = { { "why", broken->why } },
+        .nothingChanged = true,
+    });
+    return 1;
+}
+
 // Where a command that changes something runs (design 2026-10-21 §3.0):
 // here (-1: the caller goes on), or it was sent to the broker or refused,
 // and this is its exit code. `words` is the command without global flags;
@@ -2597,6 +2663,9 @@ int dispatch_(int argc, char* argv[]) {
     if (!(cmd == "self" && fargc > 2 && std::string_view(fargv[2]) == "doctor") && cmd != "interface") {
         if (auto found = home_health::quick_problems(Config::paths().homeDir); !found.empty())
             log::warn("{}", home_health::summary(Config::paths().homeDir, found));
+        // The home's xlings.toml likewise (XT-3, XT-24): its settings are not applied, and why.
+        if (auto broken = Config::home_declaration_error())
+            log::warn("{}; the home's settings come from its .xlings.json until that line is fixed", broken->why);
     }
 
     // Special: subos, self, script need raw argc/argv
@@ -2614,6 +2683,7 @@ int dispatch_(int argc, char* argv[]) {
             for (const auto& w : words)
                 if (!w.starts_with("-") || !bare.empty()) bare.push_back(w);
             if (const int rc = project_refusal_(bare); rc >= 0) return rc;
+            if (const int rc = environment_refusal_(bare); rc >= 0) return rc;
         }
 
         // index — positional dispatch like subos/self, so it validates the

@@ -111,6 +111,14 @@ xlings config --mirror GLOBAL   # GitHub first
 | GLOBAL | github.com/xlings-res | 全球 |
 | CN | gitcode.com/xlings-res | 中国大陆 |
 
+home 可以在 `~/.xlings/xlings.toml`（可选）里声明它的设置：`mirror`、`lang`、`ui_mode`、`theme`、`[tui]`、
+`index_repos`、`resource_servers`、`default_index`。声明的设置先于 `xlings config` 写的，所以 `config` 不改它
+（`cli.setting_declared`）；`xlings config` 显示这个文件。在项目里，项目自己的值仍然优先。
+
+```toml
+mirror = "CN"
+```
+
 在一个区域下载失败会去另一个区域重试。下载失败时会说明是谁的问题：源（字节不对、HTTP 错误——换下一个候选）、
 传输（超时、读不全——重试）、还是本机（磁盘满——不再尝试其他候选，也不怪罪任何一方）。
 

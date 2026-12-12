@@ -223,6 +223,7 @@ void Config::load_project_config_() {
     projectSubosName_.clear();
     projectSubosMode_ = ProjectSubosMode::None;
     baseWorkspaceLoaded_ = false;
+    environmentDeclarations_.clear();
     baseWorkspace_.clear();
     projectWorkspace_.clear();
     projectVersions_.clear();
@@ -279,9 +280,11 @@ void Config::load_project_config_() {
     // gate: our own home also matches the signature, so the break
     // covers it. Any directory that "looks like" an xlings home
     // (regardless of whose) terminates the project walk.
+    // An environment of a home (<home>/subos/<n>) is inside one: its xlings.toml is the
+    // environment's (XT-3), never a project's.
     auto looks_like_xlings_home = [&](const fs::path& dir) {
         std::error_code lec;
-        return fs::is_directory(dir / "subos", lec);
+        return fs::is_directory(dir / "subos", lec) || view::is_home_environment(dir);
     };
 
     fs::path cur = startDir;
@@ -348,7 +351,11 @@ void Config::load_project_config_() {
     // "no", and stopped: the same package, present and absent at once,
     // depending on which half of the scope you read.
     if (!self.acts_on_project_()) {
-        return self.globalWorkspace_;
+        // The environment's selections, its declaration over them (XT-3, XT-5).
+        const auto env = self.environment_layer_();
+        if (!env) return self.globalWorkspace_;
+        return merged_workspace(self.globalWorkspace_, self.environment_declaration_(env->dir).workspace, {},
+                                ProjectSubosMode::Anonymous);
     }
     return merged_workspace(self.project_base_layer_(),
                             self.projectWorkspace_,
@@ -384,10 +391,10 @@ void Config::load_project_config_() {
             return { self.projectDeclaration_.filename() == "xlings.toml"
                          ? "./xlings.toml  ->  [workspace] " + target
                          : "./.xlings.json  ->  workspace." + target,
-                     true };
+                     true, "this project" };
         }
         if (claims(self.projectSubosWorkspace_)) {
-            // NOT `fromProjectManifest`: a bare `xlings install` does not read
+            // NOT `fromDeclaration`: a bare `xlings install` does not read
             // this file, so offering it as the fix would exit 0 and change
             // nothing here.
             return { display_path(self.project_subos_dir_() / ".xlings.json"),
@@ -395,11 +402,21 @@ void Config::load_project_config_() {
         }
         // What the project stacks on (XT-9 to XT-11): `none`, nothing; a named base, its file.
         if (self.projectBase_.kind == view::Base::Kind::None) return {};
+        // The base's declaration, then its selections. Not `fromDeclaration`: a bare `xlings
+        // install` here installs the project's, not the base's.
+        if (const auto env = self.environment_layer_()) {
+            if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
+                return { display_path(d.file) + "  ->  [workspace] " + target, false };
+        }
         if (self.projectBase_.kind == view::Base::Kind::Named) {
             if (claims(self.project_base_layer_()))
                 return { display_path(subos::HomeView{self.paths_.homeDir}.instance(self.projectBase_.name) / ".xlings.json"), false };
             return {};
         }
+    } else if (const auto env = self.environment_layer_()) {
+        // The environment's declaration: a bare `xlings install` outside a project installs it.
+        if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
+            return { display_path(d.file) + "  ->  [workspace] " + target, true, "this environment" };
     }
     if (claims(self.globalWorkspace_)) {
         // The global workspace lives in the ACTIVE SUBOS's file, not in
@@ -472,32 +489,103 @@ void Config::load_project_config_() {
 
 [[nodiscard]] std::optional<std::string> Config::declared_version(std::string_view target) {
     auto& self = instance_();
-    if (!self.acts_on_project_()) return std::nullopt;
-    const auto it = self.projectWorkspace_.find(std::string(target));
-    if (it == self.projectWorkspace_.end() || it->second.empty()) return std::nullopt;
+    const xvm::Workspace* declared = nullptr;
+    if (self.acts_on_project_()) {
+        declared = &self.projectWorkspace_;
+    } else if (const auto env = self.environment_layer_()) {
+        declared = &self.environment_declaration_(env->dir).workspace;
+    }
+    if (!declared) return std::nullopt;
+    const auto it = declared->find(std::string(target));
+    if (it == declared->end() || it->second.empty()) return std::nullopt;
     return it->second;
 }
 
 [[nodiscard]] const std::string& Config::project_declaration_error() { return instance_().projectDeclarationError_; }
 
+[[nodiscard]] std::optional<Config::DeclarationError> Config::environment_declaration_error(
+    const std::optional<std::filesystem::path>& environment) {
+    auto& self = instance_();
+    std::filesystem::path dir;
+    if (environment) {
+        dir = *environment;
+    } else if (const auto env = self.environment_layer_()) {
+        dir = env->dir;
+    } else {
+        return std::nullopt;
+    }
+    const auto& d = self.environment_declaration_(dir);
+    if (d.error.empty()) return std::nullopt;
+    return DeclarationError{d.file, d.error};
+}
+
+[[nodiscard]] const Config::EnvironmentDeclaration& Config::environment_declaration_(const std::filesystem::path& environment) {
+    const auto key = environment.lexically_normal().string();
+    if (const auto it = environmentDeclarations_.find(key); it != environmentDeclarations_.end()) return it->second;
+    EnvironmentDeclaration out;
+    std::error_code ec;
+    if (const auto file = view::environment_declaration(environment); std::filesystem::is_regular_file(file, ec)) {
+        out.file = file;
+        if (auto d = view::read(file, view::Declares::Environment))
+            out.workspace = xvm::workspace_from_json(d->settings["workspace"]);
+        else
+            out.error = d.error();
+    }
+    return environmentDeclarations_.emplace(key, std::move(out)).first->second;
+}
+
+[[nodiscard]] std::optional<std::filesystem::path> Config::home_declares(std::string_view key) {
+    const auto& self = instance_();
+    if (!self.homeDeclared_.contains(std::string(key))) return std::nullopt;
+    return self.homeDeclaration_;
+}
+
+[[nodiscard]] std::optional<Config::DeclarationError> Config::home_declaration_error() {
+    const auto& self = instance_();
+    if (self.homeDeclarationError_.empty()) return std::nullopt;
+    return DeclarationError{self.homeDeclaration_, self.homeDeclarationError_};
+}
+
+[[nodiscard]] std::vector<std::filesystem::path> Config::scope_files() {
+    const auto& self = instance_();
+    const auto ask = self.scope_ask_();
+    std::vector<std::filesystem::path> files;
+    for (const auto& layer : view::chain(view::resolve(ask), ask)) {
+        if (!layer.declares.empty()) files.push_back(layer.declares);
+        files.push_back(layer.dir / ".xlings.json");
+    }
+    return files;
+}
+
+[[nodiscard]] std::optional<view::Layer> Config::environment_layer_() const {
+    const auto ask = scope_ask_();
+    for (auto& layer : view::chain(view::resolve(ask), ask))
+        if (layer.role != view::Layer::Role::Project) return layer;
+    return std::nullopt;
+}
+
 // The layer under a project (XT-9 to XT-11): the shell's home environment, nothing, or the named
 // one -- read, never written (XT-12).
 [[nodiscard]] const xvm::Workspace& Config::project_base_layer_() {
     static const xvm::Workspace none;
-    const auto ask = scope_ask_();
-    const auto layers = view::chain(view::resolve(ask), ask);
-    const auto base = std::ranges::find(layers, view::Layer::Role::Base, &view::Layer::role);
-    if (base == layers.end()) return none;
+    const auto base = environment_layer_();
+    if (!base) return none;
+    const xvm::Workspace* selected = nullptr;
     if (projectBase_.kind == view::Base::Kind::Named) {
         if (!baseWorkspaceLoaded_) {
             baseWorkspaceLoaded_ = true;
             baseWorkspace_ = load_workspace_from_file_(base->dir / ".xlings.json").active;
         }
-        return baseWorkspace_;
+        selected = &baseWorkspace_;
+    } else {
+        // The shell's environment: the one this process has read already.
+        ensure_global_workspace_();
+        selected = &globalWorkspace_;
     }
-    // The shell's environment: the one this process has read already.
-    ensure_global_workspace_();
-    return globalWorkspace_;
+    // Its selections, its declaration over them (XT-5).
+    baseEffective_ = merged_workspace(*selected, environment_declaration_(base->dir).workspace, {},
+                                      ProjectSubosMode::Anonymous);
+    return baseEffective_;
 }
 
 void Config::remember_known_projects_(const nlohmann::json& json,

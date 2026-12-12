@@ -27,6 +27,15 @@ struct ProjectPlace {
     std::filesystem::path data() const { return state() / "data"; }
 };
 
+// A home environment's declaration, <home>/subos/<n>/xlings.toml, and the home's, <home>/xlings.toml
+// (both optional, XT-3).
+std::filesystem::path environment_declaration(const std::filesystem::path& environment);
+std::filesystem::path home_declaration(const std::filesystem::path& home);
+
+// A directory that is an environment of a home (<home>/subos/<n>, its xlings.toml the
+// environment's): never a project root, though it may hold an xlings.toml.
+bool is_home_environment(const std::filesystem::path& dir);
+
 // What the project search found: the root, the declaration and what it stacks on.
 struct FoundProject {
     std::filesystem::path root;
@@ -52,7 +61,7 @@ struct Scope {
     std::string name;                  // the environment written: the home's, or the project's local one
     std::filesystem::path dir;         // its directory
     std::filesystem::path project;     // Project: the root
-    std::filesystem::path declares;    // Project: its declaration
+    std::filesystem::path declares;    // its declaration (a home environment's need not exist)
     Base base;                         // Project: what it stacks on
     std::string presenter { "overlay" };
 
@@ -73,6 +82,7 @@ struct Layer {
     Role role { Role::Environment };
     std::string name;                  // the home environment's name; a project's: its local one
     std::filesystem::path dir;
+    std::filesystem::path declares;    // the layer's declaration (an environment's need not exist)
     bool written { false };            // commands write only the top layer; a base is read (XT-12)
 };
 

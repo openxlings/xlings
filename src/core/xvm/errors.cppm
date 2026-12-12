@@ -96,12 +96,14 @@ struct NotInSubos {
     // The PROJECT MANIFEST selected this, so `xlings install` with no
     // arguments is the way out -- that command reads exactly this file.
     //
-    // Fill it from `Config::version_origin().fromProjectManifest` and nothing
+    // Fill it from `Config::version_origin().fromDeclaration` and nothing
     // else. In particular NOT from "a project config exists": the global pin
     // and the project-subos file both also produce a non-empty `source`, and
     // for both of them a bare `xlings install` installs something else and
     // exits 0.
     bool fromProject { false };
+    // Who declared it, with fromProject: "this project" or "this environment".
+    std::string declarer;
     // True when the caller has verified nothing was written.
     bool nothingChanged { false };
     // The package coordinate a RECORD proves provides `target`

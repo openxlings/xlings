@@ -2580,10 +2580,16 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
   项目的 base 层都由它们回答，行为不变；人写的 `.xlings.json` 里有名字的本地环境读作 `base = "none"`（与合并一致，
   `version_origin` 不再指向不参与合并的那一层）。项目的位置只由 `view::ProjectPlace` 说，`tools/lint_scope_paths.sh`
   检查别处不拼（XT-4）；home 环境的位置是 `xlings.subos.home_view` 的。
+- **每一层的声明（X3a 的第三步，XT-3）**：home 环境的 `subos/<n>/xlings.toml` 声明 `[workspace]`，在它那一层里先于
+  选择（作用在这个环境上的 `effective_workspace`、`use` 的拒绝、`version_origin`；项目的 base 是这个环境时一样）；
+  项目之外不带包名的 `install` 装好它；环境的目录不是项目根。home 的 `xlings.toml` 声明设置（`mirror`、`lang`、界面、
+  索引），先于 `config` 写的，`config` 改它是 `cli.setting_declared`。读不了的环境声明让作用在它上面的命令与分发停下；
+  home 的则每条命令都说出来并用选择（与 home 配置同一个失败域）。分发缓存的指纹改为链上每一层的声明与选择（此前以
+  名字为 base 的环境的选择不在指纹里）。
 
 **余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
-X3a 的余下（home 与环境的 `xlings.toml` 与 home 的全局层进链、状态文件只由 `view` 打开、home 环境路径的
-lint、接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
+X3a 的余下（状态文件只由 `view` 打开、home 环境路径的 lint、`info`/`list` 的来源与 doctor 的清理（XT-8）、
+接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录
 

@@ -46,6 +46,18 @@ xlings subos new py312-exp --from py312
 xlings subos new rust-env --from subos:rust-env@1.80   # from a SubOS package
 ```
 
+一个环境可以像项目一样，在自己的 `xlings.toml`（`~/.xlings/subos/<name>/xlings.toml`，可选）里声明它的工具：
+
+```toml
+[workspace]
+python = "3.12.8"
+ninja  = "1.12.1"
+```
+
+在这个环境里、项目之外，不带包名的 `xlings install` 装好它声明的，运行的就是声明的版本：`xlings use` 另一个版本会被
+拒绝，并指出那个文件（`xvm.pinned_by_declaration`）。这个文件只有 `[workspace]`；属于 home 或项目的键会被拒绝，并
+说明它该写在哪里。见 [`xlings.toml` 规范](../specs/xlings-toml.md)。
+
 ## 会话：一个实例，多条命令
 
 每次 `exec` 都重新启动沙箱。要让多条命令共享同一个 `/tmp` 和同一组进程（服务加它的测试），就启动一个会话：

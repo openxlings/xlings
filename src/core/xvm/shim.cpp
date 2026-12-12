@@ -893,6 +893,9 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     addFingerprint(xlings::versions_db_path(cfg.homeDir));
     addFingerprint(Config::global_subos_dir() / ".xlings.json");
     addFingerprint(Config::workspace_config_path());
+    // Every layer of the scope, its declaration too: a base the project names, an environment's
+    // xlings.toml (view::chain).
+    for (const auto& file : Config::scope_files()) addFingerprint(file);
     std::string viewCtx;
     if (Config::has_project_config() && !Config::project_dir().empty()) {
         addFingerprint(Config::project_manifest_path());
@@ -925,6 +928,18 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             .source  = Config::display_path(Config::project_declaration()),
             .facts   = { { "why", why } },
             .actions = { { "outside this project", "cd " + Config::project_dir().parent_path().string() } },
+            .nothingChanged = true,
+        });
+        return 1;
+    }
+    // The same for the environment's xlings.toml this scope reads (XT-3): the one the shell is in,
+    // or the project's base.
+    if (const auto broken = Config::environment_declaration_error()) {
+        diag::emit({
+            .code    = "scope.declaration_unreadable",
+            .summary = std::format("this environment's xlings.toml cannot be used, so {} does not run here", program_name),
+            .source  = Config::display_path(broken->file),
+            .facts   = { { "why", broken->why } },
             .nothingChanged = true,
         });
         return 1;
@@ -1081,7 +1096,8 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                 .versionsElsewhere  = std::move(elsewhere),
                 .providedByProjects = std::move(providers),
                 .source             = origin.source,
-                .fromProject        = origin.fromProjectManifest,
+                .fromProject        = origin.fromDeclaration,
+                .declarer           = origin.declarer,
                 .installCoordinate  = std::move(installCoordinate),
             }));
         } else {
@@ -1137,13 +1153,13 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // this exactly as broken as it was.
         const auto origin = Config::version_origin(program_name);
         diag::Diagnostic d {
-            .level   = origin.fromProjectManifest ? diag::Level::Warn
+            .level   = origin.fromDeclaration ? diag::Level::Warn
                                                   : diag::Level::Error,
             .code    = "xvm.pinned_version_missing",
-            .summary = origin.fromProjectManifest
-                ? std::format("{}@{} is the version this project asks for, "
+            .summary = origin.fromDeclaration
+                ? std::format("{}@{} is the version {} asks for, "
                               "and it is not installed yet",
-                              program_name, version)
+                              program_name, version, origin.declarer)
                 : std::format("{}@{} is selected here, and no such version "
                               "is installed", program_name, version),
             .source  = origin.source,
@@ -1157,13 +1173,14 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                 "installed", all, 2,
                 std::format("xlings list {}", program_name)));
         }
-        if (origin.fromProjectManifest) {
+        if (origin.fromDeclaration) {
             // `xlings install` with no arguments reads the project manifest
             // and installs everything it declares. Naming the coordinate by
             // hand instead would make the user do what the project file
             // already says, and get it wrong when there is more than one
             // declared dependency.
-            d.actions.push_back({ "set this project up", "xlings install" });
+            d.actions.push_back({ origin.declarer == "this project" ? "set this project up" : "set this environment up",
+                                  "xlings install" });
         } else {
             // `program_name` is a PROGRAM. When some version of it is
             // recorded here, the record names the package that provides it,

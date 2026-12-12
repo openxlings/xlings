@@ -25,9 +25,15 @@ struct Declaration {
     nlohmann::json settings = nlohmann::json::object();
 };
 
-// The file, read; or why it cannot be (its line, a key or section this client does not know or
-// does not apply yet, named with what to do -- never read as empty, XT-23, XT-24).
-std::expected<Declaration, std::string> read(const std::filesystem::path& file);
+// Whose declaration a file is (XT-3): a project's (every key), a home environment's
+// (<home>/subos/<n>/xlings.toml: the tools, `[workspace]`), or the home's (<home>/xlings.toml: the
+// settings every environment and project of the home reads).
+enum class Declares { Project, Environment, Home };
+
+// The file, read; or why it cannot be (its line, a key or section this client does not know, does
+// not apply yet, or that belongs to another layer, named with what to do -- never read as empty,
+// XT-23, XT-24).
+std::expected<Declaration, std::string> read(const std::filesystem::path& file, Declares of = Declares::Project);
 
 // A person's `.xlings.json` as the `xlings.toml` that says the same (XT-27, the mapping of the
 // specification); or the key the mapping does not have (XT-28: nothing is converted).

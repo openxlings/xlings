@@ -50,6 +50,21 @@ xlings subos new py312-exp --from py312
 xlings subos new rust-env --from subos:rust-env@1.80   # from a SubOS package
 ```
 
+An environment may declare its tools in its own `xlings.toml`
+(`~/.xlings/subos/<name>/xlings.toml`, optional), as a project does:
+
+```toml
+[workspace]
+python = "3.12.8"
+ninja  = "1.12.1"
+```
+
+In that environment, outside a project, `xlings install` with no package sets up
+what it declares, and a declared version is the one that runs: `xlings use` of
+another is refused with the file named (`xvm.pinned_by_declaration`). The file
+holds only `[workspace]`; a key of the home or of a project is refused with where
+it goes. See the [`xlings.toml` specification](specs/xlings-toml.md).
+
 ## Sessions: one instance, many commands
 
 Every `exec` starts the sandbox anew. To let several commands share one `/tmp`

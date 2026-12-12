@@ -294,6 +294,14 @@ E2E DiagActions__Settings{"DiagActions.Settings", tag{"area:cli"}, clause{"DIAG-
     const auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"), nullptr, false);
     expect(eq(config.value("uiMode", ""), std::string("tui"))) << config.dump();
     expect(eq(config.value("lang", ""), std::string("auto"))) << config.dump();
+    // A setting the home's xlings.toml declares (XT-3): config refuses, and shows the file.
+    tk::write_file(home.dir() / "xlings.toml", "mirror = \"CN\"\n");
+    const auto declared = s.run({"config", "--mirror", "GLOBAL"});
+    expect(eq(declared.exit_code, 1)) << declared.transcript();
+    s.take(s.raised(declared, "cli.setting_declared"));
+    const auto shown = s.run({"config"});
+    expect(ne(shown.out.find("xlings.toml"), std::string::npos)) << shown.transcript();
+    expect(ne(shown.out.find("CN"), std::string::npos)) << shown.transcript();
     s.done();
 }};
 
@@ -454,6 +462,28 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
     s.take(s.raised(refused, "xvm.pinned_by_declaration"));
     s.cwd.clear();
     runs("demo", pinned, "3.0.0");
+
+    // An environment's own declaration (<home>/subos/<n>/xlings.toml, XT-3): a bare install sets
+    // it up; a use it would override names the file, and the way is the declaration.
+    expect(fatal(eq(home.xlings({"subos", "new", "envd"}).exit_code, 0)));
+    const auto envd = home.dir() / "subos" / "envd";
+    const auto runs_in_envd = [&](std::string_view version) {
+        const auto r = s.program(envd / "bin" / "demo", home.root());
+        expect(eq(r.exit_code, 0)) << r.transcript();
+        expect(ne(r.out.find(version), std::string::npos)) << r.transcript();
+    };
+    tk::write_file(envd / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");
+    s.env["XLINGS_ACTIVE_SUBOS"] = "envd";
+    s.take(s.raised(s.run({"use", "demo", "1.0.0"}), "xvm.not_in_subos"));
+    runs_in_envd("1.0.0");
+    tk::write_file(envd / "xlings.toml", "[workspace]\ndemo = \"2.0.0\"\n");
+    s.take(s.raised(s.program(envd / "bin" / "demo", home.root()), "xvm.pinned_version_missing"));
+    runs_in_envd("2.0.0");
+    const auto overridden = s.run({"use", "demo", "1.0.0"});
+    tk::write_file(envd / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");   // the change the label asks for
+    s.take(s.raised(overridden, "xvm.pinned_by_declaration"));
+    runs_in_envd("1.0.0");
+    s.env.erase("XLINGS_ACTIVE_SUBOS");
 
     // A name on PATH that nothing declares or records: find its package.
     shim("demo4");

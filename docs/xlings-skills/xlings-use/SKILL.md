@@ -30,9 +30,9 @@ xlings use node 22.11.0 -g     # in the shell's SubOS, not the project's
 - `xvm.not_in_subos`: the version is not installed in this scope
   (`xlings install <name>@<version>`).
 - `xvm.unknown_target`: the name is not one this home knows.
-- `xvm.pinned_by_declaration`: the project's `xlings.toml` pins another
-  version, so this one would never run here (change it there, then
-  `xlings install`; or `-g`).
+- `xvm.pinned_by_declaration`: the project's (or outside a project, the
+  environment's) `xlings.toml` pins another version, so this one would never
+  run here (change it there, then `xlings install`; in a project, or `-g`).
 
 ## Related
 
