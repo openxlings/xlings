@@ -2244,7 +2244,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
 | J1 | 断开 luban 对 xdesk 的两条反向依赖：`xdesk.term`、`xdesk.os` 移进 base（`luban.term`、`luban.sysio`）；lint | — | 完成 |
-| U8、U9 | openkal 0.27 第一步收敛（D62：handle 的释放与属性、一套传输 `kal_link_*`、取流、匿名文件），带迁移说明与迁移表；`mcpplibs.os` 改用它，加 `native_handle()`（补充一 §4.7） | — | 发布并进索引 |
+| U8、U9 | openkal 0.27 第一步收敛（D62：handle 的释放 `kal_close` 与属性 `kal_props`、一套传输 `openkal.conn`、取流 `kal_stream_of`、匿名文件、构建的信息 `openkal.buildinfo`），带迁移说明与迁移表；`mcpplibs.os` 改用它，加 `native_handle()`（补充一 §4.7） | — | 发布并进索引 |
 | J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`，删除 `luban.sysio` | J1、U9 | base 里带系统头文件的只有宿主之门的提供者 |
 | J2 | opensal、openbus、xbus、telemetry 进 `base/`（`luban.telemetry`、`luban.xbus.*`），openwx 随 xdesk；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 完成 |
 | J3 | openhal 的规范迁到 `openlifa/openhal` 0.6，本仓库改按 git 加提交依赖 | 组织的权限 | 一致性套件在组织的仓库通过 |
@@ -2500,7 +2500,8 @@ flowchart LR
 | `openxlings/libxpkg` | P1 到 P3：`file`、`format`、`runner`、`runs`、`presents` | — |
 | `mcpp-community/mcpp` | U0、U1（`emit xpkg`）；升到 cmdline 的分支，删掉 `-j4` 的预处理 | cmdline |
 | `mcpplibs` 里有缺口的库（`os`、`mtest`、`openkal-image`、`openkal-windows`） | U2、U3、U4、U6，只有确实有缺口的才开分支 | — |
-| `mcpplibs/openkal` 与各实现（linux、macos、windows、emscripten、dos）、openkal-musl、openkal-image、openkal-platform | U8：openkal 0.27 的收敛；随后 `mcpplibs/os` 的 U9 | openkal |
+| `openkal-org/openkal` 与各实现（linux、macos、windows、emscripten、dos、uefi、posix、freebsd、svr4、opensbi）、openkal-musl、openkal-llvm-runtime、openkal-image、openkal-platform（2026-12-13 从 `mcpplibs` 迁来，各自的 PR #1） | U8：openkal 0.27 的收敛；随后 `mcpplibs/os` 的 U9 | openkal |
+| `mcpp-community/mcpp`（第二个 PR） | U8 用到的 `observes`：构建程序被告知 kernel-abi 层而不需求它（`openkal.buildinfo`） | — |
 | `mcpplibs/<库>-m`（新，mwrap）与 `mcpplibs/mcpp-index` | U7：Luban 图形栈缺的封装；各自的条目 | `compat.<库>` |
 | `luban-os/base`（新） | B0 到 B3 | cmdline；有缺口的 mcpplibs 库 |
 | `openxlings/xlings` | E0、S1、S2、S3、K0、X0 到 X7（S3 的 openhal 部分在导出点二随 `luban/specs` 去 luban 仓库） | base、libxpkg；cmdline 经 base |
@@ -2652,6 +2653,28 @@ mtest 0.11.4 与 0.11.5（U2 的一部分，§16.1）、mcpp-index 的 compat.li
   `run/subos`）都经 `HomeView`（加了 `config_root`、`run_root`），项目的经 `view::ProjectPlace`；
   `tools/lint_scope_paths.sh` 两者都查（测试从外面描述布局，不查）。`info` 的 `from` 写明生效版本的来源（XT-8 的一半）。
 
+**2026-12-13 的进展：openkal 0.27（U8、U9）。**
+
+- **收敛**（openkal 的子设计 `2026-12-13-openkal-0.27-convergence-design.md`）：175 个名字到 146 个。释放一个 `kal_close`
+  （`struct kal_handle`，字与种类）、接口的属性一个 `kal_props`、资源的流一个 `kal_stream_of`、到另一个程序的传输一个
+  `openkal.conn`（打开时定形状：流、流带 handle、消息、消息带 handle；替换 `openkal.net` 与 `openkal.channel`）、没有名字的
+  文件 `KAL_OPEN_ANONYMOUS`；`kal_process_channel` 改名 `kal_process_pipe`。名词每个只有一个意思（`docs/model.md`）：`link`
+  只指文件系统的链接，`channel` 不再使用。迁移说明与机器可读的迁移表，`check-surface --migration` 确认旧名字不再导出。
+- **构建的信息**（条款 6.8）：`openkal.buildinfo` 由 openkal 的 `build.mcpp` 为每次构建生成——规范版本、构建解析到的实现的
+  包、它声明的接口、目标——让程序以 `if constexpr` 选代码，没有声明时问 `kal_interfaces`。规范不能 `requires` 一个实现
+  （库只从规范构建），所以 mcpp 加了通用的 `observes = ["mcpp:kernel-abi"]`（被告知而不需求，mcpp#1082）；旧的 mcpp 什么都
+  不告诉，模块说"没有声明"。不加命名的接口集合（条款 3.3）。
+- **实现与验证**：openkal-linux 的一致性 278 项成立、0 项不成立；macOS、Windows、emscripten、dos、uefi、posix、freebsd、svr4、
+  opensbi 的导出面经交叉编译与 `check-surface --complete --migration` 一致；openkal-image 的运行器绑定新的面，`conn`、`weak`、
+  `later`、`names` 镜像在本机运行；openkal-musl 0.31、openkal-llvm-runtime 0.22、`mcpplibs.os` 0.4.14 的测试通过。
+- **仓库**：openkal 一族的 15 个仓库迁到 `github.com/openkal-org`（历史与标签全部推送；包的标识不变，仍是 `mcpplibs.*`），
+  各自的 PR #1 带全部改动；`mcpplibs` 的旧 PR 关闭并指向新的，旧仓库之后归档。原因是 CI 的并发：一个组织共用一份 runner
+  额度，openkal 一族的矩阵与其他库排在一起。
+- **发布前的联调**：平台的层（C 库、C++ 运行时）在平台的版本组发布前，由使用方按键替换为分支（os 的托管检查、
+  openkal-macos 的无 SDK 链接）；平台的构建程序经 `mcpp.plugins` 用 `mcpplibs.os` 0.4.5（只接受 0.27 以前的 openkal），
+  根以 `override` 给它 os 的分支。ok 镜像经平台构建的那一条（os 的 images 作业）要 mcpp.plugins 与 openkal-platform 0.33.0
+  的发布，排在发布顺序里。
+
 **余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
 X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor 的清理（XT-8，随 X3g）、接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
 
@@ -2669,7 +2692,8 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
 | X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
 | J1、J2 | 完成（2026-12-13）；J1b 等 U8、U9 |
-| U8 | 改为 openkal 0.27 的收敛（D62）；子设计与迁移文档在写 |
+| U8 | 实现完成，PR 在 `openkal-org` 的 15 个仓库（各 PR #1）与 mcpp 的 `observes`（mcpp#1082）；CI 在跑。发布按 openkal → 各实现 → openkal-image（ld）→ openkal-musl → openkal-llvm-runtime → mcpp.plugins（`mcpplibs.os` 0.4.14）→ openkal-platform 0.33.0 |
+| U9 | `mcpplibs.os` 0.4.14（os#35）：公开 API 不变，后端用 `openkal.conn`、`kal_close`、`kal_process_pipe`；托管检查以分支的 C 库与 C++ 运行时验证，发布随 U8 |
 | 新仓库 | `luban-os/base`、`luban`、`xdesk`、`hal`、`xim-pkgindex-luban` 与 `openlifa/openhal` 已建（初始提交）；`openlifa/openidl` 未建 |
 | 导出点一（B0–B2、X6a） | 未开始 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |

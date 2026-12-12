@@ -238,7 +238,7 @@ openbus（命名、调用、主题、带额度的流、就地的区域），领�
 
 | 缺口 | 为什么现有的不够 | 补在哪里 |
 |---|---|---|
-| "流、带 handle、对端的格式" | channel 是 openkal 的格式（Linux 上 `SOCK_SEQPACKET`，每条消息前有 handle 的个数与种类），连不上一个流式的外部协议。我们自己说的外部协议里要它的：Wayland（opensal-wlr 在静态的 guest 里、xdesk-app 自己说 Wayland），以及以后不经 C 库直接说的 D-Bus（例如 logind 的 `TakeDevice` 经 D-Bus 交来一个设备的描述符，没有 root 的 DRM 会话要它）。经 C 库（libwayland、libpipewire、libdbus）说的不需要它，那是绑定模块里 C 库自己的事 | openkal 0.27 收敛的第一步（D62）：net 的连接、datagram、channel 收成一套传输 `kal_link_*`，四个性质是打开时的标识，"流、带 handle、对端的格式"是其中一种组合。Linux、macOS 是宿主的描述符传递；Windows 不提供这一种组合：那里没有一个外部协议在流上按这种约定传 handle，模拟出来的格式没有对端会说；两端都是 openkal 的程序时，带 handle 的消息组合在 Windows 上照样有（U8） |
+| "流、带 handle、对端的格式" | channel 是 openkal 的格式（Linux 上 `SOCK_SEQPACKET`，每条消息前有 handle 的个数与种类），连不上一个流式的外部协议。我们自己说的外部协议里要它的：Wayland（opensal-wlr 在静态的 guest 里、xdesk-app 自己说 Wayland），以及以后不经 C 库直接说的 D-Bus（例如 logind 的 `TakeDevice` 经 D-Bus 交来一个设备的描述符，没有 root 的 DRM 会话要它）。经 C 库（libwayland、libpipewire、libdbus）说的不需要它，那是绑定模块里 C 库自己的事 | openkal 0.27 收敛的第一步（D62）：net 的连接与 channel 收成一套传输 `openkal.conn`（`kal_conn_*`；datagram 无连接，仍是自己的接口），形状（消息与否、带不带 handle）是打开时的标识，"流、带 handle、对端的格式"是 `KAL_CONN_HANDLES` 这一种形状。Linux、macOS 是宿主的描述符传递；Windows 不提供这一种组合：那里没有一个外部协议在流上按这种约定传 handle，模拟出来的格式没有对端会说；两端都是 openkal 的程序时，带 handle 的消息组合在 Windows 上照样有（U8） |
 | 共享内存作为一种 handle | `openkal.map` 只映射文件。用运行目录里的文件组合出来可以，但要一个可写的目录、在 Windows 上不是页文件支持的内存 | openkal 0.27（D62）：不加函数，`kal_fs_open` 加标识 `ANONYMOUS`：一个没有名字的文件（Linux `memfd`，macOS `shm_open` 后删去名字，Windows 删除即关闭的临时文件），截断、映射用已有的操作；作为文件由传输携带（U8） |
 | 一个 C 库自己的事件循环要一个描述符（wlroots 的 `wl_event_loop_add_fd`） | `mcpplibs.os` 的句柄不交出原生值（只有 `fs` 的 watcher 有 `native_handle()`） | `mcpplibs.os`：连接、监听者、流与共享内存的 `native_handle()`，写明只给 C 库的绑定用（U9） |
 
@@ -303,7 +303,7 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | D50 | 宿主原生窗口的适配器支持放置与合成两种模式，由适配器声明，缺省放置 | 只做一种 | 采纳 |
 | D51 | 实现仓库名 `luban-os/hal`，模块 `luban.hal.*` | `openhal-impl`、`openhal-providers` | 采纳 |
 | D52 | 程序的系统调用只经 openkal 与 `mcpplibs.os`；openkal 的通信是四个性质描述的传输（§4.7），缺的两格由 openkal 0.27 的收敛给出（D62）；`luban.sysio` 在 J1b 删除 | 系统层留在 base 的一个 kit 里；Wayland 的两处改链接 libwayland（静态的 guest 多带一个 C 库，D-Bus、PipeWire 各自再解决一次） | 采纳 |
-| D62 | openkal 先收敛再扩展：通用的动词，差别用种类与标识表达，只合并语义相同的（openkal §3.4），删去被替换的名字、不留兼容。第一步（0.27）：handle 的释放 `kal_close`、接口级属性 `kal_props`、一套传输 `kal_link_*`、取流 `kal_stream_of`、匿名文件的标识；第二步：期限与完成队列（等待的模型）。每个不兼容的版本带子设计、迁移说明与机器可读的迁移表 | 每次需要一项能力就追加一个接口或一组操作（`openkal.convey`、`kal_map_shared` 的草稿即此） | 采纳 |
+| D62 | openkal 先收敛再扩展：通用的动词，差别用种类与标识表达，只合并语义相同的（openkal §3.4），删去被替换的名字、不留兼容。第一步（0.27）：handle 的释放 `kal_close`、接口级属性 `kal_props`、一套传输 `openkal.conn`（`kal_conn_*`）、取流 `kal_stream_of`、匿名文件的标识；第二步：期限与完成队列（等待的模型）。每个不兼容的版本带子设计、迁移说明与机器可读的迁移表 | 每次需要一项能力就追加一个接口或一组操作（`openkal.convey`、`kal_map_shared` 的草稿即此） | 采纳 |
 
 ## 9. 风险与待核对
 

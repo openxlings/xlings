@@ -1,6 +1,9 @@
 # 生态参考架构：被授予的端点与有版本的协议
 
 - 日期：2026-12-11。状态：**建议，随主设计评审**。
+- **名字以 openkal 0.27 为准（2026-12-13）。** 本文写于 0.26，其中 `openkal.channel`、`openkal.net` 的名字在 0.27 收敛为
+  `openkal.conn`（消息形状的连接即本文的"通道"）：`kal_channel_*`、`kal_net_*` 的对照见 openkal 的
+  `docs/migration/0.27.toml`，模型见 `docs/model.md`。推理不变。
 - 是 `2026-12-11-ecosystem-unified-design.md`（下称主设计）与 `2026-12-11-openkal-layered-architecture-design.md`（下称
   分层子设计）的上位子设计：分层子设计定了每项能力归哪一层（R1 到 R5），本文定这些层之间**用什么相连**，使 openkal、
   openhal、Luban 的其他规范、`mcpplibs.os`、xlings 与 Luban 各自演进而不互相牵动。
