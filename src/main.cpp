@@ -10,6 +10,7 @@ import xlings.core.xvm.shim;
 import xlings.core.home_identity;
 import xlings.core.home;
 import xlings.subos.session;
+import xlings.core.subos.sandbox;
 import xlings.core.clipboard;
 import xlings.carrier;
 import xlings.carrier.wsl2;
@@ -337,6 +338,9 @@ int main(int argc, char* argv[]) {
 
         if (refused) {
             // rc set above; fall through to the platform exit path.
+        } else if (is_cli && argc >= 2 && std::string_view(argv[1]) == "__session-supervise") {
+            // A detached session's supervisor (S3c): its signals are the session's own.
+            rc = xlings::subos::sandbox::supervise_detached();
         } else if (is_cli) {
             // The program's stop word (reference architecture D36): a request to end -- Ctrl-C at the
             // terminal, its closing, a caller's SIGTERM -- asks every long step to stop; a command then

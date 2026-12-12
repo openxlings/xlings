@@ -186,6 +186,11 @@ Policy preset(Preset p);
 // refuse them. Keys starting with "x-" and "comment" are free text.
 std::expected<Policy, std::string> from_json(const nlohmann::json& doc);
 nlohmann::json to_json(const Policy& p);
+// A decided policy, every field as it is, for another program of this
+// client (a detached session's supervisor): not a file a person writes, so
+// nothing is read as a preset or checked as a choice.
+nlohmann::json to_handed(const Policy& p);
+std::expected<Policy, std::string> from_handed(const nlohmann::json& j);
 
 // Numeric three-part semver (including prerelease/build) or four-part date versions.
 // Invalid input is refused, never compared lexicographically.

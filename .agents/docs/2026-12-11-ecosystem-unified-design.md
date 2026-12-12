@@ -2471,8 +2471,8 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
 **2026-12-12 的进展。** 宿主之门（X2b，参考设计 M4）：`base/kits/hostdoor`、`hostdoor-host`（`luban.hostdoor*`）、
 客户端 `xlings.subos.door` 与 `__door`；身份、所有者、提权、结束程序、`confine_start` 经它。会话一族（M7、X3d 的进程族
 部分，`2026-12-12-session-family-design.md`）：S1、S2a–c、S3a–b、S4、S5、C1 完成——启动进沙箱只有 `luban.confine`
-一处，会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码，终端的模式经 `raw_mode`；余下 S3c（脱离终端的
-监督者是启动的程序）与 S6（镜像线）。上游列车 U-S、U-S2 已发布并进索引：openkal 0.26.4 一族、openkal-platform
+一处，会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码，终端的模式经 `raw_mode`；S3c 随后完成（脱离终端的监督者是
+启动的程序 `__session-supervise`，Launch 与根视图的状态经通道交出）；余下 S6（镜像线）。上游列车 U-S、U-S2 已发布并进索引：openkal 0.26.4 一族、openkal-platform
 0.32.6、`mcpplibs.os` 0.4.12、0.4.13；mtest 0.11.6（`gate --group` 与台账的 `hosts`、`tags`，U2 的一项）在评审。找到并带测试修复的：
 Windows 上流式运行的子程序脱离控制台、孙程序的输出到不了调用者（UP-W1）；被忽略的信号会留给经 openkal 启动的每个
 程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字。

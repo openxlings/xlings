@@ -3,6 +3,7 @@ import std;
 import xlings.platform;
 import xlings.subos.session;
 import xlings.subos.session.wire;
+import xlings.subos.policy;
 import xlings.libs.json;
 import luban.confine;
 import mcpplibs.os;
@@ -207,3 +208,49 @@ UTest SessionJoin__AJoinedCommandsShellIsTheOneNamedNow{"SessionJoin.AJoinedComm
     expect(eq(session::joined_env(session_env, Json{{"env", {{"SHELL", "/usr/bin/zsh"}}}}, pass).at("SHELL"), "/usr/bin/zsh"));
     expect(eq(session::joined_env(session_env, Json::object(), pass).at("SHELL"), "/bin/sh"));
 }};
+
+UTest SessionDetached__TheLaunchCrossesToTheSupervisorAsItIs{"SessionDetached.TheLaunchCrossesToTheSupervisorAsItIs", tag{"area:subos"}, clause{"SES-DETACHED-PROGRAM"}, [] {
+    namespace pol = xlings::subos::policy;
+    // An instance nobody declared a policy for: legacy, which no policy file may say.
+    auto legacy = pol::preset(pol::Preset::Legacy);
+    legacy.grants_allowed.insert("display");
+    legacy.fetch_rules.push_back({.match = "xim:*", .index = "xim", .size_gt = 7, .action = pol::Fetch::Deny});
+    legacy.mounts.push_back({.src = "/srv", .dst = "/data", .rw = false, .mode_given = true});
+    session::Launch l;
+    l.instance = "box";
+    l.argv = {"/usr/bin/bwrap", "--", "/run/xlings/xlings", "__session-init"};
+    l.env = {{"A", "1"}};
+    l.backend = "bwrap";
+    l.digest = "d";
+    l.spec = Json{{"k", 1}};
+    l.ttl = 60;
+    l.detached = true;
+    l.persist = "home";
+    l.pasta = {"pasta", "--config-net"};
+    l.broker_policy = legacy;
+    l.broker_exe = {"/bin/xlings"};
+    l.root_view = Json{{"stage", "/run/x"}};
+    l.refresh_root = [](std::span<const int, 3>) -> std::expected<void, std::string> { return {}; };
+    const auto back = session::launch_from_json(Json::parse(session::to_json(l).dump()));
+    expect(fatal(static_cast<bool>(back))) << [&] { return back.error(); };
+    expect(eq(back->argv, l.argv));
+    expect(eq(back->env.at("A"), "1"));
+    expect(eq(back->ttl, 60));
+    expect(eq(back->persist, "home"));
+    expect(eq(back->pasta, l.pasta));
+    expect(eq(back->root_view.dump(), l.root_view.dump()));
+    expect(!static_cast<bool>(back->refresh_root)) << "a function is made where it runs, never handed";
+    expect(fatal(static_cast<bool>(back->broker_policy)));
+    const auto& p = *back->broker_policy;
+    expect(p.preset == pol::Preset::Legacy) << "legacy crosses as it is";
+    expect(eq(p.env_inherit, legacy.env_inherit));
+    expect(eq(p.env_explicit_any, legacy.env_explicit_any));
+    expect(eq(p.grants_allowed.size(), legacy.grants_allowed.size()));
+    expect(fatal(eq(p.fetch_rules.size(), std::size_t{1})));
+    expect(eq(p.fetch_rules[0].size_gt, std::uint64_t{7}));
+    expect(p.fetch_rules[0].action == pol::Fetch::Deny);
+    expect(fatal(eq(p.mounts.size(), legacy.mounts.size())));
+    expect(eq(p.mounts.back().dst, "/data"));
+    expect(eq(pol::to_handed(p).dump(), pol::to_handed(legacy).dump())) << "nothing lost or added";
+}};
+

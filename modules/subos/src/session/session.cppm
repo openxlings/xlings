@@ -105,7 +105,16 @@ struct Launch {
     // successful broker result becomes visible inside the sandbox.
     std::function<std::expected<void, std::string>(std::span<const int, 3>)> refresh_root;
     std::function<void()> finalize_root;
+    // The root view as data (`root_view::View::state()`): a detached session's
+    // supervisor, a program of its own, takes it over and makes the two
+    // functions above of it (S3c).
+    nlohmann::json root_view;
 };
+
+// A Launch as data, for the supervisor a detached session starts (S3c): all
+// of it but the two functions, which the supervisor makes of `root_view`.
+nlohmann::json to_json(const Launch& l);
+std::expected<Launch, std::string> launch_from_json(const nlohmann::json& j);
 
 // What session-init reads from its environment (`host` sets them; none is a
 // descriptor's number): its idle TTL, whether it captures the root's mount
@@ -120,9 +129,18 @@ inline constexpr std::string_view kBlockInjectionEnv = "XLINGS_SESSION_BLOCK_TIO
 inline constexpr std::string_view kLandlockRwEnv = "XLINGS_SESSION_LANDLOCK_RW";
 
 // Run the session to its end. Attached: returns the main command's exit code
-// (128+n for a signal). Detached: forks a supervisor that outlives this
-// process and returns 0 once the session is ready, or kExitSetup.
+// (128+n for a signal). Detached: starts a supervisor that outlives this
+// process -- `xlings __session-supervise`, no terminal, its output the
+// instance's session.log, the Launch handed over on the channel at its input
+// -- and returns 0 once the session is ready, or kExitSetup.
 int host(const HomeView& home, Launch launch);
+
+// `xlings __session-supervise`: the Launch and the session's Info from the
+// channel at its input, `take_over` making the Launch's functions of its
+// `root_view`, then the session to its end; the caller is told once whether
+// it started.
+int supervise_started(const HomeView& home,
+                      const std::function<std::expected<void, std::string>(Launch&)>& take_over);
 
 // ── Joining ──────────────────────────────────────────────────────────
 

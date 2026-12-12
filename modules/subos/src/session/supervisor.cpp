@@ -834,38 +834,85 @@ int host(const HomeView& home, Launch L) {
         return supervise(home, L, info, [](bool) {});
     }
 
-    // Detached: a supervisor that outlives this command. Readiness comes back on a pipe; its end
-    // without the word means the session never started.
-    auto ready = platform::make_pipe();
-    if (!ready) return kExitSetup;
-    const int first = platform::fork_process();
-    if (first < 0) return kExitSetup;
-    if (first == 0) {
-        platform::close_fd((*ready)[0]);
-        platform::new_session();
-        const int second = platform::fork_process();
-        if (second != 0) platform::exit_now(second < 0 ? 1 : 0);
-        // stdio of a daemon: nothing to read, its own log to write.
-        const int null = platform::open_null();
-        auto log = home.logs_dir(L.instance) / "session.log";
-        fs::create_directories(log.parent_path(), ec);
-        const int logfd = platform::open_for_append(log);
-        const int stdio[3] = {null, logfd >= 0 ? logfd : null, logfd >= 0 ? logfd : null};
-        platform::redirect_stdio(stdio);
-        info.supervisor_pid = platform::get_pid();
-        const int word = (*ready)[1];
-        platform::exit_now(supervise(home, L, info, [word](bool ok) {
-            if (ok) (void)platform::write_fd(word, "1");
-            platform::close_fd(word);
-        }));
+    // Detached: a supervisor that outlives this command, a program of its own (S3c): no terminal,
+    // nothing to read but the channel at its input, which hands it the Launch; its output is the
+    // instance's session log. It says once whether the session started; a channel closed without
+    // the word, or no word in time, means it never did.
+    auto ends = ch::endpoint::pair();
+    if (!ends) {
+        report(std::format("cannot reach a supervisor: {}", ends.error().message()));
+        return kExitSetup;
     }
-    platform::close_fd((*ready)[1]);
-    (void)platform::wait_process(first, true);
-    platform::PollFd p{ (*ready)[0] };
-    char b = 0;
-    const bool ok = platform::poll_fds(std::span(&p, 1), 15000) > 0 && platform::read_exact((*ready)[0], &b, 1);
-    platform::close_fd((*ready)[0]);
-    return ok ? 0 : kExitSetup;
+    auto& [mine, theirs] = *ends;
+    const auto log = home.logs_dir(L.instance) / "session.log";
+    fs::create_directories(log.parent_path(), ec);
+    const auto output = platform::stream_of_descriptor(platform::open_for_append(log));
+    os::process::spawn_options o;
+    o.program = platform::get_executable_path();
+    o.args = {"__session-supervise"};
+    o.input_channel = &theirs;
+    if (output) o.out_stream = o.err_stream = &output;
+    else o.out = o.err = os::process::stdio::null;
+    o.no_terminal = true;
+    auto started = os::process::process::spawn(o);
+    if (!started && (started.error().code == os::errc::invalid || started.error().code == os::errc::not_supported)) {
+        o.no_terminal = false;
+        started = os::process::process::spawn(o);
+    }
+    theirs.close();
+    if (!started) {
+        report(std::format("cannot start the session's supervisor: {}", started.error().message()));
+        return kExitSetup;
+    }
+    auto supervisor = std::move(*started);
+    nlohmann::json handed = {{"launch", to_json(L)}, {"info", to_json(info)}};
+    if (!wire::send(mine, handed)) {
+        supervisor.kill();
+        (void)supervisor.wait();
+        return kExitSetup;
+    }
+    auto word = std::async(std::launch::async, [&mine] { return wire::receive(mine); });
+    if (word.wait_for(std::chrono::seconds(15)) != std::future_status::ready) {
+        supervisor.kill();
+        (void)supervisor.wait();
+        (void)word.get();
+        return kExitSetup;
+    }
+    const auto said = word.get();
+    if (!said || !said->json.value("ready", false)) {
+        (void)supervisor.wait_for(std::chrono::seconds(5));
+        return kExitSetup;
+    }
+    supervisor.detach();
+    return 0;
+}
+
+int supervise_started(const HomeView& home,
+                      const std::function<std::expected<void, std::string>(Launch&)>& take_over) {
+    if constexpr (!kSessions) return kExitSetup;
+    auto in = ch::endpoint::from_input();
+    if (!in) {
+        report(std::format("__session-supervise: no channel at its input ({})", in.error().message()));
+        return kExitSetup;
+    }
+    auto caller = std::make_shared<ch::endpoint>(std::move(*in));
+    auto handed = wire::receive(*caller);
+    if (!handed) return kExitSetup;
+    auto L = launch_from_json(handed->json.value("launch", nlohmann::json()));
+    if (!L) {
+        report(L.error());
+        return kExitSetup;
+    }
+    if (auto taken = take_over(*L); !taken) {
+        report(taken.error());
+        return kExitSetup;
+    }
+    auto info = info_from_json(handed->json.value("info", nlohmann::json::object()));
+    info.supervisor_pid = platform::get_pid();
+    return supervise(home, *L, info, [caller](bool ok) {
+        (void)wire::send(*caller, {{"ready", ok}});
+        caller->close();
+    });
 }
 
 }  // namespace xlings::subos::session

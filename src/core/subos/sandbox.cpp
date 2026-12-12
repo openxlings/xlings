@@ -1129,6 +1129,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 : std::function<std::expected<void, std::string>(std::span<const int, 3>)>{},
             .finalize_root = rootView.view ? std::function<void()>{[view = rootView.view] { view->close(); }}
                                          : std::function<void()>{},
+            .root_view = opts.detached && rootView.view ? rootView.view->state() : nlohmann::json(),
         });
         if (opts.detached && rc == 0)
             rootView.transferred = true;
@@ -1594,6 +1595,21 @@ int prepare_root_host(bool yes, EventStream& stream) {
     log::println("  The setup installs a root-owned bwrap and one AppArmor profile that allows it");
     log::println("  exactly that -- once, for every user of this machine.");
     return repair_isolation_(home, ports, candidates, yes, stream, "do it now? (sudo)");
+}
+
+// `xlings __session-supervise`: a detached session's supervisor, started by the
+// command that prepared it (S3c). The root view it prepared is taken over here
+// and closed when the session ends.
+int supervise_detached() {
+    return session::supervise_started(subos::home_view(), [](session::Launch& launch)
+                                          -> std::expected<void, std::string> {
+        if (launch.root_view.is_null()) return {};
+        auto view = subos_root::root_view::adopt(launch.root_view);
+        if (!view) return std::unexpected(view.error());
+        launch.refresh_root = [view = *view](std::span<const int, 3> target) { return view->refresh(target); };
+        launch.finalize_root = [view = *view] { view->close(); };
+        return {};
+    });
 }
 
 }

@@ -191,6 +191,10 @@ export struct EnterOptions {
 
 export int enter(const std::string& name, EventStream& stream, const EnterOptions& options);
 
+// `xlings __session-supervise`: the supervisor a detached session starts
+// (`session::host`), which takes over the root view `enter` prepared.
+export int supervise_detached();
+
 // What entering `name` under `pol` would give on this host, without entering:
 // the compiled spec (or the refusal), and the platform matrix. For
 // `subos status` and the interface. Nothing is created or mounted.

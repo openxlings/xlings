@@ -157,6 +157,60 @@ Info info_from_json(const nlohmann::json& j) {
     return i;
 }
 
+nlohmann::json to_json(const Launch& l) {
+    nlohmann::json j = {{"instance", l.instance}, {"argv", l.argv}, {"env", l.env},
+                        {"backend", l.backend}, {"digest", l.digest}, {"spec", l.spec},
+                        {"audit_required", l.audit_required}, {"exec_env", l.exec_env},
+                        {"env_pass", l.env_pass}, {"default_cwd", l.default_cwd}, {"ttl", l.ttl},
+                        {"detached", l.detached}, {"persist", l.persist},
+                        {"pasta", l.pasta},  // tool-ok: the Launch field's name
+                        {"proxy_url", l.proxy_url}, {"trace_net", l.trace_net},
+                        {"broker_exe", l.broker_exe}, {"broker_env", l.broker_env},
+                        {"trace_exec", l.trace_exec}, {"rw_paths", l.rw_paths},
+                        {"root_view", l.root_view}};
+    if (l.timeout) j["timeout_ms"] = l.timeout->count();
+    if (l.broker_policy) j["broker_policy"] = policy::to_handed(*l.broker_policy);
+    return j;
+}
+
+std::expected<Launch, std::string> launch_from_json(const nlohmann::json& j) {
+    if (!j.is_object()) return std::unexpected("the launch is not an object");
+    try {
+        Launch l;
+        l.instance = j.at("instance").get<std::string>();
+        l.argv = j.at("argv").get<std::vector<std::string>>();
+        l.env = j.at("env").get<std::map<std::string, std::string>>();
+        l.backend = j.at("backend").get<std::string>();
+        l.digest = j.at("digest").get<std::string>();
+        l.spec = j.at("spec");
+        l.audit_required = j.at("audit_required").get<bool>();
+        l.exec_env = j.at("exec_env").get<std::map<std::string, std::string>>();
+        l.env_pass = j.at("env_pass").get<std::vector<std::string>>();
+        l.default_cwd = j.at("default_cwd").get<std::string>();
+        l.ttl = j.at("ttl").get<int>();
+        l.detached = j.at("detached").get<bool>();
+        l.persist = j.at("persist").get<std::string>();
+        l.pasta = j.at("pasta").get<std::vector<std::string>>();  // tool-ok: the Launch field's name
+        l.proxy_url = j.at("proxy_url").get<std::string>();
+        l.trace_net = j.at("trace_net").get<bool>();
+        l.broker_exe = j.at("broker_exe").get<std::vector<std::string>>();
+        l.broker_env = j.at("broker_env").get<std::map<std::string, std::string>>();
+        l.trace_exec = j.at("trace_exec").get<bool>();
+        l.rw_paths = j.at("rw_paths").get<std::vector<std::string>>();
+        l.root_view = j.value("root_view", nlohmann::json());
+        if (auto t = j.find("timeout_ms"); t != j.end())
+            l.timeout = std::chrono::milliseconds(t->get<std::int64_t>());
+        if (auto p = j.find("broker_policy"); p != j.end()) {
+            auto pol = policy::from_handed(*p);
+            if (!pol) return std::unexpected("the broker's policy: " + pol.error());
+            l.broker_policy = std::move(*pol);
+        }
+        return l;
+    } catch (const std::exception& e) {
+        return std::unexpected(std::string("the launch: ") + e.what());
+    }
+}
+
 // ── discovery ────────────────────────────────────────────────────────
 
 std::optional<Info> find(const HomeView& home, std::string_view instance) {

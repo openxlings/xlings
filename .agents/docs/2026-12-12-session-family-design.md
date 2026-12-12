@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 实施中：S1、S2a、S3a、C1、S2b、S2c、S5、S3b、S4、U-S2 完成（镜像的拒绝由 37 个降到 10 个；会话的连接是通道，没有描述符号码）；S3c、S6 待做 |
+| 状态 | 实施中：S1、S2a、S3a、C1、S2b、S2c、S5、S3b、S4、S3c、U-S2 完成（镜像的拒绝由 37 个降到 10 个；会话的连接是通道，没有描述符号码）；S6 待做 |
 | 上位设计 | `2026-12-11-ecosystem-reference-architecture-design.md` §4.4（D37、D39）、§6.1（D40）、§8（D36）、§10.2（M7）；`2026-12-12-host-door-design.md` |
 | 完成的标志 | `x86_64-openkal` 的 xlings 镜像通过 `okld check`（今天拒绝 37 个名字）；钩子的隔离不弱于今天（现有 e2e）；三个系统的 CI 一次 |
 
@@ -97,9 +97,14 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 - **兼容（COMPAT: 2027.4）**：客户端在新名字上没人听时说旧的协议——`session.cpp` 的 `compat`（`exec.sock` 的
   加入、停止、发现）与 `broker.cpp` 的 `forward_compat`（`broker.sock`：旧的监督者，及机器的代理）。机器的
   guest 代理仍在 `/run/xlings/broker.sock` 上说旧协议；COMPAT 到期之前它要改为通道（Luban 的 vm，CI 暂停中）。
-- **留下的**：脱离终端的监督者仍是两次复制——`Launch` 带着根视图的闭包（`refresh_root`、`finalize_root`），
-  一个启动的程序要在自己那里重建 Launch（`__session-supervise` 重走一遍编译），记作 S3c；代理的中继与审计监听
-  的线程仍用 `poll_fds`、`receive_message`（网络中继的本机单元，随 S6 拆出），镜像的拒绝因此还剩这几处。
+- **脱离终端的监督者（S3c）**：`host` 不再两次复制，而是启动 `xlings __session-supervise`——没有控制终端
+  （`no_terminal`），输出是实例的 `session.log`，输入处是一条通道；启动它的命令在通道上交出 Launch 与 Info
+  （`session::to_json(Launch)`，策略按 `policy::to_handed` 原样交出，`legacy` 也不经过面向文件的校验），以及根视图
+  的状态（`root_view::View::state()`），等它说一次是否起来（15 秒）。监督者用 `root_view::adopt` 接管视图，在自己
+  那里做出 `refresh_root`、`finalize_root`——函数不跨程序，数据跨。没有在原处重走编译：编译里的询问与提权（挂载
+  home 镜像、装后端）仍在有终端的命令里发生，不在没有人回答的监督者里。
+- **留下的**：代理的中继与审计监听的线程仍用 `poll_fds`、`receive_message`（网络中继的本机单元，随 S6 拆出），
+  镜像的拒绝因此还剩这几处；会话里的 `fork_process` 只剩伪终端的两处（H1）。
 
 ## 3. 决定
 
@@ -129,5 +134,5 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | S5 | 终端的模式：openkal 加 `KAL_TERM_PASS_OUTPUT`（规范与 linux、macos、windows、musl 的实现），`mcpplibs.os` 的 `raw_options::pass_output`；xlings 与 Luban 的九处改为 `raw_mode`，`make_terminal_raw`、`terminal_state`、`restore_terminal` 删去 | U-S（openkal 0.26.4、`mcpplibs.os` 0.4.12） | 会话里的原始模式与恢复在三个系统上通过；全屏程序在会话里画面正确 |
 | U-S | 上游的一次发布：openkal 0.26.4（`KAL_TERM_PASS_OUTPUT`：规范、linux、macos、windows、musl、镜像的绑定），`mcpplibs.os` 0.4.12（`raw_options::pass_output`、`channel::stream::standard`），平台组 0.32.6，索引 | — | 各仓库的 CI；xlings 照新版本构建 |
 | U-S2 | `mcpplibs.os` 0.4.13：`spawn_options` 的给定流（`in_stream`、`out_stream`、`err_stream`），`wait` 分片等待（§2a）；发布、镜像、索引 | U-S | os 的 CI（`process_given_streams`、`process_ended_while_waited`）；xlings 照新版本构建 |
-| S3c | 脱离终端的监督者是一个启动的程序（`__session-supervise`，没有控制终端、不绑在调用者上），在自己那里重建 Launch（根视图的闭包不跨程序），两次复制删去 | S4 | `subos start`/`stop` 的 e2e 通过；`fork_process` 不在会话里 |
+| S3c | 脱离终端的监督者是一个启动的程序（`__session-supervise`，没有控制终端、不绑在调用者上），Launch 与根视图的状态经通道交给它，它在自己那里做出根视图的函数（函数不跨程序），两次复制删去 | S4 | `subos start`/`stop` 的 e2e 通过；Launch 原样往返的单元测试（SES-DETACHED-PROGRAM）；监督者不再复制 |
 | S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |

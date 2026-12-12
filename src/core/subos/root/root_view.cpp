@@ -132,6 +132,69 @@ class PrivateView final : public View {
     const std::vector<Binding>& bindings() const override {
         return bindings_;
     }
+
+    json state() const override {
+        json out = json::object();
+        out["stage"] = stage_.string();
+        out["instance"] = instance_.string();
+        out["bindings"] = json::array();
+        for (const auto& b : bindings_)
+            out["bindings"].push_back({{"source", b.source.string()},
+                                       {"destination", b.destination.string()},
+                                       {"replace", b.replace}});
+        out["skeletons"] = json::array();
+        for (const auto& [home, skeleton] : skeletons_)
+            out["skeletons"].push_back(json::array({home.string(), skeleton.string()}));
+        out["identities"] = json::array();
+        for (const auto& [destination, id] : sourceIdentities_)
+            out["identities"].push_back(json::array({destination.string(), id.device, id.index}));
+        out["roots"] = json::array();
+        for (const auto& destination : rootDestinations_)
+            out["roots"].push_back(destination.string());
+        if (identity_)
+            out["identity"] = {{"home", identity_->home.string()},
+                               {"scope", identity_->scope},
+                               {"instance", identity_->instance.string()},
+                               {"root", identity_->root.string()},
+                               {"logical_home", identity_->logicalHome.string()},
+                               {"control_instance", identity_->controlInstance.string()}};
+        out["retained"] = json::array();
+        for (const auto& view : retained_)
+            out["retained"].push_back(view->state());
+        return out;
+    }
+
+    // The view `state()` described, taken over as it is: nothing is built,
+    // nothing checked but its shape.
+    void adopt(const json& in) {
+        const auto path = [](const json& j) { return fs::path(j.get<std::string>()); };
+        stage_ = path(in.at("stage"));
+        instance_ = path(in.at("instance"));
+        for (const auto& b : in.at("bindings"))
+            bindings_.push_back({path(b.at("source")), path(b.at("destination")),
+                                 b.value("replace", false)});
+        for (const auto& pair : in.at("skeletons"))
+            skeletons_[path(pair.at(0))] = path(pair.at(1));
+        for (const auto& id : in.at("identities"))
+            sourceIdentities_[path(id.at(0))] =
+                platform::FileIdentity{id.at(1).get<std::uint64_t>(), id.at(2).get<std::uint64_t>()};
+        for (const auto& destination : in.at("roots"))
+            rootDestinations_.insert(path(destination));
+        if (auto it = in.find("identity"); it != in.end()) {
+            identity_ = std::make_unique<store_closure::Inputs>();
+            identity_->home = path(it->at("home"));
+            identity_->scope = it->at("scope").get<std::string>();
+            identity_->instance = path(it->at("instance"));
+            identity_->root = path(it->at("root"));
+            identity_->logicalHome = path(it->at("logical_home"));
+            identity_->controlInstance = path(it->at("control_instance"));
+        }
+        for (const auto& kept : in.at("retained")) {
+            auto view = std::make_shared<PrivateView>();
+            view->adopt(kept);
+            retained_.push_back(std::move(view));
+        }
+    }
     const fs::path& private_instance() const override {
         return instance_;
     }
@@ -476,6 +539,16 @@ class PrivateView final : public View {
     }
 };
 } // namespace
+
+std::expected<std::shared_ptr<View>, std::string> adopt(const json& state) {
+    auto view = std::make_shared<PrivateView>();
+    try {
+        view->adopt(state);
+    } catch (const std::exception& error) {
+        return std::unexpected("cannot take over the root view: " + std::string(error.what()));
+    }
+    return std::shared_ptr<View>(std::move(view));
+}
 
 std::expected<std::shared_ptr<View>, std::string> prepare(const store_closure::Inputs& inputs) {
     auto closure = store_closure::collect(inputs);

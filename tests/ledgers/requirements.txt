@@ -234,6 +234,10 @@ SES-SIGNALS
 # a session whose supervisor an older xlings started (a local socket, exec.sock) is listed, joined
 # and stopped as it speaks until 2027.4 (COMPAT)
 SES-COMPAT
+# a detached session's supervisor is a program the starting command starts (`xlings
+# __session-supervise`, no terminal, its output the session log), handed the launch and the root
+# view on the channel at its input; nothing of it crosses as a function
+SES-DETACHED-PROGRAM
 
 # ── broker and permissions (design §8, §9) ──────────────────────────────────────────────────────
 
