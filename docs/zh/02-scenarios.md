@@ -15,15 +15,19 @@ xlings use gcc@11        # switch back any time; both stay installed
 
 ## 整个团队同一个环境
 
-```json
-{ "workspace": { "xmake": "3.0.7", "gcc": { "linux": "16.1.0" }, "llvm": { "macosx": "20.1.7" } } }
+```toml
+# xlings.toml
+[workspace]
+xmake = "3.0.7"
+gcc   = { linux = "16.1.0" }
+llvm  = { macosx = "20.1.7" }
 ```
 
 ```bash
 cd my-project/ && xlings install     # the project's own SubOS, the declared versions
 ```
 
-`.xlings.json` 纳入版本控制；克隆项目的每个人得到相同的版本，CI 也用同一个文件。[04](04-projects.md)
+`xlings.toml` 纳入版本控制；克隆项目的每个人得到相同的版本，CI 也用同一个文件。[04](04-projects.md)
 
 ## 在沙箱里运行 agent 或不受信任的代码
 
@@ -58,7 +62,7 @@ luban enter box --mode machine --temp                       # boot it in a local
 
 ## 自己的包和索引
 
-放在自己仓库里的配方，列进 `.xlings.json` 的 `index_repos` 之后，安装起来和官方包一样。
+放在自己仓库里的配方，列进 `xlings.toml` 的 `[[index_repos]]` 之后，安装起来和官方包一样。
 [30](30-authoring-a-package.md)、[31](31-hosting-an-index.md)
 
 ## 升级与修复

@@ -32,16 +32,19 @@ xlings install myteam:tool@2.3.1
 xlings config --rm-index-repo myteam
 ```
 
-或写在 `.xlings.json`（home 或项目）里：
+或写在项目的 `xlings.toml` 里：
 
-```json
-{
-  "index_repos": [
-    { "name": "myteam", "url": "https://git.example.com/team/pkgindex.git" },
-    { "name": "local-dev", "url": "/home/user/my-local-index" }
-  ]
-}
+```toml
+[[index_repos]]
+name = "myteam"
+url  = "https://git.example.com/team/pkgindex.git"
+
+[[index_repos]]
+name = "local-dev"
+url  = "/home/user/my-local-index"
 ```
+
+（home 的 `.xlings.json` 里是同一份列表，键为 `"index_repos"`）。
 
 - `name`——索引的命名空间、它的目录、以及它下载哪一份索引：三者是同一件事，所以 `data/<name>` 只装这个索引。
 - `url`——Git 远程地址，或本地路径（支持 `file:///` 和相对路径）。

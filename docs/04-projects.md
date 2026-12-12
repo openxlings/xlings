@@ -3,69 +3,89 @@
 **English** | [简体中文](zh/04-projects.md)
 
 A project gets an environment of its own: the toolchain it declares, installed
-into its own SubOS, invisible to the global environment and to other projects.
+into the project's own layer, on top of what it says it stacks on.
 
 ## The idea
 
 ```mermaid
 graph TD
-    A[global SubOS] -->|separate| B[project A SubOS]
-    A -->|separate| C[project B SubOS]
-    B --> D[gcc 16.1.0 + xmake 3.0.7]
-    C --> E[llvm 20.1.7 + xmake 3.0.5]
+    A[the shell's SubOS] -->|base not written| B[project A]
+    C[SubOS develop] -->|base = develop| D[project B]
+    B --> E[gcc 16.1.0 + xmake 3.0.7]
+    D --> F[llvm 20.1.7 + xmake 3.0.5]
 ```
 
-A directory with a `.xlings.json` is a project root. In it (or below it), xlings
-uses the project's SubOS; outside, the global one.
+A directory with an `xlings.toml` is a project root. In it (or below it), xlings
+uses the project's environment; outside, the shell's.
 
-## `.xlings.json`
+## `xlings.toml`
 
-```json
-{
-  "workspace": {
-    "xmake": "3.0.7",
-    "gcc": { "linux": "16.1.0" },
-    "llvm": { "macosx": "20.1.7", "windows": "19.1.0" }
-  }
-}
+```toml
+# The tools this project uses
+base = "develop"        # not written: the SubOS the shell is in; "none": only this file
+
+[workspace]
+xmake = "3.0.7"
+gcc   = { linux = "16.1.0" }
+llvm  = { macosx = "20.1.7", windows = "19.1.0" }
 ```
 
 | Key | Meaning |
 |---|---|
-| `workspace` | the packages the project uses, and their versions |
-| `"pkg": "ver"` | the same version on every platform |
-| `"pkg": {"linux": "ver", …}` | a version per platform (`linux`, `macosx`, `windows`); other platforms skip it |
-| `subos` (optional) | a named SubOS to use instead of the project's own |
+| `[workspace]` | the packages the project uses, and their versions |
+| `pkg = "ver"` | the same version on every platform |
+| `pkg = { linux = "ver", … }` | a version per platform (`linux`, `macosx`, `windows`, and `default`); other platforms skip it |
+| `base` (optional) | what the project stacks on: not written, the shell's SubOS; `"none"`, nothing; `"<name>"`, that SubOS of the home |
 
-Every key is in the [`.xlings.json` specification](specs/xlings-json.md).
+The file is a person's: it goes into version control, and commands never write it.
+What commands write (the selections, the install records) is in `.xlings/`. Every
+key is in the [`xlings.toml` specification](specs/xlings-toml.md). A key or section
+this xlings does not know stops the commands that act on the project, with the line
+named: it is never ignored.
 
-## SubOS modes
+## What a project stacks on
 
-| Mode | How | Where |
+| `base` | Below the project | Use |
 |---|---|---|
-| anonymous | no `subos` key | `.xlings/subos/_/` in the project |
-| named | `"subos": "<name>"` | the home's SubOS, shared with whatever else names it |
+| not written | the SubOS the shell is in | the common case: the project's tools on top of yours |
+| `"none"` | nothing | only what the project declares |
+| `"<name>"` | the home's SubOS `<name>`, whichever the shell is in | a toolchain several projects share |
+
+A base is only read: an install inside the project goes to the project's own layer,
+and two projects on one base do not affect each other. To install into a SubOS of the
+home, use `--subos <name>` or `-g`.
 
 ## Workflow
 
+Write `xlings.toml` in the project's root:
+
+```toml
+[workspace]
+xmake = "3.0.7"
+gcc   = { linux = "16.1.0" }
+```
+
+then:
+
 ```bash
-cat > .xlings.json << 'EOF'
-{ "workspace": { "xmake": "3.0.7", "gcc": { "linux": "16.1.0" } } }
-EOF
 xlings install      # installs what the project declares
 xmake build         # the project's toolchain is on PATH here
 ```
 
-## With the global environment
+## A project with a `.xlings.json`
 
-- What the project declares wins inside it.
-- What it does not declare comes from the global SubOS.
-- `xlings install <pkg>` inside the project installs into the project.
+A project written for an older xlings has a `.xlings.json` that a person wrote. It
+works as before (its `"subos": "<n>"` reads as `base = "none"`). The first command
+that writes the project (`install`, `use`, `remove`) writes `xlings.toml` from it,
+says so in one line, and moves the project's state to its place in `.xlings/`.
+From then on `.xlings.json` is not read; delete it once nobody on the project uses
+an older xlings (an older xlings does not know `xlings.toml`). A key that
+`xlings.toml` has no place for converts nothing and is named.
 
 ## Typical uses
 
 - **Two projects, two compilers** — one on gcc 14, one on gcc 16, side by side.
-- **A team** — `.xlings.json` in version control; a clone plus `xlings install`
+- **A team** — `xlings.toml` in version control; a clone plus `xlings install`
   gives everyone the same versions.
 - **CI** — the same file drives the pipeline, so it builds with what developers
   build with.

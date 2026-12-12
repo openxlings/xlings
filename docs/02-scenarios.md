@@ -16,15 +16,19 @@ environment sees. [03](03-packages-and-versions.md)
 
 ## One environment for a whole team
 
-```json
-{ "workspace": { "xmake": "3.0.7", "gcc": { "linux": "16.1.0" }, "llvm": { "macosx": "20.1.7" } } }
+```toml
+# xlings.toml
+[workspace]
+xmake = "3.0.7"
+gcc   = { linux = "16.1.0" }
+llvm  = { macosx = "20.1.7" }
 ```
 
 ```bash
 cd my-project/ && xlings install     # the project's own SubOS, the declared versions
 ```
 
-The `.xlings.json` goes into version control; everyone who clones the project
+The `xlings.toml` goes into version control; everyone who clones the project
 gets the same versions, and CI uses the same file. [04](04-projects.md)
 
 ## An agent, or code you do not trust, in a sandbox
@@ -62,8 +66,8 @@ luban enter box --mode machine --temp                       # boot it in a local
 
 ## Your own packages and index
 
-A recipe in a repository of your own, listed in `.xlings.json`'s
-`index_repos`, installs like an official package. [30](30-authoring-a-package.md),
+A recipe in a repository of your own, listed in `xlings.toml`'s
+`[[index_repos]]`, installs like an official package. [30](30-authoring-a-package.md),
 [31](31-hosting-an-index.md)
 
 ## Upgrade and repair

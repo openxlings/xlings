@@ -33,16 +33,19 @@ xlings install myteam:tool@2.3.1
 xlings config --rm-index-repo myteam
 ```
 
-Or in `.xlings.json` (home or project):
+Or in a project's `xlings.toml`:
 
-```json
-{
-  "index_repos": [
-    { "name": "myteam", "url": "https://git.example.com/team/pkgindex.git" },
-    { "name": "local-dev", "url": "/home/user/my-local-index" }
-  ]
-}
+```toml
+[[index_repos]]
+name = "myteam"
+url  = "https://git.example.com/team/pkgindex.git"
+
+[[index_repos]]
+name = "local-dev"
+url  = "/home/user/my-local-index"
 ```
+
+(the home's `.xlings.json` has the same list as `"index_repos"`).
 
 - `name` — the index's namespace, its directory, and which index it downloads:
   the three are the same thing, so `data/<name>` holds only that index.

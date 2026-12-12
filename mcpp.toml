@@ -217,6 +217,8 @@ image    = { path = "modules/image" }
 # Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
 compat.ftxui = { version = "7.0.3", features = ["modules"] }
 compat.libarchive = "3.8.7"
+# xlings.toml, the declaration a person writes (design 2026-12-11 §5.3, V20): read and written by toml++.
+marzer.tomlplusplus = "3.4.0"
 mcpplibs.capi.lua = "0.0.3"
 mcpplibs.cmdline = { version = "0.5.0", features = ["agent-skills"] }
 # libarchive as modules, its constants as C++ constants (D25).

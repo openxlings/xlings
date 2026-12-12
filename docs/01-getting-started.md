@@ -45,7 +45,7 @@ is refused before anything is downloaded.
 | Task | How |
 |---|---|
 | Several versions of one tool | `xlings install gcc@16 gcc@11`, then `xlings use` ([03](03-packages-and-versions.md)) |
-| A project's own toolchain | a `.xlings.json` in the project, then `xlings install` ([04](04-projects.md)) |
+| A project's own toolchain | an `xlings.toml` in the project, then `xlings install` ([04](04-projects.md)) |
 | An isolated environment for an agent | `xlings subos new agent-ws --sandbox=private` ([10](10-subos.md)) |
 | A command inside it | `xlings subos exec agent-ws -- python run.py` |
 | A whole Linux environment, image or machine | `luban new box` ([Luban](luban/README.md)) |

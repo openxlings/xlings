@@ -23,7 +23,7 @@ only for what the task needs:
 - home: the store of every installed payload, the indexes, the configuration.
 - active version: the one the shim runs; others stay installed (`use`).
 - scope: where install, use and remove act. A project (a directory with
-  `.xlings.json`) has its own; else the current SubOS; `-g` the global one,
+  `xlings.toml`, or an older `.xlings.json`) has its own; else the current SubOS; `-g` the global one,
   `--subos <name>` another, `--system` every user's layer.
 - SubOS: an environment over the home with its own versions, shims and home
   directory; optionally a sandbox with a declared policy.
@@ -34,7 +34,7 @@ only for what the task needs:
 |---|---|
 | find and install a tool | `search`, `info`, `install` |
 | switch or pin a version | `use`, `list`, `profile` |
-| a project's toolchain | `.xlings.json` + `xlings install` (`install`) |
+| a project's toolchain | `xlings.toml` + `xlings install` (`install`) |
 | run something isolated or untrusted | `subos new`, `subos exec` |
 | a machine without network | `download`, then `install --from` |
 | the index is stale or missing a package | `update`, `index`, `config --add-xpkg` |

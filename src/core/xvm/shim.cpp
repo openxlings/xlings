@@ -916,6 +916,20 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                               static_cast<std::uint32_t>(fnv & 0xffffffffu));
     }
 
+    // A project whose xlings.toml cannot be used runs nothing in its place: not the home's
+    // version, and never a program its [isolation] would have confined (XT-23, XT-24).
+    if (const auto& why = Config::project_declaration_error(); !why.empty()) {
+        diag::emit({
+            .code    = "scope.declaration_unreadable",
+            .summary = std::format("this project's xlings.toml cannot be used, so {} does not run here", program_name),
+            .source  = Config::display_path(Config::project_declaration()),
+            .facts   = { { "why", why } },
+            .actions = { { "outside this project", "cd " + Config::project_dir().parent_path().string() } },
+            .nothingChanged = true,
+        });
+        return 1;
+    }
+
     std::optional<xvm::ShimView> view = xvm::load_shim_view(
         active_subos_dir, viewCtx, program_name, viewFingerprint);
 

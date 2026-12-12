@@ -1,8 +1,12 @@
 # `xlings.toml`
 
-> Status: draft. Read by xlings once the project file lands (the release that reads it says so
-> here). The sections every environment shares (`base`, `[workspace]`,
-> `[vars]`, `[runners]`, `[isolation]`) are also the "declaration" chapter of opensubos; this file adds the
+> Status: in force for a project's file from the release after 2026.12.5.3: `base`, `[workspace]`,
+> xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29).
+> `[vars]`, `[runners]` and `[isolation]` are refused by name until the release that applies them
+> (XT-23); the home's and an environment's `xlings.toml` (XT-3) and the order of declarations and
+> selections (XT-5 to XT-8) come with the scope module. Implemented in `src/core/view/declaration`
+> (toml++ from mcpp-index). The sections every environment shares (`base`, `[workspace]`, `[vars]`,
+> `[runners]`, `[isolation]`) are also the "declaration" chapter of opensubos; this file adds the
 > keys that are xlings' own and the mapping from a project's `.xlings.json`.
 
 ## Overview

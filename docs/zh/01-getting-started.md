@@ -41,7 +41,7 @@ xlings remove node@20             # uninstall
 | 任务 | 做法 |
 |---|---|
 | 同一个工具的多个版本 | `xlings install gcc@16 gcc@11`，然后 `xlings use`（[03](03-packages-and-versions.md)） |
-| 项目自己的工具链 | 在项目里放 `.xlings.json`，然后 `xlings install`（[04](04-projects.md)） |
+| 项目自己的工具链 | 在项目里放 `xlings.toml`，然后 `xlings install`（[04](04-projects.md)） |
 | 给 agent 的隔离环境 | `xlings subos new agent-ws --sandbox=private`（[10](10-subos.md)） |
 | 在里面运行一条命令 | `xlings subos exec agent-ws -- python run.py` |
 | 一整个 Linux 环境、镜像或机器 | `luban new box`（[Luban](luban/README.md)） |

@@ -75,14 +75,6 @@ item   = "OPENKAL-COEXIST"
 reason = "deferred: evidence, not a product behaviour: the xlings-ci-linux step 'openkal coexistence' builds and runs tools/openkal-coexistence for both targets on every PR; nothing of xlings links openkal yet (part 3 §19, C53)"
 
 [[ledger.requirements.waiver]]
-item   = "SCOPE-BASE"
-reason = "planned: lands at checkpoint X3a"
-
-[[ledger.requirements.waiver]]
-item   = "SCOPE-LEGACY-FILE"
-reason = "planned: lands at checkpoint X3a"
-
-[[ledger.requirements.waiver]]
 item   = "SCOPE-FOREIGN-RECORD"
 reason = "planned: lands at checkpoint X4a"
 

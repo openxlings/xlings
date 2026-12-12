@@ -555,6 +555,8 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 }
 
 [[nodiscard]] std::filesystem::path Config::project_manifest_path_() const {
+    // The declaration it was read from: xlings.toml, or the .xlings.json a person wrote.
+    if (!projectDeclaration_.empty()) return projectDeclaration_;
     return projectDir_.empty() ? std::filesystem::path{} : projectDir_ / ".xlings.json";
 }
 
@@ -927,50 +929,53 @@ Config::Config() {
 
 void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
-    auto cfg = dir / ".xlings.json";
-    log::debug("config: loading project config from {}", cfg.string());
+    // The declaration: xlings.toml when the directory has one (XT-1); a .xlings.json beside it is
+    // then not read as one (XT-25). Else the .xlings.json a person wrote (XT-26).
+    nlohmann::json json;
+    std::error_code tec;
+    if (const auto toml = dir / "xlings.toml"; fs::is_regular_file(toml, tec)) {
+        log::debug("config: loading project declaration from {}", toml.string());
+        auto declared = view::read(toml);
+        if (!declared) {
+            // Never read as empty (XT-24): the project is this directory, and what acts on it
+            // stops with why.
+            projectDir_ = dir;
+            hasProjectConfig_ = true;
+            projectDeclaration_ = toml;
+            projectDeclarationError_ = declared.error();
+            projectSubosMode_ = ProjectSubosMode::Anonymous;
+            platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
+            return;
+        }
+        if (!declared->project) {
+            log::debug("config: skipping {} (project = false)", toml.string());
+            return;
+        }
+        json = std::move(declared->settings);
+        projectBase_ = declared->base;
+        projectDeclaration_ = toml;
+    } else {
+        auto cfg = dir / ".xlings.json";
+        log::debug("config: loading project config from {}", cfg.string());
+        try {
+            json = nlohmann::json::parse(platform::read_file_to_string(cfg.string()), nullptr, false);
+        } catch (...) {
+            return;
+        }
+        if (json.is_discarded() || !json.is_object()) return;
+        // Build-deps-only files (e.g. xlings's own repo-root /.xlings.json declaring CI
+        // dependencies) opt out of project mode by setting `"projectScope": false` (`project =
+        // false` in xlings.toml): `xlings install` from that directory still reads the
+        // `workspace` field, but its directory is not a project root, and the search continues
+        // upward as if this file weren't here.
+        if (json.contains("projectScope") && json["projectScope"].is_boolean() && !json["projectScope"].get<bool>()) {
+            log::debug("config: skipping {} (projectScope=false)", cfg.string());
+            return;
+        }
+        projectDeclaration_ = cfg;
+    }
     try {
-        auto content = platform::read_file_to_string(cfg.string());
-        auto json = nlohmann::json::parse(content, nullptr, false);
-        if (!json.is_discarded()) {
-            // Build-deps-only files (e.g. xlings's own repo-root
-            // /.xlings.json declaring CI dependencies) opt out of
-            // project mode by setting `"projectScope": false`. This
-            // lets `xlings install` from the repo root still read
-            // the `workspace` field, but skips project-subos
-            // activation, project-state writes, and the project_dir
-            // env-export that downstream shims would otherwise pick
-            // up. Search continues upward as if this file weren't here.
-            //
-            // TODO(2026-): this flag is a workaround for the
-            // chicken-and-egg of "xlings's own repo wants to declare
-            // build deps via .xlings.json without becoming a
-            // managed xlings project". Cleaner long-term options:
-            //
-            //   1. Embrace project mode at the repo root: rewrite
-            //      tests / dev workflow to assume the xlings repo
-            //      IS a managed project; drop this flag entirely.
-            //   2. Add `xlings env` / `xlings config --pkgdir <name>`
-            //      so CI doesn't need to assume payload paths or
-            //      hand-export toolchain env vars at all — the
-            //      installed-subos PATH + xmake auto-detect already
-            //      cover it for the common case (see CI workflows
-            //      that drop --sdk/--cross thanks to musl-gcc's
-            //      gcc-flavor shims), but cross-compile / non-default
-            //      toolchain selections still need explicit values.
-            //   3. Split: keep `.xlings.json` for `xlings install`
-            //      workspace reads, but introduce a separate
-            //      schema-level marker (e.g. top-level
-            //      `"kind": "build-deps"`) checked here.
-            //
-            // Track these in a single follow-up issue once the CI
-            // self-host PR has soaked in.
-            if (json.contains("projectScope") &&
-                json["projectScope"].is_boolean() &&
-                !json["projectScope"].get<bool>()) {
-                log::debug("config: skipping {} (projectScope=false)", cfg.string());
-                return;
-            }
+        {
             projectDir_ = dir;
             hasProjectConfig_ = true;
             // Export project dir so child processes (shims, os.execute)
@@ -992,7 +997,9 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             load_resource_servers_from_json_(json, projectResourceServers_);
             if (auto v = resolve_index_base_(json, mirror_); !v.empty())
                 projectIndexBases_ = std::move(v);   // project overrides global
-            projectSubosName_ = load_project_subos_name_(json);
+            // A local environment of its own is the person's .xlings.json's `subos` (XT-26); in
+            // xlings.toml the project is that environment, `base = "none"`.
+            if (projectDeclaration_.filename() == ".xlings.json") projectSubosName_ = load_project_subos_name_(json);
 
             auto projectStatePath = project_state_path_();
             nlohmann::json projectStateJson;
@@ -1049,12 +1056,32 @@ void Config::load_project_config_() {
     namespace fs = std::filesystem;
     std::error_code ec;
 
+    // Found afresh each time (reload_state after a project was brought forward reads it again).
+    hasProjectConfig_ = false;
+    projectDir_.clear();
+    projectDeclaration_.clear();
+    projectDeclarationError_.clear();
+    projectBase_ = {};
+    projectSubosName_.clear();
+    projectSubosMode_ = ProjectSubosMode::None;
+    baseWorkspaceLoaded_ = false;
+    baseWorkspace_.clear();
+    projectWorkspace_.clear();
+    projectVersions_.clear();
+    projectSubosWorkspace_.clear();
+    projectSubosInstalled_.clear();
+    projectSubosConfigured_.clear();
+    projectSubosHostFacts_.clear();
+    projectSubosAliases_.clear();
+    projectIndexRepos_.clear();
+    projectResourceServers_.clear();
+
     fs::path startDir = fs::current_path(ec);
     if (ec) return;
 
     auto homeNorm = fs::weakly_canonical(paths_.homeDir, ec);
 
-    // Walk cwd → root, looking for a `.xlings.json` that activates project
+    // Walk cwd → root, looking for an `xlings.toml` (or a `.xlings.json`) that activates project
     // mode. A file with `projectScope: false` is "deps-manifest only" — it
     // declares deps for `xlings install` but does NOT mean its directory is
     // a project root (e.g. xlings's own repo uses this to install build
@@ -1100,9 +1127,12 @@ void Config::load_project_config_() {
     };
 
     fs::path cur = startDir;
+    // A project is a directory with xlings.toml, or (XT-26) a person's .xlings.json (XT-1).
+    const auto declares = [&](const fs::path& dir) {
+        return fs::is_regular_file(dir / "xlings.toml", ec) || fs::is_regular_file(dir / ".xlings.json", ec);
+    };
     while (!cur.empty()) {
-        auto cfg = cur / ".xlings.json";
-        if (fs::exists(cfg, ec) && fs::is_regular_file(cfg, ec)) {
+        if (declares(cur)) {
             if (looks_like_xlings_home(cur)) {
                 break;                              // hit an xlings home — never project
             }
@@ -1122,8 +1152,7 @@ void Config::load_project_config_() {
         auto env_project = utils::get_env_or_default("XLINGS_PROJECT_DIR");
         if (!env_project.empty()) {
             auto dir = fs::path(env_project);
-            auto cfgFile = dir / ".xlings.json";
-            if (fs::exists(cfgFile, ec) && fs::is_regular_file(cfgFile, ec)) {
+            if (declares(dir)) {
                 // Same xlings-home boundary check as the CWD walk:
                 // an env-var pointing at any xlings home (ours or a
                 // different one) is rejected, since project mode
@@ -1690,7 +1719,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     if (!self.acts_on_project_()) {
         return self.globalWorkspace_;
     }
-    return merged_workspace(self.globalWorkspace_,
+    return merged_workspace(self.project_base_layer_(),
                             self.projectWorkspace_,
                             self.projectSubosWorkspace_,
                             self.projectSubosMode_);
@@ -1728,7 +1757,17 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
             // own, and the reader is standing in that directory. `display_path`
             // is the wrong tool here -- it abbreviates against XLINGS_HOME,
             // which a project directory is not under.
-            return { "./.xlings.json  ->  workspace." + target, true };
+            return { self.projectDeclaration_.filename() == "xlings.toml"
+                         ? "./xlings.toml  ->  [workspace] " + target
+                         : "./.xlings.json  ->  workspace." + target,
+                     true };
+        }
+        // What the project stacks on (XT-9 to XT-11): `none`, nothing; a named base, its file.
+        if (self.projectBase_.kind == view::Base::Kind::None) return {};
+        if (self.projectBase_.kind == view::Base::Kind::Named) {
+            if (claims(self.project_base_layer_()))
+                return { display_path(self.paths_.homeDir / "subos" / self.projectBase_.name / ".xlings.json"), false };
+            return {};
         }
     }
     if (claims(self.globalWorkspace_)) {
@@ -1791,6 +1830,32 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
 }
 
 [[nodiscard]] bool Config::has_project_config() { return instance_().hasProjectConfig_; }
+
+[[nodiscard]] const std::filesystem::path& Config::project_declaration() { return instance_().projectDeclaration_; }
+
+[[nodiscard]] bool Config::project_declaration_legacy() {
+    return instance_().projectDeclaration_.filename() == ".xlings.json";
+}
+
+[[nodiscard]] const view::Base& Config::project_base() { return instance_().projectBase_; }
+
+[[nodiscard]] const std::string& Config::project_declaration_error() { return instance_().projectDeclarationError_; }
+
+// The layer under a project (XT-9 to XT-11): the shell's home environment, nothing, or the named
+// one -- read, never written (XT-12).
+[[nodiscard]] const xvm::Workspace& Config::project_base_layer_() {
+    static const xvm::Workspace none;
+    if (projectBase_.kind == view::Base::Kind::None) return none;
+    if (projectBase_.kind == view::Base::Kind::Named) {
+        if (!baseWorkspaceLoaded_) {
+            baseWorkspaceLoaded_ = true;
+            baseWorkspace_ = load_workspace_from_file_(paths_.homeDir / "subos" / projectBase_.name / ".xlings.json").active;
+        }
+        return baseWorkspace_;
+    }
+    ensure_global_workspace_();
+    return globalWorkspace_;
+}
 
 void Config::set_force_global_scope(bool force) {
     auto& self = instance_();

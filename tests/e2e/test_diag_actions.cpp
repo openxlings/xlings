@@ -784,3 +784,25 @@ E2E DiagActions__SelfInstall{"DiagActions.SelfInstall", tag{"area:self"}, tag{"m
     s.take(s.raised(tk::run(older), "xself.needs_confirmation"));
     s.done();
 }};
+
+// ─── A project's declaration ───────────────────────────────
+
+E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTIONS-RUNNABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = versions_home_("diag-scope");
+    Scenario s("DiagActions.Scope", home);
+    const auto project = home.root() / "project";
+    s.cwd = project;
+    // An xlings.toml this xlings cannot use: act on the home's environment, or leave the project.
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[isolation]\nnetwork = false\n");
+    s.take(s.raised(s.run({"install", "demo@1.0.0"}), "scope.declaration_unreadable"), [&](std::string_view label, const tk::RunResult& r) {
+        expect(eq(r.exit_code, 0)) << label << "\n" << r.transcript();
+    });
+    expect(ne(tk::read_file(home.dir() / "subos" / "default" / ".xlings.json").find("demo"), std::string::npos))
+        << "installed in the home's environment";
+    // A base that is a Luban system.
+    expect(fatal(eq(home.xlings({"subos", "new", "sys"}).exit_code, 0)));
+    tk::write_file(home.dir() / "config" / "subos" / "sys" / "instance.json", R"({"kind": "rootfs"})");
+    tk::write_file(project / "xlings.toml", "base = \"sys\"\n");
+    s.take(s.raised(s.run({"install"}), "scope.base_not_overlay"));
+    s.done();
+}};

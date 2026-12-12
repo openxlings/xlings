@@ -23,7 +23,7 @@ xlings install --from ./bundle gcc -y
 
 A package is `name`, `name@version`, `ns:name` (from the index named ns) or
 `local:name` (a recipe added with `xlings config --add-xpkg`). `xlings install`
-alone installs what the project's `.xlings.json` declares.
+alone installs what the project's `xlings.toml` declares (`[workspace]`).
 
 ## Reads, writes, network
 

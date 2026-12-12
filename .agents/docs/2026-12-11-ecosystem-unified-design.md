@@ -639,6 +639,42 @@ read    = ["${home}/Android/Sdk"]       # 默认：只读的 store 与系统的�
 `xlings install --agent`，然后在里面运行；用完删掉目录。不需要专门的命令，也不需要另一种环境。链接 kit 的 agent
 运行时可以不经 xlings 的分发：它经接口 A 拿到内容表，自己调 `run`。
 
+#### 5.8.1 X3d 的切分（V21 的结论）
+
+**今天的两处组装。** 会话（`src/core/subos/sandbox.cpp`）：实例的策略加调用 → `confine::compile` → 规格 →
+`launch_argv`、`process_env`、pasta、代理 → 监督者经 `luban.confine` 启动。钩子（`src/core/xim/lua_boundary.cpp`）：
+钩子的策略加调用 → `confine::compile` → 规格，**然后在规格上再改**：运行时与标准加载器路径的挂载、payload 的影子
+目录、钩子日志、"透明的根"、Landlock 的可写清单、私有的 `HOME`/`TMPDIR` → 自己拼命令、环境、pasta、代理 →
+`platform::worker` 启动（openkal 上经宿主之门）。第二处组装就是这些编译之后的改动：它们绕过了意图（opensubos
+§5.1：后端不读策略，意图是唯一的降级），也是钩子与会话行为不一致的来源。
+
+**切分（决定）。**
+
+| 部分 | 去处 | 理由 |
+|---|---|---|
+| 家的布局 `HomeView`、接口 `Ports`、宿主能力 `Caps` 与探测 | kit `subos` | 一次运行要知道的事实；不知道包与机器 |
+| 策略的数据与它的文件（`policy`、`policy_store`）、调用（`Request`）、意图与降级（`intent`）、规格（`spec`） | kit `subos` | opensubos 第 4、5 章；同一个降级给钩子与会话 |
+| 后端表：编译、实现、门（`gates`）、bwrap/proot/Landlock/家重定向、提供者（今天的 `modules/confine`） | kit `subos` | §5.8 的 SPI；`kal` 一行在 V2 之后加在表首（X3i） |
+| 代理的转发（`network`） | kit `subos` | `net=proxy` 是意图的一部分，钩子与会话都用 |
+| 唯一的入口 `prepare(策略, 家, 能力, 调用) → {规格, 命令, 环境, pasta, 代理}` 与经 `luban.confine` 的启动 | kit `subos` | "源码里只有一处组装沙箱" |
+| 会话：监督者、broker、线路、`Launch`、session-init；局面（`situation`） | 暂留 `modules/subos` | xlings 的 `subos use/exec/start` 今天还用它们；移进 `luban/env` 会让 `src/` 导入 `luban.*`。随会话命令移到 `luban`（R8，X4）一起移 |
+| 实例模型与清单、宿主之门的客户端、外部程序表、标准加载器、图形与 GPU 的事实、根的视图 | 留在 xlings | 关于"包"与"系统"的知识，kit 的准入规则（R1）不收 |
+
+kit 的包名是 `luban.suboskit`（模块 `luban.subos.*`）：与 `modules/subos` 的包同名会触发 UP-C2（§26.6），与
+`luban.i18nkit` 同样处理，上游修好后改回。
+
+**步骤。**
+
+1. **钩子的改动进调用**：运行时挂载、影子目录、日志、透明的根、可写清单、私有目录写成 `Request` 的授权，由
+   `compile` 产生；`lua_boundary` 不再改规格。intent-eq 的金样加上钩子的几种调用（只增，已有的逐字节不变）。
+2. **一个入口**：`prepare` 给出两处今天各自拼的东西；钩子的 worker 与会话都由它取命令、环境、pasta、代理。
+3. **进 base**：上表 kit 一行的文件移到 `base/kits/subos`，改名为 `luban.subos.*`；`xlings.platform` 的用处
+   换成 `mcpplibs.os`（缺的进 `mcpplibs.os`，§26 的上游规则）。xlings 的 `xlings.subos` 以 using 声明说它的
+   词汇（与 `climodel` 相同的做法）。
+4. **kal 一行**：V2 有结论后加在后端表首（X3i）。
+
+验收与 X3d 一行相同：钩子的隔离不弱于今天（现有的 e2e 与 intent-eq）、kit 不导入 `xlings.*`、源码里只有一处组装。
+
 ## 6. 接口与 opensubos 规范
 
 ### 6.1 四个接口
@@ -1486,7 +1522,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 | V18 | 分发时应用变量多出的时间（今天经 shim 已约 115 ms，V4）；进 R9 的预算 | X3h、X5b |
 | V19 | 现有十来处 `--json` 里哪些与规则不同（写 stderr 的、每行一个对象的），收齐时谁受影响 | X3c |
 | V20 | mcpp-index 里的 `marzer.tomlplusplus` 能否在 openkal-musl 上构建；不能时用哪个 TOML 库。**结论（X0）**：3.4.0 能构建，用它 | X0 |
-| V21 | 轻量环境的 kit 的边界：今天的会话代码里"一次运行"与"长驻、判定"能否干净分开 | X3d |
+| V21 | 轻量环境的 kit 的边界：今天的会话代码里"一次运行"与"长驻、判定"能否干净分开 | X3d。**结论**：能，按文件分在 §5.8.1；会话（长驻、判定）暂留 xlings，随会话命令移到 `luban`；第二处组装是钩子在编译之后对规格的改动，改成调用里的授权 |
 | V22 | `sandbox` 档位经分发启动时每次多出的时间；三个系统上各能强制到什么程度，做不到的那一档怎样说 | X3i |
 | V23 | mcpp 的分支依赖：`mcpp.lock` 记不记解析到的提交、怎样更新；CI 里按它算的缓存会不会用到旧的。**结论（U0）**：记，写成 `git+<url>#branch=<分支>@<提交>`；之后的构建一直用这个提交，`mcpp update <包>` 才重新解析。所以拆分分支的 CI 在构建前对分支依赖运行 `mcpp update`，并把 `mcpp.lock` 里解析到的提交写进运行摘要；通过的一组写回联调清单。缓存按锁里的提交算，不会用到旧的 | U0 |
 | V24 | 机器的 kit 的可移植部分要的能力 openkal 是否都有；缺的提给上游。核对单按"一个被托管的内核向宿主要什么"来列：处理器与线程、内存与地址空间、定时与空闲、文件、网络、字节通道、随机数（§21.9）。**结论（K0，openkal 0.26.2）**：都有——处理器一个一个 `openkal.task`（等待与唤醒 `kal_task_wait`/`wake`），guest 的内存 `openkal.region`（保留后提交，地址交给 `map`），内核与镜像 `openkal.map`，定时 `openkal.time`/`timeout`，控制通道与控制台 `kal_net_listen_at`（按目录的本地端点），随机数 `openkal.random`。不在 openkal 里的只有五个动词本身，按设计经宿主之门由原生程序实现；控制通道的端点放在只有所有者能进的目录里（权限位是宿主之门的动词），MC-7 由此成立。没有要提给上游的缺口 | K0 |
@@ -2528,8 +2564,17 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
   openkal 启动的每个程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字；同名的两个路径包有一个不进
   链接（UP-C2，kit 改名绕开）。
 
-**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；X3a–X3i；X4a、X4b；X5a–X5c 与宿主之门
-的 D5；导出点一、二（B0–B3、L0–L5）。
+- **项目的声明（X3a 的第一步，§5.3）**：`xlings.toml` 由 `src/core/view/declaration` 读（mcpp-index 的 toml++），
+  在一个目录里先于 `.xlings.json`；`base` 的三种（不写、`"none"`、`"<名字>"`）决定项目下面的那一层，base 只被读；
+  base 不存在是 `xim.subos_absent`，是 Luban 系统时是 `scope.base_not_overlay`。读不了的、不认识的键与这个版本还不
+  应用的段（`[vars]`、`[runners]`、`[isolation]`）让作用在项目上的命令与分发停下（`scope.declaration_unreadable`，
+  指出那一行），从不忽略。人写的 `.xlings.json` 照旧可用；第一次写项目的命令由它写出 `xlings.toml`（toml++ 写），
+  把命名环境的状态带到 `.xlings/`（命名项目的命令从此在 PATH 上，#764），两个文件并存时说一次。`SCOPE-BASE`、
+  `SCOPE-LEGACY-FILE` 不再豁免。JSON 一律直接用 mcpp-index 的 `nlohmann.json`（`xlings.libs.json` 删除）。
+
+**余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
+X3a 的余下（`Scope` 类型、`view::resolve`/`chain`、home 与环境的 `xlings.toml`、作用域路径的 lint、接口 B 的世代与
+呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
 
 ## 附录 A：多角度检查的记录
 

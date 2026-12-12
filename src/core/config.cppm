@@ -7,6 +7,7 @@ import xlings.libs.tinyhttps;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.home;
+import xlings.core.view.declaration;
 
 namespace xlings {
 
@@ -313,6 +314,15 @@ private:
     MirrorServerMap projectResourceServers_;
     ProjectSubosMode projectSubosMode_ = ProjectSubosMode::None;
     std::string projectSubosName_;
+    // The project's declaration (design 2026-12-11 §5.3): the file read as it (xlings.toml, else a
+    // person's .xlings.json), what the project stacks on, and why it could not be read.
+    std::filesystem::path projectDeclaration_;
+    view::Base projectBase_;
+    std::string projectDeclarationError_;
+    // base = "<name>": that home environment's selections, the layer under the project.
+    xvm::Workspace baseWorkspace_;
+    bool baseWorkspaceLoaded_ = false;
+    [[nodiscard]] const xvm::Workspace& project_base_layer_();
     mutable std::mutex resourceServerMutex_;
     mutable std::unordered_map<std::string, std::string> selectedResourceServerCache_;
 
@@ -861,6 +871,16 @@ public:
     [[nodiscard]] static std::string alias_of(std::string_view package);
     static void mark_alias(const std::string& package, const std::string& alias);
     [[nodiscard]] static bool has_project_config();
+    // The project's declaration file: its xlings.toml, or (XT-26) the .xlings.json a person wrote;
+    // empty outside a project.
+    [[nodiscard]] static const std::filesystem::path& project_declaration();
+    // The declaration is a person's .xlings.json, not xlings.toml (XT-26, XT-27).
+    [[nodiscard]] static bool project_declaration_legacy();
+    // What the project stacks on (XT-9 to XT-11).
+    [[nodiscard]] static const view::Base& project_base();
+    // Why the project's xlings.toml could not be read -- its line, the key -- or empty (XT-23,
+    // XT-24). A command acting on the project stops with it.
+    [[nodiscard]] static const std::string& project_declaration_error();
     // `name` is the subos of the project this command stands in (`_` for an
     // anonymous one): `--subos _` inside a project means the project's subos,
     // as the output's "(subos: _)" says, not a home subos called `_`.
