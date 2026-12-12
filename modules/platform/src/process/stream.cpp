@@ -1,6 +1,6 @@
 // xlings.platform.stream over mcpplibs.os' start, one implementation for every target (session
-// family design S3): the child in a unit of its own and, where the system can start one so, without
-// a controlling terminal -- what it would ask a person fails at once instead of waiting.
+// family design S3): the child in a unit of its own and, on a POSIX system that can start one so,
+// without a controlling terminal -- what it would ask a person fails at once instead of waiting.
 module xlings.platform.stream;
 import std;
 import mcpplibs.os;
@@ -21,7 +21,11 @@ int run(const std::vector<std::string>& argv,
     o.out = os::process::stdio::pipe;
     o.err = os::process::stdio::pipe;
     o.own_unit = true;
-    o.no_terminal = true;
+    // Not on Windows: a program started detached from the console (its "no terminal") gives every
+    // console program it starts a console of its own -- a window on a desktop, and streams that never
+    // reached this side's pipes (`interface subos_exec`, whose `subos exec` starts the command). There
+    // the child shares this program's console, its input the null device, as before the os start.
+    o.no_terminal = !xlings::platform::is_windows;
     xlings::platform_impl::with_live_environment(o);
     const auto program = xlings::platform_impl::program_on_path(o, argv.front());
     if (!program) return 127;
