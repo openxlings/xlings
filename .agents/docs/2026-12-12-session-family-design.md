@@ -26,9 +26,8 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 - **启动与结束 → `os::process` 与单元**：`spawn_options` 的 `own_unit`、`foreground`、`no_terminal`、
   `bound_lifetime`、`input_channel`，`kill`、`terminate`、`end_unit`、`wait`；"自己的会话"是没有控制终端的启动；
   请求结束是对单元的操作，不再路由信号（D36）；程序自己的结束经 `interrupt::token()`。
-  启动没有"复制之后、执行之前"的一步：今天在这一步建网络命名空间、让 pasta 接上的（net=nat），改为沙箱后端
-  自己建命名空间，以 bwrap 的 `--info-fd` 说出沙箱的进程号、`--block-fd` 停在执行之前，pasta 接上后放行——
-  命名空间是后端的，监督者只是启动它并等它说"就绪"。
+  启动没有"复制之后、执行之前"的一步，也不给程序写描述符号码（SF7）：今天在这一步建网络命名空间、让 pasta
+  接上的（net=nat），改为沙箱后端自己建命名空间，沙箱里的程序在通道上说"到了"，宿主一侧接上 pasta 后说"走"。
 - **会话的连接 → 通道**：监督者以 `channel::listener::listen(run_dir, "broker")` 等待加入者，加入者
   `endpoint::connect`；终端的三个流与沙箱后端要继承的描述符作为句柄放在消息里（D39）。多个端点今天一个端点一个
   线程（事件循环是 openkal 的候选缺口，三个使用者齐了再准入）。
@@ -62,8 +61,8 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | SF3 | 结束是单元的操作，不路由信号；`sig::*`、`send_signal*`、`reset_signals` 删去 | 采纳 |
 | SF4 | 终端的模式是 `mcpplibs.os` 的 `raw_mode`（openkal 的终端模式）；中继要的"写出不改写"是 openkal 的一个新的可拒绝位置，先补上游 | 采纳 |
 | SF6 | 钩子的工作进程在镜像里由宿主之门的 `confine_start` 启动并监督，回答带回工作进程的通道；本机构建由 `confine` 的 kit 在进程内做同一件事 | 采纳 |
-| SF7 | 启动不带"执行之前"的钩子：命名空间由沙箱后端建（bwrap 的 `--info-fd`、`--block-fd`），pasta 接在后端说出的进程上 | 采纳 |
-| SF8 | 进沙箱的启动只有一处：confine kit 的 `start`（意图进，单元、通道与流出），本机在进程内调用、镜像经门的 `confine_start`；它的 POSIX 单元是宿主一侧唯一给外部工具写描述符号码的地方。钩子的工作进程与会话的监督者都是它的使用者 | 采纳 |
+| SF7 | 启动不带"执行之前"的一步，也不给任何程序写描述符号码：命名空间由沙箱后端建（bwrap 的 `--unshare-net`）；沙箱里的程序先在输入的通道上说"到了"并等着，宿主一侧从后端进程的子进程（`/proc/<pid>/task/<pid>/children`）找到命名空间里的进程、接上 pasta，再说"走"；终端注入的 seccomp 过滤由沙箱里的程序自己装（与追踪一样），不经 bwrap 的 `--seccomp` | 采纳 |
+| SF8 | 进沙箱的启动只有一处：confine kit 的 `start`——`os::process` 启动后端（`input_channel`、自己的单元），意图进，单元与通道出；本机在进程内调用、镜像经门的 `confine_start`。钩子的工作进程与会话的监督者都是它的使用者 | 采纳 |
 | SF5 | Luban 的同类调用（`luban/os/vm`、`luban/host`）随 Luban 自己的镜像线迁移，用同一组替换 | 采纳 |
 
 ## 4. 计划与任务依赖
@@ -72,7 +71,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 |---|---|---|---|
 | S1 | 其余：`user_ids`、`open_*`、`last_error`、`error_text` | M4 | 这些名字不在镜像的拒绝里 |
 | S2a | 宿主之门的回答带句柄（`Answer` 的 `channels`、`streams`；编码不变，句柄随消息） | M4 | 协议的用例：一条回答带回一个通道，经它往返 |
-| C1 | confine kit 的 `start`（X3d 的第一步，SF7、SF8）：意图（读写的目录、网络 none/nat/proxy、追踪、作业、环境变量）到单元、一条通道与三个流；POSIX 单元组装 bwrap（`--info-fd`、`--block-fd`、seccomp 的描述符）、接上 pasta；进沙箱的程序要的其余句柄（代理网关的桥、追踪的通道）不写成号码，作为输入通道上第一条消息里的句柄（D39），网关由沙箱里的程序自己启动（今天 session-init 的做法）；Windows、macOS 与镜像回答它们的后端或拒绝 | S2a | kit 的单测：一个受限的程序经通道往返、作业结束时它结束、nat 下它的网络命名空间有网关 |
+| C1 | confine kit 的 `start`（X3d 的第一步，SF7、SF8；`base/kits/confine`，模块 `luban.confine`，只用 `mcpplibs.os`，不引入 `xlings.*`）：后端的命令（xlings 的提供者照旧编出）、环境、nat 时 pasta 的参数，到一个单元与输入上的通道；SF7 的握手（到了、接网、走）在 kit 里；进沙箱的程序要的其余句柄（代理网关的桥）作为第一条消息里的句柄，追踪的监听者作为回答里的句柄（D39），网关由沙箱里的程序自己启动（今天 session-init 的做法） | S2a | kit 的单测：一个受限的程序经通道往返、单元结束时它结束；e2e：nat 下沙箱里有网关可达 |
 | S2b | 本机：工作进程经 C1 启动，通道在它的输入上，沙箱里 `from_input()`；描述符号码的约定（`@XLINGS_WORKER_*@`）删去 | S2a、C1 | 钩子的 e2e 与单测通过（隔离不弱于今天） |
 | S2c | 镜像：门的 `confine_start` 动词调用 C1，门监督（网络的中继、追踪的审计）；12 个 `worker::` 名字消失 | S2b | 镜像的拒绝里没有 `worker::` |
 | S3a | 不进沙箱的启动与结束：`stream::run` 一份实现（三个目标的单元删去）、root_check 的运行、旧版守护进程的结束与 init 的交接经宿主之门（`end_program`、`restart_user_space`） | — | 流与根检查的单测、门的用例通过 |
