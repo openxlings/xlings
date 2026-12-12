@@ -2241,7 +2241,9 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
-| J1 | 断开 luban 对 xdesk 的两条反向依赖（`xdesk.term`、`xdesk.os`）；lint | — | 构建与测试不变 |
+| J1 | 断开 luban 对 xdesk 的两条反向依赖：`xdesk.term`、`xdesk.os` 移进 base（`luban.term`、`luban.sysio`）；lint | — | 完成 |
+| U8、U9 | openkal：`openkal.net` 的本地连接带 handle；`mcpplibs.os`：随之的收发、映射与共享内存、`native_handle()`（补充一 §4.7，D52） | — | 发布并进索引 |
+| J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`，删除 `luban.sysio` | J1、U9 | base 里带系统头文件的只有宿主之门的提供者 |
 | J2 | opensal、openbus、xbus、telemetry、term 进 `base/`；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 在 B0 之前；`LAYER-REPO-RULES` |
 | J3 | openhal 的规范迁到 `openlifa/openhal` 0.6，本仓库改按 git 加提交依赖 | 组织的权限 | 一致性套件在组织的仓库通过 |
 | J4 | `luban/hal/`：openhal-host、openhal-emu 移入；从 `os/window` 抽出 `luban.hal.window`；虚拟 display | J2 | `HAL-WINDOW-DISPLAY`；V30 |
