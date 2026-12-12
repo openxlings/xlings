@@ -2162,11 +2162,11 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 波次 | xlings 分支 | base 分支 | luban 分支 | 其他分支 | 结束的标志 |
 |---|---|---|---|---|---|
 | 0 探明 | X0、E0、S1、S2；S3、K0（规范写在 `luban/specs`） | — | — | U0；U5（cmdline）；P1 到 P3（libxpkg）；U1（mcpp）；T0 | 闸 G1 |
-| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d；J1、J2（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口）；U7（ftxui 的上游模块） | `base/` 的 lint 通过 |
+| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d；J1、J2（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口）；U7（ftxui 的上游模块）；U8、U9（openkal 0.26.5、`mcpplibs.os`） | `base/` 的 lint 通过 |
 | 导出点一 | X6a | B0、B1、B2 | — | — | base 分支三个系统上通过；xlings 分支换依赖后全量通过 |
-| 2 作用域与接口 | X3a、X3b、X3c、X3e、X3f；J4（`luban/hal/` 目录） | 随改；J5 | — | J3（`openlifa/openhal`） | `luban/` 对 xlings 只经接口（lint） |
+| 2 作用域与接口 | X3a、X3b、X3c、X3e、X3f；J4（`luban/hal/` 目录）；J1b 的 `luban/` 一侧 | 随改；J5；J1b 删除 `luban.sysio` | — | J3 与 DM3（`openlifa/openhal`）；DM1、DM2（`openlifa/openidl`） | `luban/` 对 xlings 只经接口（lint） |
 | 导出点二 | X6b | — | L0、L1；J8（xdesk、hal 两个仓库） | N1 | luban、xdesk、hal 分支在新仓库里通过 |
-| 3 并行 | X3g、X3h、X3i；X4a、X4b；X5a、X5b、X5c | 随改；B3 | L2、L3、L4、L5；呈现者一侧；K1a 到 K1d、K2a、K2b；xdesk 分支 J6a 到 J6e，J7 | I1 到 I3；U4 | 闸 G2 |
+| 3 并行 | X3g、X3h、X3i；X4a、X4b；X5a、X5b、X5c | 随改；B3；DM7 | L2、L3、L4、L5；呈现者一侧；K1a 到 K1d、K2a、K2b；xdesk 分支 J6a 到 J6e，J7；hal 分支 DM5、DM6 | I1 到 I3；U4；DM4（`openlifa/openhal`） | 闸 G2 |
 | 4 验证 | X7；候选产物 | — | 对候选的机器线 | — | 闸 G3 |
 | 5 合入 | M2 | M1 | M3 | 上游库先合先发；索引 I4 | 另行决定（§26.5）；闸 G4 |
 
@@ -2244,7 +2244,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
 | J1 | 断开 luban 对 xdesk 的两条反向依赖：`xdesk.term`、`xdesk.os` 移进 base（`luban.term`、`luban.sysio`）；lint | — | 完成 |
-| U8、U9 | openkal：`openkal.net` 的本地连接带 handle；`mcpplibs.os`：随之的收发、映射与共享内存、`native_handle()`（补充一 §4.7，D52） | — | 发布并进索引 |
+| U8、U9 | openkal 0.26.5：可选接口 `openkal.convey`（本地连接带 handle）与 `kal_map_shared`（共享内存）；`mcpplibs.os`：随之的收发、映射与共享内存、`native_handle()`（补充一 §4.7，D52） | — | 发布并进索引 |
 | J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`，删除 `luban.sysio` | J1、U9 | base 里带系统头文件的只有宿主之门的提供者 |
 | J2 | opensal、openbus、xbus、telemetry 进 `base/`（`luban.telemetry`、`luban.xbus.*`），openwx 随 xdesk；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 完成 |
 | J3 | openhal 的规范迁到 `openlifa/openhal` 0.6，本仓库改按 git 加提交依赖 | 组织的权限 | 一致性套件在组织的仓库通过 |
@@ -2258,13 +2258,13 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
-| H1 | openlifa 公共模型（草案）与接口描述 0.1 | — | 评审通过；与现成接口语言的比较写明 |
-| H2 | 生成器 0.1：C++ 模块（类型、concept、编解码、直接绑定、channel 的两端）、JSON 投影、用例骨架 | H1 | 三个平台构建；样例的用例通过 |
-| H3 | openhal 0.6 的文本（模型、设备类、资源接口、机器剖面、授予、一致性与生成），随 J3 | — | 评审通过 |
-| H4 | 六类写成接口描述，生成的模块替换手写的；0.3 编码的协商与别名 | H2、H3 | 与上一个发布的 guest 互通 |
-| H5 | 六类的一致性用例；hal 的三个提供者在 S 与 X 两种放置上通过 | H4、J8 | `HAL-CLASS-CONFORMANCE` |
-| H6 | 登记处：有名字的授予、运行目录的汇合、链接式 | H4 | `HAL-REGISTRY-REACH`；V32 |
-| H7 | openbus 承载：生成的桥，xdesk 与 luban 改用生成的客户端 | H4、J2 | 现有显示、输入、剪贴板用例经桥通过 |
+| DM1 | openlifa 公共模型（草案）与接口描述 0.1 | — | 评审通过；与现成接口语言的比较写明 |
+| DM2 | 生成器 0.1：C++ 模块（类型、concept、编解码、直接绑定、channel 的两端）、JSON 投影、用例骨架 | DM1 | 三个平台构建；样例的用例通过 |
+| DM3 | openhal 0.6 的文本（模型、设备类、资源接口、机器剖面、授予、一致性与生成），随 J3 | — | 评审通过 |
+| DM4 | 六类写成接口描述，生成的模块替换手写的，使用方同时改，不留旧编码 | DM2、DM3 | 现有的 Luban 与 xdesk 用例不变 |
+| DM5 | 六类的一致性用例；hal 的三个提供者在 S 与 X 两种放置上通过 | DM4、J8 | `HAL-CLASS-CONFORMANCE` |
+| DM6 | 登记处：有名字的授予、运行目录的汇合、链接式 | DM4 | `HAL-REGISTRY-REACH`；V32 |
+| DM7 | openbus 承载：生成的桥，xdesk 与 luban 改用生成的客户端 | DM4、J2 | 现有显示、输入、剪贴板用例经桥通过 |
 
 **收口**
 
@@ -2306,6 +2306,8 @@ flowchart LR
   S1 & S2 --> X3a
   J2 --> J4
   E1 --> J5
+  U8 --> U9 --> J1b
+  J1 --> J1b
   X3c & X3e & X3f & J3 & J4 --> E2{{导出点二: L0-L1, X6b, N1, J8}}
   subgraph W3d[3 · xdesk 分支 · 桌面]
     J6a --> J6b --> J6c --> J6d --> J6e --> J7
@@ -2339,13 +2341,13 @@ flowchart LR
   X3i & X4b --> X5c
   E1 --> B3
   subgraph W3h[3 · openlifa 与 hal · 设备模型]
-    H1 --> H2 --> H4 --> H5
-    H3 --> H4
-    H4 --> H6
-    H4 --> H7
+    DM1 --> DM2 --> DM4 --> DM5
+    DM3 --> DM4
+    DM4 --> DM6
+    DM4 --> DM7
   end
-  E2 --> H5
-  X5c & L45 & I & B3 & K1c & K1d & K2a & K2b & J7 & H5 & H6 & H7 --> G2{G2} --> X7 --> G3{G3} --> M[5 合入: M1, M2, M3, M4]
+  E2 --> DM5
+  X5c & L45 & I & B3 & K1c & K1d & K2a & K2b & J7 & DM5 & DM6 & DM7 --> G2{G2} --> X7 --> G3{G3} --> M[5 合入: M1, M2, M3, M4]
 ```
 
 - **关键路径**：X0，X1，X2a，X2c，X3d，导出点一，X3a，X3b，X3f，导出点二，X5a，X5b，X5c，G2，X7，G3。最长的两段是 X1
@@ -2373,7 +2375,7 @@ flowchart LR
 | 闸 | 何时 | 通过的条件 | 不通过时 |
 |---|---|---|---|
 | G1 | X0、U0、S1、S2、E0 之后 | 每个编不过的依赖都有去处（上游修、换一个库、去掉）；规范评审通过（含新增的六章与 `xlings.toml`）；E0 的三组现象各有结论 | 回到本文修订受影响的章节，再开始波次 1 |
-| G2 | X5c 与 L2 到 L5 之后 | 联调清单上的同一组提交在三条拆分分支上全部通过（三个系统）；R9 的预算通过；§16.3 的检查全绿；E0 的三组现象不再出现；机器的最小模型 K1a 到 K1d、K2a、K2b 完成（K2 在没有硬件虚拟化的 runner 上时是实机上的记录，V28）；桌面的线到 J7（`XDESK-FRAMES-EQ`、`XDESK-CORE-PORTABLE`、`XDESK-NESTED`、`HAL-WINDOW-DISPLAY`、`OPENSAL-TOPLEVEL`、`LAYER-REPO-RULES`；V30、V31 有结论）；设备模型到 H7（`HAL-CLASS-CONFORMANCE`、`HAL-REGISTRY-REACH`；V32、V33 有结论）；V2 到 V7、V9、V10、V14 到 V28 都有结论 | 不进入验证；在分支上解决 |
+| G2 | X5c 与 L2 到 L5 之后 | 联调清单上的同一组提交在三条拆分分支上全部通过（三个系统）；R9 的预算通过；§16.3 的检查全绿；E0 的三组现象不再出现；机器的最小模型 K1a 到 K1d、K2a、K2b 完成（K2 在没有硬件虚拟化的 runner 上时是实机上的记录，V28）；桌面的线到 J7（`XDESK-FRAMES-EQ`、`XDESK-CORE-PORTABLE`、`XDESK-NESTED`、`HAL-WINDOW-DISPLAY`、`OPENSAL-TOPLEVEL`、`LAYER-REPO-RULES`；V30、V31 有结论）；设备模型到 DM7（`HAL-CLASS-CONFORMANCE`、`HAL-REGISTRY-REACH`；V32、V33 有结论）；V2 到 V7、V9、V10、V14 到 V28 都有结论 | 不进入验证；在分支上解决 |
 | G3 | 各仓库的 PR 就绪（都未合入） | §26.4 的每个角度在它的平台上通过；candidate-install 在三个系统上通过；luban 的机器线对 xlings 的候选通过；每个 PR 一次多视角自我 review，没有未处理的发现 | 不提请合入 |
 | G4 | 发布之后 | §25.5 的每一项通过 | 修复并发补丁版本；不关闭 issue |
 
@@ -2498,14 +2500,15 @@ flowchart LR
 | `openxlings/libxpkg` | P1 到 P3：`file`、`format`、`runner`、`runs`、`presents` | — |
 | `mcpp-community/mcpp` | U0、U1（`emit xpkg`）；升到 cmdline 的分支，删掉 `-j4` 的预处理 | cmdline |
 | `mcpplibs` 里有缺口的库（`os`、`mtest`、`openkal-image`、`openkal-windows`） | U2、U3、U4、U6，只有确实有缺口的才开分支 | — |
+| `mcpplibs/openkal` 与 `openkal-linux`、`-macos`、`-windows` | U8：openkal 0.26.5（`openkal.convey`、`kal_map_shared`）；随后 `mcpplibs/os` 的 U9 | openkal |
 | `mcpplibs/<库>-m`（新，mwrap）与 `mcpplibs/mcpp-index` | U7：Luban 图形栈缺的封装；各自的条目 | `compat.<库>` |
 | `luban-os/base`（新） | B0 到 B3 | cmdline；有缺口的 mcpplibs 库 |
 | `openxlings/xlings` | E0、S1、S2、S3、K0、X0 到 X7（S3 的 openhal 部分在导出点二随 `luban/specs` 去 luban 仓库） | base、libxpkg；cmdline 经 base |
 | `luban-os/luban`（新） | L0 到 L5；呈现者一侧的变量、档位、F1 到 F5；机器的最小模型 K1a 到 K1d、K2a、K2b | base、hal；xlings 分支的候选构建；桌面场景取 xdesk 分支的产物 |
 | `luban-os/hal`（新） | J8 导出；J7 的 CI | base；`openlifa/openhal` |
 | `luban-os/xdesk`（新） | J8 导出；J6a 到 J6e；J7 | base、hal |
-| `openlifa/openhal`（新） | J3、H3 到 H6 的规范一侧 | `openlifa/openidl` |
-| `openlifa/openidl`（新） | H1、H2：公共模型、接口描述、生成器 | — |
+| `openlifa/openhal`（新） | J3、DM3 到 DM6 的规范一侧 | `openlifa/openidl` |
+| `openlifa/openidl`（新） | DM1、DM2：公共模型、接口描述、生成器 | — |
 | `luban-os/xim-pkgindex-luban`（新） | N1 | — |
 | `openxlings/xim-pkgindex` | I1 到 I3 | 用 xlings 的候选构建做检查 |
 
@@ -2652,7 +2655,7 @@ mtest 0.11.4 与 0.11.5（U2 的一部分，§16.1）、mcpp-index 的 compat.li
 **余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
 X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor 的清理（XT-8，随 X3g）、接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
 
-**2026-12-13 的状态。** 补充一定下（D45 到 D51），J0 完成，J1 到 J8 进入 §25 的波次与依赖图。本机的测试环境补齐之后，
+**2026-12-13 的状态。** 补充一（D45 到 D52）与补充二（D53 到 D60）定下，J1 到 J8、U8、U9、J1b、DM1 到 DM7 进入 §25 的波次与依赖图。本机的测试环境补齐之后，
 沙箱、根、域与用户视图的用例在本机全部运行（此前按"由 CI 判定"跳过）；本机仍跳过的只有三个需要 `/dev/net/tun` 的
 `nat` 用例（CI 的 linux-nat-root 与 unit-1 运行它们）与 Windows 布局的 CrossVolume。
 
@@ -2666,25 +2669,26 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
 | X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
 | J1、J2 | 完成（2026-12-13）；J1b 等 U8、U9 |
-| 导出点一（B0–B2、X6a） | 未开始；`luban-os/base` 仓库还没有建 |
+| U8 | openkal 0.26.5 的规范、头文件、模块与一致性用例在 `mcpplibs/openkal` 的分支上；三个实现进行中 |
+| 新仓库 | `luban-os/base`、`luban`、`xdesk`、`hal`、`xim-pkgindex-luban` 与 `openlifa/openhal` 已建（初始提交）；`openlifa/openidl` 未建 |
+| 导出点一（B0–B2、X6a） | 未开始 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
 | X3g | 声明先于选择完成（`SCOPE-PIN-PRECEDENCE`）；事务未开始 |
-| X3b、X3c、X3e、X3f、X3h、X3i、X4、X5、J3 到 J8、L、K、N1、I | 未开始 |
+| X3b、X3c、X3e、X3f、X3h、X3i、X4、X5、J3 到 J8、DM1 到 DM7、L、K、N1、I | 未开始 |
 
 **主线。** 按关键路径，每段一个 checkpoint、一次 CI：
 
-1. **导出点一就绪**：J1 → J2（移动与改名，在导出之前做，导出之后就是跨仓库的追加）→ X2d 的余下 → X3d 的轻量环境
-   kit（连同 X2c 的 SubOS kit），这是导出点一之前最大的一块。
+1. **导出点一就绪**：J1、J2 已完成；X2d 的余下 → X3d 的轻量环境 kit（连同 X2c 的 SubOS kit），这是导出点一之前最大的
+   一块。同时在上游：U8（openkal 0.26.5 与三个实现）→ U9（`mcpplibs.os`），赶得上则 J1b 在导出点一之前。
 2. **导出点一**：建 `luban-os/base`，T0 带历史导出（B0 到 B2）；xlings 分支删除 `base/`，按分支依赖它（X6a）；三个系统
    与 aarch64 全量通过。
-3. **作用域与接口**（xlings 分支）：X3a 的余下 → X3b → X3c、X3e、X3f；同时 J4（`luban/hal/`）、J5（base 分支）、J3
-   （`openlifa/openhal`）。
+3. **作用域与接口**（xlings 分支）：X3a 的余下 → X3b → X3c、X3e、X3f；同时 J4（`luban/hal/`）、J5（base 分支）、J3 与
+   DM3（`openlifa/openhal` 0.6 的文本）、DM1 → DM2（公共模型、接口描述与生成器）。
 4. **导出点二**：luban、xdesk、hal 三个仓库（L0、L1、J8）、X6b、N1。
 5. **并行到 G2**：xlings 分支 X3g → X3h → X3i、X4a → X4b、X5a → X5b → X5c；luban 分支 L2 到 L5 与机器 K1、K2；xdesk 分支
-   J6a 到 J6e → J7；索引 I1 到 I3。然后 X7、G3。
+   J6a 到 J6e → J7；设备模型 DM4 → DM5、DM6、DM7；索引 I1 到 I3。然后 X7、G3。
 
-需要先问的（§26.1，对外公开的新东西）：建 `luban-os/base`（第 2 段）；建 `openlifa/openhal` 并按组织的流程迁入（J3）；
-建 `luban-os/xdesk`、`luban-os/hal`、`luban-os/xim-pkgindex-luban`（第 4 段）。`luban-os/luban` 已经存在。
+需要先问的（§26.1，对外公开的新东西）：`openlifa/openidl` 的建立与名字（D60）；openhal 迁入 openlifa 按组织的流程（J3）。
 
 ## 附录 A：多角度检查的记录
 
@@ -2808,11 +2812,11 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 
 **不变的。** 依赖仍是一棵树：xlings 只依赖 base；luban 对 xlings 只在运行与测试时依赖已发布的版本；规范归 openlifa
 （D41）；命名按 D44。Luban OS 没有桌面也完整可用，桌面是一个系统按会话选择的包。已发布的包名、会话、配置与总线上的
-接口名都不变（接口名改为规范自己的名字时保留旧名字作别名到 2027.4）。
+接口名，只有 Luban OS 自己在用的随同一列车改为规范自己的名字，不留别名。
 
 ## 补充二：openhal 的设备模型（2026-12-13）
 
-全文：`2026-12-13-openhal-device-model-design.md`（评审中）。这里写它改变了本文的什么。
+全文：`2026-12-13-openhal-device-model-design.md`（已定，D53 到 D60 采纳）。这里写它改变了本文的什么。
 
 **为什么补充。** 补充一把设备放在 openhal、把平台差异限在提供者里，但没有说一个设备的实现由哪几部分组成、能不能在
 内核里、接口以什么为正本。openkal 之下不只是主流系统，还有嵌入式与 openkal 规范的内核；openhal 0.5 却把显示绑在
@@ -2825,7 +2829,7 @@ openbus 上，用 C++ 的 concept 与四种手写的编码定义契约。
 | §22、§24：openhal 的两个视角（HAL、内核） | 视角（谁用）与放置（实现在哪）是两条独立的轴；一个设备的完整实现是接口、用户态部分（必须）、内核态部分（可选），放置 U、R、K、S 由实现者选（D54、D55） |
 | §24：规范的写法 | 一份接口描述（openlifa 公共模型的一部分）生成 C++、编码、JSON 投影、用例骨架；openhal、opensal、openbus、openwx 共用（D57）；新仓库 `openlifa/openidl`（D60） |
 | openhal 0.5 §6：显示是 openbus 上的端点 | openhal 不依赖 openbus；openbus 经生成的桥承载 openhal（D53） |
-| §25：任务 | 增加 H1 到 H7（§25.2 的"设备模型"），不在导出点的条件上，在 G2 汇合 |
+| §25：任务 | 增加 DM1 到 DM7（§25.2 的"设备模型"），不在导出点的条件上，在 G2 汇合 |
 
 **不变的。** openkal 不认识设备、不定义驱动接口；平台差异只在 openkal 的实现、openhal 的实现与宿主之门；关键路径与
-两个导出点的条件不变；已发布的编码与名字保留到 2027.4。
+两个导出点的条件不变；openhal 0.5 的编码与名字只有 Luban OS 在用，随同一列车改，不留兼容。

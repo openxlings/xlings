@@ -110,7 +110,7 @@
 `luban.hal.host`、`luban.hal.window`、`luban.hal.emu`，`luban.xdesk.*`。规范的模块保留规范自己的名字（`openhal`、
 `opensal`、`openbus`）。这取代桌面第二部分 §2.0 的"名字不带 luban"：组织的前缀说的是归属，不是对 Luban OS 的依赖；
 xdesk 在别的系统上运行时不需要 Luban 的任何部分。openhal §6.7 里写死的产品接口名 `luban.clipboard@1` 改为规范自己的 `openhal.clipboard@0.6`，
-旧名字作为别名保留到 2027.4（COMPAT）。
+不留别名：使用它的只有 Luban OS 与 xdesk，随同一列车改（§6）。
 
 ### 3.4 检查
 
@@ -238,8 +238,8 @@ openbus（命名、调用、主题、带额度的流、就地的区域），领�
 
 | 缺口 | 为什么现有的不够 | 补在哪里 |
 |---|---|---|
-| "流、带 handle、对端的格式" | channel 是 openkal 的格式（Linux 上 `SOCK_SEQPACKET`，每条消息前有 handle 的个数与种类），连不上一个流式的外部协议。我们自己说的外部协议里要它的：Wayland（opensal-wlr 在静态的 guest 里、xdesk-app 自己说 Wayland），以及以后不经 C 库直接说的 D-Bus（例如 logind 的 `TakeDevice` 经 D-Bus 交来一个设备的描述符，没有 root 的 DRM 会话要它）。经 C 库（libwayland、libpipewire、libdbus）说的不需要它，那是绑定模块里 C 库自己的事 | openkal：`openkal.net` 的本地连接加一对可选操作（发送与接收带 handle）与一个属性位。Linux、macOS 是宿主的描述符传递。Windows 不提供：那里没有一个外部协议在流上按这种约定传 handle（Wayland、D-Bus、PipeWire 在 Windows 上没有原生的对端），模拟出来的格式没有对端会说；两端都是 openkal 的程序时，channel 已经在 Windows 上转交 handle（U8） |
-| 共享内存作为一种 handle | `openkal.map` 只映射文件。用运行目录里的文件组合出来可以，但要一个可写的目录、在 Windows 上不是页文件支持的内存 | openkal：`openkal.map` 加匿名的共享内存对象（Linux `memfd`，macOS `shm_open` 后删去名字，Windows 页文件支持的 `CreateFileMapping`），三个平台都是原生的；它是 channel 与上一格能带的一种 handle（U8） |
+| "流、带 handle、对端的格式" | channel 是 openkal 的格式（Linux 上 `SOCK_SEQPACKET`，每条消息前有 handle 的个数与种类），连不上一个流式的外部协议。我们自己说的外部协议里要它的：Wayland（opensal-wlr 在静态的 guest 里、xdesk-app 自己说 Wayland），以及以后不经 C 库直接说的 D-Bus（例如 logind 的 `TakeDevice` 经 D-Bus 交来一个设备的描述符，没有 root 的 DRM 会话要它）。经 C 库（libwayland、libpipewire、libdbus）说的不需要它，那是绑定模块里 C 库自己的事 | openkal：一个新的可选接口 `openkal.convey`（openkal 0.26.5，§7.23）：本地连接上带 handle 的发送与接收、一次能带的上限。按 openkal 的规矩（6.2：一个实现可能没有的操作以它的缺席表达），单成接口而不是 `openkal.net` 的操作，所以提供 `openkal.net` 而做不到它的实现不受影响。Linux、macOS 是宿主的描述符传递。Windows 不提供：那里没有一个外部协议在流上按这种约定传 handle（Wayland、D-Bus、PipeWire 在 Windows 上没有原生的对端），模拟出来的格式没有对端会说；两端都是 openkal 的程序时，channel 已经在 Windows 上转交 handle（U8） |
+| 共享内存作为一种 handle | `openkal.map` 只映射文件。用运行目录里的文件组合出来可以，但要一个可写的目录、在 Windows 上不是页文件支持的内存 | openkal：`openkal.map` 加 `kal_map_shared`（0.26.5）：一个没有名字、以文件的形式到达的共享内存（Linux `memfd`，macOS `shm_open` 后删去名字，Windows 页文件支持的映射对象），三个平台都是原生的；它作为文件由 channel 与 `openkal.convey` 携带（U8） |
 | 一个 C 库自己的事件循环要一个描述符（wlroots 的 `wl_event_loop_add_fd`） | `mcpplibs.os` 的句柄不交出原生值（只有 `fs` 的 watcher 有 `native_handle()`） | `mcpplibs.os`：连接、监听者、流与共享内存的 `native_handle()`，写明只给 C 库的绑定用（U9） |
 
 音频不需要第一格：openhal 的音频提供者在 Linux 上经 libpipewire 或 ALSA（绑定模块），在 macOS、Windows 经它们自己的
@@ -256,7 +256,7 @@ openbus（命名、调用、主题、带额度的流、就地的区域），领�
 
 | 规范 | 变化 | 版本 |
 |---|---|---|
-| openhal | 迁到 `openlifa/openhal`（移走不是复制，D41）；§6.7 加规范自己的接口名 `openhal.clipboard`，`luban.clipboard@1` 作别名；同一个版本按补充二 §8 改结构（模型、设备类、资源接口、机器剖面、授予、一致性与生成） | 0.6（新增部分与名字；已有的编码保留为别名，补充二 §9） |
+| openhal | 迁到 `openlifa/openhal`（移走不是复制，D41）；§6.7 的接口名改为规范自己的 `openhal.clipboard`；同一个版本按补充二 §8 改结构（模型、设备类、资源接口、机器剖面、授予、一致性与生成） | 0.6（取代 0.5 的编码与名字，不留别名，补充二 §9） |
 | opensal | 可选接口 `Toplevel`（§4.3）；一致性用例 | 0.8（只加可选接口，已有的实现不受影响） |
 | openwx | 不变，随 xdesk | 0.2 |
 
@@ -271,8 +271,9 @@ openbus（命名、调用、主题、带额度的流、就地的区域），领�
 
 - 已发布的系统与索引：`luban:xdesk`、`xim:xdesk` 的包名、会话文件（`xdesk-classic.desktop`、
   `xdesk-canvas.desktop`）、配置路径不变；拆仓库只改构建与发布的来源。
-- 总线上的接口名：`luban.clipboard@1` 作为 `openhal.clipboard` 的别名保留到 2027.4，已发布的 xdesk 与 Luban 窗口照常
-  互通。
+- 设备与总线上的接口（openhal 的编码、`luban.clipboard@1`）：使用它们的只有 Luban OS 自己的部分（宿主的窗口、机器
+  里的 guest、xdesk），它们随同一列车一起改，所以不留兼容的编码与别名；一个已发布的 guest 与新的宿主不互通，升级到
+  同一列车的版本即可。
 - 模块改名（D44）只在源码里，不进任何落盘的格式。
 - 用户的 xdesk 设置与键位文件不动；改名的只有代码里的模块。
 
@@ -301,7 +302,7 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | D49 | 窗口显示提供者 `luban.hal.window` 与嵌套运行在本轮 | 放到以后 | 采纳 |
 | D50 | 宿主原生窗口的适配器支持放置与合成两种模式，由适配器声明，缺省放置 | 只做一种 | 采纳 |
 | D51 | 实现仓库名 `luban-os/hal`，模块 `luban.hal.*` | `openhal-impl`、`openhal-providers` | 采纳 |
-| D52 | 程序的系统调用只经 openkal 与 `mcpplibs.os`；openkal 的通信是四个性质描述的传输（§4.7）：补"流、带 handle、对端的格式"（`openkal.net` 的可选能力，Windows 不提供）与共享内存对象（`openkal.map`，三个平台）；`luban.sysio` 在 J1b 删除 | 系统层留在 base 的一个 kit 里；Wayland 的两处改链接 libwayland（静态的 guest 多带一个 C 库，D-Bus、PipeWire 各自再解决一次） | 采纳 |
+| D52 | 程序的系统调用只经 openkal 与 `mcpplibs.os`；openkal 的通信是四个性质描述的传输（§4.7）：补"流、带 handle、对端的格式"（新的可选接口 `openkal.convey`，Windows 不提供）与共享内存（`openkal.map` 的 `kal_map_shared`，三个平台）；`luban.sysio` 在 J1b 删除 | 系统层留在 base 的一个 kit 里；Wayland 的两处改链接 libwayland（静态的 guest 多带一个 C 库，D-Bus、PipeWire 各自再解决一次）；把带 handle 的操作加进 `openkal.net`（提供 net 而做不到它的实现会因此不再完整） | 采纳 |
 
 ## 9. 风险与待核对
 
@@ -325,7 +326,7 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | 稳定性 | 拆分会不会改变行为 | 只拆不改；交互用例、拆分前后画面逐字节相同、Luban 的全部测试作为验收 |
 | 优雅简洁 | 有没有多出的层或进程 | 显示器与窗口用同一个规范；同进程不经线协议；提供者只有 hal 一处 |
 | 用户体验 | 用户看到什么变化 | 本轮没有：会话、配置、键位不变；新增的是在另一个桌面里以窗口运行 xdesk |
-| 兼容性 | 已发布的部分 | 包名、会话、配置不变；接口名有别名到 2027.4 |
+| 兼容性 | 已发布的部分 | 包名、会话、配置不变；设备接口只有 Luban OS 自己在用，随同一列车改，不留别名 |
 | 跨平台 | 是检查出来的吗 | 核心在三个平台的 CI 上构建并测试；hal 的窗口提供者在三个平台运行 |
 | 一致性 | 与主方案、D41、D42、D44 是否一致 | D45 修订主方案 §13.1 的仓库数，理由是 §1.2 的依赖与 §1.3 的抽象；规范归 openlifa 同 D41；命名同 D44 |
 | 无感升级 | 用户需要做什么 | 不需要；索引里的包与路径不变 |
@@ -351,11 +352,11 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 |---|---|---|---|---|
 | J0 | 本方案；主方案追加"补充一"，§13.1 注明修订 | — | xlings | 已定（2026-12-13） |
 | J1 | 断开反向依赖：`xdesk.term`、`xdesk.os` 各有两个使用者，原样移进 base（`luban.term`、`luban.sysio`）；`lint_layer_deps` 加"luban 不导入 `xdesk.*`"（xdesk 的测试除外）；头文件的两个 lint 覆盖 base | J0 | xlings（`base/`、`luban/` 目录） | 完成（`22febceb`）：构建与 Luban 的全部单元测试不变；lint 通过 |
-| U8 | openkal：`openkal.net` 的本地连接带 handle（Windows 不提供）与 `openkal.map` 的共享内存对象（三个平台）（§4.7）：条款、三个实现、一致性用例、发布与索引 | D52 | `mcpplibs/openkal`、`openkal-linux`、`openkal-macos`、`openkal-windows` | 一致性套件在三个实现上通过 |
+| U8 | openkal 0.26.5：可选接口 `openkal.convey` 与 `kal_map_shared`（§4.7）：条款 7.23 与第 11 节第 72、73 条、头文件、模块、一致性用例；openkal-linux、-macos 实现两者，openkal-windows 实现 `kal_map_shared`；发布与索引 | D52 | `mcpplibs/openkal`、`openkal-linux`、`openkal-macos`、`openkal-windows` | 一致性套件在三个实现上通过 |
 | U9 | `mcpplibs.os`：连接带 handle 的收发、映射与共享内存、`native_handle()`、整份环境 | U8 | `mcpplibs/os` | 发布并进两个索引 |
 | J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`；`poll` 改为每个来源一个任务或限时读；自己的协议改用 `ipc`；删除 `luban.sysio` | U9 | xlings（导出点一之后则在 base 与 luban 的分支） | 交互用例与 opensal-wlr 的用例不变；base 里带系统头文件的只有宿主之门的提供者 |
 | J2 | 归位：opensal、openbus（规范）、xbus（服务）、telemetry 进 `base/`，模块按 D44 命名，旧模块名不留；openwx 随 xdesk；§3.4 的表写进 `lint_layer_deps`（`LAYER-REPO-RULES`） | J1 | xlings | 完成：`luban.telemetry`、`luban.xbus.*`；`lint_layer_deps` 查 base 只依赖规范与自己、两个仓库共用的在 base；全部 lint 与 Luban 的单元测试通过 |
-| J3 | openhal 的规范迁到 `openlifa/openhal` 0.6：`SPEC.md`、类型模块、一致性套件；`openhal.clipboard@0.6`，`luban.clipboard@1` 作别名到 2027.4；本仓库删除副本，改按 git 加提交依赖它 | J0；组织的权限（Q4） | `openlifa/openhal`（新）、xlings | 一致性套件在组织的仓库通过；本仓库没有 openhal 的副本；别名有用例 |
+| J3 | openhal 的规范迁到 `openlifa/openhal` 0.6：`SPEC.md`、类型模块、一致性套件；`openhal.clipboard@0.6`（不留别名）；本仓库删除副本，改按 git 加提交依赖它 | J0；组织的权限（Q4） | `openlifa/openhal`（新）、xlings | 一致性套件在组织的仓库通过；本仓库没有 openhal 的副本 |
 | J4 | hal 成形（导出前的位置 `luban/hal/`）：`openhal-host`、`openhal-emu` 移入，改名 `luban.hal.host`、`luban.hal.emu`；从 `os/window` 抽出 `luban.hal.window`（SDL3 的一侧：窗口作为 display 与 input）；`luban.hal.host` 提供虚拟 display；Luban 的窗口改用 `luban.hal.window` | J2；J3 不是前提（迁出之前用本仓库的那一份，迁出是一次依赖行的改变） | xlings | `HAL-WINDOW-DISPLAY`；Luban 窗口的现有用例不变；V30 在三个平台有结论 |
 | J5 | opensal 0.8：可选接口 `Toplevel` 与一致性用例 | J2；导出点一之后是 base 分支上的 commit | base | `OPENSAL-TOPLEVEL` |
 | J8 | 导出 xdesk 与 hal：与 L0 同一个 checkpoint，`tools/split/export.sh` 带历史导出到 `luban-os/xdesk`、`luban-os/hal` 的拆分分支；各自的清单、lint 与 CI（三个平台构建并跑现有的测试）；luban 改按 git 加分支依赖 hal，桌面场景取 xdesk 分支的产物；xlings 分支删除这两部分（随 X6b） | J1 到 J4；导出点二的条件（X3b、X3c、X3e、X3f）；T0 | xdesk、hal（新）、luban、xlings | 两个新仓库的 CI 通过；luban 分支全量通过 |
