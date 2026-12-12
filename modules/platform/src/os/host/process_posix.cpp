@@ -224,11 +224,6 @@ void redirect_stdio(std::span<const int> fds) {
     for (int fd : fds) if (fd > 2) ::close(fd);
 }
 
-UserIds user_ids() {
-    return {static_cast<unsigned>(::getuid()), static_cast<unsigned>(::getgid()),
-            static_cast<unsigned>(::geteuid())};
-}
-
 
 void unset_env_variable(const std::string& name) { ::unsetenv(name.c_str()); }
 

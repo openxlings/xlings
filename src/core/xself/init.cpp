@@ -8,6 +8,7 @@ import xlings.core.home_config;
 import xlings.libs.json;
 import xlings.core.log;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.core.xself.compat;
 import xlings.core.xself.profile_resources;
 import xlings.subos.manifest;
@@ -1033,7 +1034,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
         if constexpr (platform::is_posix) {
             const auto home_owner = platform::file_ownership(root);
             const auto entry_owner = platform::file_ownership(entry);
-            const auto uid = platform::user_ids().uid;
+            const auto uid = subos::door::user_ids().uid;
             if (!home_owner || !entry_owner ||
                 (uid != 0 && (home_owner->uid != uid || entry_owner->uid != uid))) {
                 log::error("shared entry activation requires the home owner's authority");

@@ -105,8 +105,9 @@ void take_over_stop(std::optional<std::chrono::milliseconds> grace);
 std::stop_token stop_token();
 void end_as_requested();
 
+// Who a sandbox's processes are mapped to (the supervisor's ids); asked of the host door
+// (xlings.subos.door::user_ids).
 struct UserIds { unsigned uid { 0 }; unsigned gid { 0 }; unsigned euid { 0 }; };
-UserIds user_ids();
 
 std::map<std::string, std::string> environment();
 bool stdout_is_terminal();

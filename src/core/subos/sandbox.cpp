@@ -870,13 +870,13 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             }
         }
 
-        init_sandbox_dirs_(subos_dir, user, platform::user_ids().uid, platform::user_ids().gid);
+        init_sandbox_dirs_(subos_dir, user, subos::door::user_ids().uid, subos::door::user_ids().gid);
         // The read-only home's tmpfs mount points must exist on the host: bwrap
         // cannot create a directory inside a read-only bind.
         for (auto dir : {"logs", "run", "state", "subos"}) fs::create_directories(p.homeDir / dir);
         // A neutral identity's user and its passwd/group (spec: etc-neutral/).
         if (pol.identity == policy::Identity::Neutral)
-            init_sandbox_dirs_(subos_dir, "user", platform::user_ids().uid, platform::user_ids().gid, "etc-neutral");
+            init_sandbox_dirs_(subos_dir, "user", subos::door::user_ids().uid, subos::door::user_ids().gid, "etc-neutral");
         if (storage == StorageMode::Image) {
             auto mp_home = image_mountpoint / user;
             fs::create_directories(mp_home);
@@ -1131,7 +1131,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .detached = opts.detached,
             .persist = opts.persist,
             .timeout = opts.timeout,
-            .pasta = sb.net_nat ? xlings::confine::provider::pasta_args(sb, platform::user_ids()) : std::vector<std::string>{},
+            .pasta = sb.net_nat ? xlings::confine::provider::pasta_args(sb, subos::door::user_ids()) : std::vector<std::string>{},
             .proxy_url = sb.net_proxy ? sb.proxy_url : std::string{},
             .trace_net = (sb.net_nat || sb.net_proxy) && (pol.observe == policy::Observe::Standard || pol.observe == policy::Observe::Full),
             .broker_policy = brokered ? std::optional(pol) : std::nullopt,
@@ -1562,7 +1562,7 @@ std::vector<caps::Backend> root_candidates_(const HomeView& home, const Ports& p
 
 std::expected<void, std::string> root_host_ready(EventStream& stream) {
     if constexpr (!platform::is_linux) return std::unexpected("a root needs Linux namespaces");
-    if (platform::user_ids().euid == 0) return {};
+    if (subos::door::user_ids().euid == 0) return {};
     const auto candidates = root_candidates_(subos::home_view(), subos::make_ports(stream), stream);
     if (std::ranges::any_of(candidates, [](const caps::Backend& b) { return b.usable; })) return {};
     if (candidates.empty()) return std::unexpected("there is no bwrap (xlings install bwrap)");
@@ -1573,7 +1573,7 @@ std::expected<void, std::string> root_host_ready(EventStream& stream) {
 int prepare_root_host(bool yes, EventStream& stream) {
     if constexpr (!platform::is_linux) return 0;   // a root elsewhere is refused where it is made
     // root is not who the restriction is for (unprivileged user namespaces).
-    if (platform::user_ids().euid == 0) return 0;
+    if (subos::door::user_ids().euid == 0) return 0;
     const auto home = subos::home_view();
     const auto ports = subos::make_ports(stream);
     auto candidates = root_candidates_(home, ports, stream);

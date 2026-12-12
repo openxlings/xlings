@@ -326,7 +326,8 @@ std::expected<Process, std::string> Process::launch(const std::vector<std::strin
                 platform::close_fd(fd);
         return std::unexpected("cannot create worker network handshake pipes");
     }
-    const auto ids = platform::user_ids();
+    // The ids the worker's user namespace maps (this process's own): the sandbox's mechanism, X3d.
+    const struct { unsigned uid, gid; } ids{static_cast<unsigned>(::getuid()), static_cast<unsigned>(::getgid())};
     int pid = platform::fork_process();
     if (pid == 0) {
         if (ready) {

@@ -4,6 +4,7 @@ import std;
 import xlings.libs.json;
 import xlings.observe;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.platform.root_mount;
 import xlings.subos.home_view;
 import xlings.subos.policy;
@@ -317,7 +318,7 @@ int supervise(const HomeView& home, Launch& L, Info& info, int listen_fd, std::a
             return kExitSetup;
         }
     }
-    const auto ids = platform::user_ids();
+    const auto ids = subos::door::user_ids();
 
     pid = platform::fork_process();
     if (pid < 0) {

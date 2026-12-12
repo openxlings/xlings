@@ -6,6 +6,7 @@ import luban.compat;
 import xlings.libs.json;
 import opencaps;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.observe;
 import xlings.subos.home_view;
 import xlings.subos.located;
@@ -666,7 +667,7 @@ Outcome create(const Context& given_context, const NewOptions& o, const NewPrevi
         const auto hash = defaulted ? xlings::sha512::crypt(std::string(kDefaultPassword), xlings::sha512::random_salt())
                                     : o.password_hash;
         auto made = xlings::subos::root_etc::add_user(*root, user, rootUser ? rootUser->shell : std::string("/bin/sh"),
-                                                      hash, xlings::platform::user_ids().uid);
+                                                      hash, xlings::subos::door::user_ids().uid);
         if (!made) {
             if (c.sink) c.sink(error(made.error()));
             return {.code = 1};

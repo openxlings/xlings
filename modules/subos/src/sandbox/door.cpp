@@ -7,6 +7,7 @@ import mcpplibs.os;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.tools;
+import xlings.platform;
 
 namespace xlings::subos::door {
 
@@ -72,6 +73,13 @@ std::optional<Identity> identity() {
                                        fs::path(i.value("home", std::string()))};
     }
     return id;
+}
+
+platform::UserIds user_ids() {
+    auto id = identity();
+    if (!id) return {};
+    const unsigned uid = id->uid.value_or(0), gid = id->gid.value_or(0);
+    return {uid, gid, id->admin ? 0u : uid};
 }
 
 bool is_admin() {

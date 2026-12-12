@@ -198,7 +198,7 @@ E2E SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.NatAs
             o.cwd = "/";
             return tk::run(o);
         };
-        const auto owner = std::format("{}:{}", xlings::platform::user_ids().uid, xlings::platform::user_ids().gid);
+        const auto owner = std::format("{}:{}", xlings::subos::door::user_ids().uid, xlings::subos::door::user_ids().gid);
         expect(fatal(eq(sudo({"chown", "-R", "0:0", box.home.root().string()}).exit_code, 0)));
         std::vector<std::string> argv{"env"};
         for (const auto& [key, value] : box.home.env()) argv.push_back(key + "=" + value);

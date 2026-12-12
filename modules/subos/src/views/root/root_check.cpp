@@ -4,6 +4,7 @@ import std;
 import xlings.libs.json;
 import xlings.libs.elfread;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
 import xlings.subos.std_loader;
@@ -55,7 +56,7 @@ Ran run_(const std::vector<std::string>& argv, std::chrono::seconds limit,
          const std::map<std::string, std::string>& env = {}) {
     static std::atomic<unsigned> counter { 0 };
     const auto log = fs::temp_directory_path()
-        / std::format("luban-check-{}-{}", platform::user_ids().uid,
+        / std::format("luban-check-{}-{}", subos::door::user_ids().uid,
                       std::chrono::steady_clock::now().time_since_epoch().count() + counter++);
     Ran ran;
     const int out = platform::open_for_append(log);
@@ -408,7 +409,7 @@ Report check(const fs::path& root, Depth depth, const Options& o) {
         r.items.push_back(item_("terminfo", std::format("the terminal {} is described", o.term), false,
                                 has_terminfo_(root, o.term),
                                 has_terminfo_(root, o.term) ? std::string{} : "no terminfo entry: TERM=xterm-256color works"));
-    if (here && platform::user_ids().euid != 0) {
+    if (here && subos::door::user_ids().euid != 0) {
         const auto caps = effective_capabilities_();
         const bool none = !caps || caps->find_first_not_of('0') == std::string::npos;
         r.items.push_back(item_("capabilities", "its user's processes hold no capabilities", true, none,

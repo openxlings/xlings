@@ -5,6 +5,7 @@ import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
 import xlings.libs.json;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.platform.worker;
 import xlings.platform.target;
 import xlings.core.config;
@@ -169,7 +170,7 @@ struct Worker {
                 const auto own = platform::file_ownership(target);
                 // Not this user's (root's; nobody's in a user namespace, which
                 // is root outside it) and not writable by others.
-                return in_system && own && own->uid != platform::user_ids().euid && !(own->mode & 022);
+                return in_system && own && own->uid != subos::door::user_ids().euid && !(own->mode & 022);
             };
             // `walk`: a directory source is every file under it, checked; a
             // registration's directory is only where its one file is (below).
@@ -617,7 +618,7 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
         // Identity files belong to this worker, rather than changing user instance data.
         const auto identity = w->scratch / "etc";
         fs::create_directory(identity);
-        const auto ids = platform::user_ids();
+        const auto ids = subos::door::user_ids();
         const auto login = std::string("user");
         platform::write_string_to_file(
             (identity / "passwd").string(),
@@ -915,7 +916,7 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
         env.erase("XLINGS_SUBOS_MODE");
         platform::worker::Network network;
         if (sandbox.net_nat) {
-            network.pasta = xlings::confine::provider::pasta_args(sandbox, platform::user_ids());
+            network.pasta = xlings::confine::provider::pasta_args(sandbox, subos::door::user_ids());
             network.pid_file = w->scratch / "pasta.pid";
         }
         if (sandbox.net_proxy) {
