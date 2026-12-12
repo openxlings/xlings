@@ -98,9 +98,6 @@ int fork();
 [[noreturn]] void exit_now(int code);  // _exit
 int waitpid(int pid, int* status, int options);
 int kill(int pid, int signal);
-// The signal's action becomes the system's default (signal(SIG_DFL)): a job a terminal starts in its
-// foreground receives Ctrl-C so, whatever its starter ignored.
-int default_signal(int signal);
 int close(int fd);
 long read(int fd, void* buffer, std::size_t size);
 long write(int fd, const void* buffer, std::size_t size);

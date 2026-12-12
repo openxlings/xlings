@@ -47,7 +47,6 @@ int fork() { return ::fork(); }
 void exit_now(int code) { ::_exit(code); }
 int waitpid(int pid, int* status, int options) { return ::waitpid(pid, status, options); }
 int kill(int pid, int signal) { return ::kill(pid, signal); }
-int default_signal(int signal) { return ::signal(signal, SIG_DFL) == SIG_ERR ? -1 : 0; }
 int close(int fd) { return ::close(fd); }
 long read(int fd, void* buffer, std::size_t size) { return ::read(fd, buffer, size); }
 long write(int fd, const void* buffer, std::size_t size) { return ::write(fd, buffer, size); }

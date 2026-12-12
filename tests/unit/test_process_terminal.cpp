@@ -128,17 +128,17 @@ UTest ProcessTerminal__AStreamedChildHasNoTerminalToAskOn{"ProcessTerminal.AStre
     expect(eq(px::exit_status(status), 0)) << kWhy;
 }};
 
-UTest ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTerminal.CtrlCEndsAnUnattendedChildAndThenTheCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
+UTest ProcessTerminal__ARequestToEndEndsAnUnattendedChildAndThenTheCaller{"ProcessTerminal.ARequestToEndEndsAnUnattendedChildAndThenTheCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = xlings::test::Home::isolated("unattended-ctrl-c");
     const auto started = home.dir() / "started";
     const int pid = px::fork();
     expect(fatal(ge(pid, 0)));
     if (pid == 0) {
         // A program that took its stop word over (D36): the request ends the child's unit, the run
-        // answers 130, and the program then ends as the request would have ended it. Ctrl-C reaches
-        // a foreground job at its default action; a starter that ignored it (a CI runner) is undone,
-        // as a request the starter ignored stays ignored (openkal's take-over rule).
-        px::default_signal(px::sigint);
+        // answers 130, and the program then ends as the request would have ended it. The request is
+        // SIGTERM, one of the three the stop word takes (Ctrl-C, SIGTERM, the terminal closing): a
+        // CI runner starts its steps with Ctrl-C ignored, and a request the starter ignored stays so
+        // (openkal's take-over rule) in this process and in what it forks.
         xlings::platform::take_over_stop(std::nullopt);
         const int rc = xlings::platform::run_shell_unattended(
             std::format("echo $$ > '{}'; exec sleep 60", started.string()));
@@ -151,30 +151,30 @@ UTest ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTermin
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     const auto pressed = std::chrono::steady_clock::now();
-    px::kill(pid, px::sigint);
+    px::kill(pid, px::sigterm);
     int status = 0;
     while (px::waitpid(pid, &status, px::wnohang) == 0) {
         if (std::chrono::steady_clock::now() > deadline) {
             px::kill(pid, px::sigkill);
             px::waitpid(pid, &status, 0);
-            fail((std::ostringstream{} << "Ctrl-C did not end the run").str());
+            fail((std::ostringstream{} << "the request did not end the run").str());
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     expect(lt(std::chrono::steady_clock::now() - pressed, std::chrono::seconds(5)));
-    expect(fatal(static_cast<bool>(px::signaled(status)))) << "the caller must end as Ctrl-C ends it";
-    expect(eq(px::term_signal(status), px::sigint));
+    expect(fatal(static_cast<bool>(px::signaled(status)))) << "the caller must end as the request ends it";
+    expect(eq(px::term_signal(status), px::sigterm));
 }};
 
 // A program that took its stop word over with a grace and does not finish within it is ended as
-// the request would have ended it (D36): Ctrl-C at a command that does not reach a safe point.
+// the request would have ended it (D36): a request (SIGTERM, as above) at a command that does not
+// reach a safe point.
 UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTerminal.AProgramThatDoesNotFinishIsEndedAfterItsGrace", tag{"area:platform"}, clause{"PROCESS-STOP-WORD"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = xlings::test::Home::isolated("stop-grace");
     const auto armed = home.dir() / "armed";
     const int pid = px::fork();
     expect(fatal(ge(pid, 0)));
     if (pid == 0) {
-        px::default_signal(px::sigint);   // as a foreground job receives Ctrl-C (above)
         xlings::platform::take_over_stop(std::chrono::milliseconds(300));
         std::ofstream(armed) << "armed";
         std::this_thread::sleep_for(std::chrono::seconds(30));   // never finishes in order
@@ -184,7 +184,7 @@ UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTer
     while (!std::filesystem::exists(armed) && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     const auto pressed = std::chrono::steady_clock::now();
-    px::kill(pid, px::sigint);
+    px::kill(pid, px::sigterm);
     int status = 0;
     while (px::waitpid(pid, &status, px::wnohang) == 0) {
         if (std::chrono::steady_clock::now() > deadline) {
@@ -198,7 +198,7 @@ UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTer
     expect(ge(took, std::chrono::milliseconds(250))) << "it was given its grace";
     expect(lt(took, std::chrono::seconds(5))) << "and ended after it";
     expect(fatal(static_cast<bool>(px::signaled(status)))) << "as the request ends a program";
-    expect(eq(px::term_signal(status), px::sigint));
+    expect(eq(px::term_signal(status), px::sigterm));
 }};
 
 UTest ProcessTerminal__AnUnattendedChildPastItsLimitIsEndedWhole{"ProcessTerminal.AnUnattendedChildPastItsLimitIsEndedWhole", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
