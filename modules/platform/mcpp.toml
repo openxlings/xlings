@@ -39,8 +39,9 @@ kind = "lib"
 runtime = { path = "../runtime" }   # cancellation
 # The system below xlings (design 2026-12-11 §9): its platform constants and what it answers.
 # 0.4.11 (openkal 0.26.3: a channel that carries handles, a unit in the terminal's foreground,
-# a start without a controlling terminal; design O3, O4).
-mcpplibs.os = "0.4.11"
+# a start without a controlling terminal; design O3, O4); 0.4.12 (openkal 0.26.4: output passed
+# as written in raw mode, the terminal's modes kept, the standard streams to hand on; S5).
+mcpplibs.os = "0.4.12"
 # One start into a sandbox (session family design C1): the hook worker is started through it.
 luban.confine = { path = "../../base/kits/confine" }
 

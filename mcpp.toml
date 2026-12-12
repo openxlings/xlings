@@ -224,7 +224,7 @@ mcpplibs.mtest = "0.11.5"
 # The tests branch on mcpplibs.os' platform constants (`if constexpr`, never the preprocessor) and
 # take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc (a dependency above);
 # the system calls below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).
-mcpplibs.os = "0.4.11"
+mcpplibs.os = "0.4.12"
 test-support = { path = "tests/support" }
 luban-test-support = { path = "luban/tests/support" }
 # Tests drive Luban's own modules (stage-0, the luban command); the xlings

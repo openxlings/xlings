@@ -118,6 +118,29 @@ E2E SubosSession__AnInteractiveJoinHasATerminalOfItsOwn{"SubosSession.AnInteract
     expect(eq(first.exit_code, 0)) << first.transcript();
 }};
 
+// What a joined command's terminal produces reaches the caller's as written (session family design
+// S5): a program that draws the whole screen sets its terminal raw and moves the cursor down with a
+// lone line feed, which the caller's terminal, made raw by the relay, must not turn into a carriage
+// return and a line feed.
+E2E SubosSession__AJoinedCommandsLineFeedReachesTheCallerAsWritten{"SubosSession.AJoinedCommandsLineFeedReachesTheCallerAsWritten", tag{"area:subos"}, tag{"medium"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pty, resource{"serial:sandbox"}, [] {
+    Box box;
+    auto on_terminal = [&](std::string cmd) {
+        tk::RunOptions o;
+        o.argv = {"subos", "use", box.name, "--sandbox", "--cmd", std::move(cmd)};
+        o.pty = true;
+        o.timeout = std::chrono::seconds(60);
+        return box.home.xlings(o);
+    };
+    tk::RunResult first;
+    std::thread t([&] { first = on_terminal("sleep 4"); });
+    expect(fatal(static_cast<bool>(wait_for([&] { return box.running(); })))) << "the first session never started";
+    auto joined = on_terminal("stty raw -echo; printf 'TOP\\nDOWN'; stty sane");
+    t.join();
+    expect(eq(joined.exit_code, 0)) << joined.transcript();
+    expect(ne(joined.out.find("TOP\nDOWN"), std::string::npos)) << joined.transcript();
+    expect(eq(joined.out.find("TOP\r\nDOWN"), std::string::npos)) << "the relay rewrote a lone line feed";
+}};
+
 E2E SubosSession__PsListsAndStopEndsASession{"SubosSession.PsListsAndStopEndsASession", tag{"area:subos"}, tag{"medium"}, clause{"SES-START-STOP"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     tk::RunResult first;

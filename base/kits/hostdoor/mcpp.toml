@@ -12,5 +12,5 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-mcpplibs.os = "0.4.11"
+mcpplibs.os = "0.4.12"
 nlohmann.json = "3.12.0"

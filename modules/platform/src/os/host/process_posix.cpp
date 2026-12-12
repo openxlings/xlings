@@ -282,31 +282,6 @@ bool copy_window_size(int from, int to) {
     return ::ioctl(to, TIOCSWINSZ, &want) == 0;
 }
 
-std::optional<std::string> make_terminal_raw(int fd) {
-    if (!::isatty(fd)) return std::nullopt;
-    struct termios saved{};
-    if (::tcgetattr(fd, &saved) != 0) return std::nullopt;
-    struct termios raw = saved;
-    ::cfmakeraw(&raw);
-    if (::tcsetattr(fd, TCSANOW, &raw) != 0) return std::nullopt;
-    return std::string(reinterpret_cast<const char*>(&saved), sizeof(saved));
-}
-
-bool is_terminal(int fd) { return fd >= 0 && ::isatty(fd) == 1; }
-
-std::optional<std::string> terminal_state(int fd) {
-    if (!::isatty(fd)) return std::nullopt;
-    struct termios saved{};
-    if (::tcgetattr(fd, &saved) != 0) return std::nullopt;
-    return std::string(reinterpret_cast<const char*>(&saved), sizeof(saved));
-}
-
-void restore_terminal(int fd, const std::string& saved) {
-    if (saved.size() != sizeof(struct termios)) return;
-    struct termios t{};
-    std::memcpy(&t, saved.data(), sizeof(t));
-    (void)::tcsetattr(fd, TCSADRAIN, &t);
-}
 
 void relay_terminal(int master, int in, int out) {
     // No allocation in this loop: it runs as a thread of a process that

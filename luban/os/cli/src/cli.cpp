@@ -1,6 +1,7 @@
 module luban.cli;
 
 import std;
+import mcpplibs.os;
 import luban.compat;
 import xlings.subos.root_etc;
 import xlings.libs.sha512;
@@ -119,14 +120,15 @@ std::string read_hidden_(std::string_view prompt) {
     std::print("{}", prompt);
     std::cout.flush();
     std::string line;
-    const auto saved = xlings::platform::make_terminal_raw(0);
+    std::optional<mcpplibs::os::terminal::raw_mode> saved;
+    if (auto entered = mcpplibs::os::terminal::raw_mode::enter()) saved.emplace(std::move(*entered));
     for (char ch = 0; xlings::platform::read_exact(0, &ch, 1);) {
         if (ch == '\r' || ch == '\n') break;
         if (ch == 3 || ch == 4) { line.clear(); break; }   // Ctrl-C / Ctrl-D: nothing
         if ((ch == 127 || ch == 8) && !line.empty()) line.pop_back();
         else if (static_cast<unsigned char>(ch) >= 32) line += ch;
     }
-    if (saved) xlings::platform::restore_terminal(0, *saved);
+    saved.reset();   // the mode this terminal had comes back
     std::println("");
     return line;
 }

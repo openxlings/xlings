@@ -1,6 +1,7 @@
 module luban.vm;
 
 import std;
+import mcpplibs.os;
 import xlings.subos.located;
 import xlings.subos.root_etc;
 import xlings.libs.json;
@@ -642,7 +643,9 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
     Json open{{"rows", size.first}, {"cols", size.second}, {"term", term ? term : "xterm-256color"}, {"env", env}};
     if (!user.empty()) open["user"] = std::string(user);
     if (!platform::write_all(fd, proto::encode_json('O', 1, open))) return {Ending::Lost, 1};
-    const auto saved = platform::make_terminal_raw(0);
+    std::optional<mcpplibs::os::terminal::raw_mode> saved;
+    if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+        saved.emplace(std::move(*entered));
 
     proto::Decoder d;
     std::array<char, 65536> buf{};
@@ -697,7 +700,7 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
             }
         }
     }
-    if (saved) platform::restore_terminal(0, *saved);
+    saved.reset();   // the mode this terminal had comes back
     std::println("");
     std::vector<int> close{fd};
     platform::close_fds(close);
@@ -763,7 +766,9 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
         return 1;
     }
     say_(c, service::phase("boot", "done", std::format("{}: its console is this terminal; Ctrl-] q ends it", image.filename().string())));
-    const auto saved = platform::make_terminal_raw(0);
+    std::optional<mcpplibs::os::terminal::raw_mode> saved;
+    if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+        saved.emplace(std::move(*entered));
     std::array<char, 65536> buf{};
     bool escape = false;
     bool input = true;   // standard input that ends (not a terminal) only stops being read
@@ -795,7 +800,7 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
             if (!out.empty()) (void)platform::write_all(fd, out);
         }
     }
-    if (saved) platform::restore_terminal(0, *saved);
+    saved.reset();   // the mode this terminal had comes back
     std::println("");
     std::vector<int> close{fd};
     platform::close_fds(close);
@@ -1388,7 +1393,10 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
     const std::vector<std::string> words(argv.begin(), argv.end());
     int code = 125;
     if (client->open_command(1, words, size.first, size.second, session_env(c.home, name), !tty, user)) {
-        const auto saved = tty ? platform::make_terminal_raw(0) : std::nullopt;
+        std::optional<mcpplibs::os::terminal::raw_mode> saved;
+        if (tty)
+            if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+                saved.emplace(std::move(*entered));
         std::array<char, 65536> buf{};
         bool input = true;
         for (bool done = false; !done;) {
@@ -1425,7 +1433,7 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
                 }
             }
         }
-        if (saved) platform::restore_terminal(0, *saved);
+        saved.reset();   // the mode this terminal had comes back
     }
     done_with();
     return code;

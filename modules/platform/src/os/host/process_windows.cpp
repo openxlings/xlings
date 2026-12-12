@@ -54,10 +54,6 @@ std::optional<std::array<int, 2>> make_socket_pair() { return std::nullopt; }
 bool read_exact(int, void*, std::size_t) { return false; }
 std::optional<std::array<int, 2>> open_pty(int) { return std::nullopt; }
 bool copy_window_size(int, int) { return false; }
-std::optional<std::string> make_terminal_raw(int) { return std::nullopt; }
-std::optional<std::string> terminal_state(int) { return std::nullopt; }
-bool is_terminal(int) { return false; }
-void restore_terminal(int, const std::string&) {}
 void relay_terminal(int, int, int) {}
 int open_null() { return -1; }
 int open_for_append(const std::filesystem::path&) { return -1; }

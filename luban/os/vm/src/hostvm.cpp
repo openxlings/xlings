@@ -20,6 +20,7 @@
 module luban.vm;
 
 import std;
+import mcpplibs.os;
 import xlings.libs.json;
 import xlings.platform;
 import xlings.platform.stream;
@@ -258,7 +259,10 @@ int exec_(const fs::path& home, const Args& a) {
         open["pipes"] = true;
     }
     if (!platform::write_all(fd, proto::encode_json('O', 1, open))) return 125;
-    const auto saved = tty ? platform::make_terminal_raw(0) : std::nullopt;
+    std::optional<mcpplibs::os::terminal::raw_mode> saved;
+    if (tty)
+        if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+            saved.emplace(std::move(*entered));
     proto::Decoder d;
     std::array<char, 65536> buf{};
     bool input = true;
@@ -294,7 +298,7 @@ int exec_(const fs::path& home, const Args& a) {
             }
         }
     }
-    if (saved) platform::restore_terminal(0, *saved);
+    saved.reset();   // the mode this terminal had comes back
     std::vector<int> close{fd};
     platform::close_fds(close);
     return code;

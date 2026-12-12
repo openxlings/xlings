@@ -1,6 +1,7 @@
 module xlings.subos.session;
 
 import std;
+import mcpplibs.os;
 import xlings.libs.json;
 import xlings.observe;
 import xlings.platform;
@@ -956,10 +957,8 @@ int host(const HomeView& home, Launch L) {
         // Whatever ends the session -- a killed sandbox included -- the
         // caller's terminal is left as it was found: the main command runs
         // with it raw (session_init).
-        const auto found = platform::terminal_state(0);
-        const int rc = supervise(home, L, info, listen_fd, *ctl, -1);
-        if (found) platform::restore_terminal(0, *found);
-        return rc;
+        auto kept = mcpplibs::os::terminal::kept_mode::keep();   // nothing to keep off a terminal
+        return supervise(home, L, info, listen_fd, *ctl, -1);
     }
 
     // Detached: a supervisor that outlives this command. Readiness comes back
@@ -1020,12 +1019,10 @@ ExecResult join(const HomeView& home, std::string_view instance, const ExecReque
     // An interactive command runs on a terminal the session makes for it
     // (session_init); this terminal only carries keystrokes to it, so it
     // passes every byte as typed -- Ctrl-C included -- until the command ends.
-    std::optional<std::string> cooked;
-    if (r.tty) cooked = platform::make_terminal_raw(0);
-    struct Restore {
-        std::optional<std::string>& saved;
-        ~Restore() { if (saved) platform::restore_terminal(0, *saved); }
-    } restore{cooked};
+    std::optional<mcpplibs::os::terminal::raw_mode> raw;
+    if (r.tty)
+        if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+            raw.emplace(std::move(*entered));
     nlohmann::json req{{"op", "exec"}, {"argv", r.argv}, {"env", r.env}, {"cwd", r.cwd},
                        {"tty", r.tty}};
     if (!r.shell.empty()) req["shell"] = r.shell;
@@ -1232,7 +1229,7 @@ int session_init(std::span<const std::string> args) {
     // the command runs; its bytes, Ctrl-C included, reach the command through
     // the new terminal's line discipline, and its window size follows.
     std::optional<std::array<int, 2>> main_pty;
-    std::optional<std::string> main_cooked;
+    std::optional<mcpplibs::os::terminal::raw_mode> main_cooked;
     std::shared_ptr<std::atomic<bool>> main_relay_done;
     if (!main_argv.empty()) {
         if (platform::stdin_is_terminal()) main_pty = platform::open_pty(0);
@@ -1254,7 +1251,8 @@ int session_init(std::span<const std::string> args) {
         if (main_pid < 0) return kExitSetup;
         if (main_pty) {
             platform::close_fd((*main_pty)[1]);
-            main_cooked = platform::make_terminal_raw(0);
+            if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+                main_cooked.emplace(std::move(*entered));
             main_relay_done = std::make_shared<std::atomic<bool>>(false);
             std::thread([master = (*main_pty)[0], done = main_relay_done] {
                 platform::relay_terminal(master, 0, 1);
@@ -1292,8 +1290,7 @@ int session_init(std::span<const std::string> args) {
                     while (!main_relay_done->load() && std::chrono::steady_clock::now() < until)
                         std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 }
-                if (main_cooked) platform::restore_terminal(0, *main_cooked);
-                main_cooked.reset();
+                main_cooked.reset();   // the mode this terminal had comes back
             } else if (auto it = joined.find(w); it != joined.end()) {
                 // The command's last output reaches the caller's terminal
                 // before the caller hears that it ended -- not after its own
