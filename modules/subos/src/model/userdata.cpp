@@ -2,7 +2,7 @@ module xlings.subos.userdata;
 
 import std;
 import xlings.platform;
-import xlings.guard;
+import luban.guard;
 import xlings.observe;
 import xlings.subos.home_view;
 
@@ -90,11 +90,11 @@ std::optional<fs::path> mount_under(const fs::path& dir) {
 }  // namespace
 
 // The one way a whole SubOS directory is deleted. It takes a UserConfirmed,
-// which only guard::ask() can produce -- so a repair, an upgrade or a
+// which only luban::guard::ask() can produce -- so a repair, an upgrade or a
 // rollback cannot reach it.
 std::expected<void, std::string>
 delete_subos(const HomeView& home, const fs::path& dir, std::string_view op,
-             const guard::UserConfirmed& confirmed) {
+             const luban::guard::UserConfirmed& confirmed) {
     std::error_code ec;
     if (fs::is_symlink(dir, ec)) {
         return std::unexpected(std::format(

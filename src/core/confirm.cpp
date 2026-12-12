@@ -1,12 +1,12 @@
 module xlings.core.confirm;
 
 import std;
-import xlings.guard;
+import luban.guard;
 import xlings.runtime;
 
 namespace xlings::confirm {
 
-guard::Reply StreamAsker::ask(const guard::Question& q) {
+luban::guard::Reply StreamAsker::ask(const luban::guard::Question& q) {
     PromptEvent req;
     req.id = q.id;
     req.question = q.question;
@@ -14,14 +14,14 @@ guard::Reply StreamAsker::ask(const guard::Question& q) {
     req.defaultValue = q.defaultValue;
     req.kind = PromptEvent::Kind::Confirm;
     return std::visit(EventStream::on{
-        [](EventStream::Chosen&& c) -> guard::Reply {
-            return { .kind = guard::Reply::Kind::Chosen, .value = std::move(c.value) };
+        [](EventStream::Chosen&& c) -> luban::guard::Reply {
+            return { .kind = luban::guard::Reply::Kind::Chosen, .value = std::move(c.value) };
         },
-        [](EventStream::Cancelled&&) -> guard::Reply {
-            return { .kind = guard::Reply::Kind::Cancelled };
+        [](EventStream::Cancelled&&) -> luban::guard::Reply {
+            return { .kind = luban::guard::Reply::Kind::Cancelled };
         },
-        [](EventStream::NobodyToAsk&&) -> guard::Reply {
-            return { .kind = guard::Reply::Kind::NobodyToAsk };
+        [](EventStream::NobodyToAsk&&) -> luban::guard::Reply {
+            return { .kind = luban::guard::Reply::Kind::NobodyToAsk };
         },
     }, stream_.prompt(std::move(req)));
 }
@@ -29,7 +29,7 @@ guard::Reply StreamAsker::ask(const guard::Question& q) {
 Asked ask(EventStream& stream, std::string id, std::string question,
           bool autoYes, std::string_view yesSpelling) {
     StreamAsker asker(stream);
-    return guard::ask(asker, guard::Question{ .id = std::move(id),
+    return luban::guard::ask(asker, luban::guard::Question{ .id = std::move(id),
                                               .question = std::move(question) },
                       autoYes, yesSpelling);
 }

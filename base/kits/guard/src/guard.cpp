@@ -1,8 +1,8 @@
-module xlings.guard;
+module luban.guard;
 
 import std;
 
-namespace xlings::guard {
+namespace luban::guard {
 
 Asked ask(Asker& asker, Question q, bool autoYes, std::string_view yesSpelling) {
     if (autoYes) {
@@ -35,4 +35,4 @@ bool is_within(const std::filesystem::path& path, const std::filesystem::path& r
     return true;
 }
 
-}  // namespace xlings::guard
+}  // namespace luban::guard

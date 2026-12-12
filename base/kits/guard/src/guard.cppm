@@ -1,4 +1,4 @@
-export module xlings.guard;
+export module luban.guard;
 
 import std;
 
@@ -8,7 +8,7 @@ import std;
 // Moved from src/core/confirm.cppm with its contract unchanged: `UserConfirmed`
 // can only be produced by `ask()` -- a "y" from whoever the Asker asks, or the
 // auto-confirm the caller was explicitly given (`-y`, `"yes": true`).
-export namespace xlings::guard {
+export namespace luban::guard {
 
 // What an interaction surface is asked. `id` is stable (the interface and
 // agents key on it); `question` is for a person.
@@ -70,4 +70,4 @@ struct Asked {
 [[nodiscard]] bool is_within(const std::filesystem::path& path,
                              const std::filesystem::path& root);
 
-}  // namespace xlings::guard
+}  // namespace luban::guard

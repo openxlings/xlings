@@ -2,7 +2,7 @@
 // port, the journal and redaction. Both were lifted out of src/core with
 // their behaviour unchanged; these pin that behaviour at the new seam.
 import std;
-import xlings.guard;
+import luban.guard;
 import xlings.observe;
 import xlings.libs.json;
 
@@ -11,7 +11,7 @@ import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace g = xlings::guard;
+namespace g = luban::guard;
 namespace o = xlings::observe;
 namespace fs = std::filesystem;
 
