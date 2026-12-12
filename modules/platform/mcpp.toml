@@ -41,6 +41,8 @@ runtime = { path = "../runtime" }   # cancellation
 # 0.4.11 (openkal 0.26.3: a channel that carries handles, a unit in the terminal's foreground,
 # a start without a controlling terminal; design O3, O4).
 mcpplibs.os = "0.4.11"
+# One start into a sandbox (session family design C1): the hook worker is started through it.
+luban.confine = { path = "../../base/kits/confine" }
 
 # Every unit but the per-target ones below (design 2026-12-11, principle 20, D26: a target's own
 # code is chosen here, never by the preprocessor).

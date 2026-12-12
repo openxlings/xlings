@@ -37,10 +37,7 @@ E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"Lua
             return true
         end
     )LUA");
-    auto process = transport::Process::launch({tk::xlings_binary().string(), "__xpkg-worker",
-                                               std::string(transport::kReadToken),
-                                               std::string(transport::kWriteToken)},
-                                              home.env());
+    auto process = transport::Process::launch({tk::xlings_binary().string(), "__xpkg-worker"}, home.env());
     expect(fatal(static_cast<bool>(process))) << process.error();
     auto invoke = [&](xp::HookInvocation request) {
         nlohmann::json input = {{"protocol", xp::kHookBoundaryProtocol},

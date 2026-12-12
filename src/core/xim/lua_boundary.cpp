@@ -607,13 +607,11 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
             return std::unexpected("cannot create private Lua worker directory");
         fs::permissions(w->scratch, fs::perms::owner_all, fs::perm_options::replace);
         auto executable = platform::get_executable_path();
-        std::vector<std::string> command{executable.string(), "__xpkg-worker",
-                                         std::string(platform::worker::kReadToken),
-                                         std::string(platform::worker::kWriteToken)};
+        std::vector<std::string> command{executable.string(), "__xpkg-worker"};
         const bool full_trace =
             platform::is_linux && declared.observe == subos::policy::Observe::Full;
         if (full_trace)
-            command.push_back(std::string(platform::worker::kTraceToken));
+            command.push_back(std::string(platform::worker::kTraceFlag));
         auto capabilities = subos::caps::probe(home, {});
         // Identity files belong to this worker, rather than changing user instance data.
         const auto identity = w->scratch / "etc";
@@ -873,6 +871,10 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
             for (const auto& mount : runtime_mounts)
                 sandbox.mounts.push_back(mount);
             command = xlings::confine::provider::bwrap_argv(sandbox);
+            // nat: bwrap makes the network namespace and pasta joins it before the worker runs
+            // (luban.confine, SF7); the session's still pre-made one keeps the provider's rule
+            // until it starts the same way (S3b).
+            if (sandbox.net_nat) command.insert(command.begin() + 1, "--unshare-net");
         } else if (sandbox.backend == subos::spec::Backend::Landlock) {
             // The fence the worker puts up before it reads anything
             // (worker_main): it writes its scratch, the devices, its hook
@@ -915,20 +917,14 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
         env.erase("XLINGS_BROKER_SOCKET");
         env.erase("XLINGS_SUBOS_MODE");
         platform::worker::Network network;
-        if (sandbox.net_nat) {
+        if (sandbox.net_nat)
             network.pasta = xlings::confine::provider::pasta_args(sandbox, subos::door::user_ids());
-            network.pid_file = w->scratch / "pasta.pid";
-        }
         if (sandbox.net_proxy) {
             auto resolved = subos::network::resolve_proxy(sandbox.proxy_url);
             if (!resolved)
                 return std::unexpected(resolved.error());
             auto relay = std::make_shared<subos::network::Relay>(std::move(*resolved));
             network.proxy = true;
-            network.gateway_port = subos::network::GATEWAY_PORT;
-            network.gateway = [](int channel, int listener) {
-                return subos::network::gateway_run(channel, listener);
-            };
             network.accept_client = [relay](int client) { return relay->add(client); };
             network.relay_fds = [relay] { return relay->fds(); };
             network.relay_tick = [relay, state = w->audit_state] {
@@ -1211,12 +1207,28 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
         target);
 }
 int worker_main(int argc, char* argv[]) {
-    if (argc != 4 && argc != 5)
+    const bool trace = argc == 3 && std::string_view(argv[2]) == platform::worker::kTraceFlag;
+    if (argc != 2 && !trace)
         return 125;
-    auto attached = platform::worker::attach(argv[2], argv[3]);
-    if (!attached)
+    // Its starter (luban.confine) lets it go on and hands it its exchange.
+    auto arrived = platform::worker::arrive();
+    if (!arrived)
         return 125;
-    auto channel = *attached;
+    auto& channel = *arrived;
+    // net=proxy: the loopback gateway, here, in the namespace bwrap made, for the worker's whole
+    // life -- a thread started before the trace below, so the filter (which binds the thread that
+    // puts it up and those it starts after) does not see the gateway's own handoffs.
+    if constexpr (platform::is_linux) {
+        if (channel.bridge) {
+            (void)platform::network::enable_loopback();
+            const auto listener = platform::network::listen_loopback(subos::network::GATEWAY_PORT);
+            if (!listener)
+                return 125;
+            std::thread([bridge = static_cast<int>(channel.bridge->handle()), fd = *listener] {
+                (void)subos::network::gateway_run(bridge, fd);
+            }).detach();
+        }
+    }
     // A Landlock worker (launch, inside a Luban system) fences its writes
     // before it reads a request; a fence that cannot be put up ends it.
     if (const auto env = platform::environment();
@@ -1228,15 +1240,11 @@ int worker_main(int argc, char* argv[]) {
             if (!line.empty())
                 paths.emplace_back(line);
         platform::unset_env_variable(std::string(subos::session::kLandlockRwEnv));
-        if (!platform::landlock::restrict_writes(paths, true)) {
-            platform::worker::close(channel);
+        if (!platform::landlock::restrict_writes(paths, true))
             return 125;
-        }
     }
-    if (argc == 5 && !platform::worker::install_trace(argv[4])) {
-        platform::worker::close(channel);
+    if (trace && !platform::worker::install_trace(channel.channel))
         return 125;
-    }
     xpkg::HookWorker worker;
     worker.set_host_ports(host_ports());
     while (true) {
@@ -1294,7 +1302,6 @@ int worker_main(int argc, char* argv[]) {
         if (!platform::worker::send(channel, answer.dump()))
             break;
     }
-    platform::worker::close(channel);
     return 0;
 }
 } // namespace xlings::xim::lua_boundary

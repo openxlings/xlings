@@ -148,6 +148,32 @@ E2E SubosNetworkE2E__ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit{"Su
     expect(eq(proxy.connections.load(), 1)) << "direct probes cannot reach the proxy by bypassing the gate";
 }};
 
+// A hook's worker under net=proxy (session family design C1, S2b): started through luban.confine,
+// it runs the loopback gateway in the namespace bwrap made and hands each client over the bridge it
+// was given as a handle; the one exit is still the declared proxy.
+E2E SubosNetworkE2E__AHooksWorkerReachesTheNetworkOnlyThroughTheDeclaredProxy{"SubosNetworkE2E.AHooksWorkerReachesTheNetworkOnlyThroughTheDeclaredProxy", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-PROXY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-PROXY"}, [] {
+    if (!fs::is_regular_file("/usr/bin/curl")) skip((std::ostringstream{} << "curl HTTP probe unavailable").str());
+    ProxyFixture proxy;
+    Box box;
+    const auto configured = box.home.xlings({"subos", "config", "box", "--sandbox", "dev", "--proxy", proxy.url()});
+    expect(fatal(eq(configured.exit_code, 0))) << configured.transcript();
+    const auto script = box.home.root() / "fetch.lua";
+    tk::write_file(script,
+        "function xpkg_main()\n"
+        " local p = assert(io.popen([[/usr/bin/curl --max-time 10 --silent --show-error "
+        "http://must-not-resolve-on-host.invalid/payload]]))\n"
+        " local body = p:read('*a'); p:close()\n"
+        " assert(body == 'through-declared-proxy', 'the hook did not reach the declared proxy: ' .. body)\n"
+        "end\n");
+    const auto run = box.home.xlings({"script", script.string()}, {{"XLINGS_ACTIVE_SUBOS", "box"}});
+    expect(eq(run.exit_code, 0)) << run.transcript();
+    proxy.finish();
+    expect(static_cast<bool>(proxy.error.empty())) << proxy.error;
+    std::lock_guard guard{proxy.mutex};
+    expect(fatal(eq(proxy.domains.size(), 1)));
+    expect(eq(proxy.domains.front(), "must-not-resolve-on-host.invalid"));
+}};
+
 E2E SubosNetworkE2E__NatAuditsConnectAndDnsPortRequestsBeforeContinuing{"SubosNetworkE2E.NatAuditsConnectAndDnsPortRequestsBeforeContinuing", tag{"area:subos"}, tag{"medium"}, clause{"OBS-NET"}, clause{"ISO-NET-NAT"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:OBS-NET"}, clause{"isolation:ISO-NET-NAT"}, clause{"isolation:OBS-EXEC"}, [] {
     Box box;
     const auto run = box.home.xlings({"subos", "exec", "box", "--sandbox=private", "--observe", "full",
