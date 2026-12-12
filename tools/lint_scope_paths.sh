@@ -9,7 +9,9 @@
 # else is a second answer to "where does this scope keep it", which is how one reader followed a
 # layout the others had left (#764).
 #
-# Flagged in xlings' and Luban's code (tests describe the layout from outside and are not checked):
+# Flagged in xlings' and Luban's code. Not checked: tests, which describe the layout from outside, and
+# luban/os/window, which may import only base (luban/DEPENDENCIES.toml) and looks for the fonts a home
+# installed as a program outside xlings would.
 #   - `"xlings.toml"` joined to a directory, `".xlings"` followed by `"subos"`, `".xlings.json"` or
 #     `"data"`, outside src/core/view;
 #   - `"subos"` joined to a directory (`/ "subos" /`, or at the end of a path), and `"config"`,
@@ -31,7 +33,7 @@ while IFS= read -r hit; do
   echo "::error::a home environment's place joined outside HomeView (use xlings.subos.home_view): $hit"
   bad=$((bad + 1))
 done < <(grep -rnE "$home" "${dirs[@]}" --include='*.cpp' --include='*.cppm' 2>/dev/null \
-           | grep -v -e '^modules/subos/src/model/home_view.cppm:' -e '^src/core/view/' || true)
+           | grep -v -e '^modules/subos/src/model/home_view.cppm:' -e '^src/core/view/' -e '^luban/os/window/' || true)
 
 if [ "$bad" -ne 0 ]; then
   echo "lint_scope_paths: $bad finding(s)"
