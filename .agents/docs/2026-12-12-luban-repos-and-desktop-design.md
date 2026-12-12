@@ -1,6 +1,6 @@
 # 补充方案：Luban OS 的仓库划分与平台无关的桌面
 
-- 日期：2026-12-12。状态：**评审中**。
+- 日期：2026-12-12。状态：**已定**（D45 到 D51 采纳，2026-12-13）。
 - 补充的主方案：`2026-12-11-ecosystem-unified-design.md`（§12、§13.1、§13.5、§20、§25）；参考架构
   `2026-12-11-ecosystem-reference-architecture-design.md`（D41、D42、D44）；桌面第二部分
   `2026-10-13-luban-os-desktop-part2-design.md`（xdesk 家族与独立复用）。
@@ -249,8 +249,8 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | D47 | openhal 的规范迁到 `openlifa/openhal`（本轮）；实现集中在 `luban-os/hal` | 规范与实现同仓；实现分散在 luban 与 xdesk | 采纳 |
 | D48 | 桌面的两条边界：下边 openhal，上边窗口是 opensal surface 加 `Toplevel`；合成器只合成 surface，Wayland 是窗口来源的适配器 | 只在 xdesk 内部抽一个窗口接口而 Wayland 仍是核心；每个平台一个合成器 | 采纳 |
 | D49 | 窗口显示提供者 `luban.hal.window` 与嵌套运行在本轮 | 放到以后 | 采纳 |
-| D50 | 宿主原生窗口的适配器支持放置与合成两种模式，由适配器声明，缺省放置 | 只做一种 | 建议 |
-| D51 | 实现仓库名 `luban-os/hal`，模块 `luban.hal.*` | `openhal-impl`、`openhal-providers` | 建议 |
+| D50 | 宿主原生窗口的适配器支持放置与合成两种模式，由适配器声明，缺省放置 | 只做一种 | 采纳 |
+| D51 | 实现仓库名 `luban-os/hal`，模块 `luban.hal.*` | `openhal-impl`、`openhal-providers` | 采纳 |
 
 ## 9. 风险与待核对
 
@@ -263,7 +263,7 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | Q5 | 宿主原生窗口在 macOS、Windows 上要系统权限 | 不在本轮；适配器的设计单独成文 |
 | Q6 | base 收下 opensal、openbus、xbus 等之后变大，xlings 会不会因此多依赖 | base 里每个包是独立的 mcpp 包，xlings 只拉取它声明的那些；准入规则（两个及以上的使用者）防止 base 变成杂物间 |
 | V30 | 待核对：`luban.hal.window` 在 macOS、Windows 的 CI 上能否以隐藏窗口运行 | 本轮的 hal CI 回答 |
-| V31 | 待核对：wlroots 0.20 的缓冲区能否不经拷贝交给与平台无关的合成（pixman 与 GLES 两种渲染器） | J6 的第一步回答 |
+| V31 | 待核对：wlroots 0.20 的缓冲区能否不经拷贝交给与平台无关的合成（pixman 与 GLES 两种渲染器） | J6a 回答 |
 
 ## 10. 多角度检查
 
@@ -279,23 +279,58 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | 一致性 | 与主方案、D41、D42、D44 是否一致 | D45 修订主方案 §13.1 的仓库数，理由是 §1.2 的依赖与 §1.3 的抽象；规范归 openlifa 同 D41；命名同 D44 |
 | 无感升级 | 用户需要做什么 | 不需要；索引里的包与路径不变 |
 
+
 ## 11. 实施计划与任务依赖
 
-编号 J，避开主方案已用的 L（luban 的导出）与 K（机器）。base 与 luban 仍在主方案的两个导出点导出（§26.3：导出点一
-B0–B3，导出点二 L0–L5）；本方案让 base 在导出点一之前收下它新增的包，让 xdesk 与 hal 和 luban 一起在导出点二导出。
+编号 J，避开主方案已用的 L（luban 的导出）与 K（机器）。本方案的任务挂在主方案的两个导出点上（§26.3）：导出点一
+（B0）之前 base 收下它新增的包；导出点二（L0）与 luban 一起导出 xdesk 与 hal。
 
-| 任务 | 内容 | 依赖 | 验收 |
-|---|---|---|---|
-| J0 | 本方案；主方案追加"补充一"并在 §13.1 注明修订 | — | 评审通过 |
-| J1 | 断开反向依赖：`xdesk.term` 改为 base 的 `luban.term`；`opensal-wlr` 从 `xdesk.os` 拿的改用 `mcpplibs.os`；lint：luban 不导入 xdesk | J0 | 构建与测试不变；lint 通过 |
-| J2 | 归位：opensal、openbus、xbus、telemetry 进 base；openwx 随 xdesk；§3.4 的规则进 `lint_layer_deps` | J1 | lint 通过；全部测试不变；在导出点一（B0）之前完成 |
-| J3 | openhal：`luban/specs/openhal` 迁到 `openlifa/openhal`（0.6）；本仓库改按 git 加提交依赖它 | J0 | 一致性套件在组织的仓库通过；本仓库不再有 openhal 的副本 |
-| J4 | hal：`openhal-host`、`openhal-emu` 移到 `luban/hal`（导出前的位置）；从 `os/window` 抽出 `luban.hal.window`；`luban.hal.host` 提供虚拟 display | J2、J3 | `HAL-WINDOW-DISPLAY`；Luban 的窗口改用它后行为不变 |
-| J5 | opensal 0.8 `Toplevel` 与一致性用例 | J2 | `OPENSAL-TOPLEVEL` |
-| J6 | xdesk：输出改为 openhal display；切出 xdesk-wm、xdesk-core、xdesk-shell；现在的合成器改为 xdesk-wayland 来源（同进程不拷贝） | J4、J5 | 交互用例不变；`XDESK-FRAMES-EQ`；`XDESK-CORE-PORTABLE`；`XDESK-NESTED`；V31 |
-| J7 | CI：xdesk 与 hal 三个平台的线；luban 的桌面场景改用 xdesk 的产物 | J6 | 全部通过 |
-| J8 | 导出：xdesk 与 hal 在导出点二与 luban（L0）一起，用 `tools/split/export.sh` 带历史导出；互相按 git 加提交依赖 | J7、L0 的前置 | 各自的仓库里 CI 通过；本仓库改依赖它们 |
-| 后续 | 共享缓冲区（§5.2）→ 远程来源；`luban.hal.drm` 与 `xdesk-session`；宿主原生窗口的适配器（D50）；UI 框架替换 xdesk-shell | J8 | 各自的设计 |
+### 11.1 两条安排
 
-关键路径：J0 → J1 → J2 → J4 → J6 → J7 → J8。J3 与 J1、J2 并行；J5 与 J4 并行。J2 落在主方案的导出点一之前，J8 落在
-导出点二，不改变主方案的关键路径的顺序，只给导出点二多加了两个仓库。
+- **导出只等边界，不等重构。** 一个仓库能导出，要的是边界清楚：没有反向依赖（J1），共用的在 base（J2），它自己的
+  内容齐了（J3、J4）。xdesk 内部的结构（J6）不是导出的条件；合成器的重构在 xdesk 自己的拆分分支上进行。合成器的
+  重构是本方案最大的风险（Q1），让它挡在导出点二之前，就是让它挡在主方案的关键路径上。这与主方案 D18 一致：导出
+  发生在重排的中途，导出之后的改动是新仓库分支上的 commit。
+- **跨仓库的移动在导出之前做。** J4 把 Luban 窗口里 SDL3 的一侧移到 hal：导出之前它是一棵树里的一个 commit；导出
+  之后是两个仓库的分支各一个 commit，还要带历史追加（主方案 §26.3）。所以 J4 在导出点二之前，J6 在之后。
+
+### 11.2 任务表
+
+| 任务 | 内容 | 依赖 | 在哪条分支 | 验收 |
+|---|---|---|---|---|
+| J0 | 本方案；主方案追加"补充一"，§13.1 注明修订 | — | xlings | 已定（2026-12-13） |
+| J1 | 断开反向依赖：`xdesk.term` 改为 base 的 `luban.term`（`host/luban-os` 的 10 处随改）；`opensal-wlr` 从 `xdesk.os` 拿的改用 `mcpplibs.os`；`lint_layer_deps` 加"luban 不导入 `luban.xdesk.*`、xdesk 不导入 `luban.os*`" | J0 | xlings（`base/`、`luban/` 目录） | 构建与全部测试不变；lint 通过 |
+| J2 | 归位：opensal、openbus（规范）、xbus（服务）、telemetry 进 `base/`，模块按 D44 命名，旧模块名不留；openwx 随 xdesk；§3.4 的表写进 `lint_layer_deps`（`LAYER-REPO-RULES`） | J1 | xlings | lint 通过；全部测试不变；在导出点一（B0）之前完成 |
+| J3 | openhal 的规范迁到 `openlifa/openhal` 0.6：`SPEC.md`、类型模块、一致性套件；`openhal.clipboard@0.6`，`luban.clipboard@1` 作别名到 2027.4；本仓库删除副本，改按 git 加提交依赖它 | J0；组织的权限（Q4） | `openlifa/openhal`（新）、xlings | 一致性套件在组织的仓库通过；本仓库没有 openhal 的副本；别名有用例 |
+| J4 | hal 成形（导出前的位置 `luban/hal/`）：`openhal-host`、`openhal-emu` 移入，改名 `luban.hal.host`、`luban.hal.emu`；从 `os/window` 抽出 `luban.hal.window`（SDL3 的一侧：窗口作为 display 与 input）；`luban.hal.host` 提供虚拟 display；Luban 的窗口改用 `luban.hal.window` | J2；J3 不是前提（迁出之前用本仓库的那一份，迁出是一次依赖行的改变） | xlings | `HAL-WINDOW-DISPLAY`；Luban 窗口的现有用例不变；V30 在三个平台有结论 |
+| J5 | opensal 0.8：可选接口 `Toplevel` 与一致性用例 | J2；导出点一之后是 base 分支上的 commit | base | `OPENSAL-TOPLEVEL` |
+| J8 | 导出 xdesk 与 hal：与 L0 同一个 checkpoint，`tools/split/export.sh` 带历史导出到 `luban-os/xdesk`、`luban-os/hal` 的拆分分支；各自的清单、lint 与 CI（三个平台构建并跑现有的测试）；luban 改按 git 加分支依赖 hal，桌面场景取 xdesk 分支的产物；xlings 分支删除这两部分（随 X6b） | J1 到 J4；导出点二的条件（X3b、X3c、X3e、X3f）；T0 | xdesk、hal（新）、luban、xlings | 两个新仓库的 CI 通过；luban 分支全量通过 |
+| J6a | 合成器重构前的两件事：V31 的实测（wlroots 0.20 的缓冲区能否不经拷贝交给与平台无关的合成，pixman 与 GLES 各一次）；`XDESK-FRAMES-EQ` 记下拆分前固定场景的画面 | J8 | xdesk | V31 有结论；为否时回到本方案 §4.4 与 Q2 重新评估同进程的前提，再开始 J6b |
+| J6b | 输出改为 openhal display：经 `luban.hal.window`（嵌套）与 `luban.hal.host` 的虚拟 display；wlroots 的输出后端退出合成的路径 | J6a、J4 | xdesk | 交互用例不变；`XDESK-FRAMES-EQ` |
+| J6c | 切出 `xdesk-wm`、`xdesk-core`、`xdesk-shell`：核心包不导入任何适配器与平台的 C 库（§3.4 的 lint） | J6b | xdesk | 同上；核心包在三个平台构建并通过单元测试（假窗口来源），`XDESK-CORE-PORTABLE` |
+| J6d | 现在的 wlroots 部分收成窗口来源 `xdesk-wayland`：每个 Wayland 窗口是一个 opensal surface 加 `Toplevel`，同进程传缓冲区的引用 | J6c、J5 | xdesk | 交互用例不变；`XDESK-FRAMES-EQ`；帧时间的基准与拆分前比较（Q2） |
+| J6e | 嵌套运行：xdesk 在另一个桌面里以一个窗口运行并显示一个 Wayland 应用 | J6d | xdesk | `XDESK-NESTED` |
+| J7 | CI 的终态：xdesk 核心三个平台的线；hal 的 `window` 提供者三个平台无头运行；luban 的桌面场景改用 xdesk 分支的产物；三个仓库各自的 `LAYER-REPO-RULES` | J6e | xdesk、hal、luban | 全部通过；主方案闸 G2 的条件之一 |
+| 后续 | 共享缓冲区（§5.2）→ 远程来源；`luban.hal.drm` 与 `xdesk-session`；宿主原生窗口的适配器（D50）；UI 框架替换 `xdesk-shell` | J7 | 各自的设计 | — |
+
+### 11.3 依赖与关键路径
+
+```mermaid
+flowchart LR
+  J0 --> J1 --> J2 --> EP1{{导出点一 B0}}
+  J0 --> J3
+  J2 --> J4
+  EP1 --> J5
+  J1 & J2 & J3 & J4 --> J8
+  EP2{{导出点二的条件 X3b X3c X3e X3f}} --> J8
+  J8 --> J6a --> J6b --> J6c --> J6d --> J6e --> J7 --> G2{主方案 G2}
+  J4 --> J6b
+  J5 --> J6d
+```
+
+- **挂在主方案关键路径上的只有 J1、J2**：它们在导出点一之前，与 X2c、X2d、X3d 同时进行，工作量是移动与改名。
+- **J3、J4、J5 不在关键路径上**：它们在导出点一与导出点二之间，与主方案的波次 2（X3a 到 X3f）同时进行；J3 需要
+  组织的权限，迟了也只推迟一次依赖行的改变，不挡 J4。
+- **导出点二之后，桌面的线（J6a 到 J7）与主方案的三条线（X3g 到 X3i、X4、X5）以及机器的线同时进行，在 G2 汇合。**
+  它很可能是这几条里最长的一条（合成器 12,397 行）；J6a 的结论出来时估计它的长度，长于 X5 的那条时它成为关键路径，
+  在那个 checkpoint 写进主方案 §26.6。

@@ -2160,11 +2160,11 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 波次 | xlings 分支 | base 分支 | luban 分支 | 其他分支 | 结束的标志 |
 |---|---|---|---|---|---|
 | 0 探明 | X0、E0、S1、S2；S3、K0（规范写在 `luban/specs`） | — | — | U0；U5（cmdline）；P1 到 P3（libxpkg）；U1（mcpp）；T0 | 闸 G1 |
-| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口）；U7（ftxui 的上游模块） | `base/` 的 lint 通过 |
+| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d；J1、J2（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口）；U7（ftxui 的上游模块） | `base/` 的 lint 通过 |
 | 导出点一 | X6a | B0、B1、B2 | — | — | base 分支三个系统上通过；xlings 分支换依赖后全量通过 |
-| 2 作用域与接口 | X3a、X3b、X3c、X3e、X3f | 随改 | — | — | `luban/` 对 xlings 只经接口（lint） |
-| 导出点二 | X6b | — | L0、L1 | N1 | luban 分支在新仓库里通过 |
-| 3 并行 | X3g、X3h、X3i；X4a、X4b；X5a、X5b、X5c | 随改；B3 | L2、L3、L4、L5；呈现者一侧；K1a 到 K1d、K2a、K2b | I1 到 I3；U4 | 闸 G2 |
+| 2 作用域与接口 | X3a、X3b、X3c、X3e、X3f；J4（`luban/hal/` 目录） | 随改；J5 | — | J3（`openlifa/openhal`） | `luban/` 对 xlings 只经接口（lint） |
+| 导出点二 | X6b | — | L0、L1；J8（xdesk、hal 两个仓库） | N1 | luban、xdesk、hal 分支在新仓库里通过 |
+| 3 并行 | X3g、X3h、X3i；X4a、X4b；X5a、X5b、X5c | 随改；B3 | L2、L3、L4、L5；呈现者一侧；K1a 到 K1d、K2a、K2b；xdesk 分支 J6a 到 J6e，J7 | I1 到 I3；U4 | 闸 G2 |
 | 4 验证 | X7；候选产物 | — | 对候选的机器线 | — | 闸 G3 |
 | 5 合入 | M2 | M1 | M3 | 上游库先合先发；索引 I4 | 另行决定（§26.5）；闸 G4 |
 
@@ -2237,6 +2237,19 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | X6 | 分两步，各在一个导出点：X6a 删除 `base/`，按分支依赖 base；X6b 删除 `luban/`，归档里不再有 Luban 的程序，迁移步骤（§15） | X6a：B0；X6b：L0 | 用上一个发布做出的 home（带一个 Luban 系统）用候选产物升级的 e2e 通过 |
 | X7 | 发布流程（一个打包 job、入口按系统构建、签名、okb）、CI 的最终形态、文档、三个仓库的 `AGENTS.md` | X6 | candidate-install 在三个系统上通过 |
 
+**仓库与桌面（补充一 §11，D45 到 D51）**
+
+| 任务 | 内容 | 依赖 | 完成标准 |
+|---|---|---|---|
+| J1 | 断开 luban 对 xdesk 的两条反向依赖（`xdesk.term`、`xdesk.os`）；lint | — | 构建与测试不变 |
+| J2 | opensal、openbus、xbus、telemetry、term 进 `base/`；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 在 B0 之前；`LAYER-REPO-RULES` |
+| J3 | openhal 的规范迁到 `openlifa/openhal` 0.6，本仓库改按 git 加提交依赖 | 组织的权限 | 一致性套件在组织的仓库通过 |
+| J4 | `luban/hal/`：openhal-host、openhal-emu 移入；从 `os/window` 抽出 `luban.hal.window`；虚拟 display | J2 | `HAL-WINDOW-DISPLAY`；V30 |
+| J5 | opensal 0.8 `Toplevel` | J2（导出点一之后在 base 分支） | `OPENSAL-TOPLEVEL` |
+| J8 | xdesk 与 hal 在导出点二与 L0 一起导出；各自的 CI | J1 到 J4、X3b、X3c、X3e、X3f、T0 | 两个新仓库通过；luban 按分支依赖 hal |
+| J6a–J6e | xdesk 分支上：V31 与画面基线；输出改为 openhal display；切出 wm、core、shell；Wayland 收成来源；嵌套运行 | J8；J6b 要 J4，J6d 要 J5 | `XDESK-FRAMES-EQ`、`XDESK-CORE-PORTABLE`、`XDESK-NESTED`；交互用例不变 |
+| J7 | xdesk、hal、luban 的 CI 终态；luban 的桌面场景用 xdesk 分支的产物 | J6e | G2 的条件之一 |
+
 **收口**
 
 | 任务 | 内容 | 依赖 | 完成标准 |
@@ -2261,12 +2274,13 @@ flowchart LR
     X1 --> X2a --> X2b --> X3d
     X2a --> X2c --> X2d
     X2c --> X3d
+    J1 --> J2
   end
   X0 --> X1
   S1 --> X2b
   U5 --> X2c
   X3d -.-> U6
-  X2d & X3d & T0 --> E1{{导出点一: B0-B2, X6a}}
+  X2d & X3d & J2 & T0 --> E1{{导出点一: B0-B2, X6a}}
   subgraph W2[2 作用域与接口 · xlings 分支]
     X3a --> X3b --> X3e
     X3a --> X3c
@@ -2274,7 +2288,15 @@ flowchart LR
   end
   E1 --> X3a
   S1 & S2 --> X3a
-  X3c & X3e & X3f --> E2{{导出点二: L0-L1, X6b, N1}}
+  J2 --> J4
+  E1 --> J5
+  X3c & X3e & X3f & J3 & J4 --> E2{{导出点二: L0-L1, X6b, N1, J8}}
+  subgraph W3d[3 · xdesk 分支 · 桌面]
+    J6a --> J6b --> J6c --> J6d --> J6e --> J7
+  end
+  E2 --> J6a
+  J4 --> J6b
+  J5 --> J6d
   subgraph W3x[3 · xlings 分支]
     X3g --> X3h --> X3i
     X4a --> X4b
@@ -2300,7 +2322,7 @@ flowchart LR
   X4a --> X5b
   X3i & X4b --> X5c
   E1 --> B3
-  X5c & L45 & I & B3 & K1c & K1d & K2a & K2b --> G2{G2} --> X7 --> G3{G3} --> M[5 合入: M1, M2, M3, M4]
+  X5c & L45 & I & B3 & K1c & K1d & K2a & K2b & J7 --> G2{G2} --> X7 --> G3{G3} --> M[5 合入: M1, M2, M3, M4]
 ```
 
 - **关键路径**：X0，X1，X2a，X2c，X3d，导出点一，X3a，X3b，X3f，导出点二，X5a，X5b，X5c，G2，X7，G3。最长的两段是 X1
@@ -2313,6 +2335,10 @@ flowchart LR
 - **机器的线不在关键路径上**：它在 luban 分支，只在 G2 汇入；它的规范（S3）、核对（K0）与 D22 到 D24 是 K1a 的
   前提，不是 G1 的条件。K2 需要有硬件虚拟化的机器；托管的 runner 上没有时，
   按 V28 的结论在实机上做并留下记录，G2 不等 runner。
+- **仓库与桌面的线（补充一）**：J1、J2 与 X2c、X2d、X3d 同时进行，是导出点一的条件，工作量是移动与改名；J3、J4、J5
+  与波次 2 同时进行，J3、J4 是导出点二的条件；合成器的重构（J6a 到 J6e）在导出之后的 xdesk 分支上，不挡导出点二，
+  与 X5 的线、机器的线同时进行并在 G2 汇合。它可能是导出点二之后最长的一条，J6a 的结论出来时估计，长于 X5 的线时
+  写进 §26.6。
 - **上游的缺口**（U2、U3、U4、U6）与 mwrap 封装（U7）不在关键路径上的前提是它们小；一个缺口需要改 openkal 的规范时，它成为关键
   路径上的任务，在 G1 或发现它的 checkpoint 处单独评审。
 - **六个问题的位置**（附录 C）：E0、S2、U5 在波次 0 与其余并行；cmdline#21 在 X2c，#761 的收口在 X2a，#764 在 X3a，
@@ -2324,7 +2350,7 @@ flowchart LR
 | 闸 | 何时 | 通过的条件 | 不通过时 |
 |---|---|---|---|
 | G1 | X0、U0、S1、S2、E0 之后 | 每个编不过的依赖都有去处（上游修、换一个库、去掉）；规范评审通过（含新增的六章与 `xlings.toml`）；E0 的三组现象各有结论 | 回到本文修订受影响的章节，再开始波次 1 |
-| G2 | X5c 与 L2 到 L5 之后 | 联调清单上的同一组提交在三条拆分分支上全部通过（三个系统）；R9 的预算通过；§16.3 的检查全绿；E0 的三组现象不再出现；机器的最小模型 K1a 到 K1d、K2a、K2b 完成（K2 在没有硬件虚拟化的 runner 上时是实机上的记录，V28）；V2 到 V7、V9、V10、V14 到 V28 都有结论 | 不进入验证；在分支上解决 |
+| G2 | X5c 与 L2 到 L5 之后 | 联调清单上的同一组提交在三条拆分分支上全部通过（三个系统）；R9 的预算通过；§16.3 的检查全绿；E0 的三组现象不再出现；机器的最小模型 K1a 到 K1d、K2a、K2b 完成（K2 在没有硬件虚拟化的 runner 上时是实机上的记录，V28）；桌面的线到 J7（`XDESK-FRAMES-EQ`、`XDESK-CORE-PORTABLE`、`XDESK-NESTED`、`HAL-WINDOW-DISPLAY`、`OPENSAL-TOPLEVEL`、`LAYER-REPO-RULES`；V30、V31 有结论）；V2 到 V7、V9、V10、V14 到 V28 都有结论 | 不进入验证；在分支上解决 |
 | G3 | 各仓库的 PR 就绪（都未合入） | §26.4 的每个角度在它的平台上通过；candidate-install 在三个系统上通过；luban 的机器线对 xlings 的候选通过；每个 PR 一次多视角自我 review，没有未处理的发现 | 不提请合入 |
 | G4 | 发布之后 | §25.5 的每一项通过 | 修复并发补丁版本；不关闭 issue |
 
@@ -2382,7 +2408,8 @@ flowchart LR
 ### 26.1 规则
 
 - **两类仓库，两种做法。** 核心是 xlings 与 Luban：`openxlings/xlings`、`openxlings/libxpkg`，以及 `luban-os`
-  下的仓库（base、luban、luban-os、xim-pkgindex-luban）。它们在开发分支上进行，每个仓库保留一个 PR，本轮不合入。
+  下的仓库（base、luban、xdesk、hal、luban-os、xim-pkgindex-luban），以及随本轮从本仓库迁出的规范
+  `openlifa/openhal`（补充一）。它们在开发分支上进行，每个仓库保留一个 PR，本轮不合入。
   其余是通用的仓库——`mcpplibs/mcpp-index`、`mcpplibs/cmdline`、`openxlings/xim-pkgindex`、`mcpplibs/mwrap`、
   为 mwrap 新建的 `mcpplibs/<库>-m`、`mcpplibs` 下其他的库（`os`、`mtest`、`openkal-*`）与 `mcpp-community/mcpp`：
   它们的 PR 修的是自己的缺陷或补的是自己的能力，达到合入标准（CI 通过、评审过）就合入并发布，核心仓库再用
@@ -2451,7 +2478,10 @@ flowchart LR
 | `mcpplibs/<库>-m`（新，mwrap）与 `mcpplibs/mcpp-index` | U7：Luban 图形栈缺的封装；各自的条目 | `compat.<库>` |
 | `luban-os/base`（新） | B0 到 B3 | cmdline；有缺口的 mcpplibs 库 |
 | `openxlings/xlings` | E0、S1、S2、S3、K0、X0 到 X7（S3 的 openhal 部分在导出点二随 `luban/specs` 去 luban 仓库） | base、libxpkg；cmdline 经 base |
-| `luban-os/luban`（新） | L0 到 L5；呈现者一侧的变量、档位、F1 到 F5；机器的最小模型 K1a 到 K1d、K2a、K2b | base；xlings 分支的候选构建 |
+| `luban-os/luban`（新） | L0 到 L5；呈现者一侧的变量、档位、F1 到 F5；机器的最小模型 K1a 到 K1d、K2a、K2b | base、hal；xlings 分支的候选构建；桌面场景取 xdesk 分支的产物 |
+| `luban-os/hal`（新） | J8 导出；J7 的 CI | base；`openlifa/openhal` |
+| `luban-os/xdesk`（新） | J8 导出；J6a 到 J6e；J7 | base、hal |
+| `openlifa/openhal`（新） | J3 | — |
 | `luban-os/xim-pkgindex-luban`（新） | N1 | — |
 | `openxlings/xim-pkgindex` | I1 到 I3 | 用 xlings 的候选构建做检查 |
 
@@ -2461,8 +2491,8 @@ flowchart LR
 
 | 导出点 | 何时 | 这一步做什么 |
 |---|---|---|
-| 一：base | xlings 分支上 X2a 到 X2d 与 X3d 完成：`base/` 目录里已经是全部要去 base 的东西（opensubos 与 opencaps、`climodel`、提示、`hostdoor`、轻量环境的 kit 与 `confine`、`journal`、`guard`、`i18nkit`） | T0 带历史导出到 base 的拆分分支（B0）；B1、B2；同一个 checkpoint 里 xlings 分支删除 `base/`、改为按分支依赖（X6a） |
-| 二：luban | X3b、X3c、X3e、X3f 完成：`luban/` 对 xlings 只经接口 A、B、C（lint） | T0 导出到 luban 的拆分分支（L0、L1）；xlings 分支删除 `luban/`，归档不再带 Luban 的程序（X6b）；子索引导出（N1） |
+| 一：base | xlings 分支上 X2a 到 X2d 与 X3d 完成：`base/` 目录里已经是全部要去 base 的东西（opensubos 与 opencaps、`climodel`、提示、`hostdoor`、轻量环境的 kit 与 `confine`、`journal`、`guard`、`i18nkit`；补充一 J2 的 opensal、openbus、xbus、telemetry、term） | T0 带历史导出到 base 的拆分分支（B0）；B1、B2；同一个 checkpoint 里 xlings 分支删除 `base/`、改为按分支依赖（X6a） |
+| 二：luban、xdesk、hal | X3b、X3c、X3e、X3f 完成：`luban/` 对 xlings 只经接口 A、B、C（lint）；补充一的 J3、J4 完成 | T0 导出到 luban 的拆分分支（L0、L1），同一个 checkpoint 导出 xdesk 与 hal（J8）；xlings 分支删除 `luban/`，归档不再带 Luban 的程序（X6b）；子索引导出（N1） |
 
 - 导出之后，改 base 就是 base 分支上的 commit；涉及 Luban 一侧的工作（呈现者把变量放进会话、`sandbox` 之上的
   档位、F1 到 F5 在 root 视图上）是 luban 分支上的 commit。
@@ -2496,6 +2526,7 @@ flowchart LR
 | 受限的宿主 | 不能用非特权命名空间的 Ubuntu 24.04；无权限的 Windows；项目与 home 不在一个卷的 Windows | 对应的 runner | xlings、luban |
 | 隔离的强度 | 授权之外写不了；`network = false` 连不上；强制不了时不启动 | 三个系统，各自写明结论 | base、xlings |
 | 桌面与机器 | 虚拟显示；机器线（原 `luban-os-ci` 的 L2 到 L6） | Linux | luban |
+| 桌面的平台无关（补充一） | xdesk 核心的单元测试（假窗口来源）；hal 的提供者一致性与 `window` 的无头运行；嵌套运行；画面逐字节相同；分仓的依赖规则 | 核心与 hal：三个系统；Wayland 来源与嵌套：Linux | xdesk、hal、base |
 | 机器的最小模型 | K1 的那条路、VIEW-KERNEL-EQ、机器的失败码；K2 的启动 | K1：Linux（KVM）；K2：macOS、Windows 上有硬件虚拟化的机器（runner 没有时是实机上的记录，V28） | luban |
 | agent 走查 | §25.5 第 17 项：只读事件流与退出码 | Linux、Windows | xlings、luban |
 | 生态联动 | 用候选的 xlings 安装并运行 mcpp、gitany、mcppls；索引分支的配方检查 | 三个系统 | xim-pkgindex、xlings |
@@ -2539,8 +2570,7 @@ mtest 0.11.4 与 0.11.5（U2 的一部分，§16.1）、mcpp-index 的 compat.li
 | `image` 线 | 按计划到 X5c |
 | 合入 | 不在本轮之内（§26.5）。xlings 合入前，`mcpp.toml` 对 libxpkg 分支的依赖要换成它发布的版本 |
 
-**下一步**（按 §25.3 的关键路径）：X2b（宿主之门）、X2c、X2d、X3d 到导出点一；U1（mcpp 把索引的 `rev` 交给
-xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例分片）、U3（`mcpplibs.os` 的缺口）随各自的仓库发布。
+**下一步**：见本节末的"主线"。
 
 **2026-12-12 的进展。**
 
@@ -2597,6 +2627,40 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
 
 **余下。** X2c 的 SubOS kit（随 X3d）；X2d 的余下（命令里直接打印的错误与 `ErrorEvent` 改成提示，luban 的提示用同一个类型）；
 X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor 的清理（XT-8，随 X3g）、接口 B 的世代与呈现者）；X3b–X3i；X4a、X4b；X5a–X5c 与宿主之门的 D5；导出点一、二（B0–B3、L0–L5）。
+
+**2026-12-13 的状态。** 补充一定下（D45 到 D51），J0 完成，J1 到 J8 进入 §25 的波次与依赖图。本机的测试环境补齐之后，
+沙箱、根、域与用户视图的用例在本机全部运行（此前按"由 CI 判定"跳过）；本机仍跳过的只有三个需要 `/dev/net/tun` 的
+`nat` 用例（CI 的 linux-nat-root 与 unit-1 运行它们）与 Windows 布局的 CrossVolume。
+
+| 任务 | 状态 |
+|---|---|
+| 探明：E0、S1、S2、S3、K0、T0、U0、X0、U5 | 完成 |
+| P1–P3（libxpkg）、U1（mcpp） | 核心仓库的 PR，CI 通过；xlings 对 libxpkg 按分支依赖，合入前换成它发布的版本 |
+| X1（含 X1c 的台账与组闸）、X2a、X2b | 完成；X2b 的 D5 随 X5a |
+| U2、U3、U7 | U3 完成（`mcpplibs.os` 0.4.11 到 0.4.13）；U2 解决了三项（mtest 0.11.4 到 0.11.6，含 `gate --group`），`coverage --host`、按用例分片、`--host-args`、判定的理由、不认识的选项五项仍用 §16.1 的替代；U7 完成 ftxui，图形栈的封装在 L2 之前 |
+| X2c | 完成，除轻量环境的 SubOS kit（随 X3d） |
+| X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
+| X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
+| J1、J2 | 未开始；导出点一的条件 |
+| 导出点一（B0–B2、X6a） | 未开始；`luban-os/base` 仓库还没有建 |
+| X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
+| X3g | 声明先于选择完成（`SCOPE-PIN-PRECEDENCE`）；事务未开始 |
+| X3b、X3c、X3e、X3f、X3h、X3i、X4、X5、J3 到 J8、L、K、N1、I | 未开始 |
+
+**主线。** 按关键路径，每段一个 checkpoint、一次 CI：
+
+1. **导出点一就绪**：J1 → J2（移动与改名，在导出之前做，导出之后就是跨仓库的追加）→ X2d 的余下 → X3d 的轻量环境
+   kit（连同 X2c 的 SubOS kit），这是导出点一之前最大的一块。
+2. **导出点一**：建 `luban-os/base`，T0 带历史导出（B0 到 B2）；xlings 分支删除 `base/`，按分支依赖它（X6a）；三个系统
+   与 aarch64 全量通过。
+3. **作用域与接口**（xlings 分支）：X3a 的余下 → X3b → X3c、X3e、X3f；同时 J4（`luban/hal/`）、J5（base 分支）、J3
+   （`openlifa/openhal`）。
+4. **导出点二**：luban、xdesk、hal 三个仓库（L0、L1、J8）、X6b、N1。
+5. **并行到 G2**：xlings 分支 X3g → X3h → X3i、X4a → X4b、X5a → X5b → X5c；luban 分支 L2 到 L5 与机器 K1、K2；xdesk 分支
+   J6a 到 J6e → J7；索引 I1 到 I3。然后 X7、G3。
+
+需要先问的（§26.1，对外公开的新东西）：建 `luban-os/base`（第 2 段）；建 `openlifa/openhal` 并按组织的流程迁入（J3）；
+建 `luban-os/xdesk`、`luban-os/hal`、`luban-os/xim-pkgindex-luban`（第 4 段）。`luban-os/luban` 已经存在。
 
 ## 附录 A：多角度检查的记录
 
@@ -2701,7 +2765,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 
 ## 补充一：Luban OS 的仓库划分与平台无关的桌面（2026-12-12）
 
-全文：`2026-12-12-luban-repos-and-desktop-design.md`（评审中）。这里写它改变了本文的什么。
+全文：`2026-12-12-luban-repos-and-desktop-design.md`（已定，D45 到 D51 采纳）。这里写它改变了本文的什么。
 
 **为什么补充。** 本文 §13.1 把 Luban 定为一个仓库（xdesk 在内），理由是 §2.3 的共改。拆分 base 与 luban 的工作量出
 来之后，代码给出了另外两件事：xdesk 依赖系统的规范与服务，系统反过来只借了 xdesk 的两个内部库（`xdesk.term`、
@@ -2716,7 +2780,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | R1：base 的准入是"两边都链接" | "两个及以上的仓库使用"；opensal、openbus、xbus、telemetry、term 因此进 base（D46） |
 | §13.2：openhal-host、openhal-emu 留在 Luban | 移到 hal，加上窗口提供者 `luban.hal.window`（D47、D49） |
 | §12、桌面第二部分：xdesk 是一个 wlroots 合成器 | xdesk 是平台无关的桌面：下边 openhal，上边每个窗口是一个 opensal surface（新可选接口 `Toplevel`）；合成器只合成 surface，Wayland 是窗口来源的适配器（D48） |
-| §25：导出点一（B0–B3）、导出点二（L0–L5） | 增加 J0 到 J8（补充一 §11）：J2 在导出点一之前把新增的包交给 base；xdesk 与 hal 在导出点二与 luban 一起导出（J8）；关键路径的顺序不变 |
+| §25：导出点一（B0–B3）、导出点二（L0–L5） | 增加 J0 到 J8（补充一 §11，§25.2 的"仓库与桌面"）：J1、J2 在导出点一之前把新增的包交给 base；J3、J4 在导出点二之前；xdesk 与 hal 在导出点二与 luban 一起导出（J8）；合成器的重构 J6a 到 J6e 在导出后的 xdesk 分支上，与 X5 的线并行，J7 是 G2 的条件。导出点的顺序与条件之外的关键路径不变 |
 
 **不变的。** 依赖仍是一棵树：xlings 只依赖 base；luban 对 xlings 只在运行与测试时依赖已发布的版本；规范归 openlifa
 （D41）；命名按 D44。Luban OS 没有桌面也完整可用，桌面是一个系统按会话选择的包。已发布的包名、会话、配置与总线上的
