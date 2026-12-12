@@ -73,7 +73,7 @@ try {
   if ((Get-FileHash -Algorithm SHA256 $pathShim).Hash -ne (Get-FileHash -Algorithm SHA256 $installed).Hash) {
     throw "subos\current\bin\xlings.exe does not match the replaced entry binary (#615)"
   }
-  $fixture = Join-Path $repoRoot "tests\candidate-install\candidate-helper.lua"
+  $fixture = Join-Path $repoRoot "tests\e2e\candidate-install\candidate-helper.lua"
   & $installed config --add-xpkg $fixture
   if ($LASTEXITCODE -ne 0) { throw "fixture import failed" }
   $search = & $installed search candidate-helper | Out-String

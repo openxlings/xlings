@@ -378,7 +378,7 @@ jobs:
         run: |
           $hash = (Get-FileHash -Algorithm SHA256 "build\release.zip").Hash.ToLowerInvariant()
           "$hash  release.zip" | Set-Content "build\release.zip.sha256"
-          & "$env:GITHUB_WORKSPACE\tests\candidate-install\smoke.ps1" -Archive "build\release.zip" -Sidecar "build\release.zip.sha256"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\candidate-install\smoke.ps1" -Archive "build\release.zip" -Sidecar "build\release.zip.sha256"
 
       # ── Phase 3: E2E Tests ─────────────────────────────────────
 
@@ -416,7 +416,7 @@ jobs:
       - name: "E2E-03: Quick Install Smoke"
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE\tests\scripts\test_quick_install.ps1"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\install\test_quick_install.ps1"
 
       - name: "E2E-04: Release Subos + d2x"
         shell: pwsh
