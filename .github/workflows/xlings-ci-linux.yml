@@ -196,13 +196,12 @@ jobs:
         if: failure()
         run: bash tools/ci/diagnose_mcpp.sh
 
-  # The image line (design 2026-12-11 §8, §9.2, X0): xlings built as an openkal
-  # image. Allowed to fail until X5c makes it required; its summary is the gap
-  # list (what does not build yet, and where it goes).
+  # The image line (design 2026-12-11 §8, §9.2, X0; session family S6): xlings
+  # built as an openkal image, packed (okld check) and run on the platform's
+  # runner. Required: its summary says what stopped it when it fails.
   image:
     needs: plan
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -216,7 +215,7 @@ jobs:
           # of refuses the sysroot update ("unobserved entry preserved").
           mcpp-cache: mcpp-v4-ci-image-
 
-      - name: Build the image (x86_64-openkal)
+      - name: Build, pack and run the image (x86_64-openkal)
         run: bash tools/ci/image_trial.sh x86_64-openkal
 
   # The Luban OS app's, xdesk's and the pointer theme's release payloads, as

@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 实施中：S1、S2a、S3a、C1、S2b、S2c、S5、S3b、S4、S3c、U-S2 完成（镜像的拒绝由 37 个降到 10 个；会话的连接是通道，没有描述符号码）；S6 待做 |
+| 状态 | 实施中：S1、S2a、S3a、C1、S2b、S2c、S5、S3b、S4、S3c、S6、U-S2 完成（镜像的拒绝由 37 个降到 10 个；会话的连接是通道，没有描述符号码） |
 | 上位设计 | `2026-12-11-ecosystem-reference-architecture-design.md` §4.4（D37、D39）、§6.1（D40）、§8（D36）、§10.2（M7）；`2026-12-12-host-door-design.md` |
 | 完成的标志 | `x86_64-openkal` 的 xlings 镜像通过 `okld check`（今天拒绝 37 个名字）；钩子的隔离不弱于今天（现有 e2e）；三个系统的 CI 一次 |
 
@@ -135,4 +135,4 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | U-S | 上游的一次发布：openkal 0.26.4（`KAL_TERM_PASS_OUTPUT`：规范、linux、macos、windows、musl、镜像的绑定），`mcpplibs.os` 0.4.12（`raw_options::pass_output`、`channel::stream::standard`），平台组 0.32.6，索引 | — | 各仓库的 CI；xlings 照新版本构建 |
 | U-S2 | `mcpplibs.os` 0.4.13：`spawn_options` 的给定流（`in_stream`、`out_stream`、`err_stream`），`wait` 分片等待（§2a）；发布、镜像、索引 | U-S | os 的 CI（`process_given_streams`、`process_ended_while_waited`）；xlings 照新版本构建 |
 | S3c | 脱离终端的监督者是一个启动的程序（`__session-supervise`，没有控制终端、不绑在调用者上），Launch 与根视图的状态经通道交给它，它在自己那里做出根视图的函数（函数不跨程序），两次复制删去 | S4 | `subos start`/`stop` 的 e2e 通过；Launch 原样往返的单元测试（SES-DETACHED-PROGRAM）；监督者不再复制 |
-| S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |
+| S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次。完成：`x86_64-openkal` 的镜像链接、打包（`mcpp pack --pkg-format okb`，其中 `okld check` 无拒绝）并经平台的运行器回答 `--version`；CI 的镜像作业不再允许失败 |

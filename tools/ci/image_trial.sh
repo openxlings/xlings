@@ -1,21 +1,43 @@
 #!/usr/bin/env bash
-# X0 (design 2026-12-11 §25.2): build xlings as an openkal image and list what does
-# not build yet. Until X5c the image line may fail; its gap list is the output.
+# The image line (design 2026-12-11 §8, X0; session family design S6): build xlings as
+# an openkal image, pack it (the packing checks every name the image imports: okld
+# check) and run it through the platform's runner. It is required; when it fails, the
+# summary lists what does not build or link and where it stopped.
 #
 #   tools/ci/image_trial.sh [<target>]      (default x86_64-openkal)
 #
-# Writes the gap list to $GITHUB_STEP_SUMMARY when it is set, and exits with the
-# build's status.
+# Writes the summary to $GITHUB_STEP_SUMMARY when it is set, and exits with the first
+# failing step's status.
 set -uo pipefail
 target="${1:-x86_64-openkal}"
 log="$(mktemp)"
 mcpp build --target "$target" >"$log" 2>&1
 rc=$?
+packed=""
+ran=""
+if [[ $rc -eq 0 ]]; then
+  # The bundle a release ships: packing refuses an image whose imports nothing provides.
+  out="$(mktemp -d)"
+  if mcpp pack --target "$target" --pkg-format okb -o "$out/" >>"$log" 2>&1; then
+    packed="$(ls "$out"/*.okb 2>/dev/null | head -1)"
+  else
+    rc=$?
+  fi
+fi
+if [[ $rc -eq 0 ]]; then
+  # The image starts and answers on the platform's runner.
+  if ran="$(mcpp run --target "$target" -- --version 2>>"$log" | tail -1)" && [[ "$ran" == xlings* ]]; then
+    :
+  else
+    rc=1
+    echo "the image did not answer --version (it said: ${ran:-nothing})" >>"$log"
+  fi
+fi
 {
   echo "### Image line: \`$target\` (X0)"
   echo
   if [[ $rc -eq 0 ]]; then
-    echo "Built."
+    echo "Built, packed ($(basename "$packed"), okld check passed) and run: $ran"
   else
     echo "Did not build (exit $rc). The packages it stopped in, and their first errors:"
     echo
