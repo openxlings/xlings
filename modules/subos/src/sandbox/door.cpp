@@ -48,7 +48,11 @@ hd::Client& client() {
     static hd::Client c = [] {
         if constexpr (os::is_image) {
             if (const char* door = std::getenv("XLINGS_DOOR"); door && *door)
-                return hd::Client{hd::start(fs::path(door), {"__door"})};
+            {
+                std::vector<std::pair<std::string, std::string>> env;
+                for (auto& [k, v] : platform::environment()) env.emplace_back(k, v);
+                return hd::Client{hd::start(fs::path(door), {"__door"}, std::move(env))};
+            }
             return hd::Client{hd::unreachable("no host door program here (XLINGS_DOOR is not set)")};
         } else {
             static const hd::Provider p = luban::hostdoor::host::provider();

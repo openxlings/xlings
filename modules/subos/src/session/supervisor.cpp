@@ -872,6 +872,7 @@ int host(const HomeView& home, Launch L) {
     os::process::spawn_options o;
     o.program = platform::get_executable_path();
     o.args = {"__session-supervise"};
+    platform_impl::with_live_environment(o);
     o.input_channel = &theirs;
     if (output) o.out_stream = o.err_stream = &output;
     else o.out = o.err = os::process::stdio::null;

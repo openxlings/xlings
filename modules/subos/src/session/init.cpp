@@ -235,6 +235,7 @@ int network_holder(std::span<const std::string> args) {
     os::process::spawn_options o;
     o.program = *std::next(dash);
     o.args.assign(std::next(dash, 2), args.end());
+    platform_impl::with_live_environment(o);
     o.in = o.out = o.err = os::process::stdio::inherit;   // its input is the start's channel
     o.bound_lifetime = true;
     auto backend = os::process::process::spawn(o);

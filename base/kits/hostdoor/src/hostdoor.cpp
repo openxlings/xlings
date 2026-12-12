@@ -149,7 +149,8 @@ std::unique_ptr<Transport> in_process(const Provider& provider) { return std::ma
 std::unique_ptr<Transport> unreachable(std::string reason) { return std::make_unique<Unreachable>(std::move(reason)); }
 std::unique_ptr<Transport> over(os::channel::endpoint channel) { return std::make_unique<Channel>(std::move(channel)); }
 
-std::unique_ptr<Transport> start(const std::filesystem::path& program, std::vector<std::string> args) {
+std::unique_ptr<Transport> start(const std::filesystem::path& program, std::vector<std::string> args,
+                                 std::optional<std::vector<std::pair<std::string, std::string>>> env) {
     if (auto have = os::channel::available(); !have)
         return unreachable(std::format("no channel to a door here: {}", have.error().message()));
     auto ends = os::channel::endpoint::pair();
@@ -157,6 +158,10 @@ std::unique_ptr<Transport> start(const std::filesystem::path& program, std::vect
     os::process::spawn_options o;
     o.program = program;
     o.args = std::move(args);
+    if (env) {
+        o.clear_env = true;
+        for (auto& [k, v] : *env) o.env.emplace_back(std::move(k), std::move(v));
+    }
     o.input_channel = &ends->second;
     o.out = os::process::stdio::inherit;
     o.err = os::process::stdio::inherit;

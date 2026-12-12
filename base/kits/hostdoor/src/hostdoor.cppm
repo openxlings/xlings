@@ -82,8 +82,12 @@ std::unique_ptr<Transport> unreachable(std::string reason);
 // A provider at the other end of `channel'.
 std::unique_ptr<Transport> over(mcpplibs::os::channel::endpoint channel);
 // A provider started for this client: `program' with `args', one end of a channel at its
-// input. It ends when the client goes. Unreachable, with the reason, when it cannot start.
-std::unique_ptr<Transport> start(const std::filesystem::path& program, std::vector<std::string> args);
+// input. `env', when given, is its whole environment: a caller that changed what its started
+// programs receive states it (xlings gives the one its platform holds); without it the program
+// receives the environment this one was started with. It ends when the client goes.
+// Unreachable, with the reason, when it cannot start.
+std::unique_ptr<Transport> start(const std::filesystem::path& program, std::vector<std::string> args,
+                                 std::optional<std::vector<std::pair<std::string, std::string>>> env = std::nullopt);
 
 // What a caller holds.
 class Client {

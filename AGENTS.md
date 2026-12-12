@@ -9,7 +9,9 @@ Design records live in `.agents/docs/` (the current architecture:
 ## Layout and layers
 
 ```
-modules/   shared libraries (libs, runtime, platform, home, i18n, ui, subos, confine, carrier, image)
+modules/   xlings' own libraries (home, runtime, i18n, ui); platform, libs, subos, confine, carrier and image
+           are on their way out (to mcpplibs.os and the host door, mcpp-index's libraries, base's kits and
+           luban/env, Luban's machine: design 2026-12-12 D65)
 base/      Luban OS's base, shaped here before its own repository: specs/ (opensubos, opencaps, opensal, openbus),
            kits/ (hostdoor, hostdoor-host, confine, guard, climodel, journal, i18n, diag, term, telemetry),
            services/ (xbus); modules `luban.*`,
@@ -28,7 +30,7 @@ Imports go downward only (`tools/lint_layer_deps.sh`): `luban/` -> `modules/`;
 `modules/` never imports `luban.*` or `src/`; `src/` never imports `luban.*`. In `luban/`:
 a spec imports only the standard library and itself; a kit (and xdesk) never imports `xlings.*` or
 `luban.*`; `os/service` imports no presentation (`luban/README.md`).
-What xlings and Luban both read (boot.json, a root's /etc, image formats) is a module.
+What two or more of xlings, Luban and the desktop use is base's (D42, D46); a module is xlings' own.
 A kit (`luban/kits/*`) is an independent project that xlings may build on too
 (`luban.i18n` in base is the i18n kit, `xlings.i18n` xlings' words over it; nlohmann.json comes from
 mcpp-index, one copy).
@@ -58,6 +60,10 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.
   constants; what one target alone has is a unit the manifest selects for it
   (`modules/platform/src/os/host/`; `tools/lint_platform_branches.sh`). Everything is designed
   to build for `<arch>-openkal` too (the ok image is the preferred distribution; design principle 21).
+- **A program's environment is a parameter of its start** (D64): configuration inside a program
+  is passed as parameters, never read back from a variable it set; `platform::set_env_variable`
+  changes only what xlings' started programs (and in-process C libraries) receive, and every
+  start states its environment (`tools/lint_started_env.sh`).
 - **C headers stay in their binding modules**: a library's header is read in one
   module that exports the names used (macros as constants) and is imported
   everywhere else (`xdesk.native.*`, `luban.desktop.imgui`; `tools/lint_c_headers.sh`).

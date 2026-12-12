@@ -314,6 +314,9 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | D52 | 程序的系统调用只经 openkal 与 `mcpplibs.os`；openkal 的通信是四个性质描述的传输（§4.7），缺的两格由 openkal 0.27 的收敛给出（D62）；`luban.sysio` 在 J1b 删除 | 系统层留在 base 的一个 kit 里；Wayland 的两处改链接 libwayland（静态的 guest 多带一个 C 库，D-Bus、PipeWire 各自再解决一次） | 采纳 |
 | D62 | openkal 先收敛再扩展：通用的动词，差别用种类与标识表达，只合并语义相同的（openkal §3.4），删去被替换的名字、不留兼容。第一步（0.27）：handle 的释放 `kal_close`、接口级属性 `kal_props`、一套传输 `openkal.conn`（`kal_conn_*`）、取流 `kal_stream_of`、匿名文件的标识；第二步：期限与完成队列（等待的模型）。每个不兼容的版本带子设计、迁移说明与机器可读的迁移表 | 每次需要一项能力就追加一个接口或一组操作（`openkal.convey`、`kal_map_shared` 的草稿即此） | 采纳 |
 | D63 | 下层不为一个 C 库的事件循环交出原生值：xdesk 自己的协议（control、displays）由 `mcpplibs.os` 的任务读，经 `Server::post` 进入合成器的循环；只有说 Wayland 本身需要的描述符（循环的唤醒、剪贴板的传输管道）留在 Wayland 的绑定模块。wlroots 适配 xdesk，不是反过来 | openkal 加 `kal_native_of`、`mcpplibs.os` 加 `native_handle()`（为一种用法永久扩大规范，15 个实现随之）；`mcpplibs.os` 按各实现的编码解出描述符（拿不到实现的代号表，失效的句柄会解成别的描述符，违反 openkal 条款 7.2）；绑定模块保留自己的套接字与读写（control、displays 各写两份） | 采纳 |
+| D64 | 程序的环境是它启动时的参数：openkal 记下启动时的那份，`mcpplibs.os` 读它，不说明环境的启动把它传下去。进程内的配置一律经参数（`wlr::Region` 是例子）；`set_env_variable` 只改 xlings 启动的程序与进程内的 C 库收到的环境，由 `xlings.platform` 持有；用 `xlings.platform` 的程序里每一次启动都说明环境（经 platform、`with_live_environment` 或 `clear_env`，lint `lint_started_env`）；kit 不改环境，替调用者启动的程序以参数接环境（`hostdoor::start`） | `mcpplibs.os` 提供可写的环境（与 openkal 和 os 自己"启动参数不变"的定义相反）；库从进程环境读配置 | 采纳 |
+| D65 | `modules/` 只放 xlings 自己的：`home`、`runtime`、`i18n`（xlings 的词）、`ui`。其余是过渡：`platform` 由 `mcpplibs.os` 与宿主之门取代（X2a、X2b），`libs` 由 mcpp-index 的库取代，`subos`、`confine` 进 base 的 kit 与 `luban/env`（X3d），`carrier` 与 `image`（磁盘与光盘镜像的写出）随机器归 Luban（X3e）：X3b 之后 xlings 不再写磁盘镜像，它只有一个使用者，不进 base | `image` 先进 base 再进 Luban（移动两次）；`modules/` 作为两者共用的层 | 采纳 |
+| D66 | 等待的模型（openkal 0.27 设计 §6）作为 openkal 0.27.1 的可选接口 `openkal.event` 给出：一个完成队列，对连接、监听者、流与进程的等待都适用；条款 8 允许补丁版本增加可选接口，0.27.0 先按现状发布。`mcpplibs.os` 在它之上给出一个等待多个来源的循环，`opensal-wlr` 与合成器的"每个来源一个读线程"改用它 | 交出原生值（D63 已排除）；推迟到 0.28；把 0.27.0 的发布拖到它完成 | 采纳 |
 
 ## 9. 风险与待核对
 
