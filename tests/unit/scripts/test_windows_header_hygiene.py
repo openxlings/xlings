@@ -28,7 +28,7 @@ import re
 import sys
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 # Every tree that holds this project's own C++ -- NOT just `src`.
 #
 # `platform` moved to `modules/platform` and it is the main place <windows.h>

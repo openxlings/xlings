@@ -2480,7 +2480,8 @@ X1c 的需求一项：`tests/requirements.toml` 与 `luban/tests/requirements.to
 （`tests/ledgers/{requirements,isolation,windows}.txt`、`luban/tests/ledgers/luban.txt`，一行一个，说明在上方的注释），
 未实现的经 `mtest.toml` 的 waiver 写明原因，`tools/ci/requirement_ids.py` 删去；只有 Windows 能证明的与 Luban 的，
 由 mtest 0.11.6 新增的台账 `hosts`、`tags` 说明证据在哪里，没有这样的运行的组记下"未判定"。门禁是
-`mtest gate --group`。X1c 余下的是 `tests/` 下自定义目录（`e0`、`scripts`、`host-matrix`、`data`）归入标准布局。
+`mtest gate --group`。`tests/` 下的自定义目录归入标准布局：合同脚本到 `tests/unit/scripts/`，向量到 `tests/unit/data/`，
+安装与主机矩阵的套件到 `tests/e2e/{install,fresh-install,candidate-install,host-matrix}/`，E0 的探针（不是测试）到 `tools/`。
 
 ## 附录 A：多角度检查的记录
 

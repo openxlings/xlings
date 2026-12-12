@@ -289,71 +289,71 @@ keep_runs = 200
 # one with `mtest run --tag suite:<name>`. {xlings} is $XLINGS_BIN, {tarball} $XLINGS_TARBALL.
 
 [programs."contract-scripts/test_quick_install"]
-command = ["bash", "-c", "bash tests/scripts/test_quick_install.sh"]
+command = ["bash", "-c", "bash tests/e2e/install/test_quick_install.sh"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_release_candidate_gate"]
-command = ["bash", "-c", "python3 tests/scripts/test_release_candidate_gate.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_release_candidate_gate.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_index_pointer_history"]
-command = ["bash", "-c", "python3 tests/scripts/test_index_pointer_history.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_index_pointer_history.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_bump_index"]
-command = ["bash", "-c", "python3 tests/scripts/test_bump_index.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_bump_index.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_version_consistency"]
-command = ["bash", "-c", "python3 tests/scripts/test_version_consistency.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_version_consistency.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_windows_header_hygiene"]
-command = ["bash", "-c", "python3 tests/scripts/test_windows_header_hygiene.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_windows_header_hygiene.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_selector_contrast"]
-command = ["bash", "-c", "python3 tests/scripts/test_selector_contrast.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_selector_contrast.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_docs"]
-command = ["bash", "-c", "python3 tests/scripts/test_docs.py --xlings ${XLINGS_BIN}"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_docs.py --xlings ${XLINGS_BIN}"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_generated_command_reference"]
-command = ["bash", "-c", "python3 tests/scripts/test_generated_command_reference.py --xlings ${XLINGS_BIN}"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_command_reference.py --xlings ${XLINGS_BIN}"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_generated_xpkg_hook_api"]
-command = ["bash", "-c", "python3 tests/scripts/test_generated_xpkg_hook_api.py --xlings ${XLINGS_BIN}"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_xpkg_hook_api.py --xlings ${XLINGS_BIN}"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_cli_spec_parity"]
-command = ["bash", "-c", "python3 tests/scripts/test_cli_spec_parity.py --xlings ${XLINGS_BIN}"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_cli_spec_parity.py --xlings ${XLINGS_BIN}"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."contract-scripts/test_ci_tests"]
-command = ["bash", "-c", "python3 tests/scripts/test_ci_tests.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_ci_tests.py"]
 tags = ["suite:contract-scripts"]
 
 [programs."contract-scripts/test_i18n_coverage"]
-command = ["bash", "-c", "python3 tests/scripts/test_i18n_coverage.py"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_i18n_coverage.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
 [programs."lint/no_xlings_version_pin_check"]
-command = ["bash", "-c", "bash tests/fresh-install/no_xlings_version_pin_check.sh"]
+command = ["bash", "-c", "bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh"]
 tags = ["suite:lint"]
 
 [programs."lint/lint_subos_remove_all"]

@@ -5,7 +5,7 @@
 # feature set. It does NOT test the code in the working tree — see
 # xlings-ci-windows.yml for that.
 #
-#   usage: pwsh -File tests/fresh-install/smoke.ps1 -Suite <core|gcc|llvm>
+#   usage: pwsh -File tests/e2e/fresh-install/smoke.ps1 -Suite <core|gcc|llvm>
 #
 # Note the `gcc` suite cannot test a version SWITCH on Windows: the package
 # index ships exactly one Windows gcc (15.1.0, via mingw64). It asserts group

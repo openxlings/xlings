@@ -13,10 +13,10 @@
 #         `install <v> -u` exit 0 without making <v> active in the project
 #   GLAV  `xlings list -av` reads -av as a filter word and exits 0
 #
-# Usage: bash tests/e0/e0_probe.sh [G764|G765|GLAV ...]   (XLINGS_BIN to pick a build)
+# Usage: bash tools/e0_probe.sh [G764|G765|GLAV ...]   (XLINGS_BIN to pick a build)
 set -uo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../e2e/project_test_lib.sh
 source "$ROOT_DIR/tests/e2e/project_test_lib.sh"
 set +e

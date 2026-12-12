@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The host matrix on THIS machine (Luban OS design part 2 §5).
 #
-#   tests/host-matrix/run.sh --tarball <xlings release .tar.gz> --evidence <dir>
+#   tests/e2e/host-matrix/run.sh --tarball <xlings release .tar.gz> --evidence <dir>
 #                            [--index <xim-pkgindex checkout>] [--scenarios "a b"] [--mirror GLOBAL|CN]
 #
 # Runs as the machine's administrator (root, or a user sudo lets through).

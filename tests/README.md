@@ -14,9 +14,12 @@ and which requirement it covers; `mcpp test` builds and runs the programs, and t
 | `tests/e2e/*_test.sh`, `*.ps1` | the shell suite of the release, one program per script (`tests/e2e/run_one.sh`) | `mtest run --set shell` (with `XLINGS_TARBALL`) |
 | `luban/tests/{unit,e2e}/` | Luban's cases, the same kinds; its requirements in `luban/tests/ledgers/` | `mcpp test` |
 | `tests/support/` | the support of the cases (`xlings.test.support`): the binary under test, isolated homes, runs, capabilities | linked by the tests |
-| `tests/scripts/` | contract scripts (Python / shell) | `mtest.toml` programs |
+| `tests/unit/scripts/` | contract scripts (Python) over the repository's files and tools | `mtest.toml` programs |
+| `tests/unit/data/` | what unit cases read (the version-resolution vectors) | |
 | `tests/ledgers/` | the requirement ledgers (`[ledger.*]` of `mtest.toml`): each line is met by a passing case's `clause{"ID"}` or waived with its reason | `mtest gate --set full` |
-| `tests/fresh-install/`, `tests/candidate-install/` | install-path suites | their workflows |
+| `tests/e2e/install/`, `tests/e2e/fresh-install/`, `tests/e2e/candidate-install/` | install-path suites: the bootstrap scripts, the released and the candidate install | `mtest.toml` programs, their workflows |
+| `tests/e2e/host-matrix/` | scenarios on the hosts users have (distributions in containers and VMs) | `xlings-ci-host-matrix.yml` |
+| `tests/fixtures/` | the fixture index and payloads the cases share | |
 
 ## Writing a case
 
@@ -128,7 +131,7 @@ before a change to the window is merged.
 
 ## Luban, as a person meets it (fresh install)
 
-`tests/fresh-install/luban.sh` holds Luban's suites, run by
+`tests/e2e/fresh-install/luban.sh` holds Luban's suites, run by
 `.github/workflows/xlings-ci-luban-fresh.yml` against the RELEASED client after
 every release, daily, and on dispatch (`index_ref` to try an unmerged index):
 

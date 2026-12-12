@@ -395,7 +395,7 @@ jobs:
       - name: Candidate cold-home lifecycle
         run: |
           shasum -a 256 build/release.tar.gz > build/release.tar.gz.sha256
-          bash tests/candidate-install/smoke.sh \
+          bash tests/e2e/candidate-install/smoke.sh \
             build/release.tar.gz build/release.tar.gz.sha256
 
       - name: "E2E-02: Release Self Install"
@@ -410,7 +410,7 @@ jobs:
         env:
           XLINGS_NON_INTERACTIVE: 1
         run: |
-          bash tests/scripts/test_quick_install.sh
+          bash tests/e2e/install/test_quick_install.sh
 
       - name: "E2E-04: Release Subos + d2x Reuse + RPATH"
         run: |

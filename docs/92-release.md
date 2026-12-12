@@ -47,4 +47,4 @@ repository variable `LUBAN_CI` is `on` (a PR: the label `ci:luban`).
 
 CI never pins a released xlings version for the fresh-install suite: it installs
 what `latest` resolves to, which is what a first-time user gets
-(`tests/fresh-install/no_xlings_version_pin_check.sh` enforces it).
+(`tests/e2e/fresh-install/no_xlings_version_pin_check.sh` enforces it).

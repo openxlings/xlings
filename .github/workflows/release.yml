@@ -916,7 +916,7 @@ jobs:
         with: {name: xlings-linux-x86_64, path: candidate}
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
-      - run: bash tests/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-x86_64.tar.gz.sha256
+      - run: bash tests/e2e/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-x86_64.tar.gz.sha256
 
   candidate-linux-aarch64:
     needs: [prepare-candidates]
@@ -927,7 +927,7 @@ jobs:
         with: {name: xlings-linux-aarch64, path: candidate}
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
-      - run: bash tests/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-aarch64.tar.gz.sha256
+      - run: bash tests/e2e/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-aarch64.tar.gz.sha256
 
   candidate-macos-arm64:
     needs: [prepare-candidates]
@@ -940,7 +940,7 @@ jobs:
         with: {name: xlings-macosx-arm64, path: candidate}
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
-      - run: bash tests/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-macosx-arm64.tar.gz.sha256
+      - run: bash tests/e2e/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-macosx-arm64.tar.gz.sha256
 
   candidate-windows-x86_64:
     needs: [prepare-candidates]
@@ -952,7 +952,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
       - shell: pwsh
-        run: powershell -File tests/candidate-install/smoke.ps1 (Get-ChildItem candidate/*.zip).FullName (Get-ChildItem sidecars/xlings-*-windows-x86_64.zip.sha256).FullName
+        run: powershell -File tests/e2e/candidate-install/smoke.ps1 (Get-ChildItem candidate/*.zip).FullName (Get-ChildItem sidecars/xlings-*-windows-x86_64.zip.sha256).FullName
 
   create-release:
     needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64]

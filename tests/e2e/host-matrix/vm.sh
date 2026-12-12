@@ -5,7 +5,7 @@
 # runner's kernel and AppArmor, so SELinux (Fedora), an unrestricted Debian
 # and Arch's newest kernel are only reachable this way.
 #
-#   tests/host-matrix/vm.sh <fedora|debian-12|arch|rocky-9> --tarball <f> --evidence <dir>
+#   tests/e2e/host-matrix/vm.sh <fedora|debian-12|arch|rocky-9> --tarball <f> --evidence <dir>
 #                           [--index <dir>] [--scenarios "a b"]
 #
 # Needs qemu-system-x86_64 (xim:qemu-system: tools/ci/xlings_tools.sh), python3

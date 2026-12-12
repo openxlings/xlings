@@ -124,7 +124,7 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.
   mirrors `luban`, `luban-os`, `xdesk` and `luban-cursors` and runs `bump_index.py --luban` (xlings, luban,
   luban-os, xim:xdesk; all or nothing); bump `pkgs/luban/cursors.lua` by hand when the theme changed.
   `bin/luban` ships in every xlings archive either way.
-- Never pin a released xlings version in CI (`tests/fresh-install/` follows `latest`).
+- Never pin a released xlings version in CI (`tests/e2e/fresh-install/` follows `latest`).
 
 ## Contributing
 

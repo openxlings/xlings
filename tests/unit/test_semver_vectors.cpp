@@ -1,4 +1,4 @@
-// Version-resolution conformance vectors (tests/data/semver-vectors.tsv).
+// Version-resolution conformance vectors (tests/unit/data/semver-vectors.tsv).
 //
 // The vectors are the published statement of which version an install
 // request selects; the file's header states the format and the rules. They
@@ -35,8 +35,8 @@ struct Vector {
 
 fs::path vectors_file_() {
     for (const auto& candidate : {
-             fs::current_path() / "tests" / "data" / "semver-vectors.tsv",
-             fs::current_path() / ".." / ".." / "tests" / "data" / "semver-vectors.tsv",
+             fs::current_path() / "tests" / "unit" / "data" / "semver-vectors.tsv",
+             fs::current_path() / ".." / ".." / "tests" / "unit" / "data" / "semver-vectors.tsv",
          }) {
         std::error_code ec;
         if (fs::is_regular_file(candidate, ec)) return candidate;
@@ -117,7 +117,7 @@ std::string resolve_(const Vector& v) {
 UTest SemverVectors__EveryVectorResolvesAsStated{"SemverVectors.EveryVectorResolvesAsStated", [] {
     const auto file = vectors_file_();
     expect(fatal(!static_cast<bool>(file.empty())))
-        << "tests/data/semver-vectors.tsv not found from " << fs::current_path();
+        << "tests/unit/data/semver-vectors.tsv not found from " << fs::current_path();
 
     const auto vectors = load_vectors_(file);
     // A floor, so a file that parsed to nothing cannot pass.

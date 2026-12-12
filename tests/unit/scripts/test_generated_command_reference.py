@@ -14,14 +14,14 @@ parser.add_argument("--write", action="store_true",
 parser.add_argument("--luban", default="",
                     help="the luban beside it (default: found next to --xlings)")
 args = parser.parse_args()
-root = Path(__file__).resolve().parents[2]
+root = Path(__file__).resolve().parents[3]
 raw = subprocess.check_output([args.xlings, "--command-reference-json"], text=True)
 spec = json.loads(raw)
 
 lines = ["# Generated Command Reference", "",
          "<!-- Generated from `xlings --command-reference-json`; do not edit by hand.",
          "     Regenerate with:",
-         "       python3 tests/scripts/test_generated_command_reference.py \\",
+         "       python3 tests/unit/scripts/test_generated_command_reference.py \\",
          "         --xlings <path-to-xlings> --write",
          "-->", "",
          "`xlings --help` lists the common commands; `(more)` marks what `xlings --help --all` adds.",
@@ -60,7 +60,7 @@ if args.write:
 elif generated != reference.read_text():
     raise SystemExit(
         "generated command reference is stale. Regenerate with:\n"
-        f"  python3 tests/scripts/test_generated_command_reference.py "
+        f"  python3 tests/unit/scripts/test_generated_command_reference.py "
         f"--xlings {args.xlings} --write")
 
 def assert_help(node, path):
@@ -106,7 +106,7 @@ ltree = json.loads(subprocess.check_output([str(luban), "--command-reference-jso
 llines = ["# Generated Command Reference: luban", "",
           "<!-- Generated from `luban --command-reference-json`; do not edit by hand.",
           "     Regenerate with:",
-          "       python3 tests/scripts/test_generated_command_reference.py \\",
+          "       python3 tests/unit/scripts/test_generated_command_reference.py \\",
           "         --xlings <path-to-xlings> --write",
           "-->", "",
           "Levels: `common` is what `luban --help` shows, `more` what `luban help --all` adds,",
@@ -138,7 +138,7 @@ if args.write:
 elif not lreference.exists() or lgenerated != lreference.read_text():
     raise SystemExit(
         "generated luban command reference is stale. Regenerate with:\n"
-        f"  python3 tests/scripts/test_generated_command_reference.py "
+        f"  python3 tests/unit/scripts/test_generated_command_reference.py "
         f"--xlings {args.xlings} --write")
 
 print("generated command reference: ok")

@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 
-text = (Path(__file__).resolve().parents[2] / ".github/workflows/release.yml").read_text()
+text = (Path(__file__).resolve().parents[3] / ".github/workflows/release.yml").read_text()
 jobs = ["candidate-linux-x86_64", "candidate-linux-aarch64",
         "candidate-macos-arm64", "candidate-windows-x86_64"]
 for job in jobs:
@@ -14,10 +14,10 @@ if not match or any(job not in match.group(1) for job in jobs):
 prefix = text[:text.index("  create-release:")]
 if "Generate source-bound sidecars" not in prefix:
     raise SystemExit("sidecars are not generated before candidate validation")
-root = Path(__file__).resolve().parents[2]
-smokes = [(root / "tests/candidate-install/smoke.sh").read_text(),
-          (root / "tests/candidate-install/smoke.ps1").read_text()]
-candidate_fixture = root / "tests/candidate-install/candidate-helper.lua"
+root = Path(__file__).resolve().parents[3]
+smokes = [(root / "tests/e2e/candidate-install/smoke.sh").read_text(),
+          (root / "tests/e2e/candidate-install/smoke.ps1").read_text()]
+candidate_fixture = root / "tests/e2e/candidate-install/candidate-helper.lua"
 if not candidate_fixture.is_file():
     raise SystemExit("candidate lifecycle fixture is missing")
 for smoke in smokes:
@@ -74,7 +74,7 @@ for powershell_test in sorted((root / "tests").rglob("*.ps1")):
             f"fail but does not end with `exit 0`; the leaked $LASTEXITCODE "
             f"will fail the CI step even when the test passes")
 for powershell_test in (
-    root / "tests/candidate-install/smoke.ps1",
+    root / "tests/e2e/candidate-install/smoke.ps1",
     root / "tests/e2e/fresh_xlings_home_install_test.ps1",
 ):
     if re.search(r"(?im)^\s*\$home\s*=", powershell_test.read_text()):

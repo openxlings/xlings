@@ -98,7 +98,7 @@ jobs:
       # deliberately has no `pull_request` trigger — a rule enforced only after
       # merge is a rule that gets merged. Milliseconds, no build, no network.
       - name: fresh-install must track the published latest
-        run: bash tests/fresh-install/no_xlings_version_pin_check.sh
+        run: bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh
 
       # Repository rules, every tools/lint_*.sh: a subos is deleted in one
       # place (user data); system headers only in modules/platform; platform
@@ -156,7 +156,7 @@ jobs:
         id: candidate
         run: |
           sha256sum build/release.tar.gz > build/release.tar.gz.sha256
-          bash tests/candidate-install/smoke.sh \
+          bash tests/e2e/candidate-install/smoke.sh \
             build/release.tar.gz build/release.tar.gz.sha256
 
       - name: Attach artifact

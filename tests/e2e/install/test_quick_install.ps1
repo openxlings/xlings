@@ -21,7 +21,7 @@
 # the line the checksum gate has to be on the correct side of.
 $ErrorActionPreference = "Stop"
 
-$root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 $script = Join-Path $root "tools\other\quick_install.ps1"
 $version = "9999.0.0.1"
 

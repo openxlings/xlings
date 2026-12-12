@@ -9,7 +9,7 @@ try {
   Expand-Archive $Archive $work
   $bin = Get-ChildItem $work -Recurse -Filter xlings.exe | Where-Object FullName -Like '*\bin\xlings.exe' | Select-Object -First 1
   if (-not $bin) { throw "candidate binary missing" }
-  $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+  $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
   $userHome = Join-Path $work "home"
   $env:USERPROFILE = $userHome
   $env:HOME = $userHome

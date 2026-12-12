@@ -13,7 +13,7 @@
 # and a written convention is not a guarantee, which is what this file is for.
 # It is deliberately cheap: no build, no network, milliseconds.
 #
-#   bash tests/fresh-install/no_xlings_version_pin_check.sh
+#   bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh
 #
 # NOT flagged: MCPP_OLD / MCPP_NEW / GCC_* / LLVM_* / NINJA_VERSION. Those pin
 # the PACKAGES under test, which is the point -- the switch assertions are
@@ -21,15 +21,15 @@
 # What may never be pinned is the xlings BINARY doing the installing.
 set -uo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT_DIR"
 
 FILES=(
-  tests/fresh-install/smoke.sh
-  tests/fresh-install/smoke.ps1
-  tests/fresh-install/lib.sh
-  tests/fresh-install/lib.ps1
-  tests/fresh-install/luban.sh
+  tests/e2e/fresh-install/smoke.sh
+  tests/e2e/fresh-install/smoke.ps1
+  tests/e2e/fresh-install/lib.sh
+  tests/e2e/fresh-install/lib.ps1
+  tests/e2e/fresh-install/luban.sh
   .github/workflows/xlings-ci-fresh-install.yml
   .github/workflows/xlings-ci-luban-fresh.yml
 )

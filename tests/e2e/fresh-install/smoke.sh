@@ -11,19 +11,19 @@
 # native Linux leg and the CentOS 7 `docker run` leg execute byte-identical code
 # and neither needs $GITHUB_PATH.
 #
-#   usage: bash tests/fresh-install/smoke.sh <core|gcc|llvm|luban-console|luban-window|luban-archive|luban-machine|luban-upgrade|luban-lived-in|luban-host>
+#   usage: bash tests/e2e/fresh-install/smoke.sh <core|gcc|llvm|luban-console|luban-window|luban-archive|luban-machine|luban-upgrade|luban-lived-in|luban-host>
 #
 # Run it locally the same way CI does — but note it uninstalls xlings from $HOME
 # at the end of the `core` suite, so point HOME somewhere disposable:
 #
-#   HOME=$(mktemp -d) bash tests/fresh-install/smoke.sh core
+#   HOME=$(mktemp -d) bash tests/e2e/fresh-install/smoke.sh core
 
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=tests/fresh-install/lib.sh
+# shellcheck source=tests/e2e/fresh-install/lib.sh
 . "$HERE/lib.sh"
-# shellcheck source=tests/fresh-install/luban.sh
+# shellcheck source=tests/e2e/fresh-install/luban.sh
 . "$HERE/luban.sh"
 
 # ── Versions under test ───────────────────────────────────────────────

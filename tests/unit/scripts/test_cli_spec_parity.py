@@ -31,7 +31,7 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 # Diagnostics the argv layer emits. Seeing one of these means the parser
 # rejected a spelling the spec advertises.

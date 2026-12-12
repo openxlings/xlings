@@ -25,7 +25,7 @@ parser.add_argument("--xlings", required=True)
 parser.add_argument("--luban", default="",
                     help="the luban beside it (default: found next to --xlings)")
 args = parser.parse_args()
-root = Path(__file__).resolve().parents[2]
+root = Path(__file__).resolve().parents[3]
 docs = root / "docs"
 failures = []
 

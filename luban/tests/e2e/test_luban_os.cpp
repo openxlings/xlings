@@ -1212,7 +1212,7 @@ state {}
 // Visual verification (design 2026-10-16 L §13.8): the key pages at three
 // scales and in both languages -- every control on the screen, apart, whole
 // and big enough to hit; where each lies matches its baseline
-// (luban/tests/luban-os/baseline, the layout reviewed and kept); and one contact
+// (luban/tests/e2e/luban-os/baseline, the layout reviewed and kept); and one contact
 // sheet of them all for a person (and the review) to look at. A baseline
 // that is not there yet is recorded into the artifacts, to be reviewed and
 // committed.
@@ -1248,7 +1248,7 @@ E2E LubanOs__KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages{"LubanOs.KeyPage
     if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-visual");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
-    const fs::path baseline_dir = fs::path(std::source_location::current().file_name()).parent_path().parent_path() / "luban-os" / "baseline";
+    const fs::path baseline_dir = fs::path(std::source_location::current().file_name()).parent_path() / "luban-os" / "baseline";
     std::vector<std::pair<std::string, fs::path>> shots;
     std::vector<std::string> recorded;
     bool unchecked = false;
@@ -1371,7 +1371,7 @@ screenshot {0}/app-settings.ppm
         }
     contact_sheet_(shots, artifact_file("contact-sheet.ppm"));
     if (!recorded.empty())
-        std::println(std::cerr, "luban-os: {} layout baselines recorded into {} (review, then commit to luban/tests/luban-os/baseline)",
+        std::println(std::cerr, "luban-os: {} layout baselines recorded into {} (review, then commit to luban/tests/e2e/luban-os/baseline)",
                      recorded.size(), (tk::artifacts_dir() / "luban-os" / "baseline").string());
     if (unchecked)
         std::println(std::cerr, "luban-os: drawn with this machine's fonts, held to no baseline "

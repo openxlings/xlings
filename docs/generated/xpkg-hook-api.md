@@ -2,7 +2,7 @@
 
 <!-- Generated from `xlings --xpkg-api-json` (libxpkg's interface manifest);
      do not edit by hand. Regenerate with:
-       python3 tests/scripts/test_generated_xpkg_hook_api.py \
+       python3 tests/unit/scripts/test_generated_xpkg_hook_api.py \
          --xlings <path-to-xlings> --write
 -->
 

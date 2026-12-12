@@ -28,4 +28,4 @@ xlings 的一个版本怎样到达用户。release 工作流变绿并不代表�
 ## CI 从不做的事
 
 CI 从不在 fresh-install 套件里固定一个已发布的 xlings 版本：它安装 `latest` 解析到的版本，也就是首次安装的用户得到的版本
-（`tests/fresh-install/no_xlings_version_pin_check.sh` 会强制这一点）。
+（`tests/e2e/fresh-install/no_xlings_version_pin_check.sh` 会强制这一点）。

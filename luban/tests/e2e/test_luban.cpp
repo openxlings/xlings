@@ -1215,7 +1215,7 @@ E2E Luban__AMoveThisHostCannotMakeCarriesNothingAway{"Luban.AMoveThisHostCannotM
     auto home = luban_home("luban-relayout-tried", *bin);
     // A host that cannot build the domain, on any host: its namespace backend
     // fails (XDEV_BWRAP, the domain producer's explicit one). Where it builds,
-    // the move is made (tests/fresh-install/luban.sh).
+    // the move is made (tests/e2e/fresh-install/luban.sh).
     const auto no_bwrap = home.root() / "no-bwrap";
     tk::write_file(no_bwrap, "#!/bin/sh\nexit 1\n");
     fs::permissions(no_bwrap, fs::perms::owner_all, fs::perm_options::add);

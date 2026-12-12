@@ -13,7 +13,7 @@ directory; every package is its own `mcpp.toml` (design 2026-10-19 §28).
 | `apps/` | Programs that run inside a Luban system and are not a project of their own (made with its first member) | `modules/`, specifications, kits | stays |
 | `os/` | Luban OS itself: stage-0, the service, machines, the `luban` command, the Luban OS app's window, compatibility | `modules/`, specifications, kits | stays |
 | `host/` | Luban's programs on the host: `luban` (and stage-0 as `luban-init`), `luban-os` (the app) | as `os/` | stays |
-| `tests/` | Luban's tests (`unit/`, `e2e/`, the app's layout baselines in `luban-os/`) and its requirements (`ledgers/`) | as `os/` | stays |
+| `tests/` | Luban's tests (`unit/`, `e2e/`, the app's layout baselines in `e2e/luban-os/`) and its requirements (`ledgers/`) | as `os/` | stays |
 | `tools/` | Luban's release scripts (luban, luban-os, xdesk, the pointer theme) and the app's icon and keyframe tools | -- | stays |
 
 A package with one module keeps its files in `src/`; one with several has a

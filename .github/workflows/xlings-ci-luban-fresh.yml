@@ -4,7 +4,7 @@ name: xlings-ci-luban-fresh
 # (what `latest` is; never a pinned version): every edition made and used on
 # the hosts people have, the window, archives, machines, an environment that
 # outlives an upgrade, and what macOS and Windows say. The suites are
-# tests/fresh-install/luban.sh (bash) and smoke.ps1 (Windows). It tests the
+# tests/e2e/fresh-install/luban.sh (bash) and smoke.ps1 (Windows). It tests the
 # published experience; the code in the tree is xlings-ci-linux*.yml's.
 
 on:
@@ -124,11 +124,11 @@ jobs:
         env:
           LUBAN_SCREENSHOTS: ${{ github.workspace }}/luban-fresh
           GH_TOKEN: ${{ github.token }}
-        run: bash tests/fresh-install/smoke.sh ${{ matrix.suite }}
+        run: bash tests/e2e/fresh-install/smoke.sh ${{ matrix.suite }}
       - name: Run ${{ matrix.suite }}
         if: runner.os == 'Windows'
         shell: pwsh
-        run: pwsh -File tests/fresh-install/smoke.ps1 -Suite ${{ matrix.suite }}
+        run: pwsh -File tests/e2e/fresh-install/smoke.ps1 -Suite ${{ matrix.suite }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

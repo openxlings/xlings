@@ -12,7 +12,7 @@ fail() {
 
 archive=${1:?archive path required}
 sidecar=${2:?sidecar path required}
-repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -75,7 +75,7 @@ run_candidate "$installed" --version >/dev/null
 # package name so the bundled official recipes cannot make the local fixture
 # ambiguous. Keep the fixture in-tree so candidate validation does not depend
 # on an optional package-index clone prepared by another workflow step.
-fixture="$repo_root/tests/candidate-install/candidate-helper.lua"
+fixture="$repo_root/tests/e2e/candidate-install/candidate-helper.lua"
 run_candidate "$installed" config --add-xpkg "$fixture"
 search_output=$(run_candidate "$installed" search candidate-helper)
 grep -q 'local:candidate-helper' <<<"$search_output"

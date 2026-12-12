@@ -17,7 +17,7 @@ import re
 import sys
 import pathlib
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 
 def luminance(rgb):
