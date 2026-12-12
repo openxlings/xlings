@@ -56,6 +56,35 @@ inline std::optional<Message> receive(ch::endpoint& from) {
     return out;
 }
 
+// A document larger than one message may be (a Launch with a root's view: `limits()` promises
+// 4096 bytes): a first message says how many parts follow, each part a message of the text.
+inline bool send_whole(ch::endpoint& to, const nlohmann::json& j) {
+    const auto text = j.dump();
+    std::size_t part = 4096;
+    if (auto l = ch::limits(); l && l->bytes > part) part = std::min<std::size_t>(l->bytes / 2, 64 * 1024);
+    const auto parts = (text.size() + part - 1) / part;
+    if (!send(to, nlohmann::json{{"parts", parts}})) return false;
+    for (std::size_t at = 0; at < text.size(); at += part)
+        if (!to.send(std::string_view(text).substr(at, part))) return false;
+    return true;
+}
+
+// The document `send_whole` sent, or nullopt once the other end has gone or it was not one.
+inline std::optional<nlohmann::json> receive_whole(ch::endpoint& from) {
+    auto head = receive(from);
+    if (!head || !head->json.contains("parts")) return std::nullopt;
+    const auto parts = head->json.value("parts", std::size_t{0});
+    std::string text;
+    for (std::size_t i = 0; i < parts; ++i) {
+        auto m = from.receive();
+        if (!m) return std::nullopt;
+        text += m->bytes;
+    }
+    auto j = nlohmann::json::parse(text, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) return std::nullopt;
+    return j;
+}
+
 inline fs::path info_path(const HomeView& home, std::string_view instance) {
     return home.run_dir(instance) / "session.json";
 }

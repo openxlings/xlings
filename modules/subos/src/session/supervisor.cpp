@@ -866,7 +866,7 @@ int host(const HomeView& home, Launch L) {
     }
     auto supervisor = std::move(*started);
     nlohmann::json handed = {{"launch", to_json(L)}, {"info", to_json(info)}};
-    if (!wire::send(mine, handed)) {
+    if (!wire::send_whole(mine, handed)) {
         supervisor.kill();
         (void)supervisor.wait();
         return kExitSetup;
@@ -896,9 +896,9 @@ int supervise_started(const HomeView& home,
         return kExitSetup;
     }
     auto caller = std::make_shared<ch::endpoint>(std::move(*in));
-    auto handed = wire::receive(*caller);
+    auto handed = wire::receive_whole(*caller);
     if (!handed) return kExitSetup;
-    auto L = launch_from_json(handed->json.value("launch", nlohmann::json()));
+    auto L = launch_from_json(handed->value("launch", nlohmann::json()));
     if (!L) {
         report(L.error());
         return kExitSetup;
@@ -907,7 +907,7 @@ int supervise_started(const HomeView& home,
         report(taken.error());
         return kExitSetup;
     }
-    auto info = info_from_json(handed->json.value("info", nlohmann::json::object()));
+    auto info = info_from_json(handed->value("info", nlohmann::json::object()));
     info.supervisor_pid = platform::get_pid();
     return supervise(home, *L, info, [caller](bool ok) {
         (void)wire::send(*caller, {{"ready", ok}});

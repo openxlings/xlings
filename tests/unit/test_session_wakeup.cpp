@@ -254,3 +254,22 @@ UTest SessionDetached__TheLaunchCrossesToTheSupervisorAsItIs{"SessionDetached.Th
     expect(eq(pol::to_handed(p).dump(), pol::to_handed(legacy).dump())) << "nothing lost or added";
 }};
 
+UTest SessionDetached__ADocumentLargerThanAMessageCrossesWhole{"SessionDetached.ADocumentLargerThanAMessageCrossesWhole", tag{"area:subos"}, clause{"SES-DETACHED-PROGRAM"}, [] {
+    namespace ch = mcpplibs::os::channel;
+    if (!ch::available()) skip("no channels here");
+    auto ends = ch::endpoint::pair();
+    expect(fatal(static_cast<bool>(ends)));
+    auto& [a, b] = *ends;
+    // A root's view with many bindings: more than one message carries.
+    Json doc{{"launch", {{"root_view", {{"bindings", Json::array()}}}}}};
+    for (int i = 0; i < 20000; ++i)
+        doc["launch"]["root_view"]["bindings"].push_back({{"source", std::format("/h/data/xpkgs/p{}/1.0", i)}});
+    const auto text = doc.dump();
+    expect(fatal(gt(text.size(), std::size_t{512 * 1024})));
+    std::jthread sender([&] { expect(session::wire::send_whole(a, doc)); });
+    const auto back = session::wire::receive_whole(b);
+    sender.join();
+    expect(fatal(static_cast<bool>(back)));
+    expect(eq(back->dump(), text));
+}};
+
