@@ -44,9 +44,10 @@ struct EnvGuard {
 };
 
 // ── Non-root invariants (the CI runtime) ────────────────────────────
-UTest Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", [] {
+UTest Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", except{mcpplibs::mtest::platform::windows}, [] {
     // CI / dev runs unprivileged. If this ever fails, the test runner is
-    // root and the rest of the suite's assumptions don't hold.
+    // root and the rest of the suite's assumptions don't hold. Windows' hosted
+    // runners run elevated: there the door answers that rights are held.
     expect(!xlings::subos::door::is_admin());
 }};
 

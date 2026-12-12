@@ -68,6 +68,7 @@ UTest HostDoorHost__NobodyToAskRunsNothing{"HostDoorHost.NobodyToAskRunsNothing"
     std::ifstream in(log);
     std::string line;
     expect(fatal(static_cast<bool>(std::getline(in, line)))) << "nothing recorded at " << log.string();
+    in.close();   // a file still open cannot be removed on Windows
     const auto rec = hostdoor::json::parse(line);
     expect(eq(rec.value("purpose", std::string()), std::string("a test of nobody to ask")));
     if (id.value.value("admin", false) || a.value.value("exit", 0) != hostdoor::host::kNobodyToAsk) {

@@ -135,7 +135,10 @@ UTest ProcessTerminal__CtrlCEndsAnUnattendedChildAndThenTheCaller{"ProcessTermin
     expect(fatal(ge(pid, 0)));
     if (pid == 0) {
         // A program that took its stop word over (D36): the request ends the child's unit, the run
-        // answers 130, and the program then ends as the request would have ended it.
+        // answers 130, and the program then ends as the request would have ended it. Ctrl-C reaches
+        // a foreground job at its default action; a starter that ignored it (a CI runner) is undone,
+        // as a request the starter ignored stays ignored (openkal's take-over rule).
+        px::default_signal(px::sigint);
         xlings::platform::take_over_stop(std::nullopt);
         const int rc = xlings::platform::run_shell_unattended(
             std::format("echo $$ > '{}'; exec sleep 60", started.string()));
@@ -171,6 +174,7 @@ UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTer
     const int pid = px::fork();
     expect(fatal(ge(pid, 0)));
     if (pid == 0) {
+        px::default_signal(px::sigint);   // as a foreground job receives Ctrl-C (above)
         xlings::platform::take_over_stop(std::chrono::milliseconds(300));
         std::ofstream(armed) << "armed";
         std::this_thread::sleep_for(std::chrono::seconds(30));   // never finishes in order
