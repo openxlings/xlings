@@ -808,24 +808,46 @@ int supervise(const HomeView& home, Launch& L, Info& info, const std::function<v
     return code;
 }
 
-int host(const HomeView& home, Launch L) {
-    if constexpr (!kSessions) return kExitSetup;
+namespace {
+
+// The instance's run directory, the session-init's environment and the session's Info; nothing
+// when the instance has a session already.
+std::optional<Info> prepared_(const HomeView& home, Launch& L) {
     std::error_code ec;
     fs::create_directories(home.run_dir(L.instance), ec);
     fs::permissions(home.run_dir(L.instance), fs::perms::owner_all, fs::perm_options::replace, ec);
     if (find(home, L.instance)) {
         report(std::format("'{}' already has a session", L.instance));
-        return kExitSetup;
+        return std::nullopt;
     }
     L.env[std::string(kTtlEnv)] = std::to_string(L.ttl);
     if (L.refresh_root) L.env[std::string(kRootViewEnv)] = "1";
     else L.env.erase(std::string(kRootViewEnv));
     if (L.trace_exec) L.env["XLINGS_SESSION_TRACE"] = "1";
     if (L.trace_net) L.env["XLINGS_SESSION_NET_TRACE"] = "1";
+    return Info{ .instance = L.instance, .id = new_id(), .supervisor_pid = platform::get_pid(),
+                 .started = luban::journal::utc_now(), .backend = L.backend, .digest = L.digest,
+                 .ttl = L.ttl, .detached = L.detached, .persist = L.persist.empty() ? std::string("all") : L.persist };
+}
 
-    Info info{ .instance = L.instance, .id = new_id(), .supervisor_pid = platform::get_pid(),
-               .started = luban::journal::utc_now(), .backend = L.backend, .digest = L.digest,
-               .ttl = L.ttl, .detached = L.detached, .persist = L.persist.empty() ? std::string("all") : L.persist };
+}  // namespace
+
+int supervise_here(const HomeView& home, Launch L, std::function<void(bool)> ready) {
+    if constexpr (!kSessions) return kExitSetup;
+    auto info = prepared_(home, L);
+    if (!info) {
+        ready(false);
+        return kExitSetup;
+    }
+    return supervise(home, L, *info, ready);
+}
+
+int host(const HomeView& home, Launch L) {
+    if constexpr (!kSessions) return kExitSetup;
+    std::error_code ec;
+    auto prepared = prepared_(home, L);
+    if (!prepared) return kExitSetup;
+    auto& info = *prepared;
 
     if (!L.detached) {
         // Whatever ends the session -- a killed sandbox included -- the caller's terminal is left

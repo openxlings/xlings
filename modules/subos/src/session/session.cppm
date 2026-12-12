@@ -135,6 +135,11 @@ inline constexpr std::string_view kLandlockRwEnv = "XLINGS_SESSION_LANDLOCK_RW";
 // -- and returns 0 once the session is ready, or kExitSetup.
 int host(const HomeView& home, Launch launch);
 
+// The session in this process, to its end, `ready` told once whether it started: what a program
+// holding the Launch's functions itself runs on a thread of its own (a test's fixture with a root
+// view of its own making). `host` is the product's way in.
+int supervise_here(const HomeView& home, Launch launch, std::function<void(bool)> ready);
+
 // `xlings __session-supervise`: the Launch and the session's Info from the
 // channel at its input, `take_over` making the Launch's functions of its
 // `root_view`, then the session to its end; the caller is told once whether

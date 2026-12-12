@@ -79,8 +79,13 @@ struct RunningView {
     tk::Home home = tk::Home::isolated("root-view-broker");
     std::shared_ptr<view::View> prepared;
     int generation{};
+    // The session runs in this process, on a thread of its own: its root view's refresh is this
+    // fixture's (supervise_here), not a view a detached supervisor takes over.
+    std::jthread supervisor;
     ~RunningView() {
         (void)session::stop({home.dir()}, "box");
+        if (supervisor.joinable())
+            supervisor.join();
         if (prepared)
             prepared->close();
     }
@@ -177,9 +182,7 @@ struct RunningView {
         owner["XLINGS_NON_INTERACTIVE"] = "1";
         owner.erase("XLINGS_SUBOS_MODE");
         owner.erase("XLINGS_PROJECT_DIR");
-        return session::host(
-            {home.dir()},
-            session::Launch{
+        session::Launch launch{
                 .instance = "box",
                 .argv = std::move(argv),
                 .env = environment,
@@ -200,7 +203,20 @@ struct RunningView {
                         }
                         return current->refresh(target);
                     },
-                .finalize_root = [current = prepared] { current->close(); }});
+                .finalize_root = [current = prepared] { current->close(); }};
+        auto started = std::make_shared<std::promise<bool>>();
+        auto said = started->get_future();
+        supervisor = std::jthread([this, started, launch = std::move(launch)]() mutable {
+            auto once = std::make_shared<std::once_flag>();
+            const int rc = session::supervise_here({home.dir()}, std::move(launch), [started, once](bool ok) {
+                std::call_once(*once, [&] { started->set_value(ok); });
+            });
+            std::call_once(*once, [&] { started->set_value(false); });
+            (void)rc;
+        });
+        if (said.wait_for(std::chrono::seconds(15)) != std::future_status::ready || !said.get())
+            return 125;
+        return 0;
     }
 
     Json command(const std::vector<std::string>& arguments) {
