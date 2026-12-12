@@ -146,6 +146,15 @@ xdesk 在别的系统上运行时不需要 Luban 的任何部分。openhal §6.7
      · 以后：用 UI 框架写的原生应用
 ```
 
+规范不绑定任何合成器：opensal、openwx、openhal 只说 surface、平面与设备；绑定只在实现包里（Wayland 来源、
+opensal-wlr 这一类适配器）。xdesk 是这些规范的一个实现，别的合成器按接口接入（外层经 opensal-wlr，内层作为窗口来源）。
+
+**现状与目标。** 现在的 `xdesk-compositor` 还是一个 wlroots 程序：界面的元素（壁纸、面板、标签、小地图、导览）由
+xdesk 自己画进缓冲区，叠放、合成、损伤与输出的渲染由 wlroots 的场景图完成（`wlr_scene`，17 个文件），输出后端与
+输入也经 wlroots。J6b 到 J6d 把合成与输出收回 xdesk（openhal display），wlroots 收为窗口来源 `xdesk-wayland`；在这
+之前，"不用 wlroots"等于替换合成器，之后只是替换一个来源（是否自己实现 Wayland 的服务端，J6d 之后按会话实际用到的
+协议评估）。
+
 ### 4.2 下边：openhal
 
 桌面画到 openhal 的 display 上、从 openhal 的 input 收输入，剪贴板、GPU、音频同样经 openhal。提供者在 hal：
@@ -240,12 +249,12 @@ openbus（命名、调用、主题、带额度的流、就地的区域），领�
 |---|---|---|
 | "流、带 handle、对端的格式" | channel 是 openkal 的格式（Linux 上 `SOCK_SEQPACKET`，每条消息前有 handle 的个数与种类），连不上一个流式的外部协议。我们自己说的外部协议里要它的：Wayland（opensal-wlr 在静态的 guest 里、xdesk-app 自己说 Wayland），以及以后不经 C 库直接说的 D-Bus（例如 logind 的 `TakeDevice` 经 D-Bus 交来一个设备的描述符，没有 root 的 DRM 会话要它）。经 C 库（libwayland、libpipewire、libdbus）说的不需要它，那是绑定模块里 C 库自己的事 | openkal 0.27 收敛的第一步（D62）：net 的连接与 channel 收成一套传输 `openkal.conn`（`kal_conn_*`；datagram 无连接，仍是自己的接口），形状（消息与否、带不带 handle）是打开时的标识，"流、带 handle、对端的格式"是 `KAL_CONN_HANDLES` 这一种形状。Linux、macOS 是宿主的描述符传递；Windows 不提供这一种组合：那里没有一个外部协议在流上按这种约定传 handle，模拟出来的格式没有对端会说；两端都是 openkal 的程序时，带 handle 的消息组合在 Windows 上照样有（U8） |
 | 共享内存作为一种 handle | `openkal.map` 只映射文件。用运行目录里的文件组合出来可以，但要一个可写的目录、在 Windows 上不是页文件支持的内存 | openkal 0.27（D62）：不加函数，`kal_fs_open` 加标识 `ANONYMOUS`：一个没有名字的文件（Linux `memfd`，macOS `shm_open` 后删去名字，Windows 删除即关闭的临时文件），截断、映射用已有的操作；作为文件由传输携带（U8） |
-| 一个 C 库自己的事件循环要一个描述符（wlroots 的 `wl_event_loop_add_fd`） | `mcpplibs.os` 的句柄不交出原生值（只有 `fs` 的 watcher 有 `native_handle()`） | `mcpplibs.os`：连接、监听者、流与共享内存的 `native_handle()`，写明只给 C 库的绑定用（U9） |
+| 一个 C 库自己的事件循环要一个描述符（wlroots 的 `wl_event_loop_add_fd`） | 合成器把六个来源挂在 wlroots 的循环上：control 的监听者与连接、displays 的监听者与连接、`Server::post` 的唤醒管道、剪贴板的传输管道 | 不由下层补（D63）：control 与 displays 是 xdesk 自己的协议，改为 `mcpplibs.os` 的任务，解出的请求经 `Server::post` 交给合成器；唤醒管道与剪贴板管道是说 Wayland 的一部分（libwayland 的循环只能由描述符唤醒，`wlr_data_source_send` 把管道交给客户端），留在 Wayland 的绑定模块里。openkal 与 `mcpplibs.os` 都不交出原生值 |
 
 音频不需要第一格：openhal 的音频提供者在 Linux 上经 libpipewire 或 ALSA（绑定模块），在 macOS、Windows 经它们自己的
 接口；只有不经 libpipewire、自己说 PipeWire 的协议时才用到它。xdesk-app 与 opensal-wlr 的几处 `poll` 改成每个来源
-一个任务、一个队列（M7 的会话监督者的做法），只等一个来源时用限时读；合成器里由 wlroots 的循环管的那部分经
-`native_handle()` 交给它。
+一个任务、一个队列（M7 的会话监督者的做法），只等一个来源时用限时读；合成器里同样，自己的协议由任务读，
+经 `Server::post` 进入 wlroots 的循环，原生的描述符只在 Wayland 的绑定模块里（D63）。
 
 这些补上之后 `luban.sysio` 删除，xdesk 与 opensal-wlr 直接用 `mcpplibs.os`（J1b）；base 不留一层自己的系统调用。
 自己的协议（opensal.wire 的 displays、xdesk 的 control、xbus）只传字节，不等这几处，改用 `ipc` 或 channel 即可。
@@ -304,6 +313,7 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | D51 | 实现仓库名 `luban-os/hal`，模块 `luban.hal.*` | `openhal-impl`、`openhal-providers` | 采纳 |
 | D52 | 程序的系统调用只经 openkal 与 `mcpplibs.os`；openkal 的通信是四个性质描述的传输（§4.7），缺的两格由 openkal 0.27 的收敛给出（D62）；`luban.sysio` 在 J1b 删除 | 系统层留在 base 的一个 kit 里；Wayland 的两处改链接 libwayland（静态的 guest 多带一个 C 库，D-Bus、PipeWire 各自再解决一次） | 采纳 |
 | D62 | openkal 先收敛再扩展：通用的动词，差别用种类与标识表达，只合并语义相同的（openkal §3.4），删去被替换的名字、不留兼容。第一步（0.27）：handle 的释放 `kal_close`、接口级属性 `kal_props`、一套传输 `openkal.conn`（`kal_conn_*`）、取流 `kal_stream_of`、匿名文件的标识；第二步：期限与完成队列（等待的模型）。每个不兼容的版本带子设计、迁移说明与机器可读的迁移表 | 每次需要一项能力就追加一个接口或一组操作（`openkal.convey`、`kal_map_shared` 的草稿即此） | 采纳 |
+| D63 | 下层不为一个 C 库的事件循环交出原生值：xdesk 自己的协议（control、displays）由 `mcpplibs.os` 的任务读，经 `Server::post` 进入合成器的循环；只有说 Wayland 本身需要的描述符（循环的唤醒、剪贴板的传输管道）留在 Wayland 的绑定模块。wlroots 适配 xdesk，不是反过来 | openkal 加 `kal_native_of`、`mcpplibs.os` 加 `native_handle()`（为一种用法永久扩大规范，15 个实现随之）；`mcpplibs.os` 按各实现的编码解出描述符（拿不到实现的代号表，失效的句柄会解成别的描述符，违反 openkal 条款 7.2）；绑定模块保留自己的套接字与读写（control、displays 各写两份） | 采纳 |
 
 ## 9. 风险与待核对
 
@@ -354,8 +364,8 @@ display 上运行并显示一个 Wayland 应用）、`HAL-WINDOW-DISPLAY`（窗�
 | J0 | 本方案；主方案追加"补充一"，§13.1 注明修订 | — | xlings | 已定（2026-12-13） |
 | J1 | 断开反向依赖：`xdesk.term`、`xdesk.os` 各有两个使用者，原样移进 base（`luban.term`、`luban.sysio`）；`lint_layer_deps` 加"luban 不导入 `xdesk.*`"（xdesk 的测试除外）；头文件的两个 lint 覆盖 base | J0 | xlings（`base/`、`luban/` 目录） | 完成（`22febceb`）：构建与 Luban 的全部单元测试不变；lint 通过 |
 | U8 | openkal 0.27 第一步收敛（D62）：子设计、迁移说明 `docs/migration/0.27.md` 与迁移表 `docs/migration/0.27.toml`；规范、头文件、模块、一致性用例；openkal-linux、-macos、-windows、-emscripten 与 dos 的实现，openkal-musl、openkal-image、openkal-platform 随之；发布与索引 | D52 | `mcpplibs/openkal` 与各实现、使用方 | 一致性套件在每个实现上通过；`check-surface` 按迁移表确认旧名字不再出现 |
-| U9 | `mcpplibs.os` 改用 0.27：传输、匿名文件与映射、`native_handle()`、整份环境 | U8 | `mcpplibs/os` | 发布并进两个索引；xlings 的全量测试不变 |
-| J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`；`poll` 改为每个来源一个任务或限时读；自己的协议改用 `ipc`；删除 `luban.sysio` | U9 | xlings（导出点一之后则在 base 与 luban 的分支） | 交互用例与 opensal-wlr 的用例不变；base 里带系统头文件的只有宿主之门的提供者 |
+| U9 | `mcpplibs.os` 改用 0.27：传输、匿名文件与映射、整份环境（不加 `native_handle()`，D63） | U8 | `mcpplibs/os` | 发布并进两个索引；xlings 的全量测试不变 |
+| J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`；`poll` 改为每个来源一个任务或限时读；自己的协议改用 `ipc`，合成器里经 `Server::post` 进入循环；Wayland 需要的两个管道留在 Wayland 的绑定模块；删除 `luban.sysio`（D63） | U9 | xlings（导出点一之后则在 base 与 luban 的分支） | 交互用例与 opensal-wlr 的用例不变；base 里带系统头文件的只有宿主之门的提供者 |
 | J2 | 归位：opensal、openbus（规范）、xbus（服务）、telemetry 进 `base/`，模块按 D44 命名，旧模块名不留；openwx 随 xdesk；§3.4 的表写进 `lint_layer_deps`（`LAYER-REPO-RULES`） | J1 | xlings | 完成：`luban.telemetry`、`luban.xbus.*`；`lint_layer_deps` 查 base 只依赖规范与自己、两个仓库共用的在 base；全部 lint 与 Luban 的单元测试通过 |
 | J3 | openhal 的规范迁到 `openlifa/openhal` 0.6：`SPEC.md`、类型模块、一致性套件；`openhal.clipboard@0.6`（不留别名）；本仓库删除副本，改按 git 加提交依赖它 | J0；组织的权限（Q4） | `openlifa/openhal`（新）、xlings | 一致性套件在组织的仓库通过；本仓库没有 openhal 的副本 |
 | J4 | hal 成形（导出前的位置 `luban/hal/`）：`openhal-host`、`openhal-emu` 移入，改名 `luban.hal.host`、`luban.hal.emu`；从 `os/window` 抽出 `luban.hal.window`（SDL3 的一侧：窗口作为 display 与 input）；`luban.hal.host` 提供虚拟 display；Luban 的窗口改用 `luban.hal.window` | J2；J3 不是前提（迁出之前用本仓库的那一份，迁出是一次依赖行的改变） | xlings | `HAL-WINDOW-DISPLAY`；Luban 窗口的现有用例不变；V30 在三个平台有结论 |

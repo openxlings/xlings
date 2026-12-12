@@ -2244,8 +2244,8 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
 | J1 | 断开 luban 对 xdesk 的两条反向依赖：`xdesk.term`、`xdesk.os` 移进 base（`luban.term`、`luban.sysio`）；lint | — | 完成 |
-| U8、U9 | openkal 0.27 第一步收敛（D62：handle 的释放 `kal_close` 与属性 `kal_props`、一套传输 `openkal.conn`、取流 `kal_stream_of`、匿名文件、构建的信息 `openkal.buildinfo`），带迁移说明与迁移表；`mcpplibs.os` 改用它，加 `native_handle()`（补充一 §4.7） | — | 发布并进索引 |
-| J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`，删除 `luban.sysio` | J1、U9 | base 里带系统头文件的只有宿主之门的提供者 |
+| U8、U9 | openkal 0.27 第一步收敛（D62：handle 的释放 `kal_close` 与属性 `kal_props`、一套传输 `openkal.conn`、取流 `kal_stream_of`、匿名文件、构建的信息 `openkal.buildinfo`），带迁移说明与迁移表；`mcpplibs.os` 改用它（补充一 §4.7；原生值不由下层交出，D63） | — | 发布并进索引 |
+| J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`，删除 `luban.sysio`；合成器自己的协议由任务读、经 `Server::post` 进入循环，Wayland 需要的描述符只在 Wayland 的绑定模块（D63） | J1、U9 | base 里带系统头文件的只有宿主之门的提供者 |
 | J2 | opensal、openbus、xbus、telemetry 进 `base/`（`luban.telemetry`、`luban.xbus.*`），openwx 随 xdesk；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 完成 |
 | J3 | openhal 的规范迁到 `openlifa/openhal` 0.6，本仓库改按 git 加提交依赖 | 组织的权限 | 一致性套件在组织的仓库通过 |
 | J4 | `luban/hal/`：openhal-host、openhal-emu 移入；从 `os/window` 抽出 `luban.hal.window`；虚拟 display | J2 | `HAL-WINDOW-DISPLAY`；V30 |
@@ -2820,7 +2820,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 
 ## 补充一：Luban OS 的仓库划分与平台无关的桌面（2026-12-12）
 
-全文：`2026-12-12-luban-repos-and-desktop-design.md`（已定，D45 到 D51 采纳）。这里写它改变了本文的什么。
+全文：`2026-12-12-luban-repos-and-desktop-design.md`（已定，D45 到 D52、D62、D63 采纳）。这里写它改变了本文的什么。
 
 **为什么补充。** 本文 §13.1 把 Luban 定为一个仓库（xdesk 在内），理由是 §2.3 的共改。拆分 base 与 luban 的工作量出
 来之后，代码给出了另外两件事：xdesk 依赖系统的规范与服务，系统反过来只借了 xdesk 的两个内部库（`xdesk.term`、
@@ -2835,6 +2835,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | R1：base 的准入是"两边都链接" | "两个及以上的仓库使用"；opensal、openbus、xbus、telemetry、term 因此进 base（D46） |
 | §13.2：openhal-host、openhal-emu 留在 Luban | 移到 hal，加上窗口提供者 `luban.hal.window`（D47、D49） |
 | §12、桌面第二部分：xdesk 是一个 wlroots 合成器 | xdesk 是平台无关的桌面：下边 openhal，上边每个窗口是一个 opensal surface（新可选接口 `Toplevel`）；合成器只合成 surface，Wayland 是窗口来源的适配器（D48） |
+| 系统调用的位置（R 规则：系统头文件与调用只在平台模块与桌面的后端） | 程序的系统调用只经 openkal 与 `mcpplibs.os`，`luban.sysio` 在 J1b 删除（D52）；下层不为一个 C 库的事件循环交出原生值，合成器自己的协议由任务读，说 Wayland 本身需要的描述符只在 Wayland 的绑定模块（D63） |
 | §25：导出点一（B0–B3）、导出点二（L0–L5） | 增加 J0 到 J8（补充一 §11，§25.2 的"仓库与桌面"）：J1、J2 在导出点一之前把新增的包交给 base；J3、J4 在导出点二之前；xdesk 与 hal 在导出点二与 luban 一起导出（J8）；合成器的重构 J6a 到 J6e 在导出后的 xdesk 分支上，与 X5 的线并行，J7 是 G2 的条件。导出点的顺序与条件之外的关键路径不变 |
 
 **不变的。** 依赖仍是一棵树：xlings 只依赖 base；luban 对 xlings 只在运行与测试时依赖已发布的版本；规范归 openlifa
