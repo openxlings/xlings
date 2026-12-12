@@ -30,6 +30,7 @@ import xlings.subos.home_view;
 import xlings.subos.policy;
 import xlings.subos.policy_store;
 import xlings.subos.broker;
+import xlings.subos.door;
 import xlings.observe;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
@@ -369,12 +370,8 @@ void stop_legacy_keeper_(const std::string& name) {
     if (!fs::exists(pid_file, ec)) return;
     int pid = 0;
     std::ifstream(pid_file) >> pid;
-    if (pid > 0 && platform::is_process_alive(pid)) {
-        platform::send_signal(pid, platform::sig::terminate);
-        for (int i = 0; i < 20 && platform::is_process_alive(pid); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        if (platform::is_process_alive(pid)) platform::send_signal(pid, platform::sig::kill);
-    }
+    // Not a program this one started: the host door ends it (asked first, then by force).
+    if (pid > 0 && platform::is_process_alive(pid)) (void)subos::door::end_program(static_cast<std::uint64_t>(pid));
     fs::remove(pid_file, ec);
     fs::remove(pid_file.parent_path() / ".keeper.lastused", ec);
 }

@@ -67,7 +67,8 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | S2a | 宿主之门的回答带句柄（`Answer` 的 `channels`、`streams`；编码不变，句柄随消息） | M4 | 协议的用例：一条回答带回一个通道，经它往返 |
 | S2b | 本机：工作进程以 `input_channel` 启动，沙箱里 `from_input()`；描述符号码的约定删去 | S2a | 钩子的 e2e 与单测通过（隔离不弱于今天） |
 | S2c | 镜像：门的 `confine_start` 动词，门组装沙箱并监督；12 个 `worker::` 名字消失 | S2b、X3d 的 confine kit | 镜像的拒绝里没有 `worker::` |
-| S3 | 启动与结束改为 `os::process` 与单元（session、root_check、run、root_upgrade）；net=nat 照 SF7 | — | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
-| S4 | 会话的连接改为通道（broker、session、network） | S3 | 加入、交接终端、网络命名空间的 e2e 通过 |
+| S3a | 不进沙箱的启动与结束：`stream::run` 一份实现（三个目标的单元删去）、root_check 的运行、旧版守护进程的结束与 init 的交接经宿主之门（`end_program`、`restart_user_space`） | — | 流与根检查的单测、门的用例通过 |
+| S3b | 会话的启动与结束（session 的监督者、pasta）改为 `os::process` 与单元；沙箱本身的启动与 S2c 同一机制（confine kit 的启动，句柄号码留在宿主一侧），net=nat 照 SF7 | S3a、S2c | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
+| S4 | 会话的连接改为通道（broker、session、network） | S3b | 加入、交接终端、网络命名空间的 e2e 通过 |
 | S5 | 终端的模式：宿主之门的 `terminal_mode` 动词 | M4 | 会话里的原始模式与恢复在三个系统上通过 |
 | S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |

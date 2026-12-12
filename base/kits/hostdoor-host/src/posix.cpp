@@ -3,6 +3,7 @@ module;
 
 #include <errno.h>
 #include <pwd.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -104,6 +105,33 @@ int run_with_rights(const std::vector<std::string>& argv) {
     return run(withSudo, false);
 }
 
-std::optional<std::string> unanswered(std::string_view) { return std::nullopt; }
+bool end_program(std::uint64_t id, std::chrono::milliseconds grace) {
+    const auto pid = static_cast<pid_t>(id);
+    if (pid <= 1) return false;
+    // Gone, or ended and not yet waited for by whoever started it (mcpplibs.os says so of both).
+    const auto gone = [id] {
+        auto d = os::process::describe(id);
+        return !d || d->ended;
+    };
+    if (gone()) return true;
+    (void)::kill(pid, SIGTERM);
+    const auto until = std::chrono::steady_clock::now() + grace;
+    while (!gone() && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    if (gone()) return true;
+    (void)::kill(pid, SIGKILL);
+    for (int i = 0; i != 20 && !gone(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    return gone();
+}
+
+std::optional<std::string> restart_user_space() {
+    if (::kill(1, SIGQUIT) == 0) return std::nullopt;
+    return std::format("init did not take the request: {}", std::error_code(errno, std::generic_category()).message());
+}
+
+std::optional<std::string> unanswered(std::string_view verb) {
+    if (verb == "restart_user_space" && !os::is_linux) return std::string("only a Linux machine's init hands user space over");
+    return std::nullopt;
+}
 
 }  // namespace luban::hostdoor::host::system

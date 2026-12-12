@@ -109,8 +109,21 @@ int run_with_rights(const std::vector<std::string>& argv) {
     return static_cast<int>(exitCode);
 }
 
+// Windows has no request to end a program it did not start with a console of its own: it is ended.
+bool end_program(std::uint64_t id, std::chrono::milliseconds grace) {
+    HANDLE p = ::OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, static_cast<DWORD>(id));
+    if (!p) return ::GetLastError() == ERROR_INVALID_PARAMETER;   // no such program
+    (void)::TerminateProcess(p, 1);
+    const bool ended = ::WaitForSingleObject(p, static_cast<DWORD>(grace.count())) == WAIT_OBJECT_0;
+    ::CloseHandle(p);
+    return ended;
+}
+
+std::optional<std::string> restart_user_space() { return std::string("no init to ask on Windows"); }
+
 std::optional<std::string> unanswered(std::string_view verb) {
     if (verb == "owner" || verb == "own") return std::string("owners are not numbers on Windows");
+    if (verb == "restart_user_space") return std::string("only a Linux machine's init hands user space over");
     return std::nullopt;
 }
 

@@ -74,4 +74,11 @@ std::optional<tools::Found> first_tool(std::string_view name, const HomeView& ho
 // and that it has to be run where it can ask.
 std::string nobody_to_ask(std::string_view purpose, std::string_view command);
 
+// A program this one did not start, by its identifier (a keeper an older xlings left): asked to
+// end, ended when it has not within `grace'. Whether it is gone.
+bool end_program(std::uint64_t id, std::chrono::milliseconds grace = std::chrono::seconds(2));
+// The machine's init asked to hand user space over to its next entry; the reason when it could
+// not be asked.
+std::optional<std::string> restart_user_space();
+
 }  // namespace xlings::subos::door

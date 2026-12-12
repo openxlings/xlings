@@ -43,6 +43,8 @@ xlings 今天向宿主系统要的东西分散在三处：`subos.elevation` 以�
 | `writable` | `path` | 是否可写（有效身份） | `can_write` |
 | `can_ask` | — | 提权的询问能否到达一个人：标准输入是终端且在它的前台（agent 模式等策略由调用者在 `elevate` 的 `ask` 里给出） | `elevation::can_ask` |
 | `elevate` | `argv`、`purpose`、`log`（记录写到哪个文件）、`ask`（调用者是否允许问人）；附带三个流 | 退出码；没人能问且不需要询问的权限也没有时为 77，未运行 | `elevation::run` |
+| `end_program` | `id`、`grace_ms` | 是否已结束：先请求结束，过了宽限再强制（不是本程序启动的程序，如旧版留下的会话守护进程；Windows 直接结束） | `send_signal` 给任意进程号 |
+| `restart_user_space` | — | 机器的 init 被请求把用户空间交给下一个条目（busybox init 的重启动作）；只有 Linux 的 init 回答 | `send_signal(1, sig::quit)` |
 | `tool` | `name`、`home` | 候选列表（路径、来源 `root-owned` / `payload` / `runtimedir` / `host`），或未知 | `tools::candidates`、`tools::first` |
 | `tool_hint` | `name` | 获得它的一句话（T0 的系统部分，或 `xlings install <pkg>`） | `tools::how_to_get`、`install_hint` |
 

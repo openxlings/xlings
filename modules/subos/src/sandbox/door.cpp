@@ -168,4 +168,15 @@ std::string nobody_to_ask(std::string_view purpose, std::string_view command) {
                        purpose, command);
 }
 
+bool end_program(std::uint64_t id, std::chrono::milliseconds grace) {
+    auto a = client().call("end_program", json{{"id", id}, {"grace_ms", grace.count()}});
+    return a && a.value.value("ended", false);
+}
+
+std::optional<std::string> restart_user_space() {
+    auto a = client().call("restart_user_space");
+    if (a) return std::nullopt;
+    return a.reason.empty() ? std::string("the host door did not answer") : a.reason;
+}
+
 }  // namespace xlings::subos::door

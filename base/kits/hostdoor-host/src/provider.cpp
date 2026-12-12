@@ -115,6 +115,17 @@ hostdoor::Provider provider() {
         record(path_arg(r, "log"), std::move(line));
         return Answer::ok(json{{"exit", rc}});
     });
+    // A program this one did not start, by its identifier: asked to end, then ended (`grace_ms').
+    offer(p, "end_program", [](hostdoor::Request& r) {
+        const auto id = r.args.value("id", std::uint64_t{0});
+        if (id == 0) return Answer::failed("no program named");
+        const auto grace = std::chrono::milliseconds(r.args.value("grace_ms", 2000));
+        return Answer::ok(json{{"ended", system::end_program(id, grace)}});
+    });
+    offer(p, "restart_user_space", [](hostdoor::Request&) {
+        if (auto why = system::restart_user_space()) return Answer::failed(*why);
+        return Answer::ok();
+    });
     return p;
 }
 

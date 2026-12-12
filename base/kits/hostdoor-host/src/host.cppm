@@ -55,6 +55,12 @@ bool rights_without_question();
 // `argv' with administrator rights: as it is when held, else through the system's way of
 // asking (sudo, UAC). Its exit status; 127 when it cannot be found, 126 when refused.
 int run_with_rights(const std::vector<std::string>& argv);
+// A program this one did not start, named by its identifier: asked to end, ended by force when it
+// has not within `grace'. Whether it is gone.
+bool end_program(std::uint64_t id, std::chrono::milliseconds grace);
+// The machine's init asked to hand user space over to its next entry (busybox init re-runs its
+// restart action); the reason when it could not be asked.
+std::optional<std::string> restart_user_space();
 // Why a verb is not answered here, or nothing.
 std::optional<std::string> unanswered(std::string_view verb);
 

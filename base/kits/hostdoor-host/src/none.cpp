@@ -17,6 +17,8 @@ std::optional<std::string> own(const std::filesystem::path&, std::uint32_t, std:
 bool writable(const std::filesystem::path&) { return false; }
 bool rights_without_question() { return false; }
 int run_with_rights(const std::vector<std::string>&) { return 126; }
+bool end_program(std::uint64_t, std::chrono::milliseconds) { return false; }
+std::optional<std::string> restart_user_space() { return std::string(kWhy); }
 std::optional<std::string> unanswered(std::string_view verb) {
     if (verb == "writable" || verb == "can_ask") return std::nullopt;
     return std::string(kWhy);

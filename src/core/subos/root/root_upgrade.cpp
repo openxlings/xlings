@@ -24,6 +24,7 @@ import xlings.subos.policy;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
 import xlings.subos.root_check;
+import xlings.subos.door;
 import xlings.subos.library_cache;
 import xlings.subos.roles;
 import xlings.subos.boot;
@@ -548,8 +549,8 @@ int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usa
         if (auto s = bt::save(file, *cfg); !s) { error_(stream, s.error()); return 1; }
         log::info("switching user space to '{}' now", name);
         std::cout.flush();
-        if (!platform::send_signal(1, platform::sig::quit)) {
-            error_(stream, "init did not take the signal: " + platform::error_text(platform::last_error()));
+        if (auto why = subos::door::restart_user_space()) {
+            error_(stream, *why);
             return 1;
         }
         return 0;

@@ -81,6 +81,35 @@ UTest HostDoorHost__NobodyToAskRunsNothing{"HostDoorHost.NobodyToAskRunsNothing"
     std::filesystem::remove_all(dir);
 }};
 
+// A program this one did not start is ended by its identifier (a keeper an older xlings left):
+// here one this case started, which the door does not know from any other.
+UTest HostDoorHost__AProgramIsEndedByItsIdentifier{"HostDoorHost.AProgramIsEndedByItsIdentifier", tag{"area:hostdoor"}, clause{"HOSTDOOR-HOST-END-PROGRAM"}, [] {
+    const auto provider = hostdoor::host::provider();
+    hostdoor::Client door{hostdoor::in_process(provider)};
+    os::process::spawn_options o;
+    if constexpr (os::is_windows) {
+        o.program = std::filesystem::path(std::getenv("SystemRoot") ? std::getenv("SystemRoot") : "C:\\Windows")
+                    / "System32" / "PING.EXE";
+        o.args = {"-n", "60", "127.0.0.1"};
+    } else {
+        o.program = "/bin/sleep";
+        o.args = {"60"};
+    }
+    o.in = o.out = o.err = os::process::stdio::null;
+    auto child = os::process::process::spawn(o);
+    expect(fatal(static_cast<bool>(child))) << (child ? std::string() : child.error().message());
+    const auto began = std::chrono::steady_clock::now();
+    auto a = door.call("end_program", hostdoor::json{{"id", child->id()}, {"grace_ms", 2000}});
+    expect(fatal(static_cast<bool>(a))) << a.reason;
+    expect(a.value.value("ended", false));
+    expect(lt(std::chrono::steady_clock::now() - began, std::chrono::seconds(10)));
+    expect(static_cast<bool>(child->wait()));
+    expect(door.call("end_program").kind == hostdoor::Answer::Kind::Failed) << "no program named";
+    // Only a Linux machine's init is asked; elsewhere the verb says why it is not answered. (On
+    // Linux it is not called: a case run as root would ask this machine's init.)
+    if constexpr (!os::is_linux) expect(door.unavailable("restart_user_space").has_value());
+}};
+
 // The door program an image starts (D4): the same answers over the channel at its input as in
 // this process, the SubOS environment's tool verb with them.
 UTest HostDoorHost__TheDoorProgramAnswersOverAChannel{"HostDoorHost.TheDoorProgramAnswersOverAChannel", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, cap::xlings_bin, [] {
