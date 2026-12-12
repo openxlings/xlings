@@ -1,7 +1,7 @@
 module xlings.cli.spec;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace xlings::cli::spec {
 

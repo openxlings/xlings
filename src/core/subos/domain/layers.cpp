@@ -1,7 +1,7 @@
 module xlings.core.home.layers;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.situation;
 import xlings.core.home;
 import xlings.core.home.evidence;

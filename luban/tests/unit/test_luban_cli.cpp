@@ -5,7 +5,7 @@ import std;
 import luban.cli;
 import luban.service;
 import luban.service.archive;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

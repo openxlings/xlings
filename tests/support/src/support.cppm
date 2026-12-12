@@ -3,7 +3,7 @@ export module xlings.test.support;
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
-import xlings.libs.json;
+import nlohmann.json;
 
 // End-to-end test support (design §24.3, checkpoint T1).
 //

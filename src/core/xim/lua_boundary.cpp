@@ -3,7 +3,7 @@ import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
-import xlings.libs.json;
+import nlohmann.json;
 import mcpplibs.os;
 import xlings.platform;
 import xlings.subos.door;

@@ -4,7 +4,7 @@
 export module luban.os:core;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.i18n;
 import imkit;
 import tray;

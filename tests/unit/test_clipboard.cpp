@@ -4,7 +4,7 @@
 
 import std;
 import xlings.test.support;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.clipboard;
 import xlings.subos.broker;
 import xlings.subos.policy;

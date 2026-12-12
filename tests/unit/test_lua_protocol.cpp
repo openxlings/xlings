@@ -3,7 +3,7 @@ import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import xlings.core.xim.lua_protocol;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

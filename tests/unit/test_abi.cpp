@@ -3,7 +3,7 @@
 // one rename, and says what changed and why.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.abi;
 
 import mcpplibs.mtest;

@@ -6,7 +6,7 @@
 export module xlings.test.support.home_contract;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import mcpplibs.mtest;
 import xlings.test.support;
 using namespace mcpplibs::mtest;

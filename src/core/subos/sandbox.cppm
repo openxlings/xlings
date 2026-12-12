@@ -8,7 +8,7 @@ import xlings.runtime;
 import xlings.core.xim.commands;  // auto_install_backend_ needs cmd_install
 import xlings.subos.gpu;
 import xlings.subos.policy;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xvm.shim;   // resolve_owner_home: reject another home's shim
 
 // Runtime isolation for a subos: proot/bwrap backends, storage images, GPU

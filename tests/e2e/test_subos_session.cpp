@@ -2,7 +2,7 @@
 // lets later commands join it.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 import mcpplibs.mtest;

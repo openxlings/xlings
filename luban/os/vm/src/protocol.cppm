@@ -42,7 +42,7 @@
 export module luban.vm.protocol;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 export namespace luban::vm::protocol {
 

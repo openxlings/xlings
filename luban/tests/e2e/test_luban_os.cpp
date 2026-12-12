@@ -4,7 +4,7 @@
 import xlings.test.support;
 import luban.test.support.os;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import opensal;
 import openhal.audio;

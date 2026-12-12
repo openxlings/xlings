@@ -2,7 +2,7 @@
 // reaches it -- through one launcher prefix and the NDJSON interface.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.carrier;
 
 import mcpplibs.mtest;

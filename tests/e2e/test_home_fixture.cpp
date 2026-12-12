@@ -2,7 +2,7 @@
 // installs from it, and a package it does not serve fails fast (TEST-HTTP-FIXTURE).
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.test.support.index_fixture;
 
 import mcpplibs.mtest;

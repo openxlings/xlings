@@ -4,7 +4,7 @@ import mcpplibs.xpkg.executor;
 import xlings.platform.worker;
 import xlings.core.xim.lua_protocol;
 import xlings.libs.elfread;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.hostdoor;
 import mcpplibs.os;
 

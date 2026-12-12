@@ -29,6 +29,7 @@ sources = ["src/sys/posix.cpp", "src/sys/linux.cpp"]
 sources = ["src/sys/posix.cpp", "src/sys/macos.cpp"]
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 mcpplibs.mtest = "0.11.6"
 # The platform's constants, the environment, programs and the standard streams (design 2026-12-11
 # §9): what the support and the tests branch on and use.

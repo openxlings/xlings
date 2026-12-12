@@ -1,7 +1,7 @@
 module luban.service.port;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.stream;
 import luban.service.events;

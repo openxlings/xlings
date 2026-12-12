@@ -11,7 +11,7 @@ import xlings.core.home.domain_producer;
 import xlings.runtime.cancellation;
 import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.platform.stream;

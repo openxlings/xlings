@@ -1,7 +1,7 @@
 module xlings.subos.root_check;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.elfread;
 import mcpplibs.os;
 import xlings.platform;

@@ -5,7 +5,7 @@
 // measured and the budget; the state dump is kept with the artefacts.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

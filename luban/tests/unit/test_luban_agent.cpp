@@ -5,7 +5,7 @@
 // host says so, and its exit code; one on a terminal passes its exit code.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import luban.vm;
 import luban.vm.protocol;

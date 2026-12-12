@@ -14,7 +14,7 @@ import xlings.platform;
 import xlings.libs.elfread;
 import xlings.core.profile;
 import xlings.core.xvm.db;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.abi;
 
 namespace xlings::xim {

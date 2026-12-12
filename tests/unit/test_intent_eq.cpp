@@ -7,7 +7,7 @@
 // change to what a sandbox IS and is reviewed as one.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.subos.home_view;
 import xlings.subos.policy;

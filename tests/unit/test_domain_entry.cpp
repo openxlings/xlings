@@ -4,7 +4,7 @@ import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.core.entry_binary;
 import xlings.core.xvm.shim_identity;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.core.xvm.lock;
 

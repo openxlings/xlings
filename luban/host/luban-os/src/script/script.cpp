@@ -3,7 +3,7 @@
 module luban.os;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import imkit;
 import tray;
 import luban.service;

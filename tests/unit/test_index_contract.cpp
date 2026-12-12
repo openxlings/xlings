@@ -1,5 +1,5 @@
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.semver;
 import xlings.core.xim.indexfetch;
 

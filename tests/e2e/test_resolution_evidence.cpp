@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.libs.sha256;
 

@@ -7,7 +7,7 @@ import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home_config;
 import xlings.core.xvm.lock;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.tinyhttps;
 import xlings.core.log;
 import xlings.core.diag;

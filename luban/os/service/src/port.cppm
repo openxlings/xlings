@@ -6,7 +6,7 @@
 export module luban.service.port;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.service.events;
 
 export namespace luban::service {

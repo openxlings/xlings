@@ -3,7 +3,7 @@
 // on a path that is neither, notes with -v, every finding with --json.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

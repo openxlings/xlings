@@ -3,7 +3,7 @@ module luban.service;
 import std;
 import xlings.i18n;
 import luban.compat;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.opencaps;
 import xlings.platform;
 import xlings.subos.door;

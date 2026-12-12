@@ -12,7 +12,7 @@
 import std;
 import xlings.core.diag;
 import xlings.core.diag.codes;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 import xlings.test.support;

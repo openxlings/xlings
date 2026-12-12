@@ -3,7 +3,7 @@
 // the path a PC's Luban OS window takes to the host machine's sandboxes.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.vm;
 
 import mcpplibs.mtest;

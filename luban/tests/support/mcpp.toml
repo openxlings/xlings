@@ -10,6 +10,7 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 test-support = { path = "../../../tests/support" }
 libs = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }

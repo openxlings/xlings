@@ -49,7 +49,7 @@ import xlings.core.home.layers;
 import xlings.core.home.domain_producer_source;
 import xlings.core.profile;
 import xlings.runtime;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.i18n;
 import xlings.platform;
 import xlings.platform.target;

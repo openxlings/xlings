@@ -3,7 +3,7 @@
 // -- when nobody can answer -- kept, said, and taken by `self doctor --fix`.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
 import mcpplibs.mtest;

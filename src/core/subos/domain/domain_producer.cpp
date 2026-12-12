@@ -6,7 +6,7 @@ import xlings.core.xself.init;
 import xlings.core.home_config;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer_source;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.stream;
 import xlings.runtime.cancellation;

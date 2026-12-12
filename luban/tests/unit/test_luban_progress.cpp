@@ -3,7 +3,7 @@
 // stage of its own, and the whole never going back.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.service;
 
 import mcpplibs.mtest;

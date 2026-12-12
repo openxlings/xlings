@@ -5,7 +5,7 @@ import xlings.core.xim.hook_context;
 import std;
 import mcpplibs.mwrap.libc.macros;
 import xlings.core.log;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.subos;
 import xlings.platform;

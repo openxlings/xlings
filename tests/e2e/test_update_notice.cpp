@@ -3,7 +3,7 @@
 // error that names the fix.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

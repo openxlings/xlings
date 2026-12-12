@@ -1,7 +1,7 @@
 module xlings.core.xself.oplog;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
 import luban.journal;

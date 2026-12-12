@@ -2,7 +2,7 @@
 // agent exchange, the initramfs it starts from, and what it can start from.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.image;
 import luban.vm;
 import luban.service;

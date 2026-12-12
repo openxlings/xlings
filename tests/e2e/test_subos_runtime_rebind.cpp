@@ -6,7 +6,7 @@
 // with exit code 0 and the view on the old version.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.subos.manifest;
 

@@ -6,7 +6,7 @@ import std;
 import xlings.platform;
 import xlings.test.support.fixture;
 import xlings.platform.loopback_http;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

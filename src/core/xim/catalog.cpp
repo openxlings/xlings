@@ -12,7 +12,7 @@ import xlings.core.xim.libxpkg.types.type;
 import xlings.core.semver;
 import xlings.platform.target;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace xlings::xim {
 

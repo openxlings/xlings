@@ -3,7 +3,7 @@
 // agent are each told.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import openhal.audio;
 

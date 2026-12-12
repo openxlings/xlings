@@ -1,7 +1,7 @@
 export module xlings.carrier;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 
 // A carrier: where a SubOS runs, and how this xlings reaches it

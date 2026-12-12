@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.subos.rootfs;

@@ -23,6 +23,7 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 libs     = { path = "../libs" }
 platform = { path = "../platform" }
 home     = { path = "../home" }       # xlings.store: payload roots of a generation

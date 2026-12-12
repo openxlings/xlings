@@ -20,7 +20,7 @@
 module luban.vm;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.journal;
 import xlings.platform;
 import xlings.subos.home_view;

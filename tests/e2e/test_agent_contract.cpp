@@ -7,7 +7,7 @@
 // command added later is scanned without anyone remembering to add it here.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

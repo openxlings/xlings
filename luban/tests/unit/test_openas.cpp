@@ -4,7 +4,7 @@
 // their JSON arguments become the command line they stand for.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import openas;
 import openas.conformance;
 import luban.cli;

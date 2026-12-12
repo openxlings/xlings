@@ -1,7 +1,5 @@
 # Self-contained libraries: what any program could use, nothing of xlings.
 #
-#   json        nlohmann/json: mcpp-index's `nlohmann.json`, re-exported, so
-#               xlings and the kits it shares a program with use one copy.
 #   sha256      SHA-256 in process: hashes are checked while a download is
 #               verified, and shelling out to `sha256sum` would make that
 #               depend on what the machine has installed.
@@ -12,7 +10,7 @@
 #               DT_NEEDED) read from its headers: the payload audit and a
 #               Luban system's self-check both read them.
 #
-# One package, four module units: each is a leaf, none is big enough to be a
+# One package, its module units: each is a leaf, none is big enough to be a
 # package of its own, and they share one rule -- nothing here imports xlings.
 [package]
 namespace = "xlings"
@@ -24,4 +22,3 @@ kind = "lib"
 
 [dependencies]
 mcpplibs.tinyhttps = "0.2.9"
-nlohmann.json = "3.12.0"

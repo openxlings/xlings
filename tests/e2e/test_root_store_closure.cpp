@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import mcpplibs.os;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;

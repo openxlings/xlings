@@ -3,7 +3,7 @@ module xlings.core.xself.config;
 import std;
 import xlings.core.config;
 import xlings.core.uimode;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.runtime;
 import xlings.i18n;
 

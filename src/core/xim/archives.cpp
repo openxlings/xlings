@@ -5,7 +5,7 @@ import xlings.core.xim.libxpkg.types.type;
 import xlings.core.config;
 import xlings.core.diag;
 import xlings.core.log;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.platform;
 

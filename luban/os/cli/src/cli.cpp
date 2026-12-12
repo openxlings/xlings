@@ -6,7 +6,7 @@ import luban.compat;
 import xlings.subos.root_etc;
 import xlings.libs.sha512;
 import luban.climodel;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.i18n;
 import luban.journal;
 import xlings.platform;

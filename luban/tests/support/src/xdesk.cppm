@@ -4,7 +4,7 @@
 export module luban.test.support.xdesk;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import mcpplibs.mtest;
 import xlings.test.support;

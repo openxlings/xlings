@@ -1,7 +1,7 @@
 module xlings.subos.broker;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.journal;
 import xlings.subos.home_view;
 import xlings.subos.policy;

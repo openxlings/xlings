@@ -4,7 +4,7 @@
 // (design 2026-11-27 §21; #747, #748, #749, #750, #751).
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
 import mcpplibs.mtest;

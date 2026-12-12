@@ -9,7 +9,7 @@ module xlings.subos.session;
 import std;
 import mcpplibs.os;
 import luban.confine;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.root_mount;
 import xlings.subos.policy;

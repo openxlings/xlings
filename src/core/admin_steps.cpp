@@ -1,7 +1,7 @@
 module xlings.core.admin_steps;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.runtime;
 import xlings.platform;
 import xlings.core.log;

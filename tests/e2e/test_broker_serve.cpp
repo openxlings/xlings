@@ -4,7 +4,7 @@
 // asked and how it came, then run for the instance -- its own flags kept.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

@@ -9,7 +9,7 @@
 // its namespaced key.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform.target;
 
 import mcpplibs.mtest;

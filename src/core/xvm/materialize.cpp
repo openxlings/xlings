@@ -1,7 +1,7 @@
 module xlings.core.xvm.materialize;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.journal;
 import xlings.platform;
 import xlings.core.log;

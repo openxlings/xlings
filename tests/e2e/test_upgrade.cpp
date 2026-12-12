@@ -8,7 +8,7 @@
 // broken piece is named with its fix, and nothing else is lost.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

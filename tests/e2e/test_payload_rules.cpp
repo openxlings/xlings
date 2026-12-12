@@ -4,7 +4,7 @@
 // paths, .pc and .la files (design 2026-11-27 §8.2, K2).
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

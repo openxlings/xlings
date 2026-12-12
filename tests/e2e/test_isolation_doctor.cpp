@@ -3,7 +3,7 @@
 // (tests/e2e/isolation_doctor_fix_test.sh): it installs files as root.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

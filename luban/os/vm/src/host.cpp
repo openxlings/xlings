@@ -4,7 +4,7 @@ import std;
 import mcpplibs.os;
 import xlings.subos.located;
 import xlings.subos.root_etc;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.journal;
 import xlings.platform;
 import xlings.platform.stream;

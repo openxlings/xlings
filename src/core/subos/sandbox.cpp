@@ -2,7 +2,7 @@ module xlings.core.subos.sandbox;
 
 import std;
 import xlings.core.config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.runtime;

@@ -9,7 +9,7 @@ export module xlings.subos.session.wire;
 
 import std;
 import mcpplibs.os;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 
 export namespace xlings::subos::session::wire {

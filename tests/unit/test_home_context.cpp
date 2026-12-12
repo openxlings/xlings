@@ -3,7 +3,7 @@ import xlings.test.support;
 import std;
 import xlings.core.home;
 import xlings.core.home_identity;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.subos.door;
 

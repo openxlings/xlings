@@ -6,7 +6,7 @@
 import std;
 import xlings.test.support;
 import xlings.test.support.home_contract;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
 import mcpplibs.mtest;

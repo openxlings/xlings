@@ -11,7 +11,7 @@ module xlings.interface;
 
 import std;
 import mcpplibs.cmdline;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.runtime;
 import luban.journal;

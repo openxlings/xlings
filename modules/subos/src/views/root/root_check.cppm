@@ -1,7 +1,7 @@
 export module xlings.subos.root_check;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 // A Luban system's self-check (design 2026-10-16 L §11): what a system needs
 // to be usable, asked of its root as its own processes see it. One engine for

@@ -6,7 +6,7 @@ import xlings.core.home.evidence;
 import xlings.core.home_config;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 namespace xlings::home::domain_producer_source {

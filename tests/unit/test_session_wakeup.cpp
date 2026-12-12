@@ -4,7 +4,7 @@ import xlings.platform;
 import xlings.subos.session;
 import xlings.subos.session.wire;
 import xlings.subos.policy;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.confine;
 import mcpplibs.os;
 

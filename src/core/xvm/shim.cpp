@@ -1,7 +1,7 @@
 module xlings.core.xvm.shim;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;

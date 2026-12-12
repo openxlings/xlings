@@ -1,7 +1,7 @@
 module xlings.core.xself.upgrade;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.semver;
 import xlings.core.home_health;

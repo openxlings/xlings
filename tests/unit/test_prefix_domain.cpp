@@ -3,7 +3,7 @@ import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.rootfs;
 import xlings.subos.home_view;
 

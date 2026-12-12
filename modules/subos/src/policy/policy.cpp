@@ -1,7 +1,7 @@
 module xlings.subos.policy;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace xlings::subos::policy {
 

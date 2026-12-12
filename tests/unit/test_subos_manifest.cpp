@@ -7,7 +7,7 @@
 // Config, so everything here runs without a home on disk.
 import std;
 import xlings.subos.manifest;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.userdata;
 
 import mcpplibs.mtest;

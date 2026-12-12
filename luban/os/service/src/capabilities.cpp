@@ -1,7 +1,7 @@
 module luban.service.capabilities;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.target;
 import openhal;

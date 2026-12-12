@@ -1,7 +1,7 @@
 module xlings.theme;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace xlings::theme {
 

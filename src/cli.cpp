@@ -17,7 +17,7 @@ import xlings.core.update_notice;
 import xlings.core.xself.upgrade;
 import xlings.core.home_health;
 import xlings.core.home_config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.diag.codes;

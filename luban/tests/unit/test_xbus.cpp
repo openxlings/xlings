@@ -6,7 +6,7 @@
 // every node and the router answer their process's telemetry.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import openbus;
 import openbus.conformance;
 import xbus.router;

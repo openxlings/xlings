@@ -1,7 +1,7 @@
 module xlings.core.abi;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import luban.journal;
 import xlings.core.version_order;

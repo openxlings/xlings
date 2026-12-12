@@ -7,7 +7,7 @@
 // shim on disk — they test the READ layer dispatch sits on.
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.core.home_config;
 import xlings.core.xvm.types;

@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.home.evidence;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;

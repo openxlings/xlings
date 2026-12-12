@@ -3,7 +3,7 @@
 // time and another instance's is not; the zone is the proxy's exit.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

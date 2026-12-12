@@ -3,7 +3,7 @@
 // real xlings-vm answers on a Mac, run here on any POSIX CI host.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.carrier;
 import xlings.carrier.vz;
 

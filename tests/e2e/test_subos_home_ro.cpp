@@ -2,7 +2,7 @@
 // on the sandbox's behalf (C15).
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

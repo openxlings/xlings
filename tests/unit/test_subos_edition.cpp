@@ -3,7 +3,7 @@
 // only when it allows nothing more.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.edition;
 import xlings.subos.policy;
 

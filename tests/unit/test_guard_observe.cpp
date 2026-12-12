@@ -4,7 +4,7 @@
 import std;
 import luban.guard;
 import luban.journal;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 import xlings.test.support;

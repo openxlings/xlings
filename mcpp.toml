@@ -199,6 +199,7 @@ linkage = "static"
 linkage = "static"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 libs     = { path = "modules/libs" }
 runtime  = { path = "modules/runtime" }
 platform = { path = "modules/platform" }

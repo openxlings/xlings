@@ -5,7 +5,7 @@
 // behaviour, and every later change to a default shows up as a diff here.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 import xlings.subos.caps;

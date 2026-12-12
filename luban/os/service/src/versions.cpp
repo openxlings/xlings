@@ -2,7 +2,7 @@
 module luban.service;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.compat;
 
 namespace luban::service {

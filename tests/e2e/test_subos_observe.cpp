@@ -3,7 +3,7 @@
 // and never carrying a secret's value.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

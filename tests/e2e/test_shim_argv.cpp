@@ -6,7 +6,7 @@
 // the arguments it received (split by the system's own rules) and exits.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 import mcpplibs.mtest;

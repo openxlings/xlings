@@ -6,7 +6,7 @@
 // drvfs grants and namespaces inside need a Windows host with WSL2.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.carrier;
 import xlings.carrier.wsl2;
 import xlings.platform;

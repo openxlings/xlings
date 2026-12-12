@@ -3,7 +3,7 @@
 export module xlings.cli.spec;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 export import luban.climodel;
 
 export namespace xlings::cli::spec {

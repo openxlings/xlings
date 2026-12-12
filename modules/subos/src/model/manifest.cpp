@@ -1,7 +1,7 @@
 module xlings.subos.manifest;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 namespace xlings::subos::manifest {

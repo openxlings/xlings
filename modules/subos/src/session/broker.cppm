@@ -2,7 +2,7 @@ export module xlings.subos.broker;
 
 import std;
 import mcpplibs.os;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 export import xlings.subos.situation;

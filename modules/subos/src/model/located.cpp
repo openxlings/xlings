@@ -2,7 +2,7 @@ module xlings.subos.located;
 
 import std;
 import xlings.subos.rootfs;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 
 namespace xlings::subos {

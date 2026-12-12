@@ -1,7 +1,7 @@
 import xlings.test.support;
 import std;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.home;
 import xlings.core.config;
 import xlings.core.home.layers;

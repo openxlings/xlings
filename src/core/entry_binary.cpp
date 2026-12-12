@@ -37,7 +37,7 @@ import xlings.core.version_order;
 import xlings.platform;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.lock;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 
 namespace xlings::entry_binary {

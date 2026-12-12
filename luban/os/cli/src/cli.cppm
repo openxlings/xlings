@@ -10,7 +10,7 @@ export module luban.cli;
 
 import std;
 import luban.climodel;
-import xlings.libs.json;
+import nlohmann.json;
 import openas;
 import luban.service;
 

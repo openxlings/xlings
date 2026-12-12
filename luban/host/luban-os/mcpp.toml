@@ -16,6 +16,7 @@ kind = "bin"
 main = "src/main.cpp"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 i18n               = { path = "../../../modules/i18n" }
 luban-compat = { path = "../../os/compat" }
 libs               = { path = "../../../modules/libs" }

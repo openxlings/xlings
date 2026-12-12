@@ -2,7 +2,7 @@
 // never remade from a file it cannot read.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.persona;
 import xlings.subos.policy;

@@ -25,7 +25,7 @@ module;
 export module xlings.core.home_identity;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 export namespace xlings::home_identity {

@@ -6,7 +6,7 @@ import std;
 import xlings.platform;
 import xbus.router;
 import telemetry;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.journal;
 import luban.service;
 

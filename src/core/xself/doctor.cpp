@@ -8,7 +8,7 @@ import xlings.core.xself.init;
 import xlings.core.xself.compat;
 import xlings.core.config;
 import xlings.core.glyph;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.subos.door;

@@ -3,7 +3,7 @@ module luban.os;
 import std;
 import xlings.subos.home_view;
 import xlings.subos.located;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import opensal;
 import opensal.wire;

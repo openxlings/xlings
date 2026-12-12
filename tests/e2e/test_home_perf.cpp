@@ -10,7 +10,7 @@
 // command's XLINGS_TRACE=timing lines, which name the phase.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
 import mcpplibs.mtest;

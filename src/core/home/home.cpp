@@ -1,7 +1,7 @@
 module xlings.core.home;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.core.home_identity;
 import xlings.core.home.domain_producer_source;

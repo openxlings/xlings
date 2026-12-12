@@ -1,7 +1,7 @@
 module luban.service.archive;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace luban::service::archive {
 

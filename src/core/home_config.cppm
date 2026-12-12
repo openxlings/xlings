@@ -2,7 +2,7 @@ export module xlings.core.home_config;
 
 import std;
 
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xvm.lock;
 
 // Serialized read-modify-write of `<home>/.xlings.json`.

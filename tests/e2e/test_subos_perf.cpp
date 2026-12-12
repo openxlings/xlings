@@ -2,7 +2,7 @@
 // use the same blocking fork/exec/wait runner; testkit's polling is not timed.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.libs.elfread;
 import xlings.subos.caps;

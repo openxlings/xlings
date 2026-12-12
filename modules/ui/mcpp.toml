@@ -20,5 +20,6 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 platform = { path = "../platform" }
 i18n     = { path = "../i18n" }

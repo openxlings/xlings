@@ -34,7 +34,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import xlings.platform;
 import xlings.subos.door;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
 import xlings.subos.gpu;

@@ -12,7 +12,7 @@ export import luban.service.settings;
 export import luban.service.capabilities;
 import std;
 import xlings.i18n;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.opencaps;
 
 export namespace luban::service {

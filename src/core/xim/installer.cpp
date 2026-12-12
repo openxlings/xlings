@@ -35,7 +35,7 @@ import xlings.core.entry_binary;
 import xlings.core.elf_same_source;
 import xlings.core.closure_check;
 import xlings.core.abi;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;

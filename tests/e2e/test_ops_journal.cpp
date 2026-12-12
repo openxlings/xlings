@@ -4,7 +4,7 @@
 // without the home's paths or the user's name.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.journal;
 import xlings.core.xself.oplog;
 

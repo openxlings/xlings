@@ -3,7 +3,7 @@
 // set up when stage-0 was xlings itself boots luban-init from the next upgrade.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

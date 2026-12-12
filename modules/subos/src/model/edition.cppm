@@ -13,7 +13,7 @@
 export module xlings.subos.edition;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 export namespace xlings::subos::edition {
 

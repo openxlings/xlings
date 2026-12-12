@@ -5,7 +5,7 @@
 // scenario has taken every way of every row that names it as its proof.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.diag.codes;
 import luban.diag;
 

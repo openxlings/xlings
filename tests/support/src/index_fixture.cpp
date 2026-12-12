@@ -1,7 +1,7 @@
 module xlings.test.support.index_fixture;
 import std;
 import xlings.test.support.fixture;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 
 namespace xlings::test::index_fixture {

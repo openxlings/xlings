@@ -4,7 +4,7 @@ import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.subos.rootfs;
 import xlings.subos.home_view;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

@@ -5,7 +5,7 @@ import xlings.platform;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.tools;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.journal;
 
 namespace xlings::subos::caps {

@@ -4,7 +4,7 @@ import std;
 import xlings.test.support.sys;
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.test.support.index_fixture;
 
 namespace sys = xlings::test::sys;

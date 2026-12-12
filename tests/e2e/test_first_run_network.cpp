@@ -1,7 +1,7 @@
 import xlings.test.support;
 import xlings.test.support.fixture;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.tinyhttps;
 import xlings.libs.sha256;
 import xlings.core.xim.downloader;

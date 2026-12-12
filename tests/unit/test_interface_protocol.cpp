@@ -11,7 +11,7 @@
 
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 import xlings.test.support.sys;
 import mcpplibs.os;

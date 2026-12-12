@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import xlings.platform;
 import xlings.platform.stream;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mwrap.libc;
 import mcpplibs.mtest;

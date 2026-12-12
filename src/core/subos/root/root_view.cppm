@@ -1,7 +1,7 @@
 export module xlings.core.subos.root_view;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform.root_mount;
 import xlings.core.subos.store_closure;
 

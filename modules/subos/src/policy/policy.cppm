@@ -1,7 +1,7 @@
 export module xlings.subos.policy;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 // The policy model (design §7): what an instance is allowed, as data.
 //

@@ -2,7 +2,7 @@ module xlings.core.subos.root_view;
 
 import std;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.core.home.domain_producer_source;

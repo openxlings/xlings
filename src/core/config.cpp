@@ -2,7 +2,7 @@ module xlings.core.config;
 
 import std;
 import mcpplibs.mwrap.libc.macros;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.core.utils;

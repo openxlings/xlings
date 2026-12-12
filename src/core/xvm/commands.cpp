@@ -13,7 +13,7 @@ import xlings.core.palette;
 import xlings.subos.manifest;
 import xlings.platform;
 import xlings.runtime;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.semver;
 import xlings.core.entry_binary;
 import xlings.core.xself;

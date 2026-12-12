@@ -22,7 +22,7 @@ export module xlings.core.xim.indexfetch;
 // without a rewrite).
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.tinyhttps;
 import xlings.core.config;
 import xlings.core.mirror;

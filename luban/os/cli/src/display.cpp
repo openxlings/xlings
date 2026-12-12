@@ -4,7 +4,7 @@
 module luban.cli;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import luban.service;
 import luban.vm;

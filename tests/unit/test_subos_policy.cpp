@@ -2,7 +2,7 @@
 // overrides, the one decide(), and what the compiler makes of a preset.
 import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 import xlings.subos.policy_store;

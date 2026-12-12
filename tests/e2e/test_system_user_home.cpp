@@ -7,7 +7,7 @@ import xlings.test.support;
 import std;
 import xlings.platform;
 import xlings.subos.door;
-import xlings.libs.json;
+import nlohmann.json;
 
 import mcpplibs.mtest;
 

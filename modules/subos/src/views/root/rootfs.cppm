@@ -1,7 +1,7 @@
 export module xlings.subos.rootfs;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 // The root projection (design part 2 §6): a SubOS presented as `/`.
 //

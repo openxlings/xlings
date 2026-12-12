@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer_source;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 import mcpplibs.mtest;

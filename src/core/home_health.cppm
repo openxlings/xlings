@@ -14,7 +14,7 @@
 export module xlings.core.home_health;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 export namespace xlings::home_health {
 
