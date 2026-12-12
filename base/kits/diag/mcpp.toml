@@ -1,0 +1,15 @@
+# diag: one user-facing problem as one object -- level, a stable code, a
+# one-line summary, where the constraint came from, the facts, and ways out each
+# with a command that runs as written -- its text and its record (design
+# 2026-12-11 §6.4, X2d). xlings and Luban say every note, warning and refusal in
+# this shape. A kit of base: the standard library and nlohmann.json.
+[package]
+namespace = "luban"
+name      = "diag"
+version   = "0.1.0"
+
+[targets.diag]
+kind = "lib"
+
+[dependencies]
+nlohmann.json = "3.12.0"

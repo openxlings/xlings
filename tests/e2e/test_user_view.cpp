@@ -3,15 +3,17 @@
 // copied; what the system provides is not installed again; a version the store
 // lacks goes into it once, as the administrator, through the one door; and
 // with nobody to ask the exact command is given instead.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.platform;
-import xlings.libs.json;
+import xlings.subos.door;
+import nlohmann.json;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -48,12 +50,11 @@ exit $rc
 
 }  // namespace
 
-XTEST(UserView, AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks, .area = "subos",
-      .covers = {"LUBAN-USER-VIEW"}, .requires_ = {"linux", "bwrap", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "Luban systems are Linux";
+E2E UserView__AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks{"UserView.AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks", tag{"area:subos"}, clause{"LUBAN-USER-VIEW"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
     // A view reads the system's recipes in a worker of its own.
-    if (const auto why = tk::probe("bwrap")) GTEST_SKIP() << *why;
-    if (xlings::platform::is_root()) GTEST_SKIP() << "root writes every home";
+    if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes every home").str());
     auto home = tk::Home::isolated("user-view");
     // The system's home where a real one is visible to a sandboxed recipe
     // worker (a sandbox has its own /tmp): outside /tmp, its index a copy.
@@ -72,9 +73,9 @@ XTEST(UserView, AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks, .area =
     fs::copy_file(home.dir() / ".xlings.json", system / ".xlings.json");
     const std::map<std::string, std::string> asSystem{{"XLINGS_HOME", system.string()}};
     auto r = home.xlings({"self", "init"}, asSystem);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     r = home.xlings({"install", "fixture-tool", "-y"}, asSystem);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     {
         // The index as a system carries it: its own tree, not a link.
         const auto index = system / "data/xim-pkgindex";
@@ -101,45 +102,45 @@ XTEST(UserView, AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks, .area =
     inSystem["XLINGS_ROOT_INSTANCE"] = "default";
 
     r = home.xlings({"search", "fixture-tool"}, inSystem);
-    EXPECT_NE(r.out.find("xim:fixture-tool"), std::string::npos) << r.transcript();
+    expect(ne(r.out.find("xim:fixture-tool"), std::string::npos)) << r.transcript();
     fs::remove_all(home.dir());
 
     // What the system provides is the user's already: said, not installed.
     r = home.xlings({"install", "fixture-tool"}, inSystem);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(r.transcript().find("fixture-tool 1.0.0 is provided by the system"), std::string::npos) << r.transcript();
-    EXPECT_FALSE(fs::exists(home.dir() / "data/xpkgs/xim-x-fixture-tool")) << "nothing installed in the view";
-    EXPECT_FALSE(fs::exists(home.dir() / "data/xim-pkgindex")) << "the view has no index of its own";
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(ne(r.transcript().find("fixture-tool 1.0.0 is provided by the system"), std::string::npos)) << r.transcript();
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/xim-x-fixture-tool"))) << "nothing installed in the view";
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data/xim-pkgindex"))) << "the view has no index of its own";
     // Its subos is the system's description with a workspace of its own:
     // `self doctor` reads one with no subos_info as broken.
     {
         const auto mine = Json::parse(tk::read_file(home.dir() / "subos/default/.xlings.json"), nullptr, false);
         const auto theirs = Json::parse(tk::read_file(system / "subos/default/.xlings.json"), nullptr, false);
-        ASSERT_TRUE(mine.is_object() && mine.contains("subos_info")) << mine.dump();
+        expect(fatal(static_cast<bool>(mine.is_object() && mine.contains("subos_info")))) << mine.dump();
         // Its description, not what the system's packages export (the layer below does).
         auto described = theirs["subos_info"];
         if (described.is_object()) described["envs"] = Json::object();
-        EXPECT_EQ(mine["subos_info"], described);
+        expect(eq(mine["subos_info"], described));
     }
 
     // The system's packages are in the user's list, marked.
     r = home.xlings({"list"}, inSystem);
-    EXPECT_NE(r.out.find("xim:fixture-tool@1.0.0"), std::string::npos) << r.transcript();
-    EXPECT_NE(r.out.find("system"), std::string::npos) << r.transcript();
+    expect(ne(r.out.find("xim:fixture-tool@1.0.0"), std::string::npos)) << r.transcript();
+    expect(ne(r.out.find("system"), std::string::npos)) << r.transcript();
 
     // Its versions are the user's to see and choose (G15).
     r = home.xlings({"use", "fixture-tool"}, inSystem);
-    EXPECT_NE(r.transcript().find("1.0.0"), std::string::npos) << r.transcript();
-    EXPECT_NE(r.transcript().find("system"), std::string::npos) << r.transcript();
+    expect(ne(r.transcript().find("1.0.0"), std::string::npos)) << r.transcript();
+    expect(ne(r.transcript().find("system"), std::string::npos)) << r.transcript();
 
     // Not in the store, and nobody to ask: the exact command, nothing done.
     auto agent = inSystem;
     agent["XLINGS_AGENT_MODE"] = "1";
     agent["PATH"] = "/usr/bin:/bin";
     r = home.xlings({"install", "fixture-data", "-y"}, agent);
-    EXPECT_NE(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(r.transcript().find("sudo xlings install xim:fixture-data@1.0.0"), std::string::npos) << r.transcript();
-    EXPECT_FALSE(fs::exists(system / "data/xpkgs/xim-x-fixture-data"));
+    expect(ne(r.exit_code, 0)) << r.transcript();
+    expect(ne(r.transcript().find("sudo xlings install xim:fixture-data@1.0.0"), std::string::npos)) << r.transcript();
+    expect(!static_cast<bool>(fs::exists(system / "data/xpkgs/xim-x-fixture-data")));
 
     // At a terminal (here -y): into the store once, through sudo; the view
     // borrows it and installs nothing itself.
@@ -147,27 +148,27 @@ XTEST(UserView, AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks, .area =
     auto asked = inSystem;
     asked["PATH"] = sudo.string() + ":/usr/bin:/bin";
     r = home.xlings({"install", "fixture-data", "-y"}, asked);
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(tk::read_file(sudo / "sudo.log").find("__store-add xim:fixture-data@1.0.0"), std::string::npos)
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(ne(tk::read_file(sudo / "sudo.log").find("__store-add xim:fixture-data@1.0.0"), std::string::npos))
         << tk::read_file(sudo / "sudo.log");
-    EXPECT_TRUE(fs::exists(system / "data/xpkgs/xim-x-fixture-data/1.0.0")) << r.transcript();
-    EXPECT_FALSE(fs::exists(home.dir() / "data/xpkgs/xim-x-fixture-data/1.0.0")) << "borrowed, not copied";
+    expect(static_cast<bool>(fs::exists(system / "data/xpkgs/xim-x-fixture-data/1.0.0"))) << r.transcript();
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/xim-x-fixture-data/1.0.0"))) << "borrowed, not copied";
     {
         // The user's, not everyone's (part 2 J33): the system registers the
         // version and uses none of it; the view uses it.
         const auto scope = Json::parse(tk::read_file(system / "subos/default/.xlings.json"));
-        EXPECT_TRUE(scope.value("configured", Json::object()).contains("xim:fixture-data@1.0.0")) << scope.dump();
+        expect(static_cast<bool>(scope.value("configured", Json::object()).contains("xim:fixture-data@1.0.0"))) << scope.dump();
         bool active = false;
         for (auto it = scope["workspace"].begin(); it != scope["workspace"].end(); ++it)
             if (it.key().starts_with("fixture-data")) active = active || it.value().contains("active");
-        EXPECT_FALSE(active) << "not in use for everyone: " << scope.dump();
+        expect(!static_cast<bool>(active)) << "not in use for everyone: " << scope.dump();
     }
     {
         // Already the system's: a second install by the user asks nothing more.
         const auto before = tk::read_file(sudo / "sudo.log");
         auto again = home.xlings({"install", "fixture-data", "-y"}, asked);
-        EXPECT_EQ(again.exit_code, 0) << again.transcript();
-        EXPECT_EQ(tk::read_file(sudo / "sudo.log"), before) << "asked for sudo again";
+        expect(eq(again.exit_code, 0)) << again.transcript();
+        expect(eq(tk::read_file(sudo / "sudo.log"), before)) << "asked for sudo again";
     }
 
     // A payload in the store that the system does not register -- another
@@ -175,7 +176,7 @@ XTEST(UserView, AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks, .area =
     // the system's, so it is added once more, through the same door, and
     // then borrowed (luban-os-ci L2-02: a second system's user could not).
     r = home.xlings({"remove", "fixture-data", "-y"}, inSystem);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     guard.set(true);
     {
         const auto file = system / "subos/default/.xlings.json";
@@ -186,38 +187,37 @@ XTEST(UserView, AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks, .area =
         tk::write_file(file, scope.dump(2));
     }
     guard.set(false);
-    ASSERT_TRUE(fs::exists(system / "data/xpkgs/xim-x-fixture-data/1.0.0"));
+    expect(fatal(static_cast<bool>(fs::exists(system / "data/xpkgs/xim-x-fixture-data/1.0.0"))));
     r = home.xlings({"install", "fixture-data", "-y"}, asked);
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
+    expect(eq(r.exit_code, 0)) << r.transcript();
     const auto log = tk::read_file(sudo / "sudo.log");
-    EXPECT_NE(log.find("__store-add xim:fixture-data@1.0.0", log.find("__store-add xim:fixture-data@1.0.0") + 1),
-              std::string::npos) << "added again: " << log;
-    EXPECT_NE(tk::read_file(system / "subos/default/.xlings.json").find("fixture-data"), std::string::npos)
+    expect(ne(log.find("__store-add xim:fixture-data@1.0.0", log.find("__store-add xim:fixture-data@1.0.0") + 1), std::string::npos)) << "added again: " << log;
+    expect(ne(tk::read_file(system / "subos/default/.xlings.json").find("fixture-data"), std::string::npos))
         << "the system registers it";
 
     // The system's own is root's to remove, for everyone: said.
     r = home.xlings({"remove", "fixture-tool", "-y"}, inSystem);
-    EXPECT_NE(r.transcript().find("sudo xlings remove fixture-tool"), std::string::npos) << r.transcript();
+    expect(ne(r.transcript().find("sudo xlings remove fixture-tool"), std::string::npos)) << r.transcript();
 
     // Choosing the system's version is the view's own choice: root removing
     // it keeps the payload while a user has chosen it, and says who (§4.7).
     r = home.xlings({"use", "fixture-tool", "1.0.0"}, inSystem);
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
+    expect(eq(r.exit_code, 0)) << r.transcript();
     // What a user chooses is what runs for them (part 2 J48): their view has
     // the `current` their PATH names (a version of their own gets a shim
     // there; the system's own, chosen, runs from the system's /usr/bin).
-    EXPECT_TRUE(fs::is_symlink(home.dir() / "subos/current")) << "no subos/current in the view";
+    expect(static_cast<bool>(fs::is_symlink(home.dir() / "subos/current"))) << "no subos/current in the view";
     const auto passwd = home.root() / "passwd";
     tk::write_file(passwd, std::format("root:x:0:0::/root:/bin/sh\nalice:x:1000:1000::{}:/bin/sh\n", home.root().string()));
     guard.set(true);
     r = home.xlings({"remove", "fixture-tool", "-y"}, {{"XLINGS_HOME", system.string()}, {"XLINGS_ETC_PASSWD", passwd.string()}});
     guard.set(false);
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(r.transcript().find("alice"), std::string::npos) << r.transcript();
-    EXPECT_TRUE(fs::exists(system / "data/xpkgs/xim-x-fixture-tool/1.0.0/bin")) << "a user's choice keeps it";
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(ne(r.transcript().find("alice"), std::string::npos)) << r.transcript();
+    expect(static_cast<bool>(fs::exists(system / "data/xpkgs/xim-x-fixture-tool/1.0.0/bin"))) << "a user's choice keeps it";
 
     // Removing in the view takes back the choice only: the store keeps it.
     r = home.xlings({"remove", "fixture-tool", "-y"}, inSystem);
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_TRUE(fs::exists(system / "data/xpkgs/xim-x-fixture-tool/1.0.0/bin")) << "the store is root's";
-}
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(static_cast<bool>(fs::exists(system / "data/xpkgs/xim-x-fixture-tool/1.0.0/bin"))) << "the store is root's";
+}};

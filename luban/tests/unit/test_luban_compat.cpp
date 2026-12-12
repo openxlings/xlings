@@ -1,52 +1,53 @@
 // What Luban keeps for released older parts (design 2026-10-19 §15.3): each
 // entry's old behaviour, and the entries the compatibility spec lists.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.platform;
 import luban.compat;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace compat = luban::compat;
 
-XTEST(LubanCompat, AFrozenEditionNameMovesToItsSuccessor, .area = "luban", .covers = {"LUBAN-UPGRADE-REVERSIBLE"}) {
-    EXPECT_TRUE(compat::frozen_edition("subos:luban-desktop@2026.10.15.1"));
-    EXPECT_FALSE(compat::frozen_edition("luban:desktop@2026.10.18.1"));
-    EXPECT_EQ(compat::without_frozen_prefix("subos:luban-core@1"), "core@1");
-    EXPECT_EQ(compat::without_frozen_prefix("luban:core"), "luban:core") << "anything else unchanged";
-    EXPECT_EQ(compat::successor("subos:luban-desktop@2026.10.15.1"), "luban:desktop");
-    EXPECT_EQ(compat::successor("luban:desktop"), std::nullopt);
-    EXPECT_EQ(compat::frozen_ref("core", "@2026.10.16.2"), "subos:luban-core@2026.10.16.2");
-    EXPECT_TRUE(compat::frozen_package("subos", "luban-core", "core"));
-    EXPECT_FALSE(compat::frozen_package("subos", "luban-core", "tiny"));
-}
+UTest LubanCompat__AFrozenEditionNameMovesToItsSuccessor{"LubanCompat.AFrozenEditionNameMovesToItsSuccessor", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, [] {
+    expect(static_cast<bool>(compat::frozen_edition("subos:luban-desktop@2026.10.15.1")));
+    expect(!static_cast<bool>(compat::frozen_edition("luban:desktop@2026.10.18.1")));
+    expect(eq(compat::without_frozen_prefix("subos:luban-core@1"), "core@1"));
+    expect(eq(compat::without_frozen_prefix("luban:core"), "luban:core")) << "anything else unchanged";
+    expect(eq(compat::successor("subos:luban-desktop@2026.10.15.1"), "luban:desktop"));
+    expect(eq(compat::successor("luban:desktop"), std::nullopt));
+    expect(eq(compat::frozen_ref("core", "@2026.10.16.2"), "subos:luban-core@2026.10.16.2"));
+    expect(static_cast<bool>(compat::frozen_package("subos", "luban-core", "core")));
+    expect(!static_cast<bool>(compat::frozen_package("subos", "luban-core", "tiny")));
+}};
 
-XTEST(LubanCompat, AnOldXdeskSessionGetsTheHostsArrow, .area = "luban", .covers = {"LUBAN-OS-POINTER"}) {
-    EXPECT_TRUE(compat::legacy_xdesk_pointer("xdesk-classic", false));
-    EXPECT_TRUE(compat::legacy_xdesk_pointer("xdesk-canvas", false));
-    EXPECT_FALSE(compat::legacy_xdesk_pointer("xdesk-classic", true)) << "a new xdesk asks: the host draws its shapes";
-    EXPECT_FALSE(compat::legacy_xdesk_pointer("labwc", false)) << "an old labwc draws its own: no second pointer";
-}
+UTest LubanCompat__AnOldXdeskSessionGetsTheHostsArrow{"LubanCompat.AnOldXdeskSessionGetsTheHostsArrow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-POINTER"}, [] {
+    expect(static_cast<bool>(compat::legacy_xdesk_pointer("xdesk-classic", false)));
+    expect(static_cast<bool>(compat::legacy_xdesk_pointer("xdesk-canvas", false)));
+    expect(!static_cast<bool>(compat::legacy_xdesk_pointer("xdesk-classic", true))) << "a new xdesk asks: the host draws its shapes";
+    expect(!static_cast<bool>(compat::legacy_xdesk_pointer("labwc", false))) << "an old labwc draws its own: no second pointer";
+}};
 
-XTEST(LubanCompat, OldLubanOsWindowsAreFoundNotEnded, .area = "luban", .covers = {"LUBAN-OS-TRAY-PROCESS"}) {
+UTest LubanCompat__OldLubanOsWindowsAreFoundNotEnded{"LubanCompat.OldLubanOsWindowsAreFoundNotEnded", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto none = compat::unregistered_luban_os({});
-    EXPECT_EQ(none.looked, xlings::platform::can_list_processes());
-    if (!none.looked) GTEST_SKIP() << "this system's processes cannot be listed";
+    expect(eq(none.looked, xlings::platform::can_list_processes()));
+    if (!none.looked) skip((std::ostringstream{} << "this system's processes cannot be listed").str());
     // This test process is not luban-os: whatever is found, it is not us.
-    for (const auto& w : none.found) EXPECT_NE(w.pid, xlings::platform::current_pid());
+    for (const auto& w : none.found) expect(ne(w.pid, xlings::platform::current_pid()));
     std::vector<int> all;
     for (const auto& w : none.found) all.push_back(w.pid);
-    EXPECT_TRUE(compat::unregistered_luban_os(all).found.empty()) << "a registered window is not an old one";
-}
+    expect(static_cast<bool>(compat::unregistered_luban_os(all).found.empty())) << "a registered window is not an old one";
+}};
 
-XTEST(LubanCompat, EveryEntryIsListedWhereItIsDocumented, .area = "luban", .covers = {"LUBAN-UPGRADE-REVERSIBLE"}) {
+UTest LubanCompat__EveryEntryIsListedWhereItIsDocumented{"LubanCompat.EveryEntryIsListedWhereItIsDocumented", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, [] {
     const auto spec = tk::read_file(std::filesystem::current_path() / "docs/specs/upgrade-and-compatibility.md");
     const auto readme = tk::read_file(std::filesystem::current_path() / "luban/os/compat/README.md");
     for (const auto& e : compat::kEntries) {
-        EXPECT_NE(spec.find(std::format("`{}`", e.name)), std::string::npos) << e.name;
-        EXPECT_NE(readme.find(std::format("`{}`", e.name)), std::string::npos) << e.name;
-        EXPECT_FALSE(e.remove_when.empty()) << e.name << ": an entry says when it goes";
+        expect(ne(spec.find(std::format("`{}`", e.name)), std::string::npos)) << e.name;
+        expect(ne(readme.find(std::format("`{}`", e.name)), std::string::npos)) << e.name;
+        expect(!static_cast<bool>(e.remove_when.empty())) << e.name << ": an entry says when it goes";
     }
-}
+}};

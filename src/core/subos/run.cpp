@@ -5,7 +5,7 @@ module xlings.core.subos;
 import std;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.runtime;
@@ -30,7 +30,8 @@ import xlings.subos.home_view;
 import xlings.subos.policy;
 import xlings.subos.policy_store;
 import xlings.subos.broker;
-import xlings.observe;
+import xlings.subos.door;
+import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.libs.sha256;
@@ -268,16 +269,16 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             utils::get_env_or_default("PATH"), p.homeDir, bin_dir));
         use_detail_::apply_subos_env_(name);
         for (auto& [k, v] : env) platform::set_env_variable(k, v);
-        observe::append(home_view().logs_dir(name) / "events.ndjson", observe::Event{
-            .kind = observe::Kind::Ops,
+        luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
+            .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec"}, {"instance", name}, {"mode", "shell"},
                        {"program", command[0]}, {"argc", command.size()}}});
         if (timeout && platform::is_windows)
             log::warn("--timeout needs --sandbox on Windows; running without it");
         rc = timeout && platform::is_posix ? platform::run_argv_with_timeout(command, *timeout)
                                            : platform::run_argv(command);
-        observe::append(home_view().logs_dir(name) / "events.ndjson", observe::Event{
-            .kind = observe::Kind::Ops,
+        luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
+            .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec-end"}, {"instance", name}, {"mode", "shell"},
                        {"program", command[0]}, {"exit", rc}}});
     }
@@ -369,12 +370,8 @@ void stop_legacy_keeper_(const std::string& name) {
     if (!fs::exists(pid_file, ec)) return;
     int pid = 0;
     std::ifstream(pid_file) >> pid;
-    if (pid > 0 && platform::is_process_alive(pid)) {
-        platform::send_signal(pid, platform::sig::terminate);
-        for (int i = 0; i < 20 && platform::is_process_alive(pid); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        if (platform::is_process_alive(pid)) platform::send_signal(pid, platform::sig::kill);
-    }
+    // Not a program this one started: the host door ends it (asked first, then by force).
+    if (pid > 0 && platform::is_process_alive(pid)) (void)subos::door::end_program(static_cast<std::uint64_t>(pid));
     fs::remove(pid_file, ec);
     fs::remove(pid_file.parent_path() / ".keeper.lastused", ec);
 }
@@ -462,8 +459,8 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
             .message = "copy failed: " + done.error(), .recoverable = false });
         return 1;
     }
-    observe::append(xlings::subos::HomeView{instanceHome}.logs_dir(resolved.selected) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Fs,
+    luban::journal::append(xlings::subos::HomeView{instanceHome}.logs_dir(resolved.selected) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Fs,
         .fields = {{"event", "cp"}, {"instance", resolved.selected},
                    {"direction", src ? "out" : "in"}, {"path", inst.second}}});
     return 0;

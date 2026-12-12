@@ -2,7 +2,7 @@ module xlings.core.xvm.shim_view;
 
 import std;
 
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.core.xvm.types;

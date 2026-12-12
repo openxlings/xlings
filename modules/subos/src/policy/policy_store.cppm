@@ -1,7 +1,7 @@
 export module xlings.subos.policy_store;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 

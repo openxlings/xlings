@@ -16,30 +16,25 @@
 //
 // These tests would fail against that implementation, which is the only reason
 // they are worth having.
-#include <gtest/gtest.h>
-
-#include <cstdlib>
 
 import std;
 import xlings.platform;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace {
 
-// setenv/unsetenv spelled once. MSVC has neither; _putenv_s with an empty
-// value is its documented removal form.
 void set_env_(const char* k, const char* v) {
-#if defined(_WIN32)
-    ::_putenv_s(k, v ? v : "");
-#else
-    if (v) ::setenv(k, v, 1); else ::unsetenv(k);
-#endif
+    if (v) xlings::test::set_env(k, v); else xlings::test::unset_env(k);
 }
 
 // Restores whatever the harness was started with, so these tests do not leak
 // a locale into the rest of the binary.
-class LocaleEnv : public ::testing::Test {
-protected:
-    void SetUp() override {
+struct LocaleEnv {
+    void SetUp() {
         for (auto* k : kKeys) {
             const char* v = std::getenv(k);
             saved_.emplace_back(k, v ? std::optional<std::string>{v}
@@ -47,7 +42,7 @@ protected:
             set_env_(k, nullptr);
         }
     }
-    void TearDown() override {
+    void TearDown() {
         for (auto& [k, v] : saved_) set_env_(k, v ? v->c_str() : nullptr);
     }
     static constexpr const char* kKeys[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
@@ -56,61 +51,83 @@ protected:
 
 }  // namespace
 
-#if !defined(_WIN32)
 
-TEST_F(LocaleEnv, ChineseSystemIsDetectedAsChinese) {
+struct LocaleEnv__ChineseSystemIsDetectedAsChinese : LocaleEnv { void body_(); };
+
+UTest LocaleEnv__ChineseSystemIsDetectedAsChinese_case{"LocaleEnv.ChineseSystemIsDetectedAsChinese", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__ChineseSystemIsDetectedAsChinese f; xlings::test::run_fixture(f); }};
+
+void LocaleEnv__ChineseSystemIsDetectedAsChinese::body_() {
     set_env_("LANG", "zh_CN.UTF-8");
     // The whole point of the feature. The old implementation returned "en"
     // here on every released Linux binary.
-    EXPECT_EQ(xlings::platform::get_system_language(), "zh");
+    expect(eq(xlings::platform::get_system_language(), "zh"));
 }
 
-TEST_F(LocaleEnv, PrecedenceIsLcAllThenLcMessagesThenLang) {
+struct LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang : LocaleEnv { void body_(); };
+
+UTest LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang_case{"LocaleEnv.PrecedenceIsLcAllThenLcMessagesThenLang", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang f; xlings::test::run_fixture(f); }};
+
+void LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang::body_() {
     set_env_("LANG", "de_DE.UTF-8");
-    EXPECT_EQ(xlings::platform::get_system_language(), "de");
+    expect(eq(xlings::platform::get_system_language(), "de"));
 
     set_env_("LC_MESSAGES", "fr_FR.UTF-8");
-    EXPECT_EQ(xlings::platform::get_system_language(), "fr");
+    expect(eq(xlings::platform::get_system_language(), "fr"));
 
     // LC_ALL overrides everything -- that is what it is for, and getting the
     // order wrong shows up only on machines that set more than one.
     set_env_("LC_ALL", "zh_CN.UTF-8");
-    EXPECT_EQ(xlings::platform::get_system_language(), "zh");
+    expect(eq(xlings::platform::get_system_language(), "zh"));
 }
 
-TEST_F(LocaleEnv, CAndPosixMeanNoLocalisation) {
+struct LocaleEnv__CAndPosixMeanNoLocalisation : LocaleEnv { void body_(); };
+
+UTest LocaleEnv__CAndPosixMeanNoLocalisation_case{"LocaleEnv.CAndPosixMeanNoLocalisation", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__CAndPosixMeanNoLocalisation f; xlings::test::run_fixture(f); }};
+
+void LocaleEnv__CAndPosixMeanNoLocalisation::body_() {
     set_env_("LANG", "C");
-    EXPECT_EQ(xlings::platform::get_system_language(), "en");
+    expect(eq(xlings::platform::get_system_language(), "en"));
     set_env_("LANG", "POSIX");
-    EXPECT_EQ(xlings::platform::get_system_language(), "en");
+    expect(eq(xlings::platform::get_system_language(), "en"));
 }
 
-TEST_F(LocaleEnv, NothingSetFallsBackToEnglish) {
-    EXPECT_EQ(xlings::platform::get_system_language(), "en");
+struct LocaleEnv__NothingSetFallsBackToEnglish : LocaleEnv { void body_(); };
+
+UTest LocaleEnv__NothingSetFallsBackToEnglish_case{"LocaleEnv.NothingSetFallsBackToEnglish", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__NothingSetFallsBackToEnglish f; xlings::test::run_fixture(f); }};
+
+void LocaleEnv__NothingSetFallsBackToEnglish::body_() {
+    expect(eq(xlings::platform::get_system_language(), "en"));
 }
 
-TEST_F(LocaleEnv, EmptyValueIsTreatedAsUnset) {
+struct LocaleEnv__EmptyValueIsTreatedAsUnset : LocaleEnv { void body_(); };
+
+UTest LocaleEnv__EmptyValueIsTreatedAsUnset_case{"LocaleEnv.EmptyValueIsTreatedAsUnset", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__EmptyValueIsTreatedAsUnset f; xlings::test::run_fixture(f); }};
+
+void LocaleEnv__EmptyValueIsTreatedAsUnset::body_() {
     // `LANG=` is how a wrapper script clears an inherited value; treating the
     // empty string as a language would yield "".
     set_env_("LANG", "");
-    EXPECT_EQ(xlings::platform::get_system_language(), "en");
+    expect(eq(xlings::platform::get_system_language(), "en"));
 }
 
-TEST_F(LocaleEnv, TagIsCutAtTheFirstSeparatorAndLowercased) {
+struct LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased : LocaleEnv { void body_(); };
+
+UTest LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased_case{"LocaleEnv.TagIsCutAtTheFirstSeparatorAndLowercased", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased f; xlings::test::run_fixture(f); }};
+
+void LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased::body_() {
     for (auto* tag : { "zh_CN.UTF-8", "zh-CN", "zh.UTF-8", "zh@pinyin", "ZH_CN" }) {
         set_env_("LANG", tag);
-        EXPECT_EQ(xlings::platform::get_system_language(), "zh") << tag;
+        expect(eq(xlings::platform::get_system_language(), "zh")) << tag;
     }
 }
 
-#endif  // !_WIN32
 
-TEST(SystemLanguage, AlwaysAnswersSomething) {
+UTest SystemLanguage__AlwaysAnswersSomething{"SystemLanguage.AlwaysAnswersSomething", [] {
     // Whatever the host is, the answer is a non-empty lowercase tag: callers
     // index a table with it.
     const auto lang = xlings::platform::get_system_language();
-    EXPECT_FALSE(lang.empty());
-    EXPECT_EQ(lang, std::string(lang | std::views::transform([](char c) {
+    expect(!static_cast<bool>(lang.empty()));
+    expect(eq(lang, std::string(lang | std::views::transform([](char c) {
         return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    }) | std::ranges::to<std::string>()));
-}
+    }) | std::ranges::to<std::string>())));
+}};

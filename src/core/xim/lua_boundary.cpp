@@ -3,8 +3,10 @@ import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
-import xlings.libs.json;
+import nlohmann.json;
+import mcpplibs.os;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.platform.worker;
 import xlings.platform.target;
 import xlings.core.config;
@@ -12,7 +14,7 @@ import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.libs.elfread;
 import xlings.core.log;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xim.payload;
 import xlings.core.xim.extract;
 import xlings.core.xim.lua_protocol;
@@ -124,8 +126,8 @@ struct Worker {
     Json effects = Json::object();
     std::shared_ptr<AuditState> audit_state = std::make_shared<AuditState>();
     bool audit(Json event) {
-        if (observe::append_checked(audit_state->path,
-                                    {.kind = observe::Kind::Ops, .fields = std::move(event)}))
+        if (luban::journal::append_checked(audit_state->path,
+                                    {.kind = luban::journal::Kind::Ops, .fields = std::move(event)}))
             return true;
         if (audit_state->required) {
             failure = "locked Lua worker audit could not be persisted";
@@ -169,7 +171,7 @@ struct Worker {
                 const auto own = platform::file_ownership(target);
                 // Not this user's (root's; nobody's in a user namespace, which
                 // is root outside it) and not writable by others.
-                return in_system && own && own->uid != platform::user_ids().euid && !(own->mode & 022);
+                return in_system && own && own->uid != subos::door::user_ids().euid && !(own->mode & 022);
             };
             // `walk`: a directory source is every file under it, checked; a
             // registration's directory is only where its one file is (below).
@@ -551,6 +553,88 @@ std::string hook_runtime_note_(const HookRuntime_& r, std::string unavailable) {
                                                  .envGlibc = r.envGlibc});
 }
 
+// What a hook worker's network and trace are (its proxy relay, its exec and network audits into
+// `state_ptr`'s file): for its start here, and for the host door's start for an image (S2c).
+std::expected<std::pair<platform::worker::Network, platform::worker::Trace>, std::string>
+worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::string> pasta,
+             const std::string& proxy_url, bool full_trace) {
+    platform::worker::Network network;
+    network.pasta = std::move(pasta);
+    if (!proxy_url.empty()) {
+        auto resolved = subos::network::resolve_proxy(proxy_url);
+        if (!resolved)
+            return std::unexpected(resolved.error());
+        auto relay = std::make_shared<subos::network::Relay>(std::move(*resolved));
+        network.proxy = true;
+        network.accept_client = [relay](int client) { return relay->add(client); };
+        network.relay_fds = [relay] { return relay->fds(); };
+        network.relay_tick = [relay, state = state_ptr] {
+            relay->tick([state](const subos::network::Event& event) {
+                bool stored = luban::journal::append_checked(
+                    state->path, {.kind = luban::journal::Kind::Net,
+                                  .fields = {{"event", event.event},
+                                             {"worker", "lua"},
+                                             {"connection", event.connection},
+                                             {"target", event.target},
+                                             {"port", event.port},
+                                             {"remote_dns", event.remote_dns},
+                                             {"reason", event.reason}}});
+                if (!stored && state->required) {
+                    state->failed.store(true);
+                    return false;
+                }
+                if (!stored && !state->warning.exchange(true))
+                    log::warn("Lua proxy audit could not be persisted: {}",
+                              state->path.string());
+                return true;
+            });
+        };
+    }
+    platform::worker::Trace trace;
+    trace.enabled = full_trace;
+    trace.audit = [state = state_ptr](int pid, std::string_view path) {
+        const bool stored =
+            luban::journal::append_checked(state->path, {.kind = luban::journal::Kind::Exec,
+                                                  .fields = {{"event", "exec"},
+                                                             {"worker", "lua"},
+                                                             {"pid", pid},
+                                                             {"path", std::string(path)}}});
+        if (stored)
+            return true;
+        if (state->required) {
+            state->failed.store(true);
+            return false;
+        }
+        if (!state->warning.exchange(true))
+            log::warn("Lua worker exec audit could not be persisted: {}", state->path.string());
+        return true;
+    };
+    trace.net_audit = [state =
+                           state_ptr](const platform::net_notify::Notice& notification) {
+        const bool stored = luban::journal::append_checked(
+            state->path, {.kind = luban::journal::Kind::Net,
+                          .fields = {{"event", "net-attempt"},
+                                     {"worker", "lua"},
+                                     {"pid", notification.pid},
+                                     {"syscall", notification.syscall},
+                                     {"address", notification.address},
+                                     {"port", notification.port},
+                                     {"address_readable", notification.address_readable},
+                                     {"result", "unknown"}}});
+        if (stored)
+            return true;
+        if (state->required) {
+            state->failed.store(true);
+            return false;
+        }
+        if (!state->warning.exchange(true))
+            log::warn("Lua worker network audit could not be persisted: {}",
+                      state->path.string());
+        return true;
+    };
+    return std::pair{std::move(network), std::move(trace)};
+}
+
 std::expected<std::shared_ptr<Worker>, std::string>
 launch(const subos::policy::Policy& declared, const fs::path& package,
        const xpkg::ExecutionContext& context, bool build = false,
@@ -606,18 +690,21 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
             return std::unexpected("cannot create private Lua worker directory");
         fs::permissions(w->scratch, fs::perms::owner_all, fs::perm_options::replace);
         auto executable = platform::get_executable_path();
-        std::vector<std::string> command{executable.string(), "__xpkg-worker",
-                                         std::string(platform::worker::kReadToken),
-                                         std::string(platform::worker::kWriteToken)};
+        // In an image the worker is the native program the host door runs (it puts up the fences
+        // an image cannot): the one XLINGS_DOOR names (S2c).
+        if constexpr (mcpplibs::os::is_openkal)
+            if (const char* door = std::getenv("XLINGS_DOOR"); door && *door)
+                executable = door;
+        std::vector<std::string> command{executable.string(), "__xpkg-worker"};
         const bool full_trace =
             platform::is_linux && declared.observe == subos::policy::Observe::Full;
         if (full_trace)
-            command.push_back(std::string(platform::worker::kTraceToken));
+            command.push_back(std::string(platform::worker::kTraceFlag));
         auto capabilities = subos::caps::probe(home, {});
         // Identity files belong to this worker, rather than changing user instance data.
         const auto identity = w->scratch / "etc";
         fs::create_directory(identity);
-        const auto ids = platform::user_ids();
+        const auto ids = subos::door::user_ids();
         const auto login = std::string("user");
         platform::write_string_to_file(
             (identity / "passwd").string(),
@@ -913,92 +1000,33 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
         auto env = xlings::confine::provider::process_env(sandbox, inherited);
         env.erase("XLINGS_BROKER_SOCKET");
         env.erase("XLINGS_SUBOS_MODE");
-        platform::worker::Network network;
-        if (sandbox.net_nat) {
-            network.pasta = xlings::confine::provider::pasta_args(sandbox, platform::user_ids());
-            network.pid_file = w->scratch / "pasta.pid";
+        auto pasta = sandbox.net_nat ? xlings::confine::provider::pasta_args(sandbox, subos::door::user_ids())
+                                     : std::vector<std::string>{};
+        const auto proxy_url = sandbox.net_proxy ? sandbox.proxy_url : std::string{};
+        if constexpr (mcpplibs::os::is_openkal) {
+            // An image asks the host door's program to start it; the door holds its unit, its
+            // relay and its audits, and hands back the exchange (S2c).
+            auto handed = subos::door::confine_start({.argv = command, .env = env, .pasta = std::move(pasta),
+                                                      .proxy_url = proxy_url, .trace = full_trace,
+                                                      .audit_log = w->audit_state->path,
+                                                      .audit_required = w->audit_state->required});
+            if (!handed)
+                return std::unexpected(handed.error());
+            w->process.emplace(platform::worker::Process::adopt(std::move(handed->first), std::move(handed->second)));
+            return w;
+        } else {
+            auto watch = worker_watch(w->audit_state, std::move(pasta), proxy_url, full_trace);
+            if (!watch)
+                return std::unexpected(watch.error());
+            auto& [network, trace] = *watch;
+            // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
+            if (!network.pasta.empty()) command = subos::session::in_private_network(command);
+            auto child = platform::worker::Process::launch(command, env, network, trace);
+            if (!child)
+                return std::unexpected(child.error());
+            w->process.emplace(std::move(*child));
+            return w;
         }
-        if (sandbox.net_proxy) {
-            auto resolved = subos::network::resolve_proxy(sandbox.proxy_url);
-            if (!resolved)
-                return std::unexpected(resolved.error());
-            auto relay = std::make_shared<subos::network::Relay>(std::move(*resolved));
-            network.proxy = true;
-            network.gateway_port = subos::network::GATEWAY_PORT;
-            network.gateway = [](int channel, int listener) {
-                return subos::network::gateway_run(channel, listener);
-            };
-            network.accept_client = [relay](int client) { return relay->add(client); };
-            network.relay_fds = [relay] { return relay->fds(); };
-            network.relay_tick = [relay, state = w->audit_state] {
-                relay->tick([state](const subos::network::Event& event) {
-                    bool stored = observe::append_checked(
-                        state->path, {.kind = observe::Kind::Net,
-                                      .fields = {{"event", event.event},
-                                                 {"worker", "lua"},
-                                                 {"connection", event.connection},
-                                                 {"target", event.target},
-                                                 {"port", event.port},
-                                                 {"remote_dns", event.remote_dns},
-                                                 {"reason", event.reason}}});
-                    if (!stored && state->required) {
-                        state->failed.store(true);
-                        return false;
-                    }
-                    if (!stored && !state->warning.exchange(true))
-                        log::warn("Lua proxy audit could not be persisted: {}",
-                                  state->path.string());
-                    return true;
-                });
-            };
-        }
-        platform::worker::Trace trace;
-        trace.enabled = full_trace;
-        trace.audit = [state = w->audit_state](int pid, std::string_view path) {
-            const bool stored =
-                observe::append_checked(state->path, {.kind = observe::Kind::Exec,
-                                                      .fields = {{"event", "exec"},
-                                                                 {"worker", "lua"},
-                                                                 {"pid", pid},
-                                                                 {"path", std::string(path)}}});
-            if (stored)
-                return true;
-            if (state->required) {
-                state->failed.store(true);
-                return false;
-            }
-            if (!state->warning.exchange(true))
-                log::warn("Lua worker exec audit could not be persisted: {}", state->path.string());
-            return true;
-        };
-        trace.net_audit = [state =
-                               w->audit_state](const platform::net_notify::Notice& notification) {
-            const bool stored = observe::append_checked(
-                state->path, {.kind = observe::Kind::Net,
-                              .fields = {{"event", "net-attempt"},
-                                         {"worker", "lua"},
-                                         {"pid", notification.pid},
-                                         {"syscall", notification.syscall},
-                                         {"address", notification.address},
-                                         {"port", notification.port},
-                                         {"address_readable", notification.address_readable},
-                                         {"result", "unknown"}}});
-            if (stored)
-                return true;
-            if (state->required) {
-                state->failed.store(true);
-                return false;
-            }
-            if (!state->warning.exchange(true))
-                log::warn("Lua worker network audit could not be persisted: {}",
-                          state->path.string());
-            return true;
-        };
-        auto child = platform::worker::Process::launch(command, env, network, trace);
-        if (!child)
-            return std::unexpected(child.error());
-        w->process.emplace(std::move(*child));
-        return w;
     } catch (const std::exception& e) {
         return std::unexpected("cannot launch Lua worker: " + std::string(e.what()));
     }
@@ -1209,13 +1237,67 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
         },
         target);
 }
+void add_door_verbs(luban::hostdoor::Provider& provider) {
+    // The workers this door started, held until their unit has ended.
+    static std::mutex held_lock;
+    static std::vector<platform::worker::Process> held;
+    provider.offer("confine_start", [](luban::hostdoor::Request& r) {
+        using luban::hostdoor::Answer;
+        if (!r.args.contains("argv") || !r.args["argv"].is_array() || r.args["argv"].empty())
+            return Answer::failed("nothing to start");
+        auto argv = r.args["argv"].get<std::vector<std::string>>();
+        std::map<std::string, std::string> env;
+        if (r.args.contains("env") && r.args["env"].is_object())
+            env = r.args["env"].get<std::map<std::string, std::string>>();
+        std::vector<std::string> pasta;
+        if (r.args.contains("pasta") && r.args["pasta"].is_array())
+            pasta = r.args["pasta"].get<std::vector<std::string>>();
+        auto state = std::make_shared<AuditState>();
+        state->path = r.args.value("audit_log", std::string());
+        state->required = r.args.value("audit_required", false);
+        auto watch = worker_watch(state, std::move(pasta), r.args.value("proxy_url", std::string()),
+                                  r.args.value("trace", false));
+        if (!watch)
+            return Answer::failed(watch.error());
+        // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
+        if (!watch->first.pasta.empty()) argv = subos::session::in_private_network(argv);
+        auto child = platform::worker::Process::launch(argv, env, watch->first, watch->second);
+        if (!child)
+            return Answer::failed(child.error());
+        auto [requests, answers] = child->release_exchange();
+        auto answer = Answer::ok();
+        answer.streams.push_back(std::move(requests));
+        answer.streams.push_back(std::move(answers));
+        std::lock_guard guard(held_lock);
+        std::erase_if(held, [](auto& p) { return p.ended(); });
+        held.push_back(std::move(*child));
+        return answer;
+    });
+}
+
 int worker_main(int argc, char* argv[]) {
-    if (argc != 4 && argc != 5)
+    const bool trace = argc == 3 && std::string_view(argv[2]) == platform::worker::kTraceFlag;
+    if (argc != 2 && !trace)
         return 125;
-    auto attached = platform::worker::attach(argv[2], argv[3]);
-    if (!attached)
+    // Its starter (luban.confine) lets it go on and hands it its exchange.
+    auto arrived = platform::worker::arrive();
+    if (!arrived)
         return 125;
-    auto channel = *attached;
+    auto& channel = *arrived;
+    // net=proxy: the loopback gateway, here, in the namespace bwrap made, for the worker's whole
+    // life -- a thread started before the trace below, so the filter (which binds the thread that
+    // puts it up and those it starts after) does not see the gateway's own handoffs.
+    if constexpr (platform::is_linux) {
+        if (channel.bridge) {
+            (void)platform::network::enable_loopback();
+            const auto listener = platform::network::listen_loopback(subos::network::GATEWAY_PORT);
+            if (!listener)
+                return 125;
+            std::thread([bridge = static_cast<int>(channel.bridge->handle()), fd = *listener] {
+                (void)subos::network::gateway_run(bridge, fd);
+            }).detach();
+        }
+    }
     // A Landlock worker (launch, inside a Luban system) fences its writes
     // before it reads a request; a fence that cannot be put up ends it.
     if (const auto env = platform::environment();
@@ -1227,15 +1309,11 @@ int worker_main(int argc, char* argv[]) {
             if (!line.empty())
                 paths.emplace_back(line);
         platform::unset_env_variable(std::string(subos::session::kLandlockRwEnv));
-        if (!platform::landlock::restrict_writes(paths, true)) {
-            platform::worker::close(channel);
+        if (!platform::landlock::restrict_writes(paths, true))
             return 125;
-        }
     }
-    if (argc == 5 && !platform::worker::install_trace(argv[4])) {
-        platform::worker::close(channel);
+    if (trace && !platform::worker::install_trace(channel.channel))
         return 125;
-    }
     xpkg::HookWorker worker;
     worker.set_host_ports(host_ports());
     while (true) {
@@ -1293,7 +1371,6 @@ int worker_main(int argc, char* argv[]) {
         if (!platform::worker::send(channel, answer.dump()))
             break;
     }
-    platform::worker::close(channel);
     return 0;
 }
 } // namespace xlings::xim::lua_boundary

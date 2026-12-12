@@ -8,7 +8,7 @@ import xlings.core.subos.root;
 import std;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.runtime;
@@ -34,7 +34,7 @@ import xlings.subos.persona;
 import xlings.subos.network;
 import xlings.subos.policy_store;
 import xlings.subos.broker;
-import xlings.observe;
+import luban.journal;
 import xlings.core.home;
 import xlings.libs.sha256;
 import xlings.core.version_order;
@@ -264,8 +264,8 @@ int run_config_(int argc, char* argv[], EventStream& stream,
     if (reset) {
         std::error_code ec;
         fs::remove(home.policy_file(name), ec);
-        observe::append(home.logs_dir(name) / "events.ndjson", observe::Event{
-            .kind = observe::Kind::Lifecycle,
+        luban::journal::append(home.logs_dir(name) / "events.ndjson", luban::journal::Event{
+            .kind = luban::journal::Kind::Lifecycle,
             .fields = {{"event", "policy-reset"}, {"instance", name}}});
         log::info("'{}' has no policy file now (an undeclared instance)", name);
         return 0;
@@ -343,8 +343,8 @@ int run_config_(int argc, char* argv[], EventStream& stream,
         return 1;
     }
     auto changes = policy::diff(before, after);
-    observe::append(home.logs_dir(name) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Lifecycle,
+    luban::journal::append(home.logs_dir(name) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "policy-change"}, {"instance", name}, {"diff", changes}}});
     if (json) {
         std::println(std::cout, "{}", nlohmann::json{{"instance", name}, {"diff", changes},

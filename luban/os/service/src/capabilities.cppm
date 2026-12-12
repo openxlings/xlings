@@ -6,7 +6,7 @@
 export module luban.service.capabilities;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import openhal;
 import luban.service.port;
 

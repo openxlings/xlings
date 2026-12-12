@@ -3,19 +3,20 @@
 // not kept; another machine's files outside what the host runs or loads (a
 // cross toolchain's target libraries) do not matter. The archives are served
 // by a loopback server.
-#include <gtest/gtest.h>
-import xlings.testkit;
-import xlings.testkit.fixture;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.fixture;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
 import xlings.platform.target;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 
@@ -67,14 +68,13 @@ end
 
 }  // namespace
 
-XTEST(MachineRule, AProgramOfAnotherMachineFailsTheInstallAndIsNotKept, .area = "xim",
-      .covers = {"ARCH-MACHINE-RULE", "ARCH-DOCTOR"}, .requires_ = {"linux", "xlings-bin"}) {
+E2E MachineRule__AProgramOfAnotherMachineFailsTheInstallAndIsNotKept{"MachineRule.AProgramOfAnotherMachineFailsTheInstallAndIsNotKept", tag{"area:xim"}, clause{"ARCH-MACHINE-RULE"}, clause{"ARCH-DOCTOR"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("machine-rule-install");
     const auto root = home.root() / "fixture";
     const auto primary = root / "primary", index = root / "index", served = root / "served";
     fs::create_directories(served);
     auto server = tk::fixture::Server::start(served);
-    ASSERT_TRUE(server) << server.error();
+    expect(fatal(static_cast<bool>(server))) << server.error();
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     // What an install on a host without patchelf takes first, payload free.
@@ -115,19 +115,19 @@ end
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     const auto refused = home.xlings({"install", "fixture:foreign@1.0.0", "-y"});
     const auto out = refused.transcript();
-    EXPECT_NE(refused.exit_code, 0) << out;
-    EXPECT_NE(out.find("bin/foreign is for " + other_name()), std::string::npos) << out;
-    EXPECT_NE(out.find("rule M"), std::string::npos) << out;
-    EXPECT_NE(out.find("xim-pkgindex/issues"), std::string::npos) << out;
+    expect(ne(refused.exit_code, 0)) << out;
+    expect(ne(out.find("bin/foreign is for " + other_name()), std::string::npos)) << out;
+    expect(ne(out.find("rule M"), std::string::npos)) << out;
+    expect(ne(out.find("xim-pkgindex/issues"), std::string::npos)) << out;
     // Not kept, not registered.
-    EXPECT_FALSE(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-foreign" / "1.0.0")) << out;
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-foreign" / "1.0.0"))) << out;
     const auto state = tk::read_file(home.dir() / ".xlings.json");
-    EXPECT_EQ(state.find("\"foreign\""), std::string::npos) << state;
-    EXPECT_FALSE(fs::exists(fs::symlink_status(home.dir() / "subos" / "default" / "bin" / "foreign"))) << out;
+    expect(eq(state.find("\"foreign\""), std::string::npos)) << state;
+    expect(!static_cast<bool>(fs::exists(fs::symlink_status(home.dir() / "subos" / "default" / "bin" / "foreign")))) << out;
 
     // An interface client reads the code.
     const auto wire = home.xlings({"interface", "install_packages", "--args",
@@ -135,22 +135,22 @@ end
     bool coded = false;
     for (const auto& line : wire.json_lines())
         if (line.value("kind", "") == "error" && line.value("code", "") == "E_FOREIGN_MACHINE") coded = true;
-    EXPECT_TRUE(coded) << wire.transcript();
+    expect(static_cast<bool>(coded)) << wire.transcript();
 
     const auto cross = home.xlings({"install", "fixture:crossish@1.0.0", "-y"});
-    EXPECT_EQ(cross.exit_code, 0) << cross.transcript();
-    EXPECT_TRUE(fs::is_regular_file(home.dir() / "data" / "xpkgs" / "fixture-x-crossish" / "1.0.0"
-                                    / "target" / "lib" / "libc.so.6")) << cross.transcript();
+    expect(eq(cross.exit_code, 0)) << cross.transcript();
+    expect(static_cast<bool>(fs::is_regular_file(home.dir() / "data" / "xpkgs" / "fixture-x-crossish" / "1.0.0"
+                                    / "target" / "lib" / "libc.so.6"))) << cross.transcript();
     const auto liblike = home.xlings({"install", "fixture:liblike@1.0.0", "-y"});
-    EXPECT_NE(liblike.exit_code, 0) << liblike.transcript();
-    EXPECT_NE(liblike.transcript().find("lib/libc.so.6 is for " + other_name()), std::string::npos)
+    expect(ne(liblike.exit_code, 0)) << liblike.transcript();
+    expect(ne(liblike.transcript().find("lib/libc.so.6 is for " + other_name()), std::string::npos))
         << liblike.transcript();
     const auto sysroot = home.xlings({"install", "fixture:sysrootish@1.0.0", "-y"});
-    EXPECT_EQ(sysroot.exit_code, 0) << sysroot.transcript();
-    EXPECT_TRUE(fs::is_regular_file(home.dir() / "data" / "xpkgs" / "fixture-x-sysrootish" / "1.0.0"
-                                    / "lib" / "libc.so.6")) << sysroot.transcript();
+    expect(eq(sysroot.exit_code, 0)) << sysroot.transcript();
+    expect(static_cast<bool>(fs::is_regular_file(home.dir() / "data" / "xpkgs" / "fixture-x-sysrootish" / "1.0.0"
+                                    / "lib" / "libc.so.6"))) << sysroot.transcript();
     const auto healthy = home.xlings({"self", "doctor"});
-    EXPECT_EQ(healthy.transcript().find("foreign machine"), std::string::npos) << healthy.transcript();
+    expect(eq(healthy.transcript().find("foreign machine"), std::string::npos)) << healthy.transcript();
 
     // A payload installed before the rule, its program another machine's: the
     // doctor reports it with the command, and leaves it.
@@ -158,10 +158,10 @@ end
     tk::write_file(program, theirs);
     const auto doctor = home.xlings({"self", "doctor"});
     const auto said = doctor.transcript();
-    EXPECT_NE(doctor.exit_code, 0) << said;
-    EXPECT_NE(said.find("foreign machine"), std::string::npos) << said;
-    EXPECT_NE(said.find("bin/crossish is for " + other_name()), std::string::npos) << said;
-    EXPECT_NE(said.find("xlings remove fixture:crossish@1.0.0 -y"), std::string::npos) << said;
+    expect(ne(doctor.exit_code, 0)) << said;
+    expect(ne(said.find("foreign machine"), std::string::npos)) << said;
+    expect(ne(said.find("bin/crossish is for " + other_name()), std::string::npos)) << said;
+    expect(ne(said.find("xlings remove fixture:crossish@1.0.0 -y"), std::string::npos)) << said;
     const auto fixed = home.xlings({"self", "doctor", "--fix", "-y"});
-    EXPECT_TRUE(fs::is_regular_file(program)) << fixed.transcript();
-}
+    expect(static_cast<bool>(fs::is_regular_file(program))) << fixed.transcript();
+}};

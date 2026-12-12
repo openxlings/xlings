@@ -11,6 +11,7 @@
 export module xlings.platform:process;
 
 import std;
+import mcpplibs.os;
 
 export namespace xlings::platform {
 
@@ -84,19 +85,30 @@ void redirect_stdio(std::span<const int> fds);
 // argv with a deadline, its own process group, killed whole when late (124);
 // milliseconds::max() (a year or more): no deadline.
 int run_argv_with_timeout(const std::vector<std::string>& argv, std::chrono::milliseconds limit);
-// A shell command run for nobody: its own session (no controlling terminal)
-// and the null device as input, so a question it asks -- a password, a
-// confirmation read from /dev/tty -- fails at once instead of waiting where
-// nobody can answer. Ctrl-C still reaches this process: it ends the child's
-// group, then is delivered here as usual; when this process dies, the child
-// does too (Linux). Past `limit` it is ended whole and 124 returned.
-// Windows: the shell std::system starts (cmd.exe); past `limit` the Job Object
-// it runs in ends it and what it started, and 124 is returned.
+// A shell command run for nobody: no controlling terminal and the null device
+// for its three streams, so a question it asks -- a password, a confirmation
+// read from /dev/tty -- fails at once instead of waiting where nobody can
+// answer; its own unit, which ends with this program. Past `limit` it is
+// asked to end, then ended whole (124). A request to end this program ends the
+// unit and answers 130; the program then ends by its own policy
+// (take_over_stop). One implementation over mcpplibs.os (os.cpp).
 int run_shell_unattended(const std::string& command,
                          std::optional<std::chrono::milliseconds> limit = std::nullopt);
 
+// The program's stop word (reference architecture D36): taken over once, for
+// the whole program. A request -- Ctrl-C, the terminal closing, a caller's
+// SIGTERM, a console's close -- asks every long step to stop
+// (xlings::request_stop); with a `grace' the program then ends as the request
+// would have ended it if it has not finished within that time. stop_token()
+// wakes a wait at once; end_as_requested() ends the program as asked where a
+// request came, and does nothing otherwise.
+void take_over_stop(std::optional<std::chrono::milliseconds> grace);
+std::stop_token stop_token();
+void end_as_requested();
+
+// Who a sandbox's processes are mapped to (the supervisor's ids); asked of the host door
+// (xlings.subos.door::user_ids).
 struct UserIds { unsigned uid { 0 }; unsigned gid { 0 }; unsigned euid { 0 }; };
-UserIds user_ids();
 
 std::map<std::string, std::string> environment();
 bool stdout_is_terminal();
@@ -106,6 +118,10 @@ bool stdout_is_terminal();
 // terminal's modes or query it -- the kernel stops the whole group for that
 // (SIGTTOU). True with no terminal, and always on Windows (no process groups).
 bool in_terminal_foreground();
+// One chunk of this program's input that arrives within `bound': nothing when
+// none did, empty at the end of input; an error where the input cannot be
+// read with a bound. A reader that must notice a stop request reads so.
+std::expected<std::optional<std::string>, std::string> read_input_for(std::chrono::milliseconds bound);
 void unset_env_variable(const std::string& name);
 
 // ── descriptors ──────────────────────────────────────────────────────
@@ -127,20 +143,21 @@ bool read_exact(int fd, void* buf, std::size_t size);
 std::optional<std::array<int, 2>> open_pty(int size_from = -1);
 // Gives terminal `to` the window size of terminal `from`; true when it changed.
 bool copy_window_size(int from, int to);
-// Puts `fd`'s terminal in raw mode; the returned state restores it. nullopt
-// when `fd` is not a terminal.
-std::optional<std::string> make_terminal_raw(int fd);
-// Whether `fd` is a terminal.
-bool is_terminal(int fd);
-// The terminal's state as it is, for restore_terminal; nullopt when `fd` is
-// not a terminal.
-std::optional<std::string> terminal_state(int fd);
-void restore_terminal(int fd, const std::string& saved);
 // Copies `in` to the master side of a pseudo-terminal and its output to `out`
 // until the other side is closed, keeping the window size of `in` (a
 // terminal) on it. Allocates nothing.
 void relay_terminal(int master, int in, int out);
 int open_null();
+
+// ── descriptors as mcpplibs.os streams ───────────────────────────────
+//
+// A descriptor this program holds, taken as a stream to hand over on a
+// channel (the stream closes it), and the descriptor a stream is: what the
+// supervisor's pseudo-terminals and audit listeners still need by number,
+// inside this module. On Windows a stream is no descriptor: an empty stream
+// and -1.
+mcpplibs::os::channel::stream stream_of_descriptor(int fd);
+int descriptor_of(const mcpplibs::os::channel::stream& s);
 // Owner-only (0600), created when missing, appended to.
 int open_for_append(const std::filesystem::path& path);
 int open_for_read(const std::filesystem::path& path);           // -1 when it cannot

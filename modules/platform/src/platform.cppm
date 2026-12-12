@@ -6,12 +6,10 @@ module;
 export module xlings.platform;
 
 import std;
+import mcpplibs.os;
 
-export import :linux;
-export import :macos;
-export import :windows;
-// Shared POSIX implementations (linux + macos). Empty TU on Windows.
-export import :unix;
+// What the program asks of the system it runs on (os.cppm), and what this build is for.
+export import :os;
 // Processes, signals, descriptors and local sockets (a supervisor's needs).
 export import :process;
 export import :tcp;
@@ -28,29 +26,24 @@ export import :isolation;
 namespace xlings {
 namespace platform {
 
-    // The platform this binary was built for, as constants: `if constexpr`
-    // rather than `#if` wherever both branches compile on every platform.
-    // `#if` stays for what only exists on one (headers, system calls).
-#if defined(_WIN32)
-    export inline constexpr bool is_windows = true;
-#else
-    export inline constexpr bool is_windows = false;
-#endif
-#if defined(__APPLE__)
-    export inline constexpr bool is_macos = true;
-#else
-    export inline constexpr bool is_macos = false;
-#endif
-#if defined(__linux__)
-    export inline constexpr bool is_linux = true;
-#else
-    export inline constexpr bool is_linux = false;
-#endif
-    export inline constexpr bool is_posix = !is_windows;
-    // What a file name needs to be an executable here: ".exe" on Windows.
-    export inline constexpr std::string_view exe_suffix = is_windows ? ".exe" : "";
+    // The platform this binary was built for, as constants: `if constexpr` over mcpplibs.os',
+    // never the preprocessor (design 2026-12-11, principle 20, D26). An image (`<arch>-openkal`)
+    // is none of the three; what it runs upon is known when it is loaded (mcpplibs::os::host()).
+    export inline constexpr bool is_windows = mcpplibs::os::is_windows;
+    export inline constexpr bool is_macos = mcpplibs::os::is_macos;
+    export inline constexpr bool is_linux = mcpplibs::os::is_linux;
+    export inline constexpr bool is_posix = mcpplibs::os::is_posix;
+    // The running system's conventions, as mcpplibs.os answers them (host(), conventions()):
+    // the target's on a native build, the system the image was loaded upon in an image. Values
+    // asked when used, never constants, so no build decides them for the system it runs on.
+    // What a file name needs to be an executable: ".exe" on Windows.
+    export std::string_view exe_suffix();
     // The null device, as a shell redirection target.
-    export inline constexpr std::string_view null_device = is_windows ? "NUL" : "/dev/null";
+    export std::string_view null_device();
+    // The separator of a list of directories (PATH): ':' or ';'.
+    export char path_separator();
+    // The system's name in the package index's vocabulary ("linux", "macosx", "windows").
+    export std::string_view os_name();
     // The calendar fields of `t` in the local time zone (localtime_r / _s).
     export std::tm local_time(std::time_t t);
     export bool remove_empty_directory(const std::filesystem::path& path);
@@ -58,7 +51,6 @@ namespace platform {
     // user it is a full disk. False where the system has no quotas.
     export bool is_quota_exceeded(std::error_code ec);
 
-    export using platform_impl::PATH_SEPARATOR;
     // What a directory-list variable means when it is unset or empty, where a
     // specification says so (XDG Base Directory: XDG_DATA_DIRS,
     // XDG_CONFIG_DIRS); "" for any other variable, and on Windows.
@@ -67,17 +59,12 @@ namespace platform {
     // when it is empty, so a directory put in front of an unset
     // XDG_DATA_DIRS keeps /usr/share (design 2026-10-21 §6.2, J28).
     export std::string prepend_to_list(std::string_view var, std::string_view front, std::string_view existing,
-                                       char separator = PATH_SEPARATOR);
-    export using platform_impl::OS_NAME;
-    export using platform_impl::clear_console;
+                                       char separator = path_separator());
     export using platform_impl::get_home_dir;
-    export using platform_impl::owner_uid;
-    export using platform_impl::chown_tree;
     export using platform_impl::get_executable_path;
     export using platform_impl::set_env_variable;
     export using platform_impl::make_files_executable;
     export using platform_impl::create_directory_link;
-    export using platform_impl::println;
     export using platform_impl::init_console_output;
     export using platform_impl::supports_rewrite_output;
     export using platform_impl::stderr_is_terminal;
@@ -85,13 +72,11 @@ namespace platform {
     export using platform_impl::get_pid;
     export using platform_impl::is_process_alive;
     export using platform_impl::query_terminal_is_light;
-#if !defined(_WIN32)
-    // POSIX-only building blocks of query_terminal_is_light(), exposed for
-    // unit testing without a controlling tty (see #368). No Windows stub —
-    // read_terminal_query_reply() operates on a POSIX fd.
+    // The building blocks of query_terminal_is_light(), exposed for unit
+    // testing without a controlling tty (see #368). read_terminal_query_reply()
+    // reads a POSIX descriptor and is defined on Linux and macOS only.
     export using platform_impl::parse_terminal_bg_is_light;
     export using platform_impl::read_terminal_query_reply;
-#endif
     export using platform_impl::ProcessHandle;
     export using platform_impl::spawn_command;
     export using platform_impl::wait_or_kill;
@@ -103,52 +88,11 @@ namespace platform {
     export using platform_impl::handoff_exec;
     export using platform_impl::FileLock;
 
-    // ── Execution identity (root / sudo awareness) ──────────────────
-    // Single source of truth for "who am I / who should own the files I
-    // create". Replaces ad-hoc geteuid()/SUDO_* reads and hardcoded
-    // "sudo " strings scattered across the codebase.
-    //
-    // Safety invariant: on the existing (non-root) path every helper
-    // returns exactly what the old hardcoded behavior produced, so
-    // Linux-non-root / macOS / Windows are byte-for-byte unaffected. The
-    // new behavior (chown-back, sudo-aware home, warnings) is gated
-    // strictly on the root+SUDO_* path that no current user reaches.
-    // Design: .agents/docs/2026-06-21-root-privilege-identity-design.md
-
-    export using platform_impl::is_root;
+    // Who this program runs as, owners and the sudo invoker are the host door's
+    // (base/kits/hostdoor-host, xlings.subos.door).
     export using platform_impl::can_write;
     export using platform_impl::create_dir_link;
     export using platform_impl::dir_link_target;
-
-    // The real user behind a `sudo xlings ...` launch.
-    export struct SudoInvoker {
-        unsigned int uid;
-        unsigned int gid;
-        std::string  user;   // SUDO_USER (may be empty)
-    };
-
-    // Pure parse of SUDO_UID / SUDO_GID / SUDO_USER. Does NOT check euid,
-    // so it is directly unit-testable on every platform. Returns nullopt
-    // unless both numeric ids are present and well-formed.
-    export [[nodiscard]] std::optional<SudoInvoker> parse_sudo_env();
-
-    // The invoking user iff launched via sudo (root EUID + SUDO_* set).
-    // nullopt for pure root (no demotion target) and unprivileged runs.
-    export [[nodiscard]] std::optional<SudoInvoker> sudo_invoker();
-
-    // Home directory that user-facing files (rc lines, ~/.xlings) should
-    // belong to. Under sudo this is the invoking user's home (from the
-    // passwd db, falling back to /home/<user>), NOT root's $HOME — which
-    // fixes the "real user never gets PATH" split-brain. Otherwise it's
-    // the ordinary $HOME, unchanged.
-    export [[nodiscard]] std::string target_home();
-
-    // Restore ownership of files created while running under sudo back to
-    // the invoking user, so a later non-sudo run isn't locked out of its
-    // own ~/.xlings. No-op unless launched via sudo (pure root / non-root
-    // → returns immediately, zero filesystem traversal).
-    export void chown_to_invoker(const std::filesystem::path& path,
-                                 bool recursive = true);
 
     export [[nodiscard]] std::string get_rundir();
 
@@ -254,8 +198,8 @@ namespace platform {
     // on to re-read the environment and exec `/bin/sh`.
     export std::string resolve_shell();
 
-    // Replace this process with an interactive shell. POSIX only, and it does
-    // not return on success.
+    // Replace this process with an interactive shell. It does not return on
+    // success; where nothing replaces a process (Windows, an image) it answers 127.
     //
     // This is not an optimisation. exec(2) hands the terminal to the shell
     // outright: it becomes the foreground process group leader, job control
@@ -269,9 +213,7 @@ namespace platform {
     // Windows has no exec, so `subos use` there really does have to park on
     // WaitForSingleObject; that is a genuine platform difference and the only
     // reason the two families diverge here.
-#if !defined(_WIN32)
     export int exec_replace_interactive_shell();
-#endif
 
     // Run one command through a shell and return its exit code. Used for
     // `--cmd` on every platform, and for interactive entry on Windows.
@@ -284,30 +226,22 @@ namespace platform {
     // Run an argv -- no shell, nothing to quote for one -- with this process's
     // stdio and environment, and return its exit code: 127 when the program
     // is not found, 126 when it cannot be executed, 128+n for signal n (the
-    // `subos exec` exit-code table, design §12.2). On Windows the program is
-    // created directly (CreateProcessW) with `windows_command_line(argv)`,
-    // never through cmd.exe; a command script (`.bat`, `.cmd`) runs through
-    // cmd.exe as `windows_script_command_line` spells it, and 126 without
-    // running anything when `command_script_problem` refuses an argument.
+    // `subos exec` exit-code table, design §12.2). One implementation over
+    // mcpplibs.os; a name without a place is looked for on PATH as it is now.
+    // On Windows the program is started directly, its argv joined by the C
+    // runtime's rules, never through cmd.exe; a command script (`.bat`,
+    // `.cmd`) runs through the system's cmd.exe, and 126 without running
+    // anything when an argument is one cmd reads as syntax (mcpplibs.os
+    // process::script).
     export int run_argv(const std::vector<std::string>& argv);
 
-    // Run `argv` with administrator rights, waiting for it (SubOS design
-    // part 3 §6.4, "Elevation"): directly when this process already has
-    // them; otherwise `sudo` on Linux and macOS (the terminal asks), and the
-    // UAC prompt on Windows (ShellExecuteEx "runas"). No shell: argv is
-    // passed as given. 126 when elevation could not be started, 127 when the
-    // program does not exist. Callers record what they elevated
-    // (xlings.subos.elevation); this function only runs it.
-    export int run_elevated(const std::vector<std::string>& argv);
+    // This program becomes argv's: its image replaced where the system replaces images (Linux,
+    // macOS), keeping its identity, its terminal and its place among the processes waiting for
+    // it. Returns only when it did not: 127 when the program is not found, 126 when it cannot be
+    // run, and 127 where nothing replaces a program (Windows, an image), whose callers run it
+    // instead (run_argv). A name without a place is looked for on PATH as it is now.
+    export int become(const std::vector<std::string>& argv);
 
-    // Whether administrator rights are available WITHOUT a question: this
-    // process already has them, or (Linux, macOS) sudo would run a command
-    // without asking (`sudo -n true` -- a cached credential or a NOPASSWD
-    // rule). Windows always asks (UAC) unless already elevated.
-    export bool elevation_needs_no_question();
-
-    // Whether this process already runs with administrator rights.
-    export bool is_elevated();
 
     // Escape a single argument for safe embedding in a shell command string.
     export [[nodiscard]] std::string shell_quote(const std::string& arg);
@@ -319,45 +253,11 @@ namespace platform {
     // means that.
     export [[nodiscard]] std::optional<std::vector<std::string>> split_plain_words(std::string_view cmd);
 
-    // ── An argv for a Windows command line (host-independent) ─────────
-    //
-    // A Windows program receives one command line and splits it itself; the
-    // MSVC C runtime and CommandLineToArgvW split by the same rules: white
-    // space separates, a `"` toggles quoting, 2n backslashes before a `"` are
-    // n backslashes and the quote counts, 2n+1 are n backslashes and a
-    // literal `"`, and backslashes anywhere else are literal. `windows_quote_arg`
-    // spells one argument so that it splits back to itself: as it is when it
-    // holds no white space or quote and is not empty, else in quotes with the
-    // backslashes before a quote (and before the closing quote) doubled.
-    // Nothing else is special there: `&`, `%`, `^`, `|`, `<`, `>` are only
-    // syntax to cmd.exe, which a program started directly never passes through.
-    export [[nodiscard]] std::string windows_quote_arg(std::string_view arg);
-    export [[nodiscard]] std::string windows_command_line(std::span<const std::string> argv);
-
-    // Whether `program` is a script Windows runs through its command
-    // interpreter (`.bat`, `.cmd`, any case).
-    export [[nodiscard]] bool is_command_script(const std::filesystem::path& program);
-
-    // A script run through cmd.exe receives its arguments through cmd's
-    // parser, which expands `%`, escapes with `^`, chains with `&` and `|`,
-    // redirects with `<` and `>` and ends a quoted span at `"` whatever
-    // quoting the caller applied (the class of CVE-2024-24576). Such an
-    // argument is refused, not escaped: there is no escape for `%` on a
-    // command line. The first such argument of `argv` (argv[0] is the
-    // program), described for a refusal; empty when argv[0] is not a command
-    // script or every argument passes as written.
-    export [[nodiscard]] std::string command_script_problem(std::span<const std::string> argv);
-    // The same rule for arguments appended to a command cmd.exe reads (a
-    // recipe's alias that is a command line): the first of `args` holding
-    // `%^&|<>"`, a carriage return or a line feed, described; empty when none.
+    // Arguments appended to a command cmd.exe reads (a recipe's alias that is a
+    // command line): the first of `args` holding `%^&|<>"`, a carriage return or
+    // a line feed, described; empty when none. mcpplibs.os' rule for command
+    // scripts (process::script), which a start on Windows applies itself.
     export [[nodiscard]] std::string command_interpreter_problem(std::span<const std::string> args);
-
-    // What follows `cmd.exe` to run a command script with arguments that
-    // passed `command_script_problem`: `/d /v:off /s /c ""<script>" <args>"`.
-    // /d skips AutoRun, /v:off keeps `!` literal, /s strips exactly the outer
-    // quote pair; an argument with white space or a cmd delimiter (`,;=`) is
-    // quoted, backslashes stay as they are (cmd does not read them).
-    export [[nodiscard]] std::string windows_script_command_line(std::span<const std::string> argv);
 
     // The bytes of a file, opened so that another process may read, write,
     // rename over or delete it meanwhile (FILE_SHARE_READ | FILE_SHARE_WRITE

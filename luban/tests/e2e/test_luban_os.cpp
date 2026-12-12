@@ -1,63 +1,60 @@
 // The Luban OS app (Luban OS architecture design §14), headless (SDL's
 // offscreen driver): what a person sees first, with no system and with one;
 // the management panel; and that it draws something.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
+import xlings.test.support;
+import luban.test.support.os;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import opensal;
 import openhal.audio;
 
-namespace tk = xlings::testkit;
-namespace platform = xlings::platform;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "luban_os_support.hpp"
-
 using namespace luban_os_e2e;
 
-XTEST(LubanOs, NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown, .area = "luban", .covers = {"LUBAN-OS-APP"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test (mcpp build -p luban-os, or LUBAN_OS_BIN)";
+E2E LubanOs__NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown{"LubanOs.NoSystemYetIsQuickStartOneIsTheLauncherWithItsCountdown", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test (mcpp build -p luban-os, or LUBAN_OS_BIN)").str());
     auto home = tk::Home::isolated("luban-os-first");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     auto first = app(home, {});
-    ASSERT_EQ(first.exit_code, 0) << first.transcript();
-    EXPECT_EQ(state(first).value("view", ""), "quick-start") << first.transcript();
+    expect(fatal(eq(first.exit_code, 0))) << first.transcript();
+    expect(eq(state(first).value("view", ""), "quick-start")) << first.transcript();
     // One system: the launcher, counting down to it.
-    ASSERT_EQ(home.xlings({"subos", "new", "box"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     auto second = app(home, {});
-    ASSERT_EQ(second.exit_code, 0) << second.transcript();
+    expect(fatal(eq(second.exit_code, 0))) << second.transcript();
     const auto s = state(second);
-    EXPECT_EQ(s.value("view", ""), "launcher") << second.transcript();
-    EXPECT_EQ(s["systems"], Json::array({"box"})) << second.transcript();
-    EXPECT_EQ(s.value("countdown_to", ""), "box") << second.transcript();
+    expect(eq(s.value("view", ""), "launcher")) << second.transcript();
+    expect(eq(s["systems"], Json::array({"box"}))) << second.transcript();
+    expect(eq(s.value("countdown_to", ""), "box")) << second.transcript();
     // A countdown of 0 enters nothing by itself.
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
-    EXPECT_FALSE(state(app(home, {})).contains("countdown_to"));
-}
+    expect(!static_cast<bool>(state(app(home, {})).contains("countdown_to")));
+}};
 
-XTEST(LubanOs, TheManagementPanelOpensAndTheWindowIsDrawn, .area = "luban", .covers = {"LUBAN-OS-APP"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheManagementPanelOpensAndTheWindowIsDrawn{"LubanOs.TheManagementPanelOpensAndTheWindowIsDrawn", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-admin");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
-    ASSERT_EQ(home.xlings({"subos", "new", "box"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto shot = home.root() / "admin.ppm";
     auto r = app(home, {"--view", "admin", "--screenshot", shot.string()});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(state(r).value("view", ""), "admin");
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(state(r).value("view", ""), "admin"));
     const auto bytes = tk::read_file(shot);
-    ASSERT_TRUE(bytes.starts_with("P6")) << "a screenshot";
+    expect(fatal(static_cast<bool>(bytes.starts_with("P6")))) << "a screenshot";
     // More than one colour: the panel drew its controls.
     std::set<std::string> colours;
     const auto at = bytes.find("255\n") + 4;
     for (std::size_t k = at; k + 3 <= bytes.size() && colours.size() < 4; k += 3 * 101) colours.insert(bytes.substr(k, 3));
-    EXPECT_GE(colours.size(), 3u);
-}
+    expect(ge(colours.size(), 3u));
+}};
 
 // ── interaction, layout and what is drawn ───────────────────────────────
 //
@@ -65,11 +62,8 @@ XTEST(LubanOs, TheManagementPanelOpensAndTheWindowIsDrawn, .area = "luban", .cov
 // person's -- keys, text, the pointer, the window's close and size -- and
 // checks its state between frames; the screenshots are read here (pixels)
 // and kept in the artifacts directory for people to look at.
-
-
-XTEST(LubanOs, KeysAndThePointerReachEveryViewAndTheHighlightFollows, .area = "luban",
-      .covers = {"LUBAN-OS-APP", "LUBAN-OS-INTERACTION"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__KeysAndThePointerReachEveryViewAndTheHighlightFollows{"LubanOs.KeysAndThePointerReachEveryViewAndTheHighlightFollows", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-INTERACTION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-keys");
     const auto shot = home.root() / "down.ppm", st = home.root() / "down.json";
     auto r = run_script(home, std::format(R"(wait launcher
@@ -120,24 +114,23 @@ click admin:back
 wait launcher
 key F2
 wait admin
-)", shot.string(), artifact("launcher-down.bmp").string(), st.string(), artifact("quick-start-more.bmp").string(),
-                                          artifact("admin-activity.bmp").string(), artifact("admin-settings.bmp").string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+)", shot.string(), artifact_file("launcher-down.bmp").string(), st.string(), artifact_file("quick-start-more.bmp").string(),
+                                          artifact_file("admin-activity.bmp").string(), artifact_file("admin-settings.bmp").string()));
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // The highlight is on the row the keys chose, not on the other.
     const auto img = read_ppm(shot);
     const auto s = read_state(st);
     const auto chosen = rect(s, "row:beta"), other = rect(s, "row:alpha");
     const auto in_chosen = img.at(static_cast<int>(chosen[2]) - 60, static_cast<int>((chosen[1] + chosen[3]) / 2));
     const auto in_other = img.at(static_cast<int>(other[2]) - 60, static_cast<int>((other[1] + other[3]) / 2));
-    EXPECT_NE(in_chosen, in_other) << "the chosen row looks like the others";
-    EXPECT_GT(in_chosen[2], in_other[2]) << "the highlight is the accent (blue)";
-}
+    expect(ne(in_chosen, in_other)) << "the chosen row looks like the others";
+    expect(gt(in_chosen[2], in_other[2])) << "the highlight is the accent (blue)";
+}};
 
-XTEST(LubanOs, ADesktopIsDrawnAndGivenTheWindowsInputAndSize, .area = "luban",
-      .covers = {"LUBAN-OS-APP", "LUBAN-OS-INTERACTION", "LUBAN-DESKTOP-WIRE"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__ADesktopIsDrawnAndGivenTheWindowsInputAndSize{"LubanOs.ADesktopIsDrawnAndGivenTheWindowsInputAndSize", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-INTERACTION"}, clause{"LUBAN-DESKTOP-WIRE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-desktop");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // A desktop of the test's own: one colour, and everything it is sent, logged.
     const auto fake = home.root() / "desktop.py", log = home.root() / "desktop.log";
     tk::write_file(fake, R"(import struct, sys
@@ -176,43 +169,42 @@ screenshot {}
 click menu:back-to-the-list
 wait launcher
 sleep 300
-)", shot.string(), artifact("desktop.bmp").string(), st.string(), artifact("desktop-menu.bmp").string()),
+)", shot.string(), artifact_file("desktop.bmp").string(), st.string(), artifact_file("desktop-menu.bmp").string()),
                         {"--desktop-exec", "python3", fake.string(), log.string()});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // Its picture, where the window put it (1:1, centred).
     const auto img = read_ppm(shot);
     const auto d = rect(read_state(st), "desktop");
-    EXPECT_FLOAT_EQ(d[2] - d[0], 320.0f);
-    EXPECT_EQ(img.at(static_cast<int>(d[0]) + 20, static_cast<int>(d[1]) + 20), (std::array<int, 3>{0xC0, 0x80, 0x40}));
+    expect(near(d[2] - d[0], 320.0f, 1e-9));
+    expect(eq(img.at(static_cast<int>(d[0]) + 20, static_cast<int>(d[1]) + 20), (std::array<int, 3>{0xC0, 0x80, 0x40})));
     const auto sent = tk::read_file(log);
     using I = opensal::Interface;
     const auto provided = I::Surface | I::Pointer | I::Keyboard | I::Mode | I::Text | I::Clipboard | I::ClipboardData | I::Shell | I::Cursor | I::CursorImage
                           | I::PointerLock | I::Displays;
-    EXPECT_NE(sent.find(std::format("H {} 1100 700 1 1", provided)), std::string::npos)
+    expect(ne(sent.find(std::format("H {} 1100 700 1 1", provided)), std::string::npos))
         << "the window's interfaces (surface, pointer, keyboard, mode, text, clipboard (text and data), shell, the pointer's shapes, images and lock, "
            "one of several displays), size, density and pacing, first\n" << sent;
     // Pacing: once it has shown the frame, it says so (the next may come).
-    EXPECT_NE(sent.find("E presented"), std::string::npos) << sent;
+    expect(ne(sent.find("E presented"), std::string::npos)) << sent;
     // The click, in the desktop's own pixels (its middle), down and up.
-    EXPECT_NE(sent.find("E motion 160 100"), std::string::npos) << sent;
-    EXPECT_NE(sent.find("E button 1 1 0"), std::string::npos) << sent;
-    EXPECT_NE(sent.find("E button 1 0 0"), std::string::npos) << sent;
+    expect(ne(sent.find("E motion 160 100"), std::string::npos)) << sent;
+    expect(ne(sent.find("E button 1 1 0"), std::string::npos)) << sent;
+    expect(ne(sent.find("E button 1 0 0"), std::string::npos)) << sent;
     // Keys as keysyms ('a' is 97), down and up.
-    EXPECT_NE(sent.find("E key 1 97 0 0"), std::string::npos) << sent;
-    EXPECT_NE(sent.find("E key 0 98 0 0"), std::string::npos) << sent;
-    EXPECT_NE(sent.find("E resize 900 600"), std::string::npos) << "the window's new size\n" << sent;
+    expect(ne(sent.find("E key 1 97 0 0"), std::string::npos)) << sent;
+    expect(ne(sent.find("E key 0 98 0 0"), std::string::npos)) << sent;
+    expect(ne(sent.find("E resize 900 600"), std::string::npos)) << "the window's new size\n" << sent;
     // Leaving it ends its stream.
-    EXPECT_NE(sent.find("eof"), std::string::npos) << sent;
-}
+    expect(ne(sent.find("eof"), std::string::npos)) << sent;
+}};
 
 // A desktop without a shell of its own asks the window to be it (design
 // 2026-10-18 §7, T1): its applications and windows on the window's bar, an
 // application started and a window brought forward by a click.
-XTEST(LubanOs, ADesktopHoldsTheKeyboardAndCtrlAltKLetsItGo, .area = "luban",
-      .covers = {"LUBAN-OS-KEYBOARD", "LUBAN-OS-WINDOW-TITLE", "LUBAN-OS-POINTER"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__ADesktopHoldsTheKeyboardAndCtrlAltKLetsItGo{"LubanOs.ADesktopHoldsTheKeyboardAndCtrlAltKLetsItGo", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-KEYBOARD"}, clause{"LUBAN-OS-WINDOW-TITLE"}, clause{"LUBAN-OS-POINTER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-keyboard");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // A desktop that asks to hold the pointer (a game would), and logs what it gets.
     const auto fake = home.root() / "desktop.py", log = home.root() / "desktop.log";
     using I = opensal::Interface;
@@ -259,26 +251,26 @@ frames 3
 state {}
 )", held.string(), gone.string(), again.string(), refused.string(), retried.string()),
                         {"--desktop-exec", "python3", fake.string(), log.string()});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto a = read_state(held)["window"], b = read_state(gone)["window"], c = read_state(again)["window"];
-    EXPECT_EQ(a["title"], "Luban OS (desktop) · keyboard held (Ctrl+Alt+K lets it go)") << "the system it shows, in the title";
-    EXPECT_TRUE(a["keyboard_grabbed"].get<bool>()) << "a desktop entered holds the keyboard";
-    EXPECT_FALSE(b["keyboard_grabbed"].get<bool>()) << "Ctrl+Alt+K lets it go";
-    EXPECT_EQ(b["title"], "Luban OS (desktop)") << "let go, the title says nothing of it";
-    EXPECT_EQ(b["toast"], "Keyboard: let go") << "and the change is said at the top";
-    EXPECT_FALSE(b["pointer_locked"].get<bool>()) << "and the pointer the desktop held";
-    EXPECT_TRUE(c["keyboard_grabbed"].get<bool>()) << "and holds it again";
-    EXPECT_FALSE(c["pointer_locked"].get<bool>()) << "the pointer only when the desktop asks again";
+    expect(eq(a["title"], "Luban OS (desktop) · keyboard held (Ctrl+Alt+K lets it go)")) << "the system it shows, in the title";
+    expect(static_cast<bool>(a["keyboard_grabbed"].get<bool>())) << "a desktop entered holds the keyboard";
+    expect(!static_cast<bool>(b["keyboard_grabbed"].get<bool>())) << "Ctrl+Alt+K lets it go";
+    expect(eq(b["title"], "Luban OS (desktop)")) << "let go, the title says nothing of it";
+    expect(eq(b["toast"], "Keyboard: let go")) << "and the change is said at the top";
+    expect(!static_cast<bool>(b["pointer_locked"].get<bool>())) << "and the pointer the desktop held";
+    expect(static_cast<bool>(c["keyboard_grabbed"].get<bool>())) << "and holds it again";
+    expect(!static_cast<bool>(c["pointer_locked"].get<bool>())) << "the pointer only when the desktop asks again";
     // The host refusing (design 2026-10-20 §5, G8): not held, said, asked again.
     const auto e = read_state(refused)["window"], f = read_state(retried)["window"];
-    EXPECT_TRUE(e["keyboard_wanted"].get<bool>()) << e.dump();
-    EXPECT_FALSE(e["keyboard_grabbed"].get<bool>()) << "a refusal is not held\n" << e.dump();
-    EXPECT_NE(e["toast"].get<std::string>().find("did not let it be held"), std::string::npos) << e.dump();
-    EXPECT_EQ(e["title"], "Luban OS (desktop)") << e.dump();
-    EXPECT_TRUE(f["keyboard_grabbed"].get<bool>()) << "held on the next try\n" << f.dump();
+    expect(static_cast<bool>(e["keyboard_wanted"].get<bool>())) << e.dump();
+    expect(!static_cast<bool>(e["keyboard_grabbed"].get<bool>())) << "a refusal is not held\n" << e.dump();
+    expect(ne(e["toast"].get<std::string>().find("did not let it be held"), std::string::npos)) << e.dump();
+    expect(eq(e["title"], "Luban OS (desktop)")) << e.dump();
+    expect(static_cast<bool>(f["keyboard_grabbed"].get<bool>())) << "held on the next try\n" << f.dump();
     // The chord is the window's: the desktop never sees its K.
     const auto sent = tk::read_file(log);
-    EXPECT_EQ(sent.find(std::format("E key 1 {} ", static_cast<int>('k'))), std::string::npos) << sent;
+    expect(eq(sent.find(std::format("E key 1 {} ", static_cast<int>('k'))), std::string::npos)) << sent;
 
     // Set not to hold it: a desktop entered leaves the keyboard alone. And an
     // xdesk of before that does not ask for the pointer (it cannot draw one)
@@ -292,18 +284,17 @@ frames 3
 state {}
 )", unheld.string()),
                    {"--desktop-session", "xdesk-classic", "--desktop-exec", "python3", fake.string(), log.string()});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto d = read_state(unheld);
-    EXPECT_FALSE(d["window"]["keyboard_grabbed"].get<bool>()) << "the setting is honoured";
-    EXPECT_TRUE(d["pointer"]["host_arrow"].get<bool>()) << d["pointer"].dump();
-    EXPECT_EQ(d["pointer"]["shape"], "default") << d["pointer"].dump();
-}
+    expect(!static_cast<bool>(d["window"]["keyboard_grabbed"].get<bool>())) << "the setting is honoured";
+    expect(static_cast<bool>(d["pointer"]["host_arrow"].get<bool>())) << d["pointer"].dump();
+    expect(eq(d["pointer"]["shape"], "default")) << d["pointer"].dump();
+}};
 
-XTEST(LubanOs, TheWindowIsTheShellOfADesktopWithoutOne, .area = "luban",
-      .covers = {"LUBAN-DESKTOP-SHELL"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheWindowIsTheShellOfADesktopWithoutOne{"LubanOs.TheWindowIsTheShellOfADesktopWithoutOne", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-SHELL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-shell");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto fake = home.root() / "desktop.py", log = home.root() / "desktop.log";
     tk::write_file(fake, R"(import struct, sys
 log = open(sys.argv[1], "w", buffering=1)
@@ -348,27 +339,26 @@ waitfor menu true
 click menu:back-to-the-list
 wait launcher
 sleep 300
-)", artifact("desktop-shell.bmp").string(), st.string()),
+)", artifact_file("desktop-shell.bmp").string(), st.string()),
                         {"--desktop-exec", "python3", fake.string(), log.string()});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto shell = read_state(st)["desktop"]["shell"];
-    EXPECT_EQ(shell["apps"], Json::array({"foot", "org.example.Editor"}));
-    EXPECT_EQ(shell["windows"][0]["focused"], true);
+    expect(eq(shell["apps"], Json::array({"foot", "org.example.Editor"})));
+    expect(eq(shell["windows"][0]["focused"], true));
     const auto sent = tk::read_file(log);
-    EXPECT_NE(sent.find("E launch org.example.Editor"), std::string::npos) << sent;
-    EXPECT_NE(sent.find("E activate 9"), std::string::npos) << sent;
+    expect(ne(sent.find("E launch org.example.Editor"), std::string::npos)) << sent;
+    expect(ne(sent.find("E activate 9"), std::string::npos)) << sent;
     // The bar is the window's: the click on it is not the desktop's.
-    EXPECT_EQ(sent.find("E button"), std::string::npos) << sent;
-}
+    expect(eq(sent.find("E button"), std::string::npos)) << sent;
+}};
 
 // A pointer moving over a desktop is sent on, and the window is not drawn
 // again until the desktop sends a new picture (design 2026-10-18 §13.2, E13:
 // every move redrew the whole window, half a core without a GPU).
-XTEST(LubanOs, APointerMovingOverAStillDesktopDrawsNothing, .area = "luban",
-      .covers = {"LUBAN-OS-PERF"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__APointerMovingOverAStillDesktopDrawsNothing{"LubanOs.APointerMovingOverAStillDesktopDrawsNothing", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-still-desktop");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // One picture, then nothing: what it is sent, counted.
     const auto fake = home.root() / "desktop.py", log = home.root() / "desktop.log";
     tk::write_file(fake, R"(import struct, sys
@@ -395,22 +385,21 @@ while True:
     auto r = run_script(home, std::format("wait desktop\nwaitfor desktop.texture.0 320\nframes 3\nperf reset\n{}state {}\n",
                                           moves, st.string()),
                         {"--desktop-exec", "python3", fake.string(), log.string()});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto p = read_state(st)["perf"];
-    EXPECT_GE(p["frames"].get<int>(), 60) << p.dump();
-    EXPECT_LE(p["presented"].get<int>(), 3) << "sixty moves over a still picture\n" << p.dump();
-    EXPECT_EQ(p["renderer"], "software") << "asked for (SDL_RENDER_DRIVER)";
+    expect(ge(p["frames"].get<int>(), 60)) << p.dump();
+    expect(le(p["presented"].get<int>(), 3)) << "sixty moves over a still picture\n" << p.dump();
+    expect(eq(p["renderer"], "software")) << "asked for (SDL_RENDER_DRIVER)";
     const auto sent = tk::read_file(log);
-    EXPECT_NE(sent.find("E motion"), std::string::npos) << "the moves reach the desktop\n" << sent;
-}
+    expect(ne(sent.find("E motion"), std::string::npos)) << "the moves reach the desktop\n" << sent;
+}};
 
 // Without a GPU a desktop that draws as fast as it may is shown at most 30
 // times a second: its frames are paced by when it is told the last was shown.
-XTEST(LubanOs, WithoutAGpuADesktopIsShownThirtyTimesASecond, .area = "luban",
-      .covers = {"LUBAN-OS-PERF"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__WithoutAGpuADesktopIsShownThirtyTimesASecond{"LubanOs.WithoutAGpuADesktopIsShownThirtyTimesASecond", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-thirty");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // A new picture each time it is told the last one was shown.
     const auto fake = home.root() / "desktop.py";
     tk::write_file(fake, R"(import struct, sys
@@ -439,33 +428,32 @@ while True:
     const auto st = home.root() / "thirty.json";
     auto r = run_script(home, std::format("wait desktop\nwaitfor desktop.texture.0 64\nperf reset\nsleep 2000\nstate {}\n", st.string()),
                         {"--desktop-exec", "python3", fake.string()});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto p = read_state(st)["perf"];
-    EXPECT_GE(p["presented"].get<int>(), 20) << "it keeps showing new pictures\n" << p.dump();
-    EXPECT_LE(p["presented"].get<int>(), 70) << "two seconds, at most 30 a second\n" << p.dump();
-}
+    expect(ge(p["presented"].get<int>(), 20)) << "it keeps showing new pictures\n" << p.dump();
+    expect(le(p["presented"].get<int>(), 70)) << "two seconds, at most 30 a second\n" << p.dump();
+}};
 
 // SDL's software renderer when nobody asked for it is said, with the remedy
 // (E13): on a Linux host it is a luban-os that does not reach the graphics
 // stack.
-XTEST(LubanOs, DrawingWithoutTheGpuIsSaid, .area = "luban", .covers = {"LUBAN-OS-PERF"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__DrawingWithoutTheGpuIsSaid{"LubanOs.DrawingWithoutTheGpuIsSaid", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-renderer");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto st = home.root() / "renderer.json";
     auto r = run_script(home, std::format("frames 3\nstate {}\n", st.string()), {}, {{"SDL_RENDER_DRIVER", ""}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto s = read_state(st);
     const auto renderer = s["perf"]["renderer"].get<std::string>();
-    EXPECT_FALSE(renderer.empty()) << s["perf"].dump();
+    expect(!static_cast<bool>(renderer.empty())) << s["perf"].dump();
     const auto notice = s.value("notice", std::string{});
-    if (renderer == "software") EXPECT_NE(notice.find("xlings install graphics"), std::string::npos) << notice;
-    else EXPECT_EQ(notice.find("GPU"), std::string::npos) << renderer << ": " << notice;
-}
+    if (renderer == "software") expect(ne(notice.find("xlings install graphics"), std::string::npos)) << notice;
+    else expect(eq(notice.find("GPU"), std::string::npos)) << renderer << ": " << notice;
+}};
 
-XTEST(LubanOs, EveryControlIsOnScreenApartAndBigEnoughAtEverySizeInBothLanguages, .area = "luban",
-      .covers = {"LUBAN-OS-APP", "LUBAN-OS-LAYOUT"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__EveryControlIsOnScreenApartAndBigEnoughAtEverySizeInBothLanguages{"LubanOs.EveryControlIsOnScreenApartAndBigEnoughAtEverySizeInBothLanguages", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-layout");
     for (const auto& [w, h] : {std::pair{820, 520}, std::pair{1100, 700}, std::pair{1600, 1000}}) {
         for (const std::string lang : {"en", "zh"}) {
@@ -491,53 +479,51 @@ wait admin
 frames 3
 state {2}/admin.json
 screenshot {5}
-)", w, h, home.root().string(), artifact(tag + "-launcher.bmp").string(), artifact(tag + "-quick-start.bmp").string(),
-                                                  artifact(tag + "-admin.bmp").string()),
+)", w, h, home.root().string(), artifact_file(tag + "-launcher.bmp").string(), artifact_file(tag + "-quick-start.bmp").string(),
+                                                  artifact_file(tag + "-admin.bmp").string()),
                                 {}, {{"LUBAN_OS_LANG", lang == "zh" ? "zh_CN.UTF-8" : "en_US.UTF-8"}});
-            ASSERT_EQ(r.exit_code, 0) << tag << "\n" << r.transcript();
+            expect(fatal(eq(r.exit_code, 0))) << tag << "\n" << r.transcript();
             for (const auto& view : views) {
                 const auto s = read_state(home.root() / (view + ".json"));
                 std::vector<std::pair<std::string, std::array<float, 4>>> controls;
                 for (auto it = s["anchors"].begin(); it != s["anchors"].end(); ++it)
                     controls.emplace_back(it.key(), std::array<float, 4>{it.value()[0].get<float>(), it.value()[1].get<float>(),
                                                                          it.value()[2].get<float>(), it.value()[3].get<float>()});
-                ASSERT_FALSE(controls.empty()) << tag << " " << view;
+                expect(fatal(!static_cast<bool>(controls.empty()))) << tag << " " << view;
                 for (const auto& [name, c] : controls) {
-                    EXPECT_GE(c[0], 0) << tag << " " << view << " " << name << " starts off the window";
-                    EXPECT_GE(c[1], 0) << tag << " " << view << " " << name;
-                    EXPECT_LE(c[2], w) << tag << " " << view << " " << name << " runs off the window";
-                    EXPECT_LE(c[3], h) << tag << " " << view << " " << name << " runs off the window";
-                    EXPECT_GE(c[3] - c[1], 20) << tag << " " << view << " " << name << " is too small to hit";
+                    expect(ge(c[0], 0)) << tag << " " << view << " " << name << " starts off the window";
+                    expect(ge(c[1], 0)) << tag << " " << view << " " << name;
+                    expect(le(c[2], w)) << tag << " " << view << " " << name << " runs off the window";
+                    expect(le(c[3], h)) << tag << " " << view << " " << name << " runs off the window";
+                    expect(ge(c[3] - c[1], 20)) << tag << " " << view << " " << name << " is too small to hit";
                 }
                 for (std::size_t i = 0; i < controls.size(); ++i)
                     for (std::size_t k = i + 1; k < controls.size(); ++k) {
                         const auto& a = controls[i].second;
                         const auto& b = controls[k].second;
                         const bool apart = a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
-                        EXPECT_TRUE(apart) << tag << " " << view << ": " << controls[i].first << " and " << controls[k].first
+                        expect(static_cast<bool>(apart)) << tag << " " << view << ": " << controls[i].first << " and " << controls[k].first
                                            << " overlap";
                     }
             }
         }
     }
-}
+}};
 
-XTEST(LubanOs, TheCountdownMovesFrameByFrame, .area = "luban", .covers = {"LUBAN-OS-APP", "LUBAN-OS-LAYOUT"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheCountdownMovesFrameByFrame{"LubanOs.TheCountdownMovesFrameByFrame", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-LAYOUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-countdown");
     const auto a = home.root() / "c1.ppm", b = home.root() / "c2.ppm";
     auto r = run_script(home, std::format("wait launcher\nscreenshot {}\nsleep 1200\nscreenshot {}\nexpect countdown_to alpha\n",
                                           a.string(), b.string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(tk::read_file(a), tk::read_file(b)) << "the countdown did not change what is drawn";
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(ne(tk::read_file(a), tk::read_file(b))) << "the countdown did not change what is drawn";
+}};
 
-XTEST(LubanOs, AConsoleShowsColourAndWideTextAndTakesWhatIsTyped, .area = "luban",
-      .covers = {"LUBAN-OS-INTERACTION", "LUBAN-TERM"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__AConsoleShowsColourAndWideTextAndTakesWhatIsTyped{"LubanOs.AConsoleShowsColourAndWideTextAndTakesWhatIsTyped", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-INTERACTION"}, clause{"LUBAN-TERM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-console");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto shot = home.root() / "console.ppm", st = home.root() / "console.json";
     auto r = run_script(home, std::format(R"(wait console
 waitfor console.rows.1 ready 10
@@ -548,14 +534,14 @@ frames 2
 screenshot {}
 screenshot {}
 state {}
-)", shot.string(), artifact("console.bmp").string(), st.string()),
+)", shot.string(), artifact_file("console.bmp").string(), st.string()),
                         {"--console-exec", "/bin/sh", "-c", R"(printf '\033[31mred\033[0m 中文 wide\nready\n'; exec cat)"});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto s = read_state(st);
     const auto rows = s["console"]["rows"];
-    EXPECT_EQ(rows[0], "red 中文 wide") << s.dump(2);
-    EXPECT_EQ(rows[2], "hello") << "the terminal's echo of what was typed\n" << s.dump(2);
-    EXPECT_EQ(rows[3], "hello") << "the program's answer\n" << s.dump(2);
+    expect(eq(rows[0], "red 中文 wide")) << s.dump(2);
+    expect(eq(rows[2], "hello")) << "the terminal's echo of what was typed\n" << s.dump(2);
+    expect(eq(rows[3], "hello")) << "the program's answer\n" << s.dump(2);
     // The red is drawn red: a reddish pixel in the first line.
     const auto img = read_ppm(shot);
     const auto c = rect(s, "console");
@@ -565,16 +551,15 @@ state {}
             const auto p = img.at(x, y);
             red = p[0] > 150 && p[1] < 130 && p[2] < 130;
         }
-    EXPECT_TRUE(red) << "no red in the first line";
-}
+    expect(static_cast<bool>(red)) << "no red in the first line";
+}};
 
 // A terminal that floods is drawn at most once a frame (design 2026-10-21
 // §8.12, J23): thousands of writes in a second are not thousands of frames.
-XTEST(LubanOs, AFloodingConsoleIsDrawnOncePerFrame, .area = "luban",
-      .covers = {"LUBAN-CONSOLE-PACED"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__AFloodingConsoleIsDrawnOncePerFrame{"LubanOs.AFloodingConsoleIsDrawnOncePerFrame", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-PACED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-console-flood");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto st = home.root() / "flood.json", began = home.root() / "began", ended = home.root() / "ended";
     // Until the writer is done, however slow the computer: then two frames.
     auto r = run_script(home, std::format(R"(wait console
@@ -589,28 +574,27 @@ state {}
                          // what a reader gets as many reads. Its start and end, in ms.
                          std::format(R"(echo ready; sleep 0.3; date +%s%3N > {0}; i=0; while [ $i -lt 1500 ]; do echo "line $i"; sleep 0.001; i=$((i+1)); done; echo flooded; date +%s%3N > {1}.part; mv {1}.part {1}; exec cat)",
                                      began.string(), ended.string())});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto s = read_state(st);
     const int reads = s["console"]["reads"].get<int>(), wakes = s["console"]["wakes"].get<int>();
     const auto ms = [](const fs::path& p) { return std::stoll(tk::read_file(p)); };
     const auto took = ms(ended) - ms(began);
     // At most a wake a frame (60 a second) while it wrote, however many reads;
     // the last write is always shown.
-    EXPECT_TRUE(std::ranges::any_of(s["console"]["rows"], [](const auto& row) { return row == "flooded"; }))
+    expect(static_cast<bool>(std::ranges::any_of(s["console"]["rows"], [](const auto& row) { return row == "flooded"; })))
         << s["console"].dump();
-    EXPECT_LE(wakes, took * 60 / 1000 + 40) << "the writes woke the window " << wakes << " times for " << reads << " reads in " << took
+    expect(le(wakes, took * 60 / 1000 + 40)) << "the writes woke the window " << wakes << " times for " << reads << " reads in " << took
                                             << " ms\n" << s["console"].dump();
-    EXPECT_GT(s["perf"]["frames"].get<int>(), 10) << "and it was drawn while it ran\n" << s["perf"].dump(2);
-}
+    expect(gt(s["perf"]["frames"].get<int>(), 10)) << "and it was drawn while it ran\n" << s["perf"].dump(2);
+}};
 
 // What the content was told is held is let go when the window loses the
 // keyboard (design 2026-10-21 §8.10, J16): a key whose release went to the
 // host (its window manager's grab) does not repeat in the system.
-XTEST(LubanOs, KeysHeldAreLetGoWhenTheFocusGoes, .area = "luban",
-      .covers = {"LUBAN-OS-KEY-RECONCILE"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__KeysHeldAreLetGoWhenTheFocusGoes{"LubanOs.KeysHeldAreLetGoWhenTheFocusGoes", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-KEY-RECONCILE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-keys-held");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto held = home.root() / "held.json", gone = home.root() / "gone.json";
     auto r = run_script(home, std::format(R"(wait console
 waitfor console.rows.0 ready 10
@@ -625,19 +609,18 @@ focus in
 frames 2
 )", held.string(), gone.string()),
                         {"--console-exec", "/bin/sh", "-c", "echo ready; exec cat"});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(read_state(held)["keys_held"], 2) << read_state(held).dump();
-    EXPECT_EQ(read_state(gone)["keys_held"], 0) << "the focus went and the keys stayed down\n" << read_state(gone).dump();
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(read_state(held)["keys_held"], 2)) << read_state(held).dump();
+    expect(eq(read_state(gone)["keys_held"], 0)) << "the focus went and the keys stayed down\n" << read_state(gone).dump();
+}};
 
 // The console's pointer (design 2026-10-18 §12, E16): a program that takes
 // the mouse is sent it; otherwise it selects -- a word, a line -- and the
 // middle button pastes what was selected, the right one has Copy and Paste.
-XTEST(LubanOs, TheConsolesPointerIsTheProgramsOrSelects, .area = "luban",
-      .covers = {"LUBAN-CONSOLE-MOUSE"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheConsolesPointerIsTheProgramsOrSelects{"LubanOs.TheConsolesPointerIsTheProgramsOrSelects", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CONSOLE-MOUSE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-console-mouse");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // A program that asks for the mouse (buttons, SGR) and says what it gets.
     const auto prog = home.root() / "mouse.py";
     tk::write_file(prog, R"(import os, sys, tty
@@ -656,7 +639,7 @@ see got ESC[<0;6;3m
 cell 2 5 right
 see got ESC[<2;6;3M
 )", {"--console-exec", "python3", prog.string()}, {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
-    EXPECT_EQ(taken.exit_code, 0) << taken.transcript();
+    expect(eq(taken.exit_code, 0)) << taken.transcript();
 
     // Clicks count on one cell (xterm's rule): the line is three clicks on a
     // cell of its own, not a third after the word's two -- five quick clicks
@@ -685,34 +668,33 @@ state {}
 )", words.string(), line.string(), five.string(), menu.string()),
                                {"--console-exec", "/bin/sh", "-c", R"(printf 'alpha beta-gamma.txt delta\nready\n'; exec cat)"},
                                {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
-    ASSERT_EQ(selected.exit_code, 0) << selected.transcript();
-    EXPECT_EQ(read_state(words)["clipboard"], "beta-gamma.txt") << "two clicks: the word";
-    EXPECT_EQ(read_state(line)["clipboard"], "alpha beta-gamma.txt delta") << "three: the line";
-    EXPECT_EQ(read_state(five)["clipboard"], "delta") << "five on one cell, quickly: the line's three, then the word's two";
+    expect(fatal(eq(selected.exit_code, 0))) << selected.transcript();
+    expect(eq(read_state(words)["clipboard"], "beta-gamma.txt")) << "two clicks: the word";
+    expect(eq(read_state(line)["clipboard"], "alpha beta-gamma.txt delta")) << "three: the line";
+    expect(eq(read_state(five)["clipboard"], "delta")) << "five on one cell, quickly: the line's three, then the word's two";
     const auto anchors = read_state(menu)["anchors"];
-    EXPECT_TRUE(anchors.contains("console:copy") && anchors.contains("console:paste")) << anchors.dump();
-}
+    expect(static_cast<bool>(anchors.contains("console:copy") && anchors.contains("console:paste"))) << anchors.dump();
+}};
 
 // What the app can do, asked before anything relies on it (design
 // 2026-10-19 §10.2): answered with no display at all (SSH, CI), at once, in
 // JSON; the `--version` after the question is for an app that predates it.
-XTEST(LubanOs, ItSaysWhatItCanDoWithoutADisplay, .area = "luban",
-      .covers = {"LUBAN-OS-APP-CAPABILITIES"}, .requires_ = {"xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__ItSaysWhatItCanDoWithoutADisplay{"LubanOs.ItSaysWhatItCanDoWithoutADisplay", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP-CAPABILITIES"}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     tk::RunOptions o;
     o.argv = {app_binary()->string(), "__capabilities", "--json", "--version"};
     o.env = {{"PATH", "/usr/bin:/bin"}};   // no DISPLAY, no WAYLAND_DISPLAY, no SDL driver
     o.timeout = std::chrono::seconds(10);
     const auto r = tk::run(o);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto j = Json::parse(r.out, nullptr, false);
-    ASSERT_TRUE(j.is_object()) << r.out;
-    EXPECT_FALSE(j.value("version", "").empty());
-    EXPECT_EQ(j["provides"].value("app-capabilities", 0), 1) << j.dump();
-    EXPECT_GE(j["provides"].value("root-layout", 0), 2) << j.dump();
-    EXPECT_TRUE(j["needs"].is_array());
-    EXPECT_LT(r.elapsed, std::chrono::seconds(3)) << "it opened nothing";
-}
+    expect(fatal(static_cast<bool>(j.is_object()))) << r.out;
+    expect(!static_cast<bool>(j.value("version", "").empty()));
+    expect(eq(j["provides"].value("app-capabilities", 0), 1)) << j.dump();
+    expect(ge(j["provides"].value("root-layout", 0), 2)) << j.dump();
+    expect(static_cast<bool>(j["needs"].is_array()));
+    expect(lt(r.elapsed, std::chrono::seconds(3))) << "it opened nothing";
+}};
 
 // A person's first time: nothing yet, the quick start, a system made for
 // real (downloaded, unpacked, set up), and then used -- what a new user sees,
@@ -720,11 +702,10 @@ XTEST(LubanOs, ItSaysWhatItCanDoWithoutADisplay, .area = "luban",
 // The job page ends well, badly or cancelled in a window too short for its
 // log, and draws on through every ending (J54: a position set with no item
 // after it ended the app when the job finished between two reads).
-XTEST(LubanOs, TheJobPageSurvivesEveryEndingInAShortWindow, .area = "luban", .covers = {"LUBAN-OS-JOB-PAGE"},
-      .requires_ = {"xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheJobPageSurvivesEveryEndingInAShortWindow{"LubanOs.TheJobPageSurvivesEveryEndingInAShortWindow", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-JOB-PAGE"}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-job-page");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto st = home.root() / "job.json";
     auto r = run_script(home, std::format(R"(wait quick-start
 resize 640 300
@@ -747,16 +728,14 @@ job ok 0
 frames 30
 state {}
 )", st.string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(read_state(st)["job"]["code"], 0);
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(read_state(st)["job"]["code"], 0));
+}};
 
-XTEST(LubanOs, AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt, .area = "luban",
-      .covers = {"LUBAN-OS-APP", "LUBAN-OS-FIRST-USE", "LUBAN-WELCOME", "LUBAN-OS-PROGRESS"},
-      .requires_ = {"linux", "xlings-bin", "static-xlings", "sandbox", "network"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    auto home = tk::Home::isolated("luban-os-first-use");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+E2E LubanOs__AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt{"LubanOs.AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-APP"}, clause{"LUBAN-OS-FIRST-USE"}, clause{"LUBAN-WELCOME"}, clause{"LUBAN-OS-PROGRESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    auto home = tk::Home::isolated("luban-os-first-use", true);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto made = home.root() / "made.ppm", st = home.root() / "first.json";
     auto r = run_script(home, std::format(R"(wait quick-start
 waitfor host.known true 60
@@ -765,6 +744,7 @@ frames 2
 screenshot {}
 click card:tiny
 expect edition tiny
+waitfor quick_start.can_make true 120
 click make
 wait job
 see 5s tiny-1
@@ -780,21 +760,21 @@ type echo luban-$((6*7))
 key Return
 see 30s luban-42
 state {}
-)", artifact("first-use-1-quick-start.bmp").string(), artifact("first-use-2-making.bmp").string(),
-                                          artifact("first-use-3-console.bmp").string(), made.string(), st.string()),
+)", artifact_file("first-use-1-quick-start.bmp").string(), artifact_file("first-use-2-making.bmp").string(),
+                                          artifact_file("first-use-3-console.bmp").string(), made.string(), st.string()),
                         {}, {}, std::chrono::seconds(1500));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto s = read_state(st);
-    EXPECT_EQ(s["view"], "console");
-    EXPECT_EQ(s["current"], "tiny-1");
-    EXPECT_EQ(s["job"]["code"], 0) << s["job"].dump();
+    expect(eq(s["view"], "console"));
+    expect(eq(s["current"], "tiny-1"));
+    expect(eq(s["job"]["code"], 0)) << s["job"].dump();
     // Its progress was the operation's own stages, and all of it (WuXian §10).
-    EXPECT_EQ(s["job"]["stages"], Json::array({"fetch", "unpack", "configure", "verify"})) << s["job"].dump();
-    EXPECT_GE(s["job"]["overall"].get<double>(), 0.99) << s["job"].dump();
+    expect(eq(s["job"]["stages"], Json::array({"fetch", "unpack", "configure", "verify"}))) << s["job"].dump();
+    expect(ge(s["job"]["overall"].get<double>(), 0.99)) << s["job"].dump();
     // It is in the list from now on: the next start shows the launcher.
     auto again = run_script(home, "wait launcher\nexpect systems.0 tiny-1\n");
-    EXPECT_EQ(again.exit_code, 0) << again.transcript();
-}
+    expect(eq(again.exit_code, 0)) << again.transcript();
+}};
 
 // A .luban archive, as luban export writes one (POSIX ustar): its manifest
 // and the files of its state.
@@ -838,11 +818,10 @@ Json shared_box_manifest_() {
                             {"mounts", Json::array()}}}};
 }
 
-XTEST(LubanOs, TheQuickStartSaysWhatEachSystemIsAndWhatThisComputerCanMake, .area = "luban",
-      .covers = {"LUBAN-OS-QUICK-START"}, .requires_ = {"xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheQuickStartSaysWhatEachSystemIsAndWhatThisComputerCanMake{"LubanOs.TheQuickStartSaysWhatEachSystemIsAndWhatThisComputerCanMake", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-quick");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto nano = home.root() / "nano.json", core = home.root() / "core.json";
     // A computer that can run a system makes them (once the index has
     // answered); one that cannot says why before anything is tried.
@@ -864,9 +843,9 @@ expect edition desktop
 expect name desktop-1
 click card:tiny
 expect edition tiny
-)", core.string(), nano.string(), artifact(std::string("quick-start-") + std::string(platform::OS_NAME) + ".bmp").string()),
+)", core.string(), nano.string(), artifact_file(std::string("quick-start-") + std::string(xlings::platform::os_name()) + ".bmp").string()),
                         {}, {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto said_core = read_state(core)["quick_start"]["said"].get<std::string>();
     const auto said_nano = read_state(nano)["quick_start"]["said"].get<std::string>();
     // Whether it can be made is read once the index has answered: before, an
@@ -876,38 +855,37 @@ expect edition tiny
         const auto st = read_state(core);
         const auto answer = st.value("available", Json::object()).value("core", std::string("checking"));
         const bool listed_here = answer != "unlisted" && answer != "not-here";
-        EXPECT_EQ(st["quick_start"]["can_make"].get<bool>(), can_run && listed_here) << answer;
+        expect(eq(st["quick_start"]["can_make"].get<bool>(), can_run && listed_here)) << answer;
     }
     if (can_run) {
         // What it is -- or, as the index answered for this home, why it
         // cannot be made: never a card that fails only once clicked.
         auto expect_said = [&](const Json& st, const std::string& edition, const std::string& said, std::string_view detail) {
             const auto answer = st.value("available", Json::object()).value(edition, std::string("checking"));
-            if (answer == "unlisted") EXPECT_EQ(said, "Not published yet.") << edition;
-            else if (answer == "not-here") EXPECT_NE(said.find("Not built for"), std::string::npos) << said;
-            else EXPECT_NE(said.find(detail), std::string::npos) << edition << ": " << said;
+            if (answer == "unlisted") expect(eq(said, "Not published yet.")) << edition;
+            else if (answer == "not-here") expect(ne(said.find("Not built for"), std::string::npos)) << said;
+            else expect(ne(said.find(detail), std::string::npos)) << edition << ": " << said;
         };
         expect_said(read_state(core), "core", said_core, "glibc");
         // nano is said to have nothing to log into (it has no shell).
         expect_said(read_state(nano), "nano", said_nano, "no shell");
     } else {
-        EXPECT_NE(said_core.find("cannot run Luban systems yet"), std::string::npos) << said_core;
-        EXPECT_NE(said_core.find("do it:"), std::string::npos) << said_core;
+        expect(ne(said_core.find("cannot run Luban systems yet"), std::string::npos)) << said_core;
+        expect(ne(said_core.find("do it:"), std::string::npos)) << said_core;
     }
     // Both groups are on the screen.
     const auto s = read_state(core);
     for (const auto* card : {"card:nano", "card:tiny", "card:core", "card:desktop", "make", "import"})
-        EXPECT_TRUE(s["anchors"].contains(card)) << card;
+        expect(static_cast<bool>(s["anchors"].contains(card))) << card;
     // One xdesk card (design 2026-10-20 WuXian §12.1).
-    EXPECT_FALSE(s["anchors"].contains("card:desktop-xdesk"));
-}
+    expect(!static_cast<bool>(s["anchors"].contains("card:desktop-xdesk")));
+}};
 
 // What the quick start offers besides its cards comes from the indexes
 // (design 2026-10-18 §6.4): systems and desktops by category, another
 // index's said where it comes from and agreed to before it is made.
-XTEST(LubanOs, TheQuickStartOffersWhatTheIndexesHave, .area = "luban",
-      .covers = {"LUBAN-OS-QUICK-START"}, .requires_ = {"xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheQuickStartOffersWhatTheIndexesHave{"LubanOs.TheQuickStartOffersWhatTheIndexesHave", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-offers");
     const auto primary = home.root() / "primary", other = home.root() / "other";
     auto recipe = [](std::string_view ns, std::string_view name, std::string_view type, std::string_view categories,
@@ -932,7 +910,7 @@ package = {{ spec = '1', name = '{}', namespace = '{}', description = '{}', type
         {"index_repos", Json::array({{{"name", "xim"}, {"url", primary.generic_string()}, {"source", "git"}},
                                      {{"name", "other"}, {"url", other.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto offered = home.root() / "offered.json", desktop = home.root() / "desktop.json", agree = home.root() / "agree.json";
     auto r = run_script(home, std::format(R"(wait quick-start
 resize 1100 1100
@@ -951,28 +929,27 @@ click make
 frames 2
 state {2}
 )", offered.string(), desktop.string(), agree.string()), {}, {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto st = read_state(offered);
     const auto offers = st["quick_start"]["offers"];
-    EXPECT_EQ(offers["systems"], Json::array({"luban:core", "luban:desktop", "luban:studio", "other:myos"})) << offers.dump();
-    EXPECT_EQ(offers["desktops"], Json::array({"luban:labwc"}));
+    expect(eq(offers["systems"], Json::array({"luban:core", "luban:desktop", "luban:studio", "other:myos"}))) << offers.dump();
+    expect(eq(offers["desktops"], Json::array({"luban:labwc"})));
     // Cards for what the window has none of: an official one, and another index's.
-    EXPECT_TRUE(st["anchors"].contains("card:luban:studio"));
-    EXPECT_TRUE(st["anchors"].contains("card:other:myos"));
-    EXPECT_FALSE(st["anchors"].contains("card:luban:core")) << "core has its own card";
+    expect(static_cast<bool>(st["anchors"].contains("card:luban:studio")));
+    expect(static_cast<bool>(st["anchors"].contains("card:other:myos")));
+    expect(!static_cast<bool>(st["anchors"].contains("card:luban:core"))) << "core has its own card";
     const auto chosen = read_state(desktop);
-    EXPECT_EQ(chosen["quick_start"]["offer"], "other:myos");
-    EXPECT_EQ(chosen["quick_start"]["desktop"], 0);
+    expect(eq(chosen["quick_start"]["offer"], "other:myos"));
+    expect(eq(chosen["quick_start"]["desktop"], 0));
     if (chosen["quick_start"]["can_make"].get<bool>()) {
-        EXPECT_EQ(chosen["quick_start"]["said"], "a system of someone else");
+        expect(eq(chosen["quick_start"]["said"], "a system of someone else"));
         // Another index's system is agreed to before anything is made.
-        EXPECT_EQ(read_state(agree)["confirm"], "Not from Luban");
+        expect(eq(read_state(agree)["confirm"], "Not from Luban"));
     }
-}
+}};
 
-XTEST(LubanOs, TheQuickStartGroupsDesktopsByWhatTheyBring, .area = "luban",
-      .covers = {"LUBAN-OS-QUICK-START", "LUBAN-OS-QUICK-START-DESKTOPS"}, .requires_ = {"xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheQuickStartGroupsDesktopsByWhatTheyBring{"LubanOs.TheQuickStartGroupsDesktopsByWhatTheyBring", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-QUICK-START"}, clause{"LUBAN-OS-QUICK-START-DESKTOPS"}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-desktop-groups");
     const auto primary = home.root() / "primary", other = home.root() / "other";
     // A recipe as the index has it: its status, and what extensions.luban says.
@@ -1002,7 +979,7 @@ package = {{ spec = '1', name = '{}', namespace = '{}', description = 'the {} re
         {"index_repos", Json::array({{{"name", "xim"}, {"url", primary.generic_string()}, {"source", "git"}},
                                      {{"name", "other"}, {"url", other.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto groups = home.root() / "groups.json", lxqt = home.root() / "lxqt.json", keys = home.root() / "keys.json";
     const auto small = home.root() / "small.json", heading = home.root() / "heading.json";
     auto r = run_script(home, std::format(R"(wait quick-start
@@ -1030,45 +1007,44 @@ click more
 resize 1000 560
 frames 4
 state {3}
-)", groups.string(), lxqt.string(), keys.string(), small.string(), artifact("quick-start-groups.bmp").string(), heading.string()), {},
+)", groups.string(), lxqt.string(), keys.string(), small.string(), artifact_file("quick-start-groups.bmp").string(), heading.string()), {},
                         {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     // Four groups: consoles, xdesk, the traditional desktops by tier (the
     // unrated last, xdesk not among them, the deprecated not at all), more.
     const auto qs = read_state(groups)["quick_start"];
     std::map<std::string, Json> by;
     for (const auto& g : qs["groups"]) by[g["key"].get<std::string>()] = g["cards"];
-    EXPECT_EQ(by["xdesk"], Json::array({"card:desktop"}));
+    expect(eq(by["xdesk"], Json::array({"card:desktop"})));
     // The traditional desktops folded (WuXian §12.1): their heading, not their cards,
     // until opened; the keyboard going down stops on the heading.
     const auto folded = read_state(groups);
-    EXPECT_TRUE(folded["anchors"].contains("group:desktops")) << folded["anchors"].dump();
-    EXPECT_FALSE(folded["anchors"].contains("card:luban:lxqt")) << folded["anchors"].dump();
-    EXPECT_FALSE(folded["quick_start"]["traditional_open"].get<bool>());
-    EXPECT_TRUE(read_state(heading)["quick_start"]["on_heading"].get<bool>()) << read_state(heading)["quick_start"].dump();
-    EXPECT_EQ(by["desktops"], Json::array({"card:luban:compositor", "card:luban:labwc", "card:luban:lxqt", "card:other:fancy"}));
-    EXPECT_TRUE(by["console"].size() >= 5u);
+    expect(static_cast<bool>(folded["anchors"].contains("group:desktops"))) << folded["anchors"].dump();
+    expect(!static_cast<bool>(folded["anchors"].contains("card:luban:lxqt"))) << folded["anchors"].dump();
+    expect(!static_cast<bool>(folded["quick_start"]["traditional_open"].get<bool>()));
+    expect(static_cast<bool>(read_state(heading)["quick_start"]["on_heading"].get<bool>())) << read_state(heading)["quick_start"].dump();
+    expect(eq(by["desktops"], Json::array({"card:luban:compositor", "card:luban:labwc", "card:luban:lxqt", "card:other:fancy"})));
+    expect(static_cast<bool>(by["console"].size() >= 5u));
     // A traditional desktop chosen: made on core as a machine, named after it.
     const auto t = read_state(lxqt);
-    EXPECT_EQ(t["quick_start"]["traditional"], "luban:lxqt");
-    EXPECT_EQ(t["quick_start"]["base"], "core");
-    EXPECT_EQ(t["mode"], "machine");
-    EXPECT_EQ(t["name"], "lxqt-1");
+    expect(eq(t["quick_start"]["traditional"], "luban:lxqt"));
+    expect(eq(t["quick_start"]["base"], "core"));
+    expect(eq(t["mode"], "machine"));
+    expect(eq(t["name"], "lxqt-1"));
     // Left in its group, Down to the next group that has cards.
     // (no more systems here: from the second desktop, round to the second console)
-    EXPECT_EQ(read_state(keys)["quick_start"]["card"], "card:tiny");
+    expect(eq(read_state(keys)["quick_start"]["card"], "card:tiny"));
     // A short window with every option open: making it stays on the screen.
     const auto sm = read_state(small);
     const auto make = sm["anchors"]["make"];
-    ASSERT_TRUE(make.is_array()) << sm["anchors"].dump();
-    EXPECT_LE(make[3].get<double>(), 560.0) << make.dump();
-}
+    expect(fatal(static_cast<bool>(make.is_array()))) << sm["anchors"].dump();
+    expect(le(make[3].get<double>(), 560.0)) << make.dump();
+}};
 
-XTEST(LubanOs, AnArchiveIsPreviewedBeforeItIsImportedAndWhatItMayDoIsAgreedTo, .area = "luban",
-      .covers = {"LUBAN-OS-IMPORT"}, .requires_ = {"xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__AnArchiveIsPreviewedBeforeItIsImportedAndWhatItMayDoIsAgreedTo{"LubanOs.AnArchiveIsPreviewedBeforeItIsImportedAndWhatItMayDoIsAgreedTo", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-IMPORT"}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-import-preview");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto file = home.root() / "shared-box.luban", st = home.root() / "import.json";
     write_luban_(file, shared_box_manifest_());
     tk::write_file(home.root() / "notes.txt", "not an archive");
@@ -1090,19 +1066,18 @@ wait quick-start
 drop {4}
 frames 3
 expect view quick-start
-)", file.string(), st.string(), artifact("import-preview.bmp").string(), can, (home.root() / "notes.txt").string()),
+)", file.string(), st.string(), artifact_file("import-preview.bmp").string(), can, (home.root() / "notes.txt").string()),
                         {}, {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(read_state(st)["import"]["error"], "");
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(read_state(st)["import"]["error"], ""));
+}};
 
 // Someone's system, imported from its archive, is made from its edition and
 // has what the archive carried -- the whole way, as a person does it.
-XTEST(LubanOs, AnImportedSystemHasWhatItsArchiveCarried, .area = "luban",
-      .covers = {"LUBAN-OS-IMPORT", "LUBAN-OS-FIRST-USE"}, .requires_ = {"linux", "xlings-bin", "static-xlings", "sandbox", "network"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
-    auto home = tk::Home::isolated("luban-os-import");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+E2E LubanOs__AnImportedSystemHasWhatItsArchiveCarried{"LubanOs.AnImportedSystemHasWhatItsArchiveCarried", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-IMPORT"}, clause{"LUBAN-OS-FIRST-USE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::static_xlings, cap::sandbox, cap::network, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
+    auto home = tk::Home::isolated("luban-os-import", true);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto file = home.root() / "shared-box.luban";
     write_luban_(file, shared_box_manifest_(), {{"root/carried.txt", "carried-across\n"}});
     auto r = run_script(home, std::format(R"(wait quick-start
@@ -1117,18 +1092,16 @@ type cat /root/carried.txt
 key Return
 see 30s carried-across
 screenshot {}
-)", file.string(), artifact("import-console.bmp").string()),
+)", file.string(), artifact_file("import-console.bmp").string()),
                         {}, {{"LUBAN_OS_LANG", "en_US.UTF-8"}}, std::chrono::seconds(1500));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-}
-
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+}};
 
 // The status-area icon's menu reaches every page, and closing the window
 // with the app kept leaves it running -- in the tray where the desktop has
 // one, minimized where it has none (design 2026-10-16 L §13.12).
-XTEST(LubanOs, TheTrayReachesEveryPageAndClosingKeepsTheApp, .area = "luban", .covers = {"LUBAN-OS-TRAY"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__TheTrayReachesEveryPageAndClosingKeepsTheApp{"LubanOs.TheTrayReachesEveryPageAndClosingKeepsTheApp", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-tray");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0,"keep_in_tray":true})");
     const auto st = home.root() / "after-close.json";
@@ -1146,19 +1119,18 @@ expect view launcher
 state {}
 tray quit
 )", st.string()), {}, {{"DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus"}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto s = read_state(st);
     // No bus here: no icon, said why, and the window was kept (minimized).
-    EXPECT_FALSE(s["tray"]["error"].get<std::string>().empty()) << s["tray"].dump();
-    EXPECT_FALSE(s["tray"]["hidden"].get<bool>());
-}
+    expect(!static_cast<bool>(s["tray"]["error"].get<std::string>().empty())) << s["tray"].dump();
+    expect(!static_cast<bool>(s["tray"]["hidden"].get<bool>()));
+}};
 
 // One tray process for a home, however many windows (design 2026-10-19 §3):
 // each window finds it -- the first starts it -- and it ends when no window
 // needs it and nothing runs.
-XTEST(LubanOs, EveryWindowOfAHomeSharesOneTrayThatEndsWhenNothingNeedsIt, .area = "luban",
-      .covers = {"LUBAN-OS-TRAY-PROCESS", "LUBAN-OS-TRAY"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__EveryWindowOfAHomeSharesOneTrayThatEndsWhenNothingNeedsIt{"LubanOs.EveryWindowOfAHomeSharesOneTrayThatEndsWhenNothingNeedsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, clause{"LUBAN-OS-TRAY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-one-tray");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
     std::array<fs::path, 2> states{home.root() / "a.json", home.root() / "b.json"};
@@ -1185,23 +1157,22 @@ state {}
             runs[k] = tk::run(o);
         });
     for (auto& w : windows) w.join();
-    for (const auto& r : runs) ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    for (const auto& r : runs) expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto a = read_state(states[0])["tray"], b = read_state(states[1])["tray"];
     // The menu's "new" reached each window through the tray, and it was one tray.
-    EXPECT_GT(a["pid"].get<int>(), 0) << a.dump();
-    EXPECT_EQ(a["pid"], b["pid"]) << a.dump() << b.dump();
-    EXPECT_FALSE(a["error"].get<std::string>().empty()) << "no status area here: said";
+    expect(gt(a["pid"].get<int>(), 0)) << a.dump();
+    expect(eq(a["pid"], b["pid"])) << a.dump() << b.dump();
+    expect(!static_cast<bool>(a["error"].get<std::string>().empty())) << "no status area here: said";
     // No window left, nothing running, the icon not kept: the tray ends.
     const auto proc = fs::path("/proc") / std::to_string(a["pid"].get<int>());
     for (int k = 0; k < 100 && fs::exists(proc); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    EXPECT_FALSE(fs::exists(proc)) << "the tray outlived what it was for";
-}
+    expect(!static_cast<bool>(fs::exists(proc))) << "the tray outlived what it was for";
+}};
 
 // A tray kept with nothing running (design 2026-10-20 §3.1, G20, G21): still
 // it does next to nothing, and `luban-os --quit` ends it -- not only its menu.
-XTEST(LubanOs, AKeptTrayIsStillAndQuitEndsIt, .area = "luban", .covers = {"LUBAN-OS-TRAY-PROCESS"},
-      .requires_ = {"linux", "xlings-bin"}, .resources = {"cpu"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__AKeptTrayIsStillAndQuitEndsIt{"LubanOs.AKeptTrayIsStillAndQuitEndsIt", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-tray-quit");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0,"keep_in_tray":true})");
     const auto state = home.root() / "state.json";
@@ -1210,9 +1181,9 @@ tray open
 frames 3
 state {}
 )", state.string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const int pid = read_state(state)["tray"]["pid"].get<int>();
-    ASSERT_GT(pid, 0);
+    expect(fatal(gt(pid, 0)));
     const auto proc = fs::path("/proc") / std::to_string(pid);
     auto cpu_ticks = [&] {
         std::istringstream in(tk::read_file(proc / "stat"));
@@ -1223,25 +1194,25 @@ state {}
         return ticks;
     };
     std::this_thread::sleep_for(std::chrono::seconds(1));
-    ASSERT_TRUE(fs::exists(proc)) << "kept: the tray stays with no window";
+    expect(fatal(static_cast<bool>(fs::exists(proc)))) << "kept: the tray stays with no window";
     const auto before = cpu_ticks();
     std::this_thread::sleep_for(std::chrono::seconds(5));
-    EXPECT_LE(cpu_ticks() - before, 10) << "a still tray took more than 100 ms of CPU in 5 s";
+    expect(le(cpu_ticks() - before, 10)) << "a still tray took more than 100 ms of CPU in 5 s";
     tk::RunOptions o;
     o.argv = {app_binary()->string(), "--quit"};
     o.env = home.env();
     const auto quit = tk::run(o);
-    EXPECT_EQ(quit.exit_code, 0) << quit.transcript();
+    expect(eq(quit.exit_code, 0)) << quit.transcript();
     for (int k = 0; k < 50 && fs::exists(proc); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    EXPECT_FALSE(fs::exists(proc)) << "luban-os --quit left the tray";
+    expect(!static_cast<bool>(fs::exists(proc))) << "luban-os --quit left the tray";
     const auto again = tk::run(o);
-    EXPECT_NE(again.out.find("not running"), std::string::npos) << again.transcript();
-}
+    expect(ne(again.out.find("not running"), std::string::npos)) << again.transcript();
+}};
 
 // Visual verification (design 2026-10-16 L §13.8): the key pages at three
 // scales and in both languages -- every control on the screen, apart, whole
 // and big enough to hit; where each lies matches its baseline
-// (luban/tests/luban-os/baseline, the layout reviewed and kept); and one contact
+// (luban/tests/e2e/luban-os/baseline, the layout reviewed and kept); and one contact
 // sheet of them all for a person (and the review) to look at. A baseline
 // that is not there yet is recorded into the artifacts, to be reviewed and
 // committed.
@@ -1273,12 +1244,11 @@ void contact_sheet_(const std::vector<std::pair<std::string, fs::path>>& shots, 
 }
 }  // namespace
 
-XTEST(LubanOs, KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages, .area = "luban",
-      .covers = {"LUBAN-OS-LAYOUT", "LUBAN-OS-VISUAL"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages{"LubanOs.KeyPagesHoldTheirLayoutAtEveryScaleInBothLanguages", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-LAYOUT"}, clause{"LUBAN-OS-VISUAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-visual");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
-    const fs::path baseline_dir = fs::path(__FILE__).parent_path().parent_path() / "luban-os" / "baseline";
+    const fs::path baseline_dir = fs::path(std::source_location::current().file_name()).parent_path() / "luban-os" / "baseline";
     std::vector<std::pair<std::string, fs::path>> shots;
     std::vector<std::string> recorded;
     bool unchecked = false;
@@ -1326,40 +1296,40 @@ screenshot {0}/app-settings.ppm
             if (r.exit_code != 0)
                 for (const auto& e : fs::directory_iterator(dir)) {
                     std::error_code ec;
-                    fs::create_directories(artifact("layout") / tag, ec);
-                    fs::copy_file(e.path(), artifact("layout") / tag / e.path().filename(), fs::copy_options::overwrite_existing, ec);
+                    fs::create_directories(artifact_file("layout") / tag, ec);
+                    fs::copy_file(e.path(), artifact_file("layout") / tag / e.path().filename(), fs::copy_options::overwrite_existing, ec);
                 }
-            ASSERT_EQ(r.exit_code, 0) << tag << "\n" << r.transcript();
+            expect(fatal(eq(r.exit_code, 0))) << tag << "\n" << r.transcript();
             for (const auto& page : pages) {
                 const auto s = read_state(dir / (page + ".json"));
                 // What the page was, beside the run's other evidence.
-                tk::write_file(artifact("layout") / std::format("{}-{}.json", page, tag), s.dump(1) + "\n");
+                tk::write_file(artifact_file("layout") / std::format("{}-{}.json", page, tag), s.dump(1) + "\n");
                 // The baselines are the shipped fonts' layout: with this
                 // machine's fonts a control is in the window, apart and large
                 // enough to hit, but not where the baseline has it.
                 const bool shipped = !s.value("fonts", std::string()).empty();
                 if (const char* f = std::getenv("LUBAN_OS_FONTS"); f && *f)
-                    ASSERT_TRUE(shipped) << tag << " " << page << ": LUBAN_OS_FONTS=" << f << " is not what the app drew with";
+                    expect(fatal(static_cast<bool>(shipped))) << tag << " " << page << ": LUBAN_OS_FONTS=" << f << " is not what the app drew with";
                 shots.emplace_back(tag + " " + page, dir / (page + ".ppm"));
                 const float W = static_cast<float>(ww), H = static_cast<float>(wh);
                 std::vector<std::pair<std::string, std::array<float, 4>>> controls;
                 for (auto it = s["anchors"].begin(); it != s["anchors"].end(); ++it)
                     controls.emplace_back(it.key(), std::array<float, 4>{it.value()[0].get<float>(), it.value()[1].get<float>(),
                                                                          it.value()[2].get<float>(), it.value()[3].get<float>()});
-                ASSERT_FALSE(controls.empty()) << tag << " " << page;
+                expect(fatal(!static_cast<bool>(controls.empty()))) << tag << " " << page;
                 for (const auto& [name, c] : controls) {
-                    EXPECT_GE(c[0], 0) << tag << " " << page << " " << name;
-                    EXPECT_GE(c[1], 0) << tag << " " << page << " " << name;
-                    EXPECT_LE(c[2], W) << tag << " " << page << " " << name << " runs off the window";
-                    EXPECT_LE(c[3], H) << tag << " " << page << " " << name << " runs off the window";
-                    EXPECT_GE(c[3] - c[1], 20) << tag << " " << page << " " << name << " is too small to hit";
+                    expect(ge(c[0], 0)) << tag << " " << page << " " << name;
+                    expect(ge(c[1], 0)) << tag << " " << page << " " << name;
+                    expect(le(c[2], W)) << tag << " " << page << " " << name << " runs off the window";
+                    expect(le(c[3], H)) << tag << " " << page << " " << name << " runs off the window";
+                    expect(ge(c[3] - c[1], 20)) << tag << " " << page << " " << name << " is too small to hit";
                 }
                 for (std::size_t i = 0; i < controls.size(); ++i)
                     for (std::size_t k = i + 1; k < controls.size(); ++k) {
                         const auto& a = controls[i].second;
                         const auto& b = controls[k].second;
                         const bool apart = a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
-                        EXPECT_TRUE(apart) << tag << " " << page << ": " << controls[i].first << " and " << controls[k].first << " overlap";
+                        expect(static_cast<bool>(apart)) << tag << " " << page << ": " << controls[i].first << " and " << controls[k].first << " overlap";
                     }
                 // The baseline: the same controls, where they were (within
                 // what another machine's fonts move them).
@@ -1371,7 +1341,7 @@ screenshot {0}/app-settings.ppm
                     continue;
                 }
                 if (!fs::exists(baseline)) {
-                    tk::write_file(artifact("baseline") / baseline.filename(), layout.dump(1) + "\n");
+                    tk::write_file(artifact_file("baseline") / baseline.filename(), layout.dump(1) + "\n");
                     recorded.push_back(baseline.filename().string());
                     continue;
                 }
@@ -1382,11 +1352,11 @@ screenshot {0}/app-settings.ppm
                     // window: a control then scrolled partly out is there, a
                     // scroll away -- not gone, and not where it was.
                     if (!layout.contains(it.key()) && std::ranges::find(clipped, Json(it.key())) != clipped.end()) continue;
-                    EXPECT_TRUE(layout.contains(it.key())) << tag << " " << page << ": " << it.key() << " is gone";
+                    expect(static_cast<bool>(layout.contains(it.key()))) << tag << " " << page << ": " << it.key() << " is gone";
                     if (!layout.contains(it.key())) continue;
                     for (int k = 0; k < 4; ++k) {
                         const float was = it.value()[k].get<float>(), now = layout[it.key()][k].get<float>();
-                        EXPECT_NEAR(now, was, std::max(8.0f, (k % 2 ? H : W) * 0.03f))
+                        expect(near(now, was, std::max(8.0f, (k % 2 ? H : W) * 0.03f)))
                             << tag << " " << page << ": " << it.key() << " moved (edge " << k << ")";
                     }
                 }
@@ -1394,19 +1364,19 @@ screenshot {0}/app-settings.ppm
         }
     }
     // The pages of a failed run, whole, beside their states.
-    if (::testing::Test::HasFailure())
+    // (kept whether or not the case failed: mtest has no query for a non-fatal failure)
         for (const auto& [name, file] : shots) {
             std::error_code ec;
-            fs::copy_file(file, artifact("layout") / (name + ".ppm"), fs::copy_options::overwrite_existing, ec);
+            fs::copy_file(file, artifact_file("layout") / (name + ".ppm"), fs::copy_options::overwrite_existing, ec);
         }
-    contact_sheet_(shots, artifact("contact-sheet.ppm"));
+    contact_sheet_(shots, artifact_file("contact-sheet.ppm"));
     if (!recorded.empty())
-        std::println(std::cerr, "luban-os: {} layout baselines recorded into {} (review, then commit to luban/tests/luban-os/baseline)",
+        std::println(std::cerr, "luban-os: {} layout baselines recorded into {} (review, then commit to luban/tests/e2e/luban-os/baseline)",
                      recorded.size(), (tk::artifacts_dir() / "luban-os" / "baseline").string());
     if (unchecked)
         std::println(std::cerr, "luban-os: drawn with this machine's fonts, held to no baseline "
                                 "(tools/ci/luban_fonts.sh fetches the shipped ones into LUBAN_OS_FONTS)");
-}
+}};
 
 // Keeping up (design 2026-10-16 L §13.3): a choice shows the frame after it
 // is made -- the app does not sleep after input (it once waited a second,
@@ -1414,9 +1384,8 @@ screenshot {0}/app-settings.ppm
 // frame is small, never a read of the disk per frame; and a still window
 // waits instead of drawing for nothing. The renderer here is SDL's software
 // one (a machine without a GPU), so the whole frame's budget is its.
-XTEST(LubanOs, AChoiceShowsTheNextFrameAndAStillWindowRests, .area = "luban", .covers = {"LUBAN-OS-PERF"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__AChoiceShowsTheNextFrameAndAStillWindowRests{"LubanOs.AChoiceShowsTheNextFrameAndAStillWindowRests", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-PERF"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = home_with_two("luban-os-perf");
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
     const auto st = home.root() / "perf.json", idle = home.root() / "idle.json";
@@ -1459,27 +1428,27 @@ wait launcher
 frames 30
 state {}
 )", st.string(), idle.string()));
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto p = read_state(st)["perf"];
-    EXPECT_LE(p["wait_after_input_ms"].get<int>(), 16) << p.dump();
-    EXPECT_LE(p["draw_ms_p95"].get<double>(), 8.0) << "the app's own work per frame\n" << p.dump();
-    EXPECT_LE(p["draw_ms_max"].get<double>(), 60.0) << p.dump();
+    expect(le(p["wait_after_input_ms"].get<int>(), 16)) << p.dump();
+    expect(le(p["draw_ms_p95"].get<double>(), 8.0)) << "the app's own work per frame\n" << p.dump();
+    expect(le(p["draw_ms_max"].get<double>(), 60.0)) << p.dump();
     // Most of a frame is SDL's software renderer presenting 1280x800 (a CI
     // runner: ~70 ms); the app's own share is draw_ms above.
-    EXPECT_LE(p["frame_ms_p95"].get<double>(), 160.0) << "a frame, software renderer included\n" << p.dump();
-    EXPECT_LE(p["input_to_next_frame_ms_max"].get<double>(), 300.0) << "input until its effect is on screen\n" << p.dump();
-    EXPECT_GE(p["frames"].get<int>(), 20);
+    expect(le(p["frame_ms_p95"].get<double>(), 160.0)) << "a frame, software renderer included\n" << p.dump();
+    expect(le(p["input_to_next_frame_ms_max"].get<double>(), 300.0)) << "input until its effect is on screen\n" << p.dump();
+    expect(ge(p["frames"].get<int>(), 20));
     const auto q = read_state(idle)["perf"];
-    EXPECT_GE(q["idle_wait_ms"].get<int>(), 100) << "a still window rests\n" << q.dump();
-}
+    expect(ge(q["idle_wait_ms"].get<int>(), 100)) << "a still window rests\n" << q.dump();
+}};
 
 // A system's sound plays on this computer (design 2026-10-20 §20.1): its
 // openhal stream through the window's speaker -- SDL's, here its disk
 // driver, a file -- the same samples.
-XTEST(LubanOs, ASystemsSoundPlaysOnThisComputer, .area = "luban", .covers = {"LUBAN-SOUND"}, .requires_ = {"linux", "xlings-bin"}) {
-    if (!app_binary()) GTEST_SKIP() << "no luban-os beside the xlings under test";
+E2E LubanOs__ASystemsSoundPlaysOnThisComputer{"LubanOs.ASystemsSoundPlaysOnThisComputer", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-SOUND"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (!app_binary()) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-sound");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     std::string wave;
     for (int k = 0; k < 4800; ++k)
         for (int ch = 0; ch < 2; ++ch) {
@@ -1493,7 +1462,7 @@ XTEST(LubanOs, ASystemsSoundPlaysOnThisComputer, .area = "luban", .covers = {"LU
     const auto played = home.root() / "played.raw";
     const auto r = run_script(home, std::format("play {}\n", stream.string()), {},
                               {{"SDL_AUDIO_DRIVER", "disk"}, {"SDL_AUDIO_DISK_OUTPUT_FILE", played.string()}, {"SDL_AUDIO_DISK_TIMESCALE", "4"}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto out = tk::read_file(played);
-    EXPECT_NE(out.find(wave.substr(0, 4096)), std::string::npos) << "the samples are what was played (" << out.size() << " bytes)";
-}
+    expect(ne(out.find(wave.substr(0, 4096)), std::string::npos)) << "the samples are what was played (" << out.size() << " bytes)";
+}};

@@ -1,13 +1,14 @@
 // The shared command-line model (modules/cli): a tree declared once, help
 // shown by level, suggestions for a mistyped word.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.cli.model;
+import luban.climodel;
 
-namespace spec = xlings::cli::spec;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace spec = luban::climodel::spec;
 using spec::Level;
 
 namespace {
@@ -32,42 +33,39 @@ const spec::CommandSpec& tree() {
 
 }  // namespace
 
-XTEST(CliModel, HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest,
-      .area = "cli", .covers = {"LUBAN-CLI-LEVELS"}) {
+UTest CliModel__HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest{"CliModel.HelpShowsTheCommonCommandsAndSaysHowToSeeTheRest", tag{"area:cli"}, clause{"LUBAN-CLI-LEVELS"}, [] {
     const auto common = spec::render_help(tree(), tree(), "tool", Level::Common);
-    EXPECT_NE(common.find("new <name> [kind]"), std::string::npos) << common;
-    EXPECT_NE(common.find("enter <name>"), std::string::npos) << common;
-    EXPECT_EQ(common.find("export"), std::string::npos) << common;
-    EXPECT_EQ(common.find("install"), std::string::npos) << common;
-    EXPECT_EQ(common.find("--expert-flag"), std::string::npos) << common;
-    EXPECT_NE(common.find("more: tool help --all"), std::string::npos) << common;
+    expect(ne(common.find("new <name> [kind]"), std::string::npos)) << common;
+    expect(ne(common.find("enter <name>"), std::string::npos)) << common;
+    expect(eq(common.find("export"), std::string::npos)) << common;
+    expect(eq(common.find("install"), std::string::npos)) << common;
+    expect(eq(common.find("--expert-flag"), std::string::npos)) << common;
+    expect(ne(common.find("more: tool help --all"), std::string::npos)) << common;
 
     const auto more = spec::render_help(tree(), tree(), "tool", Level::More);
-    EXPECT_NE(more.find("export <name> <file>"), std::string::npos) << more;
-    EXPECT_EQ(more.find("install"), std::string::npos) << more;
-    EXPECT_NE(more.find("everything: tool help --all --expert"), std::string::npos) << more;
+    expect(ne(more.find("export <name> <file>"), std::string::npos)) << more;
+    expect(eq(more.find("install"), std::string::npos)) << more;
+    expect(ne(more.find("everything: tool help --all --expert"), std::string::npos)) << more;
 
     const auto all = spec::render_help(tree(), tree(), "tool", Level::Expert);
-    EXPECT_NE(all.find("install <device>"), std::string::npos) << all;
-    EXPECT_EQ(all.find("help --all"), std::string::npos) << "nothing held back, nothing to point at\n" << all;
-}
+    expect(ne(all.find("install <device>"), std::string::npos)) << all;
+    expect(eq(all.find("help --all"), std::string::npos)) << "nothing held back, nothing to point at\n" << all;
+}};
 
-XTEST(CliModel, AMistypedCommandOrOptionGetsTheNearestNames,
-      .area = "cli", .covers = {"LUBAN-CLI-SUGGEST"}) {
-    EXPECT_EQ(spec::suggest(tree(), tree(), "entr"), std::vector<std::string>{"enter"});
-    EXPECT_EQ(spec::suggest(tree(), tree(), "exprot").front(), "export");
-    EXPECT_EQ(spec::suggest(tree(), tree(), "--jsn"), std::vector<std::string>{"--json"});
-    EXPECT_TRUE(spec::suggest(tree(), tree(), "zzzzzz").empty());
-}
+UTest CliModel__AMistypedCommandOrOptionGetsTheNearestNames{"CliModel.AMistypedCommandOrOptionGetsTheNearestNames", tag{"area:cli"}, clause{"LUBAN-CLI-SUGGEST"}, [] {
+    expect(eq(spec::suggest(tree(), tree(), "entr"), std::vector<std::string>{"enter"}));
+    expect(eq(spec::suggest(tree(), tree(), "exprot").front(), "export"));
+    expect(eq(spec::suggest(tree(), tree(), "--jsn"), std::vector<std::string>{"--json"}));
+    expect(static_cast<bool>(spec::suggest(tree(), tree(), "zzzzzz").empty()));
+}};
 
-XTEST(CliModel, ValidationWalksTheTreeItIsGiven,
-      .area = "cli", .covers = {"LUBAN-CLI-LEVELS"}) {
+UTest CliModel__ValidationWalksTheTreeItIsGiven{"CliModel.ValidationWalksTheTreeItIsGiven", tag{"area:cli"}, clause{"LUBAN-CLI-LEVELS"}, [] {
     const std::array<std::string_view, 3> ok{"new", "box", "--json"};
-    EXPECT_TRUE(spec::validate_in(tree(), tree(), ok, "tool"));
+    expect(static_cast<bool>(spec::validate_in(tree(), tree(), ok, "tool")));
     const std::array<std::string_view, 1> missing{"enter"};
     auto r = spec::validate_in(tree(), tree(), missing, "tool");
-    ASSERT_FALSE(r);
-    EXPECT_EQ(r.error().message, "missing argument for `tool enter`");
+    expect(fatal(!static_cast<bool>(r)));
+    expect(eq(r.error().message, "missing argument for `tool enter`"));
     const std::array<std::string_view, 1> unknown{"nope"};
-    EXPECT_FALSE(spec::validate_in(tree(), tree(), unknown, "tool"));
-}
+    expect(!static_cast<bool>(spec::validate_in(tree(), tree(), unknown, "tool")));
+}};

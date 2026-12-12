@@ -3,15 +3,16 @@
 // in the index"; a name that matches several packages lists them nearest
 // first, ten at most, and offers only a full coordinate, never "take the
 // first" (which installed packages nobody named).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -45,45 +46,43 @@ tk::Home home_with_(std::string_view tag, const std::vector<std::string>& names)
 
 }  // namespace
 
-XTEST(ResolutionWords, ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing, .area = "xim",
-      .covers = {"XIM-UNREADABLE-RECIPE"}, .requires_ = {"xlings-bin"}) {
+E2E ResolutionWords__ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing{"ResolutionWords.ARecipeThatCannotBeReadIsSaidAsThatNotAsMissing", tag{"area:xim"}, clause{"XIM-UNREADABLE-RECIPE"}, cap::xlings_bin, [] {
     auto home = home_with_("resolution-unreadable", {"widget"});
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
-    ASSERT_EQ(home.xlings({"info", "fixture:widget"}).exit_code, 0) << "read, before it breaks";
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"info", "fixture:widget"}).exit_code, 0))) << "read, before it breaks";
     // The index (a directory read where it is), its catalog kept as an
     // artifact index's is -- by its version marker -- and the recipe in it
     // broken: the index has the name, the recipe cannot be read.
     const auto index_dir = home.root() / "index";
     const auto copy = index_dir / "pkgs" / "w" / "widget.lua";
     tk::write_file(index_dir / ".xlings-index-version", "fixture-1\n");
-    ASSERT_EQ(home.xlings({"info", "fixture:widget"}).exit_code, 0) << "its catalog kept by the marker";
+    expect(fatal(eq(home.xlings({"info", "fixture:widget"}).exit_code, 0))) << "its catalog kept by the marker";
     tk::write_file(copy, "package = { this is not Lua");
     const auto info = home.xlings({"info", "fixture:widget"});
-    EXPECT_NE(info.exit_code, 0) << info.transcript();
-    EXPECT_EQ(info.transcript().find("not found"), std::string::npos) << info.transcript();
-    EXPECT_NE(info.transcript().find("the recipe of 'fixture:widget' could not be read"), std::string::npos) << info.transcript();
-    EXPECT_NE(info.transcript().find("xlings self doctor"), std::string::npos) << info.transcript();
+    expect(ne(info.exit_code, 0)) << info.transcript();
+    expect(eq(info.transcript().find("not found"), std::string::npos)) << info.transcript();
+    expect(ne(info.transcript().find("the recipe of 'fixture:widget' could not be read"), std::string::npos)) << info.transcript();
+    expect(ne(info.transcript().find("xlings self doctor"), std::string::npos)) << info.transcript();
     const auto install = home.xlings({"install", "fixture:widget", "-y", "--agent"});
-    EXPECT_NE(install.exit_code, 0) << install.transcript();
-    EXPECT_NE(install.transcript().find("could not be read"), std::string::npos) << install.transcript();
-    EXPECT_EQ(install.transcript().find("matches more than one"), std::string::npos) << install.transcript();
-}
+    expect(ne(install.exit_code, 0)) << install.transcript();
+    expect(ne(install.transcript().find("could not be read"), std::string::npos)) << install.transcript();
+    expect(eq(install.transcript().find("matches more than one"), std::string::npos)) << install.transcript();
+}};
 
-XTEST(ResolutionWords, AmbiguousNamesAreListedNearestFirstAndOnlyAFullCoordinateIsOffered, .area = "xim",
-      .covers = {"XIM-FUZZY-ORDER"}, .requires_ = {"xlings-bin"}) {
+E2E ResolutionWords__AmbiguousNamesAreListedNearestFirstAndOnlyAFullCoordinateIsOffered{"ResolutionWords.AmbiguousNamesAreListedNearestFirstAndOnlyAFullCoordinateIsOffered", tag{"area:xim"}, clause{"XIM-FUZZY-ORDER"}, cap::xlings_bin, [] {
     std::vector<std::string> names{"zz-widgetry", "awidget", "widget-tools", "my-widget-kit", "widgetor"};
     for (int k = 0; k < 9; ++k) names.push_back(std::format("other-widget-{}", k));
     auto home = home_with_("resolution-fuzzy", names);
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto r = home.xlings({"install", "widge", "--agent"});
-    EXPECT_EQ(r.exit_code, 2) << r.transcript();
+    expect(eq(r.exit_code, 2)) << r.transcript();
     const auto out = r.transcript();
     // Names it begins before names holding it, and the count of the rest.
     const auto first = out.find("fixture:widget-tools"), later = out.find("fixture:awidget");
-    ASSERT_NE(first, std::string::npos) << out;
-    ASSERT_NE(later, std::string::npos) << out;
-    EXPECT_LT(first, later) << out;
-    EXPECT_NE(out.find("xlings search widge"), std::string::npos) << "more than ten: the others counted\n" << out;
-    EXPECT_EQ(out.find("-y"), std::string::npos) << "no \"take the first\"\n" << out;
-    EXPECT_NE(out.find("xlings install fixture:widget"), std::string::npos) << out;
-}
+    expect(fatal(ne(first, std::string::npos))) << out;
+    expect(fatal(ne(later, std::string::npos))) << out;
+    expect(lt(first, later)) << out;
+    expect(ne(out.find("xlings search widge"), std::string::npos)) << "more than ten: the others counted\n" << out;
+    expect(eq(out.find("-y"), std::string::npos)) << "no \"take the first\"\n" << out;
+    expect(ne(out.find("xlings install fixture:widget"), std::string::npos)) << out;
+}};

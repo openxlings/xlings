@@ -124,7 +124,9 @@ prepare_scenario() {
   local backup_file
   backup_file="$(mktemp)"
   cp "$scenario_dir/.xlings.json" "$backup_file"
-  rm -rf "$home_dir" "$scenario_dir/.xlings"
+  # A scenario's project is the .xlings.json a person wrote; the xlings.toml its first writing
+  # command writes from it (docs/specs/xlings-toml.md XT-27) is the run's, not the checkout's.
+  rm -rf "$home_dir" "$scenario_dir/.xlings" "$scenario_dir/xlings.toml"
   printf '%s\n' "$backup_file"
 }
 
@@ -132,7 +134,7 @@ restore_scenario() {
   local scenario_dir="$1"
   local home_dir="$2"
   local backup_file="$3"
-  rm -rf "$home_dir" "$scenario_dir/.xlings"
+  rm -rf "$home_dir" "$scenario_dir/.xlings" "$scenario_dir/xlings.toml"
   if [[ -f "$backup_file" ]]; then
     cp "$backup_file" "$scenario_dir/.xlings.json"
     rm -f "$backup_file"

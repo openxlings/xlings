@@ -1,8 +1,11 @@
 # Diagnostics
 
-> Status: in force since 2026.8.22.1 (§2.1, §2.1b and §3 revised in 2026.8.22.2).
-> Implemented in `src/core/diag.cppm`, `src/core/uimode.cppm`, `modules/ui/src/theme.cppm`;
-> asserted by `tests/unit/test_diag.cpp`.
+> Status: in force since 2026.8.22.1 (§2.1, §2.1b and §3 revised in 2026.8.22.2; §2.3, §10 and
+> §11 added with the code table).
+> Implemented in `base/kits/diag` (`luban.diag`: the shape, its text, its record, the code table's
+> row and check), `src/core/diag.cppm`, `src/core/diag_codes.cpp` (xlings' code table),
+> `src/core/uimode.cppm`, `modules/ui/src/theme.cppm`; asserted by `tests/unit/test_diag.cpp` and
+> `tests/e2e/test_diag_actions.cpp`.
 
 ## 1. One problem, one severity marker
 
@@ -84,6 +87,15 @@ An error with no way out is not finished. The rule used to live in a comment in
 user"); it is now a global invariant.
 
 `Note` is the exception: it is a reminder, and there may be nothing to do.
+
+### 2.3 A way out runs as written
+
+An action's `command` is a whole command line a person can copy and run, or an agent can run as
+it is: no `<package>` placeholder (the diagnostic fills in what it knows), no prose ("re-run with
+-y" is the command itself with `-y`; "edit the file above" is a fact, not an action), no
+reference to a log in the command (the log's path is a fact). Its `label` says what running it
+reaches. A way that runs somewhere else says where in its label (`as the administrator`, `on the
+host`, `where you can answer`, `on a machine with a network`).
 
 ## 3. Candidate lists
 
@@ -229,17 +241,23 @@ See [themes](themes.md). In short:
 
 ## 10. Stable codes
 
-| code | Meaning |
-|---|---|
-| `xvm.not_in_subos` | the target is not installed in the current subos |
-| `xvm.no_active_version` | installed in this subos, with no active version |
-| `xvm.unknown_target` | this home does not know the name |
-| `xvm.pinned_version_missing` | the pinned version is not installed |
-| `xim.remove_absent` | what is to be removed is not here |
-| `cli.needs_confirmation` | it needs a confirmation and nobody can be asked |
-| `cli.bad_ui_mode` / `cli.bad_interactive` | an invalid configuration value |
-| `ui.mode_degraded` | the front end was downgraded |
-| `ui.interactive_first_run` | the first-run interactive hint (once only) |
-| `theme.not_found` / `theme.unreadable` / `theme.bad_json` / `theme.unknown_slot` / `theme.bad_color` | a theme failed to load |
+Every code is one row of xlings' code table (`src/core/diag_codes.cpp`): its level, what it means,
+and its ways out, each a label and the shape of its command (`xlings install {package}`). The
+reference, [Diagnostic codes](../generated/diagnostic-codes.md), is generated from it
+(`xlings --diagnostic-codes-json`). A diagnostic is checked against its row when it is emitted
+(at debug level, like `validate()`): its code is in the table, its level is the row's, each action
+is a way of the row and its command has the way's shape.
 
-A new diagnostic adds its code to this table.
+A new code is a new row, with the scenario that proves it: `tests/e2e/test_diag_actions.cpp`
+raises every code in an isolated home and runs each way as written; a way whose label puts it
+elsewhere is checked against the command tree of the program it runs. The table and the codes the
+source writes are compared by `tests/unit/test_diag.cpp`; a code the source writes and the table
+does not have fails it, and so does a row nothing emits.
+
+## 11. The record
+
+A diagnostic is also its record (`luban::diag::to_json`): `level`, `code`, `summary`, `source`,
+`facts`, `actions[{label, command}]`, `nothingChanged`. The machine interface carries it as the
+`diagnostic` data event ([interface](interface-ndjson-v1.md) §6.3.3); an operation's journal has
+it as a `diagnostic` line; `XLINGS_TRACE=diag` writes it to stderr as
+`[trace:diag] {...}`, also for a diagnostic emitted before the command line is parsed.

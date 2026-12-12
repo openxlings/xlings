@@ -2,7 +2,7 @@ module xlings.core.subos.sandbox;
 
 import std;
 import xlings.core.config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.runtime;
@@ -26,13 +26,13 @@ import xlings.core.abi;
 import xlings.subos.broker;
 import xlings.libs.elfread;
 import xlings.core.confirm;
-import xlings.observe;
+import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
 import xlings.subos.roles;
-import xlings.subos.elevation;
+import xlings.subos.door;
 import xlings.subos.root_etc;
 import xlings.subos.tools;
 import xlings.carrier;
@@ -189,7 +189,7 @@ int init_image_(const fs::path& img, const std::string& size) {
         log::error("cannot size {}: {}", img.string(), ec.message());
         return 1;
     }
-    auto mkfs = subos::tools::first("mkfs.ext4", subos::home_view(), Ports{});
+    auto mkfs = subos::door::first_tool("mkfs.ext4", subos::home_view(), Ports{});
     if (!mkfs) {
         log::error("mkfs.ext4 is not available; {}", subos::tools::install_hint("mkfs.ext4"));
         return 1;
@@ -216,21 +216,21 @@ int mount_image_(const fs::path& img, const fs::path& mountpoint,
     // Privileged, through the one elevation path (run directly when already
     // root -- sudo is frequently absent in minimal root containers).
     const auto home = subos::home_view();
-    auto rc = subos::elevation::run(home, {"mount", "-o", "loop", img.string(), mountpoint.string()},
+    auto rc = subos::door::elevate(home, {"mount", "-o", "loop", img.string(), mountpoint.string()},
                                     "mount a SubOS home image");
     if (rc != 0) return rc;
 
     // ext4 root dir is owned by root after mkfs; chown to real user
     // so sandbox init can create dirs without sudo.
     if (!user.empty())
-        (void)subos::elevation::run(home, {"chown", user + ":" + user, mountpoint.string()},
+        (void)subos::door::elevate(home, {"chown", user + ":" + user, mountpoint.string()},
                                     "hand a SubOS home image to its user");
     return 0;
 }
 
 int unmount_image_(const fs::path& mountpoint) {
     if (!is_mounted_(mountpoint)) return 0;
-    return subos::elevation::run(subos::home_view(), {"umount", mountpoint.string()},
+    return subos::door::elevate(subos::home_view(), {"umount", mountpoint.string()},
                                  "unmount a SubOS home image");
 }
 
@@ -521,7 +521,7 @@ std::string resolve_zone_(const HomeView& home, const subos::Ports& ports, Event
         std::chrono::system_clock::now().time_since_epoch()).count();
     if (persona.tz_proxy == pol.proxy && !persona.tz_zone.empty() && now - persona.tz_at < 86400)
         return persona.tz_zone;
-    const auto curl = subos::tools::first("curl", home, ports);
+    const auto curl = subos::door::first_tool("curl", home, ports);
     if (!curl) {
         log::warn("time zone: UTC -- the proxy's exit cannot be asked without curl ({})",
                   subos::tools::install_hint("curl"));
@@ -708,6 +708,15 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     if (preferred_backend == "proot") request.preferred = spec::Backend::Proot;
     if (preferred_backend == "landlock") request.preferred = spec::Backend::Landlock;
     if (gpu) request.grants.insert("gpu");
+    // The host's GPU, as the host door gives it (H2): asked only when it is granted.
+    if (gpu || pol.grants.contains("gpu")) {
+        if (auto devices = subos::door::devices("gpu")) {
+            request.gpu_nodes = std::move(devices->nodes);
+            request.gpu_views = std::move(devices->views);
+        } else {
+            request.gpu_absent = devices.error();
+        }
+    }
     if constexpr (platform::is_posix) request.interactive = platform::stdin_is_terminal();
     if (!cmd.empty()) request.argv = {request.shell, "-c", cmd};
     else if (!opts.argv.empty()) request.argv = opts.argv;
@@ -856,10 +865,10 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 return kFail;
             }
             if (const int mounted = mount_image_(img, image_mountpoint, user); mounted != 0) {
-                const bool nobody = mounted == subos::elevation::kNobodyToAsk;
+                const bool nobody = mounted == subos::door::kNobodyToAsk;
                 stream.emit(ErrorEvent{
                     .code = nobody ? ErrorCode::Permission : ErrorCode::Internal,
-                    .message = nobody ? subos::elevation::nobody_to_ask(
+                    .message = nobody ? subos::door::nobody_to_ask(
                                             std::format("mounting the home image of '{}'", name),
                                             std::format("xlings subos use {}", name))
                                       : "failed to mount home.img",
@@ -870,13 +879,13 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             }
         }
 
-        init_sandbox_dirs_(subos_dir, user, platform::user_ids().uid, platform::user_ids().gid);
+        init_sandbox_dirs_(subos_dir, user, subos::door::user_ids().uid, subos::door::user_ids().gid);
         // The read-only home's tmpfs mount points must exist on the host: bwrap
         // cannot create a directory inside a read-only bind.
         for (auto dir : {"logs", "run", "state", "subos"}) fs::create_directories(p.homeDir / dir);
         // A neutral identity's user and its passwd/group (spec: etc-neutral/).
         if (pol.identity == policy::Identity::Neutral)
-            init_sandbox_dirs_(subos_dir, "user", platform::user_ids().uid, platform::user_ids().gid, "etc-neutral");
+            init_sandbox_dirs_(subos_dir, "user", subos::door::user_ids().uid, subos::door::user_ids().gid, "etc-neutral");
         if (storage == StorageMode::Image) {
             auto mp_home = image_mountpoint / user;
             fs::create_directories(mp_home);
@@ -992,7 +1001,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         auto trace_spec = sb.describe();
         trace_spec.erase("argv");
         trace_spec["argc"] = sb.argv.size();
-        observe::trace("spec", trace_spec.dump());
+        luban::journal::trace("spec", trace_spec.dump());
         if (pol.preset != policy::Preset::Legacy) report_degraded_(sb);
         // proot because bwrap is there and cannot make a sandbox (Ubuntu 24.04's
         // AppArmor restriction, most often): never silently. Asked for by name,
@@ -1049,21 +1058,6 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         if (opts.announce) stream.emit(DataEvent{"subos_entering", payload.dump()});
         std::fflush(nullptr);
 
-        // The terminal-injection filter travels to bwrap on an inherited pipe
-        // (`--seccomp <fd>`); bwrap reads it and installs it for the command.
-        std::vector<int> keep_fds;
-        std::optional<int> seccomp_fd;
-        if (sb.backend == spec::Backend::Bwrap && sb.block_tiocsti) {
-            auto program = platform::seccomp::block_terminal_injection();
-            if (auto fds = platform::make_pipe(); !program.empty() && fds) {
-                (void)platform::write_fd((*fds)[1], std::string_view(
-                    reinterpret_cast<const char*>(program.data()), program.size()));
-                platform::close_fd((*fds)[1]);
-                seccomp_fd = (*fds)[0];
-                keep_fds.push_back((*fds)[0]);
-            }
-        }
-
         // session-init is this very binary, read-only at a fixed path inside; a
         // dynamically linked build brings its loader and library directories.
         auto launched = sb;
@@ -1089,11 +1083,11 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             }
             launched.mounts.push_back(std::move(mount));
         }
-        // The broker's socket, made by the supervisor before the backend starts.
+        // The broker's name, where the supervisor listens before the backend starts.
         const bool brokered = sb.backend == spec::Backend::Bwrap || sb.backend == spec::Backend::Landlock;
         if (sb.backend == spec::Backend::Bwrap)
-            launched.mounts.push_back({spec::MountKind::Bind, home.broker_socket(name).string(),
-                                       std::string(broker::kSocketInside)});
+            launched.mounts.push_back({spec::MountKind::Bind, home.broker_name(name).string(),
+                                       std::string(broker::kNameInside)});
         launched.argv = {std::string(kSessionInitPath), "__session-init"};
         if (!opts.detached) {
             // A detached session has no main command: it idles until its TTL or
@@ -1104,12 +1098,12 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         // The implementation's command (xlings.confine): bwrap's or proot's
         // argv around session-init, or -- Landlock, no view to mount it into
         // -- this binary where it is, fencing itself before it starts anything.
-        const auto argv = xlings::confine::launch_argv(launched, seccomp_fd, host_exe_());
+        const auto argv = xlings::confine::launch_argv(launched, host_exe_());
 
-        if (observe::trace_enabled("provider")) {
+        if (luban::journal::trace_enabled("provider")) {
             std::string line;
             line = std::format("{} ({} arguments)", backend_name, argv.size());
-            observe::trace("provider", line);
+            luban::journal::trace("provider", line);
         }
         std::vector<std::string> pass(policy::kBaseEnvPass.begin(), policy::kBaseEnvPass.end());
         pass.insert(pass.end(), pol.env_pass.begin(), pol.env_pass.end());
@@ -1119,7 +1113,6 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .instance = name,
             .argv = std::move(argv),
             .env = xlings::confine::provider::process_env(sb, request.host_env),
-            .keep_fds = keep_fds,
             .backend = backend_name,
             .digest = digest,
             .spec = sb.describe(),
@@ -1131,7 +1124,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .detached = opts.detached,
             .persist = opts.persist,
             .timeout = opts.timeout,
-            .pasta = sb.net_nat ? xlings::confine::provider::pasta_args(sb, platform::user_ids()) : std::vector<std::string>{},
+            .pasta = sb.net_nat ? xlings::confine::provider::pasta_args(sb, subos::door::user_ids()) : std::vector<std::string>{},
             .proxy_url = sb.net_proxy ? sb.proxy_url : std::string{},
             .trace_net = (sb.net_nat || sb.net_proxy) && (pol.observe == policy::Observe::Standard || pol.observe == policy::Observe::Full),
             .broker_policy = brokered ? std::optional(pol) : std::nullopt,
@@ -1145,6 +1138,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 : std::function<std::expected<void, std::string>(std::span<const int, 3>)>{},
             .finalize_root = rootView.view ? std::function<void()>{[view = rootView.view] { view->close(); }}
                                          : std::function<void()>{},
+            .root_view = opts.detached && rootView.view ? rootView.view->state() : nlohmann::json(),
         });
         if (opts.detached && rc == 0)
             rootView.transferred = true;
@@ -1190,11 +1184,19 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
 nlohmann::json preview(const std::string& name, const policy::Policy& pol, EventStream& stream) {
     const auto home = subos::home_view();
     const auto ports = subos::make_ports(stream);
-    auto user = utils::get_env_or_default(platform::OS_NAME == "windows" ? "USERNAME" : "USER");
+    auto user = utils::get_env_or_default(platform::os_name() == "windows" ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
     const auto dir = Config::paths().homeDir / "subos" / name;
     spec::Request request{ .instance = name, .instance_dir = dir, .user = user,
                            .storage = to_spec_storage_(read_storage_mode_(dir)) };
+    if (pol.grants.contains("gpu")) {
+        if (auto devices = subos::door::devices("gpu")) {
+            request.gpu_nodes = std::move(devices->nodes);
+            request.gpu_views = std::move(devices->views);
+        } else {
+            request.gpu_absent = devices.error();
+        }
+    }
     const auto host_caps = caps::probe(home, ports);
     nlohmann::json out;
     auto compiled = xlings::confine::compile(pol, home, host_caps, request);
@@ -1262,7 +1264,7 @@ int repair_isolation_(const HomeView& home, const subos::Ports& ports,
         "}\n";
     const auto tmp = fs::temp_directory_path() / std::format("xlings-bwrap-profile-{}", platform::get_pid());
     platform::write_string_to_file(tmp.string(), profile);
-    // Each step runs through elevation::run below (tool-ok on each line).
+    // Each step runs through door::elevate below (tool-ok on each line).
     const std::vector<std::vector<std::string>> steps{
         {"install", "-D", "-o", "root", "-g", "root", "-m", "0755", source->string(),  // tool-ok: elevated below
          std::string(caps::kRootOwnedBwrap)},
@@ -1284,7 +1286,13 @@ int repair_isolation_(const HomeView& home, const subos::Ports& ports,
         std::error_code ec;
         fs::remove(tmp, ec);
         if (asked.outcome == confirm::Outcome::NobodyToAsk) {
-            log::error("nothing changed: this needs confirmation -- re-run with -y");
+            // An event, not a log line: through the interface (luban, a
+            // carrier's guest) the log is not on the stream, and the caller
+            // got an exit 2 with nothing to act on.
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+                .message = "this machine needs a one-time setup first (a root-owned bwrap and one AppArmor "
+                           "profile, installed as root); nothing changed",
+                .recoverable = true, .hint = "xlings self doctor --isolation --fix -y"});
             return 2;
         }
         log::info("nothing changed");
@@ -1292,7 +1300,7 @@ int repair_isolation_(const HomeView& home, const subos::Ports& ports,
     }
     for (auto& c : steps) {
         log::info("$ {}", spelled(c));
-        if (subos::elevation::run(home, c, "self doctor --isolation --fix") != 0) {
+        if (subos::door::elevate(home, c, "self doctor --isolation --fix") != 0) {
             std::error_code ec;
             fs::remove(tmp, ec);
             log::error("failed: {}", spelled(c));
@@ -1324,7 +1332,10 @@ int repair_wsl_(const HomeView& home, bool yes, EventStream& stream) {
                               "install WSL and turn on the Virtual Machine Platform? (administrator)", yes, "-y");
     if (asked.outcome != confirm::Outcome::Confirmed) {
         if (asked.outcome == confirm::Outcome::NobodyToAsk) {
-            log::error("nothing changed: this needs confirmation -- re-run with -y");
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+                .message = "this machine needs a one-time setup first (WSL and the Virtual Machine Platform, "
+                           "as administrator); nothing changed",
+                .recoverable = true, .hint = "xlings self doctor --isolation --fix -y"});
             return 2;
         }
         log::info("nothing changed");
@@ -1348,7 +1359,7 @@ int repair_wsl_(const HomeView& home, bool yes, EventStream& stream) {
         std::string line;
         for (const auto& a : step) line += (line.empty() ? "" : " ") + platform::shell_quote(a);
         log::info("$ {}", line);
-        const int rc = subos::elevation::run(home, step, "self doctor --isolation --fix (WSL)");
+        const int rc = subos::door::elevate(home, step, "self doctor --isolation --fix (WSL)");
         if (rc == carrier::wsl2::kRestartRequired) { restart = true; continue; }
         if (rc != 0) {
             log::error("failed (exit {}): {}", rc, line);
@@ -1426,7 +1437,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     // one table, its answer on this machine, and what brings a missing one.
     report["tools"] = nlohmann::json::array();
     for (const auto& tool : subos::tools::known()) {
-        auto found = subos::tools::first(tool.name, home, ports);
+        auto found = subos::door::first_tool(tool.name, home, ports);
         auto row = found
             ? nlohmann::json{{"name", tool.name}, {"path", found->bin.string()},
                              {"source", subos::tools::to_string(found->source)}}
@@ -1553,7 +1564,7 @@ std::vector<caps::Backend> root_candidates_(const HomeView& home, const Ports& p
 
 std::expected<void, std::string> root_host_ready(EventStream& stream) {
     if constexpr (!platform::is_linux) return std::unexpected("a root needs Linux namespaces");
-    if (platform::user_ids().euid == 0) return {};
+    if (subos::door::user_ids().euid == 0) return {};
     const auto candidates = root_candidates_(subos::home_view(), subos::make_ports(stream), stream);
     if (std::ranges::any_of(candidates, [](const caps::Backend& b) { return b.usable; })) return {};
     if (candidates.empty()) return std::unexpected("there is no bwrap (xlings install bwrap)");
@@ -1564,7 +1575,7 @@ std::expected<void, std::string> root_host_ready(EventStream& stream) {
 int prepare_root_host(bool yes, EventStream& stream) {
     if constexpr (!platform::is_linux) return 0;   // a root elsewhere is refused where it is made
     // root is not who the restriction is for (unprivileged user namespaces).
-    if (platform::user_ids().euid == 0) return 0;
+    if (subos::door::user_ids().euid == 0) return 0;
     const auto home = subos::home_view();
     const auto ports = subos::make_ports(stream);
     auto candidates = root_candidates_(home, ports, stream);
@@ -1601,6 +1612,21 @@ int prepare_root_host(bool yes, EventStream& stream) {
     log::println("  The setup installs a root-owned bwrap and one AppArmor profile that allows it");
     log::println("  exactly that -- once, for every user of this machine.");
     return repair_isolation_(home, ports, candidates, yes, stream, "do it now? (sudo)");
+}
+
+// `xlings __session-supervise`: a detached session's supervisor, started by the
+// command that prepared it (S3c). The root view it prepared is taken over here
+// and closed when the session ends.
+int supervise_detached() {
+    return session::supervise_started(subos::home_view(), [](session::Launch& launch)
+                                          -> std::expected<void, std::string> {
+        if (launch.root_view.is_null()) return {};
+        auto view = subos_root::root_view::adopt(launch.root_view);
+        if (!view) return std::unexpected(view.error());
+        launch.refresh_root = [view = *view](std::span<const int, 3> target) { return view->refresh(target); };
+        launch.finalize_root = [view = *view] { view->close(); };
+        return {};
+    });
 }
 
 }

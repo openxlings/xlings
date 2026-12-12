@@ -1,8 +1,3 @@
-module;
-
-#include <ctime>
-#include <cstdio>
-
 module xlings.core.profile;
 
 import std;
@@ -11,7 +6,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import xlings.core.home;
 import xlings.core.home.layers;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.core.utils;

@@ -26,7 +26,9 @@ void instance_files(std::vector<sp::MountOp>& m, const HomeView& home, const in:
                     sp::Storage storage, bool read_only_home);
 
 // The GPU device nodes and driver files this host has.
-std::vector<sp::MountOp> gpu_mounts(const in::Intent& i);
+// The host's GPU, as the host door gives it (H2): its nodes bound as devices, the views beside
+// them read-only. None given: the sandbox enters without it, and says so (degraded `gpu`).
+void gpu_grant(const in::Intent& i, sp::SandboxSpec& s);
 
 // The proxy variables of net=proxy: everything through the in-sandbox
 // SOCKS5h gateway, the host's own proxies emptied.

@@ -2,7 +2,7 @@ export module xlings.core.xvm.shim_view;
 
 import std;
 
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 
@@ -41,24 +41,14 @@ struct ShimView {
     WorkspaceInstalled installed;
     VersionDB slice;
 
-#if defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
-    ShimView() = default;
-    ~ShimView() = default;
-    ShimView(const ShimView&) = default;
-    ShimView& operator=(const ShimView&) = default;
-    ShimView(ShimView&&) = default;
-    ShimView& operator=(ShimView&&) = default;
-#else
     ShimView();
     ~ShimView();
     ShimView(const ShimView&);
     ShimView& operator=(const ShimView&);
     ShimView(ShimView&&);
     ShimView& operator=(ShimView&&);
-#endif
 };
 
-#if !defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
 // Out-of-line special members to work around GCC module boundary issues
 // (same treatment as VData/VInfo in types.cppm).
 xlings::xvm::ShimView::ShimView() = default;
@@ -67,7 +57,6 @@ xlings::xvm::ShimView::ShimView(const ShimView&) = default;
 xlings::xvm::ShimView& xlings::xvm::ShimView::operator=(const ShimView&) = default;
 xlings::xvm::ShimView::ShimView(ShimView&&) = default;
 xlings::xvm::ShimView& xlings::xvm::ShimView::operator=(ShimView&&) = default;
-#endif
 
 // A file identity: size plus mtime ticks of the file's own clock. Compared,
 // never interpreted -- the cache is platform-local.

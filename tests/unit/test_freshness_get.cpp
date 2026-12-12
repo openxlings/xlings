@@ -2,30 +2,30 @@
 // 2026-11-27 X9): HEAD, and where a server refuses HEAD for what GET serves --
 // GitCode's release assets answer 401 -- the headers of a GET stopped after
 // its first block.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.libs.tinyhttps;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
 
-XTEST(FreshnessGet, AHeadRefusedByMethodIsAskedWithGet, .area = "xim", .covers = {"FRESHNESS-GET"}) {
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
+
+UTest FreshnessGet__AHeadRefusedByMethodIsAskedWithGet{"FreshnessGet.AHeadRefusedByMethodIsAskedWithGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, [] {
     for (const int refused : {401, 403, 405, 501})
-        EXPECT_TRUE(xlings::tinyhttps::head_refused(refused)) << refused;
+        expect(static_cast<bool>(xlings::tinyhttps::head_refused(refused))) << refused;
     // Not there, or failed: GET would answer the same.
     for (const int answered : {200, 206, 301, 404, 410, 429, 500, 502, 503})
-        EXPECT_FALSE(xlings::tinyhttps::head_refused(answered)) << answered;
-}
+        expect(!static_cast<bool>(xlings::tinyhttps::head_refused(answered))) << answered;
+}};
 
 // The real server (CN mirror lanes only: it is a GitCode asset).
-XTEST(FreshnessGet, AGitCodeReleaseAssetHasItsSizeThroughGet, .area = "xim", .covers = {"FRESHNESS-GET"},
-      .requires_ = {"network"}) {
+UTest FreshnessGet__AGitCodeReleaseAssetHasItsSizeThroughGet{"FreshnessGet.AGitCodeReleaseAssetHasItsSizeThroughGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, cap::network, [] {
     const char* mirror = std::getenv("XLINGS_TEST_MIRROR");
-    if (!mirror || std::string_view(mirror) != "CN") GTEST_SKIP() << "a GitCode asset: XLINGS_TEST_MIRROR=CN";
+    if (!mirror || std::string_view(mirror) != "CN") skip((std::ostringstream{} << "a GitCode asset: XLINGS_TEST_MIRROR=CN").str());
     const auto meta = xlings::tinyhttps::query_remote_meta(
         "https://gitcode.com/xlings-res/glibc/releases/download/2.39/glibc-2.39-linux-x86_64.tar.gz");
-    EXPECT_TRUE(meta.ok) << meta.statusCode << " " << meta.error;
-    EXPECT_GT(meta.contentLength, 0) << meta.statusCode;
-}
+    expect(static_cast<bool>(meta.ok)) << meta.statusCode << " " << meta.error;
+    expect(gt(meta.contentLength, 0)) << meta.statusCode;
+}};

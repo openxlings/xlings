@@ -3,14 +3,15 @@
 // lane that runs the app (software rendering, no GPU), alone on its machine
 // (`cpu`: the other tests' load is not the app's). A miss says what was
 // measured and the budget; the state dump is kept with the artefacts.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -53,13 +54,12 @@ package = {{ spec = '1', name = '{}', namespace = 'luban', description = 'the {}
 
 }  // namespace
 
-XTEST(LubanOsLatency, InteractionsStayWithinTheirBudgets, .area = "luban", .cost = tk::Cost::Medium,
-      .covers = {"LUBAN-OS-LATENCY"}, .requires_ = {"linux", "xlings-bin"}, .resources = {"cpu"}) {
+E2E LubanOsLatency__InteractionsStayWithinTheirBudgets{"LubanOsLatency.InteractionsStayWithinTheirBudgets", tag{"luban"}, tag{"area:luban"}, tag{"medium"}, clause{"LUBAN-OS-LATENCY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:cpu"}, [] {
     const auto app = beside_xlings_({"luban-os"});
-    if (!app) GTEST_SKIP() << "no luban-os beside the xlings under test";
+    if (!app) skip((std::ostringstream{} << "no luban-os beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-os-latency");
     fixture_index_(home);
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     tk::write_file(home.dir() / "config" / "luban-os.json", R"({"countdown":0})");
     // To the settings and back to the quick start through the tray, six times.
     const auto st = home.root() / "latency.json";
@@ -78,7 +78,7 @@ XTEST(LubanOsLatency, InteractionsStayWithinTheirBudgets, .area = "luban", .cost
     if (const char* f = std::getenv("LUBAN_OS_FONTS"); f && *f) o.env["LUBAN_OS_FONTS"] = f;
     o.timeout = std::chrono::seconds(240);
     const auto r = tk::run(o);
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto lat = Json::parse(tk::read_file(st))["latency"];
     tk::write_file(tk::artifacts_dir() / "luban-os" / "latency.json", lat.dump(1));
     auto samples = [&](std::string_view what, bool warm) {
@@ -92,8 +92,8 @@ XTEST(LubanOsLatency, InteractionsStayWithinTheirBudgets, .area = "luban", .cost
     for (const auto& b : {Budget{"tray-raise", 150, true}, Budget{"quick-start", 100, true}, Budget{"quick-start-index", 1000, false},
                           Budget{"tray-ready", 1000, false}}) {
         const auto v = samples(b.what, b.warm);
-        ASSERT_FALSE(v.empty()) << b.what << ": not measured\n" << lat.dump();
-        EXPECT_LE(p95_(v), b.ms) << b.what << ": p95 " << p95_(v) << " ms over its " << b.ms << " ms (" << v.size() << " measured)\n"
+        expect(fatal(!static_cast<bool>(v.empty()))) << b.what << ": not measured\n" << lat.dump();
+        expect(le(p95_(v), b.ms)) << b.what << ": p95 " << p95_(v) << " ms over its " << b.ms << " ms (" << v.size() << " measured)\n"
                                  << lat.dump();
     }
     // luban search, from the local index.
@@ -107,9 +107,9 @@ XTEST(LubanOsLatency, InteractionsStayWithinTheirBudgets, .area = "luban", .cost
             const auto t0 = std::chrono::steady_clock::now();
             const auto out = tk::run(s);
             searches.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-            ASSERT_EQ(out.exit_code, 0) << out.transcript();
+            expect(fatal(eq(out.exit_code, 0))) << out.transcript();
         }
         searches.erase(searches.begin());
-        EXPECT_LE(p95_(searches), 1000) << "luban search: p95 " << p95_(searches) << " ms over its 1000 ms";
+        expect(le(p95_(searches), 1000)) << "luban search: p95 " << p95_(searches) << " ms over its 1000 ms";
     }
-}
+}};

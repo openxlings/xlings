@@ -1,0 +1,72 @@
+# What only a real sandbox proves ([ledger.isolation]): a case that runs one states
+# `clause{"isolation:ID"}` beside the ID; the fake provider proves that the path is wired, not
+# that anything is isolated.
+#
+# A case meets a requirement by stating its clause (`clause{"ID"}`, or a script's `[cases]` row
+# of mtest.toml) and passing; `mtest gate --set full` fails on one no passing case of the group
+# meets. One not met yet is waived in mtest.toml with its reason; a case that meets it takes the
+# waiver away (mtest's layout, design 2026-12-11 D43). What each promises is the comment above it.
+
+# ── findings (design §1) ────────────────────────────────────────────────────────────────────────
+
+# inside a sandbox the xlings home is read-only except the instance's own tree
+isolation:F1
+# X11 is unreachable unless granted (no host abstract sockets)
+isolation:F2
+# only allow-listed environment variables enter the sandbox
+isolation:F3
+# host processes are invisible (pid namespace)
+isolation:F4
+# net=nat/none hides the host's network identity (ARP, interfaces)
+isolation:F5
+# other instances' trees are invisible
+isolation:F6
+# hostname, timezone and locale are neutral under private/locked
+isolation:F7
+# terminal injection (TIOCSTI) is blocked
+isolation:F8
+# a supervisor outside the sandbox writes the audit; the sandbox cannot reach it
+isolation:F15
+
+# ── policy (design §7, §9) ──────────────────────────────────────────────────────────────────────
+
+# the policy file lives outside the instance and is read-only inside
+isolation:POL-OUTSIDE-INSTANCE
+
+# ── isolation spec and capabilities (design §16–§18) ────────────────────────────────────────────
+
+# the Landlock provider restricts writes without namespaces
+isolation:ISO-LANDLOCK
+# --mount src:dst[:ro|rw] maps a host path into the instance
+isolation:ISO-MOUNT
+# net=none leaves only loopback
+isolation:ISO-NET-NONE
+# net=nat gives egress through pasta with a private namespace
+isolation:ISO-NET-NAT
+# net=proxy: egress only through the declared proxy
+isolation:ISO-NET-PROXY
+# private / locked forbid nested user namespaces
+isolation:ISO-DISABLE-USERNS
+# an instance can run on its own rootfs
+isolation:ISO-ROOTFS
+
+# ── observability (design §22) ──────────────────────────────────────────────────────────────────
+
+# every program executed in a locked sandbox is recorded
+isolation:OBS-EXEC
+
+# ── part 2: the host is a SubOS (design part 2 §14) ─────────────────────────────────────────────
+
+# Root sessions expose only checked runtime payloads and immutable generations, with synchronous
+# broker refresh; a link one payload keeps into another (libglvnd's glx-vendor) is that payload's,
+# checked when it is in the closure
+isolation:ROOT-STORE-CLOSURE
+# A private logical-prefix domain borrows only proved read-only system payloads and exports its
+# checked closure as image-owned data
+isolation:DOM-SOURCE
+
+# ── Derived state and the store's references (design 2026-11-22, xlings#711 #712 #727 #732) ─────
+
+# net=nat started by a root supervisor runs pasta as the namespace's owner (`--runas
+# <uid>:<gid>`), so it joins the namespace root made
+isolation:ISO-NET-NAT-ROOT

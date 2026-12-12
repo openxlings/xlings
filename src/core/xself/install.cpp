@@ -7,12 +7,13 @@ import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home_config;
 import xlings.core.xvm.lock;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.tinyhttps;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.runtime;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.core.utils;
 import xlings.core.version_order;
 import xlings.core.confirm;
@@ -274,7 +275,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
     // user's home (not root's $HOME), so the person who ran the install
     // actually gets xlings on their PATH. Identical to get_home_dir() when
     // not running via sudo, so non-sudo behavior is unchanged.
-    fs::path rcHome(platform::target_home());
+    fs::path rcHome(subos::door::target_home());
 
     std::vector<fs::path> profiles;
     if constexpr (platform::is_macos) {
@@ -303,7 +304,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
         std::string appendStr = "\n# xlings\n" + sourceLine + "\n";
         platform::write_string_to_file(prof.string(), content + appendStr);
         // If we ran via sudo, hand the rc file back to its real owner.
-        platform::chown_to_invoker(prof, /*recursive=*/false);
+        subos::door::give_to_invoker(prof, /*tree=*/false);
         log::println("[xlings:self] added profile ({})", prof.filename().string());
         added = true;
         break;
@@ -325,7 +326,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
             log::debug("[xlings:self] profile ok (fish)");
         }
         // Restore ownership of the fish config tree we may have created.
-        platform::chown_to_invoker(rcHome / ".config" / "fish");
+        subos::door::give_to_invoker(rcHome / ".config" / "fish");
         added = true;
     }
 
@@ -348,7 +349,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
                 if (fs::exists(prof)) content = platform::read_file_to_string(prof.string());
                 platform::write_string_to_file(prof.string(),
                                                content + "\n# xlings\n" + sourceLine + "\n");
-                platform::chown_to_invoker(prof, /*recursive=*/false);
+                subos::door::give_to_invoker(prof, /*tree=*/false);
                 created = true;
             } catch (const std::exception& e) {
                 log::debug("[xlings:self] could not create {}: {}", prof.string(), e.what());
@@ -453,8 +454,9 @@ void warn_root_context_() {
     // Cross-platform by construction: is_root() is false on Windows (and for
     // any non-root POSIX run), so this returns immediately and adds no
     // behavior off the root path — no platform macro needed.
-    if (!platform::is_root()) return;
-    if (auto inv = platform::sudo_invoker()) {
+    const auto id = subos::door::identity();
+    if (!id || !id->admin) return;
+    if (auto const& inv = id->invoker) {
         log::warn("[xlings:self] running via sudo (user '{}')", inv->user);
         log::warn("  rc files target {}'s home; ~/.xlings is chowned back to it",
                   inv->user.empty() ? "the invoking user" : inv->user.c_str());
@@ -672,7 +674,7 @@ int cmd_install(EventStream& stream) {
         }
         setup_shell_profiles(targetHome);
         if (home::describe(targetHome, home::Source::Env).user_owned())
-            platform::chown_to_invoker(targetHome);
+            subos::door::give_to_invoker(targetHome);
         log::println("[xlings:self] {} ({}) - ok\n", targetHome.string(), pkgVersion);
         return 0;
     }
@@ -955,7 +957,7 @@ int cmd_install(EventStream& stream) {
 
     setup_shell_profiles(targetHome);
 
-    auto verifyBin = targetHome / "bin" / ("xlings" + std::string(platform::exe_suffix));
+    auto verifyBin = targetHome / "bin" / ("xlings" + std::string(platform::exe_suffix()));
     if (fs::exists(verifyBin)) {
         auto [rc, out] = platform::run_command_capture(
             "\"" + verifyBin.string() + "\" -h");
@@ -967,7 +969,7 @@ int cmd_install(EventStream& stream) {
         platform::set_env_variable("XLINGS_HOME", targetHome.string());
         auto binDir = (targetHome / "subos" / "current" / "bin").string();
         auto existingPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
-        platform::set_env_variable("PATH", binDir + platform::PATH_SEPARATOR + existingPath);
+        platform::set_env_variable("PATH", binDir + platform::path_separator() + existingPath);
 
         log::println("[xlings:self] installing patchelf (runtime dependency) ...");
         auto rc = platform::exec("xlings install xim:patchelf@0.18.0 -y -g");
@@ -981,7 +983,7 @@ int cmd_install(EventStream& stream) {
     // ran via sudo, so a later non-sudo `xlings install` isn't locked out by
     // root-owned files. No-op for pure root / non-root installs.
     if (home::describe(targetHome, home::Source::Env).user_owned())
-        platform::chown_to_invoker(targetHome);
+        subos::door::give_to_invoker(targetHome);
 
     std::println("\n[xlings:self] install: {} ({}) - ok", targetHome.string(), pkgVersion);
     std::println("");

@@ -20,14 +20,16 @@
 module luban.vm;
 
 import std;
-import xlings.libs.json;
+import mcpplibs.os;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.stream;
-import xlings.observe;
+import luban.journal;
 import xlings.image;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.tools;
+import xlings.subos.door;
 import luban.service;
 import luban.vm.protocol;
 import luban.vm.native.vz;
@@ -71,7 +73,7 @@ fs::path volume_(const fs::path& home) { return carrier_dir_(home) / "root.spars
 
 // A tool of the operating system (T0), from the one table.
 std::optional<fs::path> os_tool_(const fs::path& home, std::string_view name) {
-    if (auto found = xlings::subos::tools::first(std::string(name), xlings::subos::HomeView{home}, xlings::subos::Ports{}))
+    if (auto found = xlings::subos::door::first_tool(std::string(name), xlings::subos::HomeView{home}, xlings::subos::Ports{}))
         return found->bin;
     return std::nullopt;
 }
@@ -188,7 +190,7 @@ int start_(const fs::path& home, const Args& a) {
         std::println(std::cerr, "luban __vm: {}", w.error());
         return 1;
     }
-    const Json state{{"name", a.name}, {"hypervisor", "vz"}, {"started", xlings::observe::utc_now()},
+    const Json state{{"name", a.name}, {"hypervisor", "vz"}, {"started", luban::journal::utc_now()},
                      {"vz", {{"kernel", kernel.string()}, {"initrd", (dir / "initramfs.cpio").string()},
                              {"cmdline", "console=hvc0 quiet panic=-1 ip=dhcp luban.carrier=1 luban.fs=virtiofs"},
                              {"cpus", 2}, {"memory", 2048}, {"grants", true}, {"network", true},
@@ -257,7 +259,10 @@ int exec_(const fs::path& home, const Args& a) {
         open["pipes"] = true;
     }
     if (!platform::write_all(fd, proto::encode_json('O', 1, open))) return 125;
-    const auto saved = tty ? platform::make_terminal_raw(0) : std::nullopt;
+    std::optional<mcpplibs::os::terminal::raw_mode> saved;
+    if (tty)
+        if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+            saved.emplace(std::move(*entered));
     proto::Decoder d;
     std::array<char, 65536> buf{};
     bool input = true;
@@ -293,7 +298,7 @@ int exec_(const fs::path& home, const Args& a) {
             }
         }
     }
-    if (saved) platform::restore_terminal(0, *saved);
+    saved.reset();   // the mode this terminal had comes back
     std::vector<int> close{fd};
     platform::close_fds(close);
     return code;

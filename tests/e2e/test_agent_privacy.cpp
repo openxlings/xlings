@@ -1,14 +1,15 @@
 // A private environment, probed from inside (Luban design §C5, §C8): what the
 // host plants as a sentinel must not be there; the persona is the same each
 // time and another instance's is not; the zone is the proxy's exit.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -29,51 +30,46 @@ const char* kProbe =
 
 }  // namespace
 
-XTEST(AgentPrivacy, NothingTheHostPlantsIsVisibleAndThePersonaHolds,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"PRIVACY-LEAK-PROBE", "PRIVACY-PERSONA-STABLE"},
-      .requires_ = {"linux", "xlings-bin", "sandbox"}, .resources = {"sandbox"}, .proves = "isolation") {
+E2E AgentPrivacy__NothingTheHostPlantsIsVisibleAndThePersonaHolds{"AgentPrivacy.NothingTheHostPlantsIsVisibleAndThePersonaHolds", tag{"area:subos"}, tag{"medium"}, clause{"PRIVACY-LEAK-PROBE"}, clause{"PRIVACY-PERSONA-STABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PRIVACY-LEAK-PROBE"}, clause{"isolation:PRIVACY-PERSONA-STABLE"}, [] {
     auto home = tk::Home::isolated("privacy");
     home.seed_sandbox_backend();
-    ASSERT_EQ(home.xlings({"subos", "new", "agent"}).exit_code, 0);
-    ASSERT_EQ(home.xlings({"subos", "config", "agent", "--sandbox=locked"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "agent"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "config", "agent", "--sandbox=locked"}).exit_code, 0)));
     const std::map<std::string, std::string> sentinels{
         {"LC_TIME", "xx_SENTINEL_LC.UTF-8"}, {"SECRET_TOKEN", "sentinel-secret-7731"},
         {"SSH_AUTH_SOCK", "/tmp/sentinel-agent.sock"}, {"TZ", "Sentinel/Zone"}};
     auto first = home.xlings({"subos", "use", "agent", "--cmd", kProbe}, sentinels);
-    ASSERT_EQ(first.exit_code, 0) << first.transcript();
+    expect(fatal(eq(first.exit_code, 0))) << first.transcript();
     for (const auto& [k, v] : sentinels)
-        EXPECT_EQ(first.out.find(v), std::string::npos) << k << " crossed in\n" << first.out;
+        expect(eq(first.out.find(v), std::string::npos)) << k << " crossed in\n" << first.out;
     if (const auto h = host_name(); h.size() > 2)
-        EXPECT_EQ(first.out.find("HOST=" + h), std::string::npos) << "the host's name\n" << first.out;
-    EXPECT_NE(first.out.find("TZ=UTC"), std::string::npos) << first.out;
-    EXPECT_NE(first.out.find("DMI=\n"), std::string::npos) << "firmware identity visible\n" << first.out;
-    EXPECT_NE(first.out.find("DISKS=\n"), std::string::npos) << "disk serials visible\n" << first.out;
-    EXPECT_NE(first.out.find("IFACES=lo,"), std::string::npos) << first.out;
+        expect(eq(first.out.find("HOST=" + h), std::string::npos)) << "the host's name\n" << first.out;
+    expect(ne(first.out.find("TZ=UTC"), std::string::npos)) << first.out;
+    expect(ne(first.out.find("DMI=\n"), std::string::npos)) << "firmware identity visible\n" << first.out;
+    expect(ne(first.out.find("DISKS=\n"), std::string::npos)) << "disk serials visible\n" << first.out;
+    expect(ne(first.out.find("IFACES=lo,"), std::string::npos)) << first.out;
 
     const auto persona = Json::parse(tk::read_file(home.dir() / "config/subos/agent/persona.json"));
     const auto name = persona["hostname"].get<std::string>();
-    EXPECT_NE(first.out.find("HOST=" + name), std::string::npos) << first.out;
+    expect(ne(first.out.find("HOST=" + name), std::string::npos)) << first.out;
     auto second = home.xlings({"subos", "use", "agent", "--cmd", "echo HOST=$(hostname)"});
-    EXPECT_NE(second.out.find("HOST=" + name), std::string::npos) << "the same persona on every entry\n" << second.out;
+    expect(ne(second.out.find("HOST=" + name), std::string::npos)) << "the same persona on every entry\n" << second.out;
 
     // A fork is another instance, with a persona of its own.
-    ASSERT_EQ(home.xlings({"subos", "new", "agent2", "--from", "agent"}).exit_code, 0);
-    ASSERT_EQ(home.xlings({"subos", "config", "agent2", "--sandbox=locked"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "agent2", "--from", "agent"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "config", "agent2", "--sandbox=locked"}).exit_code, 0)));
     auto fork = home.xlings({"subos", "use", "agent2", "--cmd", "echo HOST=$(hostname)"});
-    ASSERT_EQ(fork.exit_code, 0) << fork.transcript();
-    EXPECT_NE(fork.out.find("HOST="), std::string::npos) << fork.out;
-    EXPECT_EQ(fork.out.find("HOST=" + name), std::string::npos) << "a fork carried its source's identity\n" << fork.out;
+    expect(fatal(eq(fork.exit_code, 0))) << fork.transcript();
+    expect(ne(fork.out.find("HOST="), std::string::npos)) << fork.out;
+    expect(eq(fork.out.find("HOST=" + name), std::string::npos)) << "a fork carried its source's identity\n" << fork.out;
 
     auto status = home.xlings({"subos", "status", "agent", "--json"});
     const auto s = Json::parse(status.out);
-    EXPECT_EQ(s["identity"]["hostname"], name) << status.out;
-    EXPECT_FALSE(s["identity"]["exposed"].empty()) << "what a shared kernel cannot hide is said\n" << status.out;
-}
+    expect(eq(s["identity"]["hostname"], name)) << status.out;
+    expect(!static_cast<bool>(s["identity"]["exposed"].empty())) << "what a shared kernel cannot hide is said\n" << status.out;
+}};
 
-XTEST(AgentPrivacy, TheZoneIsTheProxysExitAskedThroughTheProxy,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"PRIVACY-TZ-PROXY"},
-      .requires_ = {"linux", "xlings-bin", "sandbox"}, .resources = {"sandbox"}) {
+E2E AgentPrivacy__TheZoneIsTheProxysExitAskedThroughTheProxy{"AgentPrivacy.TheZoneIsTheProxysExitAskedThroughTheProxy", tag{"area:subos"}, tag{"medium"}, clause{"PRIVACY-TZ-PROXY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     auto home = tk::Home::isolated("privacy-tz");
     home.seed_sandbox_backend();
     // The home's curl, which the tool table prefers: it records how it was
@@ -87,22 +83,22 @@ XTEST(AgentPrivacy, TheZoneIsTheProxysExitAskedThroughTheProxy,
     // carries no ca-certificates, so it holds one already).
     const auto bundle = home.dir() / "data/xpkgs/xim-x-ca-certificates/1/cacert.pem";
     tk::write_file(bundle, "a certificate\n");
-    ASSERT_EQ(home.xlings({"subos", "new", "agent"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "agent"}).exit_code, 0)));
     auto set = home.xlings({"subos", "config", "agent", "--sandbox=private", "--proxy", "socks5h://127.0.0.1:9"});
-    ASSERT_EQ(set.exit_code, 0) << set.transcript();
+    expect(fatal(eq(set.exit_code, 0))) << set.transcript();
     auto r = home.xlings({"subos", "use", "agent", "--cmd", "echo TZ=$TZ"});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(r.out.find("TZ=Asia/Tokyo"), std::string::npos) << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(ne(r.out.find("TZ=Asia/Tokyo"), std::string::npos)) << r.transcript();
     const auto how = tk::read_file(asked);
-    EXPECT_NE(how.find("--proxy socks5h://127.0.0.1:9"), std::string::npos) << "asked around the proxy: " << how;
-    EXPECT_NE(how.find("--cacert " + bundle.string()), std::string::npos) << "asked with the home's bundle: " << how;
+    expect(ne(how.find("--proxy socks5h://127.0.0.1:9"), std::string::npos)) << "asked around the proxy: " << how;
+    expect(ne(how.find("--cacert " + bundle.string()), std::string::npos)) << "asked with the home's bundle: " << how;
     // Answered once, then cached for this proxy.
     fs::remove(asked);
     auto again = home.xlings({"subos", "use", "agent", "--cmd", "echo TZ=$TZ"});
-    EXPECT_NE(again.out.find("TZ=Asia/Tokyo"), std::string::npos) << again.transcript();
-    EXPECT_FALSE(fs::exists(asked)) << "asked again within the day";
+    expect(ne(again.out.find("TZ=Asia/Tokyo"), std::string::npos)) << again.transcript();
+    expect(!static_cast<bool>(fs::exists(asked))) << "asked again within the day";
     // A chosen zone is not asked for.
-    ASSERT_EQ(home.xlings({"subos", "config", "agent", "--tz", "utc"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "config", "agent", "--tz", "utc"}).exit_code, 0)));
     auto utc = home.xlings({"subos", "use", "agent", "--cmd", "echo TZ=$TZ"});
-    EXPECT_NE(utc.out.find("TZ=UTC"), std::string::npos) << utc.transcript();
-}
+    expect(ne(utc.out.find("TZ=UTC"), std::string::npos)) << utc.transcript();
+}};

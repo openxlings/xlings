@@ -3,15 +3,6 @@
 #
 #   cancellation  cooperative cancellation. `std` only: `platform` depends on
 #                 it, and `platform` is imported by most of the product.
-#   guard         `UserConfirmed`, the token only `ask()` produces -- a
-#                 function that deletes user data takes one, so a code path
-#                 that never asked (a repair, an upgrade) cannot call it --
-#                 and the `Asker` port the interaction surfaces implement.
-#   observe       one event model and one journal (design §22): the
-#                 destructive-operation record, and a SubOS's audit written by
-#                 its supervisor outside the sandbox. Writing never fails the
-#                 operation it describes; lines carry names, never values, for
-#                 anything that can hold a secret; a journal rotates by size.
 #
 # None of them knows about events on a screen, homes or sandboxes.
 [package]
@@ -24,3 +15,5 @@ kind = "lib"
 
 [dependencies]
 libs = { path = "../libs" }
+# The platform constants (design 2026-12-11 §9: no preprocessor branches).
+mcpplibs.os = "0.4.13"

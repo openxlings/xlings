@@ -1,0 +1,17 @@
+# journal: one event model and one journal (design 2026-12-11 §22) -- the
+# destructive-operation record, a SubOS's audit written by its supervisor
+# outside the sandbox, the trace of a slow phase. Writing never fails the
+# operation it describes; lines carry names, never values, for anything that can
+# hold a secret; a journal rotates by size. A kit of base: the standard library,
+# mcpplibs.os and nlohmann.json.
+[package]
+namespace = "luban"
+name      = "journal"
+version   = "0.1.0"
+
+[targets.journal]
+kind = "lib"
+
+[dependencies]
+nlohmann.json = "3.12.0"
+mcpplibs.os = "0.4.13"

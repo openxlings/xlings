@@ -10,16 +10,11 @@
 // Nothing here needs a system header: the kernel's answers are files.
 module;
 
-#if defined(__linux__)   // platform-if-ok: openhal-host's Linux source; one per platform
-#define OPENHAL_HOST_LINUX 1
-#endif
-
 module openhal.host;
 
 import std;
 import openhal;
 
-#if defined(OPENHAL_HOST_LINUX)   // platform-if-ok: see above
 namespace openhal::host::native {
 
 namespace {
@@ -212,9 +207,15 @@ Listing list(Kind kind) {
     case Kind::AudioOutput:
     case Kind::AudioInput: return audio_(kind);
     case Kind::Input: return inputs_();
+    case Kind::Terminal: {
+        // The machine's console (openhal 0.5, §10.1); a virtual terminal exists once a
+        // provider makes one, and is not the machine's.
+        std::error_code ec;
+        if (!std::filesystem::exists("/dev/console", ec)) return std::vector<Device>{};
+        return std::vector<Device>{Device{Kind::Terminal, "console", "The machine's console", {}, {{"terminal-kind", "console"}}}};
+    }
     }
     return std::vector<Device>{};
 }
 
 }  // namespace openhal::host::native
-#endif

@@ -20,7 +20,5 @@ kind = "lib"
 [dependencies]
 opensal = { path = "../../specs/opensal" }
 cursorkit = { path = "../../kits/cursor" }
-
-[dependencies.compat]
-sdl3  = "3.4.2"
-imgui = "1.92.8-docking"
+compat.imgui = "1.92.8-docking"
+compat.sdl3 = "3.4.2"

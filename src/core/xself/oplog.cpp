@@ -1,10 +1,10 @@
 module xlings.core.xself.oplog;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 
 namespace xlings::xself {
@@ -24,7 +24,7 @@ struct Op {
 
 fs::path ops_root_() { return Config::paths().homeDir / "logs" / "ops"; }
 
-std::vector<Json> lines_(const fs::path& file) { return observe::read(file, false); }
+std::vector<Json> lines_(const fs::path& file) { return luban::journal::read(file, false); }
 
 Op read_op_(const fs::path& file) {
     Op op{.file = file, .trace = file.stem().string()};

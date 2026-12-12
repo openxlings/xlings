@@ -2,7 +2,7 @@ module luban.os;
 
 import std;
 import imkit.imgui;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import luban.vm;
 import xdesk.term;

@@ -1,5 +1,5 @@
 // `xlings self log` -- what an operation did, read back from the operation
-// journal (xlings.observe ops; Luban OS architecture design §13).
+// journal (luban.journal ops; Luban OS architecture design §13).
 //
 //   self log                 the latest operations: when, trace, exit, time, command
 //   self log <trace>         one operation: its processes, phases (with their

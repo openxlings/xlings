@@ -103,7 +103,7 @@ official edition:
 | `replaces` | the package it succeeds (honoured within one index) |
 | `luban.os` | how it names itself: `luban status` says "MyOS 1.0.0 (Luban core)", and its `/etc/os-release` is its own |
 | `luban.settings` | what it presets for `luban config` (`mode`, `enter`, `desktop`, `login_shell`, `persist`, `on_close`): below what the person sets |
-| `luban.requires` | capabilities it needs of whoever reads or runs it, by name and level ([opencaps](https://github.com/openxlings/xlings/tree/main/luban/specs/opencaps)): an unknown name is unmet |
+| `luban.requires` | capabilities it needs of whoever reads or runs it, by name and level ([opencaps](https://github.com/openxlings/xlings/tree/main/base/specs/opencaps)): an unknown name is unmet |
 
 The root's `usr/share/luban/settings.json` holds the same presets for an older
 luban, and `share/wayland-sessions/<id>.desktop` the desktop sessions its

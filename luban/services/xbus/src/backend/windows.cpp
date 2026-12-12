@@ -4,22 +4,16 @@
 // XBus falls back to copying, counted (design 2026-10-22 §10).
 module;
 
-#if defined(_WIN32)   // platform-if-ok: xbus's Windows backend; one per platform
-#define XBUS_WINDOWS 1
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <afunix.h>
 #include <windows.h>
 #include <process.h>
-#endif
 
 module xbus.detail.backend;
 
 import std;
 
-#if defined(XBUS_WINDOWS)   // platform-if-ok: see above
 namespace xbus::detail::backend {
 
 namespace {
@@ -233,4 +227,3 @@ bool spawn_detached(const std::vector<std::string>& argv) {
 }
 
 }  // namespace xbus::detail::backend
-#endif

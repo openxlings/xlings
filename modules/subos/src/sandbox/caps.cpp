@@ -5,8 +5,8 @@ import xlings.platform;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.tools;
-import xlings.libs.json;
-import xlings.observe;
+import nlohmann.json;
+import luban.journal;
 
 namespace xlings::subos::caps {
 
@@ -101,11 +101,11 @@ void probe_cached(std::vector<Backend>& all, const HomeView& home, bool fresh) {
             b.probe_output = it->value("output", "");
             b.disable_userns_fails = it->value("disable_userns_fails", "");
             b.overlay = it->value("overlay", false);
-            observe::trace("caps", std::format("{}: cached ({})", b.bin.string(), b.usable ? "usable" : "fails"));
+            luban::journal::trace("caps", std::format("{}: cached ({})", b.bin.string(), b.usable ? "usable" : "fails"));
             continue;
         }
         probe_bwrap(b);
-        observe::trace("caps", std::format("{}: probed ({})", b.bin.string(), b.usable ? "usable" : "fails"));
+        luban::journal::trace("caps", std::format("{}: probed ({})", b.bin.string(), b.usable ? "usable" : "fails"));
         cache[key] = entry_of(b);
         dirty = true;
     }

@@ -4,7 +4,7 @@ import std;
 import xlings.core.home;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace xlings::home::evidence {
 namespace {

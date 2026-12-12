@@ -2,7 +2,7 @@
 
 <!-- Generated from `xlings --xpkg-api-json` (libxpkg's interface manifest);
      do not edit by hand. Regenerate with:
-       python3 tests/scripts/test_generated_xpkg_hook_api.py \
+       python3 tests/unit/scripts/test_generated_xpkg_hook_api.py \
          --xlings <path-to-xlings> --write
 -->
 
@@ -98,7 +98,7 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 
 | Name | Kind | Holds after it / answers | Since | Platforms |
 |---|---|---|---|---|
-| `xvm.add(name [, opt])` | declaration | register a program, library or version; opt.completion: the program's shell completion files | — | — |
+| `xvm.add(name [, opt])` | declaration | register a program, library or version; opt.completion: the program's shell completion files; opt.file, opt.format, opt.runner: its startable file, its program format and the runner that starts it (0.0.70) | — | — |
 | `xvm.files(opt)` | declaration | place a file of the payload into the SubOS | — | — |
 | `xvm.remove(name [, version])` | declaration | unregister it | — | — |
 | `xvm.use(name, version)` | declaration | make a version the active one | — | — |

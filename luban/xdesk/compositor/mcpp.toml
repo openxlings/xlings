@@ -24,29 +24,28 @@ kind = "lib"
 
 [dependencies]
 xdesk-base   = { path = "../base" }
-i18nkit      = { path = "../../kits/i18n" }
+luban.i18nkit = { path = "../../../base/kits/i18n" }
 xdesk-layout = { path = "../layout" }
 opensal    = { path = "../../specs/opensal" }
 openbus    = { path = "../../specs/openbus" }
 telemetry  = { path = "../../kits/telemetry" }
 xbus       = { path = "../../services/xbus" }
-
-[dependencies.wlroots]
+# xdesk.draw's text: stable releases (libraries no user meets).
+compat.freetype = "2.13.3"
+compat.harfbuzz = "14.3.0"
+# The switcher's icons (PNG; design 2026-10-20 §10.1).
+compat.libpng = "1.6.43"
+# Scalable icons (SVG: design 2026-10-24 §9.5), rendered at the size drawn.
+compat.nanosvg = "2026.07.09"
+compat.pixman = "0.46.4"
+freedesktop.libxkbcommon = "1.13.2"
+freedesktop.wayland-server = "1.26.0"
 # No DRM output, libinput or session: headless is the backend; GLES on a
 # render node (gbm) when a GPU draws, pixman when none does (design
 # 2026-10-20 §7).
-wlroots = { version = "0.20.2", default-features = false, features = ["gles2", "gbm"] }
+wlroots.wlroots = { version = "0.20.2", default-features = false, features = ["gles2", "gbm"] }
 
-[dependencies.freedesktop]
-wayland-server = "1.26.0"
-libxkbcommon   = "1.13.2"
-
-[dependencies.compat]
-pixman   = "0.46.4"
-# xdesk.draw's text: stable releases (libraries no user meets).
-freetype = "2.13.3"
-harfbuzz = "14.3.0"
-# The switcher's icons (PNG; design 2026-10-20 §10.1).
-libpng   = "1.6.43"
-# Scalable icons (SVG: design 2026-10-24 §9.5), rendered at the size drawn.
-nanosvg  = "2026.07.09"
+# wlroots declares its interface only when the unstable one is asked for; asked here, for the
+# binding's units, not by a #define in them (design 2026-12-11, D26).
+[build]
+cxxflags = ["-DWLR_USE_UNSTABLE"]

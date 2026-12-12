@@ -1,6 +1,6 @@
 export module xlings.core.xim.lua_protocol;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 export namespace xlings::xim::lua_protocol {

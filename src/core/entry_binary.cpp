@@ -37,13 +37,13 @@ import xlings.core.version_order;
 import xlings.platform;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.lock;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 
 namespace xlings::entry_binary {
 
 fs::path path_of(const fs::path& homeDir) {
-    const auto name = std::string("xlings") + std::string(platform::exe_suffix);
+    const auto name = std::string("xlings") + std::string(platform::exe_suffix());
     auto p = homeDir / "bin" / name;
     if (!fs::exists(p)) p = homeDir / name;
     return p;

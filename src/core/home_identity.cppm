@@ -25,7 +25,7 @@ module;
 export module xlings.core.home_identity;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 export namespace xlings::home_identity {
@@ -49,8 +49,8 @@ inline bool has_legacy_signature(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (!fs::is_regular_file(dir / ".xlings.json", ec)) return false;
-    constexpr std::string_view binName =
-        (platform::OS_NAME == "windows") ? "xlings.exe" : "xlings";
+    const std::string_view binName =
+        (platform::os_name() == "windows") ? "xlings.exe" : "xlings";
     if (!fs::exists(dir / "bin" / std::string(binName), ec)) return false;
     return fs::is_directory(dir / "subos", ec);
 }

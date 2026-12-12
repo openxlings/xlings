@@ -1,20 +1,6 @@
-module;
-
-#if !defined(__linux__) && !defined(_WIN32) && !defined(__APPLE__)   // platform-if-ok: a system no backend serves
-#define TRAY_NONE 1
-#endif
-
 module tray;
 
 import std;
-
-#if defined(TRAY_NONE)   // platform-if-ok: see above
-namespace tray::native {
-std::expected<std::unique_ptr<Icon>, std::string> create(std::string, std::string) {
-    return std::unexpected("no status area on this system");
-}
-}  // namespace tray::native
-#endif
 
 namespace tray {
 

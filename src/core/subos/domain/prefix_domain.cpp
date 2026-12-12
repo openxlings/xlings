@@ -1,7 +1,7 @@
 module xlings.core.home.prefix_domain;
 import std;
 import xlings.core.home;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
 namespace xlings::home::prefix_domain {

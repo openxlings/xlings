@@ -3,20 +3,19 @@
 // payload's files into the subos's usr/share, they follow `xlings use` and go
 // with the release, and xlings' profile loads them. The profile is xlings'
 // own file: an upgrade rewrites it and keeps what it replaced.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -79,24 +78,23 @@ std::string read_or_none(const fs::path& file) {
 
 }  // namespace
 
-XTEST(PkgCompletion, DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRelease, .area = "xim",
-      .covers = {"PKG-COMPLETION"}, .requires_ = {"xlings-bin"}) {
+E2E PkgCompletion__DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRelease{"PkgCompletion.DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRelease", tag{"area:xim"}, clause{"PKG-COMPLETION"}, cap::xlings_bin, [] {
     auto home = hc::seeded("pkg-completion", {{"probe", std::string(kRecipe)}});
     const auto subos = home.dir() / "subos" / "default";
 
-    ASSERT_EQ(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));
     for (const auto& dst : kDestinations)
-        EXPECT_NE(read_or_none(subos / dst).find("v1.0.0"), std::string::npos) << dst;
+        expect(ne(read_or_none(subos / dst).find("v1.0.0"), std::string::npos)) << dst;
     // Another version installed beside it leaves the active one active.
     const auto second = home.xlings({"install", "probe@2.0.0", "-y"});
-    ASSERT_EQ(second.exit_code, 0) << second.transcript();
+    expect(fatal(eq(second.exit_code, 0))) << second.transcript();
 
     // `use` moves the program and its completion together, either way.
     for (const auto* version : {"2.0.0", "1.0.0"}) {
         const auto use = home.xlings({"use", "probe", version});
-        ASSERT_EQ(use.exit_code, 0) << use.transcript();
+        expect(fatal(eq(use.exit_code, 0))) << use.transcript();
         for (const auto& dst : kDestinations)
-            EXPECT_NE(read_or_none(subos / dst).find(std::string("v") + version), std::string::npos)
+            expect(ne(read_or_none(subos / dst).find(std::string("v") + version), std::string::npos))
                 << dst << " after use " << version;
     }
 
@@ -108,8 +106,8 @@ XTEST(PkgCompletion, DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRele
         const auto bash = tk::run({.argv = {"/usr/bin/env", "bash", "--norc", "--noprofile", "-c",
                                             ". \"$0\" && complete -p probe", profile.string()},
                                    .env = std::move(env)});
-        EXPECT_EQ(bash.exit_code, 0) << bash.transcript();
-        EXPECT_TRUE(hc::has(bash.transcript(), "v1.0.0")) << bash.transcript();
+        expect(eq(bash.exit_code, 0)) << bash.transcript();
+        expect(static_cast<bool>(hc::has(bash.transcript(), "v1.0.0"))) << bash.transcript();
 
         // zsh and fish where the machine has them (macOS has zsh): zsh binds
         // `_probe` once compinit has run, fish completes from its path.
@@ -124,8 +122,8 @@ XTEST(PkgCompletion, DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRele
                                                "autoload -Uz compinit && compinit -u -D && . \"$0\" && "
                                                "print -r -- \"bound:${_comps[probe]}\"", profile.string()},
                                       .env = std::move(zenv)});
-            EXPECT_EQ(zsh.exit_code, 0) << zsh.transcript();
-            EXPECT_TRUE(hc::has(zsh.transcript(), "bound:_probe")) << zsh.transcript();
+            expect(eq(zsh.exit_code, 0)) << zsh.transcript();
+            expect(static_cast<bool>(hc::has(zsh.transcript(), "bound:_probe"))) << zsh.transcript();
         }
         if (has_shell("fish")) {
             auto fenv = home.env();
@@ -134,8 +132,8 @@ XTEST(PkgCompletion, DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRele
             const auto fish = tk::run({.argv = {"/usr/bin/env", "fish", "--no-config", "-c",
                                                 "source $argv[1]; complete -C'probe '", fish_profile.string()},
                                        .env = std::move(fenv)});
-            EXPECT_EQ(fish.exit_code, 0) << fish.transcript();
-            EXPECT_TRUE(hc::has(fish.transcript(), "v1.0.0")) << fish.transcript();
+            expect(eq(fish.exit_code, 0)) << fish.transcript();
+            expect(static_cast<bool>(hc::has(fish.transcript(), "v1.0.0"))) << fish.transcript();
         }
     }
 
@@ -147,39 +145,38 @@ XTEST(PkgCompletion, DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheRele
         const auto ps = tk::run({.argv = {"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
                                           ". '" + ps_profile.string() + "'; Write-Output \"bound:$global:ProbeCompletion\""},
                                  .env = std::move(penv)});
-        EXPECT_EQ(ps.exit_code, 0) << ps.transcript();
-        EXPECT_TRUE(hc::has(ps.transcript(), "bound:v1.0.0")) << ps.transcript();
+        expect(eq(ps.exit_code, 0)) << ps.transcript();
+        expect(static_cast<bool>(hc::has(ps.transcript(), "bound:v1.0.0"))) << ps.transcript();
     }
 
     const auto remove = home.xlings({"remove", "probe", "--all", "-y"});
-    EXPECT_EQ(remove.exit_code, 0) << remove.transcript();
+    expect(eq(remove.exit_code, 0)) << remove.transcript();
     for (const auto& dst : kDestinations) {
         std::error_code ec;
-        EXPECT_FALSE(fs::exists(fs::symlink_status(subos / dst, ec))) << dst;
+        expect(!static_cast<bool>(fs::exists(fs::symlink_status(subos / dst, ec)))) << dst;
     }
-}
+}};
 
-XTEST(PkgCompletion, AnUpgradeOfTheProfileKeepsWhatItReplaces, .area = "xim",
-      .covers = {"PROFILE-UPGRADE-KEEPS"}, .requires_ = {"xlings-bin"}) {
+E2E PkgCompletion__AnUpgradeOfTheProfileKeepsWhatItReplaces{"PkgCompletion.AnUpgradeOfTheProfileKeepsWhatItReplaces", tag{"area:xim"}, clause{"PROFILE-UPGRADE-KEEPS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("profile-upgrade-keeps", {});
     const auto profile = home.dir() / "config" / "shell" / "xlings-profile.sh";
-    ASSERT_TRUE(hc::has(tk::read_file(profile), "# xlings-profile-version: 14"));
+    expect(fatal(static_cast<bool>(hc::has(tk::read_file(profile), "# xlings-profile-version: 14"))));
 
     // An older profile with a block a package wrote into it.
     const std::string older = "# xlings-profile-version: 13\n# Xlings Shell Profile (bash/zsh)\n"
                               "# >>> a package's block >>>\ncomplete -W 'x' probe\n";
     tk::write_file(profile, older);
     const auto init = home.xlings({"self", "init"});
-    ASSERT_EQ(init.exit_code, 0) << init.transcript();
-    EXPECT_TRUE(hc::has(tk::read_file(profile), "# xlings-profile-version: 14"));
+    expect(fatal(eq(init.exit_code, 0))) << init.transcript();
+    expect(static_cast<bool>(hc::has(tk::read_file(profile), "# xlings-profile-version: 14")));
     const auto kept = home.dir() / "logs" / "profile-upgrades" / "xlings-profile.sh.v13";
-    EXPECT_EQ(read_or_none(kept), older);
+    expect(eq(read_or_none(kept), older));
 
     // The current version is left as it is, edits included.
     tk::write_file(profile, tk::read_file(profile) + "# an edit of the current version\n");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
-    EXPECT_TRUE(hc::has(tk::read_file(profile), "# an edit of the current version"));
-}
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    expect(static_cast<bool>(hc::has(tk::read_file(profile), "# an edit of the current version")));
+}};
 
 namespace {
 
@@ -225,12 +222,11 @@ end
 
 }  // namespace
 
-XTEST(PkgCompletion, AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost, .area = "xim",
-      .covers = {"PKG-COMPLETION-PROTOCOL"}, .requires_ = {"xlings-bin"}) {
+E2E PkgCompletion__AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost{"PkgCompletion.AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost", tag{"area:xim"}, clause{"PKG-COMPLETION-PROTOCOL"}, cap::xlings_bin, [] {
     auto home = hc::seeded("pkg-completion-protocol", {{"cmdprobe", std::string(kProtocolRecipe)}});
     const auto subos = home.dir() / "subos" / "default";
     const auto install = home.xlings({"install", "cmdprobe", "-y"});
-    ASSERT_EQ(install.exit_code, 0) << install.transcript();
+    expect(fatal(eq(install.exit_code, 0))) << install.transcript();
 
     // Four adapters, each naming the program and the word it answers on.
     const std::vector<fs::path> placed = {
@@ -240,8 +236,8 @@ XTEST(PkgCompletion, AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost
         fs::path("usr/share/powershell/completions/cmdprobe.ps1"),
     };
     for (const auto& dst : placed)
-        EXPECT_TRUE(hc::has(read_or_none(subos / dst), "cmdprobe\" __complete")
-                    || hc::has(read_or_none(subos / dst), "cmdprobe' __complete"))
+        expect(static_cast<bool>(hc::has(read_or_none(subos / dst), "cmdprobe\" __complete")
+                    || hc::has(read_or_none(subos / dst), "cmdprobe' __complete")))
             << dst << ": " << read_or_none(subos / dst);
 
     // bash, through the profile: Tab after `cmdprobe b` offers what the
@@ -255,14 +251,14 @@ XTEST(PkgCompletion, AProgramOfTheCmdlineProtocolGetsItsAdaptersWrittenByTheHost
                                             "COMP_CWORD=1 && _cmdprobe_complete && echo \"offered:${COMPREPLY[*]}\"",
                                             profile.string()},
                                    .env = std::move(env)});
-        EXPECT_EQ(bash.exit_code, 0) << bash.transcript();
-        EXPECT_TRUE(hc::has(bash.transcript(), "offered:build bench")) << bash.transcript();
+        expect(eq(bash.exit_code, 0)) << bash.transcript();
+        expect(static_cast<bool>(hc::has(bash.transcript(), "offered:build bench"))) << bash.transcript();
     }
 
     const auto remove = home.xlings({"remove", "cmdprobe", "-y"});
-    EXPECT_EQ(remove.exit_code, 0) << remove.transcript();
+    expect(eq(remove.exit_code, 0)) << remove.transcript();
     for (const auto& dst : placed) {
         std::error_code ec;
-        EXPECT_FALSE(fs::exists(fs::symlink_status(subos / dst, ec))) << dst;
+        expect(!static_cast<bool>(fs::exists(fs::symlink_status(subos / dst, ec)))) << dst;
     }
-}
+}};

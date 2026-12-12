@@ -15,6 +15,4 @@ kind = "lib"
 [dependencies]
 openhal = { path = "../../specs/openhal" }
 opensal = { path = "../../specs/opensal" }
-
-[dependencies.nlohmann]
-json = "3.12.0"
+nlohmann.json = "3.12.0"

@@ -2,8 +2,9 @@ module xlings.core.xself.config;
 
 import std;
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.uimode;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.runtime;
 import xlings.i18n;
 
@@ -23,6 +24,10 @@ int cmd_config(EventStream& stream) {
     if (!p.previousHome.empty()) addField("previous home", p.previousHome.string());
     addField("XLINGS_DATA", p.dataDir.string());
     addField("XLINGS_SUBOS", p.subosDir.string());
+    // The home's declaration (XT-3): the settings it names come before what `config` writes. A
+    // file name, data like the rows above.
+    if (std::error_code ec; std::filesystem::is_regular_file(view::home_declaration(p.homeDir), ec))
+        addField("xlings.toml", view::home_declaration(p.homeDir).string());
     // Labels go through `tr`; the values do not. A path, a version and a
     // package name are data, and translating data is how a copied command
     // stops working.

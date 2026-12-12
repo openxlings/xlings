@@ -7,7 +7,7 @@ import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xvm.db;
 import xlings.core.xvm.removal;
-import xlings.libs.json;
+import nlohmann.json;
 import mcpplibs.xpkg.executor;
 
 namespace xlings::xim::subos {

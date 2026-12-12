@@ -89,7 +89,7 @@ bool default_uninstall(const std::string& name, const std::string& version) {
     if (!removal) return false;
 
     auto paths = Config::paths();
-    constexpr std::string_view shim_ext = platform::exe_suffix;
+    const std::string_view shim_ext = platform::exe_suffix();
     std::string shim_name = name;
     if (!shim_ext.empty() && !shim_name.ends_with(shim_ext))
         shim_name += std::string(shim_ext);

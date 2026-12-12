@@ -2,15 +2,16 @@
 // replacement does not fail because of a reader, and xlings' own readers
 // never make it fail. On POSIX rename(2) never waits for a reader, so these
 // pass trivially there; the Windows lane is where they prove something.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.platform;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::testkit;
+namespace tk = xlings::test;
 namespace p = xlings::platform;
 using namespace std::chrono_literals;
 
@@ -29,71 +30,67 @@ std::size_t staging_files(const fs::path& dir) {
 // readers do) keeps its handle and the old content; the name is replaced at
 // once (POSIX-semantics rename on Windows -- a plain MoveFileExW is refused
 // for as long as any handle is open).
-XTEST(SharedReplace, AReaderSharingDeleteDoesNotStopTheReplacement,
-      .area = "platform", .covers = {"ATOMIC-REPLACE-SHARED"}) {
+UTest SharedReplace__AReaderSharingDeleteDoesNotStopTheReplacement{"SharedReplace.AReaderSharingDeleteDoesNotStopTheReplacement", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("replace-shared-delete");
     const auto target = home.root() / ".xlings.json";
     tk::write_file(target, "old");
     auto held = tk::HeldFile::open(target, /*share_delete=*/true);
-    ASSERT_TRUE(held);
+    expect(fatal(static_cast<bool>(held)));
     const auto started = std::chrono::steady_clock::now();
-    EXPECT_NO_THROW(p::write_file_atomic(target.string(), "new"));
+    expect(nothrow([&] { p::write_file_atomic(target.string(), "new"); }));
     const auto took = std::chrono::steady_clock::now() - started;
-    EXPECT_LT(took, 1500ms) << "the replacement waited for a reader that allows it";
-    EXPECT_EQ(held->read_all(), "old") << "the reader keeps the file it opened";
-    EXPECT_EQ(tk::read_file(target), "new");
+    expect(lt(took, 1500ms)) << "the replacement waited for a reader that allows it";
+    expect(eq(held->read_all(), "old")) << "the reader keeps the file it opened";
+    expect(eq(tk::read_file(target), "new"));
     held->close();
-    EXPECT_EQ(staging_files(home.root()), 0u);
-}
+    expect(eq(staging_files(home.root()), 0u));
+}};
 
 // A reader that did not share delete (std::ifstream, _wfopen, another
 // program) blocks the replacement on Windows while it holds the file; the
 // replacement waits for it, within its bound, and then succeeds.
-XTEST(SharedReplace, AReaderThatLetsGoInTimeIsWaitedFor,
-      .area = "platform", .covers = {"ATOMIC-REPLACE-SHARED"}) {
+UTest SharedReplace__AReaderThatLetsGoInTimeIsWaitedFor{"SharedReplace.AReaderThatLetsGoInTimeIsWaitedFor", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("replace-waits");
     const auto target = home.root() / ".xlings.json";
     tk::write_file(target, "old");
     auto held = tk::HeldFile::open(target, /*share_delete=*/false);
-    ASSERT_TRUE(held);
+    expect(fatal(static_cast<bool>(held)));
     std::thread releaser([&held] {
         std::this_thread::sleep_for(300ms);
         held->close();
     });
     const auto started = std::chrono::steady_clock::now();
-    EXPECT_NO_THROW(p::write_file_atomic(target.string(), "new"));
+    expect(nothrow([&] { p::write_file_atomic(target.string(), "new"); }));
     const auto took = std::chrono::steady_clock::now() - started;
     releaser.join();
-    EXPECT_EQ(tk::read_file(target), "new");
+    expect(eq(tk::read_file(target), "new"));
     if constexpr (tk::is_windows)
-        EXPECT_GE(took, 200ms) << "the reader without FILE_SHARE_DELETE was expected to block the first attempt";
-    EXPECT_EQ(staging_files(home.root()), 0u);
-}
+        expect(ge(took, 200ms)) << "the reader without FILE_SHARE_DELETE was expected to block the first attempt";
+    expect(eq(staging_files(home.root()), 0u));
+}};
 
 // A reader that never lets go: the replacement gives up after its bound,
 // reports the failure, and leaves the previous content and no staging file.
-XTEST(SharedReplace, AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound,
-      .area = "platform", .covers = {"ATOMIC-REPLACE-SHARED"}, .requires_ = {"windows"}) {
+UTest SharedReplace__AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound{"SharedReplace.AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, only{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("replace-bound");
     const auto target = home.root() / ".xlings.json";
     tk::write_file(target, "old");
     auto held = tk::HeldFile::open(target, /*share_delete=*/false);
-    ASSERT_TRUE(held);
+    expect(fatal(static_cast<bool>(held)));
     const auto started = std::chrono::steady_clock::now();
-    EXPECT_THROW(p::write_file_atomic(target.string(), "new"), std::runtime_error);
+    expect(throws<std::runtime_error>([&] { p::write_file_atomic(target.string(), "new"); }));
     const auto took = std::chrono::steady_clock::now() - started;
-    EXPECT_GE(took, 1500ms) << "gave up before its bound";
-    EXPECT_LT(took, 15s) << "the bound is about 2 s";
+    expect(ge(took, 1500ms)) << "gave up before its bound";
+    expect(lt(took, 15s)) << "the bound is about 2 s";
     held->close();
-    EXPECT_EQ(tk::read_file(target), "old");
-    EXPECT_EQ(staging_files(home.root()), 0u);
-}
+    expect(eq(tk::read_file(target), "old"));
+    expect(eq(staging_files(home.root()), 0u));
+}};
 
 // The #715 shape: one process rewrites the file while others read it in a
 // loop through xlings' own reader. No write fails, and every read sees one
 // whole version.
-XTEST(SharedReplace, ConcurrentReadersAndAWriterNeverFail,
-      .area = "platform", .covers = {"ATOMIC-REPLACE-SHARED"}) {
+UTest SharedReplace__ConcurrentReadersAndAWriterNeverFail{"SharedReplace.ConcurrentReadersAndAWriterNeverFail", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("replace-concurrent");
     const auto target = home.root() / ".xlings.json";
     const std::string a(4096, 'a');
@@ -118,23 +115,22 @@ XTEST(SharedReplace, ConcurrentReadersAndAWriterNeverFail,
     }
     done = true;
     for (auto& t : readers) t.join();
-    EXPECT_EQ(failedWrites, 0);
-    EXPECT_EQ(badReads.load(), 0) << "a read saw a partial file";
+    expect(eq(failedWrites, 0));
+    expect(eq(badReads.load(), 0)) << "a read saw a partial file";
     // A read may race a rename on Windows (the name briefly being replaced),
     // which is the reader's to retry; what matters here is the writer.
-    ::testing::Test::RecordProperty("failed_reads", failedReads.load());
-    EXPECT_EQ(staging_files(home.root()), 0u);
-}
+    std::println("failed_reads {}", failedReads.load());
+    expect(eq(staging_files(home.root()), 0u));
+}};
 
-XTEST(SharedReplace, ReadFileReadsWholeOrAPrefixAndNamesAMissingFile,
-      .area = "platform", .covers = {"ATOMIC-REPLACE-SHARED"}) {
+UTest SharedReplace__ReadFileReadsWholeOrAPrefixAndNamesAMissingFile{"SharedReplace.ReadFileReadsWholeOrAPrefixAndNamesAMissingFile", tag{"area:platform"}, clause{"ATOMIC-REPLACE-SHARED"}, [] {
     auto home = tk::Home::isolated("read-file");
     const auto file = home.root() / "f";
     tk::write_file(file, "0123456789");
-    EXPECT_EQ(p::read_file(file).value_or("?"), "0123456789");
-    EXPECT_EQ(p::read_file(file, 4).value_or("?"), "0123");
+    expect(eq(p::read_file(file).value_or("?"), "0123456789"));
+    expect(eq(p::read_file(file, 4).value_or("?"), "0123"));
     const auto missing = p::read_file(home.root() / "absent");
-    ASSERT_FALSE(missing);
-    EXPECT_EQ(missing.error(), std::make_error_code(std::errc::no_such_file_or_directory));
-    EXPECT_THROW((void)p::read_file_to_string((home.root() / "absent").string()), std::runtime_error);
-}
+    expect(fatal(!static_cast<bool>(missing)));
+    expect(eq(missing.error(), std::make_error_code(std::errc::no_such_file_or_directory)));
+    expect(throws<std::runtime_error>([&] { (void)p::read_file_to_string((home.root() / "absent").string()); }));
+}};

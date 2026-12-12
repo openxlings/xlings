@@ -2,7 +2,7 @@ module xlings.subos.library_cache;
 
 import std;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.subos.caps;
 import xlings.subos.rootfs;

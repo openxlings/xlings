@@ -67,21 +67,12 @@ struct VData {
     // dependency on the JSON library.
     std::map<std::string, std::string> bindingUnreadable;
 
-#if defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
-    VData() = default;
-    ~VData() = default;
-    VData(const VData&) = default;
-    VData& operator=(const VData&) = default;
-    VData(VData&&) = default;
-    VData& operator=(VData&&) = default;
-#else
     VData();
     ~VData();
     VData(const VData&);
     VData& operator=(const VData&);
     VData(VData&&);
     VData& operator=(VData&&);
-#endif
 };
 
 struct VInfo {
@@ -90,21 +81,12 @@ struct VInfo {
     std::map<std::string, VData> versions;
     std::map<std::string, std::map<std::string, std::string>> bindings;
 
-#if defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
-    VInfo() = default;
-    ~VInfo() = default;
-    VInfo(const VInfo&) = default;
-    VInfo& operator=(const VInfo&) = default;
-    VInfo(VInfo&&) = default;
-    VInfo& operator=(VInfo&&) = default;
-#else
     VInfo();
     ~VInfo();
     VInfo(const VInfo&);
     VInfo& operator=(const VInfo&);
     VInfo(VInfo&&);
     VInfo& operator=(VInfo&&);
-#endif
 };
 
 using VersionDB = std::map<std::string, VInfo>;
@@ -226,7 +208,6 @@ bool has_program_kind(const VersionDB& db, const std::string& target);
 
 } // namespace xlings::xvm
 
-#if !defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
 // Out-of-line special members to work around GCC module boundary issues
 xlings::xvm::VData::VData() = default;
 xlings::xvm::VData::~VData() = default;
@@ -241,4 +222,3 @@ xlings::xvm::VInfo::VInfo(const VInfo&) = default;
 xlings::xvm::VInfo& xlings::xvm::VInfo::operator=(const VInfo&) = default;
 xlings::xvm::VInfo::VInfo(VInfo&&) = default;
 xlings::xvm::VInfo& xlings::xvm::VInfo::operator=(VInfo&&) = default;
-#endif

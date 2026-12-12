@@ -1,27 +1,26 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
+import xlings.test.support;
 import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.libs.elfread;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace domain = xlings::home::prefix_domain;
 namespace producer = xlings::home::domain_producer;
 using Json = nlohmann::json;
 
-XTEST(DomainSourceProducer, ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"DOM-BUILD-INSIDE", "DOM-PREFIX", "DOM-LAYOUTS", "DOM-SOURCE", "HOME-LAYER-RESOLVE"},
-      .requires_ = {"linux", "bwrap", "xlings-bin"}, .resources = {"sandbox"}, .proves = "isolation") {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "Linux namespaces";
-    if (const auto why = tk::probe("bwrap")) GTEST_SKIP() << *why;
+E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage{"DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage", tag{"area:subos"}, tag{"medium"}, clause{"DOM-BUILD-INSIDE"}, clause{"DOM-PREFIX"}, clause{"DOM-LAYOUTS"}, clause{"DOM-SOURCE"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:DOM-BUILD-INSIDE"}, clause{"isolation:DOM-PREFIX"}, clause{"isolation:DOM-LAYOUTS"}, clause{"isolation:DOM-SOURCE"}, clause{"isolation:HOME-LAYER-RESOLVE"}, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
+    if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
     const auto executable = xlings::elfread::read(tk::xlings_binary());
-    if (!executable || !executable->interpreter.empty()) GTEST_SKIP() << "image export requires the static release binary";
+    if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "image export requires the static release binary").str());
     auto owner = tk::Home::isolated("domain-source-producer");
     const auto source = owner.root() / "source";
     const auto payload = source / "data/xpkgs/fixture-x-domain-source/1.0.0";
@@ -70,9 +69,9 @@ XTEST(DomainSourceProducer, ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage
         {"index_repos", Json::array({{{"name", "xim"}, {"url", primary.generic_string()}, {"source", "git"}},
                                     {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}}.dump());
     auto selected = domain::resolve(owner.dir(), "/xlings", physicalSource);
-    ASSERT_TRUE(selected) << selected.error();
+    expect(fatal(static_cast<bool>(selected))) << selected.error();
     auto prepared = producer::prepare(*selected, tk::xlings_binary());
-    ASSERT_TRUE(prepared) << prepared.error();
+    expect(fatal(static_cast<bool>(prepared))) << prepared.error();
     // run() refreshes from the calling CLI image; this caller is a GTest
     // program. Select the candidate explicitly and execute the same command.
     int operation { 0 };
@@ -94,65 +93,61 @@ XTEST(DomainSourceProducer, ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage
     };
     const std::vector<std::string> initialize{"self", "init"};
     auto initialized = runProducer(initialize);
-    ASSERT_TRUE(initialized) << initialized.error();
-    ASSERT_FALSE(initialized->timed_out) << initialized->transcript();
-    ASSERT_EQ(initialized->exit_code, 0) << "signal=" << initialized->signal << '\n' << initialized->transcript();
+    expect(fatal(static_cast<bool>(initialized))) << initialized.error();
+    expect(fatal(!static_cast<bool>(initialized->timed_out))) << initialized->transcript();
+    expect(fatal(eq(initialized->exit_code, 0))) << "signal=" << initialized->signal << '\n' << initialized->transcript();
     const std::vector<std::string> create{"subos", "new", "source-root", "--rootfs", "--from", "fixture:domain-source@1.0.0"};
     auto created = runProducer(create);
-    ASSERT_TRUE(created) << created.error();
-    ASSERT_FALSE(created->timed_out) << created->transcript();
-    ASSERT_EQ(created->exit_code, 0) << "signal=" << created->signal << '\n' << created->transcript();
-    ASSERT_TRUE(producer::publish_scope(*selected, "source-root"));
+    expect(fatal(static_cast<bool>(created))) << created.error();
+    expect(fatal(!static_cast<bool>(created->timed_out))) << created->transcript();
+    expect(fatal(eq(created->exit_code, 0))) << "signal=" << created->signal << '\n' << created->transcript();
+    expect(fatal(static_cast<bool>(producer::publish_scope(*selected, "source-root"))));
     const auto copiedSlot = selected->physicalHome / "data/xpkgs/fixture-x-domain-source/1.0.0";
-    EXPECT_TRUE(fs::is_empty(copiedSlot)) << "logical mountpoints hold no copied system payload";
+    expect(static_cast<bool>(fs::is_empty(copiedSlot))) << "logical mountpoints hold no copied system payload";
     const auto privateConfig = Json::parse(tk::read_file(selected->physicalHome / ".xlings.json"));
     const Json::json_pointer registration("/versions/source-member/versions/fixture:1.0.0");
-    ASSERT_TRUE(privateConfig.contains(registration)) << privateConfig.dump(2);
+    expect(fatal(static_cast<bool>(privateConfig.contains(registration)))) << privateConfig.dump(2);
     const auto& borrowed = privateConfig.at(registration);
-    ASSERT_TRUE(borrowed.contains("layer") && borrowed.at("layer").contains("home")) << borrowed.dump(2);
-    ASSERT_TRUE(borrowed.contains("path")) << borrowed.dump(2);
-    EXPECT_EQ(borrowed.at("layer").at("home"), physicalSource.generic_string());
-    EXPECT_EQ(borrowed.at("path"), "/run/xlings-system-source/data/xpkgs/fixture-x-domain-source/1.0.0/bin");
+    expect(fatal(static_cast<bool>(borrowed.contains("layer") && borrowed.at("layer").contains("home")))) << borrowed.dump(2);
+    expect(fatal(static_cast<bool>(borrowed.contains("path")))) << borrowed.dump(2);
+    expect(eq(borrowed.at("layer").at("home"), physicalSource.generic_string()));
+    expect(eq(borrowed.at("path"), "/run/xlings-system-source/data/xpkgs/fixture-x-domain-source/1.0.0/bin"));
     auto status = owner.xlings({"subos", "status", "source-root", "--json"});
-    ASSERT_EQ(status.exit_code, 0) << status.transcript();
-    EXPECT_EQ(Json::parse(status.out)["root"]["kind"], "rootfs");
+    expect(fatal(eq(status.exit_code, 0))) << status.transcript();
+    expect(eq(Json::parse(status.out)["root"]["kind"], "rootfs"));
     const auto output = owner.root() / "export";
     fs::create_directory(output);
     const std::vector<std::string> exportArgs{"subos", "export", "source-root", "--rootfs", "/run/xlings-domain-output/rootfs"};
     auto exported = runProducer(exportArgs, producer::OutputBinding{output, "/run/xlings-domain-output"});
-    ASSERT_TRUE(exported) << exported.error();
-    ASSERT_FALSE(exported->timed_out) << exported->transcript();
-    ASSERT_EQ(exported->exit_code, 0) << "signal=" << exported->signal << '\n' << exported->transcript();
+    expect(fatal(static_cast<bool>(exported))) << exported.error();
+    expect(fatal(!static_cast<bool>(exported->timed_out))) << exported->transcript();
+    expect(fatal(eq(exported->exit_code, 0))) << "signal=" << exported->signal << '\n' << exported->transcript();
     const auto imageHome = output / "rootfs/xlings";
-    EXPECT_EQ(tk::read_file(imageHome / "data/xpkgs/fixture-x-domain-source/1.0.0/bin/source-member"), "#!/bin/sh\nexit 0\n");
+    expect(eq(tk::read_file(imageHome / "data/xpkgs/fixture-x-domain-source/1.0.0/bin/source-member"), "#!/bin/sh\nexit 0\n"));
     const auto imageConfig = Json::parse(tk::read_file(imageHome / ".xlings.json"));
-    ASSERT_TRUE(imageConfig.contains(registration)) << imageConfig.dump(2);
+    expect(fatal(static_cast<bool>(imageConfig.contains(registration)))) << imageConfig.dump(2);
     const auto& imageVersion = imageConfig.at(registration);
-    ASSERT_TRUE(imageVersion.contains("path")) << imageVersion.dump(2);
-    EXPECT_EQ(imageVersion.at("path"), "/xlings/data/xpkgs/fixture-x-domain-source/1.0.0/bin");
-    EXPECT_FALSE(imageVersion.contains("layer"));
-    EXPECT_EQ(Json::parse(tk::read_file(imageHome / "data/xpkgs/fixture-x-domain-source/1.0.0/.xlings-resolution.json"))["future"],
-              "unknown record remains");
-    EXPECT_FALSE(fs::exists(payload / "hook-write"));
-    EXPECT_EQ(tk::read_file(source / ".xlings.json"), sourcePrimary);
-    EXPECT_EQ(tk::read_file(source / "subos/default/.xlings.json"), sourceScope);
-    EXPECT_EQ(tk::read_file(payload / ".xlings-resolution.json"), sourceEvidence);
-}
+    expect(fatal(static_cast<bool>(imageVersion.contains("path")))) << imageVersion.dump(2);
+    expect(eq(imageVersion.at("path"), "/xlings/data/xpkgs/fixture-x-domain-source/1.0.0/bin"));
+    expect(!static_cast<bool>(imageVersion.contains("layer")));
+    expect(eq(Json::parse(tk::read_file(imageHome / "data/xpkgs/fixture-x-domain-source/1.0.0/.xlings-resolution.json"))["future"], "unknown record remains"));
+    expect(!static_cast<bool>(fs::exists(payload / "hook-write")));
+    expect(eq(tk::read_file(source / ".xlings.json"), sourcePrimary));
+    expect(eq(tk::read_file(source / "subos/default/.xlings.json"), sourceScope));
+    expect(eq(tk::read_file(payload / ".xlings-resolution.json"), sourceEvidence));
+}};
 
-XTEST(RootExport, OwnsBorrowedClosureAndOmitsOtherScopeVersions,
-      .area = "subos", .cost = tk::Cost::Medium,
-      .covers = {"HOME-LAYER-RESOLVE"},
-      .requires_ = {"linux", "xlings-bin"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "Linux root export";
+E2E RootExport__OwnsBorrowedClosureAndOmitsOtherScopeVersions{"RootExport.OwnsBorrowedClosureAndOmitsOtherScopeVersions", tag{"area:subos"}, tag{"medium"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux root export").str());
     const auto executable = xlings::elfread::read(tk::xlings_binary());
-    if (!executable || !executable->interpreter.empty()) GTEST_SKIP() << "image export requires the static release binary";
+    if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "image export requires the static release binary").str());
     auto owner = tk::Home::isolated("mixed-source-export");
     fs::create_directories(owner.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), owner.dir() / "bin/xlings");
     auto initialized = owner.xlings({"self", "init"});
-    ASSERT_EQ(initialized.exit_code, 0) << initialized.transcript();
+    expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     auto created = owner.xlings({"subos", "new", "mixed-root", "--rootfs"});
-    ASSERT_EQ(created.exit_code, 0) << created.transcript();
+    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto source = owner.root() / "system";
     const auto payload = source / "data/xpkgs/fixture-x-visible/1.0.0";
     const auto excluded = source / "data/xpkgs/fixture-x-visible/2.0.0";
@@ -178,20 +173,18 @@ XTEST(RootExport, OwnsBorrowedClosureAndOmitsOtherScopeVersions,
     const auto sourceBefore = tk::read_file(source / ".xlings.json");
     const auto output = owner.root() / "image";
     auto exported = owner.xlings({"subos", "export", "mixed-root", "--rootfs", output.string()});
-    ASSERT_EQ(exported.exit_code, 0) << exported.transcript();
+    expect(fatal(eq(exported.exit_code, 0))) << exported.transcript();
     const auto imageHome = output / owner.dir().relative_path();
     const auto image = Json::parse(tk::read_file(imageHome / ".xlings.json"));
     const auto& imageVersions = image["versions"]["visible"]["versions"];
-    ASSERT_EQ(imageVersions.size(), 1u);
-    EXPECT_FALSE(imageVersions.contains("fixture:2.0.0"));
-    EXPECT_FALSE(imageVersions["fixture:1.0.0"].contains("layer"));
-    EXPECT_EQ(imageVersions["fixture:1.0.0"]["path"],
-              (owner.dir() / "data/xpkgs/fixture-x-visible/1.0.0/bin").generic_string());
-    EXPECT_EQ(tk::read_file(imageHome / "data/xpkgs/fixture-x-visible/1.0.0/bin/visible"), "borrowed program bytes");
-    EXPECT_FALSE(fs::exists(imageHome / "data/xpkgs/fixture-x-visible/2.0.0"));
-    EXPECT_EQ(fs::read_symlink(output / payload.relative_path()),
-              owner.dir() / "data/xpkgs/fixture-x-visible/1.0.0");
-    EXPECT_EQ(Json::parse(tk::read_file(imageHome / "data/xpkgs/fixture-x-visible/1.0.0/.xlings-resolution.json"))["future"], 42);
-    EXPECT_EQ(tk::read_file(source / ".xlings.json"), sourceBefore);
-    EXPECT_EQ(tk::read_file(excluded / "bin/visible"), "another scope's version");
-}
+    expect(fatal(eq(imageVersions.size(), 1u)));
+    expect(!static_cast<bool>(imageVersions.contains("fixture:2.0.0")));
+    expect(!static_cast<bool>(imageVersions["fixture:1.0.0"].contains("layer")));
+    expect(eq(imageVersions["fixture:1.0.0"]["path"], (owner.dir() / "data/xpkgs/fixture-x-visible/1.0.0/bin").generic_string()));
+    expect(eq(tk::read_file(imageHome / "data/xpkgs/fixture-x-visible/1.0.0/bin/visible"), "borrowed program bytes"));
+    expect(!static_cast<bool>(fs::exists(imageHome / "data/xpkgs/fixture-x-visible/2.0.0")));
+    expect(eq(fs::read_symlink(output / payload.relative_path()), owner.dir() / "data/xpkgs/fixture-x-visible/1.0.0"));
+    expect(eq(Json::parse(tk::read_file(imageHome / "data/xpkgs/fixture-x-visible/1.0.0/.xlings-resolution.json"))["future"], 42));
+    expect(eq(tk::read_file(source / ".xlings.json"), sourceBefore));
+    expect(eq(tk::read_file(excluded / "bin/visible"), "another scope's version"));
+}};

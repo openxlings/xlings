@@ -1,12 +1,7 @@
-module;
-
-#include "ftxui/dom/elements.hpp"
-#include "ftxui/screen/screen.hpp"
-#include "ftxui/screen/color.hpp"
-
 export module xlings.ui:progress;
 
 import std;
+import ftxui;
 import :theme;
 import :layout;
 

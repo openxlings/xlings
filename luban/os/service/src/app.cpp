@@ -3,10 +3,10 @@
 module luban.service;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.stream;
-import opencaps;
+import luban.opencaps;
 
 namespace luban::service {
 

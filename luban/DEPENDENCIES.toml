@@ -30,7 +30,7 @@ base = [
     "xlings.observe",
     "xlings.cli.model",
     "xlings.runtime.cancellation",
-    "xlings.testkit", "xlings.testkit.*",
+    "xlings.test.support", "xlings.test.support.*",
 ]
 shared = [
     "xlings.subos.root_etc", "xlings.subos.rootfs", "xlings.subos.boot", "xlings.subos.root_check",
@@ -39,7 +39,7 @@ shared = [
     "xlings.image",
     "xlings.carrier", "xlings.carrier.*",
     "xlings.subos.tools", "xlings.subos.ports",
-    "xlings.subos.elevation",
+    "xlings.subos.door",
 ]
 
 # The package directory (the longest that holds a file wins) and its layers.

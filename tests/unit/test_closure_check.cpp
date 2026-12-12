@@ -4,23 +4,19 @@
 // index CI's dep-closure-check.sh on the same tree, so the two cannot drift
 // silently. What is pinned HERE is the part that decides.
 
-#include <gtest/gtest.h>
-
-#include <filesystem>
-#include <fstream>
-#include <set>
-#include <string>
-#include <vector>
-
 import std;
 import xlings.core.closure_check;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace cc = xlings::closurecheck;
 namespace fs = std::filesystem;
 
 // ── unprovided(): the rule-D verdict ─────────────────────────────────
-
-TEST(ClosureCheckUnprovided, ReportsOnlySonamesNobodyProvides) {
+UTest ClosureCheckUnprovided__ReportsOnlySonamesNobodyProvides{"ClosureCheckUnprovided.ReportsOnlySonamesNobodyProvides", [] {
     std::vector<std::string> needed = {
         "libc.so.6",        // store provides
         "libself.so.1",     // payload provides
@@ -29,15 +25,15 @@ TEST(ClosureCheckUnprovided, ReportsOnlySonamesNobodyProvides) {
     auto missing = cc::unprovided(needed,
                                   /*self=*/ {"libself.so.1"},
                                   /*store=*/{"libc.so.6"});
-    ASSERT_EQ(missing.size(), 1u);
-    EXPECT_EQ(missing[0], "libnothere.so.9");
-}
+    expect(fatal(eq(missing.size(), 1u)));
+    expect(eq(missing[0], "libnothere.so.9"));
+}};
 
-TEST(ClosureCheckUnprovided, AFullyServedClosureIsEmpty) {
+UTest ClosureCheckUnprovided__AFullyServedClosureIsEmpty{"ClosureCheckUnprovided.AFullyServedClosureIsEmpty", [] {
     std::vector<std::string> needed = {"libc.so.6", "libm.so.6"};
-    EXPECT_TRUE(cc::unprovided(needed, {}, {"libc.so.6", "libm.so.6"}).empty());
-    EXPECT_TRUE(cc::unprovided({}, {}, {}).empty());
-}
+    expect(static_cast<bool>(cc::unprovided(needed, {}, {"libc.so.6", "libm.so.6"}).empty()));
+    expect(static_cast<bool>(cc::unprovided({}, {}, {}).empty()));
+}};
 
 // ── store_sonames(): what counts as a provider ───────────────────────
 //
@@ -45,17 +41,16 @@ TEST(ClosureCheckUnprovided, AFullyServedClosureIsEmpty) {
 // symlinks count (the soname usually IS the symlink), and the payload under
 // test cannot vouch for itself.
 
-class ClosureCheckStore : public ::testing::Test {
-protected:
+struct ClosureCheckStore {
     fs::path root;
 
-    void SetUp() override {
+    void SetUp() {
         root = fs::temp_directory_path()
-             / ("xlings-closure-test-" + std::to_string(::getpid()));
+             / ("xlings-closure-test-" + xlings::test::case_slug());
         fs::remove_all(root);
         fs::create_directories(root);
     }
-    void TearDown() override { fs::remove_all(root); }
+    void TearDown() { fs::remove_all(root); }
 
     static void touch(const fs::path& p) {
         fs::create_directories(p.parent_path());
@@ -63,7 +58,11 @@ protected:
     }
 };
 
-TEST_F(ClosureCheckStore, SymlinksCountAndThePayloadUnderTestDoesNot) {
+struct ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot : ClosureCheckStore { void body_(); };
+
+UTest ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot_case{"ClosureCheckStore.SymlinksCountAndThePayloadUnderTestDoesNot", [] { ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot f; xlings::test::run_fixture(f); }};
+
+void ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot::body_() {
     const auto xpkgs = root / "xpkgs";
     // A provider: real file plus the soname symlink binaries actually NEED.
     touch(xpkgs / "xim-x-gcc-runtime" / "15.1.0" / "lib64" / "libstdc++.so.6.0.33");
@@ -75,12 +74,16 @@ TEST_F(ClosureCheckStore, SymlinksCountAndThePayloadUnderTestDoesNot) {
     touch(payload / "lib" / "libself.so.1");
 
     auto store = cc::store_sonames(xpkgs, payload);
-    EXPECT_TRUE(store.contains("libstdc++.so.6"));        // the symlink
-    EXPECT_TRUE(store.contains("libstdc++.so.6.0.33"));   // the file
-    EXPECT_FALSE(store.contains("libself.so.1"));         // excluded
+    expect(static_cast<bool>(store.contains("libstdc++.so.6")));        // the symlink
+    expect(static_cast<bool>(store.contains("libstdc++.so.6.0.33")));   // the file
+    expect(!static_cast<bool>(store.contains("libself.so.1")));         // excluded
 }
 
-TEST_F(ClosureCheckStore, HostLinkStyleSymlinkPayloadsAreProviders) {
+struct ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders : ClosureCheckStore { void body_(); };
+
+UTest ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders_case{"ClosureCheckStore.HostLinkStyleSymlinkPayloadsAreProviders", [] { ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders f; xlings::test::run_fixture(f); }};
+
+void ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders::body_() {
     // *-host-link packages install symlinks pointing at host libraries. The
     // provider map must accept them without a special case -- that property
     // is what lets the hardware exception pass rule D as written.
@@ -92,19 +95,23 @@ TEST_F(ClosureCheckStore, HostLinkStyleSymlinkPayloadsAreProviders) {
                                       / "lib" / "libcuda.so.1");
 
     auto store = cc::store_sonames(xpkgs, xpkgs / "xim-x-other" / "1.0");
-    EXPECT_TRUE(store.contains("libcuda.so.1"));
+    expect(static_cast<bool>(store.contains("libcuda.so.1")));
 }
 
-TEST_F(ClosureCheckStore, PayloadSonamesSeesItsOwnOffering) {
+struct ClosureCheckStore__PayloadSonamesSeesItsOwnOffering : ClosureCheckStore { void body_(); };
+
+UTest ClosureCheckStore__PayloadSonamesSeesItsOwnOffering_case{"ClosureCheckStore.PayloadSonamesSeesItsOwnOffering", [] { ClosureCheckStore__PayloadSonamesSeesItsOwnOffering f; xlings::test::run_fixture(f); }};
+
+void ClosureCheckStore__PayloadSonamesSeesItsOwnOffering::body_() {
     const auto payload = root / "payload";
     touch(payload / "lib" / "libfoo.so.2");
     fs::create_symlink("libfoo.so.2", payload / "lib" / "libfoo.so");
     touch(payload / "bin" / "not-a-library");
 
     auto self = cc::payload_sonames(payload);
-    EXPECT_TRUE(self.contains("libfoo.so.2"));
-    EXPECT_TRUE(self.contains("libfoo.so"));
-    EXPECT_FALSE(self.contains("not-a-library"));
+    expect(static_cast<bool>(self.contains("libfoo.so.2")));
+    expect(static_cast<bool>(self.contains("libfoo.so")));
+    expect(!static_cast<bool>(self.contains("not-a-library")));
 }
 
 
@@ -173,77 +180,77 @@ constexpr std::uint64_t DT_NEEDED = 1, DT_RPATH = 15, DT_RUNPATH = 29;
 
 } // namespace
 
-TEST(ClosureCheckTag, RunpathIsReportedAsNonTransitive) {
+UTest ClosureCheckTag__RunpathIsReportedAsNonTransitive{"ClosureCheckTag.RunpathIsReportedAsNonTransitive", [] {
     const auto dir = fs::temp_directory_path() / "xlings-tagtest-runpath";
     fs::remove_all(dir);
     auto f = write_synth(dir, "a.elf", synth_elf({{DT_NEEDED, 1}, {DT_RUNPATH, 2}}));
-    EXPECT_EQ(cc::path_tag_of(f), cc::PathTag::Runpath);
+    expect(eq(cc::path_tag_of(f), cc::PathTag::Runpath));
     fs::remove_all(dir);
-}
+}};
 
-TEST(ClosureCheckTag, RpathIsTheTransitiveOne) {
+UTest ClosureCheckTag__RpathIsTheTransitiveOne{"ClosureCheckTag.RpathIsTheTransitiveOne", [] {
     const auto dir = fs::temp_directory_path() / "xlings-tagtest-rpath";
     fs::remove_all(dir);
     auto f = write_synth(dir, "a.elf", synth_elf({{DT_RPATH, 2}, {DT_NEEDED, 1}}));
-    EXPECT_EQ(cc::path_tag_of(f), cc::PathTag::Rpath);
+    expect(eq(cc::path_tag_of(f), cc::PathTag::Rpath));
     fs::remove_all(dir);
-}
+}};
 
 // When both tags are present the loader IGNORES DT_RPATH and uses DT_RUNPATH,
 // so the ELF behaves as Runpath. Reading whichever came first in the table
 // would report the opposite on half of them -- and DT_RPATH first is the
 // common layout, so the wrong reading would look right in casual testing.
-TEST(ClosureCheckTag, BothTagsBehaveAsRunpathWhicheverComesFirst) {
+UTest ClosureCheckTag__BothTagsBehaveAsRunpathWhicheverComesFirst{"ClosureCheckTag.BothTagsBehaveAsRunpathWhicheverComesFirst", [] {
     const auto dir = fs::temp_directory_path() / "xlings-tagtest-both";
     fs::remove_all(dir);
     auto a = write_synth(dir, "rpath-first.elf",
                          synth_elf({{DT_RPATH, 2}, {DT_RUNPATH, 3}}));
     auto b = write_synth(dir, "runpath-first.elf",
                          synth_elf({{DT_RUNPATH, 3}, {DT_RPATH, 2}}));
-    EXPECT_EQ(cc::path_tag_of(a), cc::PathTag::Runpath);
-    EXPECT_EQ(cc::path_tag_of(b), cc::PathTag::Runpath);
+    expect(eq(cc::path_tag_of(a), cc::PathTag::Runpath));
+    expect(eq(cc::path_tag_of(b), cc::PathTag::Runpath));
     fs::remove_all(dir);
-}
+}};
 
-TEST(ClosureCheckTag, NoSearchPathIsNeitherTag) {
+UTest ClosureCheckTag__NoSearchPathIsNeitherTag{"ClosureCheckTag.NoSearchPathIsNeitherTag", [] {
     const auto dir = fs::temp_directory_path() / "xlings-tagtest-none";
     fs::remove_all(dir);
     auto f = write_synth(dir, "a.elf", synth_elf({{DT_NEEDED, 1}}));
-    EXPECT_EQ(cc::path_tag_of(f), cc::PathTag::None);
+    expect(eq(cc::path_tag_of(f), cc::PathTag::None));
     fs::remove_all(dir);
-}
+}};
 
-TEST(ClosureCheckTag, ThirtyTwoBitElfIsParsedToo) {
+UTest ClosureCheckTag__ThirtyTwoBitElfIsParsedToo{"ClosureCheckTag.ThirtyTwoBitElfIsParsedToo", [] {
     const auto dir = fs::temp_directory_path() / "xlings-tagtest-32";
     fs::remove_all(dir);
     auto f = write_synth(dir, "a.elf", synth_elf({{DT_RUNPATH, 2}}, /*is64=*/false));
-    EXPECT_EQ(cc::path_tag_of(f), cc::PathTag::Runpath);
+    expect(eq(cc::path_tag_of(f), cc::PathTag::Runpath));
     fs::remove_all(dir);
-}
+}};
 
 // Anything that is not a little-endian ELF declines rather than guesses. A
 // wrong guess here would MISREPORT -- a payload called out for a tag it does
 // not have -- which is worse than saying nothing.
-TEST(ClosureCheckTag, NonElfAndBigEndianDecline) {
+UTest ClosureCheckTag__NonElfAndBigEndianDecline{"ClosureCheckTag.NonElfAndBigEndianDecline", [] {
     const auto dir = fs::temp_directory_path() / "xlings-tagtest-junk";
     fs::remove_all(dir);
     auto junk = write_synth(dir, "junk", std::string(200, 'x'));
-    EXPECT_EQ(cc::path_tag_of(junk), cc::PathTag::None);
+    expect(eq(cc::path_tag_of(junk), cc::PathTag::None));
 
     auto be = synth_elf({{DT_RUNPATH, 2}});
     be[5] = 2;   // big-endian
     auto bef = write_synth(dir, "be.elf", be);
-    EXPECT_EQ(cc::path_tag_of(bef), cc::PathTag::None);
+    expect(eq(cc::path_tag_of(bef), cc::PathTag::None));
     fs::remove_all(dir);
-}
+}};
 
 // ── rules A and E: glibc's ───────────────────────────────────────────
 
 // A bundle's musl loader is not a glibc to measure against the host's, and
 // musl searches a program's path for everything beneath it, either tag.
-TEST(ClosureCheckLoader, MuslLoadersAreOutsideTheGlibcRules) {
-    EXPECT_TRUE(cc::glibc_loader("/x/data/xpkgs/xim-x-glibc/2.44.3/lib64/ld-linux-x86-64.so.2"));
-    EXPECT_TRUE(cc::glibc_loader("/x/data/xpkgs/xim-x-glibc/2.44.3/lib/ld-linux-aarch64.so.1"));
-    EXPECT_FALSE(cc::glibc_loader("/x/data/xpkgs/luban-x-lxqt/2.4.0-r3/libexec/lxqt/lib/ld-musl-x86_64.so.1"));
-    EXPECT_FALSE(cc::glibc_loader("/x/data/xpkgs/xim-x-musl/1.2.5/lib/ld-musl-aarch64.so.1"));
-}
+UTest ClosureCheckLoader__MuslLoadersAreOutsideTheGlibcRules{"ClosureCheckLoader.MuslLoadersAreOutsideTheGlibcRules", [] {
+    expect(static_cast<bool>(cc::glibc_loader("/x/data/xpkgs/xim-x-glibc/2.44.3/lib64/ld-linux-x86-64.so.2")));
+    expect(static_cast<bool>(cc::glibc_loader("/x/data/xpkgs/xim-x-glibc/2.44.3/lib/ld-linux-aarch64.so.1")));
+    expect(!static_cast<bool>(cc::glibc_loader("/x/data/xpkgs/luban-x-lxqt/2.4.0-r3/libexec/lxqt/lib/ld-musl-x86_64.so.1")));
+    expect(!static_cast<bool>(cc::glibc_loader("/x/data/xpkgs/xim-x-musl/1.2.5/lib/ld-musl-aarch64.so.1")));
+}};

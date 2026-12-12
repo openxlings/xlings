@@ -33,7 +33,7 @@ import xlings.core.xself.migrate;
 import xlings.core.xself.doctor;
 import xlings.core.xself.oplog;
 import xlings.core.xself.compat;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.runtime;
 import xlings.cli.spec;
 import xlings.core.log;

@@ -17,7 +17,7 @@
 export module luban.vm;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import luban.service;
 import xlings.platform.duplex;
 import openhal.display;

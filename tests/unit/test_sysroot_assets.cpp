@@ -11,9 +11,6 @@
 //   "which destinations does this release own?"  ->  ReleaseFilePlacements
 //   "what happens to a destination given up?"    ->  ReclaimDeclaredAssets
 //   "where may a placement write?"               ->  PlaceAsset
-
-#include <gtest/gtest.h>
-
 import std;
 import xlings.core.config;
 import xlings.core.xvm.types;
@@ -25,6 +22,13 @@ import xlings.core.xvm.removal;
 import xlings.core.xim.installer;
 
 
+import mcpplibs.os;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace os = mcpplibs::os;
+namespace cap = xlings::test::cap;
 // These fixtures store absolute payload paths, so there is no `${XLINGS_HOME}`
 // to expand and the home is genuinely irrelevant here. Named rather than
 // written as `{}` at 50 call sites so that "no home" reads as a decision.
@@ -43,22 +47,18 @@ namespace {
 // question that separates a directory we may unwrap from one we must not
 // touch. Pointing the whole process at a temporary home is what makes that
 // answerable without involving the user's real one.
-class SysrootAssetEnvironment final : public testing::Environment {
+class SysrootAssetEnvironment final {
 public:
-    void SetUp() override {
+    void SetUp() {
         home_ = fs::temp_directory_path()
             / std::format("xlings-sysroot-assets-{}",
                           std::chrono::steady_clock::now()
                               .time_since_epoch().count());
         fs::create_directories(home_);
-#ifdef _WIN32
-        _putenv_s("XLINGS_HOME", home_.string().c_str());
-#else
-        ::setenv("XLINGS_HOME", home_.string().c_str(), 1);
-#endif
+        xlings::test::set_env("XLINGS_HOME", home_.string());
     }
 
-    void TearDown() override {
+    void TearDown() {
         std::error_code ec;
         fs::remove_all(home_, ec);
     }
@@ -67,8 +67,7 @@ private:
     fs::path home_;
 };
 
-[[maybe_unused]] auto* sysroot_asset_environment_ =
-    testing::AddGlobalTestEnvironment(new SysrootAssetEnvironment);
+xlings::test::global_environment<SysrootAssetEnvironment> sysroot_asset_environment_;
 
 fs::path scratch_(std::string_view label) {
     auto dir = fs::temp_directory_path()
@@ -105,14 +104,12 @@ bool present_(const fs::path& p) {
 //
 // So this test is load-bearing twice: it asserts something true, and it must
 // stay above the fixture.
-TEST(ReleaseFilePlacements, AnUnregisteredCoordinateAnswersNothing) {
+UTest ReleaseFilePlacements__AnUnregisteredCoordinateAnswersNothing{"ReleaseFilePlacements.AnUnregisteredCoordinateAnswersNothing", [] {
     VersionDB db;
     db["demo"].type = "program";
-    EXPECT_TRUE(
-        xlings::xvm::release_file_placements(db, "demo", "1.0.0", kNoHome).empty());
-    EXPECT_TRUE(
-        xlings::xvm::release_file_placements(db, "absent", "1.0.0", kNoHome).empty());
-}
+    expect(static_cast<bool>(xlings::xvm::release_file_placements(db, "demo", "1.0.0", kNoHome).empty()));
+    expect(static_cast<bool>(xlings::xvm::release_file_placements(db, "absent", "1.0.0", kNoHome).empty()));
+}};
 
 namespace {
 
@@ -169,33 +166,32 @@ void declare_release_(VersionDB& db,
 // -- what the detach path asked for three releases running -- is empty for
 // every release that has ever declared one, so the sysroot teardown reclaimed
 // nothing and reported nothing.
-TEST(ReleaseFilePlacements, WalksMembersRatherThanThePackageName) {
+UTest ReleaseFilePlacements__WalksMembersRatherThanThePackageName{"ReleaseFilePlacements.WalksMembersRatherThanThePackageName", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
                       {"include/b.h", "usr/include/demo/b.h"}});
 
-    EXPECT_TRUE(xlings::xvm::file_placement(db, "demo", "1.0.0", kNoHome).empty())
+    expect(static_cast<bool>(xlings::xvm::file_placement(db, "demo", "1.0.0", kNoHome).empty()))
         << "the package's own entry is never kind=files -- that is the trap";
 
     const auto placements =
         xlings::xvm::release_file_placements(db, "demo", "1.0.0", kNoHome);
-    ASSERT_EQ(placements.size(), 2u);
+    expect(fatal(eq(placements.size(), 2u)));
 
     std::set<std::string> destinations;
     for (const auto& placement : placements) {
         destinations.insert(placement.destination);
         // The member coordinate travels with the placement: the caller asked
         // about a package and cannot otherwise say which member answered.
-        EXPECT_TRUE(placement.target.starts_with("demo.files."));
-        EXPECT_EQ(placement.version, "1.0.0");
+        expect(static_cast<bool>(placement.target.starts_with("demo.files.")));
+        expect(eq(placement.version, "1.0.0"));
     }
-    EXPECT_EQ(destinations,
-              (std::set<std::string>{"usr/include/demo/a.h",
-                                     "usr/include/demo/b.h"}));
-}
+    expect(eq(destinations, (std::set<std::string>{"usr/include/demo/a.h",
+                                     "usr/include/demo/b.h"})));
+}};
 
-TEST(ReleaseFilePlacements, AskingAboutAMemberFindsTheWholeRelease) {
+UTest ReleaseFilePlacements__AskingAboutAMemberFindsTheWholeRelease{"ReleaseFilePlacements.AskingAboutAMemberFindsTheWholeRelease", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
@@ -203,11 +199,11 @@ TEST(ReleaseFilePlacements, AskingAboutAMemberFindsTheWholeRelease) {
 
     // `remove` resolves to whichever coordinate the user typed, which can be
     // a member. The answer must not depend on which one.
-    EXPECT_EQ(xlings::xvm::release_file_placements(db, "demo.files.2", "1.0.0", kNoHome)
-                  .size(), 2u);
-}
+    expect(eq(xlings::xvm::release_file_placements(db, "demo.files.2", "1.0.0", kNoHome)
+                  .size(), 2u));
+}};
 
-TEST(ReleaseFilePlacements, ARejectedDestinationYieldsNoPlacement) {
+UTest ReleaseFilePlacements__ARejectedDestinationYieldsNoPlacement{"ReleaseFilePlacements.ARejectedDestinationYieldsNoPlacement", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
@@ -215,14 +211,14 @@ TEST(ReleaseFilePlacements, ARejectedDestinationYieldsNoPlacement) {
 
     const auto placements =
         xlings::xvm::release_file_placements(db, "demo", "1.0.0", kNoHome);
-    ASSERT_EQ(placements.size(), 1u);
-    EXPECT_EQ(placements.front().destination, "usr/include/demo/a.h");
-}
+    expect(fatal(eq(placements.size(), 1u)));
+    expect(eq(placements.front().destination, "usr/include/demo/a.h"));
+}};
 
 // Taking something out must not depend on understanding what put it in: a
 // release whose group metadata no longer resolves still has to be removable,
 // or the user is left with no command that gets them out.
-TEST(ReleaseFilePlacements, FallsBackToTheNamedEntryWhenTheReleaseIsBroken) {
+UTest ReleaseFilePlacements__FallsBackToTheNamedEntryWhenTheReleaseIsBroken{"ReleaseFilePlacements.FallsBackToTheNamedEntryWhenTheReleaseIsBroken", [] {
     VersionDB db;
     declare_release_(db, "demo", "1.0.0", "/pkg/demo/1.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"}});
@@ -232,15 +228,14 @@ TEST(ReleaseFilePlacements, FallsBackToTheNamedEntryWhenTheReleaseIsBroken) {
     // No crash, no refusal: the named coordinate still answers for itself.
     const auto member =
         xlings::xvm::release_file_placements(db, "demo.files.1", "1.0.0", kNoHome);
-    ASSERT_EQ(member.size(), 1u);
-    EXPECT_EQ(member.front().destination, "usr/include/demo/a.h");
-}
+    expect(fatal(eq(member.size(), 1u)));
+    expect(eq(member.front().destination, "usr/include/demo/a.h"));
+}};
 
 // ============================================================
 // What happens to a destination the release stops wanting?
 // ============================================================
-
-TEST(ReclaimDeclaredAssets, RemovesWhatNothingActiveDeclares) {
+UTest ReclaimDeclaredAssets__RemovesWhatNothingActiveDeclares{"ReclaimDeclaredAssets.RemovesWhatNothingActiveDeclares", [] {
     const auto root = scratch_("reclaim-basic");
     const auto payload = root / "store" / "demo" / "1.0.0";
     const auto subos = root / "subos";
@@ -255,18 +250,18 @@ TEST(ReclaimDeclaredAssets, RemovesWhatNothingActiveDeclares) {
         subos, root / "store", {"usr/include/demo/a.h"}, db, Workspace{},
         std::vector<xlings::xvm::materialize::AssetClaim>{{payload / "include/a.h", subos / "usr/include/demo/a.h"}});
 
-    EXPECT_FALSE(present_(subos / "usr" / "include" / "demo" / "a.h"));
+    expect(!static_cast<bool>(present_(subos / "usr" / "include" / "demo" / "a.h")));
     // Only the old leaf was proved owned; its real parent is retained.
-    EXPECT_TRUE(fs::exists(subos / "usr" / "include" / "demo"));
+    expect(static_cast<bool>(fs::exists(subos / "usr" / "include" / "demo")));
     // The sysroot's own shape stays: a compiler configured with --sysroot
     // cares that this exists.
-    EXPECT_TRUE(fs::exists(subos / "usr" / "include"));
+    expect(static_cast<bool>(fs::exists(subos / "usr" / "include")));
     // The payload is not ours to delete -- only the link into it was.
-    EXPECT_TRUE(fs::exists(payload / "include" / "a.h"));
+    expect(static_cast<bool>(fs::exists(payload / "include" / "a.h")));
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
 // `usr/include/scsi` on a real installation: declared by BOTH `xim:glibc` and
 // `xim:linux-headers`, whose contents are disjoint. Two mistakes are reachable
@@ -279,7 +274,7 @@ TEST(ReclaimDeclaredAssets, RemovesWhatNothingActiveDeclares) {
 //
 // Re-pointing restores the only declaration left standing. It is not a guess
 // about which package should win.
-TEST(ReclaimDeclaredAssets, RePointsADestinationAnotherActiveReleaseDeclares) {
+UTest ReclaimDeclaredAssets__RePointsADestinationAnotherActiveReleaseDeclares{"ReclaimDeclaredAssets.RePointsADestinationAnotherActiveReleaseDeclares", [] {
     const auto root = scratch_("reclaim-contested");
     const auto storeRoot = root / "store";
     const auto goingPayload = storeRoot / "going" / "1.0.0";
@@ -304,7 +299,7 @@ TEST(ReclaimDeclaredAssets, RePointsADestinationAnotherActiveReleaseDeclares) {
         subos, storeRoot, {"usr/include/scsi.h"}, db, activeAfter,
         std::vector<xlings::xvm::materialize::AssetClaim>{{goingPayload / "include/scsi.h", subos / "usr/include/scsi.h"}});
 
-    ASSERT_TRUE(present_(subos / "usr" / "include" / "scsi.h"));
+    expect(fatal(static_cast<bool>(present_(subos / "usr" / "include" / "scsi.h"))));
     // What the destination now SERVES, not how it is wired. The wiring is
     // platform-specific -- a symlink on POSIX, a hard link or a copy on
     // Windows (`create_link_`) -- so `read_symlink` answers on one platform
@@ -315,22 +310,20 @@ TEST(ReclaimDeclaredAssets, RePointsADestinationAnotherActiveReleaseDeclares) {
         std::ifstream in(subos / "usr" / "include" / "scsi.h");
         std::getline(in, served);
     }
-    EXPECT_EQ(served, "staying")
+    expect(eq(served, "staying"))
         << "the surviving declaration must own the path now";
 
     std::error_code ec;
-#if !defined(_WIN32)
-    EXPECT_EQ(fs::read_symlink(subos / "usr" / "include" / "scsi.h", ec),
-              stayingPayload / "include" / "scsi.h");
-#endif
+    if constexpr (!os::is_windows)
+        expect(eq(fs::read_symlink(subos / "usr" / "include" / "scsi.h", ec), stayingPayload / "include" / "scsi.h"));
     fs::remove_all(root, ec);
-}
+}};
 
 // A surviving record is not enough: it has to be active HERE. A package
 // installed but not opted into this subos declares nothing about this
 // subos's sysroot, so leaving the link would leave a pointer into a payload
 // this operation is deleting.
-TEST(ReclaimDeclaredAssets, RemovesWhenTheSurvivingClaimIsNotActiveHere) {
+UTest ReclaimDeclaredAssets__RemovesWhenTheSurvivingClaimIsNotActiveHere{"ReclaimDeclaredAssets.RemovesWhenTheSurvivingClaimIsNotActiveHere", [] {
     const auto root = scratch_("reclaim-inactive-claim");
     const auto storeRoot = root / "store";
     const auto payload = storeRoot / "other" / "2.0.0";
@@ -349,20 +342,20 @@ TEST(ReclaimDeclaredAssets, RemovesWhenTheSurvivingClaimIsNotActiveHere) {
         subos, storeRoot, {"usr/include/x.h"}, db, Workspace{},
         std::vector<xlings::xvm::materialize::AssetClaim>{{payload / "include/x.h", subos / "usr/include/x.h"}});
 
-    EXPECT_FALSE(present_(subos / "usr" / "include" / "x.h"));
+    expect(!static_cast<bool>(present_(subos / "usr" / "include" / "x.h")));
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
-#if !defined(_WIN32)
+
 // Someone replaced the link after we placed it. That is `xvm-sysroot-drift`,
 // their decision, and giving up a release has no business overruling it.
 //
 // POSIX only: on Windows the asset is a hard link or a copy, which carries no
 // origin, so the database is the only authority there and this question
 // cannot be asked at all.
-TEST(ReclaimDeclaredAssets, LeavesALinkThatPointsSomewhereElse) {
+UTest ReclaimDeclaredAssets__LeavesALinkThatPointsSomewhereElse{"ReclaimDeclaredAssets.LeavesALinkThatPointsSomewhereElse", except{mcpplibs::mtest::platform::windows}, [] {
     const auto root = scratch_("reclaim-drift");
     const auto storeRoot = root / "store";
     const auto elsewhere = root / "elsewhere";
@@ -377,15 +370,14 @@ TEST(ReclaimDeclaredAssets, LeavesALinkThatPointsSomewhereElse) {
     xlings::xvm::reclaim_declared_assets(
         subos, storeRoot, {"usr/include/x.h"}, db, Workspace{});
 
-    EXPECT_TRUE(present_(subos / "usr" / "include" / "x.h"))
+    expect(static_cast<bool>(present_(subos / "usr" / "include" / "x.h")))
         << "a link xlings did not place is not xlings's to remove";
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
-#endif
+}};
 
-TEST(PruneEmptyAssetDirs, StopsBeforeTheSysrootsOwnShape) {
+UTest PruneEmptyAssetDirs__StopsBeforeTheSysrootsOwnShape{"PruneEmptyAssetDirs.StopsBeforeTheSysrootsOwnShape", [] {
     const auto root = scratch_("prune");
     const auto subos = root / "subos";
     fs::create_directories(subos / "usr" / "include" / "glib-2.0" / "gio");
@@ -393,16 +385,16 @@ TEST(PruneEmptyAssetDirs, StopsBeforeTheSysrootsOwnShape) {
     xlings::xvm::prune_empty_asset_dirs(
         subos / "usr" / "include" / "glib-2.0" / "gio" / "gone.h", subos);
 
-    EXPECT_FALSE(fs::exists(subos / "usr" / "include" / "glib-2.0" / "gio"));
-    EXPECT_FALSE(fs::exists(subos / "usr" / "include" / "glib-2.0"));
-    EXPECT_TRUE(fs::exists(subos / "usr" / "include"));
-    EXPECT_TRUE(fs::exists(subos / "usr"));
+    expect(!static_cast<bool>(fs::exists(subos / "usr" / "include" / "glib-2.0" / "gio")));
+    expect(!static_cast<bool>(fs::exists(subos / "usr" / "include" / "glib-2.0")));
+    expect(static_cast<bool>(fs::exists(subos / "usr" / "include")));
+    expect(static_cast<bool>(fs::exists(subos / "usr")));
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
-TEST(PruneEmptyAssetDirs, StopsAtADirectoryThatStillHoldsSomething) {
+UTest PruneEmptyAssetDirs__StopsAtADirectoryThatStillHoldsSomething{"PruneEmptyAssetDirs.StopsAtADirectoryThatStillHoldsSomething", [] {
     const auto root = scratch_("prune-nonempty");
     const auto subos = root / "subos";
     fs::create_directories(subos / "usr" / "include" / "X11" / "extensions");
@@ -411,15 +403,15 @@ TEST(PruneEmptyAssetDirs, StopsAtADirectoryThatStillHoldsSomething) {
     xlings::xvm::prune_empty_asset_dirs(
         subos / "usr" / "include" / "X11" / "extensions" / "gone.h", subos);
 
-    EXPECT_FALSE(fs::exists(subos / "usr" / "include" / "X11" / "extensions"));
-    EXPECT_TRUE(fs::exists(subos / "usr" / "include" / "X11" / "Xlib.h"))
+    expect(!static_cast<bool>(fs::exists(subos / "usr" / "include" / "X11" / "extensions")));
+    expect(static_cast<bool>(fs::exists(subos / "usr" / "include" / "X11" / "Xlib.h")))
         << "another package's header shared this directory";
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
-TEST(PruneEmptyAssetDirs, RefusesAPathOutsideTheSubos) {
+UTest PruneEmptyAssetDirs__RefusesAPathOutsideTheSubos{"PruneEmptyAssetDirs.RefusesAPathOutsideTheSubos", [] {
     const auto root = scratch_("prune-escape");
     fs::create_directories(root / "subos");
     fs::create_directories(root / "outside" / "deep" / "deeper");
@@ -427,17 +419,17 @@ TEST(PruneEmptyAssetDirs, RefusesAPathOutsideTheSubos) {
     xlings::xvm::prune_empty_asset_dirs(
         root / "outside" / "deep" / "deeper" / "x.h", root / "subos");
 
-    EXPECT_TRUE(fs::exists(root / "outside" / "deep" / "deeper"));
+    expect(static_cast<bool>(fs::exists(root / "outside" / "deep" / "deeper")));
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
 // ============================================================
 // Where may a placement write?
 // ============================================================
 
-#if !defined(_WIN32)
+
 // `create_directories` treats an existing symlink-to-directory as "already
 // there" and returns success. So placing `usr/include/scsi/sg.h` while
 // `usr/include/scsi` is another package's directory-granularity asset writes
@@ -450,7 +442,7 @@ TEST(PruneEmptyAssetDirs, RefusesAPathOutsideTheSubos) {
 // the directory link becomes a real directory holding one link per entry the
 // payload offered. Whichever of two packages sharing a directory is installed
 // first, neither loses a header.
-TEST(PlaceAsset, DoesNotWriteThroughAPayloadDirectoryLink) {
+UTest PlaceAsset__DoesNotWriteThroughAPayloadDirectoryLink{"PlaceAsset.DoesNotWriteThroughAPayloadDirectoryLink", except{mcpplibs::mtest::platform::windows}, [] {
     const auto store = xlings::Config::paths().dataDir / "xpkgs";
     const auto owner = store / "test-owner" / "1.0.0" / "include" / "scsi";
     const auto newcomer =
@@ -470,22 +462,21 @@ TEST(PlaceAsset, DoesNotWriteThroughAPayloadDirectoryLink) {
         subos / "usr" / "include" / "scsi" / "arriving.h",
         std::vector<xlings::xvm::materialize::AssetClaim>{{owner, subos / "usr/include/scsi", true}});
 
-    EXPECT_FALSE(fs::exists(owner / "arriving.h"))
+    expect(!static_cast<bool>(fs::exists(owner / "arriving.h")))
         << "the placement wrote into another package's payload";
 
     std::error_code ec;
-    EXPECT_FALSE(fs::is_symlink(subos / "usr" / "include" / "scsi", ec))
+    expect(!static_cast<bool>(fs::is_symlink(subos / "usr" / "include" / "scsi", ec)))
         << "the directory link should have been unwrapped";
-    EXPECT_TRUE(present_(subos / "usr" / "include" / "scsi" / "arriving.h"));
-    EXPECT_TRUE(present_(subos / "usr" / "include" / "scsi" / "owned.h"))
+    expect(static_cast<bool>(present_(subos / "usr" / "include" / "scsi" / "arriving.h")));
+    expect(static_cast<bool>(present_(subos / "usr" / "include" / "scsi" / "owned.h")))
         << "unwrapping must not be a deletion: the other package's header "
            "has to survive as its own link";
 
     fs::remove_all(root, ec);
     fs::remove_all(store / "test-owner", ec);
     fs::remove_all(store / "test-newcomer", ec);
-}
-#endif
+}};
 
 // ============================================================
 // `use` between two releases with different asset sets
@@ -496,7 +487,7 @@ TEST(PlaceAsset, DoesNotWriteThroughAPayloadDirectoryLink) {
 // state the binding group exists to make unrepresentable. A declared asset
 // has no ownership contest: its destination is decided by the declaration and
 // by nothing else.
-TEST(PlanUseSwitch, ReclaimsAssetsTheIncomingReleaseDoesNotDeclare) {
+UTest PlanUseSwitch__ReclaimsAssetsTheIncomingReleaseDoesNotDeclare{"PlanUseSwitch.ReclaimsAssetsTheIncomingReleaseDoesNotDeclare", [] {
     VersionDB db;
     declare_release_(db, "demo", "2.0.0", "/pkg/demo/2.0.0",
                      {{"include/a.h", "usr/include/demo/a.h"},
@@ -508,25 +499,25 @@ TEST(PlanUseSwitch, ReclaimsAssetsTheIncomingReleaseDoesNotDeclare) {
                        {"demo.files.2", "2.0.0"}};
 
     auto plan = xlings::xvm::plan_use_switch(db, ws, "demo", "1.0.0", kNoHome);
-    ASSERT_TRUE(plan.has_value()) << plan.error().what;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().what;
 
     // Members, not destinations. Until these are deactivated they still
     // declare their paths, and reclaiming would re-point each one back at the
     // release being left -- which is exactly what happened when this carried
     // destinations, and what a plan-only assertion could not see. The e2e
     // (S6) is what proves the file actually goes.
-    ASSERT_EQ(plan->reclaimFiles.size(), 1u);
-    EXPECT_EQ(plan->reclaimFiles.begin()->first, "demo.files.2");
-    EXPECT_EQ(plan->reclaimFiles.begin()->second, "2.0.0");
+    expect(fatal(eq(plan->reclaimFiles.size(), 1u)));
+    expect(eq(plan->reclaimFiles.begin()->first, "demo.files.2"));
+    expect(eq(plan->reclaimFiles.begin()->second, "2.0.0"));
     // A path both releases declare is a replacement, not a reclaim: unlinking
     // it would open a window with the header simply absent.
-    EXPECT_FALSE(plan->reclaimFiles.contains("demo.files.1"));
+    expect(!static_cast<bool>(plan->reclaimFiles.contains("demo.files.1")));
 
     for (const auto& member : plan->stranded) {
-        EXPECT_NE(member.kind, "files")
+        expect(ne(member.kind, "files"))
             << "a declared asset is reclaimed, not reported";
     }
-}
+}};
 
 // ============================================================
 // The removal batch's list is the input; the policy above is the decision
@@ -542,7 +533,7 @@ TEST(PlanUseSwitch, ReclaimsAssetsTheIncomingReleaseDoesNotDeclare) {
 //
 // Tested directly because the two call sites are one line each and the
 // interesting behaviour is all here.
-TEST(CleanupRemovedFileArtifacts, ReclaimsExactlyTheRemovedFilesEntries) {
+UTest CleanupRemovedFileArtifacts__ReclaimsExactlyTheRemovedFilesEntries{"CleanupRemovedFileArtifacts.ReclaimsExactlyTheRemovedFilesEntries", [] {
     const auto root = scratch_("cleanup-removed");
     const auto storeRoot = root / "store";
     const auto payload = storeRoot / "going" / "1.0.0";
@@ -562,25 +553,25 @@ TEST(CleanupRemovedFileArtifacts, ReclaimsExactlyTheRemovedFilesEntries) {
 
     const std::vector<xlings::xvm::materialize::AssetClaim> claims{
         {payload / "include" / "a.h", subos / "usr" / "include" / "going" / "a.h"}};
-    ASSERT_TRUE(xlings::xim::cleanup_removed_xvm_file_artifacts(
+    expect(fatal(static_cast<bool>(xlings::xim::cleanup_removed_xvm_file_artifacts(
         subos, storeRoot, before, after, Workspace{},
         xlings::xvm::RemovalBatchResult{
             .removed = {{"going", "1.0.0"},
-                        {"going.files.1", "1.0.0"}}}, claims));
+                        {"going.files.1", "1.0.0"}}}, claims))));
 
-    EXPECT_FALSE(present_(subos / "usr" / "include" / "going" / "a.h"));
-    EXPECT_TRUE(fs::exists(subos / "usr" / "include" / "going"));
-    EXPECT_TRUE(fs::exists(subos / "usr" / "include"));
+    expect(!static_cast<bool>(present_(subos / "usr" / "include" / "going" / "a.h")));
+    expect(static_cast<bool>(fs::exists(subos / "usr" / "include" / "going")));
+    expect(static_cast<bool>(fs::exists(subos / "usr" / "include")));
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
 // A record that names a destination outside the permitted roots must not be
 // able to steer a delete. The registration layer already refuses such a
 // destination, so reaching this state means the file was edited by hand --
 // which is exactly when re-checking is worth its cost.
-TEST(CleanupRemovedFileArtifacts, RefusesADestinationTheRulesWouldNotAllow) {
+UTest CleanupRemovedFileArtifacts__RefusesADestinationTheRulesWouldNotAllow{"CleanupRemovedFileArtifacts.RefusesADestinationTheRulesWouldNotAllow", [] {
     const auto root = scratch_("cleanup-escape");
     const auto subos = root / "subos";
     const auto outside = root / "outside";
@@ -593,18 +584,18 @@ TEST(CleanupRemovedFileArtifacts, RefusesADestinationTheRulesWouldNotAllow) {
                      {{"x", "usr/include/x"}});
     before["going.files.1"].versions["1.0.0"].fileDst = "../outside/victim";
 
-    ASSERT_TRUE(xlings::xim::cleanup_removed_xvm_file_artifacts(
+    expect(fatal(static_cast<bool>(xlings::xim::cleanup_removed_xvm_file_artifacts(
         subos, root / "store", before, VersionDB{}, Workspace{},
         xlings::xvm::RemovalBatchResult{
-            .removed = {{"going.files.1", "1.0.0"}}}));
+            .removed = {{"going.files.1", "1.0.0"}}}))));
 
-    EXPECT_TRUE(fs::exists(outside / "victim"));
+    expect(static_cast<bool>(fs::exists(outside / "victim")));
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
-#if !defined(_WIN32)
+
 // The mirror of the place_asset trap, and it bites harder.
 //
 // `usr/include/scsi/fc/fc_fs.h` where `usr/include/scsi/fc` links into a
@@ -615,7 +606,7 @@ TEST(CleanupRemovedFileArtifacts, RefusesADestinationTheRulesWouldNotAllow) {
 // giving up linux-headers in one subos emptied `include/scsi/fc/` out of its
 // payload -- four headers gone from a package that was still installed and
 // still active in another subos.
-TEST(ReclaimDeclaredAssets, NeverRemovesThroughAPayloadDirectoryLink) {
+UTest ReclaimDeclaredAssets__NeverRemovesThroughAPayloadDirectoryLink{"ReclaimDeclaredAssets.NeverRemovesThroughAPayloadDirectoryLink", except{mcpplibs::mtest::platform::windows}, [] {
     const auto root = scratch_("reclaim-through-link");
     const auto storeRoot = root / "store";
     const auto payload = storeRoot / "pkg" / "1.0.0" / "include" / "sub";
@@ -631,13 +622,13 @@ TEST(ReclaimDeclaredAssets, NeverRemovesThroughAPayloadDirectoryLink) {
         subos, storeRoot, {"usr/include/sub/victim.h"}, VersionDB{},
         Workspace{});
 
-    EXPECT_TRUE(fs::exists(payload / "victim.h"))
+    expect(static_cast<bool>(fs::exists(payload / "victim.h")))
         << "the removal resolved through the link and deleted a file inside "
            "the payload";
 
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
 // Unwrapping must not put the shape it is removing back one level down.
 //
@@ -645,7 +636,7 @@ TEST(ReclaimDeclaredAssets, NeverRemovesThroughAPayloadDirectoryLink) {
 // this time, so nothing reclaims it, and a later removal of a leaf beneath it
 // deletes inside the payload (see the test above). Every FILE gets its own
 // link; every directory gets a real directory.
-TEST(PlaceAsset, UnwrapsSubdirectoriesRatherThanRelinkingThem) {
+UTest PlaceAsset__UnwrapsSubdirectoriesRatherThanRelinkingThem{"PlaceAsset.UnwrapsSubdirectoriesRatherThanRelinkingThem", except{mcpplibs::mtest::platform::windows}, [] {
     const auto store = xlings::Config::paths().dataDir / "xpkgs";
     const auto owner = store / "test-nested-owner" / "1.0.0" / "include" / "sub";
     const auto newcomer =
@@ -668,17 +659,16 @@ TEST(PlaceAsset, UnwrapsSubdirectoriesRatherThanRelinkingThem) {
 
     std::error_code ec;
     const auto deep = subos / "usr" / "include" / "sub" / "deep";
-    EXPECT_TRUE(fs::is_directory(deep, ec));
-    EXPECT_FALSE(fs::is_symlink(deep, ec))
+    expect(static_cast<bool>(fs::is_directory(deep, ec)));
+    expect(!static_cast<bool>(fs::is_symlink(deep, ec)))
         << "a sub-directory was relinked wholesale -- the same shape, one "
            "level down, and undeclared";
-    EXPECT_TRUE(present_(deep / "nested.h"));
-    EXPECT_TRUE(present_(subos / "usr" / "include" / "sub" / "top.h"));
-    EXPECT_TRUE(present_(subos / "usr" / "include" / "sub" / "arriving.h"));
-    EXPECT_FALSE(fs::exists(owner / "arriving.h"));
+    expect(static_cast<bool>(present_(deep / "nested.h")));
+    expect(static_cast<bool>(present_(subos / "usr" / "include" / "sub" / "top.h")));
+    expect(static_cast<bool>(present_(subos / "usr" / "include" / "sub" / "arriving.h")));
+    expect(!static_cast<bool>(fs::exists(owner / "arriving.h")));
 
     fs::remove_all(root, ec);
     fs::remove_all(store / "test-nested-owner", ec);
     fs::remove_all(store / "test-nested-newcomer", ec);
-}
-#endif
+}};

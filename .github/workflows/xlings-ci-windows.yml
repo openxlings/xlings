@@ -40,9 +40,9 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
-  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
+  # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
 
 jobs:
   build-and-test:
@@ -228,8 +228,11 @@ jobs:
           # needs. Measured 2026-08-06 as `mcpplibs.xpkg@0.0.53 not found`
           # against an index that demonstrably had it.
           # The pin comes from .xlings.json at runtime, not a literal.
-          $pin = (Get-Content .xlings.json | ConvertFrom-Json).workspace.mcpp
-          if ($pin) { xlings use mcpp "$pin" }
+          $workspace = (Get-Content .xlings.json | ConvertFrom-Json).workspace
+          foreach ($tool in 'mcpp', 'mtest') {
+            $pin = $workspace.$tool
+            if ($pin) { xlings use $tool "$pin" }
+          }
           $global:LASTEXITCODE = 0
 
           mcpp --version
@@ -288,11 +291,8 @@ jobs:
         continue-on-error: true
         shell: pwsh
         env:
-          XDEV_LANE: windows-unit
           # other-volume: the workspace is on D:, the test homes on C: (#755).
-          XDEV_LANE_CAPS: windows,xlings-bin,sandbox,other-volume
-          XDEV_OTHER_VOLUME: ${{ runner.temp }}
-          XDEV_SUMMARY: "1"
+          XLINGS_TEST_OTHER_VOLUME: ${{ runner.temp }}
         run: |
           mcpp build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -307,54 +307,25 @@ jobs:
             mcpp build -p luban-os
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          mcpp build -p xdev
+          # The C++ programs, built by mtest's host (mcpp test --no-run) and
+          # run; Luban's cases are not run while its CI is paused. The
+          # capabilities promised fail the job when their cases skip, and the
+          # Windows behaviours these tests exist for must have passed here:
+          # cmd.exe quoting (SUBOS-CMD-WIN-QUOTING), #715, shim argv, links to
+          # directories, a project on another volume (PLACE-CROSS-VOLUME).
+          python tools/ci/tests.py run --out target/mtest/windows-unit `
+            --caps windows,xlings-bin,sandbox,other-volume `
+            --pass SubosCmdContract.ExitCodeHomeAndCmdQuotingOnWindows `
+            --pass SharedReplace.AReaderSharingDeleteDoesNotStopTheReplacement `
+            --pass SharedReplace.AReaderThatLetsGoInTimeIsWaitedFor `
+            --pass SharedReplace.AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound `
+            --pass SharedReplace.ConcurrentReadersAndAWriterNeverFail `
+            --pass ShimArgv.EveryArgumentReachesTheProgramAsGiven `
+            --pass ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax `
+            --pass ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries `
+            --pass CrossVolume.AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage `
+            -- --set cxx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # A member's binary lands under the root's target\ or the member's
-          # own, depending on the mcpp version.
-          # The newest: a restored target may keep an older configuration's build beside this one's.
-          $xdev = Get-ChildItem target, apps\xdev -Recurse -Filter xdev.exe -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $xdev) { Write-Host "::error::mcpp build -p xdev produced no xdev.exe under target/"; exit 1 }
-          $env:XDEV_BIN = $xdev.FullName
-          New-Item -ItemType Directory -Force target/xdev/windows-xdev | Out-Null
-          ('{"name":"windows-xdev","platform":"windows","run":"' + $env:GITHUB_RUN_ID + ':' + $env:GITHUB_RUN_ATTEMPT + '","probes":{}}') | Set-Content target/xdev/windows-xdev/lane.json
-          $env:XTEST_META_OUT = "$env:GITHUB_WORKSPACE/target/xdev/windows-xdev/meta.ndjson"
-          $env:XTEST_RESULTS_OUT = "$env:GITHUB_WORKSPACE/target/xdev/windows-xdev/cases.ndjson"
-          mcpp test -p xdev
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item Env:XTEST_META_OUT, Env:XTEST_RESULTS_OUT
-          # One build of every test (mcpp's patterns cannot leave a tree out);
-          # Luban's are not run while its CI is paused.
-          # Plain output: the JSON form's records name every source of every
-          # test (14 MB, past what the job log keeps) and none of a compiler's
-          # errors.
-          mcpp test --no-run
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $skip = @(); if ($env:LUBAN_CI -ne 'on') { $skip = @('--skip-tree', 'luban/tests') }
-          & $xdev.FullName test --no-build @skip --out target/xdev/windows-unit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $quoting = @(Get-Content target/xdev/windows-unit/cases.ndjson | ForEach-Object { $_ | ConvertFrom-Json } |
-            Where-Object test -eq 'SubosCmdContract.ExitCodeHomeAndCmdQuotingOnWindows')
-          if ($quoting.Count -ne 1 -or $quoting[0].status -ne 'pass') {
-            throw 'SUBOS-CMD-WIN-QUOTING must have a passing Windows execution'
-          }
-          # The Windows behaviours these tests exist for (#715, shim argv, links to
-          # directories):
-          # a skip here would leave them unproven, so each must have passed.
-          $cases = @(Get-Content target/xdev/windows-unit/cases.ndjson | ForEach-Object { $_ | ConvertFrom-Json })
-          foreach ($name in @(
-              'SharedReplace.AReaderSharingDeleteDoesNotStopTheReplacement',
-              'SharedReplace.AReaderThatLetsGoInTimeIsWaitedFor',
-              'SharedReplace.AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound',
-              'SharedReplace.ConcurrentReadersAndAWriterNeverFail',
-              'ShimArgv.EveryArgumentReachesTheProgramAsGiven',
-              'ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax',
-              'ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries',
-              'CrossVolume.AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage')) {
-            $hit = @($cases | Where-Object test -eq $name)
-            if ($hit.Count -ne 1 -or $hit[0].status -ne 'pass') {
-              throw "$name must have a passing Windows execution"
-            }
-          }
 
       # If the BUILD failed there is nothing to run E2E against, and every
       # step below would fail for a reason that has nothing to do with it.
@@ -407,7 +378,7 @@ jobs:
         run: |
           $hash = (Get-FileHash -Algorithm SHA256 "build\release.zip").Hash.ToLowerInvariant()
           "$hash  release.zip" | Set-Content "build\release.zip.sha256"
-          & "$env:GITHUB_WORKSPACE\tests\candidate-install\smoke.ps1" -Archive "build\release.zip" -Sidecar "build\release.zip.sha256"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\candidate-install\smoke.ps1" -Archive "build\release.zip" -Sidecar "build\release.zip.sha256"
 
       # ── Phase 3: E2E Tests ─────────────────────────────────────
 
@@ -445,7 +416,7 @@ jobs:
       - name: "E2E-03: Quick Install Smoke"
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE\tests\scripts\test_quick_install.ps1"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\install\test_quick_install.ps1"
 
       - name: "E2E-04: Release Subos + d2x"
         shell: pwsh
@@ -485,10 +456,12 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-windows-unit
+          name: mtest-windows-unit
           path: |
-            target/xdev/
+            .mtest/
+            target/mtest/
             target/xtest-artifacts/
+          include-hidden-files: true
           if-no-files-found: ignore
 
       # The Luban OS app built above, for the WSL 2 lane's window tests.
@@ -516,6 +489,16 @@ jobs:
         run: |
           Write-Host "::error::unit tests failed (see the 'Build and run unit tests' step)"
           exit 1
+
+      # This CI group's gate: what only Windows proves ([ledger.windows], whose `hosts` is this
+      # system) is met by a passing case of this group; the other ledgers are the Linux group's
+      # and are noted, not judged, here.
+      - name: Gate (Windows' ledger)
+        if: always() && steps.unit.outcome == 'success'
+        shell: pwsh
+        run: |
+          mtest gate --group $env:GITHUB_RUN_ID --set full
+          exit $LASTEXITCODE
 
   # Luban OS on Windows, for real (part 4 §11.3): a Luban system in the Luban
   # host machine on the runner's WSL 2. The hosted runner has nested

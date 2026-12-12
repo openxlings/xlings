@@ -17,14 +17,12 @@ mcpp build -p luban-tool    # luban   -> .../bin/luban-tool/luban
 ## 测试
 
 ```bash
-mcpp test                   # unit and C++ end-to-end tests (tests/**/test_*.cpp)
-mcpp build -p xdev
-XDEV=$(find target -path '*/bin/xdev/xdev' | head -1)
-$XDEV doctor                # which capabilities this machine can test
-$XDEV test --suite lint     # the repository's rules (tools/lint_*.sh)
+mcpp test                   # every C++ test program (tests/, luban/tests/), built and run
+mtest run --set cxx         # the same through the mtest engine (xlings install), stored and reported
+mtest run --tag suite:lint  # the repository's rules (tools/lint_*.sh)
 ```
 
-新测试用 testkit 写成 C++（`XTEST`，每个测试一个隔离的 home）。每个测试写明它覆盖的需求（`tests/requirements.toml`）。
+测试是 mcpplibs.mtest 程序（`tests/support`，每个用例一个隔离的 home）。每个用例写明它覆盖的需求（`clause{"ID"}`、`tests/ledgers/`）；怎样写见 `tests/README.md`。
 在中国大陆运行 shell 测试套件时设置 `XLINGS_TEST_MIRROR=CN`，否则索引同步会一直等待连不上的主机。
 
 ## 发布构建

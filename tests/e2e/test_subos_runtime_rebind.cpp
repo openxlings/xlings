@@ -4,16 +4,17 @@
 // used to be refused ("nothing was changed") -- the activation was judged
 // against the old declaration -- and the new declaration was written anyway,
 // with exit code 0 and the view on the old version.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.subos.manifest;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -62,8 +63,7 @@ std::string active_(const tk::Home& home) {
 
 }  // namespace
 
-XTEST(SubosRuntimeRebind, TheDeclarationAndTheActiveVersionMoveTogether, .area = "subos",
-      .covers = {"RESULT-OUTCOME"}, .requires_ = {"xlings-bin", "linux"}) {
+E2E SubosRuntimeRebind__TheDeclarationAndTheActiveVersionMoveTogether{"SubosRuntimeRebind.TheDeclarationAndTheActiveVersionMoveTogether", tag{"area:subos"}, clause{"RESULT-OUTCOME"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("subos-runtime-rebind");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -80,24 +80,24 @@ XTEST(SubosRuntimeRebind, TheDeclarationAndTheActiveVersionMoveTogether, .area =
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // The store holds both; the SubOS declares and runs 2.44.3.
     for (const auto* v : {"fixture:glibc@2.44.2", "fixture:glibc@2.44.3"}) {
         const auto r = home.xlings({"install", v, "-y"});
-        ASSERT_EQ(r.exit_code, 0) << r.transcript();
+        expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     }
     const auto first = home.xlings({"subos", "runtime", "glibc@2.44.3", "default"});
-    ASSERT_EQ(first.exit_code, 0) << first.transcript();
-    ASSERT_EQ(declared_(home), "glibc@2.44.3") << first.transcript();
+    expect(fatal(eq(first.exit_code, 0))) << first.transcript();
+    expect(fatal(eq(declared_(home), "glibc@2.44.3"))) << first.transcript();
 
     // E3: rebinding to the other installed version succeeds, and the view
     // follows the declaration.
     const auto rebound = home.xlings({"subos", "runtime", "glibc@2.44.2", "default"});
     const auto out = rebound.transcript();
-    EXPECT_EQ(rebound.exit_code, 0) << out;
-    EXPECT_EQ(out.find("refused"), std::string::npos) << out;
-    EXPECT_EQ(declared_(home), "glibc@2.44.2") << out;
+    expect(eq(rebound.exit_code, 0)) << out;
+    expect(eq(out.find("refused"), std::string::npos)) << out;
+    expect(eq(declared_(home), "glibc@2.44.2")) << out;
     // The stored key keeps the package's index: fixture:<version>.
-    EXPECT_EQ(active_(home), "fixture:2.44.2") << out;
-}
+    expect(eq(active_(home), "fixture:2.44.2")) << out;
+}};

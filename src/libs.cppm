@@ -1,4 +1,4 @@
 export module xlings.libs;
 
-export import xlings.libs.json;
+export import nlohmann.json;
 export import xlings.libs.tinyhttps;

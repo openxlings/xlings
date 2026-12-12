@@ -7,14 +7,14 @@ module;
 // Whether it does depends on what else the TU imports, so it is not something
 // a reader can predict from this file -- naming the stream removes the
 // deduction rather than relying on the current import set.
-#include <cstdio>
 
 module xlings.core.xim.commands;
 
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
-import xlings.observe;
+import mcpplibs.mwrap.libc.macros;
+import luban.journal;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.xpkg;
@@ -37,19 +37,20 @@ import xlings.core.xim.overlay;
 // manifest reader living in xim, and this repo has paid for "the same decision
 // derived in two places" often enough to not add another.
 import xlings.subos.manifest;
-import xlings.subos.elevation;
+import xlings.subos.door;
 import xlings.subos.home_view;
 import xlings.core.log;
 import xlings.core.update_notice;
 import xlings.core.diag;
 import xlings.core.xvm.errors;
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.core.home.domain_producer_source;
 import xlings.core.profile;
 import xlings.runtime;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.i18n;
 import xlings.platform;
 import xlings.platform.target;
@@ -67,6 +68,8 @@ import xlings.core.destructive_log;
 import xlings.core.utils;
 import xlings.core.admin_steps;
 import xlings.core.abi;
+
+using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::xim {
 
@@ -100,11 +103,13 @@ enum class WhenNobodyCanAnswer {
 };
 
 // Returns true to proceed. On refusal it has already emitted the diagnostic;
-// `*rc` carries the exit code the command should return.
+// `*rc` carries the exit code the command should return. `again` is the command
+// that answers it (the one asked, with `-y`): what a refusal offers.
 bool confirmed_or_refused_(EventStream& stream, std::string id,
                            std::string question, std::string defaultValue,
                            std::string_view what,
-                           WhenNobodyCanAnswer policy, int* rc) {
+                           WhenNobodyCanAnswer policy, int* rc,
+                           std::string_view again = {}) {
     PromptEvent req;
     req.id = std::move(id);
     req.question = std::move(question);
@@ -131,7 +136,7 @@ bool confirmed_or_refused_(EventStream& stream, std::string id,
                 .code    = "cli.needs_confirmation",
                 .summary = "this needs confirmation, and there is nobody to ask",
                 .facts   = { { "what it would do", std::string(what) } },
-                .actions = { { "to proceed", "re-run with -y" } },
+                .actions = { { "to proceed", std::string(again) } },
                 .nothingChanged = true,
             });
             *rc = 2;
@@ -376,18 +381,18 @@ int cmd_why(const std::string& target, const std::string& dep,
         // what else the TU imports -- this file compiled under clang until an
         // unrelated import was added to it. Naming the stream removes the
         // deduction entirely.
-        std::println(stdout, "{}", json.value("package", std::string{}));
+        std::println(stdout(), "{}", json.value("package", std::string{}));
         for (const auto& d : json.value("deps", nlohmann::json::array())) {
             const auto spec = d.value("spec", std::string{});
             if (!dep.empty() && spec.find(dep) == std::string::npos) continue;
-            std::println(stdout, "  {}", spec);
-            std::println(stdout, "    resolved  {}   (source: {})",
+            std::println(stdout(), "  {}", spec);
+            std::println(stdout(), "    resolved  {}   (source: {})",
                          d.value("version", std::string{}),
                          d.value("source", std::string{}));
-            std::println(stdout, "    payload   {}",
+            std::println(stdout(), "    payload   {}",
                          Config::display_path(d.value("install_dir", std::string{})));
             for (const auto& l : d.value("libdirs", nlohmann::json::array())) {
-                std::println(stdout, "    libdir    {}",
+                std::println(stdout(), "    libdir    {}",
                              Config::display_path(l.get<std::string>()));
             }
         }
@@ -1053,7 +1058,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                         std::vector<diag::Action> actions{
                             { "name one", std::format("xlings install {}", options.front()) }};
                         if (more > 0)
-                            actions.push_back({ std::format("{} more", more), std::format("xlings search {}", target) });
+                            actions.push_back({ "the rest", std::format("xlings search {}", target) });
                         diag::emit({
                             .code    = "xim.ambiguous_target",
                             .summary = std::format(
@@ -1188,7 +1193,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 // at a terminal is, unless sudo needs no question.
                 const char* agentMode = std::getenv("XLINGS_AGENT_MODE");
                 const bool agent = agentMode && std::string_view(agentMode) == "1";
-                if (agent || (!subos::elevation::can_ask() && !platform::elevation_needs_no_question())) {
+                if (agent || (!subos::door::can_ask() && !subos::door::rights_without_question())) {
                     stream.emit(ErrorEvent{.code = ErrorCode::NeedsRoot,
                                            .message = list + " goes into the system's store, which needs the administrator",
                                            .recoverable = true,
@@ -1205,9 +1210,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 }
                 std::vector<std::string> argv{platform::get_executable_path().string(), "__store-add"};
                 argv.insert(argv.end(), missing.begin(), missing.end());
-                const int rc = subos::elevation::run(view, argv, "adding " + list + " to the system's store");
+                const int rc = subos::door::elevate(view, argv, "adding " + list + " to the system's store");
                 if (rc != 0) {
-                    stream.emit(ErrorEvent{.code = rc == subos::elevation::kNobodyToAsk ? ErrorCode::NeedsRoot : ErrorCode::Permission,
+                    stream.emit(ErrorEvent{.code = rc == subos::door::kNobodyToAsk ? ErrorCode::NeedsRoot : ErrorCode::Permission,
                                            .message = std::format("adding {} to the system's store did not finish (exit {})", list, rc),
                                            .recoverable = true,
                                            .hint = "run: " + command});
@@ -1218,7 +1223,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     }
 
     // Resolve dependencies
-    std::optional<observe::Timed> planTimed(std::in_place, "plan");
+    std::optional<luban::journal::Timed> planTimed(std::in_place, "plan");
     auto planResult = resolve(catalog, targetVec, platform, subos_version_of_);
     planTimed.reset();
     if (!planResult) {
@@ -1590,7 +1595,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     static std::atomic<int> installBatches{0};
     DownloadProgressSink dlSink = download_progress_sink(stream, std::format("install:{}", ++installBatches));
 
-    observe::Timed executeTimed("install (download, hooks, registration)");
+    luban::journal::Timed executeTimed("install (download, hooks, registration)");
     // Steps its recipes declared only an administrator may take: settled
     // once, after the install, never by a recipe's own sudo (part 3 §8.2).
     std::vector<admin_steps::Step> adminSteps;
@@ -1817,7 +1822,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // isn't locked out by EACCES. No-op for pure root / non-root installs
         // (lchown is metadata-only, so even large payload trees are cheap).
         if (Config::home_context().user_owned())
-            platform::chown_to_invoker(Config::paths().homeDir);
+            subos::door::give_to_invoker(Config::paths().homeDir);
     }
     // Per-package failures (download / extract / hook) are surfaced via
     // InstallPhase::Failed callbacks and recorded in `outcomes`;
@@ -2269,7 +2274,7 @@ int cmd_remove_resolved_(const std::string& target,
 
         // With a resolved payload the question is about THIS version
         // (removal_check); without one, by name, as before.
-        observe::Timed guardTimed("remove guard");
+        luban::journal::Timed guardTimed("remove guard");
         RemovalCheck check;
         if (match && !match->version.empty()) {
             const auto storeRoot = match->storeRoot.empty()
@@ -2334,13 +2339,14 @@ int cmd_remove_resolved_(const std::string& target,
                 "n",
                 std::format("remove {}{} from subos '{}'",
                             displayName, suffix, subos),
-                WhenNobodyCanAnswer::Refuse, &rc)) {
+                WhenNobodyCanAnswer::Refuse, &rc,
+                std::format("xlings remove {} --subos {}{} -y", target, subos, force ? " --force" : ""))) {
             return rc;
         }
     }
 
     Installer installer(catalog);
-    std::optional<observe::Timed> uninstallTimed(std::in_place, "uninstall");
+    std::optional<luban::journal::Timed> uninstallTimed(std::in_place, "uninstall");
     auto result = installer.uninstall(resolveTarget, force);
     uninstallTimed.reset();
     if (!result) {
@@ -2871,7 +2877,7 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
     // command stops before removing anything.
     std::vector<std::string> gone;
     for (const auto& root : Config::known_projects()) {
-        const auto statePath = root / ".xlings" / ".xlings.json";
+        const auto statePath = view::ProjectPlace{root}.state_file();
         std::error_code ec;
         if (!fs::exists(statePath, ec) && !ec) {
             gone.push_back(root.string());
@@ -2980,7 +2986,8 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
                 "n",
                 std::format("remove {} version(s) of {} older than {}", going.size(),
                             bareName, threshold),
-                WhenNobodyCanAnswer::Refuse, &rc)) {
+                WhenNobodyCanAnswer::Refuse, &rc,
+                std::format("xlings remove {} --older-than {} -y", bareName, threshold))) {
             return rc;
         }
     }
@@ -3239,9 +3246,9 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
                 .level   = diag::Level::Note,
                 .code    = "xim.subos_unreadable",
                 .summary = std::format(
-                    "{} subos could not be read and are not shown here: {}; "
-                    "see `xlings self doctor`",
+                    "{} subos could not be read and are not shown here: {}",
                     unreadableSubos.size(), names),
+                .actions = { { "see why", "xlings self doctor" } },
             });
         }
     }
@@ -3540,7 +3547,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                                        target),
                 .facts   = { diag::candidates("candidates", names, names.size()) },
                 .actions = more > 0 ? std::vector<diag::Action>{ { "name one", std::format("xlings info {}", names.front()) },
-                                                                { std::format("{} more", more), std::format("xlings search {}", target) } }
+                                                                { "the rest", std::format("xlings search {}", target) } }
                                     : std::vector<diag::Action>{ { "name one", std::format("xlings info {}", names.front()) } },
                 .nothingChanged = true,
             });

@@ -6,7 +6,7 @@ import xlings.core.subos.root;
 import std;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.subos.tools;
@@ -36,7 +36,7 @@ import xlings.subos.session;
 import xlings.subos.policy;
 import xlings.subos.policy_store;
 import xlings.subos.broker;
-import xlings.observe;
+import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
@@ -200,6 +200,17 @@ int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args,
         std::error_code ec;
         fs::create_directories(log.parent_path(), ec);
         std::ofstream(log, std::ios::app) << diagnostics;
+    }
+    if (answered > 0 && !said) {
+        // The guest failed and said nothing on the stream: what it wrote
+        // elsewhere is in the carrier's log, named here.
+        const auto log = Config::paths().homeDir / "logs" / "carriers" / at->carrier / "stderr.log";
+        stream.emit(ErrorEvent{.code = ErrorCode::Internal,
+                               .message = std::format("the {} host machine failed (exit {}) without saying why",
+                                                      b.carrier, answered),
+                               .recoverable = true,
+                               .hint = diagnostics.empty() ? std::string("luban status")
+                                                           : std::format("its output: {}", log.string())});
     }
     if (answered >= 0) return answered;
     if (!said) {

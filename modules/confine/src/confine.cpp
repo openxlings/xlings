@@ -292,6 +292,13 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
         }
     }
 
+    // The GPU a grant asked for and the host door did not give (H2): judged with the rest, so
+    // --no-degrade (or a policy's `needs`) refuses where it would otherwise enter without it.
+    for (auto it = s.degraded.begin(); it != s.degraded.end();) {
+        if (it->dimension != "gpu") { ++it; continue; }
+        unmet.push_back(*it);
+        it = s.degraded.erase(it);
+    }
     sp::Refusal refusal;
     for (auto& u : unmet) {
         if (u.need == policy::Need::Must) refusal.missing.push_back(u);
@@ -321,10 +328,9 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
     return s;
 }
 
-std::vector<std::string> launch_argv(const sp::SandboxSpec& s, std::optional<int> seccomp_fd,
-                                     const std::string& self) {
+std::vector<std::string> launch_argv(const sp::SandboxSpec& s, const std::string& self) {
     switch (s.backend) {
-    case sp::Backend::Bwrap: return provider::bwrap_argv(s, seccomp_fd);
+    case sp::Backend::Bwrap: return provider::bwrap_argv(s);
     case sp::Backend::Proot: return provider::proot_argv(s);
     case sp::Backend::Landlock:
     case sp::Backend::HomeRedirect: {

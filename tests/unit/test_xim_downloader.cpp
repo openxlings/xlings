@@ -3,14 +3,7 @@
 // Split out of the former single 12.7k-line test_main.cpp. Section order
 // and contents are unchanged; only the file boundary is new.
 
-#include <gtest/gtest.h>
-#include <iomanip>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
-#if !defined(_WIN32)
-#include <unistd.h>  // geteuid — AtomicWriteTest skips permission cases as root
-#endif
+
 
 import std;
 import xlings.i18n;
@@ -41,7 +34,7 @@ import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
 import xlings.subos.gpu;
@@ -54,6 +47,13 @@ import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
+import mcpplibs.os;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace os = mcpplibs::os;
+namespace cap = xlings::test::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -124,8 +124,7 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // ============================================================
 // xim downloader tests
 // ============================================================
-
-TEST(XimDownloaderTest, DownloadTaskExtractFilename) {
+UTest XimDownloaderTest__DownloadTaskExtractFilename{"XimDownloaderTest.DownloadTaskExtractFilename", [] {
     xlings::xim::DownloadTask task {
         .name = "test",
         .url = "https://example.com/path/to/file.tar.gz?token=abc",
@@ -134,29 +133,29 @@ TEST(XimDownloaderTest, DownloadTaskExtractFilename) {
     };
     // download_one would extract "file.tar.gz" from URL
     // We just verify the task structure is valid
-    EXPECT_EQ(task.name, "test");
-    EXPECT_FALSE(task.url.empty());
-}
+    expect(eq(task.name, "test"));
+    expect(!static_cast<bool>(task.url.empty()));
+}};
 
-TEST(XimDownloaderTest, ExtractArchiveBadFormat) {
+UTest XimDownloaderTest__ExtractArchiveBadFormat{"XimDownloaderTest.ExtractArchiveBadFormat", [] {
     namespace fs = std::filesystem;
     auto tmpDir = fs::temp_directory_path() / "xim_test_extract";
     auto result = xlings::xim::extract_archive("/tmp/nonexistent.xyz", tmpDir);
-    EXPECT_FALSE(result.has_value());
+    expect(!static_cast<bool>(result.has_value()));
     fs::remove_all(tmpDir);
-}
+}};
 
-TEST(XimDownloaderTest, DownloadAllEmpty) {
+UTest XimDownloaderTest__DownloadAllEmpty{"XimDownloaderTest.DownloadAllEmpty", [] {
     std::vector<xlings::xim::DownloadTask> tasks;
     xlings::xim::DownloaderConfig config;
     auto results = xlings::xim::download_all(tasks, config, nullptr, nullptr);
-    EXPECT_TRUE(results.empty());
-}
+    expect(static_cast<bool>(results.empty()));
+}};
 
 // HEAD-based cache sidecar (used when sha256 is unset). Round-trips a
 // minimal sidecar through the writer + parser and verifies missing-file
 // and malformed-line handling.
-TEST(XimDownloaderTest, MetaSidecarRoundTrip) {
+UTest XimDownloaderTest__MetaSidecarRoundTrip{"XimDownloaderTest.MetaSidecarRoundTrip", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_meta_sidecar_test";
     fs::create_directories(tmp);
@@ -168,21 +167,21 @@ TEST(XimDownloaderTest, MetaSidecarRoundTrip) {
     meta.lastModified = "Wed, 21 Oct 2015 07:28:00 GMT";
     meta.etag = "\"abc123\"";
 
-    ASSERT_TRUE(xlings::xim::write_meta_sidecar_(
+    expect(fatal(static_cast<bool>(xlings::xim::write_meta_sidecar_(
         path, meta, 1234,
         "test/1.0.0/linux/x86_64/url",
-        "https://example.test/payload.tar.gz"));
+        "https://example.test/payload.tar.gz"))));
     auto roundtrip = xlings::xim::read_meta_sidecar_(path);
-    ASSERT_TRUE(roundtrip.has_value());
-    EXPECT_EQ(roundtrip->format, 2);
-    EXPECT_TRUE(roundtrip->complete);
-    EXPECT_EQ(roundtrip->size, 1234);
-    EXPECT_EQ(roundtrip->cacheIdentity, "test/1.0.0/linux/x86_64/url");
-    EXPECT_EQ(roundtrip->lastModified, meta.lastModified);
-    EXPECT_EQ(roundtrip->etag, meta.etag);
+    expect(fatal(static_cast<bool>(roundtrip.has_value())));
+    expect(eq(roundtrip->format, 2));
+    expect(static_cast<bool>(roundtrip->complete));
+    expect(eq(roundtrip->size, 1234));
+    expect(eq(roundtrip->cacheIdentity, "test/1.0.0/linux/x86_64/url"));
+    expect(eq(roundtrip->lastModified, meta.lastModified));
+    expect(eq(roundtrip->etag, meta.etag));
 
     fs::remove(path);
-    EXPECT_FALSE(xlings::xim::read_meta_sidecar_(path).has_value());
+    expect(!static_cast<bool>(xlings::xim::read_meta_sidecar_(path).has_value()));
 
     // Malformed input: extra colons, blank lines, unknown keys all ignored
     {
@@ -193,14 +192,14 @@ TEST(XimDownloaderTest, MetaSidecarRoundTrip) {
         out << "no-colon-line\n";
     }
     auto m2 = xlings::xim::read_meta_sidecar_(path);
-    ASSERT_TRUE(m2.has_value());
-    EXPECT_EQ(m2->lastModified, "Mon, 01 Jan 2024 00:00:00 GMT");
-    EXPECT_TRUE(m2->etag.empty());
+    expect(fatal(static_cast<bool>(m2.has_value())));
+    expect(eq(m2->lastModified, "Mon, 01 Jan 2024 00:00:00 GMT"));
+    expect(static_cast<bool>(m2->etag.empty()));
 
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, HeadFailureRejectsLegacyNonEmptyCache) {
+UTest XimDownloaderTest__HeadFailureRejectsLegacyNonEmptyCache{"XimDownloaderTest.HeadFailureRejectsLegacyNonEmptyCache", [] {
     xlings::xim::CacheAdmissionInput_ input {
         .localSize = 114 * 1024,
         .headSucceeded = false,
@@ -210,12 +209,10 @@ TEST(XimDownloaderTest, HeadFailureRejectsLegacyNonEmptyCache) {
         .expectedCacheIdentity = "mcpp/0.0.81/linux/x86_64/xlings-res",
     };
 
-    EXPECT_EQ(
-        xlings::xim::decide_cache_admission_(input),
-        xlings::xim::CacheAdmission_::Redownload);
-}
+    expect(eq(xlings::xim::decide_cache_admission_(input), xlings::xim::CacheAdmission_::Redownload));
+}};
 
-TEST(XimDownloaderTest, HeadFailureAcceptsMatchingCommittedV2Cache) {
+UTest XimDownloaderTest__HeadFailureAcceptsMatchingCommittedV2Cache{"XimDownloaderTest.HeadFailureAcceptsMatchingCommittedV2Cache", [] {
     xlings::xim::CacheAdmissionInput_ input {
         .localSize = 12628937,
         .headSucceeded = false,
@@ -228,12 +225,10 @@ TEST(XimDownloaderTest, HeadFailureAcceptsMatchingCommittedV2Cache) {
         .expectedCacheIdentity = "mcpp/0.0.81/linux/x86_64/xlings-res",
     };
 
-    EXPECT_EQ(
-        xlings::xim::decide_cache_admission_(input),
-        xlings::xim::CacheAdmission_::OfflineUnverifiedHit);
-}
+    expect(eq(xlings::xim::decide_cache_admission_(input), xlings::xim::CacheAdmission_::OfflineUnverifiedHit));
+}};
 
-TEST(XimDownloaderTest, HeadFailureRejectsV2CacheWithWrongSizeOrIdentity) {
+UTest XimDownloaderTest__HeadFailureRejectsV2CacheWithWrongSizeOrIdentity{"XimDownloaderTest.HeadFailureRejectsV2CacheWithWrongSizeOrIdentity", [] {
     xlings::xim::CacheAdmissionInput_ input {
         .localSize = 114 * 1024,
         .headSucceeded = false,
@@ -246,12 +241,10 @@ TEST(XimDownloaderTest, HeadFailureRejectsV2CacheWithWrongSizeOrIdentity) {
         .expectedCacheIdentity = "mcpp/0.0.81/linux/x86_64/xlings-res",
     };
 
-    EXPECT_EQ(
-        xlings::xim::decide_cache_admission_(input),
-        xlings::xim::CacheAdmission_::Redownload);
-}
+    expect(eq(xlings::xim::decide_cache_admission_(input), xlings::xim::CacheAdmission_::Redownload));
+}};
 
-TEST(XimDownloaderTest, FailedTransferPreservesCommittedDestination) {
+UTest XimDownloaderTest__FailedTransferPreservesCommittedDestination{"XimDownloaderTest.FailedTransferPreservesCommittedDestination", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_transaction_failure";
     fs::remove_all(tmp);
@@ -281,16 +274,15 @@ TEST(XimDownloaderTest, FailedTransferPreservesCommittedDestination) {
     };
 
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
-    EXPECT_FALSE(result.success);
-    EXPECT_EQ(xlings::platform::read_file_to_string(destination.string()),
-              "previous-good-payload");
+    expect(!static_cast<bool>(result.success));
+    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     for (const auto& entry : fs::directory_iterator(tmp)) {
-        EXPECT_FALSE(entry.path().filename().string().contains(".part."));
+        expect(!static_cast<bool>(entry.path().filename().string().contains(".part.")));
     }
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, HashRejectedCandidateCommitsFallbackFromStaging) {
+UTest XimDownloaderTest__HashRejectedCandidateCommitsFallbackFromStaging{"XimDownloaderTest.HashRejectedCandidateCommitsFallbackFromStaging", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_transaction_fallback";
     fs::remove_all(tmp);
@@ -314,17 +306,16 @@ TEST(XimDownloaderTest, HashRejectedCandidateCommitsFallbackFromStaging) {
     };
 
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
-    ASSERT_TRUE(result.success) << result.error;
-    EXPECT_EQ(attempts, 2);
-    EXPECT_EQ(xlings::platform::read_file_to_string(result.localFile.string()),
-              goodPayload);
+    expect(fatal(static_cast<bool>(result.success))) << result.error;
+    expect(eq(attempts, 2));
+    expect(eq(xlings::platform::read_file_to_string(result.localFile.string()), goodPayload));
     for (const auto& entry : fs::directory_iterator(tmp)) {
-        EXPECT_FALSE(entry.path().filename().string().contains(".part."));
+        expect(!static_cast<bool>(entry.path().filename().string().contains(".part.")));
     }
     fs::remove_all(tmp);
-}
+}};
 
-TEST(TinyhttpsWrapperTest, ReturnsAcceptedCandidateTransferMetadata) {
+UTest TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsWrapperTest.ReturnsAcceptedCandidateTransferMetadata", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "tinyhttps_transfer_metadata";
     fs::remove_all(tmp);
@@ -347,16 +338,16 @@ TEST(TinyhttpsWrapperTest, ReturnsAcceptedCandidateTransferMetadata) {
     };
 
     auto result = xlings::tinyhttps::download_file(options);
-    ASSERT_TRUE(result.success) << result.error;
-    EXPECT_EQ(result.bytesWritten, 7);
-    ASSERT_TRUE(result.expectedBytes.has_value());
-    EXPECT_EQ(*result.expectedBytes, 7);
-    EXPECT_EQ(result.finalUrl, "https://cdn.test/final.bin");
-    EXPECT_EQ(result.etag, "etag-1");
+    expect(fatal(static_cast<bool>(result.success))) << result.error;
+    expect(eq(result.bytesWritten, 7));
+    expect(fatal(static_cast<bool>(result.expectedBytes.has_value())));
+    expect(eq(*result.expectedBytes, 7));
+    expect(eq(result.finalUrl, "https://cdn.test/final.bin"));
+    expect(eq(result.etag, "etag-1"));
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, RejectsIncompleteReportedTransferBeforeCommit) {
+UTest XimDownloaderTest__RejectsIncompleteReportedTransferBeforeCommit{"XimDownloaderTest.RejectsIncompleteReportedTransferBeforeCommit", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_incomplete_metadata";
     fs::remove_all(tmp);
@@ -381,14 +372,13 @@ TEST(XimDownloaderTest, RejectsIncompleteReportedTransferBeforeCommit) {
     };
 
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
-    EXPECT_FALSE(result.success);
-    EXPECT_NE(result.error.find("wrote 3 of 100 bytes"), std::string::npos);
-    EXPECT_EQ(xlings::platform::read_file_to_string(destination.string()),
-              "previous-good-payload");
+    expect(!static_cast<bool>(result.success));
+    expect(ne(result.error.find("wrote 3 of 100 bytes"), std::string::npos));
+    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource) {
+UTest XimDownloaderTest__ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource{"XimDownloaderTest.ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_local_failure";
     fs::remove_all(tmp);
@@ -415,17 +405,17 @@ TEST(XimDownloaderTest, ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource) {
     };
 
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
-    EXPECT_FALSE(result.success);
-    EXPECT_EQ(attempts, 1);
-    EXPECT_EQ(result.errorCode, "E_DISK_FULL");
-    EXPECT_FALSE(result.hint.empty());
-    EXPECT_EQ(result.error.find("sha256"), std::string::npos) << result.error;
-    EXPECT_NE(result.error.find("5 of 100 bytes reached the disk"), std::string::npos)
+    expect(!static_cast<bool>(result.success));
+    expect(eq(attempts, 1));
+    expect(eq(result.errorCode, "E_DISK_FULL"));
+    expect(!static_cast<bool>(result.hint.empty()));
+    expect(eq(result.error.find("sha256"), std::string::npos)) << result.error;
+    expect(ne(result.error.find("5 of 100 bytes reached the disk"), std::string::npos))
         << result.error;
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, PersistsAcceptedGetMetadataInCommittedSidecar) {
+UTest XimDownloaderTest__PersistsAcceptedGetMetadataInCommittedSidecar{"XimDownloaderTest.PersistsAcceptedGetMetadataInCommittedSidecar", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_get_metadata";
     fs::remove_all(tmp);
@@ -451,19 +441,19 @@ TEST(XimDownloaderTest, PersistsAcceptedGetMetadataInCommittedSidecar) {
     };
 
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
-    ASSERT_TRUE(result.success) << result.error;
+    expect(fatal(static_cast<bool>(result.success))) << result.error;
     auto sidecar = xlings::xim::read_meta_sidecar_(result.localFile.string() + ".meta");
-    ASSERT_TRUE(sidecar.has_value());
-    EXPECT_EQ(sidecar->format, 2);
-    EXPECT_TRUE(sidecar->complete);
-    EXPECT_EQ(sidecar->size, 7);
-    EXPECT_EQ(sidecar->etag, "etag-get");
-    EXPECT_EQ(sidecar->sourceUrl, "https://cdn.test/final.bin");
-    EXPECT_EQ(sidecar->cacheIdentity, task.cacheIdentity);
+    expect(fatal(static_cast<bool>(sidecar.has_value())));
+    expect(eq(sidecar->format, 2));
+    expect(static_cast<bool>(sidecar->complete));
+    expect(eq(sidecar->size, 7));
+    expect(eq(sidecar->etag, "etag-get"));
+    expect(eq(sidecar->sourceUrl, "https://cdn.test/final.bin"));
+    expect(eq(sidecar->cacheIdentity, task.cacheIdentity));
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, CancelledDownloadPreservesCommittedDestination) {
+UTest XimDownloaderTest__CancelledDownloadPreservesCommittedDestination{"XimDownloaderTest.CancelledDownloadPreservesCommittedDestination", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_transaction_cancel";
     fs::remove_all(tmp);
@@ -494,15 +484,14 @@ TEST(XimDownloaderTest, CancelledDownloadPreservesCommittedDestination) {
 
     auto result = xlings::xim::download_one(
         task, nullptr, &cancellation, &hooks);
-    EXPECT_FALSE(result.success);
-    EXPECT_EQ(result.error, "cancelled");
-    EXPECT_EQ(transfers, 0);
-    EXPECT_EQ(xlings::platform::read_file_to_string(destination.string()),
-              "previous-good-payload");
+    expect(!static_cast<bool>(result.success));
+    expect(eq(result.error, "cancelled"));
+    expect(eq(transfers, 0));
+    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, CommitFailureAfterBackupRestoresPreviousFile) {
+UTest XimDownloaderTest__CommitFailureAfterBackupRestoresPreviousFile{"XimDownloaderTest.CommitFailureAfterBackupRestoresPreviousFile", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_commit_restore";
     fs::remove_all(tmp);
@@ -513,16 +502,15 @@ TEST(XimDownloaderTest, CommitFailureAfterBackupRestoresPreviousFile) {
     std::ofstream(staging) << "replacement-payload";
 
     std::string error;
-    EXPECT_FALSE(xlings::xim::commit_staging_file_(
-        staging, destination, error, true));
-    EXPECT_EQ(error, "injected commit failure after backup");
-    EXPECT_EQ(xlings::platform::read_file_to_string(destination.string()),
-              "previous-good-payload");
-    EXPECT_TRUE(fs::exists(staging));
+    expect(!static_cast<bool>(xlings::xim::commit_staging_file_(
+        staging, destination, error, true)));
+    expect(eq(error, "injected commit failure after backup"));
+    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
+    expect(static_cast<bool>(fs::exists(staging)));
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, FileLockWaitsForOwnerAndHonorsCancellation) {
+UTest XimDownloaderTest__FileLockWaitsForOwnerAndHonorsCancellation{"XimDownloaderTest.FileLockWaitsForOwnerAndHonorsCancellation", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_file_lock";
     fs::remove_all(tmp);
@@ -531,13 +519,13 @@ TEST(XimDownloaderTest, FileLockWaitsForOwnerAndHonorsCancellation) {
 
     xlings::platform::FileLock owner;
     std::string error;
-    ASSERT_TRUE(owner.acquire(
-        path, std::chrono::seconds{1}, {}, error)) << error;
+    expect(fatal(static_cast<bool>(owner.acquire(
+        path, std::chrono::seconds{1}, {}, error)))) << error;
 
     xlings::platform::FileLock cancelledWaiter;
-    EXPECT_FALSE(cancelledWaiter.acquire(
-        path, std::chrono::seconds{1}, [] { return true; }, error));
-    EXPECT_EQ(error, "cancelled while waiting for cache lock");
+    expect(!static_cast<bool>(cancelledWaiter.acquire(
+        path, std::chrono::seconds{1}, [] { return true; }, error)));
+    expect(eq(error, "cancelled while waiting for cache lock"));
 
     std::jthread releaser([&] {
         std::this_thread::sleep_for(std::chrono::milliseconds{100});
@@ -546,17 +534,15 @@ TEST(XimDownloaderTest, FileLockWaitsForOwnerAndHonorsCancellation) {
     xlings::platform::FileLock waiter;
     error.clear();
     auto start = std::chrono::steady_clock::now();
-    ASSERT_TRUE(waiter.acquire(
-        path, std::chrono::seconds{1}, {}, error)) << error;
-    EXPECT_GE(
-        std::chrono::steady_clock::now() - start,
-        std::chrono::milliseconds{50});
+    expect(fatal(static_cast<bool>(waiter.acquire(
+        path, std::chrono::seconds{1}, {}, error)))) << error;
+    expect(ge(std::chrono::steady_clock::now() - start, std::chrono::milliseconds{50}));
     waiter.release();
     releaser.join();
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, FileLockSerializesIndependentProcesses) {
+UTest XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTest.FileLockSerializesIndependentProcesses", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path()
         / std::format("xim_download_process_lock_{}", xlings::platform::get_pid());
@@ -564,20 +550,15 @@ TEST(XimDownloaderTest, FileLockSerializesIndependentProcesses) {
     fs::create_directories(tmp);
     auto lock_path = tmp / "payload.lock";
     auto ready_path = tmp / "child.ready";
-    auto executable = xlings::platform::get_executable_path();
-    ASSERT_FALSE(executable.empty());
-
-    auto command = std::format(
-        "\"{}\" --file-lock-child \"{}\" \"{}\"",
-        executable.string(), lock_path.string(), ready_path.string());
-#ifdef _WIN32
-    // spawn_command invokes cmd.exe /c. Its parser removes one outer quote
-    // pair, so preserve the quotes around the executable and arguments by
+    std::string command;
+    for (const auto& word : child_command("file-lock-child", std::vector<std::string>{lock_path.string(), ready_path.string()}))
+        command += (command.empty() ? "" : " ") + std::format("\"{}\"", word);
+    // spawn_command invokes cmd.exe /c on Windows. Its parser removes one outer
+    // quote pair, so preserve the quotes around the executable and arguments by
     // wrapping the complete command once more.
-    command = "\"" + command + "\"";
-#endif
+    if constexpr (os::is_windows) command = "\"" + command + "\"";
     auto child = xlings::platform::spawn_command(command);
-    ASSERT_GT(child.pid, 0);
+    expect(fatal(gt(child.pid, 0)));
 
     auto ready_deadline = std::chrono::steady_clock::now()
         + std::chrono::seconds{3};
@@ -598,15 +579,15 @@ TEST(XimDownloaderTest, FileLockSerializesIndependentProcesses) {
     auto [child_status, child_output] = xlings::platform::wait_or_kill(
         child, nullptr, std::chrono::seconds{3});
 
-    EXPECT_TRUE(fs::exists(ready_path)) << child_output;
-    EXPECT_TRUE(acquired) << error << "\n" << child_output;
-    EXPECT_GE(waited, std::chrono::milliseconds{150});
-    EXPECT_EQ(child_status, 0) << child_output;
+    expect(static_cast<bool>(fs::exists(ready_path))) << child_output;
+    expect(static_cast<bool>(acquired)) << error << "\n" << child_output;
+    expect(ge(waited, std::chrono::milliseconds{150}));
+    expect(eq(child_status, 0)) << child_output;
     waiter.release();
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimInstallerResourceTest, ResolvesXlingsResSourceAndFinalRefVersion) {
+UTest XimInstallerResourceTest__ResolvesXlingsResSourceAndFinalRefVersion{"XimInstallerResourceTest.ResolvesXlingsResSourceAndFinalRefVersion", [] {
     mcpplibs::xpkg::PlatformMatrix matrix;
     matrix.source = "xlings-res";
     matrix.entries["linux"]["latest"].ref = "1.0.0";
@@ -614,15 +595,14 @@ TEST(XimInstallerResourceTest, ResolvesXlingsResSourceAndFinalRefVersion) {
 
     auto resolved = xlings::xim::detail_::resolve_download_resource_(
         matrix, "tool", "latest", "linux", "amd64", "GLOBAL");
-    ASSERT_TRUE(resolved.has_value()) << resolved.error();
-    EXPECT_EQ(resolved->version, "1.0.0");
-    EXPECT_EQ(resolved->sha256, "hash-x86");
-    EXPECT_TRUE(resolved->useResFallbacks);
-    EXPECT_NE(resolved->url.find("/tool/releases/download/1.0.0/"),
-              std::string::npos);
-}
+    expect(fatal(static_cast<bool>(resolved.has_value()))) << resolved.error();
+    expect(eq(resolved->version, "1.0.0"));
+    expect(eq(resolved->sha256, "hash-x86"));
+    expect(static_cast<bool>(resolved->useResFallbacks));
+    expect(ne(resolved->url.find("/tool/releases/download/1.0.0/"), std::string::npos));
+}};
 
-TEST(XimInstallerResourceTest, ResolvesTemplateAliasAndPreferredMirror) {
+UTest XimInstallerResourceTest__ResolvesTemplateAliasAndPreferredMirror{"XimInstallerResourceTest.ResolvesTemplateAliasAndPreferredMirror", [] {
     mcpplibs::xpkg::PlatformMatrix matrix;
     matrix.source = "https://origin.test/${version}/tool-${arch_alias}.${ext}";
     auto& resource = matrix.entries["linux"]["2.0.0"];
@@ -632,13 +612,13 @@ TEST(XimInstallerResourceTest, ResolvesTemplateAliasAndPreferredMirror) {
 
     auto resolved = xlings::xim::detail_::resolve_download_resource_(
         matrix, "tool", "2.0.0", "linux", "x86_64", "CN");
-    ASSERT_TRUE(resolved.has_value()) << resolved.error();
-    EXPECT_EQ(resolved->url, "https://cn.test/2.0.0/tool-amd64.tar.gz");
-    EXPECT_EQ(resolved->sha256, "hash-x86");
-    EXPECT_FALSE(resolved->useResFallbacks);
-}
+    expect(fatal(static_cast<bool>(resolved.has_value()))) << resolved.error();
+    expect(eq(resolved->url, "https://cn.test/2.0.0/tool-amd64.tar.gz"));
+    expect(eq(resolved->sha256, "hash-x86"));
+    expect(!static_cast<bool>(resolved->useResFallbacks));
+}};
 
-TEST(XimInstallerResourceTest, ResolvesGlobalCnSourceMapAndPreferredRegion) {
+UTest XimInstallerResourceTest__ResolvesGlobalCnSourceMapAndPreferredRegion{"XimInstallerResourceTest.ResolvesGlobalCnSourceMapAndPreferredRegion", [] {
     mcpplibs::xpkg::PlatformMatrix matrix;
     matrix.source = "https://github.com/neovim/neovim/releases/download/v${version}/nvim-${arch_alias}.tar.gz";
     matrix.source_mirrors = {
@@ -651,25 +631,23 @@ TEST(XimInstallerResourceTest, ResolvesGlobalCnSourceMapAndPreferredRegion) {
 
     auto global = xlings::xim::detail_::resolve_download_resource_(
         matrix, "nvim", "0.12.4", "linux", "x86_64", "GLOBAL");
-    ASSERT_TRUE(global.has_value()) << global.error();
-    EXPECT_EQ(global->url,
-              "https://github.com/neovim/neovim/releases/download/v0.12.4/nvim-x86_64.tar.gz");
-    EXPECT_EQ(global->mirrors.at("CN"),
-              "https://gitcode.com/xlings-res/nvim/releases/download/0.12.4/nvim-x86_64.tar.gz");
+    expect(fatal(static_cast<bool>(global.has_value()))) << global.error();
+    expect(eq(global->url, "https://github.com/neovim/neovim/releases/download/v0.12.4/nvim-x86_64.tar.gz"));
+    expect(eq(global->mirrors.at("CN"), "https://gitcode.com/xlings-res/nvim/releases/download/0.12.4/nvim-x86_64.tar.gz"));
 
     auto cn = xlings::xim::detail_::resolve_download_resource_(
         matrix, "nvim", "0.12.4", "linux", "x86_64", "CN");
-    ASSERT_TRUE(cn.has_value()) << cn.error();
-    EXPECT_EQ(cn->url, global->mirrors.at("CN"));
-}
+    expect(fatal(static_cast<bool>(cn.has_value()))) << cn.error();
+    expect(eq(cn->url, global->mirrors.at("CN")));
+}};
 
-TEST(XimInstallerResourceTest, PreservesLegacyXlingsResAndFailsClosedOnArchMiss) {
+UTest XimInstallerResourceTest__PreservesLegacyXlingsResAndFailsClosedOnArchMiss{"XimInstallerResourceTest.PreservesLegacyXlingsResAndFailsClosedOnArchMiss", [] {
     mcpplibs::xpkg::PlatformMatrix legacy;
     legacy.entries["linux"]["1.0.0"].url = "XLINGS_RES";
     auto resolved = xlings::xim::detail_::resolve_download_resource_(
         legacy, "legacy", "1.0.0", "linux", "x86_64", "GLOBAL");
-    ASSERT_TRUE(resolved.has_value()) << resolved.error();
-    EXPECT_TRUE(resolved->useResFallbacks);
+    expect(fatal(static_cast<bool>(resolved.has_value()))) << resolved.error();
+    expect(static_cast<bool>(resolved->useResFallbacks));
 
     mcpplibs::xpkg::PlatformMatrix per_arch;
     per_arch.entries["linux"]["1.0.0"].archs["x86_64"] = {
@@ -678,10 +656,10 @@ TEST(XimInstallerResourceTest, PreservesLegacyXlingsResAndFailsClosedOnArchMiss)
     };
     auto missing = xlings::xim::detail_::resolve_download_resource_(
         per_arch, "tool", "1.0.0", "linux", "aarch64", "GLOBAL");
-    EXPECT_FALSE(missing.has_value());
-}
+    expect(!static_cast<bool>(missing.has_value()));
+}};
 
-TEST(XimDownloaderTest, RecoveryRestoresBackupWhenLiveIsMissing) {
+UTest XimDownloaderTest__RecoveryRestoresBackupWhenLiveIsMissing{"XimDownloaderTest.RecoveryRestoresBackupWhenLiveIsMissing", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_recover_backup";
     fs::remove_all(tmp);
@@ -693,16 +671,15 @@ TEST(XimDownloaderTest, RecoveryRestoresBackupWhenLiveIsMissing) {
     std::ofstream(staging) << "partial";
 
     std::string error;
-    ASSERT_TRUE(xlings::xim::recover_download_transaction_(
-        destination, error)) << error;
-    EXPECT_EQ(xlings::platform::read_file_to_string(destination.string()),
-              "previous-good-payload");
-    EXPECT_FALSE(fs::exists(backup));
-    EXPECT_FALSE(fs::exists(staging));
+    expect(fatal(static_cast<bool>(xlings::xim::recover_download_transaction_(
+        destination, error)))) << error;
+    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
+    expect(!static_cast<bool>(fs::exists(backup)));
+    expect(!static_cast<bool>(fs::exists(staging)));
     fs::remove_all(tmp);
-}
+}};
 
-TEST(XimDownloaderTest, RecoveryKeepsLiveAndRemovesStaleBackup) {
+UTest XimDownloaderTest__RecoveryKeepsLiveAndRemovesStaleBackup{"XimDownloaderTest.RecoveryKeepsLiveAndRemovesStaleBackup", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "xim_download_recover_live";
     fs::remove_all(tmp);
@@ -713,33 +690,27 @@ TEST(XimDownloaderTest, RecoveryKeepsLiveAndRemovesStaleBackup) {
     std::ofstream(backup) << "previous-payload";
 
     std::string error;
-    ASSERT_TRUE(xlings::xim::recover_download_transaction_(
-        destination, error)) << error;
-    EXPECT_EQ(xlings::platform::read_file_to_string(destination.string()),
-              "committed-payload");
-    EXPECT_FALSE(fs::exists(backup));
+    expect(fatal(static_cast<bool>(xlings::xim::recover_download_transaction_(
+        destination, error)))) << error;
+    expect(eq(xlings::platform::read_file_to_string(destination.string()), "committed-payload"));
+    expect(!static_cast<bool>(fs::exists(backup)));
     fs::remove_all(tmp);
-}
+}};
 
 
 // ============================================================
 
 // The lock test re-executes this binary, so the child mode has to live in
 // the same translation unit.
-#ifndef XLINGS_USE_GTEST_MAIN
-int main(int argc, char** argv) {
-    if (argc == 4 && std::string_view(argv[1]) == "--file-lock-child") {
-        xlings::platform::FileLock lock;
-        std::string error;
-        if (!lock.acquire(argv[2], std::chrono::seconds{2}, {}, error)) {
-            std::cerr << error << '\n';
-            return 2;
-        }
-        std::ofstream(argv[3]) << "ready";
-        std::this_thread::sleep_for(std::chrono::milliseconds{400});
-        return 0;
+child file_lock_child{"file-lock-child", [](std::vector<std::string> args) {
+    if (args.size() != 2) return 64;
+    xlings::platform::FileLock lock;
+    std::string error;
+    if (!lock.acquire(args[0], std::chrono::seconds{2}, {}, error)) {
+        std::cerr << error << '\n';
+        return 2;
     }
-    ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
-}
-#endif
+    std::ofstream(args[1]) << "ready";
+    std::this_thread::sleep_for(std::chrono::milliseconds{400});
+    return 0;
+}};

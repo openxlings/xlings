@@ -3,7 +3,7 @@
 module luban.os;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import imkit;
 import tray;
 import luban.service;
@@ -18,7 +18,7 @@ import xlings.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
 import xlings.libs.sha512;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.target;
 import luban.compat;
@@ -287,7 +287,7 @@ int run(int argc, char* argv[]) {
         const auto log = a.home / "logs" / "luban-os.log";
         platform::divert_stderr_lines([](std::string_view line) { return line.find("imDefLkup.c") != std::string_view::npos; },
                                       [log](std::string_view line) {
-                                          std::ofstream(log, std::ios::app) << xlings::observe::utc_now() << " xlib: " << line;
+                                          std::ofstream(log, std::ios::app) << luban::journal::utc_now() << " xlib: " << line;
                                       });
     }
     auto window = host::Window::open(o);

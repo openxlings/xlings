@@ -12,8 +12,8 @@ export import luban.service.settings;
 export import luban.service.capabilities;
 import std;
 import xlings.i18n;
-import xlings.libs.json;
-import opencaps;
+import nlohmann.json;
+import luban.opencaps;
 
 export namespace luban::service {
 
@@ -72,7 +72,7 @@ struct Environment {
     nlohmann::json manifest = nlohmann::json::object();
 };
 
-// What this luban provides (design 2026-10-18 §9; luban/specs/opencaps): the
+// What this luban provides (design 2026-10-18 §9; base/specs/opencaps): the
 // root layout it reads, the manifest fields it knows.
 opencaps::Provides luban_provides();
 

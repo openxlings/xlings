@@ -270,8 +270,8 @@ diag::Diagnostic not_in_subos(const NotInSubos& what) {
             // know which version was asked for -- the shim's own diagnostic
             // does and says `name@version`. Saying "{} is the version ..."
             // here made the package name stand where a version belongs.
-            ? std::format("this project asks for a version of {} that is not "
-                          "installed yet", what.target)
+            ? std::format("{} asks for a version of {} that is not "
+                          "installed yet", what.declarer.empty() ? "this project" : what.declarer, what.target)
             : std::format("{} is not installed in this subos ({})",
                           what.target,
                           what.subos.empty() ? "default" : what.subos),
@@ -285,22 +285,9 @@ diag::Diagnostic not_in_subos(const NotInSubos& what) {
                 "installed", what.versionsElsewhere, 2,
                 std::format("xlings list {}", what.target)));
         }
-        d.actions.push_back({ "set this project up", "xlings install" });
+        d.actions.push_back({ what.declarer == "this environment" ? "set this environment up" : "set this project up",
+                              "xlings install" });
         return d;
-    }
-
-    // Naming the subos that DO have it is worth more than listing versions,
-    // because it turns "why is this missing" into a two-word answer, so it
-    // goes first when the caller bothered to look.
-    if (!what.otherSubos.empty()) {
-        std::string list;
-        for (const auto& n : what.otherSubos) {
-            if (!list.empty()) list += ", ";
-            list += n;
-        }
-        d.facts.push_back({ "installed in subos", std::move(list) });
-        d.actions.push_back({ "switch there",
-            std::format("xlings subos use {}", what.otherSubos.front()) });
     }
 
     if (!what.versionsElsewhere.empty()) {

@@ -63,7 +63,7 @@ env:
   # ⚠️ Do not move it back below 2026.8.27.2 without re-running that probe:
   # this is the pin that decides whether a packaging revision can ever be
   # published for a runtime package again.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
 
 jobs:
   native-contracts:
@@ -88,7 +88,7 @@ jobs:
           XLINGS_BIN="$bin" bash tests/e2e/aarch64_compat_contract_test.sh
       - name: Candidate cold-home and aarch64 fail-closed lifecycle
         run: |
-          bash tests/candidate-install/smoke.sh \
+          bash tests/e2e/candidate-install/smoke.sh \
             candidate/*.tar.gz candidate/*.tar.gz.sha256
 
   # Luban images on aarch64 (the aarch64 design §4): the candidate exports
@@ -102,8 +102,6 @@ jobs:
     if: vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
-    env:
-      XDEV_LANE: linux-aarch64-images
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

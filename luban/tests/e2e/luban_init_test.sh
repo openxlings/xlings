@@ -4,7 +4,6 @@
 # nothing of the frontend. As luban-init it refuses to run as anything but a
 # machine's first process; as luban it is the Luban tool, released with (and
 # versioned as) the xlings next to it.
-# xtest: covers=LUBAN-INIT,LUBAN-TOOL-SHIPPED requires=linux
 set -euo pipefail
 tarball="${1:?usage: luban_init_test.sh <release tarball>}"
 work="$(mktemp -d)"

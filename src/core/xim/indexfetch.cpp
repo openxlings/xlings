@@ -1,7 +1,7 @@
 module xlings.core.xim.indexfetch;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.tinyhttps;
 import xlings.libs.sha256;
 import xlings.core.log;

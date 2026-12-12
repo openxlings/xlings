@@ -2,8 +2,8 @@ module xlings.subos.userdata;
 
 import std;
 import xlings.platform;
-import xlings.guard;
-import xlings.observe;
+import luban.guard;
+import luban.journal;
 import xlings.subos.home_view;
 
 namespace fs = std::filesystem;
@@ -16,8 +16,8 @@ namespace xlings::subos::userdata {
 // shim) sits in a SubOS, and it is not the user's.
 Census census(const fs::path& dir) {
     Census c;
-    c.home = observe::destructive::measure(dir / "home");
-    const auto image = observe::destructive::measure(dir / "home.img");
+    c.home = luban::journal::destructive::measure(dir / "home");
+    const auto image = luban::journal::destructive::measure(dir / "home.img");
     c.home.bytes += image.bytes;
     c.home.files += image.files;
 
@@ -46,7 +46,7 @@ Census census(const fs::path& dir) {
 
 std::string describe(const Census& c) {
     std::string out = std::format("home {} in {} file(s)",
-                                  observe::destructive::human_bytes(c.home.bytes),
+                                  luban::journal::destructive::human_bytes(c.home.bytes),
                                   c.home.files);
     if (c.otherFiles > 0) {
         out += std::format(", plus {} other file(s) outside home/", c.otherFiles);
@@ -90,11 +90,11 @@ std::optional<fs::path> mount_under(const fs::path& dir) {
 }  // namespace
 
 // The one way a whole SubOS directory is deleted. It takes a UserConfirmed,
-// which only guard::ask() can produce -- so a repair, an upgrade or a
+// which only luban::guard::ask() can produce -- so a repair, an upgrade or a
 // rollback cannot reach it.
 std::expected<void, std::string>
 delete_subos(const HomeView& home, const fs::path& dir, std::string_view op,
-             const guard::UserConfirmed& confirmed) {
+             const luban::guard::UserConfirmed& confirmed) {
     std::error_code ec;
     if (fs::is_symlink(dir, ec)) {
         return std::unexpected(std::format(
@@ -115,9 +115,9 @@ delete_subos(const HomeView& home, const fs::path& dir, std::string_view op,
             "(`xlings subos stop {}`) or unmount it first",
             dir.string(), mount->string(), name));
     }
-    const auto size = observe::destructive::measure(target);
+    const auto size = luban::journal::destructive::measure(target);
     fs::remove_all(target, ec);  // subos-remove-all-ok: THE deletion entry point; caller holds UserConfirmed
-    observe::destructive::record(home.home, {
+    luban::journal::destructive::record(home.home, {
         .op = std::string(op),
         .path = target,
         .bytes = size.bytes,

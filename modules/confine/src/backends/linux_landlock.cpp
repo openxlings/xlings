@@ -69,7 +69,7 @@ Implementation linux_landlock() {
         s.env["TMPDIR"] = posix(i.instance_dir / "tmp");
         s.env["PATH"] = std::format("{0}/subos/{1}/bin:{0}/bin:/usr/local/bin:/usr/bin:/bin",
                                     posix(home.home), i.instance);
-        s.env["XLINGS_BROKER_SOCKET"] = posix(home.broker_socket(i.instance));
+        s.env["XLINGS_BROKER_SOCKET"] = posix(home.broker_name(i.instance));
         if (s.clear_env) {
             s.env["USER"] = i.id.user;
             s.env["LOGNAME"] = i.id.user;

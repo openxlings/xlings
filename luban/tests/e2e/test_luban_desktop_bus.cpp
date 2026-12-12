@@ -5,12 +5,9 @@
 // under the system's path. Here the desktop is xdesk as built, run in this
 // host's environment (`--here`): what the bus and the displays do, without a
 // system to install.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import luban.vm;
 import xbus.address;
@@ -19,7 +16,11 @@ import openhal.display;
 import openhal.emu;
 import openbus;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace std::chrono_literals;
@@ -194,72 +195,71 @@ struct Desk {
 // A covered window's bookmark comes out from under the window over it, at
 // its right edge -- a ribbon under a book's cover, in its own colour (design
 // 2026-10-24 §9.4, S6): its root under the cover, the rest on the screen.
-XTEST(LubanDesktopBus, ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt, .area = "luban", .covers = {"XDESK-BOOKMARK-TABS"},
-      .requires_ = {"linux", "xlings-bin"}) {
+E2E LubanDesktopBus__ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt{"LubanDesktopBus.ACoveredWindowsBookmarkComesOutFromUnderTheWindowOverIt", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-BOOKMARK-TABS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
-    if (!luban || !xdesk) GTEST_SKIP() << "no luban or xdesk beside the xlings under test";
+    if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
     // Two of a fixed size: they float, in the middle, the newest above -- the small one wholly under the big one.
     Desk d("luban-desktop-bookmark", *luban, *xdesk, {{"40c040", 200, 150, 0, true}, {"4040c0", 560, 380, 800, true}}, "1024x640",
            R"({"wuxian": 1, "workspaces": [{"id": 1, "rule": "stack"}]})");
-    ASSERT_FALSE(d.display.empty()) << "the desktop did not come";
+    expect(fatal(!static_cast<bool>(d.display.empty()))) << "the desktop did not come";
     // Both there and one covered (a slow machine maps the second a moment after its bookmark).
     const auto s = d.until([](const Json& s) {
         return s.value("bookmarks", Json::array()).size() == 1 && s.value("windows", Json::array()).size() == 2;
     }, 150);
-    ASSERT_EQ(s.value("bookmarks", Json::array()).size(), 1u) << s.value("windows", Json::array()).dump();
+    expect(fatal(eq(s.value("bookmarks", Json::array()).size(), 1u))) << s.value("windows", Json::array()).dump();
     // The cover: the widest of the two (the other is wholly under it).
     Json cover;
     for (const auto& w : s["windows"])
         if (cover.is_null() || w["rect"][2].get<double>() > cover["rect"][2].get<double>()) cover = w;
-    ASSERT_FALSE(cover.is_null()) << s["windows"].dump();
+    expect(fatal(!static_cast<bool>(cover.is_null()))) << s["windows"].dump();
     const auto tab = s["bookmarks"][0]["tab"];
     const double right = cover["rect"][0].get<double>() + cover["rect"][2].get<double>();
     // What shows of it begins at the cover's edge; its root is under the cover.
-    EXPECT_NEAR(tab[0].get<double>(), right, 1.5) << tab.dump() << " " << cover.dump();
-    EXPECT_GT(tab[2].get<double>(), 20);
+    expect(near(tab[0].get<double>(), right, 1.5)) << tab.dump() << " " << cover.dump();
+    expect(gt(tab[2].get<double>(), 20));
     std::this_thread::sleep_for(500ms);
     const auto png = d.capture();
-    ASSERT_TRUE(png.starts_with("\x89PNG"));
+    expect(fatal(static_cast<bool>(png.starts_with("\x89PNG"))));
     tk::write_file(tk::artifacts_dir() / "desktop-bus-bookmark.png", png);
-}
+}};
 
 // The settings are a window of their own (design 2026-10-24 §9.6, S7): opened
 // at a page, it is laid out as any window, its page is clicked, its keys are
 // its own, Esc closes it, and it comes back at the page asked.
-XTEST(LubanDesktopBus, TheSettingsAreAWindowOfTheirOwn, .area = "luban", .covers = {"XDESK-SETTINGS-APP"}, .requires_ = {"linux", "xlings-bin"}) {
+E2E LubanDesktopBus__TheSettingsAreAWindowOfTheirOwn{"LubanDesktopBus.TheSettingsAreAWindowOfTheirOwn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-SETTINGS-APP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
-    if (!luban || !xdesk) GTEST_SKIP() << "no luban or xdesk beside the xlings under test";
+    if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
     Desk d("luban-desktop-settings", *luban, *xdesk, {}, "1024x640");
-    ASSERT_FALSE(d.display.empty()) << "the desktop did not come";
+    expect(fatal(!static_cast<bool>(d.display.empty()))) << "the desktop did not come";
     const auto control = luban::vm::system_bus_root("box") + "/service/xdesk/control";
-    ASSERT_TRUE(d.node->call(control, R"({"settings": "layout"})", 5s));
+    expect(fatal(static_cast<bool>(d.node->call(control, R"({"settings": "layout"})", 5s))));
     auto s = d.until([](const Json& s) { return s["overlays"].contains("settings"); });
-    ASSERT_TRUE(s["overlays"].contains("settings")) << s["overlays"].dump();
-    EXPECT_EQ(s["overlays"]["open"], "none") << "not an overlay";
-    EXPECT_EQ(s["overlays"]["settings"]["page"], "layout");
+    expect(fatal(static_cast<bool>(s["overlays"].contains("settings")))) << s["overlays"].dump();
+    expect(eq(s["overlays"]["open"], "none")) << "not an overlay";
+    expect(eq(s["overlays"]["settings"]["page"], "layout"));
     const auto id = s["overlays"]["settings"]["window"].get<double>();
     Json win;
     for (const auto& w : s["windows"])
         if (w["id"].get<double>() == id) win = w;
-    ASSERT_FALSE(win.is_null()) << s["windows"].dump();
-    EXPECT_EQ(win["app_id"], "xdesk-settings");
-    EXPECT_TRUE(win["focused"].get<bool>());
+    expect(fatal(!static_cast<bool>(win.is_null()))) << s["windows"].dump();
+    expect(eq(win["app_id"], "xdesk-settings"));
+    expect(static_cast<bool>(win["focused"].get<bool>()));
     std::this_thread::sleep_for(500ms);
     tk::write_file(tk::artifacts_dir() / "desktop-bus-settings.png", d.capture());
     // Its pages are on its left: Tab goes to the next one (its keys are its own).
-    ASSERT_TRUE(d.input(R"([{"key": "Tab"}])"));
+    expect(fatal(static_cast<bool>(d.input(R"([{"key": "Tab"}])"))));
     s = d.until([](const Json& s) { return s["overlays"].contains("settings") && s["overlays"]["settings"]["page"] == "appearance"; }, 30);
-    EXPECT_EQ(s["overlays"]["settings"]["page"], "appearance");
+    expect(eq(s["overlays"]["settings"]["page"], "appearance"));
     // Esc: closed, the window gone; asked again, it comes at the page asked.
-    ASSERT_TRUE(d.input(R"([{"key": "Escape"}])"));
+    expect(fatal(static_cast<bool>(d.input(R"([{"key": "Escape"}])"))));
     s = d.until([](const Json& s) { return !s["overlays"].contains("settings") && s["windows"].empty(); }, 50);
-    EXPECT_FALSE(s["overlays"].contains("settings")) << s["overlays"].dump();
-    ASSERT_TRUE(d.node->call(control, R"({"settings": "about"})", 5s));
+    expect(!static_cast<bool>(s["overlays"].contains("settings"))) << s["overlays"].dump();
+    expect(fatal(static_cast<bool>(d.node->call(control, R"({"settings": "about"})", 5s))));
     s = d.until([](const Json& s) { return s["overlays"].contains("settings"); });
-    EXPECT_EQ(s["overlays"]["settings"]["page"], "about");
-}
+    expect(eq(s["overlays"]["settings"]["page"], "about"));
+}};
 
 // A pixel of a PNG of ours (stored rows, filter 0, RGB): its colour.
 std::array<int, 3> png_at_(const std::string& png, int width, int x, int y) {
@@ -291,23 +291,23 @@ std::array<int, 3> png_at_(const std::string& png, int width, int x, int y) {
 // The wallpaper (design 2026-10-24 §9.7, S8): a colour of the settings', a
 // workspace's own; the engine on the background layer, moving; paused while
 // a window covers the screen.
-XTEST(LubanDesktopBus, TheWallpaperIsAColourAPictureOrTheEngine, .area = "luban", .covers = {"XDESK-WALLPAPER"}, .requires_ = {"linux", "xlings-bin"}) {
+E2E LubanDesktopBus__TheWallpaperIsAColourAPictureOrTheEngine{"LubanDesktopBus.TheWallpaperIsAColourAPictureOrTheEngine", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WALLPAPER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
-    if (!luban || !xdesk) GTEST_SKIP() << "no luban or xdesk beside the xlings under test";
+    if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
     {
         Desk d("luban-desktop-paper", *luban, *xdesk, {}, "800x500", {}, "[wallpaper]\nkind = solid\ncolour = #203826\n");
-        ASSERT_FALSE(d.display.empty());
+        expect(fatal(!static_cast<bool>(d.display.empty())));
         std::this_thread::sleep_for(1500ms);
         const auto png = d.capture();
-        ASSERT_TRUE(png.starts_with("\x89PNG"));
-        EXPECT_EQ(png_at_(png, 800, 400, 300), (std::array<int, 3>{0x20, 0x38, 0x26})) << "the colour asked for, under nothing";
+        expect(fatal(static_cast<bool>(png.starts_with("\x89PNG"))));
+        expect(eq(png_at_(png, 800, 400, 300), (std::array<int, 3>{0x20, 0x38, 0x26}))) << "the colour asked for, under nothing";
         tk::write_file(tk::artifacts_dir() / "desktop-bus-wallpaper-solid.png", png);
     }
     {
         // The engine: a background-layer client, its picture moving.
         Desk d("luban-desktop-engine", *luban, *xdesk, {}, "800x500", {}, "[wallpaper]\nkind = engine\nengine = life\nspeed = fast\n");
-        ASSERT_FALSE(d.display.empty());
+        expect(fatal(!static_cast<bool>(d.display.empty())));
         const auto apps = luban::vm::system_bus_root("box") + "/service/xdesk/apps";
         bool running = false;
         for (int k = 0; k < 50 && !running; ++k) {
@@ -316,23 +316,22 @@ XTEST(LubanDesktopBus, TheWallpaperIsAColourAPictureOrTheEngine, .area = "luban"
                 for (const auto& a : Json::parse(got->front(), nullptr, false))
                     if (a.value("id", std::string{}) == "xdesk-wallpaper" && a.value("running", false)) running = true;
         }
-        ASSERT_TRUE(running) << "the engine is one of the desktop's programs";
+        expect(fatal(static_cast<bool>(running))) << "the engine is one of the desktop's programs";
         std::this_thread::sleep_for(2000ms);
         const auto first = d.capture();
         std::this_thread::sleep_for(1500ms);
         const auto second = d.capture();
         tk::write_file(tk::artifacts_dir() / "desktop-bus-wallpaper-engine.png", second);
-        EXPECT_NE(first, second) << "it moves";
-        EXPECT_NE(png_at_(second, 800, 400, 300), (std::array<int, 3>{0x16, 0x18, 0x1d})) << "not the plain background";
+        expect(ne(first, second)) << "it moves";
+        expect(ne(png_at_(second, 800, 400, 300), (std::array<int, 3>{0x16, 0x18, 0x1d}))) << "not the plain background";
     }
-}
+}};
 
-XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus, .area = "luban",
-      .covers = {"LUBAN-DISPLAY-VIRTUAL", "LUBAN-BUS-DESKTOP", "LUBAN-DISPLAY-HOTPLUG", "LUBAN-DESKTOP-APP-LOGS", "LUBAN-DESKTOP-SESSION-END", "LUBAN-CLIPBOARD-SESSION"}, .requires_ = {"linux", "xlings-bin"}) {
+E2E LubanDesktopBus__ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus{"LubanDesktopBus.ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DISPLAY-VIRTUAL"}, clause{"LUBAN-BUS-DESKTOP"}, clause{"LUBAN-DISPLAY-HOTPLUG"}, clause{"LUBAN-DESKTOP-APP-LOGS"}, clause{"LUBAN-DESKTOP-SESSION-END"}, clause{"LUBAN-CLIPBOARD-SESSION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
-    if (!luban) GTEST_SKIP() << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)";
-    if (!xdesk) GTEST_SKIP() << "no xdesk beside the xlings under test (mcpp build -p xdesk-app, or XDESK_BIN)";
+    if (!luban) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
+    if (!xdesk) skip((std::ostringstream{} << "no xdesk beside the xlings under test (mcpp build -p xdesk-app, or XDESK_BIN)").str());
     auto home = tk::Home::isolated("luban-desktop-bus");
     const auto root = home.root();
     // A session the desktop runs in this host's environment: xdesk with one window.
@@ -381,15 +380,15 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
         std::this_thread::sleep_for(200ms);
         st = luban::vm::desktop(h, "box", {{"op", "status"}});
     }
-    ASSERT_TRUE(st) << st.error();
-    EXPECT_TRUE((*st)["running"].get<bool>());
-    EXPECT_EQ((*st)["mode"], "800x600");
+    expect(fatal(static_cast<bool>(st))) << st.error();
+    expect(static_cast<bool>((*st)["running"].get<bool>()));
+    expect(eq((*st)["mode"], "800x600"));
     const auto display = (*st)["virtual"].get<std::string>();
-    ASSERT_EQ((*st)["displays"].size(), 1u) << st->dump();
-    EXPECT_EQ((*st)["displays"][0]["kind"], "virtual");
+    expect(fatal(eq((*st)["displays"].size(), 1u))) << st->dump();
+    expect(eq((*st)["displays"][0]["kind"], "virtual"));
 
     auto node = xbus::Node::connect({.name = "test", .router = xbus::Address{"unix", luban::vm::bus_socket(h).string()}, .telemetry = false});
-    ASSERT_TRUE(node) << node.error();
+    expect(fatal(static_cast<bool>(node))) << node.error();
     const auto control = openhal::display::control_path(display);
     // The desktop drew: frames shown on the virtual display; xdesk's own state
     // is under the system's path, its window there, the display its primary.
@@ -402,31 +401,31 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
         state = Json::parse(got->front(), nullptr, false);
         if (state.is_object() && state.value("windows", Json::array()).size() == 1) break;
     }
-    ASSERT_TRUE(state.is_object()) << "xdesk is not on the bus at " << xdesk_state;
-    EXPECT_EQ(state["windows"].size(), 1u) << state.dump();
-    EXPECT_EQ(state["output"]["size"], Json::array({800, 600})) << state["output"].dump();
+    expect(fatal(static_cast<bool>(state.is_object()))) << "xdesk is not on the bus at " << xdesk_state;
+    expect(eq(state["windows"].size(), 1u)) << state.dump();
+    expect(eq(state["output"]["size"], Json::array({800, 600}))) << state["output"].dump();
     // Its frames by reference: rows in the region the virtual display maps too (opensal 0.7).
-    EXPECT_TRUE(state["output"].value("region", false)) << state["output"].dump();
-    ASSERT_EQ(state["displays"].size(), 1u);
-    EXPECT_EQ(state["displays"][0]["role"], "primary");
+    expect(static_cast<bool>(state["output"].value("region", false))) << state["output"].dump();
+    expect(fatal(eq(state["displays"].size(), 1u)));
+    expect(eq(state["displays"][0]["role"], "primary"));
     auto described = (*node)->call(control, R"({"op": "describe"})", 5s);
-    ASSERT_TRUE(described && !described->empty());
+    expect(fatal(static_cast<bool>(described && !described->empty())));
     const auto d = Json::parse(described->front());
-    EXPECT_GT(d["frames"].get<double>(), 0) << d.dump();
-    EXPECT_EQ(d["mode"], "800x600");
+    expect(gt(d["frames"].get<double>(), 0)) << d.dump();
+    expect(eq(d["mode"], "800x600"));
     // A picture of it: a PNG of the display's size, with the window's colour in it.
     auto png = (*node)->call(control, R"({"op": "capture"})", 20s);
-    ASSERT_TRUE(png && !png->empty());
+    expect(fatal(static_cast<bool>(png && !png->empty())));
     std::string bytes;
     for (const auto& p : *png) bytes += p;
-    ASSERT_TRUE(bytes.starts_with("\x89PNG\r\n\x1a\n"));
+    expect(fatal(static_cast<bool>(bytes.starts_with("\x89PNG\r\n\x1a\n"))));
     tk::write_file(tk::artifacts_dir() / "desktop-bus-virtual.png", bytes);
     const std::string red{"\xc0\x40\x40", 3};
-    EXPECT_NE(bytes.find(red + red), std::string::npos) << "the window's colour is in the picture";
+    expect(ne(bytes.find(red + red), std::string::npos)) << "the window's colour is in the picture";
     // Input through the display (an agent's way, the same as a window's):
     // Super alone opens the launcher.
     auto given = (*node)->call(control, R"({"op": "input", "events": [{"move": [400, 300]}, {"key": "Super"}]})", 5s);
-    ASSERT_TRUE(given) << given.error().message;
+    expect(fatal(static_cast<bool>(given))) << given.error().message;
     bool open = false;
     for (int k = 0; k < 50 && !open; ++k) {
         std::this_thread::sleep_for(100ms);
@@ -435,7 +434,7 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
         const auto now = Json::parse(got->front(), nullptr, false);
         if (now.is_object()) open = now["overlays"].value("launcher", false);
     }
-    EXPECT_TRUE(open) << "the key reached the desktop: its launcher is open";
+    expect(static_cast<bool>(open)) << "the key reached the desktop: its launcher is open";
     // A window comes (here: a display of this test's, asking to be the
     // primary, as the Luban OS window does): the desktop takes its size; it
     // goes, and the desktop goes on on its virtual display (hotplug, §4.3).
@@ -443,7 +442,7 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
     const auto window_path = openhal::display::device_path((*node)->root(), 50);
     std::optional<xbus::Stream> window_stream;
     std::mutex wm;
-    ASSERT_TRUE((*node)->offer_stream(window_path, {.kind = openbus::EndpointKind::stream, .interfaces = {std::string(openhal::display::kInterface)}},
+    expect(fatal(static_cast<bool>((*node)->offer_stream(window_path, {.kind = openbus::EndpointKind::stream, .interfaces = {std::string(openhal::display::kInterface)}},
                                       [&](xbus::Stream st) {
                                           { std::lock_guard l(wm); window_stream = st; }
                                           std::thread([window, st]() mutable {
@@ -452,9 +451,9 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
                                                   if (!back.empty() && !st.write(back)) break;
                                               }
                                           }).detach();
-                                      }));
+                                      }))));
     auto attached = luban::vm::desktop(h, "box", {{"op", "attach"}, {"path", window_path}, {"role", "primary"}, {"kind", "window"}});
-    ASSERT_TRUE(attached) << attached.error();
+    expect(fatal(static_cast<bool>(attached))) << attached.error();
     const auto output_of = [&](Json& now) {
         auto got = (*node)->call(xdesk_state, {}, 5s);
         if (!got || got->empty()) return false;
@@ -467,10 +466,10 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
         std::this_thread::sleep_for(100ms);
         primary = output_of(now) && now["displays"].size() == 2 && now["output"]["size"] == Json::array({1024, 640});
     }
-    EXPECT_TRUE(primary) << "the window is the primary, the desktop its size\n" << now["displays"].dump() << now["output"].dump();
+    expect(static_cast<bool>(primary)) << "the window is the primary, the desktop its size\n" << now["displays"].dump() << now["output"].dump();
     for (int k = 0; k < 50 && window->frames() == 0; ++k) std::this_thread::sleep_for(100ms);
-    EXPECT_GT(window->frames(), 0u) << "the window is drawn on";
-    EXPECT_EQ(luban::vm::desktop(h, "box", {{"op", "status"}})->value("displays", Json::array()).size(), 2u);
+    expect(gt(window->frames(), 0u)) << "the window is drawn on";
+    expect(eq(luban::vm::desktop(h, "box", {{"op", "status"}})->value("displays", Json::array()).size(), 2u));
     // It goes.
     { std::lock_guard l(wm); if (window_stream) window_stream->close(); }
     bool back = false;
@@ -478,8 +477,8 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
         std::this_thread::sleep_for(100ms);
         back = output_of(now) && now["displays"].size() == 1 && now["output"]["size"] == Json::array({800, 600});
     }
-    EXPECT_TRUE(back) << "the desktop goes on on its virtual display\n" << now["displays"].dump() << now["output"].dump();
-    EXPECT_TRUE(luban::vm::desktop(h, "box", {{"op", "status"}})->value("running", false));
+    expect(static_cast<bool>(back)) << "the desktop goes on on its virtual display\n" << now["displays"].dump() << now["output"].dump();
+    expect(static_cast<bool>(luban::vm::desktop(h, "box", {{"op", "status"}})->value("running", false)));
     // What a program it started said is kept, and its end: the crash is on
     // the bus with its signal and its log (design 2026-10-24 §6.1, J71).
     const auto apps_path = luban::vm::system_bus_root("box") + "/service/xdesk/apps";
@@ -491,22 +490,22 @@ XTEST(LubanDesktopBus, ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus,
         for (const auto& a : Json::parse(got->front(), nullptr, false))
             if (a.value("id", std::string{}) == "sh" && !a.value("running", true)) crashed = a;
     }
-    ASSERT_FALSE(crashed.is_null()) << "the program that crashed is listed";
-    EXPECT_EQ(crashed["code"], 128 + 11) << crashed.dump();
-    EXPECT_NE(tk::read_file(crashed["log"].get<std::string>()).find("hello-from-an-app"), std::string::npos) << crashed.dump();
+    expect(fatal(!static_cast<bool>(crashed.is_null()))) << "the program that crashed is listed";
+    expect(eq(crashed["code"], 128 + 11)) << crashed.dump();
+    expect(ne(tk::read_file(crashed["log"].get<std::string>()).find("hello-from-an-app"), std::string::npos)) << crashed.dump();
     // The session's clipboard on the bus (design 2026-10-24 §8.1): written
     // (an agent's copy), read back; its command-line tools reach it through
     // data-control, which the desktop offers.
     const auto clipboard = luban::vm::system_bus_root("box") + "/service/clipboard";
-    ASSERT_TRUE((*node)->call(clipboard, R"({"op": "write", "text": "from the bus"})", 5s));
+    expect(fatal(static_cast<bool>((*node)->call(clipboard, R"({"op": "write", "text": "from the bus"})", 5s))));
     auto read = (*node)->call(clipboard, R"({"op": "read"})", 5s);
-    ASSERT_TRUE(read && !read->empty());
-    EXPECT_EQ(Json::parse(read->front())["text"], "from the bus");
+    expect(fatal(static_cast<bool>(read && !read->empty())));
+    expect(eq(Json::parse(read->front())["text"], "from the bus"));
     {
         fs::path sock;
         for (const auto& e : fs::recursive_directory_iterator(root / "runtime"))
             if (e.path().filename() == "wayland-0") sock = e.path();
-        ASSERT_FALSE(sock.empty());
+        expect(fatal(!static_cast<bool>(sock.empty())));
         tk::write_file(root / "globals.py", R"PY(import os, socket, struct, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect(sys.argv[1])
 s.sendall(struct.pack("<III", 1, (12 << 16) | 1, 2) + struct.pack("<III", 1, (12 << 16) | 0, 3))
@@ -527,98 +526,96 @@ while True:
 print(" ".join(names))
 )PY");
         auto globals = tk::run({.argv = {"python3", (root / "globals.py").string(), sock.string()}, .timeout = 20s});
-        EXPECT_NE(globals.out.find("zwlr_data_control_manager_v1"), std::string::npos) << globals.transcript();
-        EXPECT_NE(globals.out.find("ext_data_control_manager_v1"), std::string::npos) << globals.transcript();
+        expect(ne(globals.out.find("zwlr_data_control_manager_v1"), std::string::npos)) << globals.transcript();
+        expect(ne(globals.out.find("ext_data_control_manager_v1"), std::string::npos)) << globals.transcript();
     }
     // Gathered without copying it out by hand: luban logs.
     {
         auto told = tk::run({.argv = {luban->string(), "logs", "box", "--app", "sh"}, .env = env, .timeout = 60s});
-        EXPECT_EQ(told.exit_code, 0) << told.transcript();
-        EXPECT_NE(told.out.find("hello-from-an-app"), std::string::npos) << told.transcript();
+        expect(eq(told.exit_code, 0)) << told.transcript();
+        expect(ne(told.out.find("hello-from-an-app"), std::string::npos)) << told.transcript();
         const auto bundle = root / "box-logs.tar";
         auto bundled = tk::run({.argv = {luban->string(), "logs", "box", "--bundle", bundle.string(), "--with-screenshot"}, .env = env, .timeout = 60s});
-        EXPECT_EQ(bundled.exit_code, 0) << bundled.transcript();
+        expect(eq(bundled.exit_code, 0)) << bundled.transcript();
         const auto tar = tk::read_file(bundle);
         for (const auto* member : {"status.json", "desktop/session.log", "screenshot.png"})
-            EXPECT_NE(tar.find(member), std::string::npos) << member << "\n" << bundled.transcript();
-        EXPECT_NE(tar.find("hello-from-an-app"), std::string::npos);
+            expect(ne(tar.find(member), std::string::npos)) << member << "\n" << bundled.transcript();
+        expect(ne(tar.find("hello-from-an-app"), std::string::npos));
     }
     // Ended through its session: it says why.
     std::string events;
     auto sub = (*node)->subscribe(luban::vm::system_bus_root("box") + "/topic/desktop/events", [&](const xbus::Message& m) { events += m.body + "\n"; });
     (void)sub;
     auto ended = luban::vm::desktop(h, "box", {{"op", "end"}, {"by", "the test"}});
-    ASSERT_TRUE(ended) << ended.error();
+    expect(fatal(static_cast<bool>(ended))) << ended.error();
     const auto r = supervisor.get();
-    EXPECT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_NE(events.find("\"ended\""), std::string::npos) << events;
-    EXPECT_NE(events.find("the test"), std::string::npos) << events;
-    EXPECT_FALSE(luban::vm::desktop(h, "box", {{"op", "status"}})) << "gone with it";
-}
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(ne(events.find("\"ended\""), std::string::npos)) << events;
+    expect(ne(events.find("the test"), std::string::npos)) << events;
+    expect(!static_cast<bool>(luban::vm::desktop(h, "box", {{"op", "status"}}))) << "gone with it";
+}};
 
 // An agent drives a desktop only with the system's grant (design 2026-10-24
 // §3.4, R7): its input, its displays and xdesk's control are refused without
 // `desktop-control` -- reading its state is not -- the supervisor's own ops
 // too but its status; with the grant they are done. Every decision on an
 // agent is recorded; the owner needs no grant.
-XTEST(LubanDesktopBus, AnAgentDrivesADesktopOnlyWithItsGrant, .area = "luban", .covers = {"LUBAN-DESKTOP-CONTROL-GRANT"},
-      .requires_ = {"linux", "xlings-bin"}) {
+E2E LubanDesktopBus__AnAgentDrivesADesktopOnlyWithItsGrant{"LubanDesktopBus.AnAgentDrivesADesktopOnlyWithItsGrant", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-DESKTOP-CONTROL-GRANT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
-    if (!luban || !xdesk) GTEST_SKIP() << "no luban or xdesk beside the xlings under test";
+    if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
     Desk d("luban-desktop-grant", *luban, *xdesk, {}, "1024x640");
-    ASSERT_FALSE(d.display.empty()) << "the desktop did not come";
+    expect(fatal(!static_cast<bool>(d.display.empty()))) << "the desktop did not come";
     auto agent = xbus::Node::connect({.name = "an-agent", .actor = "agent:test",
                                       .router = xbus::Address{"unix", luban::vm::bus_socket(d.h).string()}, .telemetry = false});
-    ASSERT_TRUE(agent.has_value());
+    expect(fatal(static_cast<bool>(agent.has_value())));
     const auto control = openhal::display::control_path(d.display);
     const auto root = luban::vm::system_bus_root("box");
     const auto input = std::string(R"({"op": "input", "events": [{"move": [10, 10]}]})");
     auto refused = (*agent)->call(control, input, 5s);
-    ASSERT_FALSE(refused.has_value());
-    EXPECT_EQ(refused.error().code, openbus::ErrorCode::denied) << refused.error().message;
-    EXPECT_FALSE((*agent)->call(root + "/service/xdesk/control", R"({"hud": "toggle"})", 5s).has_value());
+    expect(fatal(!static_cast<bool>(refused.has_value())));
+    expect(eq(refused.error().code, openbus::ErrorCode::denied)) << refused.error().message;
+    expect(!static_cast<bool>((*agent)->call(root + "/service/xdesk/control", R"({"hud": "toggle"})", 5s).has_value()));
     auto ending = (*agent)->call(root + "/service/desktop", R"({"op": "end"})", 5s);
-    ASSERT_FALSE(ending.has_value());
-    EXPECT_NE(ending.error().message.find("--allow desktop-control"), std::string::npos) << ending.error().message;
+    expect(fatal(!static_cast<bool>(ending.has_value())));
+    expect(ne(ending.error().message.find("--allow desktop-control"), std::string::npos)) << ending.error().message;
     // What it may: the desktop's state, the supervisor's status.
-    EXPECT_TRUE((*agent)->call(root + "/service/xdesk/state", {}, 5s).has_value());
-    EXPECT_TRUE((*agent)->call(root + "/service/desktop", R"({"op": "status"})", 5s).has_value());
+    expect(static_cast<bool>((*agent)->call(root + "/service/xdesk/state", {}, 5s).has_value()));
+    expect(static_cast<bool>((*agent)->call(root + "/service/desktop", R"({"op": "status"})", 5s).has_value()));
     // The owner needs none.
-    EXPECT_TRUE(d.input(R"([{"move": [20, 20]}])"));
+    expect(static_cast<bool>(d.input(R"([{"move": [20, 20]}])")));
     // Granted: done.
     tk::write_file(d.h / "config" / "subos" / "box" / "policy.json", R"({"min_client": "2026.10.10.1", "isolation": {"grants": ["desktop-control"]}})");
-    EXPECT_TRUE((*agent)->call(control, input, 5s).has_value());
+    expect(static_cast<bool>((*agent)->call(control, input, 5s).has_value()));
     const auto record = tk::read_file(d.h / "logs" / "openbus" / "desktop-control.ndjson");
-    EXPECT_NE(record.find(R"("allowed":false)"), std::string::npos) << record;
-    EXPECT_NE(record.find(R"("allowed":true)"), std::string::npos) << record;
-    EXPECT_NE(record.find("agent:test"), std::string::npos) << record;
-}
+    expect(ne(record.find(R"("allowed":false)"), std::string::npos)) << record;
+    expect(ne(record.find(R"("allowed":true)"), std::string::npos)) << record;
+    expect(ne(record.find("agent:test"), std::string::npos)) << record;
+}};
 
 // A second virtual display extends the desktop (design 2026-10-24 §4.4,
 // openwx 0.2 §2.6, S9): an output of its own right of the primary at its own
 // size, showing a workspace nobody shows; its picture is that output's, its
 // pointer lands there; a window carried across lands in its workspace; gone,
 // its workspace is remembered and comes back with it.
-XTEST(LubanDesktopBus, AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn, .area = "luban", .covers = {"XDESK-MULTI-OUTPUT"},
-      .requires_ = {"linux", "xlings-bin"}) {
+E2E LubanDesktopBus__AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn{"LubanDesktopBus.AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-MULTI-OUTPUT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
-    if (!luban || !xdesk) GTEST_SKIP() << "no luban or xdesk beside the xlings under test";
+    if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
     Desk d("luban-desktop-extend", *luban, *xdesk, {{"c04040", 300, 200, 0, true}}, "1024x640",
            R"({"wuxian": 1, "workspaces": [{"id": 1, "rule": "stack"}, {"id": 2, "rule": "stack"}]})");
-    ASSERT_FALSE(d.display.empty()) << "the desktop did not come";
+    expect(fatal(!static_cast<bool>(d.display.empty()))) << "the desktop did not come";
     auto s = d.until([](const Json& s) { return s.value("windows", Json::array()).size() == 1; }, 150);
-    ASSERT_EQ(s.value("windows", Json::array()).size(), 1u);
+    expect(fatal(eq(s.value("windows", Json::array()).size(), 1u)));
     auto st = luban::vm::desktop(d.h, "box", {{"op", "attach"}, {"kind", "virtual"}, {"mode", "800x600"}, {"role", "extend"}});
-    ASSERT_TRUE(st.has_value()) << st.error();
+    expect(fatal(static_cast<bool>(st.has_value()))) << st.error();
     const auto extra = (*st)["displays"].back().value("path", std::string{});
-    ASSERT_NE(extra, d.display);
+    expect(fatal(ne(extra, d.display)));
     s = d.until([](const Json& s) { return s.value("outputs", Json::array()).size() == 1; }, 150);
-    ASSERT_EQ(s.value("outputs", Json::array()).size(), 1u) << s.dump();
+    expect(fatal(eq(s.value("outputs", Json::array()).size(), 1u))) << s.dump();
     const auto out = s["outputs"][0];
-    EXPECT_EQ(out["rect"], Json::parse("[1024, 0, 800, 600]")) << out.dump();
-    EXPECT_EQ(out["workspace"], 2) << out.dump();
+    expect(eq(out["rect"], Json::parse("[1024, 0, 800, 600]"))) << out.dump();
+    expect(eq(out["workspace"], 2)) << out.dump();
     // Its picture: its own output, at its size.
     const auto control = openhal::display::control_path(extra);
     std::string png;
@@ -629,54 +626,53 @@ XTEST(LubanDesktopBus, AVirtualDisplayExtendsTheDesktopWithAWorkspaceOfItsOwn, .
         if (png.size() > 24) break;
         std::this_thread::sleep_for(100ms);
     }
-    ASSERT_TRUE(png.starts_with("\x89PNG")) << png.size();
+    expect(fatal(static_cast<bool>(png.starts_with("\x89PNG")))) << png.size();
     const auto be32 = [&](std::size_t at) {
         return (std::uint32_t(std::uint8_t(png[at])) << 24) | (std::uint32_t(std::uint8_t(png[at + 1])) << 16) |
                (std::uint32_t(std::uint8_t(png[at + 2])) << 8) | std::uint8_t(png[at + 3]);
     };
-    EXPECT_EQ(be32(16), 800u);
-    EXPECT_EQ(be32(20), 600u);
+    expect(eq(be32(16), 800u));
+    expect(eq(be32(20), 600u));
     tk::write_file(tk::artifacts_dir() / "desktop-bus-extend.png", png);
     // Its pointer lands right of the primary.
-    ASSERT_TRUE(d.node->call(control, R"({"op": "input", "events": [{"move": [100, 100]}]})", 5s));
+    expect(fatal(static_cast<bool>(d.node->call(control, R"({"op": "input", "events": [{"move": [100, 100]}]})", 5s))));
     s = d.until([](const Json& s) { return s.contains("pointer") && s["pointer"][0].get<double>() > 1100; });
-    EXPECT_NEAR(s["pointer"][0].get<double>(), 1124, 2) << s["pointer"].dump();
+    expect(near(s["pointer"][0].get<double>(), 1124, 2)) << s["pointer"].dump();
     // The window carried by its title bar from the primary onto it: in its workspace.
     const auto r = s["windows"][0]["rect"];
     const double tx = r[0].get<double>() + 40, ty = r[1].get<double>() + 10;
-    ASSERT_TRUE(d.input(std::format(R"([{{"move": [{}, {}]}}, {{"button": "left", "down": true}}, {{"move": [{}, {}]}}])", tx, ty, tx + 200, ty)));
+    expect(fatal(static_cast<bool>(d.input(std::format(R"([{{"move": [{}, {}]}}, {{"button": "left", "down": true}}, {{"move": [{}, {}]}}])", tx, ty, tx + 200, ty)))));
     std::this_thread::sleep_for(200ms);
-    ASSERT_TRUE(d.node->call(control, R"({"op": "input", "events": [{"move": [200, 150]}, {"move": [210, 160]}, {"button": "left", "down": false}]})", 5s));
+    expect(fatal(static_cast<bool>(d.node->call(control, R"({"op": "input", "events": [{"move": [200, 150]}, {"move": [210, 160]}, {"button": "left", "down": false}]})", 5s))));
     s = d.until([](const Json& s) { return !s["windows"].empty() && s["windows"][0].value("workspace", 0.0) == 2; });
-    ASSERT_EQ(s["windows"][0].value("workspace", 0.0), 2) << s["windows"].dump();
-    EXPECT_GE(s["windows"][0]["rect"][0].get<double>(), 1024) << s["windows"].dump();
+    expect(fatal(eq(s["windows"][0].value("workspace", 0.0), 2))) << s["windows"].dump();
+    expect(ge(s["windows"][0]["rect"][0].get<double>(), 1024)) << s["windows"].dump();
     // Gone: the window stays in its workspace; back, the output shows it again.
-    ASSERT_TRUE(luban::vm::desktop(d.h, "box", {{"op", "detach"}, {"path", extra}}).has_value());
+    expect(fatal(static_cast<bool>(luban::vm::desktop(d.h, "box", {{"op", "detach"}, {"path", extra}}).has_value())));
     s = d.until([](const Json& s) { return s.value("outputs", Json::array()).empty(); }, 150);
-    ASSERT_TRUE(s.value("outputs", Json::array()).empty()) << s["outputs"].dump();
+    expect(fatal(static_cast<bool>(s.value("outputs", Json::array()).empty()))) << s["outputs"].dump();
     st = luban::vm::desktop(d.h, "box", {{"op", "attach"}, {"kind", "virtual"}, {"mode", "800x600"}, {"role", "extend"}});
-    ASSERT_TRUE(st.has_value()) << st.error();
+    expect(fatal(static_cast<bool>(st.has_value()))) << st.error();
     s = d.until([](const Json& s) { return s.value("outputs", Json::array()).size() == 1; }, 150);
-    ASSERT_EQ(s.value("outputs", Json::array()).size(), 1u);
-    EXPECT_EQ(s["outputs"][0]["workspace"], 2);
+    expect(fatal(eq(s.value("outputs", Json::array()).size(), 1u)));
+    expect(eq(s["outputs"][0]["workspace"], 2));
     s = d.until([](const Json& s) { return !s["windows"].empty() && s["windows"][0]["rect"][0].get<double>() >= 1024; });
-    ASSERT_FALSE(s["windows"].empty());
-    EXPECT_EQ(s["windows"][0].value("workspace", 0.0), 2) << s["windows"].dump();
-    EXPECT_GE(s["windows"][0]["rect"][0].get<double>(), 1024) << s["windows"].dump();
-}
+    expect(fatal(!static_cast<bool>(s["windows"].empty())));
+    expect(eq(s["windows"][0].value("workspace", 0.0), 2)) << s["windows"].dump();
+    expect(ge(s["windows"][0]["rect"][0].get<double>(), 1024)) << s["windows"].dump();
+}};
 
 // An image crosses the clipboard both ways (design 2026-10-24 §8.2; opensal
 // 0.7 ClipboardData): the host's image, given as a window gives it, is the
 // session's selection as image/png; a program in the session copying an
 // image (data-control, as wl-copy does) gives it to the display -- its type
 // and size said, never its content.
-XTEST(LubanDesktopBus, AnImageCrossesTheClipboardBothWays, .area = "luban", .covers = {"LUBAN-CLIPBOARD-IMAGE", "LUBAN-CLIPBOARD-FILES"},
-      .requires_ = {"linux", "xlings-bin"}) {
+E2E LubanDesktopBus__AnImageCrossesTheClipboardBothWays{"LubanDesktopBus.AnImageCrossesTheClipboardBothWays", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLIPBOARD-IMAGE"}, clause{"LUBAN-CLIPBOARD-FILES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     const auto luban = luban_bin_();
     const auto xdesk = xdesk_bin_();
-    if (!luban || !xdesk) GTEST_SKIP() << "no luban or xdesk beside the xlings under test";
+    if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
     Desk d("luban-desktop-clip-image", *luban, *xdesk, {}, "800x600");
-    ASSERT_FALSE(d.display.empty()) << "the desktop did not come";
+    expect(fatal(!static_cast<bool>(d.display.empty()))) << "the desktop did not come";
     // A picture of one pixel (a call carries at most a mebibyte).
     const std::string png("\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x04"
                           "\x00\x00\x00\xb5\x1c\x0c\x02\x00\x00\x00\x0b\x49\x44\x41\x54\x78\xda\x63\x64\x60\x00\x00\x00\x06\x00\x02"
@@ -697,7 +693,7 @@ XTEST(LubanDesktopBus, AnImageCrossesTheClipboardBothWays, .area = "luban", .cov
     // The host's image into the session.
     const auto control = openhal::display::control_path(d.display);
     auto given = d.node->call(control, Json{{"op", "clipboard"}, {"mime", "image/png"}, {"base64", b64(png)}}.dump(), 10s);
-    ASSERT_TRUE(given.has_value()) << given.error().message;
+    expect(fatal(static_cast<bool>(given.has_value()))) << given.error().message;
     const auto clipboard = luban::vm::system_bus_root("box") + "/service/clipboard";
     std::string back;
     for (int k = 0; k < 50 && back.empty(); ++k) {
@@ -705,12 +701,12 @@ XTEST(LubanDesktopBus, AnImageCrossesTheClipboardBothWays, .area = "luban", .cov
         auto got = d.node->call(clipboard, R"({"op": "read", "mime": "image/png"})", 5s);
         if (got && !got->empty()) back = Json::parse(got->front(), nullptr, false).value("base64", std::string{});
     }
-    EXPECT_EQ(back, b64(png)) << "the session's selection is the host's image";
+    expect(eq(back, b64(png))) << "the session's selection is the host's image";
     // A program in the session copies an image: the display is given it.
     fs::path sock;
     for (const auto& e : fs::recursive_directory_iterator(d.home.root() / "runtime"))
         if (e.path().filename() == "wayland-0") sock = e.path();
-    ASSERT_FALSE(sock.empty());
+    expect(fatal(!static_cast<bool>(sock.empty())));
     tk::write_file(d.home.root() / "copy.py", R"PY(import os, socket, struct, sys, array, time
 data = open(sys.argv[2], "rb").read()
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect(sys.argv[1])
@@ -770,23 +766,23 @@ for obj, op, body in it:
         described = Json::parse(got->front(), nullptr, false);
         if (described.contains("clipboard") && described["clipboard"].value("type", std::string{}) == "image/png") break;
     }
-    EXPECT_EQ(described["clipboard"].value("type", std::string{}), "image/png") << described.dump();
-    EXPECT_EQ(described["clipboard"].value("bytes", std::size_t{0}), png.size()) << described.dump();
+    expect(eq(described["clipboard"].value("type", std::string{}), "image/png")) << described.dump();
+    expect(eq(described["clipboard"].value("bytes", std::size_t{0}), png.size())) << described.dump();
     // Its content is not in the session's log.
-    EXPECT_EQ(tk::read_file(d.h / "logs" / "desktops" / "box" / "session.log").find(png.substr(0, 16)), std::string::npos);
+    expect(eq(tk::read_file(d.h / "logs" / "desktops" / "box" / "session.log").find(png.substr(0, 16)), std::string::npos));
     // Files cross by their content: the host's, written where the session's
     // pasted files go and offered by their new paths ...
     const std::string note = "a note copied on the host\n";
     const auto packed = std::format("{} note.txt\n{}", note.size(), note);
-    ASSERT_TRUE(d.node->call(control, Json{{"op", "clipboard"}, {"mime", "application/vnd.opensal.files"}, {"base64", b64(packed)}}.dump(), 10s));
+    expect(fatal(static_cast<bool>(d.node->call(control, Json{{"op", "clipboard"}, {"mime", "application/vnd.opensal.files"}, {"base64", b64(packed)}}.dump(), 10s))));
     const auto landed = fs::path(d.env.at("HOME")) / "Downloads" / "Clipboard" / "note.txt";
     for (int k = 0; k < 50 && !fs::exists(landed); ++k) std::this_thread::sleep_for(100ms);
-    ASSERT_TRUE(fs::exists(landed)) << landed;
-    EXPECT_EQ(tk::read_file(landed), note);
+    expect(fatal(static_cast<bool>(fs::exists(landed)))) << landed;
+    expect(eq(tk::read_file(landed), note));
     (void)copier.get();   // its copy replaced: it ends
     auto list = d.node->call(clipboard, R"({"op": "read", "mime": "text/uri-list"})", 5s);
-    ASSERT_TRUE(list && !list->empty());
-    EXPECT_EQ(Json::parse(list->front()).value("base64", std::string{}), b64("file://" + landed.string() + "\r\n"));
+    expect(fatal(static_cast<bool>(list && !list->empty())));
+    expect(eq(Json::parse(list->front()).value("base64", std::string{}), b64("file://" + landed.string() + "\r\n")));
     // ... and the session's, given to the display as their content.
     const auto mine = d.home.root() / "report.txt";
     tk::write_file(mine, "made in the session");
@@ -802,8 +798,8 @@ for obj, op, body in it:
         described = Json::parse(got->front(), nullptr, false);
         if (described.contains("clipboard") && described["clipboard"].value("type", std::string{}) == "application/vnd.opensal.files") break;
     }
-    EXPECT_EQ(described["clipboard"].value("type", std::string{}), "application/vnd.opensal.files") << described.dump();
-    EXPECT_EQ(described["clipboard"].value("bytes", std::size_t{0}), std::string_view("19 report.txt\nmade in the session").size()) << described.dump();
+    expect(eq(described["clipboard"].value("type", std::string{}), "application/vnd.opensal.files")) << described.dump();
+    expect(eq(described["clipboard"].value("bytes", std::size_t{0}), std::string_view("19 report.txt\nmade in the session").size())) << described.dump();
     (void)luban::vm::desktop(d.h, "box", {{"op", "end"}});
     (void)copier2.get();
-}
+}};

@@ -16,15 +16,17 @@
 //     read is replaced;
 //   * the #615 mechanism itself, reproduced on POSIX with hard links, so the
 //     Linux CI exercises the code the Windows fix depends on.
-
-#include <gtest/gtest.h>
-
 import std;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.shim_table;
 import xlings.core.entry_binary;
 import xlings.platform;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace xvm = xlings::xvm;
 namespace fs = std::filesystem;
 
@@ -63,45 +65,45 @@ bool hard_link(const fs::path& from, const fs::path& to) {
 
 } // namespace
 
-TEST(ShimIdentity, SameFileObjectIsCurrent) {
+UTest ShimIdentity__SameFileObjectIsCurrent{"ShimIdentity.SameFileObjectIsCurrent", [] {
     auto root = make_temp_dir("same");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
-    ASSERT_TRUE(hard_link(entry, root / "node"));
+    expect(fatal(static_cast<bool>(hard_link(entry, root / "node"))));
 
     xvm::ShimClassifier c(entry);
-    EXPECT_EQ(c.classify(root / "node").state, xvm::ShimState::Current);
+    expect(eq(c.classify(root / "node").state, xvm::ShimState::Current));
     fs::remove_all(root);
-}
+}};
 
-TEST(ShimIdentity, SymlinkToTheEntryIsCurrent) {
+UTest ShimIdentity__SymlinkToTheEntryIsCurrent{"ShimIdentity.SymlinkToTheEntryIsCurrent", [] {
     auto root = make_temp_dir("symlink");
     auto entry = root / "entry";
     write_file(entry, "anything");
     std::error_code ec;
     fs::create_symlink(entry, root / "node", ec);
-    if (ec) GTEST_SKIP() << "no symlink privilege";
+    if (ec) skip((std::ostringstream{} << "no symlink privilege").str());
 
     xvm::ShimClassifier c(entry);
-    EXPECT_EQ(c.classify(root / "node").state, xvm::ShimState::Current);
+    expect(eq(c.classify(root / "node").state, xvm::ShimState::Current));
     fs::remove_all(root);
-}
+}};
 
 // What `create_shim` writes on a filesystem without hard links. Calling it
 // stale would rewrite it on every rebuild, forever.
-TEST(ShimIdentity, ByteIdenticalCopyIsCurrent) {
+UTest ShimIdentity__ByteIdenticalCopyIsCurrent{"ShimIdentity.ByteIdenticalCopyIsCurrent", [] {
     auto root = make_temp_dir("copy");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
     fs::copy_file(entry, root / "node");
 
     xvm::ShimClassifier c(entry);
-    EXPECT_EQ(c.classify(root / "node").state, xvm::ShimState::Current);
+    expect(eq(c.classify(root / "node").state, xvm::ShimState::Current));
     fs::remove_all(root);
-}
+}};
 
 // The #615 state: a pre-marker build left behind by an older client.
-TEST(ShimIdentity, LegacyBuildIsStaleWithoutHandoff) {
+UTest ShimIdentity__LegacyBuildIsStaleWithoutHandoff{"ShimIdentity.LegacyBuildIsStaleWithoutHandoff", [] {
     auto root = make_temp_dir("legacy");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -109,13 +111,13 @@ TEST(ShimIdentity, LegacyBuildIsStaleWithoutHandoff) {
 
     xvm::ShimClassifier c(entry);
     auto id = c.classify(root / "mcpp");
-    EXPECT_EQ(id.state, xvm::ShimState::Stale);
-    EXPECT_FALSE(id.handoffCapable)
+    expect(eq(id.state, xvm::ShimState::Stale));
+    expect(!static_cast<bool>(id.handoffCapable))
         << "a legacy build runs its own dispatcher; it cannot hand off";
     fs::remove_all(root);
-}
+}};
 
-TEST(ShimIdentity, MarkedOlderBuildIsStaleAndHandsOff) {
+UTest ShimIdentity__MarkedOlderBuildIsStaleAndHandsOff{"ShimIdentity.MarkedOlderBuildIsStaleAndHandsOff", [] {
     auto root = make_temp_dir("marked");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -123,14 +125,14 @@ TEST(ShimIdentity, MarkedOlderBuildIsStaleAndHandsOff) {
 
     xvm::ShimClassifier c(entry);
     auto id = c.classify(root / "clang");
-    EXPECT_EQ(id.state, xvm::ShimState::Stale);
-    EXPECT_TRUE(id.handoffCapable);
+    expect(eq(id.state, xvm::ShimState::Stale));
+    expect(static_cast<bool>(id.handoffCapable));
     fs::remove_all(root);
-}
+}};
 
 // The scanner reads in chunks; a marker straddling a chunk boundary must
 // still be found, or a large real build would read as somebody's program.
-TEST(ShimIdentity, MarkerAcrossAChunkBoundaryIsFound) {
+UTest ShimIdentity__MarkerAcrossAChunkBoundaryIsFound{"ShimIdentity.MarkerAcrossAChunkBoundaryIsFound", [] {
     auto root = make_temp_dir("boundary");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
@@ -141,43 +143,43 @@ TEST(ShimIdentity, MarkerAcrossAChunkBoundaryIsFound) {
 
     xvm::ShimClassifier c(entry);
     auto id = c.classify(root / "big");
-    EXPECT_EQ(id.state, xvm::ShimState::Stale);
-    EXPECT_TRUE(id.handoffCapable);
+    expect(eq(id.state, xvm::ShimState::Stale));
+    expect(static_cast<bool>(id.handoffCapable));
     fs::remove_all(root);
-}
+}};
 
-TEST(ShimIdentity, SomebodysProgramIsForeign) {
+UTest ShimIdentity__SomebodysProgramIsForeign{"ShimIdentity.SomebodysProgramIsForeign", [] {
     auto root = make_temp_dir("foreign");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
     write_file(root / "theirs", "\x7f" "ELF a real program that is not xlings");
 
     xvm::ShimClassifier c(entry);
-    EXPECT_EQ(c.classify(root / "theirs").state, xvm::ShimState::Foreign);
+    expect(eq(c.classify(root / "theirs").state, xvm::ShimState::Foreign));
     fs::remove_all(root);
-}
+}};
 
 // A symlink to anything but the entry is not a shim this home wrote -- even
 // when its target happens to be an xlings build.
-TEST(ShimIdentity, SymlinkElsewhereIsForeignWhateverItPointsAt) {
+UTest ShimIdentity__SymlinkElsewhereIsForeignWhateverItPointsAt{"ShimIdentity.SymlinkElsewhereIsForeignWhateverItPointsAt", [] {
     auto root = make_temp_dir("symlink-elsewhere");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
     write_file(root / "other-xlings", marked_build("v1"));
     std::error_code ec;
     fs::create_symlink(root / "other-xlings", root / "node", ec);
-    if (ec) GTEST_SKIP() << "no symlink privilege";
+    if (ec) skip((std::ostringstream{} << "no symlink privilege").str());
 
     xvm::ShimClassifier c(entry);
-    EXPECT_EQ(c.classify(root / "node").state, xvm::ShimState::Foreign);
+    expect(eq(c.classify(root / "node").state, xvm::ShimState::Foreign));
     fs::remove_all(root);
-}
+}};
 
 // "Could not read" is not evidence. A file xlings would replace must be one
 // it could prove is an xlings build.
-TEST(ShimIdentity, UnreadableIsUnknownNeverStale) {
-    if constexpr (xlings::platform::OS_NAME == "windows") {
-        GTEST_SKIP() << "POSIX permission bits";
+UTest ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnknownNeverStale", [] {
+    if constexpr (xlings::platform::is_windows) {
+        skip((std::ostringstream{} << "POSIX permission bits").str());
     } else {
         auto root = make_temp_dir("unreadable");
         auto entry = root / "entry";
@@ -188,83 +190,82 @@ TEST(ShimIdentity, UnreadableIsUnknownNeverStale) {
         if (probe.is_open()) {
             fs::permissions(root / "locked", fs::perms::owner_all);
             fs::remove_all(root);
-            GTEST_SKIP() << "running with permission to read anything (root)";
+            skip((std::ostringstream{} << "running with permission to read anything (root)").str());
         }
 
         xvm::ShimClassifier c(entry);
-        EXPECT_EQ(c.classify(root / "locked").state, xvm::ShimState::Unknown);
+        expect(eq(c.classify(root / "locked").state, xvm::ShimState::Unknown));
         fs::permissions(root / "locked", fs::perms::owner_all);
         fs::remove_all(root);
     }
-}
+}};
 
 // ─── the #615 mechanism, reproduced where CI can see it ─────────────
 //
 // Hard links, as on Windows: replace the entry the way an upgrade does, and
 // the shim that was current a moment ago is an older build than the entry.
 // The table then relinks it -- the name stays, the file behind it changes.
-TEST(ShimIdentity, ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals) {
+UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimIdentity.ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals", [] {
     auto root = make_temp_dir("mechanism");
     auto bin = root / "bin";
     fs::create_directories(bin);
     auto entry = root / "entry";
     write_file(entry, marked_build("v1"));
-    ASSERT_TRUE(hard_link(entry, bin / "mcpp"));
-    ASSERT_EQ(xvm::ShimClassifier(entry).classify(bin / "mcpp").state,
-              xvm::ShimState::Current);
+    expect(fatal(static_cast<bool>(hard_link(entry, bin / "mcpp"))));
+    expect(fatal(eq(xvm::ShimClassifier(entry).classify(bin / "mcpp").state, xvm::ShimState::Current)));
 
     auto payload = root / "payload";
     write_file(payload, marked_build("v2"));
-    ASSERT_TRUE(xlings::platform::atomic_replace_executable(payload, entry));
+    expect(fatal(static_cast<bool>(xlings::platform::atomic_replace_executable(payload, entry))));
 
     auto scan = xvm::scan_actual(bin, entry);
-    ASSERT_TRUE(scan.stale.contains("mcpp"))
+    expect(fatal(static_cast<bool>(scan.stale.contains("mcpp"))))
         << "an upgrade detached the shim and nothing noticed";
-    EXPECT_TRUE(scan.foreign.empty())
+    expect(static_cast<bool>(scan.foreign.empty()))
         << "an older xlings build was read as somebody else's program";
 
     auto diff = xvm::plan_table({"mcpp"}, scan, {});
-    ASSERT_EQ(diff.toRepoint, std::vector<std::string>{"mcpp"});
-    EXPECT_TRUE(diff.toAdd.empty());
-    EXPECT_TRUE(diff.toRemove.empty());
+    expect(fatal(eq(diff.toRepoint, std::vector<std::string>{"mcpp"})));
+    expect(static_cast<bool>(diff.toAdd.empty()));
+    expect(static_cast<bool>(diff.toRemove.empty()));
 
     auto report = xvm::apply_table(diff, bin, entry);
-    EXPECT_EQ(report.repointed, std::vector<std::string>{"mcpp"});
-    EXPECT_TRUE(report.failed.empty());
-    EXPECT_TRUE(xvm::same_bytes(bin / "mcpp", entry));
-    EXPECT_TRUE(xvm::plan_table({"mcpp"}, xvm::scan_actual(bin, entry), {})
-                    .empty())
+    expect(eq(report.repointed, std::vector<std::string>{"mcpp"}));
+    expect(static_cast<bool>(report.failed.empty()));
+    expect(static_cast<bool>(xvm::same_bytes(bin / "mcpp", entry)));
+    expect(static_cast<bool>(xvm::plan_table({"mcpp"}, xvm::scan_actual(bin, entry), {})
+                    .empty()))
         << "a relink that leaves work behind churns on every rebuild";
     fs::remove_all(root);
-}
+}};
 
 // `self update` replaced the entry twice per run with the same bytes, and on
 // Windows every replacement detaches every shim. Identical bytes are not a
 // replacement.
-TEST(ShimIdentity, ReplacingWithIdenticalBytesKeepsTheFileObject) {
+UTest ShimIdentity__ReplacingWithIdenticalBytesKeepsTheFileObject{"ShimIdentity.ReplacingWithIdenticalBytesKeepsTheFileObject", [] {
     auto root = make_temp_dir("identical");
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
-    ASSERT_TRUE(hard_link(entry, root / "shim"));
+    expect(fatal(static_cast<bool>(hard_link(entry, root / "shim"))));
     auto payload = root / "payload";
     fs::copy_file(entry, payload);
 
-    ASSERT_TRUE(xlings::entry_binary::replace_with(payload, entry,
-                                                   "xlings@2", "2"));
+    expect(fatal(static_cast<bool>(xlings::entry_binary::replace_with(payload, entry,
+                                                   "xlings@2", "2"))));
     std::error_code ec;
-    EXPECT_TRUE(fs::equivalent(root / "shim", entry, ec))
+    expect(static_cast<bool>(fs::equivalent(root / "shim", entry, ec)))
         << "an identical payload replaced the entry's file object anyway";
     fs::remove_all(root);
-}
+}};
 
-TEST(ShimIdentity, SameBytes) {
+UTest ShimIdentity__SameBytes{"ShimIdentity.SameBytes", [] {
     auto root = make_temp_dir("bytes");
     write_file(root / "a", "same");
     write_file(root / "b", "same");
     write_file(root / "c", "diff");
-    EXPECT_TRUE(xvm::same_bytes(root / "a", root / "b"));
-    EXPECT_FALSE(xvm::same_bytes(root / "a", root / "c"));
-    EXPECT_FALSE(xvm::same_bytes(root / "a", root / "missing"))
+    expect(static_cast<bool>(xvm::same_bytes(root / "a", root / "b")));
+    expect(!static_cast<bool>(xvm::same_bytes(root / "a", root / "c")));
+    expect(!static_cast<bool>(xvm::same_bytes(root / "a", root / "missing")))
         << "a read failure must never read as 'nothing to do'";
     fs::remove_all(root);
-}
+}};

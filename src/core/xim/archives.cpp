@@ -5,7 +5,7 @@ import xlings.core.xim.libxpkg.types.type;
 import xlings.core.config;
 import xlings.core.diag;
 import xlings.core.log;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.platform;
 
@@ -366,7 +366,7 @@ std::vector<fs::path> directories() {
     if (const char* env = std::getenv("XLINGS_ARCHIVES"); env && *env) {
         std::string_view rest(env);
         while (!rest.empty()) {
-            const auto sep = rest.find(platform::PATH_SEPARATOR);
+            const auto sep = rest.find(platform::path_separator());
             add(fs::path(std::string(rest.substr(0, sep))));
             if (sep == std::string_view::npos) break;
             rest.remove_prefix(sep + 1);

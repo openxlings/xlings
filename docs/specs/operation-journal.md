@@ -1,6 +1,6 @@
 # Operation journal
 
-In force since 2026.10.13.1. Implemented by `xlings.observe` (`ops`) and read by
+In force since 2026.10.13.1. Implemented by `luban.journal` (`ops`, base/kits/journal) and read by
 `xlings self log`.
 
 ## Files
@@ -31,6 +31,7 @@ Every line is a JSON object with `ts` (UTC, second resolution), `trace`, `proc`
 | `child` | by a process that inherited the trace | the same fields, and `parent` |
 | `span` | when a phase begins and ends | `span`, `at` (`begin` / `end`), on `end` `ms` and, when it failed, `failed` |
 | `end` | when a process exits | `exit` |
+| `diagnostic` | each diagnostic the command showed | its record: `level`, `code`, `summary`, `source`, `facts`, `actions`, `nothingChanged` ([Diagnostics](diagnostics.md) §11) |
 | other | an event a step records | its own fields |
 
 `principal` is who runs it, in openas's form (`luban/specs/openas`:

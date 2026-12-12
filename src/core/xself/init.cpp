@@ -2,12 +2,14 @@ module xlings.core.xself.init;
 
 
 import std;
-import xlings.observe;
+import luban.journal;
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.home_config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.core.xself.compat;
 import xlings.core.xself.profile_resources;
 import xlings.subos.manifest;
@@ -38,11 +40,11 @@ bool is_bootstrap_home_root(const fs::path& root) {
     std::error_code ec;
     if (root.empty() || !fs::exists(root / ".xlings.json", ec)) return false;
     if (!fs::exists(root / "bin", ec) || !fs::is_directory(root / "bin", ec)) return false;
-    return fs::exists(root / "bin" / ("xlings" + std::string(platform::exe_suffix)), ec);
+    return fs::exists(root / "bin" / ("xlings" + std::string(platform::exe_suffix())), ec);
 }
 
 fs::path xlings_binary_in_home(const fs::path& home_dir) {
-    const auto name = "xlings" + std::string(platform::exe_suffix);
+    const auto name = "xlings" + std::string(platform::exe_suffix());
     auto bin = home_dir / "bin" / name;
     if (fs::exists(bin)) return bin;
 
@@ -596,7 +598,7 @@ std::vector<xvm::ProjectContribution> project_contributions() {
     for (const auto& root : Config::known_projects()) {
         xvm::ProjectContribution contribution{ .root = root };
 
-        auto statePath = root / ".xlings" / ".xlings.json";
+        auto statePath = view::ProjectPlace{root}.state_file();
         std::error_code ec;
         if (!fs::is_regular_file(statePath, ec)) {
             contribution.readable = false;
@@ -681,7 +683,7 @@ xvm::TableReport apply_shim_table(const fs::path& subos_dir,
 }
 
 ShimSyncSummary sync_shim_tables() {
-    observe::Timed timed("routes and root");
+    luban::journal::Timed timed("routes and root");
     ShimSyncSummary summary;
     // The first write command of a home whose xlings is a system package's:
     // the package manager installed a binary, not a home, and no `self init`
@@ -701,7 +703,7 @@ ShimSyncSummary sync_shim_tables() {
         (dir != Config::global_subos_dir() || Config::global_workspace_observed())
         && dir.parent_path() == Config::paths().homeDir / "subos") {
         const auto name = dir.filename().string();
-        observe::Timed rootTimed("root generation " + name,
+        luban::journal::Timed rootTimed("root generation " + name,
                                  std::format("updating the root of '{}'", name));
         if (auto r = subos_root::refresh(Config::paths().homeDir, name, dir, Config::workspace(),
                                          Config::versions(), "workspace change")) {
@@ -748,7 +750,7 @@ ShimSyncSummary sync_shim_tables() {
 
     auto projects = project_contributions();
     auto db = Config::versions();
-    observe::Timed routesTimed(std::format("routes ({} projects)", projects.size()),
+    luban::journal::Timed routesTimed(std::format("routes ({} projects)", projects.size()),
                                std::format("rebuilding command routes for {} project(s)", projects.size()));
 
     const auto sync_one = [&](const fs::path& subosDir,
@@ -865,7 +867,7 @@ std::vector<fs::path> shim_bin_dirs_(const fs::path& home) {
                           == fs::weakly_canonical(Config::paths().homeDir, ec);
     if (thisHome) {
         for (const auto& project : Config::known_projects()) {
-            add_subos_root(project / ".xlings" / "subos");
+            add_subos_root(view::ProjectPlace{project}.environments());
         }
     }
     return out;
@@ -1033,7 +1035,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
         if constexpr (platform::is_posix) {
             const auto home_owner = platform::file_ownership(root);
             const auto entry_owner = platform::file_ownership(entry);
-            const auto uid = platform::user_ids().uid;
+            const auto uid = subos::door::user_ids().uid;
             if (!home_owner || !entry_owner ||
                 (uid != 0 && (home_owner->uid != uid || entry_owner->uid != uid))) {
                 log::error("shared entry activation requires the home owner's authority");
@@ -1054,7 +1056,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
     // is on a bus, seen and used). Left behind, an upgraded home ran a luban
     // older than the xlings it drives.
     for (const auto* companion : {"luban", "luban-init", "xbus"}) {
-        const auto name = std::string(companion) + std::string(platform::exe_suffix);
+        const auto name = std::string(companion) + std::string(platform::exe_suffix());
         const auto from = payloadBinary.parent_path() / name;
         std::error_code ec;
         if (!fs::is_regular_file(from, ec)) continue;
@@ -1087,10 +1089,10 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
 
 std::string entry_command(const fs::path& home, std::string_view args) {
     auto entry = xlings_binary_in_home(home);
-    if (entry.empty()) entry = home / "bin" / (platform::OS_NAME == "windows"
+    if (entry.empty()) entry = home / "bin" / (platform::os_name() == "windows"
                                                    ? "xlings.exe" : "xlings");
     const auto quoted = platform::shell_quote(entry.string());
-    if constexpr (platform::OS_NAME == "windows") {
+    if constexpr (platform::is_windows) {
         return std::format("& {} {}", quoted, args);
     } else {
         return std::format("{} {}", quoted, args);

@@ -14,10 +14,10 @@ namespace xlings::confine::provider { namespace spec = xlings::subos::spec; }
 
 export namespace xlings::confine::provider {
 
-// `bwrap ... -- <argv>`. `seccomp_fd` is a filter the caller has open
-// (--seccomp <fd>), when the spec blocks terminal injection.
-std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s,
-                                    std::optional<int> seccomp_fd = std::nullopt);
+// `bwrap ... -- <argv>`. A spec that blocks terminal injection has the
+// program inside put the filter up (session-init; process_env says so): no
+// descriptor is handed to bwrap by its number.
+std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s);
 
 // `proot -r <root> --bind=... --cwd=... <argv>`. proot has no read-only bind
 // and no namespaces: it is a view, not a boundary.

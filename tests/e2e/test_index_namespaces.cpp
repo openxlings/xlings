@@ -1,15 +1,16 @@
 // Namespaces an index reserves (design 2026-10-18 §4.2): a package another
 // index publishes in one is not taken, and is named with its recipe; packages
 // in the index's own namespaces, and anyone's elsewhere, are as before.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -24,8 +25,7 @@ package = {{ spec = '1', name = '{}', namespace = '{}', description = '{}', type
 
 }  // namespace
 
-XTEST(IndexNamespaces, AReservedNamespaceIsTakenFromItsOwnIndexOnly, .area = "xim",
-      .covers = {"LUBAN-NAMESPACE"}, .requires_ = {"xlings-bin"}) {
+E2E IndexNamespaces__AReservedNamespaceIsTakenFromItsOwnIndexOnly{"IndexNamespaces.AReservedNamespaceIsTakenFromItsOwnIndexOnly", tag{"area:xim"}, clause{"LUBAN-NAMESPACE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-namespaces");
     const auto primary = home.root() / "primary", other = home.root() / "other";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -41,29 +41,28 @@ XTEST(IndexNamespaces, AReservedNamespaceIsTakenFromItsOwnIndexOnly, .area = "xi
             {{{"name", std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME)}, {"url", primary.generic_string()}, {"source", "git"}},
              {{"name", "other"}, {"url", other.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     auto own = home.xlings({"info", "luban:core"});
-    EXPECT_EQ(own.exit_code, 0) << own.transcript();
-    EXPECT_NE(own.out.find("the official one"), std::string::npos) << own.transcript();
+    expect(eq(own.exit_code, 0)) << own.transcript();
+    expect(ne(own.out.find("the official one"), std::string::npos)) << own.transcript();
 
     auto squat = home.xlings({"info", "luban:desktop"});
-    EXPECT_NE(squat.exit_code, 0) << "another index's package in a reserved namespace\n" << squat.transcript();
+    expect(ne(squat.exit_code, 0)) << "another index's package in a reserved namespace\n" << squat.transcript();
     const auto said = squat.transcript();
-    EXPECT_NE(said.find("luban:desktop"), std::string::npos) << said;
-    EXPECT_NE(said.find("desktop.lua"), std::string::npos) << "the recipe is named\n" << said;
-    EXPECT_NE(said.find("namespace 'luban'"), std::string::npos) << said;
+    expect(ne(said.find("luban:desktop"), std::string::npos)) << said;
+    expect(ne(said.find("desktop.lua"), std::string::npos)) << "the recipe is named\n" << said;
+    expect(ne(said.find("namespace 'luban'"), std::string::npos)) << said;
 
     auto theirs = home.xlings({"info", "other:myos"});
-    EXPECT_EQ(theirs.exit_code, 0) << theirs.transcript();
-    EXPECT_NE(theirs.out.find("its own"), std::string::npos) << theirs.transcript();
-}
+    expect(eq(theirs.exit_code, 0)) << theirs.transcript();
+    expect(ne(theirs.out.find("its own"), std::string::npos)) << theirs.transcript();
+}};
 
 // What a coordinate is, as data (design 2026-10-18 §5.3): package_info says
 // its namespace, index, type and categories; a search by category finds what
 // a recipe lists (Luban's desktops: luban-desktop), for a person and a program.
-XTEST(IndexNamespaces, APackageIsDescribedAsDataAndFoundByCategory, .area = "xim",
-      .covers = {"LUBAN-DIST-XPKG"}, .requires_ = {"xlings-bin"}) {
+E2E IndexNamespaces__APackageIsDescribedAsDataAndFoundByCategory{"IndexNamespaces.APackageIsDescribedAsDataAndFoundByCategory", tag{"area:xim"}, clause{"LUBAN-DIST-XPKG"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-categories");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -88,21 +87,21 @@ package = { spec = '1', name = 'tiny', namespace = 'luban', description = 'the t
         {"index_repos", nlohmann::json::array(
             {{{"name", std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME)}, {"url", primary.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     auto desktops = home.xlings({"search", "--category", "luban-desktop"});
-    ASSERT_EQ(desktops.exit_code, 0) << desktops.transcript();
-    EXPECT_NE(desktops.out.find("luban:labwc"), std::string::npos) << desktops.out;
-    EXPECT_NE(desktops.out.find("luban:kde"), std::string::npos) << desktops.out;
-    EXPECT_EQ(desktops.out.find("luban:foot"), std::string::npos) << desktops.out;
-    EXPECT_NE(home.xlings({"search"}).exit_code, 0) << "neither a keyword nor a category";
+    expect(fatal(eq(desktops.exit_code, 0))) << desktops.transcript();
+    expect(ne(desktops.out.find("luban:labwc"), std::string::npos)) << desktops.out;
+    expect(ne(desktops.out.find("luban:kde"), std::string::npos)) << desktops.out;
+    expect(eq(desktops.out.find("luban:foot"), std::string::npos)) << desktops.out;
+    expect(ne(home.xlings({"search"}).exit_code, 0)) << "neither a keyword nor a category";
 
     // The same through the interface, as data.
     auto found = home.xlings({"interface", "search_packages", "--args", R"({"keyword":"","category":"luban-desktop"})"});
-    ASSERT_EQ(found.exit_code, 0) << found.transcript();
-    EXPECT_NE(found.out.find("\"dataKind\":\"packages\""), std::string::npos) << found.out;
+    expect(fatal(eq(found.exit_code, 0))) << found.transcript();
+    expect(ne(found.out.find("\"dataKind\":\"packages\""), std::string::npos)) << found.out;
     auto info = home.xlings({"interface", "package_info", "--args", R"({"target":"luban:core"})"});
-    ASSERT_EQ(info.exit_code, 0) << info.transcript();
+    expect(fatal(eq(info.exit_code, 0))) << info.transcript();
     nlohmann::json described;
     std::istringstream in(info.out);
     for (std::string line; std::getline(in, line);) {
@@ -112,28 +111,27 @@ package = { spec = '1', name = 'tiny', namespace = 'luban', description = 'the t
             described = payload["package"];
         }
     }
-    ASSERT_TRUE(described.is_object()) << info.out;
-    EXPECT_EQ(described["namespace"], "luban");
-    EXPECT_EQ(described["type"], "subos");
-    EXPECT_EQ(described["index"], std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME));
-    EXPECT_EQ(described["categories"], nlohmann::json::array({"subos"}));
-    EXPECT_EQ(described["version"], "1.0.0");
+    expect(fatal(static_cast<bool>(described.is_object()))) << info.out;
+    expect(eq(described["namespace"], "luban"));
+    expect(eq(described["type"], "subos"));
+    expect(eq(described["index"], std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME)));
+    expect(eq(described["categories"], nlohmann::json::array({"subos"})));
+    expect(eq(described["version"], "1.0.0"));
 
     // Another platform's build, described from any host (luban on a PC or a
     // Mac asks about a Linux system its carrier makes).
     auto linux_build = home.xlings({"interface", "package_info", "--args", R"({"target":"luban:tiny","platform":"linux"})"});
-    EXPECT_EQ(linux_build.exit_code, 0) << linux_build.transcript();
-    EXPECT_NE(linux_build.out.find("\"version\":\"2.0.0\""), std::string::npos) << linux_build.out;
+    expect(eq(linux_build.exit_code, 0)) << linux_build.transcript();
+    expect(ne(linux_build.out.find("\"version\":\"2.0.0\""), std::string::npos)) << linux_build.out;
     auto windows_build = home.xlings({"interface", "package_info", "--args", R"({"target":"luban:tiny","platform":"windows"})"});
-    EXPECT_NE(windows_build.exit_code, 0) << windows_build.transcript();
-    EXPECT_NE(windows_build.out.find("no build for windows"), std::string::npos) << windows_build.out;
-}
+    expect(ne(windows_build.exit_code, 0)) << windows_build.transcript();
+    expect(ne(windows_build.out.find("no build for windows"), std::string::npos)) << windows_build.out;
+}};
 
 // A package of a namespace other than the default is kept under a version key
 // that names the namespace ("luban:1.0.0"); removing it by its name, or its
 // bare one, removes that package (it once asked for luban:luban:tool).
-XTEST(IndexNamespaces, APackageOfAnotherNamespaceIsRemovedByItsName, .area = "xim",
-      .covers = {"LUBAN-NAMESPACE"}, .requires_ = {"xlings-bin"}) {
+E2E IndexNamespaces__APackageOfAnotherNamespaceIsRemovedByItsName{"IndexNamespaces.APackageOfAnotherNamespaceIsRemovedByItsName", tag{"area:xim"}, clause{"LUBAN-NAMESPACE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-namespace-remove");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -153,13 +151,13 @@ function uninstall() xvm.remove('tool'); return true end
         {"index_repos", nlohmann::json::array(
             {{{"name", std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME)}, {"url", primary.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     for (const auto* name : {"luban:tool", "tool"}) {
         auto installed = home.xlings({"install", "luban:tool", "-y"});
-        ASSERT_EQ(installed.exit_code, 0) << installed.transcript();
+        expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
         auto removed = home.xlings({"remove", name, "-y"});
-        EXPECT_EQ(removed.exit_code, 0) << name << "\n" << removed.transcript();
-        EXPECT_EQ(removed.transcript().find("luban:luban"), std::string::npos) << removed.transcript();
+        expect(eq(removed.exit_code, 0)) << name << "\n" << removed.transcript();
+        expect(eq(removed.transcript().find("luban:luban"), std::string::npos)) << removed.transcript();
     }
-}
+}};
 

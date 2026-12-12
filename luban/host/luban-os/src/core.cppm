@@ -4,7 +4,7 @@
 export module luban.os:core;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.i18n;
 import imkit;
 import tray;
@@ -21,7 +21,7 @@ import xlings.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
 import xlings.libs.sha512;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.target;
 import luban.desktop.host;

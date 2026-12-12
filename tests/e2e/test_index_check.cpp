@@ -1,14 +1,15 @@
 // `xlings index check` (design 2026-11-27 §9.9): the format's checker over a
 // recipe or an index -- each finding with its line, exit 1 on an error and 2
 // on a path that is neither, notes with -v, every finding with --json.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -65,8 +66,7 @@ constexpr std::string_view kOld = R"LUA(package = {
 
 }  // namespace
 
-XTEST(IndexCheck, EachFindingWithItsLineAndAnErrorFails, .area = "xim", .covers = {"INDEX-CHECK"},
-      .requires_ = {"xlings-bin"}) {
+E2E IndexCheck__EachFindingWithItsLineAndAnErrorFails{"IndexCheck.EachFindingWithItsLineAndAnErrorFails", tag{"area:xim"}, clause{"INDEX-CHECK"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("index-check");
     const auto index = home.root() / "idx";
     tk::write_file(index / "pkgs" / "g" / "good.lua", kGood);
@@ -74,34 +74,34 @@ XTEST(IndexCheck, EachFindingWithItsLineAndAnErrorFails, .area = "xim", .covers 
     tk::write_file(index / "pkgs" / "o" / "old.lua", kOld);
 
     const auto good = home.xlings({"index", "check", (index / "pkgs" / "g" / "good.lua").string()});
-    EXPECT_EQ(good.exit_code, 0) << good.transcript();
-    EXPECT_NE(good.transcript().find("1 recipe(s) checked: the xpkg format's rules hold"), std::string::npos)
+    expect(eq(good.exit_code, 0)) << good.transcript();
+    expect(ne(good.transcript().find("1 recipe(s) checked: the xpkg format's rules hold"), std::string::npos))
         << good.transcript();
 
     const auto all = home.xlings({"index", "check", index.string()});
     const auto out = all.transcript();
-    EXPECT_EQ(all.exit_code, 1) << out;
-    EXPECT_NE(out.find("pkgs/b/bad.lua:6: error arch-unstated"), std::string::npos) << out;
-    EXPECT_NE(out.find("pkgs/b/bad.lua:11: error compat-name"), std::string::npos) << out;
-    EXPECT_NE(out.find("fs.move"), std::string::npos) << out;   // what replaces it
-    EXPECT_NE(out.find("pkgs/o/old.lua:3: warning arch-unstated"), std::string::npos) << out;
-    EXPECT_EQ(out.find("spec-old"), std::string::npos) << out;  // a note: -v only
-    EXPECT_NE(out.find("3 recipe(s) checked"), std::string::npos) << out;
+    expect(eq(all.exit_code, 1)) << out;
+    expect(ne(out.find("pkgs/b/bad.lua:6: error arch-unstated"), std::string::npos)) << out;
+    expect(ne(out.find("pkgs/b/bad.lua:11: error compat-name"), std::string::npos)) << out;
+    expect(ne(out.find("fs.move"), std::string::npos)) << out;   // what replaces it
+    expect(ne(out.find("pkgs/o/old.lua:3: warning arch-unstated"), std::string::npos)) << out;
+    expect(eq(out.find("spec-old"), std::string::npos)) << out;  // a note: -v only
+    expect(ne(out.find("3 recipe(s) checked"), std::string::npos)) << out;
 
     const auto verbose = home.xlings({"index", "check", index.string(), "-v"});
-    EXPECT_NE(verbose.transcript().find("info spec-old"), std::string::npos) << verbose.transcript();
+    expect(ne(verbose.transcript().find("info spec-old"), std::string::npos)) << verbose.transcript();
 
     const auto json = home.xlings({"index", "check", index.string(), "--json"});
-    EXPECT_EQ(json.exit_code, 1);
+    expect(eq(json.exit_code, 1));
     const auto doc = nlohmann::json::parse(json.out, nullptr, false);
-    ASSERT_TRUE(doc.is_object()) << json.transcript();
-    EXPECT_EQ(doc.value("checked", 0), 3);
-    EXPECT_GE(doc.value("errors", 0), 2);
+    expect(fatal(static_cast<bool>(doc.is_object()))) << json.transcript();
+    expect(eq(doc.value("checked", 0), 3));
+    expect(ge(doc.value("errors", 0), 2));
     bool note = false;
     for (const auto& f : doc["findings"]) note = note || f.value("code", "") == "spec-old";
-    EXPECT_TRUE(note) << json.out;
+    expect(static_cast<bool>(note)) << json.out;
 
     const auto neither = home.xlings({"index", "check", (home.root() / "nothing-here").string()});
-    EXPECT_EQ(neither.exit_code, 2) << neither.transcript();
-    EXPECT_NE(neither.transcript().find("neither a recipe nor an index"), std::string::npos) << neither.transcript();
-}
+    expect(eq(neither.exit_code, 2)) << neither.transcript();
+    expect(ne(neither.transcript().find("neither a recipe nor an index"), std::string::npos)) << neither.transcript();
+}};

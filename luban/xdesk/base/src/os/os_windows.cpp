@@ -4,16 +4,13 @@ module;
 // guest or host), so here each call fails as a value -- what the interface
 // promises for a system that has not got it -- and what builds on xdesk.os
 // still builds.
-#if defined(_WIN32)   // platform-if-ok: xdesk.os is xdesk's own system layer; this file is its Windows half
 #include <process.h>
 #include <stdlib.h>
-#endif
 
 module xdesk.os;
 
 import std;
 
-#if defined(_WIN32)   // platform-if-ok: the Windows half (see above)
 namespace xdesk::os {
 
 int poll(std::span<PollFd>, int) { return -1; }
@@ -49,4 +46,3 @@ bool terminate(int) { return false; }
 bool kill(int) { return false; }
 
 }  // namespace xdesk::os
-#endif

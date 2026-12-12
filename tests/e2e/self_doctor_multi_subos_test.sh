@@ -317,7 +317,7 @@ print('ms-shared' in (d.get('workspace') or {}) and 'active' in (d['workspace'].
 
 rm -f "$FAIL_MARKER"
 
-# ── S7: a project subos counts as a reference ────────────────────────
+# ── S7: another project counts as a reference ────────────────────────
 #
 # Payload reference counting used to enumerate ONE side: the project subos
 # when the package's scope was Project, the home's subos otherwise. The two
@@ -325,41 +325,38 @@ rm -f "$FAIL_MARKER"
 # counted as referenced by nobody -- and removing it from one deleted the
 # payload the other was still pointing at, from a command run in a third
 # place entirely.
-log "S7: a second project subos keeps the payload alive"
-PROJ_DIR="$RUNTIME_DIR/proj"
-mkdir -p "$PROJ_DIR"
-write_project_subos() {
-  cat > "$PROJ_DIR/.xlings.json" <<JSON
-{ "subos": "$1" }
-JSON
-}
+log "S7: a second project keeps the payload alive"
+PROJ_A="$RUNTIME_DIR/proj-a"
+PROJ_B="$RUNTIME_DIR/proj-b"
+mkdir -p "$PROJ_A" "$PROJ_B"
+# Each stacks on nothing: its own layer is all it has (xlings.toml, base = "none").
+printf 'base = "none"\n' > "$PROJ_A/xlings.toml"
+printf 'base = "none"\n' > "$PROJ_B/xlings.toml"
 RUN_PROJ() {
-  ( cd "$PROJ_DIR" && env -i HOME="$HOME" PATH=/usr/bin:/bin \
+  local dir="$1"; shift
+  ( cd "$dir" && env -i HOME="$HOME" PATH=/usr/bin:/bin \
       XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" )
 }
 
-write_project_subos pa
-RUN_PROJ install ms-proj@1.0.0 -y >/dev/null 2>&1 \
-  || fail "S7: install into project subos pa failed"
-write_project_subos pb
-RUN_PROJ install ms-proj@1.0.0 -y >/dev/null 2>&1 \
-  || fail "S7: install into project subos pb failed"
+RUN_PROJ "$PROJ_A" install ms-proj@1.0.0 -y >/dev/null 2>&1 \
+  || fail "S7: install into project a failed"
+RUN_PROJ "$PROJ_B" install ms-proj@1.0.0 -y >/dev/null 2>&1 \
+  || fail "S7: install into project b failed"
 
 PAYLOAD_PROJ="$HOME_DIR/data/xpkgs/xim-x-ms-proj/1.0.0"
 [[ -d "$PAYLOAD_PROJ" ]] || fail "S7 setup: payload should exist"
-has_ws_entry "$PROJ_DIR/.xlings/subos/pb/.xlings.json" "ms-proj" \
-  || fail "S7 setup: pb should reference ms-proj"
+has_ws_entry "$PROJ_B/.xlings/.xlings.json" "ms-proj" \
+  || fail "S7 setup: project b should reference ms-proj"
 
-write_project_subos pa
-RUN_PROJ remove ms-proj@1.0.0 -y >/dev/null 2>&1 \
-  || fail "S7: remove from project subos pa failed"
+RUN_PROJ "$PROJ_A" remove ms-proj@1.0.0 -y >/dev/null 2>&1 \
+  || fail "S7: remove from project a failed"
 
 [[ -d "$PAYLOAD_PROJ" ]] \
-  || fail "S7: payload deleted while project subos pb still referenced it"
-has_ws_entry "$PROJ_DIR/.xlings/subos/pb/.xlings.json" "ms-proj" \
-  || fail "S7: pb lost its reference to a package it still has"
-has_ws_entry "$PROJ_DIR/.xlings/subos/pa/.xlings.json" "ms-proj" \
-  && fail "S7: pa should have detached from ms-proj"
+  || fail "S7: payload deleted while project b still referenced it"
+has_ws_entry "$PROJ_B/.xlings/.xlings.json" "ms-proj" \
+  || fail "S7: project b lost its reference to a package it still has"
+has_ws_entry "$PROJ_A/.xlings/.xlings.json" "ms-proj" \
+  && fail "S7: project a should have detached from ms-proj"
 
 # ── S8: a dangling sysroot link in another subos is visible from here ──
 #

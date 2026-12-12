@@ -1,0 +1,33 @@
+# hostdoor-host: the host door's provider on a host system (design
+# 2026-12-12-host-door-design.md, HD7) -- who a program runs as, owners, the
+# user database, whether a person can be asked, administrator rights. A kit of
+# base, as openhal-host is openhal's provider on a host: the protocol is
+# hostdoor's, the system's calls are here, one unit per system the manifest
+# selects (never the preprocessor). It never imports xlings.* or luban.*.
+[package]
+namespace = "luban"
+name      = "hostdoor-host"
+version   = "0.1.0"
+
+[targets.hostdoor-host]
+kind = "lib"
+
+[build]
+sources = ["src/host.cppm", "src/provider.cpp"]
+
+[target.'cfg(any(linux, macos))'.build]
+sources = ["src/posix.cpp"]
+
+[target.windows.build]
+sources = ["src/windows.cpp"]
+ldflags = ["-lshell32", "-ladvapi32"]
+cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
+
+# An image has no host system: it reaches a host's provider over a channel
+# (hostdoor::start), and this kit answers nothing of its own there.
+[target.'cfg(os = "openkal")'.build]
+sources = ["src/none.cpp"]
+
+[dependencies]
+hostdoor = { path = "../hostdoor" }
+mcpplibs.os = "0.4.13"

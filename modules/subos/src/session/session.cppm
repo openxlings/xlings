@@ -1,30 +1,32 @@
 export module xlings.subos.session;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 
 // Sessions (design §12, §16): one running sandbox per instance, hosted by a
 // supervisor outside it.
 //
-//   host:     supervisor (an xlings process) -- exec.sock, audit, signals
-//                 |  fork + wait (no more execvp: something outside the
-//                 |  sandbox stays to watch it, F15)
+//   host:     supervisor (an xlings process) -- the session's name, audit
+//                 |  started through luban.confine: a channel at its input,
+//                 |  the backend and all it starts one unit (session family
+//                 |  design §2a, S3b)
 //   sandbox:  session-init (xlings in an internal mode, the first process)
 //                 |-- the main command (the shell of `use`, or `--cmd`)
 //                 `-- commands that joined (`exec`, a second `use`)
 //
-// A client joins by connecting to <home>/run/subos/<n>/exec.sock and passing
-// its stdin/stdout/stderr with SCM_RIGHTS. The supervisor records the request
-// and hands request and descriptors to session-init over a private socket;
-// the process inside reads and writes the client's terminal or pipes
-// directly -- nothing relays the bytes. The exit status comes back the same
-// way. Clients never talk to the sandbox: only the supervisor does, so the
-// sandbox cannot answer for it.
+// A client joins by connecting to the name "session" in <home>/run/subos/<n>/
+// (a mcpplibs.os channel) and handing over its standard input, output and
+// error as streams. The supervisor records the request and hands request and
+// streams to session-init on its channel; the command inside reads and writes
+// the client's terminal or pipes directly -- nothing relays the bytes. The
+// exit status comes back the same way. Clients never talk to the sandbox:
+// only the supervisor does, so the sandbox cannot answer for it.
 //
-// Messages are one JSON object per SOCK_SEQPACKET datagram, descriptors
-// attached to the datagram they belong to.
+// Messages are one JSON object each, the streams handed over with the message
+// they belong to (xlings.subos.session.wire). No program is given a
+// descriptor by its number.
 export namespace xlings::subos::session {
 
 namespace fs = std::filesystem;
@@ -70,7 +72,6 @@ struct Launch {
     std::string instance;
     std::vector<std::string> argv;               // the backend's argv, session-init inside
     std::map<std::string, std::string> env;      // the backend's environment
-    std::vector<int> keep_fds;                   // descriptors the backend must inherit
     std::string backend;
     std::string digest;
     nlohmann::json spec;                         // SandboxSpec::describe(), for the audit
@@ -104,27 +105,47 @@ struct Launch {
     // successful broker result becomes visible inside the sandbox.
     std::function<std::expected<void, std::string>(std::span<const int, 3>)> refresh_root;
     std::function<void()> finalize_root;
+    // The root view as data (`root_view::View::state()`): a detached session's
+    // supervisor, a program of its own, takes it over and makes the two
+    // functions above of it (S3c).
+    nlohmann::json root_view;
 };
 
-// The environment variables session-init reads its control socket and its
-// idle TTL from. `host` sets both; the caller does not.
-inline constexpr std::string_view kControlFdEnv = "XLINGS_SESSION_FD";
+// A Launch as data, for the supervisor a detached session starts (S3c): all
+// of it but the two functions, which the supervisor makes of `root_view`.
+nlohmann::json to_json(const Launch& l);
+std::expected<Launch, std::string> launch_from_json(const nlohmann::json& j);
+
+// What session-init reads from its environment (`host` sets them; none is a
+// descriptor's number): its idle TTL, whether it captures the root's mount
+// view for the owner.
 inline constexpr std::string_view kTtlEnv = "XLINGS_SESSION_TTL";
 inline constexpr std::string_view kRootViewEnv = "XLINGS_SESSION_ROOT_VIEW";
-// net=proxy: the descriptor of the bridge to the supervisor's relay.
-// session-init -- inside bwrap's network namespace, where only lo exists --
-// runs the loopback gateway on it. The namespace is bwrap's: on hosts that
-// restrict unprivileged user namespaces (Ubuntu 23.10+) only the bwrap the
-// one-time setup exempts may make one, never this client.
-inline constexpr std::string_view kProxyFdEnv = "XLINGS_SESSION_PROXY_FD";
+// The terminal-injection filter (TIOCSTI, TIOCLINUX): session-init puts it up
+// itself for everything it starts (SF7), where bwrap was handed it before.
+inline constexpr std::string_view kBlockInjectionEnv = "XLINGS_SESSION_BLOCK_TIOCSTI";
 // --sandbox landlock: the writable paths, one per line; session-init fences
 // itself with them before it starts anything.
 inline constexpr std::string_view kLandlockRwEnv = "XLINGS_SESSION_LANDLOCK_RW";
 
 // Run the session to its end. Attached: returns the main command's exit code
-// (128+n for a signal). Detached: forks a supervisor that outlives this
-// process and returns 0 once the session is ready, or kExitSetup.
+// (128+n for a signal). Detached: starts a supervisor that outlives this
+// process -- `xlings __session-supervise`, no terminal, its output the
+// instance's session.log, the Launch handed over on the channel at its input
+// -- and returns 0 once the session is ready, or kExitSetup.
 int host(const HomeView& home, Launch launch);
+
+// The session in this process, to its end, `ready` told once whether it started: what a program
+// holding the Launch's functions itself runs on a thread of its own (a test's fixture with a root
+// view of its own making). `host` is the product's way in.
+int supervise_here(const HomeView& home, Launch launch, std::function<void(bool)> ready);
+
+// `xlings __session-supervise`: the Launch and the session's Info from the
+// channel at its input, `take_over` making the Launch's functions of its
+// `root_view`, then the session to its end; the caller is told once whether
+// it started.
+int supervise_started(const HomeView& home,
+                      const std::function<std::expected<void, std::string>(Launch&)>& take_over);
 
 // ── Joining ──────────────────────────────────────────────────────────
 
@@ -155,8 +176,21 @@ ExecResult join(const HomeView& home, std::string_view instance, const ExecReque
 std::map<std::string, std::string> joined_env(const std::map<std::string, std::string>& session_env,
                                               const nlohmann::json& request, const std::vector<std::string>& pass);
 
-// Ask a live session to end (SIGTERM to its sandbox through the supervisor).
+// Ask a live session to end (its supervisor ends the sandbox; the host door
+// ends it outright when the supervisor does not).
 bool stop(const HomeView& home, std::string_view instance);
+
+// ── net=nat ──────────────────────────────────────────────────────────
+
+// A backend's command started inside the user and network namespace that
+// `xlings __netns` makes and holds while it runs; pasta joins that namespace
+// through the holder's first child (luban.confine). A namespace bwrap makes
+// itself refuses pasta (EPERM switching to its user namespace).
+std::vector<std::string> in_private_network(const std::vector<std::string>& argv);
+// `xlings __netns <uid> <gid> -- <argv...>`: the holder. It makes the
+// namespace while it is the only thread, then starts argv in it and ends as
+// that ends; a request to end it is asked of argv.
+int network_holder(std::span<const std::string> args);
 
 // ── Inside ───────────────────────────────────────────────────────────
 

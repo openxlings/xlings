@@ -1,12 +1,9 @@
 module;
 
-#if defined(__APPLE__)   // platform-if-ok: the binding of a Mac's Virtualization.framework; nothing elsewhere
-#define LUBAN_VZ 1
 #include <CoreFoundation/CoreFoundation.h>
 #include <dispatch/dispatch.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
-#endif
 
 module luban.vm.native.vz;
 
@@ -15,8 +12,6 @@ import std;
 namespace luban::vm::vz {
 
 namespace fs = std::filesystem;
-
-#if defined(LUBAN_VZ)   // platform-if-ok: see above
 
 namespace {
 
@@ -206,15 +201,5 @@ void stop() {
         send<void>(g_vm, "stopWithCompletionHandler:", done);
     });
 }
-
-#else
-
-std::string unsupported() { return "a virtual machine of Virtualization.framework runs on macOS"; }
-std::expected<void, std::string> validate(const Plan&) { return std::unexpected(unsupported()); }
-int run(const Plan&, const std::function<void()>&) { return 1; }
-void set_grants(const std::map<std::string, std::pair<fs::path, bool>>&) {}
-void stop() {}
-
-#endif
 
 }  // namespace luban::vm::vz

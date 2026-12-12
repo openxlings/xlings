@@ -9,14 +9,14 @@
 export module luban.cli;
 
 import std;
-import xlings.cli.model;
-import xlings.libs.json;
+import luban.climodel;
+import nlohmann.json;
 import openas;
 import luban.service;
 
 export namespace luban::cli {
 
-const xlings::cli::spec::CommandSpec& tree();
+const luban::climodel::spec::CommandSpec& tree();
 
 // Where this luban runs.
 enum class Place { Host, Environment, Machine };

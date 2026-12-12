@@ -4,14 +4,7 @@
 // Split out of the former single 12.7k-line test_main.cpp. Section order
 // and contents are unchanged; only the file boundary is new.
 
-#include <gtest/gtest.h>
-#include <iomanip>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
-#if !defined(_WIN32)
-#include <unistd.h>  // geteuid — AtomicWriteTest skips permission cases as root
-#endif
+
 
 import std;
 import xlings.i18n;
@@ -44,7 +37,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import xlings.platform;
 import xlings.platform.target;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
 import xlings.subos.gpu;
@@ -57,6 +50,13 @@ import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
+import mcpplibs.os;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace os = mcpplibs::os;
+namespace cap = xlings::test::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -157,14 +157,13 @@ mcpplibs::xpkg::IndexEntry identity_entry(
 // ============================================================
 // xim types tests
 // ============================================================
-
-TEST(XimTypesTest, InstallPlanEmpty) {
+UTest XimTypesTest__InstallPlanEmpty{"XimTypesTest.InstallPlanEmpty", [] {
     xlings::xim::InstallPlan plan;
-    EXPECT_FALSE(plan.has_errors());
-    EXPECT_EQ(plan.pending_count(), 0u);
-}
+    expect(!static_cast<bool>(plan.has_errors()));
+    expect(eq(plan.pending_count(), 0u));
+}};
 
-TEST(XimTypesTest, InstallPlanWithNodes) {
+UTest XimTypesTest__InstallPlanWithNodes{"XimTypesTest.InstallPlanWithNodes", [] {
     xlings::xim::InstallPlan plan;
     {
         xlings::xim::PlanNode n; n.name = "gcc@15.1.0"; n.version = "15.1.0";
@@ -178,34 +177,34 @@ TEST(XimTypesTest, InstallPlanWithNodes) {
         xlings::xim::PlanNode n; n.name = "binutils@2.42"; n.version = "2.42";
         plan.nodes.push_back(std::move(n));
     }
-    EXPECT_EQ(plan.pending_count(), 2u);  // gcc + binutils (glibc already installed)
-}
+    expect(eq(plan.pending_count(), 2u));  // gcc + binutils (glibc already installed)
+}};
 
-TEST(XimTypesTest, InstallPlanErrors) {
+UTest XimTypesTest__InstallPlanErrors{"XimTypesTest.InstallPlanErrors", [] {
     xlings::xim::InstallPlan plan;
     plan.errors.push_back("cyclic dependency detected");
-    EXPECT_TRUE(plan.has_errors());
-}
+    expect(static_cast<bool>(plan.has_errors()));
+}};
 
-TEST(XimTypesTest, DownloadTaskInit) {
+UTest XimTypesTest__DownloadTaskInit{"XimTypesTest.DownloadTaskInit", [] {
     xlings::xim::DownloadTask task {
         .name = "gcc@15.1.0",
         .url = "https://example.com/gcc.tar.gz",
         .sha256 = "abcdef",
         .destDir = "/tmp/xim"
     };
-    EXPECT_EQ(task.name, "gcc@15.1.0");
-    EXPECT_EQ(task.sha256, "abcdef");
-}
+    expect(eq(task.name, "gcc@15.1.0"));
+    expect(eq(task.sha256, "abcdef"));
+}};
 
-TEST(XimCatalogTest, CanonicalPackageNameAndStoreName) {
-    EXPECT_EQ(xlings::xim::canonical_package_name("xim", "gcc"), "xim:gcc");
-    EXPECT_EQ(xlings::xim::canonical_package_name("", "gcc"), "gcc");
-    EXPECT_EQ(xlings::xim::package_store_name("xim", "gcc"), "xim-x-gcc");
-    EXPECT_EQ(xlings::xim::package_store_name("", "gcc"), "gcc");
-}
+UTest XimCatalogTest__CanonicalPackageNameAndStoreName{"XimCatalogTest.CanonicalPackageNameAndStoreName", [] {
+    expect(eq(xlings::xim::canonical_package_name("xim", "gcc"), "xim:gcc"));
+    expect(eq(xlings::xim::canonical_package_name("", "gcc"), "gcc"));
+    expect(eq(xlings::xim::package_store_name("xim", "gcc"), "xim-x-gcc"));
+    expect(eq(xlings::xim::package_store_name("", "gcc"), "gcc"));
+}};
 
-TEST(XimCatalogTest, FormatAmbiguousCandidates) {
+UTest XimCatalogTest__FormatAmbiguousCandidates{"XimCatalogTest.FormatAmbiguousCandidates", [] {
     std::vector<xlings::xim::PackageMatch> matches = {
         {
             .name = "gcc",
@@ -226,19 +225,19 @@ TEST(XimCatalogTest, FormatAmbiguousCandidates) {
     };
 
     auto msg = xlings::xim::format_ambiguous_candidates("gcc", matches);
-    EXPECT_NE(msg.find("package 'gcc' is ambiguous"), std::string::npos);
-    EXPECT_NE(msg.find("1. xim:gcc@15.1.0"), std::string::npos);
-    EXPECT_NE(msg.find("2. project:gcc@15.1.0"), std::string::npos);
-    EXPECT_NE(msg.find("from global repo 'xim'"), std::string::npos);
-    EXPECT_NE(msg.find("from project repo 'project'"), std::string::npos);
-    EXPECT_NE(msg.find("xlings install xim:gcc@15.1.0"), std::string::npos);
-}
+    expect(ne(msg.find("package 'gcc' is ambiguous"), std::string::npos));
+    expect(ne(msg.find("1. xim:gcc@15.1.0"), std::string::npos));
+    expect(ne(msg.find("2. project:gcc@15.1.0"), std::string::npos));
+    expect(ne(msg.find("from global repo 'xim'"), std::string::npos));
+    expect(ne(msg.find("from project repo 'project'"), std::string::npos));
+    expect(ne(msg.find("xlings install xim:gcc@15.1.0"), std::string::npos));
+}};
 
 // A dependency the declaring index lacks and two other indexes offer. The
 // message must not tell anyone to `xlings install` a candidate: that cannot
 // change what a recipe's bare name resolves to, so it is advice that runs
 // successfully and fixes nothing (measured on 2026.9.20.1 with xmake/ncurses).
-TEST(XimCatalogTest, FormatAmbiguousDependencyNamesTheRecipeNotAnInstall) {
+UTest XimCatalogTest__FormatAmbiguousDependencyNamesTheRecipeNotAnInstall{"XimCatalogTest.FormatAmbiguousDependencyNamesTheRecipeNotAnInstall", [] {
     std::vector<xlings::xim::PackageMatch> matches = {
         { .name = "ncurses", .version = "6.4", .namespaceName = "scode",
           .canonicalName = "scode:ncurses", .repoName = "scode",
@@ -249,29 +248,29 @@ TEST(XimCatalogTest, FormatAmbiguousDependencyNamesTheRecipeNotAnInstall) {
     };
     std::vector<std::string> removable{"extra"};
     auto msg = xlings::xim::format_ambiguous_dependency("ncurses", "xim", matches, removable);
-    EXPECT_NE(msg.find("dependency 'ncurses' is ambiguous"), std::string::npos) << msg;
-    EXPECT_NE(msg.find("'xim', the index that declares it"), std::string::npos) << msg;
-    EXPECT_NE(msg.find("1. scode:ncurses@6.4"), std::string::npos) << msg;
-    EXPECT_NE(msg.find("2. extra:ncurses@6.5"), std::string::npos) << msg;
-    EXPECT_NE(msg.find("xlings config --rm-index-repo extra"), std::string::npos) << msg;
-    EXPECT_EQ(msg.find("xlings install"), std::string::npos) << msg;
+    expect(ne(msg.find("dependency 'ncurses' is ambiguous"), std::string::npos)) << msg;
+    expect(ne(msg.find("'xim', the index that declares it"), std::string::npos)) << msg;
+    expect(ne(msg.find("1. scode:ncurses@6.4"), std::string::npos)) << msg;
+    expect(ne(msg.find("2. extra:ncurses@6.5"), std::string::npos)) << msg;
+    expect(ne(msg.find("xlings config --rm-index-repo extra"), std::string::npos)) << msg;
+    expect(eq(msg.find("xlings install"), std::string::npos)) << msg;
 
     auto quiet = xlings::xim::format_ambiguous_dependency("ncurses", "xim", matches, {});
-    EXPECT_EQ(quiet.find("--rm-index-repo"), std::string::npos) << quiet;
-}
+    expect(eq(quiet.find("--rm-index-repo"), std::string::npos)) << quiet;
+}};
 
-TEST(ConfigTest, WorkspaceInstallTargets) {
+UTest ConfigTest__WorkspaceInstallTargets{"ConfigTest.WorkspaceInstallTargets", [] {
     xlings::xvm::Workspace ws;
     ws["gcc"] = "15.1.0";
     ws["node"] = "";
 
     auto targets = xlings::Config::workspace_install_targets(ws);
-    ASSERT_EQ(targets.size(), 2u);
-    EXPECT_EQ(targets[0], "gcc@15.1.0");
-    EXPECT_EQ(targets[1], "node");
-}
+    expect(fatal(eq(targets.size(), 2u)));
+    expect(eq(targets[0], "gcc@15.1.0"));
+    expect(eq(targets[1], "node"));
+}};
 
-TEST(ConfigTest, MergedWorkspaceAnonymousOverridesGlobal) {
+UTest ConfigTest__MergedWorkspaceAnonymousOverridesGlobal{"ConfigTest.MergedWorkspaceAnonymousOverridesGlobal", [] {
     xlings::xvm::Workspace globalWs;
     globalWs["gcc"] = "15.1.0";
     globalWs["node"] = "22.0.0";
@@ -283,13 +282,13 @@ TEST(ConfigTest, MergedWorkspaceAnonymousOverridesGlobal) {
     auto effective = xlings::Config::merged_workspace(
         globalWs, projectWs, {}, xlings::ProjectSubosMode::Anonymous);
 
-    ASSERT_EQ(effective.size(), 3u);
-    EXPECT_EQ(effective["gcc"], "14.2.0");
-    EXPECT_EQ(effective["node"], "22.0.0");
-    EXPECT_EQ(effective["python"], "3.12.0");
-}
+    expect(fatal(eq(effective.size(), 3u)));
+    expect(eq(effective["gcc"], "14.2.0"));
+    expect(eq(effective["node"], "22.0.0"));
+    expect(eq(effective["python"], "3.12.0"));
+}};
 
-TEST(ConfigTest, MergedWorkspaceNamedDoesNotInheritGlobal) {
+UTest ConfigTest__MergedWorkspaceNamedDoesNotInheritGlobal{"ConfigTest.MergedWorkspaceNamedDoesNotInheritGlobal", [] {
     xlings::xvm::Workspace globalWs;
     globalWs["gcc"] = "15.1.0";
     globalWs["node"] = "22.0.0";
@@ -303,13 +302,26 @@ TEST(ConfigTest, MergedWorkspaceNamedDoesNotInheritGlobal) {
     auto effective = xlings::Config::merged_workspace(
         globalWs, projectWs, subosWs, xlings::ProjectSubosMode::Named);
 
-    ASSERT_EQ(effective.size(), 2u);
-    EXPECT_EQ(effective["gcc"], "14.2.0");
-    EXPECT_EQ(effective["clang"], "18.1.0");
-    EXPECT_FALSE(effective.contains("node"));
-}
+    expect(fatal(eq(effective.size(), 2u)));
+    expect(eq(effective["gcc"], "14.2.0"));
+    expect(eq(effective["clang"], "18.1.0"));
+    expect(!static_cast<bool>(effective.contains("node")));
+}};
 
-TEST(ConfigTest, MergedVersionsProjectOverridesGlobal) {
+// Within the project's layer the declaration comes before its selections (XT-5): a `use` there
+// does not outrank what the project declares.
+UTest ConfigTest__TheProjectsDeclarationComesBeforeItsSelections{"ConfigTest.TheProjectsDeclarationComesBeforeItsSelections", clause{"SCOPE-PIN-PRECEDENCE"}, [] {
+    xlings::xvm::Workspace globalWs{{"gcc", "15.1.0"}, {"node", "22.0.0"}};
+    xlings::xvm::Workspace declared{{"gcc", "14.2.0"}};
+    xlings::xvm::Workspace selected{{"gcc", "13.1.0"}, {"cmake", "3.30.0"}};
+    for (const auto mode : {xlings::ProjectSubosMode::Anonymous, xlings::ProjectSubosMode::Named}) {
+        auto effective = xlings::Config::merged_workspace(globalWs, declared, selected, mode);
+        expect(eq(effective["gcc"], "14.2.0"));
+        expect(eq(effective["cmake"], "3.30.0"));
+    }
+}};
+
+UTest ConfigTest__MergedVersionsProjectOverridesGlobal{"ConfigTest.MergedVersionsProjectOverridesGlobal", [] {
     xlings::xvm::VersionDB globalDb;
     xlings::xvm::add_version(globalDb, "gcc", "15.1.0", "/global/gcc-15");
     xlings::xvm::add_version(globalDb, "node", "22.0.0", "/global/node-22");
@@ -319,142 +331,132 @@ TEST(ConfigTest, MergedVersionsProjectOverridesGlobal) {
     xlings::xvm::add_version(projectDb, "python", "3.12.0", "/project/python-3.12");
 
     auto merged = xlings::Config::merged_versions(globalDb, projectDb);
-    ASSERT_EQ(merged.size(), 3u);
-    EXPECT_TRUE(xlings::xvm::has_version(merged, "gcc", "15.1.0"));
-    EXPECT_TRUE(xlings::xvm::has_version(merged, "gcc", "14.2.0"));
-    EXPECT_TRUE(xlings::xvm::has_version(merged, "node", "22.0.0"));
-    EXPECT_TRUE(xlings::xvm::has_version(merged, "python", "3.12.0"));
-}
+    expect(fatal(eq(merged.size(), 3u)));
+    expect(static_cast<bool>(xlings::xvm::has_version(merged, "gcc", "15.1.0")));
+    expect(static_cast<bool>(xlings::xvm::has_version(merged, "gcc", "14.2.0")));
+    expect(static_cast<bool>(xlings::xvm::has_version(merged, "node", "22.0.0")));
+    expect(static_cast<bool>(xlings::xvm::has_version(merged, "python", "3.12.0")));
+}};
 
-TEST(ConfigTest, ResolveRepoSourceAbsolutePath) {
-#ifdef _WIN32
-    xlings::IndexRepo repo { .name = "local", .url = "C:\\tmp\\xim-pkgindex" };
-    auto expected = std::filesystem::path("C:\\tmp\\xim-pkgindex");
-#else
-    xlings::IndexRepo repo { .name = "local", .url = "/tmp/xim-pkgindex" };
-    auto expected = std::filesystem::path("/tmp/xim-pkgindex");
-#endif
+UTest ConfigTest__ResolveRepoSourceAbsolutePath{"ConfigTest.ResolveRepoSourceAbsolutePath", [] {
+    xlings::IndexRepo repo { .name = "local", .url = os::is_windows ? "C:\\tmp\\xim-pkgindex" : "/tmp/xim-pkgindex" };
+    auto expected = std::filesystem::path(os::is_windows ? "C:\\tmp\\xim-pkgindex" : "/tmp/xim-pkgindex");
     auto path = xlings::Config::resolve_repo_source(repo, false);
-    EXPECT_EQ(path, expected);
-    EXPECT_TRUE(xlings::Config::is_local_repo_source(repo, false));
-}
+    expect(eq(path, expected));
+    expect(static_cast<bool>(xlings::Config::is_local_repo_source(repo, false)));
+}};
 
-TEST(ConfigTest, ResolveRepoSourceFileScheme) {
-#ifdef _WIN32
-    // Standard file URI: file:///C:/path — production code strips the leading /
-    xlings::IndexRepo repo { .name = "local", .url = "file:///C:/tmp/xim-pkgindex" };
-    auto expected = std::filesystem::path("C:\\tmp\\xim-pkgindex");
-#else
-    xlings::IndexRepo repo { .name = "local", .url = "file:///tmp/xim-pkgindex" };
-    auto expected = std::filesystem::path("/tmp/xim-pkgindex");
-#endif
+UTest ConfigTest__ResolveRepoSourceFileScheme{"ConfigTest.ResolveRepoSourceFileScheme", [] {
+    // Windows' standard file URI is file:///C:/path -- production code strips the leading /.
+    xlings::IndexRepo repo { .name = "local", .url = os::is_windows ? "file:///C:/tmp/xim-pkgindex" : "file:///tmp/xim-pkgindex" };
+    auto expected = std::filesystem::path(os::is_windows ? "C:\\tmp\\xim-pkgindex" : "/tmp/xim-pkgindex");
     auto path = xlings::Config::resolve_repo_source(repo, false);
-    EXPECT_EQ(path, expected);
-    EXPECT_TRUE(xlings::Config::is_local_repo_source(repo, false));
-}
+    expect(eq(path, expected));
+    expect(static_cast<bool>(xlings::Config::is_local_repo_source(repo, false)));
+}};
 
-TEST(ConfigTest, ResolveRepoSourceRemoteUrlReturnsEmpty) {
+UTest ConfigTest__ResolveRepoSourceRemoteUrlReturnsEmpty{"ConfigTest.ResolveRepoSourceRemoteUrlReturnsEmpty", [] {
     xlings::IndexRepo repo {
         .name = "xim",
         .url = "https://github.com/openxlings/xim-pkgindex.git"
     };
-    EXPECT_TRUE(xlings::Config::resolve_repo_source(repo, false).empty());
-    EXPECT_FALSE(xlings::Config::is_local_repo_source(repo, false));
-}
+    expect(static_cast<bool>(xlings::Config::resolve_repo_source(repo, false).empty()));
+    expect(!static_cast<bool>(xlings::Config::is_local_repo_source(repo, false)));
+}};
 
 // ── #377: index_repos parsing with artifact/source fields ──
-TEST(ConfigIndexReposTest, PlainEntryHasNoArtifact) {
+UTest ConfigIndexReposTest__PlainEntryHasNoArtifact{"ConfigIndexReposTest.PlainEntryHasNoArtifact", [] {
     auto j = nlohmann::json::parse(R"({"index_repos":[
         {"name":"a","url":"https://x/a.git"}]})");
     auto repos = xlings::parse_index_repos_json(j, "");
-    ASSERT_EQ(repos.size(), 1u);
-    EXPECT_EQ(repos[0].name, "a");
-    EXPECT_EQ(repos[0].url, "https://x/a.git");
-    EXPECT_TRUE(repos[0].artifactBases.empty());
-    EXPECT_TRUE(repos[0].source.empty());
-}
+    expect(fatal(eq(repos.size(), 1u)));
+    expect(eq(repos[0].name, "a"));
+    expect(eq(repos[0].url, "https://x/a.git"));
+    expect(static_cast<bool>(repos[0].artifactBases.empty()));
+    expect(static_cast<bool>(repos[0].source.empty()));
+}};
 
-TEST(ConfigIndexReposTest, ArtifactStringTrimsTrailingSlash) {
+UTest ConfigIndexReposTest__ArtifactStringTrimsTrailingSlash{"ConfigIndexReposTest.ArtifactStringTrimsTrailingSlash", [] {
     auto j = nlohmann::json::parse(R"({"index_repos":[
         {"name":"m","url":"https://x/m.git",
          "artifact":"https://github.com/xlings-res/mcpp-index/","source":"auto"}]})");
     auto repos = xlings::parse_index_repos_json(j, "");
-    ASSERT_EQ(repos.size(), 1u);
-    ASSERT_EQ(repos[0].artifactBases.size(), 1u);
-    EXPECT_EQ(repos[0].artifact_base(), "https://github.com/xlings-res/mcpp-index");
-    EXPECT_TRUE(repos[0].artifactBases[0].region.empty());   // flat: no region
-    EXPECT_EQ(repos[0].source, "auto");
-}
+    expect(fatal(eq(repos.size(), 1u)));
+    expect(fatal(eq(repos[0].artifactBases.size(), 1u)));
+    expect(eq(repos[0].artifact_base(), "https://github.com/xlings-res/mcpp-index"));
+    expect(static_cast<bool>(repos[0].artifactBases[0].region.empty()));   // flat: no region
+    expect(eq(repos[0].source, "auto"));
+}};
 
 // #598: the mirror decides the ORDER of the declared bases, never the set.
 // This test used to assert the opposite -- that a region object resolves to
 // one base -- which is exactly the behaviour that sent a 403 from one region
 // to git instead of to the other region.
-TEST(ConfigIndexReposTest, ArtifactRegionObjectOrdersByMirrorKeepingAll) {
+UTest ConfigIndexReposTest__ArtifactRegionObjectOrdersByMirrorKeepingAll{"ConfigIndexReposTest.ArtifactRegionObjectOrdersByMirrorKeepingAll", [] {
     auto j = nlohmann::json::parse(R"({"index_repos":[
         {"name":"m","url":"https://x/m.git",
          "artifact":{"GLOBAL":"https://github.com/o/r","CN":"https://gitcode.com/o/r"}}]})");
 
     auto cn = xlings::parse_index_repos_json(j, "CN")[0].artifactBases;
-    ASSERT_EQ(cn.size(), 2u);
-    EXPECT_EQ(cn[0].url, "https://gitcode.com/o/r");
-    EXPECT_EQ(cn[0].region, "CN");
-    EXPECT_EQ(cn[1].url, "https://github.com/o/r");
-    EXPECT_EQ(cn[1].region, "GLOBAL");
+    expect(fatal(eq(cn.size(), 2u)));
+    expect(eq(cn[0].url, "https://gitcode.com/o/r"));
+    expect(eq(cn[0].region, "CN"));
+    expect(eq(cn[1].url, "https://github.com/o/r"));
+    expect(eq(cn[1].region, "GLOBAL"));
 
     auto global = xlings::parse_index_repos_json(j, "")[0].artifactBases;
-    ASSERT_EQ(global.size(), 2u);
-    EXPECT_EQ(global[0].url, "https://github.com/o/r");
-    EXPECT_EQ(global[1].url, "https://gitcode.com/o/r");
+    expect(fatal(eq(global.size(), 2u)));
+    expect(eq(global[0].url, "https://github.com/o/r"));
+    expect(eq(global[1].url, "https://gitcode.com/o/r"));
 
     // Unknown mirror: GLOBAL leads, and the rest still follow.
     auto unknown = xlings::parse_index_repos_json(j, "XX")[0].artifactBases;
-    ASSERT_EQ(unknown.size(), 2u);
-    EXPECT_EQ(unknown[0].url, "https://github.com/o/r");
-    EXPECT_EQ(unknown[1].url, "https://gitcode.com/o/r");
-}
+    expect(fatal(eq(unknown.size(), 2u)));
+    expect(eq(unknown[0].url, "https://github.com/o/r"));
+    expect(eq(unknown[1].url, "https://gitcode.com/o/r"));
+}};
 
-TEST(ConfigRegionChainTest, FlatStringIsOneRegionlessEntry) {
+UTest ConfigRegionChainTest__FlatStringIsOneRegionlessEntry{"ConfigRegionChainTest.FlatStringIsOneRegionlessEntry", [] {
     auto chain = xlings::parse_region_chain(nlohmann::json("https://example.com/idx/"), "CN");
-    ASSERT_EQ(chain.size(), 1u);
-    EXPECT_EQ(chain[0].url, "https://example.com/idx");   // trailing slash trimmed
-    EXPECT_TRUE(chain[0].region.empty());
-}
+    expect(fatal(eq(chain.size(), 1u)));
+    expect(eq(chain[0].url, "https://example.com/idx"));   // trailing slash trimmed
+    expect(static_cast<bool>(chain[0].region.empty()));
+}};
 
-TEST(ConfigRegionChainTest, DuplicateUrlsAppearOnce) {
+UTest ConfigRegionChainTest__DuplicateUrlsAppearOnce{"ConfigRegionChainTest.DuplicateUrlsAppearOnce", [] {
     auto j = nlohmann::json::parse(
         R"({"GLOBAL":"https://github.com/o/r","CN":"https://github.com/o/r"})");
     auto chain = xlings::parse_region_chain(j, "CN");
-    ASSERT_EQ(chain.size(), 1u);
-    EXPECT_EQ(chain[0].region, "CN");   // the preferred spelling of the one location
-}
+    expect(fatal(eq(chain.size(), 1u)));
+    expect(eq(chain[0].region, "CN"));   // the preferred spelling of the one location
+}};
 
-TEST(ConfigRegionChainTest, ExtraRegionsFollowGlobalInDeclarationOrder) {
+UTest ConfigRegionChainTest__ExtraRegionsFollowGlobalInDeclarationOrder{"ConfigRegionChainTest.ExtraRegionsFollowGlobalInDeclarationOrder", [] {
     auto j = nlohmann::json::parse(
         R"({"CN":"https://cn/r","GLOBAL":"https://g/r","EU":"https://eu/r"})");
     auto chain = xlings::parse_region_chain(j, "CN");
-    ASSERT_EQ(chain.size(), 3u);
-    EXPECT_EQ(chain[0].url, "https://cn/r");
-    EXPECT_EQ(chain[1].url, "https://g/r");      // GLOBAL is the canonical fallback
-    EXPECT_EQ(chain[2].url, "https://eu/r");
-}
+    expect(fatal(eq(chain.size(), 3u)));
+    expect(eq(chain[0].url, "https://cn/r"));
+    expect(eq(chain[1].url, "https://g/r"));      // GLOBAL is the canonical fallback
+    expect(eq(chain[2].url, "https://eu/r"));
+}};
 
-TEST(ConfigRegionChainTest, NonStringAndEmptyValuesDropped) {
+UTest ConfigRegionChainTest__NonStringAndEmptyValuesDropped{"ConfigRegionChainTest.NonStringAndEmptyValuesDropped", [] {
     auto j = nlohmann::json::parse(R"({"GLOBAL":"","CN":"https://cn/r","X":42})");
     auto chain = xlings::parse_region_chain(j, "CN");
-    ASSERT_EQ(chain.size(), 1u);
-    EXPECT_EQ(chain[0].url, "https://cn/r");
-}
+    expect(fatal(eq(chain.size(), 1u)));
+    expect(eq(chain[0].url, "https://cn/r"));
+}};
 
-TEST(ConfigIndexReposTest, MalformedEntriesSkipped) {
+UTest ConfigIndexReposTest__MalformedEntriesSkipped{"ConfigIndexReposTest.MalformedEntriesSkipped", [] {
     auto j = nlohmann::json::parse(R"({"index_repos":[
         {"name":"a"},{"url":"u"},{"name":"b","url":"https://x/b.git"}]})");
     auto repos = xlings::parse_index_repos_json(j, "");
-    ASSERT_EQ(repos.size(), 1u);
-    EXPECT_EQ(repos[0].name, "b");
-}
+    expect(fatal(eq(repos.size(), 1u)));
+    expect(eq(repos[0].name, "b"));
+}};
 
-TEST(XimRecipeContext, NativeMetadataAndCatalogUseTheProcessArchitecture) {
+UTest XimRecipeContext__NativeMetadataAndCatalogUseTheProcessArchitecture{"XimRecipeContext.NativeMetadataAndCatalogUseTheProcessArchitecture", [] {
     const auto root = std::filesystem::temp_directory_path() /
         ("xlings-native-recipe-" + std::to_string(
             std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -481,48 +483,54 @@ package = {
         std::string(xlings::platform::build_arch()));
     const auto identity = std::string(xlings::platform::build_os()) + ":" + arch;
     auto native = xlings::xim::load_native_recipe(recipe);
-    ASSERT_TRUE(native.has_value()) << native.error();
-    EXPECT_EQ(native->description, identity);
-    EXPECT_EQ(native->xpm.exports.at("linux").runtime.loader, "lib/loader-" + arch);
+    expect(fatal(static_cast<bool>(native.has_value()))) << native.error();
+    expect(eq(native->description, identity));
+    expect(eq(native->xpm.exports.at("linux").runtime.loader, "lib/loader-" + arch));
     auto manager = make_identity_index({identity_entry(
         "fixture", "native-context", "0.0.1", recipe)});
     auto metadata = manager.load_package("fixture:native-context@0.0.1");
-    ASSERT_TRUE(metadata.has_value()) << metadata.error();
-    EXPECT_EQ(metadata->description, native->description);
-    EXPECT_EQ(metadata->xpm.exports.at("linux").runtime.abi,
-              native->xpm.exports.at("linux").runtime.abi);
-}
+    expect(fatal(static_cast<bool>(metadata.has_value()))) << metadata.error();
+    expect(eq(metadata->description, native->description));
+    expect(eq(metadata->xpm.exports.at("linux").runtime.abi, native->xpm.exports.at("linux").runtime.abi));
+}};
 
 // ============================================================
 // xim index tests (requires xim-pkgindex repo)
 // ============================================================
 
-class XimIndexTest : public ::testing::Test {
-protected:
+struct XimIndexTest {
     std::filesystem::path repoDir_;
 
-    void SetUp() override {
+    void SetUp() {
         auto repo = find_pkgindex_repo();
-        if (!repo) GTEST_SKIP() << "xim-pkgindex repo not found";
+        if (!repo) skip((std::ostringstream{} << "xim-pkgindex repo not found").str());
         repoDir_ = *repo;
     }
 };
 
-TEST_F(XimIndexTest, BuildIndex) {
+struct XimIndexTest__BuildIndex : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__BuildIndex_case{"XimIndexTest.BuildIndex", [] { XimIndexTest__BuildIndex f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__BuildIndex::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
     auto result = mgr.rebuild();
-    ASSERT_TRUE(result.has_value()) << result.error();
-    EXPECT_TRUE(mgr.is_loaded());
-    EXPECT_GT(mgr.size(), 40u);  // should have 50+ entries
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error();
+    expect(static_cast<bool>(mgr.is_loaded()));
+    expect(gt(mgr.size(), 40u));  // should have 50+ entries
 }
 
-TEST_F(XimIndexTest, SearchPackage) {
+struct XimIndexTest__SearchPackage : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__SearchPackage_case{"XimIndexTest.SearchPackage", [] { XimIndexTest__SearchPackage f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__SearchPackage::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
     auto r = mgr.rebuild();
-    ASSERT_TRUE(r.has_value()) << r.error();
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error();
 
     auto results = mgr.search("gcc");
-    EXPECT_FALSE(results.empty());
+    expect(!static_cast<bool>(results.empty()));
     // At least one result should contain "gcc"
     bool found = false;
     for (auto& name : results) {
@@ -531,138 +539,160 @@ TEST_F(XimIndexTest, SearchPackage) {
             break;
         }
     }
-    EXPECT_TRUE(found) << "search for 'gcc' should return gcc-related packages";
+    expect(static_cast<bool>(found)) << "search for 'gcc' should return gcc-related packages";
 }
 
-TEST_F(XimIndexTest, MatchVersion) {
+struct XimIndexTest__MatchVersion : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__MatchVersion_case{"XimIndexTest.MatchVersion", [] { XimIndexTest__MatchVersion f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__MatchVersion::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
     auto r = mgr.rebuild();
-    ASSERT_TRUE(r.has_value()) << r.error();
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error();
 
     auto match = mgr.match_version("gcc");
-    EXPECT_TRUE(match.has_value()) << "should find a versioned gcc entry";
+    expect(static_cast<bool>(match.has_value())) << "should find a versioned gcc entry";
     if (match) {
-        EXPECT_NE(match->find("gcc"), std::string::npos);
+        expect(ne(match->find("gcc"), std::string::npos));
     }
 }
 
-TEST_F(XimIndexTest, FindEntry) {
+struct XimIndexTest__FindEntry : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__FindEntry_case{"XimIndexTest.FindEntry", [] { XimIndexTest__FindEntry f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__FindEntry::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
     auto r = mgr.rebuild();
-    ASSERT_TRUE(r.has_value()) << r.error();
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error();
 
     // Find a known package
     auto match = mgr.match_version("gcc");
-    ASSERT_TRUE(match.has_value());
+    expect(fatal(static_cast<bool>(match.has_value())));
     auto* entry = mgr.find_entry(*match);
-    ASSERT_NE(entry, nullptr);
-    EXPECT_FALSE(entry->path.empty());
+    expect(fatal(ne(entry, nullptr)));
+    expect(!static_cast<bool>(entry->path.empty()));
 }
 
-TEST_F(XimIndexTest, LoadPackage) {
+struct XimIndexTest__LoadPackage : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__LoadPackage_case{"XimIndexTest.LoadPackage", [] { XimIndexTest__LoadPackage f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__LoadPackage::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
     auto r = mgr.rebuild();
-    ASSERT_TRUE(r.has_value()) << r.error();
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error();
 
     auto match = mgr.match_version("gcc");
-    ASSERT_TRUE(match.has_value());
+    expect(fatal(static_cast<bool>(match.has_value())));
 
     auto pkg = mgr.load_package(*match);
-    ASSERT_TRUE(pkg.has_value()) << pkg.error();
-    EXPECT_EQ(pkg->name, "gcc");
+    expect(fatal(static_cast<bool>(pkg.has_value()))) << pkg.error();
+    expect(eq(pkg->name, "gcc"));
 }
 
-TEST_F(XimIndexTest, AllNames) {
+struct XimIndexTest__AllNames : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__AllNames_case{"XimIndexTest.AllNames", [] { XimIndexTest__AllNames f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__AllNames::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
     auto r = mgr.rebuild();
-    ASSERT_TRUE(r.has_value()) << r.error();
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error();
 
     auto names = mgr.all_names();
-    EXPECT_GT(names.size(), 40u);
+    expect(gt(names.size(), 40u));
     // Should be sorted
-    EXPECT_TRUE(std::is_sorted(names.begin(), names.end()));
+    expect(static_cast<bool>(std::is_sorted(names.begin(), names.end())));
 }
 
-TEST_F(XimIndexTest, MarkInstalled) {
+struct XimIndexTest__MarkInstalled : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__MarkInstalled_case{"XimIndexTest.MarkInstalled", [] { XimIndexTest__MarkInstalled f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__MarkInstalled::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
     auto r = mgr.rebuild();
-    ASSERT_TRUE(r.has_value()) << r.error();
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error();
 
     auto match = mgr.match_version("gcc");
-    ASSERT_TRUE(match.has_value());
+    expect(fatal(static_cast<bool>(match.has_value())));
 
     mgr.mark_installed(*match, true);
     auto* entry = mgr.find_entry(*match);
-    ASSERT_NE(entry, nullptr);
-    EXPECT_TRUE(entry->installed);
+    expect(fatal(ne(entry, nullptr)));
+    expect(static_cast<bool>(entry->installed));
 
     mgr.mark_installed(*match, false);
     entry = mgr.find_entry(*match);
-    EXPECT_FALSE(entry->installed);
+    expect(!static_cast<bool>(entry->installed));
 }
 
-TEST_F(XimIndexTest, EmptyRepoDirFails) {
+struct XimIndexTest__EmptyRepoDirFails : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__EmptyRepoDirFails_case{"XimIndexTest.EmptyRepoDirFails", [] { XimIndexTest__EmptyRepoDirFails f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__EmptyRepoDirFails::body_() {
     xlings::xim::IndexManager mgr;
     auto result = mgr.rebuild();
-    EXPECT_FALSE(result.has_value());
+    expect(!static_cast<bool>(result.has_value()));
 }
 
-TEST_F(XimIndexTest, NonexistentRepoDirFails) {
+struct XimIndexTest__NonexistentRepoDirFails : XimIndexTest { void body_(); };
+
+UTest XimIndexTest__NonexistentRepoDirFails_case{"XimIndexTest.NonexistentRepoDirFails", [] { XimIndexTest__NonexistentRepoDirFails f; xlings::test::run_fixture(f); }};
+
+void XimIndexTest__NonexistentRepoDirFails::body_() {
     xlings::xim::IndexManager mgr("/tmp/nonexistent_xim_repo_dir_xyz");
     auto result = mgr.rebuild();
-    EXPECT_FALSE(result.has_value());
+    expect(!static_cast<bool>(result.has_value()));
 }
 
-TEST(XimNamespaceIndexTest, PreservesSameNameCandidatesAndCanonicalOperations) {
+UTest XimNamespaceIndexTest__PreservesSameNameCandidatesAndCanonicalOperations{"XimNamespaceIndexTest.PreservesSameNameCandidatesAndCanonicalOperations", [] {
     auto fixture = find_fixture_repo("index-same-name");
-    ASSERT_TRUE(fixture.has_value());
+    expect(fatal(static_cast<bool>(fixture.has_value())));
 
     xlings::xim::IndexManager mgr(*fixture, "fixture-default");
     auto result = mgr.rebuild();
-    ASSERT_TRUE(result.has_value()) << result.error();
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error();
 
-    EXPECT_EQ(
-        mgr.find_candidates("demo"),
-        (std::vector<std::string> { "alpha:demo", "beta:demo" }));
-    EXPECT_EQ(
-        mgr.find_candidates("demo", std::string_view { "alpha" }),
-        (std::vector<std::string> { "alpha:demo" }));
+    expect(eq(mgr.find_candidates("demo"), (std::vector<std::string> { "alpha:demo", "beta:demo" })));
+    expect(eq(mgr.find_candidates("demo", std::string_view { "alpha" }), (std::vector<std::string> { "alpha:demo" })));
 
     auto* alphaEntry = mgr.find_entry("alpha:demo");
     auto* betaEntry = mgr.find_entry("beta:demo");
-    ASSERT_NE(alphaEntry, nullptr);
-    ASSERT_NE(betaEntry, nullptr);
-    EXPECT_EQ(alphaEntry->identity.namespaceName, "alpha");
-    EXPECT_EQ(betaEntry->identity.namespaceName, "beta");
+    expect(fatal(ne(alphaEntry, nullptr)));
+    expect(fatal(ne(betaEntry, nullptr)));
+    expect(eq(alphaEntry->identity.namespaceName, "alpha"));
+    expect(eq(betaEntry->identity.namespaceName, "beta"));
 
     auto alphaPackage = mgr.load_package("alpha:demo");
     auto betaPackage = mgr.load_package("beta:demo");
-    ASSERT_TRUE(alphaPackage.has_value()) << alphaPackage.error();
-    ASSERT_TRUE(betaPackage.has_value()) << betaPackage.error();
-    EXPECT_EQ(alphaPackage->description, "Alpha namespace demo package");
-    EXPECT_EQ(betaPackage->description, "Beta namespace demo package");
+    expect(fatal(static_cast<bool>(alphaPackage.has_value()))) << alphaPackage.error();
+    expect(fatal(static_cast<bool>(betaPackage.has_value()))) << betaPackage.error();
+    expect(eq(alphaPackage->description, "Alpha namespace demo package"));
+    expect(eq(betaPackage->description, "Beta namespace demo package"));
 
     mgr.mark_installed("alpha:demo", true);
-    EXPECT_TRUE(mgr.find_entry("alpha:demo")->installed);
-    EXPECT_FALSE(mgr.find_entry("beta:demo")->installed);
-    EXPECT_EQ(mgr.entry_path("alpha:demo"), alphaEntry->path);
-}
+    expect(static_cast<bool>(mgr.find_entry("alpha:demo")->installed));
+    expect(!static_cast<bool>(mgr.find_entry("beta:demo")->installed));
+    expect(eq(mgr.entry_path("alpha:demo"), alphaEntry->path));
+}};
 
-TEST(XimNamespaceIndexTest, RejectsDuplicateEffectiveIdentityWithBothPaths) {
+UTest XimNamespaceIndexTest__RejectsDuplicateEffectiveIdentityWithBothPaths{"XimNamespaceIndexTest.RejectsDuplicateEffectiveIdentityWithBothPaths", [] {
     auto fixture = find_fixture_repo("index-duplicate");
-    ASSERT_TRUE(fixture.has_value());
+    expect(fatal(static_cast<bool>(fixture.has_value())));
 
     xlings::xim::IndexManager mgr(*fixture, "xim");
     auto result = mgr.rebuild();
-    ASSERT_FALSE(result.has_value());
-    EXPECT_NE(result.error().find("duplicate package identity 'xim:demo'"),
-              std::string::npos);
-    EXPECT_NE(result.error().find("implicit.demo.lua"), std::string::npos);
-    EXPECT_NE(result.error().find("explicit.demo.lua"), std::string::npos);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(ne(result.error().find("duplicate package identity 'xim:demo'"), std::string::npos));
+    expect(ne(result.error().find("implicit.demo.lua"), std::string::npos));
+    expect(ne(result.error().find("explicit.demo.lua"), std::string::npos));
+}};
 
-TEST(XimCatalogLocalIdentityTest,
-     VersionedOnlyAndAliasUseIndexResolutionWithoutRecipes) {
+UTest XimCatalogLocalIdentityTest__VersionedOnlyAndAliasUseIndexResolutionWithoutRecipes{"XimCatalogLocalIdentityTest.VersionedOnlyAndAliasUseIndexResolutionWithoutRecipes", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-local-identity-{}",
@@ -704,19 +734,19 @@ TEST(XimCatalogLocalIdentityTest,
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             views, "ns:shortcut");
 
-    ASSERT_TRUE(direct.has_value()) << direct.error();
-    EXPECT_EQ(direct->rawName, "ns:pkg@1.0.0");
-    EXPECT_EQ(direct->version, "1.0.0");
-    EXPECT_EQ(direct->pkgFile, recipe);
-    ASSERT_TRUE(alias.has_value()) << alias.error();
-    EXPECT_EQ(alias->canonicalName, "ns:pkg");
-    EXPECT_EQ(alias->rawName, "ns:pkg@1.0.0");
-    EXPECT_EQ(alias->version, "1.0.0");
-    EXPECT_FALSE(fs::exists(marker));
+    expect(fatal(static_cast<bool>(direct.has_value()))) << direct.error();
+    expect(eq(direct->rawName, "ns:pkg@1.0.0"));
+    expect(eq(direct->version, "1.0.0"));
+    expect(eq(direct->pkgFile, recipe));
+    expect(fatal(static_cast<bool>(alias.has_value()))) << alias.error();
+    expect(eq(alias->canonicalName, "ns:pkg"));
+    expect(eq(alias->rawName, "ns:pkg@1.0.0"));
+    expect(eq(alias->version, "1.0.0"));
+    expect(!static_cast<bool>(fs::exists(marker)));
     fs::remove_all(root);
-}
+}};
 
-TEST(XimCatalogLocalIdentityTest, DuplicateGlobalRepositoriesStayAmbiguous) {
+UTest XimCatalogLocalIdentityTest__DuplicateGlobalRepositoriesStayAmbiguous{"XimCatalogLocalIdentityTest.DuplicateGlobalRepositoriesStayAmbiguous", [] {
     auto first = make_identity_index({
         identity_entry("ns", "pkg", "1.0.0", "/repo-a/pkg.lua"),
     });
@@ -746,14 +776,13 @@ TEST(XimCatalogLocalIdentityTest, DuplicateGlobalRepositoriesStayAmbiguous) {
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             views, "ns:pkg");
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_NE(result.error().find("ambiguous"), std::string::npos);
-    EXPECT_NE(result.error().find("global-a"), std::string::npos);
-    EXPECT_NE(result.error().find("global-b"), std::string::npos);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(ne(result.error().find("ambiguous"), std::string::npos));
+    expect(ne(result.error().find("global-a"), std::string::npos));
+    expect(ne(result.error().find("global-b"), std::string::npos));
+}};
 
-TEST(XimCatalogLocalIdentityTest,
-     CrossRepoScopeNeverShadowsWithoutXpmVersionProof) {
+UTest XimCatalogLocalIdentityTest__CrossRepoScopeNeverShadowsWithoutXpmVersionProof{"XimCatalogLocalIdentityTest.CrossRepoScopeNeverShadowsWithoutXpmVersionProof", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-local-scope-proof-{}",
@@ -811,7 +840,7 @@ TEST(XimCatalogLocalIdentityTest,
     const auto unversioned =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             unversionedViews, "ns:pkg");
-    EXPECT_FALSE(unversioned.has_value());
+    expect(!static_cast<bool>(unversioned.has_value()));
 
     const std::array versionedViews{
         xlings::xim::catalog_detail::LocalIdentityRepoView{
@@ -826,7 +855,7 @@ TEST(XimCatalogLocalIdentityTest,
     const auto versioned =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             versionedViews, "ns:pkg");
-    EXPECT_FALSE(versioned.has_value());
+    expect(!static_cast<bool>(versioned.has_value()));
 
     const std::array fourRepoViews{
         versionedViews[0],
@@ -844,16 +873,14 @@ TEST(XimCatalogLocalIdentityTest,
     const auto fourRepos =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             fourRepoViews, "ns:pkg");
-    EXPECT_FALSE(fourRepos.has_value());
+    expect(!static_cast<bool>(fourRepos.has_value()));
 
     const std::array projectViews{fourRepoViews[0], fourRepoViews[1]};
     const std::array globalViews{fourRepoViews[2], fourRepoViews[3]};
-    EXPECT_FALSE(
-        xlings::xim::catalog_detail::resolve_local_identity_from_repos(
-            projectViews, "ns:pkg").has_value());
-    EXPECT_FALSE(
-        xlings::xim::catalog_detail::resolve_local_identity_from_repos(
-            globalViews, "ns:pkg").has_value());
+    expect(!static_cast<bool>(xlings::xim::catalog_detail::resolve_local_identity_from_repos(
+            projectViews, "ns:pkg").has_value()));
+    expect(!static_cast<bool>(xlings::xim::catalog_detail::resolve_local_identity_from_repos(
+            globalViews, "ns:pkg").has_value()));
 
     const auto projectOnly =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
@@ -861,13 +888,13 @@ TEST(XimCatalogLocalIdentityTest,
     const auto globalOnly =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             std::span{versionedViews}.last(1), "ns:pkg");
-    ASSERT_TRUE(projectOnly.has_value()) << projectOnly.error();
-    ASSERT_TRUE(globalOnly.has_value()) << globalOnly.error();
-    EXPECT_EQ(projectOnly->repoName, "project-a");
-    EXPECT_EQ(globalOnly->repoName, "global");
-    EXPECT_FALSE(fs::exists(marker));
+    expect(fatal(static_cast<bool>(projectOnly.has_value()))) << projectOnly.error();
+    expect(fatal(static_cast<bool>(globalOnly.has_value()))) << globalOnly.error();
+    expect(eq(projectOnly->repoName, "project-a"));
+    expect(eq(globalOnly->repoName, "global"));
+    expect(!static_cast<bool>(fs::exists(marker)));
     fs::remove_all(root);
-}
+}};
 
 // ============================================================
 // xim resolver tests
@@ -891,66 +918,62 @@ static auto active_map(std::map<std::string, std::string> m) {
     };
 }
 
-TEST(XimPinToActive, NoCallbackLeavesTargetAlone) {
-    EXPECT_EQ(pin_target_to_subos("xim:mcpp", {}), "xim:mcpp");
-}
+UTest XimPinToActive__NoCallbackLeavesTargetAlone{"XimPinToActive.NoCallbackLeavesTargetAlone", [] {
+    expect(eq(pin_target_to_subos("xim:mcpp", {}), "xim:mcpp"));
+}};
 
-TEST(XimPinToActive, NothingActiveLeavesTargetAlone) {
+UTest XimPinToActive__NothingActiveLeavesTargetAlone{"XimPinToActive.NothingActiveLeavesTargetAlone", [] {
     auto active = active_map({});
-    EXPECT_EQ(pin_target_to_subos("xim:mcpp", active), "xim:mcpp");
-}
+    expect(eq(pin_target_to_subos("xim:mcpp", active), "xim:mcpp"));
+}};
 
-TEST(XimPinToActive, UnpinnedDepTakesTheActiveVersion) {
+UTest XimPinToActive__UnpinnedDepTakesTheActiveVersion{"XimPinToActive.UnpinnedDepTakesTheActiveVersion", [] {
     // The whole point: `deps = {"xim:mcpp"}` must not drag in the newest
     // mcpp when a perfectly good one is already active.
     auto active = active_map({{"mcpp", "2026.7.30.2"}});
-    EXPECT_EQ(pin_target_to_subos("xim:mcpp", active),
-              "xim:mcpp@2026.7.30.2");
-}
+    expect(eq(pin_target_to_subos("xim:mcpp", active), "xim:mcpp@2026.7.30.2"));
+}};
 
-TEST(XimPinToActive, StripsNamespaceWhenLookingUpActive) {
+UTest XimPinToActive__StripsNamespaceWhenLookingUpActive{"XimPinToActive.StripsNamespaceWhenLookingUpActive", [] {
     // The versions DB is keyed by bare program name; the dep is namespaced.
     auto active = active_map({{"python", "3.11.4"}});
-    EXPECT_EQ(pin_target_to_subos("xim:python@3", active),
-              "xim:python@3.11.4");
-    EXPECT_EQ(pin_target_to_subos("python@3", active), "python@3.11.4");
-}
+    expect(eq(pin_target_to_subos("xim:python@3", active), "xim:python@3.11.4"));
+    expect(eq(pin_target_to_subos("python@3", active), "python@3.11.4"));
+}};
 
-TEST(XimPinToActive, RangeConstraintUsesSemverNotPrefix) {
+UTest XimPinToActive__RangeConstraintUsesSemverNotPrefix{"XimPinToActive.RangeConstraintUsesSemverNotPrefix", [] {
     auto active = active_map({{"lib", "1.10.0"}});
     // `@1.1` must not be satisfied by 1.10.0 -- the bug a starts_with test has.
-    EXPECT_EQ(pin_target_to_subos("lib@1.1", active), "lib@1.1");
-    EXPECT_EQ(pin_target_to_subos("lib@^1.2", active), "lib@1.10.0");
-    EXPECT_EQ(pin_target_to_subos("lib@1", active), "lib@1.10.0");
-}
+    expect(eq(pin_target_to_subos("lib@1.1", active), "lib@1.1"));
+    expect(eq(pin_target_to_subos("lib@^1.2", active), "lib@1.10.0"));
+    expect(eq(pin_target_to_subos("lib@1", active), "lib@1.10.0"));
+}};
 
 // #739 (design 2026-11-27 §7.1): an exact entry key of the index is that
 // version, so a longer active one does not answer it; a range still does. And
 // an active version of another index is that index's.
-TEST(XimPinToActive, AnExactEntryKeyIsNotAnsweredByALongerActiveVersion) {
+UTest XimPinToActive__AnExactEntryKeyIsNotAnsweredByALongerActiveVersion{"XimPinToActive.AnExactEntryKeyIsNotAnsweredByALongerActiveVersion", [] {
     auto active = active_map({{"glibc", "2.44.2"}});
     const xlings::xim::ExactKeyFn exact = [](const std::string& t) { return t.ends_with("@2.44"); };
-    EXPECT_EQ(pin_target_to_subos("xim:glibc@2.44", active, exact), "xim:glibc@2.44");
-    EXPECT_EQ(pin_target_to_subos("xim:glibc@~2.44", active, exact), "xim:glibc@2.44.2");
+    expect(eq(pin_target_to_subos("xim:glibc@2.44", active, exact), "xim:glibc@2.44"));
+    expect(eq(pin_target_to_subos("xim:glibc@~2.44", active, exact), "xim:glibc@2.44.2"));
     // Without the index's answer: the old prefix reading.
-    EXPECT_EQ(pin_target_to_subos("xim:glibc@2.44", active), "xim:glibc@2.44.2");
+    expect(eq(pin_target_to_subos("xim:glibc@2.44", active), "xim:glibc@2.44.2"));
 
     auto namespaced = active_map({{"rt", "fixture:2.44.2"}});
-    EXPECT_EQ(pin_target_to_subos("fixture:rt@~2.44", namespaced), "fixture:rt@2.44.2");
-    EXPECT_EQ(pin_target_to_subos("rt@~2.44", namespaced), "rt@2.44.2");
-    EXPECT_EQ(pin_target_to_subos("other:rt@~2.44", namespaced), "other:rt@~2.44");
-}
+    expect(eq(pin_target_to_subos("fixture:rt@~2.44", namespaced), "fixture:rt@2.44.2"));
+    expect(eq(pin_target_to_subos("rt@~2.44", namespaced), "rt@2.44.2"));
+    expect(eq(pin_target_to_subos("other:rt@~2.44", namespaced), "other:rt@~2.44"));
+}};
 
-TEST(XimPinToActive, ExactPinIsNeverOverridden) {
+UTest XimPinToActive__ExactPinIsNeverOverridden{"XimPinToActive.ExactPinIsNeverOverridden", [] {
     // An exact `@2.39` means 2.39. An active 2.38 does not satisfy it, so the
     // target survives untouched and the install goes ahead.
     auto active = active_map({{"glibc", "2.38"}});
-    EXPECT_EQ(pin_target_to_subos("xim:glibc@2.39", active),
-              "xim:glibc@2.39");
+    expect(eq(pin_target_to_subos("xim:glibc@2.39", active), "xim:glibc@2.39"));
     auto satisfied = active_map({{"glibc", "2.39"}});
-    EXPECT_EQ(pin_target_to_subos("xim:glibc@2.39", satisfied),
-              "xim:glibc@2.39");
-}
+    expect(eq(pin_target_to_subos("xim:glibc@2.39", satisfied), "xim:glibc@2.39"));
+}};
 
 // ── namespace priority: `local` ranks last ────────────────────────────────
 //
@@ -978,7 +1001,7 @@ one_repo_view(const xlings::xim::IndexManager& index) {
 }
 }  // namespace
 
-TEST(XimNamespacePriorityTest, LocalLosesABareNameAndIsNamed) {
+UTest XimNamespacePriorityTest__LocalLosesABareNameAndIsNamed{"XimNamespacePriorityTest.LocalLosesABareNameAndIsNamed", [] {
     auto index = make_identity_index({
         identity_entry("xim", "xlings", "2026.8.11.1", "/repo/xim/xlings.lua"),
         identity_entry("local", "xlings", "0.4.51", "/repo/local/xlings.lua"),
@@ -987,16 +1010,16 @@ TEST(XimNamespacePriorityTest, LocalLosesABareNameAndIsNamed) {
     const auto got =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             views, "xlings");
-    ASSERT_TRUE(got.has_value()) << got.error();
-    EXPECT_EQ(got->canonicalName, "xim:xlings");
+    expect(fatal(static_cast<bool>(got.has_value()))) << got.error();
+    expect(eq(got->canonicalName, "xim:xlings"));
     // The demotion is DATA, not just a log line: a pick nobody can see is the
     // thing this rule must not become.
-    ASSERT_EQ(got->demoted.size(), 1u);
-    EXPECT_EQ(got->demoted.front().coordinate, "local:xlings@0.4.51");
-    EXPECT_EQ(got->demoted.front().version, "0.4.51");
-}
+    expect(fatal(eq(got->demoted.size(), 1u)));
+    expect(eq(got->demoted.front().coordinate, "local:xlings@0.4.51"));
+    expect(eq(got->demoted.front().version, "0.4.51"));
+}};
 
-TEST(XimNamespacePriorityTest, AnExplicitlyQualifiedLocalTargetIsUntouched) {
+UTest XimNamespacePriorityTest__AnExplicitlyQualifiedLocalTargetIsUntouched{"XimNamespacePriorityTest.AnExplicitlyQualifiedLocalTargetIsUntouched", [] {
     auto index = make_identity_index({
         identity_entry("xim", "xlings", "2026.8.11.1", "/repo/xim/xlings.lua"),
         identity_entry("local", "xlings", "0.4.51", "/repo/local/xlings.lua"),
@@ -1005,13 +1028,13 @@ TEST(XimNamespacePriorityTest, AnExplicitlyQualifiedLocalTargetIsUntouched) {
     const auto got =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             views, "local:xlings");
-    ASSERT_TRUE(got.has_value()) << got.error();
-    EXPECT_EQ(got->canonicalName, "local:xlings");
-    EXPECT_TRUE(got->demoted.empty())
+    expect(fatal(static_cast<bool>(got.has_value()))) << got.error();
+    expect(eq(got->canonicalName, "local:xlings"));
+    expect(static_cast<bool>(got->demoted.empty()))
         << "the user said which one; nothing was overruled";
-}
+}};
 
-TEST(XimNamespacePriorityTest, TwoNonLocalNamespacesStillRefuse) {
+UTest XimNamespacePriorityTest__TwoNonLocalNamespacesStillRefuse{"XimNamespacePriorityTest.TwoNonLocalNamespacesStillRefuse", [] {
     // There IS no rule between `xim:` and `d2x:`. Inventing one would be
     // exactly the silent pick the deterministic-or-refuse contract forbids.
     auto index = make_identity_index({
@@ -1022,11 +1045,11 @@ TEST(XimNamespacePriorityTest, TwoNonLocalNamespacesStillRefuse) {
     const auto got =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             views, "tool");
-    ASSERT_FALSE(got.has_value());
-    EXPECT_NE(got.error().find("ambiguous"), std::string::npos);
-}
+    expect(fatal(!static_cast<bool>(got.has_value())));
+    expect(ne(got.error().find("ambiguous"), std::string::npos));
+}};
 
-TEST(XimNamespacePriorityTest, LocalAloneStillResolves) {
+UTest XimNamespacePriorityTest__LocalAloneStillResolves{"XimNamespacePriorityTest.LocalAloneStillResolves", [] {
     // Demotion is a tiebreak, not an exclusion: a package only `local` has is
     // still that package.
     auto index = make_identity_index({
@@ -1036,10 +1059,10 @@ TEST(XimNamespacePriorityTest, LocalAloneStillResolves) {
     const auto got =
         xlings::xim::catalog_detail::resolve_local_identity_from_repos(
             views, "mytool");
-    ASSERT_TRUE(got.has_value()) << got.error();
-    EXPECT_EQ(got->canonicalName, "local:mytool");
-    EXPECT_TRUE(got->demoted.empty());
-}
+    expect(fatal(static_cast<bool>(got.has_value()))) << got.error();
+    expect(eq(got->canonicalName, "local:mytool"));
+    expect(static_cast<bool>(got->demoted.empty()));
+}};
 
 // ── demotion verdict: one rule, shared by the gate and the notice ─────────
 //
@@ -1048,39 +1071,38 @@ TEST(XimNamespacePriorityTest, LocalAloneStillResolves) {
 // the fingerprint/`losers` string from it -- both `announce_demotion_`'s
 // in-process gate and `demotion_notice`'s persisted one call it rather than
 // each recomputing the same three lines (review finding: they used to).
-
-TEST(XimDemotionVerdict, SameVersionIsNullopt) {
+UTest XimDemotionVerdict__SameVersionIsNullopt{"XimDemotionVerdict.SameVersionIsNullopt", [] {
     xlings::xim::PackageMatch chosen;
     chosen.canonicalName = "xim:xlings";
     chosen.version = "0.4.51";
     chosen.demoted = { { "local:xlings@0.4.51", "0.4.51" } };
 
-    EXPECT_FALSE(xlings::xim::detail_::demotion_verdict("xlings", chosen)
-                     .has_value())
+    expect(!static_cast<bool>(xlings::xim::detail_::demotion_verdict("xlings", chosen)
+                     .has_value()))
         << "every demoted candidate is the version already chosen: nothing "
            "to verdict";
-}
+}};
 
-TEST(XimDemotionVerdict, NoDemotedCandidatesIsNullopt) {
+UTest XimDemotionVerdict__NoDemotedCandidatesIsNullopt{"XimDemotionVerdict.NoDemotedCandidatesIsNullopt", [] {
     xlings::xim::PackageMatch chosen;
     chosen.canonicalName = "xim:xlings";
     chosen.version = "2026.8.11.1";
 
-    EXPECT_FALSE(xlings::xim::detail_::demotion_verdict("xlings", chosen)
-                     .has_value());
-}
+    expect(!static_cast<bool>(xlings::xim::detail_::demotion_verdict("xlings", chosen)
+                     .has_value()));
+}};
 
-TEST(XimDemotionVerdict, MixedVersionsProducesFingerprintAndLosers) {
+UTest XimDemotionVerdict__MixedVersionsProducesFingerprintAndLosers{"XimDemotionVerdict.MixedVersionsProducesFingerprintAndLosers", [] {
     xlings::xim::PackageMatch chosen;
     chosen.canonicalName = "xim:xlings";
     chosen.version = "2026.8.11.1";
     chosen.demoted = { { "local:xlings@0.4.51", "0.4.51" } };
 
     auto verdict = xlings::xim::detail_::demotion_verdict("xlings", chosen);
-    ASSERT_TRUE(verdict.has_value());
-    EXPECT_EQ(verdict->losers, "local:xlings@0.4.51");
-    EXPECT_EQ(verdict->fingerprint, "xlings\x1f" "xim:xlings\x1f" "local:xlings@0.4.51");
-}
+    expect(fatal(static_cast<bool>(verdict.has_value())));
+    expect(eq(verdict->losers, "local:xlings@0.4.51"));
+    expect(eq(verdict->fingerprint, "xlings\x1f" "xim:xlings\x1f" "local:xlings@0.4.51"));
+}};
 
 // ── demotion notice: a pure duplicate is not a conflict ───────────────────
 //
@@ -1110,7 +1132,7 @@ struct CountingMemo {
 
 }  // namespace
 
-TEST(XimDemotionNotice, DuplicateLocalCopyIsSilent) {
+UTest XimDemotionNotice__DuplicateLocalCopyIsSilent{"XimDemotionNotice.DuplicateLocalCopyIsSilent", [] {
     xlings::xim::PackageMatch chosen;
     chosen.canonicalName = "xim:xlings";
     chosen.version = "0.4.51";
@@ -1119,13 +1141,13 @@ TEST(XimDemotionNotice, DuplicateLocalCopyIsSilent) {
     CountingMemo counting;
     auto memo = counting.memo();
 
-    EXPECT_FALSE(xlings::xim::detail_::demotion_notice("xlings", chosen, memo))
+    expect(!static_cast<bool>(xlings::xim::detail_::demotion_notice("xlings", chosen, memo)))
         << "same version as the one chosen: nothing to report";
-    EXPECT_EQ(counting.markCalls, 0)
+    expect(eq(counting.markCalls, 0))
         << "a pure duplicate must not even be remembered as announced";
-}
+}};
 
-TEST(XimDemotionNotice, BehindLocalCopyNotesOnce) {
+UTest XimDemotionNotice__BehindLocalCopyNotesOnce{"XimDemotionNotice.BehindLocalCopyNotesOnce", [] {
     xlings::xim::PackageMatch chosen;
     chosen.canonicalName = "xim:xlings";
     chosen.version = "2026.8.11.1";
@@ -1134,15 +1156,15 @@ TEST(XimDemotionNotice, BehindLocalCopyNotesOnce) {
     CountingMemo counting;
     auto memo = counting.memo();
 
-    EXPECT_TRUE(xlings::xim::detail_::demotion_notice("xlings", chosen, memo))
+    expect(static_cast<bool>(xlings::xim::detail_::demotion_notice("xlings", chosen, memo)))
         << "a real alternative (different version) is worth a word";
-    EXPECT_EQ(counting.markCalls, 1);
+    expect(eq(counting.markCalls, 1));
 
     // Same target, same chosen, same losers -- the Memo already has this
     // fingerprint, so the second call must say nothing.
-    EXPECT_FALSE(xlings::xim::detail_::demotion_notice("xlings", chosen, memo));
-    EXPECT_EQ(counting.markCalls, 1);
-}
+    expect(!static_cast<bool>(xlings::xim::detail_::demotion_notice("xlings", chosen, memo)));
+    expect(eq(counting.markCalls, 1));
+}};
 
 // ============================================================
 // #590 — a version alias is a name for another key, not a version that
@@ -1170,21 +1192,18 @@ mcpplibs::xpkg::Package aliased_jdk_() {
 
 }  // namespace
 
-TEST(XimSelectVersionAlias, RangeHintNeverPicksAnAliasKey) {
+UTest XimSelectVersionAlias__RangeHintNeverPicksAnAliasKey{"XimSelectVersionAlias.RangeHintNeverPicksAnAliasKey", [] {
     const auto pkg = aliased_jdk_();
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", ">=11"),
-              "25.0.4+7");
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", "^25"),
-              "25.0.4+7");
-}
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", ">=11"), "25.0.4+7"));
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "^25"), "25.0.4+7"));
+}};
 
-TEST(XimSelectVersionAlias, ExactAliasHintStillDereferences) {
+UTest XimSelectVersionAlias__ExactAliasHintStillDereferences{"XimSelectVersionAlias.ExactAliasHintStillDereferences", [] {
     const auto pkg = aliased_jdk_();
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", "25.0.4"),
-              "25.0.4+7");
-}
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "25.0.4"), "25.0.4+7"));
+}};
 
-TEST(XimSelectVersionAlias, NoHintWithoutLatestPicksAConcreteKey) {
+UTest XimSelectVersionAlias__NoHintWithoutLatestPicksAConcreteKey{"XimSelectVersionAlias.NoHintWithoutLatestPicksAConcreteKey", [] {
     mcpplibs::xpkg::Package pkg;
     pkg.name = "android-platform";
     pkg.spec = "1";
@@ -1194,11 +1213,10 @@ TEST(XimSelectVersionAlias, NoHintWithoutLatestPicksAConcreteKey) {
     alias.ref = "35-r2";
     pkg.xpm.entries["linux"]["35-r2"] = real;
     pkg.xpm.entries["linux"]["35"] = alias;
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", ""),
-              "35-r2");
-}
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", ""), "35-r2"));
+}};
 
-TEST(XimSelectVersionAlias, AnAliasToAMissingKeyStillNamesItsTarget) {
+UTest XimSelectVersionAlias__AnAliasToAMissingKeyStillNamesItsTarget{"XimSelectVersionAlias.AnAliasToAMissingKeyStillNamesItsTarget", [] {
     mcpplibs::xpkg::Package pkg;
     pkg.name = "x";
     pkg.spec = "1";
@@ -1207,15 +1225,14 @@ TEST(XimSelectVersionAlias, AnAliasToAMissingKeyStillNamesItsTarget) {
     pkg.xpm.entries["linux"]["2"] = alias;
     // The alias is the only entry; its target is what a store directory would
     // be called, so that is the answer -- never the alias string.
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", ">=1"),
-              "2.0.0");
-}
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", ">=1"), "2.0.0"));
+}};
 
 // 2026.9.12 F6: concrete_versions_ used to follow exactly ONE ref hop, so a
 // CHAIN of aliases ("8" -> "8.0" -> "8.0.1", the real, concrete key) left
 // ">=8" resolving to "8.0" -- itself just another name, never a directory
 // the store created. Fixed to follow the chain to its end.
-TEST(XimSelectVersionAlias, ChainedAliasResolvesToItsConcreteEnd) {
+UTest XimSelectVersionAlias__ChainedAliasResolvesToItsConcreteEnd{"XimSelectVersionAlias.ChainedAliasResolvesToItsConcreteEnd", [] {
     mcpplibs::xpkg::Package pkg;
     pkg.name = "openjdk-chain";
     pkg.spec = "1";
@@ -1237,15 +1254,14 @@ TEST(XimSelectVersionAlias, ChainedAliasResolvesToItsConcreteEnd) {
     // direct-lookup branch, a separate one-hop dereference this finding
     // does not touch -- concrete_versions_ backs the range/prefix branch
     // only, which is what this asserts.)
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", ">=8"),
-              "8.0.1");
-}
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", ">=8"), "8.0.1"));
+}};
 
 // Fix plan 2026-10-16 D4: a client older than an edition's min_client was
 // refused the latest edition and stopped there, though it could use the one
 // before (luban-fresh: `subos:luban-tiny needs xlings >= 2026.10.16.1, this
 // is 2026.10.15.4`). With no version named it takes the newest it can use.
-TEST(XimSelectVersionMinClient, NoHintPassesOverAVersionThisClientCannotUse) {
+UTest XimSelectVersionMinClient__NoHintPassesOverAVersionThisClientCannotUse{"XimSelectVersionMinClient.NoHintPassesOverAVersionThisClientCannotUse", [] {
     mcpplibs::xpkg::Package pkg;
     pkg.name = "luban-tiny";
     pkg.spec = "1";
@@ -1257,15 +1273,15 @@ TEST(XimSelectVersionMinClient, NoHintPassesOverAVersionThisClientCannotUse) {
     pkg.xpm.entries["linux"]["2026.10.11.1"] = older;
     pkg.xpm.entries["linux"]["2026.10.16.1"] = newest;
     std::string why;
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.15.4", &why), "2026.10.11.1");
-    EXPECT_NE(why.find("needs xlings >= 2026.10.16.1"), std::string::npos) << why;
-    EXPECT_NE(why.find("xlings self update"), std::string::npos) << why;
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.15.4", &why), "2026.10.11.1"));
+    expect(ne(why.find("needs xlings >= 2026.10.16.1"), std::string::npos)) << why;
+    expect(ne(why.find("xlings self update"), std::string::npos)) << why;
     why.clear();
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.16.2", &why), "2026.10.16.1");
-    EXPECT_TRUE(why.empty()) << why;
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.16.2", &why), "2026.10.16.1"));
+    expect(static_cast<bool>(why.empty())) << why;
     // A version named is that version: the install refuses it, saying why.
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", "2026.10.16.1", "2026.10.15.4"), "2026.10.16.1");
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "2026.10.16.1", "2026.10.15.4"), "2026.10.16.1"));
     // Nothing this client can use: the newest stays, for the refusal to name.
     pkg.xpm.entries["linux"]["2026.10.11.1"].min_client = "2026.10.16.1";
-    EXPECT_EQ(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.15.4"), "2026.10.16.1");
-}
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.15.4"), "2026.10.16.1"));
+}};

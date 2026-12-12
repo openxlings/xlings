@@ -1,12 +1,12 @@
-module;
-#include <ctime>
-#include <cstdio>
-
 export module xlings.core.log;
 
 import std;
+import mcpplibs.mwrap.libc.macros;
 import xlings.platform;
 import xlings.core.palette;
+
+using mcpplibs::mwrap::libc::macros::stderr;
+using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::log {
 
@@ -62,7 +62,7 @@ void debug(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Debug) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
         if (!platform::is_tui_mode()) {
-            emit_line_(stdout, "[debug]", palette::dim(), false, msg);
+            emit_line_(stdout(), "[debug]", palette::dim(), false, msg);
         }
         write_to_file_("[debug] ", msg);
     }
@@ -73,7 +73,7 @@ void info(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Info) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
         if (!platform::is_tui_mode()) {
-            emit_line_(stdout, "[xlings]", palette::cyan(), false, msg);
+            emit_line_(stdout(), "[xlings]", palette::cyan(), false, msg);
         }
         write_to_file_("[xlings] ", msg);
     }
@@ -84,7 +84,7 @@ void warn(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Warn) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
         if (!platform::is_tui_mode()) {
-            emit_line_(stderr, "[warn]", palette::amber(), false, msg);
+            emit_line_(stderr(), "[warn]", palette::amber(), false, msg);
         }
         write_to_file_("[warn] ", msg);
     }
@@ -94,7 +94,7 @@ export template<typename... Args>
 void error(std::format_string<Args...> fmt, Args&&... args) {
     auto msg = std::format(fmt, std::forward<Args>(args)...);
     if (!platform::is_tui_mode()) {
-        emit_line_(stderr, "[error]", palette::red(), true, msg);
+        emit_line_(stderr(), "[error]", palette::red(), true, msg);
     }
     write_to_file_("[error] ", msg);
 }
@@ -103,7 +103,7 @@ export template<typename... Args>
 void println(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Info) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
-        if (!platform::is_tui_mode()) emit_raw_(stdout, msg, true);
+        if (!platform::is_tui_mode()) emit_raw_(stdout(), msg, true);
         write_to_file_("[status] ", msg);
     }
 }
@@ -112,7 +112,7 @@ export template<typename... Args>
 void print(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Info) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
-        emit_raw_(stdout, msg, false);
+        emit_raw_(stdout(), msg, false);
     }
 }
 

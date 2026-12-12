@@ -20,8 +20,8 @@
 module luban.vm;
 
 import std;
-import xlings.libs.json;
-import xlings.observe;
+import nlohmann.json;
+import luban.journal;
 import xlings.platform;
 import xlings.subos.home_view;
 import xlings.subos.located;
@@ -390,7 +390,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
         else if (args[i] == "--persist") persist = args[i + 1];
         ++i;
     }
-    const auto say = [&](std::string_view line) { std::println(std::cerr, "{} luban __desktop-session {}: {}", xlings::observe::utc_now(), name, line); };
+    const auto say = [&](std::string_view line) { std::println(std::cerr, "{} luban __desktop-session {}: {}", luban::journal::utc_now(), name, line); };
     auto node = host_node_(home, "luban-desktop-session", "service:luban-desktop");
     if (!node) { say(node.error()); return 1; }
     // Its system's socket: what its programs reach the bus through (§3.3).
@@ -434,7 +434,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
     std::optional<platform::ExitStatus> ended;
     std::string ended_by;
     std::atomic<bool> stop{false};
-    const auto when = xlings::observe::utc_now();
+    const auto when = luban::journal::utc_now();
     const auto log = desktop_log_(home, name) / "session.log";
     // A display of the system's desktop: `luban __desktop <session> --display
     // <path>` in the system, through its socket. The first starts the desktop;
@@ -526,7 +526,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
     };
     const auto publish = [&](std::string event, Json fields) {
         fields["event"] = std::move(event);
-        fields["at"] = xlings::observe::utc_now();
+        fields["at"] = luban::journal::utc_now();
         (*node)->publish(events_path_(name), fields.dump(), static_cast<std::uint16_t>(openbus::Codec::json));
     };
     (void)(*node)->offer(events_path_(name), {.kind = openbus::EndpointKind::topic, .codec = static_cast<std::uint16_t>(openbus::Codec::json)});

@@ -4,11 +4,11 @@ module luban.service;
 
 import std;
 import luban.compat;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.platform;
 import xlings.platform.target;
-import opencaps;
+import luban.opencaps;
 
 namespace luban::service {
 

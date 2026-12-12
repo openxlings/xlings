@@ -1,10 +1,7 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.home;
 import xlings.core.config;
 import xlings.core.home.layers;
@@ -13,7 +10,11 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xim.payload;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace h = xlings::home;
 namespace layers = xlings::home::layers;
@@ -66,74 +67,70 @@ struct Layer {
 };
 }
 
-XTEST(HomeLayers, GarbageCollectionDoesNotFollowAStoreIntoAnotherHome,
-      .area = "home", .covers = {"HOME-LAYER-RESOLVE"}) {
-    if constexpr (!tk::is_posix) GTEST_SKIP() << "requires directory symlinks";
+UTest HomeLayers__GarbageCollectionDoesNotFollowAStoreIntoAnotherHome{"HomeLayers.GarbageCollectionDoesNotFollowAStoreIntoAnotherHome", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+    if constexpr (!tk::is_posix) skip((std::ostringstream{} << "requires directory symlinks").str());
     auto isolated = tk::Home::isolated("layer-gc-ownership");
     const auto user = isolated.root() / "user";
     Layer system(isolated.root() / "system");
     tk::write_file(user / ".xlings.json", R"({"versions":{}})");
     fs::create_directories(user / "data");
     fs::create_directory_symlink(system.home / "data/xpkgs", user / "data/xpkgs");
-    EXPECT_EQ(xlings::profile::gc(user, false), 1);
-    EXPECT_EQ(tk::read_file(system.tool / "bin/layer-tool"), "tool sentinel");
-    EXPECT_EQ(tk::read_file(system.dependency / "include/layer.h"), "header sentinel");
-}
+    expect(eq(xlings::profile::gc(user, false), 1));
+    expect(eq(tk::read_file(system.tool / "bin/layer-tool"), "tool sentinel"));
+    expect(eq(tk::read_file(system.dependency / "include/layer.h"), "header sentinel"));
+}};
 
-XTEST(HomeLayers, RootMultiMarkerAndStrictUnreadableState, .area = "home",
-      .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__RootMultiMarkerAndStrictUnreadableState{"HomeLayers.RootMultiMarkerAndStrictUnreadableState", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("strict-layer");
     Layer layer(isolated.root() / "system");
     Env selected("XLINGS_SYSTEM_LAYER", layer.home.string());
     auto declared = h::read_system_layer();
-    ASSERT_TRUE(declared);
-    ASSERT_TRUE(*declared);
-    EXPECT_EQ(**declared, fs::canonical(layer.home));
+    expect(fatal(static_cast<bool>(declared)));
+    expect(fatal(static_cast<bool>(*declared)));
+    expect(eq(**declared, fs::canonical(layer.home)));
     const auto context = h::describe(layer.home, h::Source::Env);
-    EXPECT_EQ(context.mode, h::Mode::Root);
-    EXPECT_EQ(context.rootLayout, "multi");
-    ASSERT_TRUE(h::declare(layer.home, std::nullopt, 2));
-    EXPECT_EQ(Json::parse(tk::read_file(layer.home / ".xlings-home"))["layout"], "multi");
+    expect(eq(context.mode, h::Mode::Root));
+    expect(eq(context.rootLayout, "multi"));
+    expect(fatal(static_cast<bool>(h::declare(layer.home, std::nullopt, 2))));
+    expect(eq(Json::parse(tk::read_file(layer.home / ".xlings-home"))["layout"], "multi"));
     tk::write_file(layer.home / ".xlings-home", "{corrupt");
-    EXPECT_FALSE(h::read_system_layer());
+    expect(!static_cast<bool>(h::read_system_layer()));
     tk::write_file(layer.home / ".xlings-home", R"({"mode":"root","layout":"single"})");
     declared = h::read_system_layer();
-    ASSERT_TRUE(declared);
-    EXPECT_FALSE(*declared);
+    expect(fatal(static_cast<bool>(declared)));
+    expect(!static_cast<bool>(*declared));
     tk::write_file(layer.home / ".xlings.json", "{corrupt");
-    EXPECT_FALSE(layers::read_snapshot(layer.home));
+    expect(!static_cast<bool>(layers::read_snapshot(layer.home)));
     fs::remove(layer.home / ".xlings.json");
     tk::write_file(layer.home / ".xlings.json", R"({"versions":{"tool":{"versions":[]}}})");
-    EXPECT_FALSE(layers::read_snapshot(layer.home));
+    expect(!static_cast<bool>(layers::read_snapshot(layer.home)));
     if (!tk::is_windows) {
         fs::remove(layer.home / ".xlings.json");
         fs::create_symlink(layer.home / "does-not-exist", layer.home / ".xlings.json");
-        EXPECT_FALSE(h::read_json_for_update(layer.home / ".xlings.json"));
-        EXPECT_FALSE(layers::read_snapshot(layer.home));
+        expect(!static_cast<bool>(h::read_json_for_update(layer.home / ".xlings.json")));
+        expect(!static_cast<bool>(layers::read_snapshot(layer.home)));
     }
-    EXPECT_TRUE(h::read_json_for_update(layer.home / "actually-absent.json"));
-}
+    expect(static_cast<bool>(h::read_json_for_update(layer.home / "actually-absent.json")));
+}};
 
-XTEST(HomeLayers, SharedStoreCollectionRetainsPayloadsWithoutLocalReferences,
-      .area = "home", .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__SharedStoreCollectionRetainsPayloadsWithoutLocalReferences{"HomeLayers.SharedStoreCollectionRetainsPayloadsWithoutLocalReferences", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("shared-layer-gc");
     Layer layer(isolated.root() / "system");
     tk::write_file(layer.home / ".xlings.json", R"({"versions":{}})");
     fs::remove(layer.home / "subos/default/.xlings.json");
-    EXPECT_EQ(xlings::profile::gc(layer.home, false), 0);
-    EXPECT_EQ(tk::read_file(layer.tool / "bin/layer-tool"), "tool sentinel");
-    EXPECT_EQ(tk::read_file(layer.dependency / "include/layer.h"), "header sentinel");
+    expect(eq(xlings::profile::gc(layer.home, false), 0));
+    expect(eq(tk::read_file(layer.tool / "bin/layer-tool"), "tool sentinel"));
+    expect(eq(tk::read_file(layer.dependency / "include/layer.h"), "header sentinel"));
     tk::write_file(layer.home / ".xlings-home", R"({"mode":"root","layout":"future"})");
-    EXPECT_EQ(xlings::profile::gc(layer.home, false), 1);
-    EXPECT_EQ(tk::read_file(layer.tool / "bin/layer-tool"), "tool sentinel");
-}
+    expect(eq(xlings::profile::gc(layer.home, false), 1));
+    expect(eq(tk::read_file(layer.tool / "bin/layer-tool"), "tool sentinel"));
+}};
 
-XTEST(HomeLayers, BorrowIncludesRuntimeDependenciesAndPinsForeignHome, .area = "home",
-      .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__BorrowIncludesRuntimeDependenciesAndPinsForeignHome{"HomeLayers.BorrowIncludesRuntimeDependenciesAndPinsForeignHome", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("closure-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
-    ASSERT_TRUE(snapshot) << snapshot.error();
+    expect(fatal(static_cast<bool>(snapshot))) << snapshot.error();
     auto& root = snapshot->versions.at("layer-tool").versions.at("fixture:1.0.0");
     root.kind = "program";
     root.bindingGroup = xvm::BindingGroupRef{
@@ -148,109 +145,104 @@ XTEST(HomeLayers, BorrowIncludesRuntimeDependenciesAndPinsForeignHome, .area = "
     snapshot->versions["layer-helper"].versions["fixture:1.0.0"] = helper;
     snapshot->workspace.installed["layer-helper"] = {"fixture:1.0.0"};
     auto plan = layers::plan_borrow(*snapshot, {}, "layer-helper", "fixture:1.0.0");
-    ASSERT_TRUE(plan) << plan.error();
-    EXPECT_EQ(plan->members.size(), 3);
-    EXPECT_EQ(plan->members.at("layer-tool"), "fixture:1.0.0");
-    EXPECT_EQ(plan->members.at("layer-dep"), "fixture:2.0.0");
-    EXPECT_EQ(plan->payloads.size(), 2);
+    expect(fatal(static_cast<bool>(plan))) << plan.error();
+    expect(eq(plan->members.size(), 3));
+    expect(eq(plan->members.at("layer-tool"), "fixture:1.0.0"));
+    expect(eq(plan->members.at("layer-dep"), "fixture:2.0.0"));
+    expect(eq(plan->payloads.size(), 2));
     const auto& data = plan->registrations.at("layer-tool").versions.at("fixture:1.0.0");
-    EXPECT_EQ(data.sourceHome, fs::canonical(layer.home).string());
-    EXPECT_EQ(data.sourceScope, "default");
-    EXPECT_EQ(fs::path(data.path).lexically_normal(), (fs::canonical(layer.tool) / "bin").lexically_normal());
-    EXPECT_EQ(fs::path(data.alias.front()).lexically_normal(), (fs::canonical(layer.tool) / "bin/layer-tool").lexically_normal());
+    expect(eq(data.sourceHome, fs::canonical(layer.home).string()));
+    expect(eq(data.sourceScope, "default"));
+    expect(eq(fs::path(data.path).lexically_normal(), (fs::canonical(layer.tool) / "bin").lexically_normal()));
+    expect(eq(fs::path(data.alias.front()).lexically_normal(), (fs::canonical(layer.tool) / "bin/layer-tool").lexically_normal()));
     const auto roundtrip = xvm::vdata_from_json(xvm::vdata_to_json(data));
-    EXPECT_EQ(roundtrip.sourceHome, data.sourceHome);
-    EXPECT_EQ(roundtrip.sourceScope, data.sourceScope);
+    expect(eq(roundtrip.sourceHome, data.sourceHome));
+    expect(eq(roundtrip.sourceScope, data.sourceScope));
     auto future = xvm::vdata_to_json(data);
     future["layer"]["future"] = {{"flag", true}};
-    EXPECT_EQ(xvm::vdata_to_json(xvm::vdata_from_json(future))["layer"]["future"], future["layer"]["future"]);
-    EXPECT_TRUE(layers::owns_payload(layer.home, layer.tool));
-    EXPECT_FALSE(layers::owns_payload(isolated.dir(), layer.tool));
-    EXPECT_FALSE(fs::exists(isolated.dir() / "data/xpkgs"));
-}
+    expect(eq(xvm::vdata_to_json(xvm::vdata_from_json(future))["layer"]["future"], future["layer"]["future"]));
+    expect(static_cast<bool>(layers::owns_payload(layer.home, layer.tool)));
+    expect(!static_cast<bool>(layers::owns_payload(isolated.dir(), layer.tool)));
+    expect(!static_cast<bool>(fs::exists(isolated.dir() / "data/xpkgs")));
+}};
 
-XTEST(HomeLayers, KnownIncompleteAndForeignPayloadsCannotBeBorrowed, .area = "home",
-      .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__KnownIncompleteAndForeignPayloadsCannotBeBorrowed{"HomeLayers.KnownIncompleteAndForeignPayloadsCannotBeBorrowed", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("failed-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
-    ASSERT_TRUE(snapshot);
+    expect(fatal(static_cast<bool>(snapshot)));
     xlings::xim::write_payload_failure_marker(layer.dependency, "2.0.0", "failed config");
     auto failed = layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0");
-    ASSERT_FALSE(failed);
-    EXPECT_NE(failed.error().find("incomplete"), std::string::npos);
+    expect(fatal(!static_cast<bool>(failed)));
+    expect(ne(failed.error().find("incomplete"), std::string::npos));
     tk::write_file(layer.dependency / ".xpkg-install.json", R"({"os":"foreign-test-platform"})");
     auto foreign = layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0");
-    ASSERT_FALSE(foreign);
-    EXPECT_NE(foreign.error().find("another platform"), std::string::npos);
-}
+    expect(fatal(!static_cast<bool>(foreign)));
+    expect(ne(foreign.error().find("another platform"), std::string::npos));
+}};
 
-XTEST(HomeLayers, PackageLookupUsesRecordedProviderInsteadOfTargetSpelling, .area = "home",
-      .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__PackageLookupUsesRecordedProviderInsteadOfTargetSpelling{"HomeLayers.PackageLookupUsesRecordedProviderInsteadOfTargetSpelling", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("provider-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
-    ASSERT_TRUE(snapshot);
+    expect(fatal(static_cast<bool>(snapshot)));
     snapshot->versions["different-tool-name"] = snapshot->versions.at("layer-tool");
     snapshot->versions.erase("layer-tool");
     snapshot->workspace.installed["different-tool-name"] = {"fixture:1.0.0"};
     snapshot->workspace.installed.erase("layer-tool");
     auto selected = layers::plan_borrow_package(*snapshot, {}, "fixture:layer-tool", "1.0.0");
-    ASSERT_TRUE(selected) << selected.error();
-    ASSERT_TRUE(*selected);
-    EXPECT_EQ((**selected).requestedPayload, fs::canonical(layer.tool));
-    EXPECT_TRUE((**selected).requestedMembers.contains("different-tool-name"));
-    EXPECT_FALSE((**selected).requestedMembers.contains("layer-dep"));
-    EXPECT_EQ((**selected).payloadCoordinates.at("fixture:layer-dep@2.0.0"), fs::canonical(layer.dependency));
+    expect(fatal(static_cast<bool>(selected))) << selected.error();
+    expect(fatal(static_cast<bool>(*selected)));
+    expect(eq((**selected).requestedPayload, fs::canonical(layer.tool)));
+    expect(static_cast<bool>((**selected).requestedMembers.contains("different-tool-name")));
+    expect(!static_cast<bool>((**selected).requestedMembers.contains("layer-dep")));
+    expect(eq((**selected).payloadCoordinates.at("fixture:layer-dep@2.0.0"), fs::canonical(layer.dependency)));
     auto absent = layers::plan_borrow_package(*snapshot, {}, "other:layer-tool", "1.0.0");
-    ASSERT_TRUE(absent);
-    EXPECT_FALSE(*absent);
+    expect(fatal(static_cast<bool>(absent)));
+    expect(!static_cast<bool>(*absent));
     fs::remove(layer.tool / ".xlings-resolution.json");
-    EXPECT_FALSE(layers::plan_borrow_package(*snapshot, {}, "fixture:layer-tool", "1.0.0"));
-}
+    expect(!static_cast<bool>(layers::plan_borrow_package(*snapshot, {}, "fixture:layer-tool", "1.0.0")));
+}};
 
-XTEST(HomeLayers, MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure, .area = "home",
-      .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure{"HomeLayers.MissingCorruptAndContradictoryEvidenceCannotInventEmptyClosure", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("missing-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
-    ASSERT_TRUE(snapshot);
+    expect(fatal(static_cast<bool>(snapshot)));
     fs::remove(layer.dependency / ".xlings-resolution.json");
     auto rejected = layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0");
-    ASSERT_FALSE(rejected);
-    EXPECT_NE(rejected.error().find("--reconfig"), std::string::npos);
+    expect(fatal(!static_cast<bool>(rejected)));
+    expect(ne(rejected.error().find("--reconfig"), std::string::npos));
     tk::write_file(layer.dependency / ".xlings-resolution.json", "{bad");
-    EXPECT_FALSE(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0"));
+    expect(!static_cast<bool>(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0")));
     tk::write_file(layer.dependency / ".xlings-resolution.json", R"({"package":"fixture:other@2.0.0","deps":[]})");
-    EXPECT_FALSE(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0"));
+    expect(!static_cast<bool>(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0")));
     tk::write_file(layer.dependency / ".xlings-resolution.json", R"({"package":"layer-dep@2.0.0","deps":[]})");
-    EXPECT_TRUE(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0"));
+    expect(static_cast<bool>(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0")));
     snapshot->workspace.installed.erase("layer-dep");
-    EXPECT_FALSE(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0"));
-}
+    expect(!static_cast<bool>(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0")));
+}};
 
-XTEST(HomeLayers, UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing, .area = "home",
-      .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing{"HomeLayers.UserOwnershipAndOutsideStoreAssetsRefuseUnsafeBorrowing", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("priority-layer");
     Layer layer(isolated.root() / "system");
     auto snapshot = layers::read_snapshot(layer.home);
-    ASSERT_TRUE(snapshot);
+    expect(fatal(static_cast<bool>(snapshot)));
     auto own = snapshot->versions;
-    EXPECT_FALSE(layers::plan_borrow(*snapshot, own, "layer-tool", "fixture:1.0.0"));
+    expect(!static_cast<bool>(layers::plan_borrow(*snapshot, own, "layer-tool", "fixture:1.0.0")));
     tk::write_file(isolated.root() / "foreign/header", "private");
     snapshot->versions.at("layer-dep").versions.at("fixture:2.0.0").includedir = (isolated.root() / "foreign").string();
-    EXPECT_FALSE(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0"));
+    expect(!static_cast<bool>(layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0")));
     if (!tk::is_windows) {
         fs::create_directory_symlink(isolated.root() / "foreign", layer.home / "data/xpkgs/foreign");
-        EXPECT_FALSE(layers::owns_payload(layer.home, layer.home / "data/xpkgs/foreign/header"));
+        expect(!static_cast<bool>(layers::owns_payload(layer.home, layer.home / "data/xpkgs/foreign/header")));
     }
     auto invalid = xvm::vdata_from_json(Json{{"path", "x"}, {"layer", {{"home", 7}, {"scope", "default"}}}});
-    EXPECT_FALSE(invalid.bindingIntegrityIssues.empty());
-    EXPECT_EQ(xvm::vdata_to_json(invalid)["layer"]["home"], 7);
-}
+    expect(!static_cast<bool>(invalid.bindingIntegrityIssues.empty()));
+    expect(eq(xvm::vdata_to_json(invalid)["layer"]["home"], 7));
+}};
 
-XTEST(HomeLayers, UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredState,
-      .area = "home", .covers = {"HOME-LAYER-RESOLVE"}, .requires_ = {"xlings-bin"}) {
+UTest HomeLayers__UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredState{"HomeLayers.UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredState", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, cap::xlings_bin, [] {
     auto isolated = tk::Home::isolated("use-layer");
     Layer layer(isolated.root() / "system");
     const auto sourceConfig = tk::read_file(layer.home / ".xlings.json");
@@ -265,24 +257,24 @@ XTEST(HomeLayers, UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredS
                                          {"url", primary.generic_string()}, {"source", "git"}}});
     tk::write_file(isolated.dir() / ".xlings.json", config.dump());
     const auto initialized = isolated.xlings({"self", "init"});
-    ASSERT_EQ(initialized.exit_code, 0) << initialized.transcript();
+    expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     auto result = isolated.xlings({"use", "layer-tool", "1.0.0"}, {{"XLINGS_SYSTEM_LAYER", layer.home.string()}});
-    ASSERT_EQ(result.exit_code, 0) << result.transcript();
+    expect(fatal(eq(result.exit_code, 0))) << result.transcript();
     const auto state = Json::parse(tk::read_file(isolated.dir() / "subos/default/.xlings.json"));
-    EXPECT_EQ(state["workspace"]["layer-dep"]["active"], "fixture:2.0.0");
-    EXPECT_EQ(state["workspace"]["layer-tool"]["active"], "fixture:1.0.0");
-    EXPECT_FALSE(state.contains("configured") && state["configured"].contains("fixture:layer-tool@1.0.0"));
-    EXPECT_EQ(tk::read_file(isolated.dir() / "subos/default/usr/include/layer.h"), "header sentinel");
-    EXPECT_EQ(tk::read_file(isolated.dir() / "subos/default/lib/liblayer.a"), "library sentinel");
-    EXPECT_FALSE(fs::exists(isolated.dir() / "data/xpkgs/fixture-x-layer-tool"));
-    EXPECT_EQ(tk::read_file(layer.home / ".xlings.json"), sourceConfig);
+    expect(eq(state["workspace"]["layer-dep"]["active"], "fixture:2.0.0"));
+    expect(eq(state["workspace"]["layer-tool"]["active"], "fixture:1.0.0"));
+    expect(!static_cast<bool>(state.contains("configured") && state["configured"].contains("fixture:layer-tool@1.0.0")));
+    expect(eq(tk::read_file(isolated.dir() / "subos/default/usr/include/layer.h"), "header sentinel"));
+    expect(eq(tk::read_file(isolated.dir() / "subos/default/lib/liblayer.a"), "library sentinel"));
+    expect(!static_cast<bool>(fs::exists(isolated.dir() / "data/xpkgs/fixture-x-layer-tool")));
+    expect(eq(tk::read_file(layer.home / ".xlings.json"), sourceConfig));
     const auto registration = Json::parse(tk::read_file(isolated.dir() / ".xlings.json"));
-    EXPECT_EQ(registration["versions"]["layer-tool"]["versions"]["fixture:1.0.0"]["layer"]["home"], fs::canonical(layer.home).string());
+    expect(eq(registration["versions"]["layer-tool"]["versions"]["fixture:1.0.0"]["layer"]["home"], fs::canonical(layer.home).string()));
     fs::remove(layer.dependency / ".xlings-resolution.json");
     const auto before = tk::read_file(isolated.dir() / "subos/default/.xlings.json");
     result = isolated.xlings({"use", "layer-tool", "1.0.0"}, {{"XLINGS_SYSTEM_LAYER", layer.home.string()}});
-    EXPECT_NE(result.exit_code, 0) << result.transcript();
-    EXPECT_EQ(tk::read_file(isolated.dir() / "subos/default/.xlings.json"), before);
+    expect(ne(result.exit_code, 0)) << result.transcript();
+    expect(eq(tk::read_file(isolated.dir() / "subos/default/.xlings.json"), before));
     // A higher layer owns its own candidate even when the borrowed layer has
     // a numerically newer version of the same target.
     auto local = registration;
@@ -298,19 +290,18 @@ XTEST(HomeLayers, UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredS
     ownedState["workspace"]["layer-tool"]["installed"].push_back("fixture:0.1.0");
     tk::write_file(isolated.dir() / "subos/default/.xlings.json", ownedState.dump());
     result = isolated.xlings({"use", "layer-tool", "latest"}, {{"XLINGS_SYSTEM_LAYER", layer.home.string()}});
-    ASSERT_EQ(result.exit_code, 0) << result.transcript();
-    EXPECT_EQ(Json::parse(tk::read_file(isolated.dir() / "subos/default/.xlings.json"))
-                  ["workspace"]["layer-tool"]["active"], "fixture:0.1.0");
+    expect(fatal(eq(result.exit_code, 0))) << result.transcript();
+    expect(eq(Json::parse(tk::read_file(isolated.dir() / "subos/default/.xlings.json"))
+                  ["workspace"]["layer-tool"]["active"], "fixture:0.1.0"));
 
-}
+}};
 
 // Fix plan 2026-10-16 D8: mcpp's registry inside a Luban system declares
 // `upstreams` (/xlings) and was also layered on /xlings; its payloads were
 // then used in place, with no entry in the store mcpp looks in ("patchelf
 // missing: <registry>/data/xpkgs/..."). A home that declares upstreams
 // borrows through them alone.
-XTEST(HomeLayers, AHomeThatDeclaresUpstreamsHasNoSystemLayer, .area = "home",
-      .covers = {"HOME-LAYER-RESOLVE"}) {
+UTest HomeLayers__AHomeThatDeclaresUpstreamsHasNoSystemLayer{"HomeLayers.AHomeThatDeclaresUpstreamsHasNoSystemLayer", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("upstream-not-layered");
     Layer layer(isolated.root() / "system");
     const auto registry = isolated.root() / "registry";
@@ -318,12 +309,12 @@ XTEST(HomeLayers, AHomeThatDeclaresUpstreamsHasNoSystemLayer, .area = "home",
     Env selected("XLINGS_SYSTEM_LAYER", layer.home.string());
     Env home("XLINGS_HOME", registry.string());
     auto declared = h::read_system_layer();
-    ASSERT_TRUE(declared);
-    ASSERT_TRUE(*declared) << "a home that declares nothing has the layer";
+    expect(fatal(static_cast<bool>(declared)));
+    expect(fatal(static_cast<bool>(*declared))) << "a home that declares nothing has the layer";
     tk::write_file(registry / ".xlings.json",
                    Json{{"versions", Json::object()},
                         {"upstreams", Json::array({{{"home", layer.home.string()}, {"namespaces", {"xim"}}}})}}.dump());
     declared = h::read_system_layer();
-    ASSERT_TRUE(declared);
-    EXPECT_FALSE(*declared) << "its upstreams are how it borrows";
-}
+    expect(fatal(static_cast<bool>(declared)));
+    expect(!static_cast<bool>(*declared)) << "its upstreams are how it borrows";
+}};

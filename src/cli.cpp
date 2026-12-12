@@ -1,15 +1,10 @@
-module;
-
-#include "ftxui/component/event.hpp"
-#include "ftxui/component/mouse.hpp"
-
-#include <cstdio>
-
 module xlings.cli;
 
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import ftxui;
+import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
 import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
@@ -22,16 +17,22 @@ import xlings.core.update_notice;
 import xlings.core.xself.upgrade;
 import xlings.core.home_health;
 import xlings.core.home_config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
+import xlings.core.diag.codes;
 import xlings.core.uimode;
 import xlings.theme;
 import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
 import xlings.platform;
-import xlings.observe;
+import xlings.subos.door;
+import luban.hostdoor;
+import luban.hostdoor.host;
+import mcpplibs.os;
+import xlings.core.subos.ports;
+import luban.journal;
 import xlings.home.format;
 import xlings.subos.broker;
 import xlings.subos.policy;
@@ -40,6 +41,11 @@ import xlings.capabilities;
 import xlings.agent.text_renderer;
 import xlings.interface;
 import xlings.core.subos;
+import xlings.core.subos.root;
+import xlings.subos.roles;
+import xlings.core.view.declaration;
+import xlings.core.view.scope;
+import xlings.subos.home_view;
 import xlings.core.xself;
 import xlings.core.xself.init;
 import xlings.core.xim.commands;
@@ -50,13 +56,16 @@ import xlings.core.xvm.commands;
 import xlings.core.profile;
 import xlings.core.utf8;
 import xlings.cli.spec;
-import xlings.cli.cmdline;
+import luban.climodel.cmdline;
 import mcpplibs.cmdline.agent_skills;
 import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.core.palette;
+
+using mcpplibs::mwrap::libc::macros::stdout;
+using mcpplibs::mwrap::libc::macros::stderr;
 
 namespace xlings::cli {
 
@@ -334,11 +343,11 @@ void render_download_event_(const nlohmann::json& json) {
             // A cancelled batch may never send an all-finished event, so the
             // cursor is also restored at exit, once per process.
             static const bool restoreAtExit = [] {
-                std::atexit([] { std::fputs("\033[?25h", stdout); std::fflush(stdout); });
+                std::atexit([] { std::fputs("\033[?25h", stdout()); std::fflush(stdout()); });
                 return true;
             }();
             (void)restoreAtExit;
-            std::fputs("\033[?25l", stdout);
+            std::fputs("\033[?25l", stdout());
             view.cursorHidden = true;
         }
         view.lines = ui::render_download_progress(entries, nameWidth, elapsedSec,
@@ -349,8 +358,8 @@ void render_download_event_(const nlohmann::json& json) {
             // One blank line under the last frame: whatever follows -- a hook's
             // log, a configure warning -- starts a paragraph of its own instead
             // of reading as another row of the progress block.
-            std::fputs("\033[?25h\n", stdout);
-            std::fflush(stdout);
+            std::fputs("\033[?25h\n", stdout());
+            std::fflush(stdout());
             streams.erase(streamId);
         }
         return;
@@ -713,8 +722,8 @@ void show_upgrade_notice_once_() {
         }
     }
     d.actions.push_back({ "fix", "xlings self doctor --fix" });
-    d.actions.push_back({ "details", std::format("xlings self doctor   (log: {})",
-                                                 Config::display_path(Config::paths().homeDir / "logs" / "upgrade.ndjson")) });
+    d.facts.push_back({ "log", Config::display_path(Config::paths().homeDir / "logs" / "upgrade.ndjson") });
+    d.actions.push_back({ "details", "xlings self doctor" });
     if (outcome->canGoBack && !outcome->firstRecord)
         d.actions.push_back({ "or go back", std::format("xlings use xlings {}", outcome->from) });
     diag::emit(d);
@@ -909,7 +918,7 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
         log::error("install --system needs the packages to install");
         return 2;
     }
-    if (!platform::is_root()) {
+    if (!subos::door::is_admin()) {
         log::error("the system layer {} is root's: sudo xlings install --system ...", layer.string());
         return 13;
     }
@@ -959,19 +968,43 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
     if (ec) return 1;
     auto homeDir = Config::paths().homeDir;
 
-    // Walk up from cwd looking for .xlings.json with workspace
+    // Walk up from cwd looking for the project's declaration (xlings.toml, or .xlings.json)
     fs::path cur = cwd;
     while (!cur.empty()) {
         auto curNorm = fs::weakly_canonical(cur, ec);
         auto homeNorm = fs::weakly_canonical(homeDir, ec);
-        if (curNorm == homeNorm) {
+        // The home and its environments are not projects (an environment's xlings.toml is its own).
+        if (curNorm == homeNorm || view::is_home_environment(cur)) {
             auto parent = cur.parent_path();
             if (parent == cur) break;
             cur = parent;
             continue;
         }
 
-        // Try .xlings.json first
+        // The declaration a person writes (design 2026-12-11 §5.3): xlings.toml first; a
+        // .xlings.json beside it is not read as one (XT-25).
+        if (const auto toml = view::ProjectPlace{cur}.declaration(); fs::is_regular_file(toml, ec)) {
+            auto declared = view::read(toml);
+            if (!declared) {
+                log::error("{}", declared.error());
+                return 1;
+            }
+            auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
+            auto targets = Config::workspace_install_targets(workspace);
+            if (targets.empty()) {
+                log::println("{} declares no tools ([workspace] is empty)", toml.string());
+                return 0;
+            }
+            return xim::cmd_install(targets, true, false, stream,
+                                    /*forceGlobal=*/false,
+                                    /*cancel=*/nullptr,
+                                    /*dryRun=*/false,
+                                    /*useAfterInstall=*/true,
+                                    /*allInStore=*/nullptr,
+                                    reconfig);
+        }
+
+        // Then a person's .xlings.json (XT-26)
         auto cfg = cur / ".xlings.json";
         if (fs::exists(cfg, ec) && fs::is_regular_file(cfg, ec)) {
             try {
@@ -1025,7 +1058,28 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
         cur = parent;
     }
 
-    ui::print_tip("create <project>/.xlings.json with workspace, or run `xlings install <package>`");
+    // Outside a project: what the environment the shell is in declares (<home>/subos/<n>/xlings.toml,
+    // XT-3).
+    if (const auto toml = view::environment_declaration(Config::global_subos_dir()); fs::is_regular_file(toml, ec)) {
+        auto declared = view::read(toml, view::Declares::Environment);
+        if (!declared) {
+            log::error("{}", declared.error());
+            return 1;
+        }
+        auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
+        if (auto targets = Config::workspace_install_targets(workspace); !targets.empty())
+            return xim::cmd_install(targets, true, false, stream,
+                                    /*forceGlobal=*/false,
+                                    /*cancel=*/nullptr,
+                                    /*dryRun=*/false,
+                                    /*useAfterInstall=*/true,
+                                    /*allInStore=*/nullptr,
+                                    reconfig);
+        log::println("{} declares no tools ([workspace] is empty)", toml.string());
+        return 0;
+    }
+
+    ui::print_tip("write the project's tools in <project>/xlings.toml ([workspace]), or run `xlings install <package>`");
     return 0;
 }
 
@@ -1108,7 +1162,7 @@ std::optional<std::string> choose_setting_value_(EventStream& stream,
     }
 
     diag::emit({
-        .code    = std::string("cli.") + std::string(setting.key) + "_needs_value",
+        .code    = "cli.setting_needs_value",
         .summary = std::format("--{} needs a value", setting.key),
         .facts   = {
             { "values", joined },
@@ -1130,6 +1184,24 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
     // core/home_config.cppm. Validation and the user-facing logging stay out
     // here so a rejected argument never reaches the lock.
     std::vector<std::function<void(nlohmann::json&)>> edits;
+
+    // A setting the home's xlings.toml declares comes before the one this would write (XT-3, XT-7):
+    // written, it would not take effect, so nothing is.
+    for (const auto& [flag, key] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
+             {"lang", "lang"}, {"mirror", "mirror"}, {"ui-mode", "uiMode"}, {"theme", "theme"}, {"interactive", "tui"}}) {
+        if (!args.value(flag)) continue;
+        if (const auto file = Config::home_declares(key)) {
+            diag::emit({
+                .code    = "cli.setting_declared",
+                .summary = std::format("{} is declared in the home's xlings.toml, so a value set here would not take effect", flag),
+                .source  = Config::display_path(*file),
+                .facts   = { { "to change it", "edit it there" } },
+                .actions = { { "see the settings in effect, and the file", "xlings config" } },
+                .nothingChanged = true,
+            });
+            return 1;
+        }
+    }
 
     // --lang
     if (auto lang = args.value("lang")) {
@@ -1254,10 +1326,9 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                         .source  = probe.empty() ? std::string{}
                                                  : Config::display_path(probe),
                         .facts   = { diag::candidates("available", known,
-                                                      known.size()) },
-                        .actions = { { "see them", "xlings config --theme list" },
-                                     { "or point at a file",
-                                       "xlings config --theme ./my-theme.json" } },
+                                                      known.size()),
+                                     { "or a file", "the path of a theme's .json" } },
+                        .actions = { { "see them", "xlings config --theme list" } },
                         .nothingChanged = true,
                     });
                     return 2;
@@ -1707,7 +1778,7 @@ void load_configured_theme_() {
             .source  = Config::display_path(path),
             .facts   = { { "using instead", "the built-in default" } },
             .actions = { { "list what is available", "xlings config --theme list" },
-                         { "or go back to default", "xlings config --theme default" } },
+                         { "go back to default", "xlings config --theme default" } },
         });
         return;
     }
@@ -1722,8 +1793,9 @@ void load_configured_theme_() {
             .code    = "theme.unreadable",
             .summary = "the configured theme file could not be read",
             .source  = Config::display_path(path),
-            .facts   = { { "using instead", "the built-in default" } },
-            .actions = { { "check permissions", "ls -l " + path.string() } },
+            .facts   = { { "using instead", "the built-in default" },
+                         { "check", "its permissions" } },
+            .actions = { { "go back to default", "xlings config --theme default" } },
         });
         return;
     }
@@ -1736,28 +1808,30 @@ void load_configured_theme_() {
         diag::Diagnostic d {
             .level  = diag::Level::Warn,
             .source = Config::display_path(path),
+            .facts  = { { "using instead", "the parts that parsed, the default for the rest" } },
+            .actions = { { "go back to default", "xlings config --theme default" } },
         };
         switch (issue.kind) {
             case theme::LoadIssue::Kind::BadJson:
                 d.code = "theme.bad_json";
                 d.summary = "the theme file is not valid JSON";
-                d.actions = { { "using instead", "the built-in default" } };
+                d.facts = { { "using instead", "the built-in default" } };
                 break;
             case theme::LoadIssue::Kind::UnknownSlot:
                 d.code = "theme.unknown_slot";
                 d.summary = std::format("'{}' is not a colour slot", issue.detail);
                 if (!issue.suggestion.empty()) {
-                    d.actions = { { "did you mean", issue.suggestion } };
+                    d.facts.push_back({ "did you mean", issue.suggestion });
                 } else {
-                    d.actions = { { "valid slots",
+                    d.facts.push_back({ "valid slots",
                         "accent, alt, success, warn, error, text, muted, "
-                        "border, surface" } };
+                        "border, surface" });
                 }
                 break;
             default:
                 d.code = "theme.bad_color";
                 d.summary = std::format("'{}' is not a colour", issue.detail);
-                d.actions = { { "expected", "#RRGGBB or #RGB" } };
+                d.facts.push_back({ "expected", "#RRGGBB or #RGB" });
                 break;
         }
         diag::emit(d);
@@ -1814,7 +1888,7 @@ bool changes_nothing_(std::span<const std::string_view> words) {
 // xlings behaves, never what a user's other programs keep there.
 std::vector<std::string> journal_env_names_() {
     std::vector<std::string> out;
-    for (const auto& name : observe::redact_env(platform::environment())) {
+    for (const auto& name : luban::journal::redact_env(platform::environment())) {
         const bool kept = name.starts_with("XLINGS_") || name.starts_with("LUBAN_") || name == "LANG"
             || name.starts_with("LC_") || name == "TERM" || name == "SHELL" || name == "DISPLAY"
             || name == "WAYLAND_DISPLAY" || name.ends_with("_PROXY") || name.ends_with("_proxy");
@@ -1863,7 +1937,7 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
                 .summary = s.place == where::Place::Sandbox
                     ? "E_PERMISSION: only the owner, outside the sandbox, can do this"
                     : "E_PERMISSION: this computer's store is its owner's: do it on the host",
-                .actions = { { s.place == where::Place::Sandbox ? "outside the sandbox" : "on the host", "xlings" + line } },
+                .actions = { { "as the owner, on the host", "xlings" + line } },
             });
             return subos::broker::kExitPermission;
         case where::Way::NoBroker:
@@ -1883,8 +1957,8 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
 // sheets -- docs/xlings-skills, rendered into xlings.skills by build.mcpp --
 // answering `--agent-skill-doc` on every command (design 2026-11-27 §22.3
 // item 4). The sheet of a command without its own is its nearest parent's.
-mcpplibs::cmdline::App make_app_(const cli::Binder& bind = {}) {
-    auto app = cli::to_cmdline(spec::root(), Info::VERSION, bind);
+mcpplibs::cmdline::App make_app_(const luban::climodel::Binder& bind = {}) {
+    auto app = luban::climodel::to_cmdline(spec::root(), Info::VERSION, bind);
     mcpplibs::cmdline::agent_skills::install_default(app, xlings::skills::sheets);
     return app;
 }
@@ -1928,6 +2002,22 @@ int dispatch_(int argc, char* argv[]) {
             continue;
         }
         if (token == "__complete") return run_completion_(argc, argv, i);
+        // The host door an image started this program as (design 2026-12-12-host-door-design.md
+        // §5): the host's provider and the SubOS environment's verbs, answered over the channel
+        // at this program's input until the image closes it. Plumbing: in no help, no completion.
+        if (token == "__door") {
+            auto channel = mcpplibs::os::channel::endpoint::from_input();
+            if (!channel) {
+                log::error("__door is started by an image, with a channel at its input: {}", channel.error().message());
+                return 2;
+            }
+            EventStream stream;
+            auto provider = luban::hostdoor::host::provider();
+            subos::door::add_environment_verbs(provider, subos::make_ports(stream));
+            xim::lua_boundary::add_door_verbs(provider);
+            provider.serve(*channel);
+            return 0;
+        }
         // An index's CI holds an asset to the payload rules (design
         // 2026-11-27 §8.2, K2): plumbing, in no help, no completion.
         if (token == "__payload-check") {
@@ -1992,6 +2082,11 @@ int dispatch_(int argc, char* argv[]) {
     if (argc == 2
         && std::string_view{argv[1]} == "--xpkg-api-json") {
         std::println("{}", xim::xpkg_interface_json().dump());
+        return 0;
+    }
+    if (argc == 2
+        && std::string_view{argv[1]} == "--diagnostic-codes-json") {
+        std::println("{}", luban::diag::to_json(diag::codes::table()).dump());
         return 0;
     }
     using namespace mcpplibs;
@@ -2209,7 +2304,8 @@ int dispatch_(int argc, char* argv[]) {
                     .code    = "cli.bad_ui_mode",
                     .summary = std::format("'{}' is not a UI mode", uiModeFlag),
                     .facts   = { { "valid", "cli, tui, auto" } },
-                    .actions = { { "try", "xlings --ui-mode tui list" } },
+                    .actions = { { "set one", "xlings config --ui-mode tui" },
+                                 { "for one command", "xlings --ui-mode tui list" } },
                 });
                 return 2;
             }
@@ -2283,14 +2379,14 @@ int dispatch_(int argc, char* argv[]) {
                 stream.respond(p->id, p->defaultValue);
             }
             else if (auto* er = std::get_if<ErrorEvent>(&e)) {
-                std::println(stderr, "Error: {}", er->message);
-                if (!er->hint.empty()) std::println(stderr, "Hint: {}", er->hint);
+                std::println(stderr(), "Error: {}", er->message);
+                if (!er->hint.empty()) std::println(stderr(), "Hint: {}", er->hint);
             }
             else if (auto* l = std::get_if<LogEvent>(&e)) {
                 if (l->level == LogLevel::error)
-                    std::println(stderr, "{}", l->message);
+                    std::println(stderr(), "{}", l->message);
                 else if (l->level == LogLevel::warn)
-                    std::println(stderr, "{}", l->message);
+                    std::println(stderr(), "{}", l->message);
                 else
                     std::println("{}", l->message);
             }
@@ -2435,7 +2531,7 @@ int dispatch_(int argc, char* argv[]) {
     const bool self_ = cmd == "self" && commandWords.size() > 1;
     if (!cmd.empty() && !(self_ && (commandWords[1] == "log" || commandWords[1] == "uninstall"))
         && (joining || !changes_nothing_(commandWords))) {
-        const auto trace = observe::ops::trace_from_environment();
+        const auto trace = luban::journal::ops::trace_from_environment();
         std::vector<std::string> words;
         bool agentFlag = false;
         for (int i = 1; i < fargc; ++i) {
@@ -2457,10 +2553,10 @@ int dispatch_(int argc, char* argv[]) {
             principal = a;
             principalSource = "inherited";
         }
-        observe::ops::begin(Config::paths().homeDir, trace,
+        luban::journal::ops::begin(Config::paths().homeDir, trace,
                             nlohmann::json{{"client", "xlings"}, {"version", std::string(Info::VERSION)},
-                                           {"argv", observe::ops::redact_argv(words)},
-                                           {"platform", std::string(platform::OS_NAME)},
+                                           {"argv", luban::journal::ops::redact_argv(words)},
+                                           {"platform", std::string(platform::os_name())},
                                            {"layout", home::format::kLayout},
                                            {"actor", agent ? "agent" : cmd == "interface" ? "program" : "cli"},
                                            {"principal", principal}, {"principal_source", principalSource},
@@ -2468,7 +2564,7 @@ int dispatch_(int argc, char* argv[]) {
                             !(inherited && trace == inherited));
         platform::set_env_variable("XLINGS_TRACE_ID", trace);
         platform::set_env_variable("XLINGS_ACTOR", principal);
-        if (const auto proc = observe::ops::proc(); !proc.empty()) platform::set_env_variable("XLINGS_OPS_PARENT", proc);
+        if (const auto proc = luban::journal::ops::proc(); !proc.empty()) platform::set_env_variable("XLINGS_OPS_PARENT", proc);
     }
 
     // Told once per version, not once per command -- see
@@ -2486,6 +2582,9 @@ int dispatch_(int argc, char* argv[]) {
     if (!(cmd == "self" && fargc > 2 && std::string_view(fargv[2]) == "doctor") && cmd != "interface") {
         if (auto found = home_health::quick_problems(Config::paths().homeDir); !found.empty())
             log::warn("{}", home_health::summary(Config::paths().homeDir, found));
+        // The home's xlings.toml likewise (XT-3, XT-24): its settings are not applied, and why.
+        if (auto broken = Config::home_declaration_error())
+            log::warn("{}; the home's settings come from its .xlings.json until that line is fixed", broken->why);
     }
 
     // Special: subos, self, script need raw argc/argv
@@ -2499,6 +2598,11 @@ int dispatch_(int argc, char* argv[]) {
             std::vector<std::string> words;
             for (int i = 1; i < fargc; ++i) words.emplace_back(fargv[i]);
             if (const int rc = route_(words, argc, argv); rc >= 0) return rc;
+            std::vector<std::string> bare;
+            for (const auto& w : words)
+                if (!w.starts_with("-") || !bare.empty()) bare.push_back(w);
+            if (const int rc = project_refusal_(bare); rc >= 0) return rc;
+            if (const int rc = environment_refusal_(bare); rc >= 0) return rc;
         }
 
         // index — positional dispatch like subos/self, so it validates the
@@ -2571,13 +2675,13 @@ int dispatch_(int argc, char* argv[]) {
                 std::string name;
                 for (int i = 3; i < fargc && name.empty(); ++i)
                     if (fargv[i][0] != '-') name = fargv[i];
+                if (name.empty()) name = "default";
                 diag::emit({
                     .code    = "subos.interactive_in_agent_mode",
                     .summary = "`subos use` without --cmd opens an interactive shell, "
                                "and in agent mode nothing waits for input",
-                    .actions = { { "run a command", std::format("xlings subos exec {} -- <command...>",
-                                                                name.empty() ? "<name>" : name) },
-                                 { "keep a session", std::format("xlings subos start {}", name.empty() ? "<name>" : name) } },
+                    .actions = { { "run a command in it", std::format("xlings subos exec {} -- xlings list", name) },
+                                 { "keep a session", std::format("xlings subos start {}", name) } },
                 });
                 return 2;
             }
@@ -2849,6 +2953,7 @@ int dispatch_(int argc, char* argv[]) {
     // global view (every version every subos has ever installed).
     actions["use"] = [&stream](const cmdline::ParsedArgs& args) -> int {
         apply_global_opts_(args);
+        if (args.is_flag_set("global")) Config::set_force_global_scope(true);
         auto n = args.positional_count();
         if (n == 0) {
             log::error("missing target argument");
@@ -2952,6 +3057,13 @@ void after_command(int argc, char* argv[]) {
     if (cmd == "subos" && words.size() > 1
         && (words[1] == "use" || words[1] == "exec" || words[1] == "start" || words[1] == "stop"))
         return;
+    if ((cmd == "install" || cmd == "use" || cmd == "remove")
+        && std::ranges::none_of(words, [](std::string_view w) { return w == "-g" || w == "--global"; })) {
+        try {
+            bring_project_forward_();
+        } catch (...) {
+        }
+    }
     try {
         show_upgrade_notice_once_();
     } catch (...) {
@@ -2971,7 +3083,7 @@ int run_guarded_(int argc, char* argv[]);
 
 int run(int argc, char* argv[]) {
     const int rc = run_guarded_(argc, argv);
-    observe::ops::end(rc);
+    luban::journal::ops::end(rc);
     return rc;
 }
 

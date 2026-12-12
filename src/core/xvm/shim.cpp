@@ -1,7 +1,7 @@
 module xlings.core.xvm.shim;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
@@ -29,7 +29,7 @@ namespace xlings::xvm {
 
 std::expected<std::string, std::string> root_compiler_alias(std::string alias,
     const VData& data, const std::filesystem::path& scope, const std::filesystem::path& root) {
-    if constexpr (platform::OS_NAME != "linux") return alias;
+    if constexpr (!platform::is_linux) return alias;
     if (!data.bindingGroup || data.bindingGroup->provider != "xim:gcc"
         || data.bindingGroup->rootTarget != "xim-gnu-gcc") return alias;
     const auto end = alias.find_first_of(" \t");
@@ -105,7 +105,7 @@ resolve_owner_home(const std::filesystem::path& invoked) {
         // answered with the system's choice.
         const auto path = std::getenv("PATH") ? std::string(std::getenv("PATH")) : std::string();
         for (std::size_t start = 0; start <= path.size();) {
-            auto end = path.find(platform::PATH_SEPARATOR, start);
+            auto end = path.find(platform::path_separator(), start);
             if (end == std::string::npos) end = path.size();
             const auto dir = path.substr(start, end - start);
             start = end + 1;
@@ -142,7 +142,7 @@ handoff_target(const std::filesystem::path& ownImage) {
     const auto home = resolve_owner_home(ownImage);
     if (!home) return std::nullopt;
     const auto entry = *home / "bin"
-        / ((platform::OS_NAME == "windows") ? "xlings.exe" : "xlings");
+        / ((platform::os_name() == "windows") ? "xlings.exe" : "xlings");
 
     const auto self = platform::file_identity(ownImage);
     const auto target = platform::file_identity(entry);
@@ -327,7 +327,7 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
 std::span<const std::string_view> executable_extensions_() {
     static constexpr std::string_view kWin[]   = {"", ".exe", ".bat", ".cmd"};
     static constexpr std::string_view kPosix[] = {""};
-    if constexpr (platform::OS_NAME == "windows") {
+    if constexpr (platform::is_windows) {
         return std::span<const std::string_view>{kWin};
     } else {
         return std::span<const std::string_view>{kPosix};
@@ -394,7 +394,7 @@ std::filesystem::path resolve_executable(const std::string& program_name,
     auto candidate2 = base / "bin" / program_name;
     if (fs::exists(candidate2)) return candidate2;
 
-    if constexpr (platform::OS_NAME == "windows") {
+    if constexpr (platform::is_windows) {
         // Windows: try .exe / .bat / .cmd (bare name already tried above)
         constexpr std::string_view win_exts[] = {".exe", ".bat", ".cmd"};
         for (auto ext : win_exts) {
@@ -458,7 +458,7 @@ AliasResolution resolve_alias_program(const std::string& program_name,
 
     std::size_t start = 0;
     while (start <= searchPath.size() && !searchPath.empty()) {
-        auto end = searchPath.find(platform::PATH_SEPARATOR, start);
+        auto end = searchPath.find(platform::path_separator(), start);
         auto part = searchPath.substr(
             start, end == std::string_view::npos ? std::string_view::npos
                                                  : end - start);
@@ -479,14 +479,14 @@ std::optional<std::string> merge_shim_env_value(const std::string& expanded,
     if (existing.empty()) return expanded;
     std::size_t start = 0;
     while (start <= existing.size()) {
-        auto end = existing.find(platform::PATH_SEPARATOR, start);
+        auto end = existing.find(platform::path_separator(), start);
         auto part = existing.substr(start, end == std::string::npos
                                            ? std::string::npos : end - start);
         if (part == expanded) return std::nullopt;  // already present
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    return expanded + platform::PATH_SEPARATOR + existing;
+    return expanded + platform::path_separator() + existing;
 }
 
 std::optional<std::string> setup_envs(const VData& vdata,
@@ -542,11 +542,11 @@ std::optional<std::string> setup_envs(const VData& vdata,
         std::string new_path;
         if (!dir.empty()) new_path = dir;
         if (!bin_dir.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += bin_dir;
         }
         if (!existing_path.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += existing_path;
         }
         platform::set_env_variable("PATH", new_path);
@@ -653,7 +653,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
     if (rawPath == nullptr || *rawPath == '\0') return {};
 
     std::filesystem::path home(xlings_home);
-    auto entry = home / "bin" / (platform::OS_NAME == "windows"
+    auto entry = home / "bin" / (platform::os_name() == "windows"
                                      ? "xlings.exe" : "xlings");
 
     const auto exts = executable_extensions_();
@@ -661,7 +661,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
     std::string_view search(rawPath);
     std::size_t start = 0;
     while (start <= search.size()) {
-        auto end = search.find(platform::PATH_SEPARATOR, start);
+        auto end = search.find(platform::path_separator(), start);
         auto part = search.substr(
             start, end == std::string_view::npos ? std::string_view::npos
                                                  : end - start);
@@ -720,11 +720,7 @@ int run_windows_(std::vector<std::string> args) {
             }
         }
     }
-    if (auto problem = platform::command_script_problem(args); !problem.empty()) {
-        log::error("xlings: {}", problem);
-        return 126;
-    }
-    return platform::run_argv(args);
+    return platform::run_argv(args);   // a script's arguments are held to cmd's rule there
 }
 
 int exec_host_program_(const std::filesystem::path& host,
@@ -733,7 +729,7 @@ int exec_host_program_(const std::filesystem::path& host,
     std::vector<std::string> args{hostStr};
     for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
     if constexpr (platform::is_posix) {
-        (void)platform::exec_program(args, platform::environment());
+        (void)platform::become(args);
         log::error("xlings: failed to exec '{}'", hostStr);
         return 127;
     } else {
@@ -897,6 +893,9 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     addFingerprint(xlings::versions_db_path(cfg.homeDir));
     addFingerprint(Config::global_subos_dir() / ".xlings.json");
     addFingerprint(Config::workspace_config_path());
+    // Every layer of the scope, its declaration too: a base the project names, an environment's
+    // xlings.toml (view::chain).
+    for (const auto& file : Config::scope_files()) addFingerprint(file);
     std::string viewCtx;
     if (Config::has_project_config() && !Config::project_dir().empty()) {
         addFingerprint(Config::project_manifest_path());
@@ -918,6 +917,32 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         }
         viewCtx = std::format("{:08x}",
                               static_cast<std::uint32_t>(fnv & 0xffffffffu));
+    }
+
+    // A project whose xlings.toml cannot be used runs nothing in its place: not the home's
+    // version, and never a program its [isolation] would have confined (XT-23, XT-24).
+    if (const auto& why = Config::project_declaration_error(); !why.empty()) {
+        diag::emit({
+            .code    = "scope.declaration_unreadable",
+            .summary = std::format("this project's xlings.toml cannot be used, so {} does not run here", program_name),
+            .source  = Config::display_path(Config::project_declaration()),
+            .facts   = { { "why", why } },
+            .actions = { { "outside this project", "cd " + Config::project_dir().parent_path().string() } },
+            .nothingChanged = true,
+        });
+        return 1;
+    }
+    // The same for the environment's xlings.toml this scope reads (XT-3): the one the shell is in,
+    // or the project's base.
+    if (const auto broken = Config::environment_declaration_error()) {
+        diag::emit({
+            .code    = "scope.declaration_unreadable",
+            .summary = std::format("this environment's xlings.toml cannot be used, so {} does not run here", program_name),
+            .source  = Config::display_path(broken->file),
+            .facts   = { { "why", broken->why } },
+            .nothingChanged = true,
+        });
+        return 1;
     }
 
     std::optional<xvm::ShimView> view = xvm::load_shim_view(
@@ -1071,7 +1096,8 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                 .versionsElsewhere  = std::move(elsewhere),
                 .providedByProjects = std::move(providers),
                 .source             = origin.source,
-                .fromProject        = origin.fromProjectManifest,
+                .fromProject        = origin.fromDeclaration,
+                .declarer           = origin.declarer,
                 .installCoordinate  = std::move(installCoordinate),
             }));
         } else {
@@ -1095,6 +1121,13 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
 
     // Resolve version (fuzzy match)
     auto resolved_version = match_version(db, program_name, version);
+    // A version the project declares is the project's only once it is installed there: a payload
+    // another scope registered is not this scope's (#765, XT-15).
+    if (!resolved_version.empty() && Config::declared_version(program_name)) {
+        const auto it = installed.find(program_name);
+        if (it == installed.end() || std::ranges::find(it->second, resolved_version) == it->second.end())
+            resolved_version.clear();
+    }
     if (resolved_version.empty()) {
         // The user did not type this version. Something pinned it -- most
         // often a project `.xlings.json` -- and before `version_source` there
@@ -1120,13 +1153,13 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // this exactly as broken as it was.
         const auto origin = Config::version_origin(program_name);
         diag::Diagnostic d {
-            .level   = origin.fromProjectManifest ? diag::Level::Warn
+            .level   = origin.fromDeclaration ? diag::Level::Warn
                                                   : diag::Level::Error,
             .code    = "xvm.pinned_version_missing",
-            .summary = origin.fromProjectManifest
-                ? std::format("{}@{} is the version this project asks for, "
+            .summary = origin.fromDeclaration
+                ? std::format("{}@{} is the version {} asks for, "
                               "and it is not installed yet",
-                              program_name, version)
+                              program_name, version, origin.declarer)
                 : std::format("{}@{} is selected here, and no such version "
                               "is installed", program_name, version),
             .source  = origin.source,
@@ -1140,13 +1173,14 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                 "installed", all, 2,
                 std::format("xlings list {}", program_name)));
         }
-        if (origin.fromProjectManifest) {
+        if (origin.fromDeclaration) {
             // `xlings install` with no arguments reads the project manifest
             // and installs everything it declares. Naming the coordinate by
             // hand instead would make the user do what the project file
             // already says, and get it wrong when there is more than one
             // declared dependency.
-            d.actions.push_back({ "set this project up", "xlings install" });
+            d.actions.push_back({ origin.declarer == "this project" ? "set this project up" : "set this environment up",
+                                  "xlings install" });
         } else {
             // `program_name` is a PROGRAM. When some version of it is
             // recorded here, the record names the package that provides it,
@@ -1177,8 +1211,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                 // already on the `from` row two lines up, and an action row
                 // that restates its own context is how these blocks get long
                 // enough that nobody finishes reading them.
-                d.actions.push_back({ "or change the pin",
-                                      "edit the file above" });
+                d.facts.push_back({ "to change the pin", "edit the file above" });
             }
         }
         diag::emit(d);
@@ -1265,15 +1298,15 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         if (!expanded_path.empty() && std::filesystem::exists(expanded_path))
             new_path = expanded_path;
         if (std::filesystem::exists(bin_path)) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += bin_path;
         }
         if (!cfg_bin.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += cfg_bin;
         }
         if (!existing_path.empty()) {
-            if (!new_path.empty()) new_path += platform::PATH_SEPARATOR;
+            if (!new_path.empty()) new_path += platform::path_separator();
             new_path += existing_path;
         }
         platform::set_env_variable("PATH", new_path);
@@ -1363,7 +1396,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                         std::vector<std::string> args{exe.string()};
                         args.insert(args.end(), words.begin() + 1, words.end());
                         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-                        (void)platform::exec_program(args, platform::environment());
+                        (void)platform::become(args);
                         log::error("xlings: failed to exec '{}'", exe.string());
                         return 127;
                     }
@@ -1377,7 +1410,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         if constexpr (platform::is_posix) {
             if (auto words = platform::split_plain_words(alias_cmd)) {
                 for (int i = 1; i < argc; ++i) words->emplace_back(argv[i]);
-                (void)platform::exec_program(*words, platform::environment());
+                (void)platform::become(*words);
                 log::error("xlings: failed to exec '{}'", words->front());
                 return 127;
             }
@@ -1431,7 +1464,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     //
     // ELF and PT_INTERP are a Linux concern; macOS has no `ldd` and Windows
     // has no loader to hand the file to.
-    if constexpr (platform::OS_NAME == "linux") {
+    if constexpr (platform::is_linux) {
         if (program_name == "ldd") {
             if (auto d = ldd_delegation_(argc, argv)) {
                 for (const auto& [name, value] : d->env) {
@@ -1480,7 +1513,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     if constexpr (platform::is_posix) {
         std::vector<std::string> args{exe_path.string()};
         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-        (void)platform::exec_program(args, platform::environment());
+        (void)platform::become(args);
         // Returned: the exec failed.
         log::error("xlings: failed to exec '{}'",
                    Config::display_path(exe_path));

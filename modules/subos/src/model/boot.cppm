@@ -1,7 +1,7 @@
 export module xlings.subos.boot;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 // Which SubOS a machine boots (design part 2 §8): `<home>/boot.json`.
 //

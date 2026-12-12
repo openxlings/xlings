@@ -4,7 +4,7 @@ import std;
 import xlings.core.abi;
 import xlings.core.version_order;
 import xlings.subos.root_etc;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.core.profile;
 import xlings.core.config;

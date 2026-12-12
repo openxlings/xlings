@@ -1,0 +1,15 @@
+# confine: one start into a sandbox (design 2026-12-12-session-family-design.md, SF7, SF8, C1).
+# A kit of base: the standard library and mcpplibs.os; it never imports xlings.* or luban.*
+# (tools/lint_layer_deps.sh). A backend's command is its caller's (xlings' providers compile a
+# sandbox to one); the kit starts it with a channel at the confined program's input, holds the
+# backend and what it starts as one unit, and joins a namespace's network before the program runs.
+[package]
+namespace = "luban"
+name      = "confine"
+version   = "0.1.0"
+
+[targets.confine]
+kind = "lib"
+
+[dependencies]
+mcpplibs.os = "0.4.13"

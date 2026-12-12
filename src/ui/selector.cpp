@@ -1,15 +1,12 @@
-module;
-
-#include "ftxui/component/component.hpp"
-#include "ftxui/component/screen_interactive.hpp"
-#include "ftxui/dom/elements.hpp"
-#include "ftxui/screen/color.hpp"
-
 module xlings.ui;
 
 import std;
+import ftxui;
+import mcpplibs.mwrap.libc.macros;
 import xlings.core.palette;
 import xlings.i18n;
+
+using mcpplibs::mwrap::libc::macros::stderr;
 
 namespace xlings::ui {
 
@@ -226,11 +223,11 @@ std::optional<bool> confirm(std::string_view message, bool defaultYes) {
     //
     // Inline (not an ftxui document), so it writes SGR directly — from the
     // shared palette, which also turns it off under NO_COLOR / a pipe.
-    std::print(stderr, "{}  {} {}{}{}{}{}",
+    std::print(stderr(), "{}  {} {}{}{}{}{}",
                palette::fg(palette::cyan()), theme::icon::arrow, palette::off(),
                message,
                palette::fg(palette::dim()), prompt, palette::off());
-    std::fflush(stderr);
+    std::fflush(stderr());
 
     std::string input;
     // EOF is NOT the default.

@@ -1,0 +1,12 @@
+# guard: asking before doing something that cannot be undone, and carrying the
+# fact that the person said yes -- `UserConfirmed`, the token only `ask()`
+# produces, and the `Asker` port an interaction surface implements (a terminal,
+# an agent's declared answers, a program's prompt event). A kit of base: the
+# standard library only; it knows no screen, home or sandbox.
+[package]
+namespace = "luban"
+name      = "guard"
+version   = "0.1.0"
+
+[targets.guard]
+kind = "lib"

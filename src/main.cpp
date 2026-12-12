@@ -10,10 +10,11 @@ import xlings.core.xvm.shim;
 import xlings.core.home_identity;
 import xlings.core.home;
 import xlings.subos.session;
+import xlings.core.subos.sandbox;
 import xlings.core.clipboard;
 import xlings.carrier;
 import xlings.carrier.wsl2;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
 // Cross-version compat shims (alias migrations, profile auto-upgrade).
@@ -22,6 +23,11 @@ import xlings.core.xself.compat;
 
 
 int main(int argc, char* argv[]) {
+    // net=nat's namespace holder: first, while this program has one thread (session.cppm).
+    if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
+        std::vector<std::string> args(argv + 2, argv + argc);
+        return xlings::subos::session::network_holder(args);
+    }
     // xlings' words, before anything can ask for one (design 2026-10-19 §7).
     xlings::ui::register_catalogues();
     // `xlings __carrier-env K=V ... -- <args>`: a carrier's launcher carries
@@ -219,6 +225,7 @@ int main(int argc, char* argv[]) {
     // failure visible instead of silent on older hosts, and it also covers
     // shim_dispatch, which — unlike xlings::cli::run — installs no handler
     // of its own.
+    const bool interface_call = is_cli && argc >= 2 && std::string_view(argv[1]) == "interface";
     int rc = 1;
     try {
         // Owner-anchored shim dispatch (0.4.48): a shim resolves against the
@@ -288,7 +295,7 @@ int main(int argc, char* argv[]) {
         bool refused = false;
         if (is_cli) {
             const auto& ctx = xlings::Config::home_context();
-            xlings::observe::trace("home", std::format("{} source={} mode={}{} layout={}", ctx.home.string(),
+            luban::journal::trace("home", std::format("{} source={} mode={}{} layout={}", ctx.home.string(),
                 xlings::home::to_string(ctx.source), xlings::home::to_string(ctx.mode),
                 ctx.modeDeclared ? "" : " (inferred)", ctx.layout));
             if (!ctx.writable()) {
@@ -331,8 +338,18 @@ int main(int argc, char* argv[]) {
 
         if (refused) {
             // rc set above; fall through to the platform exit path.
+        } else if (is_cli && argc >= 2 && std::string_view(argv[1]) == "__session-supervise") {
+            // A detached session's supervisor (S3c): its signals are the session's own.
+            rc = xlings::subos::sandbox::supervise_detached();
         } else if (is_cli) {
-            xlings::observe::Timed timed("command");
+            // The program's stop word (reference architecture D36): a request to end -- Ctrl-C at the
+            // terminal, its closing, a caller's SIGTERM -- asks every long step to stop; a command then
+            // has two seconds to finish in order before the program ends as the request would have
+            // ended it. The interface answers its caller in its own order instead (E_CANCELLED, 130).
+            // A tool shim never takes it over: it becomes its program, or waits for it on Windows.
+            xlings::platform::take_over_stop(interface_call
+                ? std::nullopt : std::optional<std::chrono::milliseconds>(std::chrono::seconds(2)));
+            luban::journal::Timed timed("command");
             rc = xlings::cli::run(argc, argv);
             if (rc == 0) xlings::cli::after_command(argc, argv);
         } else {
@@ -344,6 +361,13 @@ int main(int argc, char* argv[]) {
     } catch (...) {
         xlings::log::error("internal error: unknown exception");
         rc = 1;
+    }
+
+    // A request to end that came while the command ran: the program ends as it asked (130 at a shell),
+    // after the command finished in order.
+    if (is_cli && !interface_call) {
+        if (xlings::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
+        xlings::platform::end_as_requested();
     }
 
     if constexpr (xlings::platform::is_macos) {

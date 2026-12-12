@@ -14,6 +14,7 @@ Specifications are in English only.
 | [Payload rules](payload-rules.md) | what an installed payload may contain (rules A, B, D, E, M, P), where each is enforced, and the index's check `xlings __payload-check` |
 | [xpkg resource resolution](xpkg-resource-resolution.md) | how a recipe's resources resolve to a URL, a mirror and a sha256 |
 | [`.xlings.json`](xlings-json.md) | the configuration file of a home, a project and a SubOS workspace |
+| [`xlings.toml`](xlings-toml.md) | (draft) what a person declares for a project, the home or an environment: `base`, `[workspace]`, `[vars]`, `[runners]`, `[isolation]`; the mapping from a project's `.xlings.json` |
 | [Bundles](bundle.md) | a directory of archives and index snapshots for a machine without a network: `bundle.toml`, `download --to`, `install --from` |
 | [NDJSON interface v1](interface-ndjson-v1.md) | `xlings interface`: transport, events, capabilities, errors |
 | [Diagnostics](diagnostics.md) | how a problem is reported: one marker, its evidence and its way out; severities and stable codes |
@@ -29,7 +30,8 @@ The command reference is generated from the command tree:
 [xlings](../generated/command-reference.md),
 [luban](../generated/luban-command-reference.md). The hook interface's
 reference is generated from libxpkg's interface manifest:
-[xpkg hook API](../generated/xpkg-hook-api.md).
+[xpkg hook API](../generated/xpkg-hook-api.md). The diagnostic codes are generated from the code
+table: [diagnostic codes](../generated/diagnostic-codes.md).
 
 "xpkg manifest v1" ([xpkg-manifest-v1.md](xpkg-manifest-v1.md)) is replaced by
 [the xpkg format](xpkg.md); the old address points there.

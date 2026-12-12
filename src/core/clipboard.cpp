@@ -1,9 +1,11 @@
 module xlings.core.clipboard;
 
 import std;
+import mcpplibs.os;
 import xlings.platform;
 import xlings.subos.broker;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.policy;
@@ -21,7 +23,7 @@ std::string env_(const char* name) {
 
 std::optional<std::filesystem::path> tool_(std::string_view name) {
     const subos::HomeView home{env_("XLINGS_HOME")};
-    if (auto f = subos::tools::first(name, home, subos::Ports{})) return f->bin;
+    if (auto f = subos::door::first_tool(name, home, subos::Ports{})) return f->bin;
     return std::nullopt;
 }
 
@@ -150,7 +152,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
                 if (!std::filesystem::is_regular_file(real, ec)) continue;
                 std::vector<std::string> argv{real.string()};
                 argv.insert(argv.end(), args.begin(), args.end());
-                const int e = platform::exec_program(argv, platform::environment());
+                const int e = platform::become(argv);
                 std::println(std::cerr, "{}: cannot run {} ({})", tool, real.string(), e);
                 return 126;
             }
@@ -171,10 +173,12 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
         // (fish's) would paste an error. Pipes: what is pasted is only the
         // clipboard; what went wrong is on standard error, and nothing is pasted.
         const std::vector<std::string> argv{"__clipboard", "paste"};
-        const int none = platform::open_for_read(std::string(platform::null_device));
-        const int stdio[3] = {none, 1, 2};
-        const int rc = subos::broker::forward(argv, none < 0 ? std::span<const int>{} : std::span<const int>(stdio), /*quiet_refusal=*/true);
-        if (none >= 0) platform::close_fd(none);
+        const auto none = platform::stream_of_descriptor(platform::open_null());
+        const auto out = mcpplibs::os::channel::stream::standard(1), err = mcpplibs::os::channel::stream::standard(2);
+        const mcpplibs::os::channel::stream* stdio[] = {&none, &out, &err};
+        const int rc = subos::broker::forward(argv, none ? std::span<const mcpplibs::os::channel::stream* const>(stdio)
+                                                         : std::span<const mcpplibs::os::channel::stream* const>{},
+                                              /*quiet_refusal=*/true);
         if (rc == subos::broker::kExitPermission)
             std::println(std::cerr, "{}: reading the host's clipboard is not granted ({})", tool, grant);
         return rc;
@@ -190,22 +194,24 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
         data = read_stdin_();
         if (!data) { std::println(std::cerr, "{}: more than {} MiB is not a clipboard", tool, kLimit >> 20); return 1; }
     }
-    // The text as the broker's stdin: a file of this process's, gone once open.
-    const auto file = std::filesystem::temp_directory_path()
-                      / std::format("xlings-clipboard-{}", platform::get_pid());
+    // The text as the broker's input: a pipe, written by a thread of its own while the command
+    // reads it (a write of more than the pipe holds waits for the reader).
+    auto pipe = mcpplibs::os::channel::stream::pipe();
+    if (!pipe) return copy_through_terminal_(*data, "the text could not be handed to the broker");
+    int rc = subos::broker::kExitPermission;
     {
-        std::ofstream out(file, std::ios::binary | std::ios::trunc);
-        out << *data;
-        if (!out) return copy_through_terminal_(*data, "the text could not be staged for the broker");
+        std::jthread writer([w = std::move(pipe->second), text = *data]() mutable {
+            (void)w.write(text);
+            w.close();
+        });
+        const auto out = mcpplibs::os::channel::stream::standard(1), err = mcpplibs::os::channel::stream::standard(2);
+        const mcpplibs::os::channel::stream* stdio[] = {&pipe->first, &out, &err};
+        const std::vector<std::string> argv{"__clipboard", "copy"};
+        rc = subos::broker::forward(argv, stdio, /*quiet_refusal=*/true);
+        // A command that never read it (refused) leaves the writer at a pipe nobody reads: this
+        // side's reading end goes, and the write ends there.
+        pipe->first.close();
     }
-    const int in = platform::open_for_read(file);
-    std::error_code ec;
-    std::filesystem::remove(file, ec);
-    if (in < 0) return copy_through_terminal_(*data, "the text could not be staged for the broker");
-    const int stdio[3] = {in, 1, 2};
-    const std::vector<std::string> argv{"__clipboard", "copy"};
-    const int rc = subos::broker::forward(argv, stdio, /*quiet_refusal=*/true);
-    platform::close_fd(in);
     if (rc != subos::broker::kExitPermission) return rc;
     return copy_through_terminal_(*data, "the host's clipboard is not granted; " + grant);
 }

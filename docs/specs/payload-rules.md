@@ -90,7 +90,7 @@ runner alike. Exit 0 when both hold, 1 when one does not (each file named),
 ## 5. Cases
 
 What each implementation must find (`tests/e2e/test_payload_rules.cpp`
-builds them with testkit's ELF writer):
+builds them with the test support's ELF writer):
 
 | Payload | Check | Finding |
 |---|---|---|

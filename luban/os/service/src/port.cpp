@@ -1,7 +1,7 @@
 module luban.service.port;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.stream;
 import luban.service.events;
@@ -182,7 +182,7 @@ int Port::terminal(std::vector<std::string> argv) const {
 
 fs::path xlings_path() {
     if (const char* forced = std::getenv("LUBAN_XLINGS"); forced && *forced) return forced;
-    const auto exe = std::string(xlings::platform::exe_suffix);
+    const auto exe = std::string(xlings::platform::exe_suffix());
     std::error_code ec;
     if (auto self = xlings::platform::get_executable_path(); !self.empty()) {
         const auto sibling = fs::path(self).parent_path() / ("xlings" + exe);

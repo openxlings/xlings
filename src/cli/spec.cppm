@@ -1,12 +1,29 @@
 // xlings's command tree. The model it is declared with (and validation,
-// help, completion) is xlings.cli.model, shared with luban.
+// help, completion) is luban.climodel (base), shared with luban.
 export module xlings.cli.spec;
 
 import std;
-import xlings.libs.json;
-export import xlings.cli.model;
+import nlohmann.json;
+export import luban.climodel;
 
 export namespace xlings::cli::spec {
+
+// The model's vocabulary, which xlings' tree is declared in.
+using luban::climodel::spec::Level;
+using luban::climodel::spec::ArgSpec;
+using luban::climodel::spec::OptionSpec;
+using luban::climodel::spec::CommandSpec;
+using luban::climodel::spec::ParsedManualArgs;
+using luban::climodel::spec::CliError;
+using luban::climodel::spec::find_in;
+using luban::climodel::spec::option_aliases;
+using luban::climodel::spec::global_options_of;
+using luban::climodel::spec::validate_in;
+using luban::climodel::spec::passthrough_from;
+using luban::climodel::spec::help_json;
+using luban::climodel::spec::render_help;
+using luban::climodel::spec::suggest;
+
 
 const CommandSpec& root();
 

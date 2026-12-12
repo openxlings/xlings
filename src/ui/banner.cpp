@@ -1,12 +1,7 @@
-module;
-
-#include "ftxui/dom/elements.hpp"
-#include "ftxui/screen/screen.hpp"
-#include "ftxui/screen/color.hpp"
-
 module xlings.ui;
 
 import std;
+import ftxui;
 import xlings.i18n;
 
 namespace xlings::ui {

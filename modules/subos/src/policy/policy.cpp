@@ -1,7 +1,7 @@
 module xlings.subos.policy;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace xlings::subos::policy {
 
@@ -591,6 +591,87 @@ nlohmann::json to_json(const Policy& p) {
     j["permissions"] = {{"fetch", fetch}, {"index_update", std::string(to_string(p.index_update))}};
     j["observe"] = {{"level", std::string(to_string(p.observe))}};
     return j;
+}
+
+nlohmann::json to_handed(const Policy& p) {
+    nlohmann::json j = {
+        {"preset", std::string(to_string(p.preset))}, {"net", std::string(to_string(p.net))},
+        {"proxy", p.proxy}, {"fetch", std::string(to_string(p.fetch))},
+        {"index_update", std::string(to_string(p.index_update))},
+        {"observe", std::string(to_string(p.observe))},
+        {"identity", p.identity == Identity::Neutral ? "neutral" : "host"}, {"tz", p.tz},
+        {"geo_lookup", p.geo_lookup}, {"env_pass", p.env_pass}, {"env_inherit", p.env_inherit},
+        {"env_explicit_any", p.env_explicit_any},
+        {"grants", std::vector<std::string>(p.grants.begin(), p.grants.end())},
+        {"grants_allowed", std::vector<std::string>(p.grants_allowed.begin(), p.grants_allowed.end())},
+        {"disable_userns", p.disable_userns}, {"no_degrade", p.no_degrade},
+        {"mounts_ro_default", p.mounts_ro_default}, {"extends", p.extends},
+        {"min_client", p.min_client}};
+    j["needs"] = nlohmann::json::object();
+    for (const auto& [d, n] : p.needs) j["needs"][d] = n == Need::Must ? "must" : "should";
+    j["mounts"] = nlohmann::json::array();
+    for (const auto& m : p.mounts)
+        j["mounts"].push_back({{"src", m.src}, {"dst", m.dst}, {"rw", m.rw}, {"mode_given", m.mode_given}});
+    j["fetch_rules"] = nlohmann::json::array();
+    for (const auto& r : p.fetch_rules)
+        j["fetch_rules"].push_back({{"match", r.match}, {"index", r.index}, {"size_gt", r.size_gt},
+                                    {"action", std::string(to_string(r.action))}});
+    if (p.package) j["package"] = {{"from", p.package->from}, {"sha256", p.package->sha256}};
+    return j;
+}
+
+std::expected<Policy, std::string> from_handed(const nlohmann::json& j) {
+    const auto bad = [](std::string_view what) {
+        return std::unexpected(std::format("a handed policy: {} is not a value this client knows", what));
+    };
+    try {
+        Policy p;
+        auto preset = preset_from_string(j.at("preset").get<std::string>());
+        auto net = net_from_string(j.at("net").get<std::string>());
+        auto fetch = fetch_from_string(j.at("fetch").get<std::string>());
+        auto index_update = fetch_from_string(j.at("index_update").get<std::string>());
+        auto observe = observe_from_string(j.at("observe").get<std::string>());
+        if (!preset) return bad("preset");
+        if (!net) return bad("net");
+        if (!fetch || !index_update) return bad("fetch");
+        if (!observe) return bad("observe");
+        p.preset = *preset;
+        p.net = *net;
+        p.fetch = *fetch;
+        p.index_update = *index_update;
+        p.observe = *observe;
+        p.proxy = j.at("proxy").get<std::string>();
+        p.identity = j.at("identity").get<std::string>() == "neutral" ? Identity::Neutral : Identity::Host;
+        p.tz = j.at("tz").get<std::string>();
+        p.geo_lookup = j.at("geo_lookup").get<std::string>();
+        p.env_pass = j.at("env_pass").get<std::vector<std::string>>();
+        p.env_inherit = j.at("env_inherit").get<bool>();
+        p.env_explicit_any = j.at("env_explicit_any").get<bool>();
+        for (const auto& g : j.at("grants")) p.grants.insert(g.get<std::string>());
+        for (const auto& g : j.at("grants_allowed")) p.grants_allowed.insert(g.get<std::string>());
+        p.disable_userns = j.at("disable_userns").get<bool>();
+        p.no_degrade = j.at("no_degrade").get<bool>();
+        p.mounts_ro_default = j.at("mounts_ro_default").get<bool>();
+        p.extends = j.at("extends").get<std::string>();
+        p.min_client = j.at("min_client").get<std::string>();
+        const auto& needs = j.at("needs");
+        for (auto it = needs.begin(); it != needs.end(); ++it)
+            p.needs[it.key()] = it.value() == "must" ? Need::Must : Need::Should;
+        for (const auto& m : j.at("mounts"))
+            p.mounts.push_back({m.at("src").get<std::string>(), m.at("dst").get<std::string>(),
+                                m.at("rw").get<bool>(), m.at("mode_given").get<bool>()});
+        for (const auto& r : j.at("fetch_rules")) {
+            auto action = fetch_from_string(r.at("action").get<std::string>());
+            if (!action) return bad("fetch_rules.action");
+            p.fetch_rules.push_back({r.at("match").get<std::string>(), r.at("index").get<std::string>(),
+                                     r.at("size_gt").get<std::uint64_t>(), *action});
+        }
+        if (auto it = j.find("package"); it != j.end())
+            p.package = Policy::Package{it->at("from").get<std::string>(), it->at("sha256").get<std::string>()};
+        return p;
+    } catch (const std::exception& e) {
+        return std::unexpected(std::string("a handed policy: ") + e.what());
+    }
 }
 
 std::expected<Policy, std::string> apply(Policy p, const Overrides& o) {

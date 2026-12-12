@@ -1,10 +1,9 @@
-// xbus.detail.backend on Linux and macOS: AF_UNIX stream sockets carrying
+// xbus.detail.backend on Linux and macOS (the manifest selects this unit; posix_linux.cpp and
+// posix_macos.cpp hold what the two answer apart): AF_UNIX stream sockets carrying
 // SCM_RIGHTS, poll, SO_PEERCRED / LOCAL_PEERCRED, memfd (Linux) or shm_open
 // (macOS).
 module;
 
-#if defined(__linux__) || defined(__APPLE__)   // platform-if-ok: xbus's POSIX backend; one per platform
-#define XBUS_POSIX 1
 #include <cerrno>
 #include <cstddef>
 #include <cstdlib>
@@ -19,16 +18,11 @@ module;
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-#if defined(__APPLE__)   // platform-if-ok: macOS names its peer credentials differently
-#include <sys/ucred.h>
-#endif
-#endif
 
 module xbus.detail.backend;
 
 import std;
 
-#if defined(XBUS_POSIX)   // platform-if-ok: see above
 namespace xbus::detail::backend {
 
 namespace {
@@ -46,11 +40,7 @@ void nonblocking_(int fd) {
 }
 
 void nosigpipe_(int fd) {
-#if defined(__APPLE__)   // platform-if-ok: macOS has no MSG_NOSIGNAL
-    if (fd >= 0) { int one = 1; ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); }
-#else
-    (void)fd;
-#endif
+    sys::no_sigpipe(fd);   // SO_NOSIGPIPE on macOS; Linux says so on each send
 }
 
 fs::path runtime_() {
@@ -79,14 +69,8 @@ bool address_(const fs::path& path, Address& a) {
     a.addr.sun_family = AF_UNIX;
     auto s = path.string();
     if (s.size() >= sizeof a.addr.sun_path) {
-#if defined(__linux__)   // platform-if-ok: /proc/self/fd is Linux's
-        a.dirfd = ::open(path.parent_path().c_str(), O_PATH | O_CLOEXEC);
-        if (a.dirfd < 0) return false;
-        s = std::format("/proc/self/fd/{}/{}", a.dirfd, path.filename().string());
+        if (!sys::short_name(path, s, a.dirfd)) return false;   // /proc/self/fd on Linux; none on macOS
         if (s.size() >= sizeof a.addr.sun_path) return false;
-#else
-        return false;
-#endif
     }
     std::memcpy(a.addr.sun_path, s.c_str(), s.size() + 1);
     a.len = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + s.size() + 1);
@@ -213,11 +197,7 @@ long write(const Handle& h, std::string_view bytes, std::span<const Handle* cons
             std::memcpy(CMSG_DATA(c) + k * sizeof(int), &fd, sizeof(int));
         }
     }
-#if defined(__linux__)   // platform-if-ok: MSG_NOSIGNAL is Linux's (macOS: SO_NOSIGPIPE)
-    constexpr int kFlags = MSG_NOSIGNAL;
-#else
-    constexpr int kFlags = 0;
-#endif
+    const int kFlags = sys::send_flags();   // MSG_NOSIGNAL on Linux (macOS: SO_NOSIGPIPE)
     ssize_t n;
     do { n = ::sendmsg(fd_(h), &msg, kFlags); } while (n < 0 && errno == EINTR);
     if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
@@ -237,31 +217,10 @@ void wait(std::span<Ready> set, int timeout_ms) {
     }
 }
 
-std::string identity(const Handle& h) {
-#if defined(__linux__)   // platform-if-ok: SO_PEERCRED
-    ucred c{};
-    socklen_t len = sizeof c;
-    if (::getsockopt(fd_(h), SOL_SOCKET, SO_PEERCRED, &c, &len) != 0) return {};
-    return std::format("uid {}, pid {}", c.uid, c.pid);
-#else
-    xucred c{};
-    socklen_t len = sizeof c;
-    if (::getsockopt(fd_(h), SOL_LOCAL, LOCAL_PEERCRED, &c, &len) != 0) return {};
-    pid_t pid = -1;
-    socklen_t plen = sizeof pid;
-    ::getsockopt(fd_(h), SOL_LOCAL, LOCAL_PEERPID, &pid, &plen);
-    return std::format("uid {}, pid {}", c.cr_uid, pid);
-#endif
-}
+std::string identity(const Handle& h) { return sys::peer(fd_(h)); }
 
 std::optional<Shared> create_shared(std::string_view name, std::size_t size) {
-#if defined(__linux__)   // platform-if-ok: memfd is Linux's
-    const int fd = ::memfd_create(std::string(name).c_str(), MFD_CLOEXEC);
-#else
-    const auto shm = std::format("/xbus-{}-{}", ::getpid(), name);
-    const int fd = ::shm_open(shm.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
-    if (fd >= 0) ::shm_unlink(shm.c_str());
-#endif
+    const int fd = sys::anonymous_file(name);   // memfd on Linux, an unlinked shm_open on macOS
     if (fd < 0) return std::nullopt;
     cloexec_(fd);
     Handle h(fd);
@@ -326,4 +285,3 @@ bool spawn_detached(const std::vector<std::string>& argv) {
 }
 
 }  // namespace xbus::detail::backend
-#endif

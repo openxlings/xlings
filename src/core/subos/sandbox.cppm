@@ -8,7 +8,7 @@ import xlings.runtime;
 import xlings.core.xim.commands;  // auto_install_backend_ needs cmd_install
 import xlings.subos.gpu;
 import xlings.subos.policy;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xvm.shim;   // resolve_owner_home: reject another home's shim
 
 // Runtime isolation for a subos: proot/bwrap backends, storage images, GPU
@@ -190,6 +190,10 @@ export struct EnterOptions {
 };
 
 export int enter(const std::string& name, EventStream& stream, const EnterOptions& options);
+
+// `xlings __session-supervise`: the supervisor a detached session starts
+// (`session::host`), which takes over the root view `enter` prepared.
+export int supervise_detached();
 
 // What entering `name` under `pol` would give on this host, without entering:
 // the compiled spec (or the refusal), and the platform matrix. For

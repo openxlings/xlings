@@ -3,10 +3,11 @@ module luban.service;
 import std;
 import xlings.i18n;
 import luban.compat;
-import xlings.libs.json;
-import opencaps;
+import nlohmann.json;
+import luban.opencaps;
 import xlings.platform;
-import xlings.observe;
+import xlings.subos.door;
+import luban.journal;
 import xlings.subos.home_view;
 import xlings.subos.located;
 import xlings.carrier;
@@ -60,7 +61,7 @@ Outcome missing_(const Context& c, std::string_view name) {
 int step_(const Context& c, std::string phase_name, std::string text, std::span<const std::string> argv, bool yes = false,
           std::string done = {}) {
     if (c.sink) c.sink(phase(phase_name, "begin", text));
-    xlings::observe::ops::Span span(phase_name);
+    luban::journal::ops::Span span(phase_name);
     const int rc = c.port.subos(argv, yes, c.sink);
     if (rc != 0) span.fail(std::format("exit {}", rc));
     if (c.sink) c.sink(phase(phase_name, rc == 0 ? "done" : "failed", rc == 0 && !done.empty() ? done : text));
@@ -362,7 +363,11 @@ void preset_login_shell_(const Context& c, std::string_view name, std::string sh
 }  // namespace
 
 opencaps::Provides luban_provides() {
-    return {{"root-layout", xlings::subos::rootfs::kLayout}, {"luban-manifest", 1}};
+    opencaps::Provides provides{{"root-layout", xlings::subos::rootfs::kLayout}, {"luban-manifest", 1}};
+    // The host's GPU, where the host door gives it (H2): a GPU-less machine does not provide it.
+    if (const auto devices = xlings::subos::door::devices("gpu"); devices && !devices->nodes.empty())
+        provides["gpu"] = 1;
+    return provides;
 }
 
 std::vector<opencaps::Verdict> unmet_needs(const Environment& e, const opencaps::Provides& reader) {
@@ -666,7 +671,7 @@ Outcome create(const Context& given_context, const NewOptions& o, const NewPrevi
         const auto hash = defaulted ? xlings::sha512::crypt(std::string(kDefaultPassword), xlings::sha512::random_salt())
                                     : o.password_hash;
         auto made = xlings::subos::root_etc::add_user(*root, user, rootUser ? rootUser->shell : std::string("/bin/sh"),
-                                                      hash, xlings::platform::user_ids().uid);
+                                                      hash, xlings::subos::door::user_ids().uid);
         if (!made) {
             if (c.sink) c.sink(error(made.error()));
             return {.code = 1};
@@ -959,7 +964,7 @@ Outcome upgrade(const Context& c, std::string_view name, std::string_view to, bo
     const auto text = dry_run ? std::format("planning {}'s upgrade", name)
                               : std::format("moving {} to its edition's newest", name);
     if (c.sink) c.sink(phase("upgrade", "begin", text));
-    xlings::observe::ops::Span span("upgrade");
+    luban::journal::ops::Span span("upgrade");
     const int rc = c.port.subos(args, c.yes, watched);
     if (rc != 0) span.fail(std::format("exit {}", rc));
     const bool upToDate = rc == 0 && plan.value("up_to_date", false);

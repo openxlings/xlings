@@ -3,6 +3,7 @@ import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
+import luban.hostdoor;
 export namespace xlings::xim::lua_boundary {
 std::expected<mcpplibs::xpkg::Package, std::string>
 metadata(const std::filesystem::path& package, const mcpplibs::xpkg::LoaderContext& context,
@@ -20,4 +21,7 @@ create_executor(const std::filesystem::path& package, mcpplibs::xpkg::ExecutionC
                 const std::vector<std::filesystem::path>& hook_logs = {},
                 bool readonly_payload = false, std::string* runtime_note = nullptr);
 int worker_main(int argc, char* argv[]);
+// The host door's verb that starts a hook worker for an image (`confine_start`, S2c): the door
+// program (`xlings __door`) holds the worker's unit, relay and audits and hands back its exchange.
+void add_door_verbs(luban::hostdoor::Provider& provider);
 } // namespace xlings::xim::lua_boundary

@@ -12,7 +12,7 @@ namespace session = xlings::subos::session;
 
 using spec::MountKind;
 
-std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s, std::optional<int> seccomp_fd) {
+std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s) {
     std::vector<std::string> a{ s.backend_bin.generic_string() };
     if (s.unshare_user) a.push_back("--unshare-user");
     if (s.uid) a.insert(a.end(), {"--uid", std::to_string(*s.uid)});
@@ -21,10 +21,11 @@ std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s, std::optional<in
     if (s.unshare_pid) a.push_back("--unshare-pid");
     if (s.unshare_ipc) a.push_back("--unshare-ipc");
     if (s.unshare_uts) a.push_back("--unshare-uts");
-    // nat: the network namespace already exists, pasta attached to it before
-    // bwrap starts (session::host); bwrap runs inside it, it does not make one.
+    // nat: bwrap runs in the namespace `xlings __netns` made and pasta
+    // joined (session::in_private_network); one it made itself refuses pasta.
     // proxy: bwrap makes it (only lo) -- the bwrap the one-time setup exempts
-    // from the user-namespace restriction -- and session-init runs the gateway.
+    // from the user-namespace restriction -- and session-init (or the hook
+    // worker) runs the gateway.
     if (s.unshare_net && !s.net_nat) a.push_back("--unshare-net");
     if (!s.hostname.empty()) a.insert(a.end(), {"--hostname", s.hostname});
     if (s.die_with_parent) a.push_back("--die-with-parent");
@@ -41,7 +42,6 @@ std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s, std::optional<in
         case MountKind::TmpOverlay: a.insert(a.end(), {"--overlay-src", m.src, "--tmp-overlay", m.dst}); break;
         }
     }
-    if (seccomp_fd) a.insert(a.end(), {"--seccomp", std::to_string(*seccomp_fd)});
     a.insert(a.end(), {"--chdir", s.cwd.generic_string(), "--"});
     a.insert(a.end(), s.argv.begin(), s.argv.end());
     return a;
@@ -68,6 +68,8 @@ std::map<std::string, std::string> process_env(const spec::SandboxSpec& s,
         for (const auto& p : s.landlock_rw) rw += p.generic_string() + "\n";
         env[std::string(session::kLandlockRwEnv)] = rw;
     }
+    // session-init puts the terminal-injection filter up itself (it was bwrap's `--seccomp <fd>`).
+    if (s.backend == spec::Backend::Bwrap && s.block_tiocsti) env[std::string(session::kBlockInjectionEnv)] = "1";
     return env;
 }
 

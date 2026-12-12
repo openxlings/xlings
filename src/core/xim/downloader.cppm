@@ -1,7 +1,3 @@
-module;
-
-#include <cstdio>
-
 export module xlings.core.xim.downloader;
 
 import std;

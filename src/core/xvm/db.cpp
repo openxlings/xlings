@@ -2,7 +2,7 @@ module xlings.core.xvm.db;
 
 import std;
 import xlings.core.xvm.types;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.core.home_identity;
 

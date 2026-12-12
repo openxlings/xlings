@@ -83,7 +83,7 @@ try {
   }
 
   Write-Host "Setup: installing the fixture package and a second subos"
-  $fixturePkg = Join-Path $repoRoot "tests\candidate-install\candidate-helper.lua"
+  $fixturePkg = Join-Path $repoRoot "tests\e2e\candidate-install\candidate-helper.lua"
   & $entry config --add-xpkg $fixturePkg
   if ($LASTEXITCODE -ne 0) { throw "fixture import failed" }
   & $entry install candidate-helper -y

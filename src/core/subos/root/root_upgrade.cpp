@@ -9,7 +9,7 @@ import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.platform.stream;
@@ -24,10 +24,11 @@ import xlings.subos.policy;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
 import xlings.subos.root_check;
+import xlings.subos.door;
 import xlings.subos.library_cache;
 import xlings.subos.roles;
 import xlings.subos.boot;
-import xlings.observe;
+import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.xself;
 import xlings.core.xim.extract;
@@ -357,8 +358,8 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
         error_(stream, "the root of '" + name + "' could not be laid out: " + r->error(), {}, ErrorCode::Internal);
         return 1;
     }
-    observe::append(HomeView{home}.logs_dir(name) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Lifecycle,
+    luban::journal::append(HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "upgrade"}, {"instance", name}, {"from", now->ref}, {"to", top.first}}});
     log::info("'{}' is {} (generation {}); `xlings subos rollback {}` goes back", name, top.first,
               r && *r ? (*r)->generation : 0, name);
@@ -435,8 +436,8 @@ int run_rollback_(int argc, char* argv[], EventStream& stream, const UsageError&
         error_(stream, cache.error());
         return 1;
     }
-    observe::append(HomeView{home_dir_()}.logs_dir(name) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Lifecycle,
+    luban::journal::append(HomeView{home_dir_()}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "rollback"}, {"instance", name}, {"from", now ? *now : 0}, {"to", *to}}});
     log::info("'{}': root generation {} (was {})", name, *to, now ? std::to_string(*now) : "none");
     return 0;
@@ -548,8 +549,8 @@ int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usa
         if (auto s = bt::save(file, *cfg); !s) { error_(stream, s.error()); return 1; }
         log::info("switching user space to '{}' now", name);
         std::cout.flush();
-        if (!platform::send_signal(1, platform::sig::quit)) {
-            error_(stream, "init did not take the signal: " + platform::error_text(platform::last_error()));
+        if (auto why = subos::door::restart_user_space()) {
+            error_(stream, *why);
             return 1;
         }
         return 0;
@@ -558,8 +559,8 @@ int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usa
     else if (fallback) cfg->fallback = name;
     else { cfg->default_entry = name; cfg->tries[name] = bt::kTries; }
     if (auto s = bt::save(file, *cfg); !s) { error_(stream, s.error()); return 1; }
-    observe::append(HomeView{home}.logs_dir(name) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Lifecycle,
+    luban::journal::append(HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "boot-entry"}, {"instance", name},
                    {"as", once ? "once" : fallback ? "fallback" : "default"}}});
     log::info("'{}' {}; it takes effect when the machine boots", name,

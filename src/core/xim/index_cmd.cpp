@@ -1,7 +1,7 @@
 module xlings.core.xim.index_cmd;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.home_config;
 import xlings.core.log;

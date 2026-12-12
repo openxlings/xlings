@@ -1,7 +1,7 @@
 module xlings.subos.persona;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 
 namespace xlings::subos::persona {

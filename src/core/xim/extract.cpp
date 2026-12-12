@@ -1,13 +1,14 @@
-module;
-
-#include <archive.h>
-#include <archive_entry.h>
-#include <clocale>
-
 module xlings.core.xim.extract;
 
 import std;
+// libarchive's names as upstream spells them, its constants (ARCHIVE_OK, AE_IFLNK, ...) as C++
+// constants; LC_CTYPE likewise from the C library's (design D25: no header outside a binding).
+import mcpplibs.mwrap.libarchive;
+import mcpplibs.mwrap.libc.macros;
 import xlings.platform;
+
+using namespace mcpplibs::mwrap::libarchive::macros;
+using mcpplibs::mwrap::libc::macros::LC_CTYPE;
 
 namespace xlings::xim {
 

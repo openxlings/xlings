@@ -23,8 +23,8 @@ linkage = "static"
 kind = "bin"
 main = "src/main.cpp"
 
-[dependencies.mcpplibs]
-openkal = "0.15.0"
+[dependencies]
+mcpplibs.openkal = "0.15.0"
 
-[target.'cfg(os = "linux")'.dependencies.mcpplibs]
-openkal-linux = "0.16.1"
+[target.'cfg(os = "linux")'.dependencies]
+mcpplibs.openkal-linux = "0.16.1"

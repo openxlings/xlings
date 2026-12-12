@@ -1,6 +1,6 @@
 export module xlings.core.confirm;
 
-export import xlings.guard;
+export import luban.guard;
 import std;
 import xlings.runtime;
 
@@ -19,16 +19,16 @@ import xlings.runtime;
 // upgrade, a rollback -- cannot call them at all.
 export namespace xlings::confirm {
 
-using guard::UserConfirmed;
-using guard::Outcome;
-using guard::Asked;
+using luban::guard::UserConfirmed;
+using luban::guard::Outcome;
+using luban::guard::Asked;
 
 // The EventStream as an Asker: a PromptEvent, answered by whatever responder
 // the stream has (terminal, interface client) or by nobody.
-class StreamAsker final : public guard::Asker {
+class StreamAsker final : public luban::guard::Asker {
 public:
     explicit StreamAsker(EventStream& stream) : stream_(stream) {}
-    guard::Reply ask(const guard::Question& q) override;
+    luban::guard::Reply ask(const luban::guard::Question& q) override;
 
 private:
     EventStream& stream_;

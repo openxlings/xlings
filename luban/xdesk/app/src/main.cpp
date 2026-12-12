@@ -21,7 +21,7 @@ int main(int argc, char* argv[]) {
     }
     // `xdesk --panel settings`: the desktop's settings as a window of their own
     // (design 2026-10-24 §9.6) -- the desktop draws in it and takes its input.
-    if (args.size() == 2 && args[0] == "--panel" && args[1] == "settings") return xdesk::panel::run("xdesk-settings", i18n::tr("Settings"));
+    if (args.size() == 2 && args[0] == "--panel" && args[1] == "settings") return xdesk::panel::run("xdesk-settings", luban::i18n::tr("Settings"));
     // `xdesk --wallpaper-engine`: the desktop's own wallpaper engine, on its background layer (design 2026-10-24 §9.7).
     if (args.size() == 1 && args[0] == "--wallpaper-engine") return xdesk::engine::run();
     // `xdesk msg ...`: a request to the running desktop's control socket

@@ -23,7 +23,12 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 libs     = { path = "../libs" }
 platform = { path = "../platform" }
 home     = { path = "../home" }       # xlings.store: payload roots of a generation
-runtime  = { path = "../runtime" }   # guard, observe
+luban.journal = { path = "../../base/kits/journal" }   # the audit, the trace
+luban.guard = { path = "../../base/kits/guard" }   # UserConfirmed: a deletion of user data was asked
+hostdoor      = { path = "../../base/kits/hostdoor" }        # the host door: protocol and client
+hostdoor-host = { path = "../../base/kits/hostdoor-host" }   # its provider on this host
+luban.confine = { path = "../../base/kits/confine" }       # a start into a sandbox: the session's (session family design C1)

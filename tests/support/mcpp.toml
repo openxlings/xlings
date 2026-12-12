@@ -1,0 +1,45 @@
+# The support of xlings' tests (design 2026-12-11 §16.1, X1): find the binary
+# under test, give it a home that is not the developer's, run it with an
+# environment the case chose rather than one it inherited, and state what a
+# case needs of the machine as mtest capabilities (`xlings::test::cap`).
+#
+# Linked by tests only (`[dev-dependencies]` of the root). Tests drive the
+# product through the binary, the same way a user does, so a test cannot reach
+# around the interface it is checking. Cases, expectations and the runner are
+# mcpplibs.mtest's. The system interfaces a test drives directly come from
+# xlings.test.support.sys, the one file of the test tree that reads a system
+# header (design 2026-12-11 principle 20, D25).
+[package]
+namespace = "xlings"
+name      = "test-support"
+version   = "0.1.0"
+
+[targets.test-support]
+kind = "lib"
+
+# The support's modules, and the system binding's implementation for each target (src/sys.cppm):
+# a target's own unit is chosen here, never by a preprocessor branch.
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[target.linux.build]
+sources = ["src/sys/posix.cpp", "src/sys/linux.cpp"]
+
+[target.macos.build]
+sources = ["src/sys/posix.cpp", "src/sys/macos.cpp"]
+
+[dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
+mcpplibs.mtest = "0.11.6"
+# The platform's constants, the environment, programs and the standard streams (design 2026-12-11
+# §9): what the support and the tests branch on and use.
+mcpplibs.os = "0.4.13"
+# The C standard library's macros (errno) as names: the tests read no C header (D25).
+mcpplibs.mwrap.libc = "17.0.0.1"
+libs = { path = "../../modules/libs" }
+platform = { path = "../../modules/platform" }
+
+# Windows' headers as the binding reads them (src/sys/windows.cpp).
+[target.windows.build]
+sources  = ["src/sys/windows.cpp"]
+cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]

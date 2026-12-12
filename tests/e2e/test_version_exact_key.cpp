@@ -2,15 +2,16 @@
 // #739): the index has 2.44, 2.44.2 and 2.44.3, and a request for 2.44 is not
 // answered by an active or planned 2.44.x. A range is still met by what is
 // active.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -54,7 +55,7 @@ end
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     const auto init = home.xlings({"self", "init"});
-    EXPECT_EQ(init.exit_code, 0) << init.transcript();
+    expect(eq(init.exit_code, 0)) << init.transcript();
     return home;
 }
 
@@ -64,27 +65,25 @@ fs::path payload_(const tk::Home& home, std::string_view version) {
 
 }  // namespace
 
-XTEST(VersionExactKey, AnActiveLongerVersionDoesNotAnswerTheExactEntry, .area = "xim",
-      .covers = {"VERSION-EXACT-KEY"}, .requires_ = {"xlings-bin"}) {
+E2E VersionExactKey__AnActiveLongerVersionDoesNotAnswerTheExactEntry{"VersionExactKey.AnActiveLongerVersionDoesNotAnswerTheExactEntry", tag{"area:xim"}, clause{"VERSION-EXACT-KEY"}, cap::xlings_bin, [] {
     auto home = home_("version-exact-active");
     const auto first = home.xlings({"install", "fixture:rt@2.44.2", "-y"});
-    ASSERT_EQ(first.exit_code, 0) << first.transcript();
+    expect(fatal(eq(first.exit_code, 0))) << first.transcript();
     const auto exact = home.xlings({"install", "fixture:rt@2.44", "-y"});
-    EXPECT_EQ(exact.exit_code, 0) << exact.transcript();
-    EXPECT_EQ(exact.transcript().find("already installed"), std::string::npos) << exact.transcript();
-    EXPECT_EQ(tk::read_file(payload_(home, "2.44") / "installed-version"), "2.44") << exact.transcript();
+    expect(eq(exact.exit_code, 0)) << exact.transcript();
+    expect(eq(exact.transcript().find("already installed"), std::string::npos)) << exact.transcript();
+    expect(eq(tk::read_file(payload_(home, "2.44") / "installed-version"), "2.44")) << exact.transcript();
 
     // A range is still met by what is active: nothing to do.
     const auto range = home.xlings({"install", "fixture:rt@~2.44", "-y"});
-    EXPECT_EQ(range.exit_code, 0) << range.transcript();
-    EXPECT_FALSE(fs::exists(payload_(home, "2.44.3"))) << range.transcript();
-}
+    expect(eq(range.exit_code, 0)) << range.transcript();
+    expect(!static_cast<bool>(fs::exists(payload_(home, "2.44.3")))) << range.transcript();
+}};
 
-XTEST(VersionExactKey, TheExactEntryAndALongerOneInOneCommandAreTwoPayloads, .area = "xim",
-      .covers = {"VERSION-EXACT-KEY"}, .requires_ = {"xlings-bin"}) {
+E2E VersionExactKey__TheExactEntryAndALongerOneInOneCommandAreTwoPayloads{"VersionExactKey.TheExactEntryAndALongerOneInOneCommandAreTwoPayloads", tag{"area:xim"}, clause{"VERSION-EXACT-KEY"}, cap::xlings_bin, [] {
     auto home = home_("version-exact-plan");
     const auto both = home.xlings({"install", "fixture:rt@2.44", "fixture:rt@2.44.3", "-y"});
-    ASSERT_EQ(both.exit_code, 0) << both.transcript();
-    EXPECT_EQ(tk::read_file(payload_(home, "2.44") / "installed-version"), "2.44") << both.transcript();
-    EXPECT_EQ(tk::read_file(payload_(home, "2.44.3") / "installed-version"), "2.44.3") << both.transcript();
-}
+    expect(fatal(eq(both.exit_code, 0))) << both.transcript();
+    expect(eq(tk::read_file(payload_(home, "2.44") / "installed-version"), "2.44")) << both.transcript();
+    expect(eq(tk::read_file(payload_(home, "2.44.3") / "installed-version"), "2.44.3")) << both.transcript();
+}};

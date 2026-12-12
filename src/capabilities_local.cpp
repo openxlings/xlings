@@ -4,7 +4,7 @@ import std;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xim.commands;
 import xlings.core.xim.overlay;
 import xlings.core.xself;

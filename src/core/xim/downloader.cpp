@@ -1,7 +1,3 @@
-module;
-
-#include <cstdio>
-
 module xlings.core.xim.downloader;
 
 import std;
@@ -10,6 +6,7 @@ import xlings.core.log;
 import xlings.core.palette;
 import xlings.core.compact;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.platform.loopback_http;
 import xlings.core.config;
 import xlings.libs.tinyhttps;
@@ -110,8 +107,8 @@ std::expected<void, PlaceFailure_> place_verified_(const std::filesystem::path& 
     // after they were verified. Linked only when the file is this process's
     // owner's -- the destination's -- and never elevated (a user's file under
     // install --system); copied otherwise.
-    const auto owner = platform::owner_uid(source);
-    const bool mayLink = !platform::is_root() && owner && owner == platform::owner_uid(destination.parent_path());
+    const auto owner = subos::door::owner(source);
+    const bool mayLink = !subos::door::is_admin() && owner && owner == subos::door::owner(destination.parent_path());
     if (mayLink) fs::create_hard_link(source, staging, ec);
     if (!mayLink || ec) {
         ec.clear();
@@ -920,7 +917,7 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
     // appended, or reduced to a line per item is the renderer's decision; this
     // thread used to make it, and to hide the cursor, which is how a producer
     // came to carry a renderer's state. Unchanged state is not sent again, and
-    // the final state always is.
+    // the final state always reaches the sink, once.
     auto startTime = std::chrono::steady_clock::now();
 
     std::jthread tuiThread([&](std::stop_token stoken) {
@@ -958,12 +955,17 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
             onProgressState(progState, nameWidth, elapsedSec, sizesReady.load());
         }
 
-        // The final state, always: it is how a renderer knows the batch ended.
+        // The final state reaches the sink, once: it is how a renderer knows
+        // the batch ended. A tick in the loop may already have sent it (every
+        // task finished before allDone was set); sent again, a renderer that
+        // had closed the stream on it opened a new one and printed each
+        // download's start and finish lines twice.
         {
             auto elapsed = std::chrono::steady_clock::now() - startTime;
             auto elapsedSec = std::chrono::duration<double>(elapsed).count();
             std::lock_guard lock(mutex);
-            onProgressState(progState, nameWidth, elapsedSec, sizesReady.load());
+            if (snapshot_key() != lastKey)
+                onProgressState(progState, nameWidth, elapsedSec, sizesReady.load());
         }
     });
 

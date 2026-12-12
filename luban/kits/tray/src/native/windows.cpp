@@ -3,20 +3,13 @@
 // message-only window on a thread of its own receives what the icon says.
 module;
 
-#if defined(_WIN32)   // platform-if-ok: tray's Windows implementation; one per platform
-#define TRAY_WINDOWS 1
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 #include <windows.h>
 #include <shellapi.h>
-#endif
 
 module tray;
 
 import std;
 
-#if defined(TRAY_WINDOWS)   // platform-if-ok: see above
 namespace tray::native {
 
 namespace {
@@ -280,4 +273,3 @@ std::expected<std::unique_ptr<Icon>, std::string> create(std::string app_id, std
 }
 
 }  // namespace tray::native
-#endif

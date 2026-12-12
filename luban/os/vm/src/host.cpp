@@ -1,10 +1,11 @@
 module luban.vm;
 
 import std;
+import mcpplibs.os;
 import xlings.subos.located;
 import xlings.subos.root_etc;
-import xlings.libs.json;
-import xlings.observe;
+import nlohmann.json;
+import luban.journal;
 import xlings.platform;
 import xlings.platform.stream;
 import xlings.image;
@@ -12,6 +13,7 @@ import xlings.platform.target;
 import xlings.subos.home_view;
 import xlings.subos.ports;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.carrier;
 import luban.service;
 import luban.vm.protocol;
@@ -93,7 +95,7 @@ fs::path luban_(const fs::path& home) {
     const auto self = platform::get_executable_path();
     std::error_code ec;
     if (self.filename().string().starts_with("luban") && !self.filename().string().starts_with("luban-os")) return self;
-    const auto exe = std::string(platform::exe_suffix);
+    const auto exe = std::string(platform::exe_suffix());
     for (const auto& candidate : {self.parent_path() / ("luban" + exe), home / "bin" / ("luban" + exe)})
         if (fs::is_regular_file(candidate, ec)) return candidate;
     return self;
@@ -230,11 +232,11 @@ struct GlQemu {
 // Found, or installed the first time a machine may draw with this host's GPU
 // (T1, as the qemu is). Why not, said as the machine's state says it.
 std::expected<GlQemu, std::string> gl_qemu_(const service::Context& c, const xlings::subos::HomeView& view) {
-    auto found = xlings::subos::tools::first("qemu-system-gl", view, xlings::subos::Ports{});
+    auto found = xlings::subos::door::first_tool("qemu-system-gl", view, xlings::subos::Ports{});
     if (!found) {
         say_(c, service::phase("gpu", "begin", "installing 3D for machines (qemu with OpenGL)"));
         const int rc = c.port.capability("install_packages", {{"targets", Json::array({"xim:qemu-system-gl"})}, {"yes", true}}, c.sink);
-        found = xlings::subos::tools::first("qemu-system-gl", view, xlings::subos::Ports{});
+        found = xlings::subos::door::first_tool("qemu-system-gl", view, xlings::subos::Ports{});
         say_(c, service::phase("gpu", found ? "done" : "failed", "installing 3D for machines (qemu with OpenGL)"));
         if (!found)
             return std::unexpected(std::format("xim:qemu-system-gl {} (xlings install qemu-system-gl)",
@@ -276,7 +278,7 @@ void stamp_identity_(const service::Context& c, std::string_view name) {
     if (const auto root = service::root_of(c.home, name))
         for (auto written : {xlings::subos::root_etc::ensure_machine_id(*root / "etc"),
                              xlings::subos::root_etc::ensure_localtime(*root / "etc")})
-            if (!written) xlings::observe::ops::event("identity", {{"system", std::string(name)}, {"error", written.error()}});
+            if (!written) luban::journal::ops::event("identity", {{"system", std::string(name)}, {"error", written.error()}});
 }
 
 // Starts the machine's supervisor and waits for its agent.
@@ -288,7 +290,7 @@ std::vector<xlings::subos::tools::Found> install_monitor_(const service::Context
                                                           std::string_view qemu) {
     say_(c, service::phase("vmm", "begin", "installing the virtual machine monitor"));
     const int rc = c.port.capability("install_packages", {{"targets", Json::array({"xim:qemu-system"})}, {"yes", true}}, c.sink);
-    auto all = xlings::subos::tools::candidates(qemu, view, xlings::subos::Ports{});
+    auto all = xlings::subos::door::tool(qemu, view, xlings::subos::Ports{});
     if (rc != 0) all.clear();
     say_(c, service::phase("vmm", all.empty() ? "failed" : "done", "installing the virtual machine monitor"));
     return all;
@@ -306,7 +308,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     // In the table's order, the first that can share a directory with the
     // machine (9p, asked of the device itself: its properties name the fsdev
     // it shares) -- a host's qemu without it does not hide the index's.
-    auto all = xlings::subos::tools::candidates(arch.qemu, view, xlings::subos::Ports{});
+    auto all = xlings::subos::door::tool(arch.qemu, view, xlings::subos::Ports{});
     if (all.empty()) {
         say_(c, service::phase("preflight", "done", "checking this host"));
         all = install_monitor_(c, view, arch.qemu);
@@ -469,7 +471,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     else if (want_virtiofs && !mk->caps.contains("virtio-fs"))
         files = std::format("9p (the kernel {} has no virtio-fs: {})", mk->version, kernel_fix);
     else if (want_virtiofs) {
-        auto found = xlings::subos::tools::first("virtiofsd", view, xlings::subos::Ports{});
+        auto found = xlings::subos::door::first_tool("virtiofsd", view, xlings::subos::Ports{});
         // Installed the first time; one that could not be (an index without
         // it, a host it is not built for) is tried again a day later, not at
         // every start.
@@ -482,9 +484,9 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
         if (!found && !recently()) {
             say_(c, service::phase("files", "begin", "installing virtio-fs for machines"));
             (void)c.port.capability("install_packages", {{"targets", Json::array({"xim:virtiofsd"})}, {"yes", true}}, c.sink);
-            found = xlings::subos::tools::first("virtiofsd", view, xlings::subos::Ports{});
+            found = xlings::subos::door::first_tool("virtiofsd", view, xlings::subos::Ports{});
             say_(c, service::phase("files", found ? "done" : "failed", "installing virtio-fs for machines"));
-            if (!found) platform::write_file_atomic(tried.string(), xlings::observe::utc_now() + "\n");
+            if (!found) platform::write_file_atomic(tried.string(), luban::journal::utc_now() + "\n");
         }
         if (found) {
             const bool sandboxed = unprivileged_userns();
@@ -527,7 +529,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     q.insert(q.end(), gpu.args.begin(), gpu.args.end());
     q.insert(q.end(), net.args.begin(), net.args.end());
     Json state{{"name", name}, {"qemu", q}, {"persist", persist}, {"temp", o.temp}, {"scratch", persist == "all" ? "" : share.string()},
-               {"env", net.env}, {"started", xlings::observe::utc_now()}, {"accel", kvm ? "kvm" : "tcg"}, {"memory", memory},
+               {"env", net.env}, {"started", luban::journal::utc_now()}, {"accel", kvm ? "kvm" : "tcg"}, {"memory", memory},
                {"gpu", gpu.summary}, {"files", mapped_home ? files + ", /home over 9p (users of their own)" : files},
                {"kernel", mk->version}, {"cpus", cpus}};
     if (!frames_region.empty()) {
@@ -641,7 +643,9 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
     Json open{{"rows", size.first}, {"cols", size.second}, {"term", term ? term : "xterm-256color"}, {"env", env}};
     if (!user.empty()) open["user"] = std::string(user);
     if (!platform::write_all(fd, proto::encode_json('O', 1, open))) return {Ending::Lost, 1};
-    const auto saved = platform::make_terminal_raw(0);
+    std::optional<mcpplibs::os::terminal::raw_mode> saved;
+    if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+        saved.emplace(std::move(*entered));
 
     proto::Decoder d;
     std::array<char, 65536> buf{};
@@ -696,7 +700,7 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
             }
         }
     }
-    if (saved) platform::restore_terminal(0, *saved);
+    saved.reset();   // the mode this terminal had comes back
     std::println("");
     std::vector<int> close{fd};
     platform::close_fds(close);
@@ -706,7 +710,7 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
 int boot_image_(const service::Context& c, const fs::path& image, const EnterOptions& o) {
     const auto& arch = xlings::image::native_arch();
     const xlings::subos::HomeView view{c.home};
-    auto qemu = xlings::subos::tools::first(arch.qemu, view, xlings::subos::Ports{});
+    auto qemu = xlings::subos::door::first_tool(arch.qemu, view, xlings::subos::Ports{});
     if (!qemu) {
         // As a machine's start: installed the first time (luban-os-ci L6-02,
         // a new home's `luban enter <image>` only said what to install).
@@ -762,7 +766,9 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
         return 1;
     }
     say_(c, service::phase("boot", "done", std::format("{}: its console is this terminal; Ctrl-] q ends it", image.filename().string())));
-    const auto saved = platform::make_terminal_raw(0);
+    std::optional<mcpplibs::os::terminal::raw_mode> saved;
+    if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+        saved.emplace(std::move(*entered));
     std::array<char, 65536> buf{};
     bool escape = false;
     bool input = true;   // standard input that ends (not a terminal) only stops being read
@@ -794,7 +800,7 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
             if (!out.empty()) (void)platform::write_all(fd, out);
         }
     }
-    if (saved) platform::restore_terminal(0, *saved);
+    saved.reset();   // the mode this terminal had comes back
     std::println("");
     std::vector<int> close{fd};
     platform::close_fds(close);
@@ -1186,7 +1192,7 @@ int start_vz_(const service::Context& c, std::string_view name, const EnterOptio
     const auto memory = o.memory.empty() ? std::string("2048") : o.memory;
     const Json state{{"name", name}, {"hypervisor", "vz"}, {"persist", persist}, {"temp", o.temp},
                      {"scratch", persist == "all" ? "" : share.string()}, {"env", Json::object()},
-                     {"started", xlings::observe::utc_now()}, {"accel", "vz"}, {"memory", memory},
+                     {"started", luban::journal::utc_now()}, {"accel", "vz"}, {"memory", memory},
                      {"vz", {{"kernel", kernel.string()}, {"initrd", (dir / "initramfs.cpio").string()},
                              {"cmdline", std::format("console=hvc0 quiet panic=-1 luban.home=/xlings luban.name={} luban.userhome=0 luban.fs=virtiofs", name)},
                              {"cpus", 2}, {"memory", std::stoull(memory)}, {"network", true},
@@ -1387,7 +1393,10 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
     const std::vector<std::string> words(argv.begin(), argv.end());
     int code = 125;
     if (client->open_command(1, words, size.first, size.second, session_env(c.home, name), !tty, user)) {
-        const auto saved = tty ? platform::make_terminal_raw(0) : std::nullopt;
+        std::optional<mcpplibs::os::terminal::raw_mode> saved;
+        if (tty)
+            if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
+                saved.emplace(std::move(*entered));
         std::array<char, 65536> buf{};
         bool input = true;
         for (bool done = false; !done;) {
@@ -1424,7 +1433,7 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
                 }
             }
         }
-        if (saved) platform::restore_terminal(0, *saved);
+        saved.reset();   // the mode this terminal had comes back
     }
     done_with();
     return code;

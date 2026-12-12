@@ -15,12 +15,15 @@
 // "true" for a recipe that merely failed to resolve, a genuinely broken
 // package goes quiet, and that is a strictly worse bug than the noise it
 // replaced.
-#include <gtest/gtest.h>
-
 import std;
 import mcpplibs.xpkg;
 import xlings.core.xim.compatibility;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 namespace xp = mcpplibs::xpkg;
 
 namespace {
@@ -35,75 +38,75 @@ xp::Package payload_free_package() {
 
 }  // namespace
 
-TEST(NoDownloadSource, AnEmptyEntryWithNoPackageSourceIsDeliberate) {
+UTest NoDownloadSource__AnEmptyEntryWithNoPackageSourceIsDeliberate{"NoDownloadSource.AnEmptyEntryWithNoPackageSourceIsDeliberate", [] {
     auto pkg = payload_free_package();
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
-    ASSERT_NE(entry, nullptr);
+    expect(fatal(ne(entry, nullptr)));
 
-    EXPECT_TRUE(xlings::xim::declares_no_download_source(pkg, entry, "linux"));
-}
+    expect(static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
+}};
 
-TEST(NoDownloadSource, AnEntryWithAUrlIsNotDeliberate) {
+UTest NoDownloadSource__AnEntryWithAUrlIsNotDeliberate{"NoDownloadSource.AnEntryWithAUrlIsNotDeliberate", [] {
     auto pkg = payload_free_package();
     pkg.xpm.entries["linux"]["0.1.1"].url = "https://example.com/x.tar.gz";
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
-    ASSERT_NE(entry, nullptr);
+    expect(fatal(ne(entry, nullptr)));
 
-    EXPECT_FALSE(xlings::xim::declares_no_download_source(pkg, entry, "linux"));
-}
+    expect(!static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
+}};
 
 // A package-level `source` (a URL template, or "xlings-res") makes an empty
 // version entry perfectly downloadable -- that is the whole point of the
 // field. Treating the empty entry as "declares nothing" here would silence a
 // real resolution failure for the majority of recipes in the index.
-TEST(NoDownloadSource, APackageLevelSourceCountsAsDeclared) {
+UTest NoDownloadSource__APackageLevelSourceCountsAsDeclared{"NoDownloadSource.APackageLevelSourceCountsAsDeclared", [] {
     auto pkg = payload_free_package();
     pkg.xpm.source = "xlings-res";
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
-    ASSERT_NE(entry, nullptr);
+    expect(fatal(ne(entry, nullptr)));
 
-    EXPECT_FALSE(xlings::xim::declares_no_download_source(pkg, entry, "linux"));
-}
+    expect(!static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
+}};
 
-TEST(NoDownloadSource, APlatformSourceOverridesThePackageSource) {
+UTest NoDownloadSource__APlatformSourceOverridesThePackageSource{"NoDownloadSource.APlatformSourceOverridesThePackageSource", [] {
     auto pkg = payload_free_package();
     pkg.xpm.source = "xlings-res";
     // An explicitly EMPTY platform source is a deliberate override saying this
     // platform has nothing to fetch, even though other platforms do.
     pkg.xpm.platform_sources["linux"] = "";
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
-    ASSERT_NE(entry, nullptr);
+    expect(fatal(ne(entry, nullptr)));
 
-    EXPECT_TRUE(xlings::xim::declares_no_download_source(pkg, entry, "linux"));
-}
+    expect(static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
+}};
 
 // Per-arch urls are still urls.
-TEST(NoDownloadSource, APerArchUrlCountsAsDeclared) {
+UTest NoDownloadSource__APerArchUrlCountsAsDeclared{"NoDownloadSource.APerArchUrlCountsAsDeclared", [] {
     auto pkg = payload_free_package();
     xp::ArchResource arch;
     arch.url = "https://example.com/x86_64.tar.gz";
     pkg.xpm.entries["linux"]["0.1.1"].archs["x86_64"] = arch;
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
-    ASSERT_NE(entry, nullptr);
+    expect(fatal(ne(entry, nullptr)));
 
-    EXPECT_FALSE(xlings::xim::declares_no_download_source(pkg, entry, "linux"));
-}
+    expect(!static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
+}};
 
-TEST(NoDownloadSource, AnXlingsResEntryCountsAsDeclared) {
+UTest NoDownloadSource__AnXlingsResEntryCountsAsDeclared{"NoDownloadSource.AnXlingsResEntryCountsAsDeclared", [] {
     auto pkg = payload_free_package();
     pkg.xpm.entries["linux"]["0.1.1"].is_res = true;
     const auto* entry = xlings::xim::find_entry(pkg, "linux", "0.1.1");
-    ASSERT_NE(entry, nullptr);
+    expect(fatal(ne(entry, nullptr)));
 
-    EXPECT_FALSE(xlings::xim::declares_no_download_source(pkg, entry, "linux"));
-}
+    expect(!static_cast<bool>(xlings::xim::declares_no_download_source(pkg, entry, "linux")));
+}};
 
 // "No entry for this version" is a different answer with a different remedy,
 // and conflating the two would silence every unknown-version failure.
-TEST(NoDownloadSource, NoEntryIsNotTheSameAsNoSource) {
+UTest NoDownloadSource__NoEntryIsNotTheSameAsNoSource{"NoDownloadSource.NoEntryIsNotTheSameAsNoSource", [] {
     auto pkg = payload_free_package();
     const auto* missing = xlings::xim::find_entry(pkg, "linux", "9.9.9");
-    ASSERT_EQ(missing, nullptr);
+    expect(fatal(eq(missing, nullptr)));
 
-    EXPECT_FALSE(xlings::xim::declares_no_download_source(pkg, missing, "linux"));
-}
+    expect(!static_cast<bool>(xlings::xim::declares_no_download_source(pkg, missing, "linux")));
+}};

@@ -1,259 +1,99 @@
-module;
-#if defined(_WIN32)
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <cerrno>
-#include <fcntl.h>
-#include <poll.h>
-#include <signal.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#if defined(__linux__)
-#include <sys/syscall.h>
-#endif
-#endif
-
+// xlings.platform.stream over mcpplibs.os' start, one implementation for every target (session
+// family design S3): the child in a unit of its own and, on a POSIX system that can start one so,
+// without a controlling terminal -- what it would ask a person fails at once instead of waiting.
 module xlings.platform.stream;
 import std;
+import mcpplibs.os;
+import xlings.platform;
 
 namespace xlings::platform::stream {
-namespace {
-#if defined(_WIN32)
-struct Handle {
-    HANDLE value{nullptr};
-    ~Handle() { if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value); }
-    void close() { if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value); value = nullptr; }
-};
-std::wstring wide(std::string_view text) {
-    const auto size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
-        static_cast<int>(text.size()), nullptr, 0);
-    if (!size && !text.empty()) throw std::runtime_error("invalid UTF-8 process argument");
-    std::wstring result(size, L'\0');
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
-        result.data(), size);
-    return result;
-}
-std::wstring quote(std::wstring_view value) {
-    // Quoted only when it must be: a program that parses its own command line
-    // (wsl.exe does) reads `"--status"` as a word, not as its option.
-    if (!value.empty() && value.find_first_of(L" \t\n\v\"") == std::wstring_view::npos) return std::wstring(value);
-    std::wstring result{L"\""};
-    std::size_t slashes{};
-    for (const auto ch : value) {
-        if (ch == L'\\') { ++slashes; continue; }
-        result.append(ch == L'"' ? slashes * 2 + 1 : slashes, L'\\');
-        slashes = 0;
-        result += ch;
-    }
-    result.append(slashes * 2, L'\\');
-    return result + L'"';
-}
-#else
-struct Descriptor {
-    int value{-1};
-    ~Descriptor() { close(); }
-    void close() { if (value >= 0) ::close(value); value = -1; }
-};
-#endif
-}
+
+namespace os = mcpplibs::os;
 
 int run(const std::vector<std::string>& argv,
         const std::function<void(std::string_view, std::string_view)>& output,
         const std::function<bool()>& cancelled) {
     if (argv.empty() || argv.front().empty() || !output) return 125;
     for (const auto& word : argv) if (word.find('\0') != std::string::npos) return 125;
-    std::array<char, 4096> buffer{};
-    bool was_cancelled{};
-#if defined(_WIN32)
-    SECURITY_ATTRIBUTES attributes{sizeof(attributes), nullptr, TRUE};
-    Handle out, out_write, err, err_write, input, process, thread, job;
-    if (!CreatePipe(&out.value, &out_write.value, &attributes, 0)
-        || !CreatePipe(&err.value, &err_write.value, &attributes, 0)) return 125;
-    if (!SetHandleInformation(out.value, HANDLE_FLAG_INHERIT, 0)
-        || !SetHandleInformation(err.value, HANDLE_FLAG_INHERIT, 0)) return 125;
-    input.value = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-        &attributes, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (input.value == INVALID_HANDLE_VALUE) return 125;
-    std::wstring command;
-    for (const auto& word : argv) {
-        if (!command.empty()) command += L' ';
-        command += quote(wide(word));
+    os::process::spawn_options o;
+    o.args.assign(argv.begin() + 1, argv.end());
+    o.in = os::process::stdio::null;
+    o.out = os::process::stdio::pipe;
+    o.err = os::process::stdio::pipe;
+    o.own_unit = true;
+    // Not on Windows: a program started detached from the console (its "no terminal") gives every
+    // console program it starts a console of its own -- a window on a desktop, and streams that never
+    // reached this side's pipes (`interface subos_exec`, whose `subos exec` starts the command). There
+    // the child shares this program's console, its input the null device, as before the os start.
+    o.no_terminal = !xlings::platform::is_windows;
+    xlings::platform_impl::with_live_environment(o);
+    const auto program = xlings::platform_impl::program_on_path(o, argv.front());
+    if (!program) return 127;
+    o.program = *program;
+    auto started = os::process::process::spawn(o);
+    if (!started && started.error().code == os::errc::not_supported) {
+        o.no_terminal = false;   // a system that cannot start one so (an older loader under an image)
+        started = os::process::process::spawn(o);
     }
-    SIZE_T size{};
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
-    std::vector<std::byte> storage(size);
-    auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-    if (!InitializeProcThreadAttributeList(list, 1, 0, &size)) return 125;
-    struct Attributes {
-        LPPROC_THREAD_ATTRIBUTE_LIST list;
-        ~Attributes() { DeleteProcThreadAttributeList(list); }
-    } attribute_owner{list};
-    std::array<HANDLE, 3> inherited{input.value, out_write.value, err_write.value};
-    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-        inherited.data(), sizeof(inherited), nullptr, nullptr)) return 125;
-    STARTUPINFOEXW startup{};
-    startup.StartupInfo.cb = sizeof(startup);
-    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdInput = input.value;
-    startup.StartupInfo.hStdOutput = out_write.value;
-    startup.StartupInfo.hStdError = err_write.value;
-    startup.lpAttributeList = list;
-    job.value = CreateJobObjectW(nullptr, nullptr);
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if (!job.value || !SetInformationJobObject(job.value, JobObjectExtendedLimitInformation,
-        &limits, sizeof(limits))) return 125;
-    PROCESS_INFORMATION info{};
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
-        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW,
-        nullptr, nullptr, &startup.StartupInfo, &info))
-        return GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND ? 127 : 126;
-    process.value = info.hProcess;
-    thread.value = info.hThread;
-    if (!AssignProcessToJobObject(job.value, process.value)) {
-        TerminateProcess(process.value, 125);
-        WaitForSingleObject(process.value, INFINITE);
-        return 125;
-    }
-    if (ResumeThread(thread.value) == static_cast<DWORD>(-1)) {
-        TerminateJobObject(job.value, 125);
-        WaitForSingleObject(process.value, INFINITE);
-        return 125;
-    }
-    out_write.close(); err_write.close(); input.close(); thread.close();
-    try {
-        for (;;) {
-            for (auto [handle, name] : {std::pair{out.value, "stdout"}, std::pair{err.value, "stderr"}}) {
-                for (int round = 0; round < 8; ++round) {
-                    DWORD available{}, count{};
-                    if (!PeekNamedPipe(handle, nullptr, 0, nullptr, &available, nullptr) || !available) break;
-                    if (!ReadFile(handle, buffer.data(), std::min<DWORD>(available, buffer.size()), &count, nullptr)
-                        || !count) break;
-                    output(name, {buffer.data(), count});
-                }
-            }
-            if (cancelled && cancelled()) {
-                was_cancelled = true;
-                TerminateJobObject(job.value, 130);
-            }
-            const auto waited = WaitForSingleObject(process.value, 10);
-            if (waited == WAIT_FAILED) return 125;
-            if (waited == WAIT_OBJECT_0) {
-                // Descendants cannot keep an output pipe open after this invocation.
-                TerminateJobObject(job.value, was_cancelled ? 130 : 0);
-                for (auto [handle, name] : {std::pair{out.value, "stdout"}, std::pair{err.value, "stderr"}}) {
-                    for (;;) {
-                        DWORD available{}, count{};
-                        if (!PeekNamedPipe(handle, nullptr, 0, nullptr, &available, nullptr) || !available) break;
-                        if (!ReadFile(handle, buffer.data(), std::min<DWORD>(available, buffer.size()), &count, nullptr)
-                            || !count) break;
-                        output(name, {buffer.data(), count});
-                    }
-                }
-                DWORD code{};
-                if (!GetExitCodeProcess(process.value, &code)) return 125;
-                return was_cancelled ? 130 : static_cast<int>(code);
-            }
+    if (!started) {
+        switch (started.error().code) {
+            case os::errc::not_found: return 127;
+            case os::errc::permission:
+            case os::errc::not_program:
+            case os::errc::is_directory: return 126;
+            default: return 125;
         }
-    } catch (...) {
-        TerminateJobObject(job.value, 125);
-        WaitForSingleObject(process.value, INFINITE);
-        throw;
     }
-#else
-    int out_pipe[2], err_pipe[2];
-    if (::pipe(out_pipe) != 0) return 125;
-    Descriptor out{out_pipe[0]}, out_write{out_pipe[1]};
-    if (::pipe(err_pipe) != 0) return 125;
-    Descriptor err{err_pipe[0]}, err_write{err_pipe[1]};
-    Descriptor input{::open("/dev/null", O_RDONLY | O_CLOEXEC)};
-    if (input.value < 0) return 125;
-    for (const auto fd : {out.value, out_write.value, err.value, err_write.value})
-        if (::fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) return 125;
-    for (const auto fd : {out.value, err.value})
-        if (::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) return 125;
-    std::vector<char*> arguments;
-    for (const auto& word : argv) arguments.push_back(const_cast<char*>(word.c_str()));
-    arguments.push_back(nullptr);
-    const auto limit = ::sysconf(_SC_OPEN_MAX);
-    if (limit < 0) return 125;
-    const auto pid = ::fork();
-    if (pid < 0) return 125;
-    if (pid == 0) {
-        // Its own session: nobody reads what it prints as it prints, so it
-        // has no terminal to ask on -- a password prompt fails at once
-        // instead of stopping a background group forever. The session's
-        // leader leads its group, so kill(-pid) still ends all of it.
-        if (::setsid() < 0) ::setpgid(0, 0);
-        if (::dup2(input.value, 0) < 0 || ::dup2(out_write.value, 1) < 0 || ::dup2(err_write.value, 2) < 0)
-            ::_exit(125);
-#if defined(__linux__) && defined(SYS_close_range)
-        if (::syscall(SYS_close_range, 3u, ~0u, 0) != 0)
-#endif
-            for (int fd = 3; fd < limit; ++fd) ::close(fd);
-        ::execvp(arguments.front(), arguments.data());
-        ::_exit(errno == ENOENT ? 127 : 126);
-    }
-    out_write.close(); err_write.close(); input.close();
-    struct Child {
-        int pid;
-        bool reaped{};
-        ~Child() {
-            if (!reaped) {
-                ::kill(-pid, SIGKILL);
-                int status{};
-                while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-            }
+    auto& child = *started;
+    // Each stream is read by a thread of its own, as it arrives: where the system cannot bound a
+    // read of a pipe (Windows) a read waits for its stream alone, and one stream waited on in turn
+    // with the other would hold back what the other already said. The callback hears one stream
+    // at a time, in chunks of at most 4096 bytes (stream.cppm).
+    std::mutex speaking;
+    std::atomic<bool> stop{false};
+    std::atomic<int> finished{0};   // readers that met their stream's end
+    const auto reader = [&](bool error) {
+        struct Done { std::atomic<int>& n; ~Done() { ++n; } } done{finished};
+        while (!stop.load()) {
+            auto chunk = error ? child.read_error_for(std::chrono::milliseconds{50})
+                               : child.read_output_for(std::chrono::milliseconds{50});
+            if (!chunk) return;
+            if (!*chunk) continue;
+            if ((*chunk)->empty()) return;
+            std::lock_guard hold(speaking);
+            const std::string_view all = **chunk;
+            for (std::size_t at = 0; at < all.size(); at += 4096)
+                output(error ? "stderr" : "stdout", all.substr(at, 4096));
         }
-    } child{pid};
-    int status{};
-    std::optional<std::chrono::steady_clock::time_point> drain_deadline;
+    };
+    std::jthread out_reader(reader, false), err_reader(reader, true);
+    bool was_cancelled = false;
     std::chrono::steady_clock::time_point term_sent{};
     constexpr auto kCancelGrace = std::chrono::seconds(10);
-    for (;;) {
-        for (auto [descriptor, name] : {std::pair{&out, "stdout"}, std::pair{&err, "stderr"}}) {
-            for (int round = 0; descriptor->value >= 0 && round < 8; ++round) {
-                const auto count = ::read(descriptor->value, buffer.data(), buffer.size());
-                if (count > 0) output(name, {buffer.data(), static_cast<std::size_t>(count)});
-                else if (count == 0) { descriptor->close(); break; }
-                else if (errno == EINTR) continue;
-                else if (errno == EAGAIN || errno == EWOULDBLOCK) break;
-                else return 125;
-            }
-        }
-        // Cancelled: asked to end first (SIGTERM: it finishes the step it is
-        // in and says so), killed only when it has not after a while (design
-        // 2026-10-21 §7.3, J7: a SIGKILL left a half-made system and no end).
-        if (!child.reaped && cancelled && cancelled()) {
+    std::optional<os::process::exit_status> status;
+    while (!status) {
+        if (cancelled && cancelled()) {
+            // Asked to end first (it finishes the step it is in and says so), ended by force only
+            // when it has not after a while (design 2026-10-21 §7.3, J7).
             const auto now = std::chrono::steady_clock::now();
-            if (!was_cancelled) {
-                was_cancelled = true;
-                term_sent = now;
-                ::kill(-pid, SIGTERM);
-            } else if (now - term_sent >= kCancelGrace) {
-                ::kill(-pid, SIGKILL);
-            }
+            if (!was_cancelled) { was_cancelled = true; term_sent = now; child.terminate(); }
+            else if (now - term_sent >= kCancelGrace) child.kill();
         }
-        if (!child.reaped) {
-            const auto waited = ::waitpid(pid, &status, WNOHANG);
-            if (waited < 0 && errno != EINTR) return 125;
-            if (waited == pid) {
-                child.reaped = true;
-                ::kill(-pid, SIGKILL);
-                drain_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-            }
-        }
-        if (child.reaped && out.value < 0 && err.value < 0) break;
-        if (drain_deadline && std::chrono::steady_clock::now() >= *drain_deadline) break;
-        std::array<pollfd, 2> watched{{{out.value, POLLIN, 0}, {err.value, POLLIN, 0}}};
-        if (::poll(watched.data(), watched.size(), 20) < 0 && errno != EINTR) return 125;
+        auto ended = child.wait_for(std::chrono::milliseconds{20});
+        if (!ended) { child.end_unit(); stop.store(true); return 125; }   // the readers meet their ends
+        if (*ended) status = **ended;
     }
+    // What it left running ends with it, and what is still in the pipes is read for a second at
+    // most: a descendant that kept a stream open does not hold the caller.
+    child.end_unit();
+    const auto drained_by = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (finished.load() < 2 && std::chrono::steady_clock::now() < drained_by)
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    stop.store(true);
+    out_reader.join();
+    err_reader.join();
     if (was_cancelled) return 130;
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
-    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
-    return 125;
-#endif
+    return status->shell_code();
 }
-}
+
+}  // namespace xlings::platform::stream

@@ -47,6 +47,10 @@ namespace seccomp {
 // from `--seccomp <fd>`. Empty on an architecture this does not know.
 std::vector<std::uint8_t> block_terminal_injection();
 std::size_t instruction_count(std::span<const std::uint8_t> program);
+// Installs a classic filter (such as the one above) in this program, under
+// no_new_privs: it holds for everything this program starts from then on.
+// false where it could not be installed (or off Linux).
+bool install(std::span<const std::uint8_t> program);
 
 // execve / execveat turned into user notifications, installed in this
 // process (inherited by everything it starts); the listener, or -1.

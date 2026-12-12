@@ -79,6 +79,8 @@ at every read.
 | `xvm_enable` | boolean | — | the package registers with xvm |
 | `extensions` | table | — | §3.4 (libxpkg 0.0.66) |
 | `host_facts` | table | — | §3.5 (libxpkg 0.0.67) |
+| `runs` | table | — | the program formats the package's programs start, §3.6 (libxpkg 0.0.70) |
+| `presents` | table | — | the scopes the package presents, §3.6 (libxpkg 0.0.70) |
 
 A field the loader does not know is ignored. A field the host must understand
 belongs in this specification, not in `extensions`.
@@ -135,6 +137,55 @@ host_facts = { linux = { "/sys/module/nvidia/version" } },
 - `config()` generates what depends on the fact from the fact as it reads then
   (a glob over the host's directory, not a list of names): running it again is
   the whole repair. Adding or changing `host_facts` raises no `revision`.
+
+### 3.6 `runs` and `presents` (libxpkg 0.0.70)
+
+A package that starts files of a program format (a runner) says so, with the
+command the host runs; a package that presents a scope (makes its content what
+processes see) says so the same way:
+
+```lua
+runs = {
+    ok = { program = "okrun", command = { "${program}", "--argv0=${argv0}", "--", "${file}" } },
+},
+presents = {
+    luban = { program = "luban", command = { "${program}", "__present", "${scope}" } },
+},
+```
+
+- A key of `runs` is a format's name (§3.7); `native` is never declared. A key
+  of `presents` is the presenter's name.
+- `program` is one of `package.programs`. `command` is the argv, one word per
+  string; a word may hold the placeholders of its table and no other:
+  `${program}` (the program's file, resolved by the host), `${file}` (the file
+  to start, relative paths resolved against its payload), `${argv0}` (the name
+  it was called by) for `runs`; `${program}` and `${scope}` (the scope's
+  directory) for `presents`.
+- The host runs only commands an installed package declared. A scope's
+  configuration (a project's `xlings.toml`, a SubOS's settings) chooses a
+  runner by package and version; it never brings a command.
+- An entry that does not fit (a name this table does not take, a `program` not
+  in `programs`, a word that is not a string, an unknown placeholder, an empty
+  command) is dropped with a loader warning (`dropped`, §8.4).
+- `command` has the shape of `mcpp-package.json`'s `launch.runner`, so
+  `mcpp emit xpkg` writes it from there.
+
+### 3.7 Program formats (libxpkg 0.0.70)
+
+A program format is the name of a startable file's format: lower case,
+starting with a letter, then letters, digits, `-` and `_`.
+
+| Name | Is |
+|---|---|
+| `native` | the host kernel's own format; a host's built-in row, never declared |
+| `ok` | an openkal image or okb |
+| `<system>-<architecture>` | a platform's executable format by its full name: `linux-x86_64`, `linux-arm64`, `macos-arm64`, `windows-x86_64`. `native` is an alias of the full name of the kernel the environment runs on |
+| any other | a format a runner package introduces by declaring it in `runs` (`jar`, `wasm`) |
+
+A runner that declares a full name (`runs = { ["linux-x86_64"] = ... }`)
+starts that platform's programs where the host is another one; where it is
+available is its own platform table's business. A full name that is the host's
+own is `native`, whatever runner declares it.
 
 ## 4. `xpm`
 
@@ -324,7 +375,7 @@ An entry with no hash at all downloads unverified (for old recipes' sake).
 
 | Hook | Runs | Returns |
 |---|---|---|
-| `installed()` | before an install, to ask what is there | a version string, or nil |
+| `installed()` | before an install, to ask what is there | a non-empty version string: the package is there, and the host does not run `install()`; anything else (`nil`, `false`, `true`, `""`): it is not |
 | `install()` | once the download is in place (§5.2); adjusts the payload | nothing or `true` succeeds; `false` fails |
 | `config()` | after a successful install, once per scope (a SubOS, the system); registers, sets the environment | the same |
 | `uninstall()` | when the package is removed; withdraws what `config()` did that the host does not withdraw itself | the same |
@@ -364,7 +415,8 @@ naming those calls.
 1. `elfpatch`: the loader and search paths of the payload's ELF and Mach-O
    files are set as `elfpatch.set` declared (by default, to the package's
    closure); files for another machine are skipped and counted. A file to
-   patch with no patch tool fails the step.
+   patch with no patch tool fails the step. A package without `install()`
+   (the host placed its payload) is patched the same way, by default.
 2. The payload rules: what the host would run or load (the programs the
    package registers, the libraries directly in its exported library
    directories, its exported loader) is of the host's machine (§4.2); a file
@@ -489,6 +541,7 @@ unknown module is an error.
 |---|---|---|
 | `xvm.add`, `xvm.remove`, `xvm.use`, `xvm.setup`, `xvm.teardown` | programs, libraries and headers the home registers for the package, and which version is active | — |
 | `xvm.files` | a file of the payload placed into the SubOS | libxpkg 0.0.47 |
+| `xvm.add(name, { file, format, runner })` | a program by its startable file and how it is started: `file` relative to the payload root (it may hold `${arch}`, which the host expands; it replaces `bindir` + `filename`, never with them); `format` its program format (§3.7; absent: native); `runner` the runner's package with an optional version condition in the `deps` grammar (`xim:okrun>=0.7.1` a floor, `xim:okrun@0.7.3` exact; absent: the scope's default for the format). A package named in `runner` is in the platform's runtime `deps` (checker: `runner-dep`), so the install plan has it before `config()` runs | libxpkg 0.0.70 |
 | `xvm.add(name, { completion = { bash, zsh, fish, pwsh } })` | the program's shell completion: files of the payload (relative to its root), placed where each shell looks in the SubOS (`usr/share/bash-completion/completions/<name>`, `usr/share/zsh/site-functions/_<name>`, `usr/share/fish/vendor_completions.d/<name>.fish`, `usr/share/powershell/completions/<name>.ps1`) and bound to the program's release: they follow `use`, go with the package, and the host's shell profile loads them. A program that prints its completion writes it into the payload in `install()`. A package never edits the host's shell profiles | libxpkg 0.0.68 |
 | `xvm.add(name, { completion = { protocol = "cmdline", entry = "__complete" } })` | the program answers its own completions by the cmdline completion protocol (mcpplibs.cmdline `docs/completion-protocol.md`; `entry` defaults to `__complete`): the host writes the four adapters into the payload (`.xpkg/completion/<shell>/<name>`) and places them as the file form above. An adapter only asks the program, so it follows `use` without being rewritten. Not combined with the file form; an unknown protocol is an error | libxpkg 0.0.68 |
 | `subos.env` | a variable every process in the SubOS gets: `{ var, op = "set" or "prepend", value, binding }`; `value` uses `${pkgdir}`, `${subosdir}`, `${home}`, `${xlings_home}`, never an absolute path; removed with the package, never by `uninstall()` | libxpkg 0.0.48 |
@@ -498,7 +551,13 @@ unknown module is an error.
 | `log.debug`, `log.info`, `log.warn`, `log.error` | §7.1 | — |
 
 Registrations belong to the package: the host withdraws them when it removes
-it.
+it. A reinstall of the same release (a raised `revision`, a reconfiguration)
+registers what its `config()` declares then: what the release declared before
+and does not declare now is withdrawn, its shims and placed files with it, and
+what it declares for the first time joins the release where it is active
+(xlings 2026.12.5.3). An older host refuses a reinstall that drops a
+declaration, so an index whose oldest client is older keeps a revision
+additive.
 
 ### 7.1 What a recipe says (libxpkg 0.0.68)
 
@@ -575,7 +634,8 @@ this format, as findings with their lines:
 | `compat-name` | error in spec 3, else info | a name of the compatibility layer, with what replaces it |
 | `strip` | error in spec 3, else warning | a `strip` that is no component count, or one a host does not read |
 | `build-hook` | warning | `build()` in spec 3 |
-| `dropped` | warning | a field the loader dropped (§3.4, §3.5) |
+| `dropped` | warning | a field the loader dropped (§3.4, §3.5, §3.6) |
+| `runner-dep` | error | a program's `runner` names a package that a platform's runtime `deps` do not (libxpkg 0.0.70) |
 
 An index's own rules (its review requirements, its asset admission) are the
 index's, not the format's.

@@ -12,12 +12,12 @@ name: xlings-ci-fresh-install
 #
 # Modelled on mcpp-community/mcpp's ci-fresh-install.yml.
 #
-# The suites live in tests/fresh-install/ rather than inline here: the CentOS 7
+# The suites live in tests/e2e/fresh-install/ rather than inline here: the CentOS 7
 # leg runs them under `docker run`, where a mounted script beats escaping a long
 # heredoc through two shell layers, and it means a failure reproduces locally
 # with one command:
 #
-#   HOME=$(mktemp -d) bash tests/fresh-install/smoke.sh gcc
+#   HOME=$(mktemp -d) bash tests/e2e/fresh-install/smoke.sh gcc
 
 # Deliberately NOT on `pull_request`. It ran on PRs while it was being
 # validated (openxlings/xlings#446, four runs across all four platforms) and
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: bash tests/fresh-install/no_xlings_version_pin_check.sh
+      - run: bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh
 
   # ────────────────────────────────────────────────────────────────────
   # Linux — the reference leg. All three suites.
@@ -110,7 +110,7 @@ jobs:
       # Deliberately no actions/cache anywhere in this workflow: a warm cache
       # would defeat the thing being tested.
       - name: Run ${{ matrix.suite }} suite
-        run: bash tests/fresh-install/smoke.sh ${{ matrix.suite }}
+        run: bash tests/e2e/fresh-install/smoke.sh ${{ matrix.suite }}
 
   # Luban (the console, the window, archives, machines, an upgrade, other
   # hosts) has a matrix of its own: xlings-ci-luban-fresh.yml.
@@ -170,7 +170,7 @@ jobs:
               update-ca-trust extract
 
               echo "host glibc: $(ldd --version | head -1)"
-              bash /w/tests/fresh-install/smoke.sh ${{ matrix.suite }}
+              bash /w/tests/e2e/fresh-install/smoke.sh ${{ matrix.suite }}
             '
 
   # ────────────────────────────────────────────────────────────────────
@@ -194,7 +194,7 @@ jobs:
 
       - name: Run ${{ matrix.suite }} suite
         shell: pwsh
-        run: pwsh -File tests/fresh-install/smoke.ps1 -Suite ${{ matrix.suite }}
+        run: pwsh -File tests/e2e/fresh-install/smoke.ps1 -Suite ${{ matrix.suite }}
 
   # ────────────────────────────────────────────────────────────────────
   # macOS — no gcc cell: the package index ships no macOS gcc.
@@ -216,4 +216,4 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ${{ matrix.suite }} suite
-        run: bash tests/fresh-install/smoke.sh ${{ matrix.suite }}
+        run: bash tests/e2e/fresh-install/smoke.sh ${{ matrix.suite }}

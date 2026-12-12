@@ -1,13 +1,12 @@
-module;
-#include <ctime>
-#include <cstdio>
-
 module xlings.core.log;
 
 import std;
+import mcpplibs.mwrap.libc.macros;
 import xlings.platform;
 import xlings.core.console;
 import xlings.core.palette;
+
+using mcpplibs::mwrap::libc::macros::stderr;
 
 namespace xlings::log {
 
@@ -130,7 +129,7 @@ void write_to_file_(std::string_view prefix, std::string_view msg) {
 // its byte length would push continuations a dozen characters too far right.
 void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color,
                 bool bold, std::string_view msg) {
-    const bool toErr = (stream == stderr);
+    const bool toErr = (stream == stderr());
     const bool colored = gColor_
         && (toErr ? palette::colors_enabled_err() : palette::colors_enabled());
 

@@ -32,16 +32,19 @@ xlings install myteam:tool@2.3.1
 xlings config --rm-index-repo myteam
 ```
 
-或写在 `.xlings.json`（home 或项目）里：
+或写在项目的 `xlings.toml` 里：
 
-```json
-{
-  "index_repos": [
-    { "name": "myteam", "url": "https://git.example.com/team/pkgindex.git" },
-    { "name": "local-dev", "url": "/home/user/my-local-index" }
-  ]
-}
+```toml
+[[index_repos]]
+name = "myteam"
+url  = "https://git.example.com/team/pkgindex.git"
+
+[[index_repos]]
+name = "local-dev"
+url  = "/home/user/my-local-index"
 ```
+
+（home 的 `.xlings.json` 里是同一份列表，键为 `"index_repos"`）。
 
 - `name`——索引的命名空间、它的目录、以及它下载哪一份索引：三者是同一件事，所以 `data/<name>` 只装这个索引。
 - `url`——Git 远程地址，或本地路径（支持 `file:///` 和相对路径）。
@@ -107,6 +110,14 @@ xlings config --mirror GLOBAL   # GitHub first
 |---|---|---|
 | GLOBAL | github.com/xlings-res | 全球 |
 | CN | gitcode.com/xlings-res | 中国大陆 |
+
+home 可以在 `~/.xlings/xlings.toml`（可选）里声明它的设置：`mirror`、`lang`、`ui_mode`、`theme`、`[tui]`、
+`index_repos`、`resource_servers`、`default_index`。声明的设置先于 `xlings config` 写的，所以 `config` 不改它
+（`cli.setting_declared`）；`xlings config` 显示这个文件。在项目里，项目自己的值仍然优先。
+
+```toml
+mirror = "CN"
+```
 
 在一个区域下载失败会去另一个区域重试。下载失败时会说明是谁的问题：源（字节不对、HTTP 错误——换下一个候选）、
 传输（超时、读不全——重试）、还是本机（磁盘满——不再尝试其他候选，也不怪罪任何一方）。

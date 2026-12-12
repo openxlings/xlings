@@ -1,7 +1,7 @@
 module xlings.core.xself.upgrade;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.semver;
 import xlings.core.home_health;
@@ -9,7 +9,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.xself.init;
 import xlings.core.xself.doctor;
-import xlings.observe;
+import luban.journal;
 import xlings.platform;
 import xlings.home.format;
 import xlings.core.home;
@@ -174,7 +174,7 @@ std::optional<Outcome> on_first_command() {
             return out;
         }
 
-        observe::Timed timed(std::format("upgrade {} -> {}", last, now),
+        luban::journal::Timed timed(std::format("upgrade {} -> {}", last, now),
                              std::format("checking this home after the upgrade to {}", now));
         const auto pend = [&](std::string what, std::string command, std::string group = {}) {
             if (std::ranges::none_of(out.pending, [&](const Pending& p) { return p.what == what; }))

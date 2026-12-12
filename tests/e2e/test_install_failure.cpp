@@ -1,12 +1,13 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -79,8 +80,7 @@ void write_pair(const fs::path& repo, std::string_view base, bool baseFails) {
 // "installed but registered none of its programs" -- the original cause was
 // the first of four error lines, and the last one, the one a user reads,
 // blamed the wrong package.
-XTEST(InstallFailure, ADependentOfAFailedPackageIsNotRunAndNotBlamed, .area = "xim",
-      .requires_ = {"xlings-bin"}) {
+E2E InstallFailure__ADependentOfAFailedPackageIsNotRunAndNotBlamed{"InstallFailure.ADependentOfAFailedPackageIsNotRunAndNotBlamed", tag{"area:xim"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("install-failure-cascade");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -90,35 +90,33 @@ XTEST(InstallFailure, ADependentOfAFailedPackageIsNotRunAndNotBlamed, .area = "x
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(),
                   home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // The control: the same pair with a base that installs. The dependent's
     // hook runs (its marker exists), so the fixture itself is sound.
     const auto good = home.xlings({"install", "fixture:on-basegood@1.0.0", "-y"});
-    ASSERT_EQ(good.exit_code, 0) << good.transcript();
-    EXPECT_TRUE(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-on-basegood" / "1.0.0" / "ran"))
+    expect(fatal(eq(good.exit_code, 0))) << good.transcript();
+    expect(static_cast<bool>(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-on-basegood" / "1.0.0" / "ran")))
         << good.transcript();
 
     const auto bad = home.xlings({"install", "fixture:on-basebroken@1.0.0", "-y"});
     const auto out = bad.transcript();
-    EXPECT_NE(bad.exit_code, 0) << out;
-    EXPECT_NE(out.find("simulated base failure"), std::string::npos) << out;
+    expect(ne(bad.exit_code, 0)) << out;
+    expect(ne(out.find("simulated base failure"), std::string::npos)) << out;
     // Said once, under its cause (2026.10.12.2): not one error per dependent.
-    EXPECT_NE(out.find("1 package(s) not installed because fixture:basebroken@1.0.0 failed"),
-              std::string::npos) << out;
-    EXPECT_EQ(out.find("registered none"), std::string::npos) << out;
+    expect(ne(out.find("1 package(s) not installed because fixture:basebroken@1.0.0 failed"), std::string::npos)) << out;
+    expect(eq(out.find("registered none"), std::string::npos)) << out;
     // The skipped node is data for an interface client; the terminal said it.
-    EXPECT_EQ(out.find("no renderer"), std::string::npos) << out;
-    EXPECT_FALSE(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-on-basebroken" / "1.0.0" / "ran"))
+    expect(eq(out.find("no renderer"), std::string::npos)) << out;
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data" / "xpkgs" / "fixture-x-on-basebroken" / "1.0.0" / "ran")))
         << out;
-}
+}};
 
 // A package whose publish fails -- here the root of the SubOS it is installed
 // into cannot take a new generation -- is a failed install. The rollback put
 // the registrations back; that is not success: no "installed", no hint to
 // switch to a version that is not registered, a nonzero exit (#724 §4.5).
-XTEST(InstallFailure, APublishTheRootRefusesIsAFailedInstall, .area = "xim",
-      .covers = {"INSTALL-PUBLISH-FAILURE"}, .requires_ = {"xlings-bin", "linux"}) {
+E2E InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APublishTheRootRefusesIsAFailedInstall", tag{"area:xim"}, clause{"INSTALL-PUBLISH-FAILURE"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("install-publish-failure");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -126,9 +124,9 @@ XTEST(InstallFailure, APublishTheRootRefusesIsAFailedInstall, .area = "xim",
     tk::write_file(home.dir() / ".xlings.json", fixture_indexes(repo).dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto created = home.xlings({"subos", "new", "box", "--rootfs"});
-    ASSERT_EQ(created.exit_code, 0) << created.transcript();
+    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto box = home.dir() / "subos/box";
     const auto scopeBefore = nlohmann::json::parse(tk::read_file(box / ".xlings.json"));
     // A foreign file where the root keeps its generations: every refresh of
@@ -139,17 +137,17 @@ XTEST(InstallFailure, APublishTheRootRefusesIsAFailedInstall, .area = "xim",
     const std::map<std::string, std::string> env{{"XLINGS_ACTIVE_SUBOS", "box"}};
     const auto failed = home.xlings({"install", "fixture:basegood@1.0.0", "-y"}, env);
     const auto out = failed.transcript();
-    EXPECT_NE(failed.exit_code, 0) << out;
-    EXPECT_NE(out.find("was not updated"), std::string::npos) << out;
-    EXPECT_EQ(out.find("package(s) installed"), std::string::npos) << out;
-    EXPECT_EQ(out.find("to switch"), std::string::npos) << out;
+    expect(ne(failed.exit_code, 0)) << out;
+    expect(ne(out.find("was not updated"), std::string::npos)) << out;
+    expect(eq(out.find("package(s) installed"), std::string::npos)) << out;
+    expect(eq(out.find("to switch"), std::string::npos)) << out;
     const auto scopeAfter = nlohmann::json::parse(tk::read_file(box / ".xlings.json"));
-    EXPECT_EQ(scopeAfter.value("workspace", nlohmann::json()), scopeBefore.value("workspace", nlohmann::json()))
+    expect(eq(scopeAfter.value("workspace", nlohmann::json()), scopeBefore.value("workspace", nlohmann::json())))
         << scopeAfter.dump();
 
     // The root repaired, the same install publishes.
     fs::remove(box / "root.gen");
     fs::rename(box / "saved-generations", box / "root.gen");
     const auto repaired = home.xlings({"install", "fixture:basegood@1.0.0", "-y"}, env);
-    EXPECT_EQ(repaired.exit_code, 0) << repaired.transcript();
-}
+    expect(eq(repaired.exit_code, 0)) << repaired.transcript();
+}};

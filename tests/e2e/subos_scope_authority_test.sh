@@ -88,17 +88,17 @@ cat > "$HOME_DIR/.xlings.json" <<JSON
   "index_repos": [{ "name": "xim", "url": "$LOCAL_INDEX_DIR" }] }
 JSON
 
-# The project declares its own subos. Without this the two resolvers agree and
-# the test proves nothing.
-cat > "$PROJ_DIR/.xlings.json" <<'JSON'
-{ "subos": "pa" }
-JSON
+# The project stacks on nothing (`base = "none"`): its own layer is all it has.
+# Without this the two resolvers agree and the test proves nothing.
+cat > "$PROJ_DIR/xlings.toml" <<'TOML'
+base = "none"
+TOML
 
 log "init sandbox"
 RUN_PROJ self init >/dev/null 2>&1 || fail "self init failed"
 
 GLOBAL_BIN="$HOME_DIR/subos/default/bin"
-PROJ_BIN="$PROJ_DIR/.xlings/subos/pa/bin"
+PROJ_BIN="$PROJ_DIR/.xlings/subos/_/bin"
 
 # ── S1: -g installs into the HOME's subos, not the project's ─────────
 log "S1: -g targets the home's subos from inside a project"

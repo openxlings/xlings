@@ -17,8 +17,9 @@ xlings self update
 
 ```text
 [warn] xlings 2026.10.13.1 (from 2026.10.12.3): 1 problem(s) in this home it could not fix by itself
+         log          @xlings/logs/upgrade.ndjson
          fix          xlings self doctor --fix
-         details      xlings self doctor   (log: @xlings/logs/upgrade.ndjson)
+         details      xlings self doctor
          or go back   xlings use xlings 2026.10.12.3
 ```
 

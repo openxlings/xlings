@@ -3,12 +3,15 @@
 // namespace-priority warning printed on every command, because neither had
 // cross-process memory. These tests exercise the decision table against a
 // fake Memo, without touching a real home.
-#include <gtest/gtest.h>
-
 import std;
 import xlings.core.diag;
 import xlings.core.notice;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 using xlings::diag::Action;
 using xlings::diag::Diagnostic;
 using xlings::diag::Level;
@@ -47,32 +50,32 @@ Diagnostic sample_() {
 
 }  // namespace
 
-TEST(Notice, PrintsOnceThenRemembers) {
+UTest Notice__PrintsOnceThenRemembers{"Notice.PrintsOnceThenRemembers", [] {
     FakeHome home;
     auto memo = home.memo();
 
-    EXPECT_TRUE(notice_once(memo, "test.id", "fp1", sample_()));
-    EXPECT_EQ(home.markCalls, 1);
+    expect(static_cast<bool>(notice_once(memo, "test.id", "fp1", sample_())));
+    expect(eq(home.markCalls, 1));
 
-    EXPECT_FALSE(notice_once(memo, "test.id", "fp1", sample_()));
+    expect(!static_cast<bool>(notice_once(memo, "test.id", "fp1", sample_())));
     // No second mark: the second call short-circuits on `seen` before
     // reaching emit/mark at all.
-    EXPECT_EQ(home.markCalls, 1);
-}
+    expect(eq(home.markCalls, 1));
+}};
 
-TEST(Notice, DifferentFingerprintPrintsAgain) {
+UTest Notice__DifferentFingerprintPrintsAgain{"Notice.DifferentFingerprintPrintsAgain", [] {
     FakeHome home;
     auto memo = home.memo();
 
-    EXPECT_TRUE(notice_once(memo, "test.id", "fp1", sample_()));
+    expect(static_cast<bool>(notice_once(memo, "test.id", "fp1", sample_())));
     // A different fingerprint is a different fact to report -- an upgrade to
     // a newer version, or a namespace conflict with a different loser -- so
     // it must print again even though the id repeats.
-    EXPECT_TRUE(notice_once(memo, "test.id", "fp2", sample_()));
-    EXPECT_EQ(home.markCalls, 2);
-}
+    expect(static_cast<bool>(notice_once(memo, "test.id", "fp2", sample_())));
+    expect(eq(home.markCalls, 2));
+}};
 
-TEST(Notice, MarkThrowingDoesNotPropagate) {
+UTest Notice__MarkThrowingDoesNotPropagate{"Notice.MarkThrowingDoesNotPropagate", [] {
     FakeHome home;
     home.markThrows = true;
     auto memo = home.memo();
@@ -80,6 +83,6 @@ TEST(Notice, MarkThrowingDoesNotPropagate) {
     // A read-only home must not turn a note into a crash: the emit already
     // happened, so notice_once still reports "printed" (true) even though
     // remembering it failed.
-    EXPECT_TRUE(notice_once(memo, "test.id", "fp1", sample_()));
-    EXPECT_EQ(home.markCalls, 1);
-}
+    expect(static_cast<bool>(notice_once(memo, "test.id", "fp1", sample_())));
+    expect(eq(home.markCalls, 1));
+}};

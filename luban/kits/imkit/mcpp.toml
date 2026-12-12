@@ -20,5 +20,5 @@ version   = "0.1.0"
 [targets.imkit]
 kind = "lib"
 
-[dependencies.compat]
-imgui = "1.92.8-docking"
+[dependencies]
+compat.imgui = "1.92.8-docking"

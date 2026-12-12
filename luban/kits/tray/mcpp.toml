@@ -20,8 +20,24 @@ version   = "0.1.0"
 [targets.tray]
 kind = "lib"
 
-[dependencies.compat]
-sdl3 = "3.4.2"
+[dependencies]
+compat.sdl3 = "3.4.2"
 
 [target.windows.build]
+sources = ["src/native/windows.cpp"]
+cxxflags = ["-DNOMINMAX"]
 ldflags = ["-lshell32", "-luser32", "-lgdi32"]
+
+# The kit's modules, and its implementation for each target (src/native/): chosen here, never by
+# the preprocessor (design 2026-12-11, principle 20, D26).
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[target.linux.build]
+sources = ["src/native/linux.cpp"]
+
+[target.macos.build]
+sources = ["src/native/macos.cpp"]
+
+[target.'cfg(os = "openkal")'.build]
+sources = ["src/native/none.cpp"]

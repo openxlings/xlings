@@ -33,16 +33,19 @@ xlings install myteam:tool@2.3.1
 xlings config --rm-index-repo myteam
 ```
 
-Or in `.xlings.json` (home or project):
+Or in a project's `xlings.toml`:
 
-```json
-{
-  "index_repos": [
-    { "name": "myteam", "url": "https://git.example.com/team/pkgindex.git" },
-    { "name": "local-dev", "url": "/home/user/my-local-index" }
-  ]
-}
+```toml
+[[index_repos]]
+name = "myteam"
+url  = "https://git.example.com/team/pkgindex.git"
+
+[[index_repos]]
+name = "local-dev"
+url  = "/home/user/my-local-index"
 ```
+
+(the home's `.xlings.json` has the same list as `"index_repos"`).
 
 - `name` — the index's namespace, its directory, and which index it downloads:
   the three are the same thing, so `data/<name>` holds only that index.
@@ -115,6 +118,16 @@ xlings config --mirror GLOBAL   # GitHub first
 |---|---|---|
 | GLOBAL | github.com/xlings-res | everywhere |
 | CN | gitcode.com/xlings-res | mainland China |
+
+A home may declare its settings in `~/.xlings/xlings.toml` (optional): `mirror`,
+`lang`, `ui_mode`, `theme`, `[tui]`, `index_repos`, `resource_servers`,
+`default_index`. A declared setting comes before what `xlings config` writes, so
+`config` does not change it (`cli.setting_declared`); `xlings config` shows the
+file. A project's own value still comes first in the project.
+
+```toml
+mirror = "CN"
+```
 
 A download that fails on one region is tried on the other. A failed download
 says whose fault it was: the source (wrong bytes, HTTP error — the next

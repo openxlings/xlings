@@ -6,7 +6,7 @@ import xlings.core.home.prefix_domain;
 import std;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.subos.tools;
@@ -19,6 +19,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.commands;
 import xlings.core.xim.commands;
 import xlings.subos.gpu;
+import xlings.subos.door;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
 import xlings.subos.manifest;
@@ -37,7 +38,7 @@ import xlings.subos.session;
 import xlings.subos.policy;
 import xlings.subos.policy_store;
 import xlings.subos.broker;
-import xlings.observe;
+import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
@@ -390,7 +391,8 @@ void warn_sandbox_without_gpu_(const std::string& name, bool gpu,
     if (gpu) return;
     auto w = xlings::subos::graphics::read_graphics_wiring(Config::subos_dir(name));
     if (!w.has_dispatch()) return;
-    if (!xlings::subos::gpu::host_has_gpu_devices()) return;
+    const auto devices = xlings::subos::door::devices("gpu");
+    if (!devices || devices->nodes.empty()) return;
     stream.emit(DataEvent{"tip", nlohmann::json{
         {"message",
          "this subos has a GL stack but the sandbox exposes no GPU device; "
@@ -996,8 +998,8 @@ int declare_isolation_at_creation_(const std::string& name, std::optional<policy
         stream.emit(ErrorEvent{ .code = ErrorCode::Internal, .message = w.error(), .recoverable = true });
         return 1;
     }
-    observe::append(home.logs_dir(name) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Lifecycle,
+    luban::journal::append(home.logs_dir(name) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "policy-change"}, {"instance", name}, {"by", origin},
                    {"diff", policy::diff(policy::legacy(), *pol)}}});
     log::info("'{}' is declared {}: `xlings subos use {}` and `subos exec` enter it that way",

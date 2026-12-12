@@ -13,21 +13,12 @@ struct Snapshot {
     std::string scope;
     xvm::VersionDB versions;
     xvm::SubosWorkspace workspace;
-#if defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
-    Snapshot() = default;
-    ~Snapshot() = default;
-    Snapshot(const Snapshot&) = default;
-    Snapshot& operator=(const Snapshot&)  = default;
-    Snapshot(Snapshot&&) = default;
-    Snapshot& operator=(Snapshot&&)  = default;
-#else
     Snapshot();
     ~Snapshot();
     Snapshot(const Snapshot&);
     Snapshot& operator=(const Snapshot&) ;
     Snapshot(Snapshot&&);
     Snapshot& operator=(Snapshot&&) ;
-#endif
 };
 
 struct BorrowPlan {
@@ -37,21 +28,12 @@ struct BorrowPlan {
     fs::path requestedPayload;
     xvm::Workspace requestedMembers;
     std::map<std::string, fs::path> payloadCoordinates;
-#if defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
-    BorrowPlan() = default;
-    ~BorrowPlan() = default;
-    BorrowPlan(const BorrowPlan&) = default;
-    BorrowPlan& operator=(const BorrowPlan&)  = default;
-    BorrowPlan(BorrowPlan&&) = default;
-    BorrowPlan& operator=(BorrowPlan&&)  = default;
-#else
     BorrowPlan();
     ~BorrowPlan();
     BorrowPlan(const BorrowPlan&);
     BorrowPlan& operator=(const BorrowPlan&) ;
     BorrowPlan(BorrowPlan&&);
     BorrowPlan& operator=(BorrowPlan&&) ;
-#endif
 };
 
 // Reads the home authority and the opt-in state independently: an unreadable

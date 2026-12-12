@@ -5,7 +5,6 @@
 # with `host-dep-ok: <why>` -- the package manager IS the subject (AUR), the
 # command runs inside a pinned build container (the factory), or it prepares
 # a bare distribution to install xlings at all (curl, sudo, a user).
-# xtest: covers=HOST-DEPS-T0 requires=
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

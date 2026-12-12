@@ -14,9 +14,21 @@ kind = "lib"
 [dependencies]
 openbus   = { path = "../../specs/openbus" }
 telemetry = { path = "../../kits/telemetry" }
+nlohmann.json = "3.12.0"
 
-[dependencies.nlohmann]
-json = "3.12.0"
+# The backend, one per target (src/backend/): chosen here, never by the preprocessor (design
+# 2026-12-11, principle 20, D26). An image has none yet: its links name what is missing.
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/backend/backend.cppm"]
+
+[target.linux.build]
+sources = ["src/backend/posix.cpp", "src/backend/posix_linux.cpp"]
+
+[target.macos.build]
+sources = ["src/backend/posix.cpp", "src/backend/posix_macos.cpp"]
 
 [target.windows.build]
+sources = ["src/backend/windows.cpp"]
+# Windows' headers as the backend reads them: no min/max macros, the lean set.
+cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 ldflags = ["-lws2_32"]

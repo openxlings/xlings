@@ -3,18 +3,19 @@
 // install() starts; install() only adjusts it, or is absent; `fs.extract` is
 // the client's extractor; a recipe of spec "2" with the same archive keeps the
 // old path. The archives are served by a loopback server.
-#include <gtest/gtest.h>
-import xlings.testkit;
-import xlings.testkit.fixture;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.fixture;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 
@@ -139,7 +140,7 @@ void init_home_(const tk::Home& home, const Fixture& f) {
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"),
                   fs::copy_options::overwrite_existing);
     const auto init = home.xlings({"self", "init"});
-    ASSERT_EQ(init.exit_code, 0) << init.transcript();
+    expect(fatal(eq(init.exit_code, 0))) << init.transcript();
 }
 
 fs::path payload_(const tk::Home& home, std::string_view name) {
@@ -178,75 +179,68 @@ std::unique_ptr<Served> serve_(std::string_view name) {
 
 }  // namespace
 
-XTEST(XpkgSpec3, TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne, .area = "xim",
-      .covers = {"LAND-BEFORE-INSTALL", "SPEC-GATE"}, .requires_ = {"xlings-bin"}) {
+E2E XpkgSpec3__TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne{"XpkgSpec3.TheDownloadIsInPlaceBeforeInstallRunsAndWithoutOne", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, clause{"SPEC-GATE"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-landing");
     const auto landed = s->home.xlings({"install", "fixture:landed@1.0.0", "-y"});
-    ASSERT_EQ(landed.exit_code, 0) << landed.transcript();
-    EXPECT_EQ(tree_(payload_(s->home, "landed")),
-              (std::set<std::string>{"bin/", "bin/landed", "README", "install-ran"}))
+    expect(fatal(eq(landed.exit_code, 0))) << landed.transcript();
+    expect(eq(tree_(payload_(s->home, "landed")), (std::set<std::string>{"bin/", "bin/landed", "README", "install-ran"})))
         << landed.transcript();
 
     const auto bare = s->home.xlings({"install", "fixture:bare@1.0.0", "-y"});
-    ASSERT_EQ(bare.exit_code, 0) << bare.transcript();
-    EXPECT_EQ(tree_(payload_(s->home, "bare")), (std::set<std::string>{"bin/", "bin/bare", "README"}))
+    expect(fatal(eq(bare.exit_code, 0))) << bare.transcript();
+    expect(eq(tree_(payload_(s->home, "bare")), (std::set<std::string>{"bin/", "bin/bare", "README"})))
         << bare.transcript();
 
     // A recipe of spec "2" with the same shape of archive: its hook moves the
     // directory extracted beside the archive, as before.
     const auto old = s->home.xlings({"install", "fixture:oldpath@1.0.0", "-y"});
-    ASSERT_EQ(old.exit_code, 0) << old.transcript();
-    EXPECT_EQ(tree_(payload_(s->home, "oldpath")), (std::set<std::string>{"bin/", "bin/oldpath", "README"}))
+    expect(fatal(eq(old.exit_code, 0))) << old.transcript();
+    expect(eq(tree_(payload_(s->home, "oldpath")), (std::set<std::string>{"bin/", "bin/oldpath", "README"})))
         << old.transcript();
-}
+}};
 
-XTEST(XpkgSpec3, AFailedInstallLeavesNothingInstalled, .area = "xim",
-      .covers = {"LAND-BEFORE-INSTALL"}, .requires_ = {"xlings-bin"}) {
+E2E XpkgSpec3__AFailedInstallLeavesNothingInstalled{"XpkgSpec3.AFailedInstallLeavesNothingInstalled", tag{"area:xim"}, clause{"LAND-BEFORE-INSTALL"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-failing");
     const auto failed = s->home.xlings({"install", "fixture:failing@1.0.0", "-y"});
     const auto out = failed.transcript();
-    EXPECT_NE(failed.exit_code, 0) << out;
-    EXPECT_NE(out.find("simulated install failure"), std::string::npos) << out;
+    expect(ne(failed.exit_code, 0)) << out;
+    expect(ne(out.find("simulated install failure"), std::string::npos)) << out;
     const auto stamp = payload_(s->home, "failing") / ".xpkg-install.json";
     std::error_code ec;
     if (fs::exists(stamp, ec))
-        EXPECT_NE(tk::read_file(stamp).find("\"incomplete\": true"), std::string::npos) << tk::read_file(stamp);
-}
+        expect(ne(tk::read_file(stamp).find("\"incomplete\": true"), std::string::npos)) << tk::read_file(stamp);
+}};
 
-XTEST(XpkgSpec3, AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember, .area = "xim",
-      .covers = {"LAND-STRIP"}, .requires_ = {"xlings-bin"}) {
+E2E XpkgSpec3__AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember{"XpkgSpec3.AnArchiveNotLaidOutAsTheEntrySaysFailsNamingTheMember", tag{"area:xim"}, clause{"LAND-STRIP"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-badlayout");
     const auto bad = s->home.xlings({"install", "fixture:badlayout@1.0.0", "-y"});
     const auto out = bad.transcript();
-    EXPECT_NE(bad.exit_code, 0) << out;
-    EXPECT_NE(out.find("LICENSE"), std::string::npos) << out;
-    EXPECT_NE(out.find("strip = 1"), std::string::npos) << out;
-}
+    expect(ne(bad.exit_code, 0)) << out;
+    expect(ne(out.find("LICENSE"), std::string::npos)) << out;
+    expect(ne(out.find("strip = 1"), std::string::npos)) << out;
+}};
 
-XTEST(XpkgSpec3, FsExtractIsTheClientsExtractor, .area = "xim",
-      .covers = {"FS-EXTRACT"}, .requires_ = {"xlings-bin"}) {
+E2E XpkgSpec3__FsExtractIsTheClientsExtractor{"XpkgSpec3.FsExtractIsTheClientsExtractor", tag{"area:xim"}, clause{"FS-EXTRACT"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-extract");
     const auto r = s->home.xlings({"install", "fixture:extracting@1.0.0", "-y"});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    EXPECT_EQ(tree_(payload_(s->home, "extracting")),
-              (std::set<std::string>{"bin/", "bin/extracting", "README", "again/", "again/bin/",
-                                     "again/bin/extracting", "again/README"}))
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(tree_(payload_(s->home, "extracting")), (std::set<std::string>{"bin/", "bin/extracting", "README", "again/", "again/bin/",
+                                     "again/bin/extracting", "again/README"})))
         << r.transcript();
-}
+}};
 
 // A recipe of a spec above the client's is refused package by package, and a
 // command with a refused package fails (design 2026-11-27 C1, E14); the rest
 // of the command installs.
-XTEST(XpkgSpec3, ARefusedPackageFailsTheCommandAndTheRestInstalls, .area = "xim",
-      .covers = {"SPEC-GATE", "RESULT-OUTCOME"}, .requires_ = {"xlings-bin"}) {
+E2E XpkgSpec3__ARefusedPackageFailsTheCommandAndTheRestInstalls{"XpkgSpec3.ARefusedPackageFailsTheCommandAndTheRestInstalls", tag{"area:xim"}, clause{"SPEC-GATE"}, clause{"RESULT-OUTCOME"}, cap::xlings_bin, [] {
     auto s = serve_("spec3-refused");
     const auto r = s->home.xlings({"install", "fixture:newer@1.0.0", "fixture:bare@1.0.0", "-y"});
     const auto out = r.transcript();
-    EXPECT_NE(r.exit_code, 0) << out;
-    EXPECT_NE(out.find("refused"), std::string::npos) << out;
-    EXPECT_NE(out.find("spec \"4\" is newer than this xlings understands (max 3)"), std::string::npos) << out;
-    EXPECT_NE(out.find("self update"), std::string::npos) << out;
+    expect(ne(r.exit_code, 0)) << out;
+    expect(ne(out.find("refused"), std::string::npos)) << out;
+    expect(ne(out.find("spec \"4\" is newer than this xlings understands (max 3)"), std::string::npos)) << out;
+    expect(ne(out.find("self update"), std::string::npos)) << out;
     std::error_code ec;
-    EXPECT_FALSE(fs::exists(payload_(s->home, "newer"), ec)) << out;
-    EXPECT_EQ(tree_(payload_(s->home, "bare")), (std::set<std::string>{"bin/", "bin/bare", "README"})) << out;
-}
+    expect(!static_cast<bool>(fs::exists(payload_(s->home, "newer"), ec))) << out;
+    expect(eq(tree_(payload_(s->home, "bare")), (std::set<std::string>{"bin/", "bin/bare", "README"}))) << out;
+}};

@@ -1,19 +1,19 @@
 // A recipe declares what only an administrator may do; xlings settles it
 // (Luban OS part 3 §8.2): asked once at a terminal, through the one door, or
 // -- when nobody can answer -- kept, said, and taken by `self doctor --fix`.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
-XTEST(AdminSteps, AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot, .area = "xim",
-      .covers = {"RECIPE-ADMIN-STEP", "ELEVATION-NOBODY-TO-ASK"}, .requires_ = {"xlings-bin", "posix"}) {
+E2E AdminSteps__AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot{"AdminSteps.AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot", tag{"area:xim"}, clause{"RECIPE-ADMIN-STEP"}, clause{"ELEVATION-NOBODY-TO-ASK"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("admin-steps");
     const auto repo = home.root() / "index";
     const auto primary = home.root() / "primary";
@@ -46,19 +46,19 @@ XTEST(AdminSteps, AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot, .area =
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // Nobody to ask (agent mode): installed, nothing run, the step kept and said.
     const std::map<std::string, std::string> agent{{"XLINGS_AGENT_MODE", "1"}};
     auto installed = home.xlings({"install", "fixture:sandboxed@1.0.0", "-y"}, agent);
-    ASSERT_EQ(installed.exit_code, 0) << installed.transcript();
-    EXPECT_FALSE(fs::exists(marker)) << "a recipe never takes the step itself";
-    EXPECT_NE(installed.transcript().find("its helper must be root-owned"), std::string::npos) << installed.transcript();
-    EXPECT_NE(installed.transcript().find("xlings self doctor --fix"), std::string::npos) << installed.transcript();
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(!static_cast<bool>(fs::exists(marker))) << "a recipe never takes the step itself";
+    expect(ne(installed.transcript().find("its helper must be root-owned"), std::string::npos)) << installed.transcript();
+    expect(ne(installed.transcript().find("xlings self doctor --fix"), std::string::npos)) << installed.transcript();
     const auto waiting = nlohmann::json::parse(tk::read_file(home.dir() / "state/admin-steps.json"));
-    ASSERT_EQ(waiting.size(), 1u);
-    EXPECT_EQ(waiting[0]["argv"][0], "touch");
+    expect(fatal(eq(waiting.size(), 1u)));
+    expect(eq(waiting[0]["argv"][0], "touch"));
     // Doctor says it waits, every time, until it is taken.
     auto doctor = home.xlings({"self", "doctor"}, agent);
-    EXPECT_NE(doctor.transcript().find("wait for administrator rights"), std::string::npos) << doctor.transcript();
-}
+    expect(ne(doctor.transcript().find("wait for administrator rights"), std::string::npos)) << doctor.transcript();
+}};

@@ -7,7 +7,6 @@
 #
 #   nfs_home_test.sh <release tarball> <an NFSv3 mount point>
 #
-# xtest: covers=ATOMIC-PUBLICATION requires=linux,network,sudo
 set -euo pipefail
 tarball="${1:?usage: nfs_home_test.sh <release tarball> <NFSv3 mount>}"
 mount="${2:?usage: nfs_home_test.sh <release tarball> <NFSv3 mount>}"

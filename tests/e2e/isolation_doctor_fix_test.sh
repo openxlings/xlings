@@ -9,12 +9,12 @@
 #   1. the payload bwrap (`xlings install bwrap`) cannot make a sandbox: it is
 #      unconfined, and AppArmor denies it user namespaces;
 #   2. the doctor says so, names the restriction, and does not advise sysctl;
+#   2b. nobody to ask (the interface): exit 2 with the setup's command as an error event;
 #   3. --fix -y installs the root-owned copy and its profile;
 #   4. a sandbox now enters, through /usr/lib/xlings/bwrap;
 #   0. (first, when the recipe made its bwrap setuid) a setuid bwrap enters but
 #      cannot forbid nested user namespaces: the doctor is not satisfied, and a
 #      policy that needs it refuses before the entry, with the fix.
-# xtest: covers=F12,DOC-ISOLATION,PROXY-NET-RESTRICTED-HOST,PRIVATE-USERNS-RESTRICTED-HOST requires=linux,xlings-bin,sudo,network
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 
@@ -74,6 +74,16 @@ fi
 grep -q 'uid map' <<<"$entry" || fail "bwrap's own words were not quoted"
 grep -q 'self doctor --isolation --fix' <<<"$entry" || fail "the fix was not offered"
 ! grep -q 'sysctl -w' <<<"$entry" || fail "a global sysctl was advised"
+
+log "1c. nobody to ask (the interface, as luban and a carrier's guest call it): exit 2, the setup and its command as an event"
+set +e
+asked="$(X interface subos_command --args '{"argv":["new","rbox","--rootfs"]}' 2>&1)"; rc=$?
+set -e
+printf '%s\n' "$asked" | sed 's/^/      | /'
+[[ $rc -eq 2 ]] || fail "a setup nobody could confirm was not exit 2 (rc=$rc)"
+grep '"kind":"error"' <<<"$asked" | grep -q 'self doctor --isolation --fix -y' || fail "the error event did not spell the setup's command"
+! grep -q 'no error detail' <<<"$asked" || fail "the interface had nothing but its backstop to say"
+[[ ! -e /usr/lib/xlings/bwrap ]] || fail "the setup ran without a confirmation"
 
 log "2. --fix -y"
 X self doctor --isolation --fix -y

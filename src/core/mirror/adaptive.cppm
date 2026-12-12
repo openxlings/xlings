@@ -18,8 +18,6 @@
 
 module;
 
-#include <cstdlib>
-
 export module xlings.core.mirror.adaptive;
 
 import std;

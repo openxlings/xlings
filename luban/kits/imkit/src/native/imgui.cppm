@@ -1,11 +1,10 @@
 // imkit.imgui: Dear ImGui as an application draws with it, imgui.h read here
 // (and in a host's own backends) only. Every name an application uses is on
 // this list; one it starts to use is added here, not #included where it is
-// used (tools/lint_c_headers.sh). IM_COL32, a macro there, is a function.
+// used (tools/lint_c_headers.sh). IM_COL32, a macro there, is a function here.
 module;
 
 #include <imgui.h>
-#undef IM_COL32   // the function below takes its place
 
 export module imkit.imgui;
 
@@ -76,7 +75,9 @@ export using ::ImGuiWindowFlags_NoMove;
 export using ::ImGuiWindowFlags_NoSavedSettings;
 export using ::ImGuiWindowFlags_NoTitleBar;
 
-export constexpr ImU32 IM_COL32(int r, int g, int b, int a) {
+// The name in parentheses: imgui.h's function-like macro of the same name does not expand there,
+// and an importer, which sees no macro, calls this.
+export constexpr ImU32 (IM_COL32)(int r, int g, int b, int a) {
     return static_cast<ImU32>(a) << IM_COL32_A_SHIFT | static_cast<ImU32>(b) << IM_COL32_B_SHIFT
            | static_cast<ImU32>(g) << IM_COL32_G_SHIFT | static_cast<ImU32>(r) << IM_COL32_R_SHIFT;
 }

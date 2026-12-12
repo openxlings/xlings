@@ -3,19 +3,15 @@
 // a frame. Notifications through the system's notification command.
 module;
 
-#if defined(__APPLE__)   // platform-if-ok: tray's macOS implementation; one per platform
-#define TRAY_MACOS 1
 #include <SDL3/SDL.h>
 #include <spawn.h>
 #include <sys/wait.h>
 extern char** environ;
-#endif
 
 module tray;
 
 import std;
 
-#if defined(TRAY_MACOS)   // platform-if-ok: see above
 namespace tray::native {
 
 namespace {
@@ -140,4 +136,3 @@ std::expected<std::unique_ptr<Icon>, std::string> create(std::string app_id, std
 }
 
 }  // namespace tray::native
-#endif

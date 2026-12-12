@@ -23,9 +23,7 @@
 #                luban command), host (the programs on the host: luban/host/luban
 #                is the luban binary, luban/host/luban-os the app); xlings never
 #                imports them (tools/lint_layer_deps.sh)
-#   testkit   -> libs: end-to-end test library (dev-dependency only)
 #   apps/gui  the GUI binary's library half (apps/ is xlings' programs)
-#   apps/xdev the development tool (never linked into xlings)
 #
 # `apps/` holds what becomes a binary; `modules/` holds what gets linked into
 # one, a package per responsibility (not per file). `src/` is what has not
@@ -39,7 +37,6 @@ members = [
     "modules/home",
     "modules/i18n",
     "modules/ui",
-    "modules/cli",
     "modules/subos",
     "modules/confine",
     "modules/carrier",
@@ -52,7 +49,6 @@ members = [
     "luban/specs/opensal",
     "luban/specs/openhal",
     "luban/specs/openas",
-    "luban/specs/opencaps",
     "luban/specs/openwx",
     "luban/specs/openbus",
     "luban/kits/imkit",
@@ -62,7 +58,15 @@ members = [
     "luban/kits/opensal-wlr",
     "luban/kits/cursor",
     "luban/kits/telemetry",
-    "luban/kits/i18n",
+    "base/kits/hostdoor",
+    "base/kits/hostdoor-host",
+    "base/kits/confine",
+    "base/kits/guard",
+    "base/kits/climodel",
+    "base/kits/journal",
+    "base/kits/i18n",
+    "base/kits/diag",
+    "base/specs/opencaps",
     "luban/kits/cursor/tool",
     "luban/services/xbus",
     "luban/services/xbus/tool",
@@ -73,9 +77,9 @@ members = [
     "luban/host/luban",
     "luban/host/luban-os",
     "luban/xdesk/app",
-    "modules/testkit",
+    "tests/support",
+    "luban/tests/support",
     "apps/gui",
-    "apps/xdev",
 ]
 
 [package]
@@ -86,9 +90,6 @@ license = "Apache-2.0"
 repo = "https://github.com/openxlings/xlings"
 
 [build]
-# modules/testkit/include holds xtest.hpp (the XTEST macro). Only test sources
-# include it; it is here because test TUs are compiled with the root's flags.
-include_dirs = ["modules/testkit/include"]
 # Minimum supported macOS for produced binaries (mcpp 0.0.50+ honors
 # this; the MACOSX_DEPLOYMENT_TARGET env in CI/release remains as the
 # second line of assurance and covers older bootstrap mcpp versions).
@@ -118,11 +119,20 @@ files = ["docs/res/xlings.rc"]
 # manifest is declared here as well to make sure editing it relinks.
 extra-inputs = ["docs/res/xlings.exe.manifest"]
 
-# Luban's tests are Luban's (luban/tests, design 2026-10-20 WuXian §16.3):
-# found beside xlings' and named the same way (unit/test_luban_cli), so a
-# test's name does not say which directory holds it.
+# The tests: one program per directory of tests, named by its path from the repository's root
+# (tests/unit, tests/e2e, luban/tests/unit, luban/tests/e2e): a program is planned and linked once,
+# and mtest divides its cases among workers (design 2026-12-11 §16.1, X1). The globs start at the
+# root (`tests*`, `luban*`) so that a program's name says which tree holds it; Luban's tests are
+# Luban's (design 2026-10-20 WuXian §16.3).
 [test]
-discover = ["tests/**/*.cpp", "luban/tests/**/*.cpp"]
+programs = "directory"
+discover = ["tests*/**/*.cpp", "luban*/tests/**/*.cpp", "!tests/support/**", "!luban/tests/support/**",
+            "!tests/e2e/runtime/**", "!tests/fixtures/**", "!tests/e2e/fixtures/**"]
+
+# A file only POSIX systems test (its suites drive a pseudo-terminal or a terminal's reply over a
+# socket pair): left out of Windows' programs by the manifest, not by a preprocessor branch.
+[target.windows.test]
+discover = ["!tests/unit/test_process_terminal.cpp", "!tests/unit/test_terminal_query.cpp"]
 
 [targets.xlings]
 kind = "bin"
@@ -170,6 +180,15 @@ windows = "llvm@23.1.3"
 # modules are fragile in BOTH directions across these two versions, so the two
 # targets now share one compiler major instead of trading one breakage for the
 # other.
+# The images (design 2026-12-11 §8, §9.2): an openkal target is emitted by clang
+# and lld for every host, its C library openkal-musl and its C++ runtime libc++
+# (the openkal-platform version group). X0 builds them to list what does not yet.
+[target.x86_64-openkal]
+toolchain = "llvm@23.1.3"
+
+[target.aarch64-openkal]
+toolchain = "llvm@23.1.3"
+
 [target.x86_64-linux-musl]
 toolchain = "gcc@16.1.0-musl"
 linkage = "static"
@@ -180,29 +199,43 @@ linkage = "static"
 linkage = "static"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 libs     = { path = "modules/libs" }
 runtime  = { path = "modules/runtime" }
 platform = { path = "modules/platform" }
 home     = { path = "modules/home" }
 i18n     = { path = "modules/i18n" }
 ui       = { path = "modules/ui" }
-cli      = { path = "modules/cli" }
+luban.climodel = { path = "base/kits/climodel" }
+luban.guard    = { path = "base/kits/guard" }      # asking before what cannot be undone
+luban.journal  = { path = "base/kits/journal" }    # one event model, one journal
+luban.diag     = { path = "base/kits/diag" }       # one problem, one object: its text and record
 subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
 carrier  = { path = "modules/carrier" }
 image    = { path = "modules/image" }
-
-[dependencies.compat]
-ftxui      = "6.1.9"
-libarchive = "3.8.7"
-
-[dependencies.mcpplibs]
-xpkg = "0.0.69"
-cmdline = { version = "0.3.0", features = ["agent-skills"] }
-capi.lua = "0.0.3"
+# Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
+compat.ftxui = { version = "7.0.3", features = ["modules"] }
+compat.libarchive = "3.8.7"
+# xlings.toml, the declaration a person writes (design 2026-12-11 §5.3, V20): read and written by toml++.
+marzer.tomlplusplus = "3.4.0"
+mcpplibs.capi.lua = "0.0.3"
+mcpplibs.cmdline = { version = "0.5.0", features = ["agent-skills"] }
+# libarchive as modules, its constants as C++ constants (D25).
+mcpplibs.mwrap.libarchive = "3.8.7.1"
+# The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
+mcpplibs.mwrap.libc = "17.0.0.1"
+mcpplibs.xpkg = { git = "https://github.com/speak-agent/libxpkg.git", branch = "eco/split" }   # 0.0.70 (P1-P3, the declarative elfpatch fix); a version once it is published
 
 [dev-dependencies]
-testkit = { path = "modules/testkit" }
+# The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1, X1).
+mcpplibs.mtest = "0.11.6"
+# The tests branch on mcpplibs.os' platform constants (`if constexpr`, never the preprocessor) and
+# take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc (a dependency above);
+# the system calls below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).
+mcpplibs.os = "0.4.13"
+test-support = { path = "tests/support" }
+luban-test-support = { path = "luban/tests/support" }
 # Tests drive Luban's own modules (stage-0, the luban command); the xlings
 # binary itself never links them.
 luban-system = { path = "luban/os/system" }
@@ -211,7 +244,7 @@ luban-compat = { path = "luban/os/compat" }
 opensal     = { path = "luban/specs/opensal" }
 openhal     = { path = "luban/specs/openhal" }
 openas      = { path = "luban/specs/openas" }
-opencaps    = { path = "luban/specs/opencaps" }
+luban.opencaps = { path = "base/specs/opencaps" }
 openwx      = { path = "luban/specs/openwx" }
 openbus     = { path = "luban/specs/openbus" }
 openhal-host = { path = "luban/kits/openhal-host" }
@@ -222,11 +255,11 @@ xdesk-layout = { path = "luban/xdesk/layout" }
 tray       = { path = "luban/kits/tray" }
 cursorkit  = { path = "luban/kits/cursor" }
 telemetry  = { path = "luban/kits/telemetry" }
-i18nkit    = { path = "luban/kits/i18n" }
+luban.i18nkit = { path = "base/kits/i18n" }
+hostdoor   = { path = "base/kits/hostdoor" }
+hostdoor-host = { path = "base/kits/hostdoor-host" }
+luban.confine = { path = "base/kits/confine" }   # one start into a sandbox (C1)
 xbus       = { path = "luban/services/xbus" }
-
-[dev-dependencies.compat]
-gtest = "1.15.2"
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the
 # instrumented build is several times slower and only the unit suite runs

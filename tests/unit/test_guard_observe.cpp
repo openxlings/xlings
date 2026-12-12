@@ -1,15 +1,18 @@
-// xlings.guard and xlings.observe (modules/runtime, C1): the confirmation token, the Asker
+// luban.guard and luban.journal (base/kits, C1): the confirmation token, the Asker
 // port, the journal and redaction. Both were lifted out of src/core with
 // their behaviour unchanged; these pin that behaviour at the new seam.
-#include <gtest/gtest.h>
-
 import std;
-import xlings.guard;
-import xlings.observe;
-import xlings.libs.json;
+import luban.guard;
+import luban.journal;
+import nlohmann.json;
 
-namespace g = xlings::guard;
-namespace o = xlings::observe;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace g = luban::guard;
+namespace o = luban::journal;
 namespace fs = std::filesystem;
 
 namespace {
@@ -29,110 +32,110 @@ fs::path temp_dir(std::string_view name) {
 
 }  // namespace
 
-TEST(Guard, AutoYesConfirmsWithoutAskingAndRecordsTheSpelling) {
+UTest Guard__AutoYesConfirmsWithoutAskingAndRecordsTheSpelling{"Guard.AutoYesConfirmsWithoutAskingAndRecordsTheSpelling", [] {
     ScriptedAsker asker;
     auto a = g::ask(asker, {.id = "x", .question = "?"}, true, "-y");
-    EXPECT_EQ(a.outcome, g::Outcome::Confirmed);
-    ASSERT_TRUE(a.token);
-    EXPECT_EQ(a.token->how(), "-y");
-    EXPECT_EQ(asker.asked, 0);
-}
+    expect(eq(a.outcome, g::Outcome::Confirmed));
+    expect(fatal(static_cast<bool>(a.token)));
+    expect(eq(a.token->how(), "-y"));
+    expect(eq(asker.asked, 0));
+}};
 
-TEST(Guard, OnlyAnExplicitYesConfirms) {
+UTest Guard__OnlyAnExplicitYesConfirms{"Guard.OnlyAnExplicitYesConfirms", [] {
     ScriptedAsker yes;
     yes.reply = {.kind = g::Reply::Kind::Chosen, .value = "y"};
     auto a = g::ask(yes, {.id = "x", .question = "?"}, false, "-y");
-    EXPECT_EQ(a.outcome, g::Outcome::Confirmed);
-    EXPECT_EQ(a.token->how(), "terminal");
+    expect(eq(a.outcome, g::Outcome::Confirmed));
+    expect(eq(a.token->how(), "terminal"));
 
     ScriptedAsker no;
     no.reply = {.kind = g::Reply::Kind::Chosen, .value = "n"};
-    EXPECT_EQ(g::ask(no, {.id = "x"}, false, "-y").outcome, g::Outcome::Declined);
+    expect(eq(g::ask(no, {.id = "x"}, false, "-y").outcome, g::Outcome::Declined));
 
     ScriptedAsker cancelled;
     cancelled.reply = {.kind = g::Reply::Kind::Cancelled};
-    EXPECT_EQ(g::ask(cancelled, {.id = "x"}, false, "-y").outcome, g::Outcome::Declined);
+    expect(eq(g::ask(cancelled, {.id = "x"}, false, "-y").outcome, g::Outcome::Declined));
 
     ScriptedAsker nobody;
     auto n = g::ask(nobody, {.id = "x"}, false, "-y");
-    EXPECT_EQ(n.outcome, g::Outcome::NobodyToAsk);
-    EXPECT_FALSE(n.token);
-}
+    expect(eq(n.outcome, g::Outcome::NobodyToAsk));
+    expect(!static_cast<bool>(n.token));
+}};
 
-TEST(Guard, IsWithinIsLexical) {
-    EXPECT_TRUE(g::is_within("/h/subos/a/home", "/h/subos/a"));
-    EXPECT_TRUE(g::is_within("/h/subos/a", "/h/subos/a/"));
-    EXPECT_FALSE(g::is_within("/h/subos/ab", "/h/subos/a"));
-    EXPECT_FALSE(g::is_within("/h/subos/a/../b", "/h/subos/a"));
-}
+UTest Guard__IsWithinIsLexical{"Guard.IsWithinIsLexical", [] {
+    expect(static_cast<bool>(g::is_within("/h/subos/a/home", "/h/subos/a")));
+    expect(static_cast<bool>(g::is_within("/h/subos/a", "/h/subos/a/")));
+    expect(!static_cast<bool>(g::is_within("/h/subos/ab", "/h/subos/a")));
+    expect(!static_cast<bool>(g::is_within("/h/subos/a/../b", "/h/subos/a")));
+}};
 
-TEST(Observe, JournalAppendsReadsAndRotates) {
+UTest Observe__JournalAppendsReadsAndRotates{"Observe.JournalAppendsReadsAndRotates", [] {
     auto dir = temp_dir("journal");
     auto file = dir / "logs" / "events.ndjson";
     o::JournalLimits limits{.max_bytes = 200, .keep = 2};
     for (int i = 0; i < 20; ++i)
-        ASSERT_TRUE(o::append_checked(file, {.kind = o::Kind::Lifecycle, .fields = {{"n", i}}}, limits));
-    EXPECT_TRUE(fs::exists(file));
-    EXPECT_TRUE(fs::exists(fs::path(file.string() + ".1")));
-    EXPECT_FALSE(fs::exists(fs::path(file.string() + ".3")));
+        expect(fatal(static_cast<bool>(o::append_checked(file, {.kind = o::Kind::Lifecycle, .fields = {{"n", i}}}, limits))));
+    expect(static_cast<bool>(fs::exists(file)));
+    expect(static_cast<bool>(fs::exists(fs::path(file.string() + ".1"))));
+    expect(!static_cast<bool>(fs::exists(fs::path(file.string() + ".3"))));
     auto lines = o::read(file);
-    ASSERT_FALSE(lines.empty());
-    EXPECT_EQ(lines.back()["n"], 19);
-    EXPECT_EQ(lines.back()["kind"], "lifecycle");
-    EXPECT_TRUE(lines.back().contains("ts"));
+    expect(fatal(!static_cast<bool>(lines.empty())));
+    expect(eq(lines.back()["n"], 19));
+    expect(eq(lines.back()["kind"], "lifecycle"));
+    expect(static_cast<bool>(lines.back().contains("ts")));
     fs::remove_all(dir);
-}
+}};
 
-TEST(Observe, AppendNeverThrowsOnAnUnwritablePath) {
+UTest Observe__AppendNeverThrowsOnAnUnwritablePath{"Observe.AppendNeverThrowsOnAnUnwritablePath", [] {
     // A path whose parent is a regular file cannot be created.
     auto dir = temp_dir("unwritable");
     std::ofstream(dir / "file") << "x";
     const auto file = dir / "file" / "sub" / "events.ndjson";
-    EXPECT_FALSE(o::append_checked(file, {.kind = o::Kind::Ops}));
-    EXPECT_FALSE(o::append_json_checked(file, {{"probe", true}}));
-    EXPECT_NO_THROW(o::append(file, {.kind = o::Kind::Ops}));
+    expect(!static_cast<bool>(o::append_checked(file, {.kind = o::Kind::Ops})));
+    expect(!static_cast<bool>(o::append_json_checked(file, {{"probe", true}})));
+    expect(nothrow([&] { o::append(file, {.kind = o::Kind::Ops}); }));
     fs::remove_all(dir);
-}
+}};
 
-TEST(Observe, RedactionKeepsNamesOnly) {
+UTest Observe__RedactionKeepsNamesOnly{"Observe.RedactionKeepsNamesOnly", [] {
     auto names = o::redact_env({{"GITHUB_TOKEN", "secret-value"}, {"PATH", "/bin"}});
-    EXPECT_EQ(names, (std::vector<std::string>{"GITHUB_TOKEN", "PATH"}));
-    EXPECT_TRUE(o::looks_secret("GITHUB_TOKEN"));
-    EXPECT_TRUE(o::looks_secret("aws_secret_access_key"));
-    EXPECT_FALSE(o::looks_secret("PATH"));
-    EXPECT_FALSE(o::looks_secret("LANG"));
-}
+    expect(eq(names, (std::vector<std::string>{"GITHUB_TOKEN", "PATH"})));
+    expect(static_cast<bool>(o::looks_secret("GITHUB_TOKEN")));
+    expect(static_cast<bool>(o::looks_secret("aws_secret_access_key")));
+    expect(!static_cast<bool>(o::looks_secret("PATH")));
+    expect(!static_cast<bool>(o::looks_secret("LANG")));
+}};
 
-TEST(Observe, DestructiveRecordIsNeverRotatedAndCarriesIdentity) {
+UTest Observe__DestructiveRecordIsNeverRotatedAndCarriesIdentity{"Observe.DestructiveRecordIsNeverRotatedAndCarriesIdentity", [] {
     auto home = temp_dir("destructive");
     o::destructive::set_identity("9.9.9", "xlings subos remove x -y");
     o::destructive::record(home, {.op = "subos-remove", .path = home / "subos" / "x",
                                   .bytes = 10, .files = 1, .confirmedBy = "-y"});
     auto lines = o::read(o::destructive::log_path(home));
-    ASSERT_EQ(lines.size(), 1u);
-    EXPECT_EQ(lines[0]["op"], "subos-remove");
-    EXPECT_EQ(lines[0]["xlings"], "9.9.9");
-    EXPECT_EQ(lines[0]["confirmedBy"], "-y");
-    EXPECT_EQ(o::destructive::human_bytes(2048), "2.0 KB");
+    expect(fatal(eq(lines.size(), 1u)));
+    expect(eq(lines[0]["op"], "subos-remove"));
+    expect(eq(lines[0]["xlings"], "9.9.9"));
+    expect(eq(lines[0]["confirmedBy"], "-y"));
+    expect(eq(o::destructive::human_bytes(2048), "2.0 KB"));
     fs::remove_all(home);
-}
+}};
 
-TEST(Observe, FailedRotationDoesNotPretendToStoreAnEvent) {
+UTest Observe__FailedRotationDoesNotPretendToStoreAnEvent{"Observe.FailedRotationDoesNotPretendToStoreAnEvent", [] {
     auto dir = temp_dir("rotation-error");
     auto file = dir / "events.ndjson";
-    ASSERT_TRUE(o::append_checked(file, {.fields = {{"original", true}}}));
+    expect(fatal(static_cast<bool>(o::append_checked(file, {.fields = {{"original", true}}}))));
     fs::create_directories(dir / "events.ndjson.1");
     std::ofstream(dir / "events.ndjson.1" / "keep") << "existing evidence";
-    EXPECT_FALSE(o::append_checked(file, {.fields = {{"next", true}}},
-                                    {.max_bytes = 1, .keep = 1}));
+    expect(!static_cast<bool>(o::append_checked(file, {.fields = {{"next", true}}},
+                                    {.max_bytes = 1, .keep = 1})));
     const auto lines = o::read(file, false);
-    ASSERT_EQ(lines.size(), 1u);
-    EXPECT_TRUE(lines.front().contains("original"));
+    expect(fatal(eq(lines.size(), 1u)));
+    expect(static_cast<bool>(lines.front().contains("original")));
     fs::remove_all(dir);
-}
+}};
 
-TEST(Observe, ADeviceThatOpensButCannotFlushReportsFailure) {
-    if (!fs::exists("/dev/full")) GTEST_SKIP() << "requires a full-device fixture";
-    EXPECT_FALSE(o::append_json_checked("/dev/full", {{"probe", true}}, {.max_bytes = 0}));
-    EXPECT_NO_THROW(o::append_json("/dev/full", {{"probe", true}}, {.max_bytes = 0}));
-}
+UTest Observe__ADeviceThatOpensButCannotFlushReportsFailure{"Observe.ADeviceThatOpensButCannotFlushReportsFailure", [] {
+    if (!fs::exists("/dev/full")) skip((std::ostringstream{} << "requires a full-device fixture").str());
+    expect(!static_cast<bool>(o::append_json_checked("/dev/full", {{"probe", true}}, {.max_bytes = 0})));
+    expect(nothrow([&] { o::append_json("/dev/full", {{"probe", true}}, {.max_bytes = 0}); }));
+}};

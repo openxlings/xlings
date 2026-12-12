@@ -1,11 +1,14 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.platform;
+import xlings.subos.door;
 
-namespace tk = xlings::testkit;
+import mcpplibs.os;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 
 // Inside a Luban system "this subos" is the system itself (design 2026-10-16
 // L §9). A machine's shim read its home's activeSubos -- `default`, the
@@ -20,30 +23,29 @@ std::string active_line_(const tk::RunResult& r) {
 }
 }  // namespace
 
-XTEST(CurrentSystem, InsideARootTheSystemNamesItselfAsTheCurrentSubos, .area = "subos",
-      .covers = {"LUBAN-CURRENT-SYSTEM"}) {
+UTest CurrentSystem__InsideARootTheSystemNamesItselfAsTheCurrentSubos{"CurrentSystem.InsideARootTheSystemNamesItselfAsTheCurrentSubos", tag{"area:subos"}, clause{"LUBAN-CURRENT-SYSTEM"}, [] {
     auto home = tk::Home::isolated("current-system");
-    ASSERT_EQ(home.xlings({"subos", "new", "sys1", "-y"}).exit_code, 0);
-    ASSERT_EQ(home.xlings({"subos", "new", "sys2", "-y"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "sys1", "-y"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "sys2", "-y"}).exit_code, 0)));
 
     const auto outside = home.xlings({"subos", "list"});
-    ASSERT_EQ(outside.exit_code, 0) << outside.out << outside.err;
-    EXPECT_EQ(active_line_(outside).find("sys2"), std::string::npos) << outside.out;
+    expect(fatal(eq(outside.exit_code, 0))) << outside.out << outside.err;
+    expect(eq(active_line_(outside).find("sys2"), std::string::npos)) << outside.out;
 
     const auto inside = home.xlings({"subos", "list"}, {{"XLINGS_ROOT_INSTANCE", "sys2"}});
-    ASSERT_EQ(inside.exit_code, 0) << inside.out << inside.err;
-    EXPECT_NE(active_line_(inside).find("sys2"), std::string::npos) << inside.out;
-}
+    expect(fatal(eq(inside.exit_code, 0))) << inside.out << inside.err;
+    expect(ne(active_line_(inside).find("sys2"), std::string::npos)) << inside.out;
+}};
 
-XTEST(CurrentSystem, AnExplicitActiveSubosStillWins, .area = "subos", .covers = {"LUBAN-CURRENT-SYSTEM"}) {
+UTest CurrentSystem__AnExplicitActiveSubosStillWins{"CurrentSystem.AnExplicitActiveSubosStillWins", tag{"area:subos"}, clause{"LUBAN-CURRENT-SYSTEM"}, [] {
     auto home = tk::Home::isolated("current-system-explicit");
-    ASSERT_EQ(home.xlings({"subos", "new", "sys1", "-y"}).exit_code, 0);
-    ASSERT_EQ(home.xlings({"subos", "new", "sys2", "-y"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "sys1", "-y"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "sys2", "-y"}).exit_code, 0)));
     const auto r = home.xlings({"subos", "list"},
                                {{"XLINGS_ROOT_INSTANCE", "sys2"}, {"XLINGS_ACTIVE_SUBOS", "sys1"}});
-    ASSERT_EQ(r.exit_code, 0) << r.out << r.err;
-    EXPECT_NE(active_line_(r).find("sys1"), std::string::npos) << r.out;
-}
+    expect(fatal(eq(r.exit_code, 0))) << r.out << r.err;
+    expect(ne(active_line_(r).find("sys1"), std::string::npos)) << r.out;
+}};
 
 // A regular user in a system whose home is root's has a home of their own
 // (design 2026-10-16 L §8): `xlings install` there needs no root.
@@ -67,25 +69,25 @@ struct ReadOnly {
 };
 }  // namespace
 
-XTEST(CurrentSystem, ARegularUserInASystemHasAHomeOfTheirOwn, .area = "subos", .covers = {"LUBAN-USER-LAYER"}) {
-    if constexpr (!xlings::platform::is_linux) GTEST_SKIP() << "Luban systems are Linux";
-    if (xlings::platform::is_root()) GTEST_SKIP() << "root writes every home";
+UTest CurrentSystem__ARegularUserInASystemHasAHomeOfTheirOwn{"CurrentSystem.ARegularUserInASystemHasAHomeOfTheirOwn", tag{"area:subos"}, clause{"LUBAN-USER-LAYER"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes every home").str());
     auto home = tk::Home::isolated("user-layer");
     const auto system = home.root() / "system";
     const std::map<std::string, std::string> asSystem{{"XLINGS_HOME", system.string()}};
-    ASSERT_EQ(home.xlings({"subos", "new", "sys", "-y"}, asSystem).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "sys", "-y"}, asSystem).exit_code, 0)));
     ReadOnly guard(system);
     auto inSystem = asSystem;
     inSystem["XLINGS_ROOT_INSTANCE"] = "sys";
     const auto inside = home.xlings({"config"}, inSystem);
-    ASSERT_EQ(inside.exit_code, 0) << inside.transcript();
-    EXPECT_NE(home_line_(inside).find(home.dir().string()), std::string::npos) << inside.out;
+    expect(fatal(eq(inside.exit_code, 0))) << inside.transcript();
+    expect(ne(home_line_(inside).find(home.dir().string()), std::string::npos)) << inside.out;
     // In a sandbox the broker installs into the system: the home stays.
     auto sandboxed = inSystem;
     sandboxed["XLINGS_SUBOS_MODE"] = "sandbox";
     const auto there = home.xlings({"config"}, sandboxed);
-    EXPECT_NE(home_line_(there).find(system.string()), std::string::npos) << there.out;
+    expect(ne(home_line_(there).find(system.string()), std::string::npos)) << there.out;
     // Outside a system a read-only home is only read-only.
     const auto outside = home.xlings({"config"}, asSystem);
-    EXPECT_NE(home_line_(outside).find(system.string()), std::string::npos) << outside.out;
-}
+    expect(ne(home_line_(outside).find(system.string()), std::string::npos)) << outside.out;
+}};

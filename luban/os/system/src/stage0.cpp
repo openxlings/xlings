@@ -2,7 +2,7 @@
 module luban.stage0;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.subos.boot;
 import xlings.subos.root_etc;

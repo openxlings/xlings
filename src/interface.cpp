@@ -11,13 +11,14 @@ module xlings.interface;
 
 import std;
 import mcpplibs.cmdline;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.runtime;
-import xlings.observe;
+import luban.journal;
 import xlings.core.xim.index;
 import xlings.core.config;
 import xlings.core.home;
+import xlings.core.diag;
 
 namespace xlings::interface {
 
@@ -152,7 +153,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "package_extensions", "domain_relayed", "installed_only", "user_views", "needs_root", "subos_env", "install_into_subos",
                                                    "package_versions", "domain_check", "store_roots",
                                                    "step_outcomes", "hook_notices", "update_available",
-                                                   "machine_rule"}}}).dump()
+                                                   "machine_rule", "diagnostics"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }
@@ -259,43 +260,16 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     CancellationToken token;
     InterfaceSession session(stream, token);
     // A caller that stops the call (a window's cancel, design 2026-10-21
-    // §7.3) sends SIGTERM: the capability ends at its next safe point, says
-    // so (E_CANCELLED, 130), and what it made is left consistent -- the
-    // caller kills only what does not end in time.
-    //
-    // The watcher also polls `callEnded`, which the end of the call writes
-    // to: polled alone in 200 ms slices, it held every call open for up to
-    // 200 ms after the capability had returned.
-    struct WakePipe_ {
-        std::array<int, 2> fds { -1, -1 };
-        ~WakePipe_() { for (int fd : fds) if (fd >= 0) platform::close_fd(fd); }
-    } callEnded;
-    std::atomic<bool> callDone{false};
-    std::jthread terminated;
-    if constexpr (!platform::is_windows) {
-        if (auto p = platform::make_pipe()) callEnded.fds = *p;
-        if (const int pipe = platform::route_signals({platform::sig::terminate}, {}); pipe >= 0)
-            terminated = std::jthread([&token, &callDone, pipe, wake = callEnded.fds[0]] {
-                while (!callDone.load()) {
-                    std::array<platform::PollFd, 2> p{{{.fd = pipe}, {.fd = wake}}};
-                    platform::poll_fds(std::span(p.data(), wake >= 0 ? 2 : 1), wake >= 0 ? -1 : 200);
-                    for (const int s : platform::pending_signals())
-                        if (s == platform::sig::terminate) {
-                            observe::ops::event("cancelled", {{"by", "SIGTERM"}});
-                            xlings::request_stop();
-                            token.cancel();
-                        }
-                }
-            });
-    }
-    struct DoneOnExit_ {
-        std::atomic<bool>& done;
-        int wake;
-        ~DoneOnExit_() {
-            done.store(true);
-            if (wake >= 0) platform::write_fd(wake, "x");
-        }
-    } doneOnExit{callDone, callEnded.fds[1]};
+    // §7.3) asks this program to end -- SIGTERM, or a console's close: the
+    // capability ends at its next safe point, says so (E_CANCELLED, 130), and
+    // what it made is left consistent; the caller kills only what does not end
+    // in time. The program's stop word (reference architecture D36), so the
+    // request reaches it on every system, with no thread and no pipe of its own.
+    std::stop_callback cancelled(platform::stop_token(), [&token] {
+        luban::journal::ops::event("cancelled", {{"by", "request"}});
+        xlings::request_stop();
+        token.cancel();
+    });
     int listener_id = stream.on_event([&session](const Event& e) {
         session.emit_event(e);
     });
@@ -332,8 +306,15 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
         [emit_index_step](std::string_view, const xim::BracketedStep& step) {
             emit_index_step(step);
         });
+    // Every note, warning and refusal the capability says, as its whole record (X2d).
+    diag::set_observer([&session](const diag::Diagnostic& d) {
+        session.emit_event(Event{DataEvent{"diagnostic", diag::to_json(d).dump()}});
+    });
     struct ObserverReset_ {
-        ~ObserverReset_() { xim::set_index_build_observer({}); }
+        ~ObserverReset_() {
+            xim::set_index_build_observer({});
+            diag::set_observer({});
+        }
     } observerReset;
     platform::StdoutCapture stdoutCapture([&session, emit_index_step](std::string_view line) {
         if (auto step = xim::parse_bracketed_step(line)) {
@@ -413,23 +394,18 @@ InterfaceSession::InterfaceSession(EventStream& stream, CancellationToken& token
     // capability's execution: this is the only fd every line this session
     // writes will ever use, so redirecting fd 1 later cannot affect it.
     wireFd_ = platform::dup_stdout_fd();
-    if constexpr (platform::is_posix) {
-        if (auto p = platform::make_pipe()) stopPipe_ = *p;
-    }
     heartbeat_thread_ = std::jthread([this](std::stop_token st) { heartbeat_loop_(st); });
     stdin_thread_     = std::jthread([this](std::stop_token st) { stdin_loop_(st); });
 }
 
 InterfaceSession::~InterfaceSession() {
-    // The stop request wakes the heartbeat through its condition variable;
-    // the byte on the pipe wakes a stdin reader blocked in poll. Joined here,
-    // before the pipe is closed, rather than by the members' destructors.
+    // The stop request wakes the heartbeat through its condition variable; the
+    // stdin reader sees it within one bounded read. Joined here, before the
+    // wire is closed, rather than by the members' destructors.
     if (heartbeat_thread_.joinable()) heartbeat_thread_.request_stop();
     if (stdin_thread_.joinable())     stdin_thread_.request_stop();
-    if (stopPipe_[1] >= 0) platform::write_fd(stopPipe_[1], "x");
     if (heartbeat_thread_.joinable()) heartbeat_thread_.join();
     if (stdin_thread_.joinable())     stdin_thread_.join();
-    for (int fd : stopPipe_) if (fd >= 0) platform::close_fd(fd);
     platform::close_fd(wireFd_);
 }
 
@@ -500,26 +476,29 @@ void InterfaceSession::heartbeat_loop_(std::stop_token st) {
 }
 
 void InterfaceSession::stdin_loop_(std::stop_token st) {
-    if (platform::is_posix && stopPipe_[0] >= 0) {
-        // Polled beside the stop pipe, so a stop request is seen at once
-        // rather than at the next line or the next timeout.
-        while (!st.stop_requested()) {
-            std::array<platform::PollFd, 2> fds{ platform::PollFd{ 0 }, platform::PollFd{ stopPipe_[0] } };
-            if (platform::poll_fds(fds, -1) <= 0) continue;
-            if (fds[1].readable || fds[1].closed) return;
-            auto& in = fds[0];
-            if (in.closed && !in.readable) return;
-            if (!in.readable) continue;
-            std::string line;
-            if (!std::getline(std::cin, line)) return;
-            handle_stdin_line_(line);
+    // Read in bounded chunks, so a stop request is seen within one bound
+    // rather than at the next line; every system reads its input so.
+    std::string pending;
+    while (!st.stop_requested()) {
+        auto chunk = platform::read_input_for(std::chrono::milliseconds(100));
+        if (!chunk) break;                      // no bounded read here: lines below
+        if (!*chunk) continue;                  // nothing within the bound
+        if ((*chunk)->empty()) {                // the end of input
+            if (!pending.empty()) handle_stdin_line_(pending);
+            return;
         }
-    } else {
-        std::string line;
-        while (!st.stop_requested() && std::getline(std::cin, line)) {
+        pending += **chunk;
+        for (auto nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
+            std::string line = pending.substr(0, nl);
+            pending.erase(0, nl + 1);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             handle_stdin_line_(line);
+            if (st.stop_requested()) return;
         }
     }
+    if (st.stop_requested()) return;
+    std::string line;
+    while (!st.stop_requested() && std::getline(std::cin, line)) handle_stdin_line_(line);
 }
 
 void InterfaceSession::handle_stdin_line_(std::string_view line) {

@@ -1,14 +1,16 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
+import xlings.subos.door;
 import xlings.store;
 import xlings.core.profile;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace st = xlings::store;
 using Json = nlohmann::json;
@@ -52,9 +54,8 @@ struct Store {
 
 }  // namespace
 
-XTEST(StoreGc, AViewLinkADependencyClosureAndARootEachKeepTheirPayload,
-      .area = "store", .covers = {"STORE-GC-REFERENCES"}) {
-    if constexpr (!tk::is_posix) GTEST_SKIP() << "the fixture's links are symbolic links";
+UTest StoreGc__AViewLinkADependencyClosureAndARootEachKeepTheirPayload{"StoreGc.AViewLinkADependencyClosureAndARootEachKeepTheirPayload", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+    if constexpr (!tk::is_posix) skip((std::ostringstream{} << "the fixture's links are symbolic links").str());
     Store s("store-gc-references");
     const auto viewed = s.payload("scode-x-linux-headers", "5.11.1");
     const auto rooted = s.payload("xim-x-gcc", "16.1.0");
@@ -72,23 +73,22 @@ XTEST(StoreGc, AViewLinkADependencyClosureAndARootEachKeepTheirPayload,
     // A root whose payload is gone.
     const auto dangling = s.root("mcpp", "xim-x-gone", "9.9.9");
 
-    EXPECT_EQ(xlings::profile::gc(s.home.dir(), /*dryRun=*/true), 0);
-    EXPECT_TRUE(fs::is_symlink(dangling)) << "a dry run changes nothing";
-    EXPECT_TRUE(fs::exists(garbage));
+    expect(eq(xlings::profile::gc(s.home.dir(), /*dryRun=*/true), 0));
+    expect(static_cast<bool>(fs::is_symlink(dangling))) << "a dry run changes nothing";
+    expect(static_cast<bool>(fs::exists(garbage)));
 
-    EXPECT_EQ(xlings::profile::gc(s.home.dir(), /*dryRun=*/false), 0);
+    expect(eq(xlings::profile::gc(s.home.dir(), /*dryRun=*/false), 0));
     for (const auto& kept : {viewed, rooted, depended, deeper})
-        EXPECT_TRUE(fs::exists(kept / "share/sentinel")) << kept;
-    EXPECT_FALSE(fs::exists(garbage)) << "nothing references it";
-    EXPECT_TRUE(fs::is_symlink(root));
+        expect(static_cast<bool>(fs::exists(kept / "share/sentinel"))) << kept;
+    expect(!static_cast<bool>(fs::exists(garbage))) << "nothing references it";
+    expect(static_cast<bool>(fs::is_symlink(root)));
     std::error_code ec;
-    EXPECT_FALSE(fs::is_symlink(fs::symlink_status(dangling, ec))) << "a dangling root is removed";
-}
+    expect(!static_cast<bool>(fs::is_symlink(fs::symlink_status(dangling, ec)))) << "a dangling root is removed";
+}};
 
-XTEST(StoreGc, RootsThatCannotBeReadRefuseTheCollection,
-      .area = "store", .covers = {"STORE-GC-REFERENCES"}) {
-    if constexpr (!tk::is_posix) GTEST_SKIP() << "permissions are POSIX's";
-    if (xlings::platform::is_root()) GTEST_SKIP() << "root reads a directory whatever its mode";
+UTest StoreGc__RootsThatCannotBeReadRefuseTheCollection{"StoreGc.RootsThatCannotBeReadRefuseTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+    if constexpr (!tk::is_posix) skip((std::ostringstream{} << "permissions are POSIX's").str());
+    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root reads a directory whatever its mode").str());
     Store s("store-gc-unreadable-roots");
     const auto rooted = s.payload("xim-x-gcc", "16.1.0");
     (void)s.root("mcpp", "xim-x-gcc", "16.1.0");
@@ -96,25 +96,23 @@ XTEST(StoreGc, RootsThatCannotBeReadRefuseTheCollection,
     fs::permissions(owner, fs::perms::none, fs::perm_options::replace);
     const int rc = xlings::profile::gc(s.home.dir(), /*dryRun=*/false);
     fs::permissions(owner, fs::perms::owner_all, fs::perm_options::replace);
-    EXPECT_EQ(rc, 1) << "could not read is not references nothing";
-    EXPECT_TRUE(fs::exists(rooted / "share/sentinel"));
-}
+    expect(eq(rc, 1)) << "could not read is not references nothing";
+    expect(static_cast<bool>(fs::exists(rooted / "share/sentinel")));
+}};
 
-XTEST(StoreGc, AnUnreadableInstallRecordRefusesTheCollection,
-      .area = "store", .covers = {"STORE-GC-REFERENCES"}) {
-    if constexpr (!tk::is_posix) GTEST_SKIP() << "the fixture's links are symbolic links";
+UTest StoreGc__AnUnreadableInstallRecordRefusesTheCollection{"StoreGc.AnUnreadableInstallRecordRefusesTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+    if constexpr (!tk::is_posix) skip((std::ostringstream{} << "the fixture's links are symbolic links").str());
     Store s("store-gc-unreadable-record");
     const auto rooted = s.payload("xim-x-gcc", "16.1.0");
     const auto unused = s.payload("xim-x-unused", "1.0.0");
     (void)s.root("mcpp", "xim-x-gcc", "16.1.0");
     tk::write_file(rooted / ".xlings-resolution.json", "{not json");
-    EXPECT_EQ(xlings::profile::gc(s.home.dir(), /*dryRun=*/false), 1);
-    EXPECT_TRUE(fs::exists(unused / "share/sentinel")) << "a refusal removes nothing";
-}
+    expect(eq(xlings::profile::gc(s.home.dir(), /*dryRun=*/false), 1));
+    expect(static_cast<bool>(fs::exists(unused / "share/sentinel"))) << "a refusal removes nothing";
+}};
 
-XTEST(StoreGc, ARootNamesItsPayloadByItsTarget,
-      .area = "store", .covers = {"STORE-GC-REFERENCES"}) {
-    if constexpr (!tk::is_posix) GTEST_SKIP() << "the fixture's links are symbolic links";
+UTest StoreGc__ARootNamesItsPayloadByItsTarget{"StoreGc.ARootNamesItsPayloadByItsTarget", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+    if constexpr (!tk::is_posix) skip((std::ostringstream{} << "the fixture's links are symbolic links").str());
     Store s("store-gc-root-scan");
     const auto payload = s.payload("xim-x-gcc", "16.1.0");
     (void)s.root("mcpp", "xim-x-gcc", "16.1.0");
@@ -122,13 +120,13 @@ XTEST(StoreGc, ARootNamesItsPayloadByItsTarget,
     tk::write_file(s.home.dir() / "data/roots/mcpp/notes.txt", "x");
     fs::create_symlink(payload / "share/sentinel", s.home.dir() / "data/roots/mcpp/inside@1");
     auto scan = st::read_roots(s.home.dir() / "data");
-    ASSERT_TRUE(scan) << scan.error();
-    ASSERT_EQ(scan->live.size(), 1u);
-    EXPECT_EQ(scan->live.front().owner, "mcpp");
-    EXPECT_EQ(st::payload_key(scan->live.front().payload), "xim-x-gcc/16.1.0");
-    EXPECT_EQ(scan->ignored.size(), 2u);
-    EXPECT_TRUE(scan->dangling.empty());
+    expect(fatal(static_cast<bool>(scan))) << scan.error();
+    expect(fatal(eq(scan->live.size(), 1u)));
+    expect(eq(scan->live.front().owner, "mcpp"));
+    expect(eq(st::payload_key(scan->live.front().payload), "xim-x-gcc/16.1.0"));
+    expect(eq(scan->ignored.size(), 2u));
+    expect(static_cast<bool>(scan->dangling.empty()));
     auto none = st::read_roots(s.home.dir() / "absent");
-    ASSERT_TRUE(none);
-    EXPECT_TRUE(none->live.empty());
-}
+    expect(fatal(static_cast<bool>(none)));
+    expect(static_cast<bool>(none->live.empty()));
+}};

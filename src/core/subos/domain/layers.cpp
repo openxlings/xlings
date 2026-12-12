@@ -1,7 +1,7 @@
 module xlings.core.home.layers;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.situation;
 import xlings.core.home;
 import xlings.core.home.evidence;
@@ -14,7 +14,6 @@ import xlings.core.xim.payload;
 
 namespace xlings::home::layers {
 
-#if !defined(_MSC_VER)  // platform-if-ok: compiler, not platform: GCC/MSVC module special members
 Snapshot::Snapshot() : home{}, sourceHome{}, logicalHome{}, scope{}, versions(xvm::empty_version_db()), workspace{} {}
 Snapshot::~Snapshot() {}
 Snapshot::Snapshot(const Snapshot& other) : home(other.home), sourceHome(other.sourceHome), logicalHome(other.logicalHome), scope(other.scope), versions(other.versions), workspace(other.workspace) {}
@@ -67,7 +66,6 @@ BorrowPlan& BorrowPlan::operator=(BorrowPlan&& other) {
     }
     return *this;
 }
-#endif
 namespace {
 
 std::expected<fs::path, std::string> payload_root_(const fs::path& home, const fs::path& path) {

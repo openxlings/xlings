@@ -1,7 +1,8 @@
 export module xlings.subos.broker;
 
 import std;
-import xlings.libs.json;
+import mcpplibs.os;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 export import xlings.subos.situation;
@@ -19,7 +20,13 @@ export namespace xlings::subos::broker {
 
 namespace fs = std::filesystem;
 
-inline constexpr std::string_view kSocketInside = "/run/xlings/broker.sock";   // as xlings.subos.situation knows it
+// The supervisor's name, bound into a sandbox with a view of its own (a
+// mcpplibs.os channel, session family design S4); as xlings.subos.situation
+// knows it.
+inline constexpr std::string_view kNameInside = "/run/xlings/broker";
+// A machine's agent, and a supervisor started by an xlings before 2026.12:
+// a local socket (COMPAT: 2027.4 for the supervisor's).
+inline constexpr std::string_view kSocketInside = "/run/xlings/broker.sock";
 // Where a sandbox without a view of its own (Landlock) finds it: the host
 // path, named by this variable.
 inline constexpr std::string_view kSocketEnv = "XLINGS_BROKER_SOCKET";
@@ -59,10 +66,12 @@ Verdict judge(const HomeView& home, const policy::Policy& p, std::string_view in
 
 // ── inside: the client ───────────────────────────────────────────────
 
-// Send the command and this process's stdio (or `stdio`: three descriptors);
-// returns the exit code. `quiet_refusal`: a refusal (exit 13) prints nothing
-// -- the caller has a way of its own (clipboard copy: the terminal).
-int forward(std::span<const std::string> argv, std::span<const int> stdio = {}, bool quiet_refusal = false);
+// Send the command and this process's standard streams (or `stdio`: three
+// streams to hand over instead); returns the exit code. `quiet_refusal`: a
+// refusal (exit 13) prints nothing -- the caller has a way of its own
+// (clipboard copy: the terminal).
+int forward(std::span<const std::string> argv,
+            std::span<const mcpplibs::os::channel::stream* const> stdio = {}, bool quiet_refusal = false);
 
 // ── outside: the queue of requests waiting for the owner ─────────────
 

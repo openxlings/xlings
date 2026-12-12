@@ -1,12 +1,13 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 // xlings#711: a payload carrying the sweep fingerprint that the version
@@ -66,7 +67,7 @@ tk::Home seeded_home() {
             {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}}.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    EXPECT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(eq(home.xlings({"self", "init"}).exit_code, 0));
     return home;
 }
 
@@ -87,9 +88,7 @@ std::string why(const tk::RunResult& r) {
 
 }  // namespace
 
-XTEST(DoctorSweptUnregistered, OneFixConvergesAndTheDirectoryIsAFreshInstall,
-      .area = "self", .cost = tk::Cost::Medium, .covers = {"DOCTOR-SWEPT-UNREGISTERED", "DOCTOR-LADDER"},
-      .requires_ = {"xlings-bin"}) {
+E2E DoctorSweptUnregistered__OneFixConvergesAndTheDirectoryIsAFreshInstall{"DoctorSweptUnregistered.OneFixConvergesAndTheDirectoryIsAFreshInstall", tag{"area:self"}, tag{"medium"}, clause{"DOCTOR-SWEPT-UNREGISTERED"}, clause{"DOCTOR-LADDER"}, cap::xlings_bin, [] {
     auto home = seeded_home();
     const auto payload = home.dir() / "data/xpkgs/fixture-x-swept/1.0.0";
     // The payload as the sweep left it, never installed through this home: no
@@ -99,33 +98,32 @@ XTEST(DoctorSweptUnregistered, OneFixConvergesAndTheDirectoryIsAFreshInstall,
     tk::write_file(payload / "zlib-1.3.2.tar.gz.lock", "");
 
     const auto found = home.xlings({"self", "doctor"});
-    ASSERT_NE(found.exit_code, 0) << found.transcript();
-    ASSERT_NE(found.transcript().find("swept payload"), std::string::npos) << found.transcript();
+    expect(fatal(ne(found.exit_code, 0))) << found.transcript();
+    expect(fatal(ne(found.transcript().find("swept payload"), std::string::npos))) << found.transcript();
 
     const auto fixed = home.xlings({"self", "doctor", "--fix", "-y"});
-    EXPECT_EQ(fixed.exit_code, 0) << why(fixed);
+    expect(eq(fixed.exit_code, 0)) << why(fixed);
     // The directory is a fresh install's: the sweep's files are gone, the
     // package's own is back.
-    EXPECT_FALSE(fs::exists(payload / "zlib-1.3.2.tar.gz")) << fixed.transcript();
-    EXPECT_FALSE(fs::exists(payload / "zlib-1.3.2.tar.gz.lock")) << fixed.transcript();
-    ASSERT_TRUE(fs::exists(payload / "bin/swept")) << fixed.transcript();
-    EXPECT_NE(tk::read_file(payload / "bin/swept").find("echo swept"), std::string::npos);
+    expect(!static_cast<bool>(fs::exists(payload / "zlib-1.3.2.tar.gz"))) << fixed.transcript();
+    expect(!static_cast<bool>(fs::exists(payload / "zlib-1.3.2.tar.gz.lock"))) << fixed.transcript();
+    expect(fatal(static_cast<bool>(fs::exists(payload / "bin/swept")))) << fixed.transcript();
+    expect(ne(tk::read_file(payload / "bin/swept").find("echo swept"), std::string::npos));
 
     const auto again = home.xlings({"self", "doctor"});
-    EXPECT_EQ(again.exit_code, 0) << again.transcript();
-    EXPECT_EQ(again.transcript().find("swept payload"), std::string::npos) << again.transcript();
-}
+    expect(eq(again.exit_code, 0)) << again.transcript();
+    expect(eq(again.transcript().find("swept payload"), std::string::npos)) << again.transcript();
+}};
 
 // The installer, not the recipe, deletes the directory a removal takes out:
 // after the hook, whatever the hook did. A recipe whose hook reclaims nothing
 // leaves nothing behind.
-XTEST(DoctorSweptUnregistered, RemovalDeletesTheDirectoryAfterTheHook,
-      .area = "xim", .covers = {"DOCTOR-SWEPT-UNREGISTERED"}, .requires_ = {"xlings-bin"}) {
+E2E DoctorSweptUnregistered__RemovalDeletesTheDirectoryAfterTheHook{"DoctorSweptUnregistered.RemovalDeletesTheDirectoryAfterTheHook", tag{"area:xim"}, clause{"DOCTOR-SWEPT-UNREGISTERED"}, cap::xlings_bin, [] {
     auto home = seeded_home();
     const auto payload = home.dir() / "data/xpkgs/fixture-x-swept/1.0.0";
     tk::write_file(payload / "bin/swept", "stale\n");
     tk::write_file(payload / "leftover.txt", "x");
     const auto removed = home.xlings({"remove", "fixture:swept@1.0.0", "--force", "-y"});
-    EXPECT_EQ(removed.exit_code, 0) << removed.transcript();
-    EXPECT_FALSE(fs::exists(payload)) << removed.transcript();
-}
+    expect(eq(removed.exit_code, 0)) << removed.transcript();
+    expect(!static_cast<bool>(fs::exists(payload))) << removed.transcript();
+}};

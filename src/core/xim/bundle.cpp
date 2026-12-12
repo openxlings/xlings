@@ -107,6 +107,9 @@ struct Collected {
     std::vector<diag::Fact> skipped;   // a node that downloads no archive a bundle can carry
 };
 
+// The package of a `name@version` key: what `info` takes.
+std::string bare_(const std::string& key) { return key.substr(0, key.find('@')); }
+
 Collected collect_(const InstallPlan& plan, const std::string& platform, const std::string& arch,
                    const DownloaderConfig& dlConfig) {
     Collected out;
@@ -230,7 +233,8 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
             .summary = std::format("{} package{} cannot be downloaded for {}", collected.refused.size(),
                                    collected.refused.size() == 1 ? "" : "s", host),
             .facts = collected.refused,
-            .actions = {{"choose another version or host", "xlings info <package> --all-versions"}},
+            .actions = {{"choose another version or host",
+                         std::format("xlings info {} --all-versions", bare_(collected.refused.front().label))}},
             .nothingChanged = true,
         });
         return 1;
@@ -241,7 +245,8 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
             .code = "xim.download_not_carried",
             .summary = "what the bundle does not carry; an install takes it from elsewhere",
             .facts = collected.skipped,
-            .actions = {{"install them where a network is", "xlings install <package>"}},
+            .actions = {{"install them where a network is",
+                         std::format("xlings install {}", collected.skipped.front().label)}},
         });
     }
 

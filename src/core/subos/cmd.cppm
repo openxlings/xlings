@@ -3,7 +3,7 @@ export module xlings.core.subos;
 import std;
 
 import xlings.core.config;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.runtime;
@@ -216,7 +216,7 @@ inline int prepare_entry_(const std::string& name, EventStream& stream) {
 inline std::string rebuild_path_for_subos_(const std::string& orig_path,
                                           const fs::path& home_dir,
                                           const fs::path& new_bin) {
-    constexpr char SEP = platform::PATH_SEPARATOR;
+    const char SEP = platform::path_separator();
     auto subos_root = (home_dir / "subos").string();
     std::string out;
     out.reserve(orig_path.size() + new_bin.string().size() + 1);

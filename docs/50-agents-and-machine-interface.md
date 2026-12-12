@@ -45,6 +45,12 @@ effect (`read`, `reversible`, `irreversible`, `external`) and scope (`home`,
 help to read, and exits 2; another package manager's verb (`uninstall`, `add`,
 `upgrade`) is answered with xlings's command, never run.
 
+Every diagnostic has a stable code, listed with its ways out in
+[Diagnostic codes](generated/diagnostic-codes.md) (`xlings --diagnostic-codes-json`). In agent
+mode the first line starts with the code; each way's command runs as written.
+`XLINGS_TRACE=diag` writes each diagnostic's whole record (code, facts, actions) to stderr as one
+JSON line, and the interface carries it as the `diagnostic` event.
+
 ## Exit status
 
 | status | meaning |

@@ -1,7 +1,7 @@
 module xlings.core.xself.doctor;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.core.entry_binary;
 import xlings.subos.home_view;

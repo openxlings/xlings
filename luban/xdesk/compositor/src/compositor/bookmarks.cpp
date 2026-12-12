@@ -103,7 +103,7 @@ void Server::update_bookmarks() {
                     View* v = view_of(it.window);
                     b.label = v ? name_of(*v) : std::string("?");
                 } else if (const auto* w = lay.workspace_info(it.workspace)) {
-                    b.label = w->name.empty() ? i18n::trf("Workspace {}", w->id) : std::format("{} · {}", w->id, w->name);
+                    b.label = w->name.empty() ? luban::i18n::trf("Workspace {}", w->id) : std::format("{} · {}", w->id, w->name);
                     b.colour = draw::Color::rgb(w->color);
                 }
             }

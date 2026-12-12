@@ -7,9 +7,9 @@
 module luban.cli;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
-import xlings.observe;
+import luban.journal;
 import luban.service;
 import luban.service.archive;
 import luban.vm;
@@ -122,7 +122,7 @@ int logs(const svc::Context& c, std::string_view name, std::optional<std::string
         std::vector<std::pair<std::string, std::string>> files;
         for (const auto& p : pieces) files.emplace_back(p.name, p.bytes);
         // Its status, as luban status --json says it; and its desktop's, when it runs.
-        Json status{{"name", name}, {"gathered", xlings::observe::utc_now()}, {"apps", listed}};
+        Json status{{"name", name}, {"gathered", luban::journal::utc_now()}, {"apps", listed}};
         if (auto d = vm::desktop(c.home, name, {{"op", "status"}})) status["desktop"] = *d;
         files.emplace_back("status.json", status.dump(2));
         if (screenshot && node)

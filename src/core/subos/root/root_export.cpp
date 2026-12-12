@@ -9,7 +9,7 @@ import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.platform.stream;
@@ -27,7 +27,7 @@ import xlings.subos.root_check;
 import xlings.subos.library_cache;
 import xlings.subos.roles;
 import xlings.subos.boot;
-import xlings.observe;
+import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.xself;
 import xlings.core.xim.extract;
@@ -36,6 +36,7 @@ import xlings.core.xim.catalog;
 import xlings.image;
 import xlings.platform.target;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.subos.caps;
 import xlings.subos.edition;
 import xlings.core.version_order;
@@ -122,7 +123,7 @@ fs::path in_stage_(const fs::path& stage, const fs::path& inside) {
 std::optional<fs::path> limine_data_(const fs::path& home, EventStream& stream) {
     std::vector<fs::path> candidates;
     auto ports = subos::make_ports(stream);
-    if (auto found = subos::tools::first("limine", home_view(), ports))
+    if (auto found = subos::door::first_tool("limine", home_view(), ports))
         candidates.push_back(found->bin.parent_path().parent_path() / "share" / "limine");
     std::error_code ec;
     for (fs::directory_iterator it(home / "data" / "xpkgs" / "xim-x-limine", ec), end; !ec && it != end; it.increment(ec))
@@ -321,7 +322,7 @@ std::expected<void, std::pair<std::string, std::string>> write_drive_(
     fs::remove(rootfs, ec);
     if (!machine.bios) return {};
     auto ports = subos::make_ports(stream);
-    if (auto tool = subos::tools::first("limine", home_view(), ports)) {
+    if (auto tool = subos::door::first_tool("limine", home_view(), ports)) {
         if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot on BIOS too") != 0)
             log::warn("the drive boots with UEFI; BIOS boot needs `limine bios-install` to work here");
     } else {
@@ -391,7 +392,7 @@ std::expected<void, std::pair<std::string, std::string>> write_live_iso_(
         return std::unexpected(std::pair{"making the ISO boot on UEFI: " + hybrid.error(), std::string{}});
     if (!machine.bios) return {};
     auto ports = subos::make_ports(stream);
-    if (auto tool = subos::tools::first("limine", home_view(), ports)) {
+    if (auto tool = subos::door::first_tool("limine", home_view(), ports)) {
         if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot from a drive on BIOS") != 0)
             log::warn("the ISO boots on UEFI and from a CD; from a drive on BIOS it needs `limine bios-install` to work here");
     } else {
@@ -873,8 +874,8 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
             return 1;
         }
     }
-    observe::append(HomeView{home}.logs_dir(name) / "events.ndjson", observe::Event{
-        .kind = observe::Kind::Lifecycle,
+    luban::journal::append(HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+        .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "export"}, {"instance", name}, {"to", fs::absolute(out).string()},
                    {"with_data", with_data}}});
     log::info("'{}' exported to {} (its system home: {})", name, fs::absolute(out).string(),

@@ -6,18 +6,19 @@
 // whose recipe states no sha256. Their URLs name a loopback server: the one
 // test that downloads starts it, every other test runs offline
 // (XLINGS_NET_UNREACHABLE) against a port nothing listens on.
-#include <gtest/gtest.h>
-import xlings.testkit;
-import xlings.testkit.fixture;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.fixture;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.core.config;
 import xlings.core.xim.archives;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace ar = xlings::xim::archives;
 
@@ -117,7 +118,7 @@ void init_home_(const tk::Home& home, const std::optional<nlohmann::json>& confi
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"),
                   fs::copy_options::overwrite_existing);
     const auto init = home.xlings({"self", "init"});
-    ASSERT_EQ(init.exit_code, 0) << init.transcript();
+    expect(fatal(eq(init.exit_code, 0))) << init.transcript();
 }
 
 std::string payload_(const tk::Home& home, std::string_view name) {
@@ -150,8 +151,7 @@ bool netns_available_() {
 }  // namespace
 
 // X1: by content, under any name, at any depth.
-XTEST(ArchiveSources, ADirectoryAnswersByContentUnderAnyName, .area = "xim",
-      .covers = {"ARCHIVE-DIR-BY-CONTENT", "ARCHIVE-DIR-VERIFIED"}) {
+E2E ArchiveSources__ADirectoryAnswersByContentUnderAnyName{"ArchiveSources.ADirectoryAnswersByContentUnderAnyName", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, clause{"ARCHIVE-DIR-VERIFIED"}, [] {
     auto home = tk::Home::isolated("archives-by-content");
     const auto dir = home.root() / "archives";
     tk::write_file(dir / "a" / "b" / "c" / "whatever name.dat", "the bytes");
@@ -159,47 +159,45 @@ XTEST(ArchiveSources, ADirectoryAnswersByContentUnderAnyName, .area = "xim",
     const auto memo = home.root() / "memo.json";
 
     const auto hit = ar::find_in(dir, sha_("the bytes"), memo);
-    ASSERT_TRUE(hit);
-    EXPECT_TRUE(fs::equivalent(*hit, dir / "a" / "b" / "c" / "whatever name.dat"));
+    expect(fatal(static_cast<bool>(hit)));
+    expect(static_cast<bool>(fs::equivalent(*hit, dir / "a" / "b" / "c" / "whatever name.dat")));
     // A digest nothing has is not answered by a file that merely exists.
-    EXPECT_FALSE(ar::find_in(dir, sha_("bytes nobody wrote"), memo));
+    expect(!static_cast<bool>(ar::find_in(dir, sha_("bytes nobody wrote"), memo)));
     // Upper-case hex (as a recipe may write it) is the same identity.
     std::string upper = sha_("other bytes");
     for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    EXPECT_TRUE(ar::find_in(dir, upper, memo));
-}
+    expect(static_cast<bool>(ar::find_in(dir, upper, memo)));
+}};
 
 // X1: the memo follows a file whose size or mtime changed, and forgets one
 // that is gone.
-XTEST(ArchiveSources, TheDirectoryIndexFollowsAChangedFile, .area = "xim",
-      .covers = {"ARCHIVE-DIR-INDEX"}) {
+E2E ArchiveSources__TheDirectoryIndexFollowsAChangedFile{"ArchiveSources.TheDirectoryIndexFollowsAChangedFile", tag{"area:xim"}, clause{"ARCHIVE-DIR-INDEX"}, [] {
     auto home = tk::Home::isolated("archives-index");
     const auto dir = home.root() / "archives";
     const auto file = dir / "payload";
     const auto memo = home.root() / "memo.json";
     tk::write_file(file, "first content");
-    ASSERT_TRUE(ar::find_in(dir, sha_("first content"), memo));
-    ASSERT_TRUE(fs::is_regular_file(memo));
-    EXPECT_NE(tk::read_file(memo).find(sha_("first content")), std::string::npos);
+    expect(fatal(static_cast<bool>(ar::find_in(dir, sha_("first content"), memo))));
+    expect(fatal(static_cast<bool>(fs::is_regular_file(memo))));
+    expect(ne(tk::read_file(memo).find(sha_("first content")), std::string::npos));
 
     tk::write_file(file, "second, longer content");
     fs::last_write_time(file, fs::last_write_time(file) + std::chrono::seconds(5));
-    EXPECT_FALSE(ar::find_in(dir, sha_("first content"), memo));
-    EXPECT_TRUE(ar::find_in(dir, sha_("second, longer content"), memo));
+    expect(!static_cast<bool>(ar::find_in(dir, sha_("first content"), memo)));
+    expect(static_cast<bool>(ar::find_in(dir, sha_("second, longer content"), memo)));
     const auto recorded = tk::read_file(memo);
-    EXPECT_EQ(recorded.find(sha_("first content")), std::string::npos) << recorded;
-    EXPECT_NE(recorded.find(sha_("second, longer content")), std::string::npos) << recorded;
+    expect(eq(recorded.find(sha_("first content")), std::string::npos)) << recorded;
+    expect(ne(recorded.find(sha_("second, longer content")), std::string::npos)) << recorded;
 
     fs::remove(file);
-    EXPECT_FALSE(ar::find_in(dir, sha_("second, longer content"), memo));
-    EXPECT_EQ(tk::read_file(memo).find(sha_("second, longer content")), std::string::npos);
-}
+    expect(!static_cast<bool>(ar::find_in(dir, sha_("second, longer content"), memo)));
+    expect(eq(tk::read_file(memo).find(sha_("second, longer content")), std::string::npos));
+}};
 
 // The manifest: a reader ignores what it does not know, and a writer keeps
 // it -- another program's tables (mcpp's [[git]]) and the keys a later format
 // 1 adds to the tables it knows.
-XTEST(ArchiveSources, ABundleManifestKeepsWhatItDoesNotKnow, .area = "xim",
-      .covers = {"ARCHIVE-BUNDLE-MANIFEST"}) {
+E2E ArchiveSources__ABundleManifestKeepsWhatItDoesNotKnow{"ArchiveSources.ABundleManifestKeepsWhatItDoesNotKnow", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, [] {
     const std::string text = R"(# written by hand
 [bundle]
 format = 1
@@ -233,44 +231,42 @@ revision = "artifact:1"
 path = "index/fixture"
 )";
     auto parsed = ar::parse_bundle(text);
-    ASSERT_TRUE(parsed) << parsed.error();
-    EXPECT_EQ(parsed->host, "linux-x86_64");   // a literal string
-    ASSERT_EQ(parsed->archives.size(), 1u);
-    EXPECT_EQ(parsed->archives[0].file, "archives/ab-alpha \"quoted\".bin");
-    ASSERT_EQ(parsed->indexes.size(), 1u) << "a multi-line string or a commented header misread";
-    EXPECT_EQ(parsed->indexes[0].name, "fixture");
-    EXPECT_EQ(parsed->indexes[0].revision, "artifact:1");
-    EXPECT_NE(parsed->otherTables.find("[[git]]"), std::string::npos);
-    EXPECT_NE(parsed->otherTables.find("name = \"not an index\""), std::string::npos);
+    expect(fatal(static_cast<bool>(parsed))) << parsed.error();
+    expect(eq(parsed->host, "linux-x86_64"));   // a literal string
+    expect(fatal(eq(parsed->archives.size(), 1u)));
+    expect(eq(parsed->archives[0].file, "archives/ab-alpha \"quoted\".bin"));
+    expect(fatal(eq(parsed->indexes.size(), 1u))) << "a multi-line string or a commented header misread";
+    expect(eq(parsed->indexes[0].name, "fixture"));
+    expect(eq(parsed->indexes[0].revision, "artifact:1"));
+    expect(ne(parsed->otherTables.find("[[git]]"), std::string::npos));
+    expect(ne(parsed->otherTables.find("name = \"not an index\""), std::string::npos));
 
     const auto rendered = ar::render_bundle(*parsed);
-    EXPECT_NE(rendered.find("future_key = [\n  \"[[not a header]]\",\n]"), std::string::npos) << rendered;
-    EXPECT_NE(rendered.find("size = 3"), std::string::npos) << rendered;
+    expect(ne(rendered.find("future_key = [\n  \"[[not a header]]\",\n]"), std::string::npos)) << rendered;
+    expect(ne(rendered.find("size = 3"), std::string::npos)) << rendered;
     auto again = ar::parse_bundle(rendered);
-    ASSERT_TRUE(again) << again.error();
-    EXPECT_EQ(again->archives[0].file, parsed->archives[0].file);
-    EXPECT_EQ(again->archives[0].extra, parsed->archives[0].extra);
-    EXPECT_EQ(again->extra, parsed->extra);
-    EXPECT_EQ(again->indexes.size(), 1u);
-    EXPECT_EQ(again->otherTables, parsed->otherTables);
+    expect(fatal(static_cast<bool>(again))) << again.error();
+    expect(eq(again->archives[0].file, parsed->archives[0].file));
+    expect(eq(again->archives[0].extra, parsed->archives[0].extra));
+    expect(eq(again->extra, parsed->extra));
+    expect(eq(again->indexes.size(), 1u));
+    expect(eq(again->otherTables, parsed->otherTables));
 
-    EXPECT_FALSE(ar::parse_bundle("[[archive]]\npackage = \"x\"\n"));   // no [bundle] format
+    expect(!static_cast<bool>(ar::parse_bundle("[[archive]]\npackage = \"x\"\n")));   // no [bundle] format
 
     // A format this client does not know is refused, with the way forward.
     auto home = tk::Home::isolated("archives-format");
     tk::write_file(home.root() / "newer" / "bundle.toml", "[bundle]\nformat = 2\n");
     const auto newer = ar::read_bundle(home.root() / "newer");
-    ASSERT_FALSE(newer);
-    EXPECT_NE(newer.error().find("newer than this xlings reads"), std::string::npos) << newer.error();
-    EXPECT_NE(newer.error().find("xlings self update"), std::string::npos) << newer.error();
-}
+    expect(fatal(!static_cast<bool>(newer)));
+    expect(ne(newer.error().find("newer than this xlings reads"), std::string::npos)) << newer.error();
+    expect(ne(newer.error().find("xlings self update"), std::string::npos)) << newer.error();
+}};
 
 // X1: XLINGS_ARCHIVES (several entries) before `archives` (one relative to
 // the home), by content; a file under the URL's own name whose bytes differ
 // is not taken.
-XTEST(ArchiveSources, DirectoriesAnswerInOrderAndOnlyByContent, .area = "xim",
-      .covers = {"ARCHIVE-DIR-BY-CONTENT", "ARCHIVE-DIR-VERIFIED", "ARCHIVE-DIR-ORDER", "ARCHIVE-CONFIG"},
-      .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__DirectoriesAnswerInOrderAndOnlyByContent{"ArchiveSources.DirectoriesAnswerInOrderAndOnlyByContent", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, clause{"ARCHIVE-DIR-VERIFIED"}, clause{"ARCHIVE-DIR-ORDER"}, clause{"ARCHIVE-CONFIG"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-order");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     auto config = config_(f);
@@ -288,45 +284,43 @@ XTEST(ArchiveSources, DirectoriesAnswerInOrderAndOnlyByContent, .area = "xim",
     const auto install = home.xlings({"install", "fixture:alpha@1.0.0", "-y", "-v"},
                                      {{"XLINGS_ARCHIVES", absent.string() + sep + first.string()},
                                       {"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
-    ASSERT_EQ(install.exit_code, 0) << install.transcript();
-    EXPECT_EQ(payload_(home, "alpha"), f.files[host_file_("alpha")]);
-    EXPECT_EQ(payload_(home, "beta"), f.files[host_file_("beta")]) << install.transcript();
+    expect(fatal(eq(install.exit_code, 0))) << install.transcript();
+    expect(eq(payload_(home, "alpha"), f.files[host_file_("alpha")]));
+    expect(eq(payload_(home, "beta"), f.files[host_file_("beta")])) << install.transcript();
     // XLINGS_ARCHIVES before `archives`: alpha came from the first directory,
     // beta from the relative `archives` entry.
-    EXPECT_NE(install.transcript().find((first / "x" / "copy one").string()), std::string::npos)
+    expect(ne(install.transcript().find((first / "x" / "copy one").string()), std::string::npos))
         << install.transcript();
-    EXPECT_EQ(install.transcript().find((second / "y" / "copy two").string()), std::string::npos)
+    expect(eq(install.transcript().find((second / "y" / "copy two").string()), std::string::npos))
         << install.transcript();
-    EXPECT_NE(install.transcript().find((second / "deep" / "er" / "unrelated.name").string()), std::string::npos)
+    expect(ne(install.transcript().find((second / "deep" / "er" / "unrelated.name").string()), std::string::npos))
         << install.transcript();
-    EXPECT_EQ(count_(install.transcript(), absent.string() + " is not a directory here"), 1u) << install.transcript();
-}
+    expect(eq(count_(install.transcript(), absent.string() + " is not a directory here"), 1u)) << install.transcript();
+}};
 
 // The configuration of `archives`.
-XTEST(ArchiveSources, ConfigAddsAndRemovesArchiveDirectories, .area = "xim",
-      .covers = {"ARCHIVE-CONFIG"}, .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__ConfigAddsAndRemovesArchiveDirectories{"ArchiveSources.ConfigAddsAndRemovesArchiveDirectories", tag{"area:xim"}, clause{"ARCHIVE-CONFIG"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-config");
     const auto dir = home.root() / "archives";
     fs::create_directories(dir);
     auto added = home.xlings({"config", "--add-archives", dir.string()});
-    ASSERT_EQ(added.exit_code, 0) << added.transcript();
+    expect(fatal(eq(added.exit_code, 0))) << added.transcript();
     const auto config = nlohmann::json::parse(tk::read_file(home.dir() / ".xlings.json"));
-    ASSERT_TRUE(config.contains("archives")) << config.dump();
-    ASSERT_EQ(config["archives"].size(), 1u);
-    EXPECT_TRUE(fs::equivalent(fs::path(config["archives"][0].get<std::string>()), dir));
+    expect(fatal(static_cast<bool>(config.contains("archives")))) << config.dump();
+    expect(fatal(eq(config["archives"].size(), 1u)));
+    expect(static_cast<bool>(fs::equivalent(fs::path(config["archives"][0].get<std::string>()), dir)));
     const auto shown = home.xlings({"config"});
-    EXPECT_NE(shown.transcript().find(dir.string()), std::string::npos) << shown.transcript();
-    EXPECT_NE(home.xlings({"config", "--add-archives", (home.root() / "absent").string()}).exit_code, 0);
+    expect(ne(shown.transcript().find(dir.string()), std::string::npos)) << shown.transcript();
+    expect(ne(home.xlings({"config", "--add-archives", (home.root() / "absent").string()}).exit_code, 0));
 
     auto removed = home.xlings({"config", "--rm-archives", dir.string()});
-    ASSERT_EQ(removed.exit_code, 0) << removed.transcript();
-    EXPECT_FALSE(nlohmann::json::parse(tk::read_file(home.dir() / ".xlings.json")).contains("archives"));
-    EXPECT_NE(home.xlings({"config", "--rm-archives", dir.string()}).exit_code, 0);
-}
+    expect(fatal(eq(removed.exit_code, 0))) << removed.transcript();
+    expect(!static_cast<bool>(nlohmann::json::parse(tk::read_file(home.dir() / ".xlings.json")).contains("archives")));
+    expect(ne(home.xlings({"config", "--rm-archives", dir.string()}).exit_code, 0));
+}};
 
 // The download cache before `install --from` before XLINGS_ARCHIVES.
-XTEST(ArchiveSources, TheCacheThenFromThenTheEnvironment, .area = "xim",
-      .covers = {"ARCHIVE-DIR-ORDER"}, .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__TheCacheThenFromThenTheEnvironment{"ArchiveSources.TheCacheThenFromThenTheEnvironment", tag{"area:xim"}, clause{"ARCHIVE-DIR-ORDER"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-cache-first");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -340,17 +334,16 @@ XTEST(ArchiveSources, TheCacheThenFromThenTheEnvironment, .area = "xim",
                                      {{"XLINGS_ARCHIVES", env.string()},
                                       {"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
     const auto out = install.transcript();
-    ASSERT_EQ(install.exit_code, 0) << out;
-    EXPECT_EQ(payload_(home, "beta"), f.files[host_file_("beta")]);
-    EXPECT_EQ(out.find("[archives] fixture:beta@1.0.0 from"), std::string::npos) << "the cache answers first\n" << out;
-    EXPECT_NE(out.find((from / "alpha copy").string()), std::string::npos) << out;
-    EXPECT_EQ(out.find((env / "alpha copy").string()), std::string::npos) << out;
-}
+    expect(fatal(eq(install.exit_code, 0))) << out;
+    expect(eq(payload_(home, "beta"), f.files[host_file_("beta")]));
+    expect(eq(out.find("[archives] fixture:beta@1.0.0 from"), std::string::npos)) << "the cache answers first\n" << out;
+    expect(ne(out.find((from / "alpha copy").string()), std::string::npos)) << out;
+    expect(eq(out.find((env / "alpha copy").string()), std::string::npos)) << out;
+}};
 
 // A memo that claims a digest its file no longer has (same size and mtime,
 // other bytes) is caught when the file is taken, and the file is not used.
-XTEST(ArchiveSources, AStaleMemoEntryIsNotTrusted, .area = "xim",
-      .covers = {"ARCHIVE-DIR-VERIFIED", "ARCHIVE-DIR-INDEX"}, .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__AStaleMemoEntryIsNotTrusted{"ArchiveSources.AStaleMemoEntryIsNotTrusted", tag{"area:xim"}, clause{"ARCHIVE-DIR-VERIFIED"}, clause{"ARCHIVE-DIR-INDEX"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-stale-memo");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -359,7 +352,7 @@ XTEST(ArchiveSources, AStaleMemoEntryIsNotTrusted, .area = "xim",
     const auto& good = f.files[host_file_("beta")];
     tk::write_file(file, good);
     const auto memo = ar::memo_file_for(dir, home.dir() / "data");
-    ASSERT_TRUE(ar::find_in(dir, sha_(good), memo));   // the memo now names the good bytes
+    expect(fatal(static_cast<bool>(ar::find_in(dir, sha_(good), memo))));   // the memo now names the good bytes
     const auto mtime = fs::last_write_time(file);
     std::string forged = good;
     forged[0] = static_cast<char>(forged[0] ^ 1);
@@ -369,16 +362,15 @@ XTEST(ArchiveSources, AStaleMemoEntryIsNotTrusted, .area = "xim",
     const auto install = home.xlings({"install", "fixture:beta@1.0.0", "-y"},
                                      {{"XLINGS_ARCHIVES", dir.string()},
                                       {"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
-    EXPECT_NE(install.exit_code, 0) << install.transcript();
-    EXPECT_EQ(payload_(home, "beta"), "<absent>");
-    EXPECT_NE(install.transcript().find("1 archive is in no source"), std::string::npos) << install.transcript();
-    EXPECT_EQ(tk::read_file(memo).find(sha_(good)), std::string::npos) << "the stale entry was kept";
-}
+    expect(ne(install.exit_code, 0)) << install.transcript();
+    expect(eq(payload_(home, "beta"), "<absent>"));
+    expect(ne(install.transcript().find("1 archive is in no source"), std::string::npos)) << install.transcript();
+    expect(eq(tk::read_file(memo).find(sha_(good)), std::string::npos)) << "the stale entry was kept";
+}};
 
 // A symbolic link in an archive directory is taken as the file it names: the
 // cache holds the bytes, not a link that dangles once it is beside them.
-XTEST(ArchiveSources, ALinkIsTakenAsTheFileItNames, .area = "xim",
-      .covers = {"ARCHIVE-DIR-BY-CONTENT"}, .requires_ = {"xlings-bin", "posix"}) {
+E2E ArchiveSources__ALinkIsTakenAsTheFileItNames{"ArchiveSources.ALinkIsTakenAsTheFileItNames", tag{"area:xim"}, clause{"ARCHIVE-DIR-BY-CONTENT"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("archives-link");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -388,25 +380,23 @@ XTEST(ArchiveSources, ALinkIsTakenAsTheFileItNames, .area = "xim",
     const auto install = home.xlings({"install", "fixture:beta@1.0.0", "-y"},
                                      {{"XLINGS_ARCHIVES", dir.string()},
                                       {"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
-    ASSERT_EQ(install.exit_code, 0) << install.transcript();
+    expect(fatal(eq(install.exit_code, 0))) << install.transcript();
     const auto cached = home.dir() / "data" / "runtimedir" / host_file_("beta");
-    EXPECT_FALSE(fs::is_symlink(fs::symlink_status(cached))) << cached.string();
-    EXPECT_EQ(tk::read_file(cached), f.files[host_file_("beta")]);
-}
+    expect(!static_cast<bool>(fs::is_symlink(fs::symlink_status(cached)))) << cached.string();
+    expect(eq(tk::read_file(cached), f.files[host_file_("beta")]));
+}};
 
 // X2: `download --to --with-index` on a machine with a network, then
 // `install --from` where there is none -- in a network namespace where this
 // host lets a user make one, else with XLINGS_NET_UNREACHABLE (either way the
 // server is gone by then). gamma states no sha256: the bundle's manifest
 // names its bytes.
-XTEST(ArchiveSources, ABundleInstallsWhereThereIsNoNetwork, .area = "xim", .cost = tk::Cost::Medium,
-      .covers = {"ARCHIVE-BUNDLE-ROUNDTRIP", "ARCHIVE-BUNDLE-MANIFEST", "ARCHIVE-BUNDLE-NO-SHA", "ARCHIVE-BUNDLE-SNAPSHOTS"},
-      .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__ABundleInstallsWhereThereIsNoNetwork{"ArchiveSources.ABundleInstallsWhereThereIsNoNetwork", tag{"area:xim"}, tag{"medium"}, clause{"ARCHIVE-BUNDLE-ROUNDTRIP"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, clause{"ARCHIVE-BUNDLE-NO-SHA"}, clause{"ARCHIVE-BUNDLE-SNAPSHOTS"}, cap::xlings_bin, [] {
     auto online = tk::Home::isolated("archives-bundle-online");
     const auto root = online.root() / "fixture";
     fs::create_directories(root / "served");
     auto server = tk::fixture::Server::start(root / "served");
-    ASSERT_TRUE(server) << server.error();
+    expect(fatal(static_cast<bool>(server))) << server.error();
     auto f = make_fixture_(root, server->url());
     init_home_(online, config_(f));
 
@@ -415,31 +405,31 @@ XTEST(ArchiveSources, ABundleInstallsWhereThereIsNoNetwork, .area = "xim", .cost
                    "[bundle]\nformat = 1\ncreated_by = \"mcpp\"\nhost = \"\"\n\n[[git]]\nurl = \"https://example.invalid/d.git\"\n");
     const auto download = online.xlings({"download", "fixture:alpha@1.0.0", "fixture:gamma@1.0.0",
                                          "--to", bundle.string(), "--with-index"});
-    ASSERT_EQ(download.exit_code, 0) << download.transcript();
+    expect(fatal(eq(download.exit_code, 0))) << download.transcript();
     server->stop();
 
     auto manifest = ar::read_bundle(bundle);
-    ASSERT_TRUE(manifest && *manifest) << (manifest ? std::string("no manifest") : manifest.error());
+    expect(fatal(static_cast<bool>(manifest && *manifest))) << (manifest ? std::string("no manifest") : manifest.error());
     const auto& b = **manifest;
-    EXPECT_EQ(b.format, 1);
-    EXPECT_TRUE(b.createdBy.starts_with("xlings ")) << b.createdBy;
-    EXPECT_NE(b.otherTables.find("[[git]]"), std::string::npos) << "another program's table was dropped";
+    expect(eq(b.format, 1));
+    expect(static_cast<bool>(b.createdBy.starts_with("xlings "))) << b.createdBy;
+    expect(ne(b.otherTables.find("[[git]]"), std::string::npos)) << "another program's table was dropped";
     std::set<std::string> packages;
     for (const auto& a : b.archives) {
         packages.insert(a.package);
-        EXPECT_EQ(a.host, b.host);
-        EXPECT_TRUE(a.file.starts_with("archives/" + a.sha256 + "-")) << a.file;
-        ASSERT_TRUE(fs::is_regular_file(bundle / a.file)) << a.file;
-        EXPECT_EQ(sha_(tk::read_file(bundle / a.file)), a.sha256);
+        expect(eq(a.host, b.host));
+        expect(static_cast<bool>(a.file.starts_with("archives/" + a.sha256 + "-"))) << a.file;
+        expect(fatal(static_cast<bool>(fs::is_regular_file(bundle / a.file)))) << a.file;
+        expect(eq(sha_(tk::read_file(bundle / a.file)), a.sha256));
     }
-    EXPECT_EQ(packages, (std::set<std::string>{"fixture:alpha", "fixture:beta", "fixture:gamma"}));
+    expect(eq(packages, (std::set<std::string>{"fixture:alpha", "fixture:beta", "fixture:gamma"})));
     std::set<std::string> indexes;
     for (const auto& i : b.indexes) {
         indexes.insert(i.name);
-        EXPECT_TRUE(fs::is_directory(bundle / i.path / "pkgs")) << i.path;
-        EXPECT_FALSE(fs::exists(bundle / i.path / ".git")) << i.path;
+        expect(static_cast<bool>(fs::is_directory(bundle / i.path / "pkgs"))) << i.path;
+        expect(!static_cast<bool>(fs::exists(bundle / i.path / ".git"))) << i.path;
     }
-    EXPECT_TRUE(indexes.contains("fixture")) << download.transcript();
+    expect(static_cast<bool>(indexes.contains("fixture"))) << download.transcript();
 
     // Another machine, whose own index has the same packages at the same
     // versions with other bytes: the bundle's snapshots resolve, not it.
@@ -461,61 +451,58 @@ XTEST(ArchiveSources, ABundleInstallsWhereThereIsNoNetwork, .area = "xim", .cost
         install = offline.xlings(args, {{"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
         std::println("install --from ran with XLINGS_NET_UNREACHABLE (no network namespace here)");
     }
-    ASSERT_EQ(install.exit_code, 0) << install.transcript();
-    EXPECT_EQ(payload_(offline, "alpha"), f.files[host_file_("alpha")]);
-    EXPECT_EQ(payload_(offline, "beta"), f.files[host_file_("beta")]);
-    EXPECT_EQ(payload_(offline, "gamma"), f.files[host_file_("gamma")]);
-}
+    expect(fatal(eq(install.exit_code, 0))) << install.transcript();
+    expect(eq(payload_(offline, "alpha"), f.files[host_file_("alpha")]));
+    expect(eq(payload_(offline, "beta"), f.files[host_file_("beta")]));
+    expect(eq(payload_(offline, "gamma"), f.files[host_file_("gamma")]));
+}};
 
 // The archives of another host's closure.
-XTEST(ArchiveSources, ADownloadForAnotherHostTakesThatHostsArchives, .area = "xim",
-      .covers = {"ARCHIVE-BUNDLE-HOST"}, .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__ADownloadForAnotherHostTakesThatHostsArchives{"ArchiveSources.ADownloadForAnotherHostTakesThatHostsArchives", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-HOST"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-host");
     const auto root = home.root() / "fixture";
     fs::create_directories(root / "served");
     auto server = tk::fixture::Server::start(root / "served");
-    ASSERT_TRUE(server) << server.error();
+    expect(fatal(static_cast<bool>(server))) << server.error();
     auto f = make_fixture_(root, server->url());
     init_home_(home, config_(f));
     const auto bundle = home.root() / "bundle";
     const auto download = home.xlings({"download", "fixture:alpha@1.0.0", "--to", bundle.string(),
                                        "--host", "windows-x86_64"});
-    ASSERT_EQ(download.exit_code, 0) << download.transcript();
+    expect(fatal(eq(download.exit_code, 0))) << download.transcript();
     auto manifest = ar::read_bundle(bundle);
-    ASSERT_TRUE(manifest && *manifest);
-    EXPECT_EQ((*manifest)->host, "windows-x86_64");
+    expect(fatal(static_cast<bool>(manifest && *manifest)));
+    expect(eq((*manifest)->host, "windows-x86_64"));
     std::map<std::string, std::string> sha;
     for (const auto& a : (*manifest)->archives) {
-        EXPECT_EQ(a.host, "windows-x86_64");
+        expect(eq(a.host, "windows-x86_64"));
         sha[a.package] = a.sha256;
     }
-    EXPECT_EQ(sha, (std::map<std::string, std::string>{
+    expect(eq(sha, (std::map<std::string, std::string>{
                        {"fixture:alpha", sha_(f.files["alpha-1.0.0-windows.bin"])},
-                       {"fixture:beta", sha_(f.files["beta-1.0.0-windows.bin"])}}));
+                       {"fixture:beta", sha_(f.files["beta-1.0.0-windows.bin"])}})));
     const auto plan9 = home.xlings({"download", "fixture:alpha@1.0.0", "--to", bundle.string(), "--host", "plan9"});
-    EXPECT_NE(plan9.exit_code, 0);
-    EXPECT_NE(plan9.transcript().find("'plan9' is not a host: <os>-<arch>"), std::string::npos) << plan9.transcript();
-}
+    expect(ne(plan9.exit_code, 0));
+    expect(ne(plan9.transcript().find("'plan9' is not a host: <os>-<arch>"), std::string::npos)) << plan9.transcript();
+}};
 
 // A manifest that cannot be read stops `download --to` before anything is
 // written into its directory.
-XTEST(ArchiveSources, AnUnreadableManifestStopsADownload, .area = "xim",
-      .covers = {"ARCHIVE-BUNDLE-MANIFEST"}, .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__AnUnreadableManifestStopsADownload{"ArchiveSources.AnUnreadableManifestStopsADownload", tag{"area:xim"}, clause{"ARCHIVE-BUNDLE-MANIFEST"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-unreadable");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
     const auto bundle = home.root() / "bundle";
     tk::write_file(bundle / "bundle.toml", "this is not a manifest\n");
     const auto download = home.xlings({"download", "fixture:alpha@1.0.0", "--to", bundle.string()});
-    EXPECT_NE(download.exit_code, 0) << download.transcript();
-    EXPECT_NE(download.transcript().find("bundle.toml"), std::string::npos) << download.transcript();
-    EXPECT_FALSE(fs::exists(bundle / "archives"));
-    EXPECT_EQ(tk::read_file(bundle / "bundle.toml"), "this is not a manifest\n");
-}
+    expect(ne(download.exit_code, 0)) << download.transcript();
+    expect(ne(download.transcript().find("bundle.toml"), std::string::npos)) << download.transcript();
+    expect(!static_cast<bool>(fs::exists(bundle / "archives")));
+    expect(eq(tk::read_file(bundle / "bundle.toml"), "this is not a manifest\n"));
+}};
 
 // X2: what no source has is said once, all of it, with the way out.
-XTEST(ArchiveSources, ArchivesNoSourceHasAreListedTogether, .area = "xim",
-      .covers = {"ARCHIVE-UNAVAILABLE"}, .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__ArchivesNoSourceHasAreListedTogether{"ArchiveSources.ArchivesNoSourceHasAreListedTogether", tag{"area:xim"}, clause{"ARCHIVE-UNAVAILABLE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-missing");
     auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
     init_home_(home, config_(f));
@@ -524,33 +511,32 @@ XTEST(ArchiveSources, ArchivesNoSourceHasAreListedTogether, .area = "xim",
     const auto install = home.xlings({"install", "--from", empty.string(), "fixture:alpha@1.0.0", "-y"},
                                      {{"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
     const auto out = install.transcript();
-    EXPECT_NE(install.exit_code, 0) << out;
-    EXPECT_EQ(count_(out, "archives are in no source"), 1u) << out;
-    EXPECT_NE(out.find("2 archives are in no source, and the network is not used"), std::string::npos) << out;
+    expect(ne(install.exit_code, 0)) << out;
+    expect(eq(count_(out, "archives are in no source"), 1u)) << out;
+    expect(ne(out.find("2 archives are in no source, and the network is not used"), std::string::npos)) << out;
     for (const auto* name : {"alpha", "beta"}) {
-        EXPECT_NE(out.find(sha_(f.files[host_file_(name)])), std::string::npos) << name << "\n" << out;
-        EXPECT_NE(out.find(host_file_(name)), std::string::npos) << name << "\n" << out;
-        EXPECT_NE(out.find(std::format("fixture:{}@1.0.0", name)), std::string::npos) << out;
+        expect(ne(out.find(sha_(f.files[host_file_(name)])), std::string::npos)) << name << "\n" << out;
+        expect(ne(out.find(host_file_(name)), std::string::npos)) << name << "\n" << out;
+        expect(ne(out.find(std::format("fixture:{}@1.0.0", name)), std::string::npos)) << out;
     }
-    EXPECT_NE(out.find("xlings download fixture:beta@1.0.0 fixture:alpha@1.0.0 --to"), std::string::npos) << out;
-    EXPECT_NE(out.find(empty.string()), std::string::npos) << "the directories asked are named\n" << out;
-}
+    expect(ne(out.find("xlings download fixture:beta@1.0.0 fixture:alpha@1.0.0 --to"), std::string::npos)) << out;
+    expect(ne(out.find(empty.string()), std::string::npos)) << "the directories asked are named\n" << out;
+}};
 
 // A download the network was asked for and failed is reported once, by its
 // package, with what failed -- not again as an archive no source had.
-XTEST(ArchiveSources, ANetworkFailureIsReportedOnceWithItsReason, .area = "xim",
-      .covers = {"ARCHIVE-UNAVAILABLE"}, .requires_ = {"xlings-bin"}) {
+E2E ArchiveSources__ANetworkFailureIsReportedOnceWithItsReason{"ArchiveSources.ANetworkFailureIsReportedOnceWithItsReason", tag{"area:xim"}, clause{"ARCHIVE-UNAVAILABLE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("archives-404");
     const auto root = home.root() / "fixture";
     fs::create_directories(root / "nothing");
     auto server = tk::fixture::Server::start(root / "nothing");   // serves no file at all
-    ASSERT_TRUE(server) << server.error();
+    expect(fatal(static_cast<bool>(server))) << server.error();
     auto f = make_fixture_(root, server->url());
     init_home_(home, config_(f));
     const auto install = home.xlings({"install", "fixture:beta@1.0.0", "-y"});
     const auto out = install.transcript();
-    EXPECT_NE(install.exit_code, 0) << out;
-    EXPECT_NE(out.find("404"), std::string::npos) << out;
-    EXPECT_EQ(count_(out, "download failed"), 1u) << out;
-    EXPECT_EQ(out.find("in no source"), std::string::npos) << out;
-}
+    expect(ne(install.exit_code, 0)) << out;
+    expect(ne(out.find("404"), std::string::npos)) << out;
+    expect(eq(count_(out, "download failed"), 1u)) << out;
+    expect(eq(out.find("in no source"), std::string::npos)) << out;
+}};

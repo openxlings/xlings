@@ -15,14 +15,7 @@
 // unrelated targets with "Bad file data". Keep them together until the
 // compiler bug is fixed.
 
-#include <gtest/gtest.h>
-#include <iomanip>
-#ifdef __unix__
-#include <sys/wait.h>
-#endif
-#if !defined(_WIN32)
-#include <unistd.h>  // geteuid — AtomicWriteTest skips permission cases as root
-#endif
+
 
 import std;
 import xlings.i18n;
@@ -55,7 +48,7 @@ import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
 import xlings.platform;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
 import xlings.subos.gpu;
@@ -68,6 +61,13 @@ import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
+import mcpplibs.os;
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace os = mcpplibs::os;
+namespace cap = xlings::test::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -138,21 +138,20 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // ============================================================
 // xvm types tests
 // ============================================================
-
-TEST(XvmTypesTest, VDataConstruction) {
+UTest XvmTypesTest__VDataConstruction{"XvmTypesTest.VDataConstruction", [] {
     xlings::xvm::VData vdata;
     vdata.path = "/usr/bin";
     vdata.alias.push_back("15");
     vdata.envs["GCC_HOME"] = "/usr/lib/gcc";
 
-    EXPECT_EQ(vdata.path, "/usr/bin");
-    ASSERT_EQ(vdata.alias.size(), 1u);
-    EXPECT_EQ(vdata.alias[0], "15");
-    ASSERT_EQ(vdata.envs.size(), 1u);
-    EXPECT_EQ(vdata.envs.at("GCC_HOME"), "/usr/lib/gcc");
-}
+    expect(eq(vdata.path, "/usr/bin"));
+    expect(fatal(eq(vdata.alias.size(), 1u)));
+    expect(eq(vdata.alias[0], "15"));
+    expect(fatal(eq(vdata.envs.size(), 1u)));
+    expect(eq(vdata.envs.at("GCC_HOME"), "/usr/lib/gcc"));
+}};
 
-TEST(XvmTypesTest, VInfoConstruction) {
+UTest XvmTypesTest__VInfoConstruction{"XvmTypesTest.VInfoConstruction", [] {
     xlings::xvm::VInfo info;
     info.type = "program";
     info.filename = "gcc";
@@ -163,72 +162,66 @@ TEST(XvmTypesTest, VInfoConstruction) {
 
     info.bindings["g++"]["15.1.0"] = "g++-15";
 
-    EXPECT_EQ(info.type, "program");
-    EXPECT_EQ(info.filename, "gcc");
-    EXPECT_EQ(info.versions.size(), 1u);
-    EXPECT_TRUE(info.versions.contains("15.1.0"));
-    EXPECT_EQ(info.bindings["g++"]["15.1.0"], "g++-15");
-}
+    expect(eq(info.type, "program"));
+    expect(eq(info.filename, "gcc"));
+    expect(eq(info.versions.size(), 1u));
+    expect(static_cast<bool>(info.versions.contains("15.1.0")));
+    expect(eq(info.bindings["g++"]["15.1.0"], "g++-15"));
+}};
 
-TEST(XvmTypesTest, VersionDBAndWorkspace) {
+UTest XvmTypesTest__VersionDBAndWorkspace{"XvmTypesTest.VersionDBAndWorkspace", [] {
     xlings::xvm::VersionDB db;
-    EXPECT_TRUE(db.empty());
+    expect(static_cast<bool>(db.empty()));
 
     xlings::xvm::VInfo info;
     info.type = "program";
     db["gcc"] = std::move(info);
-    EXPECT_EQ(db.size(), 1u);
+    expect(eq(db.size(), 1u));
 
     xlings::xvm::Workspace ws;
     ws["gcc"] = "15.1.0";
-    EXPECT_EQ(ws["gcc"], "15.1.0");
-}
+    expect(eq(ws["gcc"], "15.1.0"));
+}};
 
 // ============================================================
 // xvm db tests
 // ============================================================
-
-TEST(XvmDbTest, AddAndRemoveVersion) {
+UTest XvmDbTest__AddAndRemoveVersion{"XvmDbTest.AddAndRemoveVersion", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin", "program", "gcc");
-    EXPECT_TRUE(xlings::xvm::has_target(db, "gcc"));
-    EXPECT_TRUE(xlings::xvm::has_version(db, "gcc", "15.1.0"));
+    expect(static_cast<bool>(xlings::xvm::has_target(db, "gcc")));
+    expect(static_cast<bool>(xlings::xvm::has_version(db, "gcc", "15.1.0")));
 
     xlings::xvm::add_version(db, "gcc", "14.2.0", "/opt/gcc14/bin", "program", "gcc");
-    EXPECT_TRUE(xlings::xvm::has_version(db, "gcc", "14.2.0"));
+    expect(static_cast<bool>(xlings::xvm::has_version(db, "gcc", "14.2.0")));
 
     auto all = xlings::xvm::get_all_versions(db, "gcc");
-    EXPECT_EQ(all.size(), 2u);
+    expect(eq(all.size(), 2u));
 
-    ASSERT_TRUE(
-        xlings::xvm::remove_version(db, "gcc", "14.2.0").has_value());
-    EXPECT_FALSE(xlings::xvm::has_version(db, "gcc", "14.2.0"));
-    EXPECT_TRUE(xlings::xvm::has_version(db, "gcc", "15.1.0"));
+    expect(fatal(static_cast<bool>(xlings::xvm::remove_version(db, "gcc", "14.2.0").has_value())));
+    expect(!static_cast<bool>(xlings::xvm::has_version(db, "gcc", "14.2.0")));
+    expect(static_cast<bool>(xlings::xvm::has_version(db, "gcc", "15.1.0")));
 
     // Remove last version removes the target entirely
-    ASSERT_TRUE(
-        xlings::xvm::remove_version(db, "gcc", "15.1.0").has_value());
-    EXPECT_FALSE(xlings::xvm::has_target(db, "gcc"));
-}
+    expect(fatal(static_cast<bool>(xlings::xvm::remove_version(db, "gcc", "15.1.0").has_value())));
+    expect(!static_cast<bool>(xlings::xvm::has_target(db, "gcc")));
+}};
 
 // The version key and the command-line coordinate put the namespace on
 // OPPOSITE sides, and every renderer used to format the key form. `xlings
 // install mcpp@local:0.0.27` is not a typo the user can fix -- it parses as a
 // version named `local:0.0.27`, which no package has.
-TEST(XvmDbTest, DisplayCoordinatePutsTheNamespaceInFront) {
-    EXPECT_EQ(xlings::xvm::display_coordinate("mcpp", "local:0.0.27"),
-              "local:mcpp@0.0.27");
-    EXPECT_EQ(xlings::xvm::display_coordinate("VBoxHeadless", "config:7.2.8"),
-              "config:VBoxHeadless@7.2.8");
-    EXPECT_EQ(xlings::xvm::display_coordinate("llvm", "20.1.7"),
-              "llvm@20.1.7");
-    EXPECT_EQ(xlings::xvm::display_coordinate("gcc", ""), "gcc");
-}
+UTest XvmDbTest__DisplayCoordinatePutsTheNamespaceInFront{"XvmDbTest.DisplayCoordinatePutsTheNamespaceInFront", [] {
+    expect(eq(xlings::xvm::display_coordinate("mcpp", "local:0.0.27"), "local:mcpp@0.0.27"));
+    expect(eq(xlings::xvm::display_coordinate("VBoxHeadless", "config:7.2.8"), "config:VBoxHeadless@7.2.8"));
+    expect(eq(xlings::xvm::display_coordinate("llvm", "20.1.7"), "llvm@20.1.7"));
+    expect(eq(xlings::xvm::display_coordinate("gcc", ""), "gcc"));
+}};
 
 // The rendered form has to be the form the catalog accepts, or the printed
 // remedy is a string that only looks like a command.
-TEST(XvmDbTest, DisplayCoordinateRoundTripsThroughTheCatalogParser) {
+UTest XvmDbTest__DisplayCoordinateRoundTripsThroughTheCatalogParser{"XvmDbTest.DisplayCoordinateRoundTripsThroughTheCatalogParser", [] {
     struct Case { const char* target; const char* versionKey;
                   const char* ns; const char* version; };
     const Case cases[] = {
@@ -240,13 +233,13 @@ TEST(XvmDbTest, DisplayCoordinateRoundTripsThroughTheCatalogParser) {
         const auto rendered =
             xlings::xvm::display_coordinate(c.target, c.versionKey);
         const auto parsed = xlings::xim::parse_package_target(rendered);
-        EXPECT_EQ(parsed.namespaceName, c.ns) << rendered;
-        EXPECT_EQ(parsed.name, c.target) << rendered;
-        EXPECT_EQ(parsed.version, c.version) << rendered;
+        expect(eq(parsed.namespaceName, c.ns)) << rendered;
+        expect(eq(parsed.name, c.target)) << rendered;
+        expect(eq(parsed.version, c.version)) << rendered;
     }
-}
+}};
 
-TEST(XvmDbTest, FuzzyVersionMatch) {
+UTest XvmDbTest__FuzzyVersionMatch{"XvmDbTest.FuzzyVersionMatch", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin");
     xlings::xvm::add_version(db, "gcc", "14.2.0", "/opt/gcc14/bin");
@@ -254,50 +247,50 @@ TEST(XvmDbTest, FuzzyVersionMatch) {
     xlings::xvm::add_version(db, "gcc", "13.3.0", "/opt/gcc13/bin");
 
     // Exact match
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "15.1.0"), "15.1.0");
+    expect(eq(xlings::xvm::match_version(db, "gcc", "15.1.0"), "15.1.0"));
 
     // Prefix match: "15" -> "15.1.0"
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "15"), "15.1.0");
+    expect(eq(xlings::xvm::match_version(db, "gcc", "15"), "15.1.0"));
 
     // Prefix match: "14" -> "14.2.0" (highest)
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "14"), "14.2.0");
+    expect(eq(xlings::xvm::match_version(db, "gcc", "14"), "14.2.0"));
 
     // Prefix match: "14.1" -> "14.1.0"
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "14.1"), "14.1.0");
+    expect(eq(xlings::xvm::match_version(db, "gcc", "14.1"), "14.1.0"));
 
     // No match
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "16"), "");
-    EXPECT_EQ(xlings::xvm::match_version(db, "nonexistent", "1"), "");
-}
+    expect(eq(xlings::xvm::match_version(db, "gcc", "16"), ""));
+    expect(eq(xlings::xvm::match_version(db, "nonexistent", "1"), ""));
+}};
 
-TEST(XvmDbTest, GetActiveVersion) {
+UTest XvmDbTest__GetActiveVersion{"XvmDbTest.GetActiveVersion", [] {
     xlings::xvm::Workspace ws;
     ws["gcc"] = "15.1.0";
     ws["node"] = "22.0.0";
 
-    EXPECT_EQ(xlings::xvm::get_active_version(ws, "gcc"), "15.1.0");
-    EXPECT_EQ(xlings::xvm::get_active_version(ws, "node"), "22.0.0");
-    EXPECT_EQ(xlings::xvm::get_active_version(ws, "python"), "");
-}
+    expect(eq(xlings::xvm::get_active_version(ws, "gcc"), "15.1.0"));
+    expect(eq(xlings::xvm::get_active_version(ws, "node"), "22.0.0"));
+    expect(eq(xlings::xvm::get_active_version(ws, "python"), ""));
+}};
 
-TEST(XvmDbTest, GetVDataAndVInfo) {
+UTest XvmDbTest__GetVDataAndVInfo{"XvmDbTest.GetVDataAndVInfo", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin", "program", "gcc");
 
     auto* vinfo = xlings::xvm::get_vinfo(db, "gcc");
-    ASSERT_NE(vinfo, nullptr);
-    EXPECT_EQ(vinfo->type, "program");
-    EXPECT_EQ(vinfo->filename, "gcc");
+    expect(fatal(ne(vinfo, nullptr)));
+    expect(eq(vinfo->type, "program"));
+    expect(eq(vinfo->filename, "gcc"));
 
     auto* vdata = xlings::xvm::get_vdata(db, "gcc", "15.1.0");
-    ASSERT_NE(vdata, nullptr);
-    EXPECT_EQ(vdata->path, "/usr/bin");
+    expect(fatal(ne(vdata, nullptr)));
+    expect(eq(vdata->path, "/usr/bin"));
 
-    EXPECT_EQ(xlings::xvm::get_vdata(db, "gcc", "99.0.0"), nullptr);
-    EXPECT_EQ(xlings::xvm::get_vinfo(db, "nonexistent"), nullptr);
-}
+    expect(eq(xlings::xvm::get_vdata(db, "gcc", "99.0.0"), nullptr));
+    expect(eq(xlings::xvm::get_vinfo(db, "nonexistent"), nullptr));
+}};
 
-TEST(XvmDbTest, AddVersionStoresMaterializationMetadataPerVersion) {
+UTest XvmDbTest__AddVersionStoresMaterializationMetadataPerVersion{"XvmDbTest.AddVersionStoresMaterializationMetadataPerVersion", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "tool", "1.0.0", "/provider-a", "program", "tool-a", "", "repo-a");
@@ -306,63 +299,60 @@ TEST(XvmDbTest, AddVersionStoresMaterializationMetadataPerVersion) {
 
     const auto* first =
         xlings::xvm::get_vdata(db, "tool", "repo-a:1.0.0");
-    ASSERT_NE(first, nullptr);
-    EXPECT_EQ(first->kind, "program");
-    EXPECT_EQ(first->sourceName, "tool-a");
-    EXPECT_EQ(first->destinationName, "tool");
+    expect(fatal(ne(first, nullptr)));
+    expect(eq(first->kind, "program"));
+    expect(eq(first->sourceName, "tool-a"));
+    expect(eq(first->destinationName, "tool"));
 
     const auto* second =
         xlings::xvm::get_vdata(db, "tool", "repo-b:2.0.0");
-    ASSERT_NE(second, nullptr);
-    EXPECT_EQ(second->kind, "lib");
-    EXPECT_EQ(second->sourceName, "libtool-b.so");
-    EXPECT_EQ(second->destinationName, "libtool-b.so");
+    expect(fatal(ne(second, nullptr)));
+    expect(eq(second->kind, "lib"));
+    expect(eq(second->sourceName, "libtool-b.so"));
+    expect(eq(second->destinationName, "libtool-b.so"));
 
     const auto* legacyInfo = xlings::xvm::get_vinfo(db, "tool");
-    ASSERT_NE(legacyInfo, nullptr);
-    EXPECT_EQ(legacyInfo->type, "program");
-    EXPECT_EQ(legacyInfo->filename, "tool-a");
-}
+    expect(fatal(ne(legacyInfo, nullptr)));
+    expect(eq(legacyInfo->type, "program"));
+    expect(eq(legacyInfo->filename, "tool-a"));
+}};
 
-TEST(XvmDbTest, AddVersionPreservesVirtualGroupWithoutProgramPayload) {
+UTest XvmDbTest__AddVersionPreservesVirtualGroupWithoutProgramPayload{"XvmDbTest.AddVersionPreservesVirtualGroupWithoutProgramPayload", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "provider-root", "1.0.0", "/provider", "group");
 
     const auto* root =
         xlings::xvm::get_vdata(db, "provider-root", "1.0.0");
-    ASSERT_NE(root, nullptr);
-    EXPECT_EQ(root->kind, "group");
-    EXPECT_TRUE(root->sourceName.empty());
-    EXPECT_TRUE(root->destinationName.empty());
+    expect(fatal(ne(root, nullptr)));
+    expect(eq(root->kind, "group"));
+    expect(static_cast<bool>(root->sourceName.empty()));
+    expect(static_cast<bool>(root->destinationName.empty()));
 
     const auto* legacyInfo = xlings::xvm::get_vinfo(db, "provider-root");
-    ASSERT_NE(legacyInfo, nullptr);
-    EXPECT_EQ(legacyInfo->type, "group");
-    EXPECT_TRUE(legacyInfo->filename.empty());
-}
+    expect(fatal(ne(legacyInfo, nullptr)));
+    expect(eq(legacyInfo->type, "group"));
+    expect(static_cast<bool>(legacyInfo->filename.empty()));
+}};
 
-TEST(XvmDbTest, GetBinding) {
+UTest XvmDbTest__GetBinding{"XvmDbTest.GetBinding", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin");
     db["gcc"].bindings["g++"]["15.1.0"] = "g++-15";
     db["gcc"].bindings["g++"]["14.2.0"] = "g++-14";
 
-    EXPECT_EQ(xlings::xvm::get_binding(db, "gcc", "g++", "15.1.0"), "g++-15");
-    EXPECT_EQ(xlings::xvm::get_binding(db, "gcc", "g++", "14.2.0"), "g++-14");
-    EXPECT_EQ(xlings::xvm::get_binding(db, "gcc", "g++", "99.0.0"), "");
-    EXPECT_EQ(xlings::xvm::get_binding(db, "gcc", "clang", "15.1.0"), "");
-}
+    expect(eq(xlings::xvm::get_binding(db, "gcc", "g++", "15.1.0"), "g++-15"));
+    expect(eq(xlings::xvm::get_binding(db, "gcc", "g++", "14.2.0"), "g++-14"));
+    expect(eq(xlings::xvm::get_binding(db, "gcc", "g++", "99.0.0"), ""));
+    expect(eq(xlings::xvm::get_binding(db, "gcc", "clang", "15.1.0"), ""));
+}};
 
-TEST(XvmDbTest, ExpandPath) {
-    EXPECT_EQ(xlings::xvm::expand_path("${XLINGS_HOME}/data/xpkgs/gcc", "/home/user/.xlings"),
-              "/home/user/.xlings/data/xpkgs/gcc");
-    EXPECT_EQ(xlings::xvm::expand_path("/absolute/path", "/home/user/.xlings"),
-              "/absolute/path");
-    EXPECT_EQ(xlings::xvm::expand_path("${XLINGS_HOME}/a/${XLINGS_HOME}/b", "/X"),
-              "/X/a//X/b");
-    EXPECT_EQ(xlings::xvm::expand_path("no_placeholder", "/X"), "no_placeholder");
-}
+UTest XvmDbTest__ExpandPath{"XvmDbTest.ExpandPath", [] {
+    expect(eq(xlings::xvm::expand_path("${XLINGS_HOME}/data/xpkgs/gcc", "/home/user/.xlings"), "/home/user/.xlings/data/xpkgs/gcc"));
+    expect(eq(xlings::xvm::expand_path("/absolute/path", "/home/user/.xlings"), "/absolute/path"));
+    expect(eq(xlings::xvm::expand_path("${XLINGS_HOME}/a/${XLINGS_HOME}/b", "/X"), "/X/a//X/b"));
+    expect(eq(xlings::xvm::expand_path("no_placeholder", "/X"), "no_placeholder"));
+}};
 
 // ============================================================
 // xvm JSON serialization tests
@@ -389,9 +379,9 @@ void expect_single_binding_integrity_issue(
     const xlings::xvm::VData& data,
     std::string_view code,
     std::string_view path) {
-    ASSERT_EQ(data.bindingIntegrityIssues.size(), 1u);
-    EXPECT_EQ(data.bindingIntegrityIssues[0].code, code);
-    EXPECT_EQ(data.bindingIntegrityIssues[0].path, path);
+    expect(fatal(eq(data.bindingIntegrityIssues.size(), 1u)));
+    expect(eq(data.bindingIntegrityIssues[0].code, code));
+    expect(eq(data.bindingIntegrityIssues[0].path, path));
 }
 
 void expect_metadata_integrity_failure(
@@ -405,18 +395,17 @@ void expect_metadata_integrity_failure(
     auto result =
         xlings::xvm::resolve_binding_selection(db, "subject", "1.0.0");
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(result.error().kind,
-              xlings::xvm::BindingErrorKind::MetadataIntegrityIssue);
-    EXPECT_EQ(result.error().target, "subject");
-    EXPECT_EQ(result.error().version, "1.0.0");
-    EXPECT_NE(result.error().message.find(code), std::string::npos);
-    EXPECT_NE(result.error().message.find(path), std::string::npos);
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::BindingErrorKind::MetadataIntegrityIssue));
+    expect(eq(result.error().target, "subject"));
+    expect(eq(result.error().version, "1.0.0"));
+    expect(ne(result.error().message.find(code), std::string::npos));
+    expect(ne(result.error().message.find(path), std::string::npos));
 }
 
 }  // namespace
 
-TEST(XvmJsonTest, VDataRoundTrip) {
+UTest XvmJsonTest__VDataRoundTrip{"XvmJsonTest.VDataRoundTrip", [] {
     xlings::xvm::VData original;
     original.path = "/usr/bin";
     original.alias = {"15", "latest"};
@@ -426,27 +415,27 @@ TEST(XvmJsonTest, VDataRoundTrip) {
     auto j = xlings::xvm::vdata_to_json(original);
     auto restored = xlings::xvm::vdata_from_json(j);
 
-    EXPECT_EQ(restored.path, original.path);
-    EXPECT_EQ(restored.alias, original.alias);
-    EXPECT_EQ(restored.envs, original.envs);
-}
+    expect(eq(restored.path, original.path));
+    expect(eq(restored.alias, original.alias));
+    expect(eq(restored.envs, original.envs));
+}};
 
-TEST(XvmJsonTest, VDataMinimal) {
+UTest XvmJsonTest__VDataMinimal{"XvmJsonTest.VDataMinimal", [] {
     xlings::xvm::VData original;
     original.path = "/usr/bin";
     // No alias, no envs
 
     auto j = xlings::xvm::vdata_to_json(original);
-    EXPECT_FALSE(j.contains("alias"));
-    EXPECT_FALSE(j.contains("envs"));
+    expect(!static_cast<bool>(j.contains("alias")));
+    expect(!static_cast<bool>(j.contains("envs")));
 
     auto restored = xlings::xvm::vdata_from_json(j);
-    EXPECT_EQ(restored.path, "/usr/bin");
-    EXPECT_TRUE(restored.alias.empty());
-    EXPECT_TRUE(restored.envs.empty());
-}
+    expect(eq(restored.path, "/usr/bin"));
+    expect(static_cast<bool>(restored.alias.empty()));
+    expect(static_cast<bool>(restored.envs.empty()));
+}};
 
-TEST(XvmJsonTest, BindingGroupManifestAndMaterializationRoundTrip) {
+UTest XvmJsonTest__BindingGroupManifestAndMaterializationRoundTrip{"XvmJsonTest.BindingGroupManifestAndMaterializationRoundTrip", [] {
     xlings::xvm::VData original;
     original.path = "/pkg/gcc-15";
     original.kind = "group";
@@ -475,69 +464,68 @@ TEST(XvmJsonTest, BindingGroupManifestAndMaterializationRoundTrip) {
     };
 
     auto j = xlings::xvm::vdata_to_json(original);
-    ASSERT_TRUE(j.contains("bindingGroup"));
-    EXPECT_EQ(j["bindingGroup"]["provider"], "xim:gcc");
-    EXPECT_EQ(j["bindingGroup"]["version"], "15.1.0");
-    EXPECT_EQ(j["bindingGroup"]["group"], "xim-gnu-gcc");
-    EXPECT_EQ(j["bindingGroup"]["rootTarget"], "xim-gnu-gcc");
-    EXPECT_EQ(j["bindingGroup"]["rootVersion"], "xim:15.1.0");
-    EXPECT_EQ(j["bindingMembers"]["gcc-ar"], "xim:gcc-15.1.0");
-    EXPECT_EQ(j["kind"], "group");
-    EXPECT_FALSE(j.contains("sourceName"));
-    EXPECT_FALSE(j.contains("destinationName"));
-    ASSERT_EQ(j["bindingHeaders"].size(), 2u);
-    EXPECT_EQ(j["bindingHeaders"][0]["sourceDir"], "include/c++/15.1.0");
-    EXPECT_EQ(j["bindingHeaders"][0]["destinationPrefix"], "c++/15.1.0");
-    EXPECT_EQ(j["bindingHeaders"][1]["sourceDir"], "include-fixed");
-    EXPECT_EQ(j["bindingHeaders"][1]["destinationPrefix"], "");
-    EXPECT_FALSE(j.contains("bindingIntegrityIssues"));
+    expect(fatal(static_cast<bool>(j.contains("bindingGroup"))));
+    expect(eq(j["bindingGroup"]["provider"], "xim:gcc"));
+    expect(eq(j["bindingGroup"]["version"], "15.1.0"));
+    expect(eq(j["bindingGroup"]["group"], "xim-gnu-gcc"));
+    expect(eq(j["bindingGroup"]["rootTarget"], "xim-gnu-gcc"));
+    expect(eq(j["bindingGroup"]["rootVersion"], "xim:15.1.0"));
+    expect(eq(j["bindingMembers"]["gcc-ar"], "xim:gcc-15.1.0"));
+    expect(eq(j["kind"], "group"));
+    expect(!static_cast<bool>(j.contains("sourceName")));
+    expect(!static_cast<bool>(j.contains("destinationName")));
+    expect(fatal(eq(j["bindingHeaders"].size(), 2u)));
+    expect(eq(j["bindingHeaders"][0]["sourceDir"], "include/c++/15.1.0"));
+    expect(eq(j["bindingHeaders"][0]["destinationPrefix"], "c++/15.1.0"));
+    expect(eq(j["bindingHeaders"][1]["sourceDir"], "include-fixed"));
+    expect(eq(j["bindingHeaders"][1]["destinationPrefix"], ""));
+    expect(!static_cast<bool>(j.contains("bindingIntegrityIssues")));
 
     auto restored = xlings::xvm::vdata_from_json(j);
-    ASSERT_TRUE(restored.bindingGroup.has_value());
-    EXPECT_EQ(restored.bindingGroup->provider, "xim:gcc");
-    EXPECT_EQ(restored.bindingGroup->providerVersion, "15.1.0");
-    EXPECT_EQ(restored.bindingGroup->group, "xim-gnu-gcc");
-    EXPECT_EQ(restored.bindingGroup->rootTarget, "xim-gnu-gcc");
-    EXPECT_EQ(restored.bindingGroup->rootVersion, "xim:15.1.0");
-    EXPECT_EQ(restored.bindingMembers, original.bindingMembers);
-    EXPECT_EQ(restored.kind, "group");
-    EXPECT_TRUE(restored.sourceName.empty());
-    EXPECT_TRUE(restored.destinationName.empty());
-    ASSERT_EQ(restored.bindingHeaders.size(), 2u);
-    EXPECT_EQ(restored.bindingHeaders[0].sourceDir, "include/c++/15.1.0");
-    EXPECT_EQ(restored.bindingHeaders[0].destinationPrefix, "c++/15.1.0");
-    EXPECT_EQ(restored.bindingHeaders[1].sourceDir, "include-fixed");
-    EXPECT_TRUE(restored.bindingHeaders[1].destinationPrefix.empty());
-    EXPECT_TRUE(restored.bindingIntegrityIssues.empty());
-}
+    expect(fatal(static_cast<bool>(restored.bindingGroup.has_value())));
+    expect(eq(restored.bindingGroup->provider, "xim:gcc"));
+    expect(eq(restored.bindingGroup->providerVersion, "15.1.0"));
+    expect(eq(restored.bindingGroup->group, "xim-gnu-gcc"));
+    expect(eq(restored.bindingGroup->rootTarget, "xim-gnu-gcc"));
+    expect(eq(restored.bindingGroup->rootVersion, "xim:15.1.0"));
+    expect(eq(restored.bindingMembers, original.bindingMembers));
+    expect(eq(restored.kind, "group"));
+    expect(static_cast<bool>(restored.sourceName.empty()));
+    expect(static_cast<bool>(restored.destinationName.empty()));
+    expect(fatal(eq(restored.bindingHeaders.size(), 2u)));
+    expect(eq(restored.bindingHeaders[0].sourceDir, "include/c++/15.1.0"));
+    expect(eq(restored.bindingHeaders[0].destinationPrefix, "c++/15.1.0"));
+    expect(eq(restored.bindingHeaders[1].sourceDir, "include-fixed"));
+    expect(static_cast<bool>(restored.bindingHeaders[1].destinationPrefix.empty()));
+    expect(static_cast<bool>(restored.bindingIntegrityIssues.empty()));
+}};
 
-TEST(XvmJsonTest, LegacyVDataOmitsProviderAndMaterializationMetadata) {
+UTest XvmJsonTest__LegacyVDataOmitsProviderAndMaterializationMetadata{"XvmJsonTest.LegacyVDataOmitsProviderAndMaterializationMetadata", [] {
     auto legacy = nlohmann::json::parse(R"({
         "path": "/usr/bin",
         "alias": ["15"]
     })");
 
     auto restored = xlings::xvm::vdata_from_json(legacy);
-    EXPECT_FALSE(restored.bindingGroup.has_value());
-    EXPECT_TRUE(restored.bindingMembers.empty());
-    EXPECT_TRUE(restored.kind.empty());
-    EXPECT_TRUE(restored.sourceName.empty());
-    EXPECT_TRUE(restored.destinationName.empty());
-    EXPECT_TRUE(restored.bindingHeaders.empty());
-    EXPECT_TRUE(restored.bindingIntegrityIssues.empty());
+    expect(!static_cast<bool>(restored.bindingGroup.has_value()));
+    expect(static_cast<bool>(restored.bindingMembers.empty()));
+    expect(static_cast<bool>(restored.kind.empty()));
+    expect(static_cast<bool>(restored.sourceName.empty()));
+    expect(static_cast<bool>(restored.destinationName.empty()));
+    expect(static_cast<bool>(restored.bindingHeaders.empty()));
+    expect(static_cast<bool>(restored.bindingIntegrityIssues.empty()));
 
     auto serialized = xlings::xvm::vdata_to_json(restored);
-    EXPECT_FALSE(serialized.contains("bindingGroup"));
-    EXPECT_FALSE(serialized.contains("bindingMembers"));
-    EXPECT_FALSE(serialized.contains("kind"));
-    EXPECT_FALSE(serialized.contains("sourceName"));
-    EXPECT_FALSE(serialized.contains("destinationName"));
-    EXPECT_FALSE(serialized.contains("bindingHeaders"));
-    EXPECT_FALSE(serialized.contains("bindingIntegrityIssues"));
-}
+    expect(!static_cast<bool>(serialized.contains("bindingGroup")));
+    expect(!static_cast<bool>(serialized.contains("bindingMembers")));
+    expect(!static_cast<bool>(serialized.contains("kind")));
+    expect(!static_cast<bool>(serialized.contains("sourceName")));
+    expect(!static_cast<bool>(serialized.contains("destinationName")));
+    expect(!static_cast<bool>(serialized.contains("bindingHeaders")));
+    expect(!static_cast<bool>(serialized.contains("bindingIntegrityIssues")));
+}};
 
-TEST(XvmJsonTest,
-     MalformedCanonicalEntriesRecordAndPersistIntegrityIssues) {
+UTest XvmJsonTest__MalformedCanonicalEntriesRecordAndPersistIntegrityIssues{"XvmJsonTest.MalformedCanonicalEntriesRecordAndPersistIntegrityIssues", [] {
     auto corrupt = nlohmann::json::parse(R"({
         "path": "/pkg/provider",
         "bindingGroup": {
@@ -569,49 +557,35 @@ TEST(XvmJsonTest,
 
     auto parsed = xlings::xvm::vdata_from_json(corrupt);
 
-    ASSERT_EQ(parsed.bindingMembers.size(), 1u);
-    EXPECT_EQ(parsed.bindingMembers.at("provider-root"), "1.0.0");
-    ASSERT_EQ(parsed.bindingHeaders.size(), 1u);
-    EXPECT_EQ(parsed.bindingHeaders.front().sourceDir, "include");
-    ASSERT_EQ(parsed.bindingIntegrityIssues.size(), 3u);
-    EXPECT_EQ(parsed.bindingIntegrityIssues[0].code,
-              "binding-member-version-not-string");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[0].path,
-              "/bindingMembers/bad~1member~0name");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[1].code,
-              "binding-header-source-dir-not-string");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[1].path,
-              "/bindingHeaders/1/sourceDir");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[2].code,
-              "binding-header-destination-prefix-not-string");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[2].path,
-              "/bindingHeaders/2/destinationPrefix");
+    expect(fatal(eq(parsed.bindingMembers.size(), 1u)));
+    expect(eq(parsed.bindingMembers.at("provider-root"), "1.0.0"));
+    expect(fatal(eq(parsed.bindingHeaders.size(), 1u)));
+    expect(eq(parsed.bindingHeaders.front().sourceDir, "include"));
+    expect(fatal(eq(parsed.bindingIntegrityIssues.size(), 3u)));
+    expect(eq(parsed.bindingIntegrityIssues[0].code, "binding-member-version-not-string"));
+    expect(eq(parsed.bindingIntegrityIssues[0].path, "/bindingMembers/bad~1member~0name"));
+    expect(eq(parsed.bindingIntegrityIssues[1].code, "binding-header-source-dir-not-string"));
+    expect(eq(parsed.bindingIntegrityIssues[1].path, "/bindingHeaders/1/sourceDir"));
+    expect(eq(parsed.bindingIntegrityIssues[2].code, "binding-header-destination-prefix-not-string"));
+    expect(eq(parsed.bindingIntegrityIssues[2].path, "/bindingHeaders/2/destinationPrefix"));
 
     auto serialized = xlings::xvm::vdata_to_json(parsed);
-    ASSERT_TRUE(serialized.contains("bindingIntegrityIssues"));
-    ASSERT_EQ(serialized["bindingIntegrityIssues"].size(), 3u);
-    EXPECT_EQ(serialized["bindingIntegrityIssues"][0]["code"],
-              "binding-member-version-not-string");
-    EXPECT_EQ(serialized["bindingIntegrityIssues"][0]["path"],
-              "/bindingMembers/bad~1member~0name");
+    expect(fatal(static_cast<bool>(serialized.contains("bindingIntegrityIssues"))));
+    expect(fatal(eq(serialized["bindingIntegrityIssues"].size(), 3u)));
+    expect(eq(serialized["bindingIntegrityIssues"][0]["code"], "binding-member-version-not-string"));
+    expect(eq(serialized["bindingIntegrityIssues"][0]["path"], "/bindingMembers/bad~1member~0name"));
 
     auto restored = xlings::xvm::vdata_from_json(serialized);
-    ASSERT_EQ(restored.bindingIntegrityIssues.size(), 3u);
-    EXPECT_EQ(restored.bindingIntegrityIssues[0].code,
-              "binding-member-version-not-string");
-    EXPECT_EQ(restored.bindingIntegrityIssues[0].path,
-              "/bindingMembers/bad~1member~0name");
-    EXPECT_EQ(restored.bindingIntegrityIssues[1].code,
-              "binding-header-source-dir-not-string");
-    EXPECT_EQ(restored.bindingIntegrityIssues[1].path,
-              "/bindingHeaders/1/sourceDir");
-    EXPECT_EQ(restored.bindingIntegrityIssues[2].code,
-              "binding-header-destination-prefix-not-string");
-    EXPECT_EQ(restored.bindingIntegrityIssues[2].path,
-              "/bindingHeaders/2/destinationPrefix");
-}
+    expect(fatal(eq(restored.bindingIntegrityIssues.size(), 3u)));
+    expect(eq(restored.bindingIntegrityIssues[0].code, "binding-member-version-not-string"));
+    expect(eq(restored.bindingIntegrityIssues[0].path, "/bindingMembers/bad~1member~0name"));
+    expect(eq(restored.bindingIntegrityIssues[1].code, "binding-header-source-dir-not-string"));
+    expect(eq(restored.bindingIntegrityIssues[1].path, "/bindingHeaders/1/sourceDir"));
+    expect(eq(restored.bindingIntegrityIssues[2].code, "binding-header-destination-prefix-not-string"));
+    expect(eq(restored.bindingIntegrityIssues[2].path, "/bindingHeaders/2/destinationPrefix"));
+}};
 
-TEST(XvmJsonTest, MalformedCanonicalContainersRecordIntegrityIssues) {
+UTest XvmJsonTest__MalformedCanonicalContainersRecordIntegrityIssues{"XvmJsonTest.MalformedCanonicalContainersRecordIntegrityIssues", [] {
     auto corrupt = nlohmann::json::parse(R"({
         "path": "/pkg/provider",
         "bindingMembers": [],
@@ -620,19 +594,16 @@ TEST(XvmJsonTest, MalformedCanonicalContainersRecordIntegrityIssues) {
 
     auto parsed = xlings::xvm::vdata_from_json(corrupt);
 
-    ASSERT_EQ(parsed.bindingIntegrityIssues.size(), 3u);
-    EXPECT_EQ(parsed.bindingIntegrityIssues[0].code,
-              "binding-members-not-object");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[0].path, "/bindingMembers");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[1].code,
-              "binding-headers-not-array");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[1].path, "/bindingHeaders");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[2].code,
-              "binding-group-missing");
-    EXPECT_EQ(parsed.bindingIntegrityIssues[2].path, "/bindingGroup");
-}
+    expect(fatal(eq(parsed.bindingIntegrityIssues.size(), 3u)));
+    expect(eq(parsed.bindingIntegrityIssues[0].code, "binding-members-not-object"));
+    expect(eq(parsed.bindingIntegrityIssues[0].path, "/bindingMembers"));
+    expect(eq(parsed.bindingIntegrityIssues[1].code, "binding-headers-not-array"));
+    expect(eq(parsed.bindingIntegrityIssues[1].path, "/bindingHeaders"));
+    expect(eq(parsed.bindingIntegrityIssues[2].code, "binding-group-missing"));
+    expect(eq(parsed.bindingIntegrityIssues[2].path, "/bindingGroup"));
+}};
 
-TEST(XvmJsonTest, NonObjectBindingGroupPersistsIntegrityFailure) {
+UTest XvmJsonTest__NonObjectBindingGroupPersistsIntegrityFailure{"XvmJsonTest.NonObjectBindingGroupPersistsIntegrityFailure", [] {
     nlohmann::json malformed{
         {"path", "/subject"},
         {"kind", "program"},
@@ -646,16 +617,17 @@ TEST(XvmJsonTest, NonObjectBindingGroupPersistsIntegrityFailure) {
         parsed, "binding-group-not-object", "/bindingGroup");
 
     for (int cycle = 0; cycle < 3; ++cycle) {
-        SCOPED_TRACE(cycle);
+        mcpplibs::mtest::test(std::format("{}", cycle)) = [&] {
         parsed = reload_vdata(parsed);
         expect_single_binding_integrity_issue(
             parsed, "binding-group-not-object", "/bindingGroup");
         expect_metadata_integrity_failure(
             parsed, "binding-group-not-object", "/bindingGroup");
+    };
     }
-}
+}};
 
-TEST(XvmJsonTest, EveryInvalidBindingGroupFieldPersistsIntegrityFailure) {
+UTest XvmJsonTest__EveryInvalidBindingGroupFieldPersistsIntegrityFailure{"XvmJsonTest.EveryInvalidBindingGroupFieldPersistsIntegrityFailure", [] {
     const std::array<std::string_view, 5> fields{
         "provider",
         "version",
@@ -671,7 +643,7 @@ TEST(XvmJsonTest, EveryInvalidBindingGroupFieldPersistsIntegrityFailure) {
 
     for (const auto field : fields) {
         for (const auto invalidClass : invalidClasses) {
-            SCOPED_TRACE(std::string(field) + ":" + std::string(invalidClass));
+            mcpplibs::mtest::test(std::format("{}", std::string(field) + ":" + std::string(invalidClass))) = [&] {
             nlohmann::json malformed{
                 {"path", "/subject"},
                 {"kind", "program"},
@@ -694,18 +666,20 @@ TEST(XvmJsonTest, EveryInvalidBindingGroupFieldPersistsIntegrityFailure) {
                 parsed, "binding-group-field-invalid", path);
 
             for (int cycle = 0; cycle < 3; ++cycle) {
-                SCOPED_TRACE(cycle);
+                mcpplibs::mtest::test(std::format("{}", cycle)) = [&] {
                 parsed = reload_vdata(parsed);
                 expect_single_binding_integrity_issue(
                     parsed, "binding-group-field-invalid", path);
                 expect_metadata_integrity_failure(
                     parsed, "binding-group-field-invalid", path);
+    };
             }
+    };
         }
     }
-}
+}};
 
-TEST(XvmJsonTest, MalformedPersistedIssueStateBecomesDurableFailure) {
+UTest XvmJsonTest__MalformedPersistedIssueStateBecomesDurableFailure{"XvmJsonTest.MalformedPersistedIssueStateBecomesDurableFailure", [] {
     struct Case {
         std::string_view name;
         nlohmann::json issueState;
@@ -788,7 +762,7 @@ TEST(XvmJsonTest, MalformedPersistedIssueStateBecomesDurableFailure) {
     };
 
     for (const auto& testCase : cases) {
-        SCOPED_TRACE(testCase.name);
+        mcpplibs::mtest::test(std::format("{}", testCase.name)) = [&] {
         nlohmann::json malformed{
             {"path", "/subject"},
             {"kind", "program"},
@@ -802,17 +776,19 @@ TEST(XvmJsonTest, MalformedPersistedIssueStateBecomesDurableFailure) {
             parsed, testCase.code, testCase.path);
 
         for (int cycle = 0; cycle < 3; ++cycle) {
-            SCOPED_TRACE(cycle);
+            mcpplibs::mtest::test(std::format("{}", cycle)) = [&] {
             parsed = reload_vdata(parsed);
             expect_single_binding_integrity_issue(
                 parsed, testCase.code, testCase.path);
             expect_metadata_integrity_failure(
                 parsed, testCase.code, testCase.path);
+    };
         }
+    };
     }
-}
+}};
 
-TEST(XvmJsonTest, DuplicateDerivedIntegrityIssuesCollapseAcrossReloads) {
+UTest XvmJsonTest__DuplicateDerivedIntegrityIssuesCollapseAcrossReloads{"XvmJsonTest.DuplicateDerivedIntegrityIssuesCollapseAcrossReloads", [] {
     nlohmann::json malformed{
         {"path", "/subject"},
         {"kind", "program"},
@@ -835,7 +811,7 @@ TEST(XvmJsonTest, DuplicateDerivedIntegrityIssuesCollapseAcrossReloads) {
 
     auto parsed = xlings::xvm::vdata_from_json(malformed);
     for (int cycle = 0; cycle < 4; ++cycle) {
-        SCOPED_TRACE(cycle);
+        mcpplibs::mtest::test(std::format("{}", cycle)) = [&] {
         expect_single_binding_integrity_issue(
             parsed,
             "binding-group-field-invalid",
@@ -845,10 +821,11 @@ TEST(XvmJsonTest, DuplicateDerivedIntegrityIssuesCollapseAcrossReloads) {
             "binding-group-field-invalid",
             "/bindingGroup/provider");
         parsed = reload_vdata(parsed);
+    };
     }
-}
+}};
 
-TEST(XvmJsonTest, EmptyBindingMemberTargetAndVersionPersistFailures) {
+UTest XvmJsonTest__EmptyBindingMemberTargetAndVersionPersistFailures{"XvmJsonTest.EmptyBindingMemberTargetAndVersionPersistFailures", [] {
     struct Case {
         std::string_view name;
         std::string target;
@@ -874,7 +851,7 @@ TEST(XvmJsonTest, EmptyBindingMemberTargetAndVersionPersistFailures) {
     };
 
     for (const auto& testCase : cases) {
-        SCOPED_TRACE(testCase.name);
+        mcpplibs::mtest::test(std::format("{}", testCase.name)) = [&] {
         nlohmann::json members = nlohmann::json::object();
         members[testCase.target] = testCase.version;
         nlohmann::json malformed{
@@ -889,21 +866,23 @@ TEST(XvmJsonTest, EmptyBindingMemberTargetAndVersionPersistFailures) {
             parsed, testCase.code, testCase.path);
         expect_metadata_integrity_failure(
             parsed, testCase.code, testCase.path);
-        EXPECT_TRUE(parsed.bindingMembers.empty());
+        expect(static_cast<bool>(parsed.bindingMembers.empty()));
 
         for (int cycle = 0; cycle < 3; ++cycle) {
-            SCOPED_TRACE(cycle);
+            mcpplibs::mtest::test(std::format("{}", cycle)) = [&] {
             parsed = reload_vdata(parsed);
             expect_single_binding_integrity_issue(
                 parsed, testCase.code, testCase.path);
             expect_metadata_integrity_failure(
                 parsed, testCase.code, testCase.path);
-            EXPECT_TRUE(parsed.bindingMembers.empty());
+            expect(static_cast<bool>(parsed.bindingMembers.empty()));
+    };
         }
+    };
     }
-}
+}};
 
-TEST(XvmJsonTest, EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid) {
+UTest XvmJsonTest__EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid{"XvmJsonTest.EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid", [] {
     nlohmann::json malformed{
         {"path", "/subject"},
         {"kind", "group"},
@@ -928,10 +907,10 @@ TEST(XvmJsonTest, EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid) {
         parsed,
         "binding-header-source-dir-empty",
         "/bindingHeaders/0/sourceDir");
-    EXPECT_TRUE(parsed.bindingHeaders.empty());
+    expect(static_cast<bool>(parsed.bindingHeaders.empty()));
 
     for (int cycle = 0; cycle < 3; ++cycle) {
-        SCOPED_TRACE(cycle);
+        mcpplibs::mtest::test(std::format("{}", cycle)) = [&] {
         parsed = reload_vdata(parsed);
         expect_single_binding_integrity_issue(
             parsed,
@@ -941,18 +920,19 @@ TEST(XvmJsonTest, EmptyHeaderSourcePersistsWhileEmptyDestinationIsValid) {
             parsed,
             "binding-header-source-dir-empty",
             "/bindingHeaders/0/sourceDir");
-        EXPECT_TRUE(parsed.bindingHeaders.empty());
+        expect(static_cast<bool>(parsed.bindingHeaders.empty()));
+    };
     }
 
     malformed["bindingHeaders"][0]["sourceDir"] = "include";
     auto valid = xlings::xvm::vdata_from_json(malformed);
-    EXPECT_TRUE(valid.bindingIntegrityIssues.empty());
-    ASSERT_EQ(valid.bindingHeaders.size(), 1u);
-    EXPECT_EQ(valid.bindingHeaders[0].sourceDir, "include");
-    EXPECT_TRUE(valid.bindingHeaders[0].destinationPrefix.empty());
-}
+    expect(static_cast<bool>(valid.bindingIntegrityIssues.empty()));
+    expect(fatal(eq(valid.bindingHeaders.size(), 1u)));
+    expect(eq(valid.bindingHeaders[0].sourceDir, "include"));
+    expect(static_cast<bool>(valid.bindingHeaders[0].destinationPrefix.empty()));
+}};
 
-TEST(XvmJsonTest, PerVersionMetadataSupportsDifferentProvidersForOneTarget) {
+UTest XvmJsonTest__PerVersionMetadataSupportsDifferentProvidersForOneTarget{"XvmJsonTest.PerVersionMetadataSupportsDifferentProvidersForOneTarget", [] {
     xlings::xvm::VersionDB original;
     original["tool"].type = "program";
     original["tool"].filename = "first-provider-tool";
@@ -988,25 +968,25 @@ TEST(XvmJsonTest, PerVersionMetadataSupportsDifferentProvidersForOneTarget) {
 
     const auto& firstRestored =
         restored.at("tool").versions.at("repo-a:1.0.0");
-    EXPECT_EQ(firstRestored.kind, "program");
-    EXPECT_EQ(firstRestored.sourceName, "tool-a");
-    EXPECT_EQ(firstRestored.destinationName, "tool");
-    ASSERT_TRUE(firstRestored.bindingGroup.has_value());
-    EXPECT_EQ(firstRestored.bindingGroup->provider, "repo-a:provider");
+    expect(eq(firstRestored.kind, "program"));
+    expect(eq(firstRestored.sourceName, "tool-a"));
+    expect(eq(firstRestored.destinationName, "tool"));
+    expect(fatal(static_cast<bool>(firstRestored.bindingGroup.has_value())));
+    expect(eq(firstRestored.bindingGroup->provider, "repo-a:provider"));
 
     const auto& secondRestored =
         restored.at("tool").versions.at("repo-b:2.0.0");
-    EXPECT_EQ(secondRestored.kind, "lib");
-    EXPECT_EQ(secondRestored.sourceName, "libtool-b.so");
-    EXPECT_EQ(secondRestored.destinationName, "libtool.so");
-    ASSERT_TRUE(secondRestored.bindingGroup.has_value());
-    EXPECT_EQ(secondRestored.bindingGroup->provider, "repo-b:provider");
+    expect(eq(secondRestored.kind, "lib"));
+    expect(eq(secondRestored.sourceName, "libtool-b.so"));
+    expect(eq(secondRestored.destinationName, "libtool.so"));
+    expect(fatal(static_cast<bool>(secondRestored.bindingGroup.has_value())));
+    expect(eq(secondRestored.bindingGroup->provider, "repo-b:provider"));
 
-    EXPECT_EQ(restored.at("tool").type, "program");
-    EXPECT_EQ(restored.at("tool").filename, "first-provider-tool");
-}
+    expect(eq(restored.at("tool").type, "program"));
+    expect(eq(restored.at("tool").filename, "first-provider-tool"));
+}};
 
-TEST(XvmJsonTest, VInfoRoundTrip) {
+UTest XvmJsonTest__VInfoRoundTrip{"XvmJsonTest.VInfoRoundTrip", [] {
     xlings::xvm::VInfo original;
     original.type = "program";
     original.filename = "gcc";
@@ -1019,17 +999,17 @@ TEST(XvmJsonTest, VInfoRoundTrip) {
     auto j = xlings::xvm::vinfo_to_json(original);
     auto restored = xlings::xvm::vinfo_from_json(j);
 
-    EXPECT_EQ(restored.type, "program");
-    EXPECT_EQ(restored.filename, "gcc");
-    ASSERT_EQ(restored.versions.size(), 2u);
-    EXPECT_EQ(restored.versions.at("15.1.0").path, "/usr/bin");
-    EXPECT_EQ(restored.versions.at("15.1.0").alias.size(), 1u);
-    EXPECT_EQ(restored.versions.at("14.2.0").path, "/opt/gcc14/bin");
-    ASSERT_EQ(restored.bindings.size(), 1u);
-    EXPECT_EQ(restored.bindings.at("g++").at("15.1.0"), "g++-15");
-}
+    expect(eq(restored.type, "program"));
+    expect(eq(restored.filename, "gcc"));
+    expect(fatal(eq(restored.versions.size(), 2u)));
+    expect(eq(restored.versions.at("15.1.0").path, "/usr/bin"));
+    expect(eq(restored.versions.at("15.1.0").alias.size(), 1u));
+    expect(eq(restored.versions.at("14.2.0").path, "/opt/gcc14/bin"));
+    expect(fatal(eq(restored.bindings.size(), 1u)));
+    expect(eq(restored.bindings.at("g++").at("15.1.0"), "g++-15"));
+}};
 
-TEST(XvmJsonTest, VersionDBRoundTrip) {
+UTest XvmJsonTest__VersionDBRoundTrip{"XvmJsonTest.VersionDBRoundTrip", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "15.1.0", "/usr/bin", "program", "gcc");
     xlings::xvm::add_version(db, "gcc", "14.2.0", "/opt/gcc14/bin", "program", "gcc");
@@ -1038,15 +1018,15 @@ TEST(XvmJsonTest, VersionDBRoundTrip) {
     auto j = xlings::xvm::versions_to_json(db);
     auto restored = xlings::xvm::versions_from_json(j);
 
-    ASSERT_EQ(restored.size(), 2u);
-    EXPECT_TRUE(restored.contains("gcc"));
-    EXPECT_TRUE(restored.contains("node"));
-    EXPECT_EQ(restored.at("gcc").versions.size(), 2u);
-    EXPECT_EQ(restored.at("node").versions.size(), 1u);
-    EXPECT_EQ(restored.at("gcc").type, "program");
-}
+    expect(fatal(eq(restored.size(), 2u)));
+    expect(static_cast<bool>(restored.contains("gcc")));
+    expect(static_cast<bool>(restored.contains("node")));
+    expect(eq(restored.at("gcc").versions.size(), 2u));
+    expect(eq(restored.at("node").versions.size(), 1u));
+    expect(eq(restored.at("gcc").type, "program"));
+}};
 
-TEST(XvmJsonTest, WorkspaceRoundTrip) {
+UTest XvmJsonTest__WorkspaceRoundTrip{"XvmJsonTest.WorkspaceRoundTrip", [] {
     xlings::xvm::Workspace ws;
     ws["gcc"] = "15.1.0";
     ws["node"] = "22.0.0";
@@ -1054,10 +1034,10 @@ TEST(XvmJsonTest, WorkspaceRoundTrip) {
     auto j = xlings::xvm::workspace_to_json(ws);
     auto restored = xlings::xvm::workspace_from_json(j);
 
-    ASSERT_EQ(restored.size(), 2u);
-    EXPECT_EQ(restored.at("gcc"), "15.1.0");
-    EXPECT_EQ(restored.at("node"), "22.0.0");
-}
+    expect(fatal(eq(restored.size(), 2u)));
+    expect(eq(restored.at("gcc"), "15.1.0"));
+    expect(eq(restored.at("node"), "22.0.0"));
+}};
 
 // ── Subos workspace: active implies installed, on read as well as write ──
 //
@@ -1066,92 +1046,88 @@ TEST(XvmJsonTest, WorkspaceRoundTrip) {
 // subos has installed nothing" -- harmless while `use` opted a subos in
 // silently, and a refusal on the very version the file calls active once it
 // stopped (2026.7.31.3).
-
-TEST(XvmSubosWorkspaceJsonTest, LegacyStringFormImpliesInstalled) {
+UTest XvmSubosWorkspaceJsonTest__LegacyStringFormImpliesInstalled{"XvmSubosWorkspaceJsonTest.LegacyStringFormImpliesInstalled", [] {
     auto j = nlohmann::json::parse(R"({ "gcc": "15.1.0" })");
     auto sws = xlings::xvm::subos_workspace_from_json(j);
 
-    EXPECT_EQ(sws.active.at("gcc"), "15.1.0");
-    ASSERT_TRUE(sws.installed.contains("gcc"));
-    EXPECT_EQ(sws.installed.at("gcc"),
-              std::vector<std::string>{"15.1.0"});
-}
+    expect(eq(sws.active.at("gcc"), "15.1.0"));
+    expect(fatal(static_cast<bool>(sws.installed.contains("gcc"))));
+    expect(eq(sws.installed.at("gcc"), std::vector<std::string>{"15.1.0"}));
+}};
 
-TEST(XvmSubosWorkspaceJsonTest, ActiveIsAddedToInstalledWhenMissing) {
+UTest XvmSubosWorkspaceJsonTest__ActiveIsAddedToInstalledWhenMissing{"XvmSubosWorkspaceJsonTest.ActiveIsAddedToInstalledWhenMissing", [] {
     auto j = nlohmann::json::parse(R"({
         "gcc": { "active": "16.1.0", "installed": ["15.1.0"] }
     })");
     auto sws = xlings::xvm::subos_workspace_from_json(j);
 
     auto& installed = sws.installed.at("gcc");
-    EXPECT_EQ(installed.size(), 2u);
-    EXPECT_NE(std::find(installed.begin(), installed.end(), "16.1.0"),
-              installed.end());
-    EXPECT_NE(std::find(installed.begin(), installed.end(), "15.1.0"),
-              installed.end());
-}
+    expect(eq(installed.size(), 2u));
+    expect(ne(std::find(installed.begin(), installed.end(), "16.1.0"), installed.end()));
+    expect(ne(std::find(installed.begin(), installed.end(), "15.1.0"), installed.end()));
+}};
 
-TEST(XvmSubosWorkspaceJsonTest, InstalledIsNotDuplicated) {
+UTest XvmSubosWorkspaceJsonTest__InstalledIsNotDuplicated{"XvmSubosWorkspaceJsonTest.InstalledIsNotDuplicated", [] {
     auto j = nlohmann::json::parse(R"({
         "gcc": { "active": "15.1.0", "installed": ["15.1.0", "16.1.0"] }
     })");
     auto sws = xlings::xvm::subos_workspace_from_json(j);
-    EXPECT_EQ(sws.installed.at("gcc").size(), 2u);
-}
+    expect(eq(sws.installed.at("gcc").size(), 2u));
+}};
 
-TEST(XvmSubosWorkspaceJsonTest, InstalledOnlyEntryKeepsNoActive) {
+UTest XvmSubosWorkspaceJsonTest__InstalledOnlyEntryKeepsNoActive{"XvmSubosWorkspaceJsonTest.InstalledOnlyEntryKeepsNoActive", [] {
     // The one shape that must NOT gain an active version out of nowhere.
     auto j = nlohmann::json::parse(R"({
         "gcc": { "installed": ["15.1.0", "16.1.0"] }
     })");
     auto sws = xlings::xvm::subos_workspace_from_json(j);
-    EXPECT_FALSE(sws.active.contains("gcc"));
-    EXPECT_EQ(sws.installed.at("gcc").size(), 2u);
-}
+    expect(!static_cast<bool>(sws.active.contains("gcc")));
+    expect(eq(sws.installed.at("gcc").size(), 2u));
+}};
 
-TEST(XvmSubosWorkspaceJsonTest, PlatformConditionalFormImpliesInstalled) {
+UTest XvmSubosWorkspaceJsonTest__PlatformConditionalFormImpliesInstalled{"XvmSubosWorkspaceJsonTest.PlatformConditionalFormImpliesInstalled", [] {
     auto j = nlohmann::json::parse(R"({
         "node": { "default": "22.17.1", "linux": "20.19.0",
                   "windows": "22.18.0", "macosx": "21.0.0" }
     })");
     auto sws = xlings::xvm::subos_workspace_from_json(j);
 
-    ASSERT_TRUE(sws.active.contains("node"));
+    expect(fatal(static_cast<bool>(sws.active.contains("node"))));
     const auto active = sws.active.at("node");
-    ASSERT_TRUE(sws.installed.contains("node"));
-    EXPECT_EQ(sws.installed.at("node"), std::vector<std::string>{active});
-}
+    expect(fatal(static_cast<bool>(sws.installed.contains("node"))));
+    expect(eq(sws.installed.at("node"), std::vector<std::string>{active}));
+}};
 
-TEST(XvmSubosWorkspaceJsonTest, RoundTripIsAFixedPoint) {
+UTest XvmSubosWorkspaceJsonTest__RoundTripIsAFixedPoint{"XvmSubosWorkspaceJsonTest.RoundTripIsAFixedPoint", [] {
     auto j = nlohmann::json::parse(R"({ "gcc": "15.1.0" })");
     auto once = xlings::xvm::subos_workspace_from_json(j);
     auto written = xlings::xvm::subos_workspace_to_json(once);
     auto twice = xlings::xvm::subos_workspace_from_json(written);
 
-    EXPECT_EQ(once.active, twice.active);
-    EXPECT_EQ(once.installed, twice.installed);
-    EXPECT_EQ(written, xlings::xvm::subos_workspace_to_json(twice));
-}
+    expect(eq(once.active, twice.active));
+    expect(eq(once.installed, twice.installed));
+    expect(eq(written, xlings::xvm::subos_workspace_to_json(twice)));
+}};
 
-TEST(XvmJsonTest, FromJsonEmptyObject) {
+UTest XvmJsonTest__FromJsonEmptyObject{"XvmJsonTest.FromJsonEmptyObject", [] {
     auto j = nlohmann::json::object();
     auto db = xlings::xvm::versions_from_json(j);
-    EXPECT_TRUE(db.empty());
+    expect(static_cast<bool>(db.empty()));
 
     auto ws = xlings::xvm::workspace_from_json(j);
-    EXPECT_TRUE(ws.empty());
-}
+    expect(static_cast<bool>(ws.empty()));
+}};
 
-TEST(XvmJsonTest, FromJsonNonObject) {
+UTest XvmJsonTest__FromJsonNonObject{"XvmJsonTest.FromJsonNonObject", [] {
     auto j = nlohmann::json::array();
     auto db = xlings::xvm::versions_from_json(j);
-    EXPECT_TRUE(db.empty());
+    expect(static_cast<bool>(db.empty()));
 
     auto ws = xlings::xvm::workspace_from_json(j);
-    EXPECT_TRUE(ws.empty());
-}
+    expect(static_cast<bool>(ws.empty()));
+}};
 
-TEST(XvmJsonTest, WorkspacePlatformAwareManifestParsing) {
+UTest XvmJsonTest__WorkspacePlatformAwareManifestParsing{"XvmJsonTest.WorkspacePlatformAwareManifestParsing", [] {
     auto j = nlohmann::json::parse(R"({
         "node": {
             "default": "22.17.1",
@@ -1168,23 +1144,14 @@ TEST(XvmJsonTest, WorkspacePlatformAwareManifestParsing) {
 
     auto ws = xlings::xvm::workspace_from_json(j);
 
-#if defined(__linux__)
-    EXPECT_EQ(ws.at("node"), "20.19.0");
-#elif defined(_WIN32)
-    EXPECT_EQ(ws.at("node"), "22.18.0");
-#else
-    EXPECT_EQ(ws.at("node"), "22.17.1");
-#endif
+    expect(eq(ws.at("node"), os::is_linux ? "20.19.0" : os::is_windows ? "22.18.0" : "22.17.1"));
 
-    EXPECT_EQ(ws.at("python"), "3.12.9");
-#if defined(_WIN32)
-    EXPECT_EQ(ws.at("rust"), "1.86.0");
-#else
-    EXPECT_TRUE(ws.find("rust") == ws.end());
-#endif
-}
+    expect(eq(ws.at("python"), "3.12.9"));
+    if constexpr (os::is_windows) expect(eq(ws.at("rust"), "1.86.0"));
+    else expect(static_cast<bool>(ws.find("rust") == ws.end()));
+}};
 
-TEST(XvmJsonTest, FullConfigJsonRoundTrip) {
+UTest XvmJsonTest__FullConfigJsonRoundTrip{"XvmJsonTest.FullConfigJsonRoundTrip", [] {
     // Simulate a complete .xlings.json
     std::string configJson = R"({
         "lang": "en",
@@ -1215,51 +1182,50 @@ TEST(XvmJsonTest, FullConfigJsonRoundTrip) {
     auto json = nlohmann::json::parse(configJson);
     auto db = xlings::xvm::versions_from_json(json["versions"]);
 
-    ASSERT_EQ(db.size(), 2u);
+    expect(fatal(eq(db.size(), 2u)));
 
     // Check gcc
     auto* gcc = xlings::xvm::get_vinfo(db, "gcc");
-    ASSERT_NE(gcc, nullptr);
-    EXPECT_EQ(gcc->type, "program");
-    EXPECT_EQ(gcc->filename, "gcc");
-    ASSERT_EQ(gcc->versions.size(), 2u);
-    EXPECT_EQ(gcc->versions.at("15.1.0").path, "/usr/bin");
-    ASSERT_EQ(gcc->versions.at("15.1.0").alias.size(), 1u);
-    EXPECT_EQ(gcc->versions.at("15.1.0").alias[0], "15");
-    EXPECT_EQ(gcc->versions.at("14.2.0").path, "/opt/gcc14/bin");
-    EXPECT_EQ(gcc->bindings.at("g++").at("15.1.0"), "g++-15");
+    expect(fatal(ne(gcc, nullptr)));
+    expect(eq(gcc->type, "program"));
+    expect(eq(gcc->filename, "gcc"));
+    expect(fatal(eq(gcc->versions.size(), 2u)));
+    expect(eq(gcc->versions.at("15.1.0").path, "/usr/bin"));
+    expect(fatal(eq(gcc->versions.at("15.1.0").alias.size(), 1u)));
+    expect(eq(gcc->versions.at("15.1.0").alias[0], "15"));
+    expect(eq(gcc->versions.at("14.2.0").path, "/opt/gcc14/bin"));
+    expect(eq(gcc->bindings.at("g++").at("15.1.0"), "g++-15"));
 
     // Check node
     auto* node_vdata = xlings::xvm::get_vdata(db, "node", "22.0.0");
-    ASSERT_NE(node_vdata, nullptr);
-    EXPECT_EQ(node_vdata->path, "/opt/node22/bin");
-    EXPECT_EQ(node_vdata->envs.at("NODE_HOME"), "/opt/node22");
+    expect(fatal(ne(node_vdata, nullptr)));
+    expect(eq(node_vdata->path, "/opt/node22/bin"));
+    expect(eq(node_vdata->envs.at("NODE_HOME"), "/opt/node22"));
 
     // Fuzzy match
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "15"), "15.1.0");
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "14"), "14.2.0");
+    expect(eq(xlings::xvm::match_version(db, "gcc", "15"), "15.1.0"));
+    expect(eq(xlings::xvm::match_version(db, "gcc", "14"), "14.2.0"));
 
     // Serialize back and verify
     auto j2 = xlings::xvm::versions_to_json(db);
     auto db2 = xlings::xvm::versions_from_json(j2);
-    EXPECT_EQ(db2.size(), db.size());
-}
+    expect(eq(db2.size(), db.size()));
+}};
 
 // ============================================================
 // xvm VData new fields (includedir/libdir) tests
 // ============================================================
-
-TEST(XvmVDataFieldsTest, IncludedirLibdirConstruction) {
+UTest XvmVDataFieldsTest__IncludedirLibdirConstruction{"XvmVDataFieldsTest.IncludedirLibdirConstruction", [] {
     xlings::xvm::VData vdata;
     vdata.path = "/usr/bin";
     vdata.includedir = "/opt/glibc/2.39/include";
     vdata.libdir = "/opt/glibc/2.39/lib64";
 
-    EXPECT_EQ(vdata.includedir, "/opt/glibc/2.39/include");
-    EXPECT_EQ(vdata.libdir, "/opt/glibc/2.39/lib64");
-}
+    expect(eq(vdata.includedir, "/opt/glibc/2.39/include"));
+    expect(eq(vdata.libdir, "/opt/glibc/2.39/lib64"));
+}};
 
-TEST(XvmVDataFieldsTest, IncludedirLibdirJsonRoundTrip) {
+UTest XvmVDataFieldsTest__IncludedirLibdirJsonRoundTrip{"XvmVDataFieldsTest.IncludedirLibdirJsonRoundTrip", [] {
     xlings::xvm::VData original;
     original.path = "/opt/openssl/3.1.5";
     original.includedir = "/opt/openssl/3.1.5/include";
@@ -1267,31 +1233,31 @@ TEST(XvmVDataFieldsTest, IncludedirLibdirJsonRoundTrip) {
     original.alias = {"3.1"};
 
     auto j = xlings::xvm::vdata_to_json(original);
-    EXPECT_EQ(j["includedir"].get<std::string>(), "/opt/openssl/3.1.5/include");
-    EXPECT_EQ(j["libdir"].get<std::string>(), "/opt/openssl/3.1.5/lib64");
+    expect(eq(j["includedir"].get<std::string>(), "/opt/openssl/3.1.5/include"));
+    expect(eq(j["libdir"].get<std::string>(), "/opt/openssl/3.1.5/lib64"));
 
     auto restored = xlings::xvm::vdata_from_json(j);
-    EXPECT_EQ(restored.path, original.path);
-    EXPECT_EQ(restored.includedir, original.includedir);
-    EXPECT_EQ(restored.libdir, original.libdir);
-    EXPECT_EQ(restored.alias, original.alias);
-}
+    expect(eq(restored.path, original.path));
+    expect(eq(restored.includedir, original.includedir));
+    expect(eq(restored.libdir, original.libdir));
+    expect(eq(restored.alias, original.alias));
+}};
 
-TEST(XvmVDataFieldsTest, EmptyIncludedirLibdirNotSerialized) {
+UTest XvmVDataFieldsTest__EmptyIncludedirLibdirNotSerialized{"XvmVDataFieldsTest.EmptyIncludedirLibdirNotSerialized", [] {
     xlings::xvm::VData vdata;
     vdata.path = "/usr/bin";
     // includedir and libdir are empty
 
     auto j = xlings::xvm::vdata_to_json(vdata);
-    EXPECT_FALSE(j.contains("includedir"));
-    EXPECT_FALSE(j.contains("libdir"));
+    expect(!static_cast<bool>(j.contains("includedir")));
+    expect(!static_cast<bool>(j.contains("libdir")));
 
     auto restored = xlings::xvm::vdata_from_json(j);
-    EXPECT_TRUE(restored.includedir.empty());
-    EXPECT_TRUE(restored.libdir.empty());
-}
+    expect(static_cast<bool>(restored.includedir.empty()));
+    expect(static_cast<bool>(restored.libdir.empty()));
+}};
 
-TEST(XvmVDataFieldsTest, FullConfigWithNewFields) {
+UTest XvmVDataFieldsTest__FullConfigWithNewFields{"XvmVDataFieldsTest.FullConfigWithNewFields", [] {
     std::string configJson = R"({
         "versions": {
             "glibc": {
@@ -1311,25 +1277,24 @@ TEST(XvmVDataFieldsTest, FullConfigWithNewFields) {
     auto db = xlings::xvm::versions_from_json(json["versions"]);
 
     auto* vdata = xlings::xvm::get_vdata(db, "glibc", "2.39");
-    ASSERT_NE(vdata, nullptr);
-    EXPECT_EQ(vdata->path, "/opt/glibc/2.39");
-    EXPECT_EQ(vdata->includedir, "/opt/glibc/2.39/include");
-    EXPECT_EQ(vdata->libdir, "/opt/glibc/2.39/lib64");
+    expect(fatal(ne(vdata, nullptr)));
+    expect(eq(vdata->path, "/opt/glibc/2.39"));
+    expect(eq(vdata->includedir, "/opt/glibc/2.39/include"));
+    expect(eq(vdata->libdir, "/opt/glibc/2.39/lib64"));
 
     // Round-trip
     auto j2 = xlings::xvm::versions_to_json(db);
     auto db2 = xlings::xvm::versions_from_json(j2);
     auto* vdata2 = xlings::xvm::get_vdata(db2, "glibc", "2.39");
-    ASSERT_NE(vdata2, nullptr);
-    EXPECT_EQ(vdata2->includedir, "/opt/glibc/2.39/include");
-    EXPECT_EQ(vdata2->libdir, "/opt/glibc/2.39/lib64");
-}
+    expect(fatal(ne(vdata2, nullptr)));
+    expect(eq(vdata2->includedir, "/opt/glibc/2.39/include"));
+    expect(eq(vdata2->libdir, "/opt/glibc/2.39/lib64"));
+}};
 
 // ============================================================
 // xvm "latest" version resolution tests
 // ============================================================
-
-TEST(XvmDbTest, MatchLatestPicksHighest) {
+UTest XvmDbTest__MatchLatestPicksHighest{"XvmDbTest.MatchLatestPicksHighest", [] {
     // "latest" isn't handled by match_version — it's handled in cmd_use.
     // But we can verify the underlying sort logic by checking match_version
     // with empty prefix returns nothing (since "" doesn't prefix-match digits),
@@ -1340,26 +1305,26 @@ TEST(XvmDbTest, MatchLatestPicksHighest) {
     xlings::xvm::add_version(db, "tool", "1.0.0", "/c");
 
     // "latest" should not match any version via fuzzy match
-    EXPECT_EQ(xlings::xvm::match_version(db, "tool", "latest"), "");
+    expect(eq(xlings::xvm::match_version(db, "tool", "latest"), ""));
 
     // Verify get_all_versions returns all, so cmd_use can sort and pick highest
     auto all = xlings::xvm::get_all_versions(db, "tool");
-    EXPECT_EQ(all.size(), 3u);
-}
+    expect(eq(all.size(), 3u));
+}};
 
-TEST(XvmDbTest, NamespacedVersionMatch) {
+UTest XvmDbTest__NamespacedVersionMatch{"XvmDbTest.NamespacedVersionMatch", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(db, "gcc", "xim:15.1.0", "/a");
     xlings::xvm::add_version(db, "gcc", "xim:14.2.0", "/b");
     xlings::xvm::add_version(db, "gcc", "13.3.0", "/c");
 
     // Namespace-qualified match
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "xim:15"), "xim:15.1.0");
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "xim:14"), "xim:14.2.0");
+    expect(eq(xlings::xvm::match_version(db, "gcc", "xim:15"), "xim:15.1.0"));
+    expect(eq(xlings::xvm::match_version(db, "gcc", "xim:14"), "xim:14.2.0"));
 
     // Bare prefix prefers bare versions
-    EXPECT_EQ(xlings::xvm::match_version(db, "gcc", "13"), "13.3.0");
-}
+    expect(eq(xlings::xvm::match_version(db, "gcc", "13"), "13.3.0"));
+}};
 
 // ============================================================
 // xvm binding tree tests
@@ -1405,11 +1370,11 @@ void expect_binding_error(
     xlings::xvm::BindingErrorKind kind,
     std::string_view target,
     std::string_view version) {
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(result.error().kind, kind);
-    EXPECT_EQ(result.error().target, target);
-    EXPECT_EQ(result.error().version, version);
-    EXPECT_FALSE(result.error().message.empty());
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, kind));
+    expect(eq(result.error().target, target));
+    expect(eq(result.error().version, version));
+    expect(!static_cast<bool>(result.error().message.empty()));
 }
 
 struct BindingGroupIdentityFieldCase {
@@ -1448,19 +1413,17 @@ void expect_binding_metadata_error(
     std::string_view version,
     std::string_view code,
     std::string_view path) {
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(result.error().kind,
-              xlings::xvm::BindingErrorKind::MetadataIntegrityIssue);
-    EXPECT_EQ(result.error().target, target);
-    EXPECT_EQ(result.error().version, version);
-    EXPECT_NE(result.error().message.find(code), std::string::npos);
-    EXPECT_NE(result.error().message.find(path), std::string::npos);
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::BindingErrorKind::MetadataIntegrityIssue));
+    expect(eq(result.error().target, target));
+    expect(eq(result.error().version, version));
+    expect(ne(result.error().message.find(code), std::string::npos));
+    expect(ne(result.error().message.find(path), std::string::npos));
 }
 
 }  // namespace
 
-TEST(XvmRegistrationTest,
-     RegistersChildBeforeRootWithNamespacedTransformedVersions) {
+UTest XvmRegistrationTest__RegistersChildBeforeRootWithNamespacedTransformedVersions{"XvmRegistrationTest.RegistersChildBeforeRootWithNamespacedTransformedVersions", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1492,51 +1455,35 @@ TEST(XvmRegistrationTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(result->size(), 2u);
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(result->size(), 2u)));
     const auto& root =
         db.at("xim-gnu-gcc").versions.at("xim:15.1.0");
     const auto& child =
         db.at("gcc-ar").versions.at("xim:gcc-15.1.0");
-    ASSERT_TRUE(root.bindingGroup.has_value());
-    ASSERT_TRUE(child.bindingGroup.has_value());
-    EXPECT_EQ(root.bindingGroup->group, "xim-gnu-gcc");
-    EXPECT_EQ(root.bindingGroup->rootTarget, "xim-gnu-gcc");
-    EXPECT_EQ(root.bindingGroup->rootVersion, "xim:15.1.0");
-    EXPECT_EQ(child.bindingGroup->provider, root.bindingGroup->provider);
-    EXPECT_EQ(
-        child.bindingGroup->providerVersion,
-        root.bindingGroup->providerVersion);
-    EXPECT_EQ(child.bindingGroup->group, root.bindingGroup->group);
-    EXPECT_EQ(
-        child.bindingGroup->rootTarget,
-        root.bindingGroup->rootTarget);
-    EXPECT_EQ(
-        child.bindingGroup->rootVersion,
-        root.bindingGroup->rootVersion);
-    EXPECT_EQ(
-        root.bindingMembers,
-        (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(root.bindingGroup.has_value())));
+    expect(fatal(static_cast<bool>(child.bindingGroup.has_value())));
+    expect(eq(root.bindingGroup->group, "xim-gnu-gcc"));
+    expect(eq(root.bindingGroup->rootTarget, "xim-gnu-gcc"));
+    expect(eq(root.bindingGroup->rootVersion, "xim:15.1.0"));
+    expect(eq(child.bindingGroup->provider, root.bindingGroup->provider));
+    expect(eq(child.bindingGroup->providerVersion, root.bindingGroup->providerVersion));
+    expect(eq(child.bindingGroup->group, root.bindingGroup->group));
+    expect(eq(child.bindingGroup->rootTarget, root.bindingGroup->rootTarget));
+    expect(eq(child.bindingGroup->rootVersion, root.bindingGroup->rootVersion));
+    expect(eq(root.bindingMembers, (std::map<std::string, std::string>{
             {"gcc-ar", "xim:gcc-15.1.0"},
             {"xim-gnu-gcc", "xim:15.1.0"},
-        }));
-    EXPECT_EQ(
-        db.at("xim-gnu-gcc")
-            .bindings.at("gcc-ar").at("xim:15.1.0"),
-        "xim:gcc-15.1.0");
-    EXPECT_EQ(
-        db.at("gcc-ar")
-            .bindings.at("xim-gnu-gcc").at("xim:gcc-15.1.0"),
-        "xim:15.1.0");
-    EXPECT_EQ(workspace.at("gcc-ar"), "xim:gcc-15.1.0");
-    EXPECT_EQ(workspace.at("xim-gnu-gcc"), "xim:15.1.0");
-    EXPECT_EQ(
-        installed.at("gcc-ar"),
-        (std::vector<std::string>{"xim:gcc-15.1.0"}));
-    EXPECT_EQ(
-        installed.at("xim-gnu-gcc"),
-        (std::vector<std::string>{"xim:15.1.0"}));
-}
+        })));
+    expect(eq(db.at("xim-gnu-gcc")
+            .bindings.at("gcc-ar").at("xim:15.1.0"), "xim:gcc-15.1.0"));
+    expect(eq(db.at("gcc-ar")
+            .bindings.at("xim-gnu-gcc").at("xim:gcc-15.1.0"), "xim:15.1.0"));
+    expect(eq(workspace.at("gcc-ar"), "xim:gcc-15.1.0"));
+    expect(eq(workspace.at("xim-gnu-gcc"), "xim:15.1.0"));
+    expect(eq(installed.at("gcc-ar"), (std::vector<std::string>{"xim:gcc-15.1.0"})));
+    expect(eq(installed.at("xim-gnu-gcc"), (std::vector<std::string>{"xim:15.1.0"})));
+}};
 
 namespace {
 
@@ -1582,12 +1529,12 @@ void expect_registration_error(
     std::string_view path,
     std::string_view target = {},
     std::string_view version = {}) {
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(result.error().kind, kind);
-    EXPECT_EQ(result.error().path, path);
-    EXPECT_EQ(result.error().target, target);
-    EXPECT_EQ(result.error().version, version);
-    EXPECT_FALSE(result.error().message.empty());
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, kind));
+    expect(eq(result.error().path, path));
+    expect(eq(result.error().target, target));
+    expect(eq(result.error().version, version));
+    expect(!static_cast<bool>(result.error().message.empty()));
 }
 
 void expect_registration_state_unchanged(
@@ -1597,14 +1544,14 @@ void expect_registration_state_unchanged(
     const nlohmann::json& dbBefore,
     const xlings::xvm::Workspace& workspaceBefore,
     const xlings::xvm::WorkspaceInstalled& installedBefore) {
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
 }
 
 }  // namespace
 
-TEST(XvmRegistrationTest, RootFirstAndRootLastSerializeIdentically) {
+UTest XvmRegistrationTest__RootFirstAndRootLastSerializeIdentically{"XvmRegistrationTest.RootFirstAndRootLastSerializeIdentically", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -1618,7 +1565,7 @@ TEST(XvmRegistrationTest, RootFirstAndRootLastSerializeIdentically) {
     auto rootFirst = xlings::xvm::apply_registration_batch(
         rootFirstDb, rootFirstWorkspace, rootFirstInstalled,
         make_registration_batch({root, child}));
-    ASSERT_TRUE(rootFirst.has_value()) << rootFirst.error().message;
+    expect(fatal(static_cast<bool>(rootFirst.has_value()))) << rootFirst.error().message;
 
     xlings::xvm::VersionDB rootLastDb;
     xlings::xvm::Workspace rootLastWorkspace;
@@ -1626,16 +1573,14 @@ TEST(XvmRegistrationTest, RootFirstAndRootLastSerializeIdentically) {
     auto rootLast = xlings::xvm::apply_registration_batch(
         rootLastDb, rootLastWorkspace, rootLastInstalled,
         make_registration_batch({child, root}));
-    ASSERT_TRUE(rootLast.has_value()) << rootLast.error().message;
+    expect(fatal(static_cast<bool>(rootLast.has_value()))) << rootLast.error().message;
 
-    EXPECT_EQ(
-        xlings::xvm::versions_to_json(rootFirstDb),
-        xlings::xvm::versions_to_json(rootLastDb));
-    EXPECT_EQ(rootFirstWorkspace, rootLastWorkspace);
-    EXPECT_EQ(rootFirstInstalled, rootLastInstalled);
-}
+    expect(eq(xlings::xvm::versions_to_json(rootFirstDb), xlings::xvm::versions_to_json(rootLastDb)));
+    expect(eq(rootFirstWorkspace, rootLastWorkspace));
+    expect(eq(rootFirstInstalled, rootLastInstalled));
+}};
 
-TEST(XvmRegistrationErrorTest, RejectsPhantomRootWithoutMutation) {
+UTest XvmRegistrationErrorTest__RejectsPhantomRootWithoutMutation{"XvmRegistrationErrorTest.RejectsPhantomRootWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     db["sentinel"].versions["0"].path = "/sentinel";
     xlings::xvm::Workspace workspace{{"sentinel", "0"}};
@@ -1656,9 +1601,9 @@ TEST(XvmRegistrationErrorTest, RejectsPhantomRootWithoutMutation) {
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationErrorTest, RejectsSelfBindingWithoutMutation) {
+UTest XvmRegistrationErrorTest__RejectsSelfBindingWithoutMutation{"XvmRegistrationErrorTest.RejectsSelfBindingWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1674,12 +1619,12 @@ TEST(XvmRegistrationErrorTest, RejectsSelfBindingWithoutMutation) {
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::SelfBinding,
         "/nodes/0/binding", "root", "repo:1.0.0");
-    EXPECT_TRUE(db.empty());
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(static_cast<bool>(db.empty()));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationErrorTest, RejectsDuplicateExactNodeWithoutMutation) {
+UTest XvmRegistrationErrorTest__RejectsDuplicateExactNodeWithoutMutation{"XvmRegistrationErrorTest.RejectsDuplicateExactNodeWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1692,13 +1637,12 @@ TEST(XvmRegistrationErrorTest, RejectsDuplicateExactNodeWithoutMutation) {
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::DuplicateNode,
         "/nodes/1", "tool", "repo:1.0.0");
-    EXPECT_TRUE(db.empty());
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(static_cast<bool>(db.empty()));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationErrorTest,
-     RejectsTwoVersionsOfOneTargetInOneGroupWithoutMutation) {
+UTest XvmRegistrationErrorTest__RejectsTwoVersionsOfOneTargetInOneGroupWithoutMutation{"XvmRegistrationErrorTest.RejectsTwoVersionsOfOneTargetInOneGroupWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1718,12 +1662,12 @@ TEST(XvmRegistrationErrorTest,
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::TargetVersionConflict,
         "/nodes/2", "tool", "repo:tool-alt-1.0.0");
-    EXPECT_TRUE(db.empty());
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(static_cast<bool>(db.empty()));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationErrorTest, RejectsOneGroupLabelWithTwoRoots) {
+UTest XvmRegistrationErrorTest__RejectsOneGroupLabelWithTwoRoots{"XvmRegistrationErrorTest.RejectsOneGroupLabelWithTwoRoots", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1747,12 +1691,12 @@ TEST(XvmRegistrationErrorTest, RejectsOneGroupLabelWithTwoRoots) {
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::GroupConflict,
         "/nodes/3/binding/group", "tool-b", "repo:b");
-    EXPECT_TRUE(db.empty());
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(static_cast<bool>(db.empty()));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationErrorTest, RejectsOneRootAssignedToTwoGroups) {
+UTest XvmRegistrationErrorTest__RejectsOneRootAssignedToTwoGroups{"XvmRegistrationErrorTest.RejectsOneRootAssignedToTwoGroups", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -1773,12 +1717,12 @@ TEST(XvmRegistrationErrorTest, RejectsOneRootAssignedToTwoGroups) {
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::GroupConflict,
         "/nodes/2/binding/group", "tool-b", "repo:b");
-    EXPECT_TRUE(db.empty());
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(static_cast<bool>(db.empty()));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationErrorTest, RejectsInvalidBatchNodeAndBindingIdentity) {
+UTest XvmRegistrationErrorTest__RejectsInvalidBatchNodeAndBindingIdentity{"XvmRegistrationErrorTest.RejectsInvalidBatchNodeAndBindingIdentity", [] {
     struct Case {
         xlings::xvm::RegistrationBatch batch;
         xlings::xvm::RegistrationErrorKind kind;
@@ -1837,7 +1781,7 @@ TEST(XvmRegistrationErrorTest, RejectsInvalidBatchNodeAndBindingIdentity) {
     };
 
     for (const auto& testCase : cases) {
-        SCOPED_TRACE(testCase.path);
+        mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
         xlings::xvm::Workspace workspace;
         xlings::xvm::WorkspaceInstalled installed;
@@ -1848,14 +1792,14 @@ TEST(XvmRegistrationErrorTest, RejectsInvalidBatchNodeAndBindingIdentity) {
         expect_registration_error(
             result, testCase.kind, testCase.path,
             testCase.target, testCase.version);
-        EXPECT_TRUE(db.empty());
-        EXPECT_TRUE(workspace.empty());
-        EXPECT_TRUE(installed.empty());
+        expect(static_cast<bool>(db.empty()));
+        expect(static_cast<bool>(workspace.empty()));
+        expect(static_cast<bool>(installed.empty()));
+    };
     }
-}
+}};
 
-TEST(XvmRegistrationErrorTest,
-     RejectsInvalidNodePayloadAtIndexedPathWithoutMutation) {
+UTest XvmRegistrationErrorTest__RejectsInvalidNodePayloadAtIndexedPathWithoutMutation{"XvmRegistrationErrorTest.RejectsInvalidNodePayloadAtIndexedPathWithoutMutation", [] {
     struct Case {
         xlings::xvm::RegistrationNode node;
         std::string path;
@@ -1900,7 +1844,7 @@ TEST(XvmRegistrationErrorTest,
     };
 
     for (const auto& testCase : cases) {
-        SCOPED_TRACE(testCase.path);
+        mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
         db["sentinel"].versions["0"].path = "/sentinel";
         xlings::xvm::Workspace workspace{{"sentinel", "0"}};
@@ -1920,11 +1864,11 @@ TEST(XvmRegistrationErrorTest,
         expect_registration_state_unchanged(
             db, workspace, installed,
             dbBefore, workspaceBefore, installedBefore);
+    };
     }
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RejectsPersistedGroupLabelWithDifferentRootWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDifferentRootWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedGroupLabelWithDifferentRootWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef existingGroup{
         .provider = "repo:provider",
@@ -1964,10 +1908,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RejectsPersistedGroupLabelWithDuplicateRootsWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__RejectsPersistedGroupLabelWithDuplicateRootsWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedGroupLabelWithDuplicateRootsWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef oldGroup{
         .provider = "repo:provider",
@@ -2019,10 +1962,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     MissingPersistedRootStillRequiresEveryOwnedMemberWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__MissingPersistedRootStillRequiresEveryOwnedMemberWithoutMutation{"XvmRegistrationOwnershipTest.MissingPersistedRootStillRequiresEveryOwnedMemberWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef existingGroup{
         .provider = "repo:provider",
@@ -2061,10 +2003,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     MissingPersistedRootRejectsDifferentIncomingGroupWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__MissingPersistedRootRejectsDifferentIncomingGroupWithoutMutation{"XvmRegistrationOwnershipTest.MissingPersistedRootRejectsDifferentIncomingGroupWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const auto oldGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "old-group",
@@ -2096,10 +2037,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RejectsPersistedTwoLabelsForOneRootWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__RejectsPersistedTwoLabelsForOneRootWithoutMutation{"XvmRegistrationOwnershipTest.RejectsPersistedTwoLabelsForOneRootWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     const auto alphaGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "alpha",
@@ -2135,10 +2075,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     CompleteSameOwnerRootMigrationIsAtomicAndOrderIndependent) {
+UTest XvmRegistrationOwnershipTest__CompleteSameOwnerRootMigrationIsAtomicAndOrderIndependent{"XvmRegistrationOwnershipTest.CompleteSameOwnerRootMigrationIsAtomicAndOrderIndependent", [] {
     const auto oldGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "shared",
         "old-root", "repo:old-root");
@@ -2217,13 +2156,11 @@ TEST(XvmRegistrationOwnershipTest,
     auto reverse = xlings::xvm::apply_registration_batch(
         reverseDb, reverseWorkspace, reverseInstalled, reverseBatch);
 
-    ASSERT_TRUE(forward.has_value()) << forward.error().message;
-    ASSERT_TRUE(reverse.has_value()) << reverse.error().message;
-    EXPECT_EQ(
-        xlings::xvm::versions_to_json(forwardDb),
-        xlings::xvm::versions_to_json(reverseDb));
-    EXPECT_EQ(forwardWorkspace, reverseWorkspace);
-    EXPECT_EQ(forwardInstalled, reverseInstalled);
+    expect(fatal(static_cast<bool>(forward.has_value()))) << forward.error().message;
+    expect(fatal(static_cast<bool>(reverse.has_value()))) << reverse.error().message;
+    expect(eq(xlings::xvm::versions_to_json(forwardDb), xlings::xvm::versions_to_json(reverseDb)));
+    expect(eq(forwardWorkspace, reverseWorkspace));
+    expect(eq(forwardInstalled, reverseInstalled));
 
     const std::map<std::string, std::string> expectedMembers{
         {"new-root", "repo:new-root"},
@@ -2233,15 +2170,15 @@ TEST(XvmRegistrationOwnershipTest,
     };
     const auto& migratedRoot =
         forwardDb.at("new-root").versions.at("repo:new-root");
-    EXPECT_EQ(migratedRoot.bindingMembers, expectedMembers);
-    EXPECT_TRUE(migratedRoot.bindingHeaders.empty());
+    expect(eq(migratedRoot.bindingMembers, expectedMembers));
+    expect(static_cast<bool>(migratedRoot.bindingHeaders.empty()));
 
     for (const auto& [target, version] : expectedMembers) {
         const auto& member = forwardDb.at(target).versions.at(version);
-        ASSERT_TRUE(member.bindingGroup.has_value());
-        EXPECT_EQ(member.bindingGroup->group, "shared");
-        EXPECT_EQ(member.bindingGroup->rootTarget, "new-root");
-        EXPECT_EQ(member.bindingGroup->rootVersion, "repo:new-root");
+        expect(fatal(static_cast<bool>(member.bindingGroup.has_value())));
+        expect(eq(member.bindingGroup->group, "shared"));
+        expect(eq(member.bindingGroup->rootTarget, "new-root"));
+        expect(eq(member.bindingGroup->rootVersion, "repo:new-root"));
     }
     std::size_t sharedRefCount = 0;
     std::set<std::pair<std::string, std::string>> sharedRoots;
@@ -2260,31 +2197,26 @@ TEST(XvmRegistrationOwnershipTest,
                 data.bindingGroup->rootVersion);
         }
     }
-    EXPECT_EQ(sharedRefCount, expectedMembers.size());
-    EXPECT_EQ(
-        sharedRoots,
-        (std::set<std::pair<std::string, std::string>>{
+    expect(eq(sharedRefCount, expectedMembers.size()));
+    expect(eq(sharedRoots, (std::set<std::pair<std::string, std::string>>{
             {"new-root", "repo:new-root"},
-        }));
+        })));
 
     const auto& migratedOldRootData =
         forwardDb.at("old-root").versions.at("repo:old-root");
-    EXPECT_TRUE(migratedOldRootData.bindingMembers.empty());
-    EXPECT_FALSE(migratedOldRootData.bindingMembersDeclared);
-    EXPECT_TRUE(migratedOldRootData.bindingHeaders.empty());
-    EXPECT_FALSE(migratedOldRootData.bindingHeadersDeclared);
-    EXPECT_FALSE(forwardDb.at("old-root").bindings.contains("old-a"));
-    EXPECT_FALSE(forwardDb.at("old-root").bindings.contains("old-b"));
-    EXPECT_FALSE(forwardDb.at("old-a").bindings.contains("old-root"));
-    EXPECT_FALSE(forwardDb.at("old-b").bindings.contains("old-root"));
-    EXPECT_EQ(
-        forwardDb.at("old-root")
-            .bindings.at("new-root").at("repo:old-root"),
-        "repo:new-root");
-}
+    expect(static_cast<bool>(migratedOldRootData.bindingMembers.empty()));
+    expect(!static_cast<bool>(migratedOldRootData.bindingMembersDeclared));
+    expect(static_cast<bool>(migratedOldRootData.bindingHeaders.empty()));
+    expect(!static_cast<bool>(migratedOldRootData.bindingHeadersDeclared));
+    expect(!static_cast<bool>(forwardDb.at("old-root").bindings.contains("old-a")));
+    expect(!static_cast<bool>(forwardDb.at("old-root").bindings.contains("old-b")));
+    expect(!static_cast<bool>(forwardDb.at("old-a").bindings.contains("old-root")));
+    expect(!static_cast<bool>(forwardDb.at("old-b").bindings.contains("old-root")));
+    expect(eq(forwardDb.at("old-root")
+            .bindings.at("new-root").at("repo:old-root"), "repo:new-root"));
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RootMigrationRejectsOmittedManifestOnlyMemberWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__RootMigrationRejectsOmittedManifestOnlyMemberWithoutMutation{"XvmRegistrationOwnershipTest.RootMigrationRejectsOmittedManifestOnlyMemberWithoutMutation", [] {
     const auto oldGroup = make_binding_group_ref(
         "repo:provider", "1.0.0", "shared",
         "old-root", "repo:old-root");
@@ -2338,10 +2270,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RejectsOtherProviderExactCollisionWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__RejectsOtherProviderExactCollisionWithoutMutation{"XvmRegistrationOwnershipTest.RejectsOtherProviderExactCollisionWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     auto& existing = db["tool"].versions["repo:1.0.0"];
     existing.path = "/other/tool";
@@ -2377,10 +2308,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RejectsSameProviderDifferentReleaseCollisionWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__RejectsSameProviderDifferentReleaseCollisionWithoutMutation{"XvmRegistrationOwnershipTest.RejectsSameProviderDifferentReleaseCollisionWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     auto& existing = db["tool"].versions["repo:1.0.0"];
     existing.path = "/provider/old";
@@ -2409,12 +2339,12 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::OwnershipConflict,
         "/nodes/0", "tool", "repo:1.0.0");
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationOwnershipTest, SameOwnerReregistrationIsIdempotent) {
+UTest XvmRegistrationOwnershipTest__SameOwnerReregistrationIsIdempotent{"XvmRegistrationOwnershipTest.SameOwnerReregistrationIsIdempotent", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -2432,7 +2362,7 @@ TEST(XvmRegistrationOwnershipTest, SameOwnerReregistrationIsIdempotent) {
 
     auto first = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
-    ASSERT_TRUE(first.has_value()) << first.error().message;
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().message;
     const auto dbAfterFirst = xlings::xvm::versions_to_json(db);
     const auto workspaceAfterFirst = workspace;
     const auto installedAfterFirst = installed;
@@ -2440,17 +2370,13 @@ TEST(XvmRegistrationOwnershipTest, SameOwnerReregistrationIsIdempotent) {
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(second.has_value()) << second.error().message;
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbAfterFirst);
-    EXPECT_EQ(workspace, workspaceAfterFirst);
-    EXPECT_EQ(installed, installedAfterFirst);
-    EXPECT_EQ(
-        db.at("root").bindings.at("tool").size(),
-        1u);
-    EXPECT_EQ(
-        db.at("tool").bindings.at("root").size(),
-        1u);
-}
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
+    expect(eq(xlings::xvm::versions_to_json(db), dbAfterFirst));
+    expect(eq(workspace, workspaceAfterFirst));
+    expect(eq(installed, installedAfterFirst));
+    expect(eq(db.at("root").bindings.at("tool").size(), 1u));
+    expect(eq(db.at("tool").bindings.at("root").size(), 1u));
+}};
 
 namespace {
 
@@ -2498,7 +2424,7 @@ xlings::xvm::RegistrationBatch complete_legacy_adoption_batch() {
 
 }  // namespace
 
-TEST(XvmRegistrationOwnershipTest, AdoptsCompatibleCompleteLegacyGroup) {
+UTest XvmRegistrationOwnershipTest__AdoptsCompatibleCompleteLegacyGroup{"XvmRegistrationOwnershipTest.AdoptsCompatibleCompleteLegacyGroup", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2507,25 +2433,20 @@ TEST(XvmRegistrationOwnershipTest, AdoptsCompatibleCompleteLegacyGroup) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, complete_legacy_adoption_batch());
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     auto selection = xlings::xvm::resolve_binding_selection(
         db, "tool", "repo:tool-1.0.0");
-    ASSERT_TRUE(selection.has_value()) << selection.error().message;
-    EXPECT_EQ(
-        selection->members,
-        (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(selection.has_value()))) << selection.error().message;
+    expect(eq(selection->members, (std::map<std::string, std::string>{
             {"legacy-root", "repo:1.0.0"},
             {"tool", "repo:tool-1.0.0"},
-        }));
-    EXPECT_EQ(
-        db.at("tool")
+        })));
+    expect(eq(db.at("tool")
             .versions.at("repo:tool-1.0.0")
-            .bindingGroup->provider,
-        "repo:provider");
-}
+            .bindingGroup->provider, "repo:provider"));
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     AdoptsOwnerlessLegacyGroupWithNormalizedVirtualPayload) {
+UTest XvmRegistrationOwnershipTest__AdoptsOwnerlessLegacyGroupWithNormalizedVirtualPayload{"XvmRegistrationOwnershipTest.AdoptsOwnerlessLegacyGroupWithNormalizedVirtualPayload", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["virtual"];
     info.type = "group";
@@ -2543,13 +2464,13 @@ TEST(XvmRegistrationOwnershipTest,
         db, workspace, installed,
         make_registration_batch({group}));
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     const auto& adopted = db.at("virtual").versions.at("repo:virtual");
-    EXPECT_TRUE(adopted.sourceName.empty());
-    EXPECT_TRUE(adopted.destinationName.empty());
-    ASSERT_TRUE(adopted.bindingGroup.has_value());
-    EXPECT_EQ(adopted.bindingGroup->group, "virtual");
-}
+    expect(static_cast<bool>(adopted.sourceName.empty()));
+    expect(static_cast<bool>(adopted.destinationName.empty()));
+    expect(fatal(static_cast<bool>(adopted.bindingGroup.has_value())));
+    expect(eq(adopted.bindingGroup->group, "virtual"));
+}};
 
 // An owner-less entry is one an OLD client wrote, before registrations
 // recorded who owns them. Refusing to overwrite it protected a claim that
@@ -2562,7 +2483,7 @@ TEST(XvmRegistrationOwnershipTest,
 // an llvm@20.1.7 whose recorded path used Windows backslashes ON LINUX, i.e.
 // a registration that is not merely different but wrong. Refusing to replace
 // it preserves the damage.
-TEST(XvmRegistrationOwnershipTest, AdoptsIncompatibleLegacyPayloadInPlace) {
+UTest XvmRegistrationOwnershipTest__AdoptsIncompatibleLegacyPayloadInPlace{"XvmRegistrationOwnershipTest.AdoptsIncompatibleLegacyPayloadInPlace", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace{{"tool", "repo:tool-1.0.0"}};
@@ -2575,16 +2496,16 @@ TEST(XvmRegistrationOwnershipTest, AdoptsIncompatibleLegacyPayloadInPlace) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     const auto& adopted = db.at("tool").versions.at("repo:tool-1.0.0");
-    EXPECT_EQ(adopted.path, "/different/payload");
-}
+    expect(eq(adopted.path, "/different/payload"));
+}};
 
 // Adoption must leave the entry OWNED. That is what makes this a repair
 // rather than a hole: the next provider that tries to take the same
 // name@version now meets OwnershipConflict, which the owner-less entry could
 // never raise.
-TEST(XvmRegistrationOwnershipTest, AdoptedLegacyEntryBecomesOwned) {
+UTest XvmRegistrationOwnershipTest__AdoptedLegacyEntryBecomesOwned{"XvmRegistrationOwnershipTest.AdoptedLegacyEntryBecomesOwned", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2592,19 +2513,19 @@ TEST(XvmRegistrationOwnershipTest, AdoptedLegacyEntryBecomesOwned) {
     auto batch = complete_legacy_adoption_batch();
     batch.nodes[0].path = "/different/payload";
 
-    ASSERT_TRUE(xlings::xvm::apply_registration_batch(
-        db, workspace, installed, batch).has_value());
+    expect(fatal(static_cast<bool>(xlings::xvm::apply_registration_batch(
+        db, workspace, installed, batch).has_value())));
 
     const auto& adopted = db.at("tool").versions.at("repo:tool-1.0.0");
-    ASSERT_TRUE(adopted.bindingGroup.has_value());
-    EXPECT_EQ(adopted.bindingGroup->provider, "repo:provider");
-    EXPECT_EQ(adopted.bindingGroup->providerVersion, "1.0.0");
-}
+    expect(fatal(static_cast<bool>(adopted.bindingGroup.has_value())));
+    expect(eq(adopted.bindingGroup->provider, "repo:provider"));
+    expect(eq(adopted.bindingGroup->providerVersion, "1.0.0"));
+}};
 
 // Silent adoption would be its own defect -- the payload behind a name
 // changed and nothing said so. The batch reports which members it took over
 // and on which field they differed, so the installer can print it.
-TEST(XvmRegistrationOwnershipTest, ReportsWhichLegacyEntriesWereAdopted) {
+UTest XvmRegistrationOwnershipTest__ReportsWhichLegacyEntriesWereAdopted{"XvmRegistrationOwnershipTest.ReportsWhichLegacyEntriesWereAdopted", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2615,18 +2536,18 @@ TEST(XvmRegistrationOwnershipTest, ReportsWhichLegacyEntriesWereAdopted) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     auto adopted = std::ranges::find_if(*result, [](const auto& member) {
         return member.target == "tool";
     });
-    ASSERT_NE(adopted, result->end());
-    EXPECT_TRUE(adopted->adoptedLegacy);
-    EXPECT_EQ(adopted->adoptedLegacyField, "path");
-}
+    expect(fatal(ne(adopted, result->end())));
+    expect(static_cast<bool>(adopted->adoptedLegacy));
+    expect(eq(adopted->adoptedLegacyField, "path"));
+}};
 
 // A re-registration that changes nothing is not an adoption, and must not be
 // announced as one.
-TEST(XvmRegistrationOwnershipTest, UnchangedLegacyEntryIsNotReportedAdopted) {
+UTest XvmRegistrationOwnershipTest__UnchangedLegacyEntryIsNotReportedAdopted{"XvmRegistrationOwnershipTest.UnchangedLegacyEntryIsNotReportedAdopted", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2635,11 +2556,11 @@ TEST(XvmRegistrationOwnershipTest, UnchangedLegacyEntryIsNotReportedAdopted) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, complete_legacy_adoption_batch());
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     for (const auto& member : *result) {
-        EXPECT_FALSE(member.adoptedLegacy) << member.target;
+        expect(!static_cast<bool>(member.adoptedLegacy)) << member.target;
     }
-}
+}};
 
 // An omitted member that is plainly this package's own leftover is DETACHED,
 // not refused over.
@@ -2652,8 +2573,7 @@ TEST(XvmRegistrationOwnershipTest, UnchangedLegacyEntryIsNotReportedAdopted) {
 // again. Detaching keeps the record (so nothing is destroyed here) and drops
 // only its edge into this release; `self doctor` is what decides whether the
 // leftover is prunable.
-TEST(XvmRegistrationOwnershipTest,
-     DetachesOwnerLessLegacyMemberSharingThePayload) {
+UTest XvmRegistrationOwnershipTest__DetachesOwnerLessLegacyMemberSharingThePayload{"XvmRegistrationOwnershipTest.DetachesOwnerLessLegacyMemberSharingThePayload", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -2665,23 +2585,22 @@ TEST(XvmRegistrationOwnershipTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch, &detached);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(detached.size(), 1u);
-    EXPECT_EQ(detached[0].target, "tool");
-    EXPECT_EQ(detached[0].version, "repo:tool-1.0.0");
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(detached.size(), 1u)));
+    expect(eq(detached[0].target, "tool"));
+    expect(eq(detached[0].version, "repo:tool-1.0.0"));
     // The record survives -- detaching is not deleting.
-    ASSERT_TRUE(db.contains("tool"));
-    EXPECT_TRUE(db.at("tool").versions.contains("repo:tool-1.0.0"));
+    expect(fatal(static_cast<bool>(db.contains("tool"))));
+    expect(static_cast<bool>(db.at("tool").versions.contains("repo:tool-1.0.0")));
     // ...but it no longer claims to be part of the release.
-    EXPECT_TRUE(db.at("tool").bindings.empty());
-    EXPECT_FALSE(db.at("legacy-root").bindings.contains("tool"));
-}
+    expect(static_cast<bool>(db.at("tool").bindings.empty()));
+    expect(!static_cast<bool>(db.at("legacy-root").bindings.contains("tool")));
+}};
 
 // A Windows-style record must be recognised as the same payload on Linux;
 // otherwise the exact case this exists for -- separators from another
 // platform -- falls through to the refusal.
-TEST(XvmRegistrationOwnershipTest,
-     DetachesLegacyMemberRecordedWithForeignSeparators) {
+UTest XvmRegistrationOwnershipTest__DetachesLegacyMemberRecordedWithForeignSeparators{"XvmRegistrationOwnershipTest.DetachesLegacyMemberRecordedWithForeignSeparators", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     db.at("tool").versions.at("repo:tool-1.0.0").path =
@@ -2695,15 +2614,14 @@ TEST(XvmRegistrationOwnershipTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch, &detached);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(detached.size(), 1u);
-    EXPECT_EQ(detached[0].target, "tool");
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(detached.size(), 1u)));
+    expect(eq(detached[0].target, "tool"));
+}};
 
 // Evidence, not resemblance: a member whose payload is somewhere else is not
 // this package's leftover, so the batch is still refused whole.
-TEST(XvmRegistrationOwnershipTest,
-     RejectsIncompleteLegacyComponentFromAnotherPayload) {
+UTest XvmRegistrationOwnershipTest__RejectsIncompleteLegacyComponentFromAnotherPayload{"XvmRegistrationOwnershipTest.RejectsIncompleteLegacyComponentFromAnotherPayload", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     db.at("tool").versions.at("repo:tool-1.0.0").path = "/pkg/elsewhere/1.0.0";
@@ -2720,10 +2638,10 @@ TEST(XvmRegistrationOwnershipTest,
         result,
         xlings::xvm::RegistrationErrorKind::IncompleteLegacyComponent,
         "/nodes/0", "tool", "repo:tool-1.0.0");
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
 // An ACTIVE member is detached too, and stays active.
 //
@@ -2733,8 +2651,7 @@ TEST(XvmRegistrationOwnershipTest,
 // does not deregister and does not deactivate -- the shim dispatches exactly
 // where it did before. Only the claim of membership in a release that no
 // longer registers the name goes away.
-TEST(XvmRegistrationOwnershipTest,
-     DetachesAnActiveOwnerLessLegacyMemberWithoutDeactivatingIt) {
+UTest XvmRegistrationOwnershipTest__DetachesAnActiveOwnerLessLegacyMemberWithoutDeactivatingIt{"XvmRegistrationOwnershipTest.DetachesAnActiveOwnerLessLegacyMemberWithoutDeactivatingIt", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace{{"tool", "repo:tool-1.0.0"}};
@@ -2746,16 +2663,15 @@ TEST(XvmRegistrationOwnershipTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch, &detached);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(detached.size(), 1u);
-    EXPECT_EQ(detached[0].target, "tool");
-    EXPECT_TRUE(db.at("tool").versions.contains("repo:tool-1.0.0"));
-    ASSERT_TRUE(workspace.contains("tool"));
-    EXPECT_EQ(workspace.at("tool"), "repo:tool-1.0.0");
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(detached.size(), 1u)));
+    expect(eq(detached[0].target, "tool"));
+    expect(static_cast<bool>(db.at("tool").versions.contains("repo:tool-1.0.0")));
+    expect(fatal(static_cast<bool>(workspace.contains("tool"))));
+    expect(eq(workspace.at("tool"), "repo:tool-1.0.0"));
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RejectsIncomingOnlyLegacyEdgeWithoutMutation) {
+UTest XvmRegistrationOwnershipTest__RejectsIncomingOnlyLegacyEdgeWithoutMutation{"XvmRegistrationOwnershipTest.RejectsIncomingOnlyLegacyEdgeWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     auto& toolInfo = db["tool"];
     toolInfo.type = "program";
@@ -2788,10 +2704,9 @@ TEST(XvmRegistrationOwnershipTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationOwnershipTest,
-     RejectsIncompleteSameOwnerGroupReconfiguration) {
+UTest XvmRegistrationOwnershipTest__RejectsIncompleteSameOwnerGroupReconfiguration{"XvmRegistrationOwnershipTest.RejectsIncompleteSameOwnerGroupReconfiguration", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef group{
         .provider = "repo:provider",
@@ -2835,13 +2750,12 @@ TEST(XvmRegistrationOwnershipTest,
         result,
         xlings::xvm::RegistrationErrorKind::IncompleteOwnedGroup,
         "/nodes/0", "tool", "repo:tool-1.0.0");
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationReconfigureTest,
-     ReplacesCurrentExactEdgesAndPreservesAnotherVersion) {
+UTest XvmRegistrationReconfigureTest__ReplacesCurrentExactEdgesAndPreservesAnotherVersion{"XvmRegistrationReconfigureTest.ReplacesCurrentExactEdgesAndPreservesAnotherVersion", [] {
     xlings::xvm::VersionDB db;
     const xlings::xvm::BindingGroupRef currentGroup{
         .provider = "repo:provider",
@@ -2928,32 +2842,22 @@ TEST(XvmRegistrationReconfigureTest,
         db, workspace, installed,
         make_registration_batch({tool, root}));
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_FALSE(db.at("root").bindings.contains("stale"));
-    EXPECT_FALSE(db.at("stale").bindings.contains("root"));
-    EXPECT_EQ(
-        xlings::xvm::vdata_to_json(
-            db.at("root").versions.at("repo:0.9.0")),
-        oldRootBefore);
-    EXPECT_EQ(
-        xlings::xvm::vdata_to_json(
-            db.at("tool").versions.at("repo:tool-0.9.0")),
-        oldToolBefore);
-    EXPECT_EQ(
-        xlings::xvm::vdata_to_json(
-            db.at("stale").versions.at("repo:stale-1.0.0")),
-        staleBefore);
-    EXPECT_EQ(
-        db.at("root")
-            .bindings.at("tool").at("repo:0.9.0"),
-        "repo:tool-0.9.0");
-    EXPECT_EQ(
-        db.at("tool")
-            .bindings.at("root").at("repo:tool-0.9.0"),
-        "repo:0.9.0");
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(!static_cast<bool>(db.at("root").bindings.contains("stale")));
+    expect(!static_cast<bool>(db.at("stale").bindings.contains("root")));
+    expect(eq(xlings::xvm::vdata_to_json(
+            db.at("root").versions.at("repo:0.9.0")), oldRootBefore));
+    expect(eq(xlings::xvm::vdata_to_json(
+            db.at("tool").versions.at("repo:tool-0.9.0")), oldToolBefore));
+    expect(eq(xlings::xvm::vdata_to_json(
+            db.at("stale").versions.at("repo:stale-1.0.0")), staleBefore));
+    expect(eq(db.at("root")
+            .bindings.at("tool").at("repo:0.9.0"), "repo:tool-0.9.0"));
+    expect(eq(db.at("tool")
+            .bindings.at("root").at("repo:tool-0.9.0"), "repo:0.9.0"));
+}};
 
-TEST(XvmRegistrationTest, KeepsProviderReleaseGroupsIndependent) {
+UTest XvmRegistrationTest__KeepsProviderReleaseGroupsIndependent{"XvmRegistrationTest.KeepsProviderReleaseGroupsIndependent", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -2976,29 +2880,24 @@ TEST(XvmRegistrationTest, KeepsProviderReleaseGroupsIndependent) {
         db, workspace, installed,
         make_registration_batch({toolB, rootA, toolA, rootB}));
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     auto selectedA =
         xlings::xvm::resolve_binding_selection(db, "root-a", "repo:a");
     auto selectedB =
         xlings::xvm::resolve_binding_selection(db, "root-b", "repo:b");
-    ASSERT_TRUE(selectedA.has_value()) << selectedA.error().message;
-    ASSERT_TRUE(selectedB.has_value()) << selectedB.error().message;
-    EXPECT_EQ(
-        selectedA->members,
-        (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(selectedA.has_value()))) << selectedA.error().message;
+    expect(fatal(static_cast<bool>(selectedB.has_value()))) << selectedB.error().message;
+    expect(eq(selectedA->members, (std::map<std::string, std::string>{
             {"root-a", "repo:a"},
             {"tool", "repo:tool-a"},
-        }));
-    EXPECT_EQ(
-        selectedB->members,
-        (std::map<std::string, std::string>{
+        })));
+    expect(eq(selectedB->members, (std::map<std::string, std::string>{
             {"root-b", "repo:b"},
             {"tool", "repo:tool-b"},
-        }));
-}
+        })));
+}};
 
-TEST(XvmRegistrationTest,
-     SameTargetIndependentGroupsIgnoreBatchNodeOrder) {
+UTest XvmRegistrationTest__SameTargetIndependentGroupsIgnoreBatchNodeOrder{"XvmRegistrationTest.SameTargetIndependentGroupsIgnoreBatchNodeOrder", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -3023,7 +2922,7 @@ TEST(XvmRegistrationTest,
     auto forward = xlings::xvm::apply_registration_batch(
         forwardDb, forwardWorkspace, forwardInstalled,
         make_registration_batch({rootA, toolA, rootB, toolB}));
-    ASSERT_TRUE(forward.has_value()) << forward.error().message;
+    expect(fatal(static_cast<bool>(forward.has_value()))) << forward.error().message;
 
     xlings::xvm::VersionDB reverseDb;
     xlings::xvm::Workspace reverseWorkspace;
@@ -3031,16 +2930,14 @@ TEST(XvmRegistrationTest,
     auto reverse = xlings::xvm::apply_registration_batch(
         reverseDb, reverseWorkspace, reverseInstalled,
         make_registration_batch({toolB, rootB, toolA, rootA}));
-    ASSERT_TRUE(reverse.has_value()) << reverse.error().message;
+    expect(fatal(static_cast<bool>(reverse.has_value()))) << reverse.error().message;
 
-    EXPECT_EQ(
-        xlings::xvm::versions_to_json(forwardDb),
-        xlings::xvm::versions_to_json(reverseDb));
-    EXPECT_EQ(forwardWorkspace, reverseWorkspace);
-    EXPECT_EQ(forwardInstalled, reverseInstalled);
-}
+    expect(eq(xlings::xvm::versions_to_json(forwardDb), xlings::xvm::versions_to_json(reverseDb)));
+    expect(eq(forwardWorkspace, reverseWorkspace));
+    expect(eq(forwardInstalled, reverseInstalled));
+}};
 
-TEST(XvmRegistrationHeaderTest, RoutesExplicitHeaderToNamedGroupRoot) {
+UTest XvmRegistrationHeaderTest__RoutesExplicitHeaderToNamedGroupRoot{"XvmRegistrationHeaderTest.RoutesExplicitHeaderToNamedGroupRoot", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -3069,17 +2966,16 @@ TEST(XvmRegistrationHeaderTest, RoutesExplicitHeaderToNamedGroupRoot) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_TRUE(
-        db.at("root-a").versions.at("repo:a").bindingHeaders.empty());
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(static_cast<bool>(db.at("root-a").versions.at("repo:a").bindingHeaders.empty()));
     const auto& routed =
         db.at("root-b").versions.at("repo:b").bindingHeaders;
-    ASSERT_EQ(routed.size(), 1u);
-    EXPECT_EQ(routed[0].sourceDir, "include/compiler");
-    EXPECT_EQ(routed[0].destinationPrefix, "compiler");
-}
+    expect(fatal(eq(routed.size(), 1u)));
+    expect(eq(routed[0].sourceDir, "include/compiler"));
+    expect(eq(routed[0].destinationPrefix, "compiler"));
+}};
 
-TEST(XvmRegistrationHeaderTest, AcceptsUngroupedHeaderForSingleGroup) {
+UTest XvmRegistrationHeaderTest__AcceptsUngroupedHeaderForSingleGroup{"XvmRegistrationHeaderTest.AcceptsUngroupedHeaderForSingleGroup", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3097,14 +2993,14 @@ TEST(XvmRegistrationHeaderTest, AcceptsUngroupedHeaderForSingleGroup) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     const auto& data =
         db.at("root").versions.at("repo:1.0.0");
-    ASSERT_EQ(data.bindingHeaders.size(), 1u);
-    EXPECT_EQ(data.bindingHeaders[0].sourceDir, "include");
-    EXPECT_TRUE(data.bindingHeaders[0].destinationPrefix.empty());
-    EXPECT_TRUE(data.bindingHeadersDeclared);
-}
+    expect(fatal(eq(data.bindingHeaders.size(), 1u)));
+    expect(eq(data.bindingHeaders[0].sourceDir, "include"));
+    expect(static_cast<bool>(data.bindingHeaders[0].destinationPrefix.empty()));
+    expect(static_cast<bool>(data.bindingHeadersDeclared));
+}};
 
 // A recipe that registers several independent targets and then declares
 // headers is ordinary — a package exposing both a program and a library, for
@@ -3116,7 +3012,7 @@ TEST(XvmRegistrationHeaderTest, AcceptsUngroupedHeaderForSingleGroup) {
 // The activation decision has to be made once per release: if any member is
 // already active, install leaves the whole release alone; a member that is
 // new in this release must not be activated on its own.
-TEST(XvmRegistrationTest, InstallDoesNotSplitTheWorkspaceAcrossReleases) {
+UTest XvmRegistrationTest__InstallDoesNotSplitTheWorkspaceAcrossReleases{"XvmRegistrationTest.InstallDoesNotSplitTheWorkspaceAcrossReleases", [] {
     auto oldGcc = make_registration_node("gcc", "15.1.0");
     auto oldCxx = make_registration_node("g++", "15.1.0");
     oldCxx.binding = xlings::xvm::RegistrationBinding{
@@ -3126,9 +3022,9 @@ TEST(XvmRegistrationTest, InstallDoesNotSplitTheWorkspaceAcrossReleases) {
     xlings::xvm::WorkspaceInstalled installed;
     auto first = xlings::xvm::apply_registration_batch(
         db, workspace, installed, make_registration_batch({oldGcc, oldCxx}));
-    ASSERT_TRUE(first.has_value()) << first.error().message;
-    ASSERT_EQ(workspace.at("gcc"), "15.1.0");
-    ASSERT_EQ(workspace.at("g++"), "15.1.0");
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().message;
+    expect(fatal(eq(workspace.at("gcc"), "15.1.0")));
+    expect(fatal(eq(workspace.at("g++"), "15.1.0")));
 
     // The next release adds a member the previous one did not have.
     auto newGcc = make_registration_node("gcc", "16.1.0");
@@ -3143,15 +3039,15 @@ TEST(XvmRegistrationTest, InstallDoesNotSplitTheWorkspaceAcrossReleases) {
 
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
-    ASSERT_TRUE(second.has_value()) << second.error().message;
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
 
     // Install without an explicit use must not change what is active.
-    EXPECT_EQ(workspace.at("gcc"), "15.1.0");
-    EXPECT_EQ(workspace.at("g++"), "15.1.0");
-    EXPECT_FALSE(workspace.contains("gcc-ar"))
+    expect(eq(workspace.at("gcc"), "15.1.0"));
+    expect(eq(workspace.at("g++"), "15.1.0"));
+    expect(!static_cast<bool>(workspace.contains("gcc-ar")))
         << "a member new in 16.1.0 was activated while the rest stayed on "
            "15.1.0 — the workspace now spans two releases";
-}
+}};
 
 // The precondition installer.cppm's ProgramShim guard is built on, pinned
 // here so a future change to `activateGroup` cannot quietly turn that guard
@@ -3164,15 +3060,15 @@ TEST(XvmRegistrationTest, InstallDoesNotSplitTheWorkspaceAcrossReleases) {
 // never activated. Writing a shim for it was issue #452: the file can only
 // print "no active version", `self doctor` called it an orphan, and `--fix`
 // deleted a file the next install put straight back.
-TEST(XvmRegistrationTest, AnUncontestedRootStillLosesWithItsGroup) {
+UTest XvmRegistrationTest__AnUncontestedRootStillLosesWithItsGroup{"XvmRegistrationTest.AnUncontestedRootStillLosesWithItsGroup", [] {
     auto glibcGcc = make_registration_node("gcc", "15.1.0");
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
     auto first = xlings::xvm::apply_registration_batch(
         db, workspace, installed, make_registration_batch({glibcGcc}));
-    ASSERT_TRUE(first.has_value()) << first.error().message;
-    ASSERT_EQ(workspace.at("gcc"), "15.1.0");
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().message;
+    expect(fatal(eq(workspace.at("gcc"), "15.1.0")));
 
     // The flavor release: a virtual root plus the same `gcc` name at a
     // suffixed version.
@@ -3185,19 +3081,19 @@ TEST(XvmRegistrationTest, AnUncontestedRootStillLosesWithItsGroup) {
 
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
-    ASSERT_TRUE(second.has_value()) << second.error().message;
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
 
-    EXPECT_EQ(workspace.at("gcc"), "15.1.0")
+    expect(eq(workspace.at("gcc"), "15.1.0"))
         << "the flavor took a name the glibc release still owns";
-    EXPECT_FALSE(workspace.contains("xim-musl-gnu-gcc"))
+    expect(!static_cast<bool>(workspace.contains("xim-musl-gnu-gcc")))
         << "the root was activated on its own, splitting the release";
     const auto& rootVersions = installed.at("xim-musl-gnu-gcc");
-    EXPECT_EQ(rootVersions.size(), 1u);
-    EXPECT_EQ(rootVersions.front(), "15.1.0-musl")
+    expect(eq(rootVersions.size(), 1u));
+    expect(eq(rootVersions.front(), "15.1.0-musl"))
         << "the root must still be registered — it is what the members bind to";
-    EXPECT_TRUE(xlings::xvm::is_binding_root(
-        db, "xim-musl-gnu-gcc", "15.1.0-musl"));
-}
+    expect(static_cast<bool>(xlings::xvm::is_binding_root(
+        db, "xim-musl-gnu-gcc", "15.1.0-musl")));
+}};
 
 // The measured break: `codex` reporting
 // `/usr/bin/env: 'node': No such file or directory` on a home where node was
@@ -3209,7 +3105,7 @@ TEST(XvmRegistrationTest, AnUncontestedRootStillLosesWithItsGroup) {
 // which nothing else on the machine provides -- came out installed and
 // unreachable. Nothing reported it: `xlings list` showed the package as
 // installed, and `self doctor` had no check that looked at the selection.
-TEST(XvmRegistrationTest, AForeignProvidersClaimDoesNotVetoItsSiblings) {
+UTest XvmRegistrationTest__AForeignProvidersClaimDoesNotVetoItsSiblings{"XvmRegistrationTest.AForeignProvidersClaimDoesNotVetoItsSiblings", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3220,8 +3116,8 @@ TEST(XvmRegistrationTest, AForeignProvidersClaimDoesNotVetoItsSiblings) {
     npmBatch.provider = "xim:npm";
     auto first = xlings::xvm::apply_registration_batch(
         db, workspace, installed, npmBatch);
-    ASSERT_TRUE(first.has_value()) << first.error().message;
-    ASSERT_EQ(workspace.at("npm"), "11.2.0");
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().message;
+    expect(fatal(eq(workspace.at("npm"), "11.2.0")));
 
     // Then the node release arrives, which also registers `npm`.
     auto nodeRoot = make_registration_node("node", "24.15.0");
@@ -3234,24 +3130,24 @@ TEST(XvmRegistrationTest, AForeignProvidersClaimDoesNotVetoItsSiblings) {
 
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, nodeBatch);
-    ASSERT_TRUE(second.has_value()) << second.error().message;
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
 
-    EXPECT_EQ(workspace.at("npm"), "11.2.0")
+    expect(eq(workspace.at("npm"), "11.2.0"))
         << "installing node took a name another provider owns";
-    ASSERT_TRUE(workspace.contains("node"))
+    expect(fatal(static_cast<bool>(workspace.contains("node"))))
         << "node is installed and unreachable: no active version, so no shim";
-    EXPECT_EQ(workspace.at("node"), "24.15.0");
-    ASSERT_TRUE(workspace.contains("npx"))
+    expect(eq(workspace.at("node"), "24.15.0"));
+    expect(fatal(static_cast<bool>(workspace.contains("npx"))))
         << "npx is uncontested too and lost the same vote";
-    EXPECT_EQ(workspace.at("npx"), "node-24.15.0");
-}
+    expect(eq(workspace.at("npx"), "node-24.15.0"));
+}};
 
 // The other side of the same rule. A contest with the SAME provider is an
 // older release of this very package, and moving some names to the new one
 // while the rest stay behind is the split the binding-group model exists to
 // prevent. Choosing between two releases of one package is `use`, not
 // install.
-TEST(XvmRegistrationTest, TheSameProvidersOlderReleaseStillVetoesTheGroup) {
+UTest XvmRegistrationTest__TheSameProvidersOlderReleaseStillVetoesTheGroup{"XvmRegistrationTest.TheSameProvidersOlderReleaseStillVetoesTheGroup", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3265,8 +3161,8 @@ TEST(XvmRegistrationTest, TheSameProvidersOlderReleaseStillVetoesTheGroup) {
     firstBatch.providerVersion = "15.1.0";
     auto first = xlings::xvm::apply_registration_batch(
         db, workspace, installed, firstBatch);
-    ASSERT_TRUE(first.has_value()) << first.error().message;
-    ASSERT_EQ(workspace.at("gcc"), "15.1.0");
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().message;
+    expect(fatal(eq(workspace.at("gcc"), "15.1.0")));
 
     // 16.1.0 from the same provider, and it adds a name 15.1.0 did not have.
     auto newGcc = make_registration_node("gcc", "16.1.0");
@@ -3282,14 +3178,14 @@ TEST(XvmRegistrationTest, TheSameProvidersOlderReleaseStillVetoesTheGroup) {
 
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, secondBatch);
-    ASSERT_TRUE(second.has_value()) << second.error().message;
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
 
-    EXPECT_EQ(workspace.at("gcc"), "15.1.0");
-    EXPECT_EQ(workspace.at("g++"), "15.1.0");
-    EXPECT_FALSE(workspace.contains("gcc-ar"))
+    expect(eq(workspace.at("gcc"), "15.1.0"));
+    expect(eq(workspace.at("g++"), "15.1.0"));
+    expect(!static_cast<bool>(workspace.contains("gcc-ar")))
         << "an uncontested NEW member of a same-provider release was "
            "activated on its own — the workspace now spans two releases";
-}
+}};
 
 // #452 must not come back through the new door.
 //
@@ -3299,7 +3195,7 @@ TEST(XvmRegistrationTest, TheSameProvidersOlderReleaseStillVetoesTheGroup) {
 // kind check -- and activating the root would write a shim that can only
 // print "no active version", which `--fix` then deletes and the next install
 // recreates.
-TEST(XvmRegistrationTest, AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive) {
+UTest XvmRegistrationTest__AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive{"XvmRegistrationTest.AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3309,8 +3205,8 @@ TEST(XvmRegistrationTest, AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive) {
     glibcBatch.provider = "xim:gcc";
     auto first = xlings::xvm::apply_registration_batch(
         db, workspace, installed, glibcBatch);
-    ASSERT_TRUE(first.has_value()) << first.error().message;
-    ASSERT_EQ(workspace.at("gcc"), "15.1.0");
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().message;
+    expect(fatal(eq(workspace.at("gcc"), "15.1.0")));
 
     // musl-gcc: a DIFFERENT provider, so `gcc` does not veto. Its only other
     // member is the anchor.
@@ -3326,18 +3222,18 @@ TEST(XvmRegistrationTest, AGroupWhoseOnlyFreeMemberIsAnAnchorStaysInactive) {
 
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, flavorBatch);
-    ASSERT_TRUE(second.has_value()) << second.error().message;
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
 
-    EXPECT_EQ(workspace.at("gcc"), "15.1.0")
+    expect(eq(workspace.at("gcc"), "15.1.0"))
         << "the flavor took a name the glibc release still owns";
-    EXPECT_FALSE(workspace.contains("xim-musl-gnu-gcc"))
+    expect(!static_cast<bool>(workspace.contains("xim-musl-gnu-gcc")))
         << "a virtual anchor was activated on its own — issue #452, whose "
            "shim can only ever print \"no active version\"";
-}
+}};
 
 // `install --use` says the user typed the switch. Taking a contested name is
 // then not a surprise, it is the request.
-TEST(XvmRegistrationTest, UseAfterInstallStillTakesAContestedName) {
+UTest XvmRegistrationTest__UseAfterInstallStillTakesAContestedName{"XvmRegistrationTest.UseAfterInstallStillTakesAContestedName", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3345,8 +3241,8 @@ TEST(XvmRegistrationTest, UseAfterInstallStillTakesAContestedName) {
     auto standaloneNpm = make_registration_node("npm", "11.2.0");
     auto npmBatch = make_registration_batch({standaloneNpm});
     npmBatch.provider = "xim:npm";
-    ASSERT_TRUE(xlings::xvm::apply_registration_batch(
-        db, workspace, installed, npmBatch).has_value());
+    expect(fatal(static_cast<bool>(xlings::xvm::apply_registration_batch(
+        db, workspace, installed, npmBatch).has_value())));
 
     auto nodeRoot = make_registration_node("node", "24.15.0");
     auto nodeNpm = make_registration_node("npm", "node-24.15.0");
@@ -3357,14 +3253,14 @@ TEST(XvmRegistrationTest, UseAfterInstallStillTakesAContestedName) {
 
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, nodeBatch);
-    ASSERT_TRUE(second.has_value()) << second.error().message;
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
 
-    EXPECT_EQ(workspace.at("npm"), "node-24.15.0")
+    expect(eq(workspace.at("npm"), "node-24.15.0"))
         << "--use was ignored for a contested name";
-    EXPECT_EQ(workspace.at("node"), "24.15.0");
-}
+    expect(eq(workspace.at("node"), "24.15.0"));
+}};
 
-TEST(XvmRegistrationHeaderTest, UngroupedHeaderFallsBackToThePrimaryTarget) {
+UTest XvmRegistrationHeaderTest__UngroupedHeaderFallsBackToThePrimaryTarget{"XvmRegistrationHeaderTest.UngroupedHeaderFallsBackToThePrimaryTarget", [] {
     auto program = make_registration_node("openssl", "repo:3.1.5");
     auto library = make_registration_node("libssl", "repo:3.1.5");
     library.kind = "lib";
@@ -3378,19 +3274,18 @@ TEST(XvmRegistrationHeaderTest, UngroupedHeaderFallsBackToThePrimaryTarget) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     const auto& owner = db.at("openssl").versions.at("repo:3.1.5");
-    ASSERT_EQ(owner.bindingHeaders.size(), 1u);
-    EXPECT_EQ(owner.bindingHeaders[0].sourceDir, "include");
-    EXPECT_TRUE(db.at("libssl").versions.at("repo:3.1.5").bindingHeaders.empty())
+    expect(fatal(eq(owner.bindingHeaders.size(), 1u)));
+    expect(eq(owner.bindingHeaders[0].sourceDir, "include"));
+    expect(static_cast<bool>(db.at("libssl").versions.at("repo:3.1.5").bindingHeaders.empty()))
         << "headers leaked onto a group that does not own them";
-}
+}};
 
 // The tie-break is the package's own target, not "pick the first group".
 // When the package registers nothing under its own name there is genuinely
 // no owner to infer, and guessing would attach headers to an arbitrary group.
-TEST(XvmRegistrationHeaderTest,
-     UngroupedHeaderStaysAmbiguousWhenPrimaryTargetIsNotRegistered) {
+UTest XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetIsNotRegistered{"XvmRegistrationHeaderTest.UngroupedHeaderStaysAmbiguousWhenPrimaryTargetIsNotRegistered", [] {
     auto first = make_registration_node("first", "repo:first");
     auto second = make_registration_node("second", "repo:second");
     auto batch = make_registration_batch({first, second});
@@ -3406,16 +3301,15 @@ TEST(XvmRegistrationHeaderTest,
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::HeaderAmbiguous,
         "/headers/0/group", "not-registered");
-    EXPECT_NE(result.error().message.find("primaryTarget"), std::string::npos)
+    expect(ne(result.error().message.find("primaryTarget"), std::string::npos))
         << "the error must say how to resolve it, got: " << result.error().message;
-}
+}};
 
 // The same target bound into two different groups: naming it no longer
 // identifies one owner, so the header is still ambiguous. (Registering one
 // target at two versions *without* bindings is rejected earlier as a
 // GroupConflict, so two roots are what actually reaches this branch.)
-TEST(XvmRegistrationHeaderTest,
-     UngroupedHeaderStaysAmbiguousWhenPrimaryTargetSpansGroups) {
+UTest XvmRegistrationHeaderTest__UngroupedHeaderStaysAmbiguousWhenPrimaryTargetSpansGroups{"XvmRegistrationHeaderTest.UngroupedHeaderStaysAmbiguousWhenPrimaryTargetSpansGroups", [] {
     auto rootA = make_registration_node("root-a", "repo:a", "group");
     rootA.sourceName.clear();
     rootA.destinationName.clear();
@@ -3441,12 +3335,11 @@ TEST(XvmRegistrationHeaderTest,
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::HeaderAmbiguous,
         "/headers/0/group", "tool");
-    EXPECT_NE(result.error().message.find("spans"), std::string::npos)
+    expect(ne(result.error().message.find("spans"), std::string::npos))
         << result.error().message;
-}
+}};
 
-TEST(XvmRegistrationHeaderErrorTest,
-     RejectsAmbiguousUngroupedHeaderWithoutMutation) {
+UTest XvmRegistrationHeaderErrorTest__RejectsAmbiguousUngroupedHeaderWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsAmbiguousUngroupedHeaderWithoutMutation", [] {
     auto first = make_registration_node("first", "repo:first");
     auto second = make_registration_node("second", "repo:second");
     auto batch = make_registration_batch({first, second});
@@ -3472,10 +3365,9 @@ TEST(XvmRegistrationHeaderErrorTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmRegistrationHeaderErrorTest,
-     RejectsMissingExplicitHeaderGroupWithoutMutation) {
+UTest XvmRegistrationHeaderErrorTest__RejectsMissingExplicitHeaderGroupWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsMissingExplicitHeaderGroupWithoutMutation", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3496,13 +3388,12 @@ TEST(XvmRegistrationHeaderErrorTest,
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::HeaderGroupNotFound,
         "/headers/0/group", "missing-group");
-    EXPECT_TRUE(db.empty());
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(static_cast<bool>(db.empty()));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationHeaderErrorTest,
-     RejectsEmptyHeaderSourceWithoutMutation) {
+UTest XvmRegistrationHeaderErrorTest__RejectsEmptyHeaderSourceWithoutMutation{"XvmRegistrationHeaderErrorTest.RejectsEmptyHeaderSourceWithoutMutation", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3522,12 +3413,12 @@ TEST(XvmRegistrationHeaderErrorTest,
     expect_registration_error(
         result, xlings::xvm::RegistrationErrorKind::InvalidHeader,
         "/headers/0/sourceDir");
-    EXPECT_TRUE(db.empty());
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(static_cast<bool>(db.empty()));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XvmRegistrationHeaderTest, HeaderNeverCreatesTargetOrVersion) {
+UTest XvmRegistrationHeaderTest__HeaderNeverCreatesTargetOrVersion{"XvmRegistrationHeaderTest.HeaderNeverCreatesTargetOrVersion", [] {
     auto root = make_registration_node("root", "repo:1.0.0", "group");
     root.sourceName.clear();
     root.destinationName.clear();
@@ -3545,18 +3436,15 @@ TEST(XvmRegistrationHeaderTest, HeaderNeverCreatesTargetOrVersion) {
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_EQ(db.size(), 1u);
-    EXPECT_FALSE(db.contains("phantom-header-target"));
-    EXPECT_EQ(
-        db.at("root")
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(eq(db.size(), 1u));
+    expect(!static_cast<bool>(db.contains("phantom-header-target")));
+    expect(eq(db.at("root")
             .versions.at("repo:1.0.0")
-            .bindingHeaders.size(),
-        1u);
-}
+            .bindingHeaders.size(), 1u));
+}};
 
-TEST(XvmRegistrationStateTest,
-     RegistersEveryMemberOnceAndHonorsActivationPolicy) {
+UTest XvmRegistrationStateTest__RegistersEveryMemberOnceAndHonorsActivationPolicy{"XvmRegistrationStateTest.RegistersEveryMemberOnceAndHonorsActivationPolicy", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace{
         {"root", "repo:0.9.0"},
@@ -3594,42 +3482,31 @@ TEST(XvmRegistrationStateTest,
     auto first = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(first.has_value()) << first.error().message;
-    EXPECT_EQ(first->size(), 3u);
-    EXPECT_EQ(workspace.at("root"), "repo:0.9.0");
-    EXPECT_EQ(workspace.at("tool"), "repo:tool-0.9.0");
-    EXPECT_EQ(
-        workspace.at("runtime"), "repo:runtime-0.9.0");
-    EXPECT_EQ(
-        std::ranges::count(
-            installed.at("root"), "repo:1.0.0"),
-        1);
-    EXPECT_EQ(
-        std::ranges::count(
-            installed.at("tool"), "repo:tool-1.0.0"),
-        1);
-    EXPECT_EQ(
-        std::ranges::count(
-            installed.at("runtime"), "repo:runtime-1.0.0"),
-        1);
+    expect(fatal(static_cast<bool>(first.has_value()))) << first.error().message;
+    expect(eq(first->size(), 3u));
+    expect(eq(workspace.at("root"), "repo:0.9.0"));
+    expect(eq(workspace.at("tool"), "repo:tool-0.9.0"));
+    expect(eq(workspace.at("runtime"), "repo:runtime-0.9.0"));
+    expect(eq(std::ranges::count(
+            installed.at("root"), "repo:1.0.0"), 1));
+    expect(eq(std::ranges::count(
+            installed.at("tool"), "repo:tool-1.0.0"), 1));
+    expect(eq(std::ranges::count(
+            installed.at("runtime"), "repo:runtime-1.0.0"), 1));
 
     batch.useAfterInstall = true;
     auto second = xlings::xvm::apply_registration_batch(
         db, workspace, installed, batch);
 
-    ASSERT_TRUE(second.has_value()) << second.error().message;
-    EXPECT_EQ(workspace.at("root"), "repo:1.0.0");
-    EXPECT_EQ(workspace.at("tool"), "repo:tool-1.0.0");
-    EXPECT_EQ(
-        workspace.at("runtime"), "repo:runtime-1.0.0");
-    EXPECT_EQ(
-        std::ranges::count(
-            installed.at("tool"), "repo:tool-1.0.0"),
-        1);
-}
+    expect(fatal(static_cast<bool>(second.has_value()))) << second.error().message;
+    expect(eq(workspace.at("root"), "repo:1.0.0"));
+    expect(eq(workspace.at("tool"), "repo:tool-1.0.0"));
+    expect(eq(workspace.at("runtime"), "repo:runtime-1.0.0"));
+    expect(eq(std::ranges::count(
+            installed.at("tool"), "repo:tool-1.0.0"), 1));
+}};
 
-TEST(XvmRegistrationStateTest,
-     VirtualGroupRetainsEmptyPayloadAndNoSelfEdge) {
+UTest XvmRegistrationStateTest__VirtualGroupRetainsEmptyPayloadAndNoSelfEdge{"XvmRegistrationStateTest.VirtualGroupRetainsEmptyPayloadAndNoSelfEdge", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -3641,21 +3518,18 @@ TEST(XvmRegistrationStateTest,
         db, workspace, installed,
         make_registration_batch({root}));
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     const auto& data =
         db.at("root").versions.at("repo:1.0.0");
-    EXPECT_EQ(data.kind, "group");
-    EXPECT_TRUE(data.sourceName.empty());
-    EXPECT_TRUE(data.destinationName.empty());
-    EXPECT_FALSE(db.at("root").bindings.contains("root"));
-    EXPECT_EQ(workspace.at("root"), "repo:1.0.0");
-    EXPECT_EQ(
-        installed.at("root"),
-        (std::vector<std::string>{"repo:1.0.0"}));
-}
+    expect(eq(data.kind, "group"));
+    expect(static_cast<bool>(data.sourceName.empty()));
+    expect(static_cast<bool>(data.destinationName.empty()));
+    expect(!static_cast<bool>(db.at("root").bindings.contains("root")));
+    expect(eq(workspace.at("root"), "repo:1.0.0"));
+    expect(eq(installed.at("root"), (std::vector<std::string>{"repo:1.0.0"})));
+}};
 
-TEST(XvmRegistrationStateTest,
-     FinalComponentValidationFailurePreservesEveryStateObject) {
+UTest XvmRegistrationStateTest__FinalComponentValidationFailurePreservesEveryStateObject{"XvmRegistrationStateTest.FinalComponentValidationFailurePreservesEveryStateObject", [] {
     xlings::xvm::VersionDB db;
     db["sentinel"].versions["0"].path = "/sentinel";
     const auto staleGroup = make_binding_group_ref(
@@ -3695,9 +3569,9 @@ TEST(XvmRegistrationStateTest,
     expect_registration_state_unchanged(
         db, workspace, installed,
         dbBefore, workspaceBefore, installedBefore);
-}
+}};
 
-TEST(XvmBindingSelectionTest, ProviderGroupResolvesRootAndLeafExactly) {
+UTest XvmBindingSelectionTest__ProviderGroupResolvesRootAndLeafExactly{"XvmBindingSelectionTest.ProviderGroupResolvesRootAndLeafExactly", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "xim-gnu-gcc",
@@ -3732,18 +3606,18 @@ TEST(XvmBindingSelectionTest, ProviderGroupResolvesRootAndLeafExactly) {
 
     auto fromLeaf = xlings::xvm::resolve_binding_selection(
         db, "gcc", "xim:15.1.0");
-    ASSERT_TRUE(fromLeaf.has_value()) << fromLeaf.error().message;
-    EXPECT_EQ(fromLeaf->source, xlings::xvm::BindingSource::ProviderGroup);
-    EXPECT_EQ(fromLeaf->members, expected);
+    expect(fatal(static_cast<bool>(fromLeaf.has_value()))) << fromLeaf.error().message;
+    expect(eq(fromLeaf->source, xlings::xvm::BindingSource::ProviderGroup));
+    expect(eq(fromLeaf->members, expected));
 
     auto fromRoot = xlings::xvm::resolve_binding_selection(
         db, "xim-gnu-gcc", "xim:15.1.0");
-    ASSERT_TRUE(fromRoot.has_value()) << fromRoot.error().message;
-    EXPECT_EQ(fromRoot->source, xlings::xvm::BindingSource::ProviderGroup);
-    EXPECT_EQ(fromRoot->members, expected);
-}
+    expect(fatal(static_cast<bool>(fromRoot.has_value()))) << fromRoot.error().message;
+    expect(eq(fromRoot->source, xlings::xvm::BindingSource::ProviderGroup));
+    expect(eq(fromRoot->members, expected));
+}};
 
-TEST(XvmBindingSelectionTest, ProviderScopeSeparatesGroupsForSameTarget) {
+UTest XvmBindingSelectionTest__ProviderScopeSeparatesGroupsForSameTarget{"XvmBindingSelectionTest.ProviderScopeSeparatesGroupsForSameTarget", [] {
     xlings::xvm::VersionDB db;
     db["cc"].type = "program";
     db["cc"].filename = "first-writer-cc";
@@ -3774,31 +3648,28 @@ TEST(XvmBindingSelectionTest, ProviderScopeSeparatesGroupsForSameTarget) {
         db, "cc", "repo-b:2.0.0", groupB,
         "lib", "libcc-b.so.2", "libcc.so");
 
-    ASSERT_EQ(ccB.kind, "lib");
-    EXPECT_EQ(ccB.sourceName, "libcc-b.so.2");
-    EXPECT_EQ(ccB.destinationName, "libcc.so");
+    expect(fatal(eq(ccB.kind, "lib")));
+    expect(eq(ccB.sourceName, "libcc-b.so.2"));
+    expect(eq(ccB.destinationName, "libcc.so"));
 
     auto selectedA = xlings::xvm::resolve_binding_selection(
         db, "cc", "repo-a:1.0.0");
-    ASSERT_TRUE(selectedA.has_value()) << selectedA.error().message;
-    EXPECT_EQ(selectedA->members,
-              (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(selectedA.has_value()))) << selectedA.error().message;
+    expect(eq(selectedA->members, (std::map<std::string, std::string>{
                   {"cc", "repo-a:1.0.0"},
                   {"repo-a:root", "repo-a:1.0.0"},
-              }));
+              })));
 
     auto selectedB = xlings::xvm::resolve_binding_selection(
         db, "cc", "repo-b:2.0.0");
-    ASSERT_TRUE(selectedB.has_value()) << selectedB.error().message;
-    EXPECT_EQ(selectedB->members,
-              (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(selectedB.has_value()))) << selectedB.error().message;
+    expect(eq(selectedB->members, (std::map<std::string, std::string>{
                   {"cc", "repo-b:2.0.0"},
                   {"repo-b:root", "repo-b:2.0.0"},
-              }));
-}
+              })));
+}};
 
-TEST(XvmBindingSelectionTest,
-     SameProviderVersionSeparatesGroupRootsAndMembers) {
+UTest XvmBindingSelectionTest__SameProviderVersionSeparatesGroupRootsAndMembers{"XvmBindingSelectionTest.SameProviderVersionSeparatesGroupRootsAndMembers", [] {
     xlings::xvm::VersionDB db;
     const auto groupA = make_binding_group_ref(
         "repo:toolchain", "1.0.0", "c-tools",
@@ -3826,21 +3697,19 @@ TEST(XvmBindingSelectionTest,
 
     auto selectedA =
         xlings::xvm::resolve_binding_selection(db, "cc", "repo:cc");
-    ASSERT_TRUE(selectedA.has_value()) << selectedA.error().message;
-    EXPECT_EQ(selectedA->members,
-              (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(selectedA.has_value()))) << selectedA.error().message;
+    expect(eq(selectedA->members, (std::map<std::string, std::string>{
                   {"c-root", "repo:c-root"},
                   {"cc", "repo:cc"},
-              }));
+              })));
 
     auto selectedB =
         xlings::xvm::resolve_binding_selection(db, "cc", "repo:fc");
-    ASSERT_TRUE(selectedB.has_value()) << selectedB.error().message;
-    EXPECT_EQ(selectedB->members,
-              (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(selectedB.has_value()))) << selectedB.error().message;
+    expect(eq(selectedB->members, (std::map<std::string, std::string>{
                   {"cc", "repo:fc"},
                   {"fortran-root", "repo:fortran-root"},
-              }));
+              })));
 
     rootA.bindingMembers["cc"] = "repo:fc";
     auto crossGroup =
@@ -3848,9 +3717,9 @@ TEST(XvmBindingSelectionTest,
     expect_binding_error(
         crossGroup, xlings::xvm::BindingErrorKind::MemberReferenceMismatch,
         "cc", "repo:fc");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, RejectsBindingMembersWithoutGroup) {
+UTest XvmBindingSelectionErrorTest__RejectsBindingMembersWithoutGroup{"XvmBindingSelectionErrorTest.RejectsBindingMembersWithoutGroup", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["tool"].versions["1.0.0"];
     data.kind = "program";
@@ -3864,9 +3733,9 @@ TEST(XvmBindingSelectionErrorTest, RejectsBindingMembersWithoutGroup) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::PartialProviderMetadata,
         "tool", "1.0.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, RejectsBindingHeadersWithoutGroup) {
+UTest XvmBindingSelectionErrorTest__RejectsBindingHeadersWithoutGroup{"XvmBindingSelectionErrorTest.RejectsBindingHeadersWithoutGroup", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["tool"].versions["1.0.0"];
     data.kind = "program";
@@ -3883,10 +3752,9 @@ TEST(XvmBindingSelectionErrorTest, RejectsBindingHeadersWithoutGroup) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::PartialProviderMetadata,
         "tool", "1.0.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     ProviderGroupRejectsBindingMembersOnNonRoot) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingMembersOnNonRoot{"XvmBindingSelectionErrorTest.ProviderGroupRejectsBindingMembersOnNonRoot", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -3909,10 +3777,9 @@ TEST(XvmBindingSelectionErrorTest,
     expect_binding_metadata_error(
         result, "tool", "1.0.0",
         "binding-metadata-on-non-root", "/bindingMembers");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     ProviderGroupRejectsBindingHeadersOnNonRoot) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsBindingHeadersOnNonRoot{"XvmBindingSelectionErrorTest.ProviderGroupRejectsBindingHeadersOnNonRoot", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -3938,10 +3805,9 @@ TEST(XvmBindingSelectionErrorTest,
     expect_binding_metadata_error(
         result, "tool", "1.0.0",
         "binding-metadata-on-non-root", "/bindingHeaders");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     ProviderGroupRejectsPersistedEmptyNonRootMetadataFields) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsPersistedEmptyNonRootMetadataFields{"XvmBindingSelectionErrorTest.ProviderGroupRejectsPersistedEmptyNonRootMetadataFields", [] {
     struct Case {
         std::string_view field;
         nlohmann::json emptyValue;
@@ -3952,7 +3818,7 @@ TEST(XvmBindingSelectionErrorTest,
     };
 
     for (const auto& testCase : cases) {
-        SCOPED_TRACE(testCase.field);
+        mcpplibs::mtest::test(std::format("{}", testCase.field)) = [&] {
         nlohmann::json memberJson{
             {"path", "/pkg/1.0.0"},
             {"kind", "program"},
@@ -3961,7 +3827,7 @@ TEST(XvmBindingSelectionErrorTest,
         };
         auto member = xlings::xvm::vdata_from_json(memberJson);
         auto persisted = xlings::xvm::vdata_to_json(member);
-        ASSERT_TRUE(persisted.contains(testCase.field));
+        expect(fatal(static_cast<bool>(persisted.contains(testCase.field))));
         member = reload_vdata(member);
 
         xlings::xvm::VersionDB db;
@@ -3983,11 +3849,11 @@ TEST(XvmBindingSelectionErrorTest,
             result, "tool", "1.0.0",
             "binding-metadata-on-non-root",
             "/" + std::string(testCase.field));
+    };
     }
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     ProviderGroupRejectsEmptyRootManifestTargetBeforeLookup) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestTargetBeforeLookup{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootManifestTargetBeforeLookup", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -4007,10 +3873,9 @@ TEST(XvmBindingSelectionErrorTest,
     expect_binding_metadata_error(
         result, "provider-root", "1.0.0",
         "binding-member-target-empty", "/bindingMembers/");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     ProviderGroupRejectsEmptyRootManifestVersionBeforeLookup) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootManifestVersionBeforeLookup{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootManifestVersionBeforeLookup", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -4031,10 +3896,9 @@ TEST(XvmBindingSelectionErrorTest,
         result, "provider-root", "1.0.0",
         "binding-member-version-empty",
         "/bindingMembers/tool~1member~0alias");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     ProviderGroupRejectsEmptyRootHeaderSource) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsEmptyRootHeaderSource{"XvmBindingSelectionErrorTest.ProviderGroupRejectsEmptyRootHeaderSource", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo:provider", "1.0.0", "provider-group",
@@ -4062,12 +3926,11 @@ TEST(XvmBindingSelectionErrorTest,
         result, "provider-root", "1.0.0",
         "binding-header-source-dir-empty",
         "/bindingHeaders/1/sourceDir");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     RejectsEveryEmptyStartingGroupIdentityField) {
+UTest XvmBindingSelectionErrorTest__RejectsEveryEmptyStartingGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyStartingGroupIdentityField", [] {
     for (const auto& testCase : binding_group_identity_fields) {
-        SCOPED_TRACE(testCase.path);
+        mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
         const auto group = make_binding_group_ref(
             "repo:provider", "1.0.0", "provider-group",
@@ -4088,13 +3951,13 @@ TEST(XvmBindingSelectionErrorTest,
         expect_binding_metadata_error(
             result, "tool", "1.0.0",
             "binding-group-field-invalid", testCase.path);
+    };
     }
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     RejectsEveryEmptyRootGroupIdentityField) {
+UTest XvmBindingSelectionErrorTest__RejectsEveryEmptyRootGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyRootGroupIdentityField", [] {
     for (const auto& testCase : binding_group_identity_fields) {
-        SCOPED_TRACE(testCase.path);
+        mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
         const auto group = make_binding_group_ref(
             "repo:provider", "1.0.0", "provider-group",
@@ -4115,13 +3978,13 @@ TEST(XvmBindingSelectionErrorTest,
         expect_binding_metadata_error(
             result, "provider-root", "1.0.0",
             "binding-group-field-invalid", testCase.path);
+    };
     }
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     RejectsEveryEmptyMemberGroupIdentityField) {
+UTest XvmBindingSelectionErrorTest__RejectsEveryEmptyMemberGroupIdentityField{"XvmBindingSelectionErrorTest.RejectsEveryEmptyMemberGroupIdentityField", [] {
     for (const auto& testCase : binding_group_identity_fields) {
-        SCOPED_TRACE(testCase.path);
+        mcpplibs::mtest::test(std::format("{}", testCase.path)) = [&] {
         xlings::xvm::VersionDB db;
         const auto group = make_binding_group_ref(
             "repo:provider", "1.0.0", "provider-group",
@@ -4142,11 +4005,11 @@ TEST(XvmBindingSelectionErrorTest,
         expect_binding_metadata_error(
             result, "tool", "1.0.0",
             "binding-group-field-invalid", testCase.path);
+    };
     }
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     LegacyRejectsProviderAwareNodeReachedByTraversal) {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsProviderAwareNodeReachedByTraversal{"XvmBindingSelectionErrorTest.LegacyRejectsProviderAwareNodeReachedByTraversal", [] {
     xlings::xvm::VersionDB db;
     db["legacy"].type = "program";
     db["legacy"].versions["1.0.0"].path = "/legacy";
@@ -4166,9 +4029,9 @@ TEST(XvmBindingSelectionErrorTest,
         result,
         xlings::xvm::BindingErrorKind::ProviderMetadataInLegacyGraph,
         "provider", "1.0.0");
-}
+}};
 
-TEST(XvmBindingSelectionTest, QueryContextReusesLegacyIncomingIndex) {
+UTest XvmBindingSelectionTest__QueryContextReusesLegacyIncomingIndex{"XvmBindingSelectionTest.QueryContextReusesLegacyIncomingIndex", [] {
     xlings::xvm::VersionDB db;
     constexpr std::size_t kComponentCount = 100;
     for (std::size_t index = 0; index < kComponentCount; ++index) {
@@ -4187,13 +4050,12 @@ TEST(XvmBindingSelectionTest, QueryContextReusesLegacyIncomingIndex) {
     const auto first = resolver.resolve("member-000", "1.0.0");
     const auto last = resolver.resolve("member-099", "1.0.0");
 
-    ASSERT_TRUE(first.has_value());
-    ASSERT_TRUE(last.has_value());
-    EXPECT_EQ(resolver.legacy_incoming_index_builds(), 1u);
-}
+    expect(fatal(static_cast<bool>(first.has_value())));
+    expect(fatal(static_cast<bool>(last.has_value())));
+    expect(eq(resolver.legacy_incoming_index_builds(), 1u));
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     ProviderResolutionRejectsPersistedIntegrityIssue) {
+UTest XvmBindingSelectionErrorTest__ProviderResolutionRejectsPersistedIntegrityIssue{"XvmBindingSelectionErrorTest.ProviderResolutionRejectsPersistedIntegrityIssue", [] {
     auto corruptRoot = nlohmann::json::parse(R"({
         "path": "/provider",
         "kind": "group",
@@ -4218,19 +4080,16 @@ TEST(XvmBindingSelectionErrorTest,
     auto result = xlings::xvm::resolve_binding_selection(
         db, "provider-root", "1.0.0");
 
-    ASSERT_FALSE(result.has_value());
+    expect(fatal(!static_cast<bool>(result.has_value())));
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::MetadataIntegrityIssue,
         "provider-root", "1.0.0");
-    EXPECT_NE(result.error().message.find(
-                  "binding-member-version-not-string"),
-              std::string::npos);
-    EXPECT_NE(result.error().message.find("/bindingMembers/tool"),
-              std::string::npos);
-}
+    expect(ne(result.error().message.find(
+                  "binding-member-version-not-string"), std::string::npos));
+    expect(ne(result.error().message.find("/bindingMembers/tool"), std::string::npos));
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     LegacyResolutionRejectsPersistedIntegrityIssue) {
+UTest XvmBindingSelectionErrorTest__LegacyResolutionRejectsPersistedIntegrityIssue{"XvmBindingSelectionErrorTest.LegacyResolutionRejectsPersistedIntegrityIssue", [] {
     auto corruptLegacy = nlohmann::json::parse(R"({
         "path": "/legacy",
         "bindingHeaders": [false]
@@ -4245,17 +4104,15 @@ TEST(XvmBindingSelectionErrorTest,
     auto result =
         xlings::xvm::resolve_binding_selection(db, "legacy", "1.0.0");
 
-    ASSERT_FALSE(result.has_value());
+    expect(fatal(!static_cast<bool>(result.has_value())));
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::MetadataIntegrityIssue,
         "legacy", "1.0.0");
-    EXPECT_NE(result.error().message.find("binding-header-not-object"),
-              std::string::npos);
-    EXPECT_NE(result.error().message.find("/bindingHeaders/0"),
-              std::string::npos);
-}
+    expect(ne(result.error().message.find("binding-header-not-object"), std::string::npos));
+    expect(ne(result.error().message.find("/bindingHeaders/0"), std::string::npos));
+}};
 
-TEST(XvmBindingSelectionErrorTest, RejectsMissingStartingTarget) {
+UTest XvmBindingSelectionErrorTest__RejectsMissingStartingTarget{"XvmBindingSelectionErrorTest.RejectsMissingStartingTarget", [] {
     xlings::xvm::VersionDB db;
 
     auto result =
@@ -4264,9 +4121,9 @@ TEST(XvmBindingSelectionErrorTest, RejectsMissingStartingTarget) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::TargetNotFound,
         "missing", "1.0.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, RejectsMissingStartingVersion) {
+UTest XvmBindingSelectionErrorTest__RejectsMissingStartingVersion{"XvmBindingSelectionErrorTest.RejectsMissingStartingVersion", [] {
     xlings::xvm::VersionDB db;
     db["tool"].versions["1.0.0"].path = "/tool";
 
@@ -4276,9 +4133,9 @@ TEST(XvmBindingSelectionErrorTest, RejectsMissingStartingVersion) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::VersionNotFound,
         "tool", "2.0.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMissingRootVersion) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingRootVersion{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingRootVersion", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4292,9 +4149,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMissingRootVersion) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::VersionNotFound,
         "root", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresRootSelfReference) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresRootSelfReference{"XvmBindingSelectionErrorTest.ProviderGroupRequiresRootSelfReference", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4314,9 +4171,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresRootSelfReference) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::RootReferenceMismatch,
         "root", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresMatchingRootIdentity) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresMatchingRootIdentity{"XvmBindingSelectionErrorTest.ProviderGroupRequiresMatchingRootIdentity", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4337,9 +4194,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresMatchingRootIdentity) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::GroupIdentityMismatch,
         "root", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresRootInManifest) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresRootInManifest{"XvmBindingSelectionErrorTest.ProviderGroupRequiresRootInManifest", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4357,9 +4214,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresRootInManifest) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::RootMissingFromManifest,
         "root", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresStartInManifest) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRequiresStartInManifest{"XvmBindingSelectionErrorTest.ProviderGroupRequiresStartInManifest", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4377,9 +4234,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRequiresStartInManifest) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::StartMemberMissing,
         "gcc", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMissingManifestTarget) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestTarget{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingManifestTarget", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4396,9 +4253,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMissingManifestTarget) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::TargetNotFound,
         "missing", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMissingManifestVersion) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMissingManifestVersion{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMissingManifestVersion", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4417,9 +4274,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMissingManifestVersion) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::VersionNotFound,
         "gcc", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMemberBackReference) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupRejectsMemberBackReference{"XvmBindingSelectionErrorTest.ProviderGroupRejectsMemberBackReference", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4440,9 +4297,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupRejectsMemberBackReference) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::MemberReferenceMismatch,
         "gcc", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, ProviderGroupUsesPerVersionKind) {
+UTest XvmBindingSelectionErrorTest__ProviderGroupUsesPerVersionKind{"XvmBindingSelectionErrorTest.ProviderGroupUsesPerVersionKind", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "xim:gcc", "15.1.0", "gcc", "root", "15.1.0");
@@ -4462,9 +4319,9 @@ TEST(XvmBindingSelectionErrorTest, ProviderGroupUsesPerVersionKind) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::UnsupportedKind,
         "gcc", "15.1.0");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, LegacyRejectsMissingDestinationVersion) {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsMissingDestinationVersion{"XvmBindingSelectionErrorTest.LegacyRejectsMissingDestinationVersion", [] {
     xlings::xvm::VersionDB db;
     db["a"].type = "program";
     db["a"].versions["1"].path = "/a";
@@ -4477,9 +4334,9 @@ TEST(XvmBindingSelectionErrorTest, LegacyRejectsMissingDestinationVersion) {
 
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::VersionNotFound, "b", "2");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, LegacyRejectsAsymmetricEdge) {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsAsymmetricEdge{"XvmBindingSelectionErrorTest.LegacyRejectsAsymmetricEdge", [] {
     xlings::xvm::VersionDB db;
     db["a"].type = "program";
     db["a"].versions["1"].path = "/a";
@@ -4491,10 +4348,9 @@ TEST(XvmBindingSelectionErrorTest, LegacyRejectsAsymmetricEdge) {
 
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::AsymmetricEdge, "b", "1");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     LegacyRejectsIncomingOnlyEdgeFromStartingNode) {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsIncomingOnlyEdgeFromStartingNode{"XvmBindingSelectionErrorTest.LegacyRejectsIncomingOnlyEdgeFromStartingNode", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4507,10 +4363,9 @@ TEST(XvmBindingSelectionErrorTest,
 
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::AsymmetricEdge, "peer", "1");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     LegacyIncomingEdgeRejectsMissingSourceVersion) {
+UTest XvmBindingSelectionErrorTest__LegacyIncomingEdgeRejectsMissingSourceVersion{"XvmBindingSelectionErrorTest.LegacyIncomingEdgeRejectsMissingSourceVersion", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4523,10 +4378,9 @@ TEST(XvmBindingSelectionErrorTest,
 
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::VersionNotFound, "peer", "2");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest,
-     LegacyIncomingEdgeReportsMismatchedReciprocalSourceExactly) {
+UTest XvmBindingSelectionErrorTest__LegacyIncomingEdgeReportsMismatchedReciprocalSourceExactly{"XvmBindingSelectionErrorTest.LegacyIncomingEdgeReportsMismatchedReciprocalSourceExactly", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4541,9 +4395,9 @@ TEST(XvmBindingSelectionErrorTest,
 
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::AsymmetricEdge, "peer", "1");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, LegacyRejectsSelfEdge) {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsSelfEdge{"XvmBindingSelectionErrorTest.LegacyRejectsSelfEdge", [] {
     xlings::xvm::VersionDB db;
     db["a"].type = "program";
     db["a"].versions["1"].path = "/a";
@@ -4553,9 +4407,9 @@ TEST(XvmBindingSelectionErrorTest, LegacyRejectsSelfEdge) {
 
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::SelfEdge, "a", "1");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, LegacyRejectsTargetVersionConflict) {
+UTest XvmBindingSelectionErrorTest__LegacyRejectsTargetVersionConflict{"XvmBindingSelectionErrorTest.LegacyRejectsTargetVersionConflict", [] {
     xlings::xvm::VersionDB db;
     for (const auto& [target, version] :
          std::vector<std::pair<std::string, std::string>>{
@@ -4575,9 +4429,9 @@ TEST(XvmBindingSelectionErrorTest, LegacyRejectsTargetVersionConflict) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::ConflictingTargetVersion,
         "a", "2");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, LegacyFallsBackToVInfoKind) {
+UTest XvmBindingSelectionErrorTest__LegacyFallsBackToVInfoKind{"XvmBindingSelectionErrorTest.LegacyFallsBackToVInfoKind", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "archive";
     db["tool"].versions["1"].path = "/tool";
@@ -4588,9 +4442,9 @@ TEST(XvmBindingSelectionErrorTest, LegacyFallsBackToVInfoKind) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::UnsupportedKind,
         "tool", "1");
-}
+}};
 
-TEST(XvmBindingSelectionErrorTest, LegacyPrefersVDataKindOverVInfo) {
+UTest XvmBindingSelectionErrorTest__LegacyPrefersVDataKindOverVInfo{"XvmBindingSelectionErrorTest.LegacyPrefersVDataKindOverVInfo", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1"].path = "/tool";
@@ -4602,9 +4456,9 @@ TEST(XvmBindingSelectionErrorTest, LegacyPrefersVDataKindOverVInfo) {
     expect_binding_error(
         result, xlings::xvm::BindingErrorKind::UnsupportedKind,
         "tool", "1");
-}
+}};
 
-TEST(XvmDbTest, AddVersionWithBinding) {
+UTest XvmDbTest__AddVersionWithBinding{"XvmDbTest.AddVersionWithBinding", [] {
     xlings::xvm::VersionDB db;
 
     // Simulate installing gcc package: xim-gnu-gcc is the parent package,
@@ -4617,28 +4471,28 @@ TEST(XvmDbTest, AddVersionWithBinding) {
     // Verify bidirectional bindings exist
     // xim-gnu-gcc should know about gcc, g++, gcc-ar
     auto* parent = xlings::xvm::get_vinfo(db, "xim-gnu-gcc");
-    ASSERT_NE(parent, nullptr);
-    ASSERT_TRUE(parent->bindings.contains("gcc"));
-    ASSERT_TRUE(parent->bindings.contains("g++"));
-    ASSERT_TRUE(parent->bindings.contains("gcc-ar"));
-    EXPECT_EQ(parent->bindings.at("gcc").at("15.1.0"), "15.1.0");
-    EXPECT_EQ(parent->bindings.at("g++").at("15.1.0"), "15.1.0");
-    EXPECT_EQ(parent->bindings.at("gcc-ar").at("15.1.0"), "gcc-15.1.0");
+    expect(fatal(ne(parent, nullptr)));
+    expect(fatal(static_cast<bool>(parent->bindings.contains("gcc"))));
+    expect(fatal(static_cast<bool>(parent->bindings.contains("g++"))));
+    expect(fatal(static_cast<bool>(parent->bindings.contains("gcc-ar"))));
+    expect(eq(parent->bindings.at("gcc").at("15.1.0"), "15.1.0"));
+    expect(eq(parent->bindings.at("g++").at("15.1.0"), "15.1.0"));
+    expect(eq(parent->bindings.at("gcc-ar").at("15.1.0"), "gcc-15.1.0"));
 
     // gcc should know about xim-gnu-gcc
     auto* gcc_info = xlings::xvm::get_vinfo(db, "gcc");
-    ASSERT_NE(gcc_info, nullptr);
-    ASSERT_TRUE(gcc_info->bindings.contains("xim-gnu-gcc"));
-    EXPECT_EQ(gcc_info->bindings.at("xim-gnu-gcc").at("15.1.0"), "15.1.0");
+    expect(fatal(ne(gcc_info, nullptr)));
+    expect(fatal(static_cast<bool>(gcc_info->bindings.contains("xim-gnu-gcc"))));
+    expect(eq(gcc_info->bindings.at("xim-gnu-gcc").at("15.1.0"), "15.1.0"));
 
     // gcc-ar should know about xim-gnu-gcc with correct version mapping
     auto* ar_info = xlings::xvm::get_vinfo(db, "gcc-ar");
-    ASSERT_NE(ar_info, nullptr);
-    ASSERT_TRUE(ar_info->bindings.contains("xim-gnu-gcc"));
-    EXPECT_EQ(ar_info->bindings.at("xim-gnu-gcc").at("gcc-15.1.0"), "15.1.0");
-}
+    expect(fatal(ne(ar_info, nullptr)));
+    expect(fatal(static_cast<bool>(ar_info->bindings.contains("xim-gnu-gcc"))));
+    expect(eq(ar_info->bindings.at("xim-gnu-gcc").at("gcc-15.1.0"), "15.1.0"));
+}};
 
-TEST(XvmDbTest, AddVersionWithBindingMultipleVersions) {
+UTest XvmDbTest__AddVersionWithBindingMultipleVersions{"XvmDbTest.AddVersionWithBindingMultipleVersions", [] {
     xlings::xvm::VersionDB db;
 
     // Install gcc 15.1.0
@@ -4653,20 +4507,20 @@ TEST(XvmDbTest, AddVersionWithBindingMultipleVersions) {
 
     // Parent should have version mappings for both versions
     auto* parent = xlings::xvm::get_vinfo(db, "xim-gnu-gcc");
-    ASSERT_NE(parent, nullptr);
-    EXPECT_EQ(parent->bindings.at("gcc").at("15.1.0"), "15.1.0");
-    EXPECT_EQ(parent->bindings.at("gcc").at("14.2.0"), "14.2.0");
-    EXPECT_EQ(parent->bindings.at("g++").at("15.1.0"), "15.1.0");
-    EXPECT_EQ(parent->bindings.at("g++").at("14.2.0"), "14.2.0");
+    expect(fatal(ne(parent, nullptr)));
+    expect(eq(parent->bindings.at("gcc").at("15.1.0"), "15.1.0"));
+    expect(eq(parent->bindings.at("gcc").at("14.2.0"), "14.2.0"));
+    expect(eq(parent->bindings.at("g++").at("15.1.0"), "15.1.0"));
+    expect(eq(parent->bindings.at("g++").at("14.2.0"), "14.2.0"));
 
     // Each child should map back to both parent versions
     auto* gcc_info = xlings::xvm::get_vinfo(db, "gcc");
-    ASSERT_NE(gcc_info, nullptr);
-    EXPECT_EQ(gcc_info->bindings.at("xim-gnu-gcc").at("15.1.0"), "15.1.0");
-    EXPECT_EQ(gcc_info->bindings.at("xim-gnu-gcc").at("14.2.0"), "14.2.0");
-}
+    expect(fatal(ne(gcc_info, nullptr)));
+    expect(eq(gcc_info->bindings.at("xim-gnu-gcc").at("15.1.0"), "15.1.0"));
+    expect(eq(gcc_info->bindings.at("xim-gnu-gcc").at("14.2.0"), "14.2.0"));
+}};
 
-TEST(XvmExactRemovalTest, RemovesOnlyExactVersionReciprocalEdges) {
+UTest XvmExactRemovalTest__RemovesOnlyExactVersionReciprocalEdges{"XvmExactRemovalTest.RemovesOnlyExactVersionReciprocalEdges", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(
@@ -4680,26 +4534,21 @@ TEST(XvmExactRemovalTest, RemovesOnlyExactVersionReciprocalEdges) {
         db, "cc", "14.2.0", "/pkg/toolchain-14",
         "program", "cc-14", "cc", "", "toolchain@14.2.0");
 
-    ASSERT_TRUE(
-        xlings::xvm::remove_version(db, "cc", "15.1.0").has_value());
+    expect(fatal(static_cast<bool>(xlings::xvm::remove_version(db, "cc", "15.1.0").has_value())));
 
-    ASSERT_TRUE(db.contains("cc"));
-    EXPECT_FALSE(db.at("cc").versions.contains("15.1.0"));
-    EXPECT_TRUE(db.at("cc").versions.contains("14.2.0"));
-    ASSERT_TRUE(db.at("cc").bindings.contains("toolchain"));
-    EXPECT_EQ(db.at("cc").bindings.at("toolchain").size(), 1u);
-    EXPECT_EQ(
-        db.at("cc").bindings.at("toolchain").at("14.2.0"),
-        "14.2.0");
+    expect(fatal(static_cast<bool>(db.contains("cc"))));
+    expect(!static_cast<bool>(db.at("cc").versions.contains("15.1.0")));
+    expect(static_cast<bool>(db.at("cc").versions.contains("14.2.0")));
+    expect(fatal(static_cast<bool>(db.at("cc").bindings.contains("toolchain"))));
+    expect(eq(db.at("cc").bindings.at("toolchain").size(), 1u));
+    expect(eq(db.at("cc").bindings.at("toolchain").at("14.2.0"), "14.2.0"));
 
-    ASSERT_TRUE(db.at("toolchain").bindings.contains("cc"));
-    EXPECT_EQ(db.at("toolchain").bindings.at("cc").size(), 1u);
-    EXPECT_EQ(
-        db.at("toolchain").bindings.at("cc").at("14.2.0"),
-        "14.2.0");
-}
+    expect(fatal(static_cast<bool>(db.at("toolchain").bindings.contains("cc"))));
+    expect(eq(db.at("toolchain").bindings.at("cc").size(), 1u));
+    expect(eq(db.at("toolchain").bindings.at("cc").at("14.2.0"), "14.2.0"));
+}};
 
-TEST(XvmExactRemovalTest, AmbiguousBareVersionFailsWithoutMutation) {
+UTest XvmExactRemovalTest__AmbiguousBareVersionFailsWithoutMutation{"XvmExactRemovalTest.AmbiguousBareVersionFailsWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "cc", "1.0.0", "/pkg/repo-a", "program",
@@ -4711,18 +4560,16 @@ TEST(XvmExactRemovalTest, AmbiguousBareVersionFailsWithoutMutation) {
 
     auto result = xlings::xvm::remove_version(db, "cc", "1.0.0");
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::AmbiguousVersion);
-    EXPECT_EQ(result.error().target, "cc");
-    EXPECT_EQ(result.error().version, "1.0.0");
-    EXPECT_TRUE(result.error().peerTarget.empty());
-    EXPECT_TRUE(result.error().peerVersion.empty());
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), before);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::AmbiguousVersion));
+    expect(eq(result.error().target, "cc"));
+    expect(eq(result.error().version, "1.0.0"));
+    expect(static_cast<bool>(result.error().peerTarget.empty()));
+    expect(static_cast<bool>(result.error().peerVersion.empty()));
+    expect(eq(xlings::xvm::versions_to_json(db), before));
+}};
 
-TEST(XvmRemovalBatchTest, LateAsymmetricEdgeFailsWithoutPartialMutation) {
+UTest XvmRemovalBatchTest__LateAsymmetricEdgeFailsWithoutPartialMutation{"XvmRemovalBatchTest.LateAsymmetricEdgeFailsWithoutPartialMutation", [] {
     xlings::xvm::VersionDB db;
     db["safe"].versions["repo:safe-1"].path = "/pkg/safe";
     db["a"].versions["repo:a-1"].path = "/pkg/a";
@@ -4756,20 +4603,18 @@ TEST(XvmRemovalBatchTest, LateAsymmetricEdgeFailsWithoutPartialMutation) {
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::AsymmetricEdge);
-    EXPECT_EQ(result.error().target, "a");
-    EXPECT_EQ(result.error().version, "repo:a-1");
-    EXPECT_EQ(result.error().peerTarget, "b");
-    EXPECT_EQ(result.error().peerVersion, "repo:b-1");
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::AsymmetricEdge));
+    expect(eq(result.error().target, "a"));
+    expect(eq(result.error().version, "repo:a-1"));
+    expect(eq(result.error().peerTarget, "b"));
+    expect(eq(result.error().peerVersion, "repo:b-1"));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XvmExactRemovalTest, UnpairedIncomingEdgeFailsWithoutMutation) {
+UTest XvmExactRemovalTest__UnpairedIncomingEdgeFailsWithoutMutation{"XvmExactRemovalTest.UnpairedIncomingEdgeFailsWithoutMutation", [] {
     xlings::xvm::VersionDB db;
     db["a"].versions["repo:a-1"].path = "/pkg/a";
     db["b"].versions["repo:b-1"].path = "/pkg/b";
@@ -4779,16 +4624,14 @@ TEST(XvmExactRemovalTest, UnpairedIncomingEdgeFailsWithoutMutation) {
     auto result =
         xlings::xvm::remove_version(db, "a", "repo:a-1");
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::AsymmetricEdge);
-    EXPECT_EQ(result.error().target, "a");
-    EXPECT_EQ(result.error().version, "repo:a-1");
-    EXPECT_EQ(result.error().peerTarget, "b");
-    EXPECT_EQ(result.error().peerVersion, "repo:b-1");
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), before);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::AsymmetricEdge));
+    expect(eq(result.error().target, "a"));
+    expect(eq(result.error().version, "repo:a-1"));
+    expect(eq(result.error().peerTarget, "b"));
+    expect(eq(result.error().peerVersion, "repo:b-1"));
+    expect(eq(xlings::xvm::versions_to_json(db), before));
+}};
 
 // ── Group-coherent reactivation after removal ────────────────────────
 //
@@ -4840,7 +4683,7 @@ void add_provider_group_(xlings::xvm::VersionDB& db,
 // sitting in a Linux home makes `uninstall()` ask for `clang++.exe`; nothing
 // registered that name here, and refusing it used to take the whole batch down
 // -- so the package could be neither installed nor removed.
-TEST(XvmRemovalSelectionTest, UnregisteredRecipeTargetIsANoOp) {
+UTest XvmRemovalSelectionTest__UnregisteredRecipeTargetIsANoOp{"XvmRemovalSelectionTest.UnregisteredRecipeTargetIsANoOp", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:llvm", "20.1.7", "llvm",
                         {{"llvm", "20.1.7"}, {"clang", "20.1.7"}});
@@ -4852,21 +4695,21 @@ TEST(XvmRemovalSelectionTest, UnregisteredRecipeTargetIsANoOp) {
         {.op = "remove", .name = "clang++.exe", .version = ""},
     };
     auto context = xlings::xvm::snapshot_removal_context(db, "llvm", "20.1.7");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_FALSE(db.contains("llvm"));
-    EXPECT_FALSE(db.contains("clang"));
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(!static_cast<bool>(db.contains("llvm")));
+    expect(!static_cast<bool>(db.contains("clang")));
+}};
 
 // The protection that matters is that another package's entry SURVIVES, and
 // the selection filter is what delivers it -- not the refusal. llvm's recipe
 // names `cc` unconditionally; gcc registered it. Skipping the op leaves gcc
 // intact and lets llvm come out, which refusing did not.
-TEST(XvmRemovalSelectionTest, RegisteredOutOfSelectionTargetIsSkipped) {
+UTest XvmRemovalSelectionTest__RegisteredOutOfSelectionTargetIsSkipped{"XvmRemovalSelectionTest.RegisteredOutOfSelectionTargetIsSkipped", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:llvm", "20.1.7", "llvm",
                         {{"llvm", "20.1.7"}, {"clang", "20.1.7"}});
@@ -4879,18 +4722,18 @@ TEST(XvmRemovalSelectionTest, RegisteredOutOfSelectionTargetIsSkipped) {
         {.op = "remove", .name = "gcc", .version = "15.1.0"},
     };
     auto context = xlings::xvm::snapshot_removal_context(db, "llvm", "20.1.7");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_FALSE(db.contains("llvm")) << "the release being removed survived";
-    EXPECT_TRUE(db.contains("gcc")) << "another package's entry was deleted";
-    EXPECT_TRUE(db.at("gcc").versions.contains("15.1.0"));
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(!static_cast<bool>(db.contains("llvm"))) << "the release being removed survived";
+    expect(static_cast<bool>(db.contains("gcc"))) << "another package's entry was deleted";
+    expect(static_cast<bool>(db.at("gcc").versions.contains("15.1.0")));
+}};
 
-TEST(XvmRemovalFallbackTest, IncoherentSurvivorDeactivatesTheWholeGroup) {
+UTest XvmRemovalFallbackTest__IncoherentSurvivorDeactivatesTheWholeGroup{"XvmRemovalFallbackTest.IncoherentSurvivorDeactivatesTheWholeGroup", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:gcc", "16.1.0", "gcc",
                         {{"gcc", "16.1.0"}, {"g++", "16.1.0"}});
@@ -4915,16 +4758,16 @@ TEST(XvmRemovalFallbackTest, IncoherentSurvivorDeactivatesTheWholeGroup) {
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
 
-    ASSERT_TRUE(workspace.contains("gcc"));
-    ASSERT_TRUE(workspace.contains("g++"));
-    EXPECT_EQ(workspace.at("gcc"), "15.1.0");
-    EXPECT_EQ(workspace.at("g++"), "15.1.0")
+    expect(fatal(static_cast<bool>(workspace.contains("gcc"))));
+    expect(fatal(static_cast<bool>(workspace.contains("g++"))));
+    expect(eq(workspace.at("gcc"), "15.1.0"));
+    expect(eq(workspace.at("g++"), "15.1.0"))
         << "g++ fell back to a different provider than gcc";
-}
+}};
 
-TEST(XvmRemovalFallbackTest, CoherentSurvivingGroupIsActivatedWholesale) {
+UTest XvmRemovalFallbackTest__CoherentSurvivingGroupIsActivatedWholesale{"XvmRemovalFallbackTest.CoherentSurvivingGroupIsActivatedWholesale", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:gcc", "16.1.0", "gcc",
                         {{"gcc", "16.1.0"}, {"g++", "16.1.0"}, {"gcc-ar", "16.1.0"}});
@@ -4945,14 +4788,14 @@ TEST(XvmRemovalFallbackTest, CoherentSurvivingGroupIsActivatedWholesale) {
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
 
-    EXPECT_EQ(workspace.at("gcc"), "15.1.0");
-    EXPECT_EQ(workspace.at("g++"), "15.1.0");
-    EXPECT_EQ(workspace.at("gcc-ar"), "15.1.0");
-}
+    expect(eq(workspace.at("gcc"), "15.1.0"));
+    expect(eq(workspace.at("g++"), "15.1.0"));
+    expect(eq(workspace.at("gcc-ar"), "15.1.0"));
+}};
 
-TEST(XvmRemovalFallbackTest, NoCompleteSurvivorLeavesEveryMemberInactive) {
+UTest XvmRemovalFallbackTest__NoCompleteSurvivorLeavesEveryMemberInactive{"XvmRemovalFallbackTest.NoCompleteSurvivorLeavesEveryMemberInactive", [] {
     xlings::xvm::VersionDB db;
     add_provider_group_(db, "pkgindex:gcc", "16.1.0", "gcc",
                         {{"gcc", "16.1.0"}, {"g++", "16.1.0"}});
@@ -4973,16 +4816,16 @@ TEST(XvmRemovalFallbackTest, NoCompleteSurvivorLeavesEveryMemberInactive) {
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
 
     // g++ 15 survives on disk, but activating it alone would leave a `g++`
     // with no matching `gcc`. Better inactive than incoherent.
-    EXPECT_FALSE(workspace.contains("gcc"));
-    EXPECT_FALSE(workspace.contains("g++"))
+    expect(!static_cast<bool>(workspace.contains("gcc")));
+    expect(!static_cast<bool>(workspace.contains("g++")))
         << "a lone member was activated without the rest of its group";
-}
+}};
 
-TEST(XvmRemovalFallbackTest, ResultDoesNotDependOnInstalledOrder) {
+UTest XvmRemovalFallbackTest__ResultDoesNotDependOnInstalledOrder{"XvmRemovalFallbackTest.ResultDoesNotDependOnInstalledOrder", [] {
     const auto run = [](std::vector<std::string> gccOrder) {
         xlings::xvm::VersionDB db;
         for (const auto* v : {"14.1.0", "15.1.0", "16.1.0"}) {
@@ -5000,7 +4843,7 @@ TEST(XvmRemovalFallbackTest, ResultDoesNotDependOnInstalledOrder) {
         };
         auto result = xlings::xvm::apply_removal_batch(
             db, workspace, installed, operations, {});
-        EXPECT_TRUE(result.has_value());
+        expect(static_cast<bool>(result.has_value()));
         return workspace;
     };
 
@@ -5008,11 +4851,11 @@ TEST(XvmRemovalFallbackTest, ResultDoesNotDependOnInstalledOrder) {
     // first. The surviving release must not depend on it.
     const auto ascending = run({"14.1.0", "15.1.0", "16.1.0"});
     const auto descending = run({"16.1.0", "15.1.0", "14.1.0"});
-    EXPECT_EQ(ascending, descending);
-    EXPECT_EQ(ascending.at("gcc"), "15.1.0") << "expected the highest survivor";
-}
+    expect(eq(ascending, descending));
+    expect(eq(ascending.at("gcc"), "15.1.0")) << "expected the highest survivor";
+}};
 
-TEST(XvmRemovalFallbackTest, UngroupedLegacyTargetStillFallsBack) {
+UTest XvmRemovalFallbackTest__UngroupedLegacyTargetStillFallsBack{"XvmRemovalFallbackTest.UngroupedLegacyTargetStillFallsBack", [] {
     xlings::xvm::VersionDB db;
     db["tool"].type = "program";
     db["tool"].versions["1.0.0"].path = "/pkg/tool";
@@ -5025,13 +4868,13 @@ TEST(XvmRemovalFallbackTest, UngroupedLegacyTargetStillFallsBack) {
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
 
     // A target with no group is a group of one, so it can always fall back.
-    EXPECT_EQ(workspace.at("tool"), "1.0.0");
-}
+    expect(eq(workspace.at("tool"), "1.0.0"));
+}};
 
-TEST(XvmRemovalBatchTest, RawEmptyOperationNeverMeansAllVersions) {
+UTest XvmRemovalBatchTest__RawEmptyOperationNeverMeansAllVersions{"XvmRemovalBatchTest.RawEmptyOperationNeverMeansAllVersions", [] {
     xlings::xvm::VersionDB db;
     db["sibling"].versions["repo-a:1.0.0"].path = "/pkg/a";
     db["sibling"].versions["repo-b:1.0.0"].path = "/pkg/b";
@@ -5055,15 +4898,13 @@ TEST(XvmRemovalBatchTest, RawEmptyOperationNeverMeansAllVersions) {
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::AmbiguousVersion);
-    EXPECT_EQ(result.error().target, "sibling");
-    EXPECT_TRUE(result.error().version.empty());
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::AmbiguousVersion));
+    expect(eq(result.error().target, "sibling"));
+    expect(static_cast<bool>(result.error().version.empty()));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
 
     // With exactly ONE record there is no "all versions" for the empty
     // operation to mean, and refusing it made the ordinary uninstall idiom
@@ -5076,14 +4917,13 @@ TEST(XvmRemovalBatchTest, RawEmptyOperationNeverMeansAllVersions) {
     result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_FALSE(db.contains("sibling")
-                 && db["sibling"].versions.contains("repo-a:1.0.0"))
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(!static_cast<bool>(db.contains("sibling")
+                 && db["sibling"].versions.contains("repo-a:1.0.0")))
         << "the sole record is what a versionless removal removes";
-}
+}};
 
-TEST(XvmRemovalBatchTest,
-     LegacySnapshotRemovesTransformedNamespacedMembersExactly) {
+UTest XvmRemovalBatchTest__LegacySnapshotRemovesTransformedNamespacedMembersExactly{"XvmRemovalBatchTest.LegacySnapshotRemovesTransformedNamespacedMembersExactly", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain-15",
@@ -5123,51 +4963,42 @@ TEST(XvmRemovalBatchTest,
 
     auto context = xlings::xvm::snapshot_removal_context(
         db, "toolchain", "repo-a:15.1.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    ASSERT_TRUE(context->hasSelection);
-    EXPECT_TRUE(context->provider.empty());
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(fatal(static_cast<bool>(context->hasSelection)));
+    expect(static_cast<bool>(context->provider.empty()));
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(result->removed.size(), 2u);
-    EXPECT_EQ(result->removed[0].target, "toolchain");
-    EXPECT_EQ(result->removed[0].version, "repo-a:15.1.0");
-    EXPECT_EQ(result->removed[1].target, "cc");
-    EXPECT_EQ(result->removed[1].version, "repo-a:gcc-15.1.0");
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(result->removed.size(), 2u)));
+    expect(eq(result->removed[0].target, "toolchain"));
+    expect(eq(result->removed[0].version, "repo-a:15.1.0"));
+    expect(eq(result->removed[1].target, "cc"));
+    expect(eq(result->removed[1].version, "repo-a:gcc-15.1.0"));
 
-    ASSERT_TRUE(db.contains("toolchain"));
-    EXPECT_EQ(db.at("toolchain").versions.size(), 1u);
-    EXPECT_TRUE(db.at("toolchain").versions.contains("repo-a:14.2.0"));
-    ASSERT_TRUE(db.at("toolchain").bindings.contains("cc"));
-    EXPECT_EQ(db.at("toolchain").bindings.at("cc").size(), 1u);
-    EXPECT_EQ(
-        db.at("toolchain").bindings.at("cc").at("repo-a:14.2.0"),
-        "repo-a:gcc-14.2.0");
+    expect(fatal(static_cast<bool>(db.contains("toolchain"))));
+    expect(eq(db.at("toolchain").versions.size(), 1u));
+    expect(static_cast<bool>(db.at("toolchain").versions.contains("repo-a:14.2.0")));
+    expect(fatal(static_cast<bool>(db.at("toolchain").bindings.contains("cc"))));
+    expect(eq(db.at("toolchain").bindings.at("cc").size(), 1u));
+    expect(eq(db.at("toolchain").bindings.at("cc").at("repo-a:14.2.0"), "repo-a:gcc-14.2.0"));
 
-    ASSERT_TRUE(db.contains("cc"));
-    EXPECT_EQ(db.at("cc").versions.size(), 1u);
-    EXPECT_TRUE(db.at("cc").versions.contains("repo-a:gcc-14.2.0"));
-    ASSERT_TRUE(db.at("cc").bindings.contains("toolchain"));
-    EXPECT_EQ(db.at("cc").bindings.at("toolchain").size(), 1u);
-    EXPECT_EQ(
-        db.at("cc").bindings.at("toolchain").at(
-            "repo-a:gcc-14.2.0"),
-        "repo-a:14.2.0");
+    expect(fatal(static_cast<bool>(db.contains("cc"))));
+    expect(eq(db.at("cc").versions.size(), 1u));
+    expect(static_cast<bool>(db.at("cc").versions.contains("repo-a:gcc-14.2.0")));
+    expect(fatal(static_cast<bool>(db.at("cc").bindings.contains("toolchain"))));
+    expect(eq(db.at("cc").bindings.at("toolchain").size(), 1u));
+    expect(eq(db.at("cc").bindings.at("toolchain").at(
+            "repo-a:gcc-14.2.0"), "repo-a:14.2.0"));
 
-    EXPECT_EQ(workspace.at("toolchain"), "repo-a:14.2.0");
-    EXPECT_EQ(workspace.at("cc"), "repo-a:gcc-14.2.0");
-    EXPECT_EQ(
-        installed.at("toolchain"),
-        (std::vector<std::string>{"repo-a:14.2.0"}));
-    EXPECT_EQ(
-        installed.at("cc"),
-        (std::vector<std::string>{"repo-a:gcc-14.2.0"}));
-}
+    expect(eq(workspace.at("toolchain"), "repo-a:14.2.0"));
+    expect(eq(workspace.at("cc"), "repo-a:gcc-14.2.0"));
+    expect(eq(installed.at("toolchain"), (std::vector<std::string>{"repo-a:14.2.0"})));
+    expect(eq(installed.at("cc"), (std::vector<std::string>{"repo-a:gcc-14.2.0"})));
+}};
 
-TEST(XvmRemovalBatchTest,
-     ProviderRootOperationRemovesWholeOwnedReleaseOnly) {
+UTest XvmRemovalBatchTest__ProviderRootOperationRemovesWholeOwnedReleaseOnly{"XvmRemovalBatchTest.ProviderRootOperationRemovesWholeOwnedReleaseOnly", [] {
     xlings::xvm::VersionDB db;
     auto addRelease = [&](const std::string& release,
                           const std::string& rootVersion,
@@ -5203,27 +5034,22 @@ TEST(XvmRemovalBatchTest,
     };
     auto context = xlings::xvm::snapshot_removal_context(
         db, "toolchain", "repo-a:1.0.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_EQ(result->removed.size(), 2u);
-    EXPECT_FALSE(
-        db.at("toolchain").versions.contains("repo-a:1.0.0"));
-    EXPECT_TRUE(
-        db.at("toolchain").versions.contains("repo-a:2.0.0"));
-    EXPECT_FALSE(
-        db.at("cc").versions.contains("repo-a:gcc-1.0.0"));
-    EXPECT_TRUE(
-        db.at("cc").versions.contains("repo-a:gcc-2.0.0"));
-    EXPECT_EQ(workspace.at("toolchain"), "repo-a:2.0.0");
-    EXPECT_EQ(workspace.at("cc"), "repo-a:gcc-2.0.0");
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(eq(result->removed.size(), 2u));
+    expect(!static_cast<bool>(db.at("toolchain").versions.contains("repo-a:1.0.0")));
+    expect(static_cast<bool>(db.at("toolchain").versions.contains("repo-a:2.0.0")));
+    expect(!static_cast<bool>(db.at("cc").versions.contains("repo-a:gcc-1.0.0")));
+    expect(static_cast<bool>(db.at("cc").versions.contains("repo-a:gcc-2.0.0")));
+    expect(eq(workspace.at("toolchain"), "repo-a:2.0.0"));
+    expect(eq(workspace.at("cc"), "repo-a:gcc-2.0.0"));
+}};
 
-TEST(XvmRemovalBatchTest,
-     RemoveAllDeletesOnlyExecutingProviderAcrossReleases) {
+UTest XvmRemovalBatchTest__RemoveAllDeletesOnlyExecutingProviderAcrossReleases{"XvmRemovalBatchTest.RemoveAllDeletesOnlyExecutingProviderAcrossReleases", [] {
     xlings::xvm::VersionDB db;
     auto& providerA1 = db["cc"].versions["repo-a:1.0.0"];
     providerA1.path = "/pkg/a/1";
@@ -5281,27 +5107,25 @@ TEST(XvmRemovalBatchTest,
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(result->removed.size(), 2u);
-    EXPECT_EQ(result->removed[0].target, "cc");
-    EXPECT_EQ(result->removed[0].version, "repo-a:1.0.0");
-    EXPECT_EQ(result->removed[1].target, "cc");
-    EXPECT_EQ(result->removed[1].version, "repo-a:2.0.0");
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(result->removed.size(), 2u)));
+    expect(eq(result->removed[0].target, "cc"));
+    expect(eq(result->removed[0].version, "repo-a:1.0.0"));
+    expect(eq(result->removed[1].target, "cc"));
+    expect(eq(result->removed[1].version, "repo-a:2.0.0"));
 
-    ASSERT_TRUE(db.contains("cc"));
-    EXPECT_EQ(db.at("cc").versions.size(), 2u);
-    EXPECT_TRUE(db.at("cc").versions.contains("repo-b:9.0.0"));
-    EXPECT_TRUE(db.at("cc").versions.contains("legacy:0.9.0"));
-    EXPECT_EQ(workspace.at("cc"), "repo-b:9.0.0");
-    EXPECT_EQ(
-        installed.at("cc"),
-        (std::vector<std::string>{
+    expect(fatal(static_cast<bool>(db.contains("cc"))));
+    expect(eq(db.at("cc").versions.size(), 2u));
+    expect(static_cast<bool>(db.at("cc").versions.contains("repo-b:9.0.0")));
+    expect(static_cast<bool>(db.at("cc").versions.contains("legacy:0.9.0")));
+    expect(eq(workspace.at("cc"), "repo-b:9.0.0"));
+    expect(eq(installed.at("cc"), (std::vector<std::string>{
             "legacy:0.9.0",
             "repo-b:9.0.0",
-        }));
-}
+        })));
+}};
 
-TEST(XvmRemovalBatchTest, RemoveAllRejectsMissingProviderContext) {
+UTest XvmRemovalBatchTest__RemoveAllRejectsMissingProviderContext{"XvmRemovalBatchTest.RemoveAllRejectsMissingProviderContext", [] {
     xlings::xvm::VersionDB db;
     auto& data = db["cc"].versions["repo-a:1.0.0"];
     data.path = "/pkg/a/1";
@@ -5329,18 +5153,16 @@ TEST(XvmRemovalBatchTest, RemoveAllRejectsMissingProviderContext) {
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::ProviderRequired);
-    EXPECT_EQ(result.error().target, "cc");
-    EXPECT_TRUE(result.error().version.empty());
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::ProviderRequired));
+    expect(eq(result.error().target, "cc"));
+    expect(static_cast<bool>(result.error().version.empty()));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XvmRemovalBatchTest, RemoveAllRejectsNoOwnedMatchingVersion) {
+UTest XvmRemovalBatchTest__RemoveAllRejectsNoOwnedMatchingVersion{"XvmRemovalBatchTest.RemoveAllRejectsNoOwnedMatchingVersion", [] {
     xlings::xvm::VersionDB db;
     auto& providerB = db["cc"].versions["repo-b:9.0.0"];
     providerB.path = "/pkg/b/9";
@@ -5372,19 +5194,16 @@ TEST(XvmRemovalBatchTest, RemoveAllRejectsNoOwnedMatchingVersion) {
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, context);
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::ProviderVersionNotFound);
-    EXPECT_EQ(result.error().target, "cc");
-    EXPECT_TRUE(result.error().version.empty());
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::ProviderVersionNotFound));
+    expect(eq(result.error().target, "cc"));
+    expect(static_cast<bool>(result.error().version.empty()));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XvmRemovalBatchTest,
-     ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelection) {
+UTest XvmRemovalBatchTest__ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelection{"XvmRemovalBatchTest.ProviderSnapshotRejectsRecipeVersionOutsideOwnedSelection", [] {
     xlings::xvm::VersionDB db;
     const auto groupA = make_binding_group_ref(
         "repo-a:provider", "1.0.0", "group-a",
@@ -5430,25 +5249,22 @@ TEST(XvmRemovalBatchTest,
     };
     auto context = xlings::xvm::snapshot_removal_context(
         db, "root-a", "repo-a:1.0.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    EXPECT_EQ(context->provider, "repo-a:provider");
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(eq(context->provider, "repo-a:provider"));
 
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, *context);
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::VersionMismatch);
-    EXPECT_EQ(result.error().target, "cc");
-    EXPECT_EQ(result.error().version, "repo-b:2.0.0");
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::VersionMismatch));
+    expect(eq(result.error().target, "cc"));
+    expect(eq(result.error().version, "repo-b:2.0.0"));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XvmRemovalBatchTest,
-     ProviderSnapshotIncludesEveryGroupOwnedByTheRelease) {
+UTest XvmRemovalBatchTest__ProviderSnapshotIncludesEveryGroupOwnedByTheRelease{"XvmRemovalBatchTest.ProviderSnapshotIncludesEveryGroupOwnedByTheRelease", [] {
     xlings::xvm::VersionDB db;
     const auto compilerGroup = make_binding_group_ref(
         "repo-a:toolchain", "1.0.0", "compiler",
@@ -5481,20 +5297,17 @@ TEST(XvmRemovalBatchTest,
     auto context = xlings::xvm::snapshot_removal_context(
         db, "cc", "repo-a:1.0.0");
 
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    EXPECT_EQ(context->provider, "repo-a:toolchain");
-    EXPECT_EQ(
-        context->members,
-        (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(eq(context->provider, "repo-a:toolchain"));
+    expect(eq(context->members, (std::map<std::string, std::string>{
             {"ar", "repo-a:tools-1.0.0"},
             {"cc", "repo-a:1.0.0"},
             {"compiler-root", "repo-a:1.0.0"},
             {"tools-root", "repo-a:tools-1.0.0"},
-        }));
-}
+        })));
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     RootAfterChildProducesOneExactProviderGroup) {
+UTest XimXvmRegistrationAdapterTest__RootAfterChildProducesOneExactProviderGroup{"XimXvmRegistrationAdapterTest.RootAfterChildProducesOneExactProviderGroup", [] {
     xlings::xim::PlanNode provider;
     provider.name = "toolchain";
     provider.version = "15.1.0";
@@ -5522,21 +5335,17 @@ TEST(XimXvmRegistrationAdapterTest,
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo-a", "/data", false);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
-    EXPECT_EQ(plan->batch.provider, "repo-a:toolchain");
-    EXPECT_EQ(plan->batch.providerVersion, "15.1.0");
-    ASSERT_EQ(plan->batch.nodes.size(), 2u);
-    EXPECT_EQ(plan->batch.nodes[0].target, "cc");
-    EXPECT_EQ(plan->batch.nodes[0].version, "repo-a:gcc-15.1.0");
-    ASSERT_TRUE(plan->batch.nodes[0].binding.has_value());
-    EXPECT_EQ(
-        plan->batch.nodes[0].binding->rootTarget,
-        "toolchain");
-    EXPECT_EQ(
-        plan->batch.nodes[0].binding->rootVersion,
-        "repo-a:15.1.0");
-    EXPECT_EQ(plan->batch.nodes[1].target, "toolchain");
-    EXPECT_EQ(plan->batch.nodes[1].version, "repo-a:15.1.0");
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
+    expect(eq(plan->batch.provider, "repo-a:toolchain"));
+    expect(eq(plan->batch.providerVersion, "15.1.0"));
+    expect(fatal(eq(plan->batch.nodes.size(), 2u)));
+    expect(eq(plan->batch.nodes[0].target, "cc"));
+    expect(eq(plan->batch.nodes[0].version, "repo-a:gcc-15.1.0"));
+    expect(fatal(static_cast<bool>(plan->batch.nodes[0].binding.has_value())));
+    expect(eq(plan->batch.nodes[0].binding->rootTarget, "toolchain"));
+    expect(eq(plan->batch.nodes[0].binding->rootVersion, "repo-a:15.1.0"));
+    expect(eq(plan->batch.nodes[1].target, "toolchain"));
+    expect(eq(plan->batch.nodes[1].version, "repo-a:15.1.0"));
 
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
@@ -5544,47 +5353,30 @@ TEST(XimXvmRegistrationAdapterTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, plan->batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     const auto& root =
         db.at("toolchain").versions.at("repo-a:15.1.0");
     const auto& child =
         db.at("cc").versions.at("repo-a:gcc-15.1.0");
-    ASSERT_TRUE(root.bindingGroup.has_value());
-    ASSERT_TRUE(child.bindingGroup.has_value());
-    EXPECT_EQ(root.bindingGroup->provider, "repo-a:toolchain");
-    EXPECT_EQ(root.bindingGroup->providerVersion, "15.1.0");
-    EXPECT_EQ(root.bindingGroup->group, "toolchain");
-    EXPECT_EQ(
-        child.bindingGroup->provider,
-        root.bindingGroup->provider);
-    EXPECT_EQ(
-        child.bindingGroup->providerVersion,
-        root.bindingGroup->providerVersion);
-    EXPECT_EQ(
-        child.bindingGroup->group,
-        root.bindingGroup->group);
-    EXPECT_EQ(
-        child.bindingGroup->rootTarget,
-        root.bindingGroup->rootTarget);
-    EXPECT_EQ(
-        child.bindingGroup->rootVersion,
-        root.bindingGroup->rootVersion);
-    EXPECT_EQ(
-        root.bindingMembers,
-        (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(root.bindingGroup.has_value())));
+    expect(fatal(static_cast<bool>(child.bindingGroup.has_value())));
+    expect(eq(root.bindingGroup->provider, "repo-a:toolchain"));
+    expect(eq(root.bindingGroup->providerVersion, "15.1.0"));
+    expect(eq(root.bindingGroup->group, "toolchain"));
+    expect(eq(child.bindingGroup->provider, root.bindingGroup->provider));
+    expect(eq(child.bindingGroup->providerVersion, root.bindingGroup->providerVersion));
+    expect(eq(child.bindingGroup->group, root.bindingGroup->group));
+    expect(eq(child.bindingGroup->rootTarget, root.bindingGroup->rootTarget));
+    expect(eq(child.bindingGroup->rootVersion, root.bindingGroup->rootVersion));
+    expect(eq(root.bindingMembers, (std::map<std::string, std::string>{
             {"cc", "repo-a:gcc-15.1.0"},
             {"toolchain", "repo-a:15.1.0"},
-        }));
-    EXPECT_EQ(
-        installed.at("cc"),
-        (std::vector<std::string>{"repo-a:gcc-15.1.0"}));
-    EXPECT_EQ(
-        installed.at("toolchain"),
-        (std::vector<std::string>{"repo-a:15.1.0"}));
-}
+        })));
+    expect(eq(installed.at("cc"), (std::vector<std::string>{"repo-a:gcc-15.1.0"})));
+    expect(eq(installed.at("toolchain"), (std::vector<std::string>{"repo-a:15.1.0"})));
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     NormalizesVersionNamespaceExactlyOnceAndRejectsConflicts) {
+UTest XimXvmRegistrationAdapterTest__NormalizesVersionNamespaceExactlyOnceAndRejectsConflicts{"XimXvmRegistrationAdapterTest.NormalizesVersionNamespaceExactlyOnceAndRejectsConflicts", [] {
     xlings::xim::PlanNode provider;
     provider.name = "provider";
     provider.version = "1.0.0";
@@ -5602,11 +5394,9 @@ TEST(XimXvmRegistrationAdapterTest,
     auto matching = xlings::xim::normalize_xpkg_registration_plan(
         provider, makeAdd("repo-a:tool-1.0.0"),
         "repo-a", "/data", false);
-    ASSERT_TRUE(matching.has_value()) << matching.error().message;
-    ASSERT_EQ(matching->batch.nodes.size(), 1u);
-    EXPECT_EQ(
-        matching->batch.nodes[0].version,
-        "repo-a:tool-1.0.0");
+    expect(fatal(static_cast<bool>(matching.has_value()))) << matching.error().message;
+    expect(fatal(eq(matching->batch.nodes.size(), 1u)));
+    expect(eq(matching->batch.nodes[0].version, "repo-a:tool-1.0.0"));
 
     struct InvalidCase {
         std::string expectedNamespace;
@@ -5618,24 +5408,22 @@ TEST(XimXvmRegistrationAdapterTest,
         InvalidCase{"repo-a", "repo-a:repo-a:tool-1.0.0"},
     };
     for (const auto& testCase : invalidCases) {
-        SCOPED_TRACE(testCase.version);
+        mcpplibs::mtest::test(std::format("{}", testCase.version)) = [&] {
         auto result = xlings::xim::normalize_xpkg_registration_plan(
             provider, makeAdd(testCase.version),
             testCase.expectedNamespace, "/data", false);
 
-        ASSERT_FALSE(result.has_value());
-        EXPECT_EQ(
-            result.error().kind,
-            xlings::xim::XpkgRegistrationErrorKind::InvalidVersion);
-        EXPECT_EQ(result.error().operationIndex, 0u);
-        EXPECT_EQ(result.error().target, "tool");
-        EXPECT_EQ(result.error().version, testCase.version);
-        EXPECT_FALSE(result.error().message.empty());
+        expect(fatal(!static_cast<bool>(result.has_value())));
+        expect(eq(result.error().kind, xlings::xim::XpkgRegistrationErrorKind::InvalidVersion));
+        expect(eq(result.error().operationIndex, 0u));
+        expect(eq(result.error().target, "tool"));
+        expect(eq(result.error().version, testCase.version));
+        expect(!static_cast<bool>(result.error().message.empty()));
+    };
     }
-}
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     RejectsMalformedLegacyBindingBeforeRegistration) {
+UTest XimXvmRegistrationAdapterTest__RejectsMalformedLegacyBindingBeforeRegistration{"XimXvmRegistrationAdapterTest.RejectsMalformedLegacyBindingBeforeRegistration", [] {
     xlings::xim::PlanNode provider;
     provider.name = "provider";
     provider.version = "1.0.0";
@@ -5648,7 +5436,7 @@ TEST(XimXvmRegistrationAdapterTest,
     };
 
     for (const auto& binding : invalidBindings) {
-        SCOPED_TRACE(binding);
+        mcpplibs::mtest::test(std::format("{}", binding)) = [&] {
         const std::vector<mcpplibs::xpkg::XvmOp> operations{
             {
                 .op = "add",
@@ -5659,19 +5447,17 @@ TEST(XimXvmRegistrationAdapterTest,
         auto result = xlings::xim::normalize_xpkg_registration_plan(
             provider, operations, "repo-a", "/data", false);
 
-        ASSERT_FALSE(result.has_value());
-        EXPECT_EQ(
-            result.error().kind,
-            xlings::xim::XpkgRegistrationErrorKind::InvalidBinding);
-        EXPECT_EQ(result.error().operationIndex, 0u);
-        EXPECT_EQ(result.error().target, "child");
-        EXPECT_EQ(result.error().version, binding);
-        EXPECT_FALSE(result.error().message.empty());
+        expect(fatal(!static_cast<bool>(result.has_value())));
+        expect(eq(result.error().kind, xlings::xim::XpkgRegistrationErrorKind::InvalidBinding));
+        expect(eq(result.error().operationIndex, 0u));
+        expect(eq(result.error().target, "child"));
+        expect(eq(result.error().version, binding));
+        expect(!static_cast<bool>(result.error().message.empty()));
+    };
     }
-}
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     DeduplicatesEqualEnvironmentAndRejectsConflictingDuplicate) {
+UTest XimXvmRegistrationAdapterTest__DeduplicatesEqualEnvironmentAndRejectsConflictingDuplicate{"XimXvmRegistrationAdapterTest.DeduplicatesEqualEnvironmentAndRejectsConflictingDuplicate", [] {
     xlings::xim::PlanNode provider;
     provider.name = "provider";
     provider.version = "1.0.0";
@@ -5688,13 +5474,11 @@ TEST(XimXvmRegistrationAdapterTest,
     auto equal = xlings::xim::normalize_xpkg_registration_plan(
         provider, equalOperations, "", "/data", false);
 
-    ASSERT_TRUE(equal.has_value()) << equal.error().message;
-    ASSERT_EQ(equal->batch.nodes.size(), 1u);
-    EXPECT_EQ(
-        equal->batch.nodes[0].envs,
-        (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(equal.has_value()))) << equal.error().message;
+    expect(fatal(eq(equal->batch.nodes.size(), 1u)));
+    expect(eq(equal->batch.nodes[0].envs, (std::map<std::string, std::string>{
             {"MODE", "release"},
-        }));
+        })));
 
     const std::vector<mcpplibs::xpkg::XvmOp> conflictOperations{
         {
@@ -5709,18 +5493,15 @@ TEST(XimXvmRegistrationAdapterTest,
     auto conflict = xlings::xim::normalize_xpkg_registration_plan(
         provider, conflictOperations, "", "/data", false);
 
-    ASSERT_FALSE(conflict.has_value());
-    EXPECT_EQ(
-        conflict.error().kind,
-        xlings::xim::XpkgRegistrationErrorKind::ConflictingEnvironment);
-    EXPECT_EQ(conflict.error().operationIndex, 0u);
-    EXPECT_EQ(conflict.error().target, "tool");
-    EXPECT_EQ(conflict.error().version, "MODE");
-    EXPECT_FALSE(conflict.error().message.empty());
-}
+    expect(fatal(!static_cast<bool>(conflict.has_value())));
+    expect(eq(conflict.error().kind, xlings::xim::XpkgRegistrationErrorKind::ConflictingEnvironment));
+    expect(eq(conflict.error().operationIndex, 0u));
+    expect(eq(conflict.error().target, "tool"));
+    expect(eq(conflict.error().version, "MODE"));
+    expect(!static_cast<bool>(conflict.error().message.empty()));
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     CanonicalProviderAndVersionPayloadDriveDeferredEffects) {
+UTest XimXvmRegistrationAdapterTest__CanonicalProviderAndVersionPayloadDriveDeferredEffects{"XimXvmRegistrationAdapterTest.CanonicalProviderAndVersionPayloadDriveDeferredEffects", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-name";
     provider.version = "2.0.0";
@@ -5754,65 +5535,52 @@ TEST(XimXvmRegistrationAdapterTest,
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo-a", "/data", true);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
-    EXPECT_EQ(plan->batch.provider, "canonical:provider");
-    EXPECT_EQ(plan->batch.providerVersion, "2.0.0");
-    EXPECT_TRUE(plan->batch.useAfterInstall);
-    ASSERT_EQ(plan->batch.nodes.size(), 3u);
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
+    expect(eq(plan->batch.provider, "canonical:provider"));
+    expect(eq(plan->batch.providerVersion, "2.0.0"));
+    expect(static_cast<bool>(plan->batch.useAfterInstall));
+    expect(fatal(eq(plan->batch.nodes.size(), 3u)));
 
     const auto& program = plan->batch.nodes[0];
-    EXPECT_EQ(program.target, "cc");
-    EXPECT_EQ(program.version, "repo-a:2.0.0");
+    expect(eq(program.target, "cc"));
+    expect(eq(program.version, "repo-a:2.0.0"));
     // Built as a filesystem path, so compare as one: on Windows the
     // separators are backslashes and a POSIX literal never matches.
-    EXPECT_EQ(
-        program.path,
-        (std::filesystem::path("/store") / "repo-a-x-recipe-name" / "2.0.0")
-            .string());
-    EXPECT_EQ(program.kind, "program");
-    EXPECT_EQ(program.sourceName, "cc");
-    EXPECT_EQ(program.destinationName, "cc");
-    EXPECT_EQ(
-        program.alias,
-        (std::vector<std::string>{"--driver"}));
-    EXPECT_EQ(
-        program.envs,
-        (std::map<std::string, std::string>{
+    expect(eq(program.path, (std::filesystem::path("/store") / "repo-a-x-recipe-name" / "2.0.0")
+            .string()));
+    expect(eq(program.kind, "program"));
+    expect(eq(program.sourceName, "cc"));
+    expect(eq(program.destinationName, "cc"));
+    expect(eq(program.alias, (std::vector<std::string>{"--driver"})));
+    expect(eq(program.envs, (std::map<std::string, std::string>{
             {"CC_MODE", "strict"},
-        }));
+        })));
 
     const auto& library = plan->batch.nodes[1];
-    EXPECT_EQ(library.target, "compiler-runtime");
-    EXPECT_EQ(library.version, "repo-a:runtime-2.0.0");
-    EXPECT_EQ(library.path, "/payload/lib");
-    EXPECT_EQ(library.kind, "lib");
-    EXPECT_EQ(library.sourceName, "libcompiler.so.2");
-    EXPECT_EQ(library.destinationName, "libcompiler.so.2");
+    expect(eq(library.target, "compiler-runtime"));
+    expect(eq(library.version, "repo-a:runtime-2.0.0"));
+    expect(eq(library.path, "/payload/lib"));
+    expect(eq(library.kind, "lib"));
+    expect(eq(library.sourceName, "libcompiler.so.2"));
+    expect(eq(library.destinationName, "libcompiler.so.2"));
 
     const auto& group = plan->batch.nodes[2];
-    EXPECT_EQ(group.target, "toolchain");
-    EXPECT_EQ(group.version, "repo-a:2.0.0");
-    EXPECT_EQ(group.kind, "group");
-    EXPECT_TRUE(group.sourceName.empty());
-    EXPECT_TRUE(group.destinationName.empty());
+    expect(eq(group.target, "toolchain"));
+    expect(eq(group.version, "repo-a:2.0.0"));
+    expect(eq(group.kind, "group"));
+    expect(static_cast<bool>(group.sourceName.empty()));
+    expect(static_cast<bool>(group.destinationName.empty()));
 
-    ASSERT_EQ(plan->effects.size(), 2u);
-    EXPECT_EQ(
-        plan->effects[0].kind,
-        xlings::xim::XpkgFilesystemEffectKind::ProgramShim);
-    EXPECT_EQ(plan->effects[0].target, "cc");
-    EXPECT_EQ(plan->effects[0].version, "repo-a:2.0.0");
-    EXPECT_EQ(
-        plan->effects[1].kind,
-        xlings::xim::XpkgFilesystemEffectKind::Library);
-    EXPECT_EQ(plan->effects[1].target, "compiler-runtime");
-    EXPECT_EQ(
-        plan->effects[1].version,
-        "repo-a:runtime-2.0.0");
-}
+    expect(fatal(eq(plan->effects.size(), 2u)));
+    expect(eq(plan->effects[0].kind, xlings::xim::XpkgFilesystemEffectKind::ProgramShim));
+    expect(eq(plan->effects[0].target, "cc"));
+    expect(eq(plan->effects[0].version, "repo-a:2.0.0"));
+    expect(eq(plan->effects[1].kind, xlings::xim::XpkgFilesystemEffectKind::Library));
+    expect(eq(plan->effects[1].target, "compiler-runtime"));
+    expect(eq(plan->effects[1].version, "repo-a:runtime-2.0.0"));
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     UngroupedHeaderRoutesToOnlyRootWithoutPhantomProviderTarget) {
+UTest XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToOnlyRootWithoutPhantomProviderTarget{"XimXvmRegistrationAdapterTest.UngroupedHeaderRoutesToOnlyRootWithoutPhantomProviderTarget", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-provider";
     provider.version = "1.0.0";
@@ -5831,18 +5599,14 @@ TEST(XimXvmRegistrationAdapterTest,
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo-a", "/data", false);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
-    ASSERT_EQ(plan->batch.headers.size(), 1u);
-    EXPECT_EQ(
-        plan->batch.headers[0].sourceDir,
-        "/payload/include");
-    EXPECT_TRUE(plan->batch.headers[0].destinationPrefix.empty());
-    EXPECT_TRUE(plan->batch.headers[0].group.empty());
-    ASSERT_EQ(plan->effects.size(), 1u);
-    EXPECT_EQ(
-        plan->effects[0].kind,
-        xlings::xim::XpkgFilesystemEffectKind::InstallHeaders);
-    EXPECT_EQ(plan->effects[0].sourceDir, "/payload/include");
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
+    expect(fatal(eq(plan->batch.headers.size(), 1u)));
+    expect(eq(plan->batch.headers[0].sourceDir, "/payload/include"));
+    expect(static_cast<bool>(plan->batch.headers[0].destinationPrefix.empty()));
+    expect(static_cast<bool>(plan->batch.headers[0].group.empty()));
+    expect(fatal(eq(plan->effects.size(), 1u)));
+    expect(eq(plan->effects[0].kind, xlings::xim::XpkgFilesystemEffectKind::InstallHeaders));
+    expect(eq(plan->effects[0].sourceDir, "/payload/include"));
 
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
@@ -5850,23 +5614,22 @@ TEST(XimXvmRegistrationAdapterTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, plan->batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_TRUE(db.contains("toolchain"));
-    EXPECT_FALSE(db.contains("recipe-provider"));
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(static_cast<bool>(db.contains("toolchain"))));
+    expect(!static_cast<bool>(db.contains("recipe-provider")));
     const auto& root =
         db.at("toolchain").versions.at("repo-a:1.0.0");
-    ASSERT_EQ(root.bindingHeaders.size(), 1u);
-    EXPECT_EQ(root.bindingHeaders[0].sourceDir, "/payload/include");
-    EXPECT_TRUE(root.bindingHeaders[0].destinationPrefix.empty());
-}
+    expect(fatal(eq(root.bindingHeaders.size(), 1u)));
+    expect(eq(root.bindingHeaders[0].sourceDir, "/payload/include"));
+    expect(static_cast<bool>(root.bindingHeaders[0].destinationPrefix.empty()));
+}};
 
 // The shape this actually unblocks: a package that registers a program and a
 // library under no binding, then declares headers. Both nodes become
 // singleton groups, so before the primaryTarget tie-break this recipe failed
 // to install outright. Goes through the normalizer, so it also covers the
 // wiring -- that the batch carries the package's own name as the hint.
-TEST(XimXvmRegistrationAdapterTest,
-     UngroupedHeaderRoutesToThePackagesOwnTarget) {
+UTest XimXvmRegistrationAdapterTest__UngroupedHeaderRoutesToThePackagesOwnTarget{"XimXvmRegistrationAdapterTest.UngroupedHeaderRoutesToThePackagesOwnTarget", [] {
     xlings::xim::PlanNode provider;
     provider.name = "openssl";
     provider.version = "3.1.5";
@@ -5877,8 +5640,8 @@ TEST(XimXvmRegistrationAdapterTest,
     };
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "", "/data", false);
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
-    EXPECT_EQ(plan->batch.primaryTarget, "openssl");
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
+    expect(eq(plan->batch.primaryTarget, "openssl"));
 
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
@@ -5886,15 +5649,14 @@ TEST(XimXvmRegistrationAdapterTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, plan->batch);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
     const auto& owner = db.at("openssl").versions.at("3.1.5");
-    ASSERT_EQ(owner.bindingHeaders.size(), 1u);
-    EXPECT_EQ(owner.bindingHeaders[0].sourceDir, "/payload/include");
-    EXPECT_TRUE(db.at("libssl").versions.at("3.1.5").bindingHeaders.empty());
-}
+    expect(fatal(eq(owner.bindingHeaders.size(), 1u)));
+    expect(eq(owner.bindingHeaders[0].sourceDir, "/payload/include"));
+    expect(static_cast<bool>(db.at("libssl").versions.at("3.1.5").bindingHeaders.empty()));
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     UngroupedHeaderRejectsMultipleGroupsWithoutMutation) {
+UTest XimXvmRegistrationAdapterTest__UngroupedHeaderRejectsMultipleGroupsWithoutMutation{"XimXvmRegistrationAdapterTest.UngroupedHeaderRejectsMultipleGroupsWithoutMutation", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-provider";
     provider.version = "1.0.0";
@@ -5917,7 +5679,7 @@ TEST(XimXvmRegistrationAdapterTest,
     };
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "", "/data", false);
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
 
     xlings::xvm::VersionDB db;
     db["sentinel"].versions["0"].path = "/sentinel";
@@ -5931,17 +5693,14 @@ TEST(XimXvmRegistrationAdapterTest,
     auto result = xlings::xvm::apply_registration_batch(
         db, workspace, installed, plan->batch);
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RegistrationErrorKind::HeaderAmbiguous);
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RegistrationErrorKind::HeaderAmbiguous));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XimXvmRegistrationAdapterTest,
-     RemoveHeadersProducesOnlyADeferredCompatibilityEffect) {
+UTest XimXvmRegistrationAdapterTest__RemoveHeadersProducesOnlyADeferredCompatibilityEffect{"XimXvmRegistrationAdapterTest.RemoveHeadersProducesOnlyADeferredCompatibilityEffect", [] {
     xlings::xim::PlanNode provider;
     provider.name = "recipe-provider";
     provider.version = "1.0.0";
@@ -5955,18 +5714,15 @@ TEST(XimXvmRegistrationAdapterTest,
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "", "/data", false);
 
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
-    EXPECT_TRUE(plan->batch.nodes.empty());
-    EXPECT_TRUE(plan->batch.headers.empty());
-    ASSERT_EQ(plan->effects.size(), 1u);
-    EXPECT_EQ(
-        plan->effects[0].kind,
-        xlings::xim::XpkgFilesystemEffectKind::RemoveHeaders);
-    EXPECT_EQ(plan->effects[0].sourceDir, "/payload/include");
-}
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
+    expect(static_cast<bool>(plan->batch.nodes.empty()));
+    expect(static_cast<bool>(plan->batch.headers.empty()));
+    expect(fatal(eq(plan->effects.size(), 1u)));
+    expect(eq(plan->effects[0].kind, xlings::xim::XpkgFilesystemEffectKind::RemoveHeaders));
+    expect(eq(plan->effects[0].sourceDir, "/payload/include"));
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     LateRegistrationConflictPreservesCallerStateAndArtifact) {
+UTest XimXvmMetadataBatchTest__LateRegistrationConflictPreservesCallerStateAndArtifact{"XimXvmMetadataBatchTest.LateRegistrationConflictPreservesCallerStateAndArtifact", [] {
     xlings::xvm::VersionDB db;
     auto& oldVersion = db["old-tool"].versions["repo:old-1.0.0"];
     oldVersion.path = "/old/tool";
@@ -6019,11 +5775,11 @@ TEST(XimXvmMetadataBatchTest,
     provider.canonicalName = "repo:provider";
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo", "/data", false);
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
     auto context = xlings::xim::snapshot_xpkg_removal_context(
         db, workspace, operations,
         provider.canonicalName, provider.version);
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
 
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
@@ -6045,28 +5801,25 @@ TEST(XimXvmMetadataBatchTest,
     auto result = xlings::xim::apply_xpkg_xvm_metadata_batch(
         db, workspace, installed, operations, *context, *plan);
 
-    ASSERT_FALSE(result.has_value());
-    ASSERT_TRUE(std::holds_alternative<xlings::xvm::RegistrationError>(
-        result.error()));
-    EXPECT_EQ(
-        std::get<xlings::xvm::RegistrationError>(result.error()).kind,
-        xlings::xvm::RegistrationErrorKind::OwnershipConflict);
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-    ASSERT_TRUE(std::filesystem::exists(artifact));
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(fatal(static_cast<bool>(std::holds_alternative<xlings::xvm::RegistrationError>(
+        result.error()))));
+    expect(eq(std::get<xlings::xvm::RegistrationError>(result.error()).kind, xlings::xvm::RegistrationErrorKind::OwnershipConflict));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+    expect(fatal(static_cast<bool>(std::filesystem::exists(artifact))));
     std::ifstream input(artifact);
     std::string artifactContents;
     input >> artifactContents;
-    EXPECT_EQ(artifactContents, "unchanged");
+    expect(eq(artifactContents, "unchanged"));
     // Non-throwing: Windows refuses to delete a file that is still open,
     // and a cleanup failure here says nothing about what was tested.
     std::error_code cleanupEc;
     std::filesystem::remove_all(artifactDir, cleanupEc);
-}
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     RemoveOldAddNewCommitsAndPreservesAnotherProviderRelease) {
+UTest XimXvmMetadataBatchTest__RemoveOldAddNewCommitsAndPreservesAnotherProviderRelease{"XimXvmMetadataBatchTest.RemoveOldAddNewCommitsAndPreservesAnotherProviderRelease", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -6103,15 +5856,15 @@ TEST(XimXvmMetadataBatchTest,
         };
         auto plan = xlings::xim::normalize_xpkg_registration_plan(
             provider, operations, "repo", "/data", useAfterInstall);
-        EXPECT_TRUE(plan.has_value());
+        expect(static_cast<bool>(plan.has_value()));
         if (!plan) return;
         auto result = xlings::xvm::apply_registration_batch(
             db, workspace, installed, plan->batch);
-        EXPECT_TRUE(result.has_value());
+        expect(static_cast<bool>(result.has_value()));
     };
     seedRelease("0.9.0", false);
     seedRelease("1.0.0", true);
-    ASSERT_EQ(db.at("toolchain").versions.size(), 2u);
+    expect(fatal(eq(db.at("toolchain").versions.size(), 2u)));
 
     xlings::xim::PlanNode provider;
     provider.name = "toolchain";
@@ -6148,25 +5901,21 @@ TEST(XimXvmMetadataBatchTest,
     };
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo", "/data", true);
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
     auto context = xlings::xim::snapshot_xpkg_removal_context(
         db, workspace, operations,
         provider.canonicalName, provider.version);
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
 
     auto result = xlings::xim::apply_xpkg_xvm_metadata_batch(
         db, workspace, installed, operations, *context, *plan);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->removal.removed.size(), 3u);
-    EXPECT_EQ(result->registered.size(), 3u);
-    ASSERT_EQ(result->effects.size(), 2u);
-    EXPECT_EQ(
-        result->effects[0].kind,
-        xlings::xim::XpkgFilesystemEffectKind::ProgramShim);
-    EXPECT_EQ(
-        result->effects[1].kind,
-        xlings::xim::XpkgFilesystemEffectKind::Library);
+    expect(fatal(static_cast<bool>(result.has_value())));
+    expect(eq(result->removal.removed.size(), 3u));
+    expect(eq(result->registered.size(), 3u));
+    expect(fatal(eq(result->effects.size(), 2u)));
+    expect(eq(result->effects[0].kind, xlings::xim::XpkgFilesystemEffectKind::ProgramShim));
+    expect(eq(result->effects[1].kind, xlings::xim::XpkgFilesystemEffectKind::Library));
     for (const auto& [target, oldVersion, otherVersion, newVersion] :
          std::array<std::array<std::string, 4>, 3>{
              std::array<std::string, 4>{
@@ -6182,26 +5931,24 @@ TEST(XimXvmMetadataBatchTest,
                  "repo:runtime-0.9.0", "repo:runtime-2.0.0",
              },
          }) {
-        SCOPED_TRACE(target);
-        ASSERT_TRUE(db.contains(target));
-        EXPECT_FALSE(db.at(target).versions.contains(oldVersion));
-        EXPECT_TRUE(db.at(target).versions.contains(otherVersion));
-        EXPECT_TRUE(db.at(target).versions.contains(newVersion));
-        EXPECT_EQ(workspace.at(target), newVersion);
-        EXPECT_EQ(
-            installed.at(target),
-            (std::vector<std::string>{otherVersion, newVersion}));
+        mcpplibs::mtest::test(std::format("{}", target)) = [&] {
+        expect(fatal(static_cast<bool>(db.contains(target))));
+        expect(!static_cast<bool>(db.at(target).versions.contains(oldVersion)));
+        expect(static_cast<bool>(db.at(target).versions.contains(otherVersion)));
+        expect(static_cast<bool>(db.at(target).versions.contains(newVersion)));
+        expect(eq(workspace.at(target), newVersion));
+        expect(eq(installed.at(target), (std::vector<std::string>{otherVersion, newVersion})));
+    };
     }
     const auto& newRoot =
         db.at("toolchain").versions.at("repo:2.0.0");
-    ASSERT_TRUE(newRoot.bindingGroup.has_value());
-    EXPECT_EQ(newRoot.bindingGroup->provider, "repo:toolchain");
-    EXPECT_EQ(newRoot.bindingGroup->providerVersion, "2.0.0");
-    EXPECT_EQ(newRoot.bindingMembers.size(), 3u);
-}
+    expect(fatal(static_cast<bool>(newRoot.bindingGroup.has_value())));
+    expect(eq(newRoot.bindingGroup->provider, "repo:toolchain"));
+    expect(eq(newRoot.bindingGroup->providerVersion, "2.0.0"));
+    expect(eq(newRoot.bindingMembers.size(), 3u));
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     EmptyMetadataOperationsDoNotPurgeDiscoveredProviderSelection) {
+UTest XimXvmMetadataBatchTest__EmptyMetadataOperationsDoNotPurgeDiscoveredProviderSelection{"XimXvmMetadataBatchTest.EmptyMetadataOperationsDoNotPurgeDiscoveredProviderSelection", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -6219,20 +5966,20 @@ TEST(XimXvmMetadataBatchTest,
     };
     auto seedPlan = xlings::xim::normalize_xpkg_registration_plan(
         provider, seedOperations, "repo", "/data", true);
-    ASSERT_TRUE(seedPlan.has_value()) << seedPlan.error().message;
+    expect(fatal(static_cast<bool>(seedPlan.has_value()))) << seedPlan.error().message;
     auto seeded = xlings::xvm::apply_registration_batch(
         db, workspace, installed, seedPlan->batch);
-    ASSERT_TRUE(seeded.has_value()) << seeded.error().message;
+    expect(fatal(static_cast<bool>(seeded.has_value()))) << seeded.error().message;
 
     const std::vector<mcpplibs::xpkg::XvmOp> operations;
     auto emptyPlan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo", "/data", false);
-    ASSERT_TRUE(emptyPlan.has_value()) << emptyPlan.error().message;
+    expect(fatal(static_cast<bool>(emptyPlan.has_value()))) << emptyPlan.error().message;
     auto context = xlings::xim::snapshot_xpkg_removal_context(
         db, workspace, operations,
         provider.canonicalName, provider.version);
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    ASSERT_TRUE(context->hasSelection);
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(fatal(static_cast<bool>(context->hasSelection)));
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;
@@ -6241,17 +5988,16 @@ TEST(XimXvmMetadataBatchTest,
         db, workspace, installed,
         operations, *context, *emptyPlan);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_TRUE(result->removal.removed.empty());
-    EXPECT_TRUE(result->registered.empty());
-    EXPECT_TRUE(result->effects.empty());
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(static_cast<bool>(result.has_value())));
+    expect(static_cast<bool>(result->removal.removed.empty()));
+    expect(static_cast<bool>(result->registered.empty()));
+    expect(static_cast<bool>(result->effects.empty()));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     RootOrderPermutationsSerializeIdenticallyThroughAdapter) {
+UTest XimXvmMetadataBatchTest__RootOrderPermutationsSerializeIdenticallyThroughAdapter{"XimXvmMetadataBatchTest.RootOrderPermutationsSerializeIdenticallyThroughAdapter", [] {
     xlings::xim::PlanNode provider;
     provider.name = "toolchain";
     provider.version = "1.0.0";
@@ -6277,7 +6023,7 @@ TEST(XimXvmMetadataBatchTest,
         xlings::xvm::WorkspaceInstalled installed;
         auto plan = xlings::xim::normalize_xpkg_registration_plan(
             provider, operations, "repo", "/data", false);
-        EXPECT_TRUE(plan.has_value());
+        expect(static_cast<bool>(plan.has_value()));
         if (!plan) {
             return std::tuple{
                 nlohmann::json{},
@@ -6288,7 +6034,7 @@ TEST(XimXvmMetadataBatchTest,
         auto result = xlings::xim::apply_xpkg_xvm_metadata_batch(
             db, workspace, installed, operations,
             xlings::xvm::RemovalContext{}, *plan);
-        EXPECT_TRUE(result.has_value());
+        expect(static_cast<bool>(result.has_value()));
         return std::tuple{
             xlings::xvm::versions_to_json(db),
             std::move(workspace),
@@ -6299,11 +6045,10 @@ TEST(XimXvmMetadataBatchTest,
     const auto rootFirst = apply({root, child});
     const auto rootLast = apply({child, root});
 
-    EXPECT_EQ(rootFirst, rootLast);
-}
+    expect(eq(rootFirst, rootLast));
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     PhantomAndSelfBindingsPropagateWithoutStateMutation) {
+UTest XimXvmMetadataBatchTest__PhantomAndSelfBindingsPropagateWithoutStateMutation{"XimXvmMetadataBatchTest.PhantomAndSelfBindingsPropagateWithoutStateMutation", [] {
     struct InvalidCase {
         std::string binding;
         xlings::xvm::RegistrationErrorKind expected;
@@ -6319,7 +6064,7 @@ TEST(XimXvmMetadataBatchTest,
         },
     };
     for (const auto& testCase : invalidCases) {
-        SCOPED_TRACE(testCase.binding);
+        mcpplibs::mtest::test(std::format("{}", testCase.binding)) = [&] {
         xlings::xim::PlanNode provider;
         provider.name = "provider";
         provider.version = "1.0.0";
@@ -6334,7 +6079,7 @@ TEST(XimXvmMetadataBatchTest,
         };
         auto plan = xlings::xim::normalize_xpkg_registration_plan(
             provider, operations, "repo", "/data", false);
-        ASSERT_TRUE(plan.has_value()) << plan.error().message;
+        expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
 
         xlings::xvm::VersionDB db;
         db["sentinel"].versions["0"].path = "/sentinel";
@@ -6350,21 +6095,19 @@ TEST(XimXvmMetadataBatchTest,
             db, workspace, installed, operations,
             xlings::xvm::RemovalContext{}, *plan);
 
-        ASSERT_FALSE(result.has_value());
-        ASSERT_TRUE(std::holds_alternative<
-            xlings::xvm::RegistrationError>(result.error()));
-        EXPECT_EQ(
-            std::get<xlings::xvm::RegistrationError>(
-                result.error()).kind,
-            testCase.expected);
-        EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-        EXPECT_EQ(workspace, workspaceBefore);
-        EXPECT_EQ(installed, installedBefore);
+        expect(fatal(!static_cast<bool>(result.has_value())));
+        expect(fatal(static_cast<bool>(std::holds_alternative<
+            xlings::xvm::RegistrationError>(result.error()))));
+        expect(eq(std::get<xlings::xvm::RegistrationError>(
+                result.error()).kind, testCase.expected));
+        expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+        expect(eq(workspace, workspaceBefore));
+        expect(eq(installed, installedBefore));
+    };
     }
-}
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     AdoptsCompatibleLegacyStateAndRerunsIdempotentlyThroughAdapter) {
+UTest XimXvmMetadataBatchTest__AdoptsCompatibleLegacyStateAndRerunsIdempotentlyThroughAdapter{"XimXvmMetadataBatchTest.AdoptsCompatibleLegacyStateAndRerunsIdempotentlyThroughAdapter", [] {
     xlings::xvm::VersionDB db;
     seed_complete_legacy_registration_group(db);
     xlings::xvm::Workspace workspace;
@@ -6400,28 +6143,21 @@ TEST(XimXvmMetadataBatchTest,
     };
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo", "/data", false);
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
 
     auto first = xlings::xim::apply_xpkg_xvm_metadata_batch(
         db, workspace, installed, operations,
         xlings::xvm::RemovalContext{}, *plan);
 
-    ASSERT_TRUE(first.has_value());
-    ASSERT_TRUE(
-        db.at("legacy-root")
+    expect(fatal(static_cast<bool>(first.has_value())));
+    expect(fatal(static_cast<bool>(db.at("legacy-root")
             .versions.at("repo:1.0.0")
-            .bindingGroup.has_value());
-    EXPECT_EQ(
-        db.at("legacy-root")
+            .bindingGroup.has_value())));
+    expect(eq(db.at("legacy-root")
             .versions.at("repo:1.0.0")
-            .bindingGroup->provider,
-        "repo:provider");
-    EXPECT_EQ(
-        installed.at("legacy-root"),
-        (std::vector<std::string>{"repo:1.0.0"}));
-    EXPECT_EQ(
-        installed.at("tool"),
-        (std::vector<std::string>{"repo:tool-1.0.0"}));
+            .bindingGroup->provider, "repo:provider"));
+    expect(eq(installed.at("legacy-root"), (std::vector<std::string>{"repo:1.0.0"})));
+    expect(eq(installed.at("tool"), (std::vector<std::string>{"repo:tool-1.0.0"})));
     const auto dbAfterFirst = xlings::xvm::versions_to_json(db);
     const auto workspaceAfterFirst = workspace;
     const auto installedAfterFirst = installed;
@@ -6430,14 +6166,13 @@ TEST(XimXvmMetadataBatchTest,
         db, workspace, installed, operations,
         xlings::xvm::RemovalContext{}, *plan);
 
-    ASSERT_TRUE(second.has_value());
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbAfterFirst);
-    EXPECT_EQ(workspace, workspaceAfterFirst);
-    EXPECT_EQ(installed, installedAfterFirst);
-}
+    expect(fatal(static_cast<bool>(second.has_value())));
+    expect(eq(xlings::xvm::versions_to_json(db), dbAfterFirst));
+    expect(eq(workspace, workspaceAfterFirst));
+    expect(eq(installed, installedAfterFirst));
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     SameProviderDifferentReleaseCollisionPreservesState) {
+UTest XimXvmMetadataBatchTest__SameProviderDifferentReleaseCollisionPreservesState{"XimXvmMetadataBatchTest.SameProviderDifferentReleaseCollisionPreservesState", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
@@ -6456,11 +6191,11 @@ TEST(XimXvmMetadataBatchTest,
     };
     auto oldPlan = xlings::xim::normalize_xpkg_registration_plan(
         oldProvider, oldOperations, "repo", "/data", false);
-    ASSERT_TRUE(oldPlan.has_value()) << oldPlan.error().message;
+    expect(fatal(static_cast<bool>(oldPlan.has_value()))) << oldPlan.error().message;
     auto seeded = xlings::xim::apply_xpkg_xvm_metadata_batch(
         db, workspace, installed, oldOperations,
         xlings::xvm::RemovalContext{}, *oldPlan);
-    ASSERT_TRUE(seeded.has_value());
+    expect(fatal(static_cast<bool>(seeded.has_value())));
 
     xlings::xim::PlanNode newProvider = oldProvider;
     newProvider.version = "1.0.0";
@@ -6474,7 +6209,7 @@ TEST(XimXvmMetadataBatchTest,
     };
     auto newPlan = xlings::xim::normalize_xpkg_registration_plan(
         newProvider, newOperations, "repo", "/data", false);
-    ASSERT_TRUE(newPlan.has_value()) << newPlan.error().message;
+    expect(fatal(static_cast<bool>(newPlan.has_value()))) << newPlan.error().message;
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;
@@ -6483,20 +6218,17 @@ TEST(XimXvmMetadataBatchTest,
         db, workspace, installed, newOperations,
         xlings::xvm::RemovalContext{}, *newPlan);
 
-    ASSERT_FALSE(result.has_value());
-    ASSERT_TRUE(std::holds_alternative<
-        xlings::xvm::RegistrationError>(result.error()));
-    EXPECT_EQ(
-        std::get<xlings::xvm::RegistrationError>(
-            result.error()).kind,
-        xlings::xvm::RegistrationErrorKind::OwnershipConflict);
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(fatal(static_cast<bool>(std::holds_alternative<
+        xlings::xvm::RegistrationError>(result.error()))));
+    expect(eq(std::get<xlings::xvm::RegistrationError>(
+            result.error()).kind, xlings::xvm::RegistrationErrorKind::OwnershipConflict));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XimXvmMetadataBatchTest,
-     ResolvesDeferredEffectsFromFinalExactMetadata) {
+UTest XimXvmMetadataBatchTest__ResolvesDeferredEffectsFromFinalExactMetadata{"XimXvmMetadataBatchTest.ResolvesDeferredEffectsFromFinalExactMetadata", [] {
     xlings::xvm::VersionDB db;
     auto& oldProgram = db["cc"].versions["repo:cc-1.0.0"];
     oldProgram.path = "/old/bin";
@@ -6548,44 +6280,40 @@ TEST(XimXvmMetadataBatchTest,
     };
     auto plan = xlings::xim::normalize_xpkg_registration_plan(
         provider, operations, "repo", "/data", true);
-    ASSERT_TRUE(plan.has_value()) << plan.error().message;
+    expect(fatal(static_cast<bool>(plan.has_value()))) << plan.error().message;
     auto applied = xlings::xim::apply_xpkg_xvm_metadata_batch(
         db, workspace, installed, operations,
         xlings::xvm::RemovalContext{}, *plan);
-    ASSERT_TRUE(applied.has_value());
-    ASSERT_EQ(applied->effects.size(), 2u);
+    expect(fatal(static_cast<bool>(applied.has_value())));
+    expect(fatal(eq(applied->effects.size(), 2u)));
 
     auto program = xlings::xim::resolve_xpkg_filesystem_effect(
         db, workspace, applied->effects[0]);
     auto library = xlings::xim::resolve_xpkg_filesystem_effect(
         db, workspace, applied->effects[1]);
 
-    ASSERT_TRUE(program.has_value());
-    EXPECT_EQ(
-        program->kind,
-        xlings::xim::XpkgFilesystemEffectKind::ProgramShim);
-    EXPECT_EQ(program->target, "cc");
-    EXPECT_EQ(program->version, "repo:cc-2.0.0");
-    EXPECT_EQ(program->path, "/final/bin");
-    EXPECT_EQ(program->sourceName, "cc-real");
-    EXPECT_EQ(program->destinationName, "cc");
-    EXPECT_TRUE(program->active);
-    ASSERT_TRUE(library.has_value());
-    EXPECT_EQ(
-        library->kind,
-        xlings::xim::XpkgFilesystemEffectKind::Library);
-    EXPECT_EQ(library->target, "compiler-runtime");
-    EXPECT_EQ(library->version, "repo:runtime-2.0.0");
-    EXPECT_EQ(library->path, "/final/lib");
-    EXPECT_EQ(library->sourceName, "libcompiler.so.2");
-    EXPECT_EQ(library->destinationName, "libcompiler.so.2");
-    EXPECT_TRUE(library->active);
-    EXPECT_FALSE(std::ranges::any_of(
+    expect(fatal(static_cast<bool>(program.has_value())));
+    expect(eq(program->kind, xlings::xim::XpkgFilesystemEffectKind::ProgramShim));
+    expect(eq(program->target, "cc"));
+    expect(eq(program->version, "repo:cc-2.0.0"));
+    expect(eq(program->path, "/final/bin"));
+    expect(eq(program->sourceName, "cc-real"));
+    expect(eq(program->destinationName, "cc"));
+    expect(static_cast<bool>(program->active));
+    expect(fatal(static_cast<bool>(library.has_value())));
+    expect(eq(library->kind, xlings::xim::XpkgFilesystemEffectKind::Library));
+    expect(eq(library->target, "compiler-runtime"));
+    expect(eq(library->version, "repo:runtime-2.0.0"));
+    expect(eq(library->path, "/final/lib"));
+    expect(eq(library->sourceName, "libcompiler.so.2"));
+    expect(eq(library->destinationName, "libcompiler.so.2"));
+    expect(static_cast<bool>(library->active));
+    expect(!static_cast<bool>(std::ranges::any_of(
         applied->effects,
         [](const auto& effect) {
             return effect.target == "toolchain";
-        }));
-}
+        })));
+}};
 
 namespace {
 
@@ -6656,11 +6384,7 @@ int run_xvm_registration_production_child_(
     xlings::platform::set_env_variable("TMPDIR", temp.string());
     fs::current_path(project);
 
-#ifdef _WIN32
-    constexpr std::string_view executableExtension = ".exe";
-#else
-    constexpr std::string_view executableExtension = "";
-#endif
+    constexpr std::string_view executableExtension = os::is_windows ? ".exe" : "";
     const auto bootstrap =
         home / "bin"
         / ("xlings" + std::string(executableExtension));
@@ -6717,7 +6441,7 @@ int run_xvm_registration_production_child_(
         mcpplibs::xpkg::ExecutionContext context;
         context.pkg_name = node.name;
         context.version = node.version;
-        context.platform = std::string(xlings::platform::OS_NAME);
+        context.platform = std::string(xlings::platform::os_name());
         context.arch = "x86_64";
         context.install_file = recipe;
         context.install_dir = installDir;
@@ -6781,11 +6505,7 @@ int run_xvm_registration_production_child_(
     // Program shims are named after the target plus the platform's
     // executable suffix, so a bare name only exists on POSIX.
     const auto shim_name = [](std::string_view target) {
-#if defined(_WIN32)
-        return std::string(target) + ".exe";
-#else
-        return std::string(target);
-#endif
+        return std::string(target) + (os::is_windows ? ".exe" : "");
     };
     if (!fs::exists(
             projectSubos / "bin" / shim_name("task3b-project-tool"))) {
@@ -6988,8 +6708,7 @@ int run_xvm_registration_production_child_(
 
 }  // namespace
 
-TEST(XimXvmProductionPathTest,
-     UsesMatchingScopedArtifactsAndSuppressesFailedEffects) {
+UTest XimXvmProductionPathTest__UsesMatchingScopedArtifactsAndSuppressesFailedEffects{"XimXvmProductionPathTest.UsesMatchingScopedArtifactsAndSuppressesFailedEffects", [] {
     namespace fs = std::filesystem;
     const auto root =
         fs::temp_directory_path()
@@ -7000,27 +6719,20 @@ TEST(XimXvmProductionPathTest,
                 .count());
     fs::remove_all(root);
     fs::create_directories(root);
-    const auto executable =
-        xlings::platform::get_executable_path();
-    ASSERT_FALSE(executable.empty());
-    auto command = std::format(
-        "{} --xvm-registration-production-child {}",
-        xlings::platform::shell_quote(executable.string()),
-        xlings::platform::shell_quote(root.string()));
-#ifdef _WIN32
-    command = "\"" + command + "\"";
-#endif
+    std::string command;
+    for (const auto& word : child_command("xvm-registration-production-child", std::vector<std::string>{root.string()}))
+        command += (command.empty() ? "" : " ") + xlings::platform::shell_quote(word);
+    if constexpr (os::is_windows) command = "\"" + command + "\"";
     auto child = xlings::platform::spawn_command(command);
-    ASSERT_GT(child.pid, 0);
+    expect(fatal(gt(child.pid, 0)));
     auto [status, output] = xlings::platform::wait_or_kill(
         child, nullptr, std::chrono::seconds{30});
-    EXPECT_EQ(status, 0) << output;
+    expect(eq(status, 0)) << output;
     std::error_code ec;
     fs::remove_all(root, ec);
-}
+}};
 
-TEST(XimXvmRemovalAdapterTest,
-     PreSnapshotsUninstallSelectionForLaterVersionlessHookOps) {
+UTest XimXvmRemovalAdapterTest__PreSnapshotsUninstallSelectionForLaterVersionlessHookOps{"XimXvmRemovalAdapterTest.PreSnapshotsUninstallSelectionForLaterVersionlessHookOps", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain",
@@ -7041,7 +6753,7 @@ TEST(XimXvmRemovalAdapterTest,
     auto context = xlings::xim::snapshot_xpkg_removal_context(
         db, workspace, {}, "repo-a:toolchain", "15.1.0",
         "toolchain", "repo-a:15.1.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
     const std::vector<mcpplibs::xpkg::XvmOp> hookOperations{
         {
             .op = "remove",
@@ -7052,18 +6764,17 @@ TEST(XimXvmRemovalAdapterTest,
     auto result = xlings::xim::apply_xpkg_removal_operations(
         db, workspace, installed, hookOperations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(result->removed.size(), 2u);
-    EXPECT_EQ(result->removed[0].target, "cc");
-    EXPECT_EQ(result->removed[0].version, "repo-a:gcc-15.1.0");
-    EXPECT_EQ(result->removed[1].target, "toolchain");
-    EXPECT_EQ(result->removed[1].version, "repo-a:15.1.0");
-    EXPECT_FALSE(db.contains("toolchain"));
-    EXPECT_FALSE(db.contains("cc"));
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(result->removed.size(), 2u)));
+    expect(eq(result->removed[0].target, "cc"));
+    expect(eq(result->removed[0].version, "repo-a:gcc-15.1.0"));
+    expect(eq(result->removed[1].target, "toolchain"));
+    expect(eq(result->removed[1].version, "repo-a:15.1.0"));
+    expect(!static_cast<bool>(db.contains("toolchain")));
+    expect(!static_cast<bool>(db.contains("cc")));
+}};
 
-TEST(XimXvmRemovalAdapterTest,
-     AuthoritativePurgeRemovesSnapshotWhenHookHasNoRemoveOps) {
+UTest XimXvmRemovalAdapterTest__AuthoritativePurgeRemovesSnapshotWhenHookHasNoRemoveOps{"XimXvmRemovalAdapterTest.AuthoritativePurgeRemovesSnapshotWhenHookHasNoRemoveOps", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain",
@@ -7085,7 +6796,7 @@ TEST(XimXvmRemovalAdapterTest,
         db, workspace, hookOperations,
         "repo-a:toolchain", "15.1.0",
         "toolchain", "repo-a:15.1.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
 
     auto result = xlings::xim::apply_xpkg_removal_operations(
         db, workspace, installed, hookOperations, *context,
@@ -7093,16 +6804,15 @@ TEST(XimXvmRemovalAdapterTest,
             .purgeSelection = true,
         });
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_EQ(result->removed.size(), 2u);
-    EXPECT_FALSE(db.contains("toolchain"));
-    EXPECT_FALSE(db.contains("cc"));
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(eq(result->removed.size(), 2u));
+    expect(!static_cast<bool>(db.contains("toolchain")));
+    expect(!static_cast<bool>(db.contains("cc")));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
+}};
 
-TEST(XimXvmRemovalAdapterTest,
-     OperationsOnlyKeepsProviderSnapshotWhenConfigHookHasNoRemoveOps) {
+UTest XimXvmRemovalAdapterTest__OperationsOnlyKeepsProviderSnapshotWhenConfigHookHasNoRemoveOps{"XimXvmRemovalAdapterTest.OperationsOnlyKeepsProviderSnapshotWhenConfigHookHasNoRemoveOps", [] {
     xlings::xvm::VersionDB db;
     const auto group = make_binding_group_ref(
         "repo-a:toolchain", "15.1.0", "compiler",
@@ -7131,21 +6841,20 @@ TEST(XimXvmRemovalAdapterTest,
     auto context = xlings::xim::snapshot_xpkg_removal_context(
         db, workspace, configOperations,
         "repo-a:toolchain", "15.1.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    ASSERT_TRUE(context->hasSelection);
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(fatal(static_cast<bool>(context->hasSelection)));
 
     auto result = xlings::xim::apply_xpkg_removal_operations(
         db, workspace, installed, configOperations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    EXPECT_TRUE(result->removed.empty());
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(static_cast<bool>(result->removed.empty()));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XimXvmRemovalAdapterTest,
-     PreSnapshotsConfigSelectionFromActiveRemovalTarget) {
+UTest XimXvmRemovalAdapterTest__PreSnapshotsConfigSelectionFromActiveRemovalTarget{"XimXvmRemovalAdapterTest.PreSnapshotsConfigSelectionFromActiveRemovalTarget", [] {
     xlings::xvm::VersionDB db;
     xlings::xvm::add_version(
         db, "toolchain", "15.1.0", "/pkg/toolchain",
@@ -7169,20 +6878,20 @@ TEST(XimXvmRemovalAdapterTest,
 
     auto context = xlings::xim::snapshot_xpkg_removal_context(
         db, workspace, operations, "repo-a:toolchain", "15.1.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
     auto result = xlings::xim::apply_xpkg_removal_operations(
         db, workspace, installed, operations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(result->removed.size(), 2u);
-    EXPECT_EQ(result->removed[0].target, "cc");
-    EXPECT_EQ(result->removed[0].version, "repo-a:gcc-15.1.0");
-    EXPECT_EQ(result->removed[1].target, "toolchain");
-    EXPECT_EQ(result->removed[1].version, "repo-a:15.1.0");
-    EXPECT_FALSE(db.contains("toolchain"));
-    EXPECT_FALSE(db.contains("cc"));
-    EXPECT_TRUE(workspace.empty());
-    EXPECT_TRUE(installed.empty());
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(result->removed.size(), 2u)));
+    expect(eq(result->removed[0].target, "cc"));
+    expect(eq(result->removed[0].version, "repo-a:gcc-15.1.0"));
+    expect(eq(result->removed[1].target, "toolchain"));
+    expect(eq(result->removed[1].version, "repo-a:15.1.0"));
+    expect(!static_cast<bool>(db.contains("toolchain")));
+    expect(!static_cast<bool>(db.contains("cc")));
+    expect(static_cast<bool>(workspace.empty()));
+    expect(static_cast<bool>(installed.empty()));
 
     xlings::xvm::VersionDB singletonDb;
     singletonDb["base"].versions["repo-a:1.0.0"].kind = "subos-base";
@@ -7199,15 +6908,12 @@ TEST(XimXvmRemovalAdapterTest,
         singletonDb, singletonWorkspace, singletonOperations,
         "repo-a:base", "1.0.0");
 
-    ASSERT_TRUE(singletonContext.has_value())
+    expect(fatal(static_cast<bool>(singletonContext.has_value())))
         << singletonContext.error().message;
-    EXPECT_EQ(
-        singletonContext->members.at("base"),
-        "repo-a:1.0.0");
-}
+    expect(eq(singletonContext->members.at("base"), "repo-a:1.0.0"));
+}};
 
-TEST(XimXvmRemovalAdapterTest,
-     LegacyPreferredSelectionCannotAuthorizeCanonicalRemoveAll) {
+UTest XimXvmRemovalAdapterTest__LegacyPreferredSelectionCannotAuthorizeCanonicalRemoveAll{"XimXvmRemovalAdapterTest.LegacyPreferredSelectionCannotAuthorizeCanonicalRemoveAll", [] {
     xlings::xvm::VersionDB db;
     auto& legacy = db["cc"].versions["legacy:0.9.0"];
     legacy.path = "/pkg/legacy";
@@ -7244,23 +6950,21 @@ TEST(XimXvmRemovalAdapterTest,
         db, workspace, operations,
         "repo-a:provider", "1.0.0",
         "cc", "legacy:0.9.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    EXPECT_TRUE(context->provider.empty());
-    EXPECT_EQ(context->members.at("cc"), "legacy:0.9.0");
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(static_cast<bool>(context->provider.empty()));
+    expect(eq(context->members.at("cc"), "legacy:0.9.0"));
 
     auto result = xlings::xim::apply_xpkg_removal_operations(
         db, workspace, installed, operations, *context);
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(
-        result.error().kind,
-        xlings::xvm::RemovalErrorKind::ProviderRequired);
-    EXPECT_EQ(xlings::xvm::versions_to_json(db), dbBefore);
-    EXPECT_EQ(workspace, workspaceBefore);
-    EXPECT_EQ(installed, installedBefore);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::ProviderRequired));
+    expect(eq(xlings::xvm::versions_to_json(db), dbBefore));
+    expect(eq(workspace, workspaceBefore));
+    expect(eq(installed, installedBefore));
+}};
 
-TEST(XimXvmRemovalAdapterTest, TransportsRemoveAllAsDistinctOperation) {
+UTest XimXvmRemovalAdapterTest__TransportsRemoveAllAsDistinctOperation{"XimXvmRemovalAdapterTest.TransportsRemoveAllAsDistinctOperation", [] {
     xlings::xvm::VersionDB db;
     const auto groupA = make_binding_group_ref(
         "repo-a:provider", "1.0.0", "group-a",
@@ -7294,24 +6998,23 @@ TEST(XimXvmRemovalAdapterTest, TransportsRemoveAllAsDistinctOperation) {
         db, workspace, operations,
         "repo-a:provider", "1.0.0",
         "cc", "repo-a:1.0.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    EXPECT_EQ(context->provider, "repo-a:provider");
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(eq(context->provider, "repo-a:provider"));
 
     auto result = xlings::xim::apply_xpkg_removal_operations(
         db, workspace, installed, operations, *context);
 
-    ASSERT_TRUE(result.has_value()) << result.error().message;
-    ASSERT_EQ(result->removed.size(), 1u);
-    EXPECT_EQ(result->removed[0].target, "cc");
-    EXPECT_EQ(result->removed[0].version, "repo-a:1.0.0");
-    ASSERT_TRUE(db.contains("cc"));
-    EXPECT_EQ(db.at("cc").versions.size(), 1u);
-    EXPECT_TRUE(db.at("cc").versions.contains("repo-b:2.0.0"));
-    EXPECT_EQ(workspace.at("cc"), "repo-b:2.0.0");
-}
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
+    expect(fatal(eq(result->removed.size(), 1u)));
+    expect(eq(result->removed[0].target, "cc"));
+    expect(eq(result->removed[0].version, "repo-a:1.0.0"));
+    expect(fatal(static_cast<bool>(db.contains("cc"))));
+    expect(eq(db.at("cc").versions.size(), 1u));
+    expect(static_cast<bool>(db.at("cc").versions.contains("repo-b:2.0.0")));
+    expect(eq(workspace.at("cc"), "repo-b:2.0.0"));
+}};
 
-TEST(XimXvmRemovalArtifactTest,
-     RemovesExactLibraryDestinationBeforeReplacement) {
+UTest XimXvmRemovalArtifactTest__RemovesExactLibraryDestinationBeforeReplacement{"XimXvmRemovalArtifactTest.RemovesExactLibraryDestinationBeforeReplacement", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7349,10 +7052,8 @@ TEST(XimXvmRemovalArtifactTest,
         db, target, "repo-a:1.0.0", oldPayload.string(),
         "lib", destinationName);
     const auto dbBefore = db;
-    ASSERT_EQ(
-        dbBefore.at(target)
-            .versions.at("repo-a:1.0.0").destinationName,
-        destinationName);
+    expect(fatal(eq(dbBefore.at(target)
+            .versions.at("repo-a:1.0.0").destinationName, destinationName)));
     xlings::xvm::Workspace workspace;
     xlings::xvm::WorkspaceInstalled installed;
     const std::vector<mcpplibs::xpkg::XvmOp> operations{
@@ -7364,42 +7065,35 @@ TEST(XimXvmRemovalArtifactTest,
     };
     auto removalResult = xlings::xim::apply_xpkg_removal_operations(
         db, workspace, installed, operations, {});
-    ASSERT_TRUE(removalResult.has_value())
+    expect(fatal(static_cast<bool>(removalResult.has_value())))
         << removalResult.error().message;
 
     const std::vector<xlings::xvm::materialize::AssetClaim> claims{
         {oldSource, libDir / destinationName}};
-    ASSERT_TRUE(xlings::xim::cleanup_removed_xvm_library_artifacts(
-        libDir, dbBefore, db, *removalResult, claims));
+    expect(fatal(static_cast<bool>(xlings::xim::cleanup_removed_xvm_library_artifacts(
+        libDir, dbBefore, db, *removalResult, claims))));
 
-    EXPECT_FALSE(fs::exists(libDir / destinationName));
-    ASSERT_TRUE(fs::exists(libDir / target));
-    EXPECT_EQ(
-        xlings::platform::read_file_to_string(
-            (libDir / target).string()),
-        "SENTINEL");
+    expect(!static_cast<bool>(fs::exists(libDir / destinationName)));
+    expect(fatal(static_cast<bool>(fs::exists(libDir / target))));
+    expect(eq(xlings::platform::read_file_to_string(
+            (libDir / target).string()), "SENTINEL"));
 
     xlings::xvm::add_version(
         db, target, "repo-a:2.0.0", newPayload.string(),
         "lib", destinationName);
     xlings::xvm::place_library(
         (newPayload / destinationName).string(), destinationName, libDir);
-    ASSERT_TRUE(fs::exists(libDir / destinationName));
-    EXPECT_EQ(
-        xlings::platform::read_file_to_string(
-            (libDir / destinationName).string()),
-        "NEW");
-    EXPECT_EQ(
-        xlings::platform::read_file_to_string(
-            (libDir / target).string()),
-        "SENTINEL");
+    expect(fatal(static_cast<bool>(fs::exists(libDir / destinationName))));
+    expect(eq(xlings::platform::read_file_to_string(
+            (libDir / destinationName).string()), "NEW"));
+    expect(eq(xlings::platform::read_file_to_string(
+            (libDir / target).string()), "SENTINEL"));
 
     std::error_code ec;
     fs::remove_all(testRoot, ec);
-}
+}};
 
-TEST(XimXvmRemovalArtifactTest,
-     UsesLegacyLibraryFilenameWhenVersionDestinationIsMissing) {
+UTest XimXvmRemovalArtifactTest__UsesLegacyLibraryFilenameWhenVersionDestinationIsMissing{"XimXvmRemovalArtifactTest.UsesLegacyLibraryFilenameWhenVersionDestinationIsMissing", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7431,16 +7125,15 @@ TEST(XimXvmRemovalArtifactTest,
 
     const std::vector<xlings::xvm::materialize::AssetClaim> claims{
         {sourceDir / filename, libDir / filename}};
-    ASSERT_TRUE(xlings::xim::cleanup_removed_xvm_library_artifacts(
-        libDir, dbBefore, {}, removalResult, claims));
+    expect(fatal(static_cast<bool>(xlings::xim::cleanup_removed_xvm_library_artifacts(
+        libDir, dbBefore, {}, removalResult, claims))));
 
-    EXPECT_FALSE(fs::exists(libDir / filename));
+    expect(!static_cast<bool>(fs::exists(libDir / filename)));
     std::error_code ec;
     fs::remove_all(testRoot, ec);
-}
+}};
 
-TEST(XimXvmRemovalArtifactTest,
-     KeepsDestinationOwnedBySurvivingLibraryVersion) {
+UTest XimXvmRemovalArtifactTest__KeepsDestinationOwnedBySurvivingLibraryVersion{"XimXvmRemovalArtifactTest.KeepsDestinationOwnedBySurvivingLibraryVersion", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7474,20 +7167,17 @@ TEST(XimXvmRemovalArtifactTest,
         },
     };
 
-    ASSERT_TRUE(xlings::xim::cleanup_removed_xvm_library_artifacts(
-        libDir, dbBefore, currentDb, removalResult));
+    expect(fatal(static_cast<bool>(xlings::xim::cleanup_removed_xvm_library_artifacts(
+        libDir, dbBefore, currentDb, removalResult))));
 
-    ASSERT_TRUE(fs::exists(libDir / filename));
-    EXPECT_EQ(
-        xlings::platform::read_file_to_string(
-            (libDir / filename).string()),
-        "SURVIVOR");
+    expect(fatal(static_cast<bool>(fs::exists(libDir / filename))));
+    expect(eq(xlings::platform::read_file_to_string(
+            (libDir / filename).string()), "SURVIVOR"));
     std::error_code ec;
     fs::remove_all(testRoot, ec);
-}
+}};
 
-TEST(XimXvmRemovalArtifactTest,
-     KeepsProgramShimWhenUsableVersionSurvives) {
+UTest XimXvmRemovalArtifactTest__KeepsProgramShimWhenUsableVersionSurvives{"XimXvmRemovalArtifactTest.KeepsProgramShimWhenUsableVersionSurvives", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7495,11 +7185,7 @@ TEST(XimXvmRemovalArtifactTest,
         / std::format("xlings-xvm-removal-surviving-shim-{}", nonce);
     const auto binDir = testRoot / "bin";
     fs::create_directories(binDir);
-#ifdef _WIN32
-    const auto shim = binDir / "cc.exe";
-#else
-    const auto shim = binDir / "cc";
-#endif
+    const auto shim = binDir / (os::is_windows ? "cc.exe" : "cc");
     xlings::platform::write_string_to_file(shim.string(), "SHIM");
 
     xlings::xvm::VersionDB dbBefore;
@@ -7521,19 +7207,16 @@ TEST(XimXvmRemovalArtifactTest,
         },
     };
 
-    ASSERT_TRUE(xlings::xim::cleanup_removed_xvm_program_artifacts(
-        binDir, dbBefore, currentDb, installed, removalResult));
+    expect(fatal(static_cast<bool>(xlings::xim::cleanup_removed_xvm_program_artifacts(
+        binDir, dbBefore, currentDb, installed, removalResult))));
 
-    EXPECT_TRUE(fs::exists(shim));
-    EXPECT_EQ(
-        xlings::platform::read_file_to_string(shim.string()),
-        "SHIM");
+    expect(static_cast<bool>(fs::exists(shim)));
+    expect(eq(xlings::platform::read_file_to_string(shim.string()), "SHIM"));
     std::error_code ec;
     fs::remove_all(testRoot, ec);
-}
+}};
 
-TEST(XimXvmRemovalArtifactTest,
-     VirtualGroupNeverOwnsSameNamedProgramShim) {
+UTest XimXvmRemovalArtifactTest__VirtualGroupNeverOwnsSameNamedProgramShim{"XimXvmRemovalArtifactTest.VirtualGroupNeverOwnsSameNamedProgramShim", [] {
     namespace fs = std::filesystem;
     const auto nonce =
         std::chrono::steady_clock::now().time_since_epoch().count();
@@ -7541,11 +7224,7 @@ TEST(XimXvmRemovalArtifactTest,
         / std::format("xlings-xvm-removal-group-shim-{}", nonce);
     const auto binDir = testRoot / "bin";
     fs::create_directories(binDir);
-#ifdef _WIN32
-    const auto shim = binDir / "toolchain.exe";
-#else
-    const auto shim = binDir / "toolchain";
-#endif
+    const auto shim = binDir / (os::is_windows ? "toolchain.exe" : "toolchain");
     xlings::platform::write_string_to_file(shim.string(), "UNRELATED");
 
     xlings::xvm::VersionDB dbBefore;
@@ -7562,18 +7241,16 @@ TEST(XimXvmRemovalArtifactTest,
         },
     };
 
-    ASSERT_TRUE(xlings::xim::cleanup_removed_xvm_program_artifacts(
-        binDir, dbBefore, {}, {}, removalResult));
+    expect(fatal(static_cast<bool>(xlings::xim::cleanup_removed_xvm_program_artifacts(
+        binDir, dbBefore, {}, {}, removalResult))));
 
-    EXPECT_TRUE(fs::exists(shim));
-    EXPECT_EQ(
-        xlings::platform::read_file_to_string(shim.string()),
-        "UNRELATED");
+    expect(static_cast<bool>(fs::exists(shim)));
+    expect(eq(xlings::platform::read_file_to_string(shim.string()), "UNRELATED"));
     std::error_code ec;
     fs::remove_all(testRoot, ec);
-}
+}};
 
-TEST(XvmDbTest, AddVersionWithBindingNamespaced) {
+UTest XvmDbTest__AddVersionWithBindingNamespaced{"XvmDbTest.AddVersionWithBindingNamespaced", [] {
     xlings::xvm::VersionDB db;
 
     // Simulate a non-primary repo with namespace
@@ -7582,16 +7259,16 @@ TEST(XvmDbTest, AddVersionWithBindingNamespaced) {
 
     // Verify namespaced version keys in bindings
     auto* parent = xlings::xvm::get_vinfo(db, "xim-gnu-gcc");
-    ASSERT_NE(parent, nullptr);
-    ASSERT_TRUE(parent->bindings.contains("gcc"));
-    EXPECT_EQ(parent->bindings.at("gcc").at("xim:15.1.0"), "xim:15.1.0");
+    expect(fatal(ne(parent, nullptr)));
+    expect(fatal(static_cast<bool>(parent->bindings.contains("gcc"))));
+    expect(eq(parent->bindings.at("gcc").at("xim:15.1.0"), "xim:15.1.0"));
 
     auto* gcc_info = xlings::xvm::get_vinfo(db, "gcc");
-    ASSERT_NE(gcc_info, nullptr);
-    EXPECT_EQ(gcc_info->bindings.at("xim-gnu-gcc").at("xim:15.1.0"), "xim:15.1.0");
-}
+    expect(fatal(ne(gcc_info, nullptr)));
+    expect(eq(gcc_info->bindings.at("xim-gnu-gcc").at("xim:15.1.0"), "xim:15.1.0"));
+}};
 
-TEST(XvmDbTest, BindingTreeTraversal) {
+UTest XvmDbTest__BindingTreeTraversal{"XvmDbTest.BindingTreeTraversal", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(db, "xim-gnu-gcc", "15.1.0", "/pkg/gcc-15");
@@ -7602,18 +7279,17 @@ TEST(XvmDbTest, BindingTreeTraversal) {
     auto selection =
         xlings::xvm::resolve_binding_selection(db, "gcc", "15.1.0");
 
-    ASSERT_TRUE(selection.has_value()) << selection.error().message;
-    EXPECT_EQ(selection->source, xlings::xvm::BindingSource::LegacyGraph);
-    EXPECT_EQ(selection->members,
-              (std::map<std::string, std::string>{
+    expect(fatal(static_cast<bool>(selection.has_value()))) << selection.error().message;
+    expect(eq(selection->source, xlings::xvm::BindingSource::LegacyGraph));
+    expect(eq(selection->members, (std::map<std::string, std::string>{
                   {"g++", "15.1.0"},
                   {"gcc", "15.1.0"},
                   {"gcc-ar", "gcc-15.1.0"},
                   {"xim-gnu-gcc", "15.1.0"},
-              }));
-}
+              })));
+}};
 
-TEST(XvmDbTest, BindingJsonRoundTrip) {
+UTest XvmDbTest__BindingJsonRoundTrip{"XvmDbTest.BindingJsonRoundTrip", [] {
     xlings::xvm::VersionDB db;
 
     xlings::xvm::add_version(db, "xim-gnu-gcc", "15.1.0", "/pkg/gcc-15");
@@ -7626,15 +7302,14 @@ TEST(XvmDbTest, BindingJsonRoundTrip) {
 
     // Verify bindings survived round-trip
     auto* parent = xlings::xvm::get_vinfo(restored, "xim-gnu-gcc");
-    ASSERT_NE(parent, nullptr);
-    EXPECT_EQ(parent->bindings.at("gcc").at("15.1.0"), "15.1.0");
-    EXPECT_EQ(parent->bindings.at("g++").at("15.1.0"), "15.1.0");
+    expect(fatal(ne(parent, nullptr)));
+    expect(eq(parent->bindings.at("gcc").at("15.1.0"), "15.1.0"));
+    expect(eq(parent->bindings.at("g++").at("15.1.0"), "15.1.0"));
 
     auto* gcc_info = xlings::xvm::get_vinfo(restored, "gcc");
-    ASSERT_NE(gcc_info, nullptr);
-    EXPECT_EQ(gcc_info->bindings.at("xim-gnu-gcc").at("15.1.0"), "15.1.0");
-}
-
+    expect(fatal(ne(gcc_info, nullptr)));
+    expect(eq(gcc_info->bindings.at("xim-gnu-gcc").at("15.1.0"), "15.1.0"));
+}};
 
 // ============================================================
 // A declared file asset must resolve as an effect
@@ -7649,8 +7324,7 @@ TEST(XvmDbTest, BindingJsonRoundTrip) {
 // Only a real recipe declaring an asset surfaced it: the assets still land,
 // because the activation pass places them by a different route.
 // ============================================================
-
-TEST(XimXvmFileAssetEffect, ResolvesInsteadOfWarningAboutAChangedKind) {
+UTest XimXvmFileAssetEffect__ResolvesInsteadOfWarningAboutAChangedKind{"XimXvmFileAssetEffect.ResolvesInsteadOfWarningAboutAChangedKind", [] {
     xlings::xvm::VersionDB db;
     auto& info = db["demo.files.1"];
     info.type = "files";
@@ -7669,18 +7343,17 @@ TEST(XimXvmFileAssetEffect, ResolvesInsteadOfWarningAboutAChangedKind) {
 
     auto resolved =
         xlings::xim::resolve_xpkg_filesystem_effect(db, workspace, effect);
-    ASSERT_TRUE(resolved.has_value())
+    expect(fatal(static_cast<bool>(resolved.has_value())))
         << "a declared file asset did not resolve -- this is the warning on "
            "an install that is actually fine";
-    EXPECT_EQ(resolved->kind,
-              xlings::xim::XpkgFilesystemEffectKind::FileAsset);
-    EXPECT_EQ(resolved->target, "demo.files.1");
+    expect(eq(resolved->kind, xlings::xim::XpkgFilesystemEffectKind::FileAsset));
+    expect(eq(resolved->target, "demo.files.1"));
     // The active gate is what the caller reads to decide whether to place
     // the asset; it was unreachable while this resolved to nullopt.
-    EXPECT_TRUE(resolved->active);
-}
+    expect(static_cast<bool>(resolved->active));
+}};
 
-TEST(XimXvmFileAssetEffect, StillRefusesWhenTheEntryIsNotAFileAsset) {
+UTest XimXvmFileAssetEffect__StillRefusesWhenTheEntryIsNotAFileAsset{"XimXvmFileAssetEffect.StillRefusesWhenTheEntryIsNotAFileAsset", [] {
     // The kind check has to keep rejecting a mismatch; widening it to three
     // spellings must not turn it into "anything goes".
     xlings::xvm::VersionDB db;
@@ -7693,10 +7366,9 @@ TEST(XimXvmFileAssetEffect, StillRefusesWhenTheEntryIsNotAFileAsset) {
         .target = "demo.files.1",
         .version = "1.0.0",
     };
-    EXPECT_FALSE(
-        xlings::xim::resolve_xpkg_filesystem_effect(db, {}, effect)
-            .has_value());
-}
+    expect(!static_cast<bool>(xlings::xim::resolve_xpkg_filesystem_effect(db, {}, effect)
+            .has_value()));
+}};
 
 // ============================================================
 // A dangling edge must not make a package unremovable
@@ -7710,8 +7382,7 @@ TEST(XimXvmFileAssetEffect, StillRefusesWhenTheEntryIsNotAFileAsset) {
 // no understanding of what put it in, which is the same reason removal sits
 // outside the xpackage spec gate.
 // ============================================================
-
-TEST(XvmRemovalDangling, RemovalFallsBackToTheNamedEntry) {
+UTest XvmRemovalDangling__RemovalFallsBackToTheNamedEntry{"XvmRemovalDangling.RemovalFallsBackToTheNamedEntry", [] {
     // gcc@15.1.0 bound to an anchor registered only at 16.1.0 -- the shape
     // found on a real machine.
     xlings::xvm::VersionDB db;
@@ -7724,20 +7395,19 @@ TEST(XvmRemovalDangling, RemovalFallsBackToTheNamedEntry) {
 
     // Precondition: the release genuinely does not resolve, so the fallback
     // is what is under test rather than a happy path.
-    ASSERT_FALSE(
-        xlings::xvm::resolve_binding_selection(db, "gcc", "15.1.0")
-            .has_value());
+    expect(fatal(!static_cast<bool>(xlings::xvm::resolve_binding_selection(db, "gcc", "15.1.0")
+            .has_value())));
 
     auto context =
         xlings::xvm::snapshot_removal_context(db, "gcc", "15.1.0");
-    ASSERT_TRUE(context.has_value())
+    expect(fatal(static_cast<bool>(context.has_value())))
         << "removal refused, leaving the package unremovable: "
         << context.error().message;
-    ASSERT_EQ(context->members.size(), 1u);
-    EXPECT_EQ(context->members.at("gcc"), "15.1.0");
-}
+    expect(fatal(eq(context->members.size(), 1u)));
+    expect(eq(context->members.at("gcc"), "15.1.0"));
+}};
 
-TEST(XvmRemovalDangling, AResolvableReleaseStillRemovesEveryMember) {
+UTest XvmRemovalDangling__AResolvableReleaseStillRemovesEveryMember{"XvmRemovalDangling.AResolvableReleaseStillRemovesEveryMember", [] {
     // The fallback must not swallow the normal case: when the release does
     // resolve, removal still takes the whole thing.
     xlings::xvm::VersionDB db;
@@ -7750,10 +7420,10 @@ TEST(XvmRemovalDangling, AResolvableReleaseStillRemovesEveryMember) {
 
     auto context =
         xlings::xvm::snapshot_removal_context(db, "gcc", "16.1.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
-    EXPECT_EQ(context->members.size(), 2u);
-    EXPECT_EQ(context->members.at("xim-gnu-gcc"), "16.1.0");
-}
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
+    expect(eq(context->members.size(), 2u));
+    expect(eq(context->members.at("xim-gnu-gcc"), "16.1.0"));
+}};
 
 // ============================================================
 
@@ -7785,7 +7455,7 @@ xlings::xvm::VData make_group_root_(const std::string& provider,
 
 } // namespace
 
-TEST(XvmGroupNormalize, RootManifestBecomesOneGroup) {
+UTest XvmGroupNormalize__RootManifestBecomesOneGroup{"XvmGroupNormalize.RootManifestBecomesOneGroup", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].type = "program";
     db["gcc"].versions["15.1.0"] = make_group_root_(
@@ -7795,16 +7465,16 @@ TEST(XvmGroupNormalize, RootManifestBecomesOneGroup) {
     db["g++"].versions["15.1.0"] = xlings::xvm::VData{};
 
     auto table = xlings::xvm::normalize_binding_groups(db);
-    ASSERT_EQ(table.size(), 1u);
+    expect(fatal(eq(table.size(), 1u)));
     const auto& g = table.begin()->second;
-    EXPECT_EQ(g.id, "gcc@15.1.0/toolchain");
-    EXPECT_EQ(g.provider, "gcc");
-    EXPECT_EQ(g.origin, "root-manifest");
-    EXPECT_EQ(g.members.size(), 3u);
-    EXPECT_EQ(g.members.at("g++"), "15.1.0");
-}
+    expect(eq(g.id, "gcc@15.1.0/toolchain"));
+    expect(eq(g.provider, "gcc"));
+    expect(eq(g.origin, "root-manifest"));
+    expect(eq(g.members.size(), 3u));
+    expect(eq(g.members.at("g++"), "15.1.0"));
+}};
 
-TEST(XvmGroupNormalize, RootIsAMemberEvenIfManifestOmitsIt) {
+UTest XvmGroupNormalize__RootIsAMemberEvenIfManifestOmitsIt{"XvmGroupNormalize.RootIsAMemberEvenIfManifestOmitsIt", [] {
     // Under the old model this omission was RootMissingFromManifest. Holding
     // the manifest is itself proof of membership, so it is no longer an error.
     xlings::xvm::VersionDB db;
@@ -7813,11 +7483,11 @@ TEST(XvmGroupNormalize, RootIsAMemberEvenIfManifestOmitsIt) {
         {{"g++", "15.1.0"}});
 
     auto table = xlings::xvm::normalize_binding_groups(db);
-    ASSERT_EQ(table.size(), 1u);
-    EXPECT_EQ(table.begin()->second.members.at("gcc"), "15.1.0");
-}
+    expect(fatal(eq(table.size(), 1u)));
+    expect(eq(table.begin()->second.members.at("gcc"), "15.1.0"));
+}};
 
-TEST(XvmGroupNormalize, LegacyEdgesBecomeOneGroup) {
+UTest XvmGroupNormalize__LegacyEdgesBecomeOneGroup{"XvmGroupNormalize.LegacyEdgesBecomeOneGroup", [] {
     // <= 0.4.69 star edges. bindings[version][peer] = peerVersion.
     // bindings[peerTarget][ownVersion] = peerVersion -- peer first. db.cppm
     // writes both directions of every edge, which is why a transposed reading
@@ -7832,14 +7502,14 @@ TEST(XvmGroupNormalize, LegacyEdgesBecomeOneGroup) {
     db["cpp"].bindings["gcc"]["15.1.0"] = "15.1.0";
 
     auto table = xlings::xvm::normalize_binding_groups(db);
-    ASSERT_EQ(table.size(), 1u);
+    expect(fatal(eq(table.size(), 1u)));
     const auto& g = table.begin()->second;
-    EXPECT_EQ(g.origin, "legacy-edges");
-    EXPECT_EQ(g.members.size(), 3u);
-    EXPECT_TRUE(g.members.contains("cpp"));
-}
+    expect(eq(g.origin, "legacy-edges"));
+    expect(eq(g.members.size(), 3u));
+    expect(static_cast<bool>(g.members.contains("cpp")));
+}};
 
-TEST(XvmGroupNormalize, LegacyComponentIdIsStableAcrossInsertionOrder) {
+UTest XvmGroupNormalize__LegacyComponentIdIsStableAcrossInsertionOrder{"XvmGroupNormalize.LegacyComponentIdIsStableAcrossInsertionOrder", [] {
     // The id must not depend on which member the walk happened to start from,
     // or the same component would get a different name on the next load.
     auto build = [](bool reversed) {
@@ -7855,12 +7525,12 @@ TEST(XvmGroupNormalize, LegacyComponentIdIsStableAcrossInsertionOrder) {
     };
     auto a = build(false);
     auto b = build(true);
-    ASSERT_EQ(a.size(), 1u);
-    ASSERT_EQ(b.size(), 1u);
-    EXPECT_EQ(a.begin()->first, b.begin()->first);
-}
+    expect(fatal(eq(a.size(), 1u)));
+    expect(fatal(eq(b.size(), 1u)));
+    expect(eq(a.begin()->first, b.begin()->first));
+}};
 
-TEST(XvmGroupNormalize, NewerFormWinsOverLegacyRemnant) {
+UTest XvmGroupNormalize__NewerFormWinsOverLegacyRemnant{"XvmGroupNormalize.NewerFormWinsOverLegacyRemnant", [] {
     // An upgraded client rewrote the group in the newer form but the old
     // pairwise edges are still in the file. That is one group, not two.
     xlings::xvm::VersionDB db;
@@ -7872,18 +7542,18 @@ TEST(XvmGroupNormalize, NewerFormWinsOverLegacyRemnant) {
     db["g++"].bindings["gcc"]["15.1.0"] = "15.1.0";
 
     auto table = xlings::xvm::normalize_binding_groups(db);
-    ASSERT_EQ(table.size(), 1u);
-    EXPECT_EQ(table.begin()->second.origin, "root-manifest");
-}
+    expect(fatal(eq(table.size(), 1u)));
+    expect(eq(table.begin()->second.origin, "root-manifest"));
+}};
 
-TEST(XvmGroupNormalize, LoneEdgeIsNotAGroup) {
+UTest XvmGroupNormalize__LoneEdgeIsNotAGroup{"XvmGroupNormalize.LoneEdgeIsNotAGroup", [] {
     xlings::xvm::VersionDB db;
     db["solo"].versions["1"] = xlings::xvm::VData{};
     auto table = xlings::xvm::normalize_binding_groups(db);
-    EXPECT_TRUE(table.empty());
-}
+    expect(static_cast<bool>(table.empty()));
+}};
 
-TEST(XvmGroupNormalize, FindLocatesMemberByExactVersion) {
+UTest XvmGroupNormalize__FindLocatesMemberByExactVersion{"XvmGroupNormalize.FindLocatesMemberByExactVersion", [] {
     xlings::xvm::VersionDB db;
     db["gcc"].versions["15.1.0"] = make_group_root_(
         "gcc", "15.1.0", "toolchain", "gcc", "15.1.0",
@@ -7891,12 +7561,12 @@ TEST(XvmGroupNormalize, FindLocatesMemberByExactVersion) {
     db["g++"].versions["15.1.0"] = xlings::xvm::VData{};
 
     auto table = xlings::xvm::normalize_binding_groups(db);
-    EXPECT_NE(xlings::xvm::find_binding_group(table, "g++", "15.1.0"), nullptr);
+    expect(ne(xlings::xvm::find_binding_group(table, "g++", "15.1.0"), nullptr));
     // A different version of a member name is not in the group.
-    EXPECT_EQ(xlings::xvm::find_binding_group(table, "g++", "14.0.0"), nullptr);
-}
+    expect(eq(xlings::xvm::find_binding_group(table, "g++", "14.0.0"), nullptr));
+}};
 
-TEST(XvmGroupNormalize, TwoEntriesClaimingOneIdentityUnionRatherThanRace) {
+UTest XvmGroupNormalize__TwoEntriesClaimingOneIdentityUnionRatherThanRace{"XvmGroupNormalize.TwoEntriesClaimingOneIdentityUnionRatherThanRace", [] {
     // Drift the top-level table exists to expose: keeping only whichever the
     // map iterated to first would hide half the evidence.
     xlings::xvm::VersionDB db;
@@ -7906,15 +7576,15 @@ TEST(XvmGroupNormalize, TwoEntriesClaimingOneIdentityUnionRatherThanRace) {
         "gcc", "15.1.0", "toolchain", "gcc", "15.1.0", {{"lld", "20.0.0"}});
 
     auto table = xlings::xvm::normalize_binding_groups(db);
-    ASSERT_EQ(table.size(), 1u);
+    expect(fatal(eq(table.size(), 1u)));
     const auto& m = table.begin()->second.members;
-    EXPECT_TRUE(m.contains("g++"));
-    EXPECT_TRUE(m.contains("lld"));
-}
+    expect(static_cast<bool>(m.contains("g++")));
+    expect(static_cast<bool>(m.contains("lld")));
+}};
 
 
 
-TEST(XvmGroupNormalize, TransposedEdgeNestingDoesNotFormAGroup) {
+UTest XvmGroupNormalize__TransposedEdgeNestingDoesNotFormAGroup{"XvmGroupNormalize.TransposedEdgeNestingDoesNotFormAGroup", [] {
     // Guard against the misreading that made all of the above pass while the
     // walk was wrong: with the levels swapped, "g++" is read as a version and
     // "15.1.0" as a peer target, so nothing real is reachable.
@@ -7925,14 +7595,14 @@ TEST(XvmGroupNormalize, TransposedEdgeNestingDoesNotFormAGroup) {
 
     auto table = xlings::xvm::normalize_binding_groups(db);
     for (const auto& [id, g] : table) {
-        EXPECT_FALSE(g.members.contains("g++"))
+        expect(!static_cast<bool>(g.members.contains("g++")))
             << "transposed nesting must not resolve g++ as a member (" << id << ")";
     }
-}
+}};
 
 
 
-TEST(XvmGroupNormalize, TableAndResolverDivergeOnAOneDirectionalEdge) {
+UTest XvmGroupNormalize__TableAndResolverDivergeOnAOneDirectionalEdge{"XvmGroupNormalize.TableAndResolverDivergeOnAOneDirectionalEdge", [] {
     // Documented divergence, not a fix. Shape from a real database on
     // 2026-07-27:
     //     xim-musl-gnu-gcc.bindings["gcc"]["15.1.0-musl"] = "15.1.0-musl"
@@ -7957,15 +7627,15 @@ TEST(XvmGroupNormalize, TableAndResolverDivergeOnAOneDirectionalEdge) {
     db["xim-musl-gnu-gcc"].bindings["gcc"]["15.1.0-musl"] = "15.1.0-musl";
 
     auto sel = xlings::xvm::resolve_binding_selection(db, "gcc", "15.1.0-musl");
-    EXPECT_FALSE(sel.has_value()) << "the resolver's refusal is the contract";
+    expect(!static_cast<bool>(sel.has_value())) << "the resolver's refusal is the contract";
 
     auto table = xlings::xvm::normalize_binding_groups(db);
     const auto* g = xlings::xvm::find_binding_group(table, "gcc", "15.1.0-musl");
-    ASSERT_NE(g, nullptr);
-    EXPECT_EQ(g->members.size(), 2u);
-}
+    expect(fatal(ne(g, nullptr)));
+    expect(eq(g->members.size(), 2u));
+}};
 
-TEST(XvmGroupNormalize, APeerAtAnUnregisteredVersionIsNotAMember) {
+UTest XvmGroupNormalize__APeerAtAnUnregisteredVersionIsNotAMember{"XvmGroupNormalize.APeerAtAnUnregisteredVersionIsNotAMember", [] {
     // The other shape that looks like a broken edge, and must NOT become a
     // group: gcc@15.1.0 points at xim-gnu-gcc@15.1.0, which is registered
     // only at 16.1.0. The edge names something nobody can switch to, so a
@@ -7981,26 +7651,19 @@ TEST(XvmGroupNormalize, APeerAtAnUnregisteredVersionIsNotAMember) {
     db["xim-gnu-gcc"].bindings["gcc"]["16.1.0"] = "16.1.0";
 
     auto table = xlings::xvm::normalize_binding_groups(db);
-    EXPECT_EQ(xlings::xvm::find_binding_group(table, "gcc", "15.1.0"), nullptr)
+    expect(eq(xlings::xvm::find_binding_group(table, "gcc", "15.1.0"), nullptr))
         << "a dangling edge must not produce a group";
     const auto* good = xlings::xvm::find_binding_group(table, "gcc", "16.1.0");
-    ASSERT_NE(good, nullptr) << "the sound edge must still produce one";
-    EXPECT_EQ(good->members.size(), 2u);
-}
+    expect(fatal(ne(good, nullptr))) << "the sound edge must still produce one";
+    expect(eq(good->members.size(), 2u));
+}};
 
 
 // live in the same translation unit as the function it calls.
-#ifndef XLINGS_USE_GTEST_MAIN
-int main(int argc, char** argv) {
-    if (argc == 3
-        && std::string_view(argv[1])
-            == "--xvm-registration-production-child") {
-        return run_xvm_registration_production_child_(argv[2]);
-    }
-    ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
-}
-#endif
+child xvm_registration_production_child{"xvm-registration-production-child", [](std::vector<std::string> args) {
+    if (args.size() != 1) return 64;
+    return run_xvm_registration_production_child_(args[0].c_str());
+}};
 
 // ── Version-key identity ─────────────────────────────────────────────
 //
@@ -8091,100 +7754,96 @@ fx::RegistrationNode flip_node(std::string target, std::string version,
 }  // namespace
 
 // ── D1: the verdict is a function of the name, never of array position ──
-
-TEST(VersionKeyIdentity, TheDefaultIndexIsNamedNotPositioned) {
+UTest VersionKeyIdentity__TheDefaultIndexIsNamedNotPositioned{"VersionKeyIdentity.TheDefaultIndexIsNamedNotPositioned", [] {
     using xlings::xim::detail_::version_namespace_;
-    EXPECT_EQ(std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME), "xim");
-    EXPECT_EQ(version_namespace_("xim"), "");
-    EXPECT_EQ(version_namespace_(""), "");
-    EXPECT_EQ(version_namespace_("scode"), "scode");
-    EXPECT_EQ(version_namespace_("local"), "local");
-}
+    expect(eq(std::string(xlings::Config::DEFAULT_INDEX_REPO_NAME), "xim"));
+    expect(eq(version_namespace_("xim"), ""));
+    expect(eq(version_namespace_(""), ""));
+    expect(eq(version_namespace_("scode"), "scode"));
+    expect(eq(version_namespace_("local"), "local"));
+}};
 
 // ── D2: both spellings reach the record, and only the right ones ──
-
-TEST(VersionKeyIdentity, AQueryMayStandForTheBareSpellingOfItsVersion) {
-    EXPECT_TRUE(fx::version_key_matches("2.1.222", "2.1.222"));
-    EXPECT_TRUE(fx::version_key_matches("xim:2.1.222", "2.1.222"));
-    EXPECT_TRUE(fx::version_key_matches("2.1.222", "xim:2.1.222"));
-    EXPECT_TRUE(fx::version_key_matches("2.1.222", "scode:2.1.222"));
-    EXPECT_TRUE(fx::version_key_matches("xim:2.1.222", "xim:2.1.222"));
+UTest VersionKeyIdentity__AQueryMayStandForTheBareSpellingOfItsVersion{"VersionKeyIdentity.AQueryMayStandForTheBareSpellingOfItsVersion", [] {
+    expect(static_cast<bool>(fx::version_key_matches("2.1.222", "2.1.222")));
+    expect(static_cast<bool>(fx::version_key_matches("xim:2.1.222", "2.1.222")));
+    expect(static_cast<bool>(fx::version_key_matches("2.1.222", "xim:2.1.222")));
+    expect(static_cast<bool>(fx::version_key_matches("2.1.222", "scode:2.1.222")));
+    expect(static_cast<bool>(fx::version_key_matches("xim:2.1.222", "xim:2.1.222")));
     // Another namespace is another index's payload.
-    EXPECT_FALSE(fx::version_key_matches("xim:2.1.222", "scode:2.1.222"));
-    EXPECT_FALSE(fx::version_key_matches("xim:2.1.222", "2.1.223"));
-}
+    expect(!static_cast<bool>(fx::version_key_matches("xim:2.1.222", "scode:2.1.222")));
+    expect(!static_cast<bool>(fx::version_key_matches("xim:2.1.222", "2.1.223")));
+}};
 
-TEST(VersionKeyIdentity, ANamespacedQueryResolvesTheBareRecord) {
+UTest VersionKeyIdentity__ANamespacedQueryResolvesTheBareRecord{"VersionKeyIdentity.ANamespacedQueryResolvesTheBareRecord", [] {
     const auto db = flip_legacy_claude();
     auto resolved = fx::resolve_exact_version_key(db, "claude", "xim:2.1.222");
-    ASSERT_TRUE(resolved.has_value()) << resolved.error().message;
-    EXPECT_EQ(*resolved, "2.1.222");
+    expect(fatal(static_cast<bool>(resolved.has_value()))) << resolved.error().message;
+    expect(eq(*resolved, "2.1.222"));
     // And the bare query keeps working exactly as it did.
     resolved = fx::resolve_exact_version_key(db, "claude", "2.1.222");
-    ASSERT_TRUE(resolved.has_value());
-    EXPECT_EQ(*resolved, "2.1.222");
-}
+    expect(fatal(static_cast<bool>(resolved.has_value())));
+    expect(eq(*resolved, "2.1.222"));
+}};
 
-TEST(VersionKeyIdentity, ANamespacedQueryDoesNotReachAnotherNamespace) {
+UTest VersionKeyIdentity__ANamespacedQueryDoesNotReachAnotherNamespace{"VersionKeyIdentity.ANamespacedQueryDoesNotReachAnotherNamespace", [] {
     fx::VersionDB db;
     db["foo"].versions["scode:1.0"].path = "/p/scode";
     const auto resolved = fx::resolve_exact_version_key(db, "foo", "xim:1.0");
-    ASSERT_FALSE(resolved.has_value());
-    EXPECT_EQ(resolved.error().kind, fx::RemovalErrorKind::VersionNotFound);
-}
+    expect(fatal(!static_cast<bool>(resolved.has_value())));
+    expect(eq(resolved.error().kind, fx::RemovalErrorKind::VersionNotFound));
+}};
 
-TEST(VersionKeyIdentity, ABareQueryStaysAmbiguousAcrossDifferentPayloads) {
+UTest VersionKeyIdentity__ABareQueryStaysAmbiguousAcrossDifferentPayloads{"VersionKeyIdentity.ABareQueryStaysAmbiguousAcrossDifferentPayloads", [] {
     fx::VersionDB db;
     db["foo"].versions["xim:1.0"].path = "/p/xim";
     db["foo"].versions["scode:1.0"].path = "/p/scode";
     const auto resolved = fx::resolve_exact_version_key(db, "foo", "1.0");
-    ASSERT_FALSE(resolved.has_value());
-    EXPECT_EQ(resolved.error().kind, fx::RemovalErrorKind::AmbiguousVersion);
-}
+    expect(fatal(!static_cast<bool>(resolved.has_value())));
+    expect(eq(resolved.error().kind, fx::RemovalErrorKind::AmbiguousVersion));
+}};
 
 // ── twins: one registration written twice is one record ──
-
-TEST(VersionKeyIdentity, TwinsCollapseToTheOwnedRecord) {
+UTest VersionKeyIdentity__TwinsCollapseToTheOwnedRecord{"VersionKeyIdentity.TwinsCollapseToTheOwnedRecord", [] {
     const auto db = flip_twin_home();
     const auto twins = fx::twin_version_keys(db, "perl", "5.44.0");
-    ASSERT_EQ(twins.size(), 2u);
-    EXPECT_EQ(twins[0], "5.44.0");
-    EXPECT_EQ(twins[1], "xim:5.44.0");
-    EXPECT_EQ(fx::representative_version_key(db, "perl", "5.44.0"), "xim:5.44.0");
-    EXPECT_EQ(fx::representative_version_key(db, "perl", "xim:5.44.0"),
-              "xim:5.44.0");
+    expect(fatal(eq(twins.size(), 2u)));
+    expect(eq(twins[0], "5.44.0"));
+    expect(eq(twins[1], "xim:5.44.0"));
+    expect(eq(fx::representative_version_key(db, "perl", "5.44.0"), "xim:5.44.0"));
+    expect(eq(fx::representative_version_key(db, "perl", "xim:5.44.0"), "xim:5.44.0"));
 
     for (const auto* query : {"5.44.0", "xim:5.44.0"}) {
         const auto resolved = fx::resolve_exact_version_key(db, "perl", query);
-        ASSERT_TRUE(resolved.has_value()) << query;
-        EXPECT_EQ(*resolved, "xim:5.44.0") << query;
+        expect(fatal(static_cast<bool>(resolved.has_value()))) << query;
+        expect(eq(*resolved, "xim:5.44.0")) << query;
     }
     // `use perl@5.44.0` and `use perl@5.44` both land on the owned record.
-    EXPECT_EQ(fx::match_version(db, "perl", "5.44.0"), "xim:5.44.0");
-    EXPECT_EQ(fx::match_version(db, "perl", "5.44"), "xim:5.44.0");
-    EXPECT_EQ(fx::match_version(db, "perl", "xim:5.44.0"), "xim:5.44.0");
-}
+    expect(eq(fx::match_version(db, "perl", "5.44.0"), "xim:5.44.0"));
+    expect(eq(fx::match_version(db, "perl", "5.44"), "xim:5.44.0"));
+    expect(eq(fx::match_version(db, "perl", "xim:5.44.0"), "xim:5.44.0"));
+}};
 
-TEST(VersionKeyIdentity, OwnerlessTwinsStillCollapseToOneAnswer) {
+UTest VersionKeyIdentity__OwnerlessTwinsStillCollapseToOneAnswer{"VersionKeyIdentity.OwnerlessTwinsStillCollapseToOneAnswer", [] {
     fx::VersionDB db;
     db["foo"].versions["1.0"].path = "/p/same";
     db["foo"].versions["xim:1.0"].path = "/p/same";
     // Neither carries a binding group: whichever twin is asked about, the
     // answer is the same one (the bare spelling, first in map order).
-    EXPECT_EQ(fx::representative_version_key(db, "foo", "1.0"), "1.0");
-    EXPECT_EQ(fx::representative_version_key(db, "foo", "xim:1.0"), "1.0");
+    expect(eq(fx::representative_version_key(db, "foo", "1.0"), "1.0"));
+    expect(eq(fx::representative_version_key(db, "foo", "xim:1.0"), "1.0"));
     for (const auto* query : {"1.0", "xim:1.0"}) {
         const auto resolved = fx::resolve_exact_version_key(db, "foo", query);
-        ASSERT_TRUE(resolved.has_value()) << query;
-        EXPECT_EQ(*resolved, "1.0") << query;
+        expect(fatal(static_cast<bool>(resolved.has_value()))) << query;
+        expect(eq(*resolved, "1.0")) << query;
     }
     const auto merges = fx::plan_twin_merges(db);
-    ASSERT_EQ(merges.size(), 1u);
-    EXPECT_EQ(merges[0].winner, "1.0");
-    EXPECT_EQ(merges[0].loser, "xim:1.0");
-}
+    expect(fatal(eq(merges.size(), 1u)));
+    expect(eq(merges[0].winner, "1.0"));
+    expect(eq(merges[0].loser, "xim:1.0"));
+}};
 
-TEST(VersionKeyIdentity, TheSamePayloadIsTheEvidenceForATwin) {
+UTest VersionKeyIdentity__TheSamePayloadIsTheEvidenceForATwin{"VersionKeyIdentity.TheSamePayloadIsTheEvidenceForATwin", [] {
     fx::VersionDB db;
     db["foo"].versions["1.0"].path = "/p/a";
     db["foo"].versions["xim:1.0"].path = "/p/b";
@@ -8193,93 +7852,88 @@ TEST(VersionKeyIdentity, TheSamePayloadIsTheEvidenceForATwin) {
         .group = "foo", .rootTarget = "foo", .rootVersion = "xim:1.0"};
     // Different payloads: not twins, so neither spelling collapses into the
     // other -- an exact key stays exactly what it names.
-    EXPECT_EQ(fx::twin_version_keys(db, "foo", "1.0").size(), 1u);
-    EXPECT_EQ(fx::representative_version_key(db, "foo", "1.0"), "1.0");
+    expect(eq(fx::twin_version_keys(db, "foo", "1.0").size(), 1u));
+    expect(eq(fx::representative_version_key(db, "foo", "1.0"), "1.0"));
     auto resolved = fx::resolve_exact_version_key(db, "foo", "1.0");
-    ASSERT_TRUE(resolved.has_value());
-    EXPECT_EQ(*resolved, "1.0");
+    expect(fatal(static_cast<bool>(resolved.has_value())));
+    expect(eq(*resolved, "1.0"));
     resolved = fx::resolve_exact_version_key(db, "foo", "xim:1.0");
-    ASSERT_TRUE(resolved.has_value());
-    EXPECT_EQ(*resolved, "xim:1.0");
+    expect(fatal(static_cast<bool>(resolved.has_value())));
+    expect(eq(*resolved, "xim:1.0"));
     // And `use foo@1.0` keeps the bare record too: nothing to collapse into.
-    EXPECT_EQ(fx::match_version(db, "foo", "1.0"), "1.0");
-}
+    expect(eq(fx::match_version(db, "foo", "1.0"), "1.0"));
+}};
 
-TEST(VersionKeyIdentity, RemovingOneTwinRemovesBoth) {
+UTest VersionKeyIdentity__RemovingOneTwinRemovesBoth{"VersionKeyIdentity.RemovingOneTwinRemovesBoth", [] {
     auto db = flip_twin_home();
     fx::Workspace workspace{{"perl", "5.44.0"}};
     fx::WorkspaceInstalled installed{{"perl", {"5.44.0", "xim:5.44.0"}}};
 
     auto context = fx::snapshot_removal_context(db, "perl", "xim:5.44.0");
-    ASSERT_TRUE(context.has_value()) << context.error().message;
+    expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
     const std::vector<fx::RemovalOperation> ops{{"remove", "perl", ""}};
     auto result = fx::apply_removal_batch(
         db, workspace, installed, ops, *context, {.purgeSelection = true});
-    ASSERT_TRUE(result.has_value()) << result.error().message;
+    expect(fatal(static_cast<bool>(result.has_value()))) << result.error().message;
 
     std::set<std::string> removed;
     for (const auto& r : result->removed) removed.insert(r.version);
-    EXPECT_TRUE(removed.contains("5.44.0"));
-    EXPECT_TRUE(removed.contains("xim:5.44.0"));
-    EXPECT_FALSE(db["perl"].versions.contains("5.44.0"));
-    EXPECT_FALSE(db["perl"].versions.contains("xim:5.44.0"));
-    EXPECT_FALSE(workspace.contains("perl"));
-    EXPECT_FALSE(installed.contains("perl"));
-}
+    expect(static_cast<bool>(removed.contains("5.44.0")));
+    expect(static_cast<bool>(removed.contains("xim:5.44.0")));
+    expect(!static_cast<bool>(db["perl"].versions.contains("5.44.0")));
+    expect(!static_cast<bool>(db["perl"].versions.contains("xim:5.44.0")));
+    expect(!static_cast<bool>(workspace.contains("perl")));
+    expect(!static_cast<bool>(installed.contains("perl")));
+}};
 
 // ── D3: a writer reuses the spelling already on disk ──
-
-TEST(VersionKeyIdentity, RegisteredNamespaceFollowsTheRecordsOnDisk) {
+UTest VersionKeyIdentity__RegisteredNamespaceFollowsTheRecordsOnDisk{"VersionKeyIdentity.RegisteredNamespaceFollowsTheRecordsOnDisk", [] {
     const auto twins = flip_twin_home();
     // Owned record wins, whatever spelling the owner-less twin has.
     auto ns = fx::registered_namespace_for(
         twins, "xim:perl", "5.44.0", "perl", std::string(kFlipPerlPayload));
-    ASSERT_TRUE(ns.has_value());
-    EXPECT_EQ(*ns, "xim");
+    expect(fatal(static_cast<bool>(ns.has_value())));
+    expect(eq(*ns, "xim"));
 
     // An owner-less record whose payload is ours is ours.
     const auto claude = flip_legacy_claude();
     ns = fx::registered_namespace_for(
         claude, "xim:claude", "2.1.222", "claude", std::string(kFlipClaudePayload));
-    ASSERT_TRUE(ns.has_value());
-    EXPECT_EQ(*ns, "");
+    expect(fatal(static_cast<bool>(ns.has_value())));
+    expect(eq(*ns, ""));
 
     // An owner-less record whose payload is NOT ours says nothing.
     ns = fx::registered_namespace_for(
         claude, "xim:claude", "2.1.222", "claude", "/somewhere/else");
-    EXPECT_FALSE(ns.has_value());
+    expect(!static_cast<bool>(ns.has_value()));
 
     // Nothing registered: the caller minds today's verdict.
     ns = fx::registered_namespace_for(
         claude, "xim:claude", "2.1.230", "claude", std::string(kFlipClaudePayload));
-    EXPECT_FALSE(ns.has_value());
-}
+    expect(!static_cast<bool>(ns.has_value()));
+}};
 
-TEST(VersionKeyIdentity, TheEffectiveNamespaceReusesTheBareSpelling) {
+UTest VersionKeyIdentity__TheEffectiveNamespaceReusesTheBareSpelling{"VersionKeyIdentity.TheEffectiveNamespaceReusesTheBareSpelling", [] {
     const auto claude = flip_legacy_claude();
     // Today's verdict for `xim` is bare too, so this is the quiet case...
-    EXPECT_EQ(xlings::xim::detail_::effective_version_namespace_(
+    expect(eq(xlings::xim::detail_::effective_version_namespace_(
                   claude, "xim", "claude", "xim:claude", "2.1.222",
-                  std::filesystem::path(kFlipClaudePayload)),
-              "");
+                  std::filesystem::path(kFlipClaudePayload)), ""));
     // ...and this is the one that matters: a record written bare is reused
     // bare even by a namespace whose verdict would say otherwise.
     fx::VersionDB other;
     other["tool"].versions["1.0"].path = "/p/myrepo-x-tool/1.0";
-    EXPECT_EQ(xlings::xim::detail_::effective_version_namespace_(
+    expect(eq(xlings::xim::detail_::effective_version_namespace_(
                   other, "myrepo", "tool", "myrepo:tool", "1.0",
-                  std::filesystem::path("/p/myrepo-x-tool/1.0")),
-              "");
+                  std::filesystem::path("/p/myrepo-x-tool/1.0")), ""));
     // Nothing on disk: the verdict.
-    EXPECT_EQ(xlings::xim::detail_::effective_version_namespace_(
+    expect(eq(xlings::xim::detail_::effective_version_namespace_(
                   other, "myrepo", "tool", "myrepo:tool", "2.0",
-                  std::filesystem::path("/p/myrepo-x-tool/2.0")),
-              "myrepo");
-}
+                  std::filesystem::path("/p/myrepo-x-tool/2.0")), "myrepo"));
+}};
 
 // ── D5: the same release under two spellings is not a recipe with two roots ──
-
-TEST(VersionKeyIdentity, ARespelledReleaseIsNamedAsSuchNotAsARecipeFault) {
+UTest VersionKeyIdentity__ARespelledReleaseIsNamedAsSuchNotAsARecipeFault{"VersionKeyIdentity.ARespelledReleaseIsNamedAsSuchNotAsARecipeFault", [] {
     fx::VersionDB db;
     fx::Workspace workspace;
     fx::WorkspaceInstalled installed;
@@ -8295,7 +7949,7 @@ TEST(VersionKeyIdentity, ARespelledReleaseIsNamedAsSuchNotAsARecipeFault) {
         .rootTarget = "libxcb", .rootVersion = "1.17.0", .group = "libxcb"};
     first.nodes = {root, lib};
     auto ok = fx::apply_registration_batch(db, workspace, installed, first, nullptr);
-    ASSERT_TRUE(ok.has_value()) << ok.error().message;
+    expect(fatal(static_cast<bool>(ok.has_value()))) << ok.error().message;
 
     fx::RegistrationBatch respelled = first;
     respelled.nodes[0].version = "xim:1.17.0";
@@ -8303,52 +7957,49 @@ TEST(VersionKeyIdentity, ARespelledReleaseIsNamedAsSuchNotAsARecipeFault) {
     respelled.nodes[1].binding->rootVersion = "xim:1.17.0";
     auto refused =
         fx::apply_registration_batch(db, workspace, installed, respelled, nullptr);
-    ASSERT_FALSE(refused.has_value());
-    EXPECT_EQ(refused.error().kind,
-              fx::RegistrationErrorKind::VersionKeySpellingConflict);
-    EXPECT_NE(refused.error().message.find("1.17.0"), std::string::npos);
+    expect(fatal(!static_cast<bool>(refused.has_value())));
+    expect(eq(refused.error().kind, fx::RegistrationErrorKind::VersionKeySpellingConflict));
+    expect(ne(refused.error().message.find("1.17.0"), std::string::npos));
     const auto described = fx::describe_kind(refused.error().kind);
-    EXPECT_EQ(described.code, "xvm-version-key-spelling");
-    EXPECT_NE(described.hint.find("self doctor --fix"), std::string::npos);
-}
+    expect(eq(described.code, "xvm-version-key-spelling"));
+    expect(ne(described.hint.find("self doctor --fix"), std::string::npos));
+}};
 
 // ── D6: report and repair share one predicate ──
-
-TEST(VersionKeyIdentity, TwinMergePlanNamesTheLoserAndTheRepairConverges) {
+UTest VersionKeyIdentity__TwinMergePlanNamesTheLoserAndTheRepairConverges{"VersionKeyIdentity.TwinMergePlanNamesTheLoserAndTheRepairConverges", [] {
     auto db = flip_twin_home();
     const auto merges = fx::plan_twin_merges(db);
-    ASSERT_EQ(merges.size(), 1u);
-    EXPECT_EQ(merges[0].target, "perl");
-    EXPECT_EQ(merges[0].winner, "xim:5.44.0");
-    EXPECT_EQ(merges[0].loser, "5.44.0");
+    expect(fatal(eq(merges.size(), 1u)));
+    expect(eq(merges[0].target, "perl"));
+    expect(eq(merges[0].winner, "xim:5.44.0"));
+    expect(eq(merges[0].loser, "5.44.0"));
 
     fx::Workspace active{{"perl", "5.44.0"}};
     fx::WorkspaceInstalled installed{{"perl", {"5.44.0", "xim:5.44.0"}}};
-    EXPECT_EQ(fx::apply_twin_merge_to_workspace(active, installed, merges[0]), 2u);
-    EXPECT_EQ(active.at("perl"), "xim:5.44.0");
-    EXPECT_EQ(installed.at("perl"),
-              (std::vector<std::string>{"xim:5.44.0"}));
+    expect(eq(fx::apply_twin_merge_to_workspace(active, installed, merges[0]), 2u));
+    expect(eq(active.at("perl"), "xim:5.44.0"));
+    expect(eq(installed.at("perl"), (std::vector<std::string>{"xim:5.44.0"})));
     // A workspace that never named the loser is left alone.
     fx::Workspace untouched{{"perl", "xim:5.44.0"}};
     fx::WorkspaceInstalled untouchedInstalled{{"perl", {"xim:5.44.0"}}};
-    EXPECT_EQ(fx::apply_twin_merge_to_workspace(
-                  untouched, untouchedInstalled, merges[0]), 0u);
+    expect(eq(fx::apply_twin_merge_to_workspace(
+                  untouched, untouchedInstalled, merges[0]), 0u));
 
     fx::apply_twin_merge_to_db(db, merges[0]);
-    EXPECT_FALSE(db["perl"].versions.contains("5.44.0"));
-    EXPECT_TRUE(db["perl"].versions.contains("xim:5.44.0"));
-    EXPECT_TRUE(db["perl"].bindings.empty());
-    EXPECT_TRUE(db["perldoc"].bindings.empty());
+    expect(!static_cast<bool>(db["perl"].versions.contains("5.44.0")));
+    expect(static_cast<bool>(db["perl"].versions.contains("xim:5.44.0")));
+    expect(static_cast<bool>(db["perl"].bindings.empty()));
+    expect(static_cast<bool>(db["perldoc"].bindings.empty()));
     // Converges: a second plan finds nothing.
-    EXPECT_TRUE(fx::plan_twin_merges(db).empty());
-}
+    expect(static_cast<bool>(fx::plan_twin_merges(db).empty()));
+}};
 
 // #578: a versionless removal with exactly one stored version and no workspace
 // selection resolved to nothing -- the branch that should have picked the sole
 // record did not exist, so `xvm.remove("fd")` from an uninstall hook failed
 // with "removal operation has no exact version" on the very state it is
 // written for. One record is not ambiguous; it is the answer.
-TEST(XvmExactRemovalTest, VersionlessRemovalWithASingleRecordResolvesToIt) {
+UTest XvmExactRemovalTest__VersionlessRemovalWithASingleRecordResolvesToIt{"XvmExactRemovalTest.VersionlessRemovalWithASingleRecordResolvesToIt", [] {
     xlings::xvm::VersionDB db;
     db["fd"].versions["10.4.2"].path = "/pkg/fd/10.4.2";
     xlings::xvm::Workspace workspace;
@@ -8360,14 +8011,14 @@ TEST(XvmExactRemovalTest, VersionlessRemovalWithASingleRecordResolvesToIt) {
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
 
-    ASSERT_TRUE(result.has_value())
+    expect(fatal(static_cast<bool>(result.has_value())))
         << result.error().message << " (" << result.error().target << ")";
-    EXPECT_FALSE(db.contains("fd") && db["fd"].versions.contains("10.4.2"))
+    expect(!static_cast<bool>(db.contains("fd") && db["fd"].versions.contains("10.4.2")))
         << "the sole record must be the one removed";
-}
+}};
 
 // ...and two records are still refused as ambiguous, not silently picked.
-TEST(XvmExactRemovalTest, VersionlessRemovalWithTwoRecordsIsStillAmbiguous) {
+UTest XvmExactRemovalTest__VersionlessRemovalWithTwoRecordsIsStillAmbiguous{"XvmExactRemovalTest.VersionlessRemovalWithTwoRecordsIsStillAmbiguous", [] {
     xlings::xvm::VersionDB db;
     db["fd"].versions["10.4.2"].path = "/pkg/fd/10.4.2";
     db["fd"].versions["10.5.0"].path = "/pkg/fd/10.5.0";
@@ -8380,13 +8031,12 @@ TEST(XvmExactRemovalTest, VersionlessRemovalWithTwoRecordsIsStillAmbiguous) {
     auto result = xlings::xvm::apply_removal_batch(
         db, workspace, installed, operations, {});
 
-    ASSERT_FALSE(result.has_value());
-    EXPECT_EQ(result.error().kind,
-              xlings::xvm::RemovalErrorKind::AmbiguousVersion);
-    EXPECT_EQ(db["fd"].versions.size(), 2u);
-}
+    expect(fatal(!static_cast<bool>(result.has_value())));
+    expect(eq(result.error().kind, xlings::xvm::RemovalErrorKind::AmbiguousVersion));
+    expect(eq(db["fd"].versions.size(), 2u));
+}};
 
-TEST(XimXvmMetadataBatchTest, AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublication) {
+UTest XimXvmMetadataBatchTest__AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublication{"XimXvmMetadataBatchTest.AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublication", [] {
     xlings::xvm::VersionDB db;
     db["gcc-specs-config"].versions["0.0.1"].path = "/shared/specs/bin";
     xlings::xvm::Workspace active{{"gcc-specs-config", "0.0.1"}};
@@ -8400,16 +8050,16 @@ TEST(XimXvmMetadataBatchTest, AnActiveOnlyLegacyBindingSurvivesAnUnrelatedPublic
         {.op = "add", .name = "unrelated", .bindir = "/shared/unrelated/bin"}};
     const auto plan = xlings::xim::normalize_xpkg_registration_plan(
         node, operations, "fixture", "/data", false);
-    ASSERT_TRUE(plan) << plan.error().message;
+    expect(fatal(static_cast<bool>(plan))) << plan.error().message;
     const auto result = xlings::xim::apply_xpkg_xvm_metadata_batch(
         db, active, installed, operations, {}, *plan);
-    ASSERT_TRUE(result);
-    EXPECT_EQ(active.at("gcc-specs-config"), "0.0.1");
-    ASSERT_TRUE(installed.contains("gcc-specs-config"));
-    EXPECT_EQ(installed.at("gcc-specs-config"), (std::vector<std::string>{"0.0.1"}));
-    EXPECT_EQ(installed.at("retained"), (std::vector<std::string>{"repo:1.0.0", "repo:2.0.0"}));
+    expect(fatal(static_cast<bool>(result)));
+    expect(eq(active.at("gcc-specs-config"), "0.0.1"));
+    expect(fatal(static_cast<bool>(installed.contains("gcc-specs-config"))));
+    expect(eq(installed.at("gcc-specs-config"), (std::vector<std::string>{"0.0.1"})));
+    expect(eq(installed.at("retained"), (std::vector<std::string>{"repo:1.0.0", "repo:2.0.0"})));
     const auto persisted = xlings::xvm::subos_workspace_from_json(
         xlings::xvm::subos_workspace_to_json({.active = active, .installed = installed}));
-    EXPECT_EQ(persisted.active, active);
-    EXPECT_EQ(persisted.installed, installed);
-}
+    expect(eq(persisted.active, active));
+    expect(eq(persisted.installed, installed));
+}};

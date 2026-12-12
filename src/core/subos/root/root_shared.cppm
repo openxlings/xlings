@@ -10,7 +10,7 @@ import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.platform.stream;
@@ -28,7 +28,7 @@ import xlings.subos.root_check;
 import xlings.subos.library_cache;
 import xlings.subos.roles;
 import xlings.subos.boot;
-import xlings.observe;
+import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.xself;
 import xlings.core.xim.extract;
@@ -37,6 +37,7 @@ import xlings.core.xim.catalog;
 import xlings.image;
 import xlings.platform.target;
 import xlings.subos.tools;
+import xlings.subos.door;
 import xlings.subos.caps;
 import xlings.subos.edition;
 import xlings.core.version_order;
@@ -159,7 +160,7 @@ std::expected<void, std::string> copy_tree_(const fs::path& from, const fs::path
 // lines and where the rest is.
 int run_tool_(const std::vector<std::string>& argv, EventStream& stream, std::string_view what) {
     const auto name = argv.empty() ? std::string("tool") : fs::path(argv.front()).filename().string();
-    auto file = observe::ops::artifact(name);
+    auto file = luban::journal::ops::artifact(name);
     if (file.empty()) file = home_dir_() / "logs" / "tools" / (name + ".log");
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
@@ -167,7 +168,7 @@ int run_tool_(const std::vector<std::string>& argv, EventStream& stream, std::st
     const bool echo = log::get_level() == log::Level::Debug;
     std::string tail;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(30);
-    observe::ops::Span span(std::string(what), {{"tool", name}});
+    luban::journal::ops::Span span(std::string(what), {{"tool", name}});
     const int rc = platform::stream::run(argv, [&](std::string_view, std::string_view bytes) {
         out << bytes;
         tail.append(bytes);
@@ -198,7 +199,7 @@ int run_tool_(const std::vector<std::string>& argv, EventStream& stream, std::st
 // names the package bringing it.
 std::optional<std::string> tool_(std::string_view name, EventStream& stream) {
     auto ports = subos::make_ports(stream);
-    if (auto found = subos::tools::first(name, home_view(), ports)) return found->bin.string();
+    if (auto found = subos::door::first_tool(name, home_view(), ports)) return found->bin.string();
     const auto hint = subos::tools::install_hint(name);
     error_(stream, std::format("{} is not available", name), hint, ErrorCode::NotFound);
     return std::nullopt;

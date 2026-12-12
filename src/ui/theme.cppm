@@ -1,11 +1,7 @@
-module;
-
-#include "ftxui/dom/elements.hpp"
-#include "ftxui/screen/color.hpp"
-
 export module xlings.ui:theme;
 
 import std;
+import ftxui;
 import xlings.core.glyph;
 import xlings.core.palette;
 import xlings.theme;

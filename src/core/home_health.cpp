@@ -1,7 +1,7 @@
 module xlings.core.home_health;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.core.home_config;
 

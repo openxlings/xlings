@@ -3,21 +3,20 @@
 // deleted overlay recipe, and a registration pointing at a missing directory
 // at once, while an untouched sibling package keeps working, byte for byte
 // (E2E-106 of 2026.9.12, once broken_home_isolation_test.sh; #592).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -48,8 +47,7 @@ std::string overlay_recipe(std::string_view name) {
 
 }  // namespace
 
-XTEST(BrokenHomeIsolation, FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas, .area = "xim",
-      .covers = {"BROKEN-HOME-ISOLATION"}, .requires_ = {"xlings-bin"}) {
+E2E BrokenHomeIsolation__FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas{"BrokenHomeIsolation.FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas", tag{"area:xim"}, clause{"BROKEN-HOME-ISOLATION"}, cap::xlings_bin, [] {
     hc::Program plain{ .name = "isoplain", .programs = true };
     hc::Program hookfail{ .name = "isohookfail", .uninstall = "xvm.remove(\"isohookfail\")\n    error(\"boom\")",
                           .programs = true };
@@ -57,13 +55,13 @@ XTEST(BrokenHomeIsolation, FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas, .are
                                                      {"isohookfail", hc::recipe(hookfail)}});
     const auto run = [&](std::vector<std::string> args) { return hc::in(home, "default", std::move(args)); };
     for (const auto* pkg : {"isoplain", "isohookfail"}) {
-        ASSERT_EQ(run({"install", std::string(pkg) + "@1.0.0", "-y"}).exit_code, 0) << pkg;
-        ASSERT_EQ(run({"use", pkg, "1.0.0"}).exit_code, 0) << pkg;
+        expect(fatal(eq(run({"install", std::string(pkg) + "@1.0.0", "-y"}).exit_code, 0))) << pkg;
+        expect(fatal(eq(run({"use", pkg, "1.0.0"}).exit_code, 0))) << pkg;
     }
     const auto bin = home.dir() / "subos" / "default" / "bin";
     const auto payload = home.dir() / "data" / "xpkgs" / "xim-x-isoplain" / "1.0.0";
-    ASSERT_TRUE(hc::has_shim(bin, "isoplain"));
-    ASSERT_TRUE(fs::is_directory(payload));
+    expect(fatal(static_cast<bool>(hc::has_shim(bin, "isoplain"))));
+    expect(fatal(static_cast<bool>(fs::is_directory(payload))));
     const auto before = snapshot(payload, bin);
 
     // 1. An unreadable subos.
@@ -79,10 +77,10 @@ XTEST(BrokenHomeIsolation, FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas, .are
     for (const auto* name : {"isolocal", "isolocalhealthy"}) {
         tk::write_file(src / (std::string(name) + ".lua"), overlay_recipe(name));
         const auto add = run({"config", "--add-xpkg", (src / (std::string(name) + ".lua")).string()});
-        ASSERT_EQ(add.exit_code, 0) << add.transcript();
+        expect(fatal(eq(add.exit_code, 0))) << add.transcript();
     }
     const auto overlay_file = home.dir() / "data" / "xim-pkgindex-local" / "pkgs" / "i" / "isolocal.lua";
-    ASSERT_TRUE(fs::exists(overlay_file));
+    expect(fatal(static_cast<bool>(fs::exists(overlay_file))));
     fs::remove(overlay_file);
     // 4. A real package's registration pointing at a missing directory.
     hc::edit_versions(home, [&](Json& versions) {
@@ -101,19 +99,19 @@ XTEST(BrokenHomeIsolation, FourDamagesAtOnceLeaveAnUntouchedPackageAsItWas, .are
         o.env["XLINGS_ACTIVE_SUBOS"] = "default";
         const auto shim = tk::run(o);
         hc::expect_survives("isoplain shim", shim);
-        EXPECT_TRUE(hc::has(shim.transcript(), "isoplain@1.0.0")) << shim.transcript();
+        expect(static_cast<bool>(hc::has(shim.transcript(), "isoplain@1.0.0"))) << shim.transcript();
     }
     const auto doctor = run({"self", "doctor"});
     hc::expect_survives("self doctor", doctor);
-    EXPECT_TRUE(hc::has(doctor.transcript(), "broken")) << doctor.transcript();
+    expect(static_cast<bool>(hc::has(doctor.transcript(), "broken"))) << doctor.transcript();
     hc::expect_survives("self doctor --deep", run({"self", "doctor", "--deep"}));
     const auto all = run({"list", "--all"});
     hc::expect_survives("list --all", all);
-    EXPECT_TRUE(hc::has(all.transcript(), "could not be read")) << all.transcript();
-    EXPECT_TRUE(hc::has(all.transcript(), "broken")) << all.transcript();
+    expect(static_cast<bool>(hc::has(all.transcript(), "could not be read"))) << all.transcript();
+    expect(static_cast<bool>(hc::has(all.transcript(), "broken"))) << all.transcript();
     const auto overlay = run({"config", "--list-xpkg"});
     hc::expect_survives("config --list-xpkg", overlay);
-    EXPECT_TRUE(hc::has(overlay.transcript(), "isolocalhealthy")) << overlay.transcript();
+    expect(static_cast<bool>(hc::has(overlay.transcript(), "isolocalhealthy"))) << overlay.transcript();
 
-    EXPECT_EQ(snapshot(payload, bin), before) << "isoplain's payload or this subos's shims changed";
-}
+    expect(eq(snapshot(payload, bin), before)) << "isoplain's payload or this subos's shims changed";
+}};

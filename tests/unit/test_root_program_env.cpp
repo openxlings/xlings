@@ -2,21 +2,21 @@
 // something has to be added when it runs. Arguments were; the environment its
 // recipe registered was not, and vim in a root could not find its runtime
 // files (`E1187: Failed to source defaults.vim`: $VIM is how it finds them).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.subos.root;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xvm = xlings::xvm;
 
-XTEST(RootProgramEnv, AProgramWithARegisteredEnvironmentKeepsItsShimInARoot,
-      .area = "subos", .covers = {"ROOT-PROGRAM-ENV"}) {
+UTest RootProgramEnv__AProgramWithARegisteredEnvironmentKeepsItsShimInARoot{"RootProgramEnv.AProgramWithARegisteredEnvironmentKeepsItsShimInARoot", tag{"area:subos"}, clause{"ROOT-PROGRAM-ENV"}, [] {
     auto home = tk::Home::isolated("root-program-env");
     const auto vim = home.dir() / "data/xpkgs/xim-x-vim/9.2/bin";
     const auto jq = home.dir() / "data/xpkgs/xim-x-jq/1.7/bin";
@@ -34,15 +34,14 @@ XTEST(RootProgramEnv, AProgramWithARegisteredEnvironmentKeepsItsShimInARoot,
             if (p.name == name) return p.target;
         return fs::path{};
     };
-    EXPECT_EQ(target_of("vim"), home.dir() / "bin/xlings") << "its environment is added by the shim";
-    EXPECT_EQ(target_of("jq"), jq / "jq") << "nothing to add: linked straight to the payload";
-}
+    expect(eq(target_of("vim"), home.dir() / "bin/xlings")) << "its environment is added by the shim";
+    expect(eq(target_of("jq"), jq / "jq")) << "nothing to add: linked straight to the payload";
+}};
 
 // A root's default runtime is the one its generation carries (part 3 §4):
 // usr/lib/xlings-abi/<family>, what the home's runtime indirection is inside it.
-XTEST(RootProgramEnv, ARootCarriesItsOwnRuntimeInItsGeneration,
-      .area = "subos", .covers = {"RUNTIME-SCOPE"}) {
-    if constexpr (!tk::is_linux) GTEST_SKIP() << "the runtime indirection is Linux's";
+UTest RootProgramEnv__ARootCarriesItsOwnRuntimeInItsGeneration{"RootProgramEnv.ARootCarriesItsOwnRuntimeInItsGeneration", tag{"area:subos"}, clause{"RUNTIME-SCOPE"}, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "the runtime indirection is Linux's").str());
     auto home = tk::Home::isolated("root-runtime");
     const auto glibc = home.dir() / "data/xpkgs/xim-x-glibc/2.44.3";
     tk::write_file(glibc / "lib64/ld-linux-x86-64.so.2", "loader");
@@ -52,6 +51,6 @@ XTEST(RootProgramEnv, ARootCarriesItsOwnRuntimeInItsGeneration,
     xvm::add_version(db, "ldd", "2.44.3", (glibc / "bin").string());
     const auto in = xlings::subos_root::inputs(home.dir(), home.dir() / "subos/box", xvm::Workspace{{"ldd", "2.44.3"}}, db);
     std::map<std::string, fs::path> runtime(in.runtime.begin(), in.runtime.end());
-    EXPECT_EQ(runtime["linux-x86_64-glibc/libc.so.6"], glibc / "lib64/libc.so.6");
-    EXPECT_EQ(runtime["linux-x86_64-glibc/ld-linux-x86-64.so.2"], glibc / "lib64/ld-linux-x86-64.so.2");
-}
+    expect(eq(runtime["linux-x86_64-glibc/libc.so.6"], glibc / "lib64/libc.so.6"));
+    expect(eq(runtime["linux-x86_64-glibc/ld-linux-x86-64.so.2"], glibc / "lib64/ld-linux-x86-64.so.2"));
+}};

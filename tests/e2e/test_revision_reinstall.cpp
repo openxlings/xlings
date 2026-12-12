@@ -4,20 +4,19 @@
 // and ask for a remove and an install by hand -- on every machine that had
 // the package (mcpp's completion, dropped from revision 1 to revision 0, in
 // the index CI of 2026.12.5.2).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -66,32 +65,31 @@ void publish(const tk::Home& home, const std::string& text) {
 
 }  // namespace
 
-XTEST(RevisionReinstall, ARevisionThatDropsAMemberReinstallsAndTakesItAway, .area = "xim",
-      .covers = {"REINSTALL-WITHDRAWS-DROPPED"}, .requires_ = {"xlings-bin"}) {
+E2E RevisionReinstall__ARevisionThatDropsAMemberReinstallsAndTakesItAway{"RevisionReinstall.ARevisionThatDropsAMemberReinstallsAndTakesItAway", tag{"area:xim"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, cap::xlings_bin, [] {
     auto home = hc::seeded("revision-drops-member", {{"probe", recipe(1, true)}});
     const auto completion = home.dir() / "subos" / "default" / "usr" / "share" / "bash-completion"
                             / "completions" / "probe";
     const auto first = home.xlings({"install", "probe", "-y"});
-    ASSERT_EQ(first.exit_code, 0) << first.transcript();
-    ASSERT_TRUE(fs::exists(completion)) << first.transcript();
+    expect(fatal(eq(first.exit_code, 0))) << first.transcript();
+    expect(fatal(static_cast<bool>(fs::exists(completion)))) << first.transcript();
 
     // The index publishes revision 2, whose config() registers no completion:
     // the reinstall the revision asks for succeeds, and says (with -v) what
     // it withdrew.
     publish(home, recipe(2, false));
     const auto dropped = home.xlings({"install", "probe", "-y", "-v"});
-    ASSERT_EQ(dropped.exit_code, 0) << dropped.transcript();
-    EXPECT_FALSE(hc::has(dropped.transcript(), "owned-group-incomplete")) << dropped.transcript();
-    EXPECT_TRUE(hc::has(dropped.transcript(), "no longer registers")) << dropped.transcript();
+    expect(fatal(eq(dropped.exit_code, 0))) << dropped.transcript();
+    expect(!static_cast<bool>(hc::has(dropped.transcript(), "owned-group-incomplete"))) << dropped.transcript();
+    expect(static_cast<bool>(hc::has(dropped.transcript(), "no longer registers"))) << dropped.transcript();
     std::error_code ec;
-    EXPECT_FALSE(fs::exists(fs::symlink_status(completion, ec))) << dropped.transcript();
-    EXPECT_TRUE(hc::registered(home, "probe", "1.0.0")) << dropped.transcript();
+    expect(!static_cast<bool>(fs::exists(fs::symlink_status(completion, ec)))) << dropped.transcript();
+    expect(static_cast<bool>(hc::registered(home, "probe", "1.0.0"))) << dropped.transcript();
     const auto runs = home.xlings({"list"});
-    EXPECT_TRUE(hc::has(runs.transcript(), "probe")) << runs.transcript();
+    expect(static_cast<bool>(hc::has(runs.transcript(), "probe"))) << runs.transcript();
 
     // A later revision that registers it again brings it back.
     publish(home, recipe(3, true));
     const auto restored = home.xlings({"install", "probe", "-y"});
-    ASSERT_EQ(restored.exit_code, 0) << restored.transcript();
-    EXPECT_TRUE(fs::exists(completion)) << restored.transcript();
-}
+    expect(fatal(eq(restored.exit_code, 0))) << restored.transcript();
+    expect(static_cast<bool>(fs::exists(completion))) << restored.transcript();
+}};

@@ -6,7 +6,7 @@ import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.index;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.log;
 import xlings.core.config;
 import xlings.platform;

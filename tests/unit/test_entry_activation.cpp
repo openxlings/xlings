@@ -1,7 +1,5 @@
-#include <gtest/gtest.h>
-
 import std;
-import xlings.testkit;
+import xlings.test.support;
 import xlings.platform;
 import xlings.core.config;
 import xlings.core.xself;
@@ -10,7 +8,11 @@ import mcpplibs.xpkg.executor;
 import xlings.core.xim.installer;
 import xlings.core.xim.libxpkg.types.type;
 
-TEST(EntryActivation, AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner) {
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+UTest EntryActivation__AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner{"EntryActivation.AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner", [] {
     xlings::xim::PlanNode node;
     node.name = "fixture";
     node.namespaceName = "xim";
@@ -23,28 +25,27 @@ TEST(EntryActivation, AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExist
     operation.version = "1.0.0";
     auto forged =
         xlings::xim::normalize_xpkg_registration_plan(node, {operation}, "", "/fixture", true);
-    ASSERT_FALSE(forged);
-    EXPECT_NE(forged.error().message.find("only the xlings package"), std::string::npos);
+    expect(fatal(!static_cast<bool>(forged)));
+    expect(ne(forged.error().message.find("only the xlings package"), std::string::npos));
 
     node.name = "xlings";
     node.namespaceName = "thirdparty";
     node.canonicalName = "thirdparty:xlings";
     auto other_provider = xlings::xim::normalize_xpkg_registration_plan(
         node, {operation}, "thirdparty", "/fixture", true);
-    EXPECT_FALSE(other_provider);
+    expect(!static_cast<bool>(other_provider));
 
     node.namespaceName = "xim";
     node.canonicalName = "xim:xlings";
     auto designated =
         xlings::xim::normalize_xpkg_registration_plan(node, {operation}, "", "/fixture", true);
-    ASSERT_TRUE(designated) << designated.error().message;
-    EXPECT_EQ(designated->batch.provider, "xim:xlings");
-}
+    expect(fatal(static_cast<bool>(designated))) << designated.error().message;
+    expect(eq(designated->batch.provider, "xim:xlings"));
+}};
 
 namespace {
 namespace fs = std::filesystem;
-namespace tk = xlings::testkit;
-namespace platform = xlings::platform;
+namespace tk = xlings::test;
 constexpr auto childMode = "XLINGS_TEST_BORROWED_ENTRY_CHILD";
 
 int check_borrowed_entry(std::string_view mode) {
@@ -63,7 +64,7 @@ int check_borrowed_entry(std::string_view mode) {
     const auto entry = home / "bin" / filename;
     const auto payload = home / "data/xpkgs/xim-x-xlings/2.0.0/bin" / filename;
     const auto before = tk::read_file(entry);
-    const auto identity = platform::file_identity(entry);
+    const auto identity = xlings::platform::file_identity(entry);
     if (!identity)
         return 4;
     const auto sourceHome = mode == "same" ? home : home / "missing-source-home";
@@ -72,7 +73,7 @@ int check_borrowed_entry(std::string_view mode) {
     if (!xlings::xself::replace_entry_binary(payload, entry, "xim:xlings@2.0.0", "2.0.0",
                                              {"xim:xlings", sourceHome}))
         return 6;
-    const auto after = platform::file_identity(entry);
+    const auto after = xlings::platform::file_identity(entry);
     if (!after || *after != *identity || tk::read_file(entry) != before)
         return 7;
     return 0;
@@ -84,7 +85,7 @@ struct BorrowedEntryChild {
         if (!mode || !*mode)
             return;
         const auto selected = std::string(mode);
-        platform::unset_env_variable(childMode);
+        xlings::platform::unset_env_variable(childMode);
         try {
             std::_Exit(check_borrowed_entry(selected));
         } catch (const std::exception& error) {
@@ -111,18 +112,18 @@ void expect_borrowed_entry_preserved(std::string_view mode) {
     environment[childMode] = std::string(mode);
     environment.erase("XLINGS_SUBOS_MODE");
     environment.erase("XLINGS_PROJECT_DIR");
-    const auto result = tk::run({.argv = {platform::get_executable_path().string()},
+    const auto result = tk::run({.argv = {xlings::platform::get_executable_path().string()},
                                  .env = std::move(environment),
                                  .cwd = isolated.root()});
-    EXPECT_EQ(result.exit_code, 0) << result.transcript();
-    EXPECT_EQ(tk::read_file(home / "bin" / filename), "original shared entry bytes");
+    expect(eq(result.exit_code, 0)) << result.transcript();
+    expect(eq(tk::read_file(home / "bin" / filename), "original shared entry bytes"));
 }
 } // namespace
 
-TEST(EntryActivation, SameHomeBorrowedProvenancePreservesTheSharedEntry) {
+UTest EntryActivation__SameHomeBorrowedProvenancePreservesTheSharedEntry{"EntryActivation.SameHomeBorrowedProvenancePreservesTheSharedEntry", [] {
     expect_borrowed_entry_preserved("same");
-}
+}};
 
-TEST(EntryActivation, MissingBorrowedSourcePreservesTheSharedEntryWithoutResolvingIt) {
+UTest EntryActivation__MissingBorrowedSourcePreservesTheSharedEntryWithoutResolvingIt{"EntryActivation.MissingBorrowedSourcePreservesTheSharedEntryWithoutResolvingIt", [] {
     expect_borrowed_entry_preserved("missing");
-}
+}};

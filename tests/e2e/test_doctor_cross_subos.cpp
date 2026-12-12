@@ -5,20 +5,19 @@
 // a child that hangs is a failure, not a wait (E2E-104 and E2E-110 of
 // 2026.9.12, once doctor_cross_subos_fix_test.sh and
 // doctor_cross_subos_child_timeout_test.sh; #592).
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
+import xlings.test.support.home_contract;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
-
-#include "home_contract_support.hpp"
-
 namespace hc = home_contract;
 
 namespace {
@@ -45,27 +44,26 @@ bool has_reinstall(std::string_view text) {
 
 }  // namespace
 
-XTEST(DoctorCrossSubos, AFindingOfAnotherSubosIsRepairedThere, .area = "self",
-      .covers = {"DOCTOR-CROSS-SUBOS"}, .requires_ = {"xlings-bin"}) {
+E2E DoctorCrossSubos__AFindingOfAnotherSubosIsRepairedThere{"DoctorCrossSubos.AFindingOfAnotherSubosIsRepairedThere", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("doctor-cross-subos", {{"xsf-plain", hc::recipe(xsf())}});
-    ASSERT_EQ(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0);
-    ASSERT_EQ(hc::in(home, "other", {"install", "xsf-plain@1.0.0", "-y"}).exit_code, 0);
-    ASSERT_TRUE(fs::is_directory(payload(home, "1.0.0")));
+    expect(fatal(eq(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0)));
+    expect(fatal(eq(hc::in(home, "other", {"install", "xsf-plain@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(static_cast<bool>(fs::is_directory(payload(home, "1.0.0")))));
     fs::remove_all(payload(home, "1.0.0"));
 
     // I3: another subos's broken payload does not fail this one; the report
     // names it, and --fix repairs it in its own workspace.
     const auto report = hc::in(home, "default", {"self", "doctor"});
-    EXPECT_EQ(report.exit_code, 0) << report.transcript();
-    EXPECT_TRUE(hc::has(report.transcript(), "broken payload [subos: other]")) << report.transcript();
+    expect(eq(report.exit_code, 0)) << report.transcript();
+    expect(static_cast<bool>(hc::has(report.transcript(), "broken payload [subos: other]"))) << report.transcript();
     const auto fix = hc::in(home, "default", {"self", "doctor", "--fix"});
-    EXPECT_EQ(fix.exit_code, 0) << fix.transcript();
-    EXPECT_TRUE(fs::exists(payload(home, "1.0.0") / "bin" / "xsf-plain")) << fix.transcript();
-    EXPECT_TRUE(in_workspace(home, "other", "xsf-plain"));
-    EXPECT_TRUE(hc::has(fix.transcript(), "repairing subos other")) << fix.transcript();
+    expect(eq(fix.exit_code, 0)) << fix.transcript();
+    expect(static_cast<bool>(fs::exists(payload(home, "1.0.0") / "bin" / "xsf-plain"))) << fix.transcript();
+    expect(static_cast<bool>(in_workspace(home, "other", "xsf-plain")));
+    expect(static_cast<bool>(hc::has(fix.transcript(), "repairing subos other"))) << fix.transcript();
     const auto again = hc::in(home, "default", {"self", "doctor", "--fix", "--dry-run"});
-    EXPECT_EQ(again.exit_code, 0) << again.transcript();
-    EXPECT_FALSE(hc::has_nocase(again.transcript(), "would run")) << again.transcript();
+    expect(eq(again.exit_code, 0)) << again.transcript();
+    expect(!static_cast<bool>(hc::has_nocase(again.transcript(), "would run"))) << again.transcript();
 
     // I9: an entry of the versions database no subos claims is pruned, not reinstalled.
     hc::edit_versions(home, [&](Json& versions) {
@@ -73,42 +71,40 @@ XTEST(DoctorCrossSubos, AFindingOfAnotherSubosIsRepairedThere, .area = "self",
             {"path", (payload(home, "9.9.9") / "bin").string()}};
     });
     const auto i9 = hc::in(home, "default", {"self", "doctor", "--fix", "--dry-run"});
-    EXPECT_NE(i9.exit_code, 0) << i9.transcript();
-    EXPECT_TRUE(hc::has(i9.transcript(), "prune xsf-plain@9.9.9")) << i9.transcript();
-    EXPECT_FALSE(has_reinstall(i9.transcript())) << i9.transcript();
+    expect(ne(i9.exit_code, 0)) << i9.transcript();
+    expect(static_cast<bool>(hc::has(i9.transcript(), "prune xsf-plain@9.9.9"))) << i9.transcript();
+    expect(!static_cast<bool>(has_reinstall(i9.transcript()))) << i9.transcript();
 
     // I9b: an unreadable subos might claim it: not pruned, reinstalled, and named.
     tk::write_file(home.dir() / "subos" / "ghostly" / ".xlings.json", "{garbage");
     const auto i9b = hc::in(home, "default", {"self", "doctor", "--fix", "--dry-run"});
-    EXPECT_NE(i9b.exit_code, 0) << i9b.transcript();
-    EXPECT_FALSE(hc::has(i9b.transcript(), "prune xsf-plain@9.9.9")) << i9b.transcript();
-    EXPECT_TRUE(has_reinstall(i9b.transcript())) << i9b.transcript();
-    EXPECT_TRUE(hc::has_nocase(i9b.transcript(), "ghostly")) << i9b.transcript();
-}
+    expect(ne(i9b.exit_code, 0)) << i9b.transcript();
+    expect(!static_cast<bool>(hc::has(i9b.transcript(), "prune xsf-plain@9.9.9"))) << i9b.transcript();
+    expect(static_cast<bool>(has_reinstall(i9b.transcript()))) << i9b.transcript();
+    expect(static_cast<bool>(hc::has_nocase(i9b.transcript(), "ghostly"))) << i9b.transcript();
+}};
 
 // I5: the subos that owns a finding is named "-bad": never run as a child
 // (no `--subos -bad`), reported as not run, the fix fails, verifiedBy is not written.
-XTEST(DoctorCrossSubos, ASubosNamedNoSafeTokenIsNeverRun, .area = "self",
-      .covers = {"DOCTOR-CROSS-SUBOS"}, .requires_ = {"xlings-bin"}) {
+E2E DoctorCrossSubos__ASubosNamedNoSafeTokenIsNeverRun{"DoctorCrossSubos.ASubosNamedNoSafeTokenIsNeverRun", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("doctor-cross-subos-unsafe", {{"xsf-plain", hc::recipe(xsf())}});
-    ASSERT_EQ(hc::in(home, "default", {"install", "xsf-plain@1.0.0", "-y"}).exit_code, 0);
+    expect(fatal(eq(hc::in(home, "default", {"install", "xsf-plain@1.0.0", "-y"}).exit_code, 0)));
     hc::edit_workspace(home, "default", [](Json& ws) { ws.erase("xsf-plain"); });
     fs::remove_all(payload(home, "1.0.0"));
     tk::write_file(home.dir() / "subos" / "-bad" / ".xlings.json", R"({ "workspace": { "xsf-plain": "1.0.0" } })");
 
     const auto r = hc::in(home, "default", {"self", "doctor", "--fix"});
-    EXPECT_EQ(r.exit_code, 1) << r.transcript();
-    EXPECT_TRUE(hc::has(r.transcript(), "-bad")) << r.transcript();
-    EXPECT_TRUE(hc::has_nocase(r.transcript(), "not a safe shell token")) << r.transcript();
-    EXPECT_FALSE(hc::has(r.transcript(), "--subos -bad")) << r.transcript();
-    EXPECT_TRUE(hc::verified_by(home).empty());
-}
+    expect(eq(r.exit_code, 1)) << r.transcript();
+    expect(static_cast<bool>(hc::has(r.transcript(), "-bad"))) << r.transcript();
+    expect(static_cast<bool>(hc::has_nocase(r.transcript(), "not a safe shell token"))) << r.transcript();
+    expect(!static_cast<bool>(hc::has(r.transcript(), "--subos -bad"))) << r.transcript();
+    expect(static_cast<bool>(hc::verified_by(home).empty()));
+}};
 
 // E2E-110: the repair of another subos hangs (its install() sleeps): with
 // XLINGS_DOCTOR_CHILD_TIMEOUT=1 the child is killed, the fix fails naming
 // the subos and the timeout, verifiedBy is not written, and it ends soon.
-XTEST(DoctorCrossSubos, AChildThatHangsIsAFailure, .area = "self",
-      .covers = {"DOCTOR-CROSS-SUBOS"}, .requires_ = {"xlings-bin"}) {
+E2E DoctorCrossSubos__AChildThatHangsIsAFailure{"DoctorCrossSubos.AChildThatHangsIsAFailure", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
     constexpr std::string_view kSleepy = R"LUA(package = {
     spec = "1", name = "sleepy", description = "install() hangs",
     type = "package", archs = {"x86_64", "aarch64"}, status = "stable", programs = {"sleepy"},
@@ -121,7 +117,7 @@ end
 function uninstall() return true end
 )LUA";
     auto home = hc::seeded("doctor-child-timeout", {{"sleepy", std::string(kSleepy)}});
-    ASSERT_EQ(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0);
+    expect(fatal(eq(hc::in(home, "default", {"subos", "new", "other"}).exit_code, 0)));
     hc::edit_versions(home, [&](Json& versions) {
         versions["sleepy"] = Json{{"filename", "sleepy"}, {"type", "program"},
             {"versions", Json{{"1.0.0", Json{{"kind", "program"},
@@ -133,14 +129,14 @@ function uninstall() return true end
     const std::map<std::string, std::string> env{{"XLINGS_DOCTOR_CHILD_TIMEOUT", "1"}};
 
     const auto report = hc::in(home, "default", {"self", "doctor"}, env);
-    EXPECT_TRUE(hc::has_nocase(report.transcript(), "sleepy")) << report.transcript();
+    expect(static_cast<bool>(hc::has_nocase(report.transcript(), "sleepy"))) << report.transcript();
 
     const auto start = std::chrono::steady_clock::now();
     const auto fix = hc::in(home, "default", {"self", "doctor", "--fix", "-y"}, env);
     const auto elapsed = std::chrono::steady_clock::now() - start;
-    EXPECT_LT(elapsed, std::chrono::seconds(30)) << "the hung child was never killed\n" << fix.transcript();
-    EXPECT_NE(fix.exit_code, 0) << fix.transcript();
-    EXPECT_TRUE(hc::has_nocase(fix.transcript(), "timed out")) << fix.transcript();
-    EXPECT_TRUE(hc::has(fix.transcript(), "other")) << fix.transcript();
-    EXPECT_TRUE(hc::verified_by(home).empty());
-}
+    expect(lt(elapsed, std::chrono::seconds(30))) << "the hung child was never killed\n" << fix.transcript();
+    expect(ne(fix.exit_code, 0)) << fix.transcript();
+    expect(static_cast<bool>(hc::has_nocase(fix.transcript(), "timed out"))) << fix.transcript();
+    expect(static_cast<bool>(hc::has(fix.transcript(), "other"))) << fix.transcript();
+    expect(static_cast<bool>(hc::verified_by(home).empty()));
+}};

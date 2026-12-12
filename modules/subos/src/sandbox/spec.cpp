@@ -1,7 +1,7 @@
 module xlings.subos.spec;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.subos.home_view;
 import xlings.subos.policy;
 import xlings.subos.network;

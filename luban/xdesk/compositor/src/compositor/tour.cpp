@@ -65,7 +65,7 @@ void Server::end_tour(bool done) {
     publish("tour", {{"ended", done ? "done" : "ended"}});
     // Ended before its end: the keys in one line, as before there was a tour.
     if (!done)
-        show_hint(i18n::tr("Super: apps  ·  Super+Tab: switch  ·  Super+Enter: a terminal  ·  Super+M: arrangements  ·  Super+/: every key, and changing them"), 10000);
+        show_hint(luban::i18n::tr("Super: apps  ·  Super+Tab: switch  ·  Super+Enter: a terminal  ·  Super+M: arrangements  ·  Super+/: every key, and changing them"), 10000);
 }
 
 void Server::tour_next() {
@@ -94,8 +94,8 @@ void Server::draw_tour() {
     const auto& s = steps_()[static_cast<std::size_t>(tour_at)];
     // Above the minimap where it is shown.
     const int room = logical_h() - (minimap_node && minimap_node->node.enabled ? 140 : 0);
-    tour_picture = shell::tour(ui(), big_font ? &*big_font : nullptr, theme, tour_at, tour_steps(), i18n::tr(s.title), i18n::tr(s.text),
-                               i18n::tr("Skip this step"), i18n::tr("End the tour"), logical_w(), room, scale);
+    tour_picture = shell::tour(ui(), big_font ? &*big_font : nullptr, theme, tour_at, tour_steps(), luban::i18n::tr(s.title), luban::i18n::tr(s.text),
+                               luban::i18n::tr("Skip this step"), luban::i18n::tr("End the tour"), logical_w(), room, scale);
     wlr_scene_node_set_position(&tour_node->node, static_cast<int>(tour_picture.x), static_cast<int>(tour_picture.y));
     show(tour_node, std::move(tour_picture.image), scale);
     tour_picture.image = {};

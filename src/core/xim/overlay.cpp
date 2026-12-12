@@ -1,6 +1,3 @@
-module;
-#include <ctime>
-
 module xlings.core.xim.overlay;
 
 import std;
@@ -11,7 +8,7 @@ import xlings.core.version_order;
 import xlings.core.xim.repo;
 import xlings.core.xim.index;
 import xlings.libs.sha256;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 import xlings.platform.target;
 

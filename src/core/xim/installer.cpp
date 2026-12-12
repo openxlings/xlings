@@ -3,7 +3,7 @@ module xlings.core.xim.installer;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
-import xlings.observe;
+import luban.journal;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.compat;
@@ -26,6 +26,7 @@ import xlings.core.log;
 import xlings.platform;
 import xlings.platform.target;
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.core.home.evidence;
@@ -35,7 +36,7 @@ import xlings.core.entry_binary;
 import xlings.core.elf_same_source;
 import xlings.core.closure_check;
 import xlings.core.abi;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
@@ -776,7 +777,7 @@ std::expected<void, std::string> cleanup_removed_xvm_program_artifacts(
         if (xvm::has_usable_workspace_version(currentDb, installed, target)) {
             continue;
         }
-        constexpr std::string_view shimExtension = platform::exe_suffix;
+        const std::string_view shimExtension = platform::exe_suffix();
         std::string shimName = target;
         if (!shimExtension.empty() && !shimName.ends_with(shimExtension)) {
             shimName += shimExtension;
@@ -1685,8 +1686,8 @@ void collect_hook_report_(std::string_view hook, const mcpplibs::xpkg::HookResul
 void record_finding_(std::string_view package, std::string_view version, std::string_view rule,
                      const std::string& text, const std::filesystem::path& payload) {
     log::debug("[{}@{}] {}: {}", package, version, rule, text);
-    observe::append_json(Config::paths().homeDir / "logs" / "findings.ndjson",
-        {{"ts", observe::utc_now()},
+    luban::journal::append_json(Config::paths().homeDir / "logs" / "findings.ndjson",
+        {{"ts", luban::journal::utc_now()},
          {"package", package},
          {"version", version}, {"rule", rule}, {"message", text},
          {"payload", payload.generic_string()}});
@@ -1772,7 +1773,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
         if (!projectRoot.empty()) {
             push(Config::project_manifest_path());
             push(Config::project_state_path());
-            auto subosRoot = projectRoot / ".xlings" / "subos";
+            auto subosRoot = view::ProjectPlace{projectRoot}.environments();
             std::error_code ec;
             if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
                 for (auto& entry : platform::dir_entries(subosRoot)) {
@@ -2509,7 +2510,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
                                  ? Config::paths().homeDir / ".xlings.json"
                                  : Config::project_state_path();
     const auto workspacePath = Config::workspace_config_path(false);
-    observe::Timed publishTimed(node.name + " metadata (read, save, verify)");
+    luban::journal::Timed publishTimed(node.name + " metadata (read, save, verify)");
     auto oldVersionDocument = home::read_json_for_update(versionPath);
     auto oldWorkspaceDocument = home::read_json_for_update(workspacePath);
     if (!oldVersionDocument || !oldWorkspaceDocument) {
@@ -2571,10 +2572,10 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             resolve_xpkg_filesystem_effect(effectDb, effectWorkspace, effect);
         if (!resolved || !resolved->active || !xvm::is_xlings_binary(resolved->target))
             continue;
-        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(platform::exe_suffix));
+        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(platform::exe_suffix()));
         auto sourceName = resolved->sourceName;
-        if (!sourceName.ends_with(platform::exe_suffix))
-            sourceName += platform::exe_suffix;
+        if (!sourceName.ends_with(platform::exe_suffix()))
+            sourceName += platform::exe_suffix();
         const auto source = std::filesystem::path(resolved->path) / sourceName;
         if (std::filesystem::exists(source) &&
             !xself::replace_entry_binary(source, entry, resolved->target + "@" + effect.version,
@@ -2647,7 +2648,7 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
     {
         HookHeartbeat_ heartbeat(onStatus, node.name, plan_key_(node),
                                  "config", ctx.hook_log);
-        observe::Timed timed(plan_key_(node) + " config hook");
+        luban::journal::Timed timed(plan_key_(node) + " config hook");
         hookResult = executor.run_hook(mcpplibs::xpkg::HookType::Config, ctx);
     }
     const auto hookLog = std::exchange(ctx.hook_log, {});
@@ -3970,7 +3971,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 setEnvKeys.push_back(envKey);
                 auto bdBin = (bdDir / "bin").string();
                 if (std::filesystem::exists(bdDir / "bin")) {
-                    newPath = bdBin + std::string(1, platform::PATH_SEPARATOR) + newPath;
+                    newPath = bdBin + std::string(1, platform::path_separator()) + newPath;
                 }
                 log::debug("[{}] build_dep {} -> {} (env {})",
                            node.name, bd, bdDir.string(), envKey);
@@ -3988,7 +3989,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             {
                 detail_::HookHeartbeat_ heartbeat(onStatus, node.name, planKey,
                                                   "install", ctx.hook_log);
-                observe::Timed timed(planKey + " install hook");
+                luban::journal::Timed timed(planKey + " install hook");
                 hookResult = executor.run_hook(
                     mcpplibs::xpkg::HookType::Install, ctx);
             }
@@ -4202,8 +4203,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             auto curPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
             if (!binDir.empty() && curPath.find(binDir) == std::string::npos) {
                 platform::set_env_variable("PATH",
-                    binDir + std::string(1, platform::PATH_SEPARATOR) + curPath);
-                curPath = binDir + std::string(1, platform::PATH_SEPARATOR) + curPath;
+                    binDir + std::string(1, platform::path_separator()) + curPath);
+                curPath = binDir + std::string(1, platform::path_separator()) + curPath;
             }
             // The patchelf this plan installs is the one the later nodes are
             // relocated with -- from its payload, since a home that was
@@ -4211,7 +4212,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // is not used: only this plan's.)
             if (node.name == "patchelf" && std::filesystem::is_regular_file(ctx.install_dir / "bin" / "patchelf")) {
                 platform::set_env_variable("PATH", (ctx.install_dir / "bin").string()
-                    + std::string(1, platform::PATH_SEPARATOR) + curPath);
+                    + std::string(1, platform::path_separator()) + curPath);
             }
             // elfpatch decides what would change before it looks for a tool
             // (design 2026-11-27 §9.3, libxpkg 0.0.68): files to relocate and
@@ -4219,8 +4220,10 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // tool (the tools table); nothing to relocate passes, tool or not.
             // This replaces the fail-closed guess of part 2 §2.4 G1b, which
             // refused a payload that linked the xlings glibc whether or not
-            // anything in it needed relocating.
-            auto epResult = executor.apply_elfpatch_auto();
+            // anything in it needed relocating. The node's context goes with
+            // it: a recipe with no install hook (spec 3's declarative install,
+            // placed above) ran no hook that could have handed it over.
+            auto epResult = executor.apply_elfpatch_auto(ctx);
             if (epResult.elfpatch && epResult.elfpatch->outcome == "failed") {
                 const auto& ep = *epResult.elfpatch;
                 const auto why = std::format("its ELF files could not be relocated: {}", ep.reason);
@@ -5206,7 +5209,7 @@ bool patchelf_reachable() {
     const char* path = std::getenv("PATH");
     std::string_view rest = path ? path : "";
     while (!rest.empty()) {
-        const auto c = rest.find(platform::PATH_SEPARATOR);
+        const auto c = rest.find(platform::path_separator());
         const auto dir = rest.substr(0, c);
         if (!dir.empty() && fs::exists(fs::path(std::string(dir)) / "patchelf", ec)) return true;
         if (c == std::string_view::npos) break;

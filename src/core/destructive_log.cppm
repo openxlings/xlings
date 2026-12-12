@@ -1,7 +1,7 @@
 export module xlings.core.destructive_log;
 
 import std;
-export import xlings.observe;
+export import luban.journal;
 
 // A record of every destructive operation, one NDJSON line each, in
 // `<XLINGS_HOME>/logs/destructive.ndjson`.
@@ -13,7 +13,7 @@ export import xlings.observe;
 // one ran, when, from where, or how it was confirmed -- so the loss could not
 // be attributed to any of them. The next one can.
 //
-// The record itself moved to xlings.observe.destructive (`modules/runtime`),
+// The record itself moved to luban.journal.destructive (`base/kits/journal`),
 // where the SubOS audit is written with the same journal. This module binds
 // it to THIS home and keeps the names every caller uses.
 //
@@ -21,8 +21,8 @@ export import xlings.observe;
 // written is a lost log line, not a refused deletion.
 export namespace xlings::destructive_log {
 
-using Entry = observe::destructive::Entry;
-using Size = observe::destructive::Size;
+using Entry = luban::journal::destructive::Entry;
+using Size = luban::journal::destructive::Size;
 
 // The command line of this process, recorded with every entry. Set once by
 // main(); an entry written before it is set carries an empty command.
@@ -36,12 +36,12 @@ void record(const Entry& entry) noexcept;
 // so the number in a confirmation prompt and the number in the log are
 // computed the same way.
 [[nodiscard]] inline Size measure(const std::filesystem::path& root) {
-    return observe::destructive::measure(root);
+    return luban::journal::destructive::measure(root);
 }
 
 // "2.5 GB", "812 KB", "0 B" -- for prompts and messages.
 [[nodiscard]] inline std::string human_bytes(std::uintmax_t bytes) {
-    return observe::destructive::human_bytes(bytes);
+    return luban::journal::destructive::human_bytes(bytes);
 }
 
 }  // namespace xlings::destructive_log

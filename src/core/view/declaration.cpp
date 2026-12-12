@@ -1,0 +1,222 @@
+module xlings.core.view.declaration;
+
+import std;
+import nlohmann.json;
+import xlings.platform;
+import tomlplusplus;
+
+namespace xlings::view {
+
+namespace {
+
+namespace fs = std::filesystem;
+using Json = nlohmann::json;
+
+// The keys of `xlings.toml` that are xlings' own, and the key `.xlings.json` gives each (the
+// specification's "xlings' own keys").
+constexpr std::array<std::pair<std::string_view, std::string_view>, 9> kOwn{{
+    {"workspace", "workspace"},
+    {"mirror", "mirror"},
+    {"lang", "lang"},
+    {"ui_mode", "uiMode"},
+    {"theme", "theme"},
+    {"tui", "tui"},
+    {"index_repos", "index_repos"},
+    {"resource_servers", "XLINGS_RES"},
+    {"default_index", "xim"},
+}};
+
+// Sections of the declaration chapter this xlings does not apply yet. Read and ignored, each
+// would change what a program sees without saying so ([isolation]: it would run unconfined), so
+// a file that writes one is not read (XT-23).
+constexpr std::array<std::pair<std::string_view, std::string_view>, 3> kNotYet{{
+    {"vars", "variables reach programs through the content table"},
+    {"runners", "a format's runner is selected per scope"},
+    {"isolation", "a declared isolation starts every program confined"},
+}};
+
+Json to_json_(const toml::node& node) {
+    if (const auto* table = node.as_table()) {
+        Json out = Json::object();
+        for (auto&& [key, value] : *table) out[std::string(key.str())] = to_json_(value);
+        return out;
+    }
+    if (const auto* array = node.as_array()) {
+        Json out = Json::array();
+        for (auto&& value : *array) out.push_back(to_json_(value));
+        return out;
+    }
+    if (auto s = node.value<std::string>(); s && node.is_string()) return *s;
+    if (node.is_boolean()) return *node.value<bool>();
+    if (node.is_integer()) return *node.value<std::int64_t>();
+    if (node.is_floating_point()) return *node.value<double>();
+    // A date or a time: its text, as TOML writes it.
+    std::ostringstream text;
+    node.visit([&](auto&& value) { text << value; });
+    return text.str();
+}
+
+std::string where_(const fs::path& file, const toml::node& node) {
+    return std::format("{}:{}", file.string(), node.source().begin.line);
+}
+
+// A workspace value: a version, or a table of versions by platform (XT-14).
+bool workspace_value_(const toml::node& value) {
+    if (value.is_string()) return true;
+    const auto* table = value.as_table();
+    if (!table) return false;
+    for (auto&& [key, version] : *table) {
+        const auto k = key.str();
+        if (k != "linux" && k != "macosx" && k != "windows" && k != "default") return false;
+        if (!version.is_string()) return false;
+    }
+    return true;
+}
+
+// A JSON value as toml++'s node of the same kind, put into a table or an array (toml++ writes the
+// text: its quoting, its inline and array-of-tables forms). A null declares nothing.
+void push_(toml::array& into, const Json& value);
+
+void put_(toml::table& into, std::string_view key, const Json& value) {
+    if (value.is_object()) {
+        toml::table table;
+        for (auto it = value.begin(); it != value.end(); ++it) put_(table, it.key(), *it);
+        into.insert_or_assign(key, std::move(table));
+    } else if (value.is_array()) {
+        toml::array array;
+        for (const auto& element : value) push_(array, element);
+        into.insert_or_assign(key, std::move(array));
+    } else if (value.is_string()) {
+        into.insert_or_assign(key, value.get<std::string>());
+    } else if (value.is_boolean()) {
+        into.insert_or_assign(key, value.get<bool>());
+    } else if (value.is_number_integer()) {
+        into.insert_or_assign(key, value.get<std::int64_t>());
+    } else if (value.is_number_float()) {
+        into.insert_or_assign(key, value.get<double>());
+    }
+}
+
+void push_(toml::array& into, const Json& value) {
+    if (value.is_object()) {
+        toml::table table;
+        for (auto it = value.begin(); it != value.end(); ++it) put_(table, it.key(), *it);
+        into.push_back(std::move(table));
+    } else if (value.is_array()) {
+        toml::array array;
+        for (const auto& element : value) push_(array, element);
+        into.push_back(std::move(array));
+    } else if (value.is_string()) {
+        into.push_back(value.get<std::string>());
+    } else if (value.is_boolean()) {
+        into.push_back(value.get<bool>());
+    } else if (value.is_number_integer()) {
+        into.push_back(value.get<std::int64_t>());
+    } else if (value.is_number_float()) {
+        into.push_back(value.get<double>());
+    }
+}
+
+}  // namespace
+
+std::expected<Declaration, std::string> read(const fs::path& file, Declares of) {
+    std::string content;
+    try {
+        content = platform::read_file_to_string(file.string());
+    } catch (const std::exception& e) {
+        return std::unexpected(std::format("{} could not be read: {}", file.string(), e.what()));
+    }
+    toml::table root;
+    try {
+        root = toml::parse(content, file.string());
+    } catch (const toml::parse_error& e) {
+        return std::unexpected(std::format("{}:{} is not TOML: {}; fix that line", file.string(),
+                                           e.source().begin.line, e.description()));
+    }
+    Declaration d{.file = file};
+    for (auto&& [key, value] : root) {
+        const auto k = key.str();
+        // A key of another layer is not this file's: said with where it goes.
+        if (of != Declares::Project && (k == "base" || k == "project"))
+            return std::unexpected(std::format("{}: {} is a project's key; {} stacks on nothing", where_(file, value), k,
+                                               of == Declares::Home ? "the home" : "an environment of the home"));
+        if (of == Declares::Home && k == "workspace")
+            return std::unexpected(std::format(
+                "{}: the home's tools are declared per environment, in subos/<name>/xlings.toml; move [workspace] there",
+                where_(file, value)));
+        if (of == Declares::Environment && k != "workspace"
+            && std::ranges::find(kOwn, k, &std::pair<std::string_view, std::string_view>::first) != kOwn.end())
+            return std::unexpected(std::format(
+                "{}: {} is the home's setting, in the home's xlings.toml (or `xlings config`); move it there",
+                where_(file, value), k));
+        if (k == "base") {
+            const auto name = value.value<std::string>();
+            if (!name || !value.is_string() || name->empty())
+                return std::unexpected(std::format("{}: base is a home environment's name, or \"none\"", where_(file, value)));
+            d.base = *name == "none" ? Base{Base::Kind::None, {}} : Base{Base::Kind::Named, *name};
+            continue;
+        }
+        if (k == "project") {
+            if (!value.is_boolean())
+                return std::unexpected(std::format("{}: project is true or false", where_(file, value)));
+            d.project = *value.value<bool>();
+            continue;
+        }
+        if (const auto own = std::ranges::find(kOwn, k, &std::pair<std::string_view, std::string_view>::first);
+            own != kOwn.end()) {
+            if (k == "workspace") {
+                const auto* table = value.as_table();
+                if (!table) return std::unexpected(std::format("{}: [workspace] is a table of targets", where_(file, value)));
+                for (auto&& [target, version] : *table)
+                    if (!workspace_value_(version))
+                        return std::unexpected(std::format(
+                            "{}: {}'s value is a version, or a table of versions by platform (linux, macosx, windows, default)",
+                            where_(file, version), target.str()));
+            }
+            d.settings[std::string(own->second)] = to_json_(value);
+            continue;
+        }
+        if (const auto later = std::ranges::find(kNotYet, k, &std::pair<std::string_view, std::string_view>::first);
+            later != kNotYet.end())
+            return std::unexpected(std::format(
+                "{}: [{}] is not applied by this xlings ({}); a newer xlings reads it -- `xlings self update`, "
+                "or take the section out", where_(file, value), k, later->second));
+        return std::unexpected(std::format("{}: '{}' is not a key xlings.toml has (docs/specs/xlings-toml.md)",
+                                           where_(file, value), k));
+    }
+    if (d.settings.contains("workspace") == false) d.settings["workspace"] = Json::object();
+    return d;
+}
+
+std::string legacy_local_name(const Json& legacy) {
+    for (const auto* key : {"subos", "projectSubos"})
+        if (const auto it = legacy.find(key); it != legacy.end() && it->is_string() && !it->get<std::string>().empty())
+            return it->get<std::string>();
+    return {};
+}
+
+std::expected<std::string, std::string> from_legacy(const Json& legacy) {
+    if (!legacy.is_object()) return std::unexpected("the file is not a JSON object");
+    toml::table root;
+    for (auto it = legacy.begin(); it != legacy.end(); ++it) {
+        const auto& key = it.key();
+        if (key == "subos" || key == "projectSubos") {
+            if (!legacy_local_name(legacy).empty()) root.insert_or_assign("base", "none");
+            continue;
+        }
+        if (key == "projectScope") {
+            if (it->is_boolean() && !it->get<bool>()) root.insert_or_assign("project", false);
+            continue;
+        }
+        if (key == "versions") continue;   // an older client's state, not a declaration: carried to .xlings/
+        const auto own = std::ranges::find(kOwn, key, &std::pair<std::string_view, std::string_view>::second);
+        if (own == kOwn.end()) return std::unexpected(key);
+        put_(root, own->first, *it);
+    }
+    std::ostringstream text;
+    text << "# This project's tools (docs/specs/xlings-toml.md); written from its .xlings.json\n\n"
+         << toml::toml_formatter{root} << "\n";
+    return text.str();
+}
+
+}  // namespace xlings::view

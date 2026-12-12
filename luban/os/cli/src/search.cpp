@@ -3,7 +3,7 @@
 module luban.cli;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.i18n;
 import luban.service;
 

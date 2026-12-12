@@ -1,19 +1,20 @@
-#include <gtest/gtest.h>
-
 import std;
 import xlings.core.xim.inventory;
 import xlings.core.xvm.types;
 
+import mcpplibs.mtest;
+import xlings.test.support;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
 using namespace xlings::xim;
 
-TEST(XimInventory, StoreNamesPreserveCanonicalIdentity) {
-    EXPECT_EQ(identity_from_store_name("mcpp"),
-              (std::pair<std::string, std::string>{"", "mcpp"}));
-    EXPECT_EQ(identity_from_store_name("d2x-x-mcpp"),
-              (std::pair<std::string, std::string>{"d2x", "mcpp"}));
-}
+UTest XimInventory__StoreNamesPreserveCanonicalIdentity{"XimInventory.StoreNamesPreserveCanonicalIdentity", [] {
+    expect(eq(identity_from_store_name("mcpp"), (std::pair<std::string, std::string>{"", "mcpp"})));
+    expect(eq(identity_from_store_name("d2x-x-mcpp"), (std::pair<std::string, std::string>{"d2x", "mcpp"})));
+}};
 
-TEST(XimInventory, WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible) {
+UTest XimInventory__WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible{"XimInventory.WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-{}", std::chrono::steady_clock::now()
@@ -32,30 +33,29 @@ TEST(XimInventory, WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible)
         {.name = "other",
          .installed = {{"tool", {"ns:1.2.3"}}}},
     };
-    detail::MetadataLookup metadata{std::map<std::string, detail::CatalogMetadata>{}};
-    auto records = detail::assemble_inventory(
+    xlings::xim::detail::MetadataLookup metadata{std::map<std::string, xlings::xim::detail::CatalogMetadata>{}};
+    auto records = xlings::xim::detail::assemble_inventory(
         db, workspaces, root / "xpkgs", metadata, true);
 
-    ASSERT_EQ(records.size(), 2u);
-    EXPECT_EQ(records[0].canonicalName, "ns:tool");
-    EXPECT_EQ(records[0].version, "1.2.3");
-    EXPECT_EQ(records[0].suboses,
-              (std::set<std::string>{"default", "other"}));
-    EXPECT_TRUE(records[0].inCurrentSubos);
-    EXPECT_TRUE(records[0].payloadPresent);
-    EXPECT_TRUE(records[0].active);
-    EXPECT_EQ(records[0].degradedReason, "index entry unavailable");
-    EXPECT_EQ(records[1].version, "1.2.2");
-    EXPECT_FALSE(records[1].payloadPresent);
-    EXPECT_EQ(records[1].degradedReason, "payload missing");
-    EXPECT_TRUE(std::ranges::none_of(records, [](const auto& record) {
+    expect(fatal(eq(records.size(), 2u)));
+    expect(eq(records[0].canonicalName, "ns:tool"));
+    expect(eq(records[0].version, "1.2.3"));
+    expect(eq(records[0].suboses, (std::set<std::string>{"default", "other"})));
+    expect(static_cast<bool>(records[0].inCurrentSubos));
+    expect(static_cast<bool>(records[0].payloadPresent));
+    expect(static_cast<bool>(records[0].active));
+    expect(eq(records[0].degradedReason, "index entry unavailable"));
+    expect(eq(records[1].version, "1.2.2"));
+    expect(!static_cast<bool>(records[1].payloadPresent));
+    expect(eq(records[1].degradedReason, "payload missing"));
+    expect(static_cast<bool>(std::ranges::none_of(records, [](const auto& record) {
         return record.name == "orphan";
-    }));
+    })));
 
     fs::remove_all(root);
-}
+}};
 
-TEST(XimInventory, InstallerMetadataRetainsPackagesWithoutTargets) {
+UTest XimInventory__InstallerMetadataRetainsPackagesWithoutTargets{"XimInventory.InstallerMetadataRetainsPackagesWithoutTargets", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-marker-{}",
@@ -66,18 +66,18 @@ TEST(XimInventory, InstallerMetadataRetainsPackagesWithoutTargets) {
 
     xlings::xvm::VersionDB db;
     std::vector<InventoryWorkspace> workspaces;
-    detail::MetadataLookup metadata{std::map<std::string, detail::CatalogMetadata>{}};
-    auto records = detail::assemble_inventory(
+    xlings::xim::detail::MetadataLookup metadata{std::map<std::string, xlings::xim::detail::CatalogMetadata>{}};
+    auto records = xlings::xim::detail::assemble_inventory(
         db, workspaces, root / "xpkgs", metadata, true);
 
-    ASSERT_EQ(records.size(), 1u);
-    EXPECT_EQ(records[0].canonicalName, "data-only");
-    EXPECT_EQ(records[0].version, "2.0.0");
-    EXPECT_TRUE(records[0].payloadPresent);
+    expect(fatal(eq(records.size(), 1u)));
+    expect(eq(records[0].canonicalName, "data-only"));
+    expect(eq(records[0].version, "2.0.0"));
+    expect(static_cast<bool>(records[0].payloadPresent));
     fs::remove_all(root);
-}
+}};
 
-TEST(XimInventory, MissingPayloadRootIsAnEmptyInventory) {
+UTest XimInventory__MissingPayloadRootIsAnEmptyInventory{"XimInventory.MissingPayloadRootIsAnEmptyInventory", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-empty-{}",
@@ -86,18 +86,18 @@ TEST(XimInventory, MissingPayloadRootIsAnEmptyInventory) {
 
     xlings::xvm::VersionDB db;
     std::vector<InventoryWorkspace> workspaces;
-    detail::MetadataLookup metadata{std::map<std::string, detail::CatalogMetadata>{}};
-    const auto records = detail::assemble_inventory(
+    xlings::xim::detail::MetadataLookup metadata{std::map<std::string, xlings::xim::detail::CatalogMetadata>{}};
+    const auto records = xlings::xim::detail::assemble_inventory(
         db, workspaces, root / "xpkgs", metadata, true);
 
-    EXPECT_TRUE(records.empty());
-}
+    expect(static_cast<bool>(records.empty()));
+}};
 
 // A package from a project-scoped index repo installs under the PROJECT data
 // dir. Deriving every payload path from one global store root reported all of
 // them as "degraded: payload missing" while the payload sat where the match
 // said it would.
-TEST(XimInventory, PayloadPathFollowsTheRepoScope) {
+UTest XimInventory__PayloadPathFollowsTheRepoScope{"XimInventory.PayloadPathFollowsTheRepoScope", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-scope-{}",
@@ -114,27 +114,27 @@ TEST(XimInventory, PayloadPathFollowsTheRepoScope) {
          .installed = {{"tool", {"proj:1.0.0"}}},
          .current = true},
     };
-    detail::MetadataLookup metadata{std::map<std::string, detail::CatalogMetadata>{
+    xlings::xim::detail::MetadataLookup metadata{std::map<std::string, xlings::xim::detail::CatalogMetadata>{
         {"proj-x-tool", {.namespaceName = "proj",
                          .name = "tool",
                          .canonicalName = "proj:tool",
                          .description = "project-scoped",
                          .storeRoot = projectStore}},
     }};
-    const auto records = detail::assemble_inventory(
+    const auto records = xlings::xim::detail::assemble_inventory(
         db, workspaces, globalStore, metadata, false);
 
-    ASSERT_EQ(records.size(), 1u);
-    EXPECT_EQ(records[0].canonicalName, "proj:tool");
-    EXPECT_TRUE(records[0].payloadPresent)
+    expect(fatal(eq(records.size(), 1u)));
+    expect(eq(records[0].canonicalName, "proj:tool"));
+    expect(static_cast<bool>(records[0].payloadPresent))
         << "payload path resolved against the global store: "
         << records[0].payloadPath.string();
-    EXPECT_TRUE(records[0].degradedReason.empty());
+    expect(static_cast<bool>(records[0].degradedReason.empty()));
 
     fs::remove_all(root);
-}
+}};
 
-TEST(XimInventory, ProjectStampOverridesWorkspaceCatalogStoreRoot) {
+UTest XimInventory__ProjectStampOverridesWorkspaceCatalogStoreRoot{"XimInventory.ProjectStampOverridesWorkspaceCatalogStoreRoot", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-stamp-authority-{}",
@@ -155,7 +155,7 @@ TEST(XimInventory, ProjectStampOverridesWorkspaceCatalogStoreRoot) {
          .installed = {{"tool", {"proj:1.0.0"}}},
          .current = true},
     };
-    detail::MetadataLookup metadata{std::map<std::string, detail::CatalogMetadata>{
+    xlings::xim::detail::MetadataLookup metadata{std::map<std::string, xlings::xim::detail::CatalogMetadata>{
         {"proj-x-tool", {.namespaceName = "proj",
                          .name = "tool",
                          .canonicalName = "proj:tool",
@@ -164,16 +164,16 @@ TEST(XimInventory, ProjectStampOverridesWorkspaceCatalogStoreRoot) {
     }};
     const std::array stores{projectStore, globalStore};
 
-    const auto records = detail::assemble_inventory(
+    const auto records = xlings::xim::detail::assemble_inventory(
         db, workspaces, stores, metadata, {},
-        detail::CoordinateMatch::contains);
+        xlings::xim::detail::CoordinateMatch::contains);
 
-    ASSERT_EQ(records.size(), 1u);
-    EXPECT_EQ(records[0].payloadPath, projectStore / relative);
-    EXPECT_TRUE(records[0].payloadPresent);
+    expect(fatal(eq(records.size(), 1u)));
+    expect(eq(records[0].payloadPath, projectStore / relative));
+    expect(static_cast<bool>(records[0].payloadPresent));
 
     fs::remove_all(root);
-}
+}};
 
 // ── the filtered query must not be narrower than filtering the full one ──
 //
@@ -212,7 +212,7 @@ xlings::xvm::VersionDB incoming_only_owner_db() {
 
 }  // namespace
 
-TEST(XimInventoryFilter, AFilteredQueryEqualsFilteringTheFullQuery) {
+UTest XimInventoryFilter__AFilteredQueryEqualsFilteringTheFullQuery{"XimInventoryFilter.AFilteredQueryEqualsFilteringTheFullQuery", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
         / std::format("xlings-inventory-filter-{}",
@@ -227,32 +227,32 @@ TEST(XimInventoryFilter, AFilteredQueryEqualsFilteringTheFullQuery) {
          .installed = {{"member", {"1"}}},
          .current = true},
     };
-    detail::MetadataLookup full{std::map<std::string, detail::CatalogMetadata>{}};
+    xlings::xim::detail::MetadataLookup full{std::map<std::string, xlings::xim::detail::CatalogMetadata>{}};
     const std::array roots{store};
-    const auto everything = detail::assemble_inventory(
-        db, workspaces, roots, full, {}, detail::CoordinateMatch::contains);
+    const auto everything = xlings::xim::detail::assemble_inventory(
+        db, workspaces, roots, full, {}, xlings::xim::detail::CoordinateMatch::contains);
 
     for (const auto& name : canonical_names(everything)) {
-        detail::MetadataLookup scoped{
-            std::map<std::string, detail::CatalogMetadata>{}};
-        const auto filtered = detail::assemble_inventory(
+        xlings::xim::detail::MetadataLookup scoped{
+            std::map<std::string, xlings::xim::detail::CatalogMetadata>{}};
+        const auto filtered = xlings::xim::detail::assemble_inventory(
             db, workspaces, roots, scoped, name,
-            detail::CoordinateMatch::contains);
-        EXPECT_EQ(canonical_names(filtered), std::set<std::string>{name})
+            xlings::xim::detail::CoordinateMatch::contains);
+        expect(eq(canonical_names(filtered), std::set<std::string>{name}))
             << "`list " << name << "` does not agree with filtering `list`";
     }
 
     fs::remove_all(root);
-}
+}};
 
 // The reverse walk is what makes the above hold; state it directly so a
 // regression names the mechanism instead of only the symptom.
-TEST(XimInventoryFilter, TheSkipDecisionFollowsEdgesBackwards) {
+UTest XimInventoryFilter__TheSkipDecisionFollowsEdgesBackwards{"XimInventoryFilter.TheSkipDecisionFollowsEdgesBackwards", [] {
     const auto db = incoming_only_owner_db();
-    const auto incoming = detail::build_incoming_edges(db);
-    const auto blind = detail::shallow_owner_candidates_for(
+    const auto incoming = xlings::xim::detail::build_incoming_edges(db);
+    const auto blind = xlings::xim::detail::shallow_owner_candidates_for(
         db, {"member", "1"}, nullptr);
-    const auto full = detail::shallow_owner_candidates_for(
+    const auto full = xlings::xim::detail::shallow_owner_candidates_for(
         db, {"member", "1"}, &incoming);
 
     const auto names = [](const auto& candidates) {
@@ -260,7 +260,7 @@ TEST(XimInventoryFilter, TheSkipDecisionFollowsEdgesBackwards) {
         for (const auto& c : candidates) out.insert(c.package);
         return out;
     };
-    EXPECT_FALSE(names(blind).contains("owner"))
+    expect(!static_cast<bool>(names(blind).contains("owner")))
         << "fixture no longer exercises the reverse edge";
-    EXPECT_TRUE(names(full).contains("owner"));
-}
+    expect(static_cast<bool>(names(full).contains("owner")));
+}};

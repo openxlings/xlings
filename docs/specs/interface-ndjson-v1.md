@@ -31,7 +31,7 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.17 | 2026.10.22.1 | added: `install_packages` takes `subos`: a Luban system's packages installed where it lives, with events and cancellation (feature `install_into_subos`) |
 | 1.18 | 2026.10.23.2 | added: `package_info`'s `package` carries `versions`, the platform's concrete versions newest first (feature `package_versions`, §7.6); `subos __domain-check <home>` (plumbing) tries whether this host builds a private domain at `<home>`, as making a system there starts: exit 0 or an error saying why (feature `domain_check`) |
 | 1.19 | 2026.11.23.1 | added: `self clean` keeps every payload a root under `<home>/data/roots/<owner>/` holds, and removes the dangling ones ([store roots](store-roots.md)); a program that registers roots requires this feature before it asks for a collection (feature `store_roots`) |
-| 1.20 | (next) | added: a node a gate refuses (a recipe of a newer `spec`, a target with no artifact) is an `error` with `E_UNSUPPORTED`, `refused` in `install_targets` and `install_summary`, and fails the command (feature `step_outcomes`); `install_summary.findings` and the `install_notices` data event, what the packages' hooks said (feature `hook_notices`); `update_available` after `update_packages`' sync (feature `update_available`); `E_FOREIGN_MACHINE`, a payload of another machine (rule M; feature `machine_rule`); a plan refused for nodes with no artifact for this machine is one `E_UNSUPPORTED` per request and the `install_unsupported` data event (was one `E_INVALID_INPUT` per node); a package installed by an alias (`node@lts`) is updated along it, and `update_plan` carries the `alias`; the command line's remove, local-recipe and doctor verbs as `remove_package`'s `force`/`all`/`subos` and the `local_recipes` and `self_doctor` capabilities (#593) |
+| 1.20 | (next) | added: a node a gate refuses (a recipe of a newer `spec`, a target with no artifact) is an `error` with `E_UNSUPPORTED`, `refused` in `install_targets` and `install_summary`, and fails the command (feature `step_outcomes`); `install_summary.findings` and the `install_notices` data event, what the packages' hooks said (feature `hook_notices`); `update_available` after `update_packages`' sync (feature `update_available`); `E_FOREIGN_MACHINE`, a payload of another machine (rule M; feature `machine_rule`); a plan refused for nodes with no artifact for this machine is one `E_UNSUPPORTED` per request and the `install_unsupported` data event (was one `E_INVALID_INPUT` per node); a package installed by an alias (`node@lts`) is updated along it, and `update_plan` carries the `alias`; the command line's remove, local-recipe and doctor verbs as `remove_package`'s `force`/`all`/`subos` and the `local_recipes` and `self_doctor` capabilities (#593); the `diagnostic` data event: every note, warning and refusal a capability says, as its whole record (feature `diagnostics`, §6.3.3) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -446,7 +446,7 @@ have reported start and end.
 
 The rate is limited: at most one event per `stream` every 100 ms, nothing
 repeated while the state is unchanged, and the last event (every task
-`finished`) is always sent. An index fetched as an artefact sends a `finished`
+`finished`) is always sent, once: a client may close the stream on it. An index fetched as an artefact sends a `finished`
 event when the fetch completes, whether or not the size was known during it.
 
 | Field | Type | Meaning |
@@ -461,6 +461,25 @@ event when the fetch completes, whether or not the size was known during it.
 | elapsedSec | number | seconds since this refresh / install began |
 | sizesReady | boolean | whether totals are known (not before the server's response headers) |
 | prevLines | number | deprecated (always 0 since 1.3, removed in 2.0). In 1.2 it was the previous frame's line count — renderer state; 1.3 clients ignore it |
+
+#### 6.3.3 `diagnostic` (feature `diagnostics`)
+
+Every note, warning and refusal a capability says reaches the client as the object it is, not only
+as a `log` line: one shape for xlings and Luban (`luban.diag`).
+
+```json
+{"kind":"data","dataKind":"diagnostic","payload":{"level":"error","code":"xvm.pinned_version_missing","summary":"the declared version of llvm is not installed","source":"project xlings.toml, [deps] llvm","facts":[{"label":"declared","value":"22.1.8"}],"actions":[{"label":"install it","command":"xlings install"}],"nothingChanged":true}}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| level | string | `note` / `warn` / `error` |
+| code | string | stable, searchable: what the client branches on |
+| summary | string | one line: what happened |
+| source | string | where the constraint came from (absent when not known) |
+| facts | array | `{label, value}`: what the judgement rests on |
+| actions | array | `{label, command}`: each way out, its command runnable as written |
+| nothingChanged | bool | the stored state was left as it was |
 
 ### 6.4 `prompt`
 

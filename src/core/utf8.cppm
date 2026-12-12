@@ -1,7 +1,7 @@
 export module xlings.core.utf8;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 
 namespace xlings::utf8 {
 

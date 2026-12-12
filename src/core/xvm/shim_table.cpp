@@ -13,20 +13,12 @@ import xlings.platform;
 
 namespace xlings::xvm {
 
-namespace {
-
-// Compile-time platform choice, expressed to the COMPILER rather than to the
-// preprocessor: with `if constexpr` / a constexpr ternary both arms are still
-// type-checked on every target, so a change that breaks the arm this build does
-// not take fails here instead of in the other platform's CI run.
-constexpr std::string_view kShimExt =
-    platform::OS_NAME == "windows" ? ".exe" : "";
-
-} // namespace
-
+// The running system's executable suffix (mcpplibs.os' conventions): an image
+// names its shims as the system it was loaded upon does.
 std::string shim_filename(std::string_view name) {
     std::string fn(name);
-    if (!kShimExt.empty() && !fn.ends_with(kShimExt)) fn += kShimExt;
+    const auto ext = platform::exe_suffix();
+    if (!ext.empty() && !fn.ends_with(ext)) fn += ext;
     return fn;
 }
 

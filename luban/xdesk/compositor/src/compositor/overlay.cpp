@@ -32,7 +32,7 @@ namespace config = xdesk::config;
 namespace {
 
 std::string_view rule_label_(layout::Rule r, bool zh) {
-    return r == layout::Rule::stack ? i18n::tr("Stack") : i18n::tr("Tile");
+    return r == layout::Rule::stack ? luban::i18n::tr("Stack") : luban::i18n::tr("Tile");
 }
 
 }  // namespace
@@ -81,12 +81,12 @@ void Server::load_person() {
             const auto why = st ? openwx::validate(*st).front() : st.error();
             const auto kept = config::keep_aside(config::wuxian_file(env));
             log(std::format("wuxian: {} (started as new; {})", why, kept ? "the file is kept as " + kept->string() : kept.error()));
-            show_hint(i18n::tr("The workspaces of before could not be read: started as new (the file is kept beside it)"), 8000);
+            show_hint(luban::i18n::tr("The workspaces of before could not be read: started as new (the file is kept beside it)"), 8000);
         }
     }
     if (state.hinted && state.keys_seen < 2) {
         // Someone who knew the keys before (design 2026-10-20 §12.2): what changed, once.
-        show_hint(i18n::tr("New keys: Super+F maximizes (float: Super+Shift+Space)  ·  Super+P on top  ·  Alt+Tab the windows  ·  Super+/ all of them"), 12000);
+        show_hint(luban::i18n::tr("New keys: Super+F maximizes (float: Super+Shift+Space)  ·  Super+P on top  ·  Alt+Tab the windows  ·  Super+/ all of them"), 12000);
         state.keys_seen = 2;
         save_state();
     }
@@ -237,7 +237,7 @@ void Server::act(Action a) {
             return;
         case Action::new_workspace: {
             const int made = lay.add_workspace(lay.options().rule);
-            if (made == 0) { show_hint(i18n::tr("Nine workspaces are as many as there are"), 3000); return; }
+            if (made == 0) { show_hint(luban::i18n::tr("Nine workspaces are as many as there are"), 3000); return; }
             if (wuxian()) { lay.frame_workspace(made); ws_selected = made; arrange(); }
             else switch_workspace(made);
             remember_arrangement();
@@ -360,14 +360,14 @@ void Server::draw_overlay() {
             // Super held a second (design 2026-10-20 §12.4): the keys used
             // most, the first chord of each; the rest are Super+/'s.
             std::vector<shell::SheetRow> rows;
-            rows.push_back({"Super", std::string(i18n::tr("Applications"))});
+            rows.push_back({"Super", std::string(luban::i18n::tr("Applications"))});
             for (const auto a : {Action::switch_apps, Action::windows, Action::terminal, Action::maximize, Action::close,
                                  Action::arrangements, Action::settings, Action::keys}) {
                 const auto chords = keys.chords(a);
                 const auto* info = &*std::ranges::find(actions(), a, &ActionInfo::action);
-                if (!chords.empty()) rows.push_back({chord_text(chords.front()), std::string(i18n::tr(info->en))});
+                if (!chords.empty()) rows.push_back({chord_text(chords.front()), std::string(luban::i18n::tr(info->en))});
             }
-            overlay_picture = shell::sheet(ui(), big_font ? &*big_font : nullptr, theme, i18n::tr("The keys used most"), rows,
+            overlay_picture = shell::sheet(ui(), big_font ? &*big_font : nullptr, theme, luban::i18n::tr("The keys used most"), rows,
                                            w, h, zh, scale);
             break;
         }
@@ -375,7 +375,7 @@ void Server::draw_overlay() {
         case Overlay::naming: draw_naming(); break;
         case Overlay::menu: {
             std::vector<shell::MenuEntry> entries;
-            // `label` in the person's language (i18n::tr), or a name as it is.
+            // `label` in the person's language (luban::i18n::tr), or a name as it is.
             auto item = [&](std::string_view label, std::string act, bool checked = false) {
                 entries.push_back({.label = std::string(label), .checked = checked});
                 menu_actions.push_back(std::move(act));
@@ -387,17 +387,17 @@ void Server::draw_overlay() {
                 if (menu_of == MenuOf::workspace) {
                     const auto* w = lay.workspace_info(menu_workspace);
                     if (!w) { close_overlay(false); return; }
-                    item(i18n::tr("Go in"), "enter");
-                    item(i18n::tr("Name…"), "rename");
+                    item(luban::i18n::tr("Go in"), "enter");
+                    item(luban::i18n::tr("Name…"), "rename");
                     line();
-                    item(i18n::tr("Tile"), "rule:tile", w->rule == layout::Rule::tile);
-                    item(i18n::tr("Stack"), "rule:stack", w->rule == layout::Rule::stack);
-                    item(i18n::tr("Another colour"), "color");
-                    item(i18n::tr("Half size on WuXian"), "scale:0.5", std::abs(w->scale - 0.5) < 1e-3);
-                    item(i18n::tr("Full size on WuXian"), "scale:1", std::abs(w->scale - 1) < 1e-3);
-                    item(i18n::tr("Collapsed (its label only)"), "collapse", w->collapsed);
+                    item(luban::i18n::tr("Tile"), "rule:tile", w->rule == layout::Rule::tile);
+                    item(luban::i18n::tr("Stack"), "rule:stack", w->rule == layout::Rule::stack);
+                    item(luban::i18n::tr("Another colour"), "color");
+                    item(luban::i18n::tr("Half size on WuXian"), "scale:0.5", std::abs(w->scale - 0.5) < 1e-3);
+                    item(luban::i18n::tr("Full size on WuXian"), "scale:1", std::abs(w->scale - 1) < 1e-3);
+                    item(luban::i18n::tr("Collapsed (its label only)"), "collapse", w->collapsed);
                     line();
-                    item(i18n::tr("Remove the workspace"), "delete");
+                    item(luban::i18n::tr("Remove the workspace"), "delete");
                 } else if (menu_of == MenuOf::bookmarks) {
                     // A bookmark's "+N": the covered items not shown.
                     for (const auto& [window, ws] : menu_more) {
@@ -406,19 +406,19 @@ void Server::draw_overlay() {
                             const auto name = mv ? name_of(*mv) : std::string("?");
                             item(name, std::format("bm:w:{}", window));
                         } else if (const auto* w = lay.workspace_info(ws)) {
-                            item(w->name.empty() ? i18n::trf("Workspace {}", w->id) : std::format("{} · {}", w->id, w->name), std::format("bm:s:{}", ws));
+                            item(w->name.empty() ? luban::i18n::trf("Workspace {}", w->id) : std::format("{} · {}", w->id, w->name), std::format("bm:s:{}", ws));
                         }
                     }
                 } else if (menu_of == MenuOf::plane) {
-                    item(i18n::tr("A tiled workspace here"), "new:tile");
-                    item(i18n::tr("A stacked workspace here"), "new:stack");
+                    item(luban::i18n::tr("A tiled workspace here"), "new:tile");
+                    item(luban::i18n::tr("A stacked workspace here"), "new:stack");
                     line();
-                    item(i18n::tr("Tidy the workspaces up (one row)"), "tidy");
-                    item(i18n::tr("Show everything"), "show-all");
+                    item(luban::i18n::tr("Tidy the workspaces up (one row)"), "tidy");
+                    item(luban::i18n::tr("Show everything"), "show-all");
                 } else {
-                    item(i18n::tr("Terminal"), "terminal");
-                    item(i18n::tr("Settings"), "settings");
-                    item(i18n::tr("The WuXian view"), "wuxian");
+                    item(luban::i18n::tr("Terminal"), "terminal");
+                    item(luban::i18n::tr("Settings"), "settings");
+                    item(luban::i18n::tr("The WuXian view"), "wuxian");
                 }
                 overlay_picture = shell::menu(ui(), theme, entries, overlay_picture.x, overlay_picture.y, w, h, scale);
                 break;
@@ -434,23 +434,23 @@ void Server::draw_overlay() {
                 menu_actions.push_back(std::move(act));
             };
             auto sep = [&] { items.push_back({.separator = true}); menu_actions.push_back(""); };
-            add(i18n::tr("Maximize / restore"), "maximize", lay.maximized(v->id));
-            add(i18n::tr("Float / put back"), "float", lay.floating(v->id));
-            add(i18n::tr("Always on top"), "pin", lay.pinned(v->id));
-            add(i18n::tr("On every workspace"), "sticky", lay.sticky(v->id));
+            add(luban::i18n::tr("Maximize / restore"), "maximize", lay.maximized(v->id));
+            add(luban::i18n::tr("Float / put back"), "float", lay.floating(v->id));
+            add(luban::i18n::tr("Always on top"), "pin", lay.pinned(v->id));
+            add(luban::i18n::tr("On every workspace"), "sticky", lay.sticky(v->id));
             sep();
             for (const int k : lay.workspaces())
-                add(i18n::trf("To workspace {}", k), std::format("ws:{}", k), lay.workspace_of(v->id) == k);
-            add(i18n::tr("Onto WuXian (a free window)"), "wuxian", lay.is_free(v->id));
-            if (lay.is_free(v->id) && wuxian()) add(i18n::tr("Collapsed (its title bar only)"), "collapse", lay.collapsed(v->id));
+                add(luban::i18n::trf("To workspace {}", k), std::format("ws:{}", k), lay.workspace_of(v->id) == k);
+            add(luban::i18n::tr("Onto WuXian (a free window)"), "wuxian", lay.is_free(v->id));
+            if (lay.is_free(v->id) && wuxian()) add(luban::i18n::tr("Collapsed (its title bar only)"), "collapse", lay.collapsed(v->id));
             if (app) {
                 sep();
-                add(i18n::tr("Always floating (this app)"), "rule:float", rule.floating);
-                add(i18n::tr("Always on this workspace (this app)"), "rule:workspace", rule.workspace.has_value());
-                add(i18n::tr("Remember size and place (this app)"), "rule:rect", rule.rect.has_value());
+                add(luban::i18n::tr("Always floating (this app)"), "rule:float", rule.floating);
+                add(luban::i18n::tr("Always on this workspace (this app)"), "rule:workspace", rule.workspace.has_value());
+                add(luban::i18n::tr("Remember size and place (this app)"), "rule:rect", rule.rect.has_value());
             }
             sep();
-            add(i18n::tr("Close"), "close");
+            add(luban::i18n::tr("Close"), "close");
             overlay_picture = shell::menu(ui(), theme, items, overlay_picture.x, overlay_picture.y, w, h, scale);
             break;
         }

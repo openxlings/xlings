@@ -1,19 +1,19 @@
-module;
-#include <cstdio>
-
 module xlings.core.cmdprocessor;
 
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import mcpplibs.mwrap.libc.macros;
 import xlings.core.log;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.subos;
 import xlings.platform;
 import xlings.runtime;
 import xlings.core.xself;
 import mcpplibs.xpkg.executor;
+
+using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::cmdprocessor {
 
@@ -323,16 +323,16 @@ int CommandProcessor::run(int argc, char* argv[]) {
     }
 
     log::error("Unknown command: {}", cmd);
-    std::println(stdout, "Use 'xlings help' for usage information");
+    std::println(stdout(), "Use 'xlings help' for usage information");
     return 1;
 }
 
 int CommandProcessor::print_help() const {
-    std::println(stdout, "xlings version: {}\n", Info::VERSION);
-    std::println(stdout, "Usage: $ xlings [command] [target] [options]\n");
-    std::println(stdout, "Commands:");
+    std::println(stdout(), "xlings version: {}\n", Info::VERSION);
+    std::println(stdout(), "Usage: $ xlings [command] [target] [options]\n");
+    std::println(stdout(), "Commands:");
     for (const auto& c : commands_) {
-        std::println(stdout, "\t {:12}\t{}", c.name, c.description);
+        std::println(stdout(), "\t {:12}\t{}", c.name, c.description);
     }
     return 0;
 }

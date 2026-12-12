@@ -2,15 +2,16 @@
 // X10) are capabilities too: remove's --all/--subos/--all-subos/--force as
 // remove_package's fields, --list-xpkg/--remove-xpkg/--clear-xpkg as
 // local_recipes, self doctor's --fix/--subos/--show-ok as self_doctor.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -27,8 +28,7 @@ Json data_(const tk::RunResult& r, std::string_view kind) {
 
 }  // namespace
 
-XTEST(InterfaceCliVerbs, TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities, .area = "interface",
-      .covers = {"INTERFACE-CLI-VERBS"}, .requires_ = {"xlings-bin"}) {
+E2E InterfaceCliVerbs__TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities{"InterfaceCliVerbs.TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities", tag{"area:interface"}, clause{"INTERFACE-CLI-VERBS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("interface-cli-verbs");
     const auto primary = home.root() / "primary";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -41,20 +41,20 @@ XTEST(InterfaceCliVerbs, TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabiliti
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // The fields and the capabilities, as a client reads them.
     const auto listed = Json::parse(home.xlings({"interface", "--list"}).out, nullptr, false);
-    ASSERT_TRUE(listed.is_object());
+    expect(fatal(static_cast<bool>(listed.is_object())));
     std::map<std::string, Json> schemas;
     for (const auto& c : listed["capabilities"])
         schemas[c.value("name", "")] = c.value("inputSchema", Json::object());
     for (const auto* field : {"force", "all", "subos", "older_than", "dry_run"})
-        EXPECT_TRUE(schemas["remove_package"]["properties"].contains(field)) << field;
-    ASSERT_TRUE(schemas.contains("local_recipes"));
-    ASSERT_TRUE(schemas.contains("self_doctor"));
+        expect(static_cast<bool>(schemas["remove_package"]["properties"].contains(field))) << field;
+    expect(fatal(static_cast<bool>(schemas.contains("local_recipes"))));
+    expect(fatal(static_cast<bool>(schemas.contains("self_doctor"))));
     for (const auto* field : {"fix", "dry_run", "deep", "show_ok", "subos"})
-        EXPECT_TRUE(schemas["self_doctor"]["properties"].contains(field)) << field;
+        expect(static_cast<bool>(schemas["self_doctor"]["properties"].contains(field))) << field;
 
     // A local recipe, listed, then removed.
     const auto file = home.root() / "mine.lua";
@@ -62,18 +62,18 @@ XTEST(InterfaceCliVerbs, TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabiliti
 package = { spec = '1', name = 'mine', type = 'package', archs = { 'x86_64', 'aarch64' },
     xpm = { linux = { ['1.0.0'] = {} }, macosx = { ['1.0.0'] = {} }, windows = { ['1.0.0'] = {} } } }
 )LUA");
-    ASSERT_EQ(home.xlings({"config", "--add-xpkg", file.string()}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"config", "--add-xpkg", file.string()}).exit_code, 0)));
     const auto list = home.xlings({"interface", "local_recipes", "--args", R"({"action":"list"})"});
     const auto recipes = data_(list, "local_recipes")["recipes"];
-    ASSERT_EQ(recipes.size(), 1u) << list.transcript();
-    EXPECT_EQ(recipes[0]["name"], "mine");
-    EXPECT_EQ(recipes[0]["status"], "unique");
+    expect(fatal(eq(recipes.size(), 1u))) << list.transcript();
+    expect(eq(recipes[0]["name"], "mine"));
+    expect(eq(recipes[0]["status"], "unique"));
     const auto removed = home.xlings({"interface", "local_recipes", "--args", R"({"action":"remove","name":"mine"})"});
-    EXPECT_NE(removed.out.find("\"exitCode\":0"), std::string::npos) << removed.transcript();
+    expect(ne(removed.out.find("\"exitCode\":0"), std::string::npos)) << removed.transcript();
     const auto after = home.xlings({"interface", "local_recipes", "--args", R"({"action":"list"})"});
-    EXPECT_TRUE(data_(after, "local_recipes")["recipes"].empty()) << after.transcript();
+    expect(static_cast<bool>(data_(after, "local_recipes")["recipes"].empty())) << after.transcript();
 
     // The doctor, scoped to a subos.
     const auto doctor = home.xlings({"interface", "self_doctor", "--args", R"({"subos":"default"})"});
-    EXPECT_NE(doctor.out.find("\"exitCode\""), std::string::npos) << doctor.transcript();
-}
+    expect(ne(doctor.out.find("\"exitCode\""), std::string::npos)) << doctor.transcript();
+}};

@@ -5,7 +5,6 @@
 #
 #   fat_home_test.sh <release tarball> <a vfat mount point>
 #
-# xtest: covers=ATOMIC-PUBLICATION requires=linux,sudo
 set -euo pipefail
 tarball="${1:?usage: fat_home_test.sh <release tarball> <vfat mount>}"
 mount="${2:?usage: fat_home_test.sh <release tarball> <vfat mount>}"

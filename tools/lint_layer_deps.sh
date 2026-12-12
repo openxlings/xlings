@@ -14,7 +14,6 @@
 # upward is a build that compiles today and cannot be split tomorrow -- the
 # SubOS core reaching for the package manager is exactly what `Ports` exists
 # to prevent, and nothing else would notice until the split.
-# xtest: covers=LAYOUT-DEPS,LAYOUT-SPECS,LUBAN-ARCH-DEPS requires=
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,6 +28,13 @@ imports() {
     | sed -E 's/^([^:]+):([0-9]+):[[:space:]]*(export[[:space:]]+)?import[[:space:]]+([A-Za-z0-9_.]+).*/\1:\2 \4/' || true
 }
 
+# base/kits/<name>: the kits xlings and Luban both link (base/README.md), by the same rule. Their
+# modules begin with `luban.` (D44) and are what every kit may import.
+base_modules=""
+if [ -d base ]; then
+  base_modules="$(grep -rhoE '^export module [A-Za-z0-9_.]+' base --include='*.cppm' | awk '{print $3}' | tr -d ';' | sort -u | tr '\n' ' ')"
+fi
+is_base() { local m="$1" b; for b in $base_modules; do [ "$m" = "$b" ] && return 0; done; return 1; }
 # The frontend's module roots: everything src/ exports.
 frontend_roots=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' src 2>/dev/null \
                  | awk '{print $3}' | sort -u)
@@ -40,6 +46,7 @@ is_frontend() {
 
 while read -r where module; do
   [ -n "${module:-}" ] || continue
+  is_base "$module" && continue   # base is what xlings and Luban both link (base/README.md)
   case "$module" in luban|luban.*) report "${where%%:*}" "modules/ imports $module ($where): modules/ is shared and may not depend on luban/" ;; esac
   if is_frontend "$module"; then
     report "${where%%:*}" "modules/ imports the frontend module $module ($where): pass what is needed through Ports"
@@ -57,7 +64,8 @@ fi
 
 while read -r where module; do
   [ -n "${module:-}" ] || continue
-  case "$module" in luban|luban.*) report "${where%%:*}" "src/ imports $module ($where): xlings never links Luban; move what both need to modules/" ;; esac
+  is_base "$module" && continue
+  case "$module" in luban|luban.*) report "${where%%:*}" "src/ imports $module ($where): xlings never links Luban; move what both need to modules/ or base/" ;; esac
 done < <(imports src)
 
 # luban/ holds four kinds of package (Luban OS part 4 §4; design 2026-10-19
@@ -94,7 +102,7 @@ if [ -d luban/specs ]; then
   done
 fi
 is_spec() { local m="${1%%.*}" r; for r in $spec_roots; do [ "$m" = "$r" ] && return 0; done; return 1; }
-for project in luban/kits luban/services luban/xdesk; do
+for project in base/kits luban/kits luban/services luban/xdesk; do
   [ -d "$project" ] || continue
   while read -r where module; do
     [ -z "${module:-}" ] && continue
@@ -104,6 +112,7 @@ for project in luban/kits luban/services luban/xdesk; do
       wlroots|wlroots.*|freedesktop.*|compat.*) continue ;;
     esac
     is_spec "$module" && continue
+    is_base "$module" && continue
     case "$module" in
       xlings|xlings.*|luban|luban.*) report "${where%%:*}" "$project imports $module ($where): it is reusable on its own -- the standard library, specifications, kits and their C libraries, never xlings or Luban" ;;
     esac

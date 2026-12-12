@@ -6,8 +6,8 @@ import std;
 import xlings.platform;
 import xbus.router;
 import telemetry;
-import xlings.libs.json;
-import xlings.observe;
+import nlohmann.json;
+import luban.journal;
 import luban.service;
 
 namespace luban::vm {
@@ -21,7 +21,7 @@ fs::path luban_binary(const fs::path& home) {
     const auto self = platform::get_executable_path();
     std::error_code ec;
     if (self.filename().string().starts_with("luban") && !self.filename().string().starts_with("luban-os")) return self;
-    const auto exe = std::string(platform::exe_suffix);
+    const auto exe = std::string(platform::exe_suffix());
     for (const auto& candidate : {self.parent_path() / ("luban" + exe), home / "bin" / ("luban" + exe)})
         if (fs::is_regular_file(candidate, ec)) return candidate;
     return self;
@@ -57,7 +57,7 @@ bool desktop_control_allowed(const fs::path& home, std::string_view actor, std::
         const auto log = home / "logs" / "openbus" / "desktop-control.ndjson";
         std::error_code ec;
         fs::create_directories(log.parent_path(), ec);
-        std::ofstream(log, std::ios::app) << nlohmann::json{{"t", xlings::observe::utc_now()}, {"actor", actor}, {"system", system},
+        std::ofstream(log, std::ios::app) << nlohmann::json{{"t", luban::journal::utc_now()}, {"actor", actor}, {"system", system},
                                                             {"path", path}, {"op", op}, {"allowed", ok}}.dump() << "\n";
         return ok;
     };

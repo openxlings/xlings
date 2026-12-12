@@ -7,9 +7,9 @@
 module luban.os;
 
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
-import xlings.observe;
+import luban.journal;
 import luban.service;
 import luban.vm;
 import luban.desktop.host;
@@ -54,7 +54,7 @@ struct Tray {
 
     void log(std::string_view what) const {
         std::ofstream(home / "logs" / "luban-os-tray.log", std::ios::app)
-            << std::format("{} {}\n", xlings::observe::utc_now(), what);
+            << std::format("{} {}\n", luban::journal::utc_now(), what);
     }
 
     void tell(Client& c, const Json& m) { (void)c.stream.send_all(m.dump() + "\n", 500ms); }

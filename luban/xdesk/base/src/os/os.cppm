@@ -86,3 +86,11 @@ bool terminate(int pid);
 bool kill(int pid);
 
 }  // namespace xdesk::os
+
+// What Linux and macOS answer apart, for the POSIX side (os_linux.cpp, os_macos.cpp).
+namespace xdesk::os::detail {
+int receive_flags();            // MSG_CMSG_CLOEXEC, or 0
+int send_flags();               // MSG_NOSIGNAL, or 0
+int anonymous_file();           // a memfd, or -1
+char** environment_block();     // environ, or _NSGetEnviron()
+}  // namespace xdesk::os::detail

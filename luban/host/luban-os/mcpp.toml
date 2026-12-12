@@ -16,11 +16,13 @@ kind = "bin"
 main = "src/main.cpp"
 
 [dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 i18n               = { path = "../../../modules/i18n" }
 luban-compat = { path = "../../os/compat" }
 libs               = { path = "../../../modules/libs" }
 platform           = { path = "../../../modules/platform" }
 runtime            = { path = "../../../modules/runtime" }
+luban.journal      = { path = "../../../base/kits/journal" }
 subos              = { path = "../../../modules/subos" }
 luban-service      = { path = "../../os/service" }
 luban-vm           = { path = "../../os/vm" }
@@ -33,9 +35,7 @@ tray               = { path = "../../kits/tray" }
 opensal-wlr        = { path = "../../kits/opensal-wlr" }
 xbus               = { path = "../../services/xbus" }
 openbus            = { path = "../../specs/openbus" }
-
-[dependencies.compat]
-imgui = "1.92.8-docking"
+compat.imgui = "1.92.8-docking"
 
 # A library the program does not call stays out of NEEDED, as xdesk's does: a
 # header-only compat package that the index builds as a shared anchor

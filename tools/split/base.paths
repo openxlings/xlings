@@ -1,0 +1,5 @@
+# What the shared base repository (luban-os/base) is made of, from xlings' split branch.
+# git filter-repo --paths-from-file syntax: a line keeps a path; `old==>new` renames it
+# (a rename does not select: a kept path is listed, then renamed).
+base/
+base/==>

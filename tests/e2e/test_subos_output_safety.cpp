@@ -1,51 +1,50 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
 
 void expect_no_staging(const fs::path& dir) {
     for (const auto& entry : fs::directory_iterator(dir))
-        EXPECT_FALSE(entry.path().filename().string().starts_with(".xlings-stage-"));
+        expect(!static_cast<bool>(entry.path().filename().string().starts_with(".xlings-stage-")));
 }
 
 }  // namespace
 
-XTEST(SubosOutputSafety, PackPreservesExistingDirectoriesAndRefusesExistingArchives,
-      .area = "subos", .covers = {"OUTPUT-PRESERVE"}, .requires_ = {"xlings-bin"}) {
+E2E SubosOutputSafety__PackPreservesExistingDirectoriesAndRefusesExistingArchives{"SubosOutputSafety.PackPreservesExistingDirectoriesAndRefusesExistingArchives", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("pack-safety");
     const auto created = home.xlings({"subos", "new", "box"});
-    ASSERT_EQ(created.exit_code, 0) << created.transcript();
+    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto out = home.root() / "out";
     tk::write_file(out / "bundle-1/user.txt", "keep directory");
     auto packed = home.xlings({"subos", "pack", "box", "--as", "demo:bundle@1", "--out", out.string()});
-    ASSERT_EQ(packed.exit_code, 0) << packed.transcript();
-    EXPECT_EQ(tk::read_file(out / "bundle-1/user.txt"), "keep directory");
-    EXPECT_TRUE(fs::is_regular_file(out / "bundle-1.tar.gz"));
+    expect(fatal(eq(packed.exit_code, 0))) << packed.transcript();
+    expect(eq(tk::read_file(out / "bundle-1/user.txt"), "keep directory"));
+    expect(static_cast<bool>(fs::is_regular_file(out / "bundle-1.tar.gz")));
     const auto archive = tk::read_file(out / "bundle-1.tar.gz");
     auto again = home.xlings({"subos", "pack", "box", "--as", "demo:bundle@1", "--out", out.string()});
-    EXPECT_NE(again.exit_code, 0) << again.transcript();
-    EXPECT_NE(again.transcript().find("output already exists"), std::string::npos);
-    EXPECT_EQ(tk::read_file(out / "bundle-1.tar.gz"), archive);
+    expect(ne(again.exit_code, 0)) << again.transcript();
+    expect(ne(again.transcript().find("output already exists"), std::string::npos));
+    expect(eq(tk::read_file(out / "bundle-1.tar.gz"), archive));
     expect_no_staging(out);
-}
+}};
 
-XTEST(SubosOutputSafety, PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFailure,
-      .area = "subos", .covers = {"OUTPUT-PRESERVE", "TOOL-RESOLVE"}, .requires_ = {"xlings-bin"}) {
+E2E SubosOutputSafety__PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFailure{"SubosOutputSafety.PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFailure", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, clause{"TOOL-RESOLVE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("pack-errors");
-    ASSERT_EQ(home.xlings({"subos", "new", "box"}).exit_code, 0);
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto out = home.root() / "out";
     fs::create_directory(out);
     for (const auto& spec : {"demo:../escape@1", "demo:bundle@../escape", "demo:bundle@1@2"}) {
         const auto r = home.xlings({"subos", "pack", "box", "--as", spec, "--out", out.string()});
-        EXPECT_NE(r.exit_code, 0) << spec << ": " << r.transcript();
+        expect(ne(r.exit_code, 0)) << spec << ": " << r.transcript();
     }
-    EXPECT_TRUE(fs::is_empty(out));
+    expect(static_cast<bool>(fs::is_empty(out)));
     if constexpr (tk::is_posix) {
         // The archive is written in-process: a broken `tar` first on PATH
         // changes nothing (it used to be what pack ran).
@@ -54,8 +53,8 @@ XTEST(SubosOutputSafety, PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterA
         fs::permissions(tools / "tar", fs::perms::owner_all);
         const auto r = home.xlings({"subos", "pack", "box", "--as", "demo:bundle@1", "--out", out.string()},
                                    {{"PATH", tools.string()}});
-        EXPECT_EQ(r.exit_code, 0) << r.transcript();
-        EXPECT_TRUE(fs::exists(out / "bundle-1.tar.gz"));
+        expect(eq(r.exit_code, 0)) << r.transcript();
+        expect(static_cast<bool>(fs::exists(out / "bundle-1.tar.gz")));
         expect_no_staging(out);
 
         // A failure leaves nothing behind: an output directory nobody may
@@ -68,18 +67,17 @@ XTEST(SubosOutputSafety, PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterA
         } else {
             const auto failed = home.xlings({"subos", "pack", "box", "--as", "demo:bundle@2", "--out",
                                              locked.string()});
-            EXPECT_NE(failed.exit_code, 0) << failed.transcript();
-            EXPECT_TRUE(fs::is_empty(locked));
+            expect(ne(failed.exit_code, 0)) << failed.transcript();
+            expect(static_cast<bool>(fs::is_empty(locked)));
         }
         fs::permissions(locked, fs::perms::owner_all);
     }
-}
+}};
 
-XTEST(SubosOutputSafety, ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging,
-      .area = "subos", .covers = {"OUTPUT-PRESERVE"}, .requires_ = {"linux", "xlings-bin"}) {
+E2E SubosOutputSafety__ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging{"SubosOutputSafety.ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("export-safety");
     const auto created = home.xlings({"subos", "new", "box", "--rootfs"});
-    ASSERT_EQ(created.exit_code, 0) << created.transcript();
+    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto out = home.root() / "out";
     fs::create_directory(out);
     const auto empty = out / "existing-root";
@@ -91,11 +89,11 @@ XTEST(SubosOutputSafety, ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStag
     for (const auto& [flag, path] : std::vector<std::pair<std::string, fs::path>>{
              {"--rootfs", empty}, {"--tar", archive}, {"--disk", disk}}) {
         const auto r = home.xlings({"subos", "export", "box", flag, path.string()});
-        EXPECT_NE(r.exit_code, 0) << r.transcript();
-        EXPECT_NE(r.transcript().find("output already exists"), std::string::npos) << r.transcript();
+        expect(ne(r.exit_code, 0)) << r.transcript();
+        expect(ne(r.transcript().find("output already exists"), std::string::npos)) << r.transcript();
     }
-    EXPECT_TRUE(fs::is_empty(empty));
-    EXPECT_EQ(tk::read_file(archive), "keep archive");
-    EXPECT_EQ(fs::read_symlink(disk), fs::path("missing-image"));
+    expect(static_cast<bool>(fs::is_empty(empty)));
+    expect(eq(tk::read_file(archive), "keep archive"));
+    expect(eq(fs::read_symlink(disk), fs::path("missing-image")));
     expect_no_staging(out);
-}
+}};

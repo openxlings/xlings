@@ -4,15 +4,16 @@
 // text after `&` ran as a command. The program behind the shim here is this
 // test binary itself, which, started with XTEST_ARGV_PROBE set, only writes
 // the arguments it received (split by the system's own rules) and exits.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import xlings.test.support;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.platform;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = xlings::test::cap;
+namespace tk = xlings::test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -80,7 +81,7 @@ tk::Home probe_home(std::string_view label, const std::string& program, const fs
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
     fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    EXPECT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    expect(eq(home.xlings({"self", "init"}).exit_code, 0));
     return home;
 }
 
@@ -109,58 +110,77 @@ const std::vector<std::string> kHard{
 
 }  // namespace
 
-XTEST(ShimArgv, EveryArgumentReachesTheProgramAsGiven,
-      .area = "xvm", .cost = tk::Cost::Medium, .covers = {"SHIM-ARGV-INTACT"}, .requires_ = {"xlings-bin"}) {
+E2E ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentReachesTheProgramAsGiven", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-ARGV-INTACT"}, cap::xlings_bin, [] {
     const fs::path self = xlings::platform::get_executable_path();
     const auto program = self.stem().string();
     auto home = probe_home("shim-argv", program, self.parent_path());
     const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
-    ASSERT_EQ(installed.exit_code, 0) << installed.transcript();
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     const auto shim = find_shim(home, program);
-    ASSERT_TRUE(shim) << "no shim for " << program << "\n" << installed.transcript();
+    expect(fatal(static_cast<bool>(shim))) << "no shim for " << program << "\n" << installed.transcript();
 
     const auto out = home.root() / "received.json";
     const auto r = run_shim(home, *shim, kHard, {{"XTEST_ARGV_PROBE", out.string()}});
-    ASSERT_EQ(r.exit_code, 0) << r.transcript();
-    ASSERT_TRUE(fs::exists(out)) << "the program behind the shim did not run\n" << r.transcript();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(fatal(static_cast<bool>(fs::exists(out)))) << "the program behind the shim did not run\n" << r.transcript();
     const auto received = nlohmann::json::parse(tk::read_file(out), nullptr, false);
-    ASSERT_TRUE(received.is_array()) << tk::read_file(out);
+    expect(fatal(static_cast<bool>(received.is_array()))) << tk::read_file(out);
     std::vector<std::string> got;
     for (const auto& a : received) got.push_back(a.get<std::string>());
-    EXPECT_EQ(got, kHard);
-    EXPECT_FALSE(fs::exists(home.root() / "marker")) << "text after `&` ran as a command";
-    EXPECT_FALSE(fs::exists(home.root() / "marker2")) << "text after `&` ran as a command";
-}
+    expect(eq(got, kHard));
+    expect(!static_cast<bool>(fs::exists(home.root() / "marker"))) << "text after `&` ran as a command";
+    expect(!static_cast<bool>(fs::exists(home.root() / "marker2"))) << "text after `&` ran as a command";
+}};
 
-XTEST(ShimArgv, ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax,
-      .area = "xvm", .cost = tk::Cost::Medium, .covers = {"SHIM-SCRIPT-ARGV"},
-      .requires_ = {"windows", "xlings-bin"}) {
+// Started where the directory has been removed (a step's scratch directory, gone): xlings read the
+// directory while it started and aborted; the shim now becomes its program with its arguments.
+E2E ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimStartedWhereItsDirectoryIsGoneRunsItsProgram", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    const fs::path self = xlings::platform::get_executable_path();
+    const auto program = self.stem().string();
+    auto home = probe_home("shim-gone", program, self.parent_path());
+    const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto shim = find_shim(home, program);
+    expect(fatal(static_cast<bool>(shim))) << installed.transcript();
+
+    const auto out = home.root() / "received-gone.json";
+    const auto gone = home.root() / "gone";
+    fs::create_directories(gone);
+    const auto r = run_shim(home, "/bin/sh", {"-c", "cd \"$1\" && rmdir \"$1\" && exec \"$2\" one \"two words\"", "sh",
+                                              gone.string(), shim->string()},
+                            {{"XTEST_ARGV_PROBE", out.string()}});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(fatal(static_cast<bool>(fs::exists(out)))) << "the program behind the shim did not run\n" << r.transcript();
+    expect(eq(tk::read_file(out), std::string(R"(["one","two words"])"))) << r.transcript();
+}};
+
+E2E ShimArgv__ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax{"ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-SCRIPT-ARGV"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     const fs::path self = xlings::platform::get_executable_path();
     auto home = probe_home("shim-script", self.stem().string(), self.parent_path());
     const auto installed = home.xlings({"install", "scriptprobe@1.0.0", "-y"});
-    ASSERT_EQ(installed.exit_code, 0) << installed.transcript();
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     const auto shim = find_shim(home, "scriptprobe");
-    ASSERT_TRUE(shim) << installed.transcript();
+    expect(fatal(static_cast<bool>(shim))) << installed.transcript();
     const auto out = home.root() / "script-out.txt";
     const std::map<std::string, std::string> env{{"XTEST_SCRIPT_OUT", out.string()}};
 
     // White space and cmd's delimiters arrive quoted, as one argument each;
     // the script's exit code is the shim's.
     const auto ok = run_shim(home, *shim, {"plain", "two words", "a=b"}, env);
-    EXPECT_EQ(ok.exit_code, 7) << ok.transcript();
+    expect(eq(ok.exit_code, 7)) << ok.transcript();
     auto text = fs::exists(out) ? tk::read_file(out) : std::string("(not written)");
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) text.pop_back();
-    EXPECT_EQ(text, "[plain][two words][a=b]") << ok.transcript();
+    expect(eq(text, "[plain][two words][a=b]")) << ok.transcript();
 
     // What cmd.exe would read as its own syntax is refused, and nothing runs.
     for (const std::string bad : {"a&echo injected>marker", "100%", "say \"hi\"", "caret^x", "a|b"}) {
         std::error_code ec;
         fs::remove(out, ec);
         const auto refused = run_shim(home, *shim, {"plain", bad}, env);
-        EXPECT_EQ(refused.exit_code, 126) << bad << "\n" << refused.transcript();
-        EXPECT_NE(refused.err.find("argument 2"), std::string::npos) << refused.transcript();
-        EXPECT_NE(refused.err.find("command script"), std::string::npos) << refused.transcript();
-        EXPECT_FALSE(fs::exists(out)) << bad << ": the script ran";
-        EXPECT_FALSE(fs::exists(home.root() / "marker")) << bad << ": text after `&` ran as a command";
+        expect(eq(refused.exit_code, 126)) << bad << "\n" << refused.transcript();
+        expect(ne(refused.err.find("argument 2"), std::string::npos)) << refused.transcript();
+        expect(ne(refused.err.find("command script"), std::string::npos)) << refused.transcript();
+        expect(!static_cast<bool>(fs::exists(out))) << bad << ": the script ran";
+        expect(!static_cast<bool>(fs::exists(home.root() / "marker"))) << bad << ": text after `&` ran as a command";
     }
-}
+}};
