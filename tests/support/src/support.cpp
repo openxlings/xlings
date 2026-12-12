@@ -607,8 +607,10 @@ std::map<std::string, std::string> Home::env() const {
         e["LANG"] = "C.UTF-8";
         e["TMPDIR"] = (root_ / "tmp").string();
     }
-    // The lane's mirror and network choices pass through; nothing else does.
-    for (auto name : {"XLINGS_RELEASE_MIRROR", "XLINGS_TEST_MIRROR"}) {
+    // The lane's mirror and network choices pass through -- its proxy too, on a machine that
+    // reaches the network through one; nothing else does.
+    for (auto name : {"XLINGS_RELEASE_MIRROR", "XLINGS_TEST_MIRROR", "http_proxy", "https_proxy", "all_proxy",
+                      "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}) {
         if (auto v = env_or(name); !v.empty()) e[name] = v;
     }
     return e;
