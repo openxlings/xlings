@@ -5,11 +5,11 @@
 export module xdesk.waywire;
 
 import std;
-import luban.sysio;
+import mcpplibs.os;
 
 export namespace xdesk::waywire {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
 
 inline std::string u32(std::uint32_t v) { return std::string(reinterpret_cast<const char*>(&v), 4); }
 inline std::string i32(std::int32_t v) { return std::string(reinterpret_cast<const char*>(&v), 4); }
@@ -35,53 +35,88 @@ struct Message {
     double fixed_at(std::size_t at) const { return i32_at(at) / 256.0; }
 };
 
+// Memory a buffer is drawn into and the desktop maps too: a file with no name, mapped here.
+struct Memory {
+    os::file file;
+    os::mapping map;
+    std::byte* data() const { return map.data(); }
+    std::size_t size() const { return map.size(); }
+    static std::optional<Memory> make(std::size_t size) {
+        auto f = os::file::anonymous(size);
+        if (!f) return std::nullopt;
+        auto m = os::mapping::map(*f, size);
+        if (!m) return std::nullopt;
+        return Memory{std::move(*f), std::move(*m)};
+    }
+};
+
 class Wire {
 public:
-    // Connected to the desktop of this environment ($WAYLAND_DISPLAY); why not.
+    // Connected to the desktop of this environment ($WAYLAND_DISPLAY); why not. A connection that
+    // carries handles beside its bytes (mcpplibs.os), read by a thread of its own into a queue that
+    // `next' takes from, waiting as long as it is told.
     static std::expected<Wire, std::string> connect() {
-        const auto env = os::environment();
-        if (!env.contains("WAYLAND_DISPLAY") || !env.contains("XDG_RUNTIME_DIR")) return std::unexpected(std::string("no desktop here (WAYLAND_DISPLAY)"));
-        const auto display = env.at("WAYLAND_DISPLAY");
-        const auto path = display.starts_with('/') ? std::filesystem::path(display) : std::filesystem::path(env.at("XDG_RUNTIME_DIR")) / display;
+        const auto runtime = os::env::get("XDG_RUNTIME_DIR");
+        const auto display = os::env::get("WAYLAND_DISPLAY");
+        if (!display || !runtime) return std::unexpected(std::string("no desktop here (WAYLAND_DISPLAY)"));
+        const auto path = display->starts_with('/') ? std::filesystem::path(*display) : std::filesystem::path(*runtime) / *display;
+        auto c = os::ipc::connection::connect(path.parent_path(), path.filename().string(), os::ipc::carrying::handles);
+        if (!c) return std::unexpected("no desktop answers at " + path.string() + ": " + c.error().message());
         Wire w;
-        w.fd_ = os::connect_unix(path);
-        if (w.fd_ < 0) return std::unexpected("no desktop answers at " + path.string());
+        w.s_ = std::make_shared<State>();
+        w.s_->conn = std::move(*c);
+        w.reader_ = std::thread([s = w.s_] {
+            for (;;) {
+                auto got = s->conn.read_with();
+                std::lock_guard l(s->m);
+                if (!got || got->bytes.empty()) { s->ended = true; s->cv.notify_all(); return; }
+                s->in.append(got->bytes);
+                s->cv.notify_all();
+            }
+        });
         return w;
     }
-    int fd() const { return fd_; }
+    Wire(Wire&&) noexcept = default;
+    Wire& operator=(Wire&&) = delete;
+    Wire(const Wire&) = delete;
+    ~Wire() {
+        if (!s_) return;
+        s_->conn.shutdown();
+        if (reader_.joinable()) reader_.join();
+    }
     std::uint32_t id() { return next_++; }
-    bool send(std::uint32_t obj, std::uint16_t op, std::string_view args = {}, std::span<const int> fds = {}) {
+    bool send(std::uint32_t obj, std::uint16_t op, std::string_view args = {}, std::span<const os::file* const> files = {}) {
         std::string msg(8, '\0');
         const std::uint32_t size = static_cast<std::uint32_t>(8 + args.size());
         const std::uint32_t word = (size << 16) | op;
         std::memcpy(msg.data(), &obj, 4);
         std::memcpy(msg.data() + 4, &word, 4);
         msg.append(args);
-        return fds.empty() ? os::write_all(fd_, msg) : os::send_with_fds(fd_, msg, fds);
+        return s_->conn.write(msg, files).has_value();
     }
     // The next whole message, waiting at most `timeout_ms` (-1: until one
     // comes); nullopt when nothing came in time; an error when the desktop went.
     std::expected<std::optional<Message>, std::string> next(int timeout_ms) {
+        std::unique_lock l(s_->m);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(timeout_ms, 0));
         for (;;) {
-            if (in_.size() >= 8) {
+            auto& in = s_->in;
+            if (in.size() >= 8) {
                 std::uint32_t obj = 0, word = 0;
-                std::memcpy(&obj, in_.data(), 4);
-                std::memcpy(&word, in_.data() + 4, 4);
+                std::memcpy(&obj, in.data(), 4);
+                std::memcpy(&word, in.data() + 4, 4);
                 const std::uint32_t size = word >> 16;
                 if (size < 8) return std::unexpected(std::string("not the Wayland wire"));
-                if (in_.size() >= size) {
-                    Message m{obj, word & 0xffff, in_.substr(8, size - 8)};
-                    in_.erase(0, size);
+                if (in.size() >= size) {
+                    Message m{obj, word & 0xffff, in.substr(8, size - 8)};
+                    in.erase(0, size);
                     if (obj == 1 && m.op == 0) return std::unexpected(std::format("the desktop refused it ({})", m.u32_at(4)));
                     return m;
                 }
             }
-            std::array<os::PollFd, 1> p{{{.fd = fd_}}};
-            if (os::poll(p, timeout_ms) == 0 && !p[0].readable && !p[0].closed) return std::nullopt;
-            std::array<char, 65536> buf{};
-            const auto n = os::read_some(fd_, buf);
-            if (!n || *n == 0) return std::unexpected(std::string("the desktop went"));
-            in_.append(buf.data(), *n);
+            if (s_->ended) return std::unexpected(std::string("the desktop went"));
+            if (timeout_ms < 0) s_->cv.wait(l);
+            else if (s_->cv.wait_until(l, deadline) == std::cv_status::timeout) return std::nullopt;
         }
     }
     // The globals there are, by interface: their names and versions (a round trip).
@@ -112,8 +147,16 @@ public:
         return obj;
     }
 private:
-    int fd_ { -1 };
-    std::string in_;
+    Wire() = default;
+    struct State {
+        os::ipc::connection conn;
+        std::mutex m;
+        std::condition_variable cv;
+        std::string in;
+        bool ended { false };
+    };
+    std::shared_ptr<State> s_;
+    std::thread reader_;
     std::uint32_t next_ { 2 };
     std::uint32_t registry_ { 0 };
 };

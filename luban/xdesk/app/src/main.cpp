@@ -3,11 +3,25 @@ import opensal;
 import xdesk.compositor;
 import xdesk.apps;
 import xdesk.config;
-import luban.sysio;
+import mcpplibs.os;
 import xdesk.words;
 import luban.telemetry;
 import xdesk.panel;
 import xdesk.engine;
+
+namespace {
+
+namespace os = mcpplibs::os;
+
+// This program's environment, by name.
+std::map<std::string, std::string> environment_() {
+    std::map<std::string, std::string> out;
+    for (const auto& e : os::env::variables())
+        if (const auto eq = e.find('='); eq != std::string::npos && eq > 0) out.emplace(e.substr(0, eq), e.substr(eq + 1));
+    return out;
+}
+
+}  // namespace
 
 int main(int argc, char* argv[]) {
     xdesk::words::register_words();
@@ -27,7 +41,7 @@ int main(int argc, char* argv[]) {
     // `xdesk msg ...`: a request to the running desktop's control socket
     // (design 2026-10-20 §12.3), its answer printed (JSON).
     if (!args.empty() && args[0] == "msg") {
-        const auto env = luban::sysio::environment();
+        const auto env = environment_();
         if (!env.contains("XDG_RUNTIME_DIR") || !env.contains("WAYLAND_DISPLAY")) {
             std::println(std::cerr, "xdesk msg: no desktop here (XDG_RUNTIME_DIR, WAYLAND_DISPLAY)");
             return 2;
@@ -80,15 +94,14 @@ int main(int argc, char* argv[]) {
         }
         const bool subscribe = request.find("subscribe") != std::string::npos;
         const auto path = std::filesystem::path(env.at("XDG_RUNTIME_DIR")) / std::format("xdesk-{}.sock", env.at("WAYLAND_DISPLAY"));
-        const int fd = luban::sysio::connect_unix(path);
-        if (fd < 0) { std::println(std::cerr, "xdesk msg: no xdesk answers at {}", path.string()); return 1; }
-        if (!luban::sysio::write_all(fd, request + "\n")) { std::println(std::cerr, "xdesk msg: the desktop went away"); return 1; }
+        auto conn = os::ipc::connection::connect(path.parent_path(), path.filename().string());
+        if (!conn) { std::println(std::cerr, "xdesk msg: no xdesk answers at {}", path.string()); return 1; }
+        if (!conn->write(request + "\n")) { std::println(std::cerr, "xdesk msg: the desktop went away"); return 1; }
         std::string reply;
-        std::array<char, 65536> buf{};
         while (reply.find('\n') == std::string::npos) {
-            const auto n = luban::sysio::read_some(fd, buf);
-            if (!n || *n == 0) break;
-            reply.append(buf.data(), *n);
+            const auto got = conn->read();
+            if (!got || got->empty()) break;
+            reply.append(*got);
         }
         // Subscribed: every line that follows, until the desktop goes.
         const bool ok = reply.find("\"ok\": true") != std::string::npos || reply.find("\"ok\":true") != std::string::npos;
@@ -96,15 +109,13 @@ int main(int argc, char* argv[]) {
             std::cout << reply;
             std::cout.flush();
             for (;;) {
-                const auto n = luban::sysio::read_some(fd, buf);
-                if (!n || *n == 0) break;
-                std::cout << std::string_view(buf.data(), *n);
+                const auto got = conn->read();
+                if (!got || got->empty()) break;
+                std::cout << *got;
                 std::cout.flush();
             }
-            luban::sysio::close(fd);
             return 0;
         }
-        luban::sysio::close(fd);
         if (const auto nl = reply.find('\n'); nl != std::string::npos) reply.resize(nl);
         std::println("{}", reply);
         return reply.find("\"ok\": true") != std::string::npos || reply.find("\"ok\":true") != std::string::npos ? 0 : 1;
@@ -162,7 +173,7 @@ int main(int argc, char* argv[]) {
     // what the command line said stays.
     // One set of settings for every session (design 2026-10-20 WuXian §12.2):
     // xdesk.ini, whatever the session was called.
-    const auto settings = xdesk::config::load(o.config_profile, luban::sysio::environment());
+    const auto settings = xdesk::config::load(o.config_profile, environment_());
     for (const auto& p : settings.problems) o.log("settings: " + p);
     if (!terminal_given) {
         if (auto t = settings.get("desktop", "terminal"); !t.empty()) o.terminal = xdesk::apps::argv(t);
@@ -194,7 +205,7 @@ int main(int argc, char* argv[]) {
     if (const auto c = settings.colour("theme", "accent", 0x1000000); c != 0x1000000) o.accent = c;
     if (const auto c = settings.colour("theme", "background", 0x1000000); c != 0x1000000) o.background = c;
     // Other windows of this desktop connect here (opensal-wlr's run_session says where).
-    if (const auto env = luban::sysio::environment(); env.contains("OPENSAL_DISPLAYS")) o.displays = env.at("OPENSAL_DISPLAYS");
+    if (const auto env = environment_(); env.contains("OPENSAL_DISPLAYS")) o.displays = env.at("OPENSAL_DISPLAYS");
     o.keyboard_layout = settings.get("keyboard", "layout", o.keyboard_layout);
     o.repeat_rate = settings.get_int("keyboard", "repeat_rate", o.repeat_rate);
     o.repeat_delay = settings.get_int("keyboard", "repeat_delay", o.repeat_delay);

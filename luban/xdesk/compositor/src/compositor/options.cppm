@@ -8,8 +8,7 @@ import opensal;
 export namespace xdesk::compositor {
 
 struct Options {
-    int in { 0 };                                // opensal.wire from the provider
-    int out { 1 };                               // and to it
+    // opensal.wire from the provider and to it: this program's standard input and output.
     // Where other windows of the desktop connect, each a display mirroring
     // the first (design 2026-10-20 §11; OPENSAL_DISPLAYS). Empty: none.
     std::filesystem::path displays;

@@ -25,7 +25,8 @@
 module xdesk.compositor;
 
 import std;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.config;
 import xdesk.apps;
 import xdesk.layout;
@@ -39,7 +40,8 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace config = xdesk::config;
 namespace apps = xdesk::apps;
 namespace layout = xdesk::layout;
@@ -58,49 +60,66 @@ std::string answer_(bool ok, std::string_view error = {}) {
 }  // namespace
 
 void Server::control_start() {
-    const auto env = os::environment();
+    const auto env = environment();
     if (!env.contains("XDG_RUNTIME_DIR") || socket.empty()) return;
-    control_path = fs::path(env.at("XDG_RUNTIME_DIR")) / std::format("xdesk-{}.sock", socket);
-    control_listener = os::listen_unix(control_path);
-    if (control_listener < 0) { log("no control socket at " + control_path.string()); return; }
-    control_source = wl_event_loop_add_fd(loop, control_listener, static_cast<std::uint32_t>(WL_EVENT_READABLE_),
-                                          [](int, std::uint32_t, void* data) -> int {
-                                              static_cast<Server*>(data)->control_accept();
-                                              return 0;
-                                          }, this);
+    const fs::path dir = env.at("XDG_RUNTIME_DIR");
+    const auto name = std::format("xdesk-{}.sock", socket);
+    control_path = dir / name;
+    auto l = os::ipc::listener::listen(dir, name);
+    if (!l) { log(std::format("no control socket at {}: {}", control_path.string(), l.error().message())); return; }
+    control_listener = std::make_shared<os::ipc::listener>(std::move(*l));
+    // Accepted on a thread of its own and handed to the loop (D63): the control is the desktop's
+    // own protocol, never a descriptor in wlroots' loop. The bound wait lets it see the end.
+    control_acceptor = std::thread([this, listener = control_listener, box = inbox] {
+        while (!readers_stop) {
+            auto c = listener->accept_for(std::chrono::milliseconds(200));
+            if (!c) return;
+            if (!*c) continue;
+            auto conn = std::make_shared<os::ipc::connection>(std::move(**c));
+            post_to(box, [this, conn] { control_add(conn); });
+        }
+    });
 }
 
-void Server::control_accept() {
-    const int fd = os::accept(control_listener);
-    if (fd < 0) return;
+// A control connected: its lines are read by a thread of its own and answered on the loop.
+void Server::control_add(std::shared_ptr<os::ipc::connection> conn) {
     auto& c = controls.emplace_back();
     c.server = this;
-    c.fd = fd;
-    c.source = wl_event_loop_add_fd(loop, fd, static_cast<std::uint32_t>(WL_EVENT_READABLE_),
-                                    [](int, std::uint32_t, void* data) -> int {
-                                        auto* c = static_cast<Control*>(data);
-                                        auto* self = c->server;
-                                        std::array<char, 4096> buf{};
-                                        const auto n = os::read_some(c->fd, buf);
-                                        if (!n || *n == 0) c->gone = true;
-                                        else c->buffer.append(buf.data(), *n);
-                                        for (auto nl = c->buffer.find('\n'); !c->gone && nl != std::string::npos; nl = c->buffer.find('\n')) {
-                                            const auto line = c->buffer.substr(0, nl);
-                                            c->buffer.erase(0, nl + 1);
-                                            self->asking = c;
-                                            const auto answer = self->control(line);
-                                            self->asking = nullptr;
-                                            if (!os::write_all(c->fd, answer + "\n")) c->gone = true;
-                                        }
-                                        if (c->buffer.size() > 65536) c->gone = true;
-                                        if (c->gone) {
-                                            wl_event_source_remove(c->source);
-                                            os::close(c->fd);
-                                            self->controls.remove_if([c](const Control& o) { return &o == c; });
-                                        }
-                                        return 0;
-                                    },
-                                    &c);
+    c.id = next_reader_id++;
+    c.conn = conn;
+    c.reader = std::thread([this, id = c.id, conn, box = inbox] {
+        for (;;) {
+            auto got = conn->read(4096);
+            if (!got || got->empty()) { post_to(box, [this, id] { control_gone(id); }); return; }
+            post_to(box, [this, id, bytes = std::move(*got)]() mutable { control_read(id, std::move(bytes)); });
+        }
+    });
+}
+
+void Server::control_read(std::uint64_t id, std::string bytes) {
+    auto it = std::ranges::find(controls, id, &Control::id);
+    if (it == controls.end() || it->gone) return;
+    auto* c = &*it;
+    c->buffer.append(bytes);
+    for (auto nl = c->buffer.find('\n'); !c->gone && nl != std::string::npos; nl = c->buffer.find('\n')) {
+        const auto line = c->buffer.substr(0, nl);
+        c->buffer.erase(0, nl + 1);
+        asking = c;
+        const auto answer = control(line);
+        asking = nullptr;
+        if (!c->conn->write(answer + "\n")) c->gone = true;
+    }
+    if (c->buffer.size() > 65536) c->gone = true;
+    if (c->gone) control_gone(id);
+}
+
+// Gone: its connection ended both ways (its reader wakes with the end) and its reader joined.
+void Server::control_gone(std::uint64_t id) {
+    auto it = std::ranges::find(controls, id, &Control::id);
+    if (it == controls.end()) return;
+    it->conn->shutdown();
+    if (it->reader.joinable()) it->reader.join();
+    controls.erase(it);
 }
 
 namespace {
@@ -220,7 +239,7 @@ std::string Server::state_json() {
     out.set("overlays", overlays);
     // What the launcher offers: the applications its directories have.
     {
-        auto env = os::environment();
+        auto env = environment();
         std::string lang;
         for (const char* k : {"LC_ALL", "LC_MESSAGES", "LANG"})
             if (env.contains(k) && !env.at(k).empty()) { lang = env.at(k); break; }
@@ -326,7 +345,7 @@ void Server::publish(std::string_view event, std::vector<std::pair<std::string, 
     const auto line = j.dump() + "\n";
     if (on_bus) bus->publish("topic/xdesk/events", std::string_view(line).substr(0, line.size() - 1));
     for (auto& c : controls)
-        if (c.subscribed && !c.gone && !os::write_all(c.fd, line)) c.gone = true;
+        if (c.subscribed && !c.gone && !c.conn->write(line)) c.gone = true;
 }
 
 std::string Server::control(std::string_view request) {

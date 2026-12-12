@@ -9,14 +9,24 @@
 export module xdesk.engine;
 
 import std;
-import luban.sysio;
+import mcpplibs.os;
 import xdesk.waywire;
 import xdesk.scenes;
 import xdesk.config;
 import luban.xbus.node;
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
 namespace ww = xdesk::waywire;
+
+namespace {
+// This program's environment, by name.
+std::map<std::string, std::string> environment_() {
+    std::map<std::string, std::string> out;
+    for (const auto& e : os::env::variables())
+        if (const auto eq = e.find('='); eq != std::string::npos && eq > 0) out.emplace(e.substr(0, eq), e.substr(eq + 1));
+    return out;
+}
+}  // namespace
 
 namespace {
 
@@ -43,7 +53,7 @@ void upscale_(std::span<const std::uint32_t> src, int sw, int sh, std::uint32_t*
 }
 
 struct Buffer {
-    std::optional<os::SharedMemory> memory;
+    std::optional<ww::Memory> memory;
     std::uint32_t pool { 0 }, id { 0 };
     bool busy { false };
 };
@@ -62,7 +72,7 @@ int run() {
     const auto layers = w.bind(*g, "zwlr_layer_shell_v1", 4), seat = w.bind(*g, "wl_seat", 5);
     if (!compositor || !shm || !layers) { std::println(std::cerr, "xdesk --wallpaper-engine: the desktop has no background layer"); return 1; }
     // Its settings: which scene, how fast.
-    const auto settings = xdesk::config::load("xdesk", os::environment());
+    const auto settings = xdesk::config::load("xdesk", environment_());
     auto scene = xdesk::scenes::make(settings.get("wallpaper", "engine", "reaction-diffusion"),
                                      static_cast<std::uint32_t>(settings.get_int("wallpaper", "seed", 1)));
     const auto speed_name = settings.get("wallpaper", "speed", "normal");
@@ -106,12 +116,11 @@ int run() {
         for (auto& b : buffers) {
             if (b.id) w.send(b.id, 0);
             if (b.pool) w.send(b.pool, 1);
-            if (b.memory) os::release(*b.memory);
             const auto size = static_cast<std::size_t>(width) * height * 4;
-            b.memory = os::shared_memory(size);
+            b.memory = ww::Memory::make(size);
             if (!b.memory) return false;
             b.pool = w.id();
-            const int fds[1] = {b.memory->fd};
+            const os::file* fds[1] = {&b.memory->file};
             w.send(shm, 0, ww::u32(b.pool) + ww::i32(static_cast<std::int32_t>(size)), fds);
             b.id = w.id();
             w.send(b.pool, 0, ww::u32(b.id) + ww::i32(0) + ww::i32(width) + ww::i32(height) + ww::i32(width * 4) + ww::u32(1));
@@ -130,7 +139,7 @@ int run() {
         scene->step(std::min(0.1, std::chrono::duration<double>(now - last).count()) * speed);
         last = now;
         scene->draw(small);
-        upscale_(small, sw, sh, reinterpret_cast<std::uint32_t*>(b->memory->data), width, height);
+        upscale_(small, sw, sh, reinterpret_cast<std::uint32_t*>(b->memory->data()), width, height);
         b->busy = true;
         w.send(surface, 1, ww::u32(b->id) + ww::i32(0) + ww::i32(0));
         w.send(surface, 2, ww::i32(0) + ww::i32(0) + ww::i32(width) + ww::i32(height));

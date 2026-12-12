@@ -7,7 +7,8 @@ module xdesk.compositor;
 
 import std;
 import opensal;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -20,7 +21,8 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;
@@ -468,7 +470,7 @@ const draw::Image* Server::icon_named(const std::string& app, const std::string&
     if (const auto it = icons.find(key); it != icons.end()) return it->second.empty() ? nullptr : &it->second;
     if (name.empty()) return nullptr;   // its entry not read yet: asked again later, not remembered as none
     auto& img = icons[key];
-    const auto env = os::environment();
+    const auto env = environment();
     if (const auto file = apps::icon_file(env, name, px)) {
         auto read = file->extension() == ".svg" ? draw::read_svg(*file, px) : draw::read_png(*file);
         if (read) img = read->width() == px && read->height() == px ? std::move(*read) : draw::scaled(*read, px, px);

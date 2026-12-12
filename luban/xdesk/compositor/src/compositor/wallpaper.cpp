@@ -18,7 +18,8 @@
 module xdesk.compositor;
 
 import std;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.draw;
 import xdesk.shell;
 import xdesk.config;
@@ -33,7 +34,8 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace draw = xdesk::draw;
 namespace fs = std::filesystem;
 
@@ -98,7 +100,7 @@ draw::Image paint_(const Paper& p, int w, int h, double scale) {
 
 // A paper as the settings say it: [wallpaper.<n>] for workspace n, else [wallpaper].
 Paper Server::paper_of(int workspace) const {
-    const auto s = config::load(o.config_profile, os::environment());
+    const auto s = config::load(o.config_profile, environment());
     const std::string own = workspace > 0 ? std::format("wallpaper.{}", workspace) : std::string{};
     const auto get = [&](std::string_view key, std::string_view fallback) {
         if (!own.empty())
@@ -113,7 +115,7 @@ Paper Server::paper_of(int workspace) const {
     p.image = get("image", "");
     // `~/...`: in the home of whoever runs the desktop.
     if (const auto text = p.image.string(); text.starts_with("~/")) {
-        const auto env = os::environment();
+        const auto env = environment();
         if (const auto home = env.find("HOME"); home != env.end()) p.image = std::filesystem::path(home->second) / text.substr(2);
     }
     p.fit = get("fit", "fill");
@@ -128,14 +130,13 @@ void Server::wallpaper_update() {
     // The engine: running while it is chosen.
     const auto plane = paper_of(0);
     const bool engine = plane.kind == "engine";
-    if (engine && (wallpaper_engine_pid <= 0 || os::exited(wallpaper_engine_pid))) {
-        if (const auto self = os::executable(); !self.empty()) {
-            launch({self.string(), "--wallpaper-engine"}, "xdesk-wallpaper", "Wallpaper");
-            wallpaper_engine_pid = children.empty() ? -1 : children.back();
+    if (engine && (wallpaper_engine_pid == 0 || !running(wallpaper_engine_pid))) {
+        if (const auto self = executable(); !self.empty()) {
+            wallpaper_engine_pid = launch({self.string(), "--wallpaper-engine"}, "xdesk-wallpaper", "Wallpaper");
         }
     } else if (!engine && wallpaper_engine_pid > 0) {
-        (void)os::terminate(wallpaper_engine_pid);
-        wallpaper_engine_pid = -1;
+        end_program(wallpaper_engine_pid);
+        wallpaper_engine_pid = 0;
     }
     // Where it is drawn: on the screen (the workspace view), on the plane (WuXian).
     const bool on_plane = wuxian();
@@ -188,8 +189,8 @@ void Server::wallpaper_update() {
 }
 
 void Server::wallpaper_restart() {
-    if (wallpaper_engine_pid > 0) (void)os::terminate(wallpaper_engine_pid);
-    wallpaper_engine_pid = -1;
+    if (wallpaper_engine_pid > 0) end_program(wallpaper_engine_pid);
+    wallpaper_engine_pid = 0;
     wallpaper_update();
 }
 

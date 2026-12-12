@@ -16,7 +16,8 @@ import std;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -32,7 +33,8 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;
@@ -143,8 +145,8 @@ struct HostSelection {
 
 inline const wlr_data_source_impl kHostSelection {
     .send = [](wlr_data_source* s, const char*, std::int32_t fd) {
-        (void)os::write_all(fd, reinterpret_cast<HostSelection*>(s)->text);
-        os::close(fd);
+        (void)nd::write_all(fd, reinterpret_cast<HostSelection*>(s)->text);
+        nd::close(fd);
     },
     .accept = nullptr,
     .destroy = [](wlr_data_source* s) { delete reinterpret_cast<HostSelection*>(s); },
@@ -190,6 +192,28 @@ struct WorkspaceNodes {
 
 struct Extend;
 
+// This program's environment, by name; its own file (empty where it cannot be known).
+inline std::map<std::string, std::string> environment() {
+    std::map<std::string, std::string> out;
+    for (const auto& e : os::env::variables())
+        if (const auto eq = e.find('='); eq != std::string::npos && eq > 0) out.emplace(e.substr(0, eq), e.substr(eq + 1));
+    return out;
+}
+inline std::filesystem::path executable() { return os::env::image().value_or(std::filesystem::path{}); }
+
+// One display's two directions (design 2026-12-12 D63): this program's standard streams (the
+// window that started it) or a connection at the displays' name. What it says is read by a thread
+// of its own and posted to the loop; the loop writes.
+struct Wire {
+    std::shared_ptr<os::ipc::connection> conn;     // a display that connected; none: the standard streams
+    std::shared_ptr<std::thread> reader;
+    bool write(std::string_view bytes) {
+        if (conn) return conn->write(bytes).has_value();
+        static auto out = os::channel::stream::standard(1);
+        return out.write(bytes).has_value();
+    }
+};
+
 // A window showing the desktop (design 2026-10-20 §11): the first -- the
 // standard input and output -- is the primary, whose size and density the
 // output's are; one that comes to the displays socket mirrors it: the same
@@ -197,8 +221,8 @@ struct Extend;
 // output of its own (Extend).
 struct Link {
     Server* server { nullptr };
-    int in { -1 }, out { -1 };
-    wl_event_source* source { nullptr };
+    std::uint64_t id { 0 };                        // what its reader's posts name it by
+    Wire wire;
     opensal::wire::Decoder decoder;
     opensal::Interfaces provided { 0 };            // what it gives (its hello)
     bool hello { false };
@@ -238,19 +262,22 @@ struct Extend {
 // read by a thread of its own (never the loop), within a budget, into its log
 // and its last mebibyte; its end is an event, an unexpected one is said.
 struct AppRun {
-    int pid { -1 };
+    std::uint64_t pid { 0 };
+    std::shared_ptr<os::process::process> process;          // read by its reader, waited by it, ended by the loop
     std::string id, name;
     std::filesystem::path log;
-    int log_fd { -1 };
+    std::shared_ptr<os::file> log_file;
+    std::thread reader;                            // reads it, then waits for its end
     std::uint64_t logged { 0 };                    // bytes in its log (a log stops at 8 MiB)
     std::chrono::steady_clock::time_point started;
-    int out { -1 };                                // its standard output and error, read here
+    bool reading { false };                        // its standard output and error, read by its reader
     std::string tail;                              // the last 1 MiB it said
     std::uint64_t dropped { 0 };                   // past its budget: 1 MiB a second
     double budget { 1 << 20 };
     std::chrono::steady_clock::time_point refilled;
     std::vector<luban::xbus::Stream> followers;           // its log's stream, opened on the bus
     bool ended { false };
+    bool reported { false };                       // its end said (app-exit) by the loop
     std::optional<int> code;                       // its end: the code, or 128 + its signal
 };
 
@@ -376,7 +403,6 @@ struct Server {
     std::string socket;
     std::list<View> views;                       // front: focused most recently
     std::list<Popup> popups;
-    std::vector<int> children;
     std::string selection_text;                  // the session's clipboard as last read (design 2026-10-24 §8.1)
     std::string selection_mime;                  // ... when it is not text: its type (an image), and its bytes
     std::string selection_data;
@@ -385,7 +411,7 @@ struct Server {
     std::string wallpaper_drawn;                 // what it was drawn as, and at what size
     double wallpaper_zoom { 1 };
     layout::Rect wallpaper_world;                // the plane's paper: the world it covers
-    int wallpaper_engine_pid { -1 };
+    std::uint64_t wallpaper_engine_pid { 0 };
     bool wallpaper_paused { false };
     std::string camera_said;                     // topic/xdesk/camera, as last published
     bool settings_paper_own { false };           // the Wallpaper page sets this workspace's own
@@ -402,7 +428,7 @@ struct Server {
     void layer_surface_new(wlr_layer_surface_v1* s);
     // The settings as a window (design 2026-10-24 §9.6; settings.cpp): the
     // process holding it open, and its window once it is there.
-    int settings_pid { -1 };
+    std::uint64_t settings_pid { 0 };
     layout::Id settings_view { 0 };
     std::string settings_window_drawn;          // the size and scale it was drawn at
     View* settings_window();
@@ -413,13 +439,13 @@ struct Server {
     // The programs it started, their output and their ends (apps_run.cpp).
     std::mutex apps_m;
     std::list<AppRun> app_runs;
-    // A plain thread and a flag: a jthread's stop_token waits on an atomic,
-    // which only GCC 16's libstdc++ carries -- newer than the runtime a Luban
-    // system binds (xbus node.cpp says the same).
-    std::thread apps_reader;
-    std::atomic<bool> apps_stop { false };
-    void apps_read();
+    // Each program's reader is a plain thread (AppRun::reader): a jthread's stop_token waits on an
+    // atomic, which only GCC 16's libstdc++ carries -- newer than the runtime a Luban system binds
+    // (xbus node.cpp says the same). It reads until the output ends, then waits for the program.
+    void apps_read(AppRun& a);
     void apps_reap();
+    bool running(std::uint64_t pid);
+    void end_program(std::uint64_t pid);
     std::string apps_json();
     opensal::Size size;                          // the output, in device pixels
     double scale { 1 };                          // device pixels to a logical one (the window's density)
@@ -430,14 +456,14 @@ struct Server {
     // Frames by reference (opensal 0.7 Region; design 2026-10-24 §5.4): the
     // region the window maps too ($OPENSAL_REGION: a machine's ivshmem BAR),
     // and where the next rows go in it.
-    std::optional<os::SharedMemory> region;
+    std::optional<os::mapping> region;
     std::size_t region_at { 0 };
     std::list<Link> links;                       // the windows showing it; front: the primary
     std::list<Extend> extends;                   // the outputs beside the primary, left to right
     std::map<std::string, int> extend_shown;     // the workspace each extending display showed, by its name
     int arranged_current { 0 };                  // the current workspace at the last arrangement
-    int displays_listener { -1 };
-    wl_event_source* displays_source { nullptr };
+    std::shared_ptr<os::ipc::listener> displays_listener;
+    std::thread displays_acceptor;
     Hook new_toplevel, new_popup, new_decoration, frame, request_cursor, request_selection;
     wl_event_source* tick { nullptr };
     wl_event_source* clock { nullptr };
@@ -547,12 +573,13 @@ struct Server {
     bool minimap_on { true }, snap_on { true };
     // The control socket (design 2026-10-20 §12.3): `xdesk msg`, scripts, agents.
     fs::path control_path;
-    int control_listener { -1 };
-    wl_event_source* control_source { nullptr };
+    std::shared_ptr<os::ipc::listener> control_listener;
+    std::thread control_acceptor;
     struct Control {
         Server* server { nullptr };
-        int fd { -1 };
-        wl_event_source* source { nullptr };
+        std::uint64_t id { 0 };
+        std::shared_ptr<os::ipc::connection> conn;
+        std::thread reader;
         std::string buffer;
         bool gone { false };
         bool subscribed { false };   // told what happens, a line each (`xdesk msg subscribe`)
@@ -567,12 +594,24 @@ struct Server {
     void bus_stop();
     // What another thread (the bus's) asks of the loop: run on the loop,
     // answered from there.
-    std::array<int, 2> inbox_fds { -1, -1 };
+    // Shared with the threads that post (the bus's, the readers, the acceptors), so that a post
+    // after the desktop ended is dropped, not run: `closed`. Its knock is a pipe (D63: libwayland's
+    // loop is woken by a descriptor alone).
+    struct Inbox {
+        std::mutex m;
+        std::deque<std::function<void()>> todo;
+        std::array<int, 2> knock { -1, -1 };
+        bool closed { false };
+    };
+    std::shared_ptr<Inbox> inbox { std::make_shared<Inbox>() };
     wl_event_source* inbox_source { nullptr };
-    std::mutex inbox_m;
-    std::deque<std::function<void()>> inbox;
+    std::atomic<bool> readers_stop { false };    // the acceptors and the readers end
+    std::uint64_t next_reader_id { 1 };
     std::thread::id loop_thread;
     void post(std::function<void()> f);
+    static void post_to(const std::shared_ptr<Inbox>& box, std::function<void()> f);
+    void inbox_start();
+    void inbox_stop();
     // The loop's answer to `f`, waited for at most `wait` (or run here on the loop).
     std::optional<std::string> ask_loop(std::function<std::string()> f, std::chrono::milliseconds wait);
     Control* asking { nullptr };                 // whose request control() answers
@@ -730,7 +769,7 @@ struct Server {
     bool send(std::string_view bytes) {
         bool ok = true;
         for (auto& l : links)
-            if (!l.gone && !os::write_all(l.out, bytes)) { l.gone = true; ok = false; }
+            if (!l.gone && !l.wire.write(bytes)) { l.gone = true; ok = false; }
         if (!ok) wl_event_loop_add_idle(loop, [](void* data) { static_cast<Server*>(data)->drop_gone(); }, this);
         return ok;
     }
@@ -807,7 +846,7 @@ struct Server {
     void add_popup(wlr_xdg_popup* popup);
 
     // `id`, `name`: what the program is (its desktop entry's), for its log and its end.
-    void launch(const std::vector<std::string>& argv, std::string id = {}, std::string name = {});
+    std::uint64_t launch(const std::vector<std::string>& argv, std::string id = {}, std::string name = {});
 
     bool held(wlr_keyboard_modifier m);
 
@@ -897,7 +936,6 @@ struct Server {
     std::string rebind(const std::string& action, const Chord& c);
     // control.cpp
     void control_start();
-    void control_accept();
     std::string control(std::string_view request);
     void set_accent(std::uint32_t rgb);
     std::string system_info();
@@ -963,8 +1001,11 @@ struct Server {
 
     // displays.cpp
     std::string hello() const;
-    Link& add_link(int in, int out);
-    void accept_display();
+    Link& add_link(Wire wire);
+    Link* link_by(std::uint64_t id);
+    void control_add(std::shared_ptr<os::ipc::connection> conn);
+    void control_read(std::uint64_t id, std::string bytes);
+    void control_gone(std::uint64_t id);
     void drop_gone();
     void tell_roles();
     Link* primary() { return links.empty() ? nullptr : &links.front(); }

@@ -5,7 +5,8 @@ import std;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import luban.telemetry;
 import xdesk.draw;
@@ -18,7 +19,8 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;

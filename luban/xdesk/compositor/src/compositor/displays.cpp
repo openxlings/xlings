@@ -10,7 +10,8 @@ module xdesk.compositor;
 import std;
 import opensal;
 import opensal.wire;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import wlroots;
 import xdesk.native.wayland;
 import freedesktop.wayland.server;
@@ -19,7 +20,8 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 
 std::string Server::hello() const {
@@ -29,40 +31,37 @@ std::string Server::hello() const {
                                                      | (region ? static_cast<opensal::Interfaces>(I::Region) : 0)));
 }
 
-Link& Server::add_link(int in, int out) {
+Link& Server::add_link(Wire wire) {
     auto& l = links.emplace_back();
-    l.in = in;
-    l.out = out;
+    l.wire = std::move(wire);
+    l.id = next_reader_id++;
     std::uint32_t n = 1;
     while (std::ranges::any_of(links, [&](const Link& o) { return &o != &l && o.number == n; })) ++n;
     l.number = n;
     l.server = this;
-    l.source = wl_event_loop_add_fd(loop, in, static_cast<std::uint32_t>(WL_EVENT_READABLE_),
-                                    [](int, std::uint32_t mask, void* data) -> int {
-                                        auto* link = static_cast<Link*>(data);
-                                        std::array<char, 65536> buf{};
-                                        auto n = os::read_some(link->in, buf);
-                                        if (!n || *n == 0 || (mask & static_cast<std::uint32_t>(WL_EVENT_HANGUP_))) {
-                                            link->gone = true;
-                                            link->server->drop_gone();
-                                            return 0;
-                                        }
-                                        link->server->provider(*link, std::string_view(buf.data(), *n));
-                                        return 0;
-                                    },
-                                    &l);
+    // What it says is read by a thread of its own and handed to the loop (D63). The standard input
+    // cannot be woken: its reader is left to end with the program, and it only posts to the inbox,
+    // which drops what comes after the desktop ended.
+    const auto conn = l.wire.conn;
+    auto reader = [this, id = l.id, conn, box = inbox] {
+        auto in = os::channel::stream::standard(0);
+        for (;;) {
+            auto got = conn ? conn->read() : in.read();
+            if (!got || got->empty()) {
+                post_to(box, [this, id] { if (auto* k = link_by(id)) { k->gone = true; drop_gone(); } });
+                return;
+            }
+            post_to(box, [this, id, bytes = std::move(*got)] { if (auto* k = link_by(id); k && !k->gone) provider(*k, bytes); });
+        }
+    };
+    if (conn) l.wire.reader = std::make_shared<std::thread>(reader);
+    else std::thread(reader).detach();
     return l;
 }
 
-// Another window: a display that mirrors the primary.
-void Server::accept_display() {
-    const int fd = os::accept(displays_listener);
-    if (fd < 0) return;
-    auto& l = add_link(fd, fd);
-    log(std::format("display {} joined (a mirror of display {})", l.number, links.front().number));
-    if (!os::write_all(fd, hello())) { l.gone = true; drop_gone(); return; }
-    // The pointer as the others have it (said to every window again).
-    pointer_mode();
+Link* Server::link_by(std::uint64_t id) {
+    auto it = std::ranges::find(links, id, &Link::id);
+    return it == links.end() ? nullptr : &*it;
 }
 
 // Windows that went: their streams closed; when it was the primary, the next
@@ -74,9 +73,9 @@ void Server::drop_gone() {
         if (!it->gone) { ++it; continue; }
         log(std::format("display {} left", it->number));
         if (it->extend) extend_remove(*it);
-        if (it->source) wl_event_source_remove(it->source);
-        os::close(it->in);
-        if (it->out != it->in) os::close(it->out);
+        // A connection ended both ways wakes its reader with the end; it is joined before the link goes.
+        if (it->wire.conn) it->wire.conn->shutdown();
+        if (it->wire.reader && it->wire.reader->joinable()) it->wire.reader->join();
         it = links.erase(it);
     }
     if (links.empty()) {
@@ -119,7 +118,7 @@ void Server::tell_roles() {
             r.of = p.number;
             r.size = size;
         }
-        if (!os::write_all(l.out, opensal::wire::encode('d', opensal::wire::encode_display(r)))) l.gone = true;
+        if (!l.wire.write(opensal::wire::encode('d', opensal::wire::encode_display(r)))) l.gone = true;
     }
 }
 

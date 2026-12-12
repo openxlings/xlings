@@ -6,7 +6,8 @@ import xdesk.words;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -18,7 +19,8 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;
@@ -327,7 +329,7 @@ void Server::add_view(wlr_xdg_toplevel* toplevel) {
             Credentials::uid uid = 0;
             Credentials::gid gid = 0;
             wl_client_get_credentials(wl_resource_get_client(self->toplevel->base->resource), &pid, &uid, &gid);
-            if (static_cast<int>(pid) == settings_pid) {
+            if (static_cast<std::uint64_t>(pid) == settings_pid) {
                 settings_view = self->id;
                 self->own = wlr_scene_buffer_create(self->frame, nullptr);
             }
@@ -387,7 +389,7 @@ void Server::add_view(wlr_xdg_toplevel* toplevel) {
         if (drag == Drag::none && self->mapped && live()) resize_start(self, ev->edges);
     });
     v.destroy.connect(&toplevel->events.destroy, [this, self](void*) {
-        if (self->id == settings_view) { settings_view = 0; settings_pid = -1; }
+        if (self->id == settings_view) { settings_view = 0; settings_pid = 0; }
         if (self->laid) lay.remove(self->id);
         for (auto it = views.begin(); it != views.end(); ++it)
             if (&*it == self) {

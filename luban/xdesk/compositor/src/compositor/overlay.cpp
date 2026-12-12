@@ -7,7 +7,8 @@ module xdesk.compositor;
 import std;
 import xdesk.words;
 import opensal;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import openwx;
 import xdesk.draw;
@@ -22,7 +23,8 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace shell = xdesk::shell;
@@ -40,7 +42,7 @@ std::string_view rule_label_(layout::Rule r, bool zh) {
 // ── the person's ─────────────────────────────────────────────────────
 
 void Server::load_person() {
-    const auto env = os::environment();
+    const auto env = environment();
     if (auto k = config::read_keys(env)) {
         key_overrides = *k;
         key_overrides.erase("set");
@@ -101,7 +103,7 @@ void Server::load_person() {
 
 void Server::save_state() {
     if (state_broken) return;
-    if (auto r = config::write_state(os::environment(), state); !r) log("state: " + r.error());
+    if (auto r = config::write_state(environment(), state); !r) log("state: " + r.error());
 }
 
 void Server::remember_arrangement() { save_wuxian(); }
@@ -115,7 +117,7 @@ void Server::save_wuxian() {
         return {v->toplevel->app_id ? v->toplevel->app_id : "", v->toplevel->title ? v->toplevel->title : ""};
     }));
     if (text == wuxian_written) return;
-    if (auto r = config::write_wuxian(os::environment(), text); !r) log("wuxian: " + r.error());
+    if (auto r = config::write_wuxian(environment(), text); !r) log("wuxian: " + r.error());
     else wuxian_written = text;
 }
 
@@ -141,7 +143,7 @@ std::string Server::name_of(View& v) {
     auto it = app_names.find(id);
     if (it == app_names.end() && std::chrono::steady_clock::now() - app_names_read > std::chrono::seconds(10)) {
         app_names_read = std::chrono::steady_clock::now();
-        auto env = os::environment();
+        auto env = environment();
         std::string lang;
         for (const char* k : {"LC_ALL", "LC_MESSAGES", "LANG"})
             if (env.contains(k) && !env.at(k).empty()) { lang = env.at(k); break; }

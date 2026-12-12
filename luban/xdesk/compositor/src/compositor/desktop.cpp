@@ -7,7 +7,8 @@ import openbus;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -20,7 +21,8 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;
@@ -119,7 +121,7 @@ std::string Server::clock_text() {
 
 // ── the launcher ─────────────────────────────────────────────────
 void Server::open_launcher() {
-    auto env = os::environment();
+    auto env = environment();
     std::string lang;
     for (const char* k : {"LC_ALL", "LC_MESSAGES", "LANG"})
         if (env.contains(k) && !env.at(k).empty()) { lang = env.at(k); break; }
@@ -169,9 +171,9 @@ void Server::draw_launcher() {
 std::vector<std::string> Server::terminal_argv(const std::vector<std::string>& command, std::string_view title,
                                        std::string_view app_id) {
     // A configured terminal takes the title and the id as its entry says (F19).
-    if (!o.terminal.empty()) return apps::in_terminal(apps::configured_terminal(os::environment(), o.terminal), command, title, app_id);
+    if (!o.terminal.empty()) return apps::in_terminal(apps::configured_terminal(environment(), o.terminal), command, title, app_id);
     static const apps::Terminal foot{{"foot"}, std::string{}, std::string{"--title="}, std::string{"--app-id="}};
-    const auto t = apps::default_terminal(os::environment());
+    const auto t = apps::default_terminal(environment());
     if (!t) log("no default terminal (share/xdg-terminals): foot");
     return apps::in_terminal(t ? *t : foot, command, title, app_id);
 }
@@ -213,9 +215,9 @@ void Server::launcher_key(std::uint32_t code) {
 }
 
 // ── programs ─────────────────────────────────────────────────────
-void Server::launch(const std::vector<std::string>& argv, std::string id, std::string name) {
-    if (argv.empty()) return;
-    auto env = os::environment();
+std::uint64_t Server::launch(const std::vector<std::string>& argv, std::string id, std::string name) {
+    if (argv.empty()) return 0;
+    auto env = environment();
     env["WAYLAND_DISPLAY"] = socket;
     env["XDG_SESSION_TYPE"] = "wayland";
     env["GDK_BACKEND"] = "wayland";
@@ -223,21 +225,28 @@ void Server::launch(const std::vector<std::string>& argv, std::string id, std::s
     env["MOZ_ENABLE_WAYLAND"] = "1";
     env.erase("DISPLAY");
     const fs::path home = env.contains("HOME") ? fs::path(env.at("HOME")) : fs::path{};
-    // What it says goes to a pipe the apps' reader takes (design 2026-10-24 §6.1).
-    const auto out = os::pipe();
-    const int pid = os::spawn({.argv = argv, .env = env, .cwd = home,
-                               .stdio = {-1, out ? (*out)[1] : -1, out ? (*out)[1] : -1}});
-    if (out) os::close((*out)[1]);
+    // What it says goes to a pipe its reader takes (design 2026-10-24 §6.1): output and error in
+    // one, in the order written. No terminal: it is the desktop's, not a person's at a console.
+    os::process::spawn_options how;
+    how.program = argv[0];
+    how.args.assign(argv.begin() + 1, argv.end());
+    how.cwd = home;
+    how.clear_env = true;
+    for (const auto& [k, v] : env) how.env.emplace_back(k, v);
+    how.in = os::process::stdio::null;
+    how.out = os::process::stdio::pipe;
+    how.err = os::process::stdio::output;
+    how.no_terminal = true;
+    auto started = os::process::process::spawn(how);
     if (id.empty()) id = fs::path(argv[0]).filename().string();
     if (name.empty()) name = id;
-    if (pid <= 0) {
-        if (out) os::close((*out)[0]);
-        log("cannot start " + argv[0]);
+    if (!started) {
+        log(std::format("cannot start {}: {}", argv[0], started.error().message()));
         publish("app-exit", {{"id", id}, {"error", "it could not be started"}});
         show_hint(std::format("{}: {}", name, luban::i18n::tr("it could not be started")), 6000);
-        return;
+        return 0;
     }
-    children.push_back(pid);
+    const std::uint64_t pid = started->id();
     // Its log: the state's apps/<id>-<pid>.log, the last five of each kept.
     const fs::path dir = (env.contains("XDG_STATE_HOME") ? fs::path(env.at("XDG_STATE_HOME")) : home / ".local" / "state") / "xdesk" / "apps";
     std::error_code ec;
@@ -252,15 +261,18 @@ void Server::launch(const std::vector<std::string>& argv, std::string id, std::s
     while (older.size() >= 5) { fs::remove(older.front(), ec); older.erase(older.begin()); }
     AppRun r;
     r.pid = pid;
+    r.process = std::make_shared<os::process::process>(std::move(*started));
     r.id = id;
     r.name = name;
     r.log = dir / std::format("{}-{}.log", id, pid);
-    r.log_fd = os::open_append(r.log);
+    if (auto f = os::file::open(r.log, {.read = false, .write = true, .create = true, .append = true}))
+        r.log_file = std::make_shared<os::file>(std::move(*f));
     r.started = r.refilled = std::chrono::steady_clock::now();
-    r.out = out ? (*out)[0] : -1;
+    r.reading = true;
     {
         std::lock_guard l(apps_m);
-        app_runs.push_back(std::move(r));
+        auto& kept = app_runs.emplace_back(std::move(r));
+        kept.reader = std::thread([this, &kept] { apps_read(kept); });
     }
     publish("app-start", {{"id", id}, {"pid", std::to_string(pid)}, {"log", (dir / std::format("{}-{}.log", id, pid)).string()}});
     // Its log as a stream on the bus: the last mebibyte, then what it says.
@@ -272,13 +284,14 @@ void Server::launch(const std::vector<std::string>& argv, std::string id, std::s
                                     for (auto& a : app_runs)
                                         if (a.pid == pid) {
                                             if (!a.tail.empty()) (void)st.write(a.tail, std::chrono::seconds(2));
-                                            if (a.ended && a.out < 0) st.close();
+                                            if (a.ended && !a.reading) st.close();
                                             else a.followers.push_back(st);
                                             return;
                                         }
                                     st.close();
                                 });
     }
+    return pid;
 }
 
 }  // namespace xdesk::compositor

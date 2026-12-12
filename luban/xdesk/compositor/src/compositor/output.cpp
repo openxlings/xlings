@@ -5,7 +5,8 @@ import std;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -18,7 +19,8 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;
@@ -102,8 +104,8 @@ void Server::set_scale(double want) {
 void Server::open_fonts() {
     // The system's faces first, then the ones xdesk carries (share/xdesk/fonts).
     std::vector<fs::path> own;
-    if (const auto exe = os::executable(); !exe.empty()) own.push_back(exe.parent_path().parent_path() / "share" / "xdesk" / "fonts");
-    const auto faces = draw::system_fonts(os::environment(), own);
+    if (const auto exe = executable(); !exe.empty()) own.push_back(exe.parent_path().parent_path() / "share" / "xdesk" / "fonts");
+    const auto faces = draw::system_fonts(environment(), own);
     ui_font.reset();
     big_font.reset();
     if (auto f = draw::Fonts::open(faces, 13, scale); f) ui_font = std::move(*f);
@@ -219,9 +221,9 @@ void Server::render_on(Extend* e) {
                 // Into the region both sides map, when the window takes it: only
                 // where the rows are crosses the channel (opensal 0.7 'r').
                 const std::size_t rows = std::size_t(r.width) * 4 * r.height;
-                if (region && opensal::has(l.provided, opensal::Interface::Region) && rows <= region->size) {
-                    if (region_at + rows > region->size) region_at = 0;
-                    auto* dst = reinterpret_cast<std::uint8_t*>(region->data) + region_at;
+                if (region && opensal::has(l.provided, opensal::Interface::Region) && rows <= region->size()) {
+                    if (region_at + rows > region->size()) region_at = 0;
+                    auto* dst = reinterpret_cast<std::uint8_t*>(region->data()) + region_at;
                     const std::size_t row = std::size_t(r.width) * 4;
                     for (std::uint32_t y = 0; y < r.height; ++y) {
                         std::memcpy(dst + std::size_t(y) * row, px + (std::size_t(r.y) + y) * stride + std::size_t(r.x) * 4, row);
@@ -231,7 +233,7 @@ void Server::render_on(Extend* e) {
                     const auto msg = opensal::wire::encode_region_frame({.rect = r, .stride = static_cast<std::uint32_t>(row), .offset = region_at});
                     region_at += rows;
                     const auto sending = std::chrono::steady_clock::now();
-                    const bool sent = os::write_all(l.out, msg);
+                    const bool sent = l.wire.write(msg);
                     stat.send_ms += ms(std::chrono::steady_clock::now() - sending).count();
                     stat.bytes += msg.size();
                     ++stat.rects;
@@ -261,7 +263,7 @@ void Server::render_on(Extend* e) {
                     luban::telemetry::Span s("compress", &meters_().compress, "xdesk");
                     if (auto z = opensal::wire::encode_compressed(std::string_view(frame_buf).substr(5))) packed = opensal::wire::encode('z', *z);
                 }
-                const bool sent = os::write_all(l.out, packed ? std::string_view(*packed) : std::string_view(frame_buf));
+                const bool sent = l.wire.write(packed ? std::string_view(*packed) : std::string_view(frame_buf));
                 if (packed) meters_().compressed_bytes.add(frame_buf.size() - packed->size());
                 stat.send_ms += ms(std::chrono::steady_clock::now() - sending).count();
                 stat.bytes += packed ? packed->size() : frame_buf.size();
@@ -275,7 +277,7 @@ void Server::render_on(Extend* e) {
             // Not seen, or not done with the last: it gets all of it later.
             if (l.hidden || (&l != first && waiting(l))) { l.whole = true; continue; }
             if (s != l.told) {
-                if (!os::write_all(l.out, opensal::wire::encode('s', std::format("{} {}", s.width, s.height)))) { l.gone = true; continue; }
+                if (!l.wire.write(opensal::wire::encode('s', std::format("{} {}", s.width, s.height)))) { l.gone = true; continue; }
                 l.told = s;
             }
             const bool all_of_it = std::exchange(l.whole, false);

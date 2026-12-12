@@ -7,7 +7,8 @@
 module xdesk.compositor;
 
 import std;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import openbus;
 import luban.xbus.node;
 import luban.telemetry;
@@ -62,18 +63,22 @@ std::optional<std::string> base64_decode_(std::string_view in) {
 
 }  // namespace
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 
-void Server::post(std::function<void()> f) {
+void Server::post_to(const std::shared_ptr<Inbox>& box, std::function<void()> f) {
     bool knock = false;
     {
-        std::lock_guard l(inbox_m);
-        knock = inbox.empty();
-        inbox.push_back(std::move(f));
+        std::lock_guard l(box->m);
+        if (box->closed) return;   // the desktop ended: nothing more is run
+        knock = box->todo.empty();
+        box->todo.push_back(std::move(f));
     }
     // One knock while the loop has something to do: a write per request is a system call per request.
-    if (knock && inbox_fds[1] >= 0) (void)os::write_all(inbox_fds[1], "k");
+    if (knock && box->knock[1] >= 0) (void)nd::write_all(box->knock[1], "k");
 }
+
+void Server::post(std::function<void()> f) { post_to(inbox, std::move(f)); }
 
 std::optional<std::string> Server::ask_loop(std::function<std::string()> f, std::chrono::milliseconds wait) {
     if (std::this_thread::get_id() == loop_thread) return f();
@@ -84,25 +89,29 @@ std::optional<std::string> Server::ask_loop(std::function<std::string()> f, std:
     return later.get();
 }
 
-void Server::bus_start() {
+// The loop's inbox: what another thread asks of it, run on the loop.
+void Server::inbox_start() {
     loop_thread = std::this_thread::get_id();
-    luban::telemetry::identify("xdesk");
-    if (auto ends = os::pipe()) {
-        inbox_fds = *ends;
-        inbox_source = wl_event_loop_add_fd(loop, inbox_fds[0], static_cast<std::uint32_t>(WL_EVENT_READABLE_),
+    if (auto ends = nd::pipe()) {
+        inbox->knock = *ends;
+        inbox_source = wl_event_loop_add_fd(loop, inbox->knock[0], static_cast<std::uint32_t>(WL_EVENT_READABLE_),
                                             [](int, std::uint32_t, void* data) -> int {
                                                 auto* self = static_cast<Server*>(data);
                                                 std::array<char, 256> drain{};
-                                                (void)os::read_some(self->inbox_fds[0], drain);
+                                                (void)nd::read_some(self->inbox->knock[0], drain);
                                                 std::deque<std::function<void()>> todo;
                                                 {
-                                                    std::lock_guard l(self->inbox_m);
-                                                    todo.swap(self->inbox);
+                                                    std::lock_guard l(self->inbox->m);
+                                                    todo.swap(self->inbox->todo);
                                                 }
                                                 for (auto& f : todo) f();
                                                 return 0;
                                             }, this);
     }
+}
+
+void Server::bus_start() {
+    luban::telemetry::identify("xdesk");
     // The desktop's state in a dump, taken on the loop (never read across threads).
     luban::telemetry::provide("xdesk.state", [this]() -> luban::telemetry::Json {
         const auto st = ask_loop([this] { return state_json(); }, std::chrono::seconds(1));
@@ -192,14 +201,21 @@ void Server::bus_start() {
 }
 
 void Server::bus_stop() {
-    // First the bus (its thread joined: nothing more is posted), then the inbox.
+    // The bus (its thread joined: it posts nothing more); the inbox is stopped after every reader.
     if (bus) bus->close();
     bus.reset();
     luban::telemetry::withdraw("xdesk.state");
+}
+
+// After every thread that posts has ended or been told to: what is still posted is dropped.
+void Server::inbox_stop() {
     if (inbox_source) wl_event_source_remove(inbox_source);
     inbox_source = nullptr;
-    for (auto& fd : inbox_fds)
-        if (fd >= 0) { os::close(fd); fd = -1; }
+    std::lock_guard l(inbox->m);
+    inbox->closed = true;
+    inbox->todo.clear();
+    for (auto& fd : inbox->knock)
+        if (fd >= 0) { nd::close(fd); fd = -1; }
 }
 
 }  // namespace xdesk::compositor

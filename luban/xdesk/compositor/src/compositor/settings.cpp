@@ -10,7 +10,8 @@ import std;
 import xdesk.words;
 import opensal;
 import opensal.wire;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -24,7 +25,8 @@ import :keys;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace shell = xdesk::shell;
@@ -131,11 +133,10 @@ void Server::open_settings(SettingsPage page) {
         draw_settings_window();
         return;
     }
-    if (settings_pid > 0 && !os::exited(settings_pid)) return;   // on its way
-    const auto self = os::executable();
+    if (settings_pid > 0 && running(settings_pid)) return;   // on its way
+    const auto self = executable();
     if (self.empty()) { overlay = Overlay::settings; draw_overlay(); return; }
-    launch({self.string(), "--panel", "settings"}, "xdesk-settings", std::string(luban::i18n::tr("Settings")));
-    settings_pid = children.empty() ? -1 : children.back();
+    settings_pid = launch({self.string(), "--panel", "settings"}, "xdesk-settings", std::string(luban::i18n::tr("Settings")));
 }
 
 View* Server::settings_window() {
@@ -176,7 +177,7 @@ bool Server::settings_window_pointer(double x, double y, std::optional<opensal::
 
 // What is changed, kept: the person's settings file of the profile.
 void Server::setting(std::string_view section, std::string_view key, std::string value) {
-    if (auto r = config::set_value(o.config_profile, os::environment(), section, key, value); !r) {
+    if (auto r = config::set_value(o.config_profile, environment(), section, key, value); !r) {
         log("settings: " + r.error());
         show_hint(std::format("{}: {}", luban::i18n::tr("Not kept"), r.error()), 5000);
     }
@@ -218,7 +219,7 @@ opensal::PointerLocate pointer_locate_(const config::Settings& s) {
 // The settings as the files now say them, taken at once (after a page went
 // back to its defaults, or that was undone).
 void Server::apply_settings() {
-    const auto s = config::load(o.config_profile, os::environment());
+    const auto s = config::load(o.config_profile, environment());
     lay.set_spacing(s.get_int("desktop", "inner_gap", s.get_int("desktop", "gap", 4)), s.get_int("desktop", "outer_gap", 0),
                     s.get_int("desktop", "min_column_width", 480));
     minimap_on = s.get("wuxian", "minimap", s.get("canvas", "minimap", "on")) != "off";
@@ -247,7 +248,7 @@ void Server::apply_settings() {
 }
 
 void Server::reset_page(SettingsPage page) {
-    auto removed = config::unset_values(o.config_profile, os::environment(), page_keys_(page));
+    auto removed = config::unset_values(o.config_profile, environment(), page_keys_(page));
     if (!removed) {
         show_hint(std::format("{}: {}", luban::i18n::tr("Not put back"), removed.error()), 5000);
         return;
@@ -263,7 +264,7 @@ void Server::reset_all() {
     std::vector<std::pair<std::string, std::string>> all;
     for (const auto p : {SettingsPage::layout, SettingsPage::appearance})
         for (auto& k : page_keys_(p)) all.push_back(std::move(k));
-    if (auto removed = config::unset_values(o.config_profile, os::environment(), all)) reset_undo = std::move(*removed);
+    if (auto removed = config::unset_values(o.config_profile, environment(), all)) reset_undo = std::move(*removed);
     reset_at = std::chrono::steady_clock::now();
     key_overrides.clear();
     const auto set = keys.set;
@@ -285,7 +286,7 @@ void Server::save_keys() {
     auto all = key_overrides;
     if (keys.set != "luban") all["set"] = {keys.set};
     else all.erase("set");
-    if (auto r = config::write_keys(os::environment(), all); !r) {
+    if (auto r = config::write_keys(environment(), all); !r) {
         log("keys: " + r.error());
         show_hint(std::format("{}: {}", luban::i18n::tr("Not kept"), r.error()), 5000);
     }
@@ -313,12 +314,12 @@ std::string Server::system_info() {
     const bool machine = first_line_("/proc/cmdline").find("luban.name=") != std::string::npos;
     line("Runs as", machine ? "a machine (its own kernel)" : "a sandbox (this computer's kernel)");
     std::string xdesk = "a development build";
-    if (const auto exe = os::executable(); !exe.empty())
+    if (const auto exe = executable(); !exe.empty())
         if (const auto prov = first_line_(exe.parent_path().parent_path() / "README.provenance"); prov.starts_with("xdesk "))
             xdesk = prov.substr(6, prov.find(' ', 6) - 6);
     line("xdesk", xdesk);
     line("Kernel", first_line_("/proc/sys/kernel/osrelease"));
-    const auto env = os::environment();
+    const auto env = environment();
     line("User", env.contains("USER") ? env.at("USER") : "");
     line("Renderer", renderer_text);
     std::string displays;
@@ -605,7 +606,7 @@ void Server::settings_rows() {
             if (paper.kind == "image") {
                 // The pictures there are: ~/Pictures, the system's backgrounds.
                 std::vector<fs::path> found;
-                const auto env = os::environment();
+                const auto env = environment();
                 std::vector<fs::path> dirs{"/usr/share/backgrounds", "/usr/share/wallpapers"};
                 if (env.contains("HOME")) dirs.insert(dirs.begin(), fs::path(env.at("HOME")) / "Pictures");
                 std::error_code ec;
@@ -632,7 +633,7 @@ void Server::settings_rows() {
                 for (const auto sc : scenes) names.push_back(std::string(luban::i18n::tr(sc)));
                 choice(std::string(luban::i18n::tr("Scene")), names, pick(scenes, std::string_view(paper.engine)),
                        [this](std::size_t k) { setting("wallpaper", "engine", std::string(scenes[k])); wallpaper_restart(); });
-                const auto speed = config::load(o.config_profile, os::environment()).get("wallpaper", "speed", "normal");
+                const auto speed = config::load(o.config_profile, environment()).get("wallpaper", "speed", "normal");
                 static const std::array<std::string_view, 3> speeds{"slow", "normal", "fast"};
                 choice(std::string(luban::i18n::tr("Speed")), {std::string(luban::i18n::tr("Slow")), std::string(luban::i18n::tr("Normal")), std::string(luban::i18n::tr("Fast"))},
                        pick(speeds, std::string_view(speed)), [this](std::size_t k) { setting("wallpaper", "speed", std::string(speeds[k])); wallpaper_restart(); });
@@ -686,7 +687,7 @@ void Server::settings_rows() {
                        draw_overlay();
                    });
             heading(luban::i18n::tr("Files"));
-            const auto env = os::environment();
+            const auto env = environment();
             text("keys.json", config::keys_file(env).string());
             text("state.json", config::state_file(env).string());
             text(std::format("{}.ini", o.config_profile), config::person_file(o.config_profile, env).string());

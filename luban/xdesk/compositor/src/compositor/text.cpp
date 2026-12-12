@@ -5,7 +5,8 @@ import std;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
@@ -38,7 +39,8 @@ void Server::copy_paste(bool paste) {
     wlr_seat_keyboard_notify_modifiers(seat, &keyboard.modifiers);
 }
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;
@@ -148,7 +150,7 @@ void Server::host_clipboard_data(std::string mime, std::string bytes) {
     if (mime == opensal::wire::kFilesType) {
         auto files = opensal::wire::decode_files(bytes);
         if (!files) { log("the files on the window's clipboard are not opensal's"); return; }
-        const auto env = os::environment();
+        const auto env = environment();
         const auto home = env.contains("HOME") ? fs::path(env.at("HOME")) : fs::temp_directory_path();
         const auto dir = home / "Downloads" / "Clipboard";
         std::error_code ec;
@@ -199,9 +201,9 @@ void Server::selection_changed() {
         if (chosen) break;
     }
     if (!chosen) return;
-    auto ends = os::pipe();
+    auto ends = nd::pipe();
     if (!ends) return;
-    if (reading) { wl_event_source_remove(reading->source); os::close(reading->fd); }
+    if (reading) { wl_event_source_remove(reading->source); nd::close(reading->fd); }
     reading = std::make_unique<SelectionRead>();
     reading->fd = (*ends)[0];
     reading->mime = std::string_view(chosen) == "image/png" || std::string_view(chosen) == "text/uri-list" ? chosen : "";
@@ -211,14 +213,14 @@ void Server::selection_changed() {
             auto* self = static_cast<Server*>(data);
             auto& rd = *self->reading;
             std::array<char, 65536> buf{};
-            const auto n = os::read_some(rd.fd, buf);
+            const auto n = nd::read_some(rd.fd, buf);
             const std::size_t limit = rd.mime.empty() ? (16u << 20) : opensal::wire::kMaxClipboard;
             if (n && *n > 0 && rd.text.size() < limit) { rd.text.append(buf.data(), *n); return 0; }
             // The end (or an error): what was read is the selection -- kept
             // (the session's clipboard on the bus) and given to the window
             // that takes it.
             wl_event_source_remove(rd.source);
-            os::close(rd.fd);
+            nd::close(rd.fd);
             if (!rd.text.empty() && rd.mime == "text/uri-list") {
                 // Files: their content, as long as it fits (opensal 0.7).
                 std::vector<opensal::wire::ClipboardFile> files;
@@ -243,7 +245,7 @@ void Server::selection_changed() {
                 self->publish("clipboard", {{"types", rd.mime}, {"bytes", std::to_string(rd.text.size())}});
                 const auto msg = opensal::wire::encode_clipboard_data({rd.mime, rd.text});
                 for (auto& l : self->links)
-                    if (!l.gone && opensal::has(l.provided, opensal::Interface::ClipboardData) && !os::write_all(l.out, msg)) l.gone = true;
+                    if (!l.gone && opensal::has(l.provided, opensal::Interface::ClipboardData) && !l.wire.write(msg)) l.gone = true;
             } else if (!rd.text.empty()) {
                 self->selection_text = rd.text;
                 self->selection_mime.clear();

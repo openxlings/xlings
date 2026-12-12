@@ -6,7 +6,8 @@ import xdesk.words;
 import opensal;
 import opensal.wire;
 import opensal.keys;
-import luban.sysio;
+import mcpplibs.os;
+import xdesk.native.descriptors;
 import xdesk.layout;
 import openwx;
 import xdesk.draw;
@@ -19,7 +20,8 @@ import :server;
 
 namespace xdesk::compositor {
 
-namespace os = luban::sysio;
+namespace os = mcpplibs::os;
+namespace nd = xdesk::native::descriptor;
 namespace layout = xdesk::layout;
 namespace key = xdesk::native::key;
 namespace draw = xdesk::draw;
@@ -67,7 +69,7 @@ std::string driver_of_(const fs::path& node) {
 }  // namespace
 
 void Server::choose_renderer() {
-    const auto env = os::environment();
+    const auto env = environment();
     std::string why;
     if (o.renderer == "software") why = "software is chosen in the settings";
     else if (env.contains("XDESK_RENDERER") && env.at("XDESK_RENDERER") == "pixman") why = "XDESK_RENDERER=pixman";
@@ -89,11 +91,11 @@ void Server::choose_renderer() {
                                              : "this system has no GPU it may use (no render node in /dev/dri)";
         for (const auto& node : nodes) {
             std::string err;
-            const int fd = os::open_device(node, &err);
+            const int fd = nd::open_device(node, &err);
             if (fd < 0) { why = std::format("{} cannot be opened: {}", node.string(), err); continue; }
             wlr_renderer* r = wlr_gles2_renderer_create_with_drm_fd(fd);
             if (!r) {
-                os::close(fd);
+                nd::close(fd);
                 const auto driver = driver_of_(node);
                 why = driver == "nvidia"
                           ? std::format("EGL and GLES did not start on {} (nvidia: GBM needs NVIDIA's own EGL platform, nvidia-drm with modeset and its "
@@ -105,7 +107,7 @@ void Server::choose_renderer() {
             wlr_allocator* a = wlr_allocator_autocreate(backend, r);
             if (!a) {
                 wlr_renderer_destroy(r);
-                os::close(fd);
+                nd::close(fd);
                 why = std::format("{}: no buffers to draw into (GBM)", node.string());
                 continue;
             }
@@ -145,7 +147,7 @@ void Server::fall_back(std::string why) {
     wlr_compositor_set_renderer(compositor, renderer);
     wlr_allocator_destroy(old_allocator);
     wlr_renderer_destroy(old_renderer);
-    if (render_fd >= 0) os::close(render_fd);
+    if (render_fd >= 0) nd::close(render_fd);
     render_fd = -1;
     gpu = false;
     renderer_text = std::format("software (pixman): {}", why);
@@ -316,19 +318,35 @@ bool Server::start_() {
     if (!name) { log("no Wayland socket (XDG_RUNTIME_DIR?)"); return false; }
     socket = name;
     log("listening on " + socket);
+    inbox_start();
     control_start();
     bus_start();
 
-    // The first window, on the standard streams; the others at the displays socket.
-    add_link(o.in, o.out);
+    // The first window, on the standard streams; the others at the displays socket, accepted on a
+    // thread of their own and handed to the loop (D63).
+    add_link(Wire{});
     if (!o.displays.empty()) {
-        displays_listener = os::listen_unix(o.displays);
-        if (displays_listener < 0) log("no displays socket at " + o.displays.string() + " (one window only)");
-        else displays_source = wl_event_loop_add_fd(loop, displays_listener, static_cast<std::uint32_t>(WL_EVENT_READABLE_),
-                                                    [](int, std::uint32_t, void* data) -> int {
-                                                        static_cast<Server*>(data)->accept_display();
-                                                        return 0;
-                                                    }, this);
+        auto l = os::ipc::listener::listen(o.displays.parent_path(), o.displays.filename().string());
+        if (!l) log(std::format("no displays socket at {} (one window only): {}", o.displays.string(), l.error().message()));
+        else {
+            displays_listener = std::make_shared<os::ipc::listener>(std::move(*l));
+            displays_acceptor = std::thread([this, listener = displays_listener, box = inbox] {
+                while (!readers_stop) {
+                    auto c = listener->accept_for(std::chrono::milliseconds(200));
+                    if (!c) return;
+                    if (!*c) continue;
+                    auto conn = std::make_shared<os::ipc::connection>(std::move(**c));
+                    post_to(box, [this, conn] {
+                        if (links.empty()) return;
+                        auto& k = add_link(Wire{.conn = conn});
+                        log(std::format("display {} joined (a mirror of display {})", k.number, links.front().number));
+                        if (!k.wire.write(hello())) { k.gone = true; drop_gone(); return; }
+                        // The pointer as the others have it (said to every window again).
+                        pointer_mode();
+                    });
+                }
+            });
+        }
     }
     tick = wl_event_loop_add_timer(loop, [](void* data) -> int { static_cast<Server*>(data)->step(); return 0; }, this);
     // The panel's clock, looked at every few seconds.
@@ -431,9 +449,11 @@ bool Server::start_() {
     load_person();
     draw_shell();
     // A region the window maps too (a machine's frames: opensal 0.7 Region).
-    if (const auto env = os::environment(); env.contains("OPENSAL_REGION") && env.contains("OPENSAL_REGION_SIZE")) {
+    if (const auto env = environment(); env.contains("OPENSAL_REGION") && env.contains("OPENSAL_REGION_SIZE")) {
         const auto size = static_cast<std::size_t>(std::strtoull(env.at("OPENSAL_REGION_SIZE").c_str(), nullptr, 10));
-        if (size >= (1u << 20)) region = os::map_file(env.at("OPENSAL_REGION"), size);
+        if (size >= (1u << 20))
+            if (auto f = os::file::open(env.at("OPENSAL_REGION"), {.read = true, .write = true}))
+                if (auto m = os::mapping::map(*f, size)) region = std::move(*m);
         log(region ? std::format("frames go through a shared region ({} MiB)", size >> 20)
                    : "the shared region for frames could not be mapped: frames go on the channel");
     }
@@ -446,8 +466,6 @@ bool Server::start_() {
         return 0;
     }, this);
     if (idle_timer) wl_event_source_timer_update(idle_timer, 30000);
-    // What its programs say, read off the loop (design 2026-10-24 §6.1).
-    apps_reader = std::thread([this] { apps_read(); });
     for (const auto& a : o.autostart) launch(a);
     return true;
 }
@@ -463,24 +481,48 @@ int Server::run_() {
 }
 
 Server::~Server() {
-    apps_stop = true;
-    if (apps_reader.joinable()) apps_reader.join();
-    bus_stop();
-    for (auto& l : links)
-        if (l.source) wl_event_source_remove(l.source);
-    if (displays_source) wl_event_source_remove(displays_source);
+    // Every thread that posts ends first: the acceptors see the flag within their bound wait, a
+    // control's and a display's reader wake with their connection's end, a program's reader with
+    // its output's (the programs are ended below); then the bus, then the inbox.
+    readers_stop = true;
+    if (control_acceptor.joinable()) control_acceptor.join();
+    if (displays_acceptor.joinable()) displays_acceptor.join();
     for (auto& c : controls) {
-        if (c.source) wl_event_source_remove(c.source);
-        os::close(c.fd);
+        c.conn->shutdown();
+        if (c.reader.joinable()) c.reader.join();
     }
-    if (control_source) wl_event_source_remove(control_source);
-    if (control_listener >= 0) {
-        os::close(control_listener);
+    controls.clear();
+    for (auto& l : links) {
+        if (l.wire.conn) l.wire.conn->shutdown();
+        if (l.wire.reader && l.wire.reader->joinable()) l.wire.reader->join();
+    }
+    // The programs it started are asked to end, then ended, so that their readers end.
+    const auto all_ended = [this] {
+        std::lock_guard g(apps_m);
+        return std::ranges::all_of(app_runs, [](const AppRun& a) { return a.ended; });
+    };
+    {
+        std::lock_guard g(apps_m);
+        for (auto& a : app_runs)
+            if (a.process && !a.ended) a.process->terminate();
+    }
+    for (int i = 0; i < 20 && !all_ended(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    {
+        std::lock_guard g(apps_m);
+        for (auto& a : app_runs)
+            if (a.process && !a.ended) a.process->kill();
+    }
+    for (auto& a : app_runs)
+        if (a.reader.joinable()) a.reader.join();
+    bus_stop();
+    inbox_stop();
+    if (control_listener) {
+        control_listener.reset();
         std::error_code ec;
         fs::remove(control_path, ec);
     }
-    if (displays_listener >= 0) {
-        os::close(displays_listener);
+    if (displays_listener) {
+        displays_listener.reset();
         std::error_code ec;
         fs::remove(o.displays, ec);
     }
@@ -497,13 +539,12 @@ Server::~Server() {
         wl_event_source_remove(wuxian_timer);
         save_wuxian();
     }
-    for (int pid : children) os::terminate(pid);
     new_toplevel.disconnect(); new_popup.disconnect(); new_decoration.disconnect(); frame.disconnect();
     request_cursor.disconnect(); request_selection.disconnect(); set_selection.disconnect(); new_text_input.disconnect();
     request_shape.disconnect(); cursor_commit.disconnect(); cursor_gone.disconnect(); new_layer_surface.disconnect();
     for (auto& b : background_clients) { b.commit.disconnect(); b.destroy.disconnect(); }
     for (auto& e : extends) e.frame.disconnect();
-    if (reading) { wl_event_source_remove(reading->source); os::close(reading->fd); }
+    if (reading) { wl_event_source_remove(reading->source); nd::close(reading->fd); }
     for (auto& t : text_inputs) { t.enable.disconnect(); t.commit.disconnect(); t.disable.disconnect(); t.destroy.disconnect(); }
     text_inputs.clear();
     views.clear();
@@ -517,13 +558,12 @@ Server::~Server() {
     renderer_lost.disconnect();
     if (allocator) wlr_allocator_destroy(allocator);
     if (renderer) wlr_renderer_destroy(renderer);
-    if (render_fd >= 0) os::close(render_fd);
+    if (render_fd >= 0) nd::close(render_fd);
     if (backend) wlr_backend_destroy(backend);
     if (display) wl_display_destroy(display);
 }
 
 int run(const Options& o) {
-    os::ignore_broken_pipes();
     Server s(o);
     return s.run_();
 }

@@ -80,7 +80,7 @@ void Server::send_locate(Link* only) {
     const auto message = opensal::wire::encode_pointer_locate(p);
     for (auto& l : links) {
         if (l.gone || !l.hello || !opensal::has(l.provided, opensal::Interface::Cursor) || (only && &l != only)) continue;
-        if (!os::write_all(l.out, message)) l.gone = true;
+        if (!l.wire.write(message)) l.gone = true;
     }
 }
 
