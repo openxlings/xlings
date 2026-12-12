@@ -114,10 +114,6 @@ item   = "CAPABILITY-RECORD-CONTRACT"
 reason = "planned: lands at checkpoint X3c"
 
 [[ledger.requirements.waiver]]
-item   = "CLI-SHORT-CLUSTER"
-reason = "planned: lands at checkpoint X2c"
-
-[[ledger.requirements.waiver]]
 item   = "DOCTOR-SCOPE-REACH"
 reason = "planned: lands at checkpoint X3g"
 

@@ -211,7 +211,7 @@ image    = { path = "modules/image" }
 compat.ftxui = { version = "7.0.3", features = ["modules"] }
 compat.libarchive = "3.8.7"
 mcpplibs.capi.lua = "0.0.3"
-mcpplibs.cmdline = { version = "0.3.0", features = ["agent-skills"] }
+mcpplibs.cmdline = { version = "0.5.0", features = ["agent-skills"] }
 # libarchive as modules, its constants as C++ constants (D25).
 mcpplibs.mwrap.libarchive = "3.8.7.1"
 # The C standard library's macros (stdout, errno), as functions (a named module exports no macro).

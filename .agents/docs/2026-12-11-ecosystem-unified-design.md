@@ -1219,7 +1219,7 @@ CI 发现没跟上的一方。
 
 | 使用方 | 现在 | 之后 |
 |---|---|---|
-| xlings | 0.3.0 | 0.5.0（X2c：开发期用 git rev，合入前换成版本）。跨过 0.4.x 对帮助渲染的改动，差异先列清单（V17） |
+| xlings | 0.3.0 | 0.5.0（X2c，已换：发布的版本号；V17 没有差异） |
 | luban | 经 `xlings.cli.cmdline` | 经 `climodel`，与 xlings 同一个版本（X2c） |
 | mcpp | 0.4.1，自己拆 `-j4` | 0.5.0，删掉那段预处理（U5，mcpp 的一个小 PR） |
 | mtest 的引擎 | 0.0.2 | 0.5.0（U2；X1 之后 xlings 与 Luban 的测试由它运行） |
@@ -1449,7 +1449,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 | V14 | #765 报告的"`use` 与 `install -u` 退出 0、无输出、记录不变"：按 `main` 读代码，`use` 应报 `xvm.not_in_subos`，解释不了这个结果；当时的状态文件已经删除。两个隔离 home 能否复现。**结论（E0，b530d780）**：退出 0 而没有生效的这一半没有复现——`use 2.0.0` 报 `xvm.not_in_subos`，`install -u` 登记进项目并生效；复现的是另外两半：项目钉的版本没有装时，状态里的选择盖过钉版照常运行（不报 `xvm.pinned_version_missing`），指向已删除的另一个 home 的记录仍列为已安装。#764 与 `list -av` 都复现（`tests/e0/e0_probe.sh`） | E0 |
 | V15 | 登记记录里指向 store 之外的有哪几种（用户登记的宿主程序、借来的注册 `layer.home`、系统层的 store），身份怎样写它们。**结论（S1）**：三种 `store`——`home`（本 home 的 store；从上游 home 借来的载荷在本 store 里是一个链接条目，也是 `home`）、`system`（用户视图借用的系统的 store）、`external`（用户登记的宿主程序，身份就是绝对路径，只在写它的 home 里有效）；`local:` 命名空间的载荷在 store 里，不是第四种（opensubos 10.3） | S1 |
 | V16 | 上一个发布的客户端读存身份的记录时的行为（与 V9 一起决定 `layout`） | X4b |
-| V17 | cmdline 从 0.3.0 到 0.5.0 跨过 0.4.x 的帮助渲染变化：`--help`、`docs/generated/`、agent 手册、断言发布文本的套件各差多少 | X2c |
+| V17 | cmdline 从 0.3.0 到 0.5.0 跨过 0.4.x 的帮助渲染变化：`--help`、`docs/generated/`、agent 手册、断言发布文本的套件各差多少 | X2c。**结论**：没有差异——xlings 的帮助、`docs/generated/` 与 agent 手册由它自己的命令树渲染，生成文档、spec 一致性与文档脚本在 0.5.0 上原样通过；变的只有语法：短选项连写按 POSIX 拆开，未声明的 `-x` 是用法错误（退出码 2） |
 | V18 | 分发时应用变量多出的时间（今天经 shim 已约 115 ms，V4）；进 R9 的预算 | X3h、X5b |
 | V19 | 现有十来处 `--json` 里哪些与规则不同（写 stderr 的、每行一个对象的），收齐时谁受影响 | X3c |
 | V20 | mcpp-index 里的 `marzer.tomlplusplus` 能否在 openkal-musl 上构建；不能时用哪个 TOML 库。**结论（X0）**：3.4.0 能构建，用它 | X0 |
@@ -2472,7 +2472,8 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
 客户端 `xlings.subos.door` 与 `__door`；身份、所有者、提权、结束程序、`confine_start` 经它。会话一族（M7、X3d 的进程族
 部分，`2026-12-12-session-family-design.md`）：S1、S2a–c、S3a–b、S4、S5、C1 完成——启动进沙箱只有 `luban.confine`
 一处，会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码，终端的模式经 `raw_mode`；S3c 随后完成（脱离终端的监督者是
-启动的程序 `__session-supervise`，Launch 与根视图的状态经通道交出）；S6 随后完成（镜像链接、打包时 `okld check` 无拒绝、经运行器回答，CI 的镜像作业改为必过）。M5（H2）：宿主之门的
+启动的程序 `__session-supervise`，Launch 与根视图的状态经通道交出）；S6 随后完成（镜像链接、打包时 `okld check` 无拒绝、经运行器回答，CI 的镜像作业改为必过）。X2c 的命令行一项：cmdline 0.5.0，`CLI-SHORT-CLUSTER` 由用例满足（`list -av` 等于 `list -a -v`，未声明的短选项退出 2）。
+M5（H2）：宿主之门的
 `devices` 动词给出 GPU，沙箱与根只绑定它给的，没有时列为降级、`--no-degrade` 时拒绝；opencaps 登记 `gpu`。上游列车 U-S、U-S2 已发布并进索引：openkal 0.26.4 一族、openkal-platform
 0.32.6、`mcpplibs.os` 0.4.12、0.4.13；mtest 0.11.6（`gate --group` 与台账的 `hosts`、`tags`，U2 的一项）在评审。找到并带测试修复的：
 Windows 上流式运行的子程序脱离控制台、孙程序的输出到不了调用者（UP-W1）；被忽略的信号会留给经 openkal 启动的每个

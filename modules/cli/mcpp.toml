@@ -16,6 +16,6 @@ kind = "lib"
 
 [dependencies]
 libs = { path = "../libs" }   # json
-mcpplibs.cmdline = { version = "0.3.0", features = ["agent-skills"] }
+mcpplibs.cmdline = { version = "0.5.0", features = ["agent-skills"] }
 
 # The parser the declared tree is turned into (xlings.cli.cmdline).
