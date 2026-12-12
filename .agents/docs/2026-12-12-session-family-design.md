@@ -72,7 +72,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 |---|---|---|---|
 | S1 | 其余：`user_ids`、`open_*`、`last_error`、`error_text` | M4 | 这些名字不在镜像的拒绝里 |
 | S2a | 宿主之门的回答带句柄（`Answer` 的 `channels`、`streams`；编码不变，句柄随消息） | M4 | 协议的用例：一条回答带回一个通道，经它往返 |
-| C1 | confine kit 的 `start`（X3d 的第一步，SF7、SF8）：意图（读写的目录、网络 none/nat/proxy、追踪、作业、环境变量）到单元、一条通道与三个流；POSIX 单元组装 bwrap（`--info-fd`、`--block-fd`、seccomp 的描述符）、接上 pasta；Windows、macOS 与镜像回答它们的后端或拒绝 | S2a | kit 的单测：一个受限的程序经通道往返、作业结束时它结束、nat 下它的网络命名空间有网关 |
+| C1 | confine kit 的 `start`（X3d 的第一步，SF7、SF8）：意图（读写的目录、网络 none/nat/proxy、追踪、作业、环境变量）到单元、一条通道与三个流；POSIX 单元组装 bwrap（`--info-fd`、`--block-fd`、seccomp 的描述符）、接上 pasta；进沙箱的程序要的其余句柄（代理网关的桥、追踪的通道）不写成号码，作为输入通道上第一条消息里的句柄（D39），网关由沙箱里的程序自己启动（今天 session-init 的做法）；Windows、macOS 与镜像回答它们的后端或拒绝 | S2a | kit 的单测：一个受限的程序经通道往返、作业结束时它结束、nat 下它的网络命名空间有网关 |
 | S2b | 本机：工作进程经 C1 启动，通道在它的输入上，沙箱里 `from_input()`；描述符号码的约定（`@XLINGS_WORKER_*@`）删去 | S2a、C1 | 钩子的 e2e 与单测通过（隔离不弱于今天） |
 | S2c | 镜像：门的 `confine_start` 动词调用 C1，门监督（网络的中继、追踪的审计）；12 个 `worker::` 名字消失 | S2b | 镜像的拒绝里没有 `worker::` |
 | S3a | 不进沙箱的启动与结束：`stream::run` 一份实现（三个目标的单元删去）、root_check 的运行、旧版守护进程的结束与 init 的交接经宿主之门（`end_program`、`restart_user_space`） | — | 流与根检查的单测、门的用例通过 |
