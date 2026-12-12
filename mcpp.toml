@@ -65,6 +65,7 @@ members = [
     "base/kits/climodel",
     "base/kits/journal",
     "base/kits/i18n",
+    "base/kits/diag",
     "base/specs/opencaps",
     "luban/kits/cursor/tool",
     "luban/services/xbus",
@@ -205,6 +206,9 @@ home     = { path = "modules/home" }
 i18n     = { path = "modules/i18n" }
 ui       = { path = "modules/ui" }
 luban.climodel = { path = "base/kits/climodel" }
+luban.guard    = { path = "base/kits/guard" }      # asking before what cannot be undone
+luban.journal  = { path = "base/kits/journal" }    # one event model, one journal
+luban.diag     = { path = "base/kits/diag" }       # one problem, one object: its text and record
 subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
 carrier  = { path = "modules/carrier" }
@@ -252,8 +256,6 @@ luban.i18n = { path = "base/kits/i18n" }
 hostdoor   = { path = "base/kits/hostdoor" }
 hostdoor-host = { path = "base/kits/hostdoor-host" }
 luban.confine = { path = "base/kits/confine" }   # one start into a sandbox (C1)
-luban.guard = { path = "base/kits/guard" }       # asking before what cannot be undone
-luban.journal = { path = "base/kits/journal" }   # one event model, one journal
 xbus       = { path = "luban/services/xbus" }
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the

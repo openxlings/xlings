@@ -11,6 +11,7 @@
 // the logger's own continuation indent is already covered by test_log_line.cpp.
 import std;
 import xlings.core.diag;
+import xlings.libs.json;
 
 import mcpplibs.mtest;
 import xlings.test.support;
@@ -164,3 +165,29 @@ UTest Diag__EmptyCandidateListSaysSoRatherThanRenderingBlank{"Diag.EmptyCandidat
     const auto f = xlings::diag::candidates("available", {}, 6);
     expect(eq(f.value, "(none)"));
 }};
+
+UTest Diag__TheRecordIsTheSameObjectAsTheText{"Diag.TheRecordIsTheSameObjectAsTheText", clause{"DIAG-RECORD"}, [] {
+    const Diagnostic d{
+        .level = Level::Error,
+        .code = "xvm.pinned_version_missing",
+        .summary = "the declared version of llvm is not installed",
+        .source = "project xlings.toml, [deps] llvm",
+        .facts = {Fact{"declared", "22.1.8"}},
+        .actions = {Action{"install it", "xlings install"}},
+        .nothingChanged = true,
+    };
+    const auto j = xlings::diag::to_json(d);
+    expect(eq(j.at("level").get<std::string>(), "error"));
+    expect(eq(j.at("code").get<std::string>(), d.code));
+    expect(eq(j.at("summary").get<std::string>(), d.summary));
+    expect(eq(j.at("source").get<std::string>(), d.source));
+    expect(eq(j.at("facts").at(0).at("value").get<std::string>(), "22.1.8"));
+    expect(eq(j.at("actions").at(0).at("command").get<std::string>(), "xlings install"));
+    expect(j.at("nothingChanged").get<bool>());
+    // A note without a source: no source key, the lists empty, the level said.
+    const auto note = xlings::diag::to_json(Diagnostic{.level = Level::Note, .code = "scope.elsewhere", .summary = "s"});
+    expect(eq(note.at("level").get<std::string>(), "note"));
+    expect(!static_cast<bool>(note.contains("source")));
+    expect(static_cast<bool>(note.at("actions").empty()));
+}};
+

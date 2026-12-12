@@ -1109,6 +1109,10 @@ ENV-SANDBOX-UNAVAILABLE
 # every diagnostic code's every action command runs as written in the scenario that raises it and
 # reaches what its label says
 DIAG-ACTIONS-RUNNABLE
+# a diagnostic is one shape (luban.diag, base): its record carries the level, the code, the summary, the
+# source, the facts, the actions each with its command, and whether nothing changed -- the object its
+# text is rendered from
+DIAG-RECORD
 # [runners] in a scope's declaration selects a format's runner by package and version; it never
 # brings a command
 RUNNER-SCOPE-CONFIG
