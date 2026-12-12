@@ -26,6 +26,9 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 - **启动与结束 → `os::process` 与单元**：`spawn_options` 的 `own_unit`、`foreground`、`no_terminal`、
   `bound_lifetime`、`input_channel`，`kill`、`terminate`、`end_unit`、`wait`；"自己的会话"是没有控制终端的启动；
   请求结束是对单元的操作，不再路由信号（D36）；程序自己的结束经 `interrupt::token()`。
+  启动没有"复制之后、执行之前"的一步：今天在这一步建网络命名空间、让 pasta 接上的（net=nat），改为沙箱后端
+  自己建命名空间，以 bwrap 的 `--info-fd` 说出沙箱的进程号、`--block-fd` 停在执行之前，pasta 接上后放行——
+  命名空间是后端的，监督者只是启动它并等它说"就绪"。
 - **会话的连接 → 通道**：监督者以 `channel::listener::listen(run_dir, "broker")` 等待加入者，加入者
   `endpoint::connect`；终端的三个流与沙箱后端要继承的描述符作为句柄放在消息里（D39）。多个端点今天一个端点一个
   线程（事件循环是 openkal 的候选缺口，三个使用者齐了再准入）。
@@ -53,6 +56,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | SF3 | 结束是单元的操作，不路由信号；`sig::*`、`send_signal*`、`reset_signals` 删去 | 采纳 |
 | SF4 | 终端的模式是 openhal 终端设备的操作，宿主之门在它之前回答 | 采纳 |
 | SF6 | 钩子的工作进程在镜像里由宿主之门的 `confine_start` 启动并监督，回答带回工作进程的通道；本机构建由 `confine` 的 kit 在进程内做同一件事 | 采纳 |
+| SF7 | 启动不带"执行之前"的钩子：命名空间由沙箱后端建（bwrap 的 `--info-fd`、`--block-fd`），pasta 接在后端说出的进程上 | 采纳 |
 | SF5 | Luban 的同类调用（`luban/os/vm`、`luban/host`）随 Luban 自己的镜像线迁移，用同一组替换 | 采纳 |
 
 ## 4. 计划与任务依赖
@@ -63,7 +67,7 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | S2a | 宿主之门的回答带句柄（`Answer` 的 `channels`、`streams`；编码不变，句柄随消息） | M4 | 协议的用例：一条回答带回一个通道，经它往返 |
 | S2b | 本机：工作进程以 `input_channel` 启动，沙箱里 `from_input()`；描述符号码的约定删去 | S2a | 钩子的 e2e 与单测通过（隔离不弱于今天） |
 | S2c | 镜像：门的 `confine_start` 动词，门组装沙箱并监督；12 个 `worker::` 名字消失 | S2b、X3d 的 confine kit | 镜像的拒绝里没有 `worker::` |
-| S3 | 启动与结束改为 `os::process` 与单元（session、root_check、run、root_upgrade） | — | 会话与根的 e2e 通过 |
+| S3 | 启动与结束改为 `os::process` 与单元（session、root_check、run、root_upgrade）；net=nat 照 SF7 | — | 会话与根的 e2e 通过，net=nat 的 e2e 通过 |
 | S4 | 会话的连接改为通道（broker、session、network） | S3 | 加入、交接终端、网络命名空间的 e2e 通过 |
 | S5 | 终端的模式：宿主之门的 `terminal_mode` 动词 | M4 | 会话里的原始模式与恢复在三个系统上通过 |
 | S6 | 镜像的封装通过，镜像线改为必过的前一步（X5c） | S1–S5 | `okld check` 通过；CI 一次 |
