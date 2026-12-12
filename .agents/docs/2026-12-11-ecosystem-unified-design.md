@@ -2162,7 +2162,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 波次 | xlings 分支 | base 分支 | luban 分支 | 其他分支 | 结束的标志 |
 |---|---|---|---|---|---|
 | 0 探明 | X0、E0、S1、S2；S3、K0（规范写在 `luban/specs`） | — | — | U0；U5（cmdline）；P1 到 P3（libxpkg）；U1（mcpp）；T0 | 闸 G1 |
-| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d；J1、J2（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口）；U7（ftxui 的上游模块）；U8、U9（openkal 0.26.5、`mcpplibs.os`） | `base/` 的 lint 通过 |
+| 1 立基础 | X1；X2a、X2b、X2c、X2d；X3d；J1、J2（都在 `base/` 目录里成形） | — | — | U2、U3、U6（缺口）；U7（ftxui 的上游模块）；U8、U9（openkal 0.27 的收敛、`mcpplibs.os`） | `base/` 的 lint 通过 |
 | 导出点一 | X6a | B0、B1、B2 | — | — | base 分支三个系统上通过；xlings 分支换依赖后全量通过 |
 | 2 作用域与接口 | X3a、X3b、X3c、X3e、X3f；J4（`luban/hal/` 目录）；J1b 的 `luban/` 一侧 | 随改；J5；J1b 删除 `luban.sysio` | — | J3 与 DM3（`openlifa/openhal`）；DM1、DM2（`openlifa/openidl`） | `luban/` 对 xlings 只经接口（lint） |
 | 导出点二 | X6b | — | L0、L1；J8（xdesk、hal 两个仓库） | N1 | luban、xdesk、hal 分支在新仓库里通过 |
@@ -2244,7 +2244,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | 任务 | 内容 | 依赖 | 完成标准 |
 |---|---|---|---|
 | J1 | 断开 luban 对 xdesk 的两条反向依赖：`xdesk.term`、`xdesk.os` 移进 base（`luban.term`、`luban.sysio`）；lint | — | 完成 |
-| U8、U9 | openkal 0.26.5：可选接口 `openkal.convey`（本地连接带 handle）与 `kal_map_shared`（共享内存）；`mcpplibs.os`：随之的收发、映射与共享内存、`native_handle()`（补充一 §4.7，D52） | — | 发布并进索引 |
+| U8、U9 | openkal 0.27 第一步收敛（D62：handle 的释放与属性、一套传输 `kal_link_*`、取流、匿名文件），带迁移说明与迁移表；`mcpplibs.os` 改用它，加 `native_handle()`（补充一 §4.7） | — | 发布并进索引 |
 | J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`，删除 `luban.sysio` | J1、U9 | base 里带系统头文件的只有宿主之门的提供者 |
 | J2 | opensal、openbus、xbus、telemetry 进 `base/`（`luban.telemetry`、`luban.xbus.*`），openwx 随 xdesk；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 完成 |
 | J3 | openhal 的规范迁到 `openlifa/openhal` 0.6，本仓库改按 git 加提交依赖 | 组织的权限 | 一致性套件在组织的仓库通过 |
@@ -2500,7 +2500,7 @@ flowchart LR
 | `openxlings/libxpkg` | P1 到 P3：`file`、`format`、`runner`、`runs`、`presents` | — |
 | `mcpp-community/mcpp` | U0、U1（`emit xpkg`）；升到 cmdline 的分支，删掉 `-j4` 的预处理 | cmdline |
 | `mcpplibs` 里有缺口的库（`os`、`mtest`、`openkal-image`、`openkal-windows`） | U2、U3、U4、U6，只有确实有缺口的才开分支 | — |
-| `mcpplibs/openkal` 与 `openkal-linux`、`-macos`、`-windows` | U8：openkal 0.26.5（`openkal.convey`、`kal_map_shared`）；随后 `mcpplibs/os` 的 U9 | openkal |
+| `mcpplibs/openkal` 与各实现（linux、macos、windows、emscripten、dos）、openkal-musl、openkal-image、openkal-platform | U8：openkal 0.27 的收敛；随后 `mcpplibs/os` 的 U9 | openkal |
 | `mcpplibs/<库>-m`（新，mwrap）与 `mcpplibs/mcpp-index` | U7：Luban 图形栈缺的封装；各自的条目 | `compat.<库>` |
 | `luban-os/base`（新） | B0 到 B3 | cmdline；有缺口的 mcpplibs 库 |
 | `openxlings/xlings` | E0、S1、S2、S3、K0、X0 到 X7（S3 的 openhal 部分在导出点二随 `luban/specs` 去 luban 仓库） | base、libxpkg；cmdline 经 base |
@@ -2669,7 +2669,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
 | X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
 | J1、J2 | 完成（2026-12-13）；J1b 等 U8、U9 |
-| U8 | openkal 0.26.5 的规范、头文件、模块与一致性用例在 `mcpplibs/openkal` 的分支上；三个实现进行中 |
+| U8 | 改为 openkal 0.27 的收敛（D62）；子设计与迁移文档在写 |
 | 新仓库 | `luban-os/base`、`luban`、`xdesk`、`hal`、`xim-pkgindex-luban` 与 `openlifa/openhal` 已建（初始提交）；`openlifa/openidl` 未建 |
 | 导出点一（B0–B2、X6a） | 未开始 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
@@ -2679,7 +2679,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 **主线。** 按关键路径，每段一个 checkpoint、一次 CI：
 
 1. **导出点一就绪**：J1、J2 已完成；X2d 的余下 → X3d 的轻量环境 kit（连同 X2c 的 SubOS kit），这是导出点一之前最大的
-   一块。同时在上游：U8（openkal 0.26.5 与三个实现）→ U9（`mcpplibs.os`），赶得上则 J1b 在导出点一之前。
+   一块。同时在上游：U8（openkal 0.27 的收敛与各实现）→ U9（`mcpplibs.os`），赶得上则 J1b 在导出点一之前。
 2. **导出点一**：建 `luban-os/base`，T0 带历史导出（B0 到 B2）；xlings 分支删除 `base/`，按分支依赖它（X6a）；三个系统
    与 aarch64 全量通过。
 3. **作用域与接口**（xlings 分支）：X3a 的余下 → X3b → X3c、X3e、X3f；同时 J4（`luban/hal/`）、J5（base 分支）、J3 与
@@ -2688,7 +2688,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 5. **并行到 G2**：xlings 分支 X3g → X3h → X3i、X4a → X4b、X5a → X5b → X5c；luban 分支 L2 到 L5 与机器 K1、K2；xdesk 分支
    J6a 到 J6e → J7；设备模型 DM4 → DM5、DM6、DM7；索引 I1 到 I3。然后 X7、G3。
 
-需要先问的（§26.1，对外公开的新东西）：`openlifa/openidl` 的建立与名字（D60）；openhal 迁入 openlifa 按组织的流程（J3）。
+需要先问的（§26.1，对外公开的新东西）：openhal 迁入 openlifa 按组织的流程（J3）。
 
 ## 附录 A：多角度检查的记录
 
