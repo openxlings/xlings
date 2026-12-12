@@ -8,9 +8,9 @@ namespace os = mcpplibs::os;
 
 namespace luban::hostdoor {
 
-Answer Answer::ok(json value) { return {Kind::Ok, std::move(value), {}}; }
-Answer Answer::unavailable(std::string why) { return {Kind::Unavailable, json::object(), std::move(why)}; }
-Answer Answer::failed(std::string why) { return {Kind::Failed, json::object(), std::move(why)}; }
+Answer Answer::ok(json value) { Answer a; a.kind = Kind::Ok; a.value = std::move(value); return a; }
+Answer Answer::unavailable(std::string why) { Answer a; a.kind = Kind::Unavailable; a.reason = std::move(why); return a; }
+Answer Answer::failed(std::string why) { Answer a; a.kind = Kind::Failed; a.reason = std::move(why); return a; }
 
 std::string encode(const Request& request) {
     json j = json::object();
@@ -89,7 +89,11 @@ void Provider::serve(os::channel::endpoint& channel) const {
         } else {
             a = Answer::failed("the door received what is not a request");
         }
-        if (!channel.send(encode(a))) return;
+        std::vector<const os::channel::endpoint*> channels;
+        for (auto const& c : a.channels) channels.push_back(&c);
+        std::vector<const os::channel::stream*> streams;
+        for (auto const& st : a.streams) streams.push_back(&st);
+        if (!channel.send(encode(a), channels, streams)) return;
     }
 }
 
@@ -128,7 +132,10 @@ public:
             return Answer::failed(std::format("the door could not be asked: {}", sent.error().message()));
         auto got = channel_.receive();
         if (!got) return Answer::failed(std::format("the door did not answer: {}", got.error().message()));
-        return decode_answer(got->bytes);
+        auto a = decode_answer(got->bytes);
+        a.channels = std::move(got->channels);
+        a.streams = std::move(got->streams);
+        return a;
     }
 private:
     std::mutex mutex_;

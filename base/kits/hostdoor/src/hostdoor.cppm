@@ -23,6 +23,10 @@ struct Answer {
     Kind kind = Kind::Failed;
     json value = json::object();
     std::string reason;
+    // Handles that come with a value (the channel to a worker the door started, a stream): carried
+    // by the message, the receiver's own once it arrives.
+    std::vector<mcpplibs::os::channel::endpoint> channels;
+    std::vector<mcpplibs::os::channel::stream> streams;
 
     static Answer ok(json value = json::object());
     static Answer unavailable(std::string why);

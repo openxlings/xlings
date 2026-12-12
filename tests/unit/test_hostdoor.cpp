@@ -14,6 +14,17 @@ namespace {
 
 hostdoor::Provider sample() {
     hostdoor::Provider p;
+    // A verb whose answer carries a channel: its other end echoes one message, then goes.
+    p.offer("pair", [](hostdoor::Request&) {
+        auto ends = os::channel::endpoint::pair();
+        if (!ends) return hostdoor::Answer::failed(ends.error().message());
+        std::thread([end = std::move(ends->second)]() mutable {
+            if (auto m = end.receive()) (void)end.send("echo: " + m->bytes);
+        }).detach();
+        auto a = hostdoor::Answer::ok();
+        a.channels.push_back(std::move(ends->first));
+        return a;
+    });
     p.offer("echo", [](hostdoor::Request& r) { return hostdoor::Answer::ok(r.args); });
     p.offer("fails", [](hostdoor::Request&) { return hostdoor::Answer::failed("it could not"); });
     p.decline("elevate", "nobody here can answer a question of rights");
@@ -22,6 +33,15 @@ hostdoor::Provider sample() {
 
 // The same expectations of a client, whatever reaches the provider.
 void the_verbs_hold(hostdoor::Client& c) {
+    if (os::channel::available()) {
+        auto p = c.call("pair");
+        expect(fatal(static_cast<bool>(p))) << p.reason;
+        expect(fatal(eq(p.channels.size(), 1u)));
+        expect(fatal(static_cast<bool>(p.channels[0].send("hello"))));
+        auto back = p.channels[0].receive();
+        expect(fatal(back.has_value()));
+        expect(eq(back->bytes, std::string("echo: hello")));
+    }
     auto e = c.call("echo", hostdoor::json{{"path", "/tmp/x"}});
     expect(fatal(static_cast<bool>(e))) << e.reason;
     expect(eq(e.value.value("path", std::string()), std::string("/tmp/x")));
