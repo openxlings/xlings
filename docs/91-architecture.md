@@ -118,7 +118,7 @@ export.
 | `src/core/xim/` | resolver, downloader, installer, catalog, indexes |
 | `src/core/xvm/` | version database, workspace, shims |
 | `src/core/xself/` | self install, update, doctor |
-| `tests/requirements.toml` | every behaviour's requirement ID; tests claim them with `covers` |
+| `tests/ledgers/` | every behaviour's requirement, one a line (mtest's ledgers); a case meets one with `clause{"ID"}` |
 
 ## Principles
 

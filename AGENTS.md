@@ -15,10 +15,10 @@ luban/     specs/ (opensal, openhal, openas, opencaps, openwx, openbus), kits/ (
            and a protocol: xbus), xdesk/ (the desktop: base, layout, compositor, app) -- independent
            projects kept here -- apps/ (programs inside a system), os/ (Luban OS: stage-0, service,
            vm, the luban command, compat, the app's window), host/ (luban and luban-os, the programs
-           on the host), tests/ (Luban's tests and requirements.toml), tools/ (Luban's release scripts)
+           on the host), tests/ (Luban's tests and ledgers), tools/ (Luban's release scripts)
 apps/      xlings' programs on the host (gui)
 src/       the xlings frontend and core still being moved into modules/
-tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings.test.support), e2e/*.sh, requirements.toml
+tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings.test.support), e2e/*.sh, ledgers/
 ```
 
 Imports go downward only (`tools/lint_layer_deps.sh`): `luban/` -> `modules/`;
@@ -40,7 +40,7 @@ XLINGS_TEST_MIRROR=CN mcpp test [pattern]   # set the mirror when testing from C
 ```
 
 Tests are mcpplibs.mtest programs (`tests/support`, `Home::isolated`); every case covers a
-requirement ID of `tests/requirements.toml` with `clause{"ID"}` (Luban's: `luban/tests/`). Tests use
+requirement of `tests/ledgers/` with `clause{"ID"}` (Luban's: `luban/tests/ledgers/`). Tests use
 an isolated home and never touch the user's. Release builds: `tools/{linux,macos}_release.sh`,
 `tools/windows_release.ps1`. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
 `mtest run --set cxx --shard i/n` runs what one CI machine runs (`tests/README.md`). The test tree has

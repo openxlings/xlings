@@ -12,10 +12,10 @@ and which requirement it covers; `mcpp test` builds and runs the programs, and t
 | `tests/unit/test_*.cpp` | unit cases | `mcpp test unit/...` |
 | `tests/e2e/test_*.cpp` | end-to-end cases in C++: they drive the built binary through `tests/support` | `mcpp test e2e/...` |
 | `tests/e2e/*_test.sh`, `*.ps1` | the shell suite of the release, one program per script (`tests/e2e/run_one.sh`) | `mtest run --set shell` (with `XLINGS_TARBALL`) |
-| `luban/tests/{unit,e2e}/` | Luban's cases, the same kinds; its requirements in `luban/tests/requirements.toml` | `mcpp test` |
+| `luban/tests/{unit,e2e}/` | Luban's cases, the same kinds; its requirements in `luban/tests/ledgers/` | `mcpp test` |
 | `tests/support/` | the support of the cases (`xlings.test.support`): the binary under test, isolated homes, runs, capabilities | linked by the tests |
 | `tests/scripts/` | contract scripts (Python / shell) | `mtest.toml` programs |
-| `tests/requirements.toml` | the requirement ledger: each `required` ID is covered by a passing case's `clause{"ID"}` | `mtest gate --set full` |
+| `tests/ledgers/` | the requirement ledgers (`[ledger.*]` of `mtest.toml`): each line is met by a passing case's `clause{"ID"}` or waived with its reason | `mtest gate --set full` |
 | `tests/fresh-install/`, `tests/candidate-install/` | install-path suites | their workflows |
 
 ## Writing a case

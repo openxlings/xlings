@@ -23,12 +23,12 @@ The step summary gets mtest's markdown. The exit status is mtest's, or 1 when a 
 
 Every run joins the group of this CI run (`--group $GITHUB_RUN_ID`). `gate` takes each job's store
 in (`mtest ci collect`), writes the group's report (`mtest ci report`), and judges the group:
-failures, budgets and the requirement ledgers (`mtest gate` on each run of the group; a ledger is
-met by any passing case of the group), and every program of mtest.toml against
-the hosts that ran it (`mtest ci coverage`; Luban's left out while paused; a case that runs only on
-another system is that system's gate's; the scripts run_all.sh says another program runs are left out). It reads mtest.toml
-without `[host]`: the gate's job has no build, and what it judges are the runs. `--host` names the system whose CI the group is: an ID
-another system proves (`hosts` in tests/requirements.toml) is left to that system's gate.
+failures, budgets and the requirement ledgers (`mtest gate --group`: a ledger is met by any passing
+case of the group; one whose `hosts` or `tags` no run of the group had is noted, not judged), and
+every program of mtest.toml against the hosts that ran it (`mtest ci coverage`; Luban's left out
+while paused; a case that runs only on another system is that system's gate's; the scripts
+run_all.sh says another program runs are left out). It reads mtest.toml without `[host]`: the gate's
+job has no build, and what it judges are the runs. `--host` names the system whose CI the group is.
 """
 import argparse
 import contextlib
@@ -135,8 +135,6 @@ def run_engine(args, rest):
 
 def gate(args):
     group = os.environ.get('GITHUB_RUN_ID', '')
-    if args.host:
-        os.environ['XLINGS_GATE_HOST'] = args.host
     status = 0
     for d in args.ins or []:
         for store in sorted(Path(d).rglob('.mtest')) or [Path(d)]:
@@ -153,36 +151,14 @@ def gate(args):
         cmd = ['mtest', 'ci', 'report', *grp]
         print('+', ' '.join(cmd), flush=True)
         status |= subprocess.call(cmd)
-        # mtest gate judges one run: its failures and budgets, and the ledgers by every passing case
-        # of the run's group. Each run of the group is gated (`mtest gate` has no --group).
-        runs = runs_of_group(group)
-        if not runs:
-            print(f'::error::the store holds no run of group {group or "(none)"}', flush=True)
-            status |= 1
-        for run in runs:
-            cmd = ['mtest', 'gate', '--run', run, '--set', args.set or 'full']
-            print('+', ' '.join(cmd), flush=True)
-            status |= subprocess.call(cmd)
+        # The group's gate: each run's failures and budgets, the ledgers over the whole group.
+        cmd = ['mtest', 'gate', *grp, '--set', args.set or 'full']
+        print('+', ' '.join(cmd), flush=True)
+        status |= subprocess.call(cmd)
         cmd = ['mtest', 'ci', 'coverage', *grp, *luban, *others]
         print('+', ' '.join(cmd), flush=True)
         status |= coverage_here(cmd, args.host)
     return 1 if status else 0
-
-
-def runs_of_group(group):
-    """The runs of a group in this directory's store (`.mtest/index.ndjson`, one run per line)."""
-    index = Path('.mtest') / 'index.ndjson'
-    if not index.exists():
-        return []
-    runs = []
-    for line in index.read_text(encoding='utf-8').splitlines():
-        try:
-            run = json.loads(line)
-        except ValueError:
-            continue
-        if run.get('id') and run.get('group', '') == group:
-            runs.append(run['id'])
-    return runs
 
 
 def run_elsewhere():

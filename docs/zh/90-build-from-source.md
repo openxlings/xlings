@@ -22,7 +22,7 @@ mtest run --set cxx         # the same through the mtest engine (xlings install)
 mtest run --tag suite:lint  # the repository's rules (tools/lint_*.sh)
 ```
 
-测试是 mcpplibs.mtest 程序（`tests/support`，每个用例一个隔离的 home）。每个用例写明它覆盖的需求（`clause{"ID"}`、`tests/requirements.toml`）；怎样写见 `tests/README.md`。
+测试是 mcpplibs.mtest 程序（`tests/support`，每个用例一个隔离的 home）。每个用例写明它覆盖的需求（`clause{"ID"}`、`tests/ledgers/`）；怎样写见 `tests/README.md`。
 在中国大陆运行 shell 测试套件时设置 `XLINGS_TEST_MIRROR=CN`，否则索引同步会一直等待连不上的主机。
 
 ## 发布构建

@@ -28,20 +28,226 @@ skip_exit = 77
 tags      = ["shell"]
 resources = ["serial:fixture-index"]
 
-# The requirements: every `required` ID of the ledgers is covered by a passing case's clause
-# (`clause{"ID"}`), over a set that runs every case (`full`). An isolation ID is covered only by a
-# case that runs a real sandbox: such a case states `clause{"isolation:ID"}` beside the ID.
+# The requirements (mtest's layout: tests/ledgers/, design 2026-12-11 D43): each line of a ledger's
+# file is met by a passing case's clause (`clause{"ID"}`) over the runs of a group of a set that runs
+# every case (`full`), or waived below with its reason; a waiver a case has made stale fails the gate.
+# An isolation requirement is met only by a case that runs a real sandbox, which states
+# `clause{"isolation:ID"}` beside the ID. Windows' are judged by a group with a run on Windows;
+# Luban's by a group whose runs selected its cases (tag `luban`, left out while Luban's CI is paused).
 [ledger.requirements]
-command  = ["python3", "tools/ci/requirement_ids.py", "tests/requirements.toml", "--kind", "flow"]
+file     = "tests/ledgers/requirements.txt"
 evidence = "clauses"
 
 [ledger.isolation]
-command  = ["python3", "tools/ci/requirement_ids.py", "tests/requirements.toml", "--kind", "isolation", "--prefix", "isolation:"]
+file     = "tests/ledgers/isolation.txt"
 evidence = "clauses"
 
-[ledger.luban]
-command  = ["python3", "tools/ci/requirement_ids.py", "luban/tests/requirements.toml", "--luban"]
+[ledger.windows]
+file     = "tests/ledgers/windows.txt"
 evidence = "clauses"
+hosts    = ["windows"]
+
+[ledger.luban]
+file     = "luban/tests/ledgers/luban.txt"
+evidence = "clauses"
+tags     = ["luban"]
+
+# Requirements designed and not met yet: what each waits for.
+[[ledger.requirements.waiver]]
+item   = "TK-META"
+reason = "deferred: X1: a case's attributes are mtest's (the program lists them with --list); no registry of xlings' own remains"
+
+[[ledger.requirements.waiver]]
+item   = "F13"
+reason = "deferred: X1: mtest's host requirements (mtest.toml [ci.coverage] hosts) fail a CI job that skips the cases it must run"
+
+[[ledger.requirements.waiver]]
+item   = "VIEW-CARRIER-EQ"
+reason = "deferred: needs a real guest kernel (WSL2 or a VZ VM): hosted runners have no nested virtualization, and the stand-in wsl.exe runs on the host kernel -- it proves routing, not the guest root; tests/e2e/windows_carrier_wsl2_test.ps1 runs it wherever WSL2 exists"
+
+[[ledger.requirements.waiver]]
+item   = "OPENKAL-COEXIST"
+reason = "deferred: evidence, not a product behaviour: the xlings-ci-linux step 'openkal coexistence' builds and runs tools/openkal-coexistence for both targets on every PR; nothing of xlings links openkal yet (part 3 §19, C53)"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-BASE"
+reason = "planned: lands at checkpoint X3a"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-LEGACY-FILE"
+reason = "planned: lands at checkpoint X3a"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-FOREIGN-RECORD"
+reason = "planned: lands at checkpoint X4a"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-PIN-PRECEDENCE"
+reason = "planned: lands at checkpoint X3g"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-TXN-POSTCONDITION"
+reason = "planned: lands at checkpoint X3g"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-STORE-HIT-REGISTERS"
+reason = "planned: lands at checkpoint X3g"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-VARS"
+reason = "planned: lands at checkpoint X3h"
+
+[[ledger.requirements.waiver]]
+item   = "SCOPE-VARS-PROJECT-INSTALL"
+reason = "planned: lands at checkpoint X3h"
+
+[[ledger.requirements.waiver]]
+item   = "RECORD-IDENTITY-MIGRATION"
+reason = "planned: lands at checkpoint X4a"
+
+[[ledger.requirements.waiver]]
+item   = "LIST-RECORDS"
+reason = "planned: lands at checkpoint X3c"
+
+[[ledger.requirements.waiver]]
+item   = "CAPABILITY-RECORD-CONTRACT"
+reason = "planned: lands at checkpoint X3c"
+
+[[ledger.requirements.waiver]]
+item   = "CLI-SHORT-CLUSTER"
+reason = "planned: lands at checkpoint X2c"
+
+[[ledger.requirements.waiver]]
+item   = "DOCTOR-SCOPE-REACH"
+reason = "planned: lands at checkpoint X3g"
+
+[[ledger.requirements.waiver]]
+item   = "ENV-SANDBOX-DECLARED"
+reason = "planned: lands at checkpoint X3i"
+
+[[ledger.requirements.waiver]]
+item   = "ENV-SANDBOX-UNAVAILABLE"
+reason = "planned: lands at checkpoint X3i"
+
+[[ledger.requirements.waiver]]
+item   = "DIAG-ACTIONS-RUNNABLE"
+reason = "planned: lands at checkpoint X2d"
+
+[[ledger.requirements.waiver]]
+item   = "RUNNER-SCOPE-CONFIG"
+reason = "planned: lands at checkpoint X4a"
+
+[[ledger.requirements.waiver]]
+item   = "RUNNER-RESOLVE"
+reason = "planned: lands at checkpoint X4a"
+
+[[ledger.requirements.waiver]]
+item   = "FORMAT-FULL-NAME"
+reason = "planned: lands at checkpoint X4a"
+
+[[ledger.requirements.waiver]]
+item   = "PRESENTER-BY-NAME"
+reason = "planned: lands at checkpoint X3a"
+
+[[ledger.requirements.waiver]]
+item   = "PRESENT-KEEPS-PREVIOUS"
+reason = "planned: lands at checkpoint X3a"
+
+[[ledger.requirements.waiver]]
+item   = "DERIVED-REBUILD"
+reason = "planned: lands at checkpoint X3a"
+
+[[ledger.requirements.waiver]]
+item   = "SHARED-FORMAT-SCHEMA"
+reason = "planned: lands at checkpoint X3c"
+
+[[ledger.requirements.waiver]]
+item   = "CAPS-HANDSHAKE"
+reason = "planned: lands at checkpoint X3c"
+
+[[ledger.requirements.waiver]]
+item   = "BROKER-SAME-DECIDE"
+reason = "planned: lands at checkpoint X3b"
+
+[[ledger.requirements.waiver]]
+item   = "ENV-LAYER-ONLY"
+reason = "planned: lands at checkpoint X3d"
+
+[[ledger.requirements.waiver]]
+item   = "FORMAT-NATIVE-REGISTER"
+reason = "planned: lands at checkpoint L2"
+
+[[ledger.requirements.waiver]]
+item   = "VIEW-KERNEL-EQ"
+reason = "planned: lands at checkpoint X3e"
+
+[[ledger.requirements.waiver]]
+item   = "ROOT-CHECK"
+reason = "planned: lands at checkpoint X3b"
+
+[[ledger.requirements.waiver]]
+item   = "ROOT-BOOT-JSON"
+reason = "planned: lands at checkpoint X3b"
+
+[[ledger.requirements.waiver]]
+item   = "SUBOS-USERDATA-DELETE"
+reason = "planned: lands at checkpoint X3b"
+
+[[ledger.luban.waiver]]
+item   = "LUBAN-DESKTOP-KDE-ADAPTER"
+reason = "planned: designed; its checkpoint has not landed"
+
+[[ledger.luban.waiver]]
+item   = "LUBAN-DESKTOP-CLASSIC"
+reason = "planned: designed; its checkpoint has not landed"
+
+[[ledger.luban.waiver]]
+item   = "LUBAN-PACKAGE-FORM"
+reason = "planned: designed; its checkpoint has not landed"
+
+[[ledger.luban.waiver]]
+item   = "LUBAN-CORE-TOOLS"
+reason = "planned: designed; its checkpoint has not landed"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-KERNEL-CONTENT"
+reason = "planned: lands at checkpoint K1b"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-ISOLATION"
+reason = "planned: lands at checkpoint K1d"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-RUN-EXIT"
+reason = "planned: lands at checkpoint K1d"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-FAILURE-CODES"
+reason = "planned: lands at checkpoint K1d"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-SINGLE-START"
+reason = "planned: lands at checkpoint K1d"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-CHANNEL-OWNER"
+reason = "planned: lands at checkpoint K1d"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-PATH-CONFINED"
+reason = "planned: lands at checkpoint K1c"
+
+[[ledger.luban.waiver]]
+item   = "EXEC-CONTEXT-CAPS"
+reason = "planned: lands at checkpoint K1a"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-PROFILE-BOOT"
+reason = "planned: lands at checkpoint K1b"
+
+[[ledger.luban.waiver]]
+item   = "MACHINE-PROFILE-DEVICES"
+reason = "planned: lands at checkpoint K1d"
 
 # The sets CI runs (tests/README.md). Luban's tests are left out unless LUBAN_CI is on
 # (design 2026-12-05 §3.6): their cases carry the tag `luban`, and CI adds `--exclude-tag luban`

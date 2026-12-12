@@ -1,0 +1,19 @@
+# What only Windows proves ([ledger.windows], hosts = ["windows"]): judged by a group with a
+# run on Windows; another system's gate notes that it left it to Windows'.
+#
+# A case meets a requirement by stating its clause (`clause{"ID"}`, or a script's `[cases]` row
+# of mtest.toml) and passing; `mtest gate --set full` fails on one no passing case of the group
+# meets. One not met yet is waived in mtest.toml with its reason; a case that meets it takes the
+# waiver away (mtest's layout, design 2026-12-11 D43). What each promises is the comment above it.
+
+# ── subos use --cmd (existing contract, T1) ─────────────────────────────────────────────────────
+
+# Windows: cmd.exe quoting is not rewritten by the PowerShell path
+SUBOS-CMD-WIN-QUOTING
+
+# ── 2026.12.5.3: cross-volume placement, revision reinstalls (#755, #754) ───────────────────────
+
+# on Windows, a project whose SubOS is on another volume than the home installs a package that
+# places files (its completion) as copies, switches its version and removes it, leaving no file
+# and no record (#755)
+PLACE-CROSS-VOLUME

@@ -108,7 +108,7 @@ sequenceDiagram
 | `src/core/xim/` | 解析器、下载器、安装器、目录、索引 |
 | `src/core/xvm/` | 版本数据库、workspace、shim |
 | `src/core/xself/` | 自安装、升级、体检 |
-| `tests/requirements.toml` | 每项行为的需求 ID；测试用 `covers` 认领 |
+| `tests/ledgers/` | 每项行为的需求，一行一个（mtest 的 ledger）；用例用 `clause{"ID"}` 满足它 |
 
 ## 原则
 

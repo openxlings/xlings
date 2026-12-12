@@ -21,7 +21,7 @@ name, format and place do not change; only the person-written project file has a
 ## Clauses
 
 Clauses are numbered `XT-n` and use **must**, **must not** and **may**. The conformance case that covers a
-clause is named beside it; the IDs are the requirement IDs of `tests/requirements.toml`.
+clause is named beside it; the IDs are the requirements of `tests/ledgers/`.
 
 ### Where it is read
 

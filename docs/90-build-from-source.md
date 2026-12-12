@@ -24,7 +24,7 @@ mtest run --tag suite:lint  # the repository's rules (tools/lint_*.sh)
 ```
 
 Tests are mcpplibs.mtest programs (`tests/support`, an isolated home per case). Every
-case names the requirements it covers (`clause{"ID"}`, `tests/requirements.toml`);
+case names the requirements it covers (`clause{"ID"}`, `tests/ledgers/`);
 `tests/README.md` says how to write one. From China,
 set `XLINGS_TEST_MIRROR=CN` for the shell suites, or index syncs wait on
 unreachable hosts.

@@ -27,8 +27,8 @@ env:
   # its tests (luban/tests), its jobs and its release artifacts run only when
   # the repository variable LUBAN_CI is `on`, on a PR labelled `ci:luban`, or
   # in a run dispatched with `luban`. Off, their cases (tagged `luban`) are
-  # left out of every run and their ledger out of the gate (tools/ci/tests.py,
-  # tools/ci/requirement_ids.py --luban). A job cannot read this env in its
+  # left out of every run and their ledger is not judged (tools/ci/tests.py;
+  # [ledger.luban] tags in mtest.toml). A job cannot read this env in its
   # `if:`; those repeat the expression.
   LUBAN_CI: ${{ (vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true) && 'on' || 'off' }}
   # An xim-pkgindex branch whose packages are not published yet (a PR's,
@@ -994,11 +994,10 @@ jobs:
         uses: ./.github/actions/mtest
 
       # Every job's store taken into one group (this CI run), its report, and
-      # the gate: failures, budgets, the requirement ledgers -- a `required`
-      # ID of tests/requirements.toml (luban/tests/requirements.toml while
-      # Luban's CI is on) with no passing case fails -- and every program
-      # against the hosts that ran it. An ID only Windows proves (`hosts`) is
-      # left to xlings-ci-windows.yml.
+      # the gate: failures, budgets, the requirement ledgers -- a line of
+      # tests/ledgers/ (luban/tests/ledgers/ while Luban's CI is on) with no
+      # passing case and no waiver fails -- and every program against the
+      # hosts that ran it. Windows' ledger (`hosts`) is noted, not judged.
       - name: Gate
         run: |
           python3 tools/ci/tests.py gate --host linux --in runs --set full

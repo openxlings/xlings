@@ -2473,9 +2473,14 @@ xlings）、U2 余下的缺口（`gate --group`、`coverage --host`、按用例�
 部分，`2026-12-12-session-family-design.md`）：S1、S2a–c、S3a–b、S4、S5、C1 完成——启动进沙箱只有 `luban.confine`
 一处，会话的连接是 `mcpplibs.os` 的通道，没有程序被写入描述符号码，终端的模式经 `raw_mode`；余下 S3c（脱离终端的
 监督者是启动的程序）与 S6（镜像线）。上游列车 U-S、U-S2 已发布并进索引：openkal 0.26.4 一族、openkal-platform
-0.32.6、`mcpplibs.os` 0.4.12、0.4.13；mtest 0.11.6（`gate --group`，U2 的一项）在评审。找到并带测试修复的：
+0.32.6、`mcpplibs.os` 0.4.12、0.4.13；mtest 0.11.6（`gate --group` 与台账的 `hosts`、`tags`，U2 的一项）在评审。找到并带测试修复的：
 Windows 上流式运行的子程序脱离控制台、孙程序的输出到不了调用者（UP-W1）；被忽略的信号会留给经 openkal 启动的每个
 程序（改为接住再放下）；`execveat` 启动的程序在执行审计里没有名字。
+X1c 的需求一项：`tests/requirements.toml` 与 `luban/tests/requirements.toml` 改为 mtest 的台账文件
+（`tests/ledgers/{requirements,isolation,windows}.txt`、`luban/tests/ledgers/luban.txt`，一行一个，说明在上方的注释），
+未实现的经 `mtest.toml` 的 waiver 写明原因，`tools/ci/requirement_ids.py` 删去；只有 Windows 能证明的与 Luban 的，
+由 mtest 0.11.6 新增的台账 `hosts`、`tags` 说明证据在哪里，没有这样的运行的组记下"未判定"。门禁是
+`mtest gate --group`。X1c 余下的是 `tests/` 下自定义目录（`e0`、`scripts`、`host-matrix`、`data`）归入标准布局。
 
 ## 附录 A：多角度检查的记录
 
