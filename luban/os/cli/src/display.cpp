@@ -9,7 +9,7 @@ import xlings.platform;
 import luban.service;
 import luban.vm;
 import openbus;
-import xbus.node;
+import luban.xbus.node;
 import openhal.display;
 
 namespace luban::cli {
@@ -20,13 +20,13 @@ namespace svc = luban::service;
 namespace vm = luban::vm;
 using Json = nlohmann::json;
 
-std::expected<std::shared_ptr<xbus::Node>, std::string> node_(const std::filesystem::path& home) {
+std::expected<std::shared_ptr<luban::xbus::Node>, std::string> node_(const std::filesystem::path& home) {
     auto fd = vm::connect_bus(home);
     if (!fd) return std::unexpected(fd.error());
     std::vector<int> close{*fd};
     xlings::platform::close_fds(close);
-    return xbus::Node::connect({.name = "luban", .actor = vm::bus_actor(),
-                                .router = xbus::Address{"unix", vm::bus_socket(home).string()}, .telemetry = false});
+    return luban::xbus::Node::connect({.name = "luban", .actor = vm::bus_actor(),
+                                .router = luban::xbus::Address{"unix", vm::bus_socket(home).string()}, .telemetry = false});
 }
 
 int fail_(const svc::Context& c, std::string why, std::string next = {}) {
@@ -35,7 +35,7 @@ int fail_(const svc::Context& c, std::string why, std::string next = {}) {
 }
 
 // A call the router refused: an agent without the system's grant (design 2026-10-24 §3.4).
-int refused_(const svc::Context& c, std::string_view name, const xbus::CallError& e) {
+int refused_(const svc::Context& c, std::string_view name, const luban::xbus::CallError& e) {
     if (e.code == openbus::ErrorCode::denied)
         return fail_(c, std::format("an agent drives {}'s desktop with its grant", name), std::format("luban config {} --allow desktop-control", name));
     return fail_(c, e.message);

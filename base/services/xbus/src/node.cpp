@@ -1,13 +1,13 @@
-module xbus.node;
+module luban.xbus.node;
 
 import std;
 import openbus;
-import telemetry;
-import xbus.address;
-import xbus.detail.backend;
-import xbus.detail.conn;
+import luban.telemetry;
+import luban.xbus.address;
+import luban.xbus.detail.backend;
+import luban.xbus.detail.conn;
 
-namespace xbus {
+namespace luban::xbus {
 
 namespace {
 
@@ -109,8 +109,8 @@ struct Node::Impl {
     struct Offered { OfferOptions o; CallHandler handler; StreamHandler stream; StreamOptions so; };
     // Streams open on this node's connection, by its channel.
     std::map<std::uint32_t, std::shared_ptr<StreamState>> streams;
-    telemetry::Counter& m_region_fallbacks = telemetry::metrics().counter("xbus.node.region_fallbacks");
-    telemetry::Counter& m_stream_bytes = telemetry::metrics().counter("xbus.node.stream_bytes");
+    luban::telemetry::Counter& m_region_fallbacks = luban::telemetry::metrics().counter("xbus.node.region_fallbacks");
+    luban::telemetry::Counter& m_stream_bytes = luban::telemetry::metrics().counter("xbus.node.stream_bytes");
     std::map<std::string, Offered> offered;                     // by the path as given
     std::map<std::string, std::string> absolute;                 // given -> absolute (the router's answer)
     struct Sub { std::string pattern; MessageHandler handler; };
@@ -131,14 +131,14 @@ struct Node::Impl {
     Node* raw { nullptr };
     bool lost { false };   // the router went away once: the next welcome is a reconnection
 
-    telemetry::Counter& m_calls = telemetry::metrics().counter("xbus.node.calls");
-    telemetry::Counter& m_failed = telemetry::metrics().counter("xbus.node.calls_failed");
-    telemetry::Counter& m_answered = telemetry::metrics().counter("xbus.node.answered");
-    telemetry::Counter& m_published = telemetry::metrics().counter("xbus.node.published");
-    telemetry::Counter& m_delivered = telemetry::metrics().counter("xbus.node.delivered");
-    telemetry::Counter& m_reconnects = telemetry::metrics().counter("xbus.node.reconnects");
-    telemetry::Histogram& m_call = telemetry::metrics().histogram("xbus.node.call_ns");
-    telemetry::Histogram& m_handler = telemetry::metrics().histogram("xbus.node.handler_ns");
+    luban::telemetry::Counter& m_calls = luban::telemetry::metrics().counter("xbus.node.calls");
+    luban::telemetry::Counter& m_failed = luban::telemetry::metrics().counter("xbus.node.calls_failed");
+    luban::telemetry::Counter& m_answered = luban::telemetry::metrics().counter("xbus.node.answered");
+    luban::telemetry::Counter& m_published = luban::telemetry::metrics().counter("xbus.node.published");
+    luban::telemetry::Counter& m_delivered = luban::telemetry::metrics().counter("xbus.node.delivered");
+    luban::telemetry::Counter& m_reconnects = luban::telemetry::metrics().counter("xbus.node.reconnects");
+    luban::telemetry::Histogram& m_call = luban::telemetry::metrics().histogram("xbus.node.call_ns");
+    luban::telemetry::Histogram& m_handler = luban::telemetry::metrics().histogram("xbus.node.handler_ns");
 
     std::uint32_t channel() { return next_channel++ & 0x7fffffffu; }
 
@@ -362,7 +362,7 @@ struct Node::Impl {
             if (lost) {
                 lost = false;
                 m_reconnects.add();
-                telemetry::log().info("xbus-reconnected", {{"node", id}, {"name", o.name}, {"router", router}});
+                luban::telemetry::log().info("xbus-reconnected", {{"node", id}, {"name", o.name}, {"router", router}});
             }
             restore();
             cv.notify_all();
@@ -406,7 +406,7 @@ struct Node::Impl {
             else if (f.channel == 0) {
                 // What restore() said again and the router refused (a path taken meanwhile).
                 const auto e = error_of_(f);
-                telemetry::log().warn("xbus-refused", {{"node", id}, {"name", o.name}, {"code", openbus::name_of(e.code)}, {"message", e.message}});
+                luban::telemetry::log().warn("xbus-refused", {{"node", id}, {"name", o.name}, {"code", openbus::name_of(e.code)}, {"message", e.message}});
             }
             break;
         }
@@ -437,7 +437,7 @@ struct Node::Impl {
             c.cancelled_ = cancelled;
             c.ended_ = std::make_shared<std::atomic<bool>>(false);
             m_answered.add();
-            telemetry::Span span("answer", &m_handler, "xbus.node");
+            luban::telemetry::Span span("answer", &m_handler, "xbus.node");
             if (handler) handler(std::move(c));
             else c.fail(openbus::ErrorCode::not_found, "this node answers nothing at " + path);
             break;
@@ -516,7 +516,7 @@ struct Node::Impl {
     // The node's thread: read, dispatch, write; when the router goes away,
     // connect again (100 ms, doubling to 2 s) and say everything again.
     void loop() {
-        telemetry::name_thread("xbus-node " + o.name);
+        luban::telemetry::name_thread("xbus-node " + o.name);
         auto backoff = std::chrono::milliseconds(100);
         while (!stopping.load()) {
             const Handle* h = nullptr;
@@ -550,7 +550,7 @@ struct Node::Impl {
                 std::lock_guard l(m);
                 if (alive && conn->pending() && !(alive = conn->flush())) why = "a write to the router failed";
                 if (!alive) {
-                    telemetry::log().warn("xbus-lost", {{"node", id}, {"name", o.name}, {"why", why}});
+                    luban::telemetry::log().warn("xbus-lost", {{"node", id}, {"name", o.name}, {"why", why}});
                     conn.reset();
                     welcomed = false;
                     lost = true;
@@ -622,7 +622,7 @@ std::expected<std::shared_ptr<Node>, std::string> Node::connect(NodeOptions o) {
         OfferOptions t{.verb = "telemetry", .effect = "reversible", .interfaces = {"openbus.telemetry@0.1"},
                        .properties = {{"name", n->impl_->o.name}}};
         (void)n->offer("node/" + n->impl_->id + "/telemetry", std::move(t), [](Call c) {
-            const auto answer = telemetry::control(c.body()).dump(-1, ' ', false, telemetry::Json::error_handler_t::replace);
+            const auto answer = luban::telemetry::control(c.body()).dump(-1, ' ', false, luban::telemetry::Json::error_handler_t::replace);
             for (std::size_t at = 0; at < answer.size(); at += kPiece) c.reply(std::string_view(answer).substr(at, kPiece), kJson);
             c.end();
         });
@@ -888,7 +888,7 @@ std::expected<Region, std::string> Stream::create_region(std::size_t size, std::
             return std::unexpected("the other side did not answer the region in time");
         }
         // Refused (it came without its memory): inline from here, the bytes kept where they are.
-        telemetry::metrics().counter("xbus.node.region_fallbacks").add();
+        luban::telemetry::metrics().counter("xbus.node.region_fallbacks").add();
         r->local.assign(r->mapped.data, r->mapped.data + size);
         native::unmap(r->mapped);
         r->shared = false;
@@ -978,4 +978,4 @@ bool Call::fail(openbus::ErrorCode code, std::string_view message) const {
     return n->impl_->send(control_(Kind::error, channel_, Fields{{"code", std::string(openbus::name_of(code))}, {"message", std::string(message)}}));
 }
 
-}  // namespace xbus
+}  // namespace luban::xbus

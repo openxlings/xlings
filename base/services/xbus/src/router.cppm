@@ -3,13 +3,13 @@
 // never a body; it registers, resolves, maps channels, fans out
 // publications, links to other routers, and says what it carries
 // (bus/stats, bus/topology, bus/verbs, bus/trace).
-export module xbus.router;
+export module luban.xbus.router;
 
 import std;
 import openbus;
-export import xbus.address;
+export import luban.xbus.address;
 
-export namespace xbus {
+export namespace luban::xbus {
 
 // Who is on the other side of a connection.
 struct PeerInfo {
@@ -74,4 +74,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace xbus
+}  // namespace luban::xbus

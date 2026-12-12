@@ -28,7 +28,7 @@ import xlings.subos.located;
 import luban.service;
 import luban.vm.protocol;
 import openbus;
-import xbus.node;
+import luban.xbus.node;
 import openhal.display;
 import openhal.emu;
 import opensal;
@@ -48,28 +48,28 @@ fs::path desktop_log_(const fs::path& home, std::string_view name) { return home
 std::string service_path_(std::string_view name) { return system_bus_root(name) + "/service/desktop"; }
 std::string events_path_(std::string_view name) { return system_bus_root(name) + "/topic/desktop/events"; }
 
-std::expected<std::shared_ptr<xbus::Node>, std::string> host_node_(const fs::path& home, std::string node_name, std::string actor = bus_actor()) {
+std::expected<std::shared_ptr<luban::xbus::Node>, std::string> host_node_(const fs::path& home, std::string node_name, std::string actor = bus_actor()) {
     // The router, started when nobody answers (connect_bus).
     auto fd = connect_bus(home);
     if (!fd) return std::unexpected(fd.error());
     std::vector<int> close{*fd};
     platform::close_fds(close);
-    return xbus::Node::connect({.name = std::move(node_name), .actor = std::move(actor),
-                                .router = xbus::Address{"unix", bus_socket(home).string()}, .telemetry = false});
+    return luban::xbus::Node::connect({.name = std::move(node_name), .actor = std::move(actor),
+                                .router = luban::xbus::Address{"unix", bus_socket(home).string()}, .telemetry = false});
 }
 
 // The virtual display on the bus: a stream endpoint whose openings are the
 // desktop attaching, its control and its input.
 struct VirtualOnBus {
-    std::shared_ptr<xbus::Node> node;
+    std::shared_ptr<luban::xbus::Node> node;
     std::shared_ptr<openhal::emu::VirtualDisplay> vd;
     std::string path;
     std::mutex m;
-    std::optional<xbus::Stream> stream;     // the desktop, attached
+    std::optional<luban::xbus::Stream> stream;     // the desktop, attached
     bool hidden { false };                  // told it is not seen (a mirror nobody captures)
 
     bool send(std::string_view bytes) {
-        std::optional<xbus::Stream> s;
+        std::optional<luban::xbus::Stream> s;
         { std::lock_guard l(m); s = stream; }
         return s && s->write(bytes);
     }
@@ -131,12 +131,12 @@ std::optional<std::string> base64_decode_(std::string_view in) {
 
 // Bytes larger than a frame's payload (openbus §4.6: 1 MiB), as replies of
 // at most 768 KiB in order; the caller puts them together.
-void reply_bytes_(const xbus::Call& c, std::string_view bytes) {
+void reply_bytes_(const luban::xbus::Call& c, std::string_view bytes) {
     constexpr std::size_t kPiece = 768u << 10;
     for (std::size_t at = 0; at < bytes.size(); at += kPiece) c.reply(bytes.substr(at, kPiece));
 }
 
-std::expected<std::shared_ptr<VirtualOnBus>, std::string> offer_virtual_(std::shared_ptr<xbus::Node> node, hd::Mode mode,
+std::expected<std::shared_ptr<VirtualOnBus>, std::string> offer_virtual_(std::shared_ptr<luban::xbus::Node> node, hd::Mode mode,
                                                                           const std::string& system, std::string asks = {},
                                                                           const std::set<std::string>& mine = {}) {
     auto v = std::make_shared<VirtualOnBus>();
@@ -147,11 +147,11 @@ std::expected<std::shared_ptr<VirtualOnBus>, std::string> offer_virtual_(std::sh
     for (std::uint32_t n = 0; n < 64; ++n) {
         const auto path = hd::device_path(root, n);
         if (mine.contains(path)) continue;   // its own already (an offer again would take it over)
-        xbus::OfferOptions o{.kind = openbus::EndpointKind::stream, .verb = "display", .effect = "reversible",
+        luban::xbus::OfferOptions o{.kind = openbus::EndpointKind::stream, .verb = "display", .effect = "reversible",
                              .interfaces = {std::string(hd::kInterface)},
                              .properties = {{"display-kind", "virtual"}, {"mode", hd::format_mode(mode)}, {"refresh", "60"},
                                             {"input", "1"}, {"system", system}, {"name", "virtual display of " + system}}};
-        auto offered = node->offer_stream(path, o, [weak](xbus::Stream s) {
+        auto offered = node->offer_stream(path, o, [weak](luban::xbus::Stream s) {
             auto self = weak.lock();
             if (!self) { s.close(); return; }
             {
@@ -190,7 +190,7 @@ std::expected<std::shared_ptr<VirtualOnBus>, std::string> offer_virtual_(std::sh
     const auto number = v->path.substr(v->path.rfind('/') + 1);
     v->vd = std::make_shared<openhal::emu::VirtualDisplay>(mode, asks == "extend" ? "extend virtual-" + number : asks);
     // Its control (openhal 0.3 §6.5) and its input (§6.6).
-    const auto control = [weak](xbus::Call c) {
+    const auto control = [weak](luban::xbus::Call c) {
         auto self = weak.lock();
         if (!self) { c.fail(openbus::ErrorCode::gone, "the display went"); return; }
         const auto j = Json::parse(c.body(), nullptr, false);
@@ -259,9 +259,9 @@ std::expected<std::shared_ptr<VirtualOnBus>, std::string> offer_virtual_(std::sh
         c.end();
     };
     (void)node->offer(hd::control_path(v->path), {.verb = "display-control", .effect = "reversible", .interfaces = {std::string(hd::kControlInterface)}},
-                      [control](xbus::Call c) { std::thread([control, c = std::move(c)]() mutable { control(std::move(c)); }).detach(); });
+                      [control](luban::xbus::Call c) { std::thread([control, c = std::move(c)]() mutable { control(std::move(c)); }).detach(); });
     (void)node->offer(root + "/device/input/" + number, {.verb = "input", .effect = "reversible", .interfaces = {std::string(hd::kInputInterface)}},
-                      [control](xbus::Call c) {
+                      [control](luban::xbus::Call c) {
                           // Its body is the steps: as the control's input.
                           std::thread([control, c = std::move(c)]() mutable { control(std::move(c)); }).detach();
                       });
@@ -548,7 +548,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
         }
         return j;
     };
-    const auto answer = [&](xbus::Call c) {
+    const auto answer = [&](luban::xbus::Call c) {
         const auto j = Json::parse(c.body(), nullptr, false);
         const auto op = j.is_object() ? j.value("op", std::string("status")) : std::string("status");
         if (!desktop_control_allowed(home, c.actor(), c.path(), op)) {
@@ -636,7 +636,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
         c.end();
     };
     (void)(*node)->offer(service_path_(name), {.verb = "desktop", .effect = "reversible", .interfaces = {"luban.desktop@1"}},
-                         [answer](xbus::Call c) { std::thread([answer, c = std::move(c)]() mutable { answer(std::move(c)); }).detach(); });
+                         [answer](luban::xbus::Call c) { std::thread([answer, c = std::move(c)]() mutable { answer(std::move(c)); }).detach(); });
     {
         std::error_code ec;
         fs::create_directories(desktop_dir_(home, name), ec);

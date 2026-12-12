@@ -21,7 +21,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-dirs=(src modules base luban/os luban/host luban/kits luban/services)
+dirs=(src modules base luban/os luban/host luban/kits)
 project='/ "xlings\.toml"|"\.xlings" / "(subos|\.xlings\.json|data)"'
 home='/ "subos"( /|;|\)|,|\})|/ "subos/|"(config|run|logs)" / "subos"'
 bad=0

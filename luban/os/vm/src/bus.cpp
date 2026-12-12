@@ -4,8 +4,8 @@ module luban.vm;
 
 import std;
 import xlings.platform;
-import xbus.router;
-import telemetry;
+import luban.xbus.router;
+import luban.telemetry;
 import nlohmann.json;
 import luban.journal;
 import luban.service;
@@ -51,7 +51,7 @@ std::string bus_actor() {
 
 bool desktop_control_allowed(const fs::path& home, std::string_view actor, std::string_view path, std::string_view op) {
     // The host's displays (a Luban OS window) are the person's at it.
-    const auto host = xbus::host_root() + "/";
+    const auto host = luban::xbus::host_root() + "/";
     const auto record = [&](std::string_view system, bool ok) {
         // An openas run of its kind (who, on whose behalf, what): the record.
         const auto log = home / "logs" / "openbus" / "desktop-control.ndjson";
@@ -77,13 +77,13 @@ bool desktop_control_allowed(const fs::path& home, std::string_view actor, std::
 }
 
 int serve_bus(const fs::path& home) {
-    telemetry::identify("luban-bus-router");
-    xbus::Router r({.root = xbus::host_root(),
-                    .listen = {xbus::Address{"unix", bus_socket(home).string()}},
+    luban::telemetry::identify("luban-bus-router");
+    luban::xbus::Router r({.root = luban::xbus::host_root(),
+                    .listen = {luban::xbus::Address{"unix", bus_socket(home).string()}},
                     .log = home / "logs" / "openbus" / "router.ndjson",
                     // An agent drives a desktop with the system's grant (design
                     // 2026-10-24 §3.4); the supervisor's own ops it decides itself.
-                    .allow = [home](const xbus::PeerInfo& peer, std::string_view op, std::string_view path) {
+                    .allow = [home](const luban::xbus::PeerInfo& peer, std::string_view op, std::string_view path) {
                         return (op != "call" && op != "open") || desktop_control_allowed(home, peer.actor, path);
                     },
                     .idle_exit = std::chrono::seconds(600),
@@ -107,7 +107,7 @@ std::string system_bus_root(std::string_view name) {
         seg += (std::isalnum(static_cast<unsigned char>(l)) || l == '-' || l == '_' || l == '.') ? l : '-';
     }
     if (seg.empty()) seg = "system";
-    return xbus::host_root() + "/system/" + seg.substr(0, 64);
+    return luban::xbus::host_root() + "/system/" + seg.substr(0, 64);
 }
 
 }  // namespace luban::vm

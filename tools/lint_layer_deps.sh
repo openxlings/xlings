@@ -68,7 +68,7 @@ while read -r where module; do
   case "$module" in luban|luban.*) report "${where%%:*}" "src/ imports $module ($where): xlings never links Luban; move what both need to modules/ or base/" ;; esac
 done < <(imports src)
 
-# luban/ holds four kinds of package (Luban OS part 4 §4; design 2026-10-19
+# luban/ and base/ hold four kinds of package (Luban OS part 4 §4; design 2026-10-19
 # §28; part 2 2026-10-22 §6.0): specs/, kits/, services/ and xdesk/ are independent projects kept here until they
 # move to their own repositories, os/ is Luban OS itself.
 #
@@ -80,7 +80,7 @@ done < <(imports src)
 #                       process, endpoint or state of its own. The standard
 #                       library, specifications, other kits and their C
 #                       libraries -- never xlings or Luban.
-#   luban/services/<name>  a base service: a process of its own (or hosted by a
+#   base/services/<name>   a base service: a process of its own (or hosted by a
 #                       system's agent) owning an endpoint and its state, its
 #                       library how programs reach it. As a kit, and kits.
 #                       A kit never imports a service: a library does not
@@ -89,20 +89,23 @@ done < <(imports src)
 #                       (how a program reaches a service) -- never xlings or Luban.
 #   luban/os/service    the OS depends on no presentation: not the Luban OS
 #                       app's library (luban.desktop.*), not the desktop (xdesk.*).
+# The same holds in base (base/specs/<name>, base/services/<name>, base/kits/<name>) and for the
+# desktop's own specification (luban/xdesk/openwx).
+spec_dirs="$(ls -d luban/specs/*/ base/specs/*/ luban/xdesk/openwx/ 2>/dev/null || true)"
 spec_roots=""
-if [ -d luban/specs ]; then
-  for d in luban/specs/*/; do spec_roots="$spec_roots $(basename "$d")"; done
-  for d in luban/specs/*/; do
+if [ -n "$spec_dirs" ]; then
+  for d in $spec_dirs; do spec_roots="$spec_roots $(basename "$d")"; done
+  for d in $spec_dirs; do
     own="$(basename "$d")"
     while read -r where module; do
       [ -z "${module:-}" ] && continue
-      case "$module" in std|std.*|"$own"|"$own".*) continue ;; esac
+      case "$module" in std|std.*|"$own"|"$own".*|luban."$own"|luban."$own".*) continue ;; esac
       report "${where%%:*}" "the specification $own imports $module ($where): a specification imports the standard library and itself only"
     done < <(imports "$d")
   done
 fi
 is_spec() { local m="${1%%.*}" r; for r in $spec_roots; do [ "$m" = "$r" ] && return 0; done; return 1; }
-for project in base/kits luban/kits luban/services luban/xdesk; do
+for project in base/kits base/services luban/kits luban/xdesk; do
   [ -d "$project" ] || continue
   while read -r where module; do
     [ -z "${module:-}" ] && continue
@@ -118,15 +121,15 @@ for project in base/kits luban/kits luban/services luban/xdesk; do
     esac
   done < <(imports "$project")
 done
-if [ -d luban/services ] && [ -d luban/kits ]; then
+if [ -d base/services ]; then
   service_roots=""
-  for d in luban/services/*/; do service_roots="$service_roots $(basename "$d")"; done
+  for d in base/services/*/; do service_roots="$service_roots luban.$(basename "$d")"; done
   while read -r where module; do
     [ -z "${module:-}" ] && continue
     for r in $service_roots; do
       case "$module" in "$r"|"$r".*) report "${where%%:*}" "a kit imports the service module $module ($where): a library never reaches a running service; the program that links it does" ;; esac
     done
-  done < <(imports luban/kits)
+  done < <(imports base/kits luban/kits)
 fi
 # A service's own modules (<name>.detail.*) are its: what it shows above is
 # platform-free (part 2 2026-10-22 §6.0a), how it reaches the platform is not
@@ -135,10 +138,10 @@ fi
 while read -r where module; do
   case "${module:-}" in
     *.detail|*.detail.*)
-      owner="${module%%.*}"
-      case "${where%%:*}" in luban/services/"$owner"/*|luban/tests/unit/test_"$owner"*) ;; *) report "${where%%:*}" "imports $module ($where): a service's detail modules are its own" ;; esac ;;
+      owner="${module#luban.}"; owner="${owner%%.*}"
+      case "${where%%:*}" in base/services/"$owner"/*|luban/tests/unit/test_"$owner"*) ;; *) report "${where%%:*}" "imports $module ($where): a service's detail modules are its own" ;; esac ;;
   esac
-done < <(imports luban src modules apps tests)
+done < <(imports base luban src modules apps tests)
 # The desktop is a repository of its own (design 2026-12-12, supplement one, D45): nothing of Luban
 # imports it. What both use is base's (luban.term, luban.sysio); xdesk's tests are its own.
 if [ -d luban/xdesk ]; then
@@ -193,6 +196,30 @@ for row in sys.stdin:
     else:
         print(f"{path}::{package} imports {module} ({where}), which luban/DEPENDENCIES.toml does not allow there: a base or shared module only, the xlings domain through a Port capability")
 ')
+fi
+
+# The repositories (design 2026-12-12, supplement one §3.4, LAYER-REPO-RULES).
+#   base   the standard library, mcpp-index's libraries, the specifications, and base itself: nothing
+#          of Luban (luban.os*, the specifications still kept under luban/specs), of the desktop or of xlings.
+#   two    a module both Luban (outside luban/xdesk and the tests) and the desktop import is base's, or
+#          a specification on its way to openlifa (openhal).
+base_specs=" $(ls base/specs 2>/dev/null | tr '\n' ' ')"
+while read -r where module; do
+  [ -z "${module:-}" ] && continue
+  case "$module" in std|std.*|mcpplibs.*|compat.*|nlohmann.*|marzer.*) continue ;; esac
+  is_base "$module" && continue
+  case " $base_specs " in *" ${module%%.*} "*) continue ;; esac
+  report "${where%%:*}" "base imports $module ($where): base depends on the standard library, mcpp-index's libraries, the specifications and itself only"
+done < <(imports base)
+if [ -d luban/xdesk ]; then
+  luban_uses="$(imports luban | grep -vE '^luban/(xdesk|tests)/' | awk 'NF == 2 && $2 ~ /^[A-Za-z]/ {print $2}' | sort -u)"
+  desk_uses="$(imports luban/xdesk | awk 'NF == 2 && $2 ~ /^[A-Za-z]/ {print $2}' | sort -u)"
+  while read -r module; do
+    [ -z "${module:-}" ] && continue
+    case "$module" in std|std.*|mcpplibs.*|compat.*|nlohmann.*|marzer.*|wlroots|wlroots.*|freedesktop.*|openhal|openhal.*) continue ;; esac
+    is_base "$module" && continue
+    report "luban" "$module is imported by Luban and by the desktop: a module two repositories use belongs in base"
+  done < <(comm -12 <(echo "$luban_uses") <(echo "$desk_uses"))
 fi
 
 if [ "$bad" -gt 0 ]; then

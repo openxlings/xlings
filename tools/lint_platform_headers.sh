@@ -15,12 +15,12 @@ pattern='#[[:space:]]*include[[:space:]]*<(unistd|fcntl|poll|sched|signal|csigna
 # base/ and luban/ too; a base kit's unit for one target (base/kits/*/src/{posix,linux,macos,windows}.cpp:
 # luban.sysio, the system layer the desktop and opensal-wlr share, luban.hostdoor.host) is the kit's,
 # since base is used without xlings.platform, and so is a kit's binding to
-# its platform (luban/kits/*/src/native/, a service's luban/services/*/src/backend/) and a hypervisor's binding
+# its platform (luban/kits/*/src/native/, a service's base/services/*/src/backend/) and a hypervisor's binding
 # (luban/os/vm/src/native/).
 hits="$(grep -rnE "$pattern" src modules apps base luban --include='*.cpp' --include='*.cppm' \
         | grep -v '^modules/platform/' | grep -v '^luban/tests/' \
         | grep -vE '^base/kits/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
-        | grep -vE '^luban/kits/[^/]+/src/native/' | grep -vE '^luban/services/[^/]+/src/backend/' \
+        | grep -vE '^luban/kits/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
         | grep -v '^luban/os/vm/src/native/' || true)"
 if [[ -n "$hits" ]]; then
     echo "platform headers outside modules/platform:"

@@ -5,12 +5,12 @@
 // parts provide. One shape for every program, so one tool reads them all;
 // `control` is the whole interface a transport (a bus, a control socket)
 // exposes. Nothing here knows a platform or a transport.
-export module telemetry;
+export module luban.telemetry;
 
 import std;
 export import nlohmann.json;
 
-export namespace telemetry {
+export namespace luban::telemetry {
 
 using Json = nlohmann::json;
 
@@ -218,4 +218,4 @@ std::expected<std::filesystem::path, std::string> dump_to(const std::filesystem:
 // The answer is JSON; an unknown request answers {"error", "requests"}.
 Json control(std::string_view request);
 
-}  // namespace telemetry
+}  // namespace luban::telemetry

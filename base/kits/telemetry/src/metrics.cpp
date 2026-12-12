@@ -1,8 +1,8 @@
-module telemetry;
+module luban.telemetry;
 
 import std;
 
-namespace telemetry {
+namespace luban::telemetry {
 
 namespace {
 
@@ -115,4 +115,4 @@ Registry& metrics() {
     return r;
 }
 
-}  // namespace telemetry
+}  // namespace luban::telemetry

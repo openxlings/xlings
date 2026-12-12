@@ -12,11 +12,11 @@ main = "src/main.cpp"
 
 [dependencies]
 xdesk-compositor = { path = "../compositor" }
-opensal          = { path = "../../specs/opensal" }
+opensal          = { path = "../../../base/specs/opensal" }
 xdesk-base       = { path = "../base" }
 luban.sysio      = { path = "../../../base/kits/sysio" }
-telemetry        = { path = "../../kits/telemetry" }
-xbus             = { path = "../../services/xbus" }
+luban.telemetry        = { path = "../../../base/kits/telemetry" }
+luban.xbus             = { path = "../../../base/services/xbus" }
 
 [build]
 # What wlroots' package links and xdesk does not call stays out of NEEDED

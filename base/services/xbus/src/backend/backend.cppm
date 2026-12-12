@@ -5,11 +5,11 @@
 // memory, a clock, a program started on its own. Backends: POSIX
 // (backend/posix.cpp), Windows (backend/windows.cpp); openkal's when it has
 // these (design 2026-10-22 §6.0a). Only XBus imports this module.
-export module xbus.detail.backend;
+export module luban.xbus.detail.backend;
 
 import std;
 
-export namespace xbus::detail::backend {
+export namespace luban::xbus::detail::backend {
 
 // An operating-system object this side owns: closed when dropped.
 class Handle {
@@ -83,13 +83,13 @@ std::string host_name();
 std::optional<std::string> environment(std::string_view name);
 bool spawn_detached(const std::vector<std::string>& argv);
 
-}  // namespace xbus::detail::backend
+}  // namespace luban::xbus::detail::backend
 
 // What Linux and macOS answer apart, for the POSIX backend (posix_linux.cpp, posix_macos.cpp).
-namespace xbus::detail::backend::sys {
+namespace luban::xbus::detail::backend::sys {
 void no_sigpipe(int fd);
 bool short_name(const std::filesystem::path& path, std::string& name, int& dirfd);
 int send_flags();
 std::string peer(int fd);
 int anonymous_file(std::string_view name);
-}  // namespace xbus::detail::backend::sys
+}  // namespace luban::xbus::detail::backend::sys

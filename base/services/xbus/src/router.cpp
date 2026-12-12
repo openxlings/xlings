@@ -1,14 +1,14 @@
-module xbus.router;
+module luban.xbus.router;
 
 import std;
 import nlohmann.json;
 import openbus;
-import telemetry;
-import xbus.address;
-import xbus.detail.backend;
-import xbus.detail.conn;
+import luban.telemetry;
+import luban.xbus.address;
+import luban.xbus.detail.backend;
+import luban.xbus.detail.conn;
 
-namespace xbus {
+namespace luban::xbus {
 
 namespace {
 
@@ -104,14 +104,14 @@ struct Router::Impl {
     std::uint64_t frames { 0 };
     // Its log (the file is RouterOptions::log), and what it measures of itself
     // (telemetry: bus/telemetry, a dump's "xbus.router.<id>").
-    telemetry::Log log;
-    telemetry::Counter& m_frames = telemetry::metrics().counter("xbus.router.frames");
-    telemetry::Counter& m_drops = telemetry::metrics().counter("xbus.router.drops");
-    telemetry::Counter& m_fallbacks = telemetry::metrics().counter("xbus.router.fallbacks");
-    telemetry::Histogram& m_round = telemetry::metrics().histogram("xbus.router.round_ns");
-    telemetry::Histogram& m_frame = telemetry::metrics().histogram("xbus.router.frame_ns");
-    telemetry::Gauge& m_queued = telemetry::metrics().gauge("xbus.router.queued_bytes");
-    telemetry::Gauge& m_clients = telemetry::metrics().gauge("xbus.router.clients");
+    luban::telemetry::Log log;
+    luban::telemetry::Counter& m_frames = luban::telemetry::metrics().counter("xbus.router.frames");
+    luban::telemetry::Counter& m_drops = luban::telemetry::metrics().counter("xbus.router.drops");
+    luban::telemetry::Counter& m_fallbacks = luban::telemetry::metrics().counter("xbus.router.fallbacks");
+    luban::telemetry::Histogram& m_round = luban::telemetry::metrics().histogram("xbus.router.round_ns");
+    luban::telemetry::Histogram& m_frame = luban::telemetry::metrics().histogram("xbus.router.frame_ns");
+    luban::telemetry::Gauge& m_queued = luban::telemetry::metrics().gauge("xbus.router.queued_bytes");
+    luban::telemetry::Gauge& m_clients = luban::telemetry::metrics().gauge("xbus.router.clients");
     // What another thread may read of it (a dump's state): set each round.
     std::atomic<std::size_t> seen_nodes { 0 }, seen_links { 0 }, seen_endpoints { 0 };
 
@@ -132,7 +132,7 @@ struct Router::Impl {
         fields.erase("event");
         fields["router"] = id;
         const bool trouble = event == "denied" || event == "slow-consumer" || event == "fallback";
-        log.write(trouble ? telemetry::Level::warn : telemetry::Level::info, event, std::move(fields));
+        log.write(trouble ? luban::telemetry::Level::warn : luban::telemetry::Level::info, event, std::move(fields));
     }
 
     bool allowed(const Client& c, std::string_view op, std::string_view path) {
@@ -556,7 +556,7 @@ struct Router::Impl {
         else if (what == "links") body = links_json();
         else if (what == "telemetry") {
             // The process's telemetry; a dump also carries what the router is.
-            auto answer = telemetry::control(body_in);
+            auto answer = luban::telemetry::control(body_in);
             if (answer.contains("telemetry") && answer.contains("state"))
                 answer["state"]["xbus.router." + id] = {{"topology", Json::parse(topology())}, {"stats", Json::parse(stats())}};
             body = answer.dump(-1, ' ', false, Json::error_handler_t::replace);
@@ -705,7 +705,7 @@ struct Router::Impl {
         auto& f = in.frame;
         ++frames;
         m_frames.add();
-        telemetry::Span span(openbus::name_of(f.known()), &m_frame, "xbus.router");
+        luban::telemetry::Span span(openbus::name_of(f.known()), &m_frame, "xbus.router");
         if (!c.hello && !f.is(Kind::hello) && !(c.initiated_link && f.is(Kind::welcome))) {
             send(c, error_(f.channel, openbus::ErrorCode::malformed, "the first frame is hello"));
             c.gone = true;
@@ -846,7 +846,7 @@ struct Router::Impl {
         }
         native::wait(set, timeout_ms);
         // What the round did, apart from waiting: its busy time.
-        telemetry::Span busy("round", &m_round, "xbus.router");
+        luban::telemetry::Span busy("round", &m_round, "xbus.router");
         bool worked = fed;
         take_given();
         std::vector<int> ready;
@@ -928,7 +928,7 @@ Router::Router(RouterOptions o) : impl_(std::make_unique<Impl>()) {
     if (auto w = native::pair()) impl_->wake = std::move(*w);
     if (impl_->o.root.empty()) impl_->o.root = host_root();
     impl_->log.open({.file = impl_->o.log, .component = "xbus-router"});
-    telemetry::provide("xbus.router." + impl_->id, [impl = impl_.get()] {
+    luban::telemetry::provide("xbus.router." + impl_->id, [impl = impl_.get()] {
         return Json{{"root", impl->o.root}, {"nodes", impl->seen_nodes.load()}, {"links", impl->seen_links.load()},
                     {"endpoints", impl->seen_endpoints.load()}};
     });
@@ -954,7 +954,7 @@ Router::Router(RouterOptions o) : impl_(std::make_unique<Impl>()) {
 }
 
 Router::~Router() {
-    telemetry::withdraw("xbus.router." + impl_->id);
+    luban::telemetry::withdraw("xbus.router." + impl_->id);
     for (const auto& l : impl_->listeners) native::forget(l.address.scheme, l.address.where);
 }
 
@@ -993,4 +993,4 @@ std::size_t Router::endpoints() const { return impl_->seen_endpoints.load(); }
 std::string Router::topology_json() const { return impl_->topology(); }
 std::string Router::stats_json() const { return impl_->stats(); }
 
-}  // namespace xbus
+}  // namespace luban::xbus

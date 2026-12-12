@@ -2,9 +2,9 @@
 # histograms by name, a flight recorder, a structured log, profiling spans
 # and dumps, one shape for every program (README.md). A kit: the standard
 # library and nlohmann.json only (tools/lint_layer_deps.sh); no platform,
-# no transport -- a bus or a control socket carries `telemetry::control`.
+# no transport -- a bus or a control socket carries `luban::telemetry::control`.
 [package]
-namespace = "telemetry"
+namespace = "luban"
 name      = "telemetry"
 version   = "0.1.0"
 

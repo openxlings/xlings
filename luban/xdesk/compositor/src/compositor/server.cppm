@@ -22,8 +22,8 @@ import xdesk.draw;
 import xdesk.shell;
 import xdesk.apps;
 import xdesk.config;
-import xbus.node;
-import telemetry;
+import luban.xbus.node;
+import luban.telemetry;
 import wlroots;
 import xdesk.native.wayland;
 import freedesktop.wayland.server;
@@ -249,7 +249,7 @@ struct AppRun {
     std::uint64_t dropped { 0 };                   // past its budget: 1 MiB a second
     double budget { 1 << 20 };
     std::chrono::steady_clock::time_point refilled;
-    std::vector<xbus::Stream> followers;           // its log's stream, opened on the bus
+    std::vector<luban::xbus::Stream> followers;           // its log's stream, opened on the bus
     bool ended { false };
     std::optional<int> code;                       // its end: the code, or 128 + its signal
 };
@@ -562,7 +562,7 @@ struct Server {
     // service/xdesk/control, the state, the events as topic/xdesk/events, and
     // the process's telemetry. Patient: a desktop started before its system's
     // router joins the bus when one comes.
-    std::shared_ptr<xbus::Node> bus;
+    std::shared_ptr<luban::xbus::Node> bus;
     void bus_start();
     void bus_stop();
     // What another thread (the bus's) asks of the loop: run on the loop,

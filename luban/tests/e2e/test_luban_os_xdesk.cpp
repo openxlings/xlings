@@ -7,8 +7,8 @@ import luban.test.support.os;
 import std;
 import nlohmann.json;
 import xlings.platform;
-import xbus.router;
-import xbus.node;
+import luban.xbus.router;
+import luban.xbus.node;
 
 import mcpplibs.mtest;
 
@@ -1294,7 +1294,7 @@ E2E LubanOs__XdeskIsOnTheBus{"LubanOs.XdeskIsOnTheBus", tag{"desktop"}, tag{"lub
     if (!xdesk_binary()) skip((std::ostringstream{} << "no xdesk beside luban-os (mcpp build -p xdesk-app)").str());
     auto home = tk::Home::isolated("luban-os-xdesk-bus");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
-    const xbus::Address at{"local", (home.root() / "bus.sock").string()};
+    const luban::xbus::Address at{"local", (home.root() / "bus.sock").string()};
     auto session = std::async(std::launch::async, [&] {
         return xdesk_with(home, "classic", R"(wait desktop
 waitfor desktop.texture.0 1100
@@ -1304,23 +1304,23 @@ sleep 4000
 )", {{"OPENBUS_ROUTER", at.text()}});
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(2500));
-    xbus::Router router({.root = "host/test", .listen = {at}});
+    luban::xbus::Router router({.root = "host/test", .listen = {at}});
     expect(fatal(static_cast<bool>(router.listen().has_value())));
     std::atomic<bool> stop{false};
     std::jthread loop([&] { router.run(stop); });
-    auto n = xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
+    auto n = luban::xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
     expect(fatal(static_cast<bool>(n.has_value()))) << n.error();
     auto& bus = **n;
-    std::vector<xbus::Resolved> desk;
+    std::vector<luban::xbus::Resolved> desk;
     for (int k = 0; k < 80 && desk.empty(); ++k) {
-        desk = bus.resolve("**", "xdesk.state@1").value_or(std::vector<xbus::Resolved>{});
+        desk = bus.resolve("**", "xdesk.state@1").value_or(std::vector<luban::xbus::Resolved>{});
         if (desk.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     expect(fatal(eq(desk.size(), 1u))) << "xdesk joined the bus that came after it";
     expect(eq(desk.front().path, "host/test/service/xdesk/state"));
     std::mutex m;
     std::string events;
-    bus.subscribe("**/topic/xdesk/events", [&](const xbus::Message& msg) {
+    bus.subscribe("**/topic/xdesk/events", [&](const luban::xbus::Message& msg) {
         std::lock_guard l(m);
         events += msg.body + "\n";
     });
@@ -1336,8 +1336,8 @@ sleep 4000
     expect(ne(hud->front().find("true"), std::string::npos)) << hud->front();
     expect(static_cast<bool>(Json::parse(bus.call("service/xdesk/state")->front())["hud"].get<bool>()));
     // Its telemetry: the frames by their parts, a profile, the state in a dump.
-    std::vector<xbus::Resolved> told;
-    for (const auto& e : bus.resolve("**", "openbus.telemetry@0.1").value_or(std::vector<xbus::Resolved>{}))
+    std::vector<luban::xbus::Resolved> told;
+    for (const auto& e : bus.resolve("**", "openbus.telemetry@0.1").value_or(std::vector<luban::xbus::Resolved>{}))
         if (e.name == "xdesk") told.push_back(e);
     expect(fatal(eq(told.size(), 1u)));
     auto ask = [&](std::string_view request) {

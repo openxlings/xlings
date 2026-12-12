@@ -3,7 +3,7 @@
 [English](../../luban/09-bus.md) | **简体中文**
 
 每个 Luban 系统都有一条总线，宿主也有：程序用同一种方式把自己能做的暴露出来、使用别人暴露的——桌面的状态、一个设备、
-一个服务——不论它在这个系统里、在宿主上，还是在另一台 machine 里。总线遵循 **openbus**（`luban/specs/openbus/SPEC.md`），
+一个服务——不论它在这个系统里、在宿主上，还是在另一台 machine 里。总线遵循 **openbus**（`base/specs/openbus/SPEC.md`），
 **XBus** 是它的实现。
 
 ## 总线在哪里

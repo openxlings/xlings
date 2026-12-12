@@ -1,4 +1,4 @@
-// The telemetry kit (luban/kits/telemetry; design 2026-10-22 §8.1): metrics
+// The telemetry kit (base/kits/telemetry; design 2026-10-22 §8.1): metrics
 // by name are exact under threads and their quantiles bounded; the flight
 // recorder keeps the last records in order; the log writes one object a
 // line, filters by level, rotates, and the recorder still holds what the
@@ -7,7 +7,7 @@
 // `control` is the whole interface.
 import xlings.test.support;
 import std;
-import telemetry;
+import luban.telemetry;
 
 import mcpplibs.mtest;
 
@@ -15,7 +15,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-using Json = telemetry::Json;
+using Json = luban::telemetry::Json;
 
 namespace {
 
@@ -29,7 +29,7 @@ std::vector<Json> lines_of(const fs::path& p) {
 }  // namespace
 
 UTest Telemetry__MetricsAreExactUnderThreadsAndQuantilesBounded{"Telemetry.MetricsAreExactUnderThreadsAndQuantilesBounded", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-METRICS"}, [] {
-    telemetry::Registry r;
+    luban::telemetry::Registry r;
     auto& c = r.counter("t.calls");
     auto& h = r.histogram("t.latency");
     auto& g = r.gauge("t.queue");
@@ -69,8 +69,8 @@ UTest Telemetry__MetricsAreExactUnderThreadsAndQuantilesBounded{"Telemetry.Metri
 }};
 
 UTest Telemetry__TheRecorderKeepsTheLastInOrder{"Telemetry.TheRecorderKeepsTheLastInOrder", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-RECORDER"}, [] {
-    telemetry::Recorder rec(4);
-    for (int k = 0; k < 10; ++k) rec.add(telemetry::Record{.name = std::to_string(k)});
+    luban::telemetry::Recorder rec(4);
+    for (int k = 0; k < 10; ++k) rec.add(luban::telemetry::Record{.name = std::to_string(k)});
     expect(eq(rec.total(), 10u));
     const auto all = rec.last();
     expect(fatal(eq(all.size(), 4u)));
@@ -80,9 +80,9 @@ UTest Telemetry__TheRecorderKeepsTheLastInOrder{"Telemetry.TheRecorderKeepsTheLa
     expect(fatal(eq(two.size(), 2u)));
     expect(eq(two[0].name, "8"));
     expect(eq(two[1].name, "9"));
-    telemetry::Recorder few(8);
-    few.add(telemetry::Record{.name = "a"});
-    few.add(telemetry::Record{.name = "b"});
+    luban::telemetry::Recorder few(8);
+    few.add(luban::telemetry::Record{.name = "a"});
+    few.add(luban::telemetry::Record{.name = "b"});
     expect(fatal(eq(few.last().size(), 2u)));
     expect(eq(few.last()[0].name, "a"));
 }};
@@ -90,7 +90,7 @@ UTest Telemetry__TheRecorderKeepsTheLastInOrder{"Telemetry.TheRecorderKeepsTheLa
 UTest Telemetry__TheLogIsOneObjectALineFilteredRotatedAndRecorded{"Telemetry.TheLogIsOneObjectALineFilteredRotatedAndRecorded", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-LOG"}, [] {
     auto home = tk::Home::isolated("telemetry-log");
     const auto file = home.root() / "logs" / "t.ndjson";
-    telemetry::Log log({.file = file, .level = telemetry::Level::info, .component = "test", .rotate_bytes = 400, .keep = 2});
+    luban::telemetry::Log log({.file = file, .level = luban::telemetry::Level::info, .component = "test", .rotate_bytes = 400, .keep = 2});
     expect(fatal(static_cast<bool>(log.is_open())));
     log.debug("only-recorded", {{"k", 1}});
     log.info("connect", {{"node", "n1"}});
@@ -105,8 +105,8 @@ UTest Telemetry__TheLogIsOneObjectALineFilteredRotatedAndRecorded{"Telemetry.The
     expect(eq(lines[1]["queued"], 42));
     // The debug line is not in the file, but the flight recorder has it.
     bool recorded = false;
-    for (const auto& r : telemetry::recorder().last(64))
-        recorded = recorded || (r.name == "only-recorded" && r.category == "test" && r.level == telemetry::Level::debug);
+    for (const auto& r : luban::telemetry::recorder().last(64))
+        recorded = recorded || (r.name == "only-recorded" && r.category == "test" && r.level == luban::telemetry::Level::debug);
     expect(static_cast<bool>(recorded));
     // Past 400 bytes the file moves to .1, then .2; never more than `keep`.
     for (int k = 0; k < 40; ++k) log.info("fill", {{"k", k}, {"pad", std::string(40, 'x')}});
@@ -116,42 +116,42 @@ UTest Telemetry__TheLogIsOneObjectALineFilteredRotatedAndRecorded{"Telemetry.The
     expect(lt(fs::file_size(file), 400u));
     for (const auto& l : lines_of(file.string() + ".1")) expect(eq(l["event"], "fill"));
     // A level asked at run time.
-    log.set_level(telemetry::Level::warn);
+    log.set_level(luban::telemetry::Level::warn);
     const auto before = lines_of(file).size();
     log.info("quiet");
     expect(eq(lines_of(file).size(), before));
     // A file it cannot write is said on the recorder, not thrown.
     fs::create_directories(home.root() / "a-dir.ndjson");
-    telemetry::Log bad({.file = home.root() / "a-dir.ndjson", .component = "bad"});
+    luban::telemetry::Log bad({.file = home.root() / "a-dir.ndjson", .component = "bad"});
     expect(!static_cast<bool>(bad.is_open()));
     bad.error("lost");
     bool said = false;
-    for (const auto& r : telemetry::recorder().last(64)) said = said || (r.name == "log-unwritable" && r.category == "bad");
+    for (const auto& r : luban::telemetry::recorder().last(64)) said = said || (r.name == "log-unwritable" && r.category == "bad");
     expect(static_cast<bool>(said));
 }};
 
 UTest Telemetry__SpansFeedHistogramsAndWhileProfilingATrace{"Telemetry.SpansFeedHistogramsAndWhileProfilingATrace", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-PROFILE"}, [] {
-    telemetry::name_thread("test-main");
-    auto& h = telemetry::metrics().histogram("t.span.work");
+    luban::telemetry::name_thread("test-main");
+    auto& h = luban::telemetry::metrics().histogram("t.span.work");
     h.reset();
-    telemetry::set_profiling(false);
-    const auto before = telemetry::recorder().total();
-    { telemetry::Span s("work", &h, "test"); }
+    luban::telemetry::set_profiling(false);
+    const auto before = luban::telemetry::recorder().total();
+    { luban::telemetry::Span s("work", &h, "test"); }
     expect(eq(h.count(), 1u));
-    expect(eq(telemetry::recorder().total(), before));   // off: no record
-    { telemetry::Span s("nothing", &h, "test"); s.discard(); }
+    expect(eq(luban::telemetry::recorder().total(), before));   // off: no record
+    { luban::telemetry::Span s("nothing", &h, "test"); s.discard(); }
     expect(eq(h.count(), 1u));
 
-    expect(eq(telemetry::control("profile on")["profiling"], true));
+    expect(eq(luban::telemetry::control("profile on")["profiling"], true));
     {
-        telemetry::Span outer("frame", &h, "test");
-        telemetry::Span inner("compose", nullptr, "test");
-        telemetry::mark("sent", "test", {{"bytes", 10}});
+        luban::telemetry::Span outer("frame", &h, "test");
+        luban::telemetry::Span inner("compose", nullptr, "test");
+        luban::telemetry::mark("sent", "test", {{"bytes", 10}});
     }
-    expect(eq(telemetry::control("profile off")["profiling"], false));
+    expect(eq(luban::telemetry::control("profile off")["profiling"], false));
     expect(eq(h.count(), 2u));
 
-    const auto trace = telemetry::control("trace");
+    const auto trace = luban::telemetry::control("trace");
     expect(fatal(static_cast<bool>(trace["traceEvents"].is_array())));
     bool frame = false, compose = false, sent = false, thread_named = false;
     for (const auto& e : trace["traceEvents"]) {
@@ -168,13 +168,13 @@ UTest Telemetry__SpansFeedHistogramsAndWhileProfilingATrace{"Telemetry.SpansFeed
 
 UTest Telemetry__ADumpGathersEverythingAndNamesAFailedProvider{"Telemetry.ADumpGathersEverythingAndNamesAFailedProvider", tag{"luban"}, tag{"area:luban"}, clause{"TELEMETRY-DUMP"}, [] {
     auto home = tk::Home::isolated("telemetry-dump");
-    telemetry::identify("telemetry-test");
-    telemetry::metrics().counter("t.dump.seen").add(3);
-    telemetry::provide("test.windows", [] { return Json{{"open", 2}}; });
-    telemetry::provide("test.broken", []() -> Json { throw std::runtime_error("the list is locked"); });
-    telemetry::log().info("before-the-dump");
+    luban::telemetry::identify("telemetry-test");
+    luban::telemetry::metrics().counter("t.dump.seen").add(3);
+    luban::telemetry::provide("test.windows", [] { return Json{{"open", 2}}; });
+    luban::telemetry::provide("test.broken", []() -> Json { throw std::runtime_error("the list is locked"); });
+    luban::telemetry::log().info("before-the-dump");
 
-    const auto d = telemetry::dump();
+    const auto d = luban::telemetry::dump();
     expect(eq(d["telemetry"], "0.1"));
     expect(eq(d["program"], "telemetry-test"));
     expect(eq(d["metrics"]["counters"]["t.dump.seen"], 3u));
@@ -185,10 +185,10 @@ UTest Telemetry__ADumpGathersEverythingAndNamesAFailedProvider{"Telemetry.ADumpG
     expect(static_cast<bool>(before));
     expect(static_cast<bool>(d.contains("uptime_ns")));
 
-    telemetry::withdraw("test.broken");
-    expect(!static_cast<bool>(telemetry::dump()["state"].contains("test.broken")));
+    luban::telemetry::withdraw("test.broken");
+    expect(!static_cast<bool>(luban::telemetry::dump()["state"].contains("test.broken")));
 
-    const auto written = telemetry::dump_to(home.root() / "dumps");
+    const auto written = luban::telemetry::dump_to(home.root() / "dumps");
     expect(fatal(static_cast<bool>(written.has_value()))) << written.error();
     expect(static_cast<bool>(written->filename().string().starts_with("telemetry-test-")));
     std::ifstream in(*written);
@@ -196,15 +196,15 @@ UTest Telemetry__ADumpGathersEverythingAndNamesAFailedProvider{"Telemetry.ADumpG
     expect(eq(back["state"]["test.windows"]["open"], 2));
 
     // The interface, one word or two.
-    expect(static_cast<bool>(telemetry::control("metrics")["metrics"]["counters"].contains("t.dump.seen")));
-    expect(le(telemetry::control("recent 3")["recent"].size(), 3u));
-    expect(eq(telemetry::control("level debug")["level"], "debug"));
-    expect(eq(telemetry::log().level(), telemetry::Level::debug));
-    telemetry::log().set_level(telemetry::Level::info);
-    const auto unknown = telemetry::control("make coffee");
+    expect(static_cast<bool>(luban::telemetry::control("metrics")["metrics"]["counters"].contains("t.dump.seen")));
+    expect(le(luban::telemetry::control("recent 3")["recent"].size(), 3u));
+    expect(eq(luban::telemetry::control("level debug")["level"], "debug"));
+    expect(eq(luban::telemetry::log().level(), luban::telemetry::Level::debug));
+    luban::telemetry::log().set_level(luban::telemetry::Level::info);
+    const auto unknown = luban::telemetry::control("make coffee");
     expect(static_cast<bool>(unknown.contains("error")));
     expect(static_cast<bool>(unknown["requests"].is_array()));
-    expect(eq(telemetry::control("reset")["reset"], true));
-    expect(eq(telemetry::metrics().counter("t.dump.seen").value(), 0u));
-    telemetry::withdraw("test.windows");
+    expect(eq(luban::telemetry::control("reset")["reset"], true));
+    expect(eq(luban::telemetry::metrics().counter("t.dump.seen").value(), 0u));
+    luban::telemetry::withdraw("test.windows");
 }};

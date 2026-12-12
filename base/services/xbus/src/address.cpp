@@ -1,10 +1,10 @@
-module xbus.address;
+module luban.xbus.address;
 
 import std;
 import openbus;
-import xbus.detail.backend;
+import luban.xbus.detail.backend;
 
-namespace xbus {
+namespace luban::xbus {
 
 std::optional<Address> Address::parse(std::string_view text) {
     const auto colon = text.find(':');
@@ -31,4 +31,4 @@ std::string host_root() {
     return "host/" + name.substr(0, openbus::kMaxSegment);
 }
 
-}  // namespace xbus
+}  // namespace luban::xbus

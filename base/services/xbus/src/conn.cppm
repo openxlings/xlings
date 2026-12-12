@@ -3,14 +3,14 @@
 // Frames in, with the handle each brought; frames out by priority (control
 // before interactive before bulk), written as far as the channel takes them.
 // Only XBus imports this module.
-export module xbus.detail.conn;
+export module luban.xbus.detail.conn;
 
 import std;
 import openbus;
-import xbus.address;
-import xbus.detail.backend;
+import luban.xbus.address;
+import luban.xbus.detail.backend;
 
-export namespace xbus::detail {
+export namespace luban::xbus::detail {
 
 class Channel {
 public:
@@ -65,4 +65,4 @@ private:
     std::size_t queued_ { 0 };
 };
 
-}  // namespace xbus::detail
+}  // namespace luban::xbus::detail

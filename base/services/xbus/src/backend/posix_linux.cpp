@@ -6,11 +6,11 @@ module;
 #include <sys/socket.h>
 #include <unistd.h>
 
-module xbus.detail.backend;
+module luban.xbus.detail.backend;
 
 import std;
 
-namespace xbus::detail::backend::sys {
+namespace luban::xbus::detail::backend::sys {
 
 void no_sigpipe(int) {}
 int send_flags() { return MSG_NOSIGNAL; }
@@ -31,4 +31,4 @@ std::string peer(int fd) {
 
 int anonymous_file(std::string_view name) { return ::memfd_create(std::string(name).c_str(), MFD_CLOEXEC); }
 
-}  // namespace xbus::detail::backend::sys
+}  // namespace luban::xbus::detail::backend::sys

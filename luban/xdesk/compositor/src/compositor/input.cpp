@@ -7,7 +7,7 @@ import opensal.wire;
 import opensal.keys;
 import luban.sysio;
 import xdesk.layout;
-import telemetry;
+import luban.telemetry;
 import xdesk.draw;
 import xdesk.shell;
 import xdesk.apps;
@@ -275,7 +275,7 @@ void Server::button(const opensal::PointerButton& b) {
     // What each press met, in the flight recorder (xdesk msg telemetry recent).
     if (b.down) {
         View* at = view_at(cursor->x, cursor->y);
-        telemetry::log().debug("pointer-button", {{"x", cursor->x}, {"y", cursor->y}, {"button", static_cast<int>(b.button)},
+        luban::telemetry::log().debug("pointer-button", {{"x", cursor->x}, {"y", cursor->y}, {"button", static_cast<int>(b.button)},
                                                   {"window", at ? at->id : 0}, {"edges", at ? edges_at(*at) : 0u},
                                                   {"overlay", static_cast<int>(overlay)}, {"wuxian", wuxian()}, {"live", live()}});
     }

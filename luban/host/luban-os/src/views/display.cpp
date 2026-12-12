@@ -14,7 +14,7 @@ import luban.vm;
 import luban.compat;
 import opensal.wlr;
 import openbus;
-import xbus.node;
+import luban.xbus.node;
 import openhal.display;
 import :core;
 
@@ -159,8 +159,8 @@ std::unique_ptr<Display> Display::bus(const fs::path& home, const std::string& n
     auto fd = vm::connect_bus(home);
     if (!fd) { error = fd.error(); return nullptr; }
     { std::vector<int> close{*fd}; xlings::platform::close_fds(close); }
-    auto node = xbus::Node::connect({.name = "luban-os", .actor = "program:luban-os",
-                                     .router = xbus::Address{"unix", vm::bus_socket(home).string()}, .telemetry = false});
+    auto node = luban::xbus::Node::connect({.name = "luban-os", .actor = "program:luban-os",
+                                     .router = luban::xbus::Address{"unix", vm::bus_socket(home).string()}, .telemetry = false});
     if (!node) { error = node.error(); return nullptr; }
     std::unique_ptr<Display> d(new Display());
     d->name_ = name;
@@ -177,11 +177,11 @@ std::unique_ptr<Display> Display::bus(const fs::path& home, const std::string& n
     // This window, as a display: the desktop opens it.
     for (std::uint32_t n = 0; n < 64 && self->bus_path_.empty(); ++n) {
         const auto path = hd::device_path((*node)->root(), n);
-        xbus::OfferOptions offer{.kind = openbus::EndpointKind::stream, .verb = "display", .effect = "reversible",
+        luban::xbus::OfferOptions offer{.kind = openbus::EndpointKind::stream, .verb = "display", .effect = "reversible",
                                  .interfaces = {std::string(hd::kInterface)},
                                  .properties = {{"display-kind", "window"}, {"mode", hd::format_mode({size.width, size.height, 1.0})},
                                                 {"input", "1"}, {"system", name}, {"name", "Luban OS window"}}};
-        auto offered = (*node)->offer_stream(path, offer, [self](xbus::Stream s) {
+        auto offered = (*node)->offer_stream(path, offer, [self](luban::xbus::Stream s) {
             std::lock_guard l(self->m_);
             if (self->bus_stream_ && !self->bus_stream_->ended()) { s.close(); return; }
             self->bus_stream_ = s;
@@ -351,7 +351,7 @@ Display::~Display() {
 bool Display::send_(std::string_view wire_bytes) {
     if (client_) return client_->send(kDisplayChannel, wire_bytes);
     if (bus_node_) {
-        std::optional<xbus::Stream> s;
+        std::optional<luban::xbus::Stream> s;
         { std::lock_guard l(m_); s = bus_stream_; }
         return s && s->write(wire_bytes, std::chrono::seconds(10));
     }

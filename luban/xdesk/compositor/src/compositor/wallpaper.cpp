@@ -25,7 +25,7 @@ import xdesk.config;
 import xdesk.layout;
 import openwx;
 import openbus;
-import xbus.node;
+import luban.xbus.node;
 import wlroots;
 import xdesk.native.wayland;
 import freedesktop.wayland.server;

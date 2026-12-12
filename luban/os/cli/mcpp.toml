@@ -23,10 +23,10 @@ image    = { path = "../../../modules/image" }
 carrier  = { path = "../../../modules/carrier" }
 luban-service = { path = "../service" }
 luban-vm = { path = "../vm" }
-opensal = { path = "../../specs/opensal" }
+opensal = { path = "../../../base/specs/opensal" }
 openhal = { path = "../../specs/openhal" }
 openhal-emu = { path = "../../kits/openhal-emu" }
 openas  = { path = "../../specs/openas" }
 opensal-wlr = { path = "../../kits/opensal-wlr" }
-xbus        = { path = "../../services/xbus" }
-openbus     = { path = "../../specs/openbus" }
+luban.xbus        = { path = "../../../base/services/xbus" }
+openbus     = { path = "../../../base/specs/openbus" }

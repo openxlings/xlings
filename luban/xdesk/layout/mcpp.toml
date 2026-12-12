@@ -20,4 +20,4 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-openwx = { path = "../../specs/openwx" }
+openwx = { path = "../openwx" }

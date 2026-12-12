@@ -8,8 +8,8 @@ import xlings.subos.root_etc;
 import xlings.subos.rootfs;
 import xlings.subos.root_check;
 import luban.vm.protocol;
-import xbus.router;
-import telemetry;
+import luban.xbus.router;
+import luban.telemetry;
 import opensal.wlr;
 import xlings.subos.home_view;
 
@@ -261,10 +261,10 @@ std::expected<Session, std::string> desktop_(const Json& display, std::map<std::
 // is written by the agent's loop as L frames (one writer on the port), what
 // comes in L frames is fed to it.
 struct GuestBus {
-    std::unique_ptr<xbus::Router> router;
+    std::unique_ptr<luban::xbus::Router> router;
     std::atomic<bool> stop { false };
     std::jthread thread;
-    std::shared_ptr<xbus::PipeEnd> end;
+    std::shared_ptr<luban::xbus::PipeEnd> end;
     std::mutex m;
     std::string pending;                     // the router's bytes for the host
     std::array<int, 2> wake { -1, -1 };
@@ -274,14 +274,14 @@ struct GuestBus {
         auto w = platform::make_pipe();
         if (!w) return false;
         wake = *w;
-        telemetry::identify("luban-agent");
-        xbus::RouterOptions o{.root = root, .shared = true, .log = "/run/openbus/router.ndjson"};
-        if (listen) o.listen = {xbus::Address{"unix", std::string(proto::kBusSocket)}};
+        luban::telemetry::identify("luban-agent");
+        luban::xbus::RouterOptions o{.root = root, .shared = true, .log = "/run/openbus/router.ndjson"};
+        if (listen) o.listen = {luban::xbus::Address{"unix", std::string(proto::kBusSocket)}};
         // Anyone in the system may use its bus; joining it to another is root's.
-        o.allow = [](const xbus::PeerInfo& peer, std::string_view op, std::string_view) {
+        o.allow = [](const luban::xbus::PeerInfo& peer, std::string_view op, std::string_view) {
             return (op != "link" && op != "unlink") || peer.identity.starts_with("uid 0,");
         };
-        router = std::make_unique<xbus::Router>(std::move(o));
+        router = std::make_unique<luban::xbus::Router>(std::move(o));
         if (auto l = router->listen(); !l) console_("the system's bus could not listen: " + l.error());
         thread = std::jthread([this] { router->run(stop); });
         link();
@@ -289,7 +289,7 @@ struct GuestBus {
     }
     void link() {
         relink_at.reset();
-        end = router->link(xbus::Pipe{.send = [this](std::string_view b) {
+        end = router->link(luban::xbus::Pipe{.send = [this](std::string_view b) {
             bool knock = false;
             {
                 std::lock_guard l(m);

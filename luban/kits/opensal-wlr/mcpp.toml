@@ -15,5 +15,5 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-opensal  = { path = "../../specs/opensal" }
+opensal  = { path = "../../../base/specs/opensal" }
 luban.sysio = { path = "../../../base/kits/sysio" }

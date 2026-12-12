@@ -26,7 +26,7 @@ import xlings.platform;
 import xlings.platform.target;
 import luban.desktop.host;
 import opensal.wlr;
-import xbus.node;
+import luban.xbus.node;
 
 namespace luban::os {
 
@@ -152,9 +152,9 @@ private:
     std::atomic<bool> stop_ { false };
     int code_ { 0 };
     std::optional<vm::Client> client_;
-    std::shared_ptr<xbus::Node> bus_node_;     // on the bus: its node, its display, the stream the desktop opened
+    std::shared_ptr<luban::xbus::Node> bus_node_;     // on the bus: its node, its display, the stream the desktop opened
     std::string bus_path_;
-    std::optional<xbus::Stream> bus_stream_;
+    std::optional<luban::xbus::Stream> bus_stream_;
     std::condition_variable bus_opened_;
     fs::path home_;
     int master_ { -1 };
@@ -281,9 +281,9 @@ private:
     mutable std::mutex m_;
     bool send_(std::string_view wire_bytes);
     std::optional<vm::Client> client_;
-    std::shared_ptr<xbus::Node> bus_node_;     // on the bus: its node, its display, the stream the desktop opened
+    std::shared_ptr<luban::xbus::Node> bus_node_;     // on the bus: its node, its display, the stream the desktop opened
     std::string bus_path_;
-    std::optional<xbus::Stream> bus_stream_;
+    std::optional<luban::xbus::Stream> bus_stream_;
     std::condition_variable bus_opened_;
     fs::path home_;
     int to_ { -1 }, from_ { -1 }, pid_ { -1 };   // a sandbox's process

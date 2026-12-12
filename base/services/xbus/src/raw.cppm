@@ -1,11 +1,11 @@
 // xbus.raw: bytes to and from a router at an address, nothing interpreted
 // -- for a conformance check, a protocol analyser, a test.
-export module xbus.raw;
+export module luban.xbus.raw;
 
 import std;
-export import xbus.address;
+export import luban.xbus.address;
 
-export namespace xbus {
+export namespace luban::xbus {
 
 class RawConnection {
 public:
@@ -20,4 +20,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace xbus
+}  // namespace luban::xbus

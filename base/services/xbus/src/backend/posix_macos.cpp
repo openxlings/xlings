@@ -8,11 +8,11 @@ module;
 #include <sys/un.h>
 #include <unistd.h>
 
-module xbus.detail.backend;
+module luban.xbus.detail.backend;
 
 import std;
 
-namespace xbus::detail::backend::sys {
+namespace luban::xbus::detail::backend::sys {
 
 void no_sigpipe(int fd) {
     if (fd >= 0) { int one = 1; ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); }
@@ -38,4 +38,4 @@ int anonymous_file(std::string_view name) {
     return fd;
 }
 
-}  // namespace xbus::detail::backend::sys
+}  // namespace luban::xbus::detail::backend::sys

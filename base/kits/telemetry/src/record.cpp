@@ -1,8 +1,8 @@
-module telemetry;
+module luban.telemetry;
 
 import std;
 
-namespace telemetry {
+namespace luban::telemetry {
 
 namespace {
 
@@ -373,4 +373,4 @@ Json control(std::string_view request) {
     return {{"error", std::format("telemetry does not know '{}'", std::string(request))}, {"requests", kRequests}};
 }
 
-}  // namespace telemetry
+}  // namespace luban::telemetry

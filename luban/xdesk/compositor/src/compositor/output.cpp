@@ -10,7 +10,7 @@ import xdesk.layout;
 import xdesk.draw;
 import xdesk.shell;
 import xdesk.apps;
-import telemetry;
+import luban.telemetry;
 import wlroots;
 import xdesk.native.wayland;
 import freedesktop.wayland.server;
@@ -31,16 +31,16 @@ namespace {
 // A frame's cost by its parts, as telemetry (xdesk msg telemetry, the bus's
 // node/<id>/telemetry): what the HUD shows of the last ten seconds, kept whole.
 struct FrameMeters {
-    telemetry::Histogram& frame = telemetry::metrics().histogram("xdesk.frame_ns");
-    telemetry::Histogram& compose = telemetry::metrics().histogram("xdesk.frame.compose_ns");
-    telemetry::Histogram& readback = telemetry::metrics().histogram("xdesk.frame.readback_ns");
-    telemetry::Histogram& send = telemetry::metrics().histogram("xdesk.frame.send_ns");
-    telemetry::Counter& frames = telemetry::metrics().counter("xdesk.frames");
-    telemetry::Counter& whole = telemetry::metrics().counter("xdesk.frames.whole");
-    telemetry::Counter& bytes = telemetry::metrics().counter("xdesk.frame.bytes");
-    telemetry::Counter& rects = telemetry::metrics().counter("xdesk.frame.rects");
-    telemetry::Histogram& compress = telemetry::metrics().histogram("xdesk.frame.compress_ns");
-    telemetry::Counter& compressed_bytes = telemetry::metrics().counter("xdesk.frame.bytes_saved");
+    luban::telemetry::Histogram& frame = luban::telemetry::metrics().histogram("xdesk.frame_ns");
+    luban::telemetry::Histogram& compose = luban::telemetry::metrics().histogram("xdesk.frame.compose_ns");
+    luban::telemetry::Histogram& readback = luban::telemetry::metrics().histogram("xdesk.frame.readback_ns");
+    luban::telemetry::Histogram& send = luban::telemetry::metrics().histogram("xdesk.frame.send_ns");
+    luban::telemetry::Counter& frames = luban::telemetry::metrics().counter("xdesk.frames");
+    luban::telemetry::Counter& whole = luban::telemetry::metrics().counter("xdesk.frames.whole");
+    luban::telemetry::Counter& bytes = luban::telemetry::metrics().counter("xdesk.frame.bytes");
+    luban::telemetry::Counter& rects = luban::telemetry::metrics().counter("xdesk.frame.rects");
+    luban::telemetry::Histogram& compress = luban::telemetry::metrics().histogram("xdesk.frame.compress_ns");
+    luban::telemetry::Counter& compressed_bytes = luban::telemetry::metrics().counter("xdesk.frame.bytes_saved");
 };
 
 FrameMeters& meters_() {
@@ -132,14 +132,14 @@ void Server::render_on(Extend* e) {
     }
     using ms = std::chrono::duration<double, std::milli>;
     FrameStat stat{.at = now};
-    telemetry::Span frame_span("frame", &meters_().frame, "xdesk");
+    luban::telemetry::Span frame_span("frame", &meters_().frame, "xdesk");
     wlr_output_state st;
     wlr_output_state_init(&st);
     zoom_surfaces();
     const auto composing = std::chrono::steady_clock::now();
     bool built = false;
     {
-        telemetry::Span s("compose", nullptr, "xdesk");
+        luban::telemetry::Span s("compose", nullptr, "xdesk");
         built = wlr_scene_output_build_state(so, &st, nullptr);
     }
     stat.compose_ms = ms(std::chrono::steady_clock::now() - composing).count();
@@ -184,7 +184,7 @@ void Server::render_on(Extend* e) {
         ok = true;
     } else if (gpu) {
         const auto reading = std::chrono::steady_clock::now();
-        telemetry::Span reading_span("readback", nullptr, "xdesk");
+        luban::telemetry::Span reading_span("readback", nullptr, "xdesk");
         struct Timed { FrameStat& s; std::chrono::steady_clock::time_point t; ~Timed() {
             s.readback_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); } } timed{stat, reading};
         if (wlr_texture* tex = wlr_texture_from_buffer(renderer, st.buffer)) {
@@ -254,11 +254,11 @@ void Server::render_on(Extend* e) {
                         for (std::uint32_t x = 0; x < r.width; ++x) dst[x * 4 + 3] = static_cast<char>(0xff);
                 }
                 const auto sending = std::chrono::steady_clock::now();
-                telemetry::Span sending_span("send", nullptr, "xdesk");
+                luban::telemetry::Span sending_span("send", nullptr, "xdesk");
                 // Across a narrow channel (the provider takes them): compressed where shorter (opensal 0.6).
                 std::optional<std::string> packed;
                 if (opensal::has(l.provided, opensal::Interface::Compressed)) {
-                    telemetry::Span s("compress", &meters_().compress, "xdesk");
+                    luban::telemetry::Span s("compress", &meters_().compress, "xdesk");
                     if (auto z = opensal::wire::encode_compressed(std::string_view(frame_buf).substr(5))) packed = opensal::wire::encode('z', *z);
                 }
                 const bool sent = os::write_all(l.out, packed ? std::string_view(*packed) : std::string_view(frame_buf));

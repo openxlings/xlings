@@ -2244,7 +2244,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | J1 | 断开 luban 对 xdesk 的两条反向依赖：`xdesk.term`、`xdesk.os` 移进 base（`luban.term`、`luban.sysio`）；lint | — | 完成 |
 | U8、U9 | openkal：`openkal.net` 的本地连接带 handle；`mcpplibs.os`：随之的收发、映射与共享内存、`native_handle()`（补充一 §4.7，D52） | — | 发布并进索引 |
 | J1b | xdesk 与 opensal-wlr 改用 `mcpplibs.os`，删除 `luban.sysio` | J1、U9 | base 里带系统头文件的只有宿主之门的提供者 |
-| J2 | opensal、openbus、xbus、telemetry、term 进 `base/`；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 在 B0 之前；`LAYER-REPO-RULES` |
+| J2 | opensal、openbus、xbus、telemetry 进 `base/`（`luban.telemetry`、`luban.xbus.*`），openwx 随 xdesk；§3.4 的分仓规则进 `lint_layer_deps` | J1 | 完成 |
 | J3 | openhal 的规范迁到 `openlifa/openhal` 0.6，本仓库改按 git 加提交依赖 | 组织的权限 | 一致性套件在组织的仓库通过 |
 | J4 | `luban/hal/`：openhal-host、openhal-emu 移入；从 `os/window` 抽出 `luban.hal.window`；虚拟 display | J2 | `HAL-WINDOW-DISPLAY`；V30 |
 | J5 | opensal 0.8 `Toplevel` | J2（导出点一之后在 base 分支） | `OPENSAL-TOPLEVEL` |
@@ -2643,7 +2643,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X2c | 完成，除轻量环境的 SubOS kit（随 X3d） |
 | X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
 | X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
-| J1、J2 | 未开始；导出点一的条件 |
+| J1、J2 | 完成（2026-12-13）；J1b 等 U8、U9 |
 | 导出点一（B0–B2、X6a） | 未开始；`luban-os/base` 仓库还没有建 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
 | X3g | 声明先于选择完成（`SCOPE-PIN-PRECEDENCE`）；事务未开始 |

@@ -10,11 +10,11 @@ module;
 #include <windows.h>
 #include <process.h>
 
-module xbus.detail.backend;
+module luban.xbus.detail.backend;
 
 import std;
 
-namespace xbus::detail::backend {
+namespace luban::xbus::detail::backend {
 
 namespace {
 
@@ -226,4 +226,4 @@ bool spawn_detached(const std::vector<std::string>& argv) {
     return true;
 }
 
-}  // namespace xbus::detail::backend
+}  // namespace luban::xbus::detail::backend

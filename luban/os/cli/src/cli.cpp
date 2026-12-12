@@ -22,7 +22,7 @@ import openhal.audio;
 import openas;
 import xlings.carrier;
 import openbus;
-import xbus.node;
+import luban.xbus.node;
 import openhal.display;
 import :render;
 
@@ -345,8 +345,8 @@ int pipe_unix_(const std::string& socket) {
 // its programs offer, seen through the link. Nothing started the home's
 // router yet: said, with what starts it.
 int bus_status(const svc::Context& c, const std::optional<std::string>& name, const Globals& g, Renderer& r) {
-    const xbus::Address at{"unix", vm::bus_socket(c.home).string()};
-    auto n = xbus::Node::connect({.name = "luban-status", .actor = "program:luban", .router = at,
+    const luban::xbus::Address at{"unix", vm::bus_socket(c.home).string()};
+    auto n = luban::xbus::Node::connect({.name = "luban-status", .actor = "program:luban", .router = at,
                                   .connect_wait = std::chrono::milliseconds(800), .telemetry = false});
     if (!n) {
         const auto why = std::string("this home's bus is not running: a machine starts it, or xbus router --listen ") + at.text();
@@ -357,9 +357,9 @@ int bus_status(const svc::Context& c, const std::optional<std::string>& name, co
     auto& bus = **n;
     const auto root = bus.root();
     const auto under = name ? vm::system_bus_root(*name) : root;
-    auto found = bus.resolve(under + "/**").value_or(std::vector<xbus::Resolved>{});
+    auto found = bus.resolve(under + "/**").value_or(std::vector<luban::xbus::Resolved>{});
     // A system's own router endpoints are its bus, not what is on it.
-    std::erase_if(found, [&](const xbus::Resolved& e) {
+    std::erase_if(found, [&](const luban::xbus::Resolved& e) {
         return e.path.starts_with(under + "/bus/") || (!name && e.path.starts_with(root + "/system/"));
     });
     Json objects = Json::array();
@@ -1593,13 +1593,13 @@ Drive inspect_drive(const fs::path& dev, const fs::path& sys, const fs::path& mo
 // Kept for the process's life; the pair's end closes when the stream does.
 std::expected<int, std::string> bus_display_(const std::string& path, const std::string& role) {
     namespace platform = xlings::platform;
-    auto node = xbus::Node::connect({.name = "luban-desktop", .actor = "program:luban-desktop", .telemetry = false});
+    auto node = luban::xbus::Node::connect({.name = "luban-desktop", .actor = "program:luban-desktop", .telemetry = false});
     if (!node) return std::unexpected("not on the bus: " + node.error());
     auto stream = (*node)->open(path, nlohmann::json{{"role", role}}.dump(), {.window = 8u << 20}, std::chrono::seconds(10));
     if (!stream) return std::unexpected(std::format("cannot open the display {}: {}", path, stream.error().message));
     auto pair = platform::make_socket_pair();
     if (!pair) return std::unexpected(std::string("no socket pair for the display"));
-    struct Held { std::shared_ptr<xbus::Node> node; xbus::Stream stream; int fd; };
+    struct Held { std::shared_ptr<luban::xbus::Node> node; luban::xbus::Stream stream; int fd; };
     auto held = std::make_shared<Held>(Held{*node, *stream, (*pair)[1]});
     // From the display: what it says, to the session.
     std::thread([held] {

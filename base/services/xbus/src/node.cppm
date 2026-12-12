@@ -3,13 +3,13 @@
 // I/O thread per node; handlers run on it (hand long work elsewhere and
 // answer from there: a Call answers from any thread). When the router goes
 // away the node connects again and offers and subscribes again by itself.
-export module xbus.node;
+export module luban.xbus.node;
 
 import std;
 import openbus;
-export import xbus.address;
+export import luban.xbus.address;
 
-export namespace xbus {
+export namespace luban::xbus {
 
 struct NodeOptions {
     std::string name;
@@ -211,4 +211,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace xbus
+}  // namespace luban::xbus

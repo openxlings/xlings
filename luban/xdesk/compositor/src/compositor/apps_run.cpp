@@ -12,7 +12,7 @@ import std;
 import luban.sysio;
 import xdesk.words;
 import openbus;
-import xbus.node;
+import luban.xbus.node;
 import :server;
 
 namespace xdesk::compositor {
@@ -88,7 +88,7 @@ void Server::apps_read() {
             }
             a.tail.append(got);
             if (a.tail.size() > kTail) a.tail.erase(0, a.tail.size() - kTail);
-            std::erase_if(a.followers, [&](xbus::Stream& f) { return !f.write(got, std::chrono::milliseconds(200)); });
+            std::erase_if(a.followers, [&](luban::xbus::Stream& f) { return !f.write(got, std::chrono::milliseconds(200)); });
         }
     }
 }

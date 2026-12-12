@@ -27,10 +27,10 @@ xdesk-base   = { path = "../base" }
 luban.sysio  = { path = "../../../base/kits/sysio" }
 luban.i18nkit = { path = "../../../base/kits/i18n" }
 xdesk-layout = { path = "../layout" }
-opensal    = { path = "../../specs/opensal" }
-openbus    = { path = "../../specs/openbus" }
-telemetry  = { path = "../../kits/telemetry" }
-xbus       = { path = "../../services/xbus" }
+opensal    = { path = "../../../base/specs/opensal" }
+openbus    = { path = "../../../base/specs/openbus" }
+luban.telemetry  = { path = "../../../base/kits/telemetry" }
+luban.xbus       = { path = "../../../base/services/xbus" }
 # xdesk.draw's text: stable releases (libraries no user meets).
 compat.freetype = "2.13.3"
 compat.harfbuzz = "14.3.0"

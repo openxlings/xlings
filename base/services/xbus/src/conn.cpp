@@ -1,11 +1,11 @@
-module xbus.detail.conn;
+module luban.xbus.detail.conn;
 
 import std;
 import openbus;
-import xbus.address;
-import xbus.detail.backend;
+import luban.xbus.address;
+import luban.xbus.detail.backend;
 
-namespace xbus::detail {
+namespace luban::xbus::detail {
 
 namespace {
 
@@ -173,4 +173,4 @@ bool Conn::flush() {
     return true;
 }
 
-}  // namespace xbus::detail
+}  // namespace luban::xbus::detail

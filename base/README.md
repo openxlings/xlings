@@ -2,7 +2,8 @@
 
 What goes to the shared base repository `luban-os/base` takes shape here first
 (design `.agents/docs/2026-12-11-ecosystem-unified-design.md` §17.1, §26.3): the
-specifications `opensubos` and `opencaps`, and the kits `subos`, `confine`,
+specifications `opensubos`, `opencaps`, `opensal` (a surface) and `openbus` (the bus), the service
+`xbus` (openbus's implementation, module `luban.xbus.*`), and the kits `telemetry` (`luban.telemetry`), `subos`, `confine`,
 `hostdoor`, `journal`, `guard`, `climodel`, `i18n` (luban.i18n: words in a person's language,
 which xlings.i18n and xdesk's words are built on), `term` (a terminal's screen) and `sysio` (what a
 program needs to speak another program's wire protocol), which Luban and the desktop both use.

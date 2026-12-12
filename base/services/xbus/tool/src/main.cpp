@@ -16,9 +16,9 @@
 import std;
 import nlohmann.json;
 import openbus;
-import telemetry;
-import xbus.router;
-import xbus.node;
+import luban.telemetry;
+import luban.xbus.router;
+import luban.xbus.node;
 
 namespace {
 
@@ -54,18 +54,18 @@ Args parse(int argc, char** argv) {
     return a;
 }
 
-std::optional<xbus::Address> router_of(const Args& a) {
-    if (const auto r = a.option("--router")) return xbus::Address::parse(*r);
-    return xbus::default_address();
+std::optional<luban::xbus::Address> router_of(const Args& a) {
+    if (const auto r = a.option("--router")) return luban::xbus::Address::parse(*r);
+    return luban::xbus::default_address();
 }
 
-std::shared_ptr<xbus::Node> join(const Args& a, std::string name) {
+std::shared_ptr<luban::xbus::Node> join(const Args& a, std::string name) {
     const auto at = router_of(a);
     if (!at) {
         std::println(std::cerr, "xbus: an address is scheme:where (local:router, unix:/path)");
         return nullptr;
     }
-    auto n = xbus::Node::connect({.name = std::move(name), .actor = "program:xbus", .router = *at, .telemetry = false});
+    auto n = luban::xbus::Node::connect({.name = std::move(name), .actor = "program:xbus", .router = *at, .telemetry = false});
     if (!n) {
         std::println(std::cerr, "xbus: {}", n.error());
         std::println(std::cerr, "  start one: xbus router --listen {}", at->text());
@@ -84,18 +84,18 @@ std::string human_ns(std::uint64_t ns) {
 // ── router ──────────────────────────────────────────────────────────
 
 int router(const Args& a) {
-    xbus::RouterOptions o;
-    o.root = a.option("--root").value_or(xbus::host_root());
-    for (const auto& l : a.options.contains("--listen") ? a.options.at("--listen") : std::vector<std::string>{xbus::default_address().text()}) {
-        auto at = xbus::Address::parse(l);
+    luban::xbus::RouterOptions o;
+    o.root = a.option("--root").value_or(luban::xbus::host_root());
+    for (const auto& l : a.options.contains("--listen") ? a.options.at("--listen") : std::vector<std::string>{luban::xbus::default_address().text()}) {
+        auto at = luban::xbus::Address::parse(l);
         if (!at) { std::println(std::cerr, "xbus router: {} is not an address", l); return 2; }
         o.listen.push_back(*at);
     }
     if (const auto log = a.option("--log")) o.log = *log;
-    telemetry::identify("xbus-router");
+    luban::telemetry::identify("xbus-router");
     if (const auto idle = a.option("--idle-exit")) o.idle_exit = std::chrono::seconds(std::stol(*idle));
     else if (a.flags.contains("--detach")) o.idle_exit = std::chrono::seconds(600);
-    xbus::Router r(o);
+    luban::xbus::Router r(o);
     if (auto l = r.listen(); !l) {
         std::println(std::cerr, "xbus router: {}", l.error());
         return 1;
@@ -167,7 +167,7 @@ int sub(const Args& a, bool monitor) {
     const long count = a.number("--count", -1);
     std::atomic<long> seen{0};
     std::mutex out;
-    n->subscribe(pattern, [&](const xbus::Message& m) {
+    n->subscribe(pattern, [&](const luban::xbus::Message& m) {
         std::lock_guard l(out);
         if (monitor) {
             const auto f = openbus::Fields::decode(m.body);
@@ -220,7 +220,7 @@ int top(const Args& a) {
 // ── telemetry (SPEC.md §8.3; the telemetry kit) ─────────────────────
 
 // A telemetry endpoint's answer: its replies joined, as JSON.
-std::optional<Json> ask_telemetry(xbus::Node& n, const std::string& path, std::string_view request) {
+std::optional<Json> ask_telemetry(luban::xbus::Node& n, const std::string& path, std::string_view request) {
     const auto r = n.call(path, request, std::chrono::seconds(10));
     if (!r) {
         std::println(std::cerr, "xbus: {}: {}", path, r.error().message);
@@ -313,7 +313,7 @@ int bench(const Args& a) {
         std::filesystem::path dir;
         ~Removed() { std::error_code ec; if (!dir.empty()) std::filesystem::remove_all(dir, ec); }
     } scratch;
-    std::unique_ptr<xbus::Router> own;
+    std::unique_ptr<luban::xbus::Router> own;
     std::atomic<bool> stop{false};
     std::jthread running;
     Args use = a;
@@ -322,8 +322,8 @@ int bench(const Args& a) {
         const auto dir = std::filesystem::temp_directory_path(ec) / std::format("xbus-bench-{}", std::random_device{}());
         std::filesystem::create_directories(dir, ec);
         scratch.dir = dir;
-        const xbus::Address at{"local", (dir / "router.sock").string()};
-        own = std::make_unique<xbus::Router>(xbus::RouterOptions{.root = "host/bench", .listen = {at}});
+        const luban::xbus::Address at{"local", (dir / "router.sock").string()};
+        own = std::make_unique<luban::xbus::Router>(luban::xbus::RouterOptions{.root = "host/bench", .listen = {at}});
         if (auto l = own->listen(); !l) { std::println(std::cerr, "xbus bench: {}", l.error()); return 1; }
         running = std::jthread([&] { own->run(stop); });
         use.options["--router"] = {at.text()};
@@ -334,7 +334,7 @@ int bench(const Args& a) {
     const std::string body(size, 'x');
     Bench b{.name = what, .n = n};
     if (what == "call" || what == "ping") {
-        (void)server->offer("service/bench/echo", {}, [](xbus::Call c) { c.reply(c.body()); c.end(); });
+        (void)server->offer("service/bench/echo", {}, [](luban::xbus::Call c) { c.reply(c.body()); c.end(); });
         for (long k = 0; k < std::min<long>(n / 10, 1000); ++k) (void)client->call("service/bench/echo", body);   // warm
         const auto t0 = std::chrono::steady_clock::now();
         for (long k = 0; k < n; ++k) {
@@ -350,13 +350,13 @@ int bench(const Args& a) {
     } else if (what == "pubsub") {
         const long subs = a.number("--subs", 4);
         const long window = a.number("--window", 64);
-        std::vector<std::shared_ptr<xbus::Node>> nodes;
+        std::vector<std::shared_ptr<luban::xbus::Node>> nodes;
         std::atomic<long> got{0};
         std::mutex hm;
         for (long k = 0; k < subs; ++k) {
             auto s = join(use, std::format("bench-sub-{}", k));
             if (!s) return 1;
-            s->subscribe("topic/bench/*", [&](const xbus::Message& m) {
+            s->subscribe("topic/bench/*", [&](const luban::xbus::Message& m) {
                 std::uint64_t sent = 0;
                 if (m.body.size() >= 8) std::memcpy(&sent, m.body.data(), 8);
                 const auto now = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -389,7 +389,7 @@ int bench(const Args& a) {
         // references (--size the region: a 1080p frame is 8 MB) each answered.
         std::vector<std::jthread> readers;
         std::mutex rm;
-        (void)server->offer_stream("service/bench/sink", {}, [&](xbus::Stream st) {
+        (void)server->offer_stream("service/bench/sink", {}, [&](luban::xbus::Stream st) {
             std::lock_guard l(rm);
             readers.emplace_back([st]() mutable {
                 while (auto c = st.read(5s))

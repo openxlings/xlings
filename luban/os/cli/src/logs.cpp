@@ -14,7 +14,7 @@ import luban.service;
 import luban.service.archive;
 import luban.vm;
 import openbus;
-import xbus.node;
+import luban.xbus.node;
 import openhal.display;
 
 namespace luban::cli {
@@ -87,12 +87,12 @@ int logs(const svc::Context& c, std::string_view name, std::optional<std::string
     }
     // The programs its desktop started, through the bus (a machine's too).
     Json listed = Json::array();
-    std::shared_ptr<xbus::Node> node;
+    std::shared_ptr<luban::xbus::Node> node;
     if (auto fd = vm::connect_bus(c.home)) {
         std::vector<int> close{*fd};
         xlings::platform::close_fds(close);
-        if (auto n = xbus::Node::connect({.name = "luban", .actor = "program:luban",
-                                          .router = xbus::Address{"unix", vm::bus_socket(c.home).string()}, .telemetry = false}))
+        if (auto n = luban::xbus::Node::connect({.name = "luban", .actor = "program:luban",
+                                          .router = luban::xbus::Address{"unix", vm::bus_socket(c.home).string()}, .telemetry = false}))
             node = *n;
     }
     const auto apps_path = vm::system_bus_root(name) + "/service/xdesk/apps";

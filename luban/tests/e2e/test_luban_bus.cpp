@@ -8,8 +8,8 @@ import std;
 import nlohmann.json;
 import xlings.platform;
 import luban.vm;
-import xbus.router;
-import xbus.node;
+import luban.xbus.router;
+import luban.xbus.node;
 
 import mcpplibs.mtest;
 
@@ -32,10 +32,10 @@ std::optional<fs::path> luban_binary() {
 }
 
 struct RunningRouter {
-    xbus::Router router;
+    luban::xbus::Router router;
     std::atomic<bool> stop { false };
     std::jthread thread;
-    explicit RunningRouter(xbus::RouterOptions o) : router(std::move(o)) {
+    explicit RunningRouter(luban::xbus::RouterOptions o) : router(std::move(o)) {
         if (auto l = router.listen(); !l) throw std::runtime_error(l.error());
         thread = std::jthread([this] { router.run(stop); });
     }
@@ -51,12 +51,12 @@ E2E LubanBus__TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent{"LubanBus.TheSys
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = tk::Home::isolated("luban-bus-link");
-    const xbus::Address at{"local", (home.root() / "host-bus.sock").string()};
+    const luban::xbus::Address at{"local", (home.root() / "host-bus.sock").string()};
     RunningRouter host({.root = "host/test", .listen = {at}});
     auto client = luban::vm::Client::through({bin->string(), "__agent-stdio"});
     expect(fatal(static_cast<bool>(client))) << client.error();
     // This test is the supervisor: the host's half of the link is a pipe it moves.
-    std::shared_ptr<xbus::PipeEnd> end;
+    std::shared_ptr<luban::xbus::PipeEnd> end;
     int links = 0;
     std::atomic<bool> pumping{true};
     std::mutex m;
@@ -81,23 +81,23 @@ E2E LubanBus__TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent{"LubanBus.TheSys
         }
         return true;
     };
-    auto n = xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
+    auto n = luban::xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
     expect(fatal(static_cast<bool>(n.has_value()))) << n.error();
     auto& bus = **n;
     const auto seen = [&] {
         for (int k = 0; k < 60; ++k) {
-            if (!pump(100ms)) return std::vector<xbus::Resolved>{};
-            auto found = bus.resolve("host/test/system/m/bus/*").value_or(std::vector<xbus::Resolved>{});
+            if (!pump(100ms)) return std::vector<luban::xbus::Resolved>{};
+            auto found = bus.resolve("host/test/system/m/bus/*").value_or(std::vector<luban::xbus::Resolved>{});
             if (!found.empty()) return found;
         }
-        return std::vector<xbus::Resolved>{};
+        return std::vector<luban::xbus::Resolved>{};
     };
     const auto first = seen();
     expect(fatal(!static_cast<bool>(first.empty()))) << "the system's router, its own endpoints offered over the link";
     expect(!static_cast<bool>(first.front().via.empty()));
     expect(eq(links, 1));
     // The system's router is an object of the bus like any: its telemetry is the agent's.
-    std::expected<std::vector<std::string>, xbus::CallError> dump = std::unexpected(xbus::CallError{});
+    std::expected<std::vector<std::string>, luban::xbus::CallError> dump = std::unexpected(luban::xbus::CallError{});
     std::jthread caller([&] { dump = bus.call("host/test/system/m/bus/telemetry", "dump", 5s); pumping = false; });
     while (pumping) expect(fatal(static_cast<bool>(pump(50ms))));
     caller.join();
@@ -113,9 +113,9 @@ E2E LubanBus__TheSystemsBusIsLinkedUnderTheHostsThroughItsAgent{"LubanBus.TheSys
         if (end) end->closed();
         end.reset();
     }
-    for (int k = 0; k < 20 && !bus.resolve("host/test/system/m/bus/*").value_or(std::vector<xbus::Resolved>{}).empty(); ++k)
+    for (int k = 0; k < 20 && !bus.resolve("host/test/system/m/bus/*").value_or(std::vector<luban::xbus::Resolved>{}).empty(); ++k)
         expect(fatal(static_cast<bool>(pump(100ms))));
-    expect(static_cast<bool>(bus.resolve("host/test/system/m/bus/*").value_or(std::vector<xbus::Resolved>{}).empty())) << "withdrawn with the link";
+    expect(static_cast<bool>(bus.resolve("host/test/system/m/bus/*").value_or(std::vector<luban::xbus::Resolved>{}).empty())) << "withdrawn with the link";
     const auto again = seen();
     expect(!static_cast<bool>(again.empty())) << "linked again";
     expect(eq(links, 2));
@@ -130,8 +130,8 @@ E2E LubanBus__TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt{"LubanBus.The
     expect(fatal(static_cast<bool>(fd.has_value()))) << fd.error();
     std::vector<int> opened{*fd};
     xlings::platform::close_fds(opened);
-    const xbus::Address at{"unix", luban::vm::bus_socket(home.root()).string()};
-    auto n = xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
+    const luban::xbus::Address at{"unix", luban::vm::bus_socket(home.root()).string()};
+    auto n = luban::xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
     expect(fatal(static_cast<bool>(n.has_value()))) << n.error();
     expect(static_cast<bool>((*n)->root().starts_with("host/"))) << (*n)->root();
     // A second is not a second router: it finds the first and leaves.
@@ -177,10 +177,10 @@ E2E LubanBus__StatusSaysWhatIsOnTheBus{"LubanBus.StatusSaysWhatIsOnTheBus", tag{
     expect(static_cast<bool>(off_j.contains("bus") && off_j["bus"].is_null())) << off.out;
     expect(ne(off_j.value("why", std::string{}).find("not running"), std::string::npos)) << off.out;
     // The home's router, and a system's linked under it over a pipe, as a machine's is.
-    RunningRouter host({.root = xbus::host_root(), .listen = {xbus::Address{"unix", luban::vm::bus_socket(home.dir()).string()}}});
+    RunningRouter host({.root = luban::xbus::host_root(), .listen = {luban::xbus::Address{"unix", luban::vm::bus_socket(home.dir()).string()}}});
     fs::create_directories(home.root() / "m");
-    RunningRouter system({.root = luban::vm::system_bus_root("m"), .listen = {xbus::Address{"local", (home.root() / "m" / "bus.sock").string()}}});
-    std::shared_ptr<xbus::PipeEnd> to_host, to_system;
+    RunningRouter system({.root = luban::vm::system_bus_root("m"), .listen = {luban::xbus::Address{"local", (home.root() / "m" / "bus.sock").string()}}});
+    std::shared_ptr<luban::xbus::PipeEnd> to_host, to_system;
     std::mutex wire;
     to_host = host.router.adopt({.send = [&](std::string_view b) {
         std::lock_guard l(wire);
@@ -191,9 +191,9 @@ E2E LubanBus__StatusSaysWhatIsOnTheBus{"LubanBus.StatusSaysWhatIsOnTheBus", tag{
         std::lock_guard l(wire);
         to_system = system.router.link({.send = [&](std::string_view b) { to_host->feed(b); return true; }});
     }
-    auto desk = xbus::Node::connect({.name = "xdesk", .router = xbus::Address{"local", (home.root() / "m" / "bus.sock").string()}});
+    auto desk = luban::xbus::Node::connect({.name = "xdesk", .router = luban::xbus::Address{"local", (home.root() / "m" / "bus.sock").string()}});
     expect(fatal(static_cast<bool>(desk.has_value()))) << desk.error();
-    expect(fatal(static_cast<bool>((*desk)->offer("service/xdesk/state", {.interfaces = {"xdesk.state@1"}}, [](xbus::Call c) { c.reply("{}"); c.end(); }))));
+    expect(fatal(static_cast<bool>((*desk)->offer("service/xdesk/state", {.interfaces = {"xdesk.state@1"}}, [](luban::xbus::Call c) { c.reply("{}"); c.end(); }))));
     Json one;
     for (int k = 0; k < 40; ++k) {
         const auto r = status({"m", "--bus", "--json"});

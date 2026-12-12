@@ -267,7 +267,7 @@ void Server::launch(const std::vector<std::string>& argv, std::string id, std::s
     if (bus) {
         (void)bus->offer_stream(std::format("service/xdesk/apps/{}/log", pid),
                                 {.kind = openbus::EndpointKind::stream, .interfaces = {"xdesk.log@1"}},
-                                [this, pid](xbus::Stream st) {
+                                [this, pid](luban::xbus::Stream st) {
                                     std::lock_guard l(apps_m);
                                     for (auto& a : app_runs)
                                         if (a.pid == pid) {

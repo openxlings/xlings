@@ -6,19 +6,19 @@
 
 ## 代码在哪里
 
-`luban/` 里有四类包（`luban/README.md`）：规范、kit（库）、服务与 OS：
+`luban/` 里是 Luban 的包（`luban/README.md`），`base/` 里是 Luban、桌面与 xlings 共用的（`base/README.md`）：规范、kit（库）、服务与 OS：
 
 | 包 | 内容 |
 |---|---|
-| `luban/specs/opensal` | 表面：接收像素、返回事件；`opensal.wire` 跨地址空间传递 |
+| `base/specs/opensal` | 表面：接收像素、返回事件；`opensal.wire` 跨地址空间传递 |
 | `luban/specs/openhal` | 设备：一台机器有哪些 GPU、显示器、音频端点和输入设备 |
 | `luban/specs/openas` | 主体与它们做的事：主体与委托、效果类别、一次运行的信封 |
-| `luban/specs/openbus` | 总线：按路径与接口的对象，call、发布、stream、event、region，路由之间的链路 |
+| `base/specs/openbus` | 总线：按路径与接口的对象，call、发布、stream、event、region，路由之间的链路 |
 | `luban/kits/openhal-host` | openhal 在 Linux、macOS、Windows 上的设备源 |
 | `luban/kits/openhal-emu` | 不存在的设备：虚拟显示器（没有人看的 opensal 提供方，画面可取成 PNG）、以步骤表示的输入 |
 | `luban/kits/opensal-wlr`、`imkit`、`tray` | 把 wlroots 合成器接成 opensal 表面；控件；状态栏图标 |
-| `luban/kits/telemetry` | 程序说自己：指标、飞行记录器、结构化日志、剖析、转储 |
-| `luban/services/xbus` | XBus，openbus 的实现：路由、节点库、`xbus`（服务：有自己的进程与端点，经它的库访问） |
+| `base/kits/telemetry` | 程序说自己：指标、飞行记录器、结构化日志、剖析、转储 |
+| `base/services/xbus` | XBus，openbus 的实现：路由、节点库、`xbus`（服务：有自己的进程与端点，经它的库访问） |
 | `luban/xdesk/{base,layout,compositor,app}` | xdesk 桌面：它的库与它的程序 |
 | `luban/os/system` | stage-0（第一个进程）、启动项、机器的 `/etc`、归档 |
 | `luban/os/service` | 环境与机器的操作与事件；这台电脑能做什么（`luban status`） |

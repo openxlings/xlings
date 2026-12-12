@@ -10,8 +10,8 @@ import std;
 import nlohmann.json;
 import xlings.platform;
 import luban.vm;
-import xbus.address;
-import xbus.node;
+import luban.xbus.address;
+import luban.xbus.node;
 import openhal.display;
 import openhal.emu;
 import openbus;
@@ -120,7 +120,7 @@ struct Desk {
     fs::path h;
     std::map<std::string, std::string> env;
     std::future<tk::RunResult> supervisor;
-    std::shared_ptr<xbus::Node> node;
+    std::shared_ptr<luban::xbus::Node> node;
     std::string display;
     Desk(std::string tag, const fs::path& luban, const fs::path& xdesk, const std::vector<Client>& clients, std::string mode,
          std::string wuxian = {}, std::string ini = {})
@@ -153,7 +153,7 @@ struct Desk {
             std::this_thread::sleep_for(200ms);
             if (auto st = luban::vm::desktop(h, "box", {{"op", "status"}})) display = (*st)["virtual"].get<std::string>();
         }
-        if (auto n = xbus::Node::connect({.name = "test", .router = xbus::Address{"unix", luban::vm::bus_socket(h).string()}, .telemetry = false}))
+        if (auto n = luban::xbus::Node::connect({.name = "test", .router = luban::xbus::Address{"unix", luban::vm::bus_socket(h).string()}, .telemetry = false}))
             node = *n;
         // The desktop has come when its shell serves, not only its display: xdesk
         // offers its services a moment after the display exists, and a call made
@@ -387,7 +387,7 @@ E2E LubanDesktopBus__ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus{"L
     expect(fatal(eq((*st)["displays"].size(), 1u))) << st->dump();
     expect(eq((*st)["displays"][0]["kind"], "virtual"));
 
-    auto node = xbus::Node::connect({.name = "test", .router = xbus::Address{"unix", luban::vm::bus_socket(h).string()}, .telemetry = false});
+    auto node = luban::xbus::Node::connect({.name = "test", .router = luban::xbus::Address{"unix", luban::vm::bus_socket(h).string()}, .telemetry = false});
     expect(fatal(static_cast<bool>(node))) << node.error();
     const auto control = openhal::display::control_path(display);
     // The desktop drew: frames shown on the virtual display; xdesk's own state
@@ -440,10 +440,10 @@ E2E LubanDesktopBus__ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus{"L
     // goes, and the desktop goes on on its virtual display (hotplug, §4.3).
     auto window = std::make_shared<openhal::emu::VirtualDisplay>(openhal::display::Mode{1024, 640, 1.0}, "primary");
     const auto window_path = openhal::display::device_path((*node)->root(), 50);
-    std::optional<xbus::Stream> window_stream;
+    std::optional<luban::xbus::Stream> window_stream;
     std::mutex wm;
     expect(fatal(static_cast<bool>((*node)->offer_stream(window_path, {.kind = openbus::EndpointKind::stream, .interfaces = {std::string(openhal::display::kInterface)}},
-                                      [&](xbus::Stream st) {
+                                      [&](luban::xbus::Stream st) {
                                           { std::lock_guard l(wm); window_stream = st; }
                                           std::thread([window, st]() mutable {
                                               while (auto chunk = st.read(5s)) {
@@ -544,7 +544,7 @@ print(" ".join(names))
     }
     // Ended through its session: it says why.
     std::string events;
-    auto sub = (*node)->subscribe(luban::vm::system_bus_root("box") + "/topic/desktop/events", [&](const xbus::Message& m) { events += m.body + "\n"; });
+    auto sub = (*node)->subscribe(luban::vm::system_bus_root("box") + "/topic/desktop/events", [&](const luban::xbus::Message& m) { events += m.body + "\n"; });
     (void)sub;
     auto ended = luban::vm::desktop(h, "box", {{"op", "end"}, {"by", "the test"}});
     expect(fatal(static_cast<bool>(ended))) << ended.error();
@@ -566,8 +566,8 @@ E2E LubanDesktopBus__AnAgentDrivesADesktopOnlyWithItsGrant{"LubanDesktopBus.AnAg
     if (!luban || !xdesk) skip((std::ostringstream{} << "no luban or xdesk beside the xlings under test").str());
     Desk d("luban-desktop-grant", *luban, *xdesk, {}, "1024x640");
     expect(fatal(!static_cast<bool>(d.display.empty()))) << "the desktop did not come";
-    auto agent = xbus::Node::connect({.name = "an-agent", .actor = "agent:test",
-                                      .router = xbus::Address{"unix", luban::vm::bus_socket(d.h).string()}, .telemetry = false});
+    auto agent = luban::xbus::Node::connect({.name = "an-agent", .actor = "agent:test",
+                                      .router = luban::xbus::Address{"unix", luban::vm::bus_socket(d.h).string()}, .telemetry = false});
     expect(fatal(static_cast<bool>(agent.has_value())));
     const auto control = openhal::display::control_path(d.display);
     const auto root = luban::vm::system_bus_root("box");

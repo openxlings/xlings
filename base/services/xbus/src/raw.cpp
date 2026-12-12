@@ -1,10 +1,10 @@
-module xbus.raw;
+module luban.xbus.raw;
 
 import std;
-import xbus.address;
-import xbus.detail.backend;
+import luban.xbus.address;
+import luban.xbus.detail.backend;
 
-namespace xbus {
+namespace luban::xbus {
 
 namespace native = detail::backend;
 
@@ -49,4 +49,4 @@ std::optional<std::string> RawConnection::receive(std::chrono::milliseconds wait
     return std::string(buf.data(), got->bytes);
 }
 
-}  // namespace xbus
+}  // namespace luban::xbus

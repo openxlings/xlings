@@ -13,7 +13,7 @@ import luban.sysio;
 import xdesk.waywire;
 import xdesk.scenes;
 import xdesk.config;
-import xbus.node;
+import luban.xbus.node;
 
 namespace os = luban::sysio;
 namespace ww = xdesk::waywire;
@@ -72,11 +72,11 @@ int run() {
     std::atomic<bool> paused{false};
     std::mutex cam_m;
     std::optional<std::array<double, 3>> camera;
-    std::shared_ptr<xbus::Node> bus;
-    if (auto n = xbus::Node::connect({.name = "xdesk-wallpaper", .actor = "program:xdesk-wallpaper", .telemetry = false, .patient = true})) {
+    std::shared_ptr<luban::xbus::Node> bus;
+    if (auto n = luban::xbus::Node::connect({.name = "xdesk-wallpaper", .actor = "program:xdesk-wallpaper", .telemetry = false, .patient = true})) {
         bus = *n;
-        bus->subscribe("topic/xdesk/wallpaper", [&](const xbus::Message& m) { paused = m.body.find("\"pause\"") != std::string::npos; });
-        bus->subscribe("topic/xdesk/camera", [&](const xbus::Message& m) {
+        bus->subscribe("topic/xdesk/wallpaper", [&](const luban::xbus::Message& m) { paused = m.body.find("\"pause\"") != std::string::npos; });
+        bus->subscribe("topic/xdesk/camera", [&](const luban::xbus::Message& m) {
             double x = 0, y = 0, z = 1;
             if (std::sscanf(m.body.c_str(), "%*[^[][%lf,%lf],\"zoom\":%lf", &x, &y, &z) >= 2) {
                 std::lock_guard l(cam_m);

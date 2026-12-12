@@ -5,7 +5,7 @@
 Every Luban system has a bus, and so does the host: one way for programs to
 offer what they do and to use what others offer — a desktop's state, a device,
 a service — whether it is in this system, on the host, or in another machine.
-The bus follows **openbus** (`luban/specs/openbus/SPEC.md`); **XBus** is its
+The bus follows **openbus** (`base/specs/openbus/SPEC.md`); **XBus** is its
 implementation.
 
 ## Where the buses are

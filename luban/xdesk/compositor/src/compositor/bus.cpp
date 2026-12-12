@@ -9,8 +9,8 @@ module xdesk.compositor;
 import std;
 import luban.sysio;
 import openbus;
-import xbus.node;
-import telemetry;
+import luban.xbus.node;
+import luban.telemetry;
 import xdesk.config;
 import wlroots;
 import xdesk.native.wayland;
@@ -86,7 +86,7 @@ std::optional<std::string> Server::ask_loop(std::function<std::string()> f, std:
 
 void Server::bus_start() {
     loop_thread = std::this_thread::get_id();
-    telemetry::identify("xdesk");
+    luban::telemetry::identify("xdesk");
     if (auto ends = os::pipe()) {
         inbox_fds = *ends;
         inbox_source = wl_event_loop_add_fd(loop, inbox_fds[0], static_cast<std::uint32_t>(WL_EVENT_READABLE_),
@@ -104,21 +104,21 @@ void Server::bus_start() {
                                             }, this);
     }
     // The desktop's state in a dump, taken on the loop (never read across threads).
-    telemetry::provide("xdesk.state", [this]() -> telemetry::Json {
+    luban::telemetry::provide("xdesk.state", [this]() -> luban::telemetry::Json {
         const auto st = ask_loop([this] { return state_json(); }, std::chrono::seconds(1));
         if (!st) return {{"error", "the desktop's loop did not answer in 1 s"}};
-        auto j = telemetry::Json::parse(*st, nullptr, false);
-        return j.is_discarded() ? telemetry::Json{{"error", "the state is not JSON"}} : j;
+        auto j = luban::telemetry::Json::parse(*st, nullptr, false);
+        return j.is_discarded() ? luban::telemetry::Json{{"error", "the state is not JSON"}} : j;
     });
-    auto node = xbus::Node::connect({.name = "xdesk", .actor = "program:xdesk", .patient = true});
+    auto node = luban::xbus::Node::connect({.name = "xdesk", .actor = "program:xdesk", .patient = true});
     if (!node) {
         log("not on the bus: " + node.error());
         return;
     }
     bus = *node;
     // A request answered from the loop; the bus's thread only posts it.
-    const auto on_loop = [this](std::function<std::string(const xbus::Call&)> answer) {
-        return [this, answer = std::move(answer)](xbus::Call c) {
+    const auto on_loop = [this](std::function<std::string(const luban::xbus::Call&)> answer) {
+        return [this, answer = std::move(answer)](luban::xbus::Call c) {
             post([c = std::move(c), answer] {
                 c.reply(answer(c), static_cast<std::uint16_t>(openbus::Codec::json));
                 c.end();
@@ -127,12 +127,12 @@ void Server::bus_start() {
     };
     (void)bus->offer("service/xdesk/control",
                      {.verb = "control", .effect = "reversible", .interfaces = {"xdesk.control@1"}},
-                     on_loop([this](const xbus::Call& c) {
+                     on_loop([this](const luban::xbus::Call& c) {
                          asking = nullptr;   // not a socket's: a subscription is the topic's
                          return control(c.body());
                      }));
     (void)bus->offer("service/xdesk/state", {.verb = "state", .effect = "read", .interfaces = {"xdesk.state@1"}},
-                     on_loop([this](const xbus::Call&) { return state_json(); }));
+                     on_loop([this](const luban::xbus::Call&) { return state_json(); }));
     (void)bus->offer("topic/xdesk/events", {.kind = openbus::EndpointKind::topic, .codec = static_cast<std::uint16_t>(openbus::Codec::json)});
     // The programs it started: their logs and whether they run (design
     // 2026-10-24 §6.1); each one's log is a stream at service/xdesk/apps/<pid>/log.
@@ -142,7 +142,7 @@ void Server::bus_start() {
     // both ways (opensal 0.7 ClipboardData). What changes is said on the
     // events with its type and size -- never its content.
     (void)bus->offer("service/clipboard", {.verb = "clipboard", .effect = "reversible", .interfaces = {"luban.clipboard@1"}},
-                     on_loop([this](const xbus::Call& c) {
+                     on_loop([this](const luban::xbus::Call& c) {
                          const auto j = xdesk::config::Json::parse(c.body());
                          const auto* op = j ? j->get("op") : nullptr;
                          xdesk::config::Json out{xdesk::config::Json::Object{}};
@@ -171,7 +171,7 @@ void Server::bus_start() {
                          return out.dump();
                      }));
     // {"op": "tail", "pid": N}: the last mebibyte it said, ended or not.
-    (void)bus->offer("service/xdesk/apps", {.verb = "apps", .effect = "read", .interfaces = {"xdesk.apps@1"}}, [this](xbus::Call c) {
+    (void)bus->offer("service/xdesk/apps", {.verb = "apps", .effect = "read", .interfaces = {"xdesk.apps@1"}}, [this](luban::xbus::Call c) {
         const auto j = xdesk::config::Json::parse(c.body());
         const auto* op = j ? j->get("op") : nullptr;
         if (op && op->string_or("") == "tail") {
@@ -195,7 +195,7 @@ void Server::bus_stop() {
     // First the bus (its thread joined: nothing more is posted), then the inbox.
     if (bus) bus->close();
     bus.reset();
-    telemetry::withdraw("xdesk.state");
+    luban::telemetry::withdraw("xdesk.state");
     if (inbox_source) wl_event_source_remove(inbox_source);
     inbox_source = nullptr;
     for (auto& fd : inbox_fds)

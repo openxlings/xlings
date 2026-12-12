@@ -29,7 +29,7 @@ import luban.sysio;
 import xdesk.config;
 import xdesk.apps;
 import xdesk.layout;
-import telemetry;
+import luban.telemetry;
 import xdesk.shell;
 import wlroots;
 import xdesk.native.wayland;
@@ -356,10 +356,10 @@ std::string Server::control(std::string_view request) {
         return answer_(true);
     }
     if (const auto* t = j.get("telemetry")) {
-        auto answer = telemetry::control(t->string_or("dump"));
+        auto answer = luban::telemetry::control(t->string_or("dump"));
         if (answer.is_object() && !answer.contains("error")) answer["ok"] = true;
         else if (answer.is_object()) answer["ok"] = false;
-        return answer.dump(-1, ' ', false, telemetry::Json::error_handler_t::replace);
+        return answer.dump(-1, ' ', false, luban::telemetry::Json::error_handler_t::replace);
     }
     if (str("debug") == "hud") {
         const auto* on = j.get("on");

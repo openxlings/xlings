@@ -1,4 +1,4 @@
-// openwx (luban/specs/openwx/SPEC.md): WuXian's model -- the camera's
+// openwx (luban/xdesk/openwx/SPEC.md): WuXian's model -- the camera's
 // transforms, the order of hits, numbers, where a new window goes -- and its
 // state, wuxian.json version 1, read, written and checked.
 import xlings.test.support;

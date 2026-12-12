@@ -1,4 +1,4 @@
-// openbus's model and wire (luban/specs/openbus/SPEC.md): paths and
+// openbus's model and wire (base/specs/openbus/SPEC.md): paths and
 // patterns, frames, the fields codec, envelopes, region references, the
 // histogram a router reports with.
 import xlings.test.support;

@@ -13,11 +13,11 @@
 // And a byte pipe the program owns (a carrier's channel, a serial port):
 // the router is given a way to send and is fed what arrives -- how those
 // bytes move is not XBus's to know.
-export module xbus.address;
+export module luban.xbus.address;
 
 import std;
 
-export namespace xbus {
+export namespace luban::xbus {
 
 struct Address {
     std::string scheme;     // local, unix, vsock, tcp, quic
@@ -47,4 +47,4 @@ public:
     virtual void closed() = 0;
 };
 
-}  // namespace xbus
+}  // namespace luban::xbus

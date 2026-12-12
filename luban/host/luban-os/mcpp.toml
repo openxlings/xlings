@@ -26,15 +26,15 @@ luban.journal      = { path = "../../../base/kits/journal" }
 subos              = { path = "../../../modules/subos" }
 luban-service      = { path = "../../os/service" }
 luban-vm           = { path = "../../os/vm" }
-opensal            = { path = "../../specs/opensal" }
+opensal            = { path = "../../../base/specs/opensal" }
 openhal            = { path = "../../specs/openhal" }
 luban.termkit = { path = "../../../base/kits/term" }
 luban-desktop-host = { path = "../../os/window" }
 imkit              = { path = "../../kits/imkit" }
 tray               = { path = "../../kits/tray" }
 opensal-wlr        = { path = "../../kits/opensal-wlr" }
-xbus               = { path = "../../services/xbus" }
-openbus            = { path = "../../specs/openbus" }
+luban.xbus               = { path = "../../../base/services/xbus" }
+openbus            = { path = "../../../base/specs/openbus" }
 compat.imgui = "1.92.8-docking"
 
 # A library the program does not call stays out of NEEDED, as xdesk's does: a

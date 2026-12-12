@@ -5,7 +5,7 @@ import xdesk.apps;
 import xdesk.config;
 import luban.sysio;
 import xdesk.words;
-import telemetry;
+import luban.telemetry;
 import xdesk.panel;
 import xdesk.engine;
 
@@ -127,7 +127,7 @@ int main(int argc, char* argv[]) {
     // telemetry's recent records (design 2026-10-24 §6.2: xdesk msg telemetry recent).
     o.log = [](std::string_view line) {
         std::println(std::cerr, "xdesk: {}", line);
-        telemetry::log().info("xdesk", {{"line", std::string(line)}});
+        luban::telemetry::log().info("xdesk", {{"line", std::string(line)}});
     };
     for (std::size_t i = 0; i < args.size(); ++i) {
         const auto value = [&]() -> std::optional<std::string> {
