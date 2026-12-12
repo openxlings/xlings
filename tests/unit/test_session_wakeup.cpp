@@ -156,7 +156,9 @@ UTest SessionWakeup__AColdChildExitsWithoutWaitingForTheControlPollTick{"Session
     const auto main_ended = init.reply(100);
     expect(fatal(static_cast<bool>(main_ended)));
     expect(eq((*main_ended)["op"], "main-ended"));
-    expect(static_cast<bool>(init.ended(100)));
+    // Then it ends: a process's own teardown, not a tick -- bounded loosely, since an instrumented
+    // build (asan) checks for leaks on its way out.
+    expect(static_cast<bool>(init.ended(2000)));
     const auto status = init.started->backend().wait();
     expect(fatal(static_cast<bool>(status)));
     expect(eq(status->shell_code(), 7));
