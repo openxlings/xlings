@@ -8,7 +8,10 @@ namespace xlings::diag {
 
 namespace {
 bool gShowCodes_ = false;
+std::function<void(const Diagnostic&)> gObserver_;
 }  // namespace
+
+void set_observer(std::function<void(const Diagnostic&)> observer) { gObserver_ = std::move(observer); }
 
 void show_codes(bool shown) { gShowCodes_ = shown; }
 
@@ -39,6 +42,7 @@ void emit(const Diagnostic& d) {
         // level is that it is NOT a warning.
         case Level::Note:  log::info("{}",  text); break;
     }
+    if (gObserver_) gObserver_(d);
 }
 
 [[nodiscard]] Fact candidates(std::string label,

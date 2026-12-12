@@ -17,8 +17,13 @@ using luban::diag::validate;
 using luban::diag::to_json;
 
 
-// Render and hand to `log::` at the matching level.
+// Render and hand to `log::` at the matching level; the observer, when one is set, is given the
+// object itself.
 void emit(const Diagnostic& d);
+
+// Who else hears every diagnostic emitted, as the object (the interface: a `diagnostic` data event
+// carrying the whole record, X2d). One at a time; an empty function removes it.
+void set_observer(std::function<void(const Diagnostic&)> observer);
 
 // Agent mode (design 2026-11-27 §22.3 item 5): the first line starts with the
 // diagnostic's code (`xim.subos_absent: no subos named ...`), a stable word

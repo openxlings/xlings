@@ -18,6 +18,7 @@ import luban.journal;
 import xlings.core.xim.index;
 import xlings.core.config;
 import xlings.core.home;
+import xlings.core.diag;
 
 namespace xlings::interface {
 
@@ -152,7 +153,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "package_extensions", "domain_relayed", "installed_only", "user_views", "needs_root", "subos_env", "install_into_subos",
                                                    "package_versions", "domain_check", "store_roots",
                                                    "step_outcomes", "hook_notices", "update_available",
-                                                   "machine_rule"}}}).dump()
+                                                   "machine_rule", "diagnostics"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }
@@ -305,8 +306,15 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
         [emit_index_step](std::string_view, const xim::BracketedStep& step) {
             emit_index_step(step);
         });
+    // Every note, warning and refusal the capability says, as its whole record (X2d).
+    diag::set_observer([&session](const diag::Diagnostic& d) {
+        session.emit_event(Event{DataEvent{"diagnostic", diag::to_json(d).dump()}});
+    });
     struct ObserverReset_ {
-        ~ObserverReset_() { xim::set_index_build_observer({}); }
+        ~ObserverReset_() {
+            xim::set_index_build_observer({});
+            diag::set_observer({});
+        }
     } observerReset;
     platform::StdoutCapture stdoutCapture([&session, emit_index_step](std::string_view line) {
         if (auto step = xim::parse_bracketed_step(line)) {

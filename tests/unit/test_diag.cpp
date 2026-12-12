@@ -191,3 +191,15 @@ UTest Diag__TheRecordIsTheSameObjectAsTheText{"Diag.TheRecordIsTheSameObjectAsTh
     expect(static_cast<bool>(note.at("actions").empty()));
 }};
 
+UTest Diag__AnObserverHearsEveryDiagnosticAsTheObject{"Diag.AnObserverHearsEveryDiagnosticAsTheObject", clause{"DIAG-RECORD"}, [] {
+    std::vector<std::string> heard;
+    xlings::diag::set_observer([&](const Diagnostic& d) { heard.push_back(xlings::diag::to_json(d).dump()); });
+    xlings::diag::emit(Diagnostic{.level = Level::Note, .code = "scope.elsewhere", .summary = "it went to another subos"});
+    xlings::diag::set_observer({});
+    xlings::diag::emit(Diagnostic{.level = Level::Note, .code = "scope.elsewhere", .summary = "nobody hears this one"});
+    expect(fatal(eq(heard.size(), std::size_t{1})));
+    const auto j = nlohmann::json::parse(heard.front());
+    expect(eq(j.at("code").get<std::string>(), "scope.elsewhere"));
+    expect(eq(j.at("level").get<std::string>(), "note"));
+}};
+
