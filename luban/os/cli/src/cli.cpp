@@ -1649,19 +1649,21 @@ int desktop_(const std::vector<std::string>& rest) {
         }
     }
     auto log = [](std::string_view line) { std::println(std::cerr, "luban __desktop: {}", line); };
-    // In a machine, its frames region (the ivshmem device's BAR, design
-    // 2026-10-24 §5.4) when nobody named one: the session writes its rows there.
-    if (!std::getenv("OPENSAL_REGION")) {
+    // The frames' region: the one this program was started with, else in a
+    // machine its ivshmem device's BAR (design 2026-10-24 §5.4). Given to the
+    // session as a parameter; a native session's compositor is told it at its start.
+    std::optional<wlr::Region> region;
+    if (const char* named = std::getenv("OPENSAL_REGION"); named && std::getenv("OPENSAL_REGION_SIZE")) {
+        region = wlr::Region{named, static_cast<std::size_t>(std::strtoull(std::getenv("OPENSAL_REGION_SIZE"), nullptr, 10))};
+    } else {
         std::error_code ec;
-        for (std::filesystem::directory_iterator it("/sys/bus/pci/devices", ec), end; !ec && it != end; it.increment(ec)) {
+        for (std::filesystem::directory_iterator it("/sys/bus/pci/devices", ec), end; !ec && it != end && !region; it.increment(ec)) {
             auto first = [](const std::filesystem::path& f) { std::ifstream in(f); std::string v; in >> v; return v; };
             if (first(it->path() / "vendor") != "0x1af4" || first(it->path() / "device") != "0x1110") continue;
             const auto bar = it->path() / "resource2";
             std::error_code e;
-            if (const auto size = std::filesystem::file_size(bar, e); !e && size > 0) {
-                xlings::platform::set_env_variable("OPENSAL_REGION", bar.string());
-                xlings::platform::set_env_variable("OPENSAL_REGION_SIZE", std::to_string(size));
-            }
+            if (const auto bytes = std::filesystem::file_size(bar, e); !e && bytes > 0)
+                region = wlr::Region{bar, static_cast<std::size_t>(bytes)};
         }
     }
     // The window's stream is this program's standard input and output: a
@@ -1672,7 +1674,7 @@ int desktop_(const std::vector<std::string>& rest) {
         const std::array<int, 2> stdio{*fd, *fd};
         xlings::platform::redirect_stdio(stdio);
     }
-    if (!socket.empty()) return wlr::bridge({.socket = socket, .log = log, .env = xlings::platform::environment()});
+    if (!socket.empty()) return wlr::bridge({.socket = socket, .log = log, .region = region});
     auto env = xlings::platform::environment();
     const auto dirs = wlr::session_dirs(env);
     std::optional<wlr::Session> session;
@@ -1688,6 +1690,7 @@ int desktop_(const std::vector<std::string>& rest) {
     wlr::SessionOptions o;
     o.size = size;
     o.env = std::move(env);
+    o.region = region;
     const fs::path runtime = o.env.contains("XDG_RUNTIME_DIR") ? fs::path(o.env.at("XDG_RUNTIME_DIR")) : fs::temp_directory_path();
     o.runtime_root = runtime / "luban";
     return wlr::run_session(*session, o);

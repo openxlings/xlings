@@ -344,7 +344,14 @@ int run_session(const Session& s, const SessionOptions& o) {
     if (!env.contains("XCURSOR_SIZE")) env["XCURSOR_SIZE"] = "24";
     env.erase("WAYLAND_DISPLAY");
     env.erase("DISPLAY");
-    if (s.native) env["OPENSAL_DISPLAYS"] = displays.string();
+    if (s.native) {
+        env["OPENSAL_DISPLAYS"] = displays.string();
+        // A native session writes the frames' region itself: it is told at its start.
+        if (o.region) {
+            env["OPENSAL_REGION"] = o.region->file.string();
+            env["OPENSAL_REGION_SIZE"] = std::to_string(o.region->size);
+        }
+    }
     // A session starts at home, as a login does (its terminals open there).
     // Its errors: the log asked for, else this process's own standard error
     // -- what the session's caller keeps (design 2026-10-24 §6.1: nothing it
@@ -425,7 +432,7 @@ int run_session(const Session& s, const SessionOptions& o) {
         launched["WAYLAND_DISPLAY"] = socket->filename().string();
         code = bridge({.in = in, .out = out, .socket = *socket, .alive = alive,
                        .shell = opensal::has(s.interfaces, opensal::Interface::Shell), .env = std::move(launched),
-                       .displays = displays});
+                       .displays = displays, .region = o.region});
     }
     if (alive()) {
         compositor.terminate();

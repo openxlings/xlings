@@ -228,8 +228,7 @@ std::expected<Session, std::string> desktop_(const Json& display, std::map<std::
     // Its frames through the region the window maps too, not the serial port.
     if (const auto region = frames_region_()) {
         if (who.uid != 0) (void)platform::give_to(region->first, who.uid, who.gid);
-        o.env["OPENSAL_REGION"] = region->first.string();
-        o.env["OPENSAL_REGION_SIZE"] = std::to_string(region->second);
+        o.region = wlr::Region{region->first, region->second};
     }
     const int pid = platform::fork_process();
     if (pid == 0) {

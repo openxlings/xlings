@@ -547,7 +547,7 @@ UTest LubanWlr__TheBridgeShowsTheCompositorsOutputAndGivesItTheInput{"LubanWlr.T
 }};
 
 // A bridged compositor's frames by reference too (opensal 0.7 Region, design
-// 2026-10-24 §5.4): where both sides map a region ($OPENSAL_REGION), the rows
+// 2026-10-24 §5.4): where both sides map a region (the session's), the rows
 // are written there and only where they are crosses the stream.
 UTest LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCompositorsFramesGoThroughTheRegion", except{mcpplibs::mtest::platform::windows}, tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-SHARED-FRAMES"}, [] {
     if constexpr (os::is_posix) {
@@ -568,7 +568,7 @@ UTest LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCo
         std::atomic<int> code { -1 };
         std::thread bridge([&] {
             code = wlr::bridge({.in = std::move(w->bridge_in), .out = std::move(w->bridge_out), .socket = socket, .max_fps = 100,
-                                .env = {{"OPENSAL_REGION", frames.string()}, {"OPENSAL_REGION_SIZE", std::to_string(kSize)}}});
+                                .region = wlr::Region{frames, kSize}});
         });
         Compositor c;
         c.fd = xlings::platform::unix_accept(listener);
@@ -579,8 +579,12 @@ UTest LubanWlr__ABridgedCompositorsFramesGoThroughTheRegion{"LubanWlr.ABridgedCo
         expect(static_cast<bool>(opensal::has(static_cast<opensal::Interfaces>(std::stoul(p.got[0].payload)), I::Region))) << "it says it writes a region";
         // The window takes the region: the rows go there.
         expect(fatal(static_cast<bool>(p.write(wire::encode('H', std::format("{} 64 32 1 1", I::Surface | I::Mode | I::Region))))));
-        expect(fatal(static_cast<bool>(p.until([&] { return p.count('r') >= 1; }, c))));
-        expect(eq(p.count('f'), 0u)) << "no pixels on the stream";
+        // A frame the bridge took before the window's hello reached it goes on the stream (the window
+        // and the compositor are read apart, so which comes first is theirs); from the first row in
+        // the region, none does.
+        expect(fatal(static_cast<bool>(p.until([&] { return p.count('r') >= 2; }, c))));
+        const auto first_r = std::ranges::find(p.got, 'r', &wire::Message::kind);
+        expect(eq(std::ranges::count(first_r, p.got.end(), 'f', &wire::Message::kind), 0)) << "no pixels on the stream once the rows go to the region";
         const auto r = wire::decode_region_frame(std::ranges::find(p.got, 'r', &wire::Message::kind)->payload);
         expect(fatal(static_cast<bool>(r)));
         auto mapped = xlings::platform::map_shared_file(frames, kSize);
@@ -816,6 +820,37 @@ UTest LubanWlr__ANativeSessionIsGivenTheStream{"LubanWlr.ANativeSessionIsGivenTh
     fs::remove_all(dir, ec);
 }};
 
+
+// The frames' region is a parameter of the session, and a native session's
+// compositor -- which writes the rows itself -- is told it at its start, in
+// its environment (OPENSAL_REGION, OPENSAL_REGION_SIZE).
+UTest LubanWlr__ANativeSessionIsToldTheFramesRegion{"LubanWlr.ANativeSessionIsToldTheFramesRegion", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE-SHARED-FRAMES"}, [] {
+    if constexpr (!mcpplibs::os::is_linux) skip((std::ostringstream{} << "Linux").str());
+    const auto dir = temp_dir_("luban-wlr-native-region");
+    auto to = os::channel::stream::pipe(), from = os::channel::stream::pipe();
+    expect(fatal(static_cast<bool>(to && from)));
+    const wlr::Session s{.id = "told", .name = "told", .exec = "printf %s \"$OPENSAL_REGION:$OPENSAL_REGION_SIZE\"", .native = true};
+    std::atomic<int> code { -1 };
+    auto session_in = std::make_shared<os::channel::stream>(std::move(to->first));
+    auto session_out = std::make_shared<os::channel::stream>(std::move(from->second));
+    std::thread session([&] {
+        code = wlr::run_session(s, {.in = std::move(session_in), .out = std::move(session_out),
+                                    .env = {{"PATH", "/usr/bin:/bin"}}, .runtime_root = dir,
+                                    .region = wlr::Region{"/dev/shm/frames", 2u << 20}});
+    });
+    to->second.close();
+    session.join();
+    expect(eq(code, 0));
+    std::string got;
+    for (;;) {
+        auto r = from->first.read();
+        if (!r || r->empty()) break;
+        got += *r;
+    }
+    expect(eq(got, std::format("/dev/shm/frames:{}", 2u << 20)));
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}};
 
 // The clipboard between a bridged desktop and the window (design 2026-10-20
 // §20 G27, wlr-data-control): text the desktop selects is the window's

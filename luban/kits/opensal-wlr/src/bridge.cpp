@@ -1015,16 +1015,10 @@ int Bridge::run() {
     }
     if (!roundtrip_()) return 1;
     // A region the windows map too (a machine's frames: opensal 0.7 Region).
-    // Named in the session's environment, else this program's.
-    const auto named = [&](const std::string& k) -> std::optional<std::string> {
-        if (const auto it = o_.env.find(k); it != o_.env.end()) return it->second;
-        return os::env::get(k);
-    };
-    if (const auto where = named("OPENSAL_REGION"), bytes = named("OPENSAL_REGION_SIZE"); where && bytes) {
-        const auto size = static_cast<std::size_t>(std::strtoull(bytes->c_str(), nullptr, 10));
-        if (size >= (1u << 20))
-            if (auto f = os::file::open(*where, {.read = true, .write = true}))
-                if (auto m = os::mapping::map(*f, size)) region_ = std::move(*m);
+    if (o_.region && o_.region->size >= (1u << 20)) {
+        const auto size = o_.region->size;
+        if (auto f = os::file::open(o_.region->file, {.read = true, .write = true}))
+            if (auto m = os::mapping::map(*f, size)) region_ = std::move(*m);
         log_(region_ ? std::format("frames go through a shared region ({} MiB)", size >> 20)
                      : std::string("the shared region for frames could not be mapped: frames go on the channel"));
     }

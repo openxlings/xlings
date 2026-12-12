@@ -85,6 +85,16 @@ inline constexpr std::string_view kKeymap =
     "  xkb_geometry { include \"pc(pc105)\" };\n"
     "};\n";
 
+// Frames by reference (opensal 0.7 Region, design 2026-10-24 §5.4): the file
+// both sides map -- a machine's ivshmem BAR -- and its length. A parameter, not
+// a variable read from this program's environment: OPENSAL_REGION and
+// OPENSAL_REGION_SIZE are the contract at a program's start (a native
+// session's compositor is told them), not a way to configure a library.
+struct Region {
+    fs::path file;
+    std::size_t size { 0 };
+};
+
 struct Options {
     // opensal.wire from the provider and to it: this program's standard input
     // and output where none is given.
@@ -95,14 +105,14 @@ struct Options {
     int max_fps { 30 };
     std::function<void(std::string_view)> log;
     // Shell, when the session has none of its own: what a launched program
-    // is started with (the session's, WAYLAND_DISPLAY its compositor). The
-    // frames' region (OPENSAL_REGION, OPENSAL_REGION_SIZE) is read here first,
-    // then in this program's environment.
+    // is started with (the session's, WAYLAND_DISPLAY its compositor).
     bool shell { false };
     std::map<std::string, std::string> env;
     // Displays (design 2026-10-20 §11): where other windows of the desktop
     // connect, each a mirror of this one (empty: none).
     fs::path displays;
+    // Where the rows go when a window takes them there (none: on the stream).
+    std::optional<Region> region;
 };
 
 // Bridges until the provider or the compositor goes away: 0 when the
@@ -118,6 +128,9 @@ struct SessionOptions {
     std::map<std::string, std::string> env; // the session's (HOME, PATH, LANG, ...)
     fs::path runtime_root { "/run/luban" };
     fs::path log;                           // the compositor's output
+    // The frames' region: the bridge's, or told to a native session's
+    // compositor in its environment (OPENSAL_REGION, OPENSAL_REGION_SIZE).
+    std::optional<Region> region;
 };
 
 // A session as a headless desktop on the window's stream (`o.in`, `o.out`;
