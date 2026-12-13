@@ -7,6 +7,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.diag;
 import xlings.runtime;
+import luban.journal;
 
 namespace xlings::view::transaction {
 
@@ -56,10 +57,10 @@ struct Registration {
     fs::path root;
 };
 
-std::vector<Registration> registrations_(const fs::path& payload) {
+std::vector<Registration> registrations_(const xvm::VersionDB& db, const fs::path& payload) {
     std::vector<Registration> out;
     if (payload.empty()) return out;
-    for (const auto& [program, info] : Config::versions())
+    for (const auto& [program, info] : db)
         for (const auto& [version, data] : info.versions) {
             if (data.path.empty()) continue;
             if (auto root = root_in_(fs::path(data.path), payload)) out.push_back({program, version, *root});
@@ -71,7 +72,7 @@ std::vector<Registration> registrations_(const fs::path& payload) {
 
 std::vector<std::pair<std::string, std::string>> programs_of(const fs::path& payload) {
     std::vector<std::pair<std::string, std::string>> out;
-    for (auto& r : registrations_(payload)) out.emplace_back(std::move(r.program), std::move(r.version));
+    for (auto& r : registrations_(Config::versions(), payload)) out.emplace_back(std::move(r.program), std::move(r.version));
     return out;
 }
 
@@ -81,6 +82,7 @@ bool in_effect(const std::string& program, const std::string& version) {
 }
 
 Outcome check(std::span<const Want> wants) {
+    luban::journal::Timed timed("postcondition");
     Config::reload_state();
     const auto& db = Config::versions();
     const auto& ws = Config::effective_workspace();
@@ -90,7 +92,7 @@ Outcome check(std::span<const Want> wants) {
     for (const auto& want : wants) {
         nlohmann::json row{{"package", want.package}, {"version", want.version}};
         std::error_code ec;
-        const auto regs = registrations_(want.payload);
+        const auto regs = registrations_(db, want.payload);
         // In the store: this store's directory, or the layer's whose payload its registrations name.
         const bool inStore = !want.payload.empty()
             && (fs::is_directory(want.payload, ec)

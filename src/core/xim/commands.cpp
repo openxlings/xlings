@@ -714,11 +714,19 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
         // A program the command is to make serve: with --use by its last request, else -- nothing
         // served it before -- by one of the versions this command asked for, whichever the install
         // made active.
+        // A binding group is activated as one: a program of a group another of whose members already
+        // served is not asked for.
         std::map<std::string, std::vector<std::pair<std::size_t, std::string>>> askedFor;
+        const auto db = Config::versions();
+        const auto group_was_served = [&](const std::string& program, const std::string& version) {
+            if (before.contains(program)) return true;
+            const auto* vd = xvm::get_vdata(db, program, version);
+            return vd && std::ranges::any_of(vd->bindingMembers, [&](const auto& m) { return before.contains(m.first); });
+        };
         for (const auto& t : report) {
             if (t.status == "failed" || t.payloadDir.empty()) continue;
             for (const auto& [program, version] : view::transaction::programs_of(t.payloadDir))
-                if (useAfterInstall || !before.contains(program)) askedFor[program].emplace_back(wants.size(), version);
+                if (useAfterInstall || !group_was_served(program, version)) askedFor[program].emplace_back(wants.size(), version);
             wants.push_back({.package = t.namespaceName.empty() ? t.name : t.namespaceName + ":" + t.name,
                              .version = t.version, .payload = t.payloadDir});
         }
@@ -748,6 +756,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // then runs under Rosetta / WOW64 / qemu. The user is the only one who can
     // decide to switch, and cannot decide if nobody says it. Said at install
     // time because that is when the cost is being incurred.
+    // What served each program when the command started: a version asked for takes a program nothing
+    // served then, also when a dependency of this same command took it first.
+    const auto servedBefore = Config::effective_workspace();
     if (luban::platform::is_emulated()) {
         // warn-ok: a fact about this machine, said once; nothing is decided by it
         log::warn("this xlings is a {} build running on {} hardware; packages "
@@ -1453,6 +1464,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             }
 
             auto active = xvm::get_active_version(Config::effective_workspace(), match.name);
+            const bool servedThen = servedBefore.contains(match.name);
             // Only switch when nothing is active yet for this program OR the
             // user passed --use to force activation. Otherwise preserve the
             // existing active version. Pairs with the symmetric guard in
@@ -1461,9 +1473,15 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // once, with the declaration's way out (design 2026-12-11 §5.4, §5.6).
             const auto declared = Config::declared_version(match.name);
             const bool keptOut = declared && !xvm::version_key_matches(match.version, *declared);
-            if ((active.empty() || useAfterInstall) && !keptOut &&
-                xvm::has_version(db, match.name, match.version)) {
-                auto useRet = xvm::cmd_use(match.name, match.version, stream);
+            // The key the version is registered under: another index's package keeps its
+            // namespace in it (`fixture:2.0.0`), the primary index's does not.
+            std::string key = match.version;
+            if (!xvm::has_version(db, match.name, key) && !match.namespaceName.empty())
+                key = match.namespaceName + ":" + match.version;
+            const bool already = !active.empty() && (active == key || xvm::version_key_matches(key, active));
+            if ((active.empty() || !servedThen || useAfterInstall) && !already && !keptOut
+                && xvm::has_version(db, match.name, key)) {
+                auto useRet = xvm::cmd_use(match.name, key, stream);
                 if (useRet != 0) {
                     // Installed, not activated (design 2026-11-27 §6.2): said
                     // as that outcome; asked for with --use, it fails the
