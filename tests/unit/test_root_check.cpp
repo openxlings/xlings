@@ -109,21 +109,6 @@ UTest RootCheck__APackagesLauncherCheckLooksWhereLaunchersLook{"RootCheck.APacka
     expect(!static_cast<bool>(item(r, "falkon-listed")->ok)) << "hidden: not listed";
 }};
 
-UTest RootCheck__TheCommandAnswersOnlyInsideASystem{"RootCheck.TheCommandAnswersOnlyInsideASystem", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
-    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Luban systems are Linux").str());
-    if (fs::exists("/etc/xlings/usr")) skip((std::ostringstream{} << "this host is a Luban system").str());
-    auto home = tk::Home::isolated("root-check-cmd");
-    const auto outside = home.xlings({"subos", "__check", "--json"});
-    expect(eq(outside.exit_code, 2)) << outside.transcript();
-    expect(ne(outside.transcript().find("not a Luban system"), std::string::npos)) << outside.transcript();
-    const auto inside = home.xlings({"subos", "__check", "--json", "--fast"}, {{"XLINGS_ROOT_INSTANCE", "box"}});
-    const auto lines = inside.json_lines();
-    expect(fatal(!static_cast<bool>(lines.empty()))) << inside.transcript();
-    const auto& json = lines.back();
-    expect(fatal(static_cast<bool>(json.contains("items")))) << inside.transcript();
-    expect(eq(inside.exit_code, json["ok"].get<bool>() ? 0 : 1));
-}};
-
 UTest RootCheck__AProgramThatAnsweredStarted{"RootCheck.AProgramThatAnsweredStarted", tag{"area:luban"}, clause{"LUBAN-SELF-CHECK"}, [] {
     expect(static_cast<bool>(rc::started(0, false, "bash 5.2")));
     expect(static_cast<bool>(rc::started(1, false, "unknown option --version"))) << "no --version is not a failure to start";

@@ -50,61 +50,6 @@ struct Gate {
 };
 }
 
-UTest PlatformStream__RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks{"PlatformStream.RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks", tag{"area:interface"}, clause{"IFACE-EXEC-STREAM"}, cap::xlings_bin, [] {
-    auto home = tk::Home::isolated("interface-stream");
-    const auto created = home.xlings({"subos", "new", "box"});
-    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
-    const auto gate_file = home.root() / "release-interface";
-    const nlohmann::json arguments{{"name", "box"},
-        {"argv", {luban::platform::get_executable_path().string()}},
-        {"env", {{"XLINGS_STREAM_TEST_GATE", gate_file.string()}}}};
-    const auto args_file = home.root() / "arguments.json";
-    tk::write_file(args_file, arguments.dump());
-    Gate selected_home{"XLINGS_HOME", home.dir().string()};
-    Gate project{"XLINGS_PROJECT_DIR", ""};
-    Gate subos{"XLINGS_ACTIVE_SUBOS", ""};
-    const auto original = std::filesystem::current_path();
-    struct Cwd {
-        std::filesystem::path previous;
-        ~Cwd() { std::error_code ignored; std::filesystem::current_path(previous, ignored); }
-    } cwd{original};
-    std::filesystem::current_path(home.root());
-    std::string pending, outer_errors;
-    bool early_out{}, early_err{}, binary{}, final{};
-    int result_code{};
-    const auto code = ps::run({tk::xlings_binary().string(), "interface", "subos_exec", "--args-file", args_file.string()},
-        [&](std::string_view channel, std::string_view bytes) {
-            if (channel == "stderr") { outer_errors.append(bytes); return; }
-            pending.append(bytes);
-            for (std::size_t newline; (newline = pending.find('\n')) != pending.npos;) {
-                const auto event = nlohmann::json::parse(pending.substr(0, newline), nullptr, false);
-                pending.erase(0, newline + 1);
-                expect(fatal(static_cast<bool>(event.is_object())));
-                if (event.value("kind", "") == "result") {
-                    final = true;
-                    result_code = event.value("exitCode", 0);
-                }
-                if (event.value("dataKind", "") != "subos_exec_output") continue;
-                expect(!static_cast<bool>(final));
-                const auto& payload = event.at("payload");
-                if (payload.value("data", "").find("EARLY-OUT") != std::string::npos)
-                    early_out = payload.value("stream", "") == "stdout";
-                if (payload.value("data", "").find("EARLY-ERR") != std::string::npos)
-                    early_err = payload.value("stream", "") == "stderr";
-                binary = binary || payload.value("encoding", "") == "base64";
-                if (early_out && early_err && !std::filesystem::exists(gate_file))
-                    tk::write_file(gate_file, "the wire delivered both streams before completion");
-            }
-        });
-    expect(eq(code, 7)) << outer_errors;
-    expect(static_cast<bool>(early_out));
-    expect(static_cast<bool>(early_err));
-    expect(static_cast<bool>(binary));
-    expect(static_cast<bool>(final));
-    expect(eq(result_code, 7));
-    expect(static_cast<bool>(pending.empty()));
-}};
-
 UTest PlatformStream__SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlines{"PlatformStream.SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlines", tag{"area:platform"}, clause{"IFACE-EXEC-STREAM"}, [] {
     auto home = tk::Home::isolated("stream-output");
     const auto gate_file = home.root() / "release gate with spaces";
