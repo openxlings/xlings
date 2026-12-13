@@ -16,7 +16,7 @@ import luban.platform.stream;
 import xlings.core.profile;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
-import luban.elfread;
+import luban.okelf;
 import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
@@ -111,7 +111,7 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
     };
     if (!fs::exists(entry, ec)) entry = luban::platform::get_executable_path();
     entry = fs::weakly_canonical(entry, ec);
-    if (auto info = luban::elfread::read(entry); !info || !info->interpreter.empty()) {
+    if (auto info = luban::okelf::read(entry); !info || !info->interpreter.empty()) {
         error_(stream, entry.string() + " is not a static build; an image's xlings must run with no "
                                         "host libraries",
                std::format("use the release build of xlings (xlings install xlings), or `mcpp build --target {}`",

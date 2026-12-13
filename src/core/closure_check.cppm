@@ -3,6 +3,7 @@ module;
 export module xlings.core.closure_check;
 
 import std;
+import luban.okelf;
 import luban.platform;
 import xlings.core.version_order;
 import xlings.core.elf_same_source;
@@ -93,64 +94,16 @@ struct NonTransitiveTag {
 
 // Which of the two search-path tags an ELF carries.
 //
-// Parsed here rather than shelled out because there is no tool to shell out
-// TO: `patchelf --print-rpath` prints the value of whichever tag exists and
-// does not say which, and `readelf` is not something a payload is guaranteed
-// to have. It is also the right shape for a check that runs over every ELF of
-// every install -- no process per file.
+// Read in process (luban.okelf, which says which tag supplied the search
+// path): a check that runs over every ELF of every install has no process per
+// file to spend, and `readelf` is not something a payload is guaranteed to
+// have.
 enum class PathTag { None, Rpath, Runpath };
 
 inline PathTag path_tag_of(const fs::path& file) {
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return PathTag::None;
-    std::string buf((std::istreambuf_iterator<char>(f)), {});
-    if (buf.size() < 64) return PathTag::None;
-    const auto* p = reinterpret_cast<const unsigned char*>(buf.data());
-    if (!(p[0] == 0x7f && p[1] == 'E' && p[2] == 'L' && p[3] == 'F'))
-        return PathTag::None;
-
-    const bool is64 = p[4] == 2;
-    // Little-endian only. Every target this check runs on is LE, and a wrong
-    // guess here would misreport rather than fail loudly, so it declines
-    // instead.
-    if (p[5] != 1) return PathTag::None;
-
-    auto rd = [&](std::size_t off, int width) -> std::uint64_t {
-        if (off + static_cast<std::size_t>(width) > buf.size()) return 0;
-        std::uint64_t v = 0;
-        for (int i = width - 1; i >= 0; --i) v = (v << 8) | p[off + static_cast<std::size_t>(i)];
-        return v;
-    };
-
-    const std::uint64_t phoff     = is64 ? rd(32, 8) : rd(28, 4);
-    const std::uint64_t phentsize = is64 ? rd(54, 2) : rd(42, 2);
-    const std::uint64_t phnum     = is64 ? rd(56, 2) : rd(44, 2);
-    if (phoff == 0 || phentsize == 0) return PathTag::None;
-
-    constexpr std::uint64_t PT_DYNAMIC = 2;
-    constexpr std::uint64_t DT_NULL = 0, DT_RPATH = 15, DT_RUNPATH = 29;
-
-    for (std::uint64_t i = 0; i < phnum; ++i) {
-        const std::uint64_t ph = phoff + i * phentsize;
-        if (rd(ph, 4) != PT_DYNAMIC) continue;
-        const std::uint64_t dynoff = is64 ? rd(ph + 8, 8) : rd(ph + 4, 4);
-        const int w = is64 ? 8 : 4;
-        // The WHOLE dynamic section, not the first hit. When both tags are
-        // present the loader IGNORES DT_RPATH and uses DT_RUNPATH, so an ELF
-        // carrying both behaves as Runpath -- and returning whichever
-        // happened to come first in the table would report the opposite on
-        // half of them.
-        bool sawRpath = false;
-        for (std::uint64_t d = dynoff; d + 2 * static_cast<std::uint64_t>(w) <= buf.size();
-             d += 2 * static_cast<std::uint64_t>(w)) {
-            const std::uint64_t tag = rd(d, w);
-            if (tag == DT_NULL) break;
-            if (tag == DT_RUNPATH) return PathTag::Runpath;
-            if (tag == DT_RPATH)   sawRpath = true;
-        }
-        return sawRpath ? PathTag::Rpath : PathTag::None;
-    }
-    return PathTag::None;
+    const auto info = luban::okelf::read(file);
+    if (!info || info->searchPaths.empty()) return PathTag::None;
+    return info->fromRunpath ? PathTag::Runpath : PathTag::Rpath;
 }
 
 struct Report {
@@ -250,26 +203,6 @@ inline Report scan_payload(const fs::path& payloadDir,
     std::error_code ec;
     if (!fs::is_directory(payloadDir, ec)) return rep;
 
-    const auto patchelf = elfcheck::locate_patchelf(payloadDir);
-    if (patchelf.empty()) return rep;   // unverifiable, not clean; stay silent
-
-    auto run_lines = [&](const std::string& args) -> std::vector<std::string> {
-        auto [rc, o] = luban::platform::run_command_capture(
-            std::format("\"{}\" {}", patchelf, args));
-        std::vector<std::string> lines;
-        if (rc != 0) return lines;
-        for (const auto lineView : std::views::split(o, '\n')) {
-            std::string line(lineView.begin(), lineView.end());
-            while (!line.empty()
-                   && (line.back() == '\r' || line.back() == ' '))
-                line.pop_back();
-            // Shim advisory lines start with '['; patchelf output never does.
-            if (line.empty() || line.front() == '[') continue;
-            lines.push_back(std::move(line));
-        }
-        return lines;
-    };
-
     std::optional<std::set<std::string>> store;   // built on first form-X ELF
     std::set<std::string> selfProvides = payload_sonames(payloadDir);
     std::set<std::string> reported;               // dedup sonames across ELFs
@@ -289,10 +222,9 @@ inline Report scan_payload(const fs::path& payloadDir,
               && magic[2] == 'L' && magic[3] == 'F')) continue;
         rep.scannedElves++;
 
-        const auto interpLines =
-            run_lines(std::format("--print-interpreter \"{}\"", path));
-        if (interpLines.empty()) continue;        // library or static ELF
-        const auto& interp = interpLines.back();
+        const auto elf = luban::okelf::read(it->path());
+        if (!elf || elf->interpreter.empty()) continue;   // library or static ELF
+        const auto& interp = elf->interpreter;
         const auto interpPayload = elfcheck::payload_of(interp);
         if (interpPayload.empty()) continue;      // host-anchored: by design
         rep.formXElves++;
@@ -320,17 +252,14 @@ inline Report scan_payload(const fs::path& payloadDir,
         // every lookup beneath it (xim-pkgindex#593).
         if (!musl && !rep.nonTransitive
             && path_tag_of(path) == PathTag::Runpath) {
-            const auto rp = run_lines(std::format("--print-rpath \"{}\"", path));
-            rep.nonTransitive = NonTransitiveTag{
-                .elf = path,
-                .rpath = rp.empty() ? std::string{} : rp.back(),
-            };
+            std::string joined;
+            for (const auto& dir : elf->searchPaths) joined += (joined.empty() ? "" : ":") + dir;
+            rep.nonTransitive = NonTransitiveTag{ .elf = path, .rpath = joined };
         }
 
         // rule D
         if (!store) store = store_sonames(xpkgsRoot, payloadDir);
-        const auto needed = run_lines(std::format("--print-needed \"{}\"", path));
-        for (auto& soname : unprovided(needed, selfProvides, *store)) {
+        for (auto& soname : unprovided(elf->needed, selfProvides, *store)) {
             if (!reported.insert(soname).second) continue;
             rep.missing.push_back({ .elf = path, .soname = std::move(soname) });
         }

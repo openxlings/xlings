@@ -3,6 +3,7 @@ import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
+import xlings.core.xim.elf_port;
 import nlohmann.json;
 import mcpplibs.os;
 import luban.platform;
@@ -12,7 +13,7 @@ import luban.platform.target;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home.layers;
-import luban.elfread;
+import luban.okelf;
 import xlings.core.log;
 import luban.journal;
 import xlings.core.xim.payload;
@@ -40,7 +41,9 @@ using Json = nlohmann::json;
 namespace {
 // What the host does for a hook (libxpkg's HostPorts): `fs.extract` is this
 // client's extractor, the one that lands a download (design 2026-11-27
-// §9.7), in this process or in the worker -- which is this binary too.
+// §9.7); `elf` is luban.okelf, the reader and writer `elfpatch` stamps a
+// payload with (design 2026-12-14, E13) -- in this process or in the worker,
+// which is this binary too.
 xpkg::HostPorts host_ports() {
     return {.extract = [](const fs::path& archive, const fs::path& dir, int strip) -> std::optional<std::string> {
         ExtractOptions options;
@@ -48,7 +51,7 @@ xpkg::HostPorts host_ports() {
         auto extracted = extract_archive_detailed(archive, dir, options);
         if (!extracted) return extracted.error().message;
         return std::nullopt;
-    }};
+    }, .elf = elf_port()};
 }
 // What a recipe is read for: the install's platform and architecture, which
 // its top level is told as the loader tells it, and the index whose libs a
@@ -788,7 +791,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                                           destination.generic_string()});
             };
             ro(executable);
-            if (auto runtime = luban::elfread::read(executable)) {
+            if (auto runtime = luban::okelf::read(executable)) {
                 std::set<fs::path> runtimeDirectories;
                 if (!runtime->interpreter.empty()) {
                     if (!fs::is_regular_file(runtime->interpreter))
@@ -817,7 +820,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 }
                 if (!runtime->interpreter.empty())
                     runtime_ro(runtime->interpreter);
-            } else if (luban::elfread::is_elf(executable)) {
+            } else if (luban::okelf::is_elf(executable)) {
                 return std::unexpected("cannot read the Lua worker ELF runtime: " +
                                        executable.string());
             }

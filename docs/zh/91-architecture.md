@@ -18,7 +18,7 @@ src/                the frontend: cli, interface, core (config, xim, xvm, xself,
 
 xlings 与 Luban OS 都用的是 [base](https://github.com/luban-os/base)（模块 `luban.*`，按 git 依赖）：平台层
 （`luban.platform`：全部系统头文件与系统调用）、SubOS 子系统（`luban.subos.*`：实例的模型、根的格式、沙箱的描述与工具表、
-轻量环境的 kit——意图、后端、选择器、唯一的启动——会话、镜像、载体——local、wsl2、vz）、宿主之门，以及各库（sha、elfread、http、runtime、guard、journal、climodel、i18n、
+轻量环境的 kit——意图、后端、选择器、唯一的启动——会话、镜像、载体——local、wsl2、vz）、宿主之门，以及各库（sha、okelf、http、runtime、guard、journal、climodel、i18n、
 diag、testkit）。[Luban OS](https://github.com/luban-os/luban) 运行 xlings，不链接进它。
 
 各层只向下依赖：`modules/` 从不使用前端；任何代码都不 import Luban OS。平台用 `if constexpr` 选择，所以每次构建都会编译每个

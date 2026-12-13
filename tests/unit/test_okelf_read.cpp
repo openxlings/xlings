@@ -19,7 +19,7 @@
 import luban.testkit;
 import std;
 import mcpplibs.xpkg;
-import luban.elfread;
+import luban.okelf;
 import luban.platform;
 import luban.platform.target;
 
@@ -28,7 +28,7 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = luban::testkit::cap;
-namespace er = luban::elfread;
+namespace er = luban::okelf;
 namespace tk = luban::testkit;
 
 namespace {
@@ -36,7 +36,7 @@ namespace {
 struct TempDir {
     std::filesystem::path root =
         std::filesystem::weakly_canonical(std::filesystem::temp_directory_path())
-        / std::format("xlings-elfread-{}",
+        / std::format("xlings-okelf-{}",
                       std::chrono::steady_clock::now().time_since_epoch().count());
     TempDir() { std::filesystem::create_directories(root); }
     ~TempDir() { std::error_code ec; std::filesystem::remove_all(root, ec); }
@@ -168,7 +168,7 @@ UTest ElfRead__DynamicWithoutStrtabYieldsNoPaths{"ElfRead.DynamicWithoutStrtabYi
 // The libraries it names, in the order the loader loads them (a Luban
 // system's self-check resolves each, design 2026-10-16 L §11).
 UTest ElfRead__NeededIsEveryLibraryInOrder{"ElfRead.NeededIsEveryLibraryInOrder", [] {
-    const auto dir = std::filesystem::temp_directory_path() / std::format("elfread-needed-{}", mcpplibs::mtest::seed());
+    const auto dir = std::filesystem::temp_directory_path() / std::format("okelf-needed-{}", mcpplibs::mtest::seed());
     std::filesystem::create_directories(dir);
     const auto file = tk::write_elf(dir / "prog", {.interp = "/lib64/ld-linux-x86-64.so.2", .runpath = "$ORIGIN/../lib",
                                                      .needed = {"libz.so.1", "libc.so.6"}});
@@ -275,7 +275,7 @@ UTest ElfRead__AgreesWithPatchelfOverARealStore{"ElfRead.AgreesWithPatchelfOverA
 
         const auto path = it->path().string();
         auto info = er::read(it->path());
-        expect(fatal(static_cast<bool>(info.has_value()))) << "elfread refused a real ELF: " << path;
+        expect(fatal(static_cast<bool>(info.has_value()))) << "okelf refused a real ELF: " << path;
 
         expect(eq(info->interpreter, ask("--print-interpreter", path)))
             << "interpreter disagreement on " << path;

@@ -22,7 +22,7 @@ What xlings and Luban OS both use is [base](https://github.com/luban-os/base) (m
 by git): the platform layer (`luban.platform`: every system header and call), the SubOS subsystem
 (`luban.subos.*`: an instance's model, a root's format, the sandbox's description and tools, the
 light environment's kit -- intent, backends, selector, one start -- sessions, images, carriers -- local,
-wsl2, vz), the host door, and the libraries (sha, elfread, http, runtime,
+wsl2, vz), the host door, and the libraries (sha, okelf, http, runtime,
 guard, journal, climodel, i18n, diag, testkit). [Luban OS](https://github.com/luban-os/luban) runs
 xlings and is not linked into it.
 

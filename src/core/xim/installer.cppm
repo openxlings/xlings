@@ -39,11 +39,6 @@ import luban.runtime.cancellation;
 
 export namespace xlings::xim {
 
-// Whether elfpatch has a patchelf to run: the scope's bin/ or PATH (where a
-// plan that installs patchelf puts its payload's bin/). Always true off
-// Linux, where nothing is patched.
-bool patchelf_reachable();
-
 // A reference into nothing that a metadata transaction of this process
 // dropped from the scope it published (mcpp design 2026-10-17 X2): an active
 // version, or an installed[] entry, whose registration the version database

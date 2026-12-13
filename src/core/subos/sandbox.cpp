@@ -24,7 +24,7 @@ import luban.subos.session;
 import luban.subos.rootfs;
 import xlings.core.abi;
 import luban.subos.broker;
-import luban.elfread;
+import luban.okelf;
 import xlings.core.confirm;
 import luban.journal;
 import xlings.core.subos.ports;
@@ -477,7 +477,7 @@ std::vector<luban::subos::spec::MountOp> self_exe_mounts_() {
     auto exe = fs::read_symlink("/proc/self/exe", ec);
     if (ec) return out;
     out.push_back({luban::subos::spec::MountKind::RoBind, exe.string(), std::string(kSessionInitPath)});
-    auto info = luban::elfread::read(exe);
+    auto info = luban::okelf::read(exe);
     if (!info) return out;
     std::set<std::string> dirs;
     if (!info->interpreter.empty()) dirs.insert(fs::path(info->interpreter).parent_path().string());

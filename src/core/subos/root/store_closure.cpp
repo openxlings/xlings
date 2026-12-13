@@ -8,7 +8,7 @@ import xlings.core.home.domain_producer_source;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
-import luban.elfread;
+import luban.okelf;
 import luban.subos.rootfs;
 import luban.subos.home_view;
 import nlohmann.json;
@@ -268,9 +268,9 @@ std::expected<Closure, std::string> collect(const Inputs& inputs) {
                     ec.clear();
                 }
                 const auto file = it->path();
-                if (!luban::elfread::is_elf(file))
+                if (!luban::okelf::is_elf(file))
                     continue;
-                const auto info = luban::elfread::read(file);
+                const auto info = luban::okelf::read(file);
                 if (!info)
                     return std::unexpected(file.string() + ": cannot verify ELF runtime paths");
                 if (!info->interpreter.empty()) {

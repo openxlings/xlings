@@ -181,9 +181,9 @@ xlings install --from ./bundle gcc@16.1.0               # on the machine without
 `download` writes every archive the packages' closures download on this host
 (`--host <os>-<arch>` names another, such as `windows-x86_64`) into
 `archives/<sha256>-<file name>`; with `--with-index`, a snapshot of every index
-that resolved them into `index/<name>`; and the manifest `bundle.toml`. On
-Linux the closure includes `xim:patchelf`, which an install on a host without
-patchelf takes first. A directory that already holds a bundle is extended:
+that resolved them into `index/<name>`; and the manifest `bundle.toml`. The
+closure is the packages' own: payloads are relocated by xlings itself, so no tool is
+added to it. A directory that already holds a bundle is extended:
 archives and snapshots are added or replaced, and tables of the manifest that
 xlings does not know are kept.
 

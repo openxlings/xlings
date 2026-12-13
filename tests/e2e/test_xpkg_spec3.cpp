@@ -63,21 +63,6 @@ Fixture make_fixture_(const fs::path& root, std::string base) {
     Fixture f{root / "primary", root / "index", root / "served", std::move(base)};
     tk::write_file(f.primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     tk::write_file(f.index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
-    // What an install on a Linux host without patchelf takes first,
-    // payload free here: the closure is the same whatever the host has.
-    tk::write_file(f.primary / "pkgs" / "p" / "patchelf.lua", R"LUA(
-package = {
-    spec = '1', name = 'patchelf', type = 'package', archs = {'x86_64', 'aarch64'},
-    xpm = { linux = { ['0.18.0'] = {} }, macosx = { ['0.18.0'] = {} }, windows = { ['0.18.0'] = {} } },
-}
-import('xim.libxpkg.pkginfo')
-function install()
-    os.mkdir(pkginfo.install_dir())
-    io.writefile(path.join(pkginfo.install_dir(), 'marker'), 'x')
-    return true
-end
-function config() return true end
-)LUA");
     constexpr std::string_view kImports =
         "import('xim.libxpkg.fs')\nimport('xim.libxpkg.path')\nimport('xim.libxpkg.pkginfo')\n";
 

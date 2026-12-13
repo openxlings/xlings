@@ -778,11 +778,6 @@ int cmd_install(EventStream& stream) {
     // confirmation prompts above would otherwise hold the lock for as long as
     // the user takes to answer, and a lock held on human time is a lock that
     // makes `xlings install` fail in the next terminal over.
-    //
-    // The patchelf-runtime-dep step below spawns `xlings install -g`. That
-    // child inherits the re-entrancy marker (xvm/lock.cppm) and works under
-    // this lock instead of waiting for one this process cannot release until
-    // the child returns.
     auto stateLock = xvm::acquire_state_lock(targetHome);
     if (!stateLock) {
         log::error("[xlings:self] {}", stateLock.error());
@@ -964,20 +959,6 @@ int cmd_install(EventStream& stream) {
             "\"" + verifyBin.string() + "\" -h");
         if (rc != 0)
             log::warn("[xlings:self] verification failed");
-    }
-
-    if (luban::platform::on_linux() && fs::exists(verifyBin)) {
-        luban::platform::set_env_variable("XLINGS_HOME", targetHome.string());
-        auto binDir = (luban::subos::HomeView{targetHome}.instance("current") / "bin").string();
-        auto existingPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
-        luban::platform::set_env_variable("PATH", binDir + luban::platform::path_separator() + existingPath);
-
-        log::println("[xlings:self] installing patchelf (runtime dependency) ...");
-        auto rc = luban::platform::exec("xlings install xim:patchelf@0.18.0 -y -g");
-        if (rc != 0) {
-            log::warn("[xlings:self] patchelf install failed (rc={})", rc);
-            log::warn("  hint: run manually: xlings install xim:patchelf@0.18.0 -y");
-        }
     }
 
     // Hand the freshly-written ~/.xlings back to the invoking user when we

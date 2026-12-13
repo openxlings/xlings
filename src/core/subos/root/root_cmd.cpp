@@ -18,7 +18,7 @@ import luban.platform.stream;
 import xlings.core.profile;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
-import luban.elfread;
+import luban.okelf;
 import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;

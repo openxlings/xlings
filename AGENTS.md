@@ -19,7 +19,7 @@ tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings' home contract
 What xlings and Luban OS both use is **base's** (`luban-os/base`, by git and a commit of its
 main, D84): the platform layer (`luban.platform`), the SubOS subsystem (`luban.subos.*`: an instance's
 model, a root's format, the sandbox, sessions, images, carriers), the host door (`luban.hostdoor`), and
-the libraries (`luban.sha`, `.elfread`, `.http`, `.runtime`, `.journal`, `.guard`, `.climodel`,
+the libraries (`luban.sha`, `.okelf`, `.http`, `.runtime`, `.journal`, `.guard`, `.climodel`,
 `.diag`, `.i18n`, `.testkit`). A change there is a pull request merged into base's main, then this
 repository's `rev`. Imports go downward only (`tools/lint_layer_deps.sh`): `modules/` never imports
 `src/`; nothing imports Luban OS's system, desktop or devices. A package's name is its modules' root (`luban.subos`,

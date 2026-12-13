@@ -38,10 +38,10 @@ HOME="$INSTALL_USER_DIR" PATH="$INSTALLED_PATH" env -u XLINGS_HOME \
   "$INSTALLED_HOME/bin/xlings" --verbose config >/dev/null 2>&1 \
   || fail "installed home config command failed"
 
-# Verify patchelf was installed as runtime dependency (Linux only)
+# Payloads are relocated by xlings itself (luban.okelf): no tool is installed beside it.
 if [[ "$(uname -s)" == "Linux" ]]; then
-  [[ -x "$INSTALLED_HOME/data/xpkgs/xim-x-patchelf/0.18.0/bin/patchelf" ]] || \
-    fail "patchelf binary not found after self install"
+  [[ ! -e "$INSTALLED_HOME/data/xpkgs/xim-x-patchelf" ]] || \
+    fail "self install put a patchelf in the store: payloads are relocated in process"
 fi
 
 # Installing over a home replaces what the release SHIPS and nothing else.

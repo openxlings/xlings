@@ -159,7 +159,7 @@ xlings install --from ./bundle gcc@16.1.0               # on the machine without
 
 `download` 把这些包的依赖闭包在本宿主上下载的每个归档（`--host <os>-<arch>` 指定另一个宿主，例如 `windows-x86_64`）
 写入 `archives/<sha256>-<文件名>`；给出 `--with-index` 时，把解析出它们的每个索引的快照写入 `index/<name>`；并写出清单
-`bundle.toml`。在 Linux 上，闭包包含 `xim:patchelf`，没有 patchelf 的宿主上的安装会先安装它。已含有 bundle 的目录会被扩充：
+`bundle.toml`。闭包就是这些包自己的：载荷由 xlings 自己重定位，不再加入任何工具。已含有 bundle 的目录会被扩充：
 归档与快照被加入或替换，清单中 xlings 不认识的表被保留。
 
 `install --from` 使 bundle 成为第一个归档目录，并使其中的快照成为这条命令唯一的索引：解析时不获取任何索引，

@@ -252,8 +252,9 @@ An entry's table may also hold:
 | `floor` | `0 ≤ floor ≤ revision`, default 0: the oldest installed revision still usable | libxpkg 0.0.65 |
 | `min_client` | the oldest host version that can use this version | libxpkg 0.0.64 |
 | `strip` | §4.6 | spec 3, libxpkg 0.0.68 |
+| `deps` | §4.8: the dependencies of this version | libxpkg 0.0.73 |
 
-`revision`, `floor` and `min_client` sit on the entry, never inside a
+`revision`, `floor`, `min_client` and `deps` sit on the entry, never inside a
 per-architecture map or on an alias. A URL template substitutes `${name}`,
 `${version}`, `${os}` (`linux`, `macosx`, `windows`), `${arch}` (canonical),
 `${arch_alias}` and `${ext}` (`zip` on Windows, else `tar.gz`). A mirror table
@@ -333,11 +334,12 @@ index has a `2.44` key.
 
 ### 4.8 Dependencies
 
-`deps` sits on a platform's table:
+`deps` sits on a platform's table, and (libxpkg 0.0.73) on an entry:
 
 ```lua
 deps = { "node", "npm" }                                   -- runtime and build alike
 deps = { runtime = { "python" }, build = { "cmake", "ninja" } }
+deps = { runtime = { "a@>=1 <4", { "plugin-host@^2", bind = "follow" } } }
 ```
 
 - `runtime`: activated in the workspace after the install. `build`: available
@@ -346,11 +348,33 @@ deps = { runtime = { "python" }, build = { "cmake", "ninja" } }
 - A bare name means the package of that name in the index the recipe is in;
   only a name that index lacks falls through to the host's other indexes. A
   version the declaring index cannot satisfy is an error naming it.
-- A version constraint after `@` (the same grammar as an install's version):
-  exact (`2.15.0.1`: the parts written, at least three), a prefix range (`15`,
-  `15.1`, `1.2.*`), `>=`, `^`, `~`. Versions compare part by part, numbers as
-  numbers, letters lexically, a number above a letter (`6.5` > `6.5rc1`), a
-  missing part as 0, a pre-release below its release.
+- **Constraints.** A name is followed by `@` and a constraint, the grammar of an
+  install's version and of a program's `runner`: exact (`2.15.0.1`: the parts
+  written, at least three), a prefix range (`15`, `15.1`, `1.2.*`), `^`, `~`, a
+  comparison (`>`, `>=`, `<`, `<=`), or comparisons joined by a space, all of
+  which must hold (`>=1 <4`). Versions compare part by part, numbers as numbers,
+  letters lexically, a number above a letter (`6.5` > `6.5rc1`), a missing part
+  as 0, a pre-release below its release. A constraint written without the `@`
+  (`xim:okrun>=0.7.1`) is read as it always was; the checker warns
+  (`constraint-without-at`).
+- **Table items (libxpkg 0.0.73).** A runtime dependency is a string or a table
+  `{ "<name>[@<constraint>]", bind = "bound" | "follow" }`. `bound`, the default of a
+  string, makes the dependent run on the version it resolved to when it was
+  installed. `follow` makes it run on the version the scope has active, within
+  the constraint, and a scope cannot make another version active that the
+  constraint excludes. `bind` is meaningful only for `runtime`; on `build` it is
+  an error (`bind-on-build`), and a word other than the two is an error
+  (`bind-unknown`).
+- **An entry's `deps` (libxpkg 0.0.73)** has the shape of a platform's and replaces
+  the platform's by field: a field the entry writes (`runtime`, `build`; the array
+  form writes both) is the version's whole list for that field, and a field it does
+  not write is the platform's. Nothing is merged: to remove a dependency a version
+  lacks, the entry writes the field without it. An alias carries none (it is what
+  its `ref` names).
+- An entry that writes `deps`, or whose deps (its platform's or its own) have table
+  items, states a `min_client` of at least `2026.12.14.1` (`deps-min-client`): a
+  client that does not read them ignores the entry's deps, or cannot read the
+  items, and installs the wrong set.
 
 ### 4.9 Resolution
 
@@ -365,6 +389,10 @@ For the host's platform, architecture and the version asked for:
    architecture's checksum;
 6. otherwise the single URL or `"XLINGS_RES"`;
 7. the region's mirror, after all of the above.
+
+The dependencies of the version (libxpkg 0.0.73) are those of the entry that step 1
+ends at: each field the entry writes, else the platform's (an `inherits` chain
+followed, an inherited entry keeping its own `deps`).
 
 A multi-architecture entry without the host's checksum is no artifact for it.
 An entry with no hash at all downloads unverified (for old recipes' sake).
@@ -415,7 +443,7 @@ naming those calls.
 1. `elfpatch`: the loader and search paths of the payload's ELF and Mach-O
    files are set as `elfpatch.set` declared (by default, to the package's
    closure); files for another machine are skipped and counted. A file to
-   patch with no patch tool fails the step. A package without `install()`
+   patch when the host lent no ELF writer (§6.5) fails the step. A package without `install()`
    (the host placed its payload) is patched the same way, by default.
 2. The payload rules: what the host would run or load (the programs the
    package registers, the libraries directly in its exported library
@@ -471,9 +499,10 @@ its own:
   index with libs of its own (one given by path, a host's local overlay)
   reads the libs of the index the host names, when it is read and in its
   hooks alike.
-- The modules: `fs` (files), `system` (programs and the install's
-  directories), `pkginfo` (what is installed), `path` (path strings), `log`,
-  `xvm`, `subos`, `pkgmanager`, `elfpatch`, `json`, `base64`.
+- The modules: `fs` (files), `elf` (ELF files, libxpkg 0.0.73), `system`
+  (programs and the install's directories), `pkginfo` (what is installed),
+  `path` (path strings), `log`, `xvm`, `subos`, `pkgmanager`, `elfpatch`,
+  `json`, `base64`.
 - At the top level a recipe calls only `pure` names; anything else is an error
   there (the top level also runs when nothing is being installed).
 - `system.exec` runs a command as a list `{ program, arg, ... }`, with no
@@ -539,6 +568,28 @@ it supports: a new function of a module an old client has, by its presence
 (`if type(subos.env) == "function" then`; the stub is a callable table).
 spec 3 needs no probe: its reader has every name of its interface, and an
 unknown module is an error.
+
+### 6.5 ELF files (libxpkg 0.0.73)
+
+The module `elf` reads and writes the loader's fields of an ELF file, through the
+host: a host lends an ELF reader and writer (the port `HostPorts.elf`), and the
+host's own ELF writer is what `elfpatch` writes with. libxpkg runs no tool for it.
+
+| Name | |
+|---|---|
+| `elf.read(file)` | `{ interpreter, soname, needed, rpath, runpath, machine, bits, ok_image }`; a field the file lacks is absent |
+| `elf.edit(file, changes)` | writes `changes` and answers how: `"unchanged"` (the file already read so), `"in-place"` or `"new-segment"` |
+| `elf.edit_many({ { file = f, <changes> }, ... })` | each as `edit` does, in any order or together; the answers in order, `{ way }` or `{ error }` |
+
+The changes of one file are made in one write: `interpreter = path`; `soname = name`;
+`rpath = { set = dirs }`, `{ add = dirs }`, `{ remove = true }` (directories joined by `:`),
+with `shrink = true` to keep then only the directories that hold a library the file needs, and
+`kind = "rpath"` to write DT_RPATH, which a dependency's own dependencies follow, where the
+default is DT_RUNPATH; `needed = { add = {names}, remove = {names}, replace = { old = new } }`,
+added names placed before the present ones. A write is all or nothing: the host checks
+the written file before it replaces the original, a failure leaves the original as it was
+and raises, and an ok image (an openkal image, whose signature covers its bytes) is read and
+never written. A host that lent no port gives names that raise, saying so.
 
 ## 7. Declarations
 
@@ -641,6 +692,11 @@ this format, as findings with their lines:
 | `build-hook` | warning | `build()` in spec 3 |
 | `dropped` | warning | a field the loader dropped (§3.4, §3.5, §3.6) |
 | `runner-dep` | error | a program's `runner` names a package that a platform's runtime `deps` do not (libxpkg 0.0.70) |
+| `deps-min-client` | error | an entry with `deps` of its own, or with deps written as tables, states no `min_client` of at least `2026.12.14.1` (libxpkg 0.0.73) |
+| `deps-on-alias` | error | `deps` on an alias (libxpkg 0.0.73) |
+| `bind-on-build` | error | `bind` on a build dependency (libxpkg 0.0.73) |
+| `bind-unknown` | error | a `bind` that is neither `"bound"` nor `"follow"` (libxpkg 0.0.73) |
+| `constraint-without-at` | warning | a version constraint written without `@` (libxpkg 0.0.73) |
 
 An index's own rules (its review requirements, its asset admission) are the
 index's, not the format's.

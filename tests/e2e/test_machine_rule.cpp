@@ -77,19 +77,6 @@ E2E MachineRule__AProgramOfAnotherMachineFailsTheInstallAndIsNotKept{"MachineRul
     expect(fatal(static_cast<bool>(server))) << server.error();
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
-    // What an install on a host without patchelf takes first, payload free.
-    tk::write_file(primary / "pkgs" / "p" / "patchelf.lua", R"LUA(
-package = {
-    spec = '1', name = 'patchelf', type = 'package', archs = {'x86_64', 'aarch64'},
-    xpm = { linux = { ['0.18.0'] = {} } },
-}
-import('xim.libxpkg.pkginfo')
-function install()
-    os.mkdir(pkginfo.install_dir())
-    io.writefile(path.join(pkginfo.install_dir(), 'marker'), 'x')
-    return true
-end
-)LUA");
     const auto scratch = home.root() / "elves";
     const auto ours = elf_bytes_(scratch, host_machine());
     const auto theirs = elf_bytes_(scratch, other_machine());

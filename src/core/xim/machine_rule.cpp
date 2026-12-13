@@ -2,7 +2,7 @@ module xlings.core.xim.machine_rule;
 
 import std;
 import mcpplibs.xpkg;
-import luban.elfread;
+import luban.okelf;
 import luban.platform;
 import luban.platform.target;
 import xlings.core.xvm.types;
@@ -106,7 +106,7 @@ std::vector<Foreign> foreign(const Surface& surface, std::string_view machine) {
         std::error_code ec;
         const auto real = fs::canonical(file, ec);
         if (ec || !fs::is_regular_file(real, ec) || !seen.insert(real).second) return;
-        const auto info = luban::elfread::read(real);
+        const auto info = luban::okelf::read(real);
         if (!info) return;   // not ELF -- a script, an archive, data: nothing to judge
         if (!runs_(*host, info->machine, info->bits))
             out.push_back({ .file = file.string(), .machine = name_of(info->machine, info->bits) });

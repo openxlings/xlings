@@ -33,8 +33,8 @@ xlings download <package>[@<version>]... --to <dir> [--with-index] [--host <os>-
 - The packages resolve as `install` resolves them for a home that has nothing
   installed: the dependency closure of the index's answer, on the host named by
   `--host` (`linux`, `macosx` or `windows`, then an architecture such as
-  `x86_64`, `aarch64`, `arm64`; default this machine). On Linux the closure
-  includes `xim:patchelf`, which an install on a host without patchelf takes first.
+  `x86_64`, `aarch64`, `arm64`; default this machine). The closure is the
+  packages' own: payloads are relocated by xlings (`luban.okelf`), so no tool joins it.
 - Each archive is obtained through the archive sources (the download cache, the
   archive directories, the network) and written to `archives/<sha256>-<file
   name>`, the file name being the last segment of its URL. A file is written

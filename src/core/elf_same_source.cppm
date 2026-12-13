@@ -4,7 +4,7 @@ export module xlings.core.elf_same_source;
 
 import std;
 import luban.platform;
-import luban.elfread;
+import luban.okelf;
 import xlings.core.log;
 import xlings.core.version_order;
 
@@ -420,71 +420,6 @@ inline std::string store_root_of(std::string_view p) {
     return std::string(p.substr(0, pos + marker.size() - 1));
 }
 
-// The patchelf that stamped these fields, resolved from the payload.
-//
-// R6 (see .agents/docs/2026-08-06-subos-architecture-proposal.md §1.5): when
-// xlings itself needs a tool it resolves the payload, never the view. This
-// used to be `command -v patchelf`, which inside a subos session hits one of
-// our shims -- re-entering xlings and anchoring to whichever home owns it --
-// and outside one hits whatever `/usr/bin/patchelf` the machine happens to
-// have. patchelf versions differ in how they grow the dynamic segment and in
-// `--force-rpath` semantics, so a reader that is not the writer can report a
-// mismatch that does not exist, or miss one that does.
-//
-// Highest installed version, which is the same choice libxpkg's resolver
-// makes for an unpinned dependency -- these two have to agree, and agreeing by
-// construction is the only way that holds.
-//
-// Returns empty when there is no payload and no host tool. The caller treats
-// that as "unverifiable", not as "clean".
-inline std::string locate_patchelf(const std::filesystem::path& scanned) {
-    namespace fs = std::filesystem;
-    std::error_code ec;
-
-    auto store = store_root_of(scanned.string());
-    if (!store.empty()) {
-        std::string bestVer, bestPath;
-        for (auto it = fs::directory_iterator(fs::path(store), ec);
-             !ec && it != fs::directory_iterator(); it.increment(ec)) {
-            const auto name = it->path().filename().string();
-            if (name != "patchelf" && !name.ends_with("-x-patchelf")) continue;
-            std::error_code vec;
-            for (auto vit = fs::directory_iterator(it->path(), vec);
-                 !vec && vit != fs::directory_iterator(); vit.increment(vec)) {
-                // A separate error_code: sharing the outer loop's would let a
-                // single unreadable entry set it and end the iteration, which
-                // reads as "no payload here" and silently falls through to the
-                // host tool.
-                std::error_code fec;
-                auto candidate = vit->path() / "bin" / "patchelf";
-                if (!fs::is_regular_file(candidate, fec)) continue;
-                const auto ver = vit->path().filename().string();
-                if (bestVer.empty()
-                    || version_order::compare(ver, bestVer) > 0) {
-                    bestVer = ver;
-                    bestPath = candidate.string();
-                }
-            }
-        }
-        if (!bestPath.empty()) return bestPath;
-    }
-
-    // No payload in this store. Fall back so that an older home stays
-    // verifiable, and say so -- landing here means the fields are being read
-    // by a tool that did not write them.
-    auto [rc, out] = luban::platform::run_command_capture(
-        "command -v patchelf 2>/dev/null");
-    if (rc != 0) return {};
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
-        out.pop_back();
-    }
-    if (!out.empty()) {
-        log::debug("elfcheck: no patchelf payload under {}; reading with {}",
-                   store.empty() ? scanned.string() : store, out);
-    }
-    return out;
-}
-
 // A payload that is really another home's store.
 //
 // `xim-x-mcpp/<v>/registry/data/xpkgs/...` is a complete xlings store carried
@@ -508,16 +443,16 @@ inline bool is_nested_store_root_(const std::filesystem::path& dir) {
 
 // Every ELF under DIR whose loader and libc come from different payloads.
 //
-// Reads the two fields in-process (see luban.elfread), which is what
+// Reads the two fields in-process (see luban.okelf), which is what
 // makes this affordable to run over a whole store: the previous reader forked
 // `patchelf` twice per ELF through a shell and patchelf read each file in full,
 // so a single pass over a real 73 GB home moved 56.54 GB and took two minutes.
 //
-// The fields are the same fields, deliberately: elfread reproduces patchelf's
+// The fields are the same fields, deliberately: okelf reproduces patchelf's
 // RUNPATH-over-RPATH precedence and its "no .interp means no answer" behaviour,
-// and tests/unit/test_elfread.cpp cross-checks the two readers against real
-// files. patchelf remains the writer of these fields; it is no longer required
-// to be installed in order to READ them, which used to make a missing tool
+// and tests/unit/test_okelf_read.cpp cross-checks the two readers against real
+// files. okelf is also the writer of these fields (HostPorts.elf), so no tool
+// is needed to read or to write them, which used to make a missing tool
 // indistinguishable from a clean scan.
 //
 // Shared with doctor deliberately. Report and repair have drifted three times
@@ -559,7 +494,7 @@ scan_payload_report(const std::filesystem::path& dir) {
 
         if (!it->is_regular_file(ec) || it->is_symlink(ec)) continue;
 
-        auto info = luban::elfread::read(it->path());
+        auto info = luban::okelf::read(it->path());
         if (!info) continue;                    // not an ELF we can read
         if (info->interpreter.empty()) continue; // library or static: nothing to pair
 

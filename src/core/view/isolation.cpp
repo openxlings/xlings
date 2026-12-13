@@ -4,7 +4,7 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.kit;
-import luban.elfread;
+import luban.okelf;
 import xlings.core.config;
 import xlings.core.view.scope;
 
@@ -119,7 +119,7 @@ std::expected<std::optional<luban::subos::kit::Environment>, std::string> taken(
     environment.intent.read = list_(*it, "read");
     // What its shims run, this program, starts inside too: its loader and libraries where they lie
     // outside the home and the system's directories (a build that is not static).
-    if (const auto self = luban::elfread::read(luban::platform::get_executable_path())) {
+    if (const auto self = luban::okelf::read(luban::platform::get_executable_path())) {
         std::set<fs::path> dirs;
         if (!self->interpreter.empty()) dirs.insert(fs::path(self->interpreter).parent_path());
         for (const auto& dir : self->searchPaths)

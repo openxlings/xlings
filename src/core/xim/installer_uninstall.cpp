@@ -696,23 +696,3 @@ std::string Installer::detect_platform_() {
 
 } // namespace xlings::xim
 
-namespace xlings::xim {
-
-bool patchelf_reachable() {
-    namespace fs = std::filesystem;
-    if (!luban::platform::on_linux()) return true;
-    std::error_code ec;
-    if (fs::exists(Config::paths().binDir / "patchelf", ec)) return true;
-    const char* path = std::getenv("PATH");
-    std::string_view rest = path ? path : "";
-    while (!rest.empty()) {
-        const auto c = rest.find(luban::platform::path_separator());
-        const auto dir = rest.substr(0, c);
-        if (!dir.empty() && fs::exists(fs::path(std::string(dir)) / "patchelf", ec)) return true;
-        if (c == std::string_view::npos) break;
-        rest.remove_prefix(c + 1);
-    }
-    return false;
-}
-
-}  // namespace xlings::xim

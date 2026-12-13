@@ -1,6 +1,6 @@
 # 版本拓扑与原生入口：xlings 以 ok 镜像发布的收敛方案（补充五）
 
-- 日期：2026-12-14。状态：E1 到 E7、E10 到 E12、E14 已采纳；E8、E9（改为进程内运行镜像）、E13（自有的 ELF 读写模块 okelf）、E15 待 review；验证项 V40 到 V49 见 §6。
+- 日期：2026-12-14。状态：E1 到 E7、E10 到 E12、E14 已采纳；E8、E9（改为进程内运行镜像）、E15 待 review；E13（自有的 ELF 读写模块 okelf）已采纳并已实现；验证项 V40 到 V49 见 §6。
 - 范围：xlings 本轮以原生 ok 镜像发布，PR #768 带发布版本号，按发布标准推进（E14）；版本拓扑（XVGraph）与依赖的
   绑定；xpkg 规范与 libxpkg 的配合改动；xim-pkgindex 的文档在 libxpkg 发布之后更新。luban 本轮以配合为主
   （D89 的边界不变）。
@@ -71,7 +71,7 @@
 | E10 | **升级**：`xlings self update` 取新版本的包（ok 镜像与入口），装进 store，切换活动版本，重写 `xlings` 的 shim 记录；入口文件的替换是原子的（`atomic_replace_executable`）。旧版本作为包保留到 GC，回退就是 `xlings use xlings <ver>`。旧客户端的 `self update` 所取的归档，名字与目录约定不变，归档里的 `bin/xlings` 是新版本的单文件；它在第一次运行时完成迁移（E12） | 在入口里写死镜像路径：每次升级都要改入口；为 ok 形态另起归档名：旧客户端升级不到 | 已采纳 |
 | E11 | **范围**：本轮实现 E1 到 E10；luban 只做配合（根会话已经在 luban 实现；xlings 侧删除根会话的组装放在 okb 发布之后，见 §7）；xim-pkgindex 的文档与检查规则在 libxpkg 发布之后更新 | 同时改 luban 的根会话：会与 okb 发布争用同一条关键路径 | 已采纳 |
 | E12 | **home 格式**：shim 记录、XVGraph 的索引、绑定视图、`[bindings]` 都是派生状态或新增的键；旧客户端读到的 home 仍然可用（它忽略新文件，按旧逻辑分发）；`layout` 不上升。新增格式步骤 `version-graph`：首次运行时从现有的登记与 `.xlings-resolution.json` 建出 XVGraph 的索引、绑定视图与 shim 记录，幂等，并留有记录 | 上升 `layout`：旧客户端会被拒绝，回退变得困难 | 已采纳 |
-| E13 | **自有的 ELF 读写模块 `luban.okelf`，取代 patchelf**：base 的 `libs/elfread` 扩展为模块 `luban.okelf`（取代 `luban.elfread`，使用方本轮一并迁移），在进程内读写 ELF，并以同一个核心读取 ok 镜像（ok 镜像是带 openkal 笔记的 ELF 共享对象）。写操作按 xlings 与 libxpkg 用到的集合：解释器、RPATH/RUNPATH（设置、追加、删除、收缩、强制为 DT_RPATH）、soname、DT_NEEDED（添加、删除、替换）；读操作是这些字段与 ok 镜像的笔记。ok 镜像只读不改（签名覆盖它的字节，它的名字由运行器解析）。每次写入先写临时文件，重新读取并校验结构与字段之后才原子替换，失败时原文件不变。规模 3,000 行以内。libxpkg 经宿主端口（`HostPorts`）使用它，`elfpatch` 不再查找 patchelf；xpkg 的钩子环境增加 `elf` 接口，配方不必再直接调用 patchelf。xlings 不再自动安装 `xim:patchelf`；它仍是索引里的普通包，声明了它的配方照常可用 | 继续调用外部的 patchelf：一个启动依赖、逐文件的进程，以及已知的损坏；由生态构建 patchelf（openkal-patchelf）：依赖与损坏仍在，只换了来源；把 patchelf 装入进程：GPL-3.0，且上游没有 C 接口 | 待 review |
+| E13 | **自有的 ELF 读写模块 `luban.okelf`，取代 patchelf**：base 的目录 `libs/okelf`，包与模块 `luban.okelf`（取代 `luban.elfread`，使用方本轮一并迁移），在进程内读写 ELF，并以同一个核心读取 ok 镜像（ok 镜像是带 openkal 笔记的 ELF 共享对象）。写操作按 xlings 与 libxpkg 用到的集合：解释器、RPATH/RUNPATH（设置、追加、删除、收缩、强制为 DT_RPATH）、soname、DT_NEEDED（添加、删除、替换）；读操作是这些字段与 ok 镜像的笔记。ok 镜像只读不改（签名覆盖它的字节，它的名字由运行器解析）。每次写入先写临时文件，重新读取并校验结构与字段之后才原子替换，失败时原文件不变。规模 3,000 行以内。libxpkg 经宿主端口（`HostPorts`）使用它，`elfpatch` 不再查找 patchelf；xpkg 的钩子环境增加 `elf` 接口，配方不必再直接调用 patchelf。xlings 不再自动安装 `xim:patchelf`；它仍是索引里的普通包，声明了它的配方照常可用 | 继续调用外部的 patchelf：一个启动依赖、逐文件的进程，以及已知的损坏；由生态构建 patchelf（openkal-patchelf）：依赖与损坏仍在，只换了来源；把 patchelf 装入进程：GPL-3.0，且上游没有 C 接口 | 已采纳 |
 | E14 | **PR #768 带发布版本号，以发布为目标推进**：R1 开始时把版本定为当天的 `YYYY.M.D.1`（`mcpp.toml` 与 `src/core/config.cppm` 一起改；先查 `gh release list`，避免版本已被占用）。达到发布标准（§7 的 R1 门槛）后，由所有者 review 并合入；合入之后的发布、CN 镜像、索引按 AGENTS.md 的流程进行 | 合入之后再定版本：PR 的 CI 验证不到发布物；用 `.0`：`.0` 保留给专门的正式发布，可以由所有者改定 | 已采纳 |
 | E15 | **兼容代码集中在 compat 目录**：只为旧版本存在的代码（读旧布局、旧记录、旧配方写法、旧客户端的协议）放在各包的 `compat/` 目录（xlings：`src/core/compact/` 改名为 `src/compat/`，模块 `xlings.compat`；`modules/<m>/src/compat/`；libxpkg 已有的 `xpkg-compat` 归入 `src/compat/`）。每一项在 `vYYYY_M` 命名空间里，带 `COMPAT(<起始版本> → <移除版本或 permanent>)` 标记；调用点只经 `compat::vYYYY_M::` 调用。新增检查 `tools/lint_compat.sh`：`COMPAT(` 标记只出现在 compat 目录内。本轮新增的兼容（`version-graph` 格式步骤、没有边种类的旧登记按 `bound` 读、`runner` 中省略 `@` 的旧写法）一律写在那里；现有的散落兼容代码（`main.cpp`、`shim_identity`、`doctor_detect`、`init`、`xvm/commands`、home 的旧布局读取）本轮迁入。上游移植的适配不属于这里：它在移植仓库的 `port/`（E13） | 就地标注、不集中：移除时要全仓搜索，遗漏会长期留存；按主题分散在各模块的 legacy 文件里：同一版本的兼容散在多处，无法一次删除 | 待 review |
 
@@ -241,38 +241,49 @@ xlings（`__dispatch`），由它经 base 的环境套件启动，入口本身�
 `--set-soname`；`--add-needed`、`--remove-needed`、`--replace-needed`；以及它们的 `--print-*`。读取已在
 `luban.elfread` 中，结果与 patchelf 相同由测试钉住（`print-rpath` 取 RUNPATH，否则 RPATH）。
 
-**模块。** base 的 `libs/elfread` 目录，包与模块 `luban.okelf`（包名即模块的根），只依赖标准库。分区：
+**模块。** base 的 `libs/okelf` 目录，包与模块 `luban.okelf`（包名即模块的根），只依赖标准库。分区：
 
-| 分区 | 内容 | 行数（估计） |
+| 分区 | 内容 | 行数 |
 |---|---|---|
-| `luban.okelf:read` | ELF32/ELF64、小端；文件头、程序头、节头、动态段、字符串表、笔记；`luban.elfread` 现有的读取并入 | 700 |
-| `luban.okelf:ok` | ok 镜像的识别与笔记（SPEC 12.4：要求、架构、签名、放置），它需要的镜像 | 250 |
-| `luban.okelf:edit` | 操作的接口（一次调用给出一个文件的全部改动）与语义：与 patchelf 相同的结果字段 | 350 |
-| `luban.okelf:layout` | 布局：原地改写，或新增一个装载段（下） | 1,000 |
-| `luban.okelf:verify` | 写后的校验：结构不变量与字段 | 250 |
-| `luban.okelf`（主接口）、写入与错误 | 临时文件、校验后原子替换、保留权限位；每个错误说出文件与原因 | 250 |
+| `luban.okelf:file` | 字节序下的整数读写、按范围的文件读取（不整文件读入） | 90 |
+| `luban.okelf:read` | ELF32/ELF64、两种字节序：文件头、程序头、节头、动态段、字符串表；审计用的读取（与 `patchelf --print-*` 相同的字段） | 370 |
+| `luban.okelf:ok` | ok 镜像的识别与笔记（SPEC 12.4：要求、签名、放置、触碰） | 60 |
+| `luban.okelf:edit` | 操作的接口（一次调用给出一个文件的全部改动）与结果 | 50 |
+| `luban.okelf:layout` | 布局：原地改写，或新增一个装载段（下） | 450 |
+| `luban.okelf:verify` | 写后的校验：结构不变量与字段 | 90 |
+| `luban.okelf`（主接口） | `inspect`、`edit`、`edit_many`；临时文件、校验后原子替换、保留权限位 | 160 |
 
-合计约 2,800 行，任何单个文件在 2,000 行以内。大端与 ELF32 的写入不支持（拒绝并说明）；ELF32 的读取保留（i386 的
-ok 镜像）。
+合计约 1,270 行，任何单个文件远在 2,000 行以内。写入对 ELF32 与 ELF64、小端与大端同样支持（同一段代码按文件的
+类别编码，由四种夹具覆盖）；ok 镜像只读。
+
+接口：`Edits`（`interpreter`、`rpath`：`set`/`add`/`remove`/`keep` 加 `force_rpath` 与 `shrink`、`soname`、
+`add_needed`、`remove_needed`、`replace_needed`）与 `Way`（`unchanged`、`in_place`、`new_segment`）。一处与
+patchelf 不同，且有意如此：`force_rpath` 使结果恰有一个标签 DT_RPATH，不带它则恰有一个 DT_RUNPATH（patchelf 在
+文件已有 DT_RUNPATH 时保留它）；`--add-needed` 的条目放在已有条目之前，按给出的顺序。
 
 **布局：先原地，再新段。** 按以下顺序取第一个可行的做法：
-1. **原地。** 新的值放得下：解释器不长于原段；新字符串放进 `.dynstr` 中不再被引用的旧值的位置；DT_RUNPATH 与
-   DT_RPATH 之间只改标签；删除项把其后的动态项前移；动态段末尾有多余的 DT_NULL 时用它添加一项。不改变任何段。
-2. **新的装载段。** 放不下时，在文件末尾追加一个只读的 PT_LOAD，放入新的 `.interp`、重建的 `.dynstr`
-   （旧字符串原样在前，新字符串在后，旧的偏移因此不变）、需要增长时的 `.dynamic`，以及搬过来的程序头表（多出
-   一项给这个新段，排在最后，装载段仍按地址升序）。改写 PT_INTERP、PT_DYNAMIC、PT_PHDR 与 DT_STRTAB、DT_STRSZ，
-   节头中的 `.interp`、`.dynstr`、`.dynamic` 指向新位置；`.dynsym` 与版本表中的名字偏移因旧字符串不动而仍然有效。新段的虚拟地址与文件偏移和
-   第一个 PT_LOAD 同余（`vaddr - offset` 相同），使 5.18 之前的内核按第一个装载段推算的 AT_PHDR 仍然正确；
-   地址取在所有段的末端之后，按最大页（64 KiB）对齐，避开 aarch64 与 loongarch64 的大页问题。
-3. **拒绝。** 前两者都不可行（例如末端之后的地址与偏移无法同余而不让文件增长超过上限）：不改文件，说出文件与
-   原因，安装失败于这个包（与今天 patchelf 失败时相同的路径）。
+1. **原地。** 新解释器不长于原段；动态段需要的每个字符串已在 `.dynstr` 中（在任何位置找到，作为较长字符串
+   的尾部也算：链接器共享字符串的尾部）；项目放得进动态段（删除把其后的项前移，DT_RUNPATH 与 DT_RPATH 之间
+   只改标签，多余的 DT_NULL 用来添加）。不改变任何段。新字符串不写在旧字符串之上：旧的可能是另一个字符串的尾部。
+2. **新的装载段。** 放不下的部分写进文件末尾追加的一个可读写的 PT_LOAD（动态段在装载后被装载器写入：DT_DEBUG，
+   以及 glibc 2.35 之前对指针的重定位）：搬过来的程序头表（多出一项给这个新段，紧跟最后一个装载段）、需要增长时的
+   `.dynamic`（多留三个 DT_NULL）、重建的 `.dynstr`（旧字符串原样在前，新字符串在后，旧的偏移因此不变）、放不下时的
+   `.interp`。三者各自独立：只有放不下的才搬。改写 PT_PHDR、PT_INTERP、PT_DYNAMIC 与 DT_STRTAB、DT_STRSZ，
+   节头中的 `.interp`、`.dynstr`、`.dynamic` 指向新位置；`.dynsym` 与版本表中的名字偏移因旧字符串不动而仍然有效。
+   位置分两种：由内核启动的程序（有解释器）的新段保持第一个装载段的 `vaddr - offset`（5.18 之前的内核据此推算
+   AT_PHDR），并把文件用零补到 .bss 之后；库由装载器逐段映射，新段紧接最后一段，不补。段对齐取 64 KiB，
+   不超过第一个装载段 `vaddr - offset` 所容许的对齐。
+3. **拒绝。** 文件的 ELF 结构之后还有数据（追加的归档、签名：新段会被当作它们的一部分，或它们被当作新段的）；
+   补零超过 64 MiB（.bss 很大的可执行文件）；第一个装载段的地址与偏移不同余于页；没有装载段、没有动态段或字符串表：
+   不改文件，说出文件与原因，安装失败于这个包（与 patchelf 失败时相同的路径）。
 
 不移动已有的节与段，不改变代码与数据的地址：这正是 patchelf 损坏 Go 程序的地方（它为腾出空间平移文件内容，
 Go 的链接器把段之间的关系写进了自己的元数据）。
 
-**写后校验。** 在替换之前重新读取临时文件：每个 PT_LOAD 互不重叠、按页对齐；PT_PHDR、PT_INTERP、PT_DYNAMIC
-落在某个 PT_LOAD 中；DT_STRTAB 指向的范围在装载段内；读出的解释器、搜索路径、soname、needed 与请求一致。
-任何一条不成立：丢弃临时文件，原文件不变。这延续 `elfpatch` 现有的"断言结果而不是意图"（R4）。
+**写后校验。** 在替换之前重新读取临时文件。新增的装载段：在文件内、地址与偏移同余、不与其他段重叠、是内存中最后一个；
+PT_PHDR、PT_INTERP、PT_DYNAMIC 与程序头表落在某个装载段中，且文件偏移与地址的差一致；DT_STRTAB 指向文件中的字节；
+读出的解释器、搜索路径（与它的标签）、soname、needed 与请求一致。原有的段不受判断：真实文件里有重叠或摆放特别的段，
+装载器照样装载。任何一条不成立：丢弃临时文件，原文件不变。这延续 `elfpatch` 现有的"断言结果而不是意图"（R4）。
 
 **ok 镜像。** 读取：是否为 ok 镜像、架构、要求的接口、签名是否存在、需要的镜像。改写：拒绝（"an ok image is not
 relocated: its names resolve through the runner"）。签名的验证与笔记的写入是 openkal-image（okld）的。
@@ -280,9 +291,10 @@ relocated: its names resolve through the runner"）。签名的验证与笔记�
 **libxpkg 的适配。** `HostPorts` 增加 `elf` 端口：`read(file)` 与 `edit(file, edits)`，以及批量的
 `edit_many`（宿主可以并行）。`elfpatch.lua` 的所有 `_find_tool("patchelf")` 换成这个端口（包括
 `host_link_interposer` 的 soname、needed 与 RPATH）；宿主没有提供端口时，`elfpatch` 失败并说出缺什么，不静默
-跳过。钩子环境增加 `elf.read(file)` 与 `elf.edit(file, { interpreter = ..., rpath = { set = ..., kind =
-"rpath" }, soname = ..., needed = { add = ..., remove = ..., replace = ... } })`（xpkg §6，带 `min_client`）。
-一并在 libxpkg 0.0.73 发布（与 E6 同一版本）。
+跳过。钩子环境增加模块 `elf`：`elf.read(file)`、`elf.edit(file, { interpreter = ..., rpath = { set = ..., kind =
+"rpath", shrink = true }, soname = ..., needed = { add = ..., remove = ..., replace = ... } })` 与 `elf.edit_many`
+（xpkg §6.5）。`elfpatch` 对一个文件只写一次（解释器与搜索路径一次写入，不再有两次调用的先后之分），一次调用的各个
+文件作为一批交给宿主。一并在 libxpkg 0.0.73 发布（与 E6 同一版本）。
 
 **xlings 的适配。** 实现 `HostPorts.elf`（经 `luban.okelf`）；删去自动安装 patchelf 的三处（`commands_install`、
 `bundle`、`self install`）与 `patchelf_reachable`；`closure_check` 与 `elf_same_source` 的 `locate_patchelf`
@@ -317,6 +329,8 @@ relocated: its names resolve through the runner"）。签名的验证与笔记�
 | V48 | 旧客户端经 `self update` 到单文件之后无感迁移 | 已发布版本建的 home，加上所有者的 `xlings update`，再换新二进制，分别以 root 与普通用户查询 | 归档里保留原生的完整 xlings，迁移推迟到下一次升级 |
 | V49 | okelf 在索引语料上的覆盖：原地、新段、拒绝各占多少；改写后可加载的比例；与 patchelf 的耗时对比 | 对 xim-pkgindex 中 Linux 包的全部 ELF 做与安装相同的改写（x86_64 与 aarch64），以 `<loader> --list` 检查 | 拒绝的比例不为零时，按其原因补布局（例如平移文件内容的第三条路径），并在补上之前保留这些包对 patchelf 的声明 |
 
+**V49 的结果（x86_64，一个装有 363 个载荷的 home）。** 7,796 个 ELF 文件：6,757 个走新段（改写成较长的解释器与搜索路径，无一原地：长值放不下）；拒绝 1,039 个，其中 1,026 个没有动态段（静态可执行文件，patchelf 对它们同样报错），6 个在 ELF 结构之后有数据，4 个是并非程序的固件映像，2 个没有动态字符串表，1 个 .bss 超过 64 MiB。以 `<loader> --list` 检查的 974 个文件，全部达到装载器去找共享库的那一步（没有一个因结构错误而失败）。小于 5 MB 的 1,500 个文件上，patchelf 写成 1,196 个、拒绝 304 个，与 okelf 的划分完全相同；每个文件 okelf 0.60 ms（含复制、校验与替换），patchelf 1.59 ms（含启动进程）。aarch64 的语料在 CI 上取得（`OKELF_CORPUS`）。
+
 ## 7. 实施计划与任务依赖
 
 ### 任务
@@ -330,7 +344,7 @@ relocated: its names resolve through the runner"）。签名的验证与笔记�
 | N2 | 原生入口（E8）：链接 libokrun；shim、`okrun`、门三个角色；读取记录的模块、过期时回退、`xlings` 自身的记录；入口的 libokrun 作为内置运行器节点 | xlings | N1 |
 | N3 | 单文件（E9）：自带 okb（`carried`）、`.incbin` 单元与按目标选择、首次运行（V42、V43、V47） | xlings（mcpp 有缺口时只提 issue） | N2、K3 |
 | R1 | 发布：定版本号（E14）；`release.yml` 产出三个系统的单文件、okb 包与原有归档；`quick_install`、`self update` 支持新形态；`bump_index.py` 写 `xim:xlings` 的 ok 形态；清除 OPENKAL-COEXIST；在分支上运行 `release.yml` 得到草稿发布，用 okrun 在三个系统上跑 ok 镜像的 e2e 与 `OKB-UPGRADE`（V48）。门槛：#768 的 CI 全绿，草稿发布的候选安装冒烟全绿，自我 review 完成 | xlings | N3、XC8 |
-| K1 | `luban.okelf`（base `libs/elfread`）：读、ok、操作、布局、校验；测试与语料验证（V49）；使用方从 `luban.elfread` 迁移（base、xlings、luban） | base | — |
+| K1 | `luban.okelf`（base `libs/okelf`）：读、ok、操作、布局、校验；测试与语料验证（V49）；使用方从 `luban.elfread` 迁移（base、xlings、luban）——base 与 xlings 已完成，luban 随它的 base 版本更新 | base | — |
 | K2 | libxpkg：`HostPorts.elf`、`elfpatch` 换用端口、钩子环境的 `elf` 接口与规范（随 P1 的 0.0.73） | libxpkg | K1（接口） |
 | K3 | xlings：实现端口；删去 patchelf 的自动安装与查找；文档 | xlings | K1、K2 |
 | C1 | 兼容代码集中（E15）：`src/core/compact/` 改名为 `src/compat/`，现有散落的兼容代码迁入，`tools/lint_compat.sh`；libxpkg 的兼容代码同样归入 `src/compat/`（随 P1） | xlings、libxpkg | — |

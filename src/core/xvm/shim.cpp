@@ -20,7 +20,7 @@ import xlings.core.xvm.errors;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.runner;
 import xlings.core.version_order;
-import luban.elfread;
+import luban.okelf;
 // For `project_contributions()` -- the one answer to "which project
 // declares this command". Implementation-unit import only; the xvm
 // interface stays free of xself.
@@ -900,7 +900,7 @@ std::optional<LddDelegation> ldd_delegation_(int argc, char* argv[]) {
 
     std::error_code ec;
     if (!std::filesystem::is_regular_file(target, ec) || ec) return std::nullopt;
-    auto info = luban::elfread::read(target);
+    auto info = luban::okelf::read(target);
     if (!info || info->interpreter.empty()) return std::nullopt;
 
     // The interpreter has to be runnable, or delegating would turn a working

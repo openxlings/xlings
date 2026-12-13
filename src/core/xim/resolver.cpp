@@ -11,7 +11,7 @@ import xlings.core.xim.compatibility;
 import xlings.core.log;
 import xlings.core.semver;
 import luban.platform;
-import luban.elfread;
+import luban.okelf;
 import xlings.core.profile;
 import xlings.core.xvm.db;
 import nlohmann.json;
@@ -144,8 +144,8 @@ std::string links_outside_(const fs::path& payload, const std::vector<fs::path>&
          !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         std::error_code fec;
         if (it->is_symlink(fec) || !it->is_regular_file(fec)) continue;
-        if (!luban::elfread::is_elf(it->path())) continue;
-        const auto info = luban::elfread::read(it->path());
+        if (!luban::okelf::is_elf(it->path())) continue;
+        const auto info = luban::okelf::read(it->path());
         if (!info) continue;
         auto paths = info->searchPaths;
         if (!info->interpreter.empty()) paths.push_back(info->interpreter);

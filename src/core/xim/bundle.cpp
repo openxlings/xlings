@@ -95,11 +95,6 @@ void upsert_index_(archives::Bundle& bundle, archives::BundleIndex entry) {
     else bundle.indexes.push_back(std::move(entry));
 }
 
-bool names_patchelf_(std::string_view t) {
-    return t == "patchelf" || t.ends_with(":patchelf") || t.starts_with("patchelf@")
-        || t.find(":patchelf@") != std::string_view::npos;
-}
-
 // The archive of each node, or why the recipe cannot be used on this host.
 struct Collected {
     std::vector<DownloadTask> tasks;
@@ -207,13 +202,6 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
         }
         targetVec.push_back(match->canonicalName + (match->version.empty() ? "" : "@" + match->version));
     }
-    // An install on a Linux host without patchelf takes xim:patchelf first
-    // (it relocates the payloads), so the bundle carries it for such a host.
-    if (platform == "linux" && std::ranges::none_of(targets, names_patchelf_)) {
-        if (auto tool = catalog->resolve_target("xim:patchelf", platform))
-            targetVec.insert(targetVec.begin(), tool->canonicalName + "@" + tool->version);
-    }
-
     auto plan = resolve(*catalog, targetVec, platform, {}, arch);
     if (!plan || plan->has_errors()) {
         stream.emit(ErrorEvent{

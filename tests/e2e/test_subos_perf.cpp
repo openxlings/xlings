@@ -5,7 +5,7 @@ import xlings.test.support.presenter;
 import std;
 import nlohmann.json;
 import luban.platform;
-import luban.elfread;
+import luban.okelf;
 import luban.subos.caps;
 import luban.subos.ports;
 import luban.subos.spec;
@@ -27,7 +27,7 @@ using Json = nlohmann::json;
 namespace {
 
 bool static_candidate() {
-    const auto elf = luban::elfread::read(tk::xlings_binary());
+    const auto elf = luban::okelf::read(tk::xlings_binary());
     return elf && elf->interpreter.empty();
 }
 

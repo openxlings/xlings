@@ -1442,14 +1442,6 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     binDir + std::string(1, luban::platform::path_separator()) + curPath);
                 curPath = binDir + std::string(1, luban::platform::path_separator()) + curPath;
             }
-            // The patchelf this plan installs is the one the later nodes are
-            // relocated with -- from its payload, since a home that was
-            // never initialised has no shim for it. (One the user removed
-            // is not used: only this plan's.)
-            if (node.name == "patchelf" && std::filesystem::is_regular_file(ctx.install_dir / "bin" / "patchelf")) {
-                luban::platform::set_env_variable("PATH", (ctx.install_dir / "bin").string()
-                    + std::string(1, luban::platform::path_separator()) + curPath);
-            }
             // elfpatch decides what would change before it looks for a tool
             // (design 2026-11-27 §9.3, libxpkg 0.0.68): files to relocate and
             // no tool to do it is a failed install, said with how to get the

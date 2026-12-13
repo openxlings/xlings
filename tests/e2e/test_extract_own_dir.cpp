@@ -73,18 +73,6 @@ E2E ExtractOwnDir__AFlatArchiveSeesOnlyItsOwnFiles{"ExtractOwnDir.AFlatArchiveSe
     auto server = tk::fixture::Server::start(served);
     expect(fatal(static_cast<bool>(server))) << server.error();
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
-    tk::write_file(primary / "pkgs" / "p" / "patchelf.lua", R"LUA(
-package = {
-    spec = '1', name = 'patchelf', type = 'package', archs = {'x86_64', 'aarch64'},
-    xpm = { linux = { ['0.18.0'] = {} }, macosx = { ['0.18.0'] = {} }, windows = { ['0.18.0'] = {} } },
-}
-import('xim.libxpkg.pkginfo')
-function install()
-    os.mkdir(pkginfo.install_dir())
-    io.writefile(path.join(pkginfo.install_dir(), 'marker'), 'x')
-    return true
-end
-)LUA");
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     flat_(index, served, server->url(), "flata", "cp");
     flat_(index, served, server->url(), "flatb", "mv");

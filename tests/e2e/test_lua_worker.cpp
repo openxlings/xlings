@@ -3,7 +3,7 @@ import std;
 import mcpplibs.xpkg.executor;
 import luban.subos.worker;
 import xlings.core.xim.lua_protocol;
-import luban.elfread;
+import luban.okelf;
 import nlohmann.json;
 import luban.hostdoor;
 import mcpplibs.os;
@@ -282,7 +282,7 @@ E2E LuaWorker__UndeclaredPayloadlessConfigRemovalRunsWithoutASandbox{"LuaWorker.
 }};
 
 E2E LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly{"LuaWorker.RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
-    const auto runtime = luban::elfread::read(tk::xlings_binary());
+    const auto runtime = luban::okelf::read(tk::xlings_binary());
     expect(fatal(static_cast<bool>(runtime)));
     if (runtime->interpreter.empty())
         skip((std::ostringstream{} << "static entry has no PT_INTERP alias to exercise").str());
@@ -327,7 +327,7 @@ E2E LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonl
     fs::create_directories(entry.parent_path());
     tk::place_entry(entry);
     tk::write_file(entry, entry_bytes);
-    const auto patched = luban::elfread::read(entry);
+    const auto patched = luban::okelf::read(entry);
     expect(fatal(static_cast<bool>(patched)));
     expect(fatal(eq(patched->interpreter, replacement)));
     auto environment = home.env();

@@ -160,32 +160,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
 
     auto platform = detect_platform();
     std::vector<std::string> targetVec(targets.begin(), targets.end());
-    std::optional<std::size_t> relocationTool;
-    bool injectedRelocationTool = false;
-    // A payload linked against the xlings glibc is relocated with patchelf at
-    // install (elfpatch). A host without one -- a fresh root, a minimal
-    // container -- used to get every such payload installed UNPATCHED and
-    // reported as installed (design part 2 §2.4 G1b). The static upstream
-    // build comes first instead.
-    if (luban::platform::on_linux()) {
-        const auto asked = std::ranges::find_if(targetVec, [](const std::string& t) {
-            return t == "patchelf" || t.ends_with(":patchelf") || t.starts_with("patchelf@")
-                || t.find(":patchelf@") != std::string::npos;
-        });
-        // A view installs nothing itself (the store's payloads are relocated
-        // already; root's store-add brings what it needs).
-        if (!dryRun && !targetVec.empty() && Config::paths().systemLayer.empty() && !patchelf_reachable()) {
-            if (asked == targetVec.end()) {
-                log::info("payloads are relocated with patchelf and this host has none: "
-                          "installing xim:patchelf first");
-                targetVec.insert(targetVec.begin(), "xim:patchelf");
-                relocationTool = 0;
-                injectedRelocationTool = true;
-            } else {
-                relocationTool = static_cast<std::size_t>(asked - targetVec.begin());
-            }
-        }
-    }
     std::vector<PackageMatch> requestedMatches;
     // C2 (#366 UX): allow at most one on-demand index refresh per install call.
     bool refreshedForMissing = false;
@@ -477,9 +451,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         // One match per request, in request order, so the count so far is
         // this request's index.
-        if (report && (!injectedRelocationTool || !requestedMatches.empty()) &&
-            requestedMatches.size() - static_cast<std::size_t>(injectedRelocationTool) < report->size()) {
-            auto& entry = (*report)[requestedMatches.size() - static_cast<std::size_t>(injectedRelocationTool)];
+        if (report && requestedMatches.size() < report->size()) {
+            auto& entry = (*report)[requestedMatches.size()];
             entry.namespaceName = match->namespaceName;
             entry.name = match->name;
             entry.version = match->version;
@@ -506,7 +479,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                                        .hint = "sudo xlings self doctor"});
                 return 1;
             }
-            const auto first = static_cast<std::size_t>(injectedRelocationTool);
             // What the system's scope took in, configuration included.
             const auto configured = [&] {
                 auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(
@@ -516,9 +488,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             }();
             std::vector<std::size_t> provided;
             std::vector<std::string> missing;
-            for (std::size_t i = first; i < requestedMatches.size(); ++i) {
+            for (std::size_t i = 0; i < requestedMatches.size(); ++i) {
                 auto& m = requestedMatches[i];
-                const std::size_t asked_at = i - first;
+                const std::size_t asked_at = i;
                 const bool versioned = asked_at < targets.size() && targets[asked_at].find('@') != std::string::npos;
                 if (const auto it = system->workspace.active.find(m.name); it != system->workspace.active.end()
                     && (!versioned || xvm::version_key_matches(m.version, it->second))) {
@@ -547,7 +519,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                       && !stamped_incomplete(payload)))
                     missing.push_back(m.canonicalName + "@" + m.version);
             }
-            if (provided.size() == requestedMatches.size() - first) {
+            if (provided.size() == requestedMatches.size()) {
                 for (const auto i : provided)
                     log::println("{} {} is provided by the system -- another version: xlings install {}@<version>",
                                  requestedMatches[i].name, requestedMatches[i].version, requestedMatches[i].name);
@@ -618,18 +590,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         report_unsupported_(plan.unsupported, stream);
         return 1;
     }
-
-    if (relocationTool) {
-        const auto& tool = requestedMatches[*relocationTool];
-        auto ordered = require_install_tool(plan, node_key_(tool));
-        if (!ordered) {
-            stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput,
-                .message = "cannot bootstrap payload relocation: " + ordered.error(), .recoverable = false });
-            return 1;
-        }
-    }
-    if (injectedRelocationTool)
-        requestedMatches.erase(requestedMatches.begin());
 
     // -g: register versions/workspace in global scope so tools work outside project dir
     if (forceGlobal) {
