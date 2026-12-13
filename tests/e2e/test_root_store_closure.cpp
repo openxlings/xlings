@@ -6,7 +6,7 @@ import nlohmann.json;
 import xlings.core.config;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
-import xlings.core.subos.root_view;
+import luban.subos.root_view;
 import luban.subos.rootfs;
 import luban.subos.roles;
 import luban.subos.session;
@@ -23,7 +23,7 @@ namespace fs = std::filesystem;
 namespace p = luban::platform;
 namespace session = luban::subos::session;
 namespace closure = xlings::subos_root::store_closure;
-namespace view = xlings::subos_root::root_view;
+namespace view = luban::subos::root_view;
 
 namespace {
 // The view of a scope: its plan, carried out.

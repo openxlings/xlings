@@ -30,7 +30,7 @@ import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
-import xlings.core.subos.root_view;
+import luban.subos.root_view;
 import luban.subos.roles;
 import luban.subos.door;
 import luban.subos.root_etc;
@@ -45,7 +45,7 @@ import luban.platform.stream;
 namespace xlings::subos::sandbox {
 
 // A running root view brought to its scope's next plan (an install inside the root changed it).
-std::expected<void, std::string> refresh_root_view_(subos_root::root_view::View& view, std::span<const int, 3> target) {
+std::expected<void, std::string> refresh_root_view_(luban::subos::root_view::View& view, std::span<const int, 3> target) {
     auto inputs = subos_root::store_closure::inputs_of(view.owner());
     if (!inputs) return std::unexpected("root refresh failed: " + inputs.error());
     auto plan = subos_root::store_closure::view_plan(*inputs);
@@ -693,7 +693,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     }
 
     struct RootViewLifetime {
-        std::shared_ptr<subos_root::root_view::View> view;
+        std::shared_ptr<luban::subos::root_view::View> view;
         bool transferred { false };
         ~RootViewLifetime() {
             if (view && !transferred)
@@ -914,7 +914,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                                        .recoverable = false});
                 return kFail;
             }
-            auto prepared = subos_root::root_view::prepare(*plan);
+            auto prepared = luban::subos::root_view::prepare(*plan);
             if (!prepared) {
                 stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = prepared.error(),
                                        .recoverable = false});
@@ -1636,7 +1636,7 @@ int supervise_detached() {
     return luban::subos::session::supervise_started(subos::home_view(), [](luban::subos::session::Launch& launch)
                                           -> std::expected<void, std::string> {
         if (launch.root_view.is_null()) return {};
-        auto view = subos_root::root_view::adopt(launch.root_view);
+        auto view = luban::subos::root_view::adopt(launch.root_view);
         if (!view) return std::unexpected(view.error());
         launch.refresh_root = [view = *view](std::span<const int, 3> target) { return refresh_root_view_(*view, target); };
         launch.finalize_root = [view = *view] { view->close(); };

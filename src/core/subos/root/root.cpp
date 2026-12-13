@@ -17,7 +17,7 @@ import luban.subos.boot;
 import luban.subos.home_view;
 import luban.subos.library_cache;
 import xlings.core.subos.store_closure;
-import xlings.core.subos.root_view;
+import luban.subos.root_view;
 import xlings.store;
 import xlings.core.xim.retention;
 
@@ -228,7 +228,7 @@ std::expected<bool, std::string> refresh_cache(const fs::path& home, std::string
     auto plan = store_closure::view_plan(*scope);
     if (!plan)
         return std::unexpected(plan.error());
-    auto view = root_view::prepare(*plan);
+    auto view = luban::subos::root_view::prepare(*plan);
     if (!view)
         return std::unexpected(view.error());
     const auto result = luban::subos::library_cache::refresh(tree, {home}, name, (*view)->bindings());

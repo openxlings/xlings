@@ -3,7 +3,7 @@ import std;
 import nlohmann.json;
 import xlings.core.home.evidence;
 import xlings.core.subos.store_closure;
-import xlings.core.subos.root_view;
+import luban.subos.root_view;
 import luban.subos.rootfs;
 
 import mcpplibs.mtest;
@@ -13,7 +13,7 @@ namespace cap = luban::testkit::cap;
 namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace closure = xlings::subos_root::store_closure;
-namespace view = xlings::subos_root::root_view;
+namespace view = luban::subos::root_view;
 
 namespace {
 // The view of a scope: its plan, carried out.
