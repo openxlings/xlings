@@ -8,7 +8,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import luban.subos.home_view;
 import luban.subos.policy;
 import xlings.subos.caps;
@@ -218,7 +218,7 @@ UTest IntentEq__TheCompiledSandboxIsByteIdenticalToTheRecordedGolden{"IntentEq.T
     expect(fatal(ge(all.size(), 500u)));
     std::vector<std::string> lines;
     for (const auto& c : all)
-        lines.push_back(std::format("{}\t{}\t{}", c.name, summary(c.result), xlings::sha256::hex(c.result.dump())));
+        lines.push_back(std::format("{}\t{}\t{}", c.name, summary(c.result), luban::sha256::hex(c.result.dump())));
     if (const char* w = std::getenv("XLINGS_INTENT_GOLDEN_WRITE"); w && std::string_view(w) == "1") {
         fs::create_directories(golden_path().parent_path());
         std::ofstream out(golden_path(), std::ios::binary);

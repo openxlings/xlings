@@ -52,16 +52,16 @@ import xlings.core.profile;
 import xlings.runtime;
 import nlohmann.json;
 import xlings.i18n;
-import xlings.platform;
-import xlings.platform.target;
-import xlings.libs.tinyhttps;
+import luban.platform;
+import luban.platform.target;
+import luban.http;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.lock;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.shim;
 import xlings.core.profile;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 import xlings.core.version_order;
 import xlings.core.semver;
 import xlings.core.destructive_log;
@@ -313,7 +313,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
 }
 
 std::string detect_platform() {
-    return std::string(xlings::platform::build_os());
+    return std::string(luban::platform::build_os());
 }
 
 bool index_refresh_cooldown_elapsed() {
@@ -348,14 +348,14 @@ int cmd_why(const std::string& target, const std::string& dep,
     // than one, and "which one did you mean" is better answered by showing
     // both than by picking.
     std::vector<fs::path> records;
-    for (const auto& pkgDir : platform::dir_entries(store)) {
+    for (const auto& pkgDir : luban::platform::dir_entries(store)) {
         if (!pkgDir.is_directory()) continue;
         const auto storeName = pkgDir.path().filename().string();
         // `<ns>-x-<name>`; match the name half.
         auto marker = storeName.find("-x-");
         if (marker == std::string::npos) continue;
         if (storeName.substr(marker + 3) != bare) continue;
-        for (const auto& verDir : platform::dir_entries(pkgDir.path())) {
+        for (const auto& verDir : luban::platform::dir_entries(pkgDir.path())) {
             auto rec = verDir.path() / ".xlings-resolution.json";
             if (fs::is_regular_file(rec, ec)) records.push_back(rec);
         }
@@ -371,7 +371,7 @@ int cmd_why(const std::string& target, const std::string& dep,
     }
 
     for (const auto& recPath : records) {
-        auto content = platform::read_file_to_string(recPath.string());
+        auto content = luban::platform::read_file_to_string(recPath.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded()) continue;
         // `stdout` named explicitly. Stream-less `std::println("{}", x)`
@@ -463,7 +463,7 @@ std::string install_targets_payload_(std::span<const InstallTargetReport_> targe
 }
 
 int install_(std::span<const std::string> targets, bool yes, bool noDeps,
-             EventStream& stream, bool forceGlobal, CancellationToken* cancel,
+             EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel,
              bool dryRun, bool useAfterInstall, bool reconfig,
              std::vector<InstallTargetReport_>* report);
 
@@ -591,13 +591,13 @@ int cmd_install_step(std::span<const std::string> targets, std::string_view subo
     const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
     std::string prevOverride;
     if (scoped) {
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", std::string(subos));
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", std::string(subos));
         prevOverride = Config::set_active_subos_override(std::string(subos));
     }
     const int rc = cmd_install(targets, /*yes=*/true, /*noDeps=*/false, step);
     if (scoped) {
         (void)Config::set_active_subos_override(prevOverride);
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
     }
     return rc;
 }
@@ -681,7 +681,7 @@ DownloadProgressSink download_progress_sink(EventStream& stream, std::string str
     };
 }
 
-int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, EventStream& stream, bool forceGlobal, CancellationToken* cancel, bool dryRun, bool useAfterInstall, bool* allInStore, bool reconfig) {
+int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel, bool dryRun, bool useAfterInstall, bool* allInStore, bool reconfig) {
     std::vector<InstallTargetReport_> report;
     report.reserve(targets.size());
     for (const auto& target : targets) {
@@ -712,7 +712,7 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
 }
 
 int install_(std::span<const std::string> targets, bool yes, bool noDeps,
-             EventStream& stream, bool forceGlobal, CancellationToken* cancel,
+             EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel,
              bool dryRun, bool useAfterInstall, bool reconfig,
              std::vector<InstallTargetReport_>* report) {
     // An emulated build installs emulated packages -- correctly, since they
@@ -720,13 +720,13 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // then runs under Rosetta / WOW64 / qemu. The user is the only one who can
     // decide to switch, and cannot decide if nobody says it. Said at install
     // time because that is when the cost is being incurred.
-    if (platform::is_emulated()) {
+    if (luban::platform::is_emulated()) {
         // warn-ok: a fact about this machine, said once; nothing is decided by it
         log::warn("this xlings is a {} build running on {} hardware; packages "
                   "will match the build, not the machine. A native {} release "
                   "avoids the emulation.",
-                  platform::build().arch, platform::host().arch,
-                  platform::host().str());
+                  luban::platform::build().arch, luban::platform::host().arch,
+                  luban::platform::host().str());
     }
 
     // A named subos that does not exist (XLINGS_ACTIVE_SUBOS mistyped, a
@@ -798,7 +798,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // container -- used to get every such payload installed UNPATCHED and
     // reported as installed (design part 2 §2.4 G1b). The static upstream
     // build comes first instead.
-    if constexpr (platform::is_linux) {
+    if constexpr (luban::platform::is_linux) {
         const auto asked = std::ranges::find_if(targetVec, [](const std::string& t) {
             return t == "patchelf" || t.ends_with(":patchelf") || t.starts_with("patchelf@")
                 || t.find(":patchelf@") != std::string::npos;
@@ -1140,7 +1140,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             const auto first = static_cast<std::size_t>(injectedRelocationTool);
             // What the system's scope took in, configuration included.
             const auto configured = [&] {
-                auto doc = nlohmann::json::parse(platform::read_file_to_string(
+                auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(
                     (luban::subos::HomeView{system->home}.instance(system->scope) / ".xlings.json").string()), nullptr, false);
                 const auto c = doc.is_object() ? doc.value("configured", nlohmann::json::object()) : nlohmann::json::object();
                 return c.is_object() ? c : nlohmann::json::object();
@@ -1208,7 +1208,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                                                "add " + list + " to the system's store", WhenNobodyCanAnswer::Proceed, &rc))
                         return rc;
                 }
-                std::vector<std::string> argv{platform::get_executable_path().string(), "__store-add"};
+                std::vector<std::string> argv{luban::platform::get_executable_path().string(), "__store-add"};
                 argv.insert(argv.end(), missing.begin(), missing.end());
                 const int rc = subos::door::elevate(view, argv, "adding " + list + " to the system's store");
                 if (rc != 0) {
@@ -1913,7 +1913,7 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
             std::error_code rec_ec;
             if (std::filesystem::is_regular_file(record, rec_ec)) {
                 auto doc = nlohmann::json::parse(
-                    platform::read_file_to_string(record.string()), nullptr, false);
+                    luban::platform::read_file_to_string(record.string()), nullptr, false);
                 if (!doc.is_discarded() && doc.contains("deps")
                     && doc["deps"].is_array()) {
                     for (const auto& d : doc["deps"]) {
@@ -1978,7 +1978,7 @@ std::string script_naming_(const std::filesystem::path& consumer,
             --budget;
             const auto size = it->file_size(fec);
             if (fec || size == 0 || size > (1u << 20)) continue;
-            auto text = platform::read_file_to_string(it->path().string());
+            auto text = luban::platform::read_file_to_string(it->path().string());
             if (text.starts_with("\x7f" "ELF") || text.find('\0') != std::string::npos) continue;
             if (text.find(needle) != std::string::npos) return it->path().string();
         }
@@ -2060,7 +2060,7 @@ RemovalCheck removal_check(PackageCatalog& catalog,
         const auto record = consumerDir / ".xlings-resolution.json";
         if (fs::is_regular_file(record, rec_ec)) {
             auto doc = nlohmann::json::parse(
-                platform::read_file_to_string(record.string()), nullptr, false);
+                luban::platform::read_file_to_string(record.string()), nullptr, false);
             if (!doc.is_discarded() && doc.contains("deps") && doc["deps"].is_array()) {
                 for (const auto& d : doc["deps"]) {
                     if (!d.is_object()) continue;
@@ -2546,14 +2546,14 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                 const auto store = Config::paths().dataDir / "xpkgs";
                 std::error_code pec;
                 if (fs::is_directory(store, pec)) {
-                    for (const auto& pkgDir : platform::dir_entries(store)) {
+                    for (const auto& pkgDir : luban::platform::dir_entries(store)) {
                         if (!pkgDir.is_directory()) continue;
                         const auto storeName = pkgDir.path().filename().string();
                         auto marker = storeName.find("-x-");
                         if (marker == std::string::npos) continue;
                         if (storeName.substr(marker + 3) != bareName) continue;
                         for (const auto& verDir :
-                             platform::dir_entries(pkgDir.path())) {
+                             luban::platform::dir_entries(pkgDir.path())) {
                             if (!verDir.is_directory()) continue;
                             if (payload_has_content(verDir.path())) {
                                 payloadOnDisk = true;
@@ -2886,7 +2886,7 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
         }
         nlohmann::json state(nlohmann::json::value_t::discarded);
         try {
-            state = nlohmann::json::parse(platform::read_file_to_string(statePath.string()), nullptr, false);
+            state = nlohmann::json::parse(luban::platform::read_file_to_string(statePath.string()), nullptr, false);
         } catch (const std::exception&) {}
         if (state.is_discarded() || !state.is_object()) {
             stream.emit(ErrorEvent{
@@ -3046,13 +3046,13 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
     // then runs under Rosetta / WOW64 / qemu. The user is the only one who can
     // decide to switch, and cannot decide if nobody says it. Said at install
     // time because that is when the cost is being incurred.
-    if (platform::is_emulated()) {
+    if (luban::platform::is_emulated()) {
         // warn-ok: a fact about this machine, said once; nothing is decided by it
         log::warn("this xlings is a {} build running on {} hardware; packages "
                   "will match the build, not the machine. A native {} release "
                   "avoids the emulation.",
-                  platform::build().arch, platform::host().arch,
-                  platform::host().str());
+                  luban::platform::build().arch, luban::platform::host().arch,
+                  luban::platform::host().str());
     }
     Config::reload_state();
 
@@ -3126,7 +3126,7 @@ ScopedSubosOverride::ScopedSubosOverride(std::string name)
     // what the activation path re-reads for itself. Same pairing subos.cpp
     // uses for the same reason.
     prevEnv_ = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-    platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
     prevOverride_ = Config::set_active_subos_override(std::move(name));
     // No second reload here any more.
     //
@@ -3166,7 +3166,7 @@ ScopedSubosOverride::~ScopedSubosOverride() {
     // `global_subos_name_()` and `resolve_subos_scope_()` consult the override
     // FIRST. The explicit call was a duplicate of the inner one.
     try {
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv_);
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv_);
         (void)Config::set_active_subos_override(prevOverride_);
     } catch (const std::exception& e) {
         log::debug("ScopedSubosOverride: restore failed: {}", std::string(e.what()));
@@ -3409,7 +3409,7 @@ nlohmann::json payload_state_(const std::filesystem::path& dir, int recipeRevisi
     namespace fs = std::filesystem;
     std::error_code ec;
     const bool there = !dir.empty() && fs::is_directory(dir, ec);
-    const bool linked = there && platform::dir_link_target(dir).has_value();
+    const bool linked = there && luban::platform::dir_link_target(dir).has_value();
     const int installed = there ? stamped_revision(dir) : kRevisionUnrecorded;
     const bool complete = there && payload_has_content(dir) && !stamped_incomplete(dir);
     const bool current = complete && !payload_revision_verdict(dir, recipeRevision).stale;
@@ -3872,7 +3872,7 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
         auto tmpFile = pkgsDir / filename;
         fs::create_directories(pkgsDir);
         if (fs::exists(tmpFile)) fs::remove(tmpFile);
-        if (!tinyhttps::fetch_to_file(fileOrUrl, tmpFile)) {
+        if (!luban::http::fetch_to_file(fileOrUrl, tmpFile)) {
             log::error("download failed: {}", fileOrUrl);
             return 1;
         }

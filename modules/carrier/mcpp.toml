@@ -21,7 +21,7 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-libs     = { path = "../libs" }
-platform = { path = "../platform" }
-runtime  = { path = "../runtime" }
+luban.sha = { path = "../../base/libs/sha" }
+luban.platform = { path = "../../base/platform" }
+luban.runtime  = { path = "../../base/libs/runtime" }
 xlings.subos    = { path = "../subos" }

@@ -3,9 +3,9 @@ module xlings.carrier.wsl2;
 import std;
 import xlings.carrier;
 import nlohmann.json;
-import xlings.libs.sha256;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.sha.sha256;
+import luban.platform;
+import luban.platform.stream;
 import luban.subos.home_view;
 
 namespace xlings::carrier::wsl2 {
@@ -16,7 +16,7 @@ namespace {
 // the seam the tests use to run this carrier's lifecycle against a stand-in.
 std::optional<fs::path> wsl_exe() {
     if (const char* seam = std::getenv("XLINGS_WSL_EXE"); seam && *seam) return fs::path(seam);
-    if constexpr (!platform::is_windows) return std::nullopt;
+    if constexpr (!luban::platform::is_windows) return std::nullopt;
     const char* root = std::getenv("SystemRoot");
     const fs::path exe = fs::path(root && *root ? root : "C:\\Windows") / "System32" / "wsl.exe";
     std::error_code ec;
@@ -31,11 +31,11 @@ struct Ran {
 
 // wsl.exe answers its own commands in UTF-16 unless told otherwise.
 Ran run(const fs::path& wsl, std::vector<std::string> args) {
-    platform::set_env_variable("WSL_UTF8", "1");
+    luban::platform::set_env_variable("WSL_UTF8", "1");
     std::vector<std::string> argv{wsl.string()};
     argv.insert(argv.end(), args.begin(), args.end());
     Ran r;
-    r.rc = platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { r.out.append(bytes); });
+    r.rc = luban::platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { r.out.append(bytes); });
     return r;
 }
 
@@ -57,7 +57,7 @@ const std::string kInstall = std::string(kSetupCommand) + "   (once: WSL from th
 Probe probe(const luban::subos::HomeView&) {
     const auto wsl = wsl_exe();
     if (!wsl) {
-        if constexpr (!platform::is_windows)
+        if constexpr (!luban::platform::is_windows)
             return {.supported = false, .reason = "the wsl2 carrier exists on Windows", .route = "--carrier local"};
         return {.supported = false, .reason = "WSL is not installed", .route = std::string(kInstall)};
     }
@@ -115,7 +115,7 @@ std::expected<std::string, std::string> grant(const Endpoint& at, const fs::path
     const auto target = "/grant/" + std::string(name);
     std::vector<std::string> argv = at.launcher;
     argv.insert(argv.end(), {at.xlings, "__carrier-grant", host.string(), target, writable ? "rw" : "ro"});
-    if (const int rc = platform::run_argv(argv); rc != 0)
+    if (const int rc = luban::platform::run_argv(argv); rc != 0)
         return std::unexpected(std::format("cannot grant {} to the carrier (exit {})", host.string(), rc));
     return target;
 }
@@ -148,7 +148,7 @@ std::expected<Endpoint, std::string> ensure(const luban::subos::HomeView& home) 
     // It answers as an xlings home before it is handed out.
     std::vector<std::string> check = at.launcher;
     check.insert(check.end(), {at.xlings, "--version"});
-    if (const int rc = platform::run_argv(check); rc != 0)
+    if (const int rc = luban::platform::run_argv(check); rc != 0)
         return std::unexpected(std::format("the carrier {} was imported but its xlings does not run (exit {})", name, rc));
     return current(home, at);
 }
@@ -156,7 +156,7 @@ std::expected<Endpoint, std::string> ensure(const luban::subos::HomeView& home) 
 }  // namespace
 
 std::string distro_name(const fs::path& home) {
-    const auto digest = sha256::hex(home.lexically_normal().generic_string());
+    const auto digest = luban::sha256::hex(home.lexically_normal().generic_string());
     return "xlings-" + digest.substr(0, 12);
 }
 
@@ -231,7 +231,7 @@ int guest_grant(std::span<const std::string> args) {
         std::println(std::cerr, "cannot create {}: {}", target.string(), ec.message());
         return 1;
     }
-    return platform::run_argv({"/sbin/mount.drvfs", args[0], target.string(), "-o", args[2] == "rw" ? "rw" : "ro"});
+    return luban::platform::run_argv({"/sbin/mount.drvfs", args[0], target.string(), "-o", args[2] == "rw" ? "rw" : "ro"});
 }
 
 Carrier make() {

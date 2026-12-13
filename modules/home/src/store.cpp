@@ -2,7 +2,7 @@ module xlings.store;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::store {
 
@@ -33,7 +33,7 @@ std::expected<void, std::string> write_ledger(const fs::path& ledger,
     try {
         std::error_code ec;
         fs::create_directories(ledger.parent_path(), ec);
-        platform::write_file_atomic(ledger.string(), doc.dump(2) + "\n");
+        luban::platform::write_file_atomic(ledger.string(), doc.dump(2) + "\n");
     } catch (const std::exception& e) {
         return std::unexpected(ledger.string() + ": " + e.what());
     }
@@ -80,7 +80,7 @@ LinkWalk walk_links(const fs::path& dir) {
             out.unreadable.push_back(dir.string() + " (" + ec.message() + ")");
         return out;
     }
-    if (auto target = platform::dir_link_target(dir)) {
+    if (auto target = luban::platform::dir_link_target(dir)) {
         out.links.push_back({dir, std::move(*target)});
         return out;
     }
@@ -97,7 +97,7 @@ LinkWalk walk_links(const fs::path& dir) {
         for (auto it = fs::directory_iterator(current, dec); !dec && it != fs::directory_iterator();
              it.increment(dec)) {
             const auto& path = it->path();
-            if (auto target = platform::dir_link_target(path)) {
+            if (auto target = luban::platform::dir_link_target(path)) {
                 out.links.push_back({path, std::move(*target)});
                 continue;
             }
@@ -140,7 +140,7 @@ std::expected<RootScan, std::string> read_roots(const fs::path& data_dir) {
     if (ec) return std::unexpected(dir.string() + ": " + ec.message());
 
     for (auto& [owner, at] : entries) {
-        auto target = platform::dir_link_target(at);
+        auto target = luban::platform::dir_link_target(at);
         if (!target) {
             scan.ignored.push_back(at);
             continue;
@@ -174,7 +174,7 @@ std::expected<std::vector<Retained>, std::string> read_ledger(const fs::path& le
         if (ec) return std::unexpected(ledger.string() + ": " + ec.message());
         return std::vector<Retained>{};
     }
-    auto read = platform::read_file(ledger);
+    auto read = luban::platform::read_file(ledger);
     if (!read) return std::unexpected(ledger.string() + ": cannot be read: " + read.error().message());
     const std::string& text = *read;
     auto doc = nlohmann::json::parse(text, nullptr, false);

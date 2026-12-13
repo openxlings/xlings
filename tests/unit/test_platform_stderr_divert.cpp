@@ -2,7 +2,7 @@
 // lines on fd 2 that are diverted go to their sink, the others stay.
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mwrap.libc;
 import mcpplibs.mtest;
@@ -15,7 +15,7 @@ namespace tk = xlings::test;
 UTest PlatformStderr__ALineDivertedGoesToItsSinkAndTheOthersStay{"PlatformStderr.ALineDivertedGoesToItsSinkAndTheOthersStay", tag{"area:platform"}, clause{"LUBAN-OS-QUIET-TERMINAL"}, except{mcpplibs::mtest::platform::windows}, [] {
     std::mutex m;
     std::vector<std::string> diverted;
-    xlings::platform::divert_stderr_lines([](std::string_view l) { return l.find("imDefLkup.c") != std::string_view::npos; },
+    luban::platform::divert_stderr_lines([](std::string_view l) { return l.find("imDefLkup.c") != std::string_view::npos; },
                                           [&](std::string_view l) { std::lock_guard g(m); diverted.emplace_back(l); });
     std::fputs("Warning: imDefLkup.c,419: The application disposed a key event with 1 serial.\n", libc::stderr());
     std::fputs("a line of its own\n", libc::stderr());
@@ -34,10 +34,10 @@ UTest PlatformStderr__ALineDivertedGoesToItsSinkAndTheOthersStay{"PlatformStderr
 // the original stderr, and whoever read the window's output waited for it).
 UTest PlatformStderr__ADetachedProgramHoldsNothingOfItsStarter{"PlatformStderr.ADetachedProgramHoldsNothingOfItsStarter", tag{"area:platform"}, clause{"LUBAN-OS-QUIET-TERMINAL"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("detached-fds");
-    xlings::platform::divert_stderr_lines([](std::string_view) { return false; }, [](std::string_view) {});
+    luban::platform::divert_stderr_lines([](std::string_view) { return false; }, [](std::string_view) {});
     const auto out = home.root() / "fds.txt";
     const auto log = home.root() / "detached.log";
-    expect(fatal(static_cast<bool>(xlings::platform::spawn_detached({"/bin/sh", "-c", "ls /proc/self/fd > " + out.string()}, log))));
+    expect(fatal(static_cast<bool>(luban::platform::spawn_detached({"/bin/sh", "-c", "ls /proc/self/fd > " + out.string()}, log))));
     for (int k = 0; k < 200 && (!std::filesystem::exists(out) || std::filesystem::file_size(out) == 0); ++k)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     std::this_thread::sleep_for(std::chrono::milliseconds(50));

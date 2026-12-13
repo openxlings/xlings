@@ -2,13 +2,13 @@ module xlings.core.xim.indexfetch;
 
 import std;
 import nlohmann.json;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import xlings.core.log;
 import xlings.core.update_notice;
 import xlings.core.config;
 import xlings.core.mirror;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xim.extract;
 import xlings.core.version_order;
 
@@ -72,7 +72,7 @@ std::string download_candidates_(std::vector<std::string> urls,
     std::string want = wantSha256.empty() ? std::string{} : lower_hex_(std::string(wantSha256));
     std::string lastErr;
     for (const auto& u : urls) {
-        tinyhttps::DownloadOptions opts;
+        luban::http::DownloadOptions opts;
         opts.destFile = destFile;
         opts.urls = { u };          // one URL per call: we own the fallthrough
         opts.retryCount = 1;        // breadth over depth; don't hammer a 404
@@ -90,7 +90,7 @@ std::string download_candidates_(std::vector<std::string> urls,
         };
         if (!want.empty()) {
             opts.onVerify = [destFile, want](const std::string& url) -> std::string {
-                auto digest = sha256::hex_file(destFile);
+                auto digest = luban::sha256::hex_file(destFile);
                 if (digest && *digest == want) return {};
                 return std::format("sha256 mismatch (source {}): got {}, want {}",
                                    url, digest ? *digest : "<unreadable>", want);
@@ -102,12 +102,12 @@ std::string download_candidates_(std::vector<std::string> urls,
                 onProgress(label, total, now);
             };
         }
-        auto r = tinyhttps::download_file(opts);
+        auto r = luban::http::download_file(opts);
         if (r.success) return {};
         lastErr = r.error.empty() ? ("failed: " + u) : r.error;
         log::debug("[index] candidate failed ({}): {}", u, lastErr);
         // The next candidate writes to the same disk.
-        if (r.failure == tinyhttps::FailureKind::Local) return lastErr;
+        if (r.failure == luban::http::FailureKind::Local) return lastErr;
     }
     return lastErr.empty() ? "all candidates failed" : lastErr;
 }
@@ -162,7 +162,7 @@ std::string obtain_file(const std::string& filename, std::vector<std::string> re
         fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
         if (ec) return std::format("copy {} failed: {}", src.string(), ec.message());
         if (!wantSha.empty()) {
-            auto digest = sha256::hex_file(dest);
+            auto digest = luban::sha256::hex_file(dest);
             auto want = lower_hex_(std::string(wantSha));
             if (!digest || *digest != want)
                 return std::format("sha256 mismatch (local {}): got {}, want {}",
@@ -623,7 +623,7 @@ const std::map<std::string, IndexManifest>& load_index_pointers(std::string_view
                                   : std::string("xim-index-pointers.json");
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() /
-               std::format("xim-index-pointers.{}.{}.json", platform::get_pid(), fetched.size());
+               std::format("xim-index-pointers.{}.{}.json", luban::platform::get_pid(), fetched.size());
     std::error_code ec; fs::remove(tmp, ec);
     detail_::BaseOverride forcedStorage;
     const detail_::BaseOverride* forced = nullptr;
@@ -645,7 +645,7 @@ const std::map<std::string, IndexManifest>& load_index_pointers(std::string_view
         const bool down = err.find("Connection failed") != std::string::npos || err.find("resolve") != std::string::npos
                           || err.find("timed out") != std::string::npos
                           || err.find("Network is unreachable") != std::string::npos;
-        if (down) platform::set_env_variable("XLINGS_NET_UNREACHABLE", err.substr(0, 200));
+        if (down) luban::platform::set_env_variable("XLINGS_NET_UNREACHABLE", err.substr(0, 200));
         if (down) log::debug("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         else log::warn("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         return cache;
@@ -735,7 +735,7 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
 
     std::error_code ec;
     auto tmpRoot = fs::path(destIndexDir.string() + ".artifact." +
-                            std::to_string(platform::get_pid()));
+                            std::to_string(luban::platform::get_pid()));
     fs::remove_all(tmpRoot, ec);
     fs::create_directories(tmpRoot, ec);
     if (ec) { err = std::format("create temp dir failed: {}", ec.message()); return false; }
@@ -813,7 +813,7 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
     }
 
     auto backup = fs::path(destIndexDir.string() + ".old." +
-                           std::to_string(platform::get_pid()));
+                           std::to_string(luban::platform::get_pid()));
     fs::remove_all(backup, ec);
     if (fs::exists(destIndexDir, ec)) {
         // Preferred path: a single atomic exchange of the live dir and the staged
@@ -821,7 +821,7 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
         // SIGKILL mid-swap cannot strand the index (which previously degraded the
         // official index to a destructive git clone on the next run — see
         // .agents/docs/2026-06-30-index-artifact-git-regression-analysis.md).
-        if (platform::atomic_swap_paths(destIndexDir, stage)) {
+        if (luban::platform::atomic_swap_paths(destIndexDir, stage)) {
             // After the exchange, `stage` now holds the OLD tree — drop it.
             fs::remove_all(stage, ec);
             log::info("[index] updated from artifact {} ({}){}",
@@ -896,7 +896,7 @@ void reconcile_index_temps(const std::filesystem::path& dataDir) {
 
     for (auto& t : temps) {
         // Never touch staging owned by an in-flight xlings process.
-        if (t.pid > 0 && platform::is_process_alive(t.pid)) continue;
+        if (t.pid > 0 && luban::platform::is_process_alive(t.pid)) continue;
 
         bool baseUsable   = fs::exists(t.base / "pkgs", ec);
         bool orphanUsable = fs::exists(t.path / "pkgs", ec);

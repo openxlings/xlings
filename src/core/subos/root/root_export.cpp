@@ -11,12 +11,12 @@ import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import xlings.core.profile;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
-import xlings.libs.elfread;
+import luban.elfread;
 import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
@@ -34,7 +34,7 @@ import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
 import xlings.image;
-import xlings.platform.target;
+import luban.platform.target;
 import xlings.subos.tools;
 import xlings.subos.door;
 import xlings.subos.caps;
@@ -455,14 +455,14 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
             error_(stream, exported ? std::format("namespace export failed (exit {})", *exported) : exported.error());
             return exported ? *exported : 1;
         }
-        if (auto published = platform::rename_no_replace(scratch->path() / "output", out); !published) {
+        if (auto published = luban::platform::rename_no_replace(scratch->path() / "output", out); !published) {
             error_(stream, published.error()); return 1;
         }
         return 0;
     }
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
     if (!role_allows_(luban::subos::roles::Op::Export, name, stream)) return 1;
-    if constexpr (!platform::is_linux) {
+    if constexpr (!luban::platform::is_linux) {
         error_(stream, "exporting a root needs Linux", "export it on a Linux machine");
         return 1;
     }
@@ -512,9 +512,9 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         error_(stream, written.error(), {}, ErrorCode::Internal);
         return false;
     };
-    if (!fs::exists(entry, ec)) entry = platform::get_executable_path();
+    if (!fs::exists(entry, ec)) entry = luban::platform::get_executable_path();
     entry = fs::weakly_canonical(entry, ec);
-    if (auto info = elfread::read(entry); !info || !info->interpreter.empty()) {
+    if (auto info = luban::elfread::read(entry); !info || !info->interpreter.empty()) {
         error_(stream, entry.string() + " is not a static build; an image's xlings must run with no "
                                         "host libraries",
                std::format("use the release build of xlings (xlings install xlings), or `mcpp build --target {}`",
@@ -863,7 +863,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     }
     if (rc != 0) return 1;
     if (!rootfs_dir.empty()) {
-        if (auto published = platform::rename_no_replace(stage, out); !published) {
+        if (auto published = luban::platform::rename_no_replace(stage, out); !published) {
             error_(stream, published.error(), {}, ErrorCode::Internal);
             return 1;
         }

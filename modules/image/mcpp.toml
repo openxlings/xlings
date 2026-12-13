@@ -12,4 +12,4 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-platform = { path = "../platform" }   # xlings.platform.target (the build's architecture)
+luban.platform = { path = "../../base/platform" }   # luban.platform.target (the build's architecture)

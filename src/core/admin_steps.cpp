@@ -3,7 +3,7 @@ module xlings.core.admin_steps;
 import std;
 import nlohmann.json;
 import xlings.runtime;
-import xlings.platform;
+import luban.platform;
 import xlings.core.log;
 import xlings.core.confirm;
 import xlings.subos.door;
@@ -31,13 +31,13 @@ std::optional<Step> parse(std::string_view target) {
 
 std::string command(const Step& s) {
     std::string out;
-    for (const auto& w : s.argv) out += (out.empty() ? "" : " ") + platform::shell_quote(w);
+    for (const auto& w : s.argv) out += (out.empty() ? "" : " ") + luban::platform::shell_quote(w);
     return out;
 }
 
 std::vector<Step> pending(const fs::path& home) {
     std::vector<Step> out;
-    const auto text = platform::read_file(file_(home));
+    const auto text = luban::platform::read_file(file_(home));
     if (!text) return out;
     const auto doc = nlohmann::json::parse(*text, nullptr, false);
     if (!doc.is_array()) return out;
@@ -56,7 +56,7 @@ void record(const fs::path& home, const std::vector<Step>& steps) {
     fs::create_directories(file_(home).parent_path(), ec);
     nlohmann::json doc = nlohmann::json::array();
     for (const auto& s : steps) doc.push_back({{"why", s.why}, {"argv", s.argv}});
-    platform::write_file_atomic(file_(home).string(), doc.dump(2) + "\n");
+    luban::platform::write_file_atomic(file_(home).string(), doc.dump(2) + "\n");
 }
 
 std::size_t settle(const fs::path& home, std::vector<Step> steps, bool yes, EventStream& stream) {

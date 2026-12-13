@@ -18,10 +18,10 @@ import luban.subos.policy_store;
 import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import luban.desktop.host;
 import opensal.wlr;
 import :core;
@@ -53,7 +53,7 @@ void ask_availability_(App& a) {
             app->caps = std::move(caps);
         }
         if (!stop.stop_requested() && app->window) app->window->wake();
-        const std::string arch(platform::build_arch());
+        const std::string arch(luban::platform::build_arch());
         for (const auto& e : kEditions) {
             if (stop.stop_requested()) return;   // the window is closing
             Availability v{.known = true, .arch = arch};
@@ -74,7 +74,7 @@ void ask_availability_(App& a) {
 // could always do.
 bool can_run_(App& a) {
     std::lock_guard l(a.available_m);
-    if (!a.caps) return platform::is_linux;
+    if (!a.caps) return luban::platform::is_linux;
     const auto* s = a.caps->mode("sandbox");
     const auto* m = a.caps->mode("machine");
     return (s && s->ready) || (m && m->ready);
@@ -294,7 +294,7 @@ void make_(App& a, bool agreed) {
                             std::string(tr("luban.os.quick.make")), false, [&a] { make_(a, true); }};
         return;
     }
-    if (a.new_password[0]) o.password_hash = xlings::sha512::crypt(a.new_password, xlings::sha512::random_salt());
+    if (a.new_password[0]) o.password_hash = luban::sha512::crypt(a.new_password, luban::sha512::random_salt());
     const bool machine = a.new_mode == 1, goes_in = offer || trad ? true : chosen.goes_in;
     static constexpr std::array<std::string_view, 3> kPersist{"all", "home", "none"};
     const std::string persist(kPersist[static_cast<std::size_t>(std::clamp(a.new_persist, 0, 2))]);

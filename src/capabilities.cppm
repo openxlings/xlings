@@ -4,7 +4,7 @@ import std;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 
 namespace xlings::capabilities {
 
@@ -25,7 +25,7 @@ class InstallPackages : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
     auto execute(Params params, EventStream& stream) -> Result override;
-    auto execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result override;
+    auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
 };
 
 // Pre-flight planning entry point. Resolves targets and emits the
@@ -164,7 +164,7 @@ class SubosExec : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
     auto execute(Params params, EventStream& stream) -> Result override;
-    auto execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result override;
+    auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
 };
 
 class SubosStart : public Capability {

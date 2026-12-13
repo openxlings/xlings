@@ -1,8 +1,8 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.root_mount;
+import luban.platform;
+import luban.platform.root_mount;
 
 import mcpplibs.mtest;
 
@@ -10,8 +10,8 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace p = xlings::platform;
-namespace rm = xlings::platform::root_mount;
+namespace p = luban::platform;
+namespace rm = luban::platform::root_mount;
 using nlohmann::json;
 
 namespace {

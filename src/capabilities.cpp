@@ -1,9 +1,9 @@
 module xlings.capabilities;
 
 import std;
-import xlings.platform;
-import xlings.platform.stream;
-import xlings.platform.loopback_http;
+import luban.platform;
+import luban.platform.stream;
+import luban.platform.loopback_http;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
@@ -12,7 +12,7 @@ import xlings.core.xim.commands;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.core.xim.indexfetch;
-import xlings.libs.tinyhttps;
+import luban.http;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.inspect;
 import xlings.core.profile;
@@ -22,8 +22,8 @@ import xlings.core.home.domain_producer;
 import xlings.core.subos;
 import xlings.core.subos.sandbox;
 import xlings.core.xself;
-import xlings.platform;
-import xlings.runtime.cancellation;
+import luban.platform;
+import luban.runtime.cancellation;
 import xlings.core.utf8;
 import luban.journal;
 import luban.subos.home_view;
@@ -32,9 +32,9 @@ import xlings.core.subos.ports;
 namespace xlings::capabilities {
 
 namespace {
-tinyhttps::ProbeResult probe_loopback(std::string_view url, int socketTimeoutMs) {
-    namespace http = platform::loopback_http;
-    tinyhttps::ProbeResult result;
+luban::http::ProbeResult probe_loopback(std::string_view url, int socketTimeoutMs) {
+    namespace http = luban::platform::loopback_http;
+    luban::http::ProbeResult result;
     const auto start = std::chrono::steady_clock::now();
     const auto deadline = start + std::chrono::milliseconds(std::clamp(socketTimeoutMs, 1, 3000));
     std::error_code ec;
@@ -173,7 +173,7 @@ auto InstallPackages::execute(Params params, EventStream& stream) -> Result {
     return execute(std::move(params), stream, nullptr);
 }
 
-auto InstallPackages::execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result {
+auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     std::vector<std::string> targets;
     if (json.contains("targets") && json["targets"].is_array()) {
@@ -206,7 +206,7 @@ auto InstallPackages::execute(Params params, EventStream& stream, CancellationTo
             }
             return exit_result(*rc);
         }
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         (void)Config::set_active_subos_override(name);
     }
     return exit_result(xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global,
@@ -412,7 +412,7 @@ auto ProbeUrl::execute(Params params, EventStream& stream) -> Result {
         if (!timeout.is_number_integer() || timeout < 1 || timeout > 3000) return exit_result(2);
         socketTimeout = timeout.get<int>();
     }
-    const auto result = tinyhttps::probe_url(args.value("url", ""), socketTimeout, probe_loopback);
+    const auto result = luban::http::probe_url(args.value("url", ""), socketTimeout, probe_loopback);
     stream.emit(DataEvent{"network_probe", nlohmann::json{
         {"host", result.host}, {"status", result.status}, {"http_status", result.httpStatus},
         {"elapsed_seconds", result.elapsedSeconds}, {"proxy", result.proxy}, {"reachable", result.reachable}}.dump()});
@@ -576,7 +576,7 @@ auto ListSubosShims::execute(Params, EventStream& stream) -> Result {
     auto& p = Config::paths();
     std::vector<std::string> shims;
     if (std::filesystem::exists(p.binDir)) {
-        for (auto& e : platform::dir_entries(p.binDir)) {
+        for (auto& e : luban::platform::dir_entries(p.binDir)) {
             auto stem = e.path().stem().string();
             if (xself::is_builtin_shim(stem) || stem == "xvm-alias") continue;
             shims.push_back(std::move(stem));
@@ -898,8 +898,8 @@ std::expected<luban::subos::HomeView, std::string> scope_home_(std::string_view 
 // output must never reach it unframed, so it runs in a process of its own and
 // comes back as events.
 int run_subos_child_(std::vector<std::string> args, EventStream& stream, std::string_view kind,
-                      CancellationToken* cancel = nullptr) {
-    args.insert(args.begin(), platform::get_executable_path().string());
+                      luban::runtime::CancellationToken* cancel = nullptr) {
+    args.insert(args.begin(), luban::platform::get_executable_path().string());
     const auto base64 = [](std::string_view bytes) {
         constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         std::string encoded;
@@ -913,7 +913,7 @@ int run_subos_child_(std::vector<std::string> args, EventStream& stream, std::st
         while (encoded.size() % 4) encoded += '=';
         return encoded;
     };
-    const auto code = platform::stream::run(args, [&](std::string_view channel, std::string_view bytes) {
+    const auto code = luban::platform::stream::run(args, [&](std::string_view channel, std::string_view bytes) {
         nlohmann::json payload{{"stream", channel}, {"data", std::string(bytes)}};
         std::string content;
         try { content = payload.dump(); }
@@ -944,7 +944,7 @@ auto SubosExec::execute(Params params, EventStream& stream) -> Result {
     return execute(params, stream, nullptr);
 }
 
-auto SubosExec::execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result {
+auto SubosExec::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     std::vector<std::string> args{"subos", "exec"};
     if (json.value("temp", false)) args.push_back("--temp");

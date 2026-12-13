@@ -33,7 +33,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -41,8 +41,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -75,7 +75,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -162,7 +162,7 @@ UTest XimDownloaderTest__MetaSidecarRoundTrip{"XimDownloaderTest.MetaSidecarRoun
     auto path = tmp / "payload.tar.gz.meta";
     fs::remove(path);
 
-    xlings::tinyhttps::RemoteFileMeta meta;
+    luban::http::RemoteFileMeta meta;
     meta.ok = true;
     meta.lastModified = "Wed, 21 Oct 2015 07:28:00 GMT";
     meta.etag = "\"abc123\"";
@@ -263,19 +263,19 @@ UTest XimDownloaderTest__FailedTransferPreservesCommittedDestination{"XimDownloa
     };
     xlings::xim::DownloadTestHooks_ hooks;
     hooks.queryRemoteMeta = [](const std::string&) {
-        return xlings::tinyhttps::RemoteFileMeta{
+        return luban::http::RemoteFileMeta{
             .ok = true,
             .contentLength = 999,
         };
     };
     hooks.transferOverride = [](const std::string&, const fs::path& path) {
         std::ofstream(path) << "partial";
-        return xlings::tinyhttps::DownloadFileResult{false, "connection reset"};
+        return luban::http::DownloadFileResult{false, "connection reset"};
     };
 
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
     expect(!static_cast<bool>(result.success));
-    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
+    expect(eq(luban::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     for (const auto& entry : fs::directory_iterator(tmp)) {
         expect(!static_cast<bool>(entry.path().filename().string().contains(".part.")));
     }
@@ -289,7 +289,7 @@ UTest XimDownloaderTest__HashRejectedCandidateCommitsFallbackFromStaging{"XimDow
     fs::create_directories(tmp);
 
     const std::string goodPayload = "fallback-good-payload";
-    auto expectedHash = xlings::sha256::hex(goodPayload);
+    auto expectedHash = luban::sha256::hex(goodPayload);
     xlings::xim::DownloadTask task {
         .name = "fallback-test",
         .url = "https://mirror.test/payload.bin",
@@ -302,13 +302,13 @@ UTest XimDownloaderTest__HashRejectedCandidateCommitsFallbackFromStaging{"XimDow
     xlings::xim::DownloadTestHooks_ hooks;
     hooks.transferOverride = [&](const std::string&, const fs::path& path) {
         std::ofstream(path) << (++attempts == 1 ? "bad" : goodPayload);
-        return xlings::tinyhttps::DownloadFileResult{true, {}};
+        return luban::http::DownloadFileResult{true, {}};
     };
 
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
     expect(fatal(static_cast<bool>(result.success))) << result.error;
     expect(eq(attempts, 2));
-    expect(eq(xlings::platform::read_file_to_string(result.localFile.string()), goodPayload));
+    expect(eq(luban::platform::read_file_to_string(result.localFile.string()), goodPayload));
     for (const auto& entry : fs::directory_iterator(tmp)) {
         expect(!static_cast<bool>(entry.path().filename().string().contains(".part.")));
     }
@@ -321,13 +321,13 @@ UTest TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsW
     fs::remove_all(tmp);
     fs::create_directories(tmp);
 
-    xlings::tinyhttps::DownloadOptions options;
+    luban::http::DownloadOptions options;
     options.destFile = tmp / "payload.bin";
     options.urls = {"https://origin.test/payload.bin"};
     options.retryCount = 0;
     options.transferOverride = [](const std::string&, const fs::path& path) {
         std::ofstream(path) << "payload";
-        return xlings::tinyhttps::DownloadFileResult {
+        return luban::http::DownloadFileResult {
             .success = true,
             .bytesWritten = 7,
             .expectedBytes = 7,
@@ -337,7 +337,7 @@ UTest TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsW
         };
     };
 
-    auto result = xlings::tinyhttps::download_file(options);
+    auto result = luban::http::download_file(options);
     expect(fatal(static_cast<bool>(result.success))) << result.error;
     expect(eq(result.bytesWritten, 7));
     expect(fatal(static_cast<bool>(result.expectedBytes.has_value())));
@@ -364,7 +364,7 @@ UTest XimDownloaderTest__RejectsIncompleteReportedTransferBeforeCommit{"XimDownl
     xlings::xim::DownloadTestHooks_ hooks;
     hooks.transferOverride = [](const std::string&, const fs::path& path) {
         std::ofstream(path) << "bad";
-        return xlings::tinyhttps::DownloadFileResult {
+        return luban::http::DownloadFileResult {
             .success = true,
             .bytesWritten = 3,
             .expectedBytes = 100,
@@ -374,7 +374,7 @@ UTest XimDownloaderTest__RejectsIncompleteReportedTransferBeforeCommit{"XimDownl
     auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
     expect(!static_cast<bool>(result.success));
     expect(ne(result.error.find("wrote 3 of 100 bytes"), std::string::npos));
-    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
+    expect(eq(luban::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     fs::remove_all(tmp);
 }};
 
@@ -397,7 +397,7 @@ UTest XimDownloaderTest__ALocalWriteFailureIsReportedAsDiskFullNotAsTheSource{"X
     hooks.transferOverride = [&](const std::string&, const fs::path& path) {
         ++attempts;
         std::ofstream(path) << "trunc";   // the disk kept 5 of 100 bytes
-        return xlings::tinyhttps::DownloadFileResult {
+        return luban::http::DownloadFileResult {
             .success = true,
             .bytesWritten = 100,
             .expectedBytes = 100,
@@ -430,7 +430,7 @@ UTest XimDownloaderTest__PersistsAcceptedGetMetadataInCommittedSidecar{"XimDownl
     xlings::xim::DownloadTestHooks_ hooks;
     hooks.transferOverride = [](const std::string&, const fs::path& path) {
         std::ofstream(path) << "payload";
-        return xlings::tinyhttps::DownloadFileResult {
+        return luban::http::DownloadFileResult {
             .success = true,
             .bytesWritten = 7,
             .expectedBytes = 7,
@@ -470,16 +470,16 @@ UTest XimDownloaderTest__CancelledDownloadPreservesCommittedDestination{"XimDown
     int transfers = 0;
     xlings::xim::DownloadTestHooks_ hooks;
     hooks.queryRemoteMeta = [](const std::string&) {
-        return xlings::tinyhttps::RemoteFileMeta{
+        return luban::http::RemoteFileMeta{
             .ok = true,
             .contentLength = 999,
         };
     };
     hooks.transferOverride = [&](const std::string&, const fs::path&) {
         ++transfers;
-        return xlings::tinyhttps::DownloadFileResult{true, {}};
+        return luban::http::DownloadFileResult{true, {}};
     };
-    xlings::CancellationToken cancellation;
+    luban::runtime::CancellationToken cancellation;
     cancellation.cancel();
 
     auto result = xlings::xim::download_one(
@@ -487,7 +487,7 @@ UTest XimDownloaderTest__CancelledDownloadPreservesCommittedDestination{"XimDown
     expect(!static_cast<bool>(result.success));
     expect(eq(result.error, "cancelled"));
     expect(eq(transfers, 0));
-    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
+    expect(eq(luban::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     fs::remove_all(tmp);
 }};
 
@@ -505,7 +505,7 @@ UTest XimDownloaderTest__CommitFailureAfterBackupRestoresPreviousFile{"XimDownlo
     expect(!static_cast<bool>(xlings::xim::commit_staging_file_(
         staging, destination, error, true)));
     expect(eq(error, "injected commit failure after backup"));
-    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
+    expect(eq(luban::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     expect(static_cast<bool>(fs::exists(staging)));
     fs::remove_all(tmp);
 }};
@@ -517,12 +517,12 @@ UTest XimDownloaderTest__FileLockWaitsForOwnerAndHonorsCancellation{"XimDownload
     fs::create_directories(tmp);
     auto path = tmp / "payload.lock";
 
-    xlings::platform::FileLock owner;
+    luban::platform::FileLock owner;
     std::string error;
     expect(fatal(static_cast<bool>(owner.acquire(
         path, std::chrono::seconds{1}, {}, error)))) << error;
 
-    xlings::platform::FileLock cancelledWaiter;
+    luban::platform::FileLock cancelledWaiter;
     expect(!static_cast<bool>(cancelledWaiter.acquire(
         path, std::chrono::seconds{1}, [] { return true; }, error)));
     expect(eq(error, "cancelled while waiting for cache lock"));
@@ -531,7 +531,7 @@ UTest XimDownloaderTest__FileLockWaitsForOwnerAndHonorsCancellation{"XimDownload
         std::this_thread::sleep_for(std::chrono::milliseconds{100});
         owner.release();
     });
-    xlings::platform::FileLock waiter;
+    luban::platform::FileLock waiter;
     error.clear();
     auto start = std::chrono::steady_clock::now();
     expect(fatal(static_cast<bool>(waiter.acquire(
@@ -545,7 +545,7 @@ UTest XimDownloaderTest__FileLockWaitsForOwnerAndHonorsCancellation{"XimDownload
 UTest XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTest.FileLockSerializesIndependentProcesses", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path()
-        / std::format("xim_download_process_lock_{}", xlings::platform::get_pid());
+        / std::format("xim_download_process_lock_{}", luban::platform::get_pid());
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     auto lock_path = tmp / "payload.lock";
@@ -557,7 +557,7 @@ UTest XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTe
     // quote pair, so preserve the quotes around the executable and arguments by
     // wrapping the complete command once more.
     if constexpr (os::is_windows) command = "\"" + command + "\"";
-    auto child = xlings::platform::spawn_command(command);
+    auto child = luban::platform::spawn_command(command);
     expect(fatal(gt(child.pid, 0)));
 
     auto ready_deadline = std::chrono::steady_clock::now()
@@ -567,7 +567,7 @@ UTest XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTe
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
     }
 
-    xlings::platform::FileLock waiter;
+    luban::platform::FileLock waiter;
     std::string error;
     auto start = std::chrono::steady_clock::now();
     bool acquired = false;
@@ -576,7 +576,7 @@ UTest XimDownloaderTest__FileLockSerializesIndependentProcesses{"XimDownloaderTe
             lock_path, std::chrono::seconds{2}, {}, error);
     }
     auto waited = std::chrono::steady_clock::now() - start;
-    auto [child_status, child_output] = xlings::platform::wait_or_kill(
+    auto [child_status, child_output] = luban::platform::wait_or_kill(
         child, nullptr, std::chrono::seconds{3});
 
     expect(static_cast<bool>(fs::exists(ready_path))) << child_output;
@@ -673,7 +673,7 @@ UTest XimDownloaderTest__RecoveryRestoresBackupWhenLiveIsMissing{"XimDownloaderT
     std::string error;
     expect(fatal(static_cast<bool>(xlings::xim::recover_download_transaction_(
         destination, error)))) << error;
-    expect(eq(xlings::platform::read_file_to_string(destination.string()), "previous-good-payload"));
+    expect(eq(luban::platform::read_file_to_string(destination.string()), "previous-good-payload"));
     expect(!static_cast<bool>(fs::exists(backup)));
     expect(!static_cast<bool>(fs::exists(staging)));
     fs::remove_all(tmp);
@@ -692,7 +692,7 @@ UTest XimDownloaderTest__RecoveryKeepsLiveAndRemovesStaleBackup{"XimDownloaderTe
     std::string error;
     expect(fatal(static_cast<bool>(xlings::xim::recover_download_transaction_(
         destination, error)))) << error;
-    expect(eq(xlings::platform::read_file_to_string(destination.string()), "committed-payload"));
+    expect(eq(luban::platform::read_file_to_string(destination.string()), "committed-payload"));
     expect(!static_cast<bool>(fs::exists(backup)));
     fs::remove_all(tmp);
 }};
@@ -704,7 +704,7 @@ UTest XimDownloaderTest__RecoveryKeepsLiveAndRemovesStaleBackup{"XimDownloaderTe
 // the same translation unit.
 child file_lock_child{"file-lock-child", [](std::vector<std::string> args) {
     if (args.size() != 2) return 64;
-    xlings::platform::FileLock lock;
+    luban::platform::FileLock lock;
     std::string error;
     if (!lock.acquire(args[0], std::chrono::seconds{2}, {}, error)) {
         std::cerr << error << '\n';

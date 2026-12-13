@@ -7,9 +7,9 @@ import xlings.core.home_config;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer_source;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.stream;
-import xlings.runtime.cancellation;
+import luban.platform;
+import luban.platform.stream;
+import luban.runtime.cancellation;
 import luban.journal;
 import luban.subos.home_view;
 import xlings.subos.rootfs;
@@ -39,7 +39,7 @@ std::expected<void, std::string> directory_(const fs::path& path) {
     std::error_code ec;
     const auto status = fs::symlink_status(path, ec);
     if (ec || !fs::is_directory(status)) return std::unexpected(path.string() + ": domain path is not a real directory");
-    platform::read_symlink(path, ec);
+    luban::platform::read_symlink(path, ec);
     if (!ec) return std::unexpected(path.string() + ": domain path redirects through a link");
     return {};
 }
@@ -64,9 +64,9 @@ std::expected<void, std::string> write_(const fs::path& path, const Json& doc) {
         fs::path path;
         ~Cleanup() { std::error_code ignored; fs::remove(path / "document", ignored); fs::remove(path, ignored); }
     } cleanup{stage};
-    try { platform::write_file_atomic((stage / "document").string(), doc.dump(2)); }
+    try { luban::platform::write_file_atomic((stage / "document").string(), doc.dump(2)); }
     catch (const std::exception& error) { return std::unexpected(path.string() + ": " + error.what()); }
-    return platform::rename_no_replace(stage / "document", path);
+    return luban::platform::rename_no_replace(stage / "document", path);
 }
 std::expected<void, std::string> regular_(const fs::path& path) {
     std::error_code ec;
@@ -131,7 +131,7 @@ std::expected<void, std::string> refresh_entry(const Domain& domain, const fs::p
         const auto source = from / tool, target = domain.physicalHome / "bin" / tool;
         if (!fs::is_regular_file(source, ec)) continue;
         if (fs::is_regular_file(target, ec) && fs::file_size(source, ec) == fs::file_size(target, ec)
-            && platform::read_file_to_string(source.string()) == platform::read_file_to_string(target.string()))
+            && luban::platform::read_file_to_string(source.string()) == luban::platform::read_file_to_string(target.string()))
             continue;
         const auto staged = fs::path(target.string() + ".xlings.new");
         fs::remove(staged, ec);
@@ -167,7 +167,7 @@ std::expected<void, std::string> follow_owner_config_(const Domain& domain) {
         }
     }
     // Replaced in place (write_ publishes a new file and refuses an existing one).
-    if (changed) platform::write_file_atomic(configFile.string(), config->dump(2) + "\n");
+    if (changed) luban::platform::write_file_atomic(configFile.string(), config->dump(2) + "\n");
     return {};
 }
 
@@ -195,7 +195,7 @@ std::string index_marker_(const fs::path& dir) {
 bool copy_if_differs_(const fs::path& from, const fs::path& to) {
     std::error_code ec;
     if (fs::is_regular_file(to, ec) && fs::file_size(from, ec) == fs::file_size(to, ec)
-        && platform::read_file_to_string(from.string()) == platform::read_file_to_string(to.string()))
+        && luban::platform::read_file_to_string(from.string()) == luban::platform::read_file_to_string(to.string()))
         return true;
     const auto staged = fs::path(to.string() + ".carry");
     fs::copy_file(from, staged, fs::copy_options::overwrite_existing, ec);
@@ -298,7 +298,7 @@ void carry_owner_cache_(const fs::path& owner, const fs::path& target, const fs:
         entry["path"] = to + path.substr(from.size());
     }
     const auto text = cache.dump();
-    if (fs::is_regular_file(target / cacheName, ec) && platform::read_file_to_string((target / cacheName).string()) == text) return;
+    if (fs::is_regular_file(target / cacheName, ec) && luban::platform::read_file_to_string((target / cacheName).string()) == text) return;
     const auto staged = target / (std::string(cacheName) + ".carry");
     {
         std::ofstream out(staged, std::ios::trunc);
@@ -359,7 +359,7 @@ std::expected<void, std::string> prepare(const Domain& domain, const fs::path& e
 std::expected<std::vector<std::string>, std::string> command(const Domain& domain,
     std::span<const std::string> arguments, std::optional<OutputBinding> output,
     const domain_producer_source::Facade* source, bool runtime) {
-    if constexpr (!platform::is_linux) return std::unexpected("prefix-domain production requires Linux user namespaces");
+    if constexpr (!luban::platform::is_linux) return std::unexpected("prefix-domain production requires Linux user namespaces");
     auto checked = prefix_domain::parse(prefix_domain::serialize(domain), domain.ownerHome);
     if (!checked) return std::unexpected(checked.error());
     if (!domain.privateHome) return std::unexpected("namespace producer requires an owner-private domain");
@@ -480,7 +480,7 @@ std::expected<int, std::string> run(const Domain& domain, std::span<const std::s
                                   std::optional<OutputBinding> output, bool runtime,
                                   const std::function<void(std::string_view)>& lines,
                                   std::optional<std::chrono::milliseconds> limit) {
-    if (auto refreshed = refresh_entry(domain, platform::get_executable_path()); !refreshed)
+    if (auto refreshed = refresh_entry(domain, luban::platform::get_executable_path()); !refreshed)
         return std::unexpected(refreshed.error());
     if (auto synced = follow_owner_config_(domain); !synced) return std::unexpected(synced.error());
     // The owner's index as it is now, with its parsed cache: a system made
@@ -512,22 +512,22 @@ std::expected<int, std::string> run(const Domain& domain, std::span<const std::s
     }
     // Asked to stop (design 2026-10-21 §7.3): nothing more is started, and
     // what runs there is asked to stop too.
-    if (xlings::stop_requested()) return std::unexpected(std::string("cancelled"));
+    if (luban::runtime::stop_requested()) return std::unexpected(std::string("cancelled"));
     // What it records goes to its own home's journal, under this operation's
     // trace: the link says where (design 2026-10-21 §7.4).
     luban::journal::ops::event("link", {{"home", domain.physicalHome.string()}, {"trace", luban::journal::ops::trace()}});
     auto argv = command(domain, arguments, output, facade ? &*facade : nullptr, runtime);
     if (!argv) return std::unexpected(argv.error());
-    if (!lines) return platform::run_argv_with_timeout(*argv, limit.value_or(std::chrono::milliseconds::max()));
+    if (!lines) return luban::platform::run_argv_with_timeout(*argv, limit.value_or(std::chrono::milliseconds::max()));
     std::string pending;
-    const int rc = platform::stream::run(*argv, [&](std::string_view channel, std::string_view bytes) {
+    const int rc = luban::platform::stream::run(*argv, [&](std::string_view channel, std::string_view bytes) {
         if (channel == "stderr") { std::cerr << bytes; return; }
         pending.append(bytes);
         for (auto nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
             lines(std::string_view(pending).substr(0, nl));
             pending.erase(0, nl + 1);
         }
-    }, [] { return xlings::stop_requested(); });
+    }, [] { return luban::runtime::stop_requested(); });
     if (!pending.empty()) lines(pending);
     return rc;
 }

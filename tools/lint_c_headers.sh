@@ -7,6 +7,8 @@
 # In base/, luban/ and apps/, an #include is allowed only in:
 #   base/{subos,hostdoor,libs}/*/src/{posix,linux,macos,windows}.cpp  a base library's unit for one target, which the
 #                                              manifest selects (luban.hostdoor.host)
+#   base/platform/src/                         the platform module: system headers and calls
+#                                              (tools/lint_platform_branches.sh, lint_platform_headers.sh)
 #   luban/xdesk/*/src/native/                  xdesk.native.wayland / .text (xkbcommon,
 #                                              pixman, FreeType, HarfBuzz, wlroots' missing two)
 #   luban/{hal,adapters,libs}/*/src/native/   a library's binding to its platform (openhal-host)
@@ -22,6 +24,7 @@ cd "$(dirname "$0")/.."
 hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|import)' base luban apps --include='*.cpp' --include='*.cppm' --include='*.mm' \
         | grep -v '/tests/' \
         | grep -vE '^base/(subos|hostdoor|libs)/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
+        | grep -v '^base/platform/src/' \
         | grep -vE '^luban/(hal|adapters|libs)/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
         | grep -vE '^luban/xdesk/[^/]+/src/native/' \
         | grep -v '^luban/os/window/src/' \

@@ -7,7 +7,7 @@ import xlings.core.home_config;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::home::domain_producer_source {
 namespace {
@@ -17,12 +17,12 @@ bool within_(const fs::path& root, const fs::path& path) {
     return root == path || (!relative.empty() && !relative.is_absolute() && *relative.begin() != "..");
 }
 std::expected<void, std::string> readonly_(const fs::path& path) {
-    auto flags = platform::read_only_mount(path);
+    auto flags = luban::platform::read_only_mount(path);
     if (!flags || !*flags) return std::unexpected(flags ? path.string() + ": source authority is writable" : flags.error());
     return {};
 }
 std::expected<void, std::string> identity_(const fs::path& path, std::uint64_t device, std::uint64_t index) {
-    auto identity = platform::file_identity(path);
+    auto identity = luban::platform::file_identity(path);
     if (!identity || identity->device != device || identity->index != index)
         return std::unexpected(path.string() + ": source binding does not match its physical authority");
     return readonly_(path);
@@ -32,7 +32,7 @@ std::expected<void, std::string> write_(const fs::path& file, const Json& docume
     auto status = fs::symlink_status(file, ec);
     if (status.type() != fs::file_type::not_found || (ec && ec != std::errc::no_such_file_or_directory))
         return std::unexpected(file.string() + ": metadata facade output conflict");
-    try { platform::write_file_atomic(file.string(), document.dump(2)); return {}; }
+    try { luban::platform::write_file_atomic(file.string(), document.dump(2)); return {}; }
     catch (const std::exception& error) { return std::unexpected(file.string() + ": " + error.what()); }
 }
 std::expected<void, std::string> paths_(Json& data, const SourceMapping& mapping) {
@@ -70,7 +70,7 @@ std::expected<bool, std::string> reserve_slot_(const prefix_domain::Domain& doma
         if (!fs::is_directory(status)) return false;
         const auto key = relative.generic_string();
         if (!slots["slots"].contains(key)) return false;
-        const auto observed = platform::file_identity(local);
+        const auto observed = luban::platform::file_identity(local);
         const auto& proof = slots["slots"][key];
         if (!observed || !proof.is_object() || !proof.contains("device") || !proof["device"].is_number_unsigned() ||
             !proof.contains("index") || !proof["index"].is_number_unsigned() || proof["device"] != observed->device ||
@@ -87,7 +87,7 @@ std::expected<bool, std::string> reserve_slot_(const prefix_domain::Domain& doma
             if (!fs::create_directory(path, ec) || ec) return std::unexpected(path.string() + ": source-slot reservation conflict");
         } else if (ec || !fs::is_directory(status)) return std::unexpected(path.string() + ": source-slot parent redirects or is not a directory");
     }
-    const auto identity = platform::file_identity(local);
+    const auto identity = luban::platform::file_identity(local);
     if (!identity) return std::unexpected(local.string() + ": cannot observe reserved source-slot identity");
     slots["slots"][relative.generic_string()] = {{"device", identity->device}, {"index", identity->index}};
     return true;
@@ -142,7 +142,7 @@ std::expected<Facade, std::string> prepare(const prefix_domain::Domain& domain, 
     result.mapping.physicalHome = *domain.systemSource;
     result.mapping.recordedHome = SOURCE_ALIAS;
     result.mapping.logicalHome = domain.logicalHome;
-    const auto markerIdentity = platform::file_identity(*domain.systemSource / ".xlings-home");
+    const auto markerIdentity = luban::platform::file_identity(*domain.systemSource / ".xlings-home");
     if (!fs::is_regular_file(fs::symlink_status(*domain.systemSource / ".xlings-home", ec)) || ec)
         return std::unexpected("system source marker must be a regular ownership file");
     if (!markerIdentity) return std::unexpected("system source marker identity cannot be observed");
@@ -186,7 +186,7 @@ std::expected<Facade, std::string> prepare(const prefix_domain::Domain& domain, 
         {"marker_device", markerIdentity->device}, {"marker_index", markerIdentity->index}, {"payloads", Json::array()}};
     std::size_t serial = 0;
     for (const auto& root : payloads) {
-        const auto identity = platform::file_identity(root);
+        const auto identity = luban::platform::file_identity(root);
         if (!identity) return std::unexpected(root.string() + ": cannot observe source payload identity");
         const auto relative = root.lexically_relative(result.mapping.physicalHome);
         const auto logical = result.mapping.logicalHome / relative;
@@ -228,11 +228,11 @@ std::expected<Facade, std::string> prepare(const prefix_domain::Domain& domain, 
     if (newSlots) {
         const auto document = stage / "slots.json";
         if (auto written = write_(document, *slots); !written) return std::unexpected(written.error());
-        if (auto published = platform::rename_no_replace(document, slotsFile); !published) return std::unexpected(published.error());
+        if (auto published = luban::platform::rename_no_replace(document, slotsFile); !published) return std::unexpected(published.error());
     } else {
         const auto status = fs::symlink_status(slotsFile, ec);
         if (ec || !fs::is_regular_file(status)) return std::unexpected("source-slot ownership file changed");
-        try { platform::write_file_atomic(slotsFile.string(), slots->dump(2)); }
+        try { luban::platform::write_file_atomic(slotsFile.string(), slots->dump(2)); }
         catch (const std::exception& error) { return std::unexpected(error.what()); }
     }
     return result;

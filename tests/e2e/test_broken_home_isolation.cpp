@@ -7,7 +7,7 @@ import xlings.test.support;
 import xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.config;
 
 import mcpplibs.mtest;
@@ -28,7 +28,7 @@ std::string snapshot(const fs::path& payload, const fs::path& bin) {
     for (const auto& e : fs::recursive_directory_iterator(payload, ec))
         if (e.is_regular_file(ec))
             rows.push_back(fs::relative(e.path(), payload).generic_string() + " "
-                           + xlings::sha256::hex(tk::read_file(e.path())));
+                           + luban::sha256::hex(tk::read_file(e.path())));
     for (const auto& e : fs::directory_iterator(bin, ec)) rows.push_back("shim " + e.path().filename().string());
     std::ranges::sort(rows);
     std::string out;

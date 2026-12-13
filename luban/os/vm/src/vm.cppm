@@ -19,7 +19,7 @@ export module luban.vm;
 import std;
 import nlohmann.json;
 import luban.service;
-import xlings.platform.duplex;
+import luban.platform.duplex;
 import openhal.display;
 
 export namespace luban::vm {
@@ -112,7 +112,7 @@ private:
     explicit Client(int fd) : fd_(fd) {}
     bool write_(std::string_view frame);      // whole frames, from any thread
     int fd_ { -1 };
-    std::shared_ptr<xlings::platform::duplex::Child> child_;
+    std::shared_ptr<luban::platform::duplex::Child> child_;
     std::string buffer_;
     std::unique_ptr<std::mutex> writing_ = std::make_unique<std::mutex>();
 };

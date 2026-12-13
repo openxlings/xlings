@@ -5,7 +5,7 @@
 // with nobody to ask the exact command is given instead.
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import nlohmann.json;
 
@@ -59,7 +59,7 @@ E2E UserView__AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks{"UserView.
     // The system's home where a real one is visible to a sandboxed recipe
     // worker (a sandbox has its own /tmp): outside /tmp, its index a copy.
     struct Away {
-        fs::path dir = fs::path("/var/tmp") / std::format("xtest-user-view-{}", xlings::platform::get_pid());
+        fs::path dir = fs::path("/var/tmp") / std::format("xtest-user-view-{}", luban::platform::get_pid());
         ~Away() {
             std::error_code ec;
             for (auto& e : fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied, ec))

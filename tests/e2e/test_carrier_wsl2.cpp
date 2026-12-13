@@ -9,8 +9,8 @@ import std;
 import nlohmann.json;
 import xlings.carrier;
 import xlings.carrier.wsl2;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 
 import mcpplibs.mtest;
 
@@ -136,7 +136,7 @@ E2E CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{"C
     // Its userland is at this release's revision (#724 §4.4): the standard
     // loader directory is the home's runtime, linked when the image has none.
     {
-        const bool arm = std::string_view(xlings::platform::build_arch()) != "x86_64";
+        const bool arm = std::string_view(luban::platform::build_arch()) != "x86_64";
         const auto std_dir = distro / (arm ? "lib" : "lib64");
         expect(fatal(static_cast<bool>(fs::is_symlink(std_dir)))) << read_or_empty(wsl / "calls.log");
         expect(eq(fs::read_symlink(std_dir), fs::path(arm ? "/xlings/abi/linux-aarch64-glibc" : "/xlings/abi/linux-x86_64-glibc")));

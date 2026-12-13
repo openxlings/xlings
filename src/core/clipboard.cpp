@@ -2,7 +2,7 @@ module xlings.core.clipboard;
 
 import std;
 import mcpplibs.os;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.broker;
 import xlings.subos.tools;
 import xlings.subos.door;
@@ -29,12 +29,12 @@ std::optional<std::filesystem::path> tool_(std::string_view name) {
 
 // The machine's clipboard command for copy (stdin) or paste (stdout).
 std::optional<std::vector<std::string>> host_argv_(bool copy) {
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         if (copy) { if (auto t = tool_("clip")) return std::vector<std::string>{t->string()}; }
         else if (auto t = tool_("powershell"))
             return std::vector<std::string>{t->string(), "-NoProfile", "-Command", "Get-Clipboard"};
         return std::nullopt;
-    } else if constexpr (platform::is_macos) {
+    } else if constexpr (luban::platform::is_macos) {
         if (auto t = tool_(copy ? "pbcopy" : "pbpaste")) return std::vector<std::string>{t->string()};
         return std::nullopt;
     } else {
@@ -52,7 +52,7 @@ std::optional<std::vector<std::string>> host_argv_(bool copy) {
 // copy reads what is piped to it; from a terminal it would wait for typing
 // (an agent never waits, and a person would only see it hang).
 bool stdin_is_a_terminal_() {
-    if (!platform::stdin_is_terminal()) return false;
+    if (!luban::platform::stdin_is_terminal()) return false;
     std::println(std::cerr, "xlings: copying reads what is piped to it (echo text | wl-copy)");
     return true;
 }
@@ -71,11 +71,11 @@ std::optional<std::string> read_stdin_() {
 // stdout when that is one.
 bool to_terminal_(std::string_view data) {
     const auto seq = osc52(data);
-    if constexpr (platform::is_posix) {
+    if constexpr (luban::platform::is_posix) {
         std::ofstream tty("/dev/tty", std::ios::binary);
         if (tty && (tty << seq).flush()) return true;
     }
-    if (platform::stdout_is_terminal()) {
+    if (luban::platform::stdout_is_terminal()) {
         std::cout << seq << std::flush;
         return static_cast<bool>(std::cout);
     }
@@ -135,7 +135,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
     };
     bool paste = tool == "wl-paste";
     if (tool == "xclip") paste = has({"-o", "-out"});
-    if (tool == "xsel") paste = has({"-o", "--output"}) || (!has({"-i", "--input"}) && platform::stdin_is_terminal());
+    if (tool == "xsel") paste = has({"-o", "--output"}) || (!has({"-i", "--input"}) && luban::platform::stdin_is_terminal());
     // In a desktop session the clipboard is the session's own (design
     // 2026-10-24 §8.1): its compositor speaks data-control, and the system's
     // own tool talks to it -- the host's is reached from there, through the
@@ -152,7 +152,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
                 if (!std::filesystem::is_regular_file(real, ec)) continue;
                 std::vector<std::string> argv{real.string()};
                 argv.insert(argv.end(), args.begin(), args.end());
-                const int e = platform::become(argv);
+                const int e = luban::platform::become(argv);
                 std::println(std::cerr, "{}: cannot run {} ({})", tool, real.string(), e);
                 return 126;
             }
@@ -173,7 +173,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
         // (fish's) would paste an error. Pipes: what is pasted is only the
         // clipboard; what went wrong is on standard error, and nothing is pasted.
         const std::vector<std::string> argv{"__clipboard", "paste"};
-        const auto none = platform::stream_of_descriptor(platform::open_null());
+        const auto none = luban::platform::stream_of_descriptor(luban::platform::open_null());
         const auto out = mcpplibs::os::channel::stream::standard(1), err = mcpplibs::os::channel::stream::standard(2);
         const mcpplibs::os::channel::stream* stdio[] = {&none, &out, &err};
         const int rc = subos::broker::forward(argv, none ? std::span<const mcpplibs::os::channel::stream* const>(stdio)
@@ -220,7 +220,7 @@ int host(std::span<const std::string> args) {
     const std::string sub = args.empty() ? std::string{} : args[0];
     if (sub != "copy" && sub != "paste") return 2;
     const bool copy = sub == "copy";
-    if (auto argv = host_argv_(copy)) return platform::run_argv(*argv) == 0 ? 0 : 1;
+    if (auto argv = host_argv_(copy)) return luban::platform::run_argv(*argv) == 0 ? 0 : 1;
     if (!copy) {
         std::println(std::cerr, "xlings: the host has no clipboard to read (wl-paste with WAYLAND_DISPLAY, "
                                 "xsel with DISPLAY: xlings install wl-clipboard xsel; pbpaste; PowerShell)");

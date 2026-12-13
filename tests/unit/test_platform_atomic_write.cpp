@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 
@@ -8,7 +8,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
-namespace p = xlings::platform;
+namespace p = luban::platform;
 
 UTest PlatformAtomicWrite__ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName{"PlatformAtomicWrite.ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName", [] {
     auto home = tk::Home::isolated("atomic-file");

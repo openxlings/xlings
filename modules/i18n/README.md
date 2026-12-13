@@ -22,7 +22,7 @@ Rules a catalogue follows:
 
 Who uses it: xlings (`modules/ui` registers the domain `xlings`), the luban
 command (`luban`), the Luban OS app (`luban.os`). It needs the standard
-library and `modules/platform` (the system's language). Libraries (`base/`, `luban/hal`,
+library and `base/platform` (the system's language). Libraries (`base/`, `luban/hal`,
 `luban/adapters`, `luban/libs`) do not import it: a library is given its words already translated.
 
 Not here: the words themselves, and how a frontend draws them.

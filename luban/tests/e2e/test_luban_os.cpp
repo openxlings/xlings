@@ -5,7 +5,7 @@ import xlings.test.support;
 import luban.test.support.os;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import opensal;
 import openhal.audio;
 
@@ -843,7 +843,7 @@ expect edition desktop
 expect name desktop-1
 click card:tiny
 expect edition tiny
-)", core.string(), nano.string(), artifact_file(std::string("quick-start-") + std::string(xlings::platform::os_name()) + ".bmp").string()),
+)", core.string(), nano.string(), artifact_file(std::string("quick-start-") + std::string(luban::platform::os_name()) + ".bmp").string()),
                         {}, {{"LUBAN_OS_LANG", "en_US.UTF-8"}});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto said_core = read_state(core)["quick_start"]["said"].get<std::string>();

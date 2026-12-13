@@ -10,7 +10,7 @@ import xlings.core.xvm.lock;
 import xlings.core.xself.init;
 import xlings.core.xself.doctor;
 import luban.journal;
-import xlings.platform;
+import luban.platform;
 import xlings.home.format;
 import xlings.core.home;
 import xlings.core.home_identity;
@@ -131,7 +131,7 @@ std::span<const home::format::Step> format_steps() {
                  block["runtime"] = served;
                  if (!block.contains("runtime_request")) block["runtime_request"] = was;
                  try {
-                     platform::write_file_atomic(mf::config_path(dir).string(), doc->dump(2));
+                     luban::platform::write_file_atomic(mf::config_path(dir).string(), doc->dump(2));
                  } catch (const std::exception& e) {
                      return std::unexpected(mf::config_path(dir).string() + ": " + e.what());
                  }

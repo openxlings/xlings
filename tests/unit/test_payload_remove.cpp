@@ -27,7 +27,7 @@
 
 import std;
 import xlings.core.xim.payload;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 
 import mcpplibs.os;
@@ -395,8 +395,8 @@ namespace {
 // reap it before returning, rather than guessing a number. Cross-platform
 // through the same process primitives the rest of xlings uses to run one.
 int dead_pid_() {
-    auto handle = xlings::platform::spawn_command("exit 0");
-    auto [code, output] = xlings::platform::wait_or_kill(
+    auto handle = luban::platform::spawn_command("exit 0");
+    auto [code, output] = luban::platform::wait_or_kill(
         handle, nullptr, std::chrono::seconds(5));
     (void)code; (void)output;
     return handle.pid;
@@ -528,7 +528,7 @@ UTest RecoverParkedPayloads__EntriesOfALiveProcessAreUntouched{"RecoverParkedPay
     fs::remove_all(original.parent_path(), ec);   // absent, same as the
                                                     // crash case above
 
-    xim::write_parked_payload_marker(parked, original, xlings::platform::get_pid());
+    xim::write_parked_payload_marker(parked, original, luban::platform::get_pid());
 
     expect(eq(xim::recover_parked_payloads(stale), 0))
         << "an entry whose owning process is still running must not be "

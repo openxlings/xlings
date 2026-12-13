@@ -1,7 +1,7 @@
 export module xlings.core.xself.shell_profile;
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 // Which shell startup files `self install` hooks, and how.
 //
@@ -187,12 +187,12 @@ inline HookResult hook(const fs::path& profile, std::string_view snippet) {
 
         std::string content;
         if (fs::exists(profile, ec) && !ec) {
-            content = platform::read_file_to_string(profile.string());
+            content = luban::platform::read_file_to_string(profile.string());
             if (content.find(kMarker) != std::string::npos) {
                 return HookResult::AlreadyHooked;
             }
         }
-        platform::write_string_to_file(
+        luban::platform::write_string_to_file(
             profile.string(),
             content + "\n# xlings\n" + std::string(snippet) + "\n");
         return HookResult::Added;

@@ -1,7 +1,7 @@
 module xlings.core.xvm.lock;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.core.log;
 import xlings.core.utils;
 import xlings.subos.situation;
@@ -36,7 +36,7 @@ std::string gCommandHint_;
 void write_owner_(const std::filesystem::path& path) {
     std::ofstream out(path, std::ios::trunc);
     if (!out) return;
-    out << platform::get_pid() << '\n' << gCommandHint_ << '\n';
+    out << luban::platform::get_pid() << '\n' << gCommandHint_ << '\n';
 }
 
 }  // namespace
@@ -69,7 +69,7 @@ std::string lock_holder_hint(const std::filesystem::path& home) {
     // Whether the holder is still running is the most useful half of this.
     // A sidecar left behind by a killed process would otherwise name a pid
     // that means nothing, and the reader would have no way to tell.
-    if (!platform::is_process_alive(pid)) {
+    if (!luban::platform::is_process_alive(pid)) {
         return std::format("pid {} (no longer running)", pid);
     }
     if (command.empty()) return std::format("pid {}", pid);
@@ -150,7 +150,7 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
     // xlings there sends what changes it to the broker instead.
     // Not on Windows: there the holder opens the file without sharing it, so
     // "cannot open" is exactly what a held lock looks like.
-    if constexpr (platform::is_posix) {
+    if constexpr (luban::platform::is_posix) {
         std::ofstream probe(path, std::ios::app);
         if (!probe) {
             const bool inside = utils::get_env_or_default("XLINGS_SUBOS_MODE") == "sandbox";
@@ -190,7 +190,7 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
     // Children spawned from here on inherit this and skip locking -- but
     // only for this home.
     lock.previousMarker_ = marker;
-    platform::set_env_variable(std::string(reentry_env()), scope);
+    luban::platform::set_env_variable(std::string(reentry_env()), scope);
     lock.ownsMarker_ = true;
     lock.held_ = true;
     return lock;
@@ -248,7 +248,7 @@ void StateLock::clear_marker_() {
     // Restore whatever was there rather than clearing outright: locking
     // a second home while holding the first must not erase the first
     // one's marker, or a later child would try to re-lock it and hang.
-    platform::set_env_variable(std::string(reentry_env()), previousMarker_);
+    luban::platform::set_env_variable(std::string(reentry_env()), previousMarker_);
     ownsMarker_ = false;
 }
 

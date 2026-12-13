@@ -4,7 +4,7 @@
 // pass trivially there; the Windows lane is where they prove something.
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 
@@ -12,7 +12,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
-namespace p = xlings::platform;
+namespace p = luban::platform;
 using namespace std::chrono_literals;
 
 namespace {

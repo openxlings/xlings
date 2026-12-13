@@ -5,9 +5,9 @@ module luban.service;
 import std;
 import luban.compat;
 import nlohmann.json;
-import xlings.libs.sha256;
-import xlings.platform;
-import xlings.platform.target;
+import luban.sha.sha256;
+import luban.platform;
+import luban.platform.target;
 import luban.opencaps;
 
 namespace luban::service {
@@ -161,7 +161,7 @@ void read_offer_(const Json& p, Offer& o) {
         for (const auto& w : *k)
             if (w.is_string()) o.keywords.push_back(w.get<std::string>());
     if (auto a = p.find("archs"); a != p.end() && a->is_array() && !a->empty()) {
-        auto here = std::string(xlings::platform::build_arch());
+        auto here = std::string(luban::platform::build_arch());
         if (here == "arm64") here = "aarch64";
         bool found = false;
         for (const auto& arch : *a)
@@ -437,7 +437,7 @@ std::string confirmation_key(const Lineage& l, std::span<const Coordinate> extra
     for (const auto& c : extra)
         if (!c.official()) what.push_back({{"ref", c.ref()}, {"index", c.index}});
     if (what.empty()) return {};
-    return xlings::sha256::hex(what.dump());
+    return luban::sha256::hex(what.dump());
 }
 
 namespace {
@@ -448,7 +448,7 @@ std::expected<bool, std::string> is_confirmed(const fs::path& home, std::string_
     const auto file = confirmed_file_(home);
     std::error_code ec;
     if (!fs::exists(file, ec)) return false;
-    const auto j = Json::parse(xlings::platform::read_file_to_string(file.string()), nullptr, false);
+    const auto j = Json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
     if (!j.is_object())
         return std::unexpected(std::format("{} cannot be read; fix it or remove it (what was confirmed is asked again)", file.string()));
     return j.contains(std::string(key));
@@ -459,13 +459,13 @@ std::expected<void, std::string> record_confirmed(const fs::path& home, std::str
     std::error_code ec;
     Json j = Json::object();
     if (fs::exists(file, ec)) {
-        j = Json::parse(xlings::platform::read_file_to_string(file.string()), nullptr, false);
+        j = Json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
         if (!j.is_object()) return std::unexpected(std::format("{} cannot be read; fix it or remove it", file.string()));
     }
     const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
     j[std::string(key)] = Json{{"what", std::string(label)}, {"at", std::format("{:%Y-%m-%dT%H:%M:%SZ}", now)}};
     fs::create_directories(file.parent_path(), ec);
-    xlings::platform::write_file_atomic(file.string(), j.dump(2) + "\n");
+    luban::platform::write_file_atomic(file.string(), j.dump(2) + "\n");
     return {};
 }
 

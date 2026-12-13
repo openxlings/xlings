@@ -3,16 +3,16 @@
 //   - mirror::adaptive::reorder / host_latency / penalize_host
 // Design: .agents/docs/2026-06-04-github-asset-adaptive-mirror.md
 import std;
-import xlings.libs.tinyhttps;
+import luban.http;
 import xlings.core.mirror.adaptive;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-using xlings::tinyhttps::StallDetector;
+using luban::http::StallDetector;
 namespace adaptive = xlings::mirror::adaptive;
 
 // ── StallDetector ────────────────────────────────────────────────────
@@ -86,9 +86,9 @@ struct EnvGuard {
     std::string key, old;
     EnvGuard(const std::string& k, const std::string& v) : key(k) {
         if (const char* o = std::getenv(k.c_str())) old = o;
-        xlings::platform::set_env_variable(k, v);
+        luban::platform::set_env_variable(k, v);
     }
-    ~EnvGuard() { xlings::platform::set_env_variable(key, old); }
+    ~EnvGuard() { luban::platform::set_env_variable(key, old); }
 };
 
 const std::string kGithub = "https://github.com/o/r/releases/download/v1/a.tar.gz";

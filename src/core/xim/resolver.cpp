@@ -10,8 +10,8 @@ import xlings.core.config;
 import xlings.core.xim.compatibility;
 import xlings.core.log;
 import xlings.core.semver;
-import xlings.platform;
-import xlings.libs.elfread;
+import luban.platform;
+import luban.elfread;
 import xlings.core.profile;
 import xlings.core.xvm.db;
 import nlohmann.json;
@@ -132,7 +132,7 @@ bool installs_into_root_() {
     const auto instance = luban::subos::HomeView{home}.config_dir(dir.filename().string()) / "instance.json";
     std::error_code ec;
     if (!fs::is_regular_file(instance, ec)) return false;
-    auto doc = nlohmann::json::parse(platform::read_file_to_string(instance.string()), nullptr, false);
+    auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(instance.string()), nullptr, false);
     return !doc.is_discarded() && doc.is_object() && doc.value("kind", std::string{}) == "rootfs";
 }
 
@@ -144,8 +144,8 @@ std::string links_outside_(const fs::path& payload, const std::vector<fs::path>&
          !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         std::error_code fec;
         if (it->is_symlink(fec) || !it->is_regular_file(fec)) continue;
-        if (!elfread::is_elf(it->path())) continue;
-        const auto info = elfread::read(it->path());
+        if (!luban::elfread::is_elf(it->path())) continue;
+        const auto info = luban::elfread::read(it->path());
         if (!info) continue;
         auto paths = info->searchPaths;
         if (!info->interpreter.empty()) paths.push_back(info->interpreter);
@@ -210,7 +210,7 @@ void scope_evidence_(InstallPlan& plan) {
                 node.migrateRecord = true;
             continue;
         }
-        auto doc = nlohmann::json::parse(platform::read_file_to_string(record.string()), nullptr, false);
+        auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(record.string()), nullptr, false);
         if (doc.is_discarded() || !doc.contains("deps") || !doc["deps"].is_array()) {
             node.migrateRecord = true;
             continue;

@@ -14,8 +14,8 @@ import xlings.core.xim.catalog;
 import xlings.core.xim.resolver;
 import xlings.core.xim.downloader;
 import xlings.core.log;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import xlings.core.config;
 import xlings.core.home.layers;
 import xlings.core.semver;
@@ -35,7 +35,7 @@ import xlings.core.xvm.materialize;
 import xlings.core.xvm.shim;
 import xlings.core.xim.libxpkg.types.script;
 import xlings.core.xim.libxpkg.types.subos;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 
 export namespace xlings::xim {
 
@@ -685,7 +685,7 @@ public:
             std::function<void(const InstallStatus&)> onStatus,
             InstallRequestHandler onInstallRequests = nullptr,
             DownloadProgressSink onProgressState = nullptr,
-            CancellationToken* cancel = nullptr,
+            luban::runtime::CancellationToken* cancel = nullptr,
             bool useAfterInstall = false,
             bool reconfig = false);
 

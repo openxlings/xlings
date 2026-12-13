@@ -2,7 +2,7 @@ module xlings.core.uimode;
 
 import std;
 import xlings.core.palette;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::ui {
 
@@ -29,12 +29,12 @@ UiCapabilities gCaps_ {};
     // job; a command the SubOS broker runs on a session's terminal) is no
     // terminal to draw on or ask through: redrawing and prompting change its
     // modes, and the kernel stops the whole group for that.
-    const bool foreground = platform::in_terminal_foreground();
+    const bool foreground = luban::platform::in_terminal_foreground();
     return Detected{
         .stdoutIsTerminal = palette::stdout_is_terminal() && foreground,
         // From platform rather than palette: palette answers questions about
         // what may be DRAWN, and all of those are about the output side.
-        .stdinIsTerminal  = platform::stdin_is_terminal() && foreground,
+        .stdinIsTerminal  = luban::platform::stdin_is_terminal() && foreground,
         .colorAllowed     = palette::colors_enabled(),
     };
 }

@@ -4,7 +4,7 @@ import std;
 import luban.subos.home_view;
 import xlings.subos.located;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import opensal;
 import opensal.wire;
 import openhal.audio;
@@ -49,9 +49,9 @@ std::unique_ptr<Display> Display::machine(const fs::path& home, const std::strin
     if (!client) { error = client.error(); return nullptr; }
     // Its frames through the memory its ivshmem device shares (design
     // 2026-10-24 §5.4): mapped here before the desktop says hello.
-    std::optional<xlings::platform::SharedMemory> region;
+    std::optional<luban::platform::SharedMemory> region;
     if (const auto frames = vm::started_frames(home, name); frames && frames->second > 0)
-        region = xlings::platform::map_shared_file(frames->first, frames->second);
+        region = luban::platform::map_shared_file(frames->first, frames->second);
     // Its sound, granted (design 2026-10-20 §20.1): the system's `luban`
     // sink, relayed by `luban __audio` there, played here.
     auto d = over_(std::move(*client), name, true, size, clip, std::move(wake), error,
@@ -67,7 +67,7 @@ std::unique_ptr<Display> Display::machine(const fs::path& home, const std::strin
 std::unique_ptr<Display> Display::over_(vm::Client client, const std::string& name, bool machine, opensal::Size size,
                                         ClipboardGrant clip, std::function<void()> wake, std::string& error,
                                         const std::function<bool(vm::Client&)>& open, const fs::path& log,
-                                        const std::string& session, std::optional<xlings::platform::SharedMemory> region) {
+                                        const std::string& session, std::optional<luban::platform::SharedMemory> region) {
     std::unique_ptr<Display> d(new Display());
     d->region_ = std::move(region);
     d->name_ = name;
@@ -118,7 +118,7 @@ std::unique_ptr<Display> Display::over_(vm::Client client, const std::string& na
 std::unique_ptr<Display> Display::sandbox(const fs::path& xlings, const fs::path& luban, const fs::path& home,
                                           const std::string& name, const std::string& session, const std::string& persist,
                                           opensal::Size size, ClipboardGrant clip, std::function<void()> wake, std::string& error) {
-    if constexpr (xlings::platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         // On a PC the sandbox is in the Luban host machine: its desktop there,
         // opensal.wire on a piped command of the host machine's agent.
         auto agent = vm::host_machine_agent(home);
@@ -131,7 +131,7 @@ std::unique_ptr<Display> Display::sandbox(const fs::path& xlings, const fs::path
                      [argv](vm::Client& cl) { return cl.open_command(kDisplayChannel, argv, 0, 0, nlohmann::json::object(), true); },
                      home / "logs" / "luban-os.log", session);
     }
-    auto env = xlings::platform::environment();
+    auto env = luban::platform::environment();
     env["XLINGS_HOME"] = home.string();
     env.erase("XLINGS_SUBOS_MODE");
     env.erase("XLINGS_ACTIVE_SUBOS");
@@ -158,7 +158,7 @@ std::unique_ptr<Display> Display::bus(const fs::path& home, const std::string& n
     if (!st) { error = st.error(); return nullptr; }
     auto fd = vm::connect_bus(home);
     if (!fd) { error = fd.error(); return nullptr; }
-    { std::vector<int> close{*fd}; xlings::platform::close_fds(close); }
+    { std::vector<int> close{*fd}; luban::platform::close_fds(close); }
     auto node = luban::xbus::Node::connect({.name = "luban-os", .actor = "program:luban-os",
                                      .router = luban::xbus::Address{"unix", vm::bus_socket(home).string()}, .telemetry = false});
     if (!node) { error = node.error(); return nullptr; }
@@ -172,7 +172,7 @@ std::unique_ptr<Display> Display::bus(const fs::path& home, const std::string& n
     d->bus_node_ = *node;
     // Its frames by reference: the desktop's frames file, mapped here too (opensal 0.7).
     if (const auto f = st->find("frames"); f != st->end() && f->is_object())
-        d->region_ = xlings::platform::map_shared_file(f->value("file", std::string{}), f->value("size", std::size_t{0}));
+        d->region_ = luban::platform::map_shared_file(f->value("file", std::string{}), f->value("size", std::size_t{0}));
     auto* self = d.get();
     // This window, as a display: the desktop opens it.
     for (std::uint32_t n = 0; n < 64 && self->bus_path_.empty(); ++n) {
@@ -231,26 +231,26 @@ std::unique_ptr<Display> Display::process(const std::vector<std::string>& argv, 
                                           const fs::path& log_file, const std::string& name, opensal::Size size,
                                           ClipboardGrant clip, std::function<void()> wake, std::string& error,
                                           const std::string& session) {
-    namespace platform = xlings::platform;
-    auto to = platform::make_pipe(), from = platform::make_pipe();
+    namespace platform = luban::platform;
+    auto to = luban::platform::make_pipe(), from = luban::platform::make_pipe();
     if (!to || !from) { error = "no pipe for the desktop"; return nullptr; }
     std::error_code ec;
     fs::create_directories(log_file.parent_path(), ec);
-    const int log = platform::open_for_append(log_file);
-    const int pid = platform::fork_process();
+    const int log = luban::platform::open_for_append(log_file);
+    const int pid = luban::platform::fork_process();
     if (pid == 0) {
-        platform::new_session();
+        luban::platform::new_session();
         const std::array<int, 3> stdio{(*to)[0], (*from)[1], log >= 0 ? log : (*from)[1]};
-        platform::redirect_stdio(stdio);
-        platform::exec_program(argv, env);
-        platform::exit_now(127);
+        luban::platform::redirect_stdio(stdio);
+        luban::platform::exec_program(argv, env);
+        luban::platform::exit_now(127);
     }
     std::vector<int> theirs{(*to)[0], (*from)[1]};
     if (log >= 0) theirs.push_back(log);
-    platform::close_fds(theirs);
+    luban::platform::close_fds(theirs);
     if (pid < 0) {
         std::vector<int> rest{(*to)[1], (*from)[0]};
-        platform::close_fds(rest);
+        luban::platform::close_fds(rest);
         error = "cannot start the desktop";
         return nullptr;
     }
@@ -268,10 +268,10 @@ std::unique_ptr<Display> Display::process(const std::vector<std::string>& argv, 
     d->io_ = std::thread([self] {
         std::array<char, 65536> buf{};
         while (!self->stop_) {
-            std::array<platform::PollFd, 1> p{{{.fd = self->from_}}};
-            platform::poll_fds(p, 100);
+            std::array<luban::platform::PollFd, 1> p{{{.fd = self->from_}}};
+            luban::platform::poll_fds(p, 100);
             if (!p[0].readable && !p[0].closed) continue;
-            auto n = platform::read_some(self->from_, buf);
+            auto n = luban::platform::read_some(self->from_, buf);
             if (!n || *n == 0) break;
             self->provider_(std::string_view(buf.data(), *n));
             if (!self->alive_) break;
@@ -284,18 +284,18 @@ std::unique_ptr<Display> Display::process(const std::vector<std::string>& argv, 
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
             bool ended = false;
             while (std::chrono::steady_clock::now() < deadline) {
-                std::array<platform::PollFd, 1> p{{{.fd = self->from_}}};
-                platform::poll_fds(p, 100);
+                std::array<luban::platform::PollFd, 1> p{{{.fd = self->from_}}};
+                luban::platform::poll_fds(p, 100);
                 if (!p[0].readable && !p[0].closed) continue;
-                auto n = platform::read_some(self->from_, buf);
+                auto n = luban::platform::read_some(self->from_, buf);
                 if (!n || *n == 0) { ended = true; break; }
             }
             if (!ended) {
-                (void)platform::send_signal_group(self->pid_, platform::sig::terminate);
-                std::optional<platform::ExitStatus> st;
-                for (int k = 0; k < 20 && !(st = platform::wait_process(self->pid_, false)); ++k)
+                (void)luban::platform::send_signal_group(self->pid_, luban::platform::sig::terminate);
+                std::optional<luban::platform::ExitStatus> st;
+                for (int k = 0; k < 20 && !(st = luban::platform::wait_process(self->pid_, false)); ++k)
                     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                if (!st) (void)platform::send_signal_group(self->pid_, platform::sig::kill);
+                if (!st) (void)luban::platform::send_signal_group(self->pid_, luban::platform::sig::kill);
                 else {
                     self->alive_ = false;
                     if (self->wake_) self->wake_();
@@ -305,14 +305,14 @@ std::unique_ptr<Display> Display::process(const std::vector<std::string>& argv, 
         }
         // Its end. Closed by this window, a desktop that other windows still
         // show (design 2026-10-20 §11) goes on: it is waited for a moment, then left.
-        std::optional<platform::ExitStatus> st;
-        if (!self->stop_) st = platform::wait_process(self->pid_, true);
+        std::optional<luban::platform::ExitStatus> st;
+        if (!self->stop_) st = luban::platform::wait_process(self->pid_, true);
         else
-            for (int k = 0; k < 60 && !(st = platform::wait_process(self->pid_, false)); ++k)
+            for (int k = 0; k < 60 && !(st = luban::platform::wait_process(self->pid_, false)); ++k)
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        if (st && platform::exit_code(*st) != 0) {
+        if (st && luban::platform::exit_code(*st) != 0) {
             std::lock_guard l(self->m_);
-            if (self->error_.empty()) self->error_ = ended_why_(platform::exit_code(*st), self->log_file_);
+            if (self->error_.empty()) self->error_ = ended_why_(luban::platform::exit_code(*st), self->log_file_);
         }
         self->alive_ = false;
         if (self->wake_) self->wake_();
@@ -322,7 +322,7 @@ std::unique_ptr<Display> Display::process(const std::vector<std::string>& argv, 
 
 Display::~Display() {
     stop_ = true;
-    struct Unmap { std::optional<xlings::platform::SharedMemory>& r; ~Unmap() { if (r) xlings::platform::release_shared_memory(*r); } } unmap{region_};
+    struct Unmap { std::optional<luban::platform::SharedMemory>& r; ~Unmap() { if (r) luban::platform::release_shared_memory(*r); } } unmap{region_};
     if (bus_node_) {
         // This window goes: its display with it; the desktop goes on (its virtual display).
         {
@@ -341,11 +341,11 @@ Display::~Display() {
     if (to_ >= 0) {
         // The stream's end stops the bridge, and it its compositor.
         std::vector<int> fds{to_};
-        xlings::platform::close_fds(fds);
+        luban::platform::close_fds(fds);
         to_ = -1;
     }
     if (io_.joinable()) io_.join();
-    if (from_ >= 0) { std::vector<int> fds{from_}; xlings::platform::close_fds(fds); }
+    if (from_ >= 0) { std::vector<int> fds{from_}; luban::platform::close_fds(fds); }
 }
 
 bool Display::send_(std::string_view wire_bytes) {
@@ -356,7 +356,7 @@ bool Display::send_(std::string_view wire_bytes) {
         return s && s->write(wire_bytes, std::chrono::seconds(10));
     }
     std::lock_guard l(sending_);
-    return to_ >= 0 && xlings::platform::write_all(to_, wire_bytes);
+    return to_ >= 0 && luban::platform::write_all(to_, wire_bytes);
 }
 
 // The system's sound (openhal.audio): its stream played on this computer's

@@ -9,8 +9,8 @@ import mcpplibs.xpkg.index;
 import nlohmann.json;
 import xlings.core.log;
 import xlings.core.config;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 
 namespace xlings::xim::cache_detail_ {
 
@@ -65,7 +65,7 @@ bool save_index_cache(const xpkg::PackageIndex& index,
         };
 
         std::filesystem::create_directories(cacheFile.parent_path());
-        platform::write_string_to_file(cacheFile.string(), root.dump());
+        luban::platform::write_string_to_file(cacheFile.string(), root.dump());
         return true;
     } catch (...) {
         return false;
@@ -79,7 +79,7 @@ CacheResult load_index_cache(const std::filesystem::path& cacheFile,
     if (!std::filesystem::exists(cacheFile)) return result;
 
     try {
-        auto content = platform::read_file_to_string(cacheFile.string());
+        auto content = luban::platform::read_file_to_string(cacheFile.string());
         auto root = nlohmann::json::parse(content, nullptr, false);
         if (root.is_discarded() || !root.is_object()) return result;
 
@@ -178,8 +178,8 @@ load_native_recipe(const std::filesystem::path& path, const std::string& formal_
     // primary index -- the one its hooks get (pkgindex_root_for), so a local
     // recipe that runs with the primary index's libs is also read with them.
     return lua_boundary::metadata(path, {
-        .platform = std::string(platform::build_os()),
-        .arch = std::string(platform::build_arch()),
+        .platform = std::string(luban::platform::build_os()),
+        .arch = std::string(luban::platform::build_arch()),
         .pkgindex_dir = pkgindex_root_for(path),
     }, formal_provider);
 }
@@ -265,7 +265,7 @@ private:
             if (observer) observer(label_, *step);
             return;
         }
-        if (platform::is_tui_mode()) {
+        if (luban::platform::is_tui_mode()) {
             // The NDJSON interface owns stdout. A script's own words go where
             // its stray output always went there, rather than nowhere.
             std::cerr << "[stray stdout] " << line << "\n";
@@ -324,8 +324,8 @@ std::expected<void, std::string> IndexManager::rebuild() {
     // else the primary's (an overlay has none) -- pkgindex_root_for of a recipe
     // in it.
     auto result = lua_boundary::build_index(repoDir_, defaultNamespace_,
-        {.platform = std::string(platform::build_os()),
-         .arch = std::string(platform::build_arch()),
+        {.platform = std::string(luban::platform::build_os()),
+         .arch = std::string(luban::platform::build_arch()),
          .pkgindex_dir = pkgindex_root_for(repoDir_ / "pkgs" / "_" / "_.lua")},
         [&transcript](std::string_view text) { transcript.feed(text); });
     transcript.finish();

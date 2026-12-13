@@ -2,7 +2,7 @@
 // root, which failures make it not usable, and the command that runs it.
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.root_check;
 
 import mcpplibs.mtest;

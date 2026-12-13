@@ -4,7 +4,7 @@ import std;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.utils;
-import xlings.platform;
+import luban.platform;
 
 export namespace xlings::compact::git {
 
@@ -58,10 +58,10 @@ inline std::string git_bin_() {
 }
 
 inline std::string command_(const std::vector<std::string>& args) {
-    std::string cmd = platform::shell_quote(git_bin_());
+    std::string cmd = luban::platform::shell_quote(git_bin_());
     for (const auto& arg : args) {
         cmd += ' ';
-        cmd += platform::shell_quote(arg);
+        cmd += luban::platform::shell_quote(arg);
     }
     return cmd;
 }
@@ -76,7 +76,7 @@ inline void prepend_current_bin_dir_() {
 
     std::size_t start = 0;
     while (start <= path.size()) {
-        auto end = path.find(platform::path_separator(), start);
+        auto end = path.find(luban::platform::path_separator(), start);
         auto part = path.substr(start, end == std::string::npos ? std::string::npos : end - start);
         if (part == needle) {
             found = true;
@@ -89,8 +89,8 @@ inline void prepend_current_bin_dir_() {
     if (!found) {
         auto nextPath = path.empty()
             ? binDir
-            : binDir + platform::path_separator() + path;
-        platform::set_env_variable("PATH", nextPath);
+            : binDir + luban::platform::path_separator() + path;
+        luban::platform::set_env_variable("PATH", nextPath);
     }
 }
 
@@ -99,14 +99,14 @@ inline void prepend_current_bin_dir_() {
 // index sync works with system git, XLINGS_COMPACT_GIT_BIN overrides, and
 // bootstrap alike. User/CI-set GIT_SSL_CAINFO always wins.
 inline void ensure_ca_env_() {
-    if constexpr (!platform::is_linux) return;
+    if constexpr (!luban::platform::is_linux) return;
     if (!env_or_empty_("GIT_SSL_CAINFO").empty()) return;
     auto bundle = resolve_ca_bundle([](const std::string& p) {
         std::error_code ec;
         return std::filesystem::exists(p, ec);
     });
     if (!bundle.empty()) {
-        platform::set_env_variable("GIT_SSL_CAINFO", bundle);
+        luban::platform::set_env_variable("GIT_SSL_CAINFO", bundle);
         log::debug("compact::git: GIT_SSL_CAINFO={} (/etc/ssl/cert.pem absent)", bundle);
     }
 }
@@ -134,7 +134,7 @@ inline void ensure_network_bounds_() {
     // unbounded wait: git blocks on the terminal forever. Index sync is never
     // authenticated, so refusing the prompt turns a hang into an error.
     if (env_or_empty_("GIT_TERMINAL_PROMPT").empty())
-        platform::set_env_variable("GIT_TERMINAL_PROMPT", "0");
+        luban::platform::set_env_variable("GIT_TERMINAL_PROMPT", "0");
 
     auto knob = utils::trim_string(env_or_empty_("XLINGS_GIT_NETWORK_TIMEOUT"));
     if (knob == "off" || knob == "0") return;
@@ -146,9 +146,9 @@ inline void ensure_network_bounds_() {
         } catch (...) { /* unparsable: keep the default rather than fail a sync */ }
     }
     if (env_or_empty_("GIT_HTTP_LOW_SPEED_LIMIT").empty())
-        platform::set_env_variable("GIT_HTTP_LOW_SPEED_LIMIT", "1000");
+        luban::platform::set_env_variable("GIT_HTTP_LOW_SPEED_LIMIT", "1000");
     if (env_or_empty_("GIT_HTTP_LOW_SPEED_TIME").empty())
-        platform::set_env_variable("GIT_HTTP_LOW_SPEED_TIME", std::to_string(seconds));
+        luban::platform::set_env_variable("GIT_HTTP_LOW_SPEED_TIME", std::to_string(seconds));
 }
 
 inline bool target_is_git_bootstrap_() {
@@ -170,7 +170,7 @@ inline bool bootstrap_git_() {
         return false;
     }
 
-    auto exe = platform::get_executable_path();
+    auto exe = luban::platform::get_executable_path();
     if (exe.empty()) {
         log::error("git is required and current xlings executable path is unavailable");
         return false;
@@ -178,16 +178,16 @@ inline bool bootstrap_git_() {
 
     auto oldBootstrap = env_or_empty_("XLINGS_COMPACT_GIT_BOOTSTRAP");
     auto oldTarget = env_or_empty_("XLINGS_COMPACT_INSTALL_TARGET");
-    platform::set_env_variable("XLINGS_COMPACT_GIT_BOOTSTRAP", "1");
-    platform::set_env_variable("XLINGS_COMPACT_INSTALL_TARGET", "xim:git");
+    luban::platform::set_env_variable("XLINGS_COMPACT_GIT_BOOTSTRAP", "1");
+    luban::platform::set_env_variable("XLINGS_COMPACT_INSTALL_TARGET", "xim:git");
 
     auto cmd = std::format("{} install xim:git -y",
-                           platform::shell_quote(exe.string()));
+                           luban::platform::shell_quote(exe.string()));
     log::warn("git is not available; trying to install xim:git automatically");
-    auto rc = platform::exec(cmd);
+    auto rc = luban::platform::exec(cmd);
 
-    platform::set_env_variable("XLINGS_COMPACT_GIT_BOOTSTRAP", oldBootstrap);
-    platform::set_env_variable("XLINGS_COMPACT_INSTALL_TARGET", oldTarget);
+    luban::platform::set_env_variable("XLINGS_COMPACT_GIT_BOOTSTRAP", oldBootstrap);
+    luban::platform::set_env_variable("XLINGS_COMPACT_INSTALL_TARGET", oldTarget);
 
     if (rc != 0) {
         log::error("failed to install xim:git automatically (exit code {}). "
@@ -211,7 +211,7 @@ Result capture(const std::vector<std::string>& args,
 int exec(const std::vector<std::string>& args,
          EnsureMode mode = EnsureMode::AutoInstall);
 
-platform::ProcessHandle spawn(const std::vector<std::string>& args,
+luban::platform::ProcessHandle spawn(const std::vector<std::string>& args,
                               EnsureMode mode = EnsureMode::AutoInstall);
 
 Result clone_shallow(const std::string& url,

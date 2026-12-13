@@ -7,7 +7,7 @@ import xlings.test.support;
 import xlings.test.support.fixture;
 import std;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
 
@@ -40,7 +40,7 @@ std::string archive_(Fixture& f, std::string_view name, std::vector<xim::TarEntr
     fs::create_directories(f.served);
     auto written = xim::write_tar_gz_entries(file, entries);
     if (!written) throw std::runtime_error(written.error());
-    return xlings::sha256::hex(tk::read_file(file));
+    return luban::sha256::hex(tk::read_file(file));
 }
 
 // A recipe of `spec` whose every platform downloads `<name>-1.0.0.tar.gz`;

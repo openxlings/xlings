@@ -1,11 +1,11 @@
 module xlings.subos.network;
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::subos::network {
 
-namespace net = platform::network;
+namespace net = luban::platform::network;
 using Clock = std::chrono::steady_clock;
 
 std::expected<Proxy, std::string> parse_proxy(std::string_view url) {
@@ -126,7 +126,7 @@ struct Relay::Impl {
         bool clientShutdown { false }, remoteShutdown { false };
         std::size_t candidate { 0 };
         Clock::time_point deadline { Clock::now() + std::chrono::seconds(10) };
-        ~Peer() { platform::close_fd(client); platform::close_fd(remote); }
+        ~Peer() { luban::platform::close_fd(client); luban::platform::close_fd(remote); }
     };
     ResolvedProxy proxy;
     std::vector<std::unique_ptr<Peer>> peers;
@@ -142,7 +142,7 @@ struct Relay::Impl {
         else p.clientOutput.clear();
         p.stage = Stage::Closing;
         p.deadline = Clock::now() + std::chrono::seconds(2);
-        platform::close_fd(p.remote);
+        luban::platform::close_fd(p.remote);
         p.remote = -1;
     }
     bool dial(Peer& p) {
@@ -195,7 +195,7 @@ struct Relay::Impl {
         if (p.stage == Stage::Connecting) {
             const auto ready = net::connected(p.remote);
             if (!ready) {
-                platform::close_fd(p.remote);
+                luban::platform::close_fd(p.remote);
                 p.remote = -1;
                 if (!dial(p)) { fail(p, audit, 5, ready.error()); return true; }
             } else if (ready->has_value()) p.stage = Stage::ProxyMethod;
@@ -266,15 +266,15 @@ Relay::Relay(Relay&&) noexcept = default;
 Relay& Relay::operator=(Relay&&) noexcept = default;
 Relay::~Relay() = default;
 bool Relay::add(int client) {
-    if (!impl_ || impl_->peers.size() >= MAX_CLIENTS) { platform::close_fd(client); return false; }
+    if (!impl_ || impl_->peers.size() >= MAX_CLIENTS) { luban::platform::close_fd(client); return false; }
     auto peer = std::make_unique<Impl::Peer>();
     peer->id = impl_->next++;
     peer->client = client;
     impl_->peers.push_back(std::move(peer));
     return true;
 }
-std::vector<platform::PollFd> Relay::fds() const {
-    std::vector<platform::PollFd> fds;
+std::vector<luban::platform::PollFd> Relay::fds() const {
+    std::vector<luban::platform::PollFd> fds;
     if (!impl_) return fds;
     for (const auto& peer : impl_->peers) {
         if (!peer->clientEnded) fds.push_back({peer->client});
@@ -290,8 +290,8 @@ void Relay::stop() { impl_.reset(); }
 
 int gateway_run(int channel, int listener) {
     for (;;) {
-        std::array<platform::PollFd, 2> watched{{{channel}, {listener}}};
-        if (platform::poll_fds(watched, 1000) < 0) return 125;
+        std::array<luban::platform::PollFd, 2> watched{{{channel}, {listener}}};
+        if (luban::platform::poll_fds(watched, 1000) < 0) return 125;
         if (watched[0].closed || watched[0].readable) {
             // The supervisor has no reason to send data. Readiness is its
             // shutdown/EOF, so the gate never outlives its owner.
@@ -303,8 +303,8 @@ int gateway_run(int channel, int listener) {
             if (!client) return 125;
             if (!client->has_value()) break;
             const int fd = **client;
-            const bool sent = platform::send_message(channel, "proxy-client", std::span(&fd, 1));
-            platform::close_fd(fd);
+            const bool sent = luban::platform::send_message(channel, "proxy-client", std::span(&fd, 1));
+            luban::platform::close_fd(fd);
             if (!sent) return 0;
         }
     }

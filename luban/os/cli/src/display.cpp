@@ -5,7 +5,7 @@ module luban.cli;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.service;
 import luban.vm;
 import openbus;
@@ -24,7 +24,7 @@ std::expected<std::shared_ptr<luban::xbus::Node>, std::string> node_(const std::
     auto fd = vm::connect_bus(home);
     if (!fd) return std::unexpected(fd.error());
     std::vector<int> close{*fd};
-    xlings::platform::close_fds(close);
+    luban::platform::close_fds(close);
     return luban::xbus::Node::connect({.name = "luban", .actor = vm::bus_actor(),
                                 .router = luban::xbus::Address{"unix", vm::bus_socket(home).string()}, .telemetry = false});
 }
@@ -101,7 +101,7 @@ int display(const svc::Context& c, std::string_view name, std::span<const std::s
         if (!app) { if (c.sink) c.sink(app.error()); return 1; }
         // The window comes as the primary: the desktop takes its size (opensal 0.7).
         if (as && *as != "primary") return fail_(c, "the Luban OS window comes as the primary (--role primary)");
-        return xlings::platform::run_argv({app->string(), "--attach", std::string(name)});
+        return luban::platform::run_argv({app->string(), "--attach", std::string(name)});
     }
     auto node = node_(c.home);
     if (!node) return fail_(c, node.error());
@@ -113,7 +113,7 @@ int display(const svc::Context& c, std::string_view name, std::span<const std::s
         if (png->empty()) return fail_(c, "no picture came");
         std::string bytes;
         for (const auto& part : *png) bytes += part;
-        xlings::platform::write_file_atomic(words[1], bytes);
+        luban::platform::write_file_atomic(words[1], bytes);
         std::println("✓ {} ({} bytes, display {})", words[1], bytes.size(), path);
         return 0;
     }
@@ -129,7 +129,7 @@ int display(const svc::Context& c, std::string_view name, std::span<const std::s
         std::size_t want = 0;
         const auto flush = [&] {
             if (frame.empty()) return;
-            xlings::platform::write_file_atomic((std::filesystem::path(words[2]) / std::format("frame-{:04}.png", n++)).string(), frame);
+            luban::platform::write_file_atomic((std::filesystem::path(words[2]) / std::format("frame-{:04}.png", n++)).string(), frame);
             frame.clear();
         };
         auto done = (*node)->call_each(control, Json{{"op", "record"}, {"seconds", seconds}, {"frames", 600}}.dump(), [&](std::string_view part) {

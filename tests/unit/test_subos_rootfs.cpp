@@ -5,7 +5,7 @@
 import xlings.test.support;
 import std;
 import xlings.subos.root_etc;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.rootfs;
 import xlings.subos.boot;
 import luban.subos.roles;
@@ -123,7 +123,7 @@ UTest SubosRootfs__AGenerationSwitchIsOneRenameAndARollbackMovesThePointer{"Subo
     std::jthread reader([&](std::stop_token stop) {
         do {
             std::error_code ec;
-            const auto target = xlings::platform::read_symlink(subos / rf::kPointer, ec);
+            const auto target = luban::platform::read_symlink(subos / rf::kPointer, ec);
             if (ec || target.parent_path() != rf::kGenerations) {
                 ++misses;
                 if (diagnostics.size() < 8)
@@ -373,7 +373,7 @@ UTest SubosRootfs__AnchoredMachineDirectoryKeepsItsAuthorityWhenThePathIsReplace
     const auto outside = t.dir / "outside";
     fs::create_directories(etc);
     tk::write_file(outside / "sentinel", "external");
-    auto directory = xlings::platform::machine_etc::Directory::open(etc);
+    auto directory = luban::platform::machine_etc::Directory::open(etc);
     expect(fatal(static_cast<bool>(directory.has_value()))) << directory.error();
     fs::rename(etc, t.dir / "original-etc");
     fs::create_directory_symlink(outside, etc);

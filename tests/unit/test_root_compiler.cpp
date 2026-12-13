@@ -3,7 +3,7 @@ import std;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.types;
 import xlings.subos.rootfs;
-import xlings.platform.target;
+import luban.platform.target;
 
 import mcpplibs.mtest;
 
@@ -19,9 +19,9 @@ UTest RootCompiler__LogicalLoaderIsSelectedOnlyForARegisteredDriverInsideItsOwnP
     auto home = tk::Home::isolated("root-compiler");
     const auto scope = home.dir() / "subos/box";
     const auto machine = home.root() / "machine";
-    const auto name = xlings::platform::build_arch() == "aarch64"
+    const auto name = luban::platform::build_arch() == "aarch64"
         ? "ld-linux-aarch64.so.1" : "ld-linux-x86-64.so.2";
-    const std::string loader = xlings::platform::build_arch() == "aarch64"
+    const std::string loader = luban::platform::build_arch() == "aarch64"
         ? std::string("/lib/") + name : std::string("/lib64/") + name;
     const auto payload = home.root() / "glibc";
     tk::write_file(payload / "lib" / name, "logical loader");

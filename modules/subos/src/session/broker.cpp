@@ -6,7 +6,7 @@ import luban.journal;
 import luban.subos.home_view;
 import luban.subos.policy;
 import mcpplibs.os;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import xlings.subos.session.wire;
 
@@ -202,7 +202,7 @@ namespace ch = mcpplibs::os::channel;
 // Where the broker is: a sandbox's bind of the supervisor's name, or the host path a sandbox
 // without a view of its own names.
 std::filesystem::path name_path() {
-    const auto env = platform::environment();
+    const auto env = luban::platform::environment();
     auto it = env.find(std::string(kSocketEnv));
     return it != env.end() && !it->second.empty() ? std::filesystem::path(it->second) : std::filesystem::path(kNameInside);
 }
@@ -221,28 +221,28 @@ int answered(const nlohmann::json& j, bool quiet_refusal) {
 int forward_compat(const std::filesystem::path& path, const nlohmann::json& req,
                    std::span<const ch::stream* const> given, bool quiet_refusal) {
     if constexpr (mcpplibs::os::is_openkal) return kExitPermission;
-    const int fd = platform::unix_connect(path);
+    const int fd = luban::platform::unix_connect(path);
     if (fd < 0) {
         std::println(std::cerr, "xlings: the broker is not reachable at {} ({})", path.string(),
-                     platform::error_text(platform::last_error()));
+                     luban::platform::error_text(luban::platform::last_error()));
         return kExitPermission;
     }
     int stdio[3] = {0, 1, 2};
     if (given.size() == 3)
-        for (int i = 0; i < 3; ++i) stdio[i] = platform::descriptor_of(*given[i]);
-    if (!platform::send_message(fd, req.dump(), stdio)) {
-        platform::close_fd(fd);
+        for (int i = 0; i < 3; ++i) stdio[i] = luban::platform::descriptor_of(*given[i]);
+    if (!luban::platform::send_message(fd, req.dump(), stdio)) {
+        luban::platform::close_fd(fd);
         return kExitPermission;
     }
     int code = kExitPermission;
-    while (auto m = platform::receive_message(fd, 1 << 16)) {
-        platform::close_fds(m->fds);
+    while (auto m = luban::platform::receive_message(fd, 1 << 16)) {
+        luban::platform::close_fds(m->fds);
         auto j = nlohmann::json::parse(m->data, nullptr, false);
         if (j.is_discarded() || j.contains("started")) continue;
         code = answered(j, quiet_refusal);
         break;
     }
-    platform::close_fd(fd);
+    luban::platform::close_fd(fd);
     return code;
 }
 

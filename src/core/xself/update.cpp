@@ -7,7 +7,7 @@ import xlings.core.entry_binary;
 import xlings.core.xself.init;
 import xlings.core.xvm.db;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xself {
 
@@ -16,7 +16,7 @@ namespace {
 // installs over the home and keeps what is in it (`self install`'s normal
 // path), on every platform.
 std::string reinstall_command_() {
-    if constexpr (platform::is_windows)
+    if constexpr (luban::platform::is_windows)
         return "irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex";
     return "curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash";
 }
@@ -49,7 +49,7 @@ int cmd_update(bool user) {
     // the home behind the user's back would leave two clients answering to
     // `xlings` depending on PATH order. Say so; `--user` is the explicit ask.
     if (!user) {
-        const auto entry = home::describe_entry(platform::get_executable_path(),
+        const auto entry = home::describe_entry(luban::platform::get_executable_path(),
                                                 Config::paths().homeDir);
         if (entry.system) {
             // The command for the package manager this host has.
@@ -74,9 +74,9 @@ int cmd_update(bool user) {
     // here (index artifacts, the xlings payload) each still say when they
     // start and finish.
     log::info("updating package index...");
-    platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
-    int rc = platform::exec("xlings --ui-mode cli update");
-    platform::set_env_variable("XLINGS_INDEX_PIN", "");
+    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
+    int rc = luban::platform::exec("xlings --ui-mode cli update");
+    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "");
     if (rc != 0) {
         log::error("failed to update package index -- nothing was changed, you are still on {}",
                    Info::VERSION);
@@ -103,7 +103,7 @@ int cmd_update(bool user) {
     const auto activeBefore =
         xvm::get_active_version(Config::effective_workspace(), "xlings");
     log::info("installing xlings@latest...");
-    platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
+    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
     // `--use`, because this command is not DECLINING to switch -- it is the
     // switch. Without it the install subprocess printed "xlings@<new>
     // installed, but 'xlings' still resolves to <old> -- `xlings use ...` to
@@ -115,8 +115,8 @@ int cmd_update(bool user) {
     // the child it owns the activation is what makes its statement true --
     // suppressing the message instead would leave two processes both deciding
     // whether to activate, which is the shape this whole change removes.
-    rc = platform::exec("xlings --ui-mode cli install xlings@latest -y --use");
-    platform::set_env_variable("XLINGS_INDEX_PIN", "");
+    rc = luban::platform::exec("xlings --ui-mode cli install xlings@latest -y --use");
+    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "");
     if (rc != 0) {
         // This used to warn and return 0. A failed upgrade then looked
         // exactly like a successful one: the install error scrolled past
@@ -147,7 +147,7 @@ int cmd_update(bool user) {
     // same `xvm::cmd_use`, and the second one resolving to what the first one
     // already activated is idempotent, not a race. What was removed is the
     // second DECISION about whether to switch, not the second call.
-    rc = platform::exec("xlings use xlings latest");
+    rc = luban::platform::exec("xlings use xlings latest");
     if (rc != 0) {
         log::error("installed xlings@latest but could not activate it");
         log::error("  hint: run `xlings use xlings latest` to see why");

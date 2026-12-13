@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.home;
 import xlings.core.config;
@@ -26,9 +26,9 @@ struct Env {
     std::string key, previous;
     Env(std::string name, std::string value) : key(std::move(name)) {
         if (auto* value = std::getenv(key.c_str())) previous = value;
-        xlings::platform::set_env_variable(key, value);
+        luban::platform::set_env_variable(key, value);
     }
-    ~Env() { xlings::platform::set_env_variable(key, previous); }
+    ~Env() { luban::platform::set_env_variable(key, previous); }
 };
 
 struct Layer {

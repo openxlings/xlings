@@ -2,9 +2,9 @@ module xlings.subos.root_check;
 
 import std;
 import nlohmann.json;
-import xlings.libs.elfread;
+import luban.elfread;
 import mcpplibs.os;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
@@ -66,12 +66,12 @@ Ran run_(const std::vector<std::string>& argv, std::chrono::seconds limit,
     o.err = os::process::stdio::output;
     o.own_unit = true;
     o.no_terminal = true;
-    platform_impl::with_live_environment(o);
+    luban::platform_impl::with_live_environment(o);
     for (const auto& [k, v] : env) {
         std::erase_if(o.env, [&](const auto& e) { return e.first == k; });
         if (!v.empty()) o.env.emplace_back(k, v);
     }
-    const auto program = platform_impl::program_on_path(o, argv.front());
+    const auto program = luban::platform_impl::program_on_path(o, argv.front());
     if (!program) {
         ran.code = 127;
         ran.output = "not found";
@@ -211,8 +211,8 @@ std::pair<Item, Item> closure_(const fs::path& usrBin) {
         std::error_code cec;
         const auto real = fs::canonical(entry, cec);
         if (cec || !seen.insert(real).second || !fs::is_regular_file(real, cec)) continue;
-        if (!elfread::is_elf(real)) continue;
-        const auto info = elfread::read(real);
+        if (!luban::elfread::is_elf(real)) continue;
+        const auto info = luban::elfread::read(real);
         if (!info) continue;
         ++elfs;
         if (!info->interpreter.empty() && !exists_(info->interpreter)) {

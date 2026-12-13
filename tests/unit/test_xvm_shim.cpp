@@ -34,7 +34,7 @@ import xlings.core.xvm.materialize;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -42,8 +42,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -76,7 +76,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -142,14 +142,14 @@ UTest XvmShimEnvTest__IdenticalExistingIsNoop{"XvmShimEnvTest.IdenticalExistingI
 }};
 
 UTest XvmShimEnvTest__ComponentAlreadyPresentIsNoop{"XvmShimEnvTest.ComponentAlreadyPresentIsNoop", [] {
-    std::string existing = std::string("/a/lib") + xlings::platform::path_separator() + "/b/lib";
+    std::string existing = std::string("/a/lib") + luban::platform::path_separator() + "/b/lib";
     expect(!static_cast<bool>(xlings::xvm::merge_shim_env_value("/b/lib", existing).has_value()));
 }};
 
 UTest XvmShimEnvTest__NewComponentPrepends{"XvmShimEnvTest.NewComponentPrepends", [] {
     auto v = xlings::xvm::merge_shim_env_value("/new/lib", "/old/lib");
     expect(fatal(static_cast<bool>(v.has_value())));
-    expect(eq(*v, std::string("/new/lib") + xlings::platform::path_separator() + "/old/lib"));
+    expect(eq(*v, std::string("/new/lib") + luban::platform::path_separator() + "/old/lib"));
 }};
 
 UTest XvmShimTest__ExtractProgramName{"XvmShimTest.ExtractProgramName", [] {
@@ -170,7 +170,7 @@ UTest XvmShimTest__ResolveExecutableFindsProgram{"XvmShimTest.ResolveExecutableF
 
     // Create a "gcc" binary but no "cc"
     auto gcc_path = testDir / "bin" / "gcc";
-    xlings::platform::write_string_to_file(gcc_path.string(), "#!/bin/sh\n");
+    luban::platform::write_string_to_file(gcc_path.string(), "#!/bin/sh\n");
 
     // "cc" does not exist as a file → empty
     auto result1 = xlings::xvm::resolve_executable("cc", testDir.string(), "");
@@ -208,7 +208,7 @@ UTest XvmShimTest__ResolveAliasCommandToFullPath{"XvmShimTest.ResolveAliasComman
 
     // Create a real gcc binary file
     auto gcc_path = testDir / "bin" / "gcc";
-    xlings::platform::write_string_to_file(gcc_path.string(), "#!/bin/sh\n");
+    luban::platform::write_string_to_file(gcc_path.string(), "#!/bin/sh\n");
 
     // resolve_executable should find bin/gcc
     auto result = xlings::xvm::resolve_executable("gcc", testDir.string(), "");
@@ -231,7 +231,7 @@ UTest XvmShimTest__ResolveAliasDirectPath{"XvmShimTest.ResolveAliasDirectPath", 
 
     // Create binary directly in path root
     auto gcc_path = testDir / "gcc";
-    xlings::platform::write_string_to_file(gcc_path.string(), "#!/bin/sh\n");
+    luban::platform::write_string_to_file(gcc_path.string(), "#!/bin/sh\n");
 
     // resolve_executable should find path/gcc directly
     auto result = xlings::xvm::resolve_executable("gcc", testDir.string(), "");
@@ -277,7 +277,7 @@ struct AliasFixture {
     }
 
     void put(const std::filesystem::path& dir, std::string_view name) const {
-        xlings::platform::write_string_to_file(
+        luban::platform::write_string_to_file(
             (dir / name).string(), "#!/bin/sh\n");
     }
 };
@@ -421,12 +421,12 @@ void XvmConfigTest__WriteAndReadGlobalConfig::body_() {
 
     // Write to file
     auto configPath = testDir_ / ".xlings.json";
-    xlings::platform::write_string_to_file(configPath.string(), config.dump(2));
+    luban::platform::write_string_to_file(configPath.string(), config.dump(2));
 
     expect(fatal(static_cast<bool>(fs::exists(configPath))));
 
     // Read back and verify
-    auto content = xlings::platform::read_file_to_string(configPath.string());
+    auto content = luban::platform::read_file_to_string(configPath.string());
     auto parsed = nlohmann::json::parse(content);
 
     expect(eq(parsed["lang"].get<std::string>(), "en"));
@@ -460,11 +460,11 @@ void XvmConfigTest__WriteAndReadSubosWorkspace::body_() {
     subosConfig["workspace"] = xlings::xvm::workspace_to_json(ws);
 
     auto configPath = subosDir / ".xlings.json";
-    xlings::platform::write_string_to_file(configPath.string(), subosConfig.dump(2));
+    luban::platform::write_string_to_file(configPath.string(), subosConfig.dump(2));
     expect(fatal(static_cast<bool>(fs::exists(configPath))));
 
     // Read back
-    auto content = xlings::platform::read_file_to_string(configPath.string());
+    auto content = luban::platform::read_file_to_string(configPath.string());
     auto parsed = nlohmann::json::parse(content);
     auto restored_ws = xlings::xvm::workspace_from_json(parsed["workspace"]);
 
@@ -513,7 +513,7 @@ void XvmConfigTest__CreateSubosDirectoryStructure::body_() {
     nlohmann::json subosConfig;
     subosConfig["workspace"] = nlohmann::json::object();
     auto configPath = subosDir / ".xlings.json";
-    xlings::platform::write_string_to_file(configPath.string(), subosConfig.dump(2));
+    luban::platform::write_string_to_file(configPath.string(), subosConfig.dump(2));
 
     expect(static_cast<bool>(fs::exists(subosDir / "bin")));
     expect(static_cast<bool>(fs::exists(subosDir / "lib")));
@@ -522,7 +522,7 @@ void XvmConfigTest__CreateSubosDirectoryStructure::body_() {
     expect(static_cast<bool>(fs::exists(configPath)));
 
     // Verify config content
-    auto content = xlings::platform::read_file_to_string(configPath.string());
+    auto content = luban::platform::read_file_to_string(configPath.string());
     auto parsed = nlohmann::json::parse(content);
     expect(static_cast<bool>(parsed.contains("workspace")));
     expect(static_cast<bool>(parsed["workspace"].is_object()));
@@ -558,8 +558,8 @@ void XvmHeaderSymlinkTest__InstallAndRemoveHeaders::body_() {
     // Create a fake include directory with headers
     auto srcInclude = testDir_ / "pkg" / "include";
     fs::create_directories(srcInclude / "bits");
-    xlings::platform::write_string_to_file((srcInclude / "stdio.h").string(), "/* stdio */");
-    xlings::platform::write_string_to_file((srcInclude / "bits" / "types.h").string(), "/* types */");
+    luban::platform::write_string_to_file((srcInclude / "stdio.h").string(), "/* stdio */");
+    luban::platform::write_string_to_file((srcInclude / "bits" / "types.h").string(), "/* types */");
 
     // Install headers
     auto sysrootInclude = testDir_ / "sysroot" / "usr" / "include";
@@ -635,7 +635,7 @@ void XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks::body_() {
     // home -- exactly the shape the guard reports.
     auto srcInclude = testDir_ / "foreign" / "include";
     fs::create_directories(srcInclude);
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (srcInclude / "outside.h").string(), "/* outside */");
     auto sysrootInclude = testDir_ / "sysroot" / "usr" / "include";
 
@@ -661,8 +661,8 @@ void XvmHeaderSymlinkTest__InstallHeadersOverwrite::body_() {
     auto srcInclude2 = testDir_ / "pkg2" / "include";
     fs::create_directories(srcInclude1);
     fs::create_directories(srcInclude2);
-    xlings::platform::write_string_to_file((srcInclude1 / "common.h").string(), "/* v1 */");
-    xlings::platform::write_string_to_file((srcInclude2 / "common.h").string(), "/* v2 */");
+    luban::platform::write_string_to_file((srcInclude1 / "common.h").string(), "/* v1 */");
+    luban::platform::write_string_to_file((srcInclude2 / "common.h").string(), "/* v2 */");
 
     auto sysrootInclude = testDir_ / "sysroot" / "usr" / "include";
 
@@ -733,7 +733,7 @@ void XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand::body_() {
 
     auto srcInclude = testDir_ / "pkg" / "include" / "c++" / "15.1.0";
     fs::create_directories(srcInclude);
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (srcInclude / "vector").string(), "/* vector */");
 
     auto sysrootInclude = testDir_ / "sysroot" / "usr" / "include";
@@ -766,7 +766,7 @@ void XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval::body
 
     auto srcInclude = testDir_ / "pkg" / "include";
     fs::create_directories(srcInclude);
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (srcInclude / "vector").string(), "/* vector */");
 
     auto sysrootInclude = testDir_ / "sysroot" / "usr" / "include";
@@ -781,7 +781,7 @@ void XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval::body
 
     // Something else lives under the same prefix -- another package's
     // headers, or a file the user put there.
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (sysrootInclude / "c++" / "keep.h").string(), "/* not ours */");
 
     expect(fatal(static_cast<bool>(xlings::xvm::remove_headers(asset, sysrootInclude, claims))));
@@ -804,7 +804,7 @@ struct ShimCreateTest {
         fs::create_directories(testDir_ / "src");
         fs::create_directories(testDir_ / "dst");
         // Create a small source file to act as the "binary"
-        xlings::platform::write_string_to_file(
+        luban::platform::write_string_to_file(
             (testDir_ / "src" / "xlings").string(), "fake-binary-content");
     }
 
@@ -859,7 +859,7 @@ void ShimCreateTest__OverwritesExisting::body_() {
     auto src = testDir_ / "src" / "xlings";
     auto dst = testDir_ / "dst" / "gcc";
     // Create an existing file at dst
-    xlings::platform::write_string_to_file(dst.string(), "old-content");
+    luban::platform::write_string_to_file(dst.string(), "old-content");
     expect(fatal(static_cast<bool>(fs::exists(dst))));
 
     auto result = xlings::xself::create_shim(src, dst);

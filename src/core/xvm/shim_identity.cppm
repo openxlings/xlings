@@ -27,7 +27,7 @@ export module xlings.core.xvm.shim_identity;
 
 import std;
 
-import xlings.platform;
+import luban.platform;
 
 export namespace xlings::xvm {
 
@@ -72,15 +72,15 @@ public:
 private:
     enum class Content { Unreadable, NotXlings, Legacy, Marked };
 
-    Content content_of_(const fs::path& path, const platform::FileIdentity& id);
+    Content content_of_(const fs::path& path, const luban::platform::FileIdentity& id);
     bool same_bytes_as_entry_(const fs::path& path,
-                              const platform::FileIdentity& id);
+                              const luban::platform::FileIdentity& id);
 
     fs::path entry_;
-    std::optional<platform::FileIdentity> entryId_;
+    std::optional<luban::platform::FileIdentity> entryId_;
     std::uintmax_t entrySize_ { 0 };
-    std::map<platform::FileIdentity, Content> content_;
-    std::map<platform::FileIdentity, bool> sameAsEntry_;
+    std::map<luban::platform::FileIdentity, Content> content_;
+    std::map<luban::platform::FileIdentity, bool> sameAsEntry_;
 };
 
 // Byte-for-byte equality of two regular files. False when either cannot be

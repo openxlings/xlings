@@ -7,10 +7,10 @@ import xlings.core.config;
 import xlings.core.version_order;
 import xlings.core.xim.repo;
 import xlings.core.xim.index;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 
 namespace xpkg = mcpplibs::xpkg;
 
@@ -85,7 +85,7 @@ std::optional<std::string> declared_latest(const fs::path& recipeFile) {
             return std::nullopt;
         return latestIt->second.ref;
     };
-    if (auto v = fromPlatform(std::string(platform::build_os()))) return v;
+    if (auto v = fromPlatform(std::string(luban::platform::build_os()))) return v;
     for (auto& [plat, versions] : pkg.xpm.entries) {
         auto latestIt = versions.find("latest");
         if (latestIt != versions.end() && !latestIt->second.ref.empty())
@@ -112,7 +112,7 @@ std::map<std::string, Entry> load(const fs::path& dir) {
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) return entries;
     try {
-        auto content = platform::read_file_to_string(file.string());
+        auto content = luban::platform::read_file_to_string(file.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) return entries;
         for (auto it = json.begin(); it != json.end(); ++it) {
@@ -143,11 +143,11 @@ void save(const fs::path& dir, const std::map<std::string, Entry>& entries) {
     }
     std::error_code ec;
     fs::create_directories(dir, ec);
-    platform::write_string_to_file((dir / ".overlay.json").string(), json.dump(2));
+    luban::platform::write_string_to_file((dir / ".overlay.json").string(), json.dump(2));
 }
 
 std::string file_sha256(const fs::path& path) {
-    return sha256::hex_file(path).value_or("");
+    return luban::sha256::hex_file(path).value_or("");
 }
 
 std::vector<DiscoveredEntry> load_with_files(const fs::path& dir) {

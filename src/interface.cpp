@@ -12,7 +12,7 @@ module xlings.interface;
 import std;
 import mcpplibs.cmdline;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import luban.journal;
 import xlings.core.xim.index;
@@ -133,7 +133,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                capability::Registry& registry) {
     stream.set_enabled(tui_listener, false);
     stream.set_structured(true);
-    platform::set_tui_mode(true);
+    luban::platform::set_tui_mode(true);
 
     if (args.is_flag_set("version")) {
         // The handshake (design mcpp 2026-10-16 §14 X5): what a client checks
@@ -192,7 +192,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     // CRT quoting makes embedded `"` characters in JSON args unreliable.
     if (auto a = args.value("args-file")) {
         try {
-            cap_args = platform::read_file_to_string(std::string(*a));
+            cap_args = luban::platform::read_file_to_string(std::string(*a));
         } catch (const std::exception& e) {
             nlohmann::json err = {
                 {"kind", "error"},
@@ -257,7 +257,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
         return 1;
     }
 
-    CancellationToken token;
+    luban::runtime::CancellationToken token;
     InterfaceSession session(stream, token);
     // A caller that stops the call (a window's cancel, design 2026-10-21
     // §7.3) asks this program to end -- SIGTERM, or a console's close: the
@@ -265,9 +265,9 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     // what it made is left consistent; the caller kills only what does not end
     // in time. The program's stop word (reference architecture D36), so the
     // request reaches it on every system, with no thread and no pipe of its own.
-    std::stop_callback cancelled(platform::stop_token(), [&token] {
+    std::stop_callback cancelled(luban::platform::stop_token(), [&token] {
         luban::journal::ops::event("cancelled", {{"by", "request"}});
-        xlings::request_stop();
+        luban::runtime::request_stop();
         token.cancel();
     });
     int listener_id = stream.on_event([&session](const Event& e) {
@@ -316,7 +316,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
             diag::set_observer({});
         }
     } observerReset;
-    platform::StdoutCapture stdoutCapture([&session, emit_index_step](std::string_view line) {
+    luban::platform::StdoutCapture stdoutCapture([&session, emit_index_step](std::string_view line) {
         if (auto step = xim::parse_bracketed_step(line)) {
             emit_index_step(*step);
         } else if (!line.empty()) {
@@ -325,7 +325,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     });
     try {
         result = cap->execute(cap_args, stream, &token);
-    } catch (const CancelledException&) {
+    } catch (const luban::runtime::CancelledException&) {
         // #374: a client-initiated cancel is a normal, expected control-plane
         // action — emit the dedicated E_CANCELLED (recoverable) so it reaches
         // the wire with the CORRECT code. Emitting it also marks saw_error(),
@@ -388,12 +388,12 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
 
 namespace xlings::interface {
 
-InterfaceSession::InterfaceSession(EventStream& stream, CancellationToken& token) : stream_(stream), token_(token),
+InterfaceSession::InterfaceSession(EventStream& stream, luban::runtime::CancellationToken& token) : stream_(stream), token_(token),
       last_emit_(std::chrono::steady_clock::now()) {
     // Taken now, before run() can install a platform::StdoutCapture around a
     // capability's execution: this is the only fd every line this session
     // writes will ever use, so redirecting fd 1 later cannot affect it.
-    wireFd_ = platform::dup_stdout_fd();
+    wireFd_ = luban::platform::dup_stdout_fd();
     heartbeat_thread_ = std::jthread([this](std::stop_token st) { heartbeat_loop_(st); });
     stdin_thread_     = std::jthread([this](std::stop_token st) { stdin_loop_(st); });
 }
@@ -406,7 +406,7 @@ InterfaceSession::~InterfaceSession() {
     if (stdin_thread_.joinable())     stdin_thread_.request_stop();
     if (heartbeat_thread_.joinable()) heartbeat_thread_.join();
     if (stdin_thread_.joinable())     stdin_thread_.join();
-    platform::close_fd(wireFd_);
+    luban::platform::close_fd(wireFd_);
 }
 
 void InterfaceSession::emit_event(const Event& e) {
@@ -443,7 +443,7 @@ void InterfaceSession::emit_raw_line_(std::string_view s) {
     std::string line(s);
     line += "\n";
     if (wireFd_ >= 0) {
-        platform::write_fd(wireFd_, line);
+        luban::platform::write_fd(wireFd_, line);
     } else {
         // dup_stdout_fd() failed at construction (fd exhaustion or an
         // unsupported platform) -- fall back to std::cout rather than drop
@@ -480,7 +480,7 @@ void InterfaceSession::stdin_loop_(std::stop_token st) {
     // rather than at the next line; every system reads its input so.
     std::string pending;
     while (!st.stop_requested()) {
-        auto chunk = platform::read_input_for(std::chrono::milliseconds(100));
+        auto chunk = luban::platform::read_input_for(std::chrono::milliseconds(100));
         if (!chunk) break;                      // no bounded read here: lines below
         if (!*chunk) continue;                  // nothing within the bound
         if ((*chunk)->empty()) {                // the end of input

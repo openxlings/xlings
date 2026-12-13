@@ -2,11 +2,11 @@ module xlings.subos.boot;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::subos::boot {
 
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 
 namespace {
 
@@ -57,7 +57,7 @@ std::expected<nlohmann::json, std::string> read_document(const fs::path& file) {
     if (status.type() == fs::file_type::not_found) return nlohmann::json::object();
     if (!fs::is_regular_file(file, ec) || ec)
         return std::unexpected(file.string() + ": is not a readable regular file");
-    auto read = platform::read_file(file);
+    auto read = luban::platform::read_file(file);
     if (!read) return std::unexpected(file.string() + ": cannot be read: " + read.error().message());
     auto j = nlohmann::json::parse(*read, nullptr, false);
     if (j.is_discarded())
@@ -123,7 +123,7 @@ std::expected<void, std::string> save(const fs::path& file, const Config& c) {
     if (!file.parent_path().empty()) fs::create_directories(file.parent_path(), ec);
     if (ec) return std::unexpected(file.string() + ": " + ec.message());
     try {
-        platform::write_file_atomic(file.string(), json.dump(2) + "\n");
+        luban::platform::write_file_atomic(file.string(), json.dump(2) + "\n");
     } catch (const std::exception& e) {
         return std::unexpected(e.what());
     }

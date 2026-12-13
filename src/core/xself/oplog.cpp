@@ -5,7 +5,7 @@ import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
 import luban.journal;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xself {
 
@@ -145,19 +145,19 @@ int show_(const fs::path& file, bool json, int nested = 0) {
 }
 
 int bundle_(const fs::path& file, std::optional<std::string> out) {
-    std::string text = platform::read_file_to_string(file.string());
+    std::string text = luban::platform::read_file_to_string(file.string());
     std::error_code ec;
     const auto side = file.parent_path() / (file.stem().string() + ".d");
     for (fs::directory_iterator it(side, ec), end; !ec && it != end; it.increment(ec)) {
         Json j{{"line", "side-file"}, {"name", it->path().filename().string()},
-               {"content", platform::read_file_to_string(it->path().string())}};
+               {"content", luban::platform::read_file_to_string(it->path().string())}};
         text += j.dump() + "\n";
     }
     const char* home = std::getenv("HOME");
     const char* user = std::getenv("USER");
     text = redact_for_bundle(std::move(text), Config::paths().homeDir, home ? home : "", user ? user : "");
     const fs::path target = out ? fs::path(*out) : fs::current_path() / std::format("xlings-{}.bundle.ndjson", file.stem().string());
-    platform::write_file_atomic(target.string(), text);
+    luban::platform::write_file_atomic(target.string(), text);
     std::println("{}", target.string());
     return 0;
 }

@@ -11,7 +11,7 @@ import xlings.core.xim.index;
 import xlings.core.xim.repo;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.semver;
-import xlings.platform.target;
+import luban.platform.target;
 
 namespace xpkg = mcpplibs::xpkg;
 

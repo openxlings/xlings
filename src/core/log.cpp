@@ -2,7 +2,7 @@ module xlings.core.log;
 
 import std;
 import mcpplibs.mwrap.libc.macros;
-import xlings.platform;
+import luban.platform;
 import xlings.core.console;
 import xlings.core.palette;
 
@@ -82,7 +82,7 @@ std::string colored_err_(palette::Rgb c, const char* text) {
 std::string timestamp_() {
     auto now = std::chrono::system_clock::now();
     auto tt = std::chrono::system_clock::to_time_t(now);
-    const std::tm tm = platform::local_time(tt);
+    const std::tm tm = luban::platform::local_time(tt);
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d:%02d",
                   tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,

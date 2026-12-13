@@ -5,14 +5,14 @@ import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
 import xlings.core.palette;
 import xlings.core.compact;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
-import xlings.platform.loopback_http;
+import luban.platform.loopback_http;
 import xlings.core.config;
-import xlings.libs.tinyhttps;
-import xlings.runtime.cancellation;
+import luban.http;
+import luban.runtime.cancellation;
 import xlings.core.mirror;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.xim.extract;
 import xlings.core.xim.archives;
 
@@ -120,7 +120,7 @@ std::expected<void, PlaceFailure_> place_verified_(const std::filesystem::path& 
         return std::unexpected(PlaceFailure_{.error = std::format("cannot write {}: {}", destination.string(), why)});
     }
     const auto want = archives::lower_hex(sha256);
-    if (auto digest = sha256::hex_file(staging); !digest || *digest != want) {
+    if (auto digest = luban::sha256::hex_file(staging); !digest || *digest != want) {
         fs::remove(staging, ec);
         return std::unexpected(PlaceFailure_{
             .mismatch = true, .error = std::format("{} does not have sha256 {}", source.string(), want)});
@@ -243,7 +243,7 @@ std::optional<MetaSidecar_> read_meta_sidecar_(const std::filesystem::path& p) {
 }
 
 bool write_meta_sidecar_(const std::filesystem::path& p,
-                         const tinyhttps::RemoteFileMeta& meta,
+                         const luban::http::RemoteFileMeta& meta,
                          std::int64_t size,
                          std::string_view cacheIdentity,
                          std::string_view sourceUrl) {
@@ -308,11 +308,11 @@ CacheAdmission_ decide_cache_admission_(const CacheAdmissionInput_& input) {
         : CacheAdmission_::Redownload;
 }
 
-tinyhttps::RemoteFileMeta query_remote_meta_(
+luban::http::RemoteFileMeta query_remote_meta_(
         const std::string& url,
         const DownloadTestHooks_* hooks) {
     if (hooks && hooks->queryRemoteMeta) return hooks->queryRemoteMeta(url);
-    return tinyhttps::query_remote_meta(url);
+    return luban::http::query_remote_meta(url);
 }
 
 std::string git_dest_repo_name_(const std::string& url, const std::string& fallback) {
@@ -427,7 +427,7 @@ DownloadResult git_clone_one(const DownloadTask& task) {
     return result;
 }
 
-DownloadResult download_one(const DownloadTask& task, std::function<void(double total, double now)> onProgress, CancellationToken* cancel, const DownloadTestHooks_* testHooks, std::function<void(std::string_view)> onSource) {
+DownloadResult download_one(const DownloadTask& task, std::function<void(double total, double now)> onProgress, luban::runtime::CancellationToken* cancel, const DownloadTestHooks_* testHooks, std::function<void(std::string_view)> onSource) {
     namespace fs = std::filesystem;
 
     DownloadResult result;
@@ -472,7 +472,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
                     url, staging.string()
                 });
                 if (h.pid <= 0) { lastError = "failed to spawn git"; continue; }
-                auto [code, output] = platform::wait_or_kill(
+                auto [code, output] = luban::platform::wait_or_kill(
                     h, cancel, std::chrono::minutes{10});
                 if (cancel->is_paused() || cancel->is_cancelled()) {
                     fs::remove_all(staging, ecs);
@@ -531,7 +531,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         if (q != std::string::npos) filename = filename.substr(0, q);
     }
     if (filename.empty()) filename = task.name + ".download";
-    const std::string key = !want.empty() ? want : "url-" + sha256::hex(url).substr(0, 32);
+    const std::string key = !want.empty() ? want : "url-" + luban::sha256::hex(url).substr(0, 32);
 
     auto destFile = task.destDir / "downloads" / key / filename;
     {
@@ -544,7 +544,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
 
     auto lockPath = destFile;
     lockPath += ".lock";
-    platform::FileLock cacheLock;
+    luban::platform::FileLock cacheLock;
     std::string lockError;
     auto cancelled = [cancel] {
         return cancel && (cancel->is_paused() || cancel->is_cancelled());
@@ -569,7 +569,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         std::error_code lec;
         const auto legacy = task.destDir / filename;
         if (fs::is_regular_file(legacy, lec)) {
-            if (auto digest = sha256::hex_file(legacy); digest && *digest == want) {
+            if (auto digest = luban::sha256::hex_file(legacy); digest && *digest == want) {
                 fs::create_hard_link(legacy, destFile, lec);
                 if (lec) {
                     lec.clear();
@@ -586,8 +586,8 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
     if (fs::exists(destFile) && !want.empty()) {
         // In-process hash — `sha256sum` is a coreutils tool absent on
         // stock macOS, where shelling out made every pinned download
-        // "mismatch" (see xlings.libs.sha256 header).
-        auto digest = sha256::hex_file(destFile);
+        // "mismatch" (see luban.sha.sha256 header).
+        auto digest = luban::sha256::hex_file(destFile);
         if (digest && *digest == want) {
             log::debug("already downloaded (sha256): {}", destFile.string());
             // Known through a bundle only: the sidecar is what serves it
@@ -641,13 +641,13 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
     // Trade a tiny HEAD round-trip for not re-downloading toolchain-sized
     // payloads on every `xlings install`. We only consult this when the
     // archive's identity is unknown -- otherwise path 1 already decided.
-    tinyhttps::RemoteFileMeta probedMeta;
+    luban::http::RemoteFileMeta probedMeta;
     bool probedMetaValid = false;
     if (fs::exists(destFile) && want.empty()) {
         // Offline the probe is not made: its failure is the answer, and the
         // transaction-committed cache below is what may still serve.
         if (offline.empty()) probedMeta = query_remote_meta_(task.url, testHooks);
-        else probedMeta = tinyhttps::RemoteFileMeta{.ok = false, .error = offline};
+        else probedMeta = luban::http::RemoteFileMeta{.ok = false, .error = offline};
         probedMetaValid = true;
 
         if (probedMeta.ok) {
@@ -745,12 +745,12 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
     const std::string primaryUrl = urls.front();
 
     auto stagingFile = unique_sibling_path_(destFile, "part");
-    tinyhttps::DownloadFileResult transferResult;
+    luban::http::DownloadFileResult transferResult;
 
     // Use in-process tinyhttps for all downloads (streaming progress).
     // When a CancellationToken is available, wire isCancelled so ESC aborts.
     {
-        tinyhttps::DownloadOptions opts;
+        luban::http::DownloadOptions opts;
         opts.destFile = stagingFile;
         opts.urls = std::move(urls);
         opts.retryCount = 3;
@@ -763,18 +763,18 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
             opts.isCancelled = [cancel] { return cancel->is_paused() || cancel->is_cancelled(); };
         }
         opts.loopbackHttp = [&opts](const std::string& url, const fs::path& destination) {
-            namespace http = platform::loopback_http;
+            namespace http = luban::platform::loopback_http;
             auto wire = http::download(url, destination, std::chrono::seconds(opts.maxTimeSec),
                                        opts.onProgress, opts.isCancelled);
-            tinyhttps::FailureKind kind = tinyhttps::FailureKind::None;
+            luban::http::FailureKind kind = luban::http::FailureKind::None;
             switch (wire.failure) {
                 case http::Failure::None: break;
-                case http::Failure::Source: kind = tinyhttps::FailureKind::Source; break;
-                case http::Failure::Transfer: kind = tinyhttps::FailureKind::Transfer; break;
-                case http::Failure::Local: kind = tinyhttps::FailureKind::Local; break;
-                case http::Failure::Cancelled: kind = tinyhttps::FailureKind::Cancelled; break;
+                case http::Failure::Source: kind = luban::http::FailureKind::Source; break;
+                case http::Failure::Transfer: kind = luban::http::FailureKind::Transfer; break;
+                case http::Failure::Local: kind = luban::http::FailureKind::Local; break;
+                case http::Failure::Cancelled: kind = luban::http::FailureKind::Cancelled; break;
             }
-            return tinyhttps::DownloadFileResult{
+            return luban::http::DownloadFileResult{
                 .success = wire.success, .error = std::move(wire.error), .bytesWritten = wire.written,
                 .expectedBytes = wire.expected, .finalUrl = url, .failure = kind};
         };
@@ -795,7 +795,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         if (!want.empty()) {
             opts.onVerify = [stagingFile, want, &task](const std::string& u)
                 -> std::string {
-                auto digest = sha256::hex_file(stagingFile);
+                auto digest = luban::sha256::hex_file(stagingFile);
                 if (digest && *digest == want) return {};
                 return std::format(
                     "sha256 mismatch for {} (source {}): got {}, want {}",
@@ -803,13 +803,13 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
             };
         }
 
-        transferResult = tinyhttps::download_file(opts);
+        transferResult = luban::http::download_file(opts);
         if (!transferResult.success) {
             fs::remove(stagingFile, ec);
             result.error = transferResult.error;
             // The same wire code an extraction that could not write carries
             // (#376): what the user does next is free space, not retry.
-            if (transferResult.failure == tinyhttps::FailureKind::Local) {
+            if (transferResult.failure == luban::http::FailureKind::Local) {
                 result.errorCode = "E_DISK_FULL";
                 result.hint = std::format(
                     "free space under {} (or check its permissions), then retry",
@@ -854,7 +854,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
     // onVerify above already gated acceptance; in-process hash, no
     // dependency on a host `sha256sum` binary, which stock macOS lacks).
     if (!want.empty()) {
-        auto digest = sha256::hex_file(stagingFile);
+        auto digest = luban::sha256::hex_file(stagingFile);
         if (!digest || *digest != want) {
             result.error = std::format("SHA256 mismatch for {}", task.name);
             fs::remove(stagingFile, ec);
@@ -873,7 +873,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         // No sha256 declared: persist server-reported Last-Modified / ETag
         // alongside the payload so the next install can use a HEAD probe
         // to decide cache freshness instead of re-downloading.
-        tinyhttps::RemoteFileMeta committedMeta {
+        luban::http::RemoteFileMeta committedMeta {
             .ok = transferResult.success,
             .contentLength = transferResult.expectedBytes.value_or(-1),
             .lastModified = transferResult.lastModified,
@@ -904,11 +904,11 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
 }
 
 std::vector<DownloadResult>
-download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config, DownloadProgressSink onProgressState, std::function<void(std::string_view name, float progress)> onProgress, CancellationToken* cancel) {
+download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config, DownloadProgressSink onProgressState, std::function<void(std::string_view name, float progress)> onProgress, luban::runtime::CancellationToken* cancel) {
 
     if (tasks.empty()) return {};
 
-    tinyhttps::global_init();
+    luban::http::global_init();
 
     std::vector<DownloadResult> results(tasks.size());
     std::mutex mutex;
@@ -1071,7 +1071,7 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
     tuiThread.request_stop();
     tuiThread.join();
 
-    tinyhttps::global_cleanup();
+    luban::http::global_cleanup();
     return results;
 }
 

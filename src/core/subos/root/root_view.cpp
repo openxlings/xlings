@@ -1,7 +1,7 @@
 module xlings.core.subos.root_view;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.home;
 import xlings.core.home.layers;
@@ -43,7 +43,7 @@ class PrivateView final : public View {
     fs::path instance_;
     std::vector<Binding> bindings_;
     std::map<fs::path, fs::path> skeletons_;
-    std::map<fs::path, platform::FileIdentity> sourceIdentities_;
+    std::map<fs::path, luban::platform::FileIdentity> sourceIdentities_;
     std::unique_ptr<store_closure::Inputs> identity_;
     std::vector<std::shared_ptr<PrivateView>> retained_;
     // Bindings onto the root itself: its /usr and the generation's
@@ -100,7 +100,7 @@ class PrivateView final : public View {
         if (ec || (!fs::is_directory(status) && !fs::is_regular_file(status)))
             throw std::runtime_error("root view source is not a real file or directory: " +
                                      source.string());
-        const auto identity = platform::file_identity(source);
+        const auto identity = luban::platform::file_identity(source);
         if (!identity)
             throw std::runtime_error("cannot inspect root source file identity: " +
                                      source.string());
@@ -114,7 +114,7 @@ class PrivateView final : public View {
         if (fs::is_symlink(source, ec)) source = fs::canonical(source, ec);
         if (ec || !fs::is_directory(fs::symlink_status(source, ec)))
             throw std::runtime_error("root view source is not a directory: " + source.string());
-        const auto identity = platform::file_identity(source);
+        const auto identity = luban::platform::file_identity(source);
         if (!identity)
             throw std::runtime_error("cannot inspect root source file identity: " + source.string());
         bindings_.push_back({source, destination});
@@ -125,7 +125,7 @@ class PrivateView final : public View {
     void metadata(const fs::path& home, const fs::path& destination, const json& document) {
         const auto source = stage_ / "metadata" / std::to_string(bindings_.size());
         fs::create_directories(source.parent_path());
-        platform::write_file_atomic(source.string(), document.dump(2) + "\n");
+        luban::platform::write_file_atomic(source.string(), document.dump(2) + "\n");
         bind(home, source, destination);
     }
 
@@ -178,7 +178,7 @@ class PrivateView final : public View {
             skeletons_[path(pair.at(0))] = path(pair.at(1));
         for (const auto& id : in.at("identities"))
             sourceIdentities_[path(id.at(0))] =
-                platform::FileIdentity{id.at(1).get<std::uint64_t>(), id.at(2).get<std::uint64_t>()};
+                luban::platform::FileIdentity{id.at(1).get<std::uint64_t>(), id.at(2).get<std::uint64_t>()};
         for (const auto& destination : in.at("roots"))
             rootDestinations_.insert(path(destination));
         if (auto it = in.find("identity"); it != in.end()) {
@@ -296,7 +296,7 @@ class PrivateView final : public View {
                     current.push_back(nextBinding);
             retained_.reserve(retained_.size() + 1);
             const auto next = fs::path("root.gen") / std::to_string(closure->generation);
-            if (auto changed = platform::root_mount::update(target, additions, removals); !changed)
+            if (auto changed = luban::platform::root_mount::update(target, additions, removals); !changed)
                 throw std::runtime_error(changed.error());
             applied = true;
             if (next != previous) {

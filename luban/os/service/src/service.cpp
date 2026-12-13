@@ -5,18 +5,18 @@ import xlings.i18n;
 import luban.compat;
 import nlohmann.json;
 import luban.opencaps;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import luban.journal;
 import luban.subos.home_view;
 import xlings.subos.located;
 import xlings.carrier;
-import xlings.platform.stream;
+import luban.platform.stream;
 import xlings.subos.edition;
 import luban.subos.policy;
 import luban.subos.policy_store;
 import xlings.subos.root_etc;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import xlings.subos.rootfs;
 import xlings.subos.session;
 import luban.service.archive;
@@ -32,7 +32,7 @@ using luban::subos::HomeView;
 Json read_json_(const fs::path& file) {
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) return Json::object();
-    auto j = Json::parse(xlings::platform::read_file_to_string(file.string()), nullptr, false);
+    auto j = Json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
     return j.is_object() ? j : Json::object();
 }
 
@@ -107,7 +107,7 @@ std::vector<std::string> argv_(std::initializer_list<std::string_view> words) {
 std::vector<std::string> new_argv_(std::string_view name, std::string_view edition, std::string_view carrier) {
     auto args = argv_({"new", name, "--from", edition});
     if (!carrier.empty()) args.insert(args.end(), {"--carrier", std::string(carrier)});
-    else if constexpr (xlings::platform::is_linux) args.insert(args.end(), {"--rootfs", "--domain-if-possible", "/xlings"});
+    else if constexpr (luban::platform::is_linux) args.insert(args.end(), {"--rootfs", "--domain-if-possible", "/xlings"});
     return args;
 }
 
@@ -189,7 +189,7 @@ std::vector<nlohmann::json> ask_guest_luban_(const Context& c, std::string_view 
     argv.insert(argv.end(), args.begin(), args.end());
     argv.push_back("--json");
     std::string out;
-    if (xlings::platform::stream::run(argv, [&](std::string_view stream, std::string_view bytes) {
+    if (luban::platform::stream::run(argv, [&](std::string_view stream, std::string_view bytes) {
             if (stream == "stdout") out.append(bytes);
         }) != 0)
         return {};
@@ -345,7 +345,7 @@ void preset_login_shell_(const Context& c, std::string_view name, std::string sh
         const auto file = xlings::subos::physical(at, *usr / "share" / "luban" / "settings.json");
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) return;
-        const auto d = nlohmann::json::parse(xlings::platform::read_file_to_string(file.string()), nullptr, false);
+        const auto d = nlohmann::json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
         if (!d.is_object() || !d.contains("login_shell") || !d["login_shell"].is_string()) return;
         shell = d["login_shell"].get<std::string>();
     }
@@ -475,7 +475,7 @@ std::expected<NewPreview, int> preview_new(const Context& c, const NewOptions& o
     }
     // Made here, or in a carrier's machine (a PC's WSL, a Mac's vz: asked
     // for, or the only place a Linux system is made on this host).
-    const bool here = xlings::platform::is_linux && o.carrier.empty();
+    const bool here = luban::platform::is_linux && o.carrier.empty();
     if (!here) {
         // Its chain is read there, by the xlings that makes it (a recipe for
         // Linux has no build for this host); here, what was asked and where
@@ -523,7 +523,7 @@ std::expected<NewPreview, int> preview_new(const Context& c, const NewOptions& o
 Outcome create(const Context& given_context, const NewOptions& o, const NewPreview* given) {
     // Every event in the one progress of the whole operation (design 2026-10-20 G22).
     Context c = given_context;
-    c.sink = with_overall(given_context.sink, true, false, xlings::platform::is_linux && o.carrier.empty());
+    c.sink = with_overall(given_context.sink, true, false, luban::platform::is_linux && o.carrier.empty());
     if (o.name.empty()) {
         if (c.sink) c.sink(error("an environment needs a name", "luban new <name> --edition tiny"));
         return {.code = 2};
@@ -571,7 +571,7 @@ Outcome create(const Context& given_context, const NewOptions& o, const NewPrevi
     auto args = new_argv_(o.name, preview.system, o.carrier);
     if (!o.proxy.empty()) args.insert(args.end(), {"--proxy", o.proxy});
     // Ready is what the self-check says, not that making it finished.
-    const bool checked = xlings::platform::is_linux && o.carrier.empty();
+    const bool checked = luban::platform::is_linux && o.carrier.empty();
     // An older version of the edition than the index's newest, because that
     // one needs a newer xlings: said, with the update (E8, B22).
     std::string passed_over;
@@ -607,7 +607,7 @@ Outcome create(const Context& given_context, const NewOptions& o, const NewPrevi
         if (auto root = root_of(c.home, o.name)) {
             std::error_code ec;
             fs::remove(*root / "etc" / "os-release", ec);
-            xlings::platform::write_file_atomic((*root / "etc" / "os-release").string(), release);
+            luban::platform::write_file_atomic((*root / "etc" / "os-release").string(), release);
         }
     // What was given besides the system: its desktops and packages (design §5.1).
     for (const auto& extra : preview.extras) {
@@ -668,7 +668,7 @@ Outcome create(const Context& given_context, const NewOptions& o, const NewPrevi
         const auto rootUser = xlings::subos::root_etc::find_user(*root / "etc", "root");
         // No password given and none chosen: the default one, said.
         const bool defaulted = o.password_hash.empty() && !o.no_password;
-        const auto hash = defaulted ? xlings::sha512::crypt(std::string(kDefaultPassword), xlings::sha512::random_salt())
+        const auto hash = defaulted ? luban::sha512::crypt(std::string(kDefaultPassword), luban::sha512::random_salt())
                                     : o.password_hash;
         auto made = xlings::subos::root_etc::add_user(*root, user, rootUser ? rootUser->shell : std::string("/bin/sh"),
                                                       hash, xlings::subos::door::user_ids().uid);
@@ -837,7 +837,7 @@ fs::path stays_here_(const Context& c, std::string_view name) {
 }
 
 bool old_layout_(const Context& c, std::string_view name) {
-    if constexpr (!xlings::platform::is_linux) return false;
+    if constexpr (!luban::platform::is_linux) return false;
     std::error_code ec;
     if (fs::exists(stays_here_(c, name), ec)) return false;
     const auto e = describe(c, name);
@@ -972,7 +972,7 @@ Outcome upgrade(const Context& c, std::string_view name, std::string_view to, bo
     if (c.sink) c.sink(phase("upgrade", rc == 0 ? "done" : "failed", done));
     // A new generation that is not usable is not kept (L §11): the previous
     // one is current again.
-    if (rc == 0 && !dry_run && !upToDate && xlings::platform::is_linux) {
+    if (rc == 0 && !dry_run && !upToDate && luban::platform::is_linux) {
         if (const auto failed = unusable_(c, name, "verify", std::format("{} is upgraded", name))) {
             step_(c, "rollback", std::format("going back to {}'s previous generation", name), argv_({"rollback", name}));
             if (c.sink) c.sink(error(std::format("{}'s new generation is not usable ({}); it stays on the previous one",
@@ -1339,7 +1339,7 @@ Outcome import_environment(const Context& c, const fs::path& file, std::string n
     if (here) std::erase_if(args, [](const std::string& a) { return a == "--domain-if-possible" || a == "/xlings"; });
     fs::path carried;
     if (auto carries = manifest->find("carries"); carries != manifest->end() && carries->is_object()) {
-        carried = c.home / "tmp" / std::format("import-{}-{}", name, xlings::platform::current_pid());
+        carried = c.home / "tmp" / std::format("import-{}-{}", name, luban::platform::current_pid());
         std::error_code ec;
         fs::remove_all(carried, ec);
         auto payloads = archive::extract_tree(file, "payloads", carried / "payloads");
@@ -1480,7 +1480,7 @@ WelcomeStyle terminal_style() {
     const bool known = term.starts_with("xterm") || term.starts_with("screen") || term.starts_with("tmux")
                     || term == "linux" || term.starts_with("rxvt") || term == "vt220" || term.find("color") != std::string::npos
                     || term == "alacritty" || term == "foot" || term.starts_with("kitty") || term == "wezterm";
-    st.color = known && !(no && *no) && !(lc && std::string_view(lc) == "0") && xlings::platform::stdout_is_terminal();
+    st.color = known && !(no && *no) && !(lc && std::string_view(lc) == "0") && luban::platform::stdout_is_terminal();
     return st;
 }
 
@@ -1557,10 +1557,10 @@ int enter_sandbox(const Context& c, std::string_view name, bool temp, std::strin
     if (persist != "all") args.insert(args.end(), {"--persist", persist});
     if (auto e = describe(c, name)) {
         WelcomeFacts facts;
-        if (const auto release = xlings::platform::kernel_release(); !release.empty()) facts.kernel = "Linux " + release;
+        if (const auto release = luban::platform::kernel_release(); !release.empty()) facts.kernel = "Linux " + release;
         // Its network, as luban status says it (design 2026-10-19 §27.2): a sandbox's is the host's.
         {
-            const auto host = xlings::platform::environment();
+            const auto host = luban::platform::environment();
             facts.network = network_line(host, host);
         }
         if (const auto root = root_of(c.home, name)) {
@@ -1571,7 +1571,7 @@ int enter_sandbox(const Context& c, std::string_view name, bool temp, std::strin
             }
         }
         for (const auto& line : welcome(*e, "sandbox", temp, terminal_style(), facts)) std::println("{}", line);
-        xlings::platform::set_env_variable("XLINGS_ENTER_QUIET", "1");
+        luban::platform::set_env_variable("XLINGS_ENTER_QUIET", "1");
     }
     return c.port.terminal(args);
 }
@@ -1594,7 +1594,7 @@ bool default_password_in_use(const fs::path& root, std::string_view user) {
         if (!hash.starts_with("$6$")) return false;
         const auto salt_end = hash.find('$', 3);
         if (salt_end == std::string::npos) return false;
-        return xlings::sha512::crypt(std::string(kDefaultPassword), hash.substr(3, salt_end - 3)) == hash;
+        return luban::sha512::crypt(std::string(kDefaultPassword), hash.substr(3, salt_end - 3)) == hash;
     }
     return false;
 }

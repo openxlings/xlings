@@ -4,7 +4,7 @@ import std;
 import xlings.core.home;
 import xlings.core.home_identity;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 
 import mcpplibs.mtest;

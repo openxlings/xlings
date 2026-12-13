@@ -5,7 +5,7 @@
 module luban.service;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import luban.subos.home_view;
 
 namespace luban::service {
@@ -46,7 +46,7 @@ std::expected<NameReservation, std::string> reserve_name(const fs::path& home, s
     std::error_code ec;
     fs::create_directories(dir, ec);
     const auto file = dir / std::string(name);
-    const auto pid = xlings::platform::get_pid();
+    const auto pid = luban::platform::get_pid();
     const auto since = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     std::scoped_lock guard(held_lock_);
     // Held by a making in this process (another of the window's tasks).
@@ -54,8 +54,8 @@ std::expected<NameReservation, std::string> reserve_name(const fs::path& home, s
     for (int attempt = 0; attempt < 2; ++attempt) {
         // Written whole beside it, then moved into place only where nothing is.
         const auto staging = dir / std::format(".{}.{}", std::string(name), pid);
-        xlings::platform::write_file_atomic(staging.string(), std::format("{} {}\n", pid, since));
-        auto moved = xlings::platform::rename_no_replace(staging, file);
+        luban::platform::write_file_atomic(staging.string(), std::format("{} {}\n", pid, since));
+        auto moved = luban::platform::rename_no_replace(staging, file);
         fs::remove(staging, ec);
         if (moved) {
             held_().insert(file);
@@ -65,7 +65,7 @@ std::expected<NameReservation, std::string> reserve_name(const fs::path& home, s
         // longer (or this process's id, recorded before, held by none of its
         // makings), taken over.
         const int other = holder_(file);
-        if (other > 0 && other != static_cast<int>(pid) && xlings::platform::is_process_alive(other))
+        if (other > 0 && other != static_cast<int>(pid) && luban::platform::is_process_alive(other))
             return std::unexpected(std::format("'{}' is being made (process {})", name, other));
         fs::remove(file, ec);
     }
@@ -77,7 +77,7 @@ bool name_reserved(const fs::path& home, std::string_view name) {
     std::error_code ec;
     if (!fs::exists(file, ec)) return false;
     const int pid = holder_(file);
-    return pid > 0 && xlings::platform::is_process_alive(pid);
+    return pid > 0 && luban::platform::is_process_alive(pid);
 }
 
 bool name_left_over(const fs::path& home, std::string_view name) {

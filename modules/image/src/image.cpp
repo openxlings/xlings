@@ -1,7 +1,7 @@
 module xlings.image;
 
 import std;
-import xlings.platform.target;
+import luban.platform.target;
 
 namespace xlings::image {
 
@@ -496,7 +496,7 @@ const Arch* arch(std::string_view name) {
 }
 
 const Arch& native_arch() {
-    static const Arch* self = arch(xlings::platform::build_arch());
+    static const Arch* self = arch(luban::platform::build_arch());
     static const Arch fallback{.name = "unknown"};
     return self ? *self : fallback;
 }

@@ -35,7 +35,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -43,8 +43,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -77,7 +77,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -712,7 +712,7 @@ UTest XimSubReposTest__DiscoverSubReposFromLuaFile{"XimSubReposTest.DiscoverSubR
     }
 }
 )";
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (testDir / "xim-indexrepos.lua").string(), lua);
 
     // Test GLOBAL mirror
@@ -775,7 +775,7 @@ UTest XimSubReposTest__DiscoverSubReposReadsArtifactDeclaration{"XimSubReposTest
     }
 }
 )";
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (testDir / "xim-indexrepos.lua").string(), lua);
 
     auto repos = xlings::xim::discover_sub_repos(testDir, "CN");
@@ -820,7 +820,7 @@ UTest XimSubReposTest__DiscoverSubReposReadsInlineArtifactTable{"XimSubReposTest
     }
 }
 )";
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (testDir / "xim-indexrepos.lua").string(), lua);
 
     auto repos = xlings::xim::discover_sub_repos(testDir, "CN");
@@ -925,7 +925,7 @@ UTest XimSubReposTest__SubReposJsonObjectFormatRoundTrip{"XimSubReposTest.SubRep
     expect(static_cast<bool>(loaded[1].artifactBases.empty()));
 
     // plain entries must persist as plain strings (old-xlings tolerant)
-    auto text = xlings::platform::read_file_to_string(file.string());
+    auto text = luban::platform::read_file_to_string(file.string());
     auto j = nlohmann::json::parse(text);
     expect(static_cast<bool>(j["plain"].is_string()));
     expect(static_cast<bool>(j["custom"].is_object()));
@@ -948,7 +948,7 @@ UTest SubReposJsonTest__RegionArtifactSurvivesRoundTrip{"SubReposJsonTest.Region
                      "auto"});
     xlings::xim::save_sub_repos_json(file, repos);
 
-    auto text = xlings::platform::read_file_to_string(file.string());
+    auto text = luban::platform::read_file_to_string(file.string());
     auto j = nlohmann::json::parse(text);
     expect(fatal(static_cast<bool>(j["custom"]["artifact"].is_object())));
     expect(eq(j["custom"]["artifact"]["CN"], "https://gitcode.com/o/i"));
@@ -988,7 +988,7 @@ UTest XimAddXpkgTest__LocalRepoLetterSubdir{"XimAddXpkgTest.LocalRepoLetterSubdi
     },
 }
 )";
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (testDir / "pkgs" / "t" / "test-pkg.lua").string(), lua);
 
     // Build index — should find the package
@@ -1027,7 +1027,7 @@ UTest XimAddXpkgTest__FlatPkgsDirNotIndexed{"XimAddXpkgTest.FlatPkgsDirNotIndexe
     },
 }
 )";
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (testDir / "pkgs" / "flat-pkg.lua").string(), lua);
 
     xlings::xim::IndexManager mgr(testDir);
@@ -1116,7 +1116,7 @@ UTest PayloadPlatformTest__ScriptsAreInconclusive{"PayloadPlatformTest.ScriptsAr
     // A payload of shell scripts says nothing about its platform, and must
     // NOT be reinstalled on that basis.
     auto dir = make_payload_dir("scripts");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "bin" / "tool").string(), "#!/bin/sh\necho hi\n");
     expect(eq(pp::classify_payload_platform(dir), pp::PayloadPlatform::Unknown));
     fs::remove_all(dir);
@@ -1132,7 +1132,7 @@ UTest PayloadPlatformTest__StampBeatsTheHeuristic{"PayloadPlatformTest.StampBeat
     // that arrived some other way must not overrule it.
     auto dir = make_payload_dir("stamped-foreign");
     write_host_executable(dir / "bin" / "tool");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / ".xpkg-install.json").string(),
         "{\n  \"os\": \"plan9\",\n  \"version\": \"1.0.0\"\n}\n");
     expect(eq(pp::classify_payload_platform(dir), pp::PayloadPlatform::Foreign));
@@ -1171,12 +1171,12 @@ UTest PayloadPlatformTest__AStampAloneIsNotAPayload{"PayloadPlatformTest.AStampA
     auto dir = fs::temp_directory_path() / "xlings-payload-stamp-only";
     fs::remove_all(dir);
     fs::create_directories(dir);
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / ".xpkg-install.json").string(), "{\n  \"os\": \"linux\"\n}\n");
     expect(!static_cast<bool>(pp::payload_has_content(dir)));
 
     // The legacy wrapper marker means the opposite and must still count.
-    xlings::platform::write_string_to_file((dir / ".xim-installed").string(), "");
+    luban::platform::write_string_to_file((dir / ".xim-installed").string(), "");
     expect(static_cast<bool>(pp::payload_has_content(dir)));
     fs::remove_all(dir);
 }};
@@ -1187,7 +1187,7 @@ UTest PayloadPlatformTest__ContentClassificationIgnoresTheStamp{"PayloadPlatform
     // confirm its own claim forever.
     auto dir = make_payload_dir("content-vs-stamp");
     write_foreign_executable(dir / "bin" / "tool.exe");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / ".xpkg-install.json").string(),
         std::string("{\n  \"os\": \"") + std::string(pp::host_platform_tag())
             + "\"\n}\n");
@@ -1279,7 +1279,7 @@ UTest StageExtractedPayloadTest__KeepsASingleTopLevelDirectoryUnstripped{"StageE
     fs::remove_all(installDir);   // stage_extracted_payload_ may create it
 
     fs::create_directories(extractRoot / "gcc-13.3.0" / "bin");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (extractRoot / "gcc-13.3.0" / "bin" / "gcc").string(), "binary");
 
     expect(static_cast<bool>(stage_extracted_payload_(extractRoot, installDir)));
@@ -1305,9 +1305,9 @@ UTest StageExtractedPayloadTest__MovesEveryTopLevelEntryOfAMultiEntryArchive{"St
 
     fs::create_directories(extractRoot / "bin");
     fs::create_directories(extractRoot / "lib");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (extractRoot / "bin" / "tool").string(), "binary");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (extractRoot / "README.md").string(), "docs");
 
     expect(static_cast<bool>(stage_extracted_payload_(extractRoot, installDir)));
@@ -1327,7 +1327,7 @@ UTest StageExtractedPayloadTest__AnAlreadyNonEmptyInstallDirIsLeftUntouched{"Sta
     auto installDir  = make_stage_dir("noop-install");
 
     fs::create_directories(extractRoot / "payload");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (installDir / "already-here").string(), "sentinel");
 
     expect(static_cast<bool>(stage_extracted_payload_(extractRoot, installDir)));
@@ -1421,15 +1421,15 @@ UTest SweptPayloadMarkerTest__ADownloadShapedNameAloneIsNotFlagged{"SweptPayload
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("names-alone");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "setup.exe").string(), "not a download, just this package's own file");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "data.zip").string(), "also this package's own content");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "notes.meta").string(), "package-authored metadata, not a sidecar");
     // A NON-empty "*.lock" -- e.g. a bundled yarn.lock -- must not match
     // either: the anchor requires the lock file itself to be zero-length.
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "yarn.lock").string(), "# THIS IS AN AUTOGENERATED FILE...\n");
 
     expect(eq(swept_payload_marker(dir), ""));
@@ -1440,7 +1440,7 @@ UTest SweptPayloadMarkerTest__FlagsAZeroLengthLockPairedWithItsSibling{"SweptPay
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("sibling-pair");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "hooked.tar.gz").string(), "archive bytes");
     write_zero_length(dir / "hooked.tar.gz.lock");
 
@@ -1468,7 +1468,7 @@ UTest SweptPayloadMarkerTest__FlagsALockCorroboratedByAMetaSidecarAlone{"SweptPa
     // only the downloader's own ".meta" sidecar corroborates the lock.
     auto dir = make_marker_dir("meta-only");
     write_zero_length(dir / "LICENSE.TXT.lock");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "LICENSE.TXT.meta").string(), "{\"size\":1071}");
 
     expect(eq(swept_payload_marker(dir), "LICENSE.TXT.lock"));
@@ -1479,11 +1479,11 @@ UTest SweptPayloadMarkerTest__ANonEmptyLockIsNotFlagged{"SweptPayloadMarkerTest.
     using xlings::xim::swept_payload_marker;
 
     auto dir = make_marker_dir("nonempty-lock");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "hooked.tar.gz").string(), "archive bytes");
     // Not zero-length: the anchor is specifically what the downloader's
     // FileLock leaves behind, and that lock is always empty.
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / "hooked.tar.gz.lock").string(), "pid=12345\n");
 
     expect(eq(swept_payload_marker(dir), ""));
@@ -1505,8 +1505,8 @@ UTest SweptPayloadMarkerTest__ACleanPayloadIsNotFlagged{"SweptPayloadMarkerTest.
 
     auto dir = make_marker_dir("clean");
     fs::create_directories(dir / "bin");
-    xlings::platform::write_string_to_file((dir / "bin" / "tool").string(), "binary");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file((dir / "bin" / "tool").string(), "binary");
+    luban::platform::write_string_to_file(
         (dir / ".xpkg-install.json").string(), "{}");
 
     expect(eq(swept_payload_marker(dir), ""));

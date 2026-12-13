@@ -3,7 +3,7 @@ export module xlings.runtime.event_stream;
 import std;
 
 import xlings.runtime.event;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 
 namespace xlings {
 
@@ -126,7 +126,7 @@ public:
     template <class... Fs> on(Fs...) -> on<Fs...>;
 
     [[nodiscard]] auto prompt(PromptEvent req,
-                              CancellationToken* cancel = nullptr,
+                              luban::runtime::CancellationToken* cancel = nullptr,
                               std::chrono::milliseconds timeout = std::chrono::milliseconds{30000}) -> Outcome;
 
     void respond(std::string_view promptId, std::string_view response);

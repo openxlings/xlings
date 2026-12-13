@@ -3,7 +3,7 @@
 module luban.vm;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import luban.xbus.router;
 import luban.telemetry;
 import nlohmann.json;
@@ -13,15 +13,15 @@ import luban.service;
 namespace luban::vm {
 
 namespace {
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 }  // namespace
 
 fs::path luban_binary(const fs::path& home) {
     if (const char* forced = std::getenv("LUBAN_BIN"); forced && *forced) return forced;
-    const auto self = platform::get_executable_path();
+    const auto self = luban::platform::get_executable_path();
     std::error_code ec;
     if (self.filename().string().starts_with("luban") && !self.filename().string().starts_with("luban-os")) return self;
-    const auto exe = std::string(platform::exe_suffix());
+    const auto exe = std::string(luban::platform::exe_suffix());
     for (const auto& candidate : {self.parent_path() / ("luban" + exe), home / "bin" / ("luban" + exe)})
         if (fs::is_regular_file(candidate, ec)) return candidate;
     return self;
@@ -31,15 +31,15 @@ fs::path bus_socket(const fs::path& home) { return home / "run" / "openbus" / "r
 
 std::expected<int, std::string> connect_bus(const fs::path& home) {
     const auto at = bus_socket(home);
-    if (const int fd = platform::unix_connect_stream(at); fd >= 0) return fd;
+    if (const int fd = luban::platform::unix_connect_stream(at); fd >= 0) return fd;
     const auto log = home / "logs" / "openbus" / "router.out";
     std::error_code ec;
     fs::create_directories(log.parent_path(), ec);
-    if (!platform::spawn_detached({luban_binary(home).string(), "__bus-router", home.string()}, log))
+    if (!luban::platform::spawn_detached({luban_binary(home).string(), "__bus-router", home.string()}, log))
         return std::unexpected("the host's openbus router could not be started (" + log.string() + ")");
     for (int k = 0; k < 40; ++k) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        if (const int fd = platform::unix_connect_stream(at); fd >= 0) return fd;
+        if (const int fd = luban::platform::unix_connect_stream(at); fd >= 0) return fd;
     }
     return std::unexpected("the host's openbus router did not answer at " + at.string() + " (" + log.string() + ")");
 }

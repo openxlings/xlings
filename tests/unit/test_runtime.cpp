@@ -35,7 +35,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -44,8 +44,8 @@ import luban.hostdoor.host;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -86,7 +86,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -1491,7 +1491,7 @@ UTest ThemeIcons__AllAreThreeByteBmpUtf8{"ThemeIcons.AllAreThreeByteBmpUtf8", []
 //  Proxy: env-driven proxy resolution for the downloader
 // ═══════════════════════════════════════════════════════════════
 //
-// xlings::tinyhttps::resolve_proxy(url) reads HTTPS_PROXY / HTTP_PROXY /
+// luban::http::resolve_proxy(url) reads HTTPS_PROXY / HTTP_PROXY /
 // ALL_PROXY (case-insensitive variants) and respects NO_PROXY. These
 // tests lock the libcurl-compatible behaviour: scheme-aware selection,
 // NO_PROXY suffix exemption, lowercase fallback.
@@ -1539,50 +1539,50 @@ struct ProxyEnvSandbox {
 
 UTest Proxy__NoEnvMeansDirect{"Proxy.NoEnvMeansDirect", [] {
     ProxyEnvSandbox sandbox;
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/foo"), ""));
-    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/foo"), ""));
+    expect(eq(luban::http::resolve_proxy("https://example.com/foo"), ""));
+    expect(eq(luban::http::resolve_proxy("http://example.com/foo"), ""));
 }};
 
 UTest Proxy__HttpsProxyUsedForHttpsScheme{"Proxy.HttpsProxyUsedForHttpsScheme", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "http://127.0.0.1:7890"));
+    expect(eq(luban::http::resolve_proxy("https://example.com/x"), "http://127.0.0.1:7890"));
 }};
 
 UTest Proxy__HttpProxyUsedForHttpScheme{"Proxy.HttpProxyUsedForHttpScheme", [] {
     ProxyEnvSandbox sandbox;
     EnvScope http("HTTP_PROXY", "http://127.0.0.1:7890");
-    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/x"), "http://127.0.0.1:7890"));
+    expect(eq(luban::http::resolve_proxy("http://example.com/x"), "http://127.0.0.1:7890"));
 }};
 
 UTest Proxy__LowercaseEnvAlsoAccepted{"Proxy.LowercaseEnvAlsoAccepted", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("https_proxy", "http://10.0.0.1:8080");
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "http://10.0.0.1:8080"));
+    expect(eq(luban::http::resolve_proxy("https://example.com/x"), "http://10.0.0.1:8080"));
 }};
 
 UTest Proxy__AllProxyFallback{"Proxy.AllProxyFallback", [] {
     ProxyEnvSandbox sandbox;
     EnvScope all("ALL_PROXY", "socks5://127.0.0.1:1080");
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "socks5://127.0.0.1:1080"));
-    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/x"), "socks5://127.0.0.1:1080"));
+    expect(eq(luban::http::resolve_proxy("https://example.com/x"), "socks5://127.0.0.1:1080"));
+    expect(eq(luban::http::resolve_proxy("http://example.com/x"), "socks5://127.0.0.1:1080"));
 }};
 
 UTest Proxy__HttpsProxyTakesPrecedenceOverHttpProxy{"Proxy.HttpsProxyTakesPrecedenceOverHttpProxy", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://https-proxy:1");
     EnvScope http("HTTP_PROXY",   "http://http-proxy:2");
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://example.com/x"), "http://https-proxy:1"));
-    expect(eq(xlings::tinyhttps::resolve_proxy("http://example.com/x"), "http://http-proxy:2"));
+    expect(eq(luban::http::resolve_proxy("https://example.com/x"), "http://https-proxy:1"));
+    expect(eq(luban::http::resolve_proxy("http://example.com/x"), "http://http-proxy:2"));
 }};
 
 UTest Proxy__NoProxyExactHostExempt{"Proxy.NoProxyExactHostExempt", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
     EnvScope np("NO_PROXY", "localhost,internal.example");
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://localhost:9000/x"), ""));
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://internal.example/x"), ""));
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://other.example.com/x"), "http://127.0.0.1:7890"));
+    expect(eq(luban::http::resolve_proxy("https://localhost:9000/x"), ""));
+    expect(eq(luban::http::resolve_proxy("https://internal.example/x"), ""));
+    expect(eq(luban::http::resolve_proxy("https://other.example.com/x"), "http://127.0.0.1:7890"));
 }};
 
 UTest Proxy__NoProxySuffixMatchExempt{"Proxy.NoProxySuffixMatchExempt", [] {
@@ -1590,19 +1590,19 @@ UTest Proxy__NoProxySuffixMatchExempt{"Proxy.NoProxySuffixMatchExempt", [] {
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
     EnvScope np("NO_PROXY", ".internal.example,corp.local");
     // dot-prefixed suffix: matches both bare and prefixed
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://api.internal.example/x"), ""));
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://internal.example/x"), ""));
+    expect(eq(luban::http::resolve_proxy("https://api.internal.example/x"), ""));
+    expect(eq(luban::http::resolve_proxy("https://internal.example/x"), ""));
     // bare suffix without dot: still suffix-matches subdomains
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://node1.corp.local/x"), ""));
+    expect(eq(luban::http::resolve_proxy("https://node1.corp.local/x"), ""));
     // unrelated host still goes through proxy
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://github.com/x"), "http://127.0.0.1:7890"));
+    expect(eq(luban::http::resolve_proxy("https://github.com/x"), "http://127.0.0.1:7890"));
 }};
 
 UTest Proxy__NoProxyWildcardExemptsAll{"Proxy.NoProxyWildcardExemptsAll", [] {
     ProxyEnvSandbox sandbox;
     EnvScope https("HTTPS_PROXY", "http://127.0.0.1:7890");
     EnvScope np("NO_PROXY", "*");
-    expect(eq(xlings::tinyhttps::resolve_proxy("https://anything.example/x"), ""));
+    expect(eq(luban::http::resolve_proxy("https://anything.example/x"), ""));
 }};
 
 UTest ThemeIcons__InfoPanelEmitsIconBytesToStdout{"ThemeIcons.InfoPanelEmitsIconBytesToStdout", [] {

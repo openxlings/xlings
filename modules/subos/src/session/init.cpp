@@ -10,8 +10,8 @@ import std;
 import mcpplibs.os;
 import luban.subos.confine;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.root_mount;
+import luban.platform;
+import luban.platform.root_mount;
 import luban.subos.policy;
 import xlings.subos.network;
 import xlings.subos.root_check;
@@ -23,9 +23,9 @@ namespace {
 
 namespace os = mcpplibs::os;
 namespace ch = mcpplibs::os::channel;
-namespace sig = platform::sig;
+namespace sig = luban::platform::sig;
 
-constexpr bool kInitSessions = platform::is_linux || platform::is_macos;
+constexpr bool kInitSessions = luban::platform::is_linux || luban::platform::is_macos;
 
 enum class InitKind { Control, ControlGone, Ended };
 
@@ -37,7 +37,7 @@ struct InitEvent {
 };
 
 std::string env_value(std::string_view name) {
-    const auto v = platform::environment();
+    const auto v = luban::platform::environment();
     auto it = v.find(std::string(name));
     return it == v.end() ? std::string{} : it->second;
 }
@@ -46,7 +46,7 @@ int env_int(std::string_view name, int fallback) {
     return v.empty() ? fallback : std::atoi(v.c_str());
 }
 
-os::process::exit_status status_of(const std::optional<platform::ExitStatus>& st) {
+os::process::exit_status status_of(const std::optional<luban::platform::ExitStatus>& st) {
     if (!st) return {.code = kExitSetup};
     if (st->exited) return {.code = st->code};
     return {.code = st->signal, .by_environment = true};
@@ -60,7 +60,7 @@ struct Running {
     std::shared_ptr<std::atomic<bool>> relay;
     void end(bool outright) const {
         if (unit) { if (outright) unit->kill(); else unit->terminate(); }
-        else if (pty_pid > 0) platform::send_signal_group(pty_pid, outright ? sig::kill : sig::terminate);
+        else if (pty_pid > 0) luban::platform::send_signal_group(pty_pid, outright ? sig::kill : sig::terminate);
     }
     // Its last output reaches the caller's terminal before the caller hears that it ended --
     // bounded: a background job of the command may hold the terminal open for longer.
@@ -105,63 +105,63 @@ std::expected<Running, nlohmann::json> run_here(const std::vector<std::string>& 
                                                 const std::shared_ptr<wire::Queue<InitEvent>>& queue) {
     Running r;
     if (tty) {
-        const int in = platform::descriptor_of(streams.at(0));
-        const int out = platform::descriptor_of(streams.size() > 1 ? streams[1] : streams[0]);
-        auto pty = platform::open_pty(in);
+        const int in = luban::platform::descriptor_of(streams.at(0));
+        const int out = luban::platform::descriptor_of(streams.size() > 1 ? streams[1] : streams[0]);
+        auto pty = luban::platform::open_pty(in);
         if (!pty) return std::unexpected(nlohmann::json{{"error", "no terminal could be made"}, {"code", kExitSetup}});
-        auto report = platform::make_pipe();
+        auto report = luban::platform::make_pipe();
         if (!report) {
-            platform::close_fd((*pty)[0]);
-            platform::close_fd((*pty)[1]);
+            luban::platform::close_fd((*pty)[0]);
+            luban::platform::close_fd((*pty)[1]);
             return std::unexpected(nlohmann::json{{"error", "pipe failed"}, {"code", kExitSetup}});
         }
-        const int pid = platform::fork_process();
+        const int pid = luban::platform::fork_process();
         if (pid == 0) {
-            platform::close_fd((*report)[0]);
-            platform::reset_signals();
+            luban::platform::close_fd((*report)[0]);
+            luban::platform::reset_signals();
             // A session of its own: no controlling terminal to inject into, until the new terminal
             // becomes its controlling one.
-            platform::new_session();
-            platform::close_fd((*pty)[0]);
+            luban::platform::new_session();
+            luban::platform::close_fd((*pty)[0]);
             const int slave[3] = {(*pty)[1], (*pty)[1], (*pty)[1]};
-            platform::redirect_stdio(slave);
-            (void)platform::take_controlling_terminal();
+            luban::platform::redirect_stdio(slave);
+            (void)luban::platform::take_controlling_terminal();
             std::error_code cec;
             fs::current_path(cwd, cec);
             if (cec) fs::current_path("/", cec);
-            int e = platform::exec_program(argv, env);
-            (void)platform::write_fd((*report)[1], std::string_view(reinterpret_cast<const char*>(&e), sizeof(e)));
-            platform::exit_now(platform::is_not_found(e) ? kExitNotFound : kExitCannotRun);
+            int e = luban::platform::exec_program(argv, env);
+            (void)luban::platform::write_fd((*report)[1], std::string_view(reinterpret_cast<const char*>(&e), sizeof(e)));
+            luban::platform::exit_now(luban::platform::is_not_found(e) ? kExitNotFound : kExitCannotRun);
         }
-        platform::close_fd((*report)[1]);
-        platform::close_fd((*pty)[1]);
+        luban::platform::close_fd((*report)[1]);
+        luban::platform::close_fd((*pty)[1]);
         if (pid < 0) {
-            platform::close_fd((*pty)[0]);
-            platform::close_fd((*report)[0]);
+            luban::platform::close_fd((*pty)[0]);
+            luban::platform::close_fd((*report)[0]);
             return std::unexpected(nlohmann::json{{"error", "fork failed"}, {"code", kExitSetup}});
         }
         int e = 0;
-        if (platform::read_exact((*report)[0], &e, sizeof(e))) {
-            platform::close_fd((*report)[0]);
-            platform::close_fd((*pty)[0]);
-            (void)platform::wait_process(pid, true);
-            const int code = platform::is_not_found(e) ? kExitNotFound
-                           : platform::is_not_executable(e) ? kExitCannotRun : kExitSetup;
-            return std::unexpected(nlohmann::json{{"error", platform::error_text(e)}, {"code", code}});
+        if (luban::platform::read_exact((*report)[0], &e, sizeof(e))) {
+            luban::platform::close_fd((*report)[0]);
+            luban::platform::close_fd((*pty)[0]);
+            (void)luban::platform::wait_process(pid, true);
+            const int code = luban::platform::is_not_found(e) ? kExitNotFound
+                           : luban::platform::is_not_executable(e) ? kExitCannotRun : kExitSetup;
+            return std::unexpected(nlohmann::json{{"error", luban::platform::error_text(e)}, {"code", code}});
         }
-        platform::close_fd((*report)[0]);
+        luban::platform::close_fd((*report)[0]);
         r.pty_pid = pid;
         r.relay = std::make_shared<std::atomic<bool>>(false);
         // The caller's streams stay held while the relay runs; it ends when the command's side of
         // the terminal is closed.
         auto held = std::make_shared<std::vector<ch::stream>>(std::move(streams));
         std::thread([master = (*pty)[0], in, out, held, done = r.relay] {
-            platform::relay_terminal(master, in, out);
-            platform::close_fd(master);
+            luban::platform::relay_terminal(master, in, out);
+            luban::platform::close_fd(master);
             done->store(true);
         }).detach();
         std::thread([queue, pid, id] {
-            queue->push({.kind = InitKind::Ended, .id = id, .status = status_of(platform::wait_process(pid, true))});
+            queue->push({.kind = InitKind::Ended, .id = id, .status = status_of(luban::platform::wait_process(pid, true))});
         }).detach();
         return r;
     }
@@ -218,7 +218,7 @@ std::expected<Running, nlohmann::json> run_here(const std::vector<std::string>& 
 }  // namespace
 
 int network_holder(std::span<const std::string> args) {
-    if constexpr (!platform::is_linux) return kExitSetup;
+    if constexpr (!luban::platform::is_linux) return kExitSetup;
     const auto dash = std::ranges::find(args, std::string("--"));
     if (dash == args.end() || dash - args.begin() != 2 || std::next(dash) == args.end()) {
         std::println(std::cerr, "usage: xlings __netns <uid> <gid> -- <argv...>");
@@ -228,14 +228,14 @@ int network_holder(std::span<const std::string> args) {
     const auto gid = static_cast<unsigned>(std::strtoul(args[1].c_str(), nullptr, 10));
     // Before anything here starts a thread: a program with more than one cannot enter a new user
     // namespace.
-    if (!platform::enter_private_network(uid, gid)) {
+    if (!luban::platform::enter_private_network(uid, gid)) {
         std::println(std::cerr, "xlings: net=nat: the private network namespace could not be made");
         return kExitSetup;
     }
     os::process::spawn_options o;
     o.program = *std::next(dash);
     o.args.assign(std::next(dash, 2), args.end());
-    platform_impl::with_live_environment(o);
+    luban::platform_impl::with_live_environment(o);
     o.in = o.out = o.err = os::process::stdio::inherit;   // its input is the start's channel
     o.bound_lifetime = true;
     auto backend = os::process::process::spawn(o);
@@ -265,7 +265,7 @@ int session_init(std::span<const std::string> args) {
     const bool blockInjection = env_value(kBlockInjectionEnv) == "1";
     // None of these means anything to the commands that run here.
     for (auto name : {kTtlEnv, wire::kTtyEnv, wire::kProxyEnv, kBlockInjectionEnv})
-        platform::unset_env_variable(std::string(name));
+        luban::platform::unset_env_variable(std::string(name));
     ch::stream input = arrived->streams.size() > wire::kCarriedInput
         ? std::move(arrived->streams[wire::kCarriedInput]) : ch::stream{};
 
@@ -276,14 +276,14 @@ int session_init(std::span<const std::string> args) {
             (void)wire::send(control, {{"op", "proxy-gateway"}, {"error", "no bridge was handed over"}});
             return kExitSetup;
         }
-        (void)platform::network::enable_loopback();
-        const auto listener = platform::network::listen_loopback(network::GATEWAY_PORT);
+        (void)luban::platform::network::enable_loopback();
+        const auto listener = luban::platform::network::listen_loopback(network::GATEWAY_PORT);
         if (!listener) {
             (void)wire::send(control, {{"op", "proxy-gateway"}, {"error", listener.error()}});
             return kExitSetup;
         }
         auto bridge = std::make_shared<ch::stream>(std::move(arrived->streams[wire::kCarriedBridge]));
-        std::thread([bridge, fd = *listener] { (void)network::gateway_run(platform::descriptor_of(*bridge), fd); }).detach();
+        std::thread([bridge, fd = *listener] { (void)network::gateway_run(luban::platform::descriptor_of(*bridge), fd); }).detach();
     }
 
     // The clipboard grants: the tools' names, linked to this binary (the session's xlings), where
@@ -292,7 +292,7 @@ int session_init(std::span<const std::string> args) {
         std::error_code bec;
         const fs::path dir(bridge);
         fs::create_directories(dir, bec);
-        const auto self = platform::get_executable_path();
+        const auto self = luban::platform::get_executable_path();
         for (const auto tool : luban::subos::policy::kClipboardTools) {
             fs::remove(dir / tool, bec);
             fs::create_symlink(self, dir / tool, bec);
@@ -300,16 +300,16 @@ int session_init(std::span<const std::string> args) {
     }
 
     const bool rootView = env_int(kRootViewEnv, 0) == 1;
-    platform::unset_env_variable(std::string(kRootViewEnv));
+    luban::platform::unset_env_variable(std::string(kRootViewEnv));
     if (rootView) {
-        auto captured = platform::root_mount::capture();
+        auto captured = luban::platform::root_mount::capture();
         if (!captured) {
             (void)wire::send(control, {{"op", "root-mount-context"}, {"error", captured.error()}});
             return kExitSetup;
         }
-        std::array<ch::stream, 3> held{platform::stream_of_descriptor((*captured)[0]),
-                                       platform::stream_of_descriptor((*captured)[1]),
-                                       platform::stream_of_descriptor((*captured)[2])};
+        std::array<ch::stream, 3> held{luban::platform::stream_of_descriptor((*captured)[0]),
+                                       luban::platform::stream_of_descriptor((*captured)[1]),
+                                       luban::platform::stream_of_descriptor((*captured)[2])};
         const ch::stream* handed[] = {&held[0], &held[1], &held[2]};
         if (!wire::send(control, {{"op", "root-mount-context"}}, handed)) return kExitSetup;
     }
@@ -318,13 +318,13 @@ int session_init(std::span<const std::string> args) {
     // everything that joins later is inside it. Failing to put it up is a failure to set up, never
     // a run without it.
     {
-        const auto env = platform::environment();
+        const auto env = luban::platform::environment();
         if (auto rw = env.find(std::string(kLandlockRwEnv)); rw != env.end()) {
             std::vector<fs::path> paths;
             std::istringstream in{rw->second};
             for (std::string line; std::getline(in, line);) if (!line.empty()) paths.emplace_back(line);
-            platform::unset_env_variable(std::string(kLandlockRwEnv));
-            if (auto r = platform::landlock::restrict_writes(paths); !r) {
+            luban::platform::unset_env_variable(std::string(kLandlockRwEnv));
+            if (auto r = luban::platform::landlock::restrict_writes(paths); !r) {
                 std::println(std::cerr, "xlings: {}", r.error());
                 return kExitSetup;
             }
@@ -336,16 +336,16 @@ int session_init(std::span<const std::string> args) {
         // The terminal-injection filter (TIOCSTI, TIOCLINUX), put up here for everything this
         // starts: a program in the sandbox cannot push input into the terminal it was given.
         if (blockInjection) {
-            const auto program = platform::seccomp::block_terminal_injection();
-            if (program.empty() || !platform::seccomp::install(program)) {
+            const auto program = luban::platform::seccomp::block_terminal_injection();
+            if (program.empty() || !luban::platform::seccomp::install(program)) {
                 std::println(std::cerr, "xlings: the terminal-injection filter could not be put up");
                 return kExitSetup;
             }
         }
         const bool traceNet = env_int("XLINGS_SESSION_NET_TRACE", 0) == 1;
         const bool traceExec = env_int("XLINGS_SESSION_TRACE", 0) == 1;
-        platform::unset_env_variable("XLINGS_SESSION_NET_TRACE");
-        platform::unset_env_variable("XLINGS_SESSION_TRACE");
+        luban::platform::unset_env_variable("XLINGS_SESSION_NET_TRACE");
+        luban::platform::unset_env_variable("XLINGS_SESSION_TRACE");
         if (traceNet || traceExec) {
             // One filter/listener carries both classes. The pre-filter helper makes its sole
             // handoff without auditing its own sendmsg.
@@ -355,15 +355,15 @@ int session_init(std::span<const std::string> args) {
             std::jthread helper([&, result = std::move(pending)] () mutable {
                 const auto [listener, reason] = result.get();
                 if (listener >= 0) {
-                    auto held = platform::stream_of_descriptor(listener);
+                    auto held = luban::platform::stream_of_descriptor(listener);
                     const ch::stream* handed[] = {&held};
                     transferred = wire::send(control, {{"op", "net-listener"}}, handed);
                 } else {
                     transferred = wire::send(control, {{"op", "net-listener"}, {"reason", reason}});
                 }
             });
-            const int listener = platform::net_notify::listener({.network = traceNet, .exec = traceExec});
-            handoff.set_value({listener, listener < 0 ? platform::error_text(platform::last_error()) : std::string{}});
+            const int listener = luban::platform::net_notify::listener({.network = traceNet, .exec = traceExec});
+            handoff.set_value({listener, listener < 0 ? luban::platform::error_text(luban::platform::last_error()) : std::string{}});
             helper.join();
             if (listener < 0 || !transferred) return kExitSetup;
         }
@@ -387,7 +387,7 @@ int session_init(std::span<const std::string> args) {
             const auto there = std::ranges::find(fallback.items, std::string("terminfo"), &root_check::Item::id);
             if (there != fallback.items.end() && there->ok) {
                 std::println(std::cerr, "luban: no description of the terminal {} here; using xterm-256color", env_value("TERM"));
-                platform::set_env_variable("TERM", "xterm-256color");
+                luban::platform::set_env_variable("TERM", "xterm-256color");
             }
         }
     }
@@ -421,7 +421,7 @@ int session_init(std::span<const std::string> args) {
         if (tty) {
             streams.push_back(ch::stream::standard(1));
         }
-        auto started = run_here(main_argv, platform::environment(), fs::current_path(), tty,
+        auto started = run_here(main_argv, luban::platform::environment(), fs::current_path(), tty,
                                 std::move(streams), 0, queue);
         if (!started) {
             std::println(std::cerr, "xlings: {}", started.error().value("error", ""));

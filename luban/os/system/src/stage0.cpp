@@ -3,7 +3,7 @@ module luban.stage0;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.boot;
 import xlings.subos.root_etc;
 import xlings.subos.rootfs;
@@ -13,7 +13,7 @@ import xlings.subos.root_check;
 
 namespace luban::stage0 {
 
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 namespace rootfs = xlings::subos::rootfs;
 namespace library_cache = xlings::subos::library_cache;
 namespace boot = xlings::subos::boot;
@@ -85,7 +85,7 @@ void log_event(const HomeView& home, const nlohmann::json& event) {
             if (!fs::exists(shell, ec)) continue;
             say("starting a recovery shell; exiting it returns to recovery");
             // Keep stage-0 as PID 1: an exiting recovery shell must not panic the kernel.
-            platform::run_argv({shell});
+            luban::platform::run_argv({shell});
             break;
         }
         std::this_thread::sleep_for(std::chrono::seconds(10));
@@ -156,7 +156,7 @@ std::expected<std::optional<fs::path>, std::string> init_of(const HomeView& home
 
 int run(int argc, char* argv[]) {
     if (argc >= 1 && argv[0] && *argv[0]) self_name() = std::filesystem::path(argv[0]).filename().string();
-    if (!platform::is_pid1()) {
+    if (!luban::platform::is_pid1()) {
         say("runs as a machine's first process (the kernel's init=); this is not PID 1");
         return 1;
     }
@@ -172,11 +172,11 @@ int run(int argc, char* argv[]) {
     };
     for (auto [type, target] : {std::pair{"proc", "/proc"}, std::pair{"sysfs", "/sys"},
                                 std::pair{"devtmpfs", "/dev"}, std::pair{"tmpfs", "/run"}}) {
-        if (!platform::mount_kernel_fs(type, target))
+        if (!luban::platform::mount_kernel_fs(type, target))
             say(std::format("{} on {}: {} (continuing)", type, target,
-                            platform::error_text(platform::last_error())));
+                            luban::platform::error_text(luban::platform::last_error())));
     }
-    if (!platform::remount_root_rw()) recover("/ stays read-only; boot state cannot be recorded");
+    if (!luban::platform::remount_root_rw()) recover("/ stays read-only; boot state cannot be recorded");
     mark("mounts");
     const auto anchor = read_home_anchor(std::string(kAnchor));
     if (!anchor) recover(anchor.error());
@@ -264,11 +264,11 @@ int run(int argc, char* argv[]) {
         // re-execs stage-0 (busybox's `::shutdown:/bin/umount -a -r`, then
         // `::restart:/usr/bin/luban-init` for `luban boot --now`) finds it
         // busy, keeps it mounted read-only, and finds stage-0 there.
-        if (!platform::hold_across_exec("/usr"))
-            say(std::format("/usr: {} (continuing)", platform::error_text(platform::last_error())));
-        const int error = platform::exec_path({(*init)->string()}, env);
+        if (!luban::platform::hold_across_exec("/usr"))
+            say(std::format("/usr: {} (continuing)", luban::platform::error_text(luban::platform::last_error())));
+        const int error = luban::platform::exec_path({(*init)->string()}, env);
         say(std::format("{} did not start: {}; trying the next entry", (*init)->string(),
-                        platform::error_text(error)));
+                        luban::platform::error_text(error)));
         log_event(home, {{"event", "boot-failed"}, {"subos", candidate.subos}, {"init", (*init)->string()}});
         config = next;
     }

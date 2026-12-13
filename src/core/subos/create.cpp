@@ -10,7 +10,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.tools;
 import luban.subos.ports;
 import xlings.runtime;
@@ -42,7 +42,7 @@ import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.version_order;
 import luban.subos.home_view;
 
@@ -106,7 +106,7 @@ bool ensure_subos_info_(const fs::path& dir, luban::subos::manifest::Intent inte
     json[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
         .runtime    = std::move(runtime),
         .by         = std::format("xlings {}", Info::VERSION),
-        .hostGlibc  = platform::host_glibc_version(),
+        .hostGlibc  = luban::platform::host_glibc_version(),
         .intent     = intent,
         .runtimeAbi = std::move(carriedAbi),
     });
@@ -376,7 +376,7 @@ int create(const std::string& name, const fs::path& customDir,
         j[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
             .runtime    = std::move(newRuntime),
             .by         = std::format("xlings {}", Info::VERSION),
-            .hostGlibc  = platform::host_glibc_version(),
+            .hostGlibc  = luban::platform::host_glibc_version(),
             .intent     = luban::subos::manifest::Intent::Create,
             // Claimed only here. This is the one path that KNOWS: the value
             // was decided above, before runtime_for was asked, and step 2
@@ -533,7 +533,7 @@ int create(const std::string& name, const fs::path& customDir,
         // "'glibc' is not installed in this subos" from the reader that had
         // not been told — a command that succeeds narrating a failure.
         auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         auto prev = Config::set_active_subos_override(name);
         std::vector<std::string> targets{effectiveRuntime};
         // useAfterInstall stays FALSE. The payload is usually already in the
@@ -545,7 +545,7 @@ int create(const std::string& name, const fs::path& customDir,
         const int rc = xim::cmd_install(targets, /*yes=*/true,
                                         /*noDeps=*/false, stream);
         (void)Config::set_active_subos_override(prev);
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
         if (rc != 0) {
             // The subos exists and is valid; it just does not have what it
             // says it runs on. Reported rather than rolled back, because the
@@ -626,7 +626,7 @@ int copy_tree_(const fs::path& src, const fs::path& dst,
     // In process: each file cloned where the filesystem shares blocks
     // (btrfs, XFS, APFS), copied where it does not; links stay links, modes
     // and times are kept. Shims are regenerated below.
-    if (auto copied = platform::copy_tree(src, dst); !copied) {
+    if (auto copied = luban::platform::copy_tree(src, dst); !copied) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::Internal,
             .message = "fork copy failed: " + copied.error(),
@@ -808,7 +808,7 @@ int new_from(const std::string& name, const fs::path& customDir,
     // packages it declares are fetched.
     if (new_from_detail_::is_pkg_spec_(fromSpec)) {
         auto manifest = nlohmann::json::parse(
-            platform::read_file(baseDir / ".xlings.json").value_or(""), nullptr, false);
+            luban::platform::read_file(baseDir / ".xlings.json").value_or(""), nullptr, false);
         // An edition that uses what a newer client reads says so (Luban
         // design part 2 §2.6): refused before anything is fetched.
         if (auto m = manifest.is_object() ? manifest.find("min_client") : manifest.end();
@@ -891,7 +891,7 @@ int new_from(const std::string& name, const fs::path& customDir,
         subosCfg[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
             .runtime    = std::move(forkRuntime),
             .by         = std::format("xlings {}", Info::VERSION),
-            .hostGlibc  = platform::host_glibc_version(),
+            .hostGlibc  = luban::platform::host_glibc_version(),
             .intent     = luban::subos::manifest::Intent::Create,
             .runtimeAbi = std::move(forkAbi),
         });

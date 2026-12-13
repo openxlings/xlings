@@ -2,7 +2,7 @@
 // entry's old behaviour, and the entries the compatibility spec lists.
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import luban.compat;
 
 import mcpplibs.mtest;
@@ -33,10 +33,10 @@ UTest LubanCompat__AnOldXdeskSessionGetsTheHostsArrow{"LubanCompat.AnOldXdeskSes
 
 UTest LubanCompat__OldLubanOsWindowsAreFoundNotEnded{"LubanCompat.OldLubanOsWindowsAreFoundNotEnded", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY-PROCESS"}, [] {
     const auto none = compat::unregistered_luban_os({});
-    expect(eq(none.looked, xlings::platform::can_list_processes()));
+    expect(eq(none.looked, luban::platform::can_list_processes()));
     if (!none.looked) skip((std::ostringstream{} << "this system's processes cannot be listed").str());
     // This test process is not luban-os: whatever is found, it is not us.
-    for (const auto& w : none.found) expect(ne(w.pid, xlings::platform::current_pid()));
+    for (const auto& w : none.found) expect(ne(w.pid, luban::platform::current_pid()));
     std::vector<int> all;
     for (const auto& w : none.found) all.push_back(w.pid);
     expect(static_cast<bool>(compat::unregistered_luban_os(all).found.empty())) << "a registered window is not an old one";

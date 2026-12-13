@@ -22,7 +22,7 @@
 
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 import xlings.test.support.sys;
 import mcpplibs.mtest;
@@ -31,8 +31,8 @@ import xlings.test.support;
 using namespace mcpplibs::mtest;
 namespace px = xlings::test::sys::posix;
 namespace cap = xlings::test::cap;
-using xlings::platform::parse_terminal_bg_is_light;
-using xlings::platform::read_terminal_query_reply;
+using luban::platform::parse_terminal_bg_is_light;
+using luban::platform::read_terminal_query_reply;
 
 namespace {
 

@@ -1,7 +1,7 @@
 module xlings.subos.caps;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import luban.subos.home_view;
 import luban.subos.ports;
 import xlings.subos.tools;
@@ -11,8 +11,8 @@ import luban.journal;
 namespace xlings::subos::caps {
 
 std::string_view platform_name() {
-    if constexpr (platform::is_windows) return "windows";
-    else if constexpr (platform::is_macos) return "macos";
+    if constexpr (luban::platform::is_windows) return "windows";
+    else if constexpr (luban::platform::is_macos) return "macos";
     else return "linux";
 }
 
@@ -42,9 +42,9 @@ std::string read_line(const char* path) {
 // file to root changes what it can do and not its mtime.
 std::optional<std::string> probe_context() {
     std::error_code ec;
-    const auto userns = platform::read_symlink("/proc/self/ns/user", ec);
+    const auto userns = luban::platform::read_symlink("/proc/self/ns/user", ec);
     if (ec) return std::nullopt;
-    const auto mountns = platform::read_symlink("/proc/self/ns/mnt", ec);
+    const auto mountns = luban::platform::read_symlink("/proc/self/ns/mnt", ec);
     if (ec) return std::nullopt;
     std::ifstream status("/proc/self/status");
     if (!status) return std::nullopt;
@@ -61,7 +61,7 @@ std::string cache_key(const Backend& b, std::string_view context) {
     std::error_code ec;
     auto size = fs::file_size(b.bin, ec);
     auto mtime = fs::last_write_time(b.bin, ec).time_since_epoch().count();
-    const auto own = platform::file_ownership(b.bin).value_or(platform::FileOwnership{});
+    const auto own = luban::platform::file_ownership(b.bin).value_or(luban::platform::FileOwnership{});
     const unsigned mode = own.mode, uid = own.uid;
     return std::format("userns-v3|{}|{}|{}|{:o}|{}|{}|{}|{}|{}", b.bin.string(), size, mtime, mode, uid,
                        read_line("/proc/sys/kernel/osrelease"),
@@ -123,7 +123,7 @@ void probe_cached(std::vector<Backend>& all, const luban::subos::HomeView& home,
 
 std::vector<Backend> bwrap_candidates(const luban::subos::HomeView& home, const luban::subos::Ports& ports, bool fresh) {
     std::vector<Backend> out;
-    if constexpr (!platform::is_linux) return out;
+    if constexpr (!luban::platform::is_linux) return out;
     for (const auto& f : tools::candidates("bwrap", home, ports)) out.push_back(backend_of(f));
     probe_cached(out, home, fresh);
     return out;
@@ -163,20 +163,20 @@ std::optional<fs::path> locate_pasta(const luban::subos::HomeView& home, const l
 }
 
 void probe_bwrap(Backend& b) {
-    auto cmd = platform::shell_quote(b.bin.string()) + " --unshare-user --ro-bind / / -- /bin/true";
-    auto [status, output] = platform::run_command_capture(cmd);
+    auto cmd = luban::platform::shell_quote(b.bin.string()) + " --unshare-user --ro-bind / / -- /bin/true";
+    auto [status, output] = luban::platform::run_command_capture(cmd);
     b.usable = status == 0;
     b.probe_output = b.usable ? std::string{} : std::move(output);
     b.disable_userns_fails.clear();
     b.overlay = false;
     if (!b.usable) return;
-    const auto help = platform::run_command_capture(platform::shell_quote(b.bin.string()) + " --help").second;
+    const auto help = luban::platform::run_command_capture(luban::platform::shell_quote(b.bin.string()) + " --help").second;
     // A setuid bwrap refuses overlays ("not permitted in setuid mode").
     std::error_code ec;
     const bool setuid = (fs::status(b.bin, ec).permissions() & fs::perms::set_uid) != fs::perms::none;
     b.overlay = !setuid && help.find("--overlay-src") != std::string::npos;
-    auto [locked, why] = platform::run_command_capture(
-        platform::shell_quote(b.bin.string()) + " --unshare-user --disable-userns --ro-bind / / -- /bin/true");
+    auto [locked, why] = luban::platform::run_command_capture(
+        luban::platform::shell_quote(b.bin.string()) + " --unshare-user --disable-userns --ro-bind / / -- /bin/true");
     if (locked != 0) {
         b.disable_userns_fails = why.substr(0, why.find('\n'));
         if (b.disable_userns_fails.empty()) b.disable_userns_fails = std::format("exit {}", locked);
@@ -186,14 +186,14 @@ void probe_bwrap(Backend& b) {
 Caps probe(const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     Caps c;
     c.platform = std::string(platform_name());
-    if constexpr (platform::is_linux) {
+    if constexpr (luban::platform::is_linux) {
         c.bwrap = locate_bwrap(home, ports);
         c.proot = locate_proot(home, ports);
         c.userns = c.bwrap && c.bwrap->usable;
         c.pasta = locate_pasta(home, ports, c.pasta_missing);
         c.seccomp = true;
-        c.landlock_abi = platform::landlock::abi();
-        c.kernel = platform::kernel_release();
+        c.landlock_abi = luban::platform::landlock::abi();
+        c.kernel = luban::platform::kernel_release();
     }
     return c;
 }

@@ -7,7 +7,7 @@ import std;
 import mcpplibs.os;
 import nlohmann.json;
 import luban.journal;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import luban.subos.home_view;
 import luban.subos.policy;
@@ -19,9 +19,9 @@ namespace {
 
 namespace os = mcpplibs::os;
 namespace ch = mcpplibs::os::channel;
-namespace sig = platform::sig;
+namespace sig = luban::platform::sig;
 
-constexpr bool kSessions = platform::is_linux || platform::is_macos;
+constexpr bool kSessions = luban::platform::is_linux || luban::platform::is_macos;
 
 bool env_allowed(std::string_view name, const std::vector<std::string>& pass) {
     for (const auto& p : pass) {
@@ -56,15 +56,15 @@ struct Msg {
 };
 
 bool send_msg(int sock, const nlohmann::json& j, std::span<const int> fds = {}) {
-    return platform::send_message(sock, j.dump(), fds);
+    return luban::platform::send_message(sock, j.dump(), fds);
 }
 
 std::optional<Msg> recv_msg(int sock) {
-    auto m = platform::receive_message(sock);
+    auto m = luban::platform::receive_message(sock);
     if (!m) return std::nullopt;
     Msg out{nlohmann::json::parse(m->data, nullptr, false), std::move(m->fds)};
     if (out.json.is_discarded() || !out.json.is_object()) {
-        platform::close_fds(out.fds);
+        luban::platform::close_fds(out.fds);
         out.json = nlohmann::json::object();
     }
     return out;
@@ -72,15 +72,15 @@ std::optional<Msg> recv_msg(int sock) {
 
 bool answers(const luban::subos::HomeView& home, std::string_view instance) {
     if constexpr (os::is_openkal) return false;
-    const int fd = platform::unix_connect(wire::compat_socket(home, instance));
+    const int fd = luban::platform::unix_connect(wire::compat_socket(home, instance));
     if (fd < 0) return false;
-    platform::close_fd(fd);
+    luban::platform::close_fd(fd);
     return true;
 }
 
 ExecResult join(const luban::subos::HomeView& home, std::string_view instance, const ExecRequest& r) {
     if constexpr (os::is_openkal) return {kExitSetup, "setup", "no running session for '" + std::string(instance) + "'"};
-    const int fd = platform::unix_connect(wire::compat_socket(home, instance));
+    const int fd = luban::platform::unix_connect(wire::compat_socket(home, instance));
     if (fd < 0) return {kExitSetup, "setup", "no running session for '" + std::string(instance) + "'"};
     std::optional<os::terminal::raw_mode> raw;
     if (r.tty)
@@ -90,20 +90,20 @@ ExecResult join(const luban::subos::HomeView& home, std::string_view instance, c
     if (r.timeout) req["timeout_ms"] = r.timeout->count();
     const int stdio[3] = {0, 1, 2};
     if (!send_msg(fd, req, stdio)) {
-        platform::close_fd(fd);
+        luban::platform::close_fd(fd);
         return {kExitSetup, "setup", "could not reach the session"};
     }
     // Ctrl-C and friends belong to the command, not to this client.
-    const int signal_fd = platform::route_signals({sig::interrupt, sig::terminate, sig::hangup, sig::quit}, {sig::pipe});
+    const int signal_fd = luban::platform::route_signals({sig::interrupt, sig::terminate, sig::hangup, sig::quit}, {sig::pipe});
     ExecResult result{kExitSetup, "setup", "the session ended"};
     while (true) {
-        platform::PollFd p[2] = {{fd}, {signal_fd}};
-        platform::poll_fds(p, -1);
-        for (int s : platform::pending_signals()) send_msg(fd, {{"op", "signal"}, {"sig", s}});
+        luban::platform::PollFd p[2] = {{fd}, {signal_fd}};
+        luban::platform::poll_fds(p, -1);
+        for (int s : luban::platform::pending_signals()) send_msg(fd, {{"op", "signal"}, {"sig", s}});
         if (!p[0].readable && !p[0].closed) continue;
         auto m = recv_msg(fd);
         if (!m) break;
-        platform::close_fds(m->fds);
+        luban::platform::close_fds(m->fds);
         const auto& j = m->json;
         if (j.contains("started")) continue;
         if (j.contains("exit")) {
@@ -112,23 +112,23 @@ ExecResult join(const luban::subos::HomeView& home, std::string_view instance, c
             result = {128 + j["signal"].get<int>(), "", ""};
         } else if (j.contains("error")) {
             const int e = j.value("errno", 0);
-            const int code = platform::is_not_found(e) ? kExitNotFound
-                           : platform::is_not_executable(e) ? kExitCannotRun : kExitSetup;
+            const int code = luban::platform::is_not_found(e) ? kExitNotFound
+                           : luban::platform::is_not_executable(e) ? kExitCannotRun : kExitSetup;
             result = {code, code == kExitSetup ? "setup" : "exec", j.value("error", "")};
         }
         break;
     }
-    platform::close_fd(fd);
+    luban::platform::close_fd(fd);
     return result;
 }
 
 void stop(const luban::subos::HomeView& home, std::string_view instance) {
     if constexpr (os::is_openkal) return;
-    if (const int fd = platform::unix_connect(wire::compat_socket(home, instance)); fd >= 0) {
+    if (const int fd = luban::platform::unix_connect(wire::compat_socket(home, instance)); fd >= 0) {
         send_msg(fd, {{"op", "stop"}});
-        platform::PollFd p{fd};
-        platform::poll_fds(std::span(&p, 1), 5000);
-        platform::close_fd(fd);
+        luban::platform::PollFd p{fd};
+        luban::platform::poll_fds(std::span(&p, 1), 5000);
+        luban::platform::close_fd(fd);
     }
 }
 
@@ -222,7 +222,7 @@ std::optional<Info> find(const luban::subos::HomeView& home, std::string_view in
     auto j = nlohmann::json::parse(in, nullptr, false);
     if (j.is_discarded() || !j.is_object()) return std::nullopt;
     auto info = info_from_json(j);
-    if (platform::is_process_alive(info.supervisor_pid)) {
+    if (luban::platform::is_process_alive(info.supervisor_pid)) {
         // The pid could have been reused; the supervisor answering at its name is the proof.
         if (reach(home, instance) || compat::answers(home, instance)) return info;
     } else {
@@ -304,7 +304,7 @@ ExecResult join(const luban::subos::HomeView& home, std::string_view instance, c
 
 std::vector<std::string> in_private_network(const std::vector<std::string>& argv) {
     const auto ids = door::user_ids();
-    std::vector<std::string> out{platform::get_executable_path().string(), "__netns", std::to_string(ids.uid),
+    std::vector<std::string> out{luban::platform::get_executable_path().string(), "__netns", std::to_string(ids.uid),
                                  std::to_string(ids.gid), "--"};
     out.insert(out.end(), argv.begin(), argv.end());
     return out;

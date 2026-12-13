@@ -3,7 +3,7 @@ export module xlings.runtime.capability;
 import std;
 
 import xlings.runtime.event_stream;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 
 namespace xlings::capability {
 
@@ -24,7 +24,7 @@ export struct Capability {
     virtual auto spec() const -> CapabilitySpec = 0;
     virtual auto execute(Params params, EventStream& stream) -> Result = 0;
     // Cancellable variant — default delegates to 2-arg version; override for cancel support
-    virtual auto execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result;
+    virtual auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result;
 };
 
 export class Registry {

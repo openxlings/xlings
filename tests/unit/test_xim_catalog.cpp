@@ -35,8 +35,8 @@ import xlings.core.compact;
 import xlings.core.notice;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -44,8 +44,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -78,7 +78,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -480,8 +480,8 @@ package = {
 }
 )lua";
     const auto arch = mcpplibs::xpkg::normalize_arch(
-        std::string(xlings::platform::build_arch()));
-    const auto identity = std::string(xlings::platform::build_os()) + ":" + arch;
+        std::string(luban::platform::build_arch()));
+    const auto identity = std::string(luban::platform::build_os()) + ":" + arch;
     auto native = xlings::xim::load_native_recipe(recipe);
     expect(fatal(static_cast<bool>(native.has_value()))) << native.error();
     expect(eq(native->description, identity));
@@ -702,10 +702,10 @@ UTest XimCatalogLocalIdentityTest__VersionedOnlyAndAliasUseIndexResolutionWithou
     const auto marker = root / "recipe-ran";
     const auto recipe = root / "pkg.lua";
     const auto unrelated = root / "unrelated.lua";
-    xlings::platform::write_string_to_file(recipe.string(),
+    luban::platform::write_string_to_file(recipe.string(),
         std::format("local f=io.open('{}','w'); f:write('pkg'); f:close()",
                     marker.string()));
-    xlings::platform::write_string_to_file(unrelated.string(),
+    luban::platform::write_string_to_file(unrelated.string(),
         std::format("local f=io.open('{}','w'); f:write('other'); f:close()",
                     marker.string()));
     auto index = make_identity_index({
@@ -791,7 +791,7 @@ UTest XimCatalogLocalIdentityTest__CrossRepoScopeNeverShadowsWithoutXpmVersionPr
     fs::create_directories(root);
     const auto marker = root / "recipe-ran";
     const auto recipe = root / "pkg.lua";
-    xlings::platform::write_string_to_file(recipe.string(),
+    luban::platform::write_string_to_file(recipe.string(),
         std::format("local f=io.open('{}','w'); f:write('ran'); f:close()",
                     marker.string()));
 

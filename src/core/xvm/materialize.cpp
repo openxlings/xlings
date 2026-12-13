@@ -3,7 +3,7 @@ module xlings.core.xvm.materialize;
 import std;
 import nlohmann.json;
 import luban.journal;
-import xlings.platform;
+import luban.platform;
 import xlings.core.log;
 import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
@@ -150,7 +150,7 @@ std::expected<void, std::string> write_copies_(const Copies& copies) {
                             {"time", copy.time}, {"source_time", copy.sourceTime}});
     }
     try {
-        platform::write_file_atomic(file.string(), doc.dump(2) + "\n");
+        luban::platform::write_file_atomic(file.string(), doc.dump(2) + "\n");
     } catch (const std::exception& error) {
         return std::unexpected(file.string() + ": cannot write the record of copied files: " + error.what());
     }
@@ -159,10 +159,10 @@ std::expected<void, std::string> write_copies_(const Copies& copies) {
 
 bool refers_(const fs::path& path, const fs::path& source, const fs::path& original, const Copies& copies) {
     std::error_code ec;
-    const auto target = platform::read_symlink(path, ec);
+    const auto target = luban::platform::read_symlink(path, ec);
     if (!ec) {
         if (normal_(target.is_absolute() ? target : original.parent_path() / target) == normal_(source)) return true;
-        if constexpr (!platform::is_windows) return false;
+        if constexpr (!luban::platform::is_windows) return false;
     }
     if (normal_(source) == original) return false;
     ec.clear();
@@ -178,7 +178,7 @@ bool refers_(const fs::path& path, const fs::path& source, const fs::path& origi
 bool current_(const fs::path& path, const fs::path& source, const fs::path& original, const Copies& copies) {
     if (!refers_(path, source, original, copies)) return false;
     std::error_code ec;
-    if (!platform::read_symlink(path, ec).empty() && !ec) return true;
+    if (!luban::platform::read_symlink(path, ec).empty() && !ec) return true;
     ec.clear();
     if (fs::equivalent(path, source, ec) && !ec) return true;
     const auto* copy = copy_of_(copies, path, source, original);
@@ -218,18 +218,18 @@ std::expected<std::vector<fs::path>, std::string> entries_(const fs::path& path)
 std::expected<bool, std::string> link_(const fs::path& source, const fs::path& destination) {
     std::error_code ec;
     if (fs::is_directory(source, ec)) {
-        if constexpr (platform::is_windows) {
-            if (!platform::create_directory_link(destination.string(), source.string()))
+        if constexpr (luban::platform::is_windows) {
+            if (!luban::platform::create_directory_link(destination.string(), source.string()))
                 return std::unexpected("cannot create directory link " + destination.string());
         } else fs::create_symlink(source, destination, ec);
         if (ec) return std::unexpected(destination.string() + ": cannot create derived link: " + ec.message());
         return false;
     }
-    auto placed = platform::place_file(source, destination);
+    auto placed = luban::platform::place_file(source, destination);
     if (!placed)
         return std::unexpected(std::format("{}: cannot place {}: {}", destination.string(), source.string(), placed.error()));
     if (placed->copied) log::debug("[xvm] copied {} ({})", source.string(), placed->why);
-    return placed->copied || platform::is_windows;
+    return placed->copied || luban::platform::is_windows;
 }
 std::expected<fs::path, std::string> scratch_(const fs::path& directory) {
     std::random_device random;
@@ -626,7 +626,7 @@ std::expected<Prepared, std::string> preflight_materialization(
             auto exists = present_(parent);
             if (!exists) return std::unexpected(exists.error());
             if (!*exists) continue;
-            platform::read_symlink(parent, ec);
+            luban::platform::read_symlink(parent, ec);
             const bool linked = !ec || fs::is_symlink(parent, ec) || owner_(parent, parent, claims, copies).has_value();
             if (!linked) {
                 ec.clear();
@@ -684,7 +684,7 @@ std::expected<void, std::string> Applied::rollback() {
             }
         }
         if (*backup) {
-            auto restored = platform::rename_no_replace(done.backup, change.destination);
+            auto restored = luban::platform::rename_no_replace(done.backup, change.destination);
             if (!restored) { failed(restored.error() + "; original entry retained in " + done.backup.string()); continue; }
         }
         const auto staged = done.stage / "entry";
@@ -785,7 +785,7 @@ std::expected<Applied, std::string> Prepared::execute() {
             const bool inside = directory == state_->root || below_(state_->root, directory);
             if (*present) {
                 std::error_code ec;
-                platform::read_symlink(directory, ec);
+                luban::platform::read_symlink(directory, ec);
                 const bool link = !ec;
                 ec.clear();
                 if (!fs::is_directory(directory, ec) || (inside && link) || ec)
@@ -861,7 +861,7 @@ std::expected<Applied, std::string> Prepared::execute() {
         }
         if (operation.previous) {
             if (!change.remove) {
-                auto exchanged = platform::exchange_paths(entry, change.destination);
+                auto exchanged = luban::platform::exchange_paths(entry, change.destination);
                 if (!exchanged) return fail(exchanged.error());
                 if (*exchanged) {
                     done.backup = entry;
@@ -872,14 +872,14 @@ std::expected<Applied, std::string> Prepared::execute() {
             }
             if (!done.published) {
                 done.backup = done.stage / "previous";
-                auto parked = platform::rename_no_replace(change.destination, done.backup);
+                auto parked = luban::platform::rename_no_replace(change.destination, done.backup);
                 if (!parked) return fail(parked.error());
                 if (!refers_(done.backup, *operation.previous, change.destination, copies))
                     return fail(change.destination.string() + ": foreign entry raced publication; restoring it");
             }
         }
         if (!change.remove && !done.published) {
-            auto published = platform::rename_no_replace(entry, change.destination);
+            auto published = luban::platform::rename_no_replace(entry, change.destination);
             if (!published) return fail(published.error());
             done.published = true;
         }

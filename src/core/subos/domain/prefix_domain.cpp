@@ -2,7 +2,7 @@ module xlings.core.home.prefix_domain;
 import std;
 import xlings.core.home;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::home::prefix_domain {
 namespace {
@@ -23,7 +23,7 @@ std::expected<void, std::string> real_directory_(const fs::path& path) {
     std::error_code ec;
     const auto status = fs::symlink_status(path, ec);
     if (ec || !fs::is_directory(status)) return std::unexpected(path.string() + ": domain directory is not a real directory");
-    platform::read_symlink(path, ec);
+    luban::platform::read_symlink(path, ec);
     if (!ec) return std::unexpected(path.string() + ": domain directory redirects through a link");
     return {};
 }
@@ -129,8 +129,8 @@ std::expected<void, std::string> prepare_private(const Domain& domain) {
     try {
         Json marker{{"schema", 1}, {"id", "domain-" + std::format("{:x}", std::random_device{}())},
                     {"mode", "root"}, {"layout", "multi"}};
-        platform::write_file_atomic((domain.physicalHome / ".xlings-home").string(), marker.dump(2));
-        platform::write_file_atomic((domain.physicalHome / ".xlings-domain.json").string(), json_(domain).dump(2));
+        luban::platform::write_file_atomic((domain.physicalHome / ".xlings-home").string(), marker.dump(2));
+        luban::platform::write_file_atomic((domain.physicalHome / ".xlings-domain.json").string(), json_(domain).dump(2));
     } catch (const std::exception& error) {
         return std::unexpected(domain.physicalHome.string() + ": domain reservation incomplete; preserved for review: " + error.what());
     }

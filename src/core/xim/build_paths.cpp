@@ -1,7 +1,7 @@
 module xlings.core.xim.build_paths;
 
 import std;
-import xlings.libs.elfread;
+import luban.elfread;
 
 namespace xlings::xim::build_paths {
 
@@ -94,7 +94,7 @@ Report scan(const fs::path& payload, const std::vector<fs::path>& allowedRoots) 
             std::ostringstream text;
             text << in.rdbuf();
             named = paths_in_text(text.str());
-        } else if (const auto info = elfread::read(file)) {
+        } else if (const auto info = luban::elfread::read(file)) {
             named = info->searchPaths;
         } else {
             continue;

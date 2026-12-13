@@ -17,4 +17,4 @@ lists it. Each entry has a test of the old behaviour; removing an entry removes
 its test, its row here and its row there.
 
 Who uses it: the luban command, the Luban OS service and app. It needs
-`modules/platform` (a user's processes).
+`base/platform` (a user's processes).

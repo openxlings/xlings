@@ -1,7 +1,7 @@
 module xlings.core.xim.host_facts;
 
 import std;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 
 namespace xlings::xim::host_facts {
 
@@ -14,7 +14,7 @@ std::string state_of(const std::string& path) {
     if (ec) return "unreadable";
     // A file under /sys reports a size of 4096 whatever it holds; the digest
     // is of what a read returns, which is the fact config() saw.
-    auto digest = xlings::sha256::hex_file(path);
+    auto digest = luban::sha256::hex_file(path);
     return digest ? "sha256:" + *digest : std::string("unreadable");
 }
 

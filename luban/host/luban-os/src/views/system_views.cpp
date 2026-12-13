@@ -16,10 +16,10 @@ import luban.subos.policy_store;
 import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import luban.desktop.host;
 import opensal.wlr;
 import :core;
@@ -302,7 +302,7 @@ void run_view_(App& a) {
         a.run.input[0] = 0;
         a.run.history.push_back(line);
         a.run.history_at = -1;
-        auto argv = platform::split_plain_words(line);
+        auto argv = luban::platform::split_plain_words(line);
         std::lock_guard l(a.run.m);
         a.run.lines.push_back({"> " + line, true});
         a.run.scroll_down = true;
@@ -587,7 +587,7 @@ void desktop_view_(App& a) {
             // Files: written where pasted files go on this computer, offered by their paths.
             if (c->mime == opensal::wire::kFilesType) {
                 if (auto files = opensal::wire::decode_files(c->bytes)) {
-                    const auto dir = fs::path(xlings::platform::get_home_dir()) / "Downloads" / "Clipboard";
+                    const auto dir = fs::path(luban::platform::get_home_dir()) / "Downloads" / "Clipboard";
                     std::error_code ec;
                     fs::create_directories(dir, ec);
                     std::vector<std::string> paths;

@@ -2,7 +2,7 @@ module luban.vm;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import xlings.subos.root_etc;
 import xlings.subos.rootfs;
@@ -18,7 +18,7 @@ namespace luban::vm {
 namespace {
 
 using Json = nlohmann::json;
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 namespace proto = luban::vm::protocol;
 
 void console_(std::string_view line) {
@@ -40,7 +40,7 @@ std::map<std::string, std::string> cmdline_() {
     console_(why);
     console_("powering off in 10 seconds");
     std::this_thread::sleep_for(std::chrono::seconds(10));
-    platform::power_off();
+    luban::platform::power_off();
 }
 
 // The virtio-serial port the host named luban.agent, as a device node.
@@ -73,7 +73,7 @@ void close_session_(Session& s) {
     std::vector<int> fds{s.read};
     if (s.write != s.read && s.write >= 0) fds.push_back(s.write);
     if (s.err >= 0) fds.push_back(s.err);
-    platform::close_fds(fds);
+    luban::platform::close_fds(fds);
 }
 
 
@@ -88,7 +88,7 @@ xlings::subos::root_etc::User login_(const Json& open) {
 
 // In a session's child, before its program: that user, at its home.
 void as_login_(const xlings::subos::root_etc::User& u) {
-    if (u.uid != 0 && !platform::become_user(u.uid, u.gid)) platform::exit_now(126);
+    if (u.uid != 0 && !luban::platform::become_user(u.uid, u.gid)) luban::platform::exit_now(126);
     std::error_code ec;
     fs::current_path(u.home, ec);
 }
@@ -135,12 +135,12 @@ std::optional<std::pair<fs::path, std::uintmax_t>> frames_region_() {
 }
 
 std::optional<Session> piped_(const Json& open, const std::vector<int>& inherited) {
-    auto in = platform::make_pipe(), out = platform::make_pipe(), err = platform::make_pipe();
+    auto in = luban::platform::make_pipe(), out = luban::platform::make_pipe(), err = luban::platform::make_pipe();
     if (!in || !out || !err) return std::nullopt;
     const auto who = login_(open);
     const auto shell = xlings::subos::root_etc::login_shell("/", who.name);
     // A desktop it may start (luban __desktop) writes its frames in the region: its user's.
-    if (const auto region = frames_region_(); region && who.uid != 0) (void)platform::give_to(region->first, who.uid, who.gid);
+    if (const auto region = frames_region_(); region && who.uid != 0) (void)luban::platform::give_to(region->first, who.uid, who.gid);
     std::vector<std::string> argv;
     for (const auto& w : open.value("argv", Json::array()))
         if (w.is_string()) argv.push_back(w.get<std::string>());
@@ -151,7 +151,7 @@ std::optional<Session> piped_(const Json& open, const std::vector<int>& inherite
     // run: the initramfs it came from is gone after switch_root, and a root
     // process's /proc/<pid>/exe is not another user's to open.
     if (argv.front() == "luban")
-        if (const auto self = platform::get_executable_path(); !self.empty()) {
+        if (const auto self = luban::platform::get_executable_path(); !self.empty()) {
             argv.front() = self.string();
             if (!self.filename().string().starts_with("luban")) {
                 const std::filesystem::path named = "/run/luban/bin/luban";
@@ -167,26 +167,26 @@ std::optional<Session> piped_(const Json& open, const std::vector<int>& inherite
                 if (std::filesystem::exists(named, ec)) argv.front() = named.string();
             }
         }
-    const int pid = platform::fork_process();
+    const int pid = luban::platform::fork_process();
     if (pid == 0) {
-        platform::new_session();
+        luban::platform::new_session();
         const std::array<int, 3> stdio{(*in)[0], (*out)[1], (*err)[1]};
-        platform::redirect_stdio(stdio);
+        luban::platform::redirect_stdio(stdio);
         // Its standard streams are its own now: the agent's (0 and 1 on a
         // relay) are not closed under it.
         auto rest = inherited;
         rest.insert(rest.end(), {(*in)[1], (*out)[0], (*err)[0]});
         std::erase_if(rest, [](int fd) { return fd <= 2; });
-        platform::close_fds(rest);
+        luban::platform::close_fds(rest);
         as_login_(who);
-        platform::exec_program(argv, session_env_(open, shell, who));
-        platform::exit_now(127);
+        luban::platform::exec_program(argv, session_env_(open, shell, who));
+        luban::platform::exit_now(127);
     }
     std::vector<int> theirs{(*in)[0], (*out)[1], (*err)[1]};
-    platform::close_fds(theirs);
+    luban::platform::close_fds(theirs);
     if (pid < 0) {
         std::vector<int> mine{(*in)[1], (*out)[0], (*err)[0]};
-        platform::close_fds(mine);
+        luban::platform::close_fds(mine);
         return std::nullopt;
     }
     return Session{.read = (*out)[0], .write = (*in)[1], .pid = pid, .err = (*err)[0]};
@@ -208,7 +208,7 @@ std::expected<Session, std::string> desktop_(const Json& display, std::map<std::
                                    ? std::string("nothing here runs one application in a window (luban:compositor does: "
                                                  "xlings install luban:compositor in it)")
                                    : std::format("this environment has no desktop session {}", id));
-    auto to = platform::make_pipe(), from = platform::make_pipe();
+    auto to = luban::platform::make_pipe(), from = luban::platform::make_pipe();
     if (!to || !from) return std::unexpected("no pipe for the desktop");
     wlr::SessionOptions o;
     o.size = {display.value("width", 1280u), display.value("height", 800u)};
@@ -221,34 +221,34 @@ std::expected<Session, std::string> desktop_(const Json& display, std::map<std::
     if (who.uid != 0) {
         o.runtime_root = fs::path("/run/user") / std::to_string(who.uid);
         fs::create_directories(o.runtime_root, ec);
-        (void)platform::give_to(o.runtime_root, who.uid, who.gid);
+        (void)luban::platform::give_to(o.runtime_root, who.uid, who.gid);
         { std::ofstream touch(o.log, std::ios::app); }
-        (void)platform::give_to(o.log, who.uid, who.gid);
+        (void)luban::platform::give_to(o.log, who.uid, who.gid);
     }
     // Its frames through the region the window maps too, not the serial port.
     if (const auto region = frames_region_()) {
-        if (who.uid != 0) (void)platform::give_to(region->first, who.uid, who.gid);
+        if (who.uid != 0) (void)luban::platform::give_to(region->first, who.uid, who.gid);
         o.region = wlr::Region{region->first, region->second};
     }
-    const int pid = platform::fork_process();
+    const int pid = luban::platform::fork_process();
     if (pid == 0) {
         // Nothing of the agent's stays open in the bridge (a shell's pty, the port).
         inherited.insert(inherited.end(), {(*to)[1], (*from)[0]});
         std::erase_if(inherited, [](int fd) { return fd <= 2; });
-        platform::close_fds(inherited);
+        luban::platform::close_fds(inherited);
         // A desktop is its user's (part 3 §6.1): a browser or an Electron
         // application refuses root, or runs without its sandbox.
         as_login_(who);
         // The window's stream is the session's standard input and output.
         const std::array<int, 2> stdio{(*to)[0], (*from)[1]};
-        platform::redirect_stdio(stdio);
-        platform::exit_now(wlr::run_session(*session, o));
+        luban::platform::redirect_stdio(stdio);
+        luban::platform::exit_now(wlr::run_session(*session, o));
     }
     std::vector<int> mine{(*to)[0], (*from)[1]};
-    platform::close_fds(mine);
+    luban::platform::close_fds(mine);
     if (pid < 0) {
         std::vector<int> rest{(*to)[1], (*from)[0]};
-        platform::close_fds(rest);
+        luban::platform::close_fds(rest);
         return std::unexpected("cannot start the desktop");
     }
     console_(std::format("desktop {} ({})", session->id, session->exec));
@@ -273,7 +273,7 @@ struct GuestBus {
     std::optional<std::chrono::steady_clock::time_point> relink_at;
 
     bool start(const std::string& root, bool listen) {
-        auto w = platform::make_pipe();
+        auto w = luban::platform::make_pipe();
         if (!w) return false;
         wake = *w;
         luban::telemetry::identify("luban-agent");
@@ -298,7 +298,7 @@ struct GuestBus {
                 knock = pending.empty();
                 pending.append(b);
             }
-            if (knock) (void)platform::write_all(wake[1], "k");
+            if (knock) (void)luban::platform::write_all(wake[1], "k");
             return true;
         }});
     }
@@ -350,22 +350,22 @@ void follow_generation_() {
 }
 
 void end_call_(BrokerCall& c, const Json& reply) {
-    if (c.sock >= 0) (void)platform::send_message(c.sock, reply.dump());
+    if (c.sock >= 0) (void)luban::platform::send_message(c.sock, reply.dump());
     std::vector<int> fds = c.io;
     fds.push_back(c.sock);
-    platform::close_fds(fds);
+    luban::platform::close_fds(fds);
 }
 
 [[noreturn]] void agent_(bool init = false) {
-    if (!init) platform::new_session();
+    if (!init) luban::platform::new_session();
     std::optional<fs::path> dev;
     for (int i = 0; i < 300 && !dev; ++i) {
         dev = port_();
         if (!dev) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    if (!dev) { console_("no luban.agent port: this machine has no sessions"); platform::exit_now(1); }
-    const int port = platform::open_device(*dev);
-    if (port < 0) { console_("cannot open " + dev->string()); platform::exit_now(1); }
+    if (!dev) { console_("no luban.agent port: this machine has no sessions"); luban::platform::exit_now(1); }
+    const int port = luban::platform::open_device(*dev);
+    if (port < 0) { console_("cannot open " + dev->string()); luban::platform::exit_now(1); }
     serve_(port, port, init, true);
 }
 
@@ -375,7 +375,7 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
 
 // The agent's loop on its port: sessions, commands, a desktop, power off.
 [[noreturn]] void serve_(int port, int out, bool init, bool machine) {
-    (void)platform::write_all(out, proto::encode_json('H', 0, hello_()));
+    (void)luban::platform::write_all(out, proto::encode_json('H', 0, hello_()));
     std::map<std::uint32_t, Session> sessions;
     std::vector<int> ended;     // closed by the host, not yet reaped
     // The broker's socket: made once the host says it has one (its A frame);
@@ -388,8 +388,8 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
     std::array<char, 65536> buf{};
     std::optional<std::chrono::steady_clock::time_point> powering_off;
     for (;;) {
-        if (powering_off && std::chrono::steady_clock::now() - *powering_off > std::chrono::seconds(10)) platform::power_off();
-        std::vector<platform::PollFd> p{{.fd = port}};
+        if (powering_off && std::chrono::steady_clock::now() - *powering_off > std::chrono::seconds(10)) luban::platform::power_off();
+        std::vector<luban::platform::PollFd> p{{.fd = port}};
         std::vector<std::uint32_t> order;
         for (const auto& [ch, s] : sessions) { p.push_back({.fd = s.read}); order.push_back(ch); }
         // A piped command's standard error, after every session's output.
@@ -406,10 +406,10 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
         const std::size_t bus_at = p.size();
         if (bus) p.push_back({.fd = bus->wake[0]});
         if (bus && bus->relink_at && std::chrono::steady_clock::now() >= *bus->relink_at) bus->link();
-        std::erase_if(ended, [](int pid) { return platform::wait_process(pid, false).has_value(); });
-        platform::poll_fds(p, calls.empty() ? 500 : 200);
+        std::erase_if(ended, [](int pid) { return luban::platform::wait_process(pid, false).has_value(); });
+        luban::platform::poll_fds(p, calls.empty() ? 500 : 200);
         if (p[0].readable) {
-            auto n = platform::read_some(port, buf);
+            auto n = luban::platform::read_some(port, buf);
             if (n && *n > 0) d.feed(std::string_view(buf.data(), *n));
             else std::this_thread::sleep_for(std::chrono::milliseconds(100));   // the host is not connected
             for (;;) {
@@ -421,8 +421,8 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                     // The host's answer to a broker request: its output, its end.
                     auto c = calls.find(frame.channel);
                     if (c == calls.end()) continue;
-                    if (frame.type == 'D') (void)platform::write_all(c->second.io[1], frame.payload);
-                    else if (frame.type == 'E') (void)platform::write_all(c->second.io[2], frame.payload);
+                    if (frame.type == 'D') (void)luban::platform::write_all(c->second.io[1], frame.payload);
+                    else if (frame.type == 'E') (void)luban::platform::write_all(c->second.io[2], frame.payload);
                     else if (frame.type == 'X') {
                         auto x = Json::parse(frame.payload, nullptr, false);
                         Json reply{{"exit", x.is_object() ? x.value("code", 13) : 13}};
@@ -456,19 +456,19 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                     if (broker < 0 && machine && !init && a.is_object() && a.value("provides", Json::object()).contains("broker")) {
                         std::error_code ec;
                         fs::create_directories(fs::path(proto::kBrokerSocket).parent_path(), ec);
-                        broker = platform::unix_listen(proto::kBrokerSocket);   // owner-only: root's
+                        broker = luban::platform::unix_listen(proto::kBrokerSocket);   // owner-only: root's
                         follow_generation_();   // the generation booted with, before anything changes it
                         if (broker < 0) console_("the broker could not listen: sudo xlings cannot change the shared store");
                     }
                 } else if (frame.type == 'Q') {
-                    (void)platform::write_all(out, proto::encode_json('H', 0, hello_()));
+                    (void)luban::platform::write_all(out, proto::encode_json('H', 0, hello_()));
                 } else if (frame.type == 'O') {
                     auto open = Json::parse(frame.payload, nullptr, false);
                     if (!open.is_object()) open = Json::object();
                     // A user asked for by name is that user or nobody: never root instead.
                     if (const auto asked = open.value("user", std::string{});
                         !asked.empty() && !xlings::subos::root_etc::find_user("/etc", asked)) {
-                        (void)platform::write_all(out, proto::encode_json('X', frame.channel,
+                        (void)luban::platform::write_all(out, proto::encode_json('X', frame.channel,
                             Json{{"code", 126}, {"error", std::format("there is no user '{}' in this system", asked)}}));
                         continue;
                     }
@@ -483,7 +483,7 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                         auto s = desktop_(*display, session_env_(open, xlings::subos::root_etc::login_shell("/", who.name), who),
                                           std::move(inherited), who);
                         if (!s) {
-                            (void)platform::write_all(out, proto::encode_json('X', frame.channel, Json{{"code", 127}, {"error", s.error()}}));
+                            (void)luban::platform::write_all(out, proto::encode_json('X', frame.channel, Json{{"code", 127}, {"error", s.error()}}));
                             continue;
                         }
                         sessions[frame.channel] = *s;
@@ -497,24 +497,24 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                             if (other.err >= 0) inherited.push_back(other.err);
                         }
                         if (auto piped = piped_(open, inherited)) sessions[frame.channel] = *piped;
-                        else (void)platform::write_all(out, proto::encode_json('X', frame.channel, Json{{"code", 125}, {"error", "the command could not start"}}));
+                        else (void)luban::platform::write_all(out, proto::encode_json('X', frame.channel, Json{{"code", 125}, {"error", "the command could not start"}}));
                         continue;
                     }
-                    auto pty = platform::open_pty();
+                    auto pty = luban::platform::open_pty();
                     if (!pty) {
-                        console_(std::format("no pty for a session: {}", platform::error_text(platform::last_error())));
-                        (void)platform::write_all(out, proto::encode_json('X', frame.channel, Json{{"code", 125}}));
+                        console_(std::format("no pty for a session: {}", luban::platform::error_text(luban::platform::last_error())));
+                        (void)luban::platform::write_all(out, proto::encode_json('X', frame.channel, Json{{"code", 125}}));
                         continue;
                     }
-                    platform::set_terminal_size((*pty)[0], open.value("rows", 24), open.value("cols", 80));
+                    luban::platform::set_terminal_size((*pty)[0], open.value("rows", 24), open.value("cols", 80));
                     const auto who = login_(open);
                     const auto shell = xlings::subos::root_etc::login_shell("/", who.name);
-                    const int pid = platform::fork_process();
+                    const int pid = luban::platform::fork_process();
                     if (pid == 0) {
-                        platform::new_session();
+                        luban::platform::new_session();
                         const std::array<int, 3> stdio{(*pty)[1], (*pty)[1], (*pty)[1]};
-                        platform::redirect_stdio(stdio);
-                        platform::take_controlling_terminal();
+                        luban::platform::redirect_stdio(stdio);
+                        luban::platform::take_controlling_terminal();
                         as_login_(who);
                         std::vector<std::string> argv{shell, "-l"};
                         if (auto a = open.find("argv"); a != open.end() && a->is_array() && !a->empty()) {
@@ -524,31 +524,31 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                             // A login is told its sudo cannot be used, and why.
                             std::string why;
                             std::getline(problem, why);
-                            (void)platform::write_all(1, std::format("this system's sudo is not usable: {}\r\n", why));
+                            (void)luban::platform::write_all(1, std::format("this system's sudo is not usable: {}\r\n", why));
                         }
-                        platform::exec_program(argv, session_env_(open, shell, who));
-                        platform::exit_now(127);
+                        luban::platform::exec_program(argv, session_env_(open, shell, who));
+                        luban::platform::exit_now(127);
                     }
                     std::vector<int> slave{(*pty)[1]};
-                    platform::close_fds(slave);
+                    luban::platform::close_fds(slave);
                     sessions[frame.channel] = {(*pty)[0], (*pty)[0], pid};
                 } else if (frame.type == 'D') {
-                    if (auto s = sessions.find(frame.channel); s != sessions.end()) (void)platform::write_all(s->second.write, frame.payload);
+                    if (auto s = sessions.find(frame.channel); s != sessions.end()) (void)luban::platform::write_all(s->second.write, frame.payload);
                 } else if (frame.type == 'F') {
                     // The end of a piped command's input.
                     if (auto s = sessions.find(frame.channel); s != sessions.end() && s->second.err >= 0 && s->second.write >= 0) {
                         std::vector<int> in{s->second.write};
-                        platform::close_fds(in);
+                        luban::platform::close_fds(in);
                         s->second.write = -1;
                     }
                 } else if (frame.type == 'R') {
                     auto j = Json::parse(frame.payload, nullptr, false);
                     if (auto s = sessions.find(frame.channel); s != sessions.end() && j.is_object() && !s->second.desktop)
-                        platform::set_terminal_size(s->second.read, j.value("rows", 24), j.value("cols", 80));
+                        luban::platform::set_terminal_size(s->second.read, j.value("rows", 24), j.value("cols", 80));
                 } else if (frame.type == 'C') {
                     if (auto s = sessions.find(frame.channel); s != sessions.end()) {
                         // A desktop ends on its stream's end (and stops its compositor); a shell is hung up on.
-                        if (!s->second.desktop) platform::send_signal(s->second.pid, platform::sig::hangup);
+                        if (!s->second.desktop) luban::platform::send_signal(s->second.pid, luban::platform::sig::hangup);
                         close_session_(s->second);
                         ended.push_back(s->second.pid);
                         sessions.erase(s);
@@ -557,9 +557,9 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                     // A relay's agent (a PC's host machine, on stdio) powers nothing off.
                     if (!machine) continue;
                     // The agent as PID 1 (the host machine) powers off itself.
-                    if (init) platform::power_off();
+                    if (init) luban::platform::power_off();
                     // busybox init powers off on SIGUSR2; anything else in 10 s.
-                    platform::send_signal(1, platform::sig::user2);
+                    luban::platform::send_signal(1, luban::platform::sig::user2);
                     if (!powering_off) powering_off = std::chrono::steady_clock::now();
                 }
             }
@@ -569,11 +569,11 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
             if (!pf.readable && !pf.closed) continue;
             auto s = sessions.find(errs[k]);
             if (s == sessions.end() || s->second.err < 0) continue;
-            auto n = platform::read_some(s->second.err, buf);
-            if (n && *n > 0) (void)platform::write_all(out, proto::encode('E', errs[k], std::string_view(buf.data(), *n)));
+            auto n = luban::platform::read_some(s->second.err, buf);
+            if (n && *n > 0) (void)luban::platform::write_all(out, proto::encode('E', errs[k], std::string_view(buf.data(), *n)));
             else {
                 std::vector<int> gone{s->second.err};
-                platform::close_fds(gone);
+                luban::platform::close_fds(gone);
                 s->second.err = -1;
             }
         }
@@ -582,25 +582,25 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
             if (!pf.readable && !pf.closed) continue;
             auto s = sessions.find(order[k]);
             if (s == sessions.end()) continue;
-            auto n = platform::read_some(s->second.read, buf);
+            auto n = luban::platform::read_some(s->second.read, buf);
             if (n && *n > 0) {
-                (void)platform::write_all(out, proto::encode('D', order[k], std::string_view(buf.data(), *n)));
+                (void)luban::platform::write_all(out, proto::encode('D', order[k], std::string_view(buf.data(), *n)));
                 continue;
             }
             Json ended{{"code", 0}};
-            if (auto st = platform::wait_process(s->second.pid, true)) {
-                ended["code"] = platform::exit_code(*st);
+            if (auto st = luban::platform::wait_process(s->second.pid, true)) {
+                ended["code"] = luban::platform::exit_code(*st);
                 // Ended by a signal (the system going down kills it): the
                 // host waits for the machine to be off instead of asking.
                 if (!st->exited) ended["signal"] = st->signal;
             }
-            (void)platform::write_all(out, proto::encode_json('X', order[k], ended));
+            (void)luban::platform::write_all(out, proto::encode_json('X', order[k], ended));
             close_session_(s->second);
             sessions.erase(s);
         }
         if (broker >= 0 && p[first_broker].readable) {
-            if (const int sock = platform::unix_accept(broker); sock >= 0) {
-                auto m = platform::receive_message(sock, 1 << 16);
+            if (const int sock = luban::platform::unix_accept(broker); sock >= 0) {
+                auto m = luban::platform::receive_message(sock, 1 << 16);
                 const auto req = m ? Json::parse(m->data, nullptr, false) : Json();
                 BrokerCall c{.sock = sock};
                 if (m) c.io = m->fds;
@@ -609,9 +609,9 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                 } else {
                     c.tty = req.value("tty", false);
                     if (c.tty)
-                        if (auto size = platform::terminal_size(c.io[0])) c.size = *size;
+                        if (auto size = luban::platform::terminal_size(c.io[0])) c.size = *size;
                     const auto channel = proto::kGuestChannel | (next_call++ & ~proto::kGuestChannel);
-                    (void)platform::write_all(out, proto::encode_json('B', channel,
+                    (void)luban::platform::write_all(out, proto::encode_json('B', channel,
                         Json{{"argv", req["argv"]}, {"tty", c.tty}, {"rows", c.size.first}, {"cols", c.size.second},
                              {"actor", req.value("actor", std::string{})}}));
                     calls[channel] = std::move(c);
@@ -624,10 +624,10 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
             if (!pf.readable && !pf.closed) continue;
             auto c = calls.find(callers[k]);
             if (c == calls.end()) continue;
-            if (auto m = platform::receive_message(c->second.sock, 1 << 16)) { platform::close_fds(m->fds); continue; }
+            if (auto m = luban::platform::receive_message(c->second.sock, 1 << 16)) { luban::platform::close_fds(m->fds); continue; }
             // The caller hung up (Ctrl-C at its terminal, its window closed):
             // the command on the host ends as a hung-up terminal's does.
-            (void)platform::write_all(out, proto::encode('C', callers[k]));
+            (void)luban::platform::write_all(out, proto::encode('C', callers[k]));
             c->second.sock = -1;
             end_call_(c->second, Json::object());
             calls.erase(c);
@@ -637,27 +637,27 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
             if (!pf.readable && !pf.closed) continue;
             auto c = calls.find(inputs[k]);
             if (c == calls.end()) continue;
-            auto n = platform::read_some(c->second.io[0], buf);
-            if (n && *n > 0) (void)platform::write_all(out, proto::encode('D', inputs[k], std::string_view(buf.data(), *n)));
+            auto n = luban::platform::read_some(c->second.io[0], buf);
+            if (n && *n > 0) (void)luban::platform::write_all(out, proto::encode('D', inputs[k], std::string_view(buf.data(), *n)));
             else {
                 c->second.input_open = false;
-                if (!c->second.tty) (void)platform::write_all(out, proto::encode('F', inputs[k]));
+                if (!c->second.tty) (void)luban::platform::write_all(out, proto::encode('F', inputs[k]));
             }
         }
         // A caller's terminal resized: the command's terminal on the host follows.
         for (auto& [ch, c] : calls)
             if (c.tty)
-                if (auto size = platform::terminal_size(c.io[0]); size && *size != c.size) {
+                if (auto size = luban::platform::terminal_size(c.io[0]); size && *size != c.size) {
                     c.size = *size;
-                    (void)platform::write_all(out, proto::encode_json('R', ch, Json{{"rows", size->first}, {"cols", size->second}}));
+                    (void)luban::platform::write_all(out, proto::encode_json('R', ch, Json{{"rows", size->first}, {"cols", size->second}}));
                 }
         // The bus's bytes for the host, as L frames.
         if (bus && bus_at < p.size() && p[bus_at].readable) {
             std::array<char, 256> drain{};
-            (void)platform::read_some(bus->wake[0], drain);
+            (void)luban::platform::read_some(bus->wake[0], drain);
             const auto bytes = bus->take();
             for (std::size_t at = 0; at < bytes.size(); at += 60000)
-                (void)platform::write_all(out, proto::encode('L', 0, std::string_view(bytes).substr(at, 60000)));
+                (void)luban::platform::write_all(out, proto::encode('L', 0, std::string_view(bytes).substr(at, 60000)));
         }
     }
 }
@@ -667,17 +667,17 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
 // PID 1 -- it runs what the host asks (`luban __vm exec`), nothing else.
 [[noreturn]] void host_machine_(const std::function<bool(std::string_view, const fs::path&, bool)>& share) {
     if (!share("root", "/newroot", false)) give_up_("the host machine's tree (tag root) did not mount");
-    if (!platform::mount_tmpfs("/newroot/run", 0755)) console_("cannot mount /run");
-    if (!platform::mount_tmpfs("/newroot/tmp", 01777)) console_("cannot mount /tmp");
+    if (!luban::platform::mount_tmpfs("/newroot/run", 0755)) console_("cannot mount /run");
+    if (!luban::platform::mount_tmpfs("/newroot/tmp", 01777)) console_("cannot mount /tmp");
     for (const auto* at : {"/dev", "/proc", "/sys"})
-        if (!platform::move_mount(at, fs::path("/newroot") / fs::path(at).relative_path()))
+        if (!luban::platform::move_mount(at, fs::path("/newroot") / fs::path(at).relative_path()))
             give_up_(std::format("cannot move {} into the host machine", at));
-    if (!platform::switch_root("/newroot")) give_up_("cannot make the host machine's tree /");
-    if (!platform::mount_kernel_fs("devpts", "/dev/pts")) console_("cannot mount devpts: sessions will fail");
+    if (!luban::platform::switch_root("/newroot")) give_up_("cannot make the host machine's tree /");
+    if (!luban::platform::mount_kernel_fs("devpts", "/dev/pts")) console_("cannot mount devpts: sessions will fail");
     // What the host grants later appears under /grant (one share, a directory
     // per grant); a host that grants nothing has none.
     if (!share("grant", "/grant", false)) console_("no granted directories (tag grant)");
-    (void)platform::set_hostname("luban-host");
+    (void)luban::platform::set_hostname("luban-host");
     agent_(true);
 }
 
@@ -692,23 +692,23 @@ void root_owned_sudo_() {
     bool failed = false;
     const auto fail = [&](const std::string& why) {
         console_("sudo: " + why);
-        if (!failed) platform::write_file_atomic(std::string(kSudoProblem), why + "\n");
+        if (!failed) luban::platform::write_file_atomic(std::string(kSudoProblem), why + "\n");
         failed = true;
     };
     // Its own tmpfs: /run is nosuid, and a bind keeps its source's nosuid --
     // a set-user-ID sudo there is not one (H24).
-    if (!platform::mount_tmpfs(dir, 0755, true)) return fail(std::format("cannot mount a tmpfs for it at {}", dir.string()));
+    if (!luban::platform::mount_tmpfs(dir, 0755, true)) return fail(std::format("cannot mount a tmpfs for it at {}", dir.string()));
     const auto place = [&](const fs::path& from, const fs::path& copy, unsigned mode) {
         std::error_code e;
         fs::copy(fs::canonical(from, e), copy, fs::copy_options::overwrite_existing | fs::copy_options::recursive, e);
         if (e) return fail(std::format("cannot copy {}: {}", from.string(), e.message()));
         if (fs::is_directory(copy, e)) {
-            for (const auto& f : fs::recursive_directory_iterator(copy, e)) (void)platform::own_by_root(f.path(), 0440);
-            (void)platform::own_by_root(copy, 0750);
-        } else if (!platform::own_by_root(copy, mode)) {
+            for (const auto& f : fs::recursive_directory_iterator(copy, e)) (void)luban::platform::own_by_root(f.path(), 0440);
+            (void)luban::platform::own_by_root(copy, 0750);
+        } else if (!luban::platform::own_by_root(copy, mode)) {
             return fail(std::format("cannot make {} root's", from.string()));
         }
-        if (!platform::bind_mount(copy, from)) fail(std::format("cannot place {}", from.string()));
+        if (!luban::platform::bind_mount(copy, from)) fail(std::format("cannot place {}", from.string()));
     };
     // Only sudo itself: a program reached through a shim is not bound over
     // (that would replace the shim's program).
@@ -759,7 +759,7 @@ void resolv_from_lease_() {
         return;
     }
     if (at.type() == fs::file_type::not_found) std::ofstream("/etc/resolv.conf");   // a mount point
-    if (!platform::bind_mount("/run/luban/resolv.conf", "/etc/resolv.conf"))
+    if (!luban::platform::bind_mount("/run/luban/resolv.conf", "/etc/resolv.conf"))
         console_("cannot place the lease's name servers at /etc/resolv.conf");
 }
 
@@ -770,25 +770,25 @@ void serve_agent(int fd) { serve_(fd, fd, false, true); }
 void serve_stdio() { serve_(0, 1, false, false); }
 
 int guest_init(int, char*[]) {
-    if (!platform::is_pid1()) {
+    if (!luban::platform::is_pid1()) {
         std::println(std::cerr, "luban init: a Luban machine's first process; this is not one");
         return 1;
     }
     // The initramfs has no /dev/console, so the kernel handed PID 1 no
     // standard streams: the console once /dev is there.
-    if (platform::mount_kernel_fs("devtmpfs", "/dev"))
-        if (const int console = platform::open_device("/dev/console"); console >= 0) {
+    if (luban::platform::mount_kernel_fs("devtmpfs", "/dev"))
+        if (const int console = luban::platform::open_device("/dev/console"); console >= 0) {
             const std::array<int, 3> stdio{console, console, console};
-            platform::redirect_stdio(stdio);
+            luban::platform::redirect_stdio(stdio);
         }
     for (const auto& [type, at] : {std::pair{"proc", "/proc"}, {"sysfs", "/sys"}})
-        if (!platform::mount_kernel_fs(type, at)) give_up_(std::format("cannot mount {} at {}", type, at));
+        if (!luban::platform::mount_kernel_fs(type, at)) give_up_(std::format("cannot mount {} at {}", type, at));
     const auto params = cmdline_();
     // How the host shares a directory: 9p (qemu), or virtio-fs (a Mac's
     // Virtualization.framework, part 4 §6.6) -- the same tags either way.
     const bool virtiofs = params.contains("luban.fs") && params.at("luban.fs") == "virtiofs";
     const auto share = [&](std::string_view tag, const fs::path& at, bool ro) {
-        return virtiofs ? platform::mount_virtiofs(tag, at, ro) : platform::mount_9p(tag, at, ro);
+        return virtiofs ? luban::platform::mount_virtiofs(tag, at, ro) : luban::platform::mount_9p(tag, at, ro);
     };
     // The Luban host machine (part 4 §6.2): its whole tree is the share, its
     // home is /xlings in it, and the agent is all it runs.
@@ -799,8 +799,8 @@ int guest_init(int, char*[]) {
     // A machine's /run and /tmp are its own and go with it, as on any system
     // (the tree would keep them: a desktop's sockets, owned by the host's user
     // there, refuse the next session). Before the home, which may be under one.
-    if (!platform::mount_tmpfs("/newroot/run", 0755)) console_("cannot mount /run");
-    if (!platform::mount_tmpfs("/newroot/tmp", 01777)) console_("cannot mount /tmp");
+    if (!luban::platform::mount_tmpfs("/newroot/run", 0755)) console_("cannot mount /run");
+    if (!luban::platform::mount_tmpfs("/newroot/tmp", 01777)) console_("cannot mount /tmp");
     // Its /home on its own: kept when the rest is a copy (persist home), or
     // over 9p with mapped-xattr for users of their own (part 2 J32). Before
     // the home: a system in this home's prefix has its home where the host
@@ -808,14 +808,14 @@ int guest_init(int, char*[]) {
     // it -- no xlings in the machine (design 2026-10-23 part 3, J50).
     const bool home_9p = params.contains("luban.homefs") && params.at("luban.homefs") == "9p";
     if (params.contains("luban.userhome") && params.at("luban.userhome") == "1"
-        && !(home_9p ? platform::mount_9p("userhome", "/newroot/home", false) : share("userhome", "/newroot/home", false)))
+        && !(home_9p ? luban::platform::mount_9p("userhome", "/newroot/home", false) : share("userhome", "/newroot/home", false)))
         give_up_("its /home (tag userhome) did not mount");
     if (!share("home", fs::path("/newroot") / home.relative_path(), true))
         give_up_("the home (tag home) did not mount");
     for (const auto* at : {"/dev", "/proc", "/sys"})
-        if (!platform::move_mount(at, fs::path("/newroot") / fs::path(at).relative_path()))
+        if (!luban::platform::move_mount(at, fs::path("/newroot") / fs::path(at).relative_path()))
             give_up_(std::format("cannot move {} into the environment", at));
-    if (!platform::switch_root("/newroot")) give_up_("cannot make the environment /");
+    if (!luban::platform::switch_root("/newroot")) give_up_("cannot make the environment /");
     // Its /usr is the generation, mounted, not a link into the store (design
     // 2026-10-16 L §6.2): a root from before is laid out so once, here.
     if (!home.empty() && params.contains("luban.name")) {
@@ -828,7 +828,7 @@ int guest_init(int, char*[]) {
     // Its own default runtime is the home's runtime indirection here (part 3
     // §4), read through the /usr just mounted: what a payload bound through <home>/abi runs on.
     if (std::error_code rec; fs::is_directory("/usr/lib/xlings-abi", rec) && fs::exists(home / "abi", rec)
-        && !platform::bind_mount("/usr/lib/xlings-abi", home / "abi"))
+        && !luban::platform::bind_mount("/usr/lib/xlings-abi", home / "abi"))
         console_("cannot place its runtime at " + (home / "abi").string());
     // The fast self-check (design 2026-10-16 L §11), said on the console: the
     // host chose this system, so it starts, and what is wrong is in the log.
@@ -836,7 +836,7 @@ int guest_init(int, char*[]) {
         if (item.critical && !item.ok) console_(std::format("not usable: {}: {}", item.what, item.detail));
     // The agent's sessions are ptys before the environment's own start mounts
     // anything (its rcS mounting devpts again is harmless: already mounted).
-    if (!platform::mount_kernel_fs("devpts", "/dev/pts")) console_("cannot mount devpts: sessions will fail");
+    if (!luban::platform::mount_kernel_fs("devpts", "/dev/pts")) console_("cannot mount devpts: sessions will fail");
     // Its GPU (virtio-gpu, WuXian §7.5): the render node is its users', as a
     // desktop's GPU is on any system -- there udev and logind give it to the
     // seat; here is neither, and devtmpfs makes it root's alone. Only render
@@ -889,7 +889,7 @@ int guest_init(int, char*[]) {
             out.close();
             if (!out) console_("cannot write /etc/hostname: its name is the kernel's only");
         }
-        if (!name.empty()) (void)platform::set_hostname(name);
+        if (!name.empty()) (void)luban::platform::set_hostname(name);
     }
     // The host's proxy for this boot (design 2026-10-19 §27.3): what the host
     // left under the home, in this boot's /run for login shells, and in the
@@ -910,7 +910,7 @@ int guest_init(int, char*[]) {
             std::ofstream("/run/luban/network.env", std::ios::trunc) << text;
         }
     }
-    if (platform::fork_process() == 0) agent_();
+    if (luban::platform::fork_process() == 0) agent_();
     std::error_code ec;
     for (const auto* init : {"/sbin/init", "/usr/sbin/init", "/usr/bin/init", "/bin/init"}) {
         if (fs::symlink_status(init, ec).type() == fs::file_type::not_found) continue;
@@ -919,10 +919,10 @@ int guest_init(int, char*[]) {
         std::map<std::string, std::string> initEnv{{"PATH", "/usr/sbin:/usr/bin:/sbin:/bin"}, {"TERM", "linux"}};
         if (params.contains("luban.name")) initEnv["XLINGS_ROOT_INSTANCE"] = params.at("luban.name");
         initEnv.insert(network_env.begin(), network_env.end());
-        platform::exec_path({init}, initEnv);
+        luban::platform::exec_path({init}, initEnv);
     }
     console_("the environment has no init; a shell on the console instead");
-    platform::exec_path({"/bin/sh"}, {{"PATH", "/usr/sbin:/usr/bin:/sbin:/bin"}});
+    luban::platform::exec_path({"/bin/sh"}, {{"PATH", "/usr/sbin:/usr/bin:/sbin:/bin"}});
     give_up_("nothing to run");
 }
 

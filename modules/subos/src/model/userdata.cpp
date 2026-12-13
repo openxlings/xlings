@@ -1,7 +1,7 @@
 module xlings.subos.userdata;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import luban.guard;
 import luban.journal;
 import luban.subos.home_view;
@@ -108,7 +108,7 @@ delete_subos(const luban::subos::HomeView& home, const fs::path& dir, std::strin
             "refusing to delete {}: it is not a subos directory under {}",
             dir.string(), root.string()));
     }
-    if (auto mount = platform::is_linux ? mount_under(target) : std::nullopt) {
+    if (auto mount = luban::platform::is_linux ? mount_under(target) : std::nullopt) {
         return std::unexpected(std::format(
             "refusing to delete {}: {} is a live mount, and deleting through it "
             "would erase the mounted filesystem -- stop what is using it "

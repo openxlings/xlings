@@ -7,7 +7,7 @@ module luban.cli:render;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.service;
 
 namespace luban::cli {
@@ -95,7 +95,7 @@ class Renderer {
 public:
     explicit Renderer(const Globals& g)
         : g_(g),
-          tty_(!g.json && !g.agent && xlings::platform::stdout_is_terminal()),
+          tty_(!g.json && !g.agent && luban::platform::stdout_is_terminal()),
           color_(tty_ && !std::getenv("NO_COLOR")) {}
     ~Renderer() { close_(); }
 
@@ -238,7 +238,7 @@ private:
         }
     }
     int columns_() const {
-        const auto size = xlings::platform::terminal_size(1);
+        const auto size = luban::platform::terminal_size(1);
         return (size && size->second > 0 ? size->second : 80) - 1;
     }
     // The running phase's lines, rewritten in place, each cut to the

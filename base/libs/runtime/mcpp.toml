@@ -1,0 +1,17 @@
+# Runtime primitives every program of xlings and Luban OS uses, and none may own.
+#
+#   cancellation  cooperative cancellation. `std` only: `platform` depends on
+#                 it, and `platform` is imported by most of the product.
+#
+# None of them knows about events on a screen, homes or sandboxes.
+[package]
+namespace = "luban"
+name      = "runtime"
+version   = "0.1.0"
+
+[targets.runtime]
+kind = "lib"
+
+[dependencies]
+# The platform constants (design 2026-12-11 §9: no preprocessor branches).
+mcpplibs.os = "0.4.14"

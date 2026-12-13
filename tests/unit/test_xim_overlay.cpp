@@ -9,7 +9,7 @@
 // that gives that overlay a provenance record and a status question.
 import std;
 import xlings.core.xim.overlay;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 import xlings.test.support;
@@ -58,7 +58,7 @@ void write_recipe(const fs::path& dir, std::string_view name,
                   std::string_view version, std::string_view extraComment = "") {
     auto file = overlay::recipe_path(dir, name);
     fs::create_directories(file.parent_path());
-    xlings::platform::write_string_to_file(file.string(),
+    luban::platform::write_string_to_file(file.string(),
         recipe_lua(name, version, extraComment));
 }
 
@@ -138,7 +138,7 @@ UTest OverlayDeclaredLatest__ReadsTheRef{"OverlayDeclaredLatest.ReadsTheRef", []
 UTest OverlayDeclaredLatest__UnparseableFileIsNullopt{"OverlayDeclaredLatest.UnparseableFileIsNullopt", [] {
     auto root = make_temp_dir("declared-latest-bad");
     auto file = root / "junk.lua";
-    xlings::platform::write_string_to_file(file.string(), "not lua {{{");
+    luban::platform::write_string_to_file(file.string(), "not lua {{{");
     expect(!static_cast<bool>(overlay::declared_latest(file).has_value()));
     fs::remove_all(root);
 }};

@@ -1,17 +1,17 @@
-// Unit tests for xlings.libs.sha256 (in-process SHA-256, FIPS 180-4)
+// Unit tests for luban.sha.sha256 (in-process SHA-256, FIPS 180-4)
 // and the download_file per-candidate verification fallback.
 // Context: the downloader used to shell out to `sha256sum`, absent on
 // stock macOS — see the module header and mcpp issue #120.
 import std;
-import xlings.libs.sha256;
-import xlings.libs.tinyhttps;
+import luban.sha.sha256;
+import luban.http;
 
 import mcpplibs.mtest;
 import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace sha = xlings::sha256;
+namespace sha = luban::sha256;
 
 // ── FIPS 180-4 / NIST test vectors ───────────────────────────────────
 UTest Sha256__EmptyString{"Sha256.EmptyString", [] {
@@ -66,7 +66,7 @@ UTest Sha256__MissingFileReturnsNullopt{"Sha256.MissingFileReturnsNullopt", [] {
 // reject that candidate and FALL THROUGH to the next URL instead of
 // failing the download outright.
 
-namespace th = xlings::tinyhttps;
+namespace th = luban::http;
 
 UTest DownloadVerify__RejectedCandidateFallsThroughToNext{"DownloadVerify.RejectedCandidateFallsThroughToNext", [] {
     auto dest = std::filesystem::temp_directory_path() / "xlings-dlverify-1.bin";

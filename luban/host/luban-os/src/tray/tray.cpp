@@ -8,7 +8,7 @@ module luban.os;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.journal;
 import luban.service;
 import luban.vm;
@@ -24,7 +24,7 @@ using Json = nlohmann::json;
 using namespace std::chrono_literals;
 
 struct Client {
-    platform::LocalStream stream;
+    luban::platform::LocalStream stream;
     std::string buffer;
     Json hello = Json::object();
     Json reg = Json::object();          // attach, view, hidden
@@ -63,11 +63,11 @@ struct Tray {
     void write_state() const {
         Json windows = Json::array();
         for (const auto& c : clients) windows.push_back({{"pid", c->hello.value("pid", 0)}, {"register", c->reg}});
-        const Json j{{"pid", platform::current_pid()}, {"version", std::string(service::kVersion)}, {"error", error},
+        const Json j{{"pid", luban::platform::current_pid()}, {"version", std::string(service::kVersion)}, {"error", error},
                      {"backend", backend}, {"said", said}, {"windows", windows}};
         auto text = j.dump(2);
         if (text == written) return;
-        platform::write_file_atomic((dir / "tray.json").string(), text);
+        luban::platform::write_file_atomic((dir / "tray.json").string(), text);
         written = std::move(text);
     }
 
@@ -146,8 +146,8 @@ struct Tray {
 
     void start_window(std::vector<std::string> args) {
         const auto app = service::luban_os_app(home);
-        args.insert(args.begin(), (app.empty() ? platform::get_executable_path() : app).string());
-        if (!platform::spawn_detached(args, home / "logs" / "luban-os.log")) log("could not start a window");
+        args.insert(args.begin(), (app.empty() ? luban::platform::get_executable_path() : app).string());
+        if (!luban::platform::spawn_detached(args, home / "logs" / "luban-os.log")) log("could not start a window");
     }
 
     // What was chosen at the icon or a notification goes where the design's
@@ -186,7 +186,7 @@ struct Tray {
     void handle(Client& c, const Json& m) {
         if (m.contains("hello")) {
             c.hello = m["hello"];
-            tell(c, {{"tray", {{"pid", platform::current_pid()}, {"error", error}, {"backend", backend},
+            tell(c, {{"tray", {{"pid", luban::platform::current_pid()}, {"error", error}, {"backend", backend},
                                {"version", std::string(service::kVersion)},
                                {"provides", Json::array({std::format("tray-protocol {}", kTrayProtocol)})}}}});
         } else if (m.contains("register")) {
@@ -232,17 +232,17 @@ int run_tray(int argc, char* argv[]) {
     fs::create_directories(t.dir, ec);
     fs::create_directories(t.home / "logs", ec);
     // One per home: whoever holds the lock is the tray; the rest leave now.
-    platform::FileLock lock;
+    luban::platform::FileLock lock;
     std::string why;
     if (!lock.try_acquire(t.dir / "tray.lock", why)) return 0;
-    auto listener = platform::LocalListener::listen(t.dir / "tray.sock");
+    auto listener = luban::platform::LocalListener::listen(t.dir / "tray.sock");
     if (!listener) { t.log("cannot listen: " + listener.error()); return 1; }
     host::open_events_only();
     set_language(read_app_settings(t.home).language);
     // The icon's events wake the loop through a line of its own to the
     // listener (G21: it woke ten times a second to look).
-    auto waker = platform::LocalStream::connect(t.dir / "tray.sock", 1s);
-    platform::LocalStream woken;
+    auto waker = luban::platform::LocalStream::connect(t.dir / "tray.sock", 1s);
+    luban::platform::LocalStream woken;
     if (waker)
         if (auto s = listener->accept(1s); s && *s) woken = std::move(**s);
     std::mutex waker_m;
@@ -267,9 +267,9 @@ int run_tray(int argc, char* argv[]) {
         std::vector<std::intptr_t> handles{listener->native(), woken.is_open() ? woken.native() : listener->native()};
         for (const auto& c : t.clients) handles.push_back(c->stream.native());
         // macOS's menu bar is this thread's to pump; elsewhere the icon wakes the loop.
-        const bool pumped = platform::is_macos || !woken.is_open();
+        const bool pumped = luban::platform::is_macos || !woken.is_open();
         const auto until_read = std::chrono::duration_cast<std::chrono::milliseconds>(t.read_every - (std::chrono::steady_clock::now() - t.last_read));
-        const auto ready = platform::wait_readable(handles, pumped ? 100ms : std::clamp(until_read, 10ms, 1000ms));
+        const auto ready = luban::platform::wait_readable(handles, pumped ? 100ms : std::clamp(until_read, 10ms, 1000ms));
         for (const auto i : ready) {
             if (i == 1) {
                 std::array<char, 256> drain{};
@@ -319,7 +319,7 @@ int run_tray(int argc, char* argv[]) {
                 t.log("a new Luban OS: the tray restarts as it");
                 listener->close();
                 lock.release();
-                (void)platform::spawn_detached({app.first.string(), "__tray"}, t.home / "logs" / "luban-os-tray.log");
+                (void)luban::platform::spawn_detached({app.first.string(), "__tray"}, t.home / "logs" / "luban-os-tray.log");
                 break;
             }
         }

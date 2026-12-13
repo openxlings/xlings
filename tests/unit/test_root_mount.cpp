@@ -1,14 +1,14 @@
 import xlings.test.support;
 import std;
-import xlings.platform;
-import xlings.platform.root_mount;
+import luban.platform;
+import luban.platform.root_mount;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
-namespace rm = xlings::platform::root_mount;
+namespace rm = luban::platform::root_mount;
 
 UTest RootMount__InvalidDescriptorsCannotSelectAHostNamespace{"RootMount.InvalidDescriptorsCannotSelectAHostNamespace", tag{"area:subos"}, clause{"ROOT-NO-HOST"}, [] {
     const std::array<int, 3> invalid{-1, -1, -1};
@@ -36,5 +36,5 @@ UTest RootMount__ACapturedNamespaceRefusesABindingOutsideTheRoot{"RootMount.ACap
     const auto rejected = rm::update(*captured, escape, {});
     expect(!static_cast<bool>(rejected));
     for (const int fd : *captured)
-        xlings::platform::close_fd(fd);
+        luban::platform::close_fd(fd);
 }};

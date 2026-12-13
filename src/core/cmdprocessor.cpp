@@ -8,7 +8,7 @@ import xlings.core.log;
 import nlohmann.json;
 import xlings.core.config;
 import xlings.core.subos;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import xlings.core.xself;
 import mcpplibs.xpkg.executor;
@@ -30,7 +30,7 @@ std::filesystem::path find_xim_project_dir() {
     };
 
     // 1. Prefer layout next to the running binary (multi-version / release package)
-    auto exePath = platform::get_executable_path();
+    auto exePath = luban::platform::get_executable_path();
     if (!exePath.empty()) {
         auto candidate = exePath.parent_path().parent_path();
         if (is_xim_project(candidate)) {
@@ -45,7 +45,7 @@ std::filesystem::path find_xim_project_dir() {
     }
 
     // 3. Default fallback (~/.xlings) when homeDir is the source tree
-    auto defaultHome = std::filesystem::path(platform::get_home_dir()) / ".xlings";
+    auto defaultHome = std::filesystem::path(luban::platform::get_home_dir()) / ".xlings";
     if (is_xim_project(defaultHome)) {
         return defaultHome;
     }
@@ -64,7 +64,7 @@ int xim_exec(const std::string& flags, int argc, char* argv[], int startIdx = 2)
         cmd += " ";
         cmd += argv[i];
     }
-    return platform::exec(cmd);
+    return luban::platform::exec(cmd);
 }
 
 int xvm_exec(const std::string& subcommand, int argc, char* argv[], int startIdx = 2) {
@@ -73,7 +73,7 @@ int xvm_exec(const std::string& subcommand, int argc, char* argv[], int startIdx
         cmd += " ";
         cmd += argv[i];
     }
-    return platform::exec(cmd);
+    return luban::platform::exec(cmd);
 }
 
 std::filesystem::path find_project_xlings_json() {
@@ -150,7 +150,7 @@ int install_targets_from_list(const std::vector<std::string>& targets) {
             p.homeDir.string(),
             target
         );
-        auto dep_rc = platform::exec(cmd);
+        auto dep_rc = luban::platform::exec(cmd);
         if (dep_rc != 0) {
             rc = dep_rc;
             break;
@@ -162,7 +162,7 @@ int install_targets_from_list(const std::vector<std::string>& targets) {
 int install_from_legacy_config_xlings_via_xim(const std::filesystem::path& cfg) {
     auto projectDir = find_xim_project_dir();
     std::string cmd = "xmake xim -P \"" + projectDir.string() + "\" -- --install-config-xlings \"" + cfg.string() + "\" -y";
-    return platform::exec(cmd);
+    return luban::platform::exec(cmd);
 }
 
 int install_from_project_config() {
@@ -170,7 +170,7 @@ int install_from_project_config() {
     if (!cfg.empty()) {
         nlohmann::json json;
         try {
-            auto content = platform::read_file_to_string(cfg.string());
+            auto content = luban::platform::read_file_to_string(cfg.string());
             json = nlohmann::json::parse(content, nullptr, false);
         } catch (...) {
             json = nlohmann::json::object();

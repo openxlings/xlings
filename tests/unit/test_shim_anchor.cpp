@@ -4,7 +4,7 @@ import std;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.db;
 import xlings.core.home_identity;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -182,9 +182,9 @@ UTest ShimAnchorOwner__ABareNameIsTheShimOnPathNotTheEntrysHome{"ShimAnchorOwner
     fs::create_symlink(system / "bin" / kXlingsBin, viewBin / "tool");
     const char* before = std::getenv("PATH");
     const std::string saved = before ? before : "";
-    xlings::platform::set_env_variable("PATH", viewBin.string() + ":" + saved);
+    luban::platform::set_env_variable("PATH", viewBin.string() + ":" + saved);
     auto owner = xlings::xvm::resolve_owner_home("tool");
-    xlings::platform::set_env_variable("PATH", saved);
+    luban::platform::set_env_variable("PATH", saved);
     expect(fatal(static_cast<bool>(owner.has_value())));
     expect(eq(fs::weakly_canonical(*owner), fs::weakly_canonical(view)));
 }};
@@ -232,9 +232,9 @@ struct EnvGuard {
     std::string old;
     EnvGuard(const std::string& k, const std::string& v) : key(k) {
         if (const char* o = std::getenv(k.c_str())) old = o;
-        xlings::platform::set_env_variable(k, v);
+        luban::platform::set_env_variable(k, v);
     }
-    ~EnvGuard() { xlings::platform::set_env_variable(key, old); }
+    ~EnvGuard() { luban::platform::set_env_variable(key, old); }
 };
 
 } // namespace

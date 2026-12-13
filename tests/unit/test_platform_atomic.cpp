@@ -32,7 +32,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import nlohmann.json;
 import xlings.core.xself;
@@ -41,8 +41,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -75,7 +75,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -172,9 +172,9 @@ UTest AtomicWriteTest__WritesContentAndLeavesNoStagingFile_case{"AtomicWriteTest
 
 void AtomicWriteTest__WritesContentAndLeavesNoStagingFile::body_() {
     auto target = dir_ / "state.json";
-    xlings::platform::write_string_to_file(target.string(), "{\"a\":1}");
+    luban::platform::write_string_to_file(target.string(), "{\"a\":1}");
 
-    expect(eq(xlings::platform::read_file_to_string(target.string()), "{\"a\":1}"));
+    expect(eq(luban::platform::read_file_to_string(target.string()), "{\"a\":1}"));
     expect(eq(entry_count(), 1u)) << "staging file leaked into the directory";
 }
 
@@ -184,10 +184,10 @@ UTest AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile_case{"Atom
 
 void AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile::body_() {
     auto target = dir_ / "state.json";
-    xlings::platform::write_string_to_file(target.string(), "old-and-longer");
-    xlings::platform::write_string_to_file(target.string(), "new");
+    luban::platform::write_string_to_file(target.string(), "old-and-longer");
+    luban::platform::write_string_to_file(target.string(), "new");
 
-    expect(eq(xlings::platform::read_file_to_string(target.string()), "new"));
+    expect(eq(luban::platform::read_file_to_string(target.string()), "new"));
     expect(eq(entry_count(), 1u));
 }
 
@@ -204,7 +204,7 @@ void AtomicWriteTest__FailedWriteLeavesPreviousContentIntact::body_() {
         }
         namespace fs = std::filesystem;
         auto target = dir_ / "state.json";
-        xlings::platform::write_string_to_file(target.string(), "committed");
+        luban::platform::write_string_to_file(target.string(), "committed");
 
         // Staging cannot be created in a non-writable directory. The point of the
         // test is what happens to the destination when the write cannot complete:
@@ -214,10 +214,10 @@ void AtomicWriteTest__FailedWriteLeavesPreviousContentIntact::body_() {
         fs::permissions(dir_, fs::perms::owner_write, fs::perm_options::remove, ec);
         expect(fatal(!static_cast<bool>(ec)));
 
-        expect(throws<std::runtime_error>([&] { xlings::platform::write_string_to_file(target.string(), "replacement"); }));
+        expect(throws<std::runtime_error>([&] { luban::platform::write_string_to_file(target.string(), "replacement"); }));
 
         fs::permissions(dir_, fs::perms::owner_write, fs::perm_options::add, ec);
-        expect(eq(xlings::platform::read_file_to_string(target.string()), "committed"));
+        expect(eq(luban::platform::read_file_to_string(target.string()), "committed"));
         expect(eq(entry_count(), 1u));
     }
 }
@@ -233,7 +233,7 @@ void AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne::body_() 
         namespace fs = std::filesystem;
         auto target = dir_ / "state.json";
         auto witness = dir_ / "witness.json";
-        xlings::platform::write_string_to_file(target.string(), "committed");
+        luban::platform::write_string_to_file(target.string(), "committed");
 
         // The witness shares the destination's inode. If the write mutated that
         // inode in place -- truncate, then fill -- the witness would follow along,
@@ -244,10 +244,10 @@ void AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne::body_() 
         fs::create_hard_link(target, witness, ec);
         expect(fatal(!static_cast<bool>(ec))) << "cannot hard link on this filesystem: " << ec.message();
 
-        xlings::platform::write_string_to_file(target.string(), "replacement");
+        luban::platform::write_string_to_file(target.string(), "replacement");
 
-        expect(eq(xlings::platform::read_file_to_string(target.string()), "replacement"));
-        expect(eq(xlings::platform::read_file_to_string(witness.string()), "committed"))
+        expect(eq(luban::platform::read_file_to_string(target.string()), "replacement"));
+        expect(eq(luban::platform::read_file_to_string(witness.string()), "committed"))
             << "the committed inode was mutated in place";
     }
 }
@@ -262,7 +262,7 @@ void AtomicWriteTest__PreservesExistingPermissionBits::body_() {
     } else {
         namespace fs = std::filesystem;
         auto target = dir_ / "hook.sh";
-        xlings::platform::write_string_to_file(target.string(), "#!/bin/sh\n");
+        luban::platform::write_string_to_file(target.string(), "#!/bin/sh\n");
 
         std::error_code ec;
         fs::permissions(target, fs::perms::owner_all | fs::perms::group_read |
@@ -271,7 +271,7 @@ void AtomicWriteTest__PreservesExistingPermissionBits::body_() {
         expect(fatal(!static_cast<bool>(ec)));
         const auto before = fs::status(target).permissions();
 
-        xlings::platform::write_string_to_file(target.string(), "#!/bin/sh\necho hi\n");
+        luban::platform::write_string_to_file(target.string(), "#!/bin/sh\necho hi\n");
 
         // Replacing through a fresh staging file must not silently drop the
         // executable bit (or widen the mode) of the file it replaces.
@@ -290,19 +290,19 @@ void AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt::body_() {
         namespace fs = std::filesystem;
         auto real = dir_ / "real.rc";
         auto link = dir_ / "link.rc";
-        xlings::platform::write_string_to_file(real.string(), "original\n");
+        luban::platform::write_string_to_file(real.string(), "original\n");
         std::error_code ec;
         fs::create_symlink(real, link, ec);
         expect(fatal(!static_cast<bool>(ec)));
 
-        xlings::platform::write_string_to_file(link.string(), "updated\n");
+        luban::platform::write_string_to_file(link.string(), "updated\n");
 
         // xself edits shell rc files by read-modify-write. Those are commonly
         // symlinks into a dotfiles repo; a rename-based replace that did not
         // resolve the link would swap the symlink for a regular file and
         // silently detach the user's dotfiles.
         expect(static_cast<bool>(fs::is_symlink(link))) << "symlink was replaced by a regular file";
-        expect(eq(xlings::platform::read_file_to_string(real.string()), "updated\n"));
+        expect(eq(luban::platform::read_file_to_string(real.string()), "updated\n"));
     }
 }
 
@@ -312,6 +312,6 @@ UTest AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing_case{"AtomicWriteTest.
 
 void AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing::body_() {
     auto target = dir_ / "nope" / "state.json";
-    expect(throws<std::runtime_error>([&] { xlings::platform::write_string_to_file(target.string(), "x"); }));
+    expect(throws<std::runtime_error>([&] { luban::platform::write_string_to_file(target.string(), "x"); }));
     expect(eq(entry_count(), 0u)) << "staging file leaked on failure";
 }

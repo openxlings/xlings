@@ -10,7 +10,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import xlings.core.utils;
 import xlings.core.xself;
@@ -36,7 +36,7 @@ import luban.subos.policy_store;
 import xlings.subos.broker;
 import luban.journal;
 import xlings.core.home;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.version_order;
 import luban.subos.home_view;
 
@@ -77,7 +77,7 @@ select_policy_package_(const std::string& ref, bool upgrade) {
         std::optional<fs::path> best;
         std::error_code ec;
         if (!fs::is_directory(root, ec)) return best;
-        for (auto& e : platform::dir_entries(root)) {
+        for (auto& e : luban::platform::dir_entries(root)) {
             const auto v = e.path().filename().string();
             if (!want.empty() && v != want && !v.starts_with(want + ".")) continue;
             if (!fs::is_regular_file(e.path() / "policy.json", ec)) continue;
@@ -88,7 +88,7 @@ select_policy_package_(const std::string& ref, bool upgrade) {
     auto dir = newest();
     if (!dir || upgrade) {
         log::info("installing the policy package {}...", ref);
-        const auto rc = platform::run_argv({platform::get_executable_path().string(),
+        const auto rc = luban::platform::run_argv({luban::platform::get_executable_path().string(),
                                             "install", ref, "-y"});
         if (rc != 0)
             return std::unexpected(std::pair{rc, std::format("could not install {} (exit {})", ref, rc)});
@@ -98,7 +98,7 @@ select_policy_package_(const std::string& ref, bool upgrade) {
         return std::unexpected(std::pair{2, std::format(
             "{} has no policy.json in its payload: not a subos-policy package", ref)});
     const auto file = *dir / "policy.json";
-    const auto sha = sha256::hex_file(file);
+    const auto sha = luban::sha256::hex_file(file);
     std::ifstream in(file, std::ios::binary);
     auto doc = nlohmann::json::parse(in, nullptr, false);
     if (!sha || doc.is_discarded())
@@ -437,11 +437,11 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
                 degraded += (degraded.empty() ? "" : "; ") + d.value("dimension", "") + ": " + d.value("reason", "");
             // The probe is the entry itself (design §18): the same spec, the
             // same supervisor, with `true` for the command.
-            std::string cmd = platform::shell_quote(platform::get_executable_path().string());
+            std::string cmd = luban::platform::shell_quote(luban::platform::get_executable_path().string());
             for (const auto* a : {"subos", "exec", name.c_str(), "--sandbox", "--"})
-                cmd += " " + platform::shell_quote(a);
-            cmd += platform::is_windows ? " cmd /c exit 0" : " true";
-            auto [status, output] = platform::run_command_capture(cmd + " 2>&1");
+                cmd += " " + luban::platform::shell_quote(a);
+            cmd += luban::platform::is_windows ? " cmd /c exit 0" : " true";
+            auto [status, output] = luban::platform::run_command_capture(cmd + " 2>&1");
             if (status != 0) {
                 while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
                 add("enters", "error", std::format("backend {} -- entering failed: {}",
@@ -467,10 +467,10 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
             const auto colon = from.find(':'), at = from.rfind('@');
             const auto dir = Config::paths().homeDir / "data" / "xpkgs"
                 / (from.substr(0, colon) + "-x-" + from.substr(colon + 1, at - colon - 1)) / from.substr(at + 1);
-            auto sha = sha256::hex_file(dir / "policy.json");
+            auto sha = luban::sha256::hex_file(dir / "policy.json");
             if (!sha && fix) {
-                (void)platform::run_argv({platform::get_executable_path().string(), "install", from, "-y"});
-                sha = sha256::hex_file(dir / "policy.json");
+                (void)luban::platform::run_argv({luban::platform::get_executable_path().string(), "install", from, "-y"});
+                sha = luban::sha256::hex_file(dir / "policy.json");
             }
             if (!sha)
                 add("package", "warn", from + " is not installed (the instance keeps its copy of the policy)",

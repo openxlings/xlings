@@ -6,7 +6,7 @@ module luban.os;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.service;
 import :core;
 
@@ -25,7 +25,7 @@ struct TrayLink::State {
     fs::path home;
     std::function<void()> wake;
     std::mutex m;
-    platform::LocalStream stream;
+    luban::platform::LocalStream stream;
     bool connected { false };
     std::map<std::string, Json> kept;        // register, job: said again after a reconnect
     std::vector<Json> received;
@@ -61,11 +61,11 @@ TrayLink::TrayLink(fs::path home, std::function<void()> wake) : s_(std::make_sha
                 connected = s->connected;
             }
             if (!connected) {
-                auto stream = platform::LocalStream::connect(dir / "tray.sock", 300ms);
+                auto stream = luban::platform::LocalStream::connect(dir / "tray.sock", 300ms);
                 if (!stream) {
                     // Nobody holds the tray's lock: it is not there -- start it,
                     // unless it keeps ending.
-                    platform::FileLock probe;
+                    luban::platform::FileLock probe;
                     std::string why;
                     if (probe.try_acquire(dir / "tray.lock", why)) {
                         probe.release();
@@ -79,7 +79,7 @@ TrayLink::TrayLink(fs::path home, std::function<void()> wake) : s_(std::make_sha
                             }
                         } else {
                             s->started.push_back(now);
-                            (void)platform::spawn_detached({platform::get_executable_path().string(), "__tray"},
+                            (void)luban::platform::spawn_detached({luban::platform::get_executable_path().string(), "__tray"},
                                                            s->home / "logs" / "luban-os-tray.log");
                         }
                     }
@@ -91,8 +91,8 @@ TrayLink::TrayLink(fs::path home, std::function<void()> wake) : s_(std::make_sha
                 s->connected = true;
                 buffer.clear();
                 // Who this is, and what it said of itself before.
-                s->write_({{"hello", {{"role", "window"}, {"version", std::string(service::kVersion)}, {"pid", platform::current_pid()},
-                                      {"exe", platform::get_executable_path().string()},
+                s->write_({{"hello", {{"role", "window"}, {"version", std::string(service::kVersion)}, {"pid", luban::platform::current_pid()},
+                                      {"exe", luban::platform::get_executable_path().string()},
                                       {"provides", Json::array({std::format("tray-protocol {}", kTrayProtocol)})}}}});
                 for (const auto& [k, v] : s->kept) s->write_({{k, v}});
                 continue;
@@ -103,7 +103,7 @@ TrayLink::TrayLink(fs::path home, std::function<void()> wake) : s_(std::make_sha
                 handle = s->stream.native();
             }
             const std::array<std::intptr_t, 1> handles{handle};
-            if (platform::wait_readable(handles, 200ms).empty()) continue;
+            if (luban::platform::wait_readable(handles, 200ms).empty()) continue;
             std::lock_guard l(s->m);
             auto n = s->stream.poll_receive(chunk, 0ms);
             if (!n || (*n && **n == 0)) {

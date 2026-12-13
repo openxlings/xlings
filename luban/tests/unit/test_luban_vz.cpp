@@ -6,7 +6,7 @@
 // else may be wrong. Elsewhere it says it is a Mac's.
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import luban.vm.native.vz;
 
 import mcpplibs.os;
@@ -25,7 +25,7 @@ UTest LubanVz__TheFrameworkJudgesTheHostMachinesWholeConfiguration{"LubanVz.TheF
     tk::write_file(dir / "initramfs.cpio", std::string(512, '\0'));
     fs::create_directories(dir / "tree");
     // The agent's port and the console: a stream pair where there is one (not Windows).
-    auto agent = xlings::platform::unix_stream_pair();
+    auto agent = luban::platform::unix_stream_pair();
     if constexpr (mcpplibs::os::is_macos) expect(fatal(static_cast<bool>(agent)));
     vz::Plan plan{.kernel = dir / "vmlinuz", .initrd = dir / "initramfs.cpio",
                   .cmdline = "console=hvc0 quiet luban.carrier=1 luban.fs=virtiofs",
@@ -42,6 +42,6 @@ UTest LubanVz__TheFrameworkJudgesTheHostMachinesWholeConfiguration{"LubanVz.TheF
     }
     if (agent) {
         std::vector<int> fds{(*agent)[0], (*agent)[1]};
-        xlings::platform::close_fds(fds);
+        luban::platform::close_fds(fds);
     }
 }};

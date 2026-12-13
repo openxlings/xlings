@@ -19,16 +19,16 @@
 import xlings.test.support;
 import std;
 import mcpplibs.xpkg;
-import xlings.libs.elfread;
-import xlings.platform;
-import xlings.platform.target;
+import luban.elfread;
+import luban.platform;
+import luban.platform.target;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace er = xlings::elfread;
+namespace er = luban::elfread;
 namespace tk = xlings::test;
 
 namespace {
@@ -212,13 +212,13 @@ UTest ElfRead__ReadsTheMachineAndTheClassAndTheTableNamesThem{"ElfRead.ReadsTheM
     // Every spelling platform::build_arch() has.
     for (std::string_view arch : {"x86_64", "aarch64", "arm64", "x86"})
         expect(ne(xp::find_arch(arch), nullptr)) << arch;
-    expect(ne(xp::find_arch(xlings::platform::build_arch()), nullptr));
+    expect(ne(xp::find_arch(luban::platform::build_arch()), nullptr));
     if constexpr (mcpplibs::os::is_linux) {
-        auto self = er::read(xlings::platform::get_executable_path());
+        auto self = er::read(luban::platform::get_executable_path());
         expect(fatal(static_cast<bool>(self.has_value())));
         const auto* host = xp::find_arch_by_elf(self->machine, self->bits);
         expect(fatal(ne(host, nullptr)));
-        expect(eq(std::string(host->name), xp::normalize_arch(xlings::platform::build_arch())));
+        expect(eq(std::string(host->name), xp::normalize_arch(luban::platform::build_arch())));
     }
 }};
 
@@ -246,7 +246,7 @@ UTest ElfRead__AgreesWithPatchelfOverARealStore{"ElfRead.AgreesWithPatchelfOverA
         return v;
     };
     const auto ask = [&](std::string_view flag, const std::string& path) {
-        auto [rc, out] = xlings::platform::run_command_capture(
+        auto [rc, out] = luban::platform::run_command_capture(
             std::format("\"{}\" {} \"{}\"", oracle, flag, path));
         if (rc != 0) return std::string{};
         std::string value;

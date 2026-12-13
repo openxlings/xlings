@@ -3,7 +3,7 @@ export module xlings.core.xim.compatibility;
 import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.compat;
-import xlings.platform.target;
+import luban.platform.target;
 
 // Whether a package can be installed on this OS and architecture.
 //

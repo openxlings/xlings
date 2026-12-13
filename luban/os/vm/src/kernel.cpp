@@ -6,7 +6,7 @@ module luban.vm;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.subos.home_view;
 import xlings.subos.located;
 import xlings.subos.root_etc;
@@ -17,12 +17,12 @@ namespace luban::vm {
 namespace {
 
 using Json = nlohmann::json;
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 
 Json read_json_(const fs::path& f) {
     std::error_code ec;
     if (!fs::is_regular_file(f, ec)) return Json::object();
-    auto j = Json::parse(platform::read_file_to_string(f.string()), nullptr, false);
+    auto j = Json::parse(luban::platform::read_file_to_string(f.string()), nullptr, false);
     return j.is_object() ? j : Json::object();
 }
 
@@ -91,7 +91,7 @@ std::expected<MachineKernel, std::string> machine_kernel(const fs::path& home, s
         k.vmlinuz = *v;
         std::error_code ec;
         if (const auto config = v->parent_path() / "config"; fs::is_regular_file(config, ec))
-            k.caps = kernel_caps(platform::read_file_to_string(config.string()));
+            k.caps = kernel_caps(luban::platform::read_file_to_string(config.string()));
     }
     return k;
 }
@@ -100,7 +100,7 @@ bool unprivileged_userns() {
     // Ubuntu's switch says it at once; a host without it is asked.
     std::ifstream in("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
     if (std::string v; in >> v && v == "1") return false;
-    return platform::userns_can_mount();
+    return luban::platform::userns_can_mount();
 }
 
 VirtiofsPlan virtiofs_plan(const fs::path& virtiofsd, const std::vector<Share>& shares, const fs::path& run, std::string_view memory_mb,

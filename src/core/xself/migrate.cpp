@@ -5,7 +5,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import luban.subos.home_view;
 
 namespace xlings::xself {

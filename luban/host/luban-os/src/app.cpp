@@ -17,10 +17,10 @@ import luban.subos.policy_store;
 import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import luban.compat;
 import luban.desktop.host;
 import opensal.wlr;
@@ -220,7 +220,7 @@ int run(int argc, char* argv[]) {
     // to be the only way.
     if (argc >= 2 && std::string_view(argv[1]) == "--quit") {
         const auto home = home_dir_();
-        auto link = platform::LocalStream::connect(tray_dir(home) / "tray.sock", std::chrono::milliseconds(500));
+        auto link = luban::platform::LocalStream::connect(tray_dir(home) / "tray.sock", std::chrono::milliseconds(500));
         if (!link) { std::println("luban-os: not running (no tray for {})", home.string()); return 0; }
         if (!link->send_all(nlohmann::json{{"quit-all", nlohmann::json::object()}}.dump() + "\n", std::chrono::seconds(2))) {
             std::println(std::cerr, "luban-os: the tray did not take the request");
@@ -246,7 +246,7 @@ int run(int argc, char* argv[]) {
         else if (arg == "--app" && i + 1 < argc) a.once_app = argv[++i];
         else if (arg == "--headless") {
             o.hidden = true;
-            platform::set_env_variable("SDL_VIDEODRIVER", "offscreen");
+            luban::platform::set_env_variable("SDL_VIDEODRIVER", "offscreen");
         }
         else if (arg == "--density" && i + 1 < argc) a.density_override = std::atof(argv[++i]);   // tests: a screen's density
         else if (arg == "--scale" && i + 1 < argc) o.scale = static_cast<float>(std::atof(argv[++i]));   // tests: a display's scale
@@ -285,7 +285,7 @@ int run(int argc, char* argv[]) {
     // terminal it was started from (design 2026-10-24 J70).
     {
         const auto log = a.home / "logs" / "luban-os.log";
-        platform::divert_stderr_lines([](std::string_view line) { return line.find("imDefLkup.c") != std::string_view::npos; },
+        luban::platform::divert_stderr_lines([](std::string_view line) { return line.find("imDefLkup.c") != std::string_view::npos; },
                                       [log](std::string_view line) {
                                           std::ofstream(log, std::ios::app) << luban::journal::utc_now() << " xlib: " << line;
                                       });
@@ -304,7 +304,7 @@ int run(int argc, char* argv[]) {
     a.perf.renderer = a.window->renderer();
     if (const char* asked = std::getenv("SDL_RENDER_DRIVER");
         a.perf.renderer == "software" && (!asked || std::string_view(asked) != "software")) {
-        a.notice = platform::is_linux
+        a.notice = luban::platform::is_linux
             ? std::string(tr("luban.os.app.drawing_without_gpu_no_graphics"))
             : std::string(tr("luban.os.app.drawing_without_gpu"));
         std::println(std::cerr, "luban-os: the renderer is SDL's software one (no GPU reached)");
@@ -332,7 +332,7 @@ int run(int argc, char* argv[]) {
         std::string error;
         auto* win = a.window.get();
         a.current = "console";
-        a.console = Console::process(console_exec, platform::environment(), a.current, [win] { win->wake(); }, error);
+        a.console = Console::process(console_exec, luban::platform::environment(), a.current, [win] { win->wake(); }, error);
         if (!a.console) { std::println(std::cerr, "luban-os: {}", error); return 1; }
         a.view = View::Console;
         a.window->text_input(true);
@@ -342,7 +342,7 @@ int run(int argc, char* argv[]) {
         a.desktop_size = a.device_size_(w, h);
         auto* win = a.window.get();
         a.current = "desktop";
-        a.display = Display::process(desktop_exec, platform::environment(), a.home / "logs" / "luban-os.log", a.current,
+        a.display = Display::process(desktop_exec, luban::platform::environment(), a.home / "logs" / "luban-os.log", a.current,
                                      a.desktop_size, {.copy = true, .paste = true}, [win] { win->wake(); }, error,
                                      desktop_session_name);
         if (!a.display) { std::println(std::cerr, "luban-os: {}", error); return 1; }
@@ -364,15 +364,15 @@ int run(int argc, char* argv[]) {
         std::error_code ec;
         fs::create_directories(tray_dir(a.home) / "windows", ec);
         std::string why;
-        (void)a.alive.try_acquire(tray_dir(a.home) / "windows" / std::format("{}.lock", platform::current_pid()), why);
+        (void)a.alive.try_acquire(tray_dir(a.home) / "windows" / std::format("{}.lock", luban::platform::current_pid()), why);
     }
     // Luban OS of before, each window with an icon of its own (design
     // 2026-10-19 §3.6): said, never ended for the person.
     if (a.notice.empty()) {
-        std::vector<int> registered{platform::current_pid()};
+        std::vector<int> registered{luban::platform::current_pid()};
         std::error_code ec;
         for (fs::directory_iterator it(tray_dir(a.home) / "windows", ec), end; !ec && it != end; it.increment(ec)) {
-            platform::FileLock probe;
+            luban::platform::FileLock probe;
             std::string why;
             if (!probe.try_acquire(it->path(), why)) {
                 registered.push_back(std::atoi(it->path().stem().string().c_str()));   // held: a live window

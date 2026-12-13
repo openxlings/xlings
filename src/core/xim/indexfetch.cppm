@@ -23,7 +23,7 @@ export module xlings.core.xim.indexfetch;
 
 import std;
 import nlohmann.json;
-import xlings.libs.tinyhttps;
+import luban.http;
 import xlings.core.config;
 import xlings.core.mirror;
 import xlings.core.xim.extract;

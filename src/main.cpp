@@ -5,7 +5,7 @@ import xlings.ui.i18n;
 import xlings.core.xim.lua_boundary;
 import xlings.core.config;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xvm.shim;
 import xlings.core.home_identity;
 import xlings.core.home;
@@ -43,7 +43,7 @@ int main(int argc, char* argv[]) {
                 std::println(std::cerr, "xlings __carrier-env: expected K=V, got '{}'", kv);
                 return 2;
             }
-            xlings::platform::set_env_variable(std::string(kv.substr(0, eq)), std::string(kv.substr(eq + 1)));
+            luban::platform::set_env_variable(std::string(kv.substr(0, eq)), std::string(kv.substr(eq + 1)));
         }
         carried.push_back(argv[0]);
         for (++i; i < argc; ++i) carried.push_back(argv[i]);
@@ -64,7 +64,7 @@ int main(int argc, char* argv[]) {
         const auto here = std::filesystem::path(argv[0]).parent_path();
         for (const auto& candidate : {here / "luban-init", here.parent_path() / "bin" / "luban-init"}) {
             std::error_code ec;
-            if (std::filesystem::exists(candidate, ec)) (void)xlings::platform::handoff_exec(candidate, argc, argv);
+            if (std::filesystem::exists(candidate, ec)) (void)luban::platform::handoff_exec(candidate, argc, argv);
         }
         std::println(std::cerr, "xlings-init: stage-0 is luban-init, and there is none beside {}", argv[0]);
         return 1;
@@ -119,14 +119,14 @@ int main(int argc, char* argv[]) {
     // runs this process as before.
     if (!xlings::xvm::consume_handoff_marker()) {
         try {
-            const auto own = xlings::platform::get_executable_path();
+            const auto own = luban::platform::get_executable_path();
             if (auto entry = xlings::xvm::handoff_target(own)) {
                 if (const char* t = std::getenv("XLINGS_HANDOFF_TRACE");
                     t != nullptr && *t != '\0') {
                     std::cerr << "xlings: handoff " << own.string() << " -> "
                               << entry->string() << std::endl;
                 }
-                if (auto rc = xlings::platform::handoff_exec(*entry, argc, argv)) {
+                if (auto rc = luban::platform::handoff_exec(*entry, argc, argv)) {
                     return *rc;
                 }
             }
@@ -138,12 +138,12 @@ int main(int argc, char* argv[]) {
     // Restore terminal cursor visibility on exit (safety net for TUI download progress)
     // Only emit when stdout is a TTY to avoid polluting captured output
     std::atexit([]() {
-        if (xlings::platform::stdout_is_terminal()) {
+        if (luban::platform::stdout_is_terminal()) {
             std::cout << "\033[?25h" << std::flush;
         }
     });
 
-    xlings::platform::init_console_output();
+    luban::platform::init_console_output();
 
     // Multicall: check argv[0] to determine mode.
     auto program_name = xlings::xvm::extract_program_name(argv[0]);
@@ -204,7 +204,7 @@ int main(int argc, char* argv[]) {
                               << "; give one of them\n";
                     return 2;
                 }
-            xlings::platform::set_env_variable("XLINGS_HOME", absolute.string());
+            luban::platform::set_env_variable("XLINGS_HOME", absolute.string());
             args = std::move(kept);
             argc = static_cast<int>(args.size());
             argv = args.data();
@@ -264,7 +264,7 @@ int main(int argc, char* argv[]) {
         // BEFORE the export below, which is the only chance to see what the caller
         // actually passed. See config.cppm's ambient_home_env.
         xlings::capture_ambient_home_env();
-        xlings::platform::set_env_variable("XLINGS_HOME", p.homeDir.string());
+        luban::platform::set_env_variable("XLINGS_HOME", p.homeDir.string());
 
         const std::vector<std::string_view> commandWords(argv + 1, argv + argc);
         const bool readOnlyInterface = is_cli && !commandWords.empty()
@@ -347,7 +347,7 @@ int main(int argc, char* argv[]) {
             // has two seconds to finish in order before the program ends as the request would have
             // ended it. The interface answers its caller in its own order instead (E_CANCELLED, 130).
             // A tool shim never takes it over: it becomes its program, or waits for it on Windows.
-            xlings::platform::take_over_stop(interface_call
+            luban::platform::take_over_stop(interface_call
                 ? std::nullopt : std::optional<std::chrono::milliseconds>(std::chrono::seconds(2)));
             luban::journal::Timed timed("command");
             rc = xlings::cli::run(argc, argv);
@@ -366,15 +366,15 @@ int main(int argc, char* argv[]) {
     // A request to end that came while the command ran: the program ends as it asked (130 at a shell),
     // after the command finished in order.
     if (is_cli && !interface_call) {
-        if (xlings::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
-        xlings::platform::end_as_requested();
+        if (luban::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
+        luban::platform::end_as_requested();
     }
 
-    if constexpr (xlings::platform::is_macos) {
+    if constexpr (luban::platform::is_macos) {
         // On macOS, static libc++ linked with dynamic libc++abi causes SIGABRT
         // during static destruction. Skip destructors — CLI tool needs no cleanup.
         // _Exit skips atexit handlers, so restore cursor explicitly here.
-        if (xlings::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
+        if (luban::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
         std::cerr.flush();
         std::_Exit(rc);
     }

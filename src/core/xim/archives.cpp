@@ -6,8 +6,8 @@ import xlings.core.config;
 import xlings.core.diag;
 import xlings.core.log;
 import nlohmann.json;
-import xlings.libs.sha256;
-import xlings.platform;
+import luban.sha.sha256;
+import luban.platform;
 
 namespace xlings::xim::archives {
 
@@ -71,7 +71,7 @@ std::string u8_(const fs::path& p) {
     return std::string(u.begin(), u.end());
 }
 
-std::string key_of_(const fs::path& rel) { return sha256::hex(u8_(rel)); }
+std::string key_of_(const fs::path& rel) { return luban::sha256::hex(u8_(rel)); }
 
 fs::path absolute_(const fs::path& p) {
     std::error_code ec;
@@ -86,7 +86,7 @@ void load_(const fs::path& memoFile, DirState& state, const fs::path& dir) {
     std::error_code ec;
     if (!fs::is_regular_file(memoFile, ec)) return;
     try {
-        auto doc = nlohmann::json::parse(platform::read_file_to_string(memoFile.string()), nullptr, false);
+        auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(memoFile.string()), nullptr, false);
         if (!doc.is_object() || doc.value("format", 0) != 2 || !doc.contains("files") || !doc["files"].is_object())
             return;
         for (auto it = doc["files"].begin(); it != doc["files"].end(); ++it) {
@@ -115,7 +115,7 @@ void save_(const fs::path& memoFile, DirState& state) {
     try {
         std::error_code ec;
         fs::create_directories(memoFile.parent_path(), ec);
-        platform::write_file_atomic(memoFile.string(), doc.dump(1));
+        luban::platform::write_file_atomic(memoFile.string(), doc.dump(1));
     } catch (const std::exception& e) {
         // A home that cannot be written (a view, a read-only mount) keeps the
         // memo for this process only.
@@ -172,7 +172,7 @@ std::optional<fs::path> find_locked_(const fs::path& dir, std::string_view sha25
         return &it->second;
     };
     const auto hash = [&](const Seen& f) {
-        auto digest = sha256::hex_file(f.path);
+        auto digest = luban::sha256::hex_file(f.path);
         if (!digest) return std::string{};
         state.files[f.key] = MemoEntry{.size = f.size, .mtime = f.mtime, .sha256 = *digest};
         state.dirty = true;
@@ -366,7 +366,7 @@ std::vector<fs::path> directories() {
     if (const char* env = std::getenv("XLINGS_ARCHIVES"); env && *env) {
         std::string_view rest(env);
         while (!rest.empty()) {
-            const auto sep = rest.find(platform::path_separator());
+            const auto sep = rest.find(luban::platform::path_separator());
             add(fs::path(std::string(rest.substr(0, sep))));
             if (sep == std::string_view::npos) break;
             rest.remove_prefix(sep + 1);
@@ -390,7 +390,7 @@ std::string offline_reason() {
 }
 
 fs::path memo_file_for(const fs::path& dir, const fs::path& dataDir) {
-    const auto key = sha256::hex(u8_(absolute_(dir))).substr(0, 16);
+    const auto key = luban::sha256::hex(u8_(absolute_(dir))).substr(0, 16);
     return dataDir / "archive-index" / (key + ".json");
 }
 
@@ -581,7 +581,7 @@ std::expected<std::optional<Bundle>, std::string> read_bundle(const fs::path& di
     if (!fs::is_regular_file(file, ec)) return std::optional<Bundle>{};
     std::string text;
     try {
-        text = platform::read_file_to_string(file.string());
+        text = luban::platform::read_file_to_string(file.string());
     } catch (const std::exception& e) {
         return std::unexpected(std::format("{} could not be read: {}", file.string(), e.what()));
     }
@@ -595,7 +595,7 @@ std::expected<std::optional<Bundle>, std::string> read_bundle(const fs::path& di
 
 std::expected<void, std::string> write_bundle(const fs::path& dir, const Bundle& bundle) {
     try {
-        platform::write_file_atomic((dir / kBundleManifest).string(), render_bundle(bundle));
+        luban::platform::write_file_atomic((dir / kBundleManifest).string(), render_bundle(bundle));
     } catch (const std::exception& e) {
         return std::unexpected(std::format("{} could not be written: {}", (dir / kBundleManifest).string(), e.what()));
     }

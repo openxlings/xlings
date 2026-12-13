@@ -2,8 +2,8 @@ module luban.service.capabilities;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import openhal;
 import openhal.host;
 import luban.service.port;
@@ -163,10 +163,10 @@ bool kvm_usable() {
 
 fs::path luban_os_app(const fs::path& home) {
     std::error_code ec;
-    const auto name = xlings::platform::is_windows ? "luban-os.exe" : "luban-os";
+    const auto name = luban::platform::is_windows ? "luban-os.exe" : "luban-os";
     // Beside luban (a release, a test home), or where `xlings install
     // luban-os` puts it: a program of the home's active SubOS.
-    for (const auto& p : {xlings::platform::get_executable_path().parent_path() / name, home / "bin" / name,
+    for (const auto& p : {luban::platform::get_executable_path().parent_path() / name, home / "bin" / name,
                           luban::subos::HomeView{home}.instance("current") / "bin" / name})
         if (fs::exists(p, ec)) return p;
     return {};
@@ -174,17 +174,17 @@ fs::path luban_os_app(const fs::path& home) {
 
 HostFacts gather(const fs::path& home, const Port& port) {
     HostFacts f;
-    f.platform = xlings::platform::is_windows ? "windows" : xlings::platform::is_macos ? "macos" : "linux";
-    f.arch = std::string(xlings::platform::build_arch());
-    if constexpr (xlings::platform::is_linux) {
-        const auto release = xlings::platform::kernel_release();
+    f.platform = luban::platform::is_windows ? "windows" : luban::platform::is_macos ? "macos" : "linux";
+    f.arch = std::string(luban::platform::build_arch());
+    if constexpr (luban::platform::is_linux) {
+        const auto release = luban::platform::kernel_release();
         f.os = release.empty() ? "Linux" : "Linux " + release;
     } else {
-        f.os = xlings::platform::is_windows ? "Windows" : "macOS";
+        f.os = luban::platform::is_windows ? "Windows" : "macOS";
     }
     if (auto report = port.json({"self", "doctor", "--isolation", "--json"}); report && report->is_object())
         f.isolation = *report;
-    if constexpr (xlings::platform::is_linux) f.kvm = kvm_usable();
+    if constexpr (luban::platform::is_linux) f.kvm = kvm_usable();
     // The Luban host machine says what it found when it last started.
     if (const auto probe = read_json_(home / "carriers" / "wsl2" / "probe.json"); probe.is_object() && probe.contains("kvm"))
         f.host_machine_kvm = probe.value("kvm", false);

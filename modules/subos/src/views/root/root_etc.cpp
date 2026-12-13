@@ -1,17 +1,17 @@
 module xlings.subos.root_etc;
 
 import std;
-import xlings.platform;
-import xlings.libs.sha256;
+import luban.platform;
+import luban.sha.sha256;
 import xlings.subos.rootfs;
 
 namespace xlings::subos::root_etc {
 
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 
 namespace {
 
-using MachineDirectory = platform::machine_etc::Directory;
+using MachineDirectory = luban::platform::machine_etc::Directory;
 
 std::expected<std::optional<fs::path>, std::string> factory_directory(const fs::path& source) {
     std::error_code ec;
@@ -249,7 +249,7 @@ std::expected<void, std::string> set_login_shell(const fs::path& etc, std::strin
         out += line + "\n";
     }
     if (!found) return std::unexpected(std::format("no user '{}' in {}", user, file.string()));
-    platform::write_file_atomic(file.string(), out);
+    luban::platform::write_file_atomic(file.string(), out);
     return {};
 }
 
@@ -662,10 +662,10 @@ std::expected<std::vector<std::string>, std::string> ensure_localtime(const fs::
     const bool present = fs::exists(fs::symlink_status(localtime, ec));
     const auto now = present && !fs::is_symlink(localtime, ec) ? read_bytes_(localtime) : std::nullopt;
     const auto ours = read_bytes_(record);
-    if (present && !(now && ours && sha256::hex(*now) == *ours)) return written;
+    if (present && !(now && ours && luban::sha256::hex(*now) == *ours)) return written;
     if (now && *now == *zone) return written;
     if (auto w = replace_file_(localtime, *zone); !w) return std::unexpected(w.error());
-    if (auto w = replace_file_(record, sha256::hex(*zone)); !w) return std::unexpected(w.error());
+    if (auto w = replace_file_(record, luban::sha256::hex(*zone)); !w) return std::unexpected(w.error());
     written.push_back("localtime");
     return written;
 }

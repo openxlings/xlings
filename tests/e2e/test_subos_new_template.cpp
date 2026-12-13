@@ -10,7 +10,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform.target;
+import luban.platform.target;
 
 import mcpplibs.mtest;
 
@@ -146,7 +146,7 @@ E2E SubosNewTemplate__AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefused
     tk::write_file(bwrap, "#!/bin/sh\nexit 0\n");
     fs::permissions(bwrap, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     const auto repo = home.root() / "index";
-    const std::string host = xlings::platform::host().arch;
+    const std::string host = luban::platform::host().arch;
     const std::string other = host == "x86_64" ? "aarch64" : "x86_64";
     auto edition = [&](std::string name, nlohmann::json abi) {
         tk::write_file(repo / "pkgs" / name.substr(0, 1) / (name + ".lua"), template_recipe(name,
@@ -200,7 +200,7 @@ E2E SubosNewTemplate__AnUpgradeMovesTheEditionsPackagesKeepsTheUsersAndNeedsAYes
     tk::write_file(bwrap, "#!/bin/sh\nexit 0\n");
     fs::permissions(bwrap, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     const auto repo = home.root() / "index";
-    const std::string host = xlings::platform::host().arch;
+    const std::string host = luban::platform::host().arch;
     // A package in two versions, one the edition drops, one it adds.
     auto plain = [&](std::string name, std::vector<std::string> versions) {
         std::string xpm;

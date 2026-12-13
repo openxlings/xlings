@@ -1,13 +1,13 @@
 // xlings.i18n: base's i18n (base/libs/i18n) as xlings' programs use it --
 // the same mechanism as every program (design 2026-10-19 §7), with xlings'
 // own words the default domain ("xlings": its keys predate dotted domains)
-// and the system's language read through xlings.platform (Windows' user
+// and the system's language read through luban.platform (Windows' user
 // locale too).
 export module xlings.i18n;
 
 import std;
 export import luban.i18n;
-import xlings.platform;
+import luban.platform;
 
 export namespace xlings::i18n {
 
@@ -42,7 +42,7 @@ namespace {
 // language is the platform's.
 [[maybe_unused]] const bool installed_ = [] {
     ::luban::i18n::set_default_domain("xlings");
-    ::luban::i18n::set_system_language_source([] { return xlings::platform::get_system_language(); });
+    ::luban::i18n::set_system_language_source([] { return luban::platform::get_system_language(); });
     return true;
 }();
 }  // namespace

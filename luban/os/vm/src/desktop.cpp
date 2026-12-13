@@ -22,7 +22,7 @@ module luban.vm;
 import std;
 import nlohmann.json;
 import luban.journal;
-import xlings.platform;
+import luban.platform;
 import luban.subos.home_view;
 import xlings.subos.located;
 import luban.service;
@@ -39,7 +39,7 @@ namespace luban::vm {
 namespace {
 
 using Json = nlohmann::json;
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 namespace hd = openhal::display;
 
 fs::path desktop_dir_(const fs::path& home, std::string_view name) { return home / "run" / "desktops" / std::string(name); }
@@ -53,7 +53,7 @@ std::expected<std::shared_ptr<luban::xbus::Node>, std::string> host_node_(const 
     auto fd = connect_bus(home);
     if (!fd) return std::unexpected(fd.error());
     std::vector<int> close{*fd};
-    platform::close_fds(close);
+    luban::platform::close_fds(close);
     return luban::xbus::Node::connect({.name = std::move(node_name), .actor = std::move(actor),
                                 .router = luban::xbus::Address{"unix", bus_socket(home).string()}, .telemetry = false});
 }
@@ -297,20 +297,20 @@ struct Started {
 std::optional<int> spawn_(const std::vector<std::string>& argv, const std::map<std::string, std::string>& env, const fs::path& log) {
     std::error_code ec;
     fs::create_directories(log.parent_path(), ec);
-    const int out = platform::open_for_append(log);
-    const int none = platform::open_null();
-    const int pid = platform::fork_process();
+    const int out = luban::platform::open_for_append(log);
+    const int none = luban::platform::open_null();
+    const int pid = luban::platform::fork_process();
     if (pid == 0) {
-        platform::new_session();
+        luban::platform::new_session();
         const std::array<int, 3> stdio{none, out, out};
-        platform::redirect_stdio(stdio);
-        platform::exec_program(argv, env);
-        platform::exit_now(127);
+        luban::platform::redirect_stdio(stdio);
+        luban::platform::exec_program(argv, env);
+        luban::platform::exit_now(127);
     }
     std::vector<int> fds;
     if (out >= 0) fds.push_back(out);
     if (none >= 0) fds.push_back(none);
-    platform::close_fds(fds);
+    luban::platform::close_fds(fds);
     if (pid < 0) return std::nullopt;
     return pid;
 }
@@ -363,7 +363,7 @@ std::expected<Json, std::string> desktop_start(const fs::path& home, std::string
     const auto log = desktop_log_(home, name) / "supervisor.log";
     std::error_code ec;
     fs::create_directories(log.parent_path(), ec);
-    if (!platform::spawn_detached(argv, log)) return std::unexpected(std::format("the desktop's supervisor could not be started ({})", log.string()));
+    if (!luban::platform::spawn_detached(argv, log)) return std::unexpected(std::format("the desktop's supervisor could not be started ({})", log.string()));
     // A machine boots first (minutes on a cold start, with no KVM).
     const auto settings = service::read_settings(home, name);
     const bool machine = !o.here && (running(home, name) || (settings && settings->mode == "machine"));
@@ -423,15 +423,15 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
     }
     std::error_code fec;
     if (!frames_file.empty()) fs::create_directories(frames_file.parent_path(), fec);
-    auto frames = frames_file.empty() ? std::nullopt : platform::map_shared_file(frames_file, kFramesBytes);
-    struct Unmap { std::optional<platform::SharedMemory>& f; ~Unmap() { if (f) platform::release_shared_memory(*f); } } unmap{frames};
+    auto frames = frames_file.empty() ? std::nullopt : luban::platform::map_shared_file(frames_file, kFramesBytes);
+    struct Unmap { std::optional<luban::platform::SharedMemory>& f; ~Unmap() { if (f) luban::platform::release_shared_memory(*f); } } unmap{frames};
     if (frames) (*virt)->vd->set_region(std::span<const std::byte>(frames->data, frames->size));
     else say("no frames region (" + frames_file.string() + "): frames go on the stream");
 
     std::mutex m;
     std::vector<Started> started;
     std::vector<std::shared_ptr<VirtualOnBus>> virtuals;     // attached later (attach kind virtual)
-    std::optional<platform::ExitStatus> ended;
+    std::optional<luban::platform::ExitStatus> ended;
     std::string ended_by;
     std::atomic<bool> stop{false};
     const auto when = luban::journal::utc_now();
@@ -489,7 +489,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
             return Run{-1, *run};
         }
         if (here) {
-            auto env = platform::environment();
+            auto env = luban::platform::environment();
             env["OPENBUS_ROUTER"] = "unix:" + socket;
             if (frames) {
                 env["OPENSAL_REGION"] = frames_file.string();
@@ -516,7 +516,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
             argv.insert(argv.end(), {"--mount", seen.string() + ":/run/luban/frames:rw"});
         }
         argv.insert(argv.end(), {"--cmd", inner});
-        auto env = platform::environment();
+        auto env = luban::platform::environment();
         env["XLINGS_HOME"] = home.string();
         env.erase("XLINGS_SUBOS_MODE");
         env.erase("XLINGS_ACTIVE_SUBOS");
@@ -543,7 +543,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
                {"mode", hd::format_mode(mode)}, {"displays", displays}, {"log", log.string()}, {"socket", socket}};
         if (frames) j["frames"] = {{"file", frames_file.string()}, {"size", kFramesBytes}};
         if (ended) {
-            j["code"] = platform::exit_code(*ended);
+            j["code"] = luban::platform::exit_code(*ended);
             j["ended_by"] = ended_by;
         }
         return j;
@@ -619,7 +619,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
                 c.fail(openbus::ErrorCode::not_found, "no display " + display + " to detach (the virtual one stays)");
                 return;
             } else {
-                (void)platform::send_signal_group(pid, platform::sig::terminate);
+                (void)luban::platform::send_signal_group(pid, luban::platform::sig::terminate);
             }
             c.reply(status().dump(), static_cast<std::uint16_t>(openbus::Codec::json));
         } else if (op == "end") {
@@ -640,8 +640,8 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
     {
         std::error_code ec;
         fs::create_directories(desktop_dir_(home, name), ec);
-        platform::write_file_atomic((desktop_dir_(home, name) / "state.json").string(),
-                                    Json{{"pid", platform::current_pid()}, {"virtual", (*virt)->path}, {"since", when}, {"log", log.string()}}.dump(2));
+        luban::platform::write_file_atomic((desktop_dir_(home, name) / "state.json").string(),
+                                    Json{{"pid", luban::platform::current_pid()}, {"virtual", (*virt)->path}, {"since", when}, {"log", log.string()}}.dump(2));
     }
     publish("started", {{"virtual", (*virt)->path}, {"mode", hd::format_mode(mode)}});
     // Until the desktop (its first command) ends, or it is asked to end.
@@ -652,19 +652,19 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         std::lock_guard l(m);
         for (auto it = started.begin(); it != started.end();) {
-            std::optional<platform::ExitStatus> st;
+            std::optional<luban::platform::ExitStatus> st;
             if (it->machine) {
-                if (const int code = it->machine->code.load(); code >= 0) st = platform::ExitStatus{.exited = true, .code = code};
+                if (const int code = it->machine->code.load(); code >= 0) st = luban::platform::ExitStatus{.exited = true, .code = code};
             } else {
-                st = platform::wait_process(it->pid, false);
+                st = luban::platform::wait_process(it->pid, false);
             }
             if (!st) { ++it; continue; }
             if (first_run ? it->machine == first_run : it->pid == first_pid) {
                 ended = *st;
-                if (ended_by.empty()) ended_by = platform::exit_code(*st) == 0 ? "it ended" : std::format("it ended ({})", platform::exit_code(*st));
+                if (ended_by.empty()) ended_by = luban::platform::exit_code(*st) == 0 ? "it ended" : std::format("it ended ({})", luban::platform::exit_code(*st));
                 stop = true;
             } else {
-                publish("display-detach", {{"path", it->display}, {"code", platform::exit_code(*st)}});
+                publish("display-detach", {{"path", it->display}, {"code", luban::platform::exit_code(*st)}});
             }
             it = started.erase(it);
         }
@@ -673,16 +673,16 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
     {
         std::lock_guard l(m);
         for (const auto& s : started)
-            if (!s.machine) (void)platform::send_signal_group(s.pid, platform::sig::terminate);
+            if (!s.machine) (void)luban::platform::send_signal_group(s.pid, luban::platform::sig::terminate);
         for (const auto& s : started) {
             if (s.machine) continue;
-            for (int k = 0; k < 30 && !platform::wait_process(s.pid, false); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            (void)platform::send_signal_group(s.pid, platform::sig::kill);
+            for (int k = 0; k < 30 && !luban::platform::wait_process(s.pid, false); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            (void)luban::platform::send_signal_group(s.pid, luban::platform::sig::kill);
         }
         // A machine's: their channels closed; the machine stays (it is the system's, not the desktop's).
         for (const auto& r : machine_runs) r->close();
     }
-    const int code = ended ? platform::exit_code(*ended) : 0;
+    const int code = ended ? luban::platform::exit_code(*ended) : 0;
     say(std::format("the desktop ended: {} ({})", ended_by, code));
     publish("ended", {{"code", code}, {"why", ended_by}, {"log", log.string()}});
     std::error_code ec;

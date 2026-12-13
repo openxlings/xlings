@@ -1,7 +1,7 @@
 module xlings.confine.provider;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.spec;
 import xlings.subos.session;
 
@@ -80,7 +80,7 @@ namespace xlings::confine::provider {
 
 
 std::vector<std::string> pasta_args(const spec::SandboxSpec& s,
-                                    const xlings::platform::UserIds& supervisor) {
+                                    const luban::platform::UserIds& supervisor) {
     std::vector<std::string> a{ s.pasta_bin.string(), "--config-net", "--quiet" };
     if (supervisor.euid == 0)
         a.insert(a.end(), {"--runas", std::format("{}:{}", supervisor.uid, supervisor.gid)});

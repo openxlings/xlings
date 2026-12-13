@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
@@ -19,7 +19,7 @@ namespace m = xlings::xvm::materialize;
 namespace {
 void derived(const fs::path& source, const fs::path& destination) {
     if constexpr (mcpplibs::os::is_windows) {
-        if (fs::is_directory(source)) expect(fatal(static_cast<bool>(xlings::platform::create_directory_link(destination.string(), source.string()))));
+        if (fs::is_directory(source)) expect(fatal(static_cast<bool>(luban::platform::create_directory_link(destination.string(), source.string()))));
         else fs::create_hard_link(source, destination);
     } else fs::create_symlink(source, destination);
 }
@@ -417,8 +417,8 @@ UTest XvmMaterialize__AnUnrecordedLinkToARegisteredPlacementIsOwnedAndAUserFileI
 namespace {
 // The filesystem as one that takes no link: a hard link across volumes on
 // Windows, a FAT or exFAT mount anywhere. Files are placed by copying.
-xlings::platform::FsCaps without_links_() {
-    xlings::platform::FsCaps caps;
+luban::platform::FsCaps without_links_() {
+    luban::platform::FsCaps caps;
     caps.hard_links = false;
     caps.symlinks = false;
     caps.measured = true;
@@ -456,7 +456,7 @@ UTest XvmMaterialize__AFileNoLinkReachesIsCopiedAndProvenByItsRecord{"XvmMateria
     const std::vector<m::AssetChange> place{{source, destination}};
     const std::vector<m::AssetClaim> claims{{source, destination}};
     {
-        xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+        luban::platform::AssumedFsCaps noLinks(scope, without_links_());
         auto placed = apply_(place, {}, scope);
         expect(fatal(static_cast<bool>(placed))) << placed.error();
         expect(static_cast<bool>(copied_(destination)));
@@ -529,7 +529,7 @@ UTest XvmMaterialize__AnEditedCopyIsTheUsersAndAnUnreadableRecordIsNamed{"XvmMat
     auto home = tk::Home::isolated("asset-copy-edited");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);
-    xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+    luban::platform::AssumedFsCaps noLinks(scope, without_links_());
     const auto source = home.dir() / "data/xpkgs/demo/1/lib/libdemo.so";
     tk::write_file(source, "payload");
     const auto destination = scope / "lib/libdemo.so";
@@ -560,7 +560,7 @@ UTest XvmMaterialize__ACopyOfASourceThatChangedIsReplaced{"XvmMaterialize.ACopyO
     auto home = tk::Home::isolated("asset-copy-refresh");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);
-    xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+    luban::platform::AssumedFsCaps noLinks(scope, without_links_());
     const auto source = home.dir() / "data/xpkgs/demo/1/share/demo.bash";
     tk::write_file(source, "complete -W one demo\n");
     const auto destination = scope / "usr/share/bash-completion/completions/demo";
@@ -585,7 +585,7 @@ UTest XvmMaterialize__ACopyIsRecordedBeforeItIsPublishedAndARollbackTakesBoth{"X
     auto home = tk::Home::isolated("asset-copy-rollback");
     const auto scope = home.dir() / "subos/default";
     fs::create_directories(scope);
-    xlings::platform::AssumedFsCaps noLinks(scope, without_links_());
+    luban::platform::AssumedFsCaps noLinks(scope, without_links_());
     const auto source = home.dir() / "data/xpkgs/demo/1/share/demo.bash";
     tk::write_file(source, "complete -W one demo\n");
     const auto destination = scope / "usr/share/bash-completion/completions/demo";

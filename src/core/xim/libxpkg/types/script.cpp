@@ -1,7 +1,7 @@
 module xlings.core.xim.libxpkg.types.script;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.catalog;
 import xlings.core.config;
@@ -46,7 +46,7 @@ bool default_config(const PlanNode& node,
     // `xlings script /tmp/mc` and failed with `package file not found`
     // (mcpp-community/mcpp#832). A quoted alias is still plain words to the
     // shim (`split_plain_words`), so it runs without a shell.
-    auto alias = "xlings script " + platform::shell_quote(targetScript.string());
+    auto alias = "xlings script " + luban::platform::shell_quote(targetScript.string());
     auto bindir = targetScript.parent_path().string();
 
     xvm::add_version(Config::versions_mut(),
@@ -89,7 +89,7 @@ bool default_uninstall(const std::string& name, const std::string& version) {
     if (!removal) return false;
 
     auto paths = Config::paths();
-    const std::string_view shim_ext = platform::exe_suffix();
+    const std::string_view shim_ext = luban::platform::exe_suffix();
     std::string shim_name = name;
     if (!shim_ext.empty() && !shim_name.ends_with(shim_ext))
         shim_name += std::string(shim_ext);

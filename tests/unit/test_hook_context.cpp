@@ -5,7 +5,7 @@ import std;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
 import xlings.core.xim.hook_context;
-import xlings.platform.target;
+import luban.platform.target;
 
 import mcpplibs.mtest;
 
@@ -28,7 +28,7 @@ UTest HookContext__EveryEntryGetsTheSameArtifactPathsAndTheArchitecture{"HookCon
         expect(eq(ctx->bin_dir, subos / "bin"));
         expect(eq(fs::path(ctx->subos_sysrootdir), subos));
         // The home's host machine: what pkginfo.arch() answers in a hook.
-        expect(eq(ctx->arch, std::string(xlings::platform::build_arch())));
+        expect(eq(ctx->arch, std::string(luban::platform::build_arch())));
         expect(!static_cast<bool>(ctx->platform.empty()));
         expect(!static_cast<bool>(ctx->run_dir.empty()));
         expect(!static_cast<bool>(ctx->dependency_store_roots.empty()));

@@ -34,7 +34,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -42,8 +42,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -74,7 +74,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -401,11 +401,11 @@ UTest XimRepoTest__SyncWithoutGitPreservesExistingSnapshot{"XimRepoTest.SyncWith
     fs::create_directories(emptyPath);
     ScopedEnvVar gitBin("XLINGS_COMPACT_GIT_BIN", (root / "missing-git").string());
     ScopedEnvVar noAuto("XLINGS_NO_AUTO_INSTALL_GIT", "1");
-    xlings::platform::set_env_variable("PATH", emptyPath.string());
+    luban::platform::set_env_variable("PATH", emptyPath.string());
 
     auto ok = xlings::xim::sync_repo(repo, "https://github.com/openxlings/xim-pkgindex.git", true);
 
-    xlings::platform::set_env_variable("PATH", oldPath);
+    luban::platform::set_env_variable("PATH", oldPath);
     expect(!static_cast<bool>(ok));
     expect(static_cast<bool>(fs::exists(marker)));
     expect(static_cast<bool>(fs::exists(repo / "pkgs")));

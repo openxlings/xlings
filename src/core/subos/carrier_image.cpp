@@ -10,8 +10,8 @@ import xlings.core.xim.downloader;
 import xlings.core.xim.extract;
 import xlings.core.xim.installer;
 import xlings.core.xim.libxpkg.types.type;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import luban.subos.home_view;
 
 namespace xlings::subos_carrier {
@@ -51,7 +51,7 @@ std::expected<fs::path, std::string> download_linux_build(const fs::path& home) 
     auto pkg = catalog.load_package(*match);
     if (!pkg) return std::unexpected(pkg.error());
     // A Mac's arm64 is Linux's aarch64.
-    const auto arch = std::string(platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(platform::build_arch());
+    const auto arch = std::string(luban::platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build_arch());
     auto resource = xim::detail_::resolve_download_resource_(pkg->xpm, "xlings", match->version, "linux", arch,
                                                              Config::mirror());
     if (!resource) return std::unexpected("xim:xlings@" + match->version + " linux/" + arch + ": " + resource.error());
@@ -67,7 +67,7 @@ std::expected<fs::path, std::string> download_linux_build(const fs::path& home) 
     if (auto extracted = xim::extract_archive(got.localFile, cache); !extracted)
         return std::unexpected(extracted.error());
     if (auto found = find_binary(cache)) {
-        platform::write_string_to_file((cache / kBuildVersion).string(), match->version);
+        luban::platform::write_string_to_file((cache / kBuildVersion).string(), match->version);
         return *found;
     }
     return std::unexpected("the linux artifact of xim:xlings@" + version + " holds no bin/xlings");
@@ -91,7 +91,7 @@ std::expected<fs::path, std::string> linux_kernel(const fs::path& home) {
     if (auto found = find()) return *found;
     auto pkg = catalog.load_package(*match);
     if (!pkg) return std::unexpected(pkg.error());
-    const auto arch = std::string(platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(platform::build_arch());
+    const auto arch = std::string(luban::platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build_arch());
     auto resource = xim::detail_::resolve_download_resource_(pkg->xpm, "linux-kernel-virt", match->version, "linux", arch,
                                                              Config::mirror());
     if (!resource) return std::unexpected("xim:linux-kernel-virt@" + match->version + " linux/" + arch + ": " + resource.error());
@@ -127,7 +127,7 @@ std::expected<fs::path, std::string> guest_program_(const fs::path& home, const 
     if (auto found = find()) return *found;
     auto pkg = catalog.load_package(*match);
     if (!pkg) return std::unexpected(pkg.error());
-    const auto arch = std::string(platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(platform::build_arch());
+    const auto arch = std::string(luban::platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build_arch());
     auto resource = xim::detail_::resolve_download_resource_(pkg->xpm, package, match->version, "linux", arch,
                                                              Config::mirror());
     if (!resource) return std::unexpected("xim:" + package + "@" + match->version + " linux/" + arch + ": " + resource.error());
@@ -201,7 +201,7 @@ std::expected<fs::path, std::string> linux_xlings(const fs::path& home) {
         if (!fs::is_regular_file(named, ec)) return std::unexpected(std::string(named) + " is not a file");
         return fs::path(named);
     }
-    if constexpr (platform::is_linux) return platform::get_executable_path();
+    if constexpr (luban::platform::is_linux) return luban::platform::get_executable_path();
     return download_linux_build(home);
 }
 
@@ -213,7 +213,7 @@ std::expected<carrier::GuestBuild, std::string> guest_build(const luban::subos::
     std::string version(Info::VERSION);
     for (auto dir = guest->parent_path(); auto i : {0, 1, 2}) {
         (void)i;
-        if (auto recorded = platform::read_file(dir / kBuildVersion); recorded && !recorded->empty()) {
+        if (auto recorded = luban::platform::read_file(dir / kBuildVersion); recorded && !recorded->empty()) {
             version = *recorded;
             break;
         }

@@ -8,7 +8,7 @@ module luban.cli;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.journal;
 import luban.service;
 import luban.service.archive;
@@ -73,7 +73,7 @@ int logs(const svc::Context& c, std::string_view name, std::optional<std::string
     };
     const auto file_piece = [&](const fs::path& f, std::string bundle_name, std::string what) {
         if (!recent(f)) return;
-        pieces.push_back({std::move(bundle_name), std::move(what), xlings::platform::read_file_to_string(f.string())});
+        pieces.push_back({std::move(bundle_name), std::move(what), luban::platform::read_file_to_string(f.string())});
     };
     if (!app) {
         // The desktop's session and supervisor; the machine's; the window's.
@@ -90,7 +90,7 @@ int logs(const svc::Context& c, std::string_view name, std::optional<std::string
     std::shared_ptr<luban::xbus::Node> node;
     if (auto fd = vm::connect_bus(c.home)) {
         std::vector<int> close{*fd};
-        xlings::platform::close_fds(close);
+        luban::platform::close_fds(close);
         if (auto n = luban::xbus::Node::connect({.name = "luban", .actor = "program:luban",
                                           .router = luban::xbus::Address{"unix", vm::bus_socket(c.home).string()}, .telemetry = false}))
             node = *n;

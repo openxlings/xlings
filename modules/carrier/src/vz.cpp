@@ -2,9 +2,9 @@ module xlings.carrier.vz;
 
 import std;
 import xlings.carrier;
-import xlings.libs.sha256;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.sha.sha256;
+import luban.platform;
+import luban.platform.stream;
 import luban.subos.home_view;
 import luban.subos.ports;
 import xlings.subos.tools;
@@ -27,7 +27,7 @@ struct Helper {
 std::optional<Helper> helper(const luban::subos::HomeView&) {
     if (const char* seam = std::getenv("XLINGS_VZ_HELPER"); seam && *seam) return Helper{{seam}};
     std::error_code ec;
-    const auto luban = platform::get_executable_path().parent_path() / "luban";
+    const auto luban = luban::platform::get_executable_path().parent_path() / "luban";
     if (fs::is_regular_file(luban, ec)) return Helper{{luban.string(), "__vm"}};
     return std::nullopt;
 }
@@ -41,7 +41,7 @@ Ran run(const Helper& h, std::vector<std::string> args) {
     std::vector<std::string> argv = h.argv;
     argv.insert(argv.end(), args.begin(), args.end());
     Ran r;
-    r.rc = platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { r.out.append(bytes); });
+    r.rc = luban::platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { r.out.append(bytes); });
     return r;
 }
 
@@ -52,7 +52,7 @@ std::string trimmed(std::string s) {
 
 Probe probe(const luban::subos::HomeView& home) {
     const bool seam = std::getenv("XLINGS_VZ_HELPER") != nullptr;
-    if (!seam && !platform::is_macos)
+    if (!seam && !luban::platform::is_macos)
         return {.supported = false, .reason = "the vz carrier exists on macOS", .route = "--carrier local"};
     const auto h = helper(home);
     if (!h)
@@ -112,7 +112,7 @@ std::expected<Endpoint, std::string> ensure(const luban::subos::HomeView& home) 
 }  // namespace
 
 std::string vm_name(const fs::path& home) {
-    return "xlings-" + sha256::hex(home.lexically_normal().generic_string()).substr(0, 12);
+    return "xlings-" + luban::sha256::hex(home.lexically_normal().generic_string()).substr(0, 12);
 }
 
 std::vector<ImageFile> image_files() {

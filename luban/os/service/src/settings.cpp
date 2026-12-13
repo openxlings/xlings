@@ -2,7 +2,7 @@ module luban.service.settings;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.subos.home_view;
 import xlings.subos.located;
 import xlings.subos.rootfs;
@@ -56,7 +56,7 @@ std::expected<Settings, std::string> read_settings(const fs::path& home, std::st
         const auto manifest = at.home.instance(name) / ".xlings.json";
         std::error_code mec;
         if (fs::is_regular_file(manifest, mec)) {
-            auto m = nlohmann::json::parse(xlings::platform::read_file_to_string(manifest.string()), nullptr, false);
+            auto m = nlohmann::json::parse(luban::platform::read_file_to_string(manifest.string()), nullptr, false);
             if (m.is_object() && m.contains("luban") && m["luban"].is_object())
                 take(m["luban"].value("settings", nlohmann::json::object()));
         }
@@ -70,13 +70,13 @@ std::expected<Settings, std::string> read_settings(const fs::path& home, std::st
         const auto defaults = xlings::subos::physical(at, *usr / "share" / "luban" / "settings.json");
         std::error_code dec;
         if (fs::is_regular_file(defaults, dec)) {
-            take(nlohmann::json::parse(xlings::platform::read_file_to_string(defaults.string()), nullptr, false));
+            take(nlohmann::json::parse(luban::platform::read_file_to_string(defaults.string()), nullptr, false));
         }
     }
     const auto file = settings_file(home, name);
     std::error_code ec;
     if (!fs::exists(file, ec)) return s;
-    auto j = nlohmann::json::parse(xlings::platform::read_file_to_string(file.string()), nullptr, false);
+    auto j = nlohmann::json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
     if (!j.is_object())
         return std::unexpected(std::format("{} cannot be read; fix it or remove it to go back to the defaults",
                                            file.string()));
@@ -117,7 +117,7 @@ std::expected<Settings, std::string> set_setting(const fs::path& home, std::stri
     const auto file = settings_file(home, name);
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
-    xlings::platform::write_file_atomic(file.string(), doc.dump(2) + "\n");
+    luban::platform::write_file_atomic(file.string(), doc.dump(2) + "\n");
     return read_settings(home, name);
 }
 

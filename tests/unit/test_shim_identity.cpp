@@ -20,7 +20,7 @@ import std;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.shim_table;
 import xlings.core.entry_binary;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 import xlings.test.support;
@@ -178,7 +178,7 @@ UTest ShimIdentity__SymlinkElsewhereIsForeignWhateverItPointsAt{"ShimIdentity.Sy
 // "Could not read" is not evidence. A file xlings would replace must be one
 // it could prove is an xlings build.
 UTest ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnknownNeverStale", [] {
-    if constexpr (xlings::platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         skip((std::ostringstream{} << "POSIX permission bits").str());
     } else {
         auto root = make_temp_dir("unreadable");
@@ -216,7 +216,7 @@ UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimI
 
     auto payload = root / "payload";
     write_file(payload, marked_build("v2"));
-    expect(fatal(static_cast<bool>(xlings::platform::atomic_replace_executable(payload, entry))));
+    expect(fatal(static_cast<bool>(luban::platform::atomic_replace_executable(payload, entry))));
 
     auto scan = xvm::scan_actual(bin, entry);
     expect(fatal(static_cast<bool>(scan.stale.contains("mcpp"))))

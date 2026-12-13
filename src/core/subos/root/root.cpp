@@ -5,7 +5,7 @@ import xlings.core.abi;
 import xlings.core.version_order;
 import xlings.subos.root_etc;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.profile;
 import xlings.core.config;
 import xlings.core.xvm.types;
@@ -35,7 +35,7 @@ std::expected<nlohmann::json, std::string> read_json(const fs::path& p) {
     if (status.type() == fs::file_type::not_found) return nlohmann::json::object();
     if (!fs::is_regular_file(p, ec) || ec)
         return std::unexpected(p.string() + ": is not a readable regular file");
-    auto read = platform::read_file(p);
+    auto read = luban::platform::read_file(p);
     if (!read) return std::unexpected(p.string() + ": cannot be read: " + read.error().message());
     auto j = nlohmann::json::parse(*read, nullptr, false);
     if (!j.is_object())
@@ -77,7 +77,7 @@ std::expected<void, std::string> declare_kind(const fs::path& home, std::string_
     fs::create_directories(file.parent_path(), ec);
     if (ec) return std::unexpected("cannot create " + file.parent_path().string() + ": " + ec.message());
     try {
-        platform::write_file_atomic(file.string(), j->dump(2) + "\n");
+        luban::platform::write_file_atomic(file.string(), j->dump(2) + "\n");
     } catch (const std::exception& e) {
         return std::unexpected(e.what());
     }
@@ -254,7 +254,7 @@ refresh(const fs::path& home, std::string_view name, const fs::path& subos_dir,
         try {
             const auto record = subos_dir / "generations" / std::format("{}.workspace.json", *gen);
             fs::create_directories(record.parent_path());
-            platform::write_file_atomic(record.string(),
+            luban::platform::write_file_atomic(record.string(),
                                         nlohmann::json{{"format", 1}, {"workspace", (*doc)["workspace"]}}.dump() + "\n");
         } catch (...) {}
     }
@@ -335,7 +335,7 @@ std::expected<bool, std::string> restore_packages(const fs::path& home, std::str
     if (!doc) return std::unexpected(doc.error());
     (*doc)["workspace"] = (*saved)["workspace"];
     try {
-        platform::write_file_atomic(file.string(), doc->dump(2) + "\n");
+        luban::platform::write_file_atomic(file.string(), doc->dump(2) + "\n");
     } catch (const std::exception& e) {
         return std::unexpected(e.what());
     }

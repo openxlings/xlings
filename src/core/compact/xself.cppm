@@ -18,7 +18,7 @@
 export module xlings.core.xself.compat;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xself.profile_resources;
 
 namespace xlings::xself::compat {

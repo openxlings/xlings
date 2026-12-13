@@ -1,9 +1,9 @@
 module xlings.subos.library_cache;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.subos.caps;
 import xlings.subos.rootfs;
 
@@ -76,7 +76,7 @@ std::expected<void, std::string> check_ownership(const fs::path& record,
 
 std::vector<std::string> command(const fs::path& root, const luban::subos::HomeView& home,
                                  const fs::path& scratch, const fs::path& bwrap,
-                                 std::span<const platform::root_mount::Binding> bindings) {
+                                 std::span<const luban::platform::root_mount::Binding> bindings) {
     std::vector<std::string> argv;
     std::string output = (scratch / "ld.so.cache").string();
     if (root != "/") {
@@ -97,7 +97,7 @@ std::vector<std::string> command(const fs::path& root, const luban::subos::HomeV
 
 std::expected<bool, std::string> refresh(const fs::path& root, const luban::subos::HomeView& home,
                                         std::string_view instance,
-                                        std::span<const platform::root_mount::Binding> bindings) {
+                                        std::span<const luban::platform::root_mount::Binding> bindings) {
     try {
         std::error_code ec;
         // A root's /usr is its generation's: on the host a mount point (the
@@ -116,7 +116,7 @@ std::expected<bool, std::string> refresh(const fs::path& root, const luban::subo
         if (status.type() != fs::file_type::not_found) {
             const auto observed = read_cache(cache);
             if (!observed) return std::unexpected(observed.error());
-            previous = sha256::hex(*observed);
+            previous = luban::sha256::hex(*observed);
         }
         if (auto owned = check_ownership(record, previous); !owned) return std::unexpected(owned.error());
         for (const auto& directory : {cache.parent_path(), record.parent_path()}) {
@@ -147,16 +147,16 @@ std::expected<bool, std::string> refresh(const fs::path& root, const luban::subo
         Staging staging{directory};
         fs::permissions(directory, fs::perms::owner_all, fs::perm_options::replace);
         const auto argv = command(root, home, directory, backend, bindings);
-        const auto exit = platform::run_argv_with_timeout(argv, std::chrono::minutes(2));
+        const auto exit = luban::platform::run_argv_with_timeout(argv, std::chrono::minutes(2));
         if (exit != 0) return std::unexpected(std::format("root ldconfig failed (exit {})", exit));
         const auto bytes = read_cache(directory / "ld.so.cache");
         if (!bytes) return std::unexpected(bytes.error());
         fs::create_directories(record.parent_path());
         // A write-ahead ownership record recognises either side of a crash
         // during publication, without adopting a regular file the user wrote.
-        const nlohmann::json ownership{{"format", 1}, {"previous", previous}, {"next", sha256::hex(*bytes)}};
-        platform::write_file_atomic(record.string(), ownership.dump() + "\n");
-        platform::write_file_atomic(cache.string(), *bytes);
+        const nlohmann::json ownership{{"format", 1}, {"previous", previous}, {"next", luban::sha256::hex(*bytes)}};
+        luban::platform::write_file_atomic(record.string(), ownership.dump() + "\n");
+        luban::platform::write_file_atomic(cache.string(), *bytes);
         return true;
     } catch (const std::exception& error) {
         return std::unexpected("cannot generate root library cache: " + std::string(error.what()));

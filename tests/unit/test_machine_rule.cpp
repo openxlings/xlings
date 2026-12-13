@@ -4,7 +4,7 @@
 // the rest of the payload is the recipe's.
 import xlings.test.support;
 import std;
-import xlings.platform.target;
+import luban.platform.target;
 import xlings.core.xvm.registration;
 import xlings.core.xim.machine_rule;
 
@@ -21,7 +21,7 @@ namespace {
 constexpr std::uint16_t kX86_64 = 0x3e;
 constexpr std::uint16_t kAarch64 = 0xb7;
 
-bool host_is_x86_64() { return std::string_view(xlings::platform::build_arch()) == "x86_64"; }
+bool host_is_x86_64() { return std::string_view(luban::platform::build_arch()) == "x86_64"; }
 std::uint16_t host_machine() { return host_is_x86_64() ? kX86_64 : kAarch64; }
 std::uint16_t other_machine() { return host_is_x86_64() ? kAarch64 : kX86_64; }
 std::string other_name() { return host_is_x86_64() ? "aarch64" : "x86_64"; }

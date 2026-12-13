@@ -3,7 +3,7 @@ export module xlings.core.subos.sandbox;
 import std;
 
 import xlings.core.config;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import xlings.core.xim.commands;  // auto_install_backend_ needs cmd_install
 import xlings.subos.gpu;
@@ -123,7 +123,7 @@ inline constexpr std::string_view kSandboxFishConfig =
 inline void write_sandbox_rc_(const fs::path& home_dir) {
     auto try_write = [](const fs::path& path, std::string_view body) {
         if (fs::exists(path)) return;   // never clobber user edits
-        platform::write_string_to_file(path.string(), std::string(body));
+        luban::platform::write_string_to_file(path.string(), std::string(body));
     };
     fs::create_directories(home_dir);
     try_write(home_dir / ".bashrc",  kSandboxBashrc);

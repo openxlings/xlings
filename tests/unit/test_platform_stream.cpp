@@ -1,7 +1,7 @@
 import xlings.test.support;
 import std;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import nlohmann.json;
 
 import mcpplibs.mwrap.libc;
@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace libc = mcpplibs::mwrap::libc::macros;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
-namespace ps = xlings::platform::stream;
+namespace ps = luban::platform::stream;
 
 namespace {
 struct FixtureProcess {
@@ -41,11 +41,11 @@ struct Gate {
     explicit Gate(const std::filesystem::path& path) : Gate("XLINGS_STREAM_TEST_GATE", path.string()) {}
     Gate(std::string name, std::string value) : key(std::move(name)) {
         if (const auto* old = std::getenv(key.c_str())) prior = old;
-        xlings::platform::set_env_variable(key, value);
+        luban::platform::set_env_variable(key, value);
     }
     ~Gate() {
-        if (prior.empty()) xlings::platform::unset_env_variable(key);
-        else xlings::platform::set_env_variable(key, prior);
+        if (prior.empty()) luban::platform::unset_env_variable(key);
+        else luban::platform::set_env_variable(key, prior);
     }
 };
 }
@@ -56,7 +56,7 @@ UTest PlatformStream__RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks{"Platf
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto gate_file = home.root() / "release-interface";
     const nlohmann::json arguments{{"name", "box"},
-        {"argv", {xlings::platform::get_executable_path().string()}},
+        {"argv", {luban::platform::get_executable_path().string()}},
         {"env", {{"XLINGS_STREAM_TEST_GATE", gate_file.string()}}}};
     const auto args_file = home.root() / "arguments.json";
     tk::write_file(args_file, arguments.dump());
@@ -111,7 +111,7 @@ UTest PlatformStream__SeparateByteStreamsArriveBeforeExitWithoutWaitingForNewlin
     Gate gate{gate_file};
     std::string out, err;
     std::size_t maximum{};
-    const auto code = ps::run({xlings::platform::get_executable_path().string()},
+    const auto code = ps::run({luban::platform::get_executable_path().string()},
         [&](std::string_view channel, std::string_view bytes) {
             maximum = std::max(maximum, bytes.size());
             (channel == "stdout" ? out : err).append(bytes);
@@ -129,7 +129,7 @@ UTest PlatformStream__CancellationReapsAChildBlockedAfterItsFirstOutput{"Platfor
     Gate gate{home.root() / "never-release"};
     const auto began = std::chrono::steady_clock::now();
     bool early{};
-    const auto code = ps::run({xlings::platform::get_executable_path().string()},
+    const auto code = ps::run({luban::platform::get_executable_path().string()},
         [&](std::string_view, std::string_view bytes) { early = early || bytes.starts_with("EARLY-"); },
         [&] { return early; });
     expect(static_cast<bool>(early));

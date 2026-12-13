@@ -14,11 +14,11 @@ import xlings.core.xim.downloader;
 import xlings.core.xim.installer;
 import xlings.core.config;
 import xlings.runtime;
-import xlings.platform;
-import xlings.platform.target;
-import xlings.libs.tinyhttps;
+import luban.platform;
+import luban.platform.target;
+import luban.http;
 import xlings.core.xvm.db;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 // Leaf module (std + log + platform only), so importing it here does not
 // recreate the xim.commands <-> xself cycle that keeps `self update` shelling
 // out to a subprocess.
@@ -167,7 +167,7 @@ int cmd_why(const std::string& target, const std::string& dep,
 // in that state does nothing beyond activation (#632).
 int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps,
                 EventStream& stream, bool forceGlobal = false,
-                CancellationToken* cancel = nullptr, bool dryRun = false,
+                luban::runtime::CancellationToken* cancel = nullptr, bool dryRun = false,
                 bool useAfterInstall = false, bool* allInStore = nullptr,
                 bool reconfig = false);
 

@@ -24,7 +24,7 @@ import std;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim_table;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 import xlings.test.support;
@@ -40,7 +40,7 @@ namespace {
 // if `shim_filename` ever stopped adding `.exe` these tests must fail, and
 // they cannot if they ask the same function for the answer.
 std::string named(std::string_view base) {
-    if constexpr (xlings::platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         return std::string(base) + ".exe";
     } else {
         return std::string(base);

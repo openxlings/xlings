@@ -2,8 +2,8 @@ module luban.service.port;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import luban.service.events;
 
 namespace luban::service {
@@ -24,7 +24,7 @@ int lines_(const std::vector<std::string>& argv, const std::function<void(std::s
            const std::shared_ptr<std::atomic<bool>>& cancel = {}) {
     std::string pending;
     const std::function<bool()> cancelled = cancel ? std::function<bool()>([cancel] { return cancel->load(); }) : nullptr;
-    const int rc = xlings::platform::stream::run(argv, [&](std::string_view channel, std::string_view bytes) {
+    const int rc = luban::platform::stream::run(argv, [&](std::string_view channel, std::string_view bytes) {
         if (channel == "stderr") {
             if (err) err->append(bytes);
             return;
@@ -68,7 +68,7 @@ Port::Port(fs::path xlings) : xlings_(std::move(xlings)) {}
 
 std::optional<std::string> Port::handshake() const {
     std::string out, err;
-    const int rc = xlings::platform::stream::run({xlings_.string(), "interface", "--version"},
+    const int rc = luban::platform::stream::run({xlings_.string(), "interface", "--version"},
                                                  [&](std::string_view channel, std::string_view bytes) {
                                                      (channel == "stderr" ? err : out).append(bytes);
                                                  });
@@ -118,7 +118,7 @@ bool Port::provides(std::string_view feature) const {
     auto it = known.find(xlings_);
     if (it == known.end()) {
         std::string out;
-        (void)xlings::platform::stream::run({xlings_.string(), "interface", "--version"},
+        (void)luban::platform::stream::run({xlings_.string(), "interface", "--version"},
                                             [&](std::string_view channel, std::string_view bytes) {
                                                 if (channel == "stdout") out.append(bytes);
                                             });
@@ -159,7 +159,7 @@ int Port::subos(std::span<const std::string> argv, bool yes, const Sink& sink) c
 std::expected<nlohmann::json, std::string> Port::json(std::vector<std::string> argv) const {
     argv.insert(argv.begin(), xlings_.string());
     std::string out, err;
-    const int rc = xlings::platform::stream::run(argv, [&](std::string_view channel, std::string_view bytes) {
+    const int rc = luban::platform::stream::run(argv, [&](std::string_view channel, std::string_view bytes) {
         (channel == "stderr" ? err : out).append(bytes);
     });
     auto j = nlohmann::json::parse(out, nullptr, false);
@@ -177,14 +177,14 @@ std::expected<nlohmann::json, std::string> Port::json(std::vector<std::string> a
 
 int Port::terminal(std::vector<std::string> argv) const {
     argv.insert(argv.begin(), xlings_.string());
-    return xlings::platform::run_argv(argv);
+    return luban::platform::run_argv(argv);
 }
 
 fs::path xlings_path() {
     if (const char* forced = std::getenv("LUBAN_XLINGS"); forced && *forced) return forced;
-    const auto exe = std::string(xlings::platform::exe_suffix());
+    const auto exe = std::string(luban::platform::exe_suffix());
     std::error_code ec;
-    if (auto self = xlings::platform::get_executable_path(); !self.empty()) {
+    if (auto self = luban::platform::get_executable_path(); !self.empty()) {
         const auto sibling = fs::path(self).parent_path() / ("xlings" + exe);
         if (fs::is_regular_file(sibling, ec)) return sibling;
     }

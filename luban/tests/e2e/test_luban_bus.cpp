@@ -6,7 +6,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.vm;
 import luban.xbus.router;
 import luban.xbus.node;
@@ -125,11 +125,11 @@ E2E LubanBus__TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt{"LubanBus.The
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = tk::Home::isolated("luban-bus-host");
-    xlings::platform::set_env_variable("LUBAN_BIN", bin->string());
+    luban::platform::set_env_variable("LUBAN_BIN", bin->string());
     const auto fd = luban::vm::connect_bus(home.root());
     expect(fatal(static_cast<bool>(fd.has_value()))) << fd.error();
     std::vector<int> opened{*fd};
-    xlings::platform::close_fds(opened);
+    luban::platform::close_fds(opened);
     const luban::xbus::Address at{"unix", luban::vm::bus_socket(home.root()).string()};
     auto n = luban::xbus::Node::connect({.name = "test", .router = at, .telemetry = false});
     expect(fatal(static_cast<bool>(n.has_value()))) << n.error();
@@ -145,9 +145,9 @@ E2E LubanBus__TheHostsRouterIsOneAHomeStartedByTheFirstThatNeedsIt{"LubanBus.The
     // Its log is the home's.
     expect(static_cast<bool>(fs::exists(home.root() / "logs" / "openbus" / "router.ndjson")));
     // Ended for the test: the router serving this home.
-    for (const auto& p : xlings::platform::own_processes())
+    for (const auto& p : luban::platform::own_processes())
         if (std::ranges::find(p.argv, home.root().string()) != p.argv.end() && std::ranges::find(p.argv, "__bus-router") != p.argv.end())
-            (void)xlings::platform::send_signal(p.pid, xlings::platform::sig::terminate);
+            (void)luban::platform::send_signal(p.pid, luban::platform::sig::terminate);
 }};
 
 // `luban status --bus` (design 2026-10-22 §7): the host's bus -- the systems

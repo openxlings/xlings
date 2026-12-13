@@ -4,7 +4,7 @@
 // not a lib of the index left out.
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import xlings.core.xim.payload;
 

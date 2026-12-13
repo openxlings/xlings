@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 
 import mcpplibs.os;

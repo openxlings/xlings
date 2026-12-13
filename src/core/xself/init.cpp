@@ -8,7 +8,7 @@ import xlings.core.view.scope;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import xlings.core.xself.compat;
 import xlings.core.xself.profile_resources;
@@ -41,11 +41,11 @@ bool is_bootstrap_home_root(const fs::path& root) {
     std::error_code ec;
     if (root.empty() || !fs::exists(root / ".xlings.json", ec)) return false;
     if (!fs::exists(root / "bin", ec) || !fs::is_directory(root / "bin", ec)) return false;
-    return fs::exists(root / "bin" / ("xlings" + std::string(platform::exe_suffix())), ec);
+    return fs::exists(root / "bin" / ("xlings" + std::string(luban::platform::exe_suffix())), ec);
 }
 
 fs::path xlings_binary_in_home(const fs::path& home_dir) {
-    const auto name = "xlings" + std::string(platform::exe_suffix());
+    const auto name = "xlings" + std::string(luban::platform::exe_suffix());
     auto bin = home_dir / "bin" / name;
     if (fs::exists(bin)) return bin;
 
@@ -66,8 +66,8 @@ fs::path xlings_binary_in_home(const fs::path& home_dir) {
 bool ensure_system_entry_link(const fs::path& home_dir) {
     if (home_dir.empty()) return false;
     if (!xlings_binary_in_home(home_dir).empty()) return true;
-    if constexpr (!platform::is_posix) return false;
-    const auto exe = platform::get_executable_path();
+    if constexpr (!luban::platform::is_posix) return false;
+    const auto exe = luban::platform::get_executable_path();
     if (!home::describe_entry(exe, home_dir).system) return false;
     std::error_code ec;
     const auto link = home_dir / "bin" / "xlings";
@@ -98,14 +98,14 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
     //
     // displace_locked_file renames the occupant aside on Windows, which works
     // on a running image, and is a plain unlink on POSIX.
-    if (!platform::displace_locked_file(target)) {
+    if (!luban::platform::displace_locked_file(target)) {
         log::error("[xlings:self]: cannot free shim path {} "
                    "(a process is holding it open)", target.string());
         return LinkResult::Failed;
     }
     ec.clear();
 
-    if constexpr (platform::is_posix) {
+    if constexpr (luban::platform::is_posix) {
         // Unix: prefer relative symlink
         auto rel = fs::relative(source, target.parent_path(), ec);
         if (!ec && !rel.empty()) {
@@ -169,7 +169,7 @@ std::size_t ensure_subos_shims(const fs::path& target_bin_dir,
     // COMPAT(0.4.8 → drop in 0.6.0): one-shot migration cleanup.
     compat::v0_4_8::cleanup_legacy_alias_shims(target_bin_dir, shim_src);
 
-    platform::make_files_executable(target_bin_dir);
+    luban::platform::make_files_executable(target_bin_dir);
     return failures;
 }
 
@@ -181,7 +181,7 @@ void ensure_parent_dirs_(const fs::path& file) {
 void write_if_missing_(const fs::path& path, std::string_view content) {
     if (fs::exists(path)) return;
     ensure_parent_dirs_(path);
-    platform::write_string_to_file(path.string(), std::string(content));
+    luban::platform::write_string_to_file(path.string(), std::string(content));
 }
 
 // Give a subos directory a valid `subos_info`, preserving everything else in
@@ -213,7 +213,7 @@ void ensure_subos_manifest_(const fs::path& subos_dir) {
     if (!creating) {
         try {
             auto parsed = nlohmann::json::parse(
-                platform::read_file_to_string(path.string()), nullptr, false);
+                luban::platform::read_file_to_string(path.string()), nullptr, false);
             if (parsed.is_discarded() || !parsed.is_object()) {
                 // Unreadable, not absent. Overwriting would throw away a
                 // workspace we cannot see; leave it for doctor to report.
@@ -317,7 +317,7 @@ void ensure_subos_manifest_(const fs::path& subos_dir) {
         json[std::string(mf::BLOCK)] = mf::make_block({
             .runtime   = runtime,
             .by        = by,
-            .hostGlibc = platform::host_glibc_version(),
+            .hostGlibc = luban::platform::host_glibc_version(),
             .intent    = mf::Intent::Create,
             .runtimeSource = runtime == def.binding
                 ? std::string(def.resolved ? mf::RUNTIME_SOURCE_INDEX
@@ -328,10 +328,10 @@ void ensure_subos_manifest_(const fs::path& subos_dir) {
     } else {
         json[std::string(mf::BLOCK)] =
             mf::describe_block(subos_dir, json, by,
-                               platform::host_glibc_version());
+                               luban::platform::host_glibc_version());
     }
     ensure_parent_dirs_(path);
-    platform::write_string_to_file(path.string(), json.dump(2));
+    luban::platform::write_string_to_file(path.string(), json.dump(2));
 }
 
 // Profiles are written by profile_resources::write_profile, the one writer
@@ -354,7 +354,7 @@ void ensure_home_config_defaults_(const fs::path& home_dir) {
 
     if (fs::exists(config_path)) {
         try {
-            auto content = platform::read_file_to_string(config_path.string());
+            auto content = luban::platform::read_file_to_string(config_path.string());
             auto parsed = nlohmann::json::parse(content, nullptr, false);
             if (!parsed.is_discarded() && parsed.is_object()) json = std::move(parsed);
         } catch (...) {}
@@ -372,7 +372,7 @@ void ensure_home_config_defaults_(const fs::path& home_dir) {
     }
 
     ensure_parent_dirs_(config_path);
-    platform::write_string_to_file(config_path.string(), json.dump(2));
+    luban::platform::write_string_to_file(config_path.string(), json.dump(2));
     // Every home-config writer carries the versions DB stamp forward when
     // the DB still mirrors it; see restamp_versions_db_if_equal.
     restamp_versions_db_if_equal(home_dir, json);
@@ -410,8 +410,8 @@ bool ensure_home_layout(const fs::path& home_dir) {
     // SubOS's links): a filesystem without them (FAT, exFAT) is named with
     // what to do, before anything half-works there. Windows' homes use
     // junctions and copies instead.
-    if constexpr (!platform::is_windows) {
-        if (const auto caps = platform::fs_caps(home_dir); caps.measured && !caps.symlinks) {
+    if constexpr (!luban::platform::is_windows) {
+        if (const auto caps = luban::platform::fs_caps(home_dir); caps.measured && !caps.symlinks) {
             log::error("[xlings:self]: {} is on a filesystem without symbolic links ({}); a home needs them -- "
                        "set XLINGS_HOME to a directory on another filesystem",
                        home_dir.string(), caps.type.empty() ? "unknown" : caps.type);
@@ -420,7 +420,7 @@ bool ensure_home_layout(const fs::path& home_dir) {
     }
 
     auto current_link = luban::subos::HomeView{home_dir}.instance("current");
-    platform::create_directory_link(current_link, default_subos);
+    luban::platform::create_directory_link(current_link, default_subos);
 
     // The home's identity (home_identity): written once, by the layout that
     // makes the directory a home, and never into a SubOS. A failure here is
@@ -572,7 +572,7 @@ int cmd_init(const InitOptions& opts) {
             fs::create_directories(p.rawHomeDir, ec);
             nlohmann::json doc{{"home", home.string()}};
             if (p.homeDir != home) doc["previous_home"] = p.homeDir.string();
-            platform::write_file_atomic(locator.string(), doc.dump(2) + "\n");
+            luban::platform::write_file_atomic(locator.string(), doc.dump(2) + "\n");
             log::info("home: {} (selected by {})", home.string(), locator.string());
         }
     }
@@ -609,7 +609,7 @@ std::vector<xvm::ProjectContribution> project_contributions() {
 
         nlohmann::json state;
         try {
-            auto content = platform::read_file_to_string(statePath.string());
+            auto content = luban::platform::read_file_to_string(statePath.string());
             state = nlohmann::json::parse(content, nullptr, false);
         } catch (...) { state = nlohmann::json{}; }
 
@@ -731,7 +731,7 @@ ShimSyncSummary sync_shim_tables() {
     if (const auto& p = Config::paths(); !p.systemLayer.empty())
         if (const auto current = luban::subos::HomeView{p.homeDir}.instance("current");
             !fs::exists(fs::symlink_status(current, ec)) && fs::is_directory(luban::subos::HomeView{p.homeDir}.instance("default"), ec))
-            platform::create_directory_link(current, luban::subos::HomeView{p.homeDir}.instance("default"));
+            luban::platform::create_directory_link(current, luban::subos::HomeView{p.homeDir}.instance("default"));
     if (entry.empty() || !fs::exists(entry, ec)) {
         // Pre-`self init` bootstrap: there is nothing to link to yet, and
         // ensure_home_layout will build the table when it lands.
@@ -1033,9 +1033,9 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
             log::error("shared entry activation refused: this home's layout is read-only");
             return false;
         }
-        if constexpr (platform::is_posix) {
-            const auto home_owner = platform::file_ownership(root);
-            const auto entry_owner = platform::file_ownership(entry);
+        if constexpr (luban::platform::is_posix) {
+            const auto home_owner = luban::platform::file_ownership(root);
+            const auto entry_owner = luban::platform::file_ownership(entry);
             const auto uid = subos::door::user_ids().uid;
             if (!home_owner || !entry_owner ||
                 (uid != 0 && (home_owner->uid != uid || entry_owner->uid != uid))) {
@@ -1057,7 +1057,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
     // is on a bus, seen and used). Left behind, an upgraded home ran a luban
     // older than the xlings it drives.
     for (const auto* companion : {"luban", "luban-init", "xbus"}) {
-        const auto name = std::string(companion) + std::string(platform::exe_suffix());
+        const auto name = std::string(companion) + std::string(luban::platform::exe_suffix());
         const auto from = payloadBinary.parent_path() / name;
         std::error_code ec;
         if (!fs::is_regular_file(from, ec)) continue;
@@ -1090,10 +1090,10 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
 
 std::string entry_command(const fs::path& home, std::string_view args) {
     auto entry = xlings_binary_in_home(home);
-    if (entry.empty()) entry = home / "bin" / (platform::os_name() == "windows"
+    if (entry.empty()) entry = home / "bin" / (luban::platform::os_name() == "windows"
                                                    ? "xlings.exe" : "xlings");
-    const auto quoted = platform::shell_quote(entry.string());
-    if constexpr (platform::is_windows) {
+    const auto quoted = luban::platform::shell_quote(entry.string());
+    if constexpr (luban::platform::is_windows) {
         return std::format("& {} {}", quoted, args);
     } else {
         return std::format("{} {}", quoted, args);

@@ -3,8 +3,8 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
-import xlings.libs.elfread;
+import luban.platform;
+import luban.elfread;
 import xlings.subos.caps;
 import luban.subos.ports;
 import xlings.subos.spec;
@@ -19,14 +19,14 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace p = xlings::platform;
+namespace p = luban::platform;
 namespace subos = xlings::subos;
 using Json = nlohmann::json;
 
 namespace {
 
 bool static_candidate() {
-    const auto elf = xlings::elfread::read(tk::xlings_binary());
+    const auto elf = luban::elfread::read(tk::xlings_binary());
     return elf && elf->interpreter.empty();
 }
 

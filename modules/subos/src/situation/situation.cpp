@@ -1,7 +1,7 @@
 module xlings.subos.situation;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 
 namespace xlings::subos::situation {
@@ -30,7 +30,7 @@ std::optional<RootRecord> parse_root_record(std::string_view line) {
 }
 
 std::optional<RootRecord> root_record(const fs::path& etc) {
-    if constexpr (!platform::is_linux) return std::nullopt;
+    if constexpr (!luban::platform::is_linux) return std::nullopt;
     std::ifstream in(etc / "xlings" / "usr");
     std::string line;
     if (!std::getline(in, line)) return std::nullopt;
@@ -38,7 +38,7 @@ std::optional<RootRecord> root_record(const fs::path& etc) {
 }
 
 bool in_machine() {
-    if constexpr (!platform::is_linux) return false;
+    if constexpr (!luban::platform::is_linux) return false;
     std::ifstream in("/proc/cmdline");
     std::string word;
     while (in >> word)
@@ -72,7 +72,7 @@ Situation from(const Facts& f, const fs::path& home) {
 }
 
 Situation measure(const fs::path& home) {
-    const auto env = platform::environment();
+    const auto env = luban::platform::environment();
     const auto get = [&](std::string_view k) {
         const auto it = env.find(std::string(k));
         return it == env.end() ? std::string{} : it->second;
@@ -88,8 +88,8 @@ Situation measure(const fs::path& home) {
     // Written as the lock is: a home this process cannot add to is not its
     // to write (a Landlock fence says so only when tried).
     f.writable = !fs::exists(home, ec) || static_cast<bool>(std::ofstream(home / ".xlings.lock", std::ios::app));
-    f.read_only = fs::exists(home, ec) && platform::read_only_mount(home).value_or(false);
-    if constexpr (platform::is_linux) {
+    f.read_only = fs::exists(home, ec) && luban::platform::read_only_mount(home).value_or(false);
+    if constexpr (luban::platform::is_linux) {
         // A sandbox names its socket or has it inside; a machine's agent has
         // it inside, root's alone -- and `sudo` clears XLINGS_*, so a machine
         // is known by its kernel, not by a variable.

@@ -19,9 +19,9 @@ main = "src/main.cpp"
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 xlings.i18n               = { path = "../../../modules/i18n" }
 luban-compat = { path = "../../os/compat" }
-libs               = { path = "../../../modules/libs" }
-platform           = { path = "../../../modules/platform" }
-runtime            = { path = "../../../modules/runtime" }
+luban.sha = { path = "../../../base/libs/sha" }
+luban.platform           = { path = "../../../base/platform" }
+luban.runtime            = { path = "../../../base/libs/runtime" }
 luban.journal      = { path = "../../../base/libs/journal" }
 xlings.subos              = { path = "../../../modules/subos" }
 luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)

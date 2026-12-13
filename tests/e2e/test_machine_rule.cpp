@@ -7,10 +7,10 @@ import xlings.test.support;
 import xlings.test.support.fixture;
 import std;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
-import xlings.platform.target;
+import luban.platform.target;
 
 import mcpplibs.mtest;
 
@@ -22,7 +22,7 @@ namespace xim = xlings::xim;
 
 namespace {
 
-bool host_is_x86_64() { return std::string_view(xlings::platform::build_arch()) == "x86_64"; }
+bool host_is_x86_64() { return std::string_view(luban::platform::build_arch()) == "x86_64"; }
 std::uint16_t host_machine() { return host_is_x86_64() ? 0x3e : 0xb7; }
 std::uint16_t other_machine() { return host_is_x86_64() ? 0xb7 : 0x3e; }
 std::string other_name() { return host_is_x86_64() ? "aarch64" : "x86_64"; }
@@ -51,7 +51,7 @@ void package_(const fs::path& index, const fs::path& served, const std::string& 
     const auto archive = served / (top + ".tar.gz");
     auto written = xim::write_tar_gz_entries(archive, entries);
     if (!written) throw std::runtime_error(written.error());
-    const auto sha = xlings::sha256::hex(tk::read_file(archive));
+    const auto sha = luban::sha256::hex(tk::read_file(archive));
     tk::write_file(index / "pkgs" / name.substr(0, 1) / (name + ".lua"), std::format(R"LUA(
 package = {{
     spec = '3', name = '{0}', type = 'package', archs = {{ 'x86_64', 'aarch64' }},

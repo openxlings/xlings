@@ -20,10 +20,10 @@ import luban.subos.policy_store;
 import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import luban.desktop.host;
 import opensal.wlr;
 import luban.xbus.node;
@@ -34,7 +34,7 @@ namespace fs = std::filesystem;
 namespace term = luban::term;
 namespace service = luban::service;
 namespace vm = luban::vm;
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 namespace host = luban::desktop::host;
 using Json = nlohmann::json;
 
@@ -262,9 +262,9 @@ private:
     static std::unique_ptr<Display> over_(vm::Client client, const std::string& name, bool machine, opensal::Size size,
                                           ClipboardGrant clip, std::function<void()> wake, std::string& error,
                                           const std::function<bool(vm::Client&)>& open, const fs::path& log,
-                                          const std::string& session, std::optional<xlings::platform::SharedMemory> region = std::nullopt);
+                                          const std::string& session, std::optional<luban::platform::SharedMemory> region = std::nullopt);
     // A machine's frames region, mapped (opensal 0.7 Region): its 'r' frames are read there.
-    std::optional<xlings::platform::SharedMemory> region_;
+    std::optional<luban::platform::SharedMemory> region_;
     bool machine_ { false };
     bool narrow_ { false };    // its channel is narrow (a machine's, a relay's): compressed frames
     fs::path log_;                    // a relayed desktop's standard error
@@ -537,7 +537,7 @@ struct App {
     std::string tray_error;            // why there is none here
     std::string tray_backend;
     int tray_pid { 0 };
-    platform::FileLock alive;          // windows/<pid>.lock: held while this window lives
+    luban::platform::FileLock alive;          // windows/<pid>.lock: held while this window lives
     std::string tray_said;             // what it shows now (it is told only changes)
     std::chrono::steady_clock::time_point tray_checked;
     bool hidden { false };             // the window is closed and the app is in the tray

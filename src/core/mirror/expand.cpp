@@ -11,7 +11,7 @@ import std;
 import xlings.core.config;
 import xlings.core.log;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.mirror.types;
 import xlings.core.mirror.registry;
 import xlings.core.mirror.forms;
@@ -43,7 +43,7 @@ Mode resolve_mode_() {
     std::error_code ec;
     if (std::filesystem::exists(path, ec)) {
         try {
-            auto content = platform::read_file_to_string(path.string());
+            auto content = luban::platform::read_file_to_string(path.string());
             auto json = nlohmann::json::parse(content, nullptr, false);
             if (!json.is_discarded() && json.is_object()) {
                 if (auto it = json.find("mirror_fallback");

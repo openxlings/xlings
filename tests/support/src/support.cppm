@@ -28,7 +28,7 @@ export namespace xlings::test {
 namespace fs = std::filesystem;
 
 // The platform, as constants for `if constexpr`: mcpplibs.os' (design 2026-12-11 §9), the same
-// the tests branch on, and not xlings::platform's -- the tool that measures the product does not
+// the tests branch on, and not luban::platform's -- the tool that measures the product does not
 // share its modules.
 inline constexpr bool is_windows = mcpplibs::os::is_windows;
 inline constexpr bool is_macos = mcpplibs::os::is_macos;

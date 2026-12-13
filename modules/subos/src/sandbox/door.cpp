@@ -7,7 +7,7 @@ import mcpplibs.os;
 import luban.subos.home_view;
 import luban.subos.ports;
 import xlings.subos.tools;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::subos::door {
 
@@ -50,7 +50,7 @@ hd::Client& client() {
             if (const char* door = std::getenv("XLINGS_DOOR"); door && *door)
             {
                 std::vector<std::pair<std::string, std::string>> env;
-                for (auto& [k, v] : platform::environment()) env.emplace_back(k, v);
+                for (auto& [k, v] : luban::platform::environment()) env.emplace_back(k, v);
                 return hd::Client{hd::start(fs::path(door), {"__door"}, std::move(env))};
             }
             return hd::Client{hd::unreachable("no host door program here (XLINGS_DOOR is not set)")};
@@ -79,7 +79,7 @@ std::optional<Identity> identity() {
     return id;
 }
 
-platform::UserIds user_ids() {
+luban::platform::UserIds user_ids() {
     auto id = identity();
     if (!id) return {};
     const unsigned uid = id->uid.value_or(0), gid = id->gid.value_or(0);

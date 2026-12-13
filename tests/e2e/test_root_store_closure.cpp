@@ -1,7 +1,7 @@
 import xlings.test.support;
 import std;
 import mcpplibs.os;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.config;
 import xlings.core.subos.root;
@@ -20,7 +20,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace p = xlings::platform;
+namespace p = luban::platform;
 namespace session = xlings::subos::session;
 namespace closure = xlings::subos_root::store_closure;
 namespace view = xlings::subos_root::root_view;

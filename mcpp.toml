@@ -31,9 +31,11 @@
 # direction.
 [workspace]
 members = [
-    "modules/libs",
-    "modules/runtime",
-    "modules/platform",
+    "base/libs/sha",
+    "base/libs/elfread",
+    "base/libs/http",
+    "base/libs/runtime",
+    "base/platform",
     "modules/home",
     "modules/i18n",
     "modules/ui",
@@ -204,9 +206,11 @@ linkage = "static"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-libs     = { path = "modules/libs" }
-runtime  = { path = "modules/runtime" }
-platform = { path = "modules/platform" }
+luban.sha = { path = "base/libs/sha" }
+luban.elfread = { path = "base/libs/elfread" }
+luban.http = { path = "base/libs/http" }
+luban.runtime  = { path = "base/libs/runtime" }
+luban.platform = { path = "base/platform" }
 home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
 ui       = { path = "modules/ui" }

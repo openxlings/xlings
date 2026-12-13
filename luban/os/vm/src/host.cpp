@@ -6,10 +6,10 @@ import xlings.subos.located;
 import xlings.subos.root_etc;
 import nlohmann.json;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import xlings.image;
-import xlings.platform.target;
+import luban.platform.target;
 import luban.subos.home_view;
 import luban.subos.ports;
 import xlings.subos.tools;
@@ -45,7 +45,7 @@ std::string default_cpus_() {
 }
 
 using Json = nlohmann::json;
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 namespace proto = luban::vm::protocol;
 
 constexpr char kEscape = 0x1d;   // Ctrl-]
@@ -56,7 +56,7 @@ fs::path client_socket_(const fs::path& home, std::string_view name) { return ru
 Json read_json_(const fs::path& f) {
     std::error_code ec;
     if (!fs::is_regular_file(f, ec)) return Json::object();
-    auto j = Json::parse(platform::read_file_to_string(f.string()), nullptr, false);
+    auto j = Json::parse(luban::platform::read_file_to_string(f.string()), nullptr, false);
     return j.is_object() ? j : Json::object();
 }
 
@@ -66,7 +66,7 @@ void say_(const service::Context& c, service::Event e) {
 
 std::string capture_(const std::vector<std::string>& argv) {
     std::string out;
-    (void)platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { out.append(bytes); });
+    (void)luban::platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { out.append(bytes); });
     return out;
 }
 
@@ -92,10 +92,10 @@ void copy_tree_(const fs::path& from, const fs::path& to, const std::set<std::st
 // app), else the home's.
 fs::path luban_(const fs::path& home) {
     if (const char* forced = std::getenv("LUBAN_BIN"); forced && *forced) return forced;
-    const auto self = platform::get_executable_path();
+    const auto self = luban::platform::get_executable_path();
     std::error_code ec;
     if (self.filename().string().starts_with("luban") && !self.filename().string().starts_with("luban-os")) return self;
-    const auto exe = std::string(platform::exe_suffix());
+    const auto exe = std::string(luban::platform::exe_suffix());
     for (const auto& candidate : {self.parent_path() / ("luban" + exe), home / "bin" / ("luban" + exe)})
         if (fs::is_regular_file(candidate, ec)) return candidate;
     return self;
@@ -149,7 +149,7 @@ Network network_(const service::Context& c, std::string_view name) {
     } else {
         // Like the host: the host's proxy, its loopback the host's NAT address
         // (design 2026-10-19 §27.3).
-        const auto host = platform::environment();
+        const auto host = luban::platform::environment();
         n.env = service::host_proxy_env(host, service::kQemuGateway, service::kQemuNat);
         if (!n.env.empty()) n.summary += " · " + service::network_line(host, n.env).substr(std::string_view("like the host · ").size());
     }
@@ -169,7 +169,7 @@ Network network_(const service::Context& c, std::string_view name) {
 }
 
 int connect_client_(const fs::path& home, std::string_view name) {
-    return platform::unix_connect_stream(client_socket_(home, name));
+    return luban::platform::unix_connect_stream(client_socket_(home, name));
 }
 
 // Reads frames from `fd` until `want` arrives or `deadline` passes; other
@@ -182,10 +182,10 @@ std::optional<proto::Frame> wait_for_(int fd, proto::Decoder& d, char want, std:
             if (!*f) break;
             if ((*f)->type == want) return std::move(**f);
         }
-        std::array<platform::PollFd, 1> p{{{.fd = fd}}};
-        if (platform::poll_fds(p, 500) > 0) {
+        std::array<luban::platform::PollFd, 1> p{{{.fd = fd}}};
+        if (luban::platform::poll_fds(p, 500) > 0) {
             if (p[0].closed && !p[0].readable) return std::nullopt;
-            auto n = platform::read_some(fd, buf);
+            auto n = luban::platform::read_some(fd, buf);
             if (!n || *n == 0) return std::nullopt;
             d.feed(std::string_view(buf.data(), *n));
         }
@@ -256,13 +256,13 @@ std::expected<GlQemu, std::string> gl_qemu_(const service::Context& c, const lub
 // stack declares (`prepend` before the value here, `set` only when unset, as
 // `subos use` applies them).
 std::map<std::string, std::string> qemu_env_(const Json& declared) {
-    auto env = platform::environment();
+    auto env = luban::platform::environment();
     for (const auto& v : declared) {
         if (!v.is_object()) continue;
         const auto var = v.value("var", std::string{});
         const auto value = v.value("value", std::string{});
         if (var.empty() || value.empty()) continue;
-        if (v.value("op", std::string{}) == "prepend") env[var] = platform::prepend_to_list(var, value, env[var], ':');
+        if (v.value("op", std::string{}) == "prepend") env[var] = luban::platform::prepend_to_list(var, value, env[var], ':');
         else env.try_emplace(var, value);
     }
     return env;
@@ -301,7 +301,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     const luban::subos::HomeView view{c.home};
     stamp_identity_(c, name);
     if (arch.qemu.empty()) {
-        say_(c, service::error(std::format("a machine runs on x86_64 and aarch64 hosts (this one is {})", platform::build_arch())));
+        say_(c, service::error(std::format("a machine runs on x86_64 and aarch64 hosts (this one is {})", luban::platform::build_arch())));
         return 1;
     }
     say_(c, service::phase("preflight", "begin", "checking this host"));
@@ -416,7 +416,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
         for (const auto& [k, v] : net.env)
             if (!k.starts_with("PULSE")) text += std::format("{}={}\n", k, v);
         if (!text.empty()) {
-            platform::write_file_atomic(file.string(), text);
+            luban::platform::write_file_atomic(file.string(), text);
             fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write, ec);
         }
     }
@@ -486,7 +486,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
             (void)c.port.capability("install_packages", {{"targets", Json::array({"xim:virtiofsd"})}, {"yes", true}}, c.sink);
             found = xlings::subos::door::first_tool("virtiofsd", view, luban::subos::Ports{});
             say_(c, service::phase("files", found ? "done" : "failed", "installing virtio-fs for machines"));
-            if (!found) platform::write_file_atomic(tried.string(), luban::journal::utc_now() + "\n");
+            if (!found) luban::platform::write_file_atomic(tried.string(), luban::journal::utc_now() + "\n");
         }
         if (found) {
             const bool sandboxed = unprivileged_userns();
@@ -546,13 +546,13 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
         state["gpu_env"] = gl->env;
         state["qemu_software"] = software;
     }
-    platform::write_file_atomic(state_file_(c.home, name).string(), state.dump(2));
+    luban::platform::write_file_atomic(state_file_(c.home, name).string(), state.dump(2));
     fs::remove(client_socket_(c.home, name), ec);
     const auto self = luban_(c.home).string();
     const auto started = std::chrono::steady_clock::now();
     const auto text = std::format("starting {} ({} MB, {}, {})", name, memory, kvm ? "hardware virtualization" : "emulated, slowly", net.summary);
     say_(c, service::phase("boot", "begin", text));
-    auto pid = platform::spawn_detached({self, "__vm-supervise", c.home.string(), std::string(name)},
+    auto pid = luban::platform::spawn_detached({self, "__vm-supervise", c.home.string(), std::string(name)},
                                         log_dir(c.home, name) / "supervisor.log");
     if (!pid) {
         say_(c, service::phase("boot", "failed", text));
@@ -569,7 +569,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     expected_ms = std::clamp(expected_ms, 2000.0, 300000.0);
     auto said_at = started;
     while (std::chrono::steady_clock::now() < deadline) {
-        if (!platform::process_alive(*pid)) break;
+        if (!luban::platform::process_alive(*pid)) break;
         if (const auto now = std::chrono::steady_clock::now(); now - said_at >= std::chrono::milliseconds(800)) {
             said_at = now;
             const double spent = std::chrono::duration<double, std::milli>(now - started).count();
@@ -583,10 +583,10 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
         const int fd = connect_client_(c.home, name);
         if (fd >= 0) {
             proto::Decoder d;
-            (void)platform::write_all(fd, proto::encode('Q', 0));
-            auto hello = wait_for_(fd, d, 'H', deadline, [&] { (void)platform::write_all(fd, proto::encode('Q', 0)); });
+            (void)luban::platform::write_all(fd, proto::encode('Q', 0));
+            auto hello = wait_for_(fd, d, 'H', deadline, [&] { (void)luban::platform::write_all(fd, proto::encode('Q', 0)); });
             std::vector<int> close{fd};
-            platform::close_fds(close);
+            luban::platform::close_fds(close);
             if (hello) {
                 const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
                 say_(c, service::phase("boot", "done", std::format("{} is up ({:.1f} s)", name, ms / 1000.0)));
@@ -600,7 +600,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     say_(c, service::error(std::format("{} did not come up; the end of its console:{}", name,
                                        tail_(log_dir(c.home, name) / "console.log", 15)),
                            std::format("the whole of it: {}", (log_dir(c.home, name) / "console.log").string())));
-    if (platform::process_alive(*pid)) platform::send_signal(*pid, platform::sig::terminate);
+    if (luban::platform::process_alive(*pid)) luban::platform::send_signal(*pid, luban::platform::sig::terminate);
     return 1;
 }
 
@@ -621,7 +621,7 @@ service::WelcomeFacts machine_facts_(const service::Context& c, std::string_view
                             mb % 1024 == 0 ? std::format("{} GiB", mb / 1024) : std::format("{} MiB", mb),
                             state.value("gpu", std::string{}).starts_with("virgl") ? " · GPU (virgl)" : "");
     // Its network as it was started (design 2026-10-19 §27.2).
-    if (const auto started = started_env(c.home, name)) f.network = service::network_line(platform::environment(), *started);
+    if (const auto started = started_env(c.home, name)) f.network = service::network_line(luban::platform::environment(), *started);
     return f;
 }
 
@@ -630,7 +630,7 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
     if (fd < 0) return {Ending::Lost, 1};
     const auto state = read_json_(state_file_(c.home, name));
     const char* term = std::getenv("TERM");
-    auto size = platform::terminal_size(0).value_or(std::pair<unsigned short, unsigned short>{24, 80});
+    auto size = luban::platform::terminal_size(0).value_or(std::pair<unsigned short, unsigned short>{24, 80});
     // Where it is, as a sandbox says it (part 3 §7.2): its kind, what it
     // keeps, the prompt; the root it is, for what lists its siblings.
     auto env = state.value("env", Json::object());
@@ -642,7 +642,7 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
     env["PS1"] = xlings::subos::root_etc::prompt("machine", persist, term ? term : "xterm-256color", no_color && *no_color);
     Json open{{"rows", size.first}, {"cols", size.second}, {"term", term ? term : "xterm-256color"}, {"env", env}};
     if (!user.empty()) open["user"] = std::string(user);
-    if (!platform::write_all(fd, proto::encode_json('O', 1, open))) return {Ending::Lost, 1};
+    if (!luban::platform::write_all(fd, proto::encode_json('O', 1, open))) return {Ending::Lost, 1};
     std::optional<mcpplibs::os::terminal::raw_mode> saved;
     if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
         saved.emplace(std::move(*entered));
@@ -654,17 +654,17 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
     int code = 0;
     auto last_resize = std::chrono::steady_clock::now();
     for (bool done = false; !done;) {
-        std::array<platform::PollFd, 2> p{{{.fd = 0}, {.fd = fd}}};
-        platform::poll_fds(p, 100);
+        std::array<luban::platform::PollFd, 2> p{{{.fd = 0}, {.fd = fd}}};
+        luban::platform::poll_fds(p, 100);
         if (p[1].readable || p[1].closed) {
-            auto n = platform::read_some(fd, buf);
+            auto n = luban::platform::read_some(fd, buf);
             if (!n || *n == 0) { ending = Ending::Lost; break; }
             d.feed(std::string_view(buf.data(), *n));
             for (;;) {
                 auto f = d.next();
                 if (!f || !*f) break;
                 const auto& frame = **f;
-                if (frame.type == 'D') (void)platform::write_all(1, frame.payload);
+                if (frame.type == 'D') (void)luban::platform::write_all(1, frame.payload);
                 else if (frame.type == 'X') {
                     auto j = Json::parse(frame.payload, nullptr, false);
                     code = j.is_object() ? j.value("code", 0) : 0;
@@ -674,7 +674,7 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
             }
         }
         if (p[0].readable) {
-            auto n = platform::read_some(0, buf);
+            auto n = luban::platform::read_some(0, buf);
             if (!n || *n == 0) { ending = Ending::Detached; break; }
             std::string out;
             for (std::size_t k = 0; k < *n; ++k) {
@@ -690,20 +690,20 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
                 if (ch == kEscape) { escape = true; continue; }
                 out += ch;
             }
-            if (!out.empty()) (void)platform::write_all(fd, proto::encode('D', 1, out));
+            if (!out.empty()) (void)luban::platform::write_all(fd, proto::encode('D', 1, out));
         }
         if (std::chrono::steady_clock::now() - last_resize > std::chrono::milliseconds(100)) {
             last_resize = std::chrono::steady_clock::now();
-            if (auto now = platform::terminal_size(0); now && *now != size) {
+            if (auto now = luban::platform::terminal_size(0); now && *now != size) {
                 size = *now;
-                (void)platform::write_all(fd, proto::encode_json('R', 1, Json{{"rows", size.first}, {"cols", size.second}}));
+                (void)luban::platform::write_all(fd, proto::encode_json('R', 1, Json{{"rows", size.first}, {"cols", size.second}}));
             }
         }
     }
     saved.reset();   // the mode this terminal had comes back
     std::println("");
     std::vector<int> close{fd};
-    platform::close_fds(close);
+    luban::platform::close_fds(close);
     return {ending, code};
 }
 
@@ -730,7 +730,7 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
         return 1;
     }
     std::error_code ec;
-    const auto dir = fs::temp_directory_path() / std::format("luban-image-{}", platform::get_pid());
+    const auto dir = fs::temp_directory_path() / std::format("luban-image-{}", luban::platform::get_pid());
     fs::create_directories(dir, ec);
     const auto console = dir / "console.sock";
     std::vector<std::string> q{qemu->bin.string()};
@@ -749,20 +749,20 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
                        "-chardev", std::format("socket,id=con,path={},server=on,wait=off", console.string()),
                        "-serial", "chardev:con"});
     say_(c, service::phase("boot", "begin", std::format("booting {}", image.filename().string())));
-    auto pid = platform::spawn_detached(q, dir / "qemu.log");
+    auto pid = luban::platform::spawn_detached(q, dir / "qemu.log");
     if (!pid) {
         say_(c, service::phase("boot", "failed", std::format("booting {}", image.filename().string())));
         return 1;
     }
     int fd = -1;
     for (int i = 0; i < 100 && fd < 0; ++i) {
-        fd = platform::unix_connect_stream(console);
+        fd = luban::platform::unix_connect_stream(console);
         if (fd < 0) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     if (fd < 0) {
         say_(c, service::phase("boot", "failed", std::format("booting {}", image.filename().string())));
         say_(c, service::error("its console never opened", tail_(dir / "qemu.log", 10)));
-        platform::send_signal(*pid, platform::sig::terminate);
+        luban::platform::send_signal(*pid, luban::platform::sig::terminate);
         return 1;
     }
     say_(c, service::phase("boot", "done", std::format("{}: its console is this terminal; Ctrl-] q ends it", image.filename().string())));
@@ -772,16 +772,16 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
     std::array<char, 65536> buf{};
     bool escape = false;
     bool input = true;   // standard input that ends (not a terminal) only stops being read
-    for (bool done = false; !done && platform::process_alive(*pid);) {
-        std::array<platform::PollFd, 2> p{{{.fd = input ? 0 : -1}, {.fd = fd}}};
-        platform::poll_fds(p, 200);
+    for (bool done = false; !done && luban::platform::process_alive(*pid);) {
+        std::array<luban::platform::PollFd, 2> p{{{.fd = input ? 0 : -1}, {.fd = fd}}};
+        luban::platform::poll_fds(p, 200);
         if (p[1].readable || p[1].closed) {
-            auto n = platform::read_some(fd, buf);
+            auto n = luban::platform::read_some(fd, buf);
             if (!n || *n == 0) break;
-            (void)platform::write_all(1, std::string_view(buf.data(), *n));
+            (void)luban::platform::write_all(1, std::string_view(buf.data(), *n));
         }
         if (input && p[0].readable) {
-            auto n = platform::read_some(0, buf);
+            auto n = luban::platform::read_some(0, buf);
             if (!n || *n == 0) {
                 if (saved) break;
                 input = false;
@@ -797,14 +797,14 @@ int boot_image_(const service::Context& c, const fs::path& image, const EnterOpt
                 if (buf[k] == kEscape) { escape = true; continue; }
                 out += buf[k];
             }
-            if (!out.empty()) (void)platform::write_all(fd, out);
+            if (!out.empty()) (void)luban::platform::write_all(fd, out);
         }
     }
     saved.reset();   // the mode this terminal had comes back
     std::println("");
     std::vector<int> close{fd};
-    platform::close_fds(close);
-    if (platform::process_alive(*pid)) platform::send_signal(*pid, platform::sig::terminate);
+    luban::platform::close_fds(close);
+    if (luban::platform::process_alive(*pid)) luban::platform::send_signal(*pid, luban::platform::sig::terminate);
     fs::remove_all(dir, ec);
     return 0;
 }
@@ -852,7 +852,7 @@ int start_in_carrier_(const service::Context& c, std::string_view name, const En
     argv.insert(argv.end(), {"/xlings/bin/luban", "--json", "__machine-start", std::string(name)});
     if (o.temp) argv.push_back("--temp");
     std::string pending;
-    const int rc = platform::stream::run(argv, [&](std::string_view stream, std::string_view bytes) {
+    const int rc = luban::platform::stream::run(argv, [&](std::string_view stream, std::string_view bytes) {
         if (stream != "stdout") return;
         pending.append(bytes);
         for (auto nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
@@ -885,9 +885,9 @@ int start(const service::Context& given, std::string_view name, const EnterOptio
     // Its one progress: the stage of starting (design 2026-10-20 WuXian §10).
     service::Context c = given;
     c.sink = service::with_overall(given.sink, false, true, false);
-    if constexpr (platform::is_windows) return start_in_carrier_(c, name, o);
+    if constexpr (luban::platform::is_windows) return start_in_carrier_(c, name, o);
     if (running(c.home, name)) return 0;
-    if constexpr (platform::is_macos) return start_vz_(c, name, o);
+    if constexpr (luban::platform::is_macos) return start_vz_(c, name, o);
     return start_impl_(c, name, o);
 }
 
@@ -927,7 +927,7 @@ std::optional<std::string> started_files(const fs::path& home, std::string_view 
 }
 
 std::expected<Client, std::string> Client::connect(const fs::path& home, std::string_view name) {
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         const auto* carrier = xlings::carrier::find("wsl2");
         auto at = carrier ? carrier->ensure(luban::subos::HomeView{home}) : std::unexpected(std::string("no wsl2 carrier"));
         if (!at) return std::unexpected(at.error());
@@ -956,7 +956,7 @@ std::expected<Client, std::string> Client::through(const std::vector<std::string
     std::string error;
     std::error_code ec;
     if (!log.empty()) fs::create_directories(log.parent_path(), ec);
-    auto child = xlings::platform::duplex::Child::start(argv, log, error);
+    auto child = luban::platform::duplex::Child::start(argv, log, error);
     if (!child) return std::unexpected(error);
     Client c(-1);
     c.child_ = std::move(child);
@@ -965,7 +965,7 @@ std::expected<Client, std::string> Client::through(const std::vector<std::string
 
 Client& Client::operator=(Client&& other) noexcept {
     if (this != &other) {
-        if (fd_ >= 0) { std::vector<int> fds{fd_}; platform::close_fds(fds); }
+        if (fd_ >= 0) { std::vector<int> fds{fd_}; luban::platform::close_fds(fds); }
         fd_ = std::exchange(other.fd_, -1);
         child_ = std::move(other.child_);
         buffer_ = std::move(other.buffer_);
@@ -977,7 +977,7 @@ Client& Client::operator=(Client&& other) noexcept {
 bool Client::write_(std::string_view frame) {
     std::lock_guard l(*writing_);
     if (child_) return child_->write(frame);
-    return platform::write_all(fd_, frame);
+    return luban::platform::write_all(fd_, frame);
 }
 
 bool Client::open_command(std::uint32_t channel, const std::vector<std::string>& argv, int rows, int cols,
@@ -997,7 +997,7 @@ bool Client::open_command(std::uint32_t channel, const std::vector<std::string>&
 bool Client::end_input(std::uint32_t channel) { return write_(proto::encode('F', channel)); }
 
 std::expected<Client, std::string> host_machine_agent(const fs::path& home) {
-    if constexpr (!platform::is_windows) return std::unexpected(std::string("only a PC reaches its host machine through a relay"));
+    if constexpr (!luban::platform::is_windows) return std::unexpected(std::string("only a PC reaches its host machine through a relay"));
     const auto* carrier = xlings::carrier::find("wsl2");
     auto at = carrier ? carrier->ensure(luban::subos::HomeView{home}) : std::unexpected(std::string("no wsl2 carrier"));
     if (!at) return std::unexpected(at.error());
@@ -1016,7 +1016,7 @@ std::expected<Client, std::string> host_machine_agent(const fs::path& home) {
 }
 
 Client::~Client() {
-    if (fd_ >= 0) { std::vector<int> fds{fd_}; platform::close_fds(fds); }
+    if (fd_ >= 0) { std::vector<int> fds{fd_}; luban::platform::close_fds(fds); }
 }
 
 bool Client::open(std::uint32_t channel, int rows, int cols, const nlohmann::json& env) {
@@ -1038,14 +1038,14 @@ bool Client::send_frame(char type, std::uint32_t channel, std::string_view paylo
 
 std::optional<std::vector<std::pair<char, std::pair<std::uint32_t, std::string>>>> Client::poll(int timeout_ms) {
     std::vector<std::pair<char, std::pair<std::uint32_t, std::string>>> out;
-    std::array<platform::PollFd, 1> p{{{.fd = fd_}}};
+    std::array<luban::platform::PollFd, 1> p{{{.fd = fd_}}};
     if (child_) {
         auto got = child_->read(timeout_ms);
         if (!got) return std::nullopt;
         buffer_ += *got;
-    } else if (platform::poll_fds(p, timeout_ms) > 0) {
+    } else if (luban::platform::poll_fds(p, timeout_ms) > 0) {
         std::array<char, 65536> buf{};
-        auto n = platform::read_some(fd_, buf);
+        auto n = luban::platform::read_some(fd_, buf);
         if (!n || *n == 0) return std::nullopt;
         buffer_.append(buf.data(), *n);
     }
@@ -1086,13 +1086,13 @@ bool is_static_elf(const fs::path& file) {
 // window's list does not ask the host machine on every frame.
 
 std::optional<int> running(const fs::path& home, std::string_view name) {
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         std::error_code ec;
         return fs::exists(relayed_marker_(home, name), ec) ? std::optional<int>(1) : std::nullopt;
     }
     const auto state = read_json_(state_file_(home, name));
     const int pid = state.value("supervisor", 0);
-    if (pid > 0 && platform::process_alive(pid)) return pid;
+    if (pid > 0 && luban::platform::process_alive(pid)) return pid;
     return std::nullopt;
 }
 
@@ -1126,15 +1126,15 @@ int enter_in_carrier_(const service::Context& c, std::string_view name, const En
             say_(c, app.error());
             return 1;
         }
-        return platform::run_argv({app->string(), "--attach", std::string(name)});
+        return luban::platform::run_argv({app->string(), "--attach", std::string(name)});
     }
     std::vector<std::string> argv = at->launcher;
     argv.insert(argv.end(), {"/xlings/bin/luban", "enter", std::string(name), "--mode", "machine"});
     if (o.temp) argv.push_back("--temp");
     // wsl.exe carries only the variables WSLENV names: the operation's trace
     // and actor, and the terminal's type.
-    platform::set_env_variable("WSLENV", "TERM/u:XLINGS_TRACE_ID/u:XLINGS_ACTOR/u:XLINGS_OPS_PARENT/u:XLINGS_AGENT_MODE/u");
-    return platform::run_argv(argv);
+    luban::platform::set_env_variable("WSLENV", "TERM/u:XLINGS_TRACE_ID/u:XLINGS_ACTOR/u:XLINGS_OPS_PARENT/u:XLINGS_AGENT_MODE/u");
+    return luban::platform::run_argv(argv);
 }
 
 // A Mac's machine (part 4 §8.1): one of the Luban host machine's systems,
@@ -1198,24 +1198,24 @@ int start_vz_(const service::Context& c, std::string_view name, const EnterOptio
                              {"cpus", 2}, {"memory", std::stoull(memory)}, {"network", true},
                              {"shares", Json::array({{{"tag", "root"}, {"dir", share.string()}, {"read_only", false}},
                                                      {{"tag", "home"}, {"dir", guest_home.string()}, {"read_only", true}}})}}}};
-    platform::write_file_atomic(state_file_(c.home, name).string(), state.dump(2));
+    luban::platform::write_file_atomic(state_file_(c.home, name).string(), state.dump(2));
     const auto text = std::format("starting {} ({} MB, Virtualization.framework, NAT)", name, memory);
     say_(c, service::phase("boot", "begin", text));
     const auto started = std::chrono::steady_clock::now();
-    auto pid = platform::spawn_detached({luban_(c.home).string(), "__vm-supervise", c.home.string(), std::string(name)},
+    auto pid = luban::platform::spawn_detached({luban_(c.home).string(), "__vm-supervise", c.home.string(), std::string(name)},
                                         log_dir(c.home, name) / "supervisor.log");
     if (!pid) {
         say_(c, service::phase("boot", "failed", text));
         return 1;
     }
     const auto deadline = started + std::chrono::seconds(90);
-    while (std::chrono::steady_clock::now() < deadline && platform::process_alive(*pid)) {
+    while (std::chrono::steady_clock::now() < deadline && luban::platform::process_alive(*pid)) {
         if (const int fd = connect_client_(c.home, name); fd >= 0) {
             proto::Decoder d;
-            (void)platform::write_all(fd, proto::encode('Q', 0));
-            auto hello = wait_for_(fd, d, 'H', deadline, [&] { (void)platform::write_all(fd, proto::encode('Q', 0)); });
+            (void)luban::platform::write_all(fd, proto::encode('Q', 0));
+            auto hello = wait_for_(fd, d, 'H', deadline, [&] { (void)luban::platform::write_all(fd, proto::encode('Q', 0)); });
             std::vector<int> close{fd};
-            platform::close_fds(close);
+            luban::platform::close_fds(close);
             if (hello) {
                 const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
                 say_(c, service::phase("boot", "done", std::format("{} is up ({:.1f} s)", name, ms / 1000.0)));
@@ -1241,18 +1241,18 @@ fs::path for_commands_(const fs::path& home, std::string_view name) { return run
 void lease_(const fs::path& home, std::string_view name) {
     std::error_code ec;
     fs::create_directories(commands_dir_(home, name), ec);
-    platform::write_file_atomic((commands_dir_(home, name) / std::to_string(platform::get_pid())).string(), "");
+    luban::platform::write_file_atomic((commands_dir_(home, name) / std::to_string(luban::platform::get_pid())).string(), "");
 }
 
 // This command's lease given back; whether it was the last one alive.
 bool release_(const fs::path& home, std::string_view name) {
     std::error_code ec;
-    fs::remove(commands_dir_(home, name) / std::to_string(platform::get_pid()), ec);
+    fs::remove(commands_dir_(home, name) / std::to_string(luban::platform::get_pid()), ec);
     bool others = false;
     for (const auto& e : fs::directory_iterator(commands_dir_(home, name), ec)) {
         int pid = 0;
         const auto file = e.path().filename().string();
-        if (std::from_chars(file.data(), file.data() + file.size(), pid).ec != std::errc{} || !platform::is_process_alive(pid)) {
+        if (std::from_chars(file.data(), file.data() + file.size(), pid).ec != std::errc{} || !luban::platform::is_process_alive(pid)) {
             fs::remove(e.path(), ec);   // a command that ended without giving it back
             continue;
         }
@@ -1264,14 +1264,14 @@ bool release_(const fs::path& home, std::string_view name) {
 }  // namespace
 
 int enter(const service::Context& c, std::string_view name_or_image, const EnterOptions& o) {
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         std::error_code ec;
         if (!fs::is_regular_file(name_or_image, ec)) return enter_in_carrier_(c, name_or_image, o);
     }
-    if constexpr (!platform::is_linux) {
+    if constexpr (!luban::platform::is_linux) {
         std::error_code ec;
-        if (platform::is_windows || fs::is_regular_file(name_or_image, ec)) {
-            say_(c, service::error(platform::is_windows ? "an image file boots on a Linux host in this version"
+        if (luban::platform::is_windows || fs::is_regular_file(name_or_image, ec)) {
+            say_(c, service::error(luban::platform::is_windows ? "an image file boots on a Linux host in this version"
                                                         : "on a Mac an image file does not boot in this version",
                                    std::format("luban enter {} (the sandbox), or luban export {} {}.iso", name_or_image, name_or_image, name_or_image)));
             return 1;
@@ -1286,7 +1286,7 @@ int enter(const service::Context& c, std::string_view name_or_image, const Enter
             say_(c, app.error());
             return 1;
         }
-        return platform::run_argv({app->string(), "--attach", name});
+        return luban::platform::run_argv({app->string(), "--attach", name});
     }
     // Entered: a machine someone keeps running, not one started for commands.
     {
@@ -1294,7 +1294,7 @@ int enter(const service::Context& c, std::string_view name_or_image, const Enter
         fs::remove(for_commands_(c.home, name), rm);
     }
     if (!running(c.home, name)) {
-        if (const int rc = platform::is_macos ? start_vz_(c, name, o) : start_impl_(c, name, o); rc != 0) return rc;
+        if (const int rc = luban::platform::is_macos ? start_vz_(c, name, o) : start_impl_(c, name, o); rc != 0) return rc;
     } else if (o.temp) {
         say_(c, service::notice(std::format("{} is already running and keeps what it writes; this session joins it", name)));
     }
@@ -1334,7 +1334,7 @@ int enter(const service::Context& c, std::string_view name_or_image, const Enter
         auto settings = service::read_settings(c.home, name);
         const auto on_close = settings ? settings->on_close : std::string("ask");
         if (on_close == "poweroff") off = true;
-        else if (on_close == "ask" && platform::stdin_is_terminal() && !std::getenv("XLINGS_AGENT_MODE")) {
+        else if (on_close == "ask" && luban::platform::stdin_is_terminal() && !std::getenv("XLINGS_AGENT_MODE")) {
             const auto line = std::format("{} is still running. (b)ackground or (p)ower off{}? B or P also makes it the default [b] ",
                                           name, temp ? " (what it wrote goes)" : "");
             std::print("{}", line);
@@ -1358,7 +1358,7 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
     // off, each under one lock: a command joining as another leaves would
     // otherwise find it running and lose it to that one's power-off.
     const auto decide = [&] {
-        auto lock = std::make_unique<platform::FileLock>();
+        auto lock = std::make_unique<luban::platform::FileLock>();
         std::error_code ec;
         fs::create_directories(run_dir(c.home, name), ec);
         std::string why;
@@ -1369,7 +1369,7 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
         const auto lock = decide();
         if (!running(c.home, name).has_value()) {
             if (const int rc = start(c, name, EnterOptions{}); rc != 0) return rc;
-            platform::write_file_atomic(for_commands_(c.home, name).string(), "");
+            luban::platform::write_file_atomic(for_commands_(c.home, name).string(), "");
         }
         lease_(c.home, name);
     }
@@ -1388,8 +1388,8 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
     }
     // A terminal on both ends: the command on one there (its size, raw), so
     // what asks a question can; otherwise pipes, its output as it was written.
-    const bool tty = platform::stdin_is_terminal() && platform::stdout_is_terminal();
-    const auto size = platform::terminal_size(0).value_or(std::pair<unsigned short, unsigned short>{24, 80});
+    const bool tty = luban::platform::stdin_is_terminal() && luban::platform::stdout_is_terminal();
+    const auto size = luban::platform::terminal_size(0).value_or(std::pair<unsigned short, unsigned short>{24, 80});
     const std::vector<std::string> words(argv.begin(), argv.end());
     int code = 125;
     if (client->open_command(1, words, size.first, size.second, session_env(c.home, name), !tty, user)) {
@@ -1400,8 +1400,8 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
         std::array<char, 65536> buf{};
         bool input = true;
         for (bool done = false; !done;) {
-            std::array<platform::PollFd, 2> p{{{.fd = input ? 0 : -1}, {.fd = client->fd()}}};
-            platform::poll_fds(p, 200);
+            std::array<luban::platform::PollFd, 2> p{{{.fd = input ? 0 : -1}, {.fd = client->fd()}}};
+            luban::platform::poll_fds(p, 200);
             if (p[1].readable || p[1].closed) {
                 auto frames = client->poll(0);
                 if (!frames) {
@@ -1412,8 +1412,8 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
                 }
                 for (const auto& [type, body] : *frames) {
                     if (body.first != 1) continue;
-                    if (type == 'D') (void)platform::write_all(1, body.second);
-                    else if (type == 'E') (void)platform::write_all(2, body.second);
+                    if (type == 'D') (void)luban::platform::write_all(1, body.second);
+                    else if (type == 'E') (void)luban::platform::write_all(2, body.second);
                     else if (type == 'X') {
                         const auto j = Json::parse(body.second, nullptr, false);
                         code = j.is_object() ? j.value("code", 0) : 0;
@@ -1424,7 +1424,7 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
                 }
             }
             if (input && (p[0].readable || p[0].closed)) {
-                auto n = platform::read_some(0, buf);
+                auto n = luban::platform::read_some(0, buf);
                 if (!n || *n == 0) {
                     input = false;
                     if (!tty) (void)client->end_input(1);
@@ -1442,7 +1442,7 @@ int run(const service::Context& c, std::string_view name, std::span<const std::s
 service::Outcome stop(const service::Context& c, std::string_view name) {
     auto pid = running(c.home, name);
     if (!pid) return {.code = 0};
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         say_(c, service::phase("stop", "begin", std::format("powering off {}", name)));
         if (auto client = Client::connect(c.home, name)) {
             (void)client->power_off();
@@ -1456,16 +1456,16 @@ service::Outcome stop(const service::Context& c, std::string_view name) {
     say_(c, service::phase("stop", "begin", std::format("powering off {}", name)));
     const int fd = connect_client_(c.home, name);
     if (fd >= 0) {
-        (void)platform::write_all(fd, proto::encode('P', 0));
+        (void)luban::platform::write_all(fd, proto::encode('P', 0));
         std::vector<int> close{fd};
-        platform::close_fds(close);
+        luban::platform::close_fds(close);
     } else {
-        platform::send_signal(*pid, platform::sig::terminate);
+        luban::platform::send_signal(*pid, luban::platform::sig::terminate);
     }
-    for (int i = 0; i < 300 && platform::process_alive(*pid); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (platform::process_alive(*pid)) platform::send_signal(*pid, platform::sig::terminate);
-    for (int i = 0; i < 50 && platform::process_alive(*pid); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    const bool off = !platform::process_alive(*pid);
+    for (int i = 0; i < 300 && luban::platform::process_alive(*pid); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (luban::platform::process_alive(*pid)) luban::platform::send_signal(*pid, luban::platform::sig::terminate);
+    for (int i = 0; i < 50 && luban::platform::process_alive(*pid); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const bool off = !luban::platform::process_alive(*pid);
     say_(c, service::phase("stop", off ? "done" : "failed", off ? std::format("{} is off", name) : std::format("powering off {}", name)));
     return {.code = off ? 0 : 1};
 }
@@ -1500,14 +1500,14 @@ std::optional<Brokered> broker_start_(std::string_view name, const Json& req) {
     Brokered b{.tty = req.value("tty", false)};
     std::vector<int> child, mine;
     if (b.tty) {
-        auto pty = platform::open_pty();
+        auto pty = luban::platform::open_pty();
         if (!pty) return std::nullopt;
-        platform::set_terminal_size((*pty)[0], req.value("rows", 24), req.value("cols", 80));
+        luban::platform::set_terminal_size((*pty)[0], req.value("rows", 24), req.value("cols", 80));
         b.in = b.out = (*pty)[0];
         child = {(*pty)[1], (*pty)[1], (*pty)[1]};
         mine = {(*pty)[1]};
     } else {
-        auto in = platform::make_pipe(), out = platform::make_pipe(), err = platform::make_pipe();
+        auto in = luban::platform::make_pipe(), out = luban::platform::make_pipe(), err = luban::platform::make_pipe();
         if (!in || !out || !err) return std::nullopt;
         b.in = (*in)[1];
         b.out = (*out)[0];
@@ -1515,21 +1515,21 @@ std::optional<Brokered> broker_start_(std::string_view name, const Json& req) {
         child = {(*in)[0], (*out)[1], (*err)[1]};
         mine = child;
     }
-    b.pid = platform::fork_process();
+    b.pid = luban::platform::fork_process();
     if (b.pid == 0) {
-        platform::reset_signals();
-        platform::new_session();
-        platform::redirect_stdio(child);
-        if (b.tty) (void)platform::take_controlling_terminal();
-        platform::exec_path(argv, platform::environment());
-        platform::exit_now(127);
+        luban::platform::reset_signals();
+        luban::platform::new_session();
+        luban::platform::redirect_stdio(child);
+        if (b.tty) (void)luban::platform::take_controlling_terminal();
+        luban::platform::exec_path(argv, luban::platform::environment());
+        luban::platform::exit_now(127);
     }
-    platform::close_fds(mine);
+    luban::platform::close_fds(mine);
     if (b.pid < 0) {
         std::vector<int> rest{b.in};
         if (b.out != b.in) rest.push_back(b.out);
         if (b.err >= 0) rest.push_back(b.err);
-        platform::close_fds(rest);
+        luban::platform::close_fds(rest);
         return std::nullopt;
     }
     return b;
@@ -1537,7 +1537,7 @@ std::optional<Brokered> broker_start_(std::string_view name, const Json& req) {
 
 void bridge_(const fs::path& home, std::string_view name, int agent, int listen, const std::function<bool()>& alive,
              const std::function<void()>& kill, const std::function<bool(const Json&)>& grants) {
-    platform::route_signals({platform::sig::terminate, platform::sig::interrupt}, {});
+    luban::platform::route_signals({luban::platform::sig::terminate, luban::platform::sig::interrupt}, {});
     struct Client { int fd; proto::Decoder d; std::map<std::uint32_t, std::uint32_t> channels; };   // local -> global
     std::vector<Client> clients;
     std::map<std::uint32_t, std::pair<int, std::uint32_t>> owners;   // global -> (client fd, local)
@@ -1555,24 +1555,24 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
     const auto end_bus = [&](bool tell_guest) {
         if (bus >= 0) {
             std::vector<int> b{bus};
-            platform::close_fds(b);
+            luban::platform::close_fds(b);
             bus = -1;
         }
-        if (tell_guest) (void)platform::write_all(agent, proto::encode('L', 0));
+        if (tell_guest) (void)luban::platform::write_all(agent, proto::encode('L', 0));
     };
     const auto close_brokered = [](Brokered& b) {
         std::vector<int> fds;
         if (b.in >= 0) fds.push_back(b.in);
         if (b.out >= 0 && b.out != b.in) fds.push_back(b.out);
         if (b.err >= 0) fds.push_back(b.err);
-        platform::close_fds(fds);
+        luban::platform::close_fds(fds);
         b.in = b.out = b.err = -1;
     };
     for (;;) {
         if (!alive()) break;
-        for (int s : platform::pending_signals()) {
-            if (!powering_off && (s == platform::sig::terminate || s == platform::sig::interrupt)) {
-                (void)platform::write_all(agent, proto::encode('P', 0));
+        for (int s : luban::platform::pending_signals()) {
+            if (!powering_off && (s == luban::platform::sig::terminate || s == luban::platform::sig::interrupt)) {
+                (void)luban::platform::write_all(agent, proto::encode('P', 0));
                 powering_off = std::chrono::steady_clock::now();
             }
         }
@@ -1580,7 +1580,7 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
             kill();
             powering_off = std::chrono::steady_clock::now();
         }
-        std::vector<platform::PollFd> p{{.fd = agent}, {.fd = listen}};
+        std::vector<luban::platform::PollFd> p{{.fd = agent}, {.fd = listen}};
         for (const auto& cl : clients) p.push_back({.fd = cl.fd});
         // A brokered command's output (a terminal's, or its two pipes).
         std::vector<std::pair<std::uint32_t, char>> outputs;
@@ -1590,9 +1590,9 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
         }
         const std::size_t bus_at = p.size();
         if (bus >= 0) p.push_back({.fd = bus});
-        platform::poll_fds(p, 200);
+        luban::platform::poll_fds(p, 200);
         if (p[0].readable || p[0].closed) {
-            auto n = platform::read_some(agent, buf);
+            auto n = luban::platform::read_some(agent, buf);
             if (!n || *n == 0) break;
             from_agent.feed(std::string_view(buf.data(), *n));
             for (;;) {
@@ -1605,9 +1605,9 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
                     // This side's own: the broker (design 2026-10-21 §3.3), and the
                     // host's bus, under which the machine's is (design 2026-10-22 §6.4).
                     end_bus(false);   // an agent that says hello again links again
-                    (void)platform::write_all(agent, proto::encode_json('A', 0, Json{{"provides", Json{
+                    (void)luban::platform::write_all(agent, proto::encode_json('A', 0, Json{{"provides", Json{
                         {"broker", 1}, {"openbus", Json{{"root", system_bus_root(name)}}}}}}));
-                    for (auto& cl : clients) (void)platform::write_all(cl.fd, proto::encode('H', 0, frame.payload));
+                    for (auto& cl : clients) (void)luban::platform::write_all(cl.fd, proto::encode('H', 0, frame.payload));
                     continue;
                 }
                 if (frame.type == 'L') {
@@ -1622,7 +1622,7 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
                         }
                         bus = *fd;
                     }
-                    if (!platform::write_all(bus, frame.payload)) end_bus(true);
+                    if (!luban::platform::write_all(bus, frame.payload)) end_bus(true);
                     continue;
                 }
                 if (frame.channel & proto::kGuestChannel) {
@@ -1630,49 +1630,49 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
                         const auto req = Json::parse(frame.payload, nullptr, false);
                         auto b = req.is_object() ? broker_start_(name, req) : std::nullopt;
                         if (b) brokered[frame.channel] = *b;
-                        else (void)platform::write_all(agent, proto::encode_json('X', frame.channel,
+                        else (void)luban::platform::write_all(agent, proto::encode_json('X', frame.channel,
                                                            Json{{"code", 125}, {"error", "the host's broker could not start"}}));
                         continue;
                     }
                     auto b = brokered.find(frame.channel);
                     if (b == brokered.end()) continue;
-                    if (frame.type == 'D' && b->second.in >= 0) (void)platform::write_all(b->second.in, frame.payload);
+                    if (frame.type == 'D' && b->second.in >= 0) (void)luban::platform::write_all(b->second.in, frame.payload);
                     else if (frame.type == 'F' && !b->second.tty && b->second.in >= 0) {
                         std::vector<int> in{b->second.in};
-                        platform::close_fds(in);
+                        luban::platform::close_fds(in);
                         b->second.in = -1;
                     } else if (frame.type == 'R' && b->second.tty) {
                         const auto j = Json::parse(frame.payload, nullptr, false);
-                        if (j.is_object()) platform::set_terminal_size(b->second.out, j.value("rows", 24), j.value("cols", 80));
+                        if (j.is_object()) luban::platform::set_terminal_size(b->second.out, j.value("rows", 24), j.value("cols", 80));
                     } else if (frame.type == 'C') {
                         // The caller hung up: as a terminal's hang-up ends what runs on it.
-                        platform::send_signal_group(b->second.pid, platform::sig::hangup);
+                        luban::platform::send_signal_group(b->second.pid, luban::platform::sig::hangup);
                     }
                     continue;
                 }
                 auto owner = owners.find(frame.channel);
                 if (owner == owners.end()) continue;
-                (void)platform::write_all(owner->second.first, proto::encode(frame.type, owner->second.second, frame.payload));
+                (void)luban::platform::write_all(owner->second.first, proto::encode(frame.type, owner->second.second, frame.payload));
                 if (frame.type == 'X') owners.erase(owner);
             }
         }
         const auto polled = clients.size();
         if (p[1].readable) {
-            const int fd = platform::unix_accept(listen);
+            const int fd = luban::platform::unix_accept(listen);
             if (fd >= 0) clients.push_back({.fd = fd});
         }
         for (std::size_t k = 0; k < polled; ++k) {
             auto& cl = clients[k];
             const auto& pf = p[2 + k];
             if (!pf.readable && !pf.closed) continue;
-            auto n = platform::read_some(cl.fd, buf);
+            auto n = luban::platform::read_some(cl.fd, buf);
             if (!n || *n == 0) {
                 for (const auto& [local, global] : cl.channels) {
-                    (void)platform::write_all(agent, proto::encode('C', global));
+                    (void)luban::platform::write_all(agent, proto::encode('C', global));
                     owners.erase(global);
                 }
                 std::vector<int> gone{cl.fd};
-                platform::close_fds(gone);
+                luban::platform::close_fds(gone);
                 cl.fd = -1;
                 continue;
             }
@@ -1682,18 +1682,18 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
                 if (!f || !*f) break;
                 auto& frame = **f;
                 if (frame.type == 'Q') {
-                    if (up) (void)platform::write_all(cl.fd, proto::encode('H', 0, hello));
+                    if (up) (void)luban::platform::write_all(cl.fd, proto::encode('H', 0, hello));
                     continue;
                 }
                 if (frame.type == 'P') {
-                    (void)platform::write_all(agent, proto::encode('P', 0));
+                    (void)luban::platform::write_all(agent, proto::encode('P', 0));
                     if (!powering_off) powering_off = std::chrono::steady_clock::now();
                     continue;
                 }
                 if (frame.type == 'S') {
                     const auto j = Json::parse(frame.payload, nullptr, false);
                     const bool ok = j.is_object() && grants && grants(j);
-                    (void)platform::write_all(cl.fd, proto::encode_json('S', 0, Json{{"ok", ok}}));
+                    (void)luban::platform::write_all(cl.fd, proto::encode_json('S', 0, Json{{"ok", ok}}));
                     continue;
                 }
                 std::uint32_t global;
@@ -1706,7 +1706,7 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
                 } else {
                     continue;
                 }
-                (void)platform::write_all(agent, proto::encode(frame.type, global, frame.payload));
+                (void)luban::platform::write_all(agent, proto::encode(frame.type, global, frame.payload));
             }
         }
         std::erase_if(clients, [](const Client& cl) { return cl.fd < 0; });
@@ -1717,43 +1717,43 @@ void bridge_(const fs::path& home, std::string_view name, int agent, int listen,
             if (b == brokered.end()) continue;
             int& fd = outputs[k].second == 'D' ? b->second.out : b->second.err;
             if (fd < 0) continue;
-            auto n = platform::read_some(fd, buf);
+            auto n = luban::platform::read_some(fd, buf);
             if (n && *n > 0) {
-                (void)platform::write_all(agent, proto::encode(outputs[k].second, b->first, std::string_view(buf.data(), *n)));
+                (void)luban::platform::write_all(agent, proto::encode(outputs[k].second, b->first, std::string_view(buf.data(), *n)));
                 continue;
             }
             if (outputs[k].second == 'E') {
                 std::vector<int> e{fd};
-                platform::close_fds(e);
+                luban::platform::close_fds(e);
                 fd = -1;
                 continue;
             }
             // Its output ended: the command's end, said with its code.
             int code = 125;
-            if (auto st = platform::wait_process(b->second.pid, true)) code = platform::exit_code(*st);
+            if (auto st = luban::platform::wait_process(b->second.pid, true)) code = luban::platform::exit_code(*st);
             if (b->second.err >= 0)   // what it said last on standard error, first
-                while (auto rest = platform::read_some(b->second.err, buf)) {
+                while (auto rest = luban::platform::read_some(b->second.err, buf)) {
                     if (*rest == 0) break;
-                    (void)platform::write_all(agent, proto::encode('E', b->first, std::string_view(buf.data(), *rest)));
+                    (void)luban::platform::write_all(agent, proto::encode('E', b->first, std::string_view(buf.data(), *rest)));
                 }
             close_brokered(b->second);
-            (void)platform::write_all(agent, proto::encode_json('X', b->first, Json{{"code", code}}));
+            (void)luban::platform::write_all(agent, proto::encode_json('X', b->first, Json{{"code", code}}));
             brokered.erase(b);
         }
         if (bus >= 0 && bus_at < p.size() && (p[bus_at].readable || p[bus_at].closed)) {
-            auto n = platform::read_some(bus, buf);
-            if (n && *n > 0) (void)platform::write_all(agent, proto::encode('L', 0, std::string_view(buf.data(), *n)));
+            auto n = luban::platform::read_some(bus, buf);
+            if (n && *n > 0) (void)luban::platform::write_all(agent, proto::encode('L', 0, std::string_view(buf.data(), *n)));
             else end_bus(true);   // the host's router went: the guest links again
         }
     }
     end_bus(false);
     for (auto& [ch, b] : brokered) {
-        platform::send_signal_group(b.pid, platform::sig::hangup);
+        luban::platform::send_signal_group(b.pid, luban::platform::sig::hangup);
         close_brokered(b);
     }
     std::vector<int> fds{agent, listen};
     for (auto& cl : clients) if (cl.fd >= 0) fds.push_back(cl.fd);
-    platform::close_fds(fds);
+    luban::platform::close_fds(fds);
 }
 
 void cleanup_(const fs::path& home, std::string_view name, const Json& state) {
@@ -1785,17 +1785,17 @@ int supervise_vz_(const fs::path& home, std::string_view name, Json state) {
     plan.network = v.value("network", true);
     for (const auto& sh : v.value("shares", Json::array()))
         plan.shares.push_back({sh.value("tag", std::string{}), sh.value("dir", std::string{}), sh.value("read_only", false)});
-    auto pair = platform::unix_stream_pair();
+    auto pair = luban::platform::unix_stream_pair();
     const auto console = log_dir(home, name) / "console.log";
     { std::ofstream truncate(console, std::ios::trunc); }
-    const int console_fd = platform::open_device(console);
-    const int listen = platform::unix_listen_stream(client_socket_(home, name));
+    const int console_fd = luban::platform::open_device(console);
+    const int listen = luban::platform::unix_listen_stream(client_socket_(home, name));
     if (!pair || listen < 0) return 1;
     plan.agent_fd = (*pair)[1];
     plan.console_fd = console_fd;
-    state["supervisor"] = platform::get_pid();
-    platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
-    platform::ignore_signals({platform::sig::pipe, platform::sig::hangup});
+    state["supervisor"] = luban::platform::get_pid();
+    luban::platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
+    luban::platform::ignore_signals({luban::platform::sig::pipe, luban::platform::sig::hangup});
     std::atomic<bool> alive{true};
     std::map<std::string, std::pair<fs::path, bool>> granted;
     std::mutex granting;
@@ -1816,7 +1816,7 @@ int supervise_vz_(const fs::path& home, std::string_view name, Json state) {
     alive = false;
     relay.join();
     std::vector<int> rest{(*pair)[1], console_fd};
-    platform::close_fds(rest);
+    luban::platform::close_fds(rest);
     cleanup_(home, name, state);
     return rc;
 }
@@ -1829,17 +1829,17 @@ int supervise(const fs::path& home, std::string_view name) {
     std::vector<std::string> q;
     for (const auto& a : state.value("qemu", Json::array())) q.push_back(a.get<std::string>());
     if (q.empty()) return 1;
-    state["supervisor"] = platform::get_pid();
-    platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
+    state["supervisor"] = luban::platform::get_pid();
+    luban::platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
     const auto dir = run_dir(home, name);
     std::error_code ec;
     fs::remove(dir / "agent.sock", ec);
-    platform::ignore_signals({platform::sig::pipe, platform::sig::hangup});
+    luban::platform::ignore_signals({luban::platform::sig::pipe, luban::platform::sig::hangup});
     const auto launch = [](const std::vector<std::string>& argv, const std::map<std::string, std::string>& env) {
-        const int pid = platform::fork_process();
+        const int pid = luban::platform::fork_process();
         if (pid == 0) {
-            platform::exec_path(argv, env);
-            platform::exit_now(127);
+            luban::platform::exec_path(argv, env);
+            luban::platform::exit_now(127);
         }
         return pid;
     };
@@ -1848,26 +1848,26 @@ int supervise(const fs::path& home, std::string_view name) {
     // gets its own. One that does not start is 9p instead.
     std::vector<int> daemons;
     const auto stop_daemons = [&] {
-        for (const int d : daemons) (void)platform::send_signal(d, platform::sig::terminate);
-        for (const int d : daemons) (void)platform::wait_process(d, true);
+        for (const int d : daemons) (void)luban::platform::send_signal(d, luban::platform::sig::terminate);
+        for (const int d : daemons) (void)luban::platform::wait_process(d, true);
         daemons.clear();
     };
     // One daemon, listening (its socket there) within 3 s.
     const auto start_one = [&](const std::vector<std::string>& a) {
         const fs::path sock = a.size() > 2 ? fs::path(a[2]) : fs::path{};
         fs::remove(sock, ec);
-        const int pid = launch(a, platform::environment());
+        const int pid = launch(a, luban::platform::environment());
         if (pid < 0) return false;
         for (int k = 0; k < 60; ++k) {
             if (fs::exists(sock, ec)) {
                 daemons.push_back(pid);
                 return true;
             }
-            if (platform::wait_process(pid, false)) return false;   // it ended: nothing to wait for
+            if (luban::platform::wait_process(pid, false)) return false;   // it ended: nothing to wait for
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
-        (void)platform::send_signal(pid, platform::sig::terminate);
-        (void)platform::wait_process(pid, true);
+        (void)luban::platform::send_signal(pid, luban::platform::sig::terminate);
+        (void)luban::platform::wait_process(pid, true);
         return false;
     };
     const auto start_daemons = [&] {
@@ -1910,26 +1910,26 @@ int supervise(const fs::path& home, std::string_view name) {
         if (state.contains("qemu_software")) state["qemu_software"] = on_9p(state["qemu_software"]);
         state.erase("virtiofsd");
         state["files"] = "9p (virtiofsd did not start: supervisor.log)";
-        platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
+        luban::platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
     }
     int qemu = launch(q, qemu_env_(state.value("gpu_env", Json::array())));
     if (qemu < 0) { stop_daemons(); return 1; }
     int agent = -1;
     for (int i = 0; i < 100 && agent < 0; ++i) {
-        agent = platform::unix_connect_stream(dir / "agent.sock");
+        agent = luban::platform::unix_connect_stream(dir / "agent.sock");
         if (agent >= 0) break;
         // The GL qemu ended before its machine was up -- its display could
         // not draw on the render node (qemu said why, above in this log):
         // the machine in software, its state saying so.
-        if (auto ended = platform::wait_process(qemu, false); ended && state.contains("qemu_software")) {
-            std::println(std::cerr, "luban: the GL qemu ended ({}); starting {} without its GPU", platform::exit_code(*ended), name);
+        if (auto ended = luban::platform::wait_process(qemu, false); ended && state.contains("qemu_software")) {
+            std::println(std::cerr, "luban: the GL qemu ended ({}); starting {} without its GPU", luban::platform::exit_code(*ended), name);
             q.clear();
             for (const auto& a : state["qemu_software"]) q.push_back(a.get<std::string>());
             state.erase("qemu_software");
             state.erase("gpu_env");
             state["qemu"] = q;
             state["gpu"] = "no GPU: the GL qemu could not draw on this host's render node (supervisor.log)";
-            platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
+            luban::platform::write_file_atomic(state_file_(home, name).string(), state.dump(2));
             if (state.contains("virtiofsd")) {
                 stop_daemons();
                 if (!start_daemons()) {
@@ -1937,22 +1937,22 @@ int supervise(const fs::path& home, std::string_view name) {
                     return 1;
                 }
             }
-            qemu = launch(q, platform::environment());
+            qemu = launch(q, luban::platform::environment());
             if (qemu < 0) { stop_daemons(); return 1; }
             i = 0;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    const int listen = platform::unix_listen_stream(client_socket_(home, name));
+    const int listen = luban::platform::unix_listen_stream(client_socket_(home, name));
     if (agent < 0 || listen < 0) {
-        platform::send_signal(qemu, platform::sig::terminate);
-        (void)platform::wait_process(qemu, true);
+        luban::platform::send_signal(qemu, luban::platform::sig::terminate);
+        (void)luban::platform::wait_process(qemu, true);
         stop_daemons();
         return 1;
     }
-    bridge_(home, name, agent, listen, [&] { return !platform::wait_process(qemu, false).has_value(); },
-            [&] { platform::send_signal(qemu, platform::sig::terminate); }, {});
-    (void)platform::wait_process(qemu, true);
+    bridge_(home, name, agent, listen, [&] { return !luban::platform::wait_process(qemu, false).has_value(); },
+            [&] { luban::platform::send_signal(qemu, luban::platform::sig::terminate); }, {});
+    (void)luban::platform::wait_process(qemu, true);
     stop_daemons();
     cleanup_(home, name, state);
     return 0;

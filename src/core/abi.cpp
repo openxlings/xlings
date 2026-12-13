@@ -2,7 +2,7 @@ module xlings.core.abi;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.journal;
 import xlings.core.version_order;
 import xlings.core.home;
@@ -75,7 +75,7 @@ fs::path loader_path(const fs::path& logicalHome, std::string_view tag, const fs
 
 std::map<std::string, std::string> pins(const fs::path& home) {
     std::map<std::string, std::string> out;
-    const auto text = platform::read_file(home / ".xlings.json");
+    const auto text = luban::platform::read_file(home / ".xlings.json");
     if (!text) return out;
     const auto doc = nlohmann::json::parse(*text, nullptr, false);
     if (!doc.is_object()) return out;
@@ -164,7 +164,7 @@ std::vector<std::pair<fs::path, fs::path>> links(const std::vector<Family>& fami
 
 std::expected<Switched, std::string> refresh(const fs::path& reached, std::string_view reason) {
     Switched result;
-    if constexpr (!platform::is_linux) return result;
+    if constexpr (!luban::platform::is_linux) return result;
     // The links of a generation outlive this run: they name the home as it
     // names itself, not as this run reached it (home_identity::own_name).
     const fs::path home = home_identity::own_name(reached);
@@ -229,7 +229,7 @@ std::expected<Switched, std::string> refresh(const fs::path& reached, std::strin
     if (ec) return std::unexpected(std::format("cannot switch {}: {}", current.string(), ec.message()));
     result.changed = true;
 
-    platform::write_file_atomic((home / "abi.json").string(),
+    luban::platform::write_file_atomic((home / "abi.json").string(),
         nlohmann::json{{"generation", next}, {"families", now}}.dump(2) + "\n");
     luban::journal::append_json(home / "logs" / "abi.ndjson",
         {{"ts", luban::journal::utc_now()}, {"generation", next}, {"reason", std::string(reason)},

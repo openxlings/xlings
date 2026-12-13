@@ -1,0 +1,12 @@
+# http: HTTPS fetch and reachability probes over mcpplibs.tinyhttps. It reports the proxy it used
+# through its return value: a library that logs has an opinion about where its caller's output goes.
+[package]
+namespace = "luban"
+name      = "http"
+version   = "0.1.0"
+
+[targets.http]
+kind = "lib"
+
+[dependencies]
+mcpplibs.tinyhttps = "0.2.9"

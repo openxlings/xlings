@@ -11,7 +11,7 @@ import xlings.core.diag;
 import xlings.core.version_order;
 import xlings.core.palette;
 import luban.subos.manifest;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import nlohmann.json;
 import xlings.core.semver;
@@ -170,7 +170,7 @@ void prune_empty_asset_dirs(const fs::path& absolute,
         std::error_code rmEc;
         const auto directory = subosRoot / relative;
         if (!fs::is_directory(fs::symlink_status(directory, rmEc)) || rmEc ||
-            !platform::remove_empty_directory(directory)) break;
+            !luban::platform::remove_empty_directory(directory)) break;
         relative = relative.parent_path();
     }
 }
@@ -582,8 +582,8 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         Config::workspace_installed_mut() = previousInstalled;
         if (metadataTouched) {
             try {
-                if (borrowed) platform::write_file_atomic(versionStatePath.string(), versionDocument->dump(2));
-                platform::write_file_atomic(workspaceStatePath.string(), workspaceDocument->dump(2));
+                if (borrowed) luban::platform::write_file_atomic(versionStatePath.string(), versionDocument->dump(2));
+                luban::platform::write_file_atomic(workspaceStatePath.string(), workspaceDocument->dump(2));
             } catch (const std::exception& error) {
                 log::error("activation metadata recovery failed: {}", error.what());
                 return;
@@ -636,7 +636,7 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
     // get two spellings depending on which path created it, and only one of
     // them dispatches: `shim_dispatch` looks the name up in the workspace,
     // which is keyed by target. `sync_shim_tables` has one spelling.
-    const std::string_view shim_ext = platform::exe_suffix();
+    const std::string_view shim_ext = luban::platform::exe_suffix();
     auto xlings_bin = p.homeDir / "bin" / ("xlings" + std::string(shim_ext));
     if (!fs::exists(xlings_bin)) {
         xlings_bin = p.homeDir / "xlings";

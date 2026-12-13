@@ -1,7 +1,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 
 import mcpplibs.mtest;
@@ -13,7 +13,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-bool read_exact(xlings::platform::TcpStream& connection, std::span<char> output) {
+bool read_exact(luban::platform::TcpStream& connection, std::span<char> output) {
     while (!output.empty()) {
         const auto read = connection.receive(output, std::chrono::seconds(3));
         if (!read || *read == 0) return false;
@@ -23,14 +23,14 @@ bool read_exact(xlings::platform::TcpStream& connection, std::span<char> output)
 }
 
 struct ProxyFixture {
-    xlings::platform::LoopbackListener listener;
+    luban::platform::LoopbackListener listener;
     std::jthread worker;
     std::mutex mutex;
     std::vector<std::string> domains;
     std::atomic<unsigned> connections { 0 };
     std::string error;
     ProxyFixture() {
-        auto opened = xlings::platform::LoopbackListener::open();
+        auto opened = luban::platform::LoopbackListener::open();
         if (!opened) throw std::runtime_error(opened.error());
         listener = std::move(*opened);
         worker = std::jthread([this](std::stop_token stop) {
@@ -106,7 +106,7 @@ E2E SubosNetworkE2E__ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit{"Su
         expect(fatal(eq(proxy.domains.size(), 1)));
         expect(eq(proxy.domains.front(), "must-not-resolve-on-host.invalid"));
     }
-    auto host = xlings::platform::LoopbackListener::open();
+    auto host = luban::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(host))) << host.error();
     // Clearing ALL_PROXY/NO_PROXY changes client behavior, not the namespace.
     const auto refused = box.home.xlings({"subos", "exec", "box", "--", "/usr/bin/curl", "--noproxy", "*",

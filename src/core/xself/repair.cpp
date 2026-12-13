@@ -2,7 +2,7 @@ module xlings.core.xself.repair;
 
 import std;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xself {
 
@@ -16,29 +16,29 @@ bool is_shell_safe_token(std::string_view s) {
 }
 
 std::string running_client() {
-    const auto self = platform::get_executable_path();
+    const auto self = luban::platform::get_executable_path();
     if (self.empty()) return "xlings";
-    return platform::shell_quote(self.string());
+    return luban::platform::shell_quote(self.string());
 }
 
 std::string quiet_suffix() {
-    return std::format(" <{0} >{0} 2>&1", platform::null_device());
+    return std::format(" <{0} >{0} 2>&1", luban::platform::null_device());
 }
 
 std::string logged_suffix(const std::filesystem::path& log) {
     std::error_code ec;
     std::filesystem::create_directories(log.parent_path(), ec);
-    return std::format(" <{} >>{} 2>&1", platform::null_device(), platform::shell_quote(log.string()));
+    return std::format(" <{} >>{} 2>&1", luban::platform::null_device(), luban::platform::shell_quote(log.string()));
 }
 
 int run_unattended(const std::string& cmd, std::optional<std::chrono::seconds> limit) {
     const char* before = std::getenv("XLINGS_AGENT_MODE");
     const std::optional<std::string> saved = before ? std::optional<std::string>(before) : std::nullopt;
-    platform::set_env_variable("XLINGS_AGENT_MODE", "1");
-    const int rc = platform::run_shell_unattended(
+    luban::platform::set_env_variable("XLINGS_AGENT_MODE", "1");
+    const int rc = luban::platform::run_shell_unattended(
         cmd, limit ? std::optional<std::chrono::milliseconds>(*limit) : std::nullopt);
-    if (saved) platform::set_env_variable("XLINGS_AGENT_MODE", *saved);
-    else platform::unset_env_variable("XLINGS_AGENT_MODE");
+    if (saved) luban::platform::set_env_variable("XLINGS_AGENT_MODE", *saved);
+    else luban::platform::unset_env_variable("XLINGS_AGENT_MODE");
     return rc;
 }
 

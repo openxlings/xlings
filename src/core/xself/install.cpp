@@ -8,11 +8,11 @@ import xlings.core.home;
 import xlings.core.home_config;
 import xlings.core.xvm.lock;
 import nlohmann.json;
-import xlings.libs.tinyhttps;
+import luban.http;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.runtime;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import xlings.core.utils;
 import xlings.core.version_order;
@@ -28,7 +28,7 @@ std::string read_version_from_json(const fs::path& homeDir) {
     auto conf = homeDir / ".xlings.json";
     if (!fs::exists(conf)) return "";
     try {
-        auto content = platform::read_file_to_string(conf.string());
+        auto content = luban::platform::read_file_to_string(conf.string());
         auto j = nlohmann::json::parse(content, nullptr, false);
         if (!j.is_discarded() && j.contains("version") && j["version"].is_string()) {
             auto v = j["version"].get<std::string>();
@@ -51,7 +51,7 @@ std::optional<std::string> normalize_mirror_(std::string mirror) {
 std::string read_mirror_from_json_(const fs::path& configPath) {
     if (!fs::exists(configPath)) return {};
     try {
-        auto content = platform::read_file_to_string(configPath.string());
+        auto content = luban::platform::read_file_to_string(configPath.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (!json.is_discarded() && json.is_object() &&
             json.contains("mirror") && json["mirror"].is_string()) {
@@ -88,10 +88,10 @@ std::string detect_install_mirror_() {
     // *index* host — which on some China-mobile / Termux links is throttled even
     // though gitcode.com is fine, so GLOBAL was wrongly kept and every xim
     // download then stalled on the unreachable github.)
-    auto globalLatencySec = tinyhttps::probe_latency("https://github.com", timeoutMs);
+    auto globalLatencySec = luban::http::probe_latency("https://github.com", timeoutMs);
     log::println("[xlings:self] https://github.com: {} ms", to_latency_ms_text(globalLatencySec));
 
-    auto cnLatencySec = tinyhttps::probe_latency("https://gitcode.com", timeoutMs);
+    auto cnLatencySec = luban::http::probe_latency("https://gitcode.com", timeoutMs);
     log::println("[xlings:self] https://gitcode.com: {} ms", to_latency_ms_text(cnLatencySec));
 
     // Pick CN when its resource host is reachable AND GitHub is either
@@ -141,14 +141,14 @@ void configure_install_mirror_(const fs::path& targetHome,
     nlohmann::json json = nlohmann::json::object();
     if (fs::exists(configPath)) {
         try {
-            auto content = platform::read_file_to_string(configPath.string());
+            auto content = luban::platform::read_file_to_string(configPath.string());
             auto parsed = nlohmann::json::parse(content, nullptr, false);
             if (!parsed.is_discarded() && parsed.is_object()) json = std::move(parsed);
         } catch (...) {}
     }
 
     set_mirror_fields_(json, mirror);
-    platform::write_string_to_file(configPath.string(), json.dump(2));
+    luban::platform::write_string_to_file(configPath.string(), json.dump(2));
     restamp_versions_db_if_equal(targetHome, json);
     log::println("[xlings:self] mirror: {}", mirror);
 }
@@ -161,11 +161,11 @@ bool is_under_temp_dir(const fs::path& p) {
     if (s.find("xlings-install") != std::string::npos) return true;
     if (s.find("/tmp/") == 0 || s.find("/tmp") == 0) return true;
     // macOS: /var/folders/... is system temp; canonical paths may use /private/var
-    if (platform::is_macos && (s.find("/var/folders/") != std::string::npos ||
+    if (luban::platform::is_macos && (s.find("/var/folders/") != std::string::npos ||
                                s.find("/private/var/folders/") != std::string::npos))
         return true;
     // Windows: match path segments /Temp/ or /Tmp/ (GetTempPath uses these)
-    if (platform::is_windows && (s.find("/Temp/") != std::string::npos || s.find("/Tmp/") != std::string::npos ||
+    if (luban::platform::is_windows && (s.find("/Temp/") != std::string::npos || s.find("/Tmp/") != std::string::npos ||
                                  s.find("/temp/") != std::string::npos || s.find("/tmp/") != std::string::npos))
         return true;
     for (const char* env : {"TMPDIR", "TEMP", "TMP", "RUNNER_TEMP"}) {
@@ -176,7 +176,7 @@ bool is_under_temp_dir(const fs::path& p) {
             if (prefixSlash.back() != '/') prefixSlash += '/';
             if (s.starts_with(prefixSlash) || s == prefix) return true;
             // macOS: /var resolves to /private/var; canonical paths may have /private prefix
-            if (platform::is_macos && prefix.starts_with("/var/") && s.starts_with("/private" + prefixSlash))
+            if (luban::platform::is_macos && prefix.starts_with("/var/") && s.starts_with("/private" + prefixSlash))
                 return true;
         }
     }
@@ -192,7 +192,7 @@ fs::path detect_source_dir() {
         return fs::weakly_canonical(cwd);
     }
 
-    auto exe = platform::get_executable_path();
+    auto exe = luban::platform::get_executable_path();
     if (exe.empty()) return {};
     auto binDir = exe.parent_path();
     auto candidate = binDir.parent_path();
@@ -220,8 +220,8 @@ fs::path detect_existing_home() {
         }
         return absolute.lexically_normal();
     }
-    auto [rc, out] = platform::run_command_capture(
-        platform::is_windows ? "where xlings 2>nul" : "command -v xlings 2>/dev/null");
+    auto [rc, out] = luban::platform::run_command_capture(
+        luban::platform::is_windows ? "where xlings 2>nul" : "command -v xlings 2>/dev/null");
     (void)rc;
     // "where"/"command -v" may return multiple lines; use first valid path
     auto lines = utils::split_string(out, '\n');
@@ -243,13 +243,13 @@ fs::path detect_existing_home() {
 }
 
 fs::path default_home() {
-    return fs::path(platform::get_home_dir()) / ".xlings";
+    return fs::path(luban::platform::get_home_dir()) / ".xlings";
 }
 
 void copy_directory_contents(const fs::path& src, const fs::path& dst) {
     std::error_code ec;
     fs::create_directories(dst, ec);
-    for (auto& entry : platform::dir_entries(src)) {
+    for (auto& entry : luban::platform::dir_entries(src)) {
         auto target = dst / entry.path().filename();
         if (entry.is_directory()) {
             fs::copy(entry.path(), target,
@@ -279,7 +279,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
     fs::path rcHome(subos::door::target_home());
 
     std::vector<fs::path> profiles;
-    if constexpr (platform::is_macos) {
+    if constexpr (luban::platform::is_macos) {
         profiles = {
             rcHome / ".zshrc",
             rcHome / ".bashrc",
@@ -296,14 +296,14 @@ void setup_posix_profiles_(const fs::path& homeDir) {
     bool added = false;
     for (auto& prof : profiles) {
         if (!fs::exists(prof)) continue;
-        auto content = platform::read_file_to_string(prof.string());
+        auto content = luban::platform::read_file_to_string(prof.string());
         if (content.find("xlings-profile") != std::string::npos) {
             log::debug("[xlings:self] profile ok ({})", prof.filename().string());
             added = true;
             break;
         }
         std::string appendStr = "\n# xlings\n" + sourceLine + "\n";
-        platform::write_string_to_file(prof.string(), content + appendStr);
+        luban::platform::write_string_to_file(prof.string(), content + appendStr);
         // If we ran via sudo, hand the rc file back to its real owner.
         subos::door::give_to_invoker(prof, /*tree=*/false);
         log::println("[xlings:self] added profile ({})", prof.filename().string());
@@ -314,13 +314,13 @@ void setup_posix_profiles_(const fs::path& homeDir) {
     auto fishConfig = rcHome / ".config" / "fish" / "config.fish";
     auto fishSourceLine = "test -f \"" + profileFish.string() + "\"; and source \"" + profileFish.string() + "\"";
     if (fs::exists(fishConfig) ||
-        platform::run_command_capture("command -v fish 2>/dev/null").first == 0) {
+        luban::platform::run_command_capture("command -v fish 2>/dev/null").first == 0) {
         fs::create_directories(fishConfig.parent_path());
         std::string fishContent;
         if (fs::exists(fishConfig))
-            fishContent = platform::read_file_to_string(fishConfig.string());
+            fishContent = luban::platform::read_file_to_string(fishConfig.string());
         if (fishContent.find("xlings-profile") == std::string::npos) {
-            platform::write_string_to_file(fishConfig.string(),
+            luban::platform::write_string_to_file(fishConfig.string(),
                                            fishContent + "\n# xlings\n" + fishSourceLine + "\n");
             log::println("[xlings:self] added profile (config.fish)");
         } else {
@@ -347,8 +347,8 @@ void setup_posix_profiles_(const fs::path& homeDir) {
         if (fs::exists(rcHome, ec) && !ec) {
             try {
                 std::string content;
-                if (fs::exists(prof)) content = platform::read_file_to_string(prof.string());
-                platform::write_string_to_file(prof.string(),
+                if (fs::exists(prof)) content = luban::platform::read_file_to_string(prof.string());
+                luban::platform::write_string_to_file(prof.string(),
                                                content + "\n# xlings\n" + sourceLine + "\n");
                 subos::door::give_to_invoker(prof, /*tree=*/false);
                 created = true;
@@ -372,7 +372,7 @@ void setup_windows_profiles_(const fs::path& homeDir) {
         "[System.Environment]::SetEnvironmentVariable('XLINGS_HOME','"
         + homeDir.string() + "','User');"
         "Write-Host 'XLINGS_HOME updated'\"";
-    platform::exec(setHomeCmd);
+    luban::platform::exec(setHomeCmd);
 
     std::string checkCmd = "powershell -NoProfile -Command \""
         "$p=[System.Environment]::GetEnvironmentVariable('Path','User');"
@@ -381,7 +381,7 @@ void setup_windows_profiles_(const fs::path& homeDir) {
         + xlingsBin.string() + ";'+$p,'User');"
         "Write-Host 'PATH updated'"
         "}else{Write-Host 'PATH already set'}\"";
-    platform::exec(checkCmd);
+    luban::platform::exec(checkCmd);
 
     // Hook every PowerShell host on the box, not just the one xlings happens
     // to shell out to. Windows PowerShell 5.1 and PowerShell 7+ read different
@@ -396,7 +396,7 @@ void setup_windows_profiles_(const fs::path& homeDir) {
     auto probes = shell_profile::probe_hosts(
         shell_profile::kPowerShellHosts,
         [](const std::string& cmd) {
-            auto result = platform::run_command_capture(cmd);
+            auto result = luban::platform::run_command_capture(cmd);
             log::debug("[xlings:self] probe: {} -> rc={} out={}",
                        cmd, result.first, result.second);
             return result;
@@ -443,7 +443,7 @@ void setup_windows_profiles_(const fs::path& homeDir) {
 }
 
 void setup_shell_profiles(const fs::path& homeDir) {
-    if constexpr (platform::is_windows) setup_windows_profiles_(homeDir);
+    if constexpr (luban::platform::is_windows) setup_windows_profiles_(homeDir);
     else setup_posix_profiles_(homeDir);
 }
 
@@ -800,7 +800,7 @@ int cmd_install(EventStream& stream) {
     //    anything a person kept under XLINGS_HOME went with each upgrade --
     //    an upgrade `quick_install` runs without asking.
     std::set<std::string> shipped;
-    for (auto& entry : platform::dir_entries(srcDir)) {
+    for (auto& entry : luban::platform::dir_entries(srcDir)) {
         shipped.insert(entry.path().filename().string());
     }
     // A home's state lock and its owner sidecar are that home's live runtime
@@ -814,7 +814,7 @@ int cmd_install(EventStream& stream) {
     };
     for (const auto& name : lockFiles) shipped.erase(name);
     if (fs::exists(targetHome)) {
-        for (auto& entry : platform::dir_entries(targetHome)) {
+        for (auto& entry : luban::platform::dir_entries(targetHome)) {
             auto name = entry.path().filename().string();
             if (name == "subos") {
                 if (!overwriteDataSubos || !overwriteConfirmed) continue;
@@ -859,7 +859,7 @@ int cmd_install(EventStream& stream) {
     }
 
     // 2. Copy from release, skip data/subos when target already has them; merge subos static parts if exists
-    for (auto& entry : platform::dir_entries(srcDir)) {
+    for (auto& entry : luban::platform::dir_entries(srcDir)) {
         auto name = entry.path().filename().string();
         if (lockFiles.contains(name)) continue;
         if (name == "data") {
@@ -894,11 +894,11 @@ int cmd_install(EventStream& stream) {
         auto configPath = targetHome / ".xlings.json";
         if (fs::exists(configPath) && !pkgVersion.empty()) {
             try {
-                auto content = platform::read_file_to_string(configPath.string());
+                auto content = luban::platform::read_file_to_string(configPath.string());
                 auto json = nlohmann::json::parse(content, nullptr, false);
                 if (!json.is_discarded() && json.is_object()) {
                     json["version"] = "v" + pkgVersion;
-                    platform::write_string_to_file(configPath.string(), json.dump(2));
+                    luban::platform::write_string_to_file(configPath.string(), json.dump(2));
                     restamp_versions_db_if_equal(targetHome, json);
                 }
             } catch (...) {}
@@ -948,7 +948,7 @@ int cmd_install(EventStream& stream) {
     }
 
     // 4. Fix permissions (platform-dispatched)
-    platform::make_files_executable(targetHome / "bin");
+    luban::platform::make_files_executable(targetHome / "bin");
 
     // 5. Materialize a complete home layout even if the source package is minimal.
     if (!ensure_home_layout(targetHome)) {
@@ -958,22 +958,22 @@ int cmd_install(EventStream& stream) {
 
     setup_shell_profiles(targetHome);
 
-    auto verifyBin = targetHome / "bin" / ("xlings" + std::string(platform::exe_suffix()));
+    auto verifyBin = targetHome / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
     if (fs::exists(verifyBin)) {
-        auto [rc, out] = platform::run_command_capture(
+        auto [rc, out] = luban::platform::run_command_capture(
             "\"" + verifyBin.string() + "\" -h");
         if (rc != 0)
             log::warn("[xlings:self] verification failed");
     }
 
-    if (platform::is_linux && fs::exists(verifyBin)) {
-        platform::set_env_variable("XLINGS_HOME", targetHome.string());
+    if (luban::platform::is_linux && fs::exists(verifyBin)) {
+        luban::platform::set_env_variable("XLINGS_HOME", targetHome.string());
         auto binDir = (luban::subos::HomeView{targetHome}.instance("current") / "bin").string();
         auto existingPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
-        platform::set_env_variable("PATH", binDir + platform::path_separator() + existingPath);
+        luban::platform::set_env_variable("PATH", binDir + luban::platform::path_separator() + existingPath);
 
         log::println("[xlings:self] installing patchelf (runtime dependency) ...");
-        auto rc = platform::exec("xlings install xim:patchelf@0.18.0 -y -g");
+        auto rc = luban::platform::exec("xlings install xim:patchelf@0.18.0 -y -g");
         if (rc != 0) {
             log::warn("[xlings:self] patchelf install failed (rc={})", rc);
             log::warn("  hint: run manually: xlings install xim:patchelf@0.18.0 -y");
@@ -989,7 +989,7 @@ int cmd_install(EventStream& stream) {
     std::println("\n[xlings:self] install: {} ({}) - ok", targetHome.string(), pkgVersion);
     std::println("");
     std::println("  run 'xlings -h' to get started");
-    if constexpr (platform::is_posix) std::println("  restart shell or: source ~/.bashrc");
+    if constexpr (luban::platform::is_posix) std::println("  restart shell or: source ~/.bashrc");
     else std::println("  restart terminal to refresh PATH");
     std::println("");
     return 0;

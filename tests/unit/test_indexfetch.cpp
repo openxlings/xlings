@@ -1,7 +1,7 @@
 import std;
 import xlings.core.xim.indexfetch;
 import xlings.core.config;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 import xlings.test.support;
@@ -287,7 +287,7 @@ UTest ReconcileIndexTemps__RecoversOrphanSweepsDeadKeepsLive{"ReconcileIndexTemp
     { std::ofstream(leaked / "scratch") << "x"; }
 
     // Case 3: staging owned by THIS (live) process — must be preserved.
-    auto live = data / ("xim-pkgindex.tmp." + std::to_string(xlings::platform::get_pid()));
+    auto live = data / ("xim-pkgindex.tmp." + std::to_string(luban::platform::get_pid()));
     fs::create_directories(live);
 
     reconcile_index_temps(data);

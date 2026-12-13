@@ -1,15 +1,15 @@
 module xlings.core.xim.payload;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.core.config;
 import xlings.core.log;
 
 namespace xlings::xim {
 
 std::string_view host_platform_tag() {
-    if constexpr (platform::is_windows) return "windows";
-    else if constexpr (platform::is_macos) return "macosx";
+    if constexpr (luban::platform::is_windows) return "windows";
+    else if constexpr (luban::platform::is_macos) return "macosx";
     else return "linux";
 }
 
@@ -38,7 +38,7 @@ bool payload_has_content(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return false;
-    for (const auto& entry : platform::dir_entries(dir)) {
+    for (const auto& entry : luban::platform::dir_entries(dir)) {
         if (entry.path().filename().string() != kPayloadStampFile) return true;
     }
     return false;
@@ -128,7 +128,7 @@ PayloadPlatform classify_payload_content(const std::filesystem::path& dir) {
     const auto probeDir = fs::is_directory(dir / "bin", ec) ? dir / "bin" : dir;
     int examined = 0;
     bool sawForeign = false;
-    for (const auto& entry : platform::dir_entries(probeDir)) {
+    for (const auto& entry : luban::platform::dir_entries(probeDir)) {
         if (examined >= 8) break;
         std::error_code fec;
         if (!fs::is_regular_file(entry.path(), fec)) continue;
@@ -155,7 +155,7 @@ PayloadPlatform classify_payload_platform(const std::filesystem::path& dir) {
         // 'std::map'") whose error message names an unrelated module. The
         // stamp is written by write_payload_stamp below and has exactly one
         // shape, so a scan for the field is sufficient and total.
-        auto content = platform::read_file_to_string(stamp.string());
+        auto content = luban::platform::read_file_to_string(stamp.string());
         if (auto key = content.find("\"os\""); key != std::string::npos) {
             auto colon = content.find(':', key);
             auto open = colon == std::string::npos
@@ -187,7 +187,7 @@ bool stamped_incomplete(const std::filesystem::path& dir) {
     std::error_code ec;
     const auto stamp = dir / std::filesystem::path(kPayloadStampFile);
     if (!fs::is_regular_file(stamp, ec)) return false;
-    const auto content = platform::read_file_to_string(stamp.string());
+    const auto content = luban::platform::read_file_to_string(stamp.string());
     const auto key = content.find("\"incomplete\"");
     if (key == std::string::npos) return false;
     const auto colon = content.find(':', key);
@@ -204,7 +204,7 @@ int stamped_registration_count(const std::filesystem::path& dir) {
     // Scanned by hand, like classify_payload_platform above and for the same
     // reason: instantiating the JSON parser in this module trips a GCC 16
     // modules failure that names an unrelated module.
-    const auto content = platform::read_file_to_string(stamp.string());
+    const auto content = luban::platform::read_file_to_string(stamp.string());
     const auto key = content.find("\"registered\"");
     if (key == std::string::npos) return kRegisteredUnrecorded;
     const auto colon = content.find(':', key);
@@ -227,7 +227,7 @@ int stamped_revision(const std::filesystem::path& dir) {
     const auto stamp = dir / std::filesystem::path(kPayloadStampFile);
     if (!fs::is_regular_file(stamp, ec)) return kRevisionUnrecorded;
     // Scanned by hand, for the reason given at classify_payload_platform.
-    const auto content = platform::read_file_to_string(stamp.string());
+    const auto content = luban::platform::read_file_to_string(stamp.string());
     const auto key = content.find("\"revision\"");
     if (key == std::string::npos) return 0;
     const auto colon = content.find(':', key);
@@ -263,7 +263,7 @@ void write_payload_stamp(const std::filesystem::path& dir, std::string_view vers
     }
     text += std::format(",\n  \"revision\": {}", std::max(revision, 0));
     text += "\n}\n";
-    platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / std::filesystem::path(kPayloadStampFile)).string(), text);
 }
 
@@ -303,7 +303,7 @@ void write_payload_failure_marker(const std::filesystem::path& dir,
         "  \"xlings_version\": \"{}\",\n  \"incomplete\": true,\n"
         "  \"reason\": \"{}\"\n}}\n",
         host_platform_tag(), version, Info::VERSION, safe);
-    platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (dir / std::filesystem::path(kPayloadStampFile)).string(), text);
 }
 
@@ -480,7 +480,7 @@ RemoveOutcome settle_removal(const fs::path& root, std::string_view version) {
 // ── replacing a payload that is installed but stale ──────────────────
 
 fs::path stale_payload_parking(const fs::path& payloadDir) {
-    const auto pid = std::to_string(platform::get_pid());
+    const auto pid = std::to_string(luban::platform::get_pid());
     fs::path base;
     for (auto dir = payloadDir; dir.has_relative_path(); dir = dir.parent_path()) {
         if (dir.filename() == "xpkgs") {
@@ -551,7 +551,7 @@ void write_parked_payload_marker(const fs::path& parkedDir,
     // destination, so a crash mid-write leaves either no marker (the usual
     // case, nothing was here before) or the complete one -- never a torn
     // file `read_parked_payload_marker` could misparse as valid.
-    platform::write_file_atomic(parked_marker_path(parkedDir).string(), text);
+    luban::platform::write_file_atomic(parked_marker_path(parkedDir).string(), text);
 }
 
 std::optional<ParkedPayloadMarker> read_parked_payload_marker(
@@ -559,7 +559,7 @@ std::optional<ParkedPayloadMarker> read_parked_payload_marker(
     std::error_code ec;
     const auto markerPath = parked_marker_path(parkedDir);
     if (!fs::is_regular_file(markerPath, ec)) return std::nullopt;
-    const auto content = platform::read_file_to_string(markerPath.string());
+    const auto content = luban::platform::read_file_to_string(markerPath.string());
 
     const auto pdKey = content.find("\"payload_dir\"");
     if (pdKey == std::string::npos) return std::nullopt;
@@ -614,7 +614,7 @@ int recover_parked_payloads(const fs::path& staleRoot) {
 
         auto marker = read_parked_payload_marker(parked);
         if (!marker) continue;   // nothing says this one is ours to touch
-        if (platform::is_process_alive(marker->pid)) continue;   // still running
+        if (luban::platform::is_process_alive(marker->pid)) continue;   // still running
 
         std::error_code oec;
         const bool originalMissing = !fs::exists(marker->payloadDir, oec);
@@ -667,7 +667,7 @@ set_aside_payload(const fs::path& payloadDir) {
     // Written before the rename below, not after: the marker's entire
     // reason to exist is to survive a crash that lands between the two, and
     // a marker written afterward could not do that.
-    write_parked_payload_marker(parked, payloadDir, platform::get_pid());
+    write_parked_payload_marker(parked, payloadDir, luban::platform::get_pid());
     ec.clear();
     fs::rename(payloadDir, parked, ec);
     if (ec) {
@@ -840,7 +840,7 @@ std::vector<std::string> imported_libs(std::string_view text, const std::filesys
             out.push_back(name);
             // Read, or the closure is not known: the failure is the caller's
             // (a kept index with a hole would fail only at the removal).
-            texts.push_back(platform::read_file_to_string(file.string()));
+            texts.push_back(luban::platform::read_file_to_string(file.string()));
         }
     }
     std::ranges::sort(out);
@@ -854,7 +854,7 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto kept = payload / fs::path(kKeptIndexDir);
-    const auto staging = payload / std::format("{}.new-{}", kKeptIndexDir, platform::get_pid());
+    const auto staging = payload / std::format("{}.new-{}", kKeptIndexDir, luban::platform::get_pid());
     fs::remove_all(staging, ec);
     // What else .xpkg/ holds is not the kept index's (the completion adapters,
     // written when the package was registered): it goes with it, moved rather
@@ -868,7 +868,7 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
     try {
         const auto recipe = staging / "pkgs" / rel;
         fs::create_directories(recipe.parent_path());
-        platform::write_file_atomic(recipe.string(), std::string(text));
+        luban::platform::write_file_atomic(recipe.string(), std::string(text));
         for (const auto& lib : imported_libs(text, indexLibs)) {
             const auto from = indexLibs / (lib + ".lua");
             fs::create_directories(staging / "libs");
@@ -891,7 +891,7 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
     // Replaced by renames, so that a whole copy is in place at every step: the
     // previous one is set aside, the new one takes its name, and only then is
     // the previous one removed (what a failed removal leaves is a sibling).
-    const auto previous = payload / std::format("{}.old-{}", kKeptIndexDir, platform::get_pid());
+    const auto previous = payload / std::format("{}.old-{}", kKeptIndexDir, luban::platform::get_pid());
     fs::remove_all(previous, ec);
     const bool had = fs::exists(kept, ec);
     if (ec) {

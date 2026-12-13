@@ -3,14 +3,14 @@ module xlings.runtime.capability;
 import std;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 
 
 // ── out-of-line class members ──────────────────────────────────
 
 namespace xlings::capability {
 
-auto Capability::execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result {
+auto Capability::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
     return execute(std::move(params), stream);
 }
 

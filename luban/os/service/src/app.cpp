@@ -4,8 +4,8 @@ module luban.service;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import luban.opencaps;
 
 namespace luban::service {
@@ -50,7 +50,7 @@ std::expected<AppCapabilities, std::string> app_capabilities(const fs::path& hom
     const auto stamp = stamp_(app);
     std::error_code ec;
     if (fs::is_regular_file(cache, ec)) {
-        auto kept = nlohmann::json::parse(xlings::platform::read_file_to_string(cache.string()), nullptr, false);
+        auto kept = nlohmann::json::parse(luban::platform::read_file_to_string(cache.string()), nullptr, false);
         if (kept.is_object() && kept.value("path", "") == app.string() && kept.value("stamp", "") == stamp)
             if (auto a = parse_(kept.value("answer", nlohmann::json()))) return a;
     }
@@ -58,7 +58,7 @@ std::expected<AppCapabilities, std::string> app_capabilities(const fs::path& hom
     // version there and stops, before it opens a window.
     std::string out;
     const auto deadline = Clock::now() + std::chrono::seconds(5);
-    const int rc = xlings::platform::stream::run(
+    const int rc = luban::platform::stream::run(
         {app.string(), "__capabilities", "--json", "--version"},
         [&](std::string_view stream, std::string_view chunk) { if (stream == "stdout" && out.size() < 65536) out.append(chunk); },
         [&] { return Clock::now() > deadline; });
@@ -74,7 +74,7 @@ std::expected<AppCapabilities, std::string> app_capabilities(const fs::path& hom
     if (!a) return a;
     fs::create_directories(cache.parent_path(), ec);
     try {
-        xlings::platform::write_file_atomic(
+        luban::platform::write_file_atomic(
             cache.string(), nlohmann::json{{"path", app.string()}, {"stamp", stamp}, {"answer", j}}.dump() + "\n");
     } catch (...) {}   // derived: asked again next time
     return a;

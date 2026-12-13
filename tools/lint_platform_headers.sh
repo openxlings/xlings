@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# System headers live in modules/platform (AGENTS.md "Platform code lives in
-# xlings.platform"). Everything else asks it: a header here means a second,
+# System headers live in base/platform (AGENTS.md "Platform code lives in
+# luban.platform"). Everything else asks it: a header here means a second,
 # private copy of an OS call -- the shape this rule removes.
 #
 # Allowed outside it:
@@ -14,20 +14,20 @@ cd "$(dirname "$0")/.."
 pattern='#[[:space:]]*include[[:space:]]*<(unistd|fcntl|poll|sched|signal|csignal|cerrno|cstring|cstddef|dirent|pwd|grp|termios|pty|spawn|crt_externs|io|windows|winsock2|ws2tcpip|sys/[^>]+|linux/[^>]+|mach/[^>]+)(\.h)?>|#[[:space:]]*include[[:space:]]*<time\.h>'
 # base/ and luban/ too; a base library's unit for one target (base/{subos,hostdoor,libs}/*/src/{posix,linux,macos,windows}.cpp:
 # luban.hostdoor.host) is the library's,
-# since base is used without xlings.platform, and so is a library's binding to
+# since base is used without luban.platform, and so is a library's binding to
 # its platform (luban/{hal,adapters,libs}/*/src/native/, a service's base/services/*/src/backend/), a hypervisor's binding
 # (luban/os/vm/src/native/) and the desktop's Wayland binding (luban/xdesk/*/src/native/: the descriptors
 # libwayland and wlroots take, design 2026-12-12 D63).
 hits="$(grep -rnE "$pattern" src modules apps base luban --include='*.cpp' --include='*.cppm' \
-        | grep -v '^modules/platform/' | grep -v '^luban/tests/' \
+        | grep -v '^base/platform/' | grep -v '^luban/tests/' \
         | grep -vE '^base/(subos|hostdoor|libs)/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
         | grep -vE '^luban/(hal|adapters|libs)/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
         | grep -vE '^luban/xdesk/[^/]+/src/native/' \
         | grep -v '^luban/os/vm/src/native/' || true)"
 if [[ -n "$hits" ]]; then
-    echo "platform headers outside modules/platform:"
+    echo "platform headers outside base/platform:"
     echo "$hits" | sed 's/^/  /'
-    echo "add what is needed to xlings.platform (a partition under modules/platform/src/<area>/)"
+    echo "add what is needed to luban.platform (a partition under base/platform/src/<area>/)"
     exit 1
 fi
-echo "platform headers lint: PASS (system headers only in modules/platform)"
+echo "platform headers lint: PASS (system headers only in base/platform)"

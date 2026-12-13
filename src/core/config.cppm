@@ -3,7 +3,7 @@ export module xlings.core.config;
 import std;
 
 import nlohmann.json;
-import xlings.libs.tinyhttps;
+import luban.http;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.home;

@@ -2,7 +2,7 @@ module xlings.i18n;
 
 import std;
 import luban.i18n;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::i18n {
 

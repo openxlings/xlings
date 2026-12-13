@@ -2,7 +2,7 @@ module xlings.core.view.declaration;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import tomlplusplus;
 
 namespace xlings::view {
@@ -122,7 +122,7 @@ void push_(toml::array& into, const Json& value) {
 std::expected<Declaration, std::string> read(const fs::path& file, Declares of) {
     std::string content;
     try {
-        content = platform::read_file_to_string(file.string());
+        content = luban::platform::read_file_to_string(file.string());
     } catch (const std::exception& e) {
         return std::unexpected(std::format("{} could not be read: {}", file.string(), e.what()));
     }

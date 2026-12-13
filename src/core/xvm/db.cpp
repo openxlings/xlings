@@ -3,7 +3,7 @@ module xlings.core.xvm.db;
 import std;
 import xlings.core.xvm.types;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.home_identity;
 
 namespace xlings::xvm {
@@ -583,7 +583,7 @@ std::string normalize_subos_paths(const std::string& text,
     };
     auto path_equal = [](std::string_view a, std::string_view b) {
         // Windows compares paths case-insensitively and treats / and \ alike.
-        if constexpr (platform::is_windows) {
+        if constexpr (luban::platform::is_windows) {
             if (a.size() != b.size()) return false;
             auto fold = [](char c) -> char {
                 if (c == '\\') return '/';

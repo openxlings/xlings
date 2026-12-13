@@ -31,7 +31,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[3]
 # Every tree that holds this project's own C++ -- NOT just `src`.
 #
-# `platform` moved to `modules/platform` and it is the main place <windows.h>
+# `platform` moved to `base/platform` and it is the main place <windows.h>
 # is included. A scanner rooted at `src` alone would have gone on printing
 # "ok (N modules)" while checking none of them: fewer files found reads
 # exactly like fewer violations. Roots that do not exist are skipped, so this
@@ -88,7 +88,7 @@ if failures:
     for f in failures:
         print(f"  {f}", file=sys.stderr)
     print("\n  Add \"-DNOMINMAX\" to the package's [target.windows.build] cxxflags, as "
-          "modules/platform/mcpp.toml does.", file=sys.stderr)
+          "base/platform/mcpp.toml does.", file=sys.stderr)
     sys.exit(1)
 
 print(f"windows header hygiene: ok ({checked} module(s) include <windows.h>, "

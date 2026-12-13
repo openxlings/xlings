@@ -1,16 +1,16 @@
 module luban.compat;
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 namespace luban::compat {
 
 OldWindows unregistered_luban_os(std::span<const int> registered) {
-    namespace platform = xlings::platform;
+    namespace platform = luban::platform;
     OldWindows out;
-    out.looked = platform::can_list_processes();
-    const int self = platform::current_pid();
-    for (const auto& p : platform::own_processes()) {
+    out.looked = luban::platform::can_list_processes();
+    const int self = luban::platform::current_pid();
+    for (const auto& p : luban::platform::own_processes()) {
         if (p.pid == self || std::ranges::find(registered, p.pid) != registered.end()) continue;
         const auto exe = p.exe.filename().string();
         const auto arg0 = p.argv.empty() ? std::string{} : std::filesystem::path(p.argv[0]).filename().string();

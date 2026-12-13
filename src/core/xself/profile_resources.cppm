@@ -42,7 +42,7 @@ export module xlings.core.xself.profile_resources;
 
 import std;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xself::profile_resources {
 
@@ -488,10 +488,10 @@ export bool write_profile(const std::filesystem::path& home_dir, const std::file
         // time): staged and renamed over.
         if (!fs::exists(path, ec)) {
             fs::create_directories(path.parent_path(), ec);
-            platform::write_file_atomic(path.string(), std::string(content));
+            luban::platform::write_file_atomic(path.string(), std::string(content));
             return true;
         }
-        const auto existing = platform::read_file_to_string(path.string());
+        const auto existing = luban::platform::read_file_to_string(path.string());
         const auto version = profile_version(existing);
         if (version == kVersion) return true;
         // The marker is the file's own text: only its name characters name
@@ -503,9 +503,9 @@ export bool write_profile(const std::filesystem::path& home_dir, const std::file
                           std::format("{}.v{}", path.filename().string(), tag.empty() ? "1" : tag);
         if (existing != content) {
             fs::create_directories(kept.parent_path(), ec);
-            platform::write_file_atomic(kept.string(), existing);
+            luban::platform::write_file_atomic(kept.string(), existing);
         }
-        platform::write_file_atomic(path.string(), std::string(content));
+        luban::platform::write_file_atomic(path.string(), std::string(content));
         log::debug("upgraded {} to profile version {}; the previous one is kept at {}", path.string(), kVersion,
                    kept.string());
         return true;

@@ -3,9 +3,9 @@
 // (TEST-HTTP-FIXTURE).
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.test.support.fixture;
-import xlings.platform.loopback_http;
+import luban.platform.loopback_http;
 import nlohmann.json;
 
 import mcpplibs.mtest;
@@ -14,11 +14,11 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fixture = xlings::test::fixture;
-namespace http = xlings::platform::loopback_http;
+namespace http = luban::platform::loopback_http;
 
 namespace {
 std::expected<std::string, std::string> fetch(std::uint16_t port, std::string request) {
-    auto connection = xlings::platform::TcpStream::connect_loopback(port);
+    auto connection = luban::platform::TcpStream::connect_loopback(port);
     if (!connection) return std::unexpected(connection.error());
     auto sent = connection->send_all(request, std::chrono::seconds(2));
     if (!sent) return std::unexpected(sent.error());
@@ -56,7 +56,7 @@ UTest TestFixture__RealLoopbackServerServesExactBytesAndStopsWithItsOwner{"TestF
     expect(static_cast<bool>(head->ends_with("\r\n\r\n")));
     expect(ne(head->find("Content-Length: 14\r\n"), std::string::npos));
     server->stop();
-    expect(!static_cast<bool>(xlings::platform::TcpStream::connect_loopback(port, std::chrono::milliseconds(200))));
+    expect(!static_cast<bool>(luban::platform::TcpStream::connect_loopback(port, std::chrono::milliseconds(200))));
 }};
 
 UTest TestFixture__RejectsTraversalMalformedPathsAndSymlinkEscapes{"TestFixture.RejectsTraversalMalformedPathsAndSymlinkEscapes", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
@@ -83,7 +83,7 @@ UTest TestFixture__ConcurrentOwnersReserveDifferentPortsAndSlowRequestsCannotBlo
     expect(fatal(static_cast<bool>(first))) << first.error();
     expect(fatal(static_cast<bool>(second))) << second.error();
     expect(ne(first->port(), second->port()));
-    auto slow = xlings::platform::TcpStream::connect_loopback(first->port());
+    auto slow = luban::platform::TcpStream::connect_loopback(first->port());
     expect(fatal(static_cast<bool>(slow))) << slow.error();
     expect(fatal(static_cast<bool>(slow->send_all("GET /", std::chrono::seconds(1)))));
     const auto started = std::chrono::steady_clock::now();
@@ -131,7 +131,7 @@ UTest LoopbackHttp__RejectsExternalAddressesAndMalformedSourcesBeforeWriting{"Lo
         "HTTP/1.1 302 Found\r\nLocation: https://example.com\r\nContent-Length: 0\r\n\r\n",
         "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nx",
         "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"}) {
-        auto listener = xlings::platform::LoopbackListener::open();
+        auto listener = luban::platform::LoopbackListener::open();
         expect(fatal(static_cast<bool>(listener)));
         std::jthread owner([&](std::stop_token stop) {
             while (!stop.stop_requested()) {
@@ -153,7 +153,7 @@ UTest LoopbackHttp__RejectsExternalAddressesAndMalformedSourcesBeforeWriting{"Lo
 
 UTest LoopbackHttp__CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline{"LoopbackHttp.CancellationInterruptsAStalledBodyWithoutWaitingForTheDeadline", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, [] {
     auto home = tk::Home::isolated("loopback-cancel");
-    auto listener = xlings::platform::LoopbackListener::open();
+    auto listener = luban::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(listener)));
     std::jthread owner([&](std::stop_token stop) {
         while (!stop.stop_requested()) {

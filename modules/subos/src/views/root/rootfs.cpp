@@ -2,7 +2,7 @@ module xlings.subos.rootfs;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.journal;
 import xlings.store;
 import luban.subos.home_view;
@@ -138,12 +138,12 @@ void trace_sync(std::string_view what, const fs::path& path) {
 
 void sync_file(const fs::path& path) {
     trace_sync("file", path);
-    (void)platform::sync_file(path);
+    (void)luban::platform::sync_file(path);
 }
 
 void sync_dir(const fs::path& path) {
     trace_sync("dir", path);
-    platform::sync_directory(path);
+    luban::platform::sync_directory(path);
 }
 
 class OwnedStage {
@@ -288,7 +288,7 @@ fs::path inventory_path(const fs::path& subos, int generation) {
     return subos / std::string(kGenerations) / std::format(".{}.inventory", generation);
 }
 
-std::string stamp_line(std::string_view kind, std::string_view rel, const platform::ChangeStamp& s) {
+std::string stamp_line(std::string_view kind, std::string_view rel, const luban::platform::ChangeStamp& s) {
     return std::format("{}\t{}\t{}\t{}\t{}\n", kind, rel, s.inode, s.seconds, s.nanoseconds);
 }
 
@@ -298,18 +298,18 @@ std::expected<void, std::string> write_inventory(const fs::path& subos, int gene
     const auto dir = generation_dir(subos, generation);
     std::string text;
     for (const auto& rel : directories) {
-        auto stamp = platform::change_stamp(rel.empty() ? dir : dir / rel);
+        auto stamp = luban::platform::change_stamp(rel.empty() ? dir : dir / rel);
         if (!stamp) return std::unexpected("cannot stamp " + (dir / rel).string());
         text += stamp_line("dir", rel.generic_string(), *stamp);
     }
     for (const auto* name : {"generation.json", "links.tsv"}) {
-        auto stamp = platform::change_stamp(dir / name);
+        auto stamp = luban::platform::change_stamp(dir / name);
         if (!stamp) return std::unexpected("cannot stamp " + (dir / name).string());
         text += stamp_line("file", name, *stamp);
     }
     for (const auto& payload : payloads) text += std::format("payload\t{}\n", payload.generic_string());
     try {
-        platform::write_file_atomic(inventory_path(subos, generation).string(), text);
+        luban::platform::write_file_atomic(inventory_path(subos, generation).string(), text);
     } catch (const std::exception& e) {
         return std::unexpected(std::string("cannot write the generation inventory: ") + e.what());
     }
@@ -346,17 +346,17 @@ Inventory check_inventory(const fs::path& subos, int generation, fs::path* missi
         }
         if (n == 2 && f[0] == "payload") {
             // One lstat: a payload root is a directory, never a link.
-            if (payloads && !platform::change_stamp(fs::path(f[1]))) {
+            if (payloads && !luban::platform::change_stamp(fs::path(f[1]))) {
                 if (missingPayload) *missingPayload = fs::path(f[1]);
                 return Inventory::Differs;
             }
             continue;
         }
         if (n != 5 || (f[0] != "dir" && f[0] != "file")) return Inventory::Differs;
-        platform::ChangeStamp want;
+        luban::platform::ChangeStamp want;
         if (!number(f[2], want.inode) || !number(f[3], want.seconds) || !number(f[4], want.nanoseconds))
             return Inventory::Differs;
-        const auto have = platform::change_stamp(f[1].empty() ? dir : dir / fs::path(f[1]));
+        const auto have = luban::platform::change_stamp(f[1].empty() ? dir : dir / fs::path(f[1]));
         if (!have || *have != want) return Inventory::Differs;
         sawDir |= f[0] == "dir" && f[1].empty();
     }
@@ -543,7 +543,7 @@ std::vector<int> generations(const fs::path& subos) {
 
 std::optional<int> current(const fs::path& subos) {
     std::error_code ec;
-    const auto target = platform::read_symlink(subos / std::string(kPointer), ec);
+    const auto target = luban::platform::read_symlink(subos / std::string(kPointer), ec);
     if (ec) return std::nullopt;
     const auto name = target.filename().string();
     int k = 0;
@@ -701,7 +701,7 @@ std::expected<int, std::string> commit(const fs::path& subos, const Plan& p, std
         return std::ranges::distance(d.begin(), d.end());
     });
     for (const auto& d : deepest) sync_dir(d.empty() ? staging : staging / d);
-    if (auto placed = platform::rename_no_replace(staging, dir); !placed)
+    if (auto placed = luban::platform::rename_no_replace(staging, dir); !placed)
         return std::unexpected(std::format("cannot place generation {}: {}", next, placed.error()));
     sync_dir(subos / std::string(kGenerations));
     if (auto inventory = write_inventory(subos, next, directories, payloads); !inventory)
@@ -779,7 +779,7 @@ std::vector<int> prune(const fs::path& subos, std::size_t keep, std::span<const 
 std::expected<void, std::string> lay_out(const fs::path& root, const fs::path& usr_target,
                                          const fs::path& home, UsrForm form) {
     std::error_code ec;
-    auto machine = platform::machine_etc::Directory::open(root, true);
+    auto machine = luban::platform::machine_etc::Directory::open(root, true);
     if (!machine) return std::unexpected(machine.error());
 
     const auto usr = root / "usr";
@@ -806,7 +806,7 @@ std::expected<void, std::string> lay_out(const fs::path& root, const fs::path& u
         if (!etc) return std::unexpected(etc.error());
         if (!*etc) return std::unexpected("root directory is blocked by a user file: " + (root / "etc/xlings").string());
         try {
-            platform::write_file_atomic((root / std::string(kUsrRecord)).string(), usr_target.generic_string() + "\n");
+            luban::platform::write_file_atomic((root / std::string(kUsrRecord)).string(), usr_target.generic_string() + "\n");
         } catch (const std::exception& error) {
             return std::unexpected(std::format("cannot record {}: {}", (root / std::string(kUsrRecord)).string(), error.what()));
         }
@@ -899,12 +899,12 @@ std::expected<void, std::string> mount_usr(const fs::path& root, const fs::path&
     if (fs::is_symlink(usr, ec)) return {};   // a root laid out as a link: nothing to mount
     const auto generation = fs::canonical(usr_of(subos), ec);
     if (ec) return std::unexpected(std::format("{}: no current generation: {}", subos.string(), ec.message()));
-    if (!platform::bind_mount(generation, usr))
+    if (!luban::platform::bind_mount(generation, usr))
         return std::unexpected(std::format("cannot mount {} on {}", generation.string(), usr.string()));
     for (const auto& [rel, target] : mounts_of(generation.parent_path())) {
         const auto source = fs::canonical(target, ec);
         if (ec) return std::unexpected(std::format("{}: {}", target.string(), ec.message()));
-        if (!platform::bind_mount(source, root / rel))
+        if (!luban::platform::bind_mount(source, root / rel))
             return std::unexpected(std::format("cannot mount {} on {}", source.string(), (root / rel).string()));
     }
     return {};
@@ -949,7 +949,7 @@ std::optional<int> running_projection(const fs::path& root, const fs::path& scop
         }
         return std::nullopt;
     }
-    const auto target = platform::read_symlink(root / "usr", ec);
+    const auto target = luban::platform::read_symlink(root / "usr", ec);
     if (ec || !target.is_absolute() || target.filename() != "usr") return std::nullopt;
     const auto parent = target.parent_path();
     fs::path owner;

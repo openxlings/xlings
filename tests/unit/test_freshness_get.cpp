@@ -4,7 +4,7 @@
 // its first block.
 import xlings.test.support;
 import std;
-import xlings.libs.tinyhttps;
+import luban.http;
 
 import mcpplibs.mtest;
 
@@ -14,17 +14,17 @@ namespace tk = xlings::test;
 
 UTest FreshnessGet__AHeadRefusedByMethodIsAskedWithGet{"FreshnessGet.AHeadRefusedByMethodIsAskedWithGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, [] {
     for (const int refused : {401, 403, 405, 501})
-        expect(static_cast<bool>(xlings::tinyhttps::head_refused(refused))) << refused;
+        expect(static_cast<bool>(luban::http::head_refused(refused))) << refused;
     // Not there, or failed: GET would answer the same.
     for (const int answered : {200, 206, 301, 404, 410, 429, 500, 502, 503})
-        expect(!static_cast<bool>(xlings::tinyhttps::head_refused(answered))) << answered;
+        expect(!static_cast<bool>(luban::http::head_refused(answered))) << answered;
 }};
 
 // The real server (CN mirror lanes only: it is a GitCode asset).
 UTest FreshnessGet__AGitCodeReleaseAssetHasItsSizeThroughGet{"FreshnessGet.AGitCodeReleaseAssetHasItsSizeThroughGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, cap::network, [] {
     const char* mirror = std::getenv("XLINGS_TEST_MIRROR");
     if (!mirror || std::string_view(mirror) != "CN") skip((std::ostringstream{} << "a GitCode asset: XLINGS_TEST_MIRROR=CN").str());
-    const auto meta = xlings::tinyhttps::query_remote_meta(
+    const auto meta = luban::http::query_remote_meta(
         "https://gitcode.com/xlings-res/glibc/releases/download/2.39/glibc-2.39-linux-x86_64.tar.gz");
     expect(static_cast<bool>(meta.ok)) << meta.statusCode << " " << meta.error;
     expect(gt(meta.contentLength, 0)) << meta.statusCode;

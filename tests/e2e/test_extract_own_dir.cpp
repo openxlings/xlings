@@ -6,7 +6,7 @@ import xlings.test.support;
 import xlings.test.support.fixture;
 import std;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
 
@@ -32,7 +32,7 @@ void flat_(const fs::path& index, const fs::path& served, const std::string& bas
         {.path = "lib/lib" + name + ".so", .content = name + "\n"}};
     auto written = xim::write_tar_gz_entries(archive, entries);
     if (!written) throw std::runtime_error(written.error());
-    const auto sha = xlings::sha256::hex(tk::read_file(archive));
+    const auto sha = luban::sha256::hex(tk::read_file(archive));
     const auto entry = std::format("{{ ['1.0.0'] = {{ url = '{}/{}-1.0.0.tar.gz', sha256 = {{ x86_64 = '{}', aarch64 = '{}' }} }} }}",
                                    base, name, sha, sha);
     tk::write_file(index / "pkgs" / name.substr(0, 1) / (name + ".lua"), std::format(R"LUA(

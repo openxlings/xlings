@@ -24,8 +24,9 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-libs     = { path = "../libs" }
-platform = { path = "../platform" }
+luban.sha = { path = "../../base/libs/sha" }
+luban.elfread = { path = "../../base/libs/elfread" }
+luban.platform = { path = "../../base/platform" }
 home     = { path = "../home" }       # xlings.store: payload roots of a generation
 luban.journal = { path = "../../base/libs/journal" }   # the audit, the trace
 luban.subos   = { path = "../../base/subos" }     # the SubOS model it builds on (D68)

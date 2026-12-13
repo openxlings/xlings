@@ -2,7 +2,7 @@ module xlings.home.format;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::home::format {
 

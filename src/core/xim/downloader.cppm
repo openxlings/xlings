@@ -4,8 +4,8 @@ import std;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
 import xlings.core.config;
-import xlings.libs.tinyhttps;
-import xlings.runtime.cancellation;
+import luban.http;
+import luban.runtime.cancellation;
 import xlings.core.mirror;
 // Re-export extract_archive so existing importers (installer) keep working.
 export import xlings.core.xim.extract;
@@ -84,7 +84,7 @@ bool recover_download_transaction_(
 std::optional<MetaSidecar_> read_meta_sidecar_(const std::filesystem::path& p);
 
 bool write_meta_sidecar_(const std::filesystem::path& p,
-                         const tinyhttps::RemoteFileMeta& meta,
+                         const luban::http::RemoteFileMeta& meta,
                          std::int64_t size,
                          std::string_view cacheIdentity,
                          std::string_view sourceUrl);
@@ -108,12 +108,12 @@ struct CacheAdmissionInput_ {
 CacheAdmission_ decide_cache_admission_(const CacheAdmissionInput_& input);
 
 struct DownloadTestHooks_ {
-    std::function<tinyhttps::DownloadFileResult(
+    std::function<luban::http::DownloadFileResult(
         const std::string&, const std::filesystem::path&)> transferOverride;
-    std::function<tinyhttps::RemoteFileMeta(const std::string&)> queryRemoteMeta;
+    std::function<luban::http::RemoteFileMeta(const std::string&)> queryRemoteMeta;
 };
 
-tinyhttps::RemoteFileMeta query_remote_meta_(
+luban::http::RemoteFileMeta query_remote_meta_(
         const std::string& url,
         const DownloadTestHooks_* hooks);
 
@@ -147,7 +147,7 @@ DownloadResult git_clone_one(const DownloadTask& task);
 // Download a single file using libcurl with real-time progress callback.
 DownloadResult download_one(const DownloadTask& task,
                             std::function<void(double total, double now)> onProgress = nullptr,
-                            CancellationToken* cancel = nullptr,
+                            luban::runtime::CancellationToken* cancel = nullptr,
                             const DownloadTestHooks_* testHooks = nullptr,
                             std::function<void(std::string_view)> onSource = {});
 
@@ -221,7 +221,7 @@ download_all(std::span<const DownloadTask> tasks,
              const DownloaderConfig& config,
              DownloadProgressSink onProgressState,
              std::function<void(std::string_view name, float progress)> onProgress,
-             CancellationToken* cancel = nullptr);
+             luban::runtime::CancellationToken* cancel = nullptr);
 
 // extract_archive lives in xlings.core.xim.extract (libarchive-backed).
 // Re-exported above so existing importers keep working without changes.

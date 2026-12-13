@@ -8,7 +8,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.tools;
 import luban.subos.ports;
 import xlings.runtime;
@@ -40,7 +40,7 @@ import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.version_order;
 
 namespace xlings::subos {
@@ -64,7 +64,7 @@ std::expected<CarrierBinding_, std::string> carrier_of_(const std::string& name)
         if (ec) return std::unexpected(file.string() + ": " + ec.message());
         return b;
     }
-    const auto text = platform::read_file(file);
+    const auto text = luban::platform::read_file(file);
     auto j = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json(nlohmann::json::value_t::discarded);
     if (!j.is_object()) return std::unexpected(file.string() + ": unreadable; where this SubOS runs is not known");
     if (auto it = j.find("carrier"); it != j.end() && it->is_string()) b.carrier = it->get<std::string>();
@@ -84,7 +84,7 @@ std::expected<void, std::string> record_carrier_(const std::string& name, const 
     try {
         std::error_code ec;
         fs::create_directories(file.parent_path(), ec);
-        platform::write_file_atomic(file.string(), j.dump(2) + "\n");
+        luban::platform::write_file_atomic(file.string(), j.dump(2) + "\n");
     } catch (const std::exception& e) {
         return std::unexpected(file.string() + ": " + e.what());
     }
@@ -112,7 +112,7 @@ std::optional<fs::path> fetch_guest_log_(const carrier::Endpoint& at, std::strin
     std::vector<std::string> argv = at.launcher;
     argv.insert(argv.end(), {"/bin/busybox", "cat", guest.generic_string()});
     std::string bytes;
-    if (platform::stream::run(argv, [&](std::string_view stream, std::string_view chunk) {
+    if (luban::platform::stream::run(argv, [&](std::string_view stream, std::string_view chunk) {
             if (stream == "stdout") bytes.append(chunk);
         }) != 0)
         return std::nullopt;
@@ -120,7 +120,7 @@ std::optional<fs::path> fetch_guest_log_(const carrier::Endpoint& at, std::strin
     std::error_code ec;
     fs::create_directories(local.parent_path(), ec);
     try {
-        platform::write_file_atomic(local.string(), bytes);
+        luban::platform::write_file_atomic(local.string(), bytes);
     } catch (const std::exception&) {
         return std::nullopt;
     }

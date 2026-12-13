@@ -3,7 +3,7 @@ module xlings.core.xim.completion_adapters;
 import std;
 import mcpplibs.cmdline;
 import mcpplibs.xpkg.executor;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xim::completion_adapters {
 
@@ -29,11 +29,11 @@ std::vector<std::filesystem::path> write(std::span<const Adapter> adapters) {
     for (const auto& adapter : adapters) {
         std::error_code ec;
         if (std::filesystem::is_regular_file(adapter.file, ec)
-            && platform::read_file_to_string(adapter.file.string()) == adapter.text)
+            && luban::platform::read_file_to_string(adapter.file.string()) == adapter.text)
             continue;
         try {
             std::filesystem::create_directories(adapter.file.parent_path(), ec);
-            platform::write_file_atomic(adapter.file.string(), adapter.text);
+            luban::platform::write_file_atomic(adapter.file.string(), adapter.text);
         } catch (const std::exception&) {
         }
         if (!std::filesystem::is_regular_file(adapter.file, ec)) missing.push_back(adapter.file);

@@ -1,7 +1,7 @@
 export module xlings.confine.provider;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.spec;
 
 // Providers translate a SandboxSpec and decide nothing (design §16-§17).
@@ -36,6 +36,6 @@ std::map<std::string, std::string> process_env(const spec::SandboxSpec& s,
 // /proc/<pid>/ns/user of a namespace root made (xlings#732); a root supervisor
 // therefore runs it as the namespace's owner, `--runas <uid>:<gid>`.
 std::vector<std::string> pasta_args(const spec::SandboxSpec& s,
-                                    const xlings::platform::UserIds& supervisor);
+                                    const luban::platform::UserIds& supervisor);
 
 }  // namespace xlings::confine::provider

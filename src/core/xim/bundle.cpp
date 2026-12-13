@@ -7,8 +7,8 @@ import xlings.runtime;
 import xlings.core.config;
 import xlings.core.diag;
 import xlings.core.log;
-import xlings.libs.sha256;
-import xlings.platform;
+import luban.sha.sha256;
+import luban.platform;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.catalog;
 import xlings.core.xim.compatibility;
@@ -35,7 +35,7 @@ std::expected<void, std::string> place_archive_(const fs::path& from, const fs::
                                                 const std::string& sha) {
     std::error_code ec;
     if (fs::is_regular_file(dest, ec)) {
-        if (auto have = sha256::hex_file(dest); have && *have == sha) return {};
+        if (auto have = luban::sha256::hex_file(dest); have && *have == sha) return {};
     }
     fs::create_directories(dest.parent_path(), ec);
     if (auto placed = place_verified_(from, dest, sha); !placed) return std::unexpected(placed.error().error);
@@ -279,7 +279,7 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
             continue;
         }
         std::string sha = archives::lower_hex(task.sha256);
-        if (sha.empty()) sha = sha256::hex_file(r.localFile).value_or("");
+        if (sha.empty()) sha = luban::sha256::hex_file(r.localFile).value_or("");
         // Named in UTF-8 from the path itself: a file name is never narrowed.
         const auto fileU8 = std::u8string(u8"archives/") + std::u8string(sha.begin(), sha.end()) + u8"-"
                             + r.localFile.filename().u8string();
@@ -322,7 +322,7 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
         std::error_code ec;
         for (const auto& s : staged) fs::remove_all(s.staging, ec);
     };
-    platform::FileLock lock;
+    luban::platform::FileLock lock;
     std::string lockError;
     if (!lock.acquire(to / ".bundle.lock", std::chrono::minutes{10}, [] { return false; }, lockError)) {
         discard();

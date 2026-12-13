@@ -3,7 +3,7 @@ module;
 export module xlings.core.closure_check;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.core.version_order;
 import xlings.core.elf_same_source;
 
@@ -254,7 +254,7 @@ inline Report scan_payload(const fs::path& payloadDir,
     if (patchelf.empty()) return rep;   // unverifiable, not clean; stay silent
 
     auto run_lines = [&](const std::string& args) -> std::vector<std::string> {
-        auto [rc, o] = platform::run_command_capture(
+        auto [rc, o] = luban::platform::run_command_capture(
             std::format("\"{}\" {}", patchelf, args));
         std::vector<std::string> lines;
         if (rc != 0) return lines;

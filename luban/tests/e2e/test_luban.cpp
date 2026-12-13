@@ -4,7 +4,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import openhal.audio;
 
 import mcpplibs.mtest;
@@ -203,7 +203,7 @@ end
 // The desktop a system's settings resolve to, as luban config says it.
 std::string svc_settings_desktop(const tk::Home& home, std::string_view name);
 
-tk::RunResult luban(const tk::Home& home, std::vector<std::string> args, bool pty = false) {
+tk::RunResult run_luban(const tk::Home& home, std::vector<std::string> args, bool pty = false) {
     tk::RunOptions o;
     o.argv = {(home.dir() / "bin/luban").string()};
     o.argv.insert(o.argv.end(), args.begin(), args.end());
@@ -217,7 +217,7 @@ tk::RunResult luban(const tk::Home& home, std::vector<std::string> args, bool pt
 }
 
 std::string svc_settings_desktop(const tk::Home& home, std::string_view name) {
-    auto shown = luban(home, {"--json", "config", std::string(name)});
+    auto shown = run_luban(home, {"--json", "config", std::string(name)});
     std::istringstream in(shown.out);
     for (std::string line; std::getline(in, line);)
         if (auto d = Json::parse(line, nullptr, false); d.is_object() && d.contains("result"))
@@ -254,7 +254,7 @@ end
     });
     const auto image = home.root() / "t.iso";
     tk::write_file(image, "not a real image");
-    auto booted = luban(home, {"enter", image.string()});
+    auto booted = run_luban(home, {"enter", image.string()});
     expect(ne(booted.exit_code, 0)) << booted.transcript();
     expect(ne(booted.transcript().find("installing the virtual machine monitor"), std::string::npos)) << booted.transcript();
     expect(static_cast<bool>(fs::is_directory(home.dir() / "data/xpkgs/xim-x-qemu-system/1.0.0/bin"))) << booted.transcript();
@@ -268,7 +268,7 @@ E2E Luban__TheHostStatusSaysWhatThisComputerCanRun{"Luban.TheHostStatusSaysWhatT
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-caps", *bin);
-    auto st = luban(home, {"status", "--json"});
+    auto st = run_luban(home, {"status", "--json"});
     expect(fatal(!static_cast<bool>(st.timed_out))) << st.transcript();
     const auto j = Json::parse(st.out, nullptr, false);
     expect(fatal(static_cast<bool>(j.is_object()))) << st.transcript();
@@ -286,7 +286,7 @@ E2E Luban__TheHostStatusSaysWhatThisComputerCanRun{"Luban.TheHostStatusSaysWhatT
     expect(eq(st.exit_code, any ? 0 : 1)) << st.transcript();
     for (const auto* kind : {"gpu", "display", "audio-output", "audio-input", "input", "terminal"})
         expect(static_cast<bool>(j["devices"].contains(kind))) << kind;
-    auto text = luban(home, {"status"});
+    auto text = run_luban(home, {"status"});
     for (const auto* word : {"sandbox", "machine", "desktop", "devices"})
         expect(ne(text.out.find(word), std::string::npos)) << text.transcript();
 }};
@@ -299,7 +299,7 @@ E2E Luban__AProgramDescribesTheVerbsRunsOneAndTheJournalSaysWhoAndWhy{"Luban.APr
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-interface", *bin);
-    auto d = luban(home, {"interface", "--describe"});
+    auto d = run_luban(home, {"interface", "--describe"});
     expect(fatal(eq(d.exit_code, 0))) << d.transcript();
     const auto desc = Json::parse(d.out, nullptr, false);
     expect(fatal(static_cast<bool>(desc.is_object()))) << d.out;
@@ -330,7 +330,7 @@ E2E Luban__AProgramDescribesTheVerbsRunsOneAndTheJournalSaysWhoAndWhy{"Luban.APr
     expect(eq(result["actor"], "agent:tester;via=person:dev"));
     expect(static_cast<bool>(std::ranges::any_of(lines, [](const Json& l) { return l["kind"] == "data" && l["data"].contains("modes"); }))) << r.out;
     // A verb that is not luban's, or arguments it does not take: refused, as a result.
-    auto bad = luban(home, {"interface", "ls", "--args", R"({"bogus":1})"});
+    auto bad = run_luban(home, {"interface", "ls", "--args", R"({"bogus":1})"});
     expect(eq(bad.exit_code, 1)) << bad.transcript();
     expect(ne(bad.out.find("E_INVALID_ARGS"), std::string::npos)) << bad.out;
 
@@ -406,28 +406,28 @@ E2E Luban__ANewEnvironmentFromATemplateIsListedAndDescribed{"Luban.ANewEnvironme
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-new", *bin);
 
-    auto empty = luban(home, {});
+    auto empty = run_luban(home, {});
     expect(fatal(eq(empty.exit_code, 0))) << empty.transcript();
     expect(ne(empty.out.find("on this host"), std::string::npos)) << empty.out;
     expect(ne(empty.out.find("no environments yet"), std::string::npos)) << empty.out;
 
-    auto made = luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}, /*pty=*/true);
+    auto made = run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}, /*pty=*/true);
     expect(fatal(!static_cast<bool>(made.timed_out))) << made.transcript();
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     expect(static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello/1.0.0/bin/hello")));
 
-    auto overview = luban(home, {"--json"});
+    auto overview = run_luban(home, {"--json"});
     expect(fatal(eq(overview.exit_code, 0))) << overview.transcript();
     const auto j = Json::parse(overview.out);
     expect(eq(j["place"], "host"));
     expect(fatal(eq(j["environments"].size(), 1u))) << overview.out;
     expect(eq(j["environments"][0]["name"], "box"));
 
-    auto listed = luban(home, {"ls"});
+    auto listed = run_luban(home, {"ls"});
     expect(fatal(eq(listed.exit_code, 0))) << listed.transcript();
     expect(ne(listed.out.find("box"), std::string::npos)) << listed.out;
 
-    auto status = luban(home, {"status", "box", "--json"});
+    auto status = run_luban(home, {"status", "box", "--json"});
     expect(fatal(eq(status.exit_code, 0))) << status.transcript();
     expect(static_cast<bool>(Json::parse(status.out, nullptr, false).is_object())) << status.out;
 }};
@@ -437,29 +437,29 @@ E2E Luban__AnAgentIsNeverAskedAndAPersonIsToldTheNearestCommand{"Luban.AnAgentIs
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-agent", *bin);
-    auto made = luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto made = run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
 
     // Removing asks first. An agent, with nobody to ask and no --yes: exit 2,
     // nothing removed, nothing waited for.
-    auto refused = luban(home, {"--agent", "rm", "box"});
+    auto refused = run_luban(home, {"--agent", "rm", "box"});
     expect(fatal(!static_cast<bool>(refused.timed_out))) << "an agent waited on a question\n" << refused.transcript();
     expect(eq(refused.exit_code, 2)) << refused.transcript();
     expect(static_cast<bool>(fs::exists(home.dir() / "subos/box")));
 
-    auto typo = luban(home, {"entr", "box"});
+    auto typo = run_luban(home, {"entr", "box"});
     expect(eq(typo.exit_code, 2));
     expect(ne(typo.err.find("did you mean `luban enter`"), std::string::npos)) << typo.transcript();
-    auto typoJson = luban(home, {"--json", "entr"});
+    auto typoJson = run_luban(home, {"--json", "entr"});
     expect(eq(Json::parse(typoJson.out)["suggestions"][0], "enter")) << typoJson.out;
     // A program runs here or alone in a window; nothing else, and as whom is the terminal's to say.
-    auto display = luban(home, {"run", "box", "--display", "screen", "--", "true"});
+    auto display = run_luban(home, {"run", "box", "--display", "screen", "--", "true"});
     expect(eq(display.exit_code, 2)) << display.transcript();
     expect(ne(display.err.find("--display terminal|window"), std::string::npos)) << display.transcript();
-    auto as = luban(home, {"run", "box", "--display", "window", "--user", "root", "--", "true"});
+    auto as = run_luban(home, {"run", "box", "--display", "window", "--user", "root", "--", "true"});
     expect(eq(as.exit_code, 2)) << as.transcript();
 
-    auto removed = luban(home, {"rm", "box", "-y"});
+    auto removed = run_luban(home, {"rm", "box", "-y"});
     expect(eq(removed.exit_code, 0)) << removed.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box")));
 }};
@@ -469,7 +469,7 @@ E2E Luban__AWorkspaceIsPrivateWhenItIsMadeNotAfter{"Luban.AWorkspaceIsPrivateWhe
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test (mcpp build -p luban-tool, or LUBAN_BIN)").str());
     auto home = luban_home("luban-ws", *bin);
-    auto made = luban(home, {"new", "agent", "--xpkg", "fixture:agent-ws@1.0.0", "--proxy", "socks5h://127.0.0.1:1080", "-y"});
+    auto made = run_luban(home, {"new", "agent", "--xpkg", "fixture:agent-ws@1.0.0", "--proxy", "socks5h://127.0.0.1:1080", "-y"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     // Before anything has entered it: the template's policy, selected and
     // locked, with the proxy as its only network.
@@ -490,24 +490,24 @@ E2E Luban__NewSaysWhatItMadeAndHowToGoInAndNotItsSteps{"Luban.NewSaysWhatItMadeA
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-output", *bin);
-    auto made = luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto made = run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     expect(ne(made.out.find("making box"), std::string::npos)) << made.out;
     // The fixture's root has no shell (as nano): the next step is a command
     // run in it, and going in is refused with that.
     expect(ne(made.out.find("it has no shell"), std::string::npos)) << made.out;
     expect(ne(made.out.find("luban run box --"), std::string::npos)) << made.out;
-    auto entered = luban(home, {"enter", "box"});
+    auto entered = run_luban(home, {"enter", "box"});
     expect(eq(entered.exit_code, 1)) << entered.transcript();
     expect(ne(entered.err.find("box has no shell to go into"), std::string::npos)) << entered.transcript();
     expect(ne(entered.err.find("luban run box -- <command>"), std::string::npos)) << entered.transcript();
     expect(eq(made.transcript().find("[xlings]"), std::string::npos)) << "an xlings step's own line\n" << made.transcript();
     expect(eq(made.transcript().find("xlings subos use"), std::string::npos)) << "an xlings command as the next step\n"
                                                                             << made.transcript();
-    auto again = luban(home, {"new", "box2", "--xpkg", "fixture:my-os@1.0.0", "-v", "-y"});
+    auto again = run_luban(home, {"new", "box2", "--xpkg", "fixture:my-os@1.0.0", "-v", "-y"});
     expect(fatal(eq(again.exit_code, 0))) << again.transcript();
     expect(gt(again.out.size(), made.out.size())) << "-v shows the steps\n" << again.out;
-    auto json = luban(home, {"--json", "new", "box3", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto json = run_luban(home, {"--json", "new", "box3", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(fatal(eq(json.exit_code, 0))) << json.transcript();
     bool result = false;
     double overall = 0;
@@ -540,25 +540,25 @@ E2E Luban__ANameIsHeldWhileItIsMadeAndAHalfMadeOneIsSaidAndCleared{"Luban.ANameI
     // What a `new` that stopped half way leaves: its record, no root.
     const auto record = home.dir() / "config" / "subos" / "half";
     tk::write_file(record / "instance.json", R"({"kind":"rootfs"})");
-    auto refused = luban(home, {"new", "half", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto refused = run_luban(home, {"new", "half", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(eq(refused.exit_code, 2)) << refused.transcript();
     expect(ne(refused.err.find("an unfinished 'half' left its record"), std::string::npos)) << refused.transcript();
     expect(ne(refused.err.find("luban rm half"), std::string::npos)) << refused.transcript();
     expect(eq(refused.transcript().find("usage: xlings"), std::string::npos)) << refused.transcript();
-    auto cleared = luban(home, {"rm", "half"});
+    auto cleared = run_luban(home, {"rm", "half"});
     expect(eq(cleared.exit_code, 0)) << "a record only is removed without asking\n" << cleared.transcript();
     expect(!static_cast<bool>(fs::exists(record))) << cleared.transcript();
-    auto made = luban(home, {"new", "half", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto made = run_luban(home, {"new", "half", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(eq(made.exit_code, 0)) << made.transcript();
     // Held by a making that runs (this test, as far as luban can tell): said.
     const auto names = home.dir() / "run" / "luban" / "names";
-    tk::write_file(names / "held", std::format("{} 0\n", static_cast<int>(xlings::platform::get_pid())));
-    auto busy = luban(home, {"new", "held", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    tk::write_file(names / "held", std::format("{} 0\n", static_cast<int>(luban::platform::get_pid())));
+    auto busy = run_luban(home, {"new", "held", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(eq(busy.exit_code, 2)) << busy.transcript();
     expect(ne(busy.err.find("'held' is being made"), std::string::npos)) << busy.transcript();
     // Held by one that is gone: taken over, and let go when it is made.
     tk::write_file(names / "stale", "2147483646 0\n");
-    auto stale = luban(home, {"new", "stale", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto stale = run_luban(home, {"new", "stale", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(eq(stale.exit_code, 0)) << stale.transcript();
     expect(!static_cast<bool>(fs::exists(names / "stale"))) << "the making let it go";
     expect(!static_cast<bool>(fs::exists(names / "half")));
@@ -622,21 +622,21 @@ E2E Luban__AnEnvironmentsSettingsAreItsAndItsShellIsItsPasswds{"Luban.AnEnvironm
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-config", *bin);
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
-    auto set = luban(home, {"config", "box", "--mode", "machine", "--persist", "home", "--on-close", "background", "--files", "9p"});
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    auto set = run_luban(home, {"config", "box", "--mode", "machine", "--persist", "home", "--on-close", "background", "--files", "9p"});
     expect(fatal(eq(set.exit_code, 0))) << set.transcript();
     const auto doc = Json::parse(tk::read_file(home.dir() / "config/subos/box/machine.json"));
     expect(eq(doc["mode"], "machine"));
     expect(eq(doc["persist"], "home"));
     expect(eq(doc["on_close"], "background"));
     expect(eq(doc["files"], "9p"));
-    auto bad = luban(home, {"config", "box", "--persist", "sometimes"});
+    auto bad = run_luban(home, {"config", "box", "--persist", "sometimes"});
     expect(eq(bad.exit_code, 2)) << bad.transcript();
-    auto shown = luban(home, {"--json", "config", "box"});
+    auto shown = run_luban(home, {"--json", "config", "box"});
     expect(fatal(eq(shown.exit_code, 0))) << shown.transcript();
     expect(ne(shown.out.find("\"persist\":\"home\""), std::string::npos)) << shown.out;
     // A shell the root does not have is refused with the install that brings it.
-    auto noFish = luban(home, {"config", "box", "--shell", "fish"});
+    auto noFish = run_luban(home, {"config", "box", "--shell", "fish"});
     expect(ne(noFish.exit_code, 0));
     expect(ne(noFish.err.find("xlings install fish --subos box"), std::string::npos)) << noFish.transcript();
 }};
@@ -656,15 +656,15 @@ E2E Luban__ARootsLoginShellIsTheBestItHasOnceMade{"Luban.ARootsLoginShellIsTheBe
             if (line.starts_with(std::string(user) + ":")) return line.substr(line.rfind(':') + 1);
         return std::string("(no user)");
     };
-    auto made = luban(home, {"new", "fishy", "--xpkg", "fixture:shell-os@1.0.0", "--user", "alice", "--no-password", "-y"});
+    auto made = run_luban(home, {"new", "fishy", "--xpkg", "fixture:shell-os@1.0.0", "--user", "alice", "--no-password", "-y"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     expect(eq(shell("fishy", "root"), "/usr/bin/fish"));
     expect(eq(shell("fishy", "alice"), "/usr/bin/fish")) << "its user copies root's shell";
-    auto named = luban(home, {"new", "bashy", "--xpkg", "fixture:bash-os@1.0.0", "-y"});
+    auto named = run_luban(home, {"new", "bashy", "--xpkg", "fixture:bash-os@1.0.0", "-y"});
     expect(fatal(eq(named.exit_code, 0))) << named.transcript();
     expect(eq(shell("bashy", "root"), "/usr/bin/bash")) << "the edition's own choice";
     // Nothing to choose from: sh stays.
-    expect(fatal(eq(luban(home, {"new", "plain", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "plain", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
     expect(eq(shell("plain", "root"), "/bin/sh"));
 }};
 
@@ -678,7 +678,7 @@ E2E Luban__AUserGivenNoPasswordHasTheDefaultOneAndNoPasswordIsAChoice{"Luban.AUs
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-sudo", *bin);
     const auto etc = [&](std::string_view name) { return home.dir() / "subos" / name / "rootfs/etc"; };
-    auto made = luban(home, {"new", "box", "--xpkg", "fixture:shell-os@1.0.0", "--user", "alice", "-y"});
+    auto made = run_luban(home, {"new", "box", "--xpkg", "fixture:shell-os@1.0.0", "--user", "alice", "-y"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     expect(ne(made.transcript().find("password lubanoser (the default) -- passwd changes it"), std::string::npos)) << made.transcript();
     const auto rules = tk::read_file(etc("box") / "sudoers.d/luban");
@@ -686,16 +686,16 @@ E2E Luban__AUserGivenNoPasswordHasTheDefaultOneAndNoPasswordIsAChoice{"Luban.AUs
         expect(ne(rules.find(line), std::string::npos)) << line << "\n" << rules;
     expect(ne(tk::read_file(etc("box") / "sudoers").find("@includedir /etc/sudoers.d"), std::string::npos));
     expect(!static_cast<bool>(fs::exists(etc("box") / "sudoers.d/luban-alice"))) << "a password: sudo asks for it";
-    auto status = luban(home, {"status", "box"});
+    auto status = run_luban(home, {"status", "box"});
     expect(ne(status.out.find("alice's password is still the default"), std::string::npos)) << status.transcript();
     expect(ne(status.out.find("luban run box --user alice -- passwd"), std::string::npos)) << status.transcript();
     // No password, chosen: none, and sudo asks nothing.
-    auto open = luban(home, {"new", "open", "--xpkg", "fixture:shell-os@1.0.0", "--user", "bob", "--no-password", "-y"});
+    auto open = run_luban(home, {"new", "open", "--xpkg", "fixture:shell-os@1.0.0", "--user", "bob", "--no-password", "-y"});
     expect(fatal(eq(open.exit_code, 0))) << open.transcript();
     expect(ne(open.transcript().find("without a password; its sudo asks nothing"), std::string::npos)) << open.transcript();
     expect(ne(tk::read_file(etc("open") / "sudoers.d/luban-bob").find("bob ALL=(ALL:ALL) NOPASSWD: ALL"), std::string::npos));
     expect(ne(tk::read_file(etc("open") / "shadow").find("bob::"), std::string::npos)) << tk::read_file(etc("open") / "shadow");
-    expect(eq(luban(home, {"status", "open"}).out.find("still the default"), std::string::npos));
+    expect(eq(run_luban(home, {"status", "open"}).out.find("still the default"), std::string::npos));
 }};
 
 // A template named without a version is the index's; when the index has no
@@ -746,13 +746,13 @@ E2E Luban__AWindowIsOpenedOnlyThroughAnAppThatSaysWhatItCanDo{"Luban.AWindowIsOp
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-window-app", *bin);
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
     // An app of 2026.10.18.1: no __capabilities; its --version answers.
     const auto app = home.dir() / "bin/luban-os";
     tk::write_file(app, "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = --version ] && { echo 'luban-os 2026.10.18.1'; exit 0; }; done\n"
                         "touch \"$0.opened\"; sleep 30\n");
     fs::permissions(app, fs::perms::owner_all, fs::perm_options::add);
-    const auto refused = luban(home, {"run", "box", "--display", "window", "--", "true"});
+    const auto refused = run_luban(home, {"run", "box", "--display", "window", "--", "true"});
     expect(eq(refused.exit_code, 1)) << refused.transcript();
     expect(ne(refused.err.find("cannot say what it can do"), std::string::npos)) << refused.transcript();
     expect(ne(refused.err.find("xlings update luban-os"), std::string::npos)) << refused.transcript();
@@ -760,7 +760,7 @@ E2E Luban__AWindowIsOpenedOnlyThroughAnAppThatSaysWhatItCanDo{"Luban.AWindowIsOp
     // An app that answers, and provides what the system needs, is used.
     tk::write_file(app, "#!/bin/sh\n[ \"$1\" = __capabilities ] && { echo '{\"version\":\"9\",\"provides\":{\"root-layout\":9},\"needs\":[]}'; exit 0; }\n"
                         "touch \"$0.opened\"\n");
-    const auto opened = luban(home, {"run", "box", "--display", "window", "--", "true"});
+    const auto opened = run_luban(home, {"run", "box", "--display", "window", "--", "true"});
     expect(eq(opened.exit_code, 0)) << opened.transcript();
     expect(static_cast<bool>(fs::exists(home.dir() / "bin/luban-os.opened")));
 }};
@@ -773,12 +773,12 @@ E2E Luban__NewSaysWhatItCannotMakeAndWhyItMadeAnOlderOne{"Luban.NewSaysWhatItCan
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-new-edition", *bin);
-    auto unknown = luban(home, {"new", "box", "--edition", "labwc-desktop"});
+    auto unknown = run_luban(home, {"new", "box", "--edition", "labwc-desktop"});
     expect(eq(unknown.exit_code, 2)) << unknown.transcript();
     expect(ne(unknown.err.find("no edition 'labwc-desktop'"), std::string::npos)) << unknown.transcript();
     expect(eq(unknown.transcript().find("subos new"), std::string::npos)) << "xlings's usage\n" << unknown.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box"))) << "nothing was made";
-    auto older = luban(home, {"--json", "new", "box", "--xpkg", "fixture:next-os", "-y"});
+    auto older = run_luban(home, {"--json", "new", "box", "--xpkg", "fixture:next-os", "-y"});
     expect(fatal(eq(older.exit_code, 0))) << older.transcript();
     expect(ne(older.out.find("next-os@2.0.0 needs xlings >= 9999.1.1.1"), std::string::npos)) << older.out;
     expect(ne(older.out.find("xlings self update"), std::string::npos)) << older.out;
@@ -787,7 +787,7 @@ E2E Luban__NewSaysWhatItCannotMakeAndWhyItMadeAnOlderOne{"Luban.NewSaysWhatItCan
     const auto record = Json::parse(tk::read_file(home.dir() / "config/subos/box/instance.json"), nullptr, false);
     expect(fatal(static_cast<bool>(record.is_object())));
     expect(eq(record["edition"].value("index", std::string{}), "fixture")) << record.dump();
-    auto text = luban(home, {"new", "box2", "--xpkg", "fixture:next-os", "-y"});
+    auto text = run_luban(home, {"new", "box2", "--xpkg", "fixture:next-os", "-y"});
     expect(fatal(eq(text.exit_code, 0))) << text.transcript();
     expect(ne(text.transcript().find("needs xlings >= 9999.1.1.1"), std::string::npos)) << text.transcript();
 }};
@@ -801,14 +801,14 @@ E2E Luban__WhatASystemNeedsThatThisLubanLacksIsSaid{"Luban.WhatASystemNeedsThatT
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-caps-needs", *bin);
     // Not made by this luban: it says why before anything is fetched.
-    auto refused = luban(home, {"new", "box", "--xpkg", "fixture:future-os@1.0.0", "-y"});
+    auto refused = run_luban(home, {"new", "box", "--xpkg", "fixture:future-os@1.0.0", "-y"});
     expect(eq(refused.exit_code, 1)) << refused.transcript();
     expect(ne(refused.err.find("warp-drive"), std::string::npos)) << refused.transcript();
     expect(ne(refused.err.find("xlings update luban"), std::string::npos)) << refused.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box")));
     // One made another way (an older luban, xlings itself): said by status.
     expect(fatal(eq(home.xlings({"subos", "new", "box", "--from", "fixture:future-os@1.0.0", "--rootfs"}).exit_code, 0)));
-    auto st = luban(home, {"--json", "status", "box"});
+    auto st = run_luban(home, {"--json", "status", "box"});
     expect(fatal(eq(st.exit_code, 0))) << st.transcript();
     Json j;
     std::istringstream in(st.out);
@@ -819,16 +819,16 @@ E2E Luban__WhatASystemNeedsThatThisLubanLacksIsSaid{"Luban.WhatASystemNeedsThatT
     expect(eq(j["needs"], Json::array({"root-layout>=2", "warp-drive>=1"})));
     expect(fatal(eq(j["unmet"].size(), 1u))) << j.dump();
     expect(ne(j["unmet"][0].get<std::string>().find("warp-drive"), std::string::npos)) << j.dump();
-    auto text = luban(home, {"status", "box"});
+    auto text = run_luban(home, {"status", "box"});
     expect(ne(text.out.find("xlings update luban"), std::string::npos)) << text.transcript();
     // One that needs nothing it lacks says nothing of it.
-    expect(fatal(eq(luban(home, {"new", "plain", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
-    const auto plain = luban(home, {"status", "plain"});
+    expect(fatal(eq(run_luban(home, {"new", "plain", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    const auto plain = run_luban(home, {"status", "plain"});
     expect(eq(plain.out.find("xlings update luban"), std::string::npos));
     // Its network in one line (design 2026-10-19 §27.2): like the host; as a
     // machine, the host's proxy on its loopback is the NAT's gateway inside.
     expect(ne(plain.out.find("network   like the host"), std::string::npos)) << plain.out;
-    expect(fatal(eq(luban(home, {"config", "plain", "--mode", "machine"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"config", "plain", "--mode", "machine"}).exit_code, 0)));
     tk::RunOptions o;
     o.argv = {(home.dir() / "bin/luban").string(), "status", "plain"};
     o.env = home.env();
@@ -848,18 +848,18 @@ E2E Luban__AnyIndexsSystemAndComponentsAreMadeByXpkg{"Luban.AnyIndexsSystemAndCo
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-xpkg", *bin);
     // What it would be, nothing made.
-    auto dry = luban(home, {"--json", "new", "box", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:hyper", "--dry-run"});
+    auto dry = run_luban(home, {"--json", "new", "box", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:hyper", "--dry-run"});
     expect(fatal(eq(dry.exit_code, 0))) << dry.transcript();
     expect(ne(dry.out.find("MyOS 1.0.0 (Luban base)"), std::string::npos)) << dry.out;
     expect(ne(dry.out.find(R"("needs_confirmation":true)"), std::string::npos)) << dry.out;
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box")));
     // Nobody to ask: refused, with the flag that answers it.
-    auto unasked = luban(home, {"new", "box", "--xpkg", "fixture:myos@1.0.0"});
+    auto unasked = run_luban(home, {"new", "box", "--xpkg", "fixture:myos@1.0.0"});
     expect(eq(unasked.exit_code, 2)) << unasked.transcript();
     expect(ne(unasked.err.find("--yes"), std::string::npos)) << unasked.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box")));
     // Agreed: made, with its component, its settings and its names.
-    auto made = luban(home, {"--json", "new", "box", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:hyper",
+    auto made = run_luban(home, {"--json", "new", "box", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:hyper",
                              "--mode", "machine", "-y"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     Json result;
@@ -877,12 +877,12 @@ E2E Luban__AnyIndexsSystemAndComponentsAreMadeByXpkg{"Luban.AnyIndexsSystemAndCo
     expect(ne(release.find("ID_LIKE=luban"), std::string::npos)) << release;
     expect(static_cast<bool>(fs::exists(home.dir() / "config/luban/confirmed.json"))) << "the answer is kept";
     // What it is, on three lines: the system, the desktop, the way in (design §3).
-    auto status = luban(home, {"status", "box"});
+    auto status = run_luban(home, {"status", "box"});
     expect(ne(status.out.find("system    MyOS 1.0.0 (Luban base)"), std::string::npos)) << status.out;
     expect(ne(status.out.find("desktop   hyper"), std::string::npos)) << status.out;
     expect(ne(status.out.find("enter     desktop · machine"), std::string::npos)) << status.out;
     // Kept: the same again is not asked (its user given: a desktop's system has one).
-    auto again = luban(home, {"new", "box2", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:hyper", "--user", "alice",
+    auto again = run_luban(home, {"new", "box2", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:hyper", "--user", "alice",
                               "--no-password"});
     expect(eq(again.exit_code, 0)) << again.transcript();
     // A desktop's grants (design 2026-10-20 WuXian §7.4, §9): its sound and
@@ -895,31 +895,31 @@ E2E Luban__AnyIndexsSystemAndComponentsAreMadeByXpkg{"Luban.AnyIndexsSystemAndCo
     expect(ne(granted.find("\"gpu\""), std::string::npos)) << granted;
     expect(eq(granted.find("\"clipboard\""), std::string::npos)) << granted;
     // The official desktop --desktop names, brought and said.
-    auto fancy = luban(home, {"new", "box3", "--xpkg", "fixture:my-os@1.0.0", "--desktop", "fancy", "-y"});
+    auto fancy = run_luban(home, {"new", "box3", "--xpkg", "fixture:my-os@1.0.0", "--desktop", "fancy", "-y"});
     expect(fatal(eq(fancy.exit_code, 0))) << fancy.transcript();
     expect(ne(fancy.transcript().find("luban:fancy"), std::string::npos)) << fancy.transcript();
-    auto st = luban(home, {"--json", "status", "box3"});
+    auto st = run_luban(home, {"--json", "status", "box3"});
     expect(ne(st.out.find("fancy"), std::string::npos)) << st.out;
     // What is refused, and the right way.
-    auto two = luban(home, {"new", "x", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto two = run_luban(home, {"new", "x", "--xpkg", "fixture:myos@1.0.0", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(eq(two.exit_code, 2)) << two.transcript();
     expect(ne(two.err.find("both systems"), std::string::npos)) << two.transcript();
-    auto coord = luban(home, {"new", "x", "--edition", "fixture:myos@1.0.0"});
+    auto coord = run_luban(home, {"new", "x", "--edition", "fixture:myos@1.0.0"});
     expect(eq(coord.exit_code, 2)) << coord.transcript();
     expect(ne(coord.err.find("--xpkg fixture:myos@1.0.0"), std::string::npos)) << coord.transcript();
-    auto loner = luban(home, {"new", "x", "--xpkg", "fixture:loner@1.0.0", "-y"});
+    auto loner = run_luban(home, {"new", "x", "--xpkg", "fixture:loner@1.0.0", "-y"});
     expect(eq(loner.exit_code, 1)) << loner.transcript();
     expect(ne(loner.err.find("not built on a Luban edition"), std::string::npos)) << loner.transcript();
-    auto desk = luban(home, {"new", "x", "--edition", "fancy"});
+    auto desk = run_luban(home, {"new", "x", "--edition", "fancy"});
     expect(eq(desk.exit_code, 2)) << desk.transcript();
     expect(ne(desk.err.find("fancy is a desktop, not a system"), std::string::npos)) << desk.transcript();
     expect(ne(desk.err.find("--desktop fancy"), std::string::npos)) << desk.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/x")));
     // An official short name: a name in the luban: namespace.
-    auto base = luban(home, {"new", "plain", "--edition", "base"});
+    auto base = run_luban(home, {"new", "plain", "--edition", "base"});
     expect(eq(base.exit_code, 0)) << base.transcript();
     // And its published package's name, as luban took it before (luban-base).
-    auto named = luban(home, {"new", "plain2", "--edition", "luban-base", "--dry-run"});
+    auto named = run_luban(home, {"new", "plain2", "--edition", "luban-base", "--dry-run"});
     expect(eq(named.exit_code, 0)) << named.transcript();
 }};
 
@@ -950,10 +950,10 @@ end
             Json{{"subos_kind", "rootfs"}, {"from", "luban:base@1.0.0"}, {"packages", Json::array()}, {"workspace", Json::object()},
                  {"replaces", "subos:luban-canvas"}, {"luban", {{"settings", {{"desktop", "xdesk-classic"}}}}}}));
     });
-    auto made = luban(home, {"new", "box", "--edition", "canvas"});
+    auto made = run_luban(home, {"new", "box", "--edition", "canvas"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     expect(eq(svc_settings_desktop(home, "box"), "xdesk-canvas"));
-    auto up = luban(home, {"upgrade", "box", "-y"});
+    auto up = run_luban(home, {"upgrade", "box", "-y"});
     expect(fatal(eq(up.exit_code, 0))) << up.transcript();
     expect(ne(up.transcript().find("which replaces it"), std::string::npos)) << up.transcript();
     expect(ne(up.transcript().find("keeps desktop xdesk-canvas"), std::string::npos)) << up.transcript();
@@ -972,7 +972,7 @@ E2E Luban__AnExportedEnvironmentIsImportedWithItsStateAndANewPersona{"Luban.AnEx
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-archive-e2e", *bin);
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
     const auto tree = home.dir() / "subos/box/rootfs";
     expect(fatal(static_cast<bool>(fs::is_directory(tree / "etc")))) << "the fixture made no root";
     tk::write_file(tree / "root/notes.txt", "mine\n");
@@ -995,14 +995,14 @@ E2E Luban__AnExportedEnvironmentIsImportedWithItsStateAndANewPersona{"Luban.AnEx
     // place of this computer's (part 2 J43) -- the system's own, kept.
     fs::remove(tree / "etc/localtime");
     fs::create_symlink("/usr/share/zoneinfo/UTC", tree / "etc/localtime");
-    expect(fatal(eq(luban(home, {"config", "box", "--persist", "home"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"config", "box", "--persist", "home"}).exit_code, 0)));
     const auto file = home.root() / "box.luban";
-    auto exported = luban(home, {"export", "box", file.string()});
+    auto exported = run_luban(home, {"export", "box", file.string()});
     expect(fatal(eq(exported.exit_code, 0))) << exported.transcript();
     expect(ne(exported.out.find("luban import"), std::string::npos)) << exported.out;
-    auto taken = luban(home, {"import", file.string()});
+    auto taken = run_luban(home, {"import", file.string()});
     expect(eq(taken.exit_code, 2)) << "the name is taken\n" << taken.transcript();
-    auto imported = luban(home, {"import", file.string(), "--name", "copy"});
+    auto imported = run_luban(home, {"import", file.string(), "--name", "copy"});
     expect(fatal(eq(imported.exit_code, 0))) << imported.transcript();
     expect(eq(tk::read_file(home.dir() / "subos/copy/rootfs/root/notes.txt"), "mine\n"));
     expect(static_cast<bool>(Json::parse(tk::read_file(home.dir() / "subos/copy/.xlings.json"))["workspace"].contains("fish")))
@@ -1025,10 +1025,10 @@ E2E Luban__AnArchiveIsImportedWithoutTheNetworkFromWhatItCarries{"Luban.AnArchiv
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     if (std::system("unshare -rn true >/dev/null 2>&1") != 0) skip((std::ostringstream{} << "no unprivileged network namespace here").str());
     auto home = luban_home("luban-archive-offline", *bin);
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
     tk::write_file(home.dir() / "subos/box/rootfs/root/notes.txt", "mine\n");
     const auto file = home.root() / "box.luban";
-    const auto exported = luban(home, {"export", "box", file.string()});
+    const auto exported = run_luban(home, {"export", "box", file.string()});
     expect(fatal(eq(exported.exit_code, 0))) << exported.transcript();
     // What it says it carries.
     std::string carried;
@@ -1040,7 +1040,7 @@ E2E Luban__AnArchiveIsImportedWithoutTheNetworkFromWhatItCarries{"Luban.AnArchiv
     expect(ne(carried.find("payloads/fixture-x-my-os/1.0.0"), std::string::npos)) << "the edition it was made from";
     expect(ne(carried.find("index/"), std::string::npos));
     // Elsewhere: none of it here, and no network.
-    expect(fatal(eq(luban(home, {"rm", "box", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"rm", "box", "-y"}).exit_code, 0)));
     std::error_code ec;
     for (const auto* gone : {"data/xpkgs/fixture-x-hello", "data/xpkgs/fixture-x-my-os", "data/xim-pkgindex", "data/xim-index-repos",
                              "data/fixture"})
@@ -1089,19 +1089,19 @@ package = {{ spec = '1', name = '{}', namespace = '{}', description = 'a desktop
         tk::write_file(primary / "pkgs/luban/light.lua", desktop("light", "luban", "extensions = { luban = { tier = 1, title = { en = 'Light' } } },"));
         tk::write_file(repo / "pkgs/w/wild.lua", desktop("wild", "fixture", "extensions = { luban = { tier = 9 } },"));
     });
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
-    expect(fatal(eq(luban(home, {"new", "work", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
-    const auto all = luban(home, {"--json", "ls"});
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "work", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    const auto all = run_luban(home, {"--json", "ls"});
     expect(fatal(eq(all.exit_code, 0))) << all.transcript();
     const auto listed = Json::parse(all.out, nullptr, false);
     expect(fatal(static_cast<bool>(listed.is_object() && listed.contains("place") && listed["environments"].size() == 2))) << all.out;
-    const auto some = luban(home, {"--json", "ls", "wk"});
+    const auto some = run_luban(home, {"--json", "ls", "wk"});
     expect(fatal(eq(some.exit_code, 0))) << some.transcript();
     const auto picked = Json::parse(some.out, nullptr, false);
     expect(fatal(eq(picked["environments"].size(), 1u))) << some.out;
     expect(eq(picked["environments"][0]["name"], "work")) << "w..k, in order";
 
-    const auto found = luban(home, {"--json", "search", "--desktops"});
+    const auto found = run_luban(home, {"--json", "search", "--desktops"});
     expect(fatal(eq(found.exit_code, 0))) << found.transcript();
     const auto groups = Json::parse(found.out, nullptr, false);
     expect(fatal(static_cast<bool>(groups.is_object() && groups["groups"].size() == 1))) << found.out;
@@ -1120,7 +1120,7 @@ package = {{ spec = '1', name = '{}', namespace = '{}', description = 'a desktop
     expect(eq(by_ref["fixture:wild"].value("source", ""), "community"));
     expect(!static_cast<bool>(by_ref["fixture:wild"].contains("tier"))) << "a tier out of range is not taken";
     expect(eq(by_ref["fixture:wild"]["ignored"][0], "tier 9"));
-    const auto text = luban(home, {"search", "heavy"});
+    const auto text = run_luban(home, {"search", "heavy"});
     expect(ne(text.out.find("T4"), std::string::npos)) << text.out;
     expect(ne(text.out.find("GPU better"), std::string::npos)) << text.out;
 }};
@@ -1132,13 +1132,13 @@ E2E Luban__StatusSaysThePartsVersionsAndWhatToDoWhenTheyDisagree{"Luban.StatusSa
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-versions", *bin);
-    const auto plain = luban(home, {"status"});
+    const auto plain = run_luban(home, {"status"});
     expect(ne(plain.out.find("versions"), std::string::npos)) << plain.out;
     expect(ne(plain.out.find("xlings "), std::string::npos)) << plain.out;
     const auto app = home.dir() / "bin/luban-os";
     tk::write_file(app, "#!/bin/sh\necho 'luban-os 2026.10.17.1'\n");
     fs::permissions(app, fs::perms::owner_all, fs::perm_options::add);
-    const auto status = luban(home, {"--json", "status"});
+    const auto status = run_luban(home, {"--json", "status"});
     const auto j = Json::parse(status.out, nullptr, false);
     expect(fatal(static_cast<bool>(j.is_object() && j.contains("versions")))) << status.out;
     const auto& v = j["versions"];
@@ -1148,7 +1148,7 @@ E2E Luban__StatusSaysThePartsVersionsAndWhatToDoWhenTheyDisagree{"Luban.StatusSa
     for (const auto& m : v["mismatches"])
         told = told || (m.value("what", "") == "luban-os" && m.value("next", "") == "xlings update luban-os");
     expect(static_cast<bool>(told)) << v.dump();
-    const auto text = luban(home, {"status"});
+    const auto text = run_luban(home, {"status"});
     expect(ne(text.out.find("xlings update luban-os"), std::string::npos)) << text.out;
 }};
 
@@ -1159,13 +1159,13 @@ E2E Luban__TheVersionShownIsTheVersionMade{"Luban.TheVersionShownIsTheVersionMad
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-pinned", *bin);
-    const auto dry = luban(home, {"--json", "new", "box", "--xpkg", "fixture:next-os", "--dry-run"});
+    const auto dry = run_luban(home, {"--json", "new", "box", "--xpkg", "fixture:next-os", "--dry-run"});
     expect(fatal(eq(dry.exit_code, 0))) << dry.transcript();
     std::string shown;
     for (const auto& j : dry.json_lines())
         if (j.contains("result") && j["result"].is_object()) shown = j["result"].value("system", "");
     expect(fatal(!static_cast<bool>(shown.empty()))) << dry.out;
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:next-os", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:next-os", "-y"}).exit_code, 0)));
     const auto record = Json::parse(tk::read_file(home.dir() / "config/subos/box/instance.json"), nullptr, false);
     expect(eq(record["edition"].value("ref", std::string{}), shown)) << record.dump();
     expect(ne(shown.find('@'), std::string::npos)) << "a version, not a name to resolve again: " << shown;
@@ -1180,27 +1180,27 @@ E2E Luban__WhatASystemWasBeforeItsMoveIsKeptAndItsWayBack{"Luban.WhatASystemWasB
     const auto bin = luban_binary();
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = luban_home("luban-relayout-back", *bin);
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
     const auto root = home.dir() / "subos/box/rootfs";
     tk::write_file(root / "root/before.txt", "before\n");
     // What a move keeps, where it keeps it.
     const auto kept = home.dir() / "state/luban/relayout/box.luban";
     fs::create_directories(kept.parent_path());
-    expect(fatal(eq(luban(home, {"export", "box", kept.string()}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"export", "box", kept.string()}).exit_code, 0)));
     tk::write_file(root / "root/before.txt", "changed since\n");
-    const auto history = luban(home, {"history", "box"});
+    const auto history = run_luban(home, {"history", "box"});
     expect(ne(history.out.find("before its move"), std::string::npos)) << history.out;
     expect(ne(history.out.find("luban rollback box --to relayout"), std::string::npos)) << history.out;
-    const auto status = luban(home, {"--json", "status", "box"});
+    const auto status = run_luban(home, {"--json", "status", "box"});
     expect(ne(status.out.find("luban rollback box --to relayout"), std::string::npos)) << "in its notes\n" << status.out;
-    const auto asked = luban(home, {"rollback", "box", "--to", "relayout"});
+    const auto asked = run_luban(home, {"rollback", "box", "--to", "relayout"});
     expect(eq(asked.exit_code, 2)) << asked.transcript();
     expect(ne(asked.err.find("luban rollback box --to relayout -y"), std::string::npos)) << asked.transcript();
-    const auto back = luban(home, {"rollback", "box", "--to", "relayout", "-y"});
+    const auto back = run_luban(home, {"rollback", "box", "--to", "relayout", "-y"});
     expect(fatal(eq(back.exit_code, 0))) << back.transcript();
     expect(eq(tk::read_file(home.dir() / "subos/box/rootfs/root/before.txt"), "before\n"));
     expect(static_cast<bool>(fs::exists(kept))) << "still the way back";
-    expect(fatal(eq(luban(home, {"rm", "box", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"rm", "box", "-y"}).exit_code, 0)));
     expect(!static_cast<bool>(fs::exists(kept))) << "it goes with the system";
 }};
 
@@ -1219,7 +1219,7 @@ E2E Luban__AMoveThisHostCannotMakeCarriesNothingAway{"Luban.AMoveThisHostCannotM
     const auto no_bwrap = home.root() / "no-bwrap";
     tk::write_file(no_bwrap, "#!/bin/sh\nexit 1\n");
     fs::permissions(no_bwrap, fs::perms::owner_all, fs::perm_options::add);
-    const auto luban = [&](std::vector<std::string> args) {
+    const auto run_luban = [&](std::vector<std::string> args) {
         tk::RunOptions o;
         o.argv = {(home.dir() / "bin/luban").string()};
         o.argv.insert(o.argv.end(), args.begin(), args.end());
@@ -1231,20 +1231,20 @@ E2E Luban__AMoveThisHostCannotMakeCarriesNothingAway{"Luban.AMoveThisHostCannotM
         o.timeout = std::chrono::seconds(90);
         return tk::run(o);
     };
-    expect(fatal(eq(luban({"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban({"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
     const auto relayout = home.dir() / "state/luban/relayout";
-    const auto up = luban({"upgrade", "box", "-y"});
+    const auto up = run_luban({"upgrade", "box", "-y"});
     expect(fatal(eq(up.exit_code, 0))) << up.transcript();
     expect(ne(up.transcript().find("box stays in this home's prefix"), std::string::npos)) << up.transcript();
     expect(eq(up.transcript().find("moving box into its own userland"), std::string::npos)) << "not carried: " << up.transcript();
     expect(!static_cast<bool>(fs::exists(relayout / "box.luban")));
     expect(static_cast<bool>(fs::exists(relayout / "box.stays")));
-    const auto again = luban({"upgrade", "box", "-y"});
+    const auto again = run_luban({"upgrade", "box", "-y"});
     expect(fatal(eq(again.exit_code, 0))) << again.transcript();
     expect(eq(again.transcript().find("stays in this home's prefix"), std::string::npos)) << "said once: " << again.transcript();
     // An archive from such a move before this one (2026.10.23.1 and earlier made them).
-    expect(fatal(eq(luban({"export", "box", (relayout / "box.luban").string()}).exit_code, 0)));
-    const auto status = luban({"--json", "status", "box"});
+    expect(fatal(eq(run_luban({"export", "box", (relayout / "box.luban").string()}).exit_code, 0)));
+    const auto status = run_luban({"--json", "status", "box"});
     expect(ne(status.out.find("lives in this home's prefix and runs without it"), std::string::npos)) << status.out;
     expect(ne(status.out.find("rm " + (relayout / "box.luban").string()), std::string::npos)) << status.out;
 }};
@@ -1258,7 +1258,7 @@ E2E Luban__BootSaysWhatThisBootWas{"Luban.BootSaysWhatThisBootWas", tag{"luban"}
     tk::write_file(home.dir() / "boot.json",
                    R"({"default":"default","fallback":"default","once":null,"tries":{},)"
                    R"("last":{"subos":"default","via":"default","good":true}})");
-    auto shown = luban(home, {"boot"});
+    auto shown = run_luban(home, {"boot"});
     expect(fatal(eq(shown.exit_code, 0))) << shown.transcript();
     expect(ne(shown.out.find("default   default"), std::string::npos)) << shown.out;
     expect(ne(shown.out.find("this boot default via default, marked good"), std::string::npos)) << shown.out;
@@ -1293,27 +1293,27 @@ function install()
     return true
 end
 )LUA");
-    auto old = luban(home, {"new", "box", "--xpkg", "fixture:evolving@1.0.0", "-y"});
+    auto old = run_luban(home, {"new", "box", "--xpkg", "fixture:evolving@1.0.0", "-y"});
     expect(fatal(eq(old.exit_code, 0))) << old.transcript();
-    auto plan = luban(home, {"upgrade", "box", "--dry-run"});
+    auto plan = run_luban(home, {"upgrade", "box", "--dry-run"});
     expect(fatal(eq(plan.exit_code, 0))) << plan.transcript();
     expect(ne(plan.out.find("planning box's upgrade"), std::string::npos)) << plan.out;
     expect(eq(plan.out.find("moving box"), std::string::npos)) << "a dry run moves nothing\n" << plan.out;
     expect(ne(plan.out.find("fixture:evolving@1.0.0 -> fixture:evolving@1.1.0"), std::string::npos)) << plan.out;
     expect(ne(plan.out.find("add      fixture:world@1.0.0"), std::string::npos)) << plan.out;
     expect(ne(plan.out.find("luban upgrade box"), std::string::npos)) << "the command that applies it\n" << plan.out;
-    auto as_json = luban(home, {"--json", "upgrade", "box", "--dry-run"});
+    auto as_json = run_luban(home, {"--json", "upgrade", "box", "--dry-run"});
     expect(fatal(eq(as_json.exit_code, 0))) << as_json.transcript();
     expect(ne(as_json.out.find(R"("up_to_date":false)"), std::string::npos)) << as_json.out;
 
-    auto fresh = luban(home, {"new", "box2", "--xpkg", "fixture:evolving", "-y"});
+    auto fresh = run_luban(home, {"new", "box2", "--xpkg", "fixture:evolving", "-y"});
     expect(fatal(eq(fresh.exit_code, 0))) << fresh.transcript();
-    auto none = luban(home, {"upgrade", "box2", "--dry-run"});
+    auto none = run_luban(home, {"upgrade", "box2", "--dry-run"});
     expect(fatal(eq(none.exit_code, 0))) << none.transcript();
     expect(ne(none.out.find("box2 is up to date"), std::string::npos)) << none.out;
 
     // `luban new <name> <edition>`, the order before 2026.10.13.1.
-    auto order = luban(home, {"new", "box3", "fixture:evolving"});
+    auto order = run_luban(home, {"new", "box3", "fixture:evolving"});
     expect(eq(order.exit_code, 2)) << order.transcript();
     expect(ne(order.err.find("luban new box3 --edition fixture:evolving"), std::string::npos)) << order.err;
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box3"))) << "nothing is made from a guess";
@@ -1326,10 +1326,10 @@ E2E Luban__AnExportWithoutStageZeroSaysAMachineCannotBootIt{"Luban.AnExportWitho
     // This home's bin/ has xlings and luban, and no luban-init.
     auto home = luban_home("luban-export-stage0", *bin);
     expect(fatal(!static_cast<bool>(fs::exists(home.dir() / "bin/luban-init"))));
-    auto made = luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"});
+    auto made = run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"});
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     const auto dir = home.root() / "out" / "rootfs";
-    auto exported = luban(home, {"export", "box", dir.string() + "/"});
+    auto exported = run_luban(home, {"export", "box", dir.string() + "/"});
     expect(fatal(eq(exported.exit_code, 0))) << exported.transcript();
     expect(ne(exported.transcript().find("a machine cannot boot it"), std::string::npos)) << exported.transcript();
     expect(ne(exported.transcript().find("xlings self update"), std::string::npos)) << exported.transcript();
@@ -1354,7 +1354,7 @@ function install()
     return true
 end
 )LUA");
-    auto setup = luban(home, {"setup"});
+    auto setup = run_luban(home, {"setup"});
     expect(ne(setup.transcript().find("installing xim:bwrap first"), std::string::npos)) << setup.transcript();
     expect(static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/xim-x-bwrap/0.11.2/bin/bwrap"))) << setup.transcript();
     expect(eq(setup.transcript().find("then run this again"), std::string::npos)) << setup.transcript();
@@ -1381,7 +1381,7 @@ function config()
     return true
 end
 )LUA");
-    expect(fatal(eq(luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(run_luban(home, {"new", "box", "--xpkg", "fixture:my-os@1.0.0", "-y"}).exit_code, 0)));
     const auto workspace = [&] {
         auto j = Json::parse(tk::read_file(home.dir() / "subos/box/.xlings.json"), nullptr, false);
         return j.is_object() ? j.value("workspace", Json::object()) : Json::object();
@@ -1390,7 +1390,7 @@ end
     auto added = home.xlings({"install", "-y", "--subos", "box", "fixture:world@1.0.0"});
     expect(fatal(eq(added.exit_code, 0))) << added.transcript();
     expect(fatal(static_cast<bool>(workspace().contains("world")))) << workspace().dump();
-    auto back = luban(home, {"rollback", "box", "-y"});
+    auto back = run_luban(home, {"rollback", "box", "-y"});
     expect(fatal(eq(back.exit_code, 0))) << back.transcript();
     // The packages are the earlier generation's: the next entry rebuilds that root.
     expect(!static_cast<bool>(workspace().contains("world"))) << workspace().dump();
@@ -1429,8 +1429,8 @@ E2E Luban__ASystemsSoundLeavesItAsAnOpenhalStream{"Luban.ASystemsSoundLeavesItAs
     if (!bin) skip((std::ostringstream{} << "no luban beside the xlings under test").str());
     auto home = tk::Home::isolated("luban-sound");
     const auto fifo = home.root() / "sink.pcm";
-    expect(fatal(static_cast<bool>(xlings::platform::make_fifo(fifo, 0600))));
-    const int fd = xlings::platform::open_device(fifo);
+    expect(fatal(static_cast<bool>(luban::platform::make_fifo(fifo, 0600))));
+    const int fd = luban::platform::open_device(fifo);
     expect(fatal(ge(fd, 0)));
     // A known wave: 1200 frames of a ramp, 4800 bytes.
     std::string wave;
@@ -1440,14 +1440,14 @@ E2E Luban__ASystemsSoundLeavesItAsAnOpenhalStream{"Luban.ASystemsSoundLeavesItAs
             wave += static_cast<char>(v & 0xff);
             wave += static_cast<char>(v >> 8);
         }
-    expect(fatal(static_cast<bool>(xlings::platform::write_all(fd, wave))));
+    expect(fatal(static_cast<bool>(luban::platform::write_all(fd, wave))));
     tk::RunOptions o;
     o.argv = {bin->string(), "__audio", fifo.string()};
     o.env = home.env();
     o.timeout = std::chrono::seconds(20);
     const auto r = tk::run(o);
     std::vector<int> fds{fd};
-    xlings::platform::close_fds(fds);
+    luban::platform::close_fds(fds);
     expect(eq(r.exit_code, 0)) << r.transcript();
     openhal::audio::Decoder d;
     d.feed(r.out);

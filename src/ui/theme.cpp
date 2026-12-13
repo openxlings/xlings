@@ -2,7 +2,7 @@ module xlings.ui;
 
 import std;
 import ftxui;
-import xlings.platform;
+import luban.platform;
 import xlings.core.glyph;
 import xlings.core.palette;
 

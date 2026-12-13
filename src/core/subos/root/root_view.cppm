@@ -2,12 +2,12 @@ export module xlings.core.subos.root_view;
 
 import std;
 import nlohmann.json;
-import xlings.platform.root_mount;
+import luban.platform.root_mount;
 import xlings.core.subos.store_closure;
 
 export namespace xlings::subos_root::root_view {
 namespace fs = std::filesystem;
-using Binding = platform::root_mount::Binding;
+using Binding = luban::platform::root_mount::Binding;
 
 class View {
   public:

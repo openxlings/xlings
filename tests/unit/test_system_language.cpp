@@ -18,7 +18,7 @@
 // they are worth having.
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 import xlings.test.support;
@@ -60,7 +60,7 @@ void LocaleEnv__ChineseSystemIsDetectedAsChinese::body_() {
     set_env_("LANG", "zh_CN.UTF-8");
     // The whole point of the feature. The old implementation returned "en"
     // here on every released Linux binary.
-    expect(eq(xlings::platform::get_system_language(), "zh"));
+    expect(eq(luban::platform::get_system_language(), "zh"));
 }
 
 struct LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang : LocaleEnv { void body_(); };
@@ -69,15 +69,15 @@ UTest LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang_case{"LocaleEnv.Precede
 
 void LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang::body_() {
     set_env_("LANG", "de_DE.UTF-8");
-    expect(eq(xlings::platform::get_system_language(), "de"));
+    expect(eq(luban::platform::get_system_language(), "de"));
 
     set_env_("LC_MESSAGES", "fr_FR.UTF-8");
-    expect(eq(xlings::platform::get_system_language(), "fr"));
+    expect(eq(luban::platform::get_system_language(), "fr"));
 
     // LC_ALL overrides everything -- that is what it is for, and getting the
     // order wrong shows up only on machines that set more than one.
     set_env_("LC_ALL", "zh_CN.UTF-8");
-    expect(eq(xlings::platform::get_system_language(), "zh"));
+    expect(eq(luban::platform::get_system_language(), "zh"));
 }
 
 struct LocaleEnv__CAndPosixMeanNoLocalisation : LocaleEnv { void body_(); };
@@ -86,9 +86,9 @@ UTest LocaleEnv__CAndPosixMeanNoLocalisation_case{"LocaleEnv.CAndPosixMeanNoLoca
 
 void LocaleEnv__CAndPosixMeanNoLocalisation::body_() {
     set_env_("LANG", "C");
-    expect(eq(xlings::platform::get_system_language(), "en"));
+    expect(eq(luban::platform::get_system_language(), "en"));
     set_env_("LANG", "POSIX");
-    expect(eq(xlings::platform::get_system_language(), "en"));
+    expect(eq(luban::platform::get_system_language(), "en"));
 }
 
 struct LocaleEnv__NothingSetFallsBackToEnglish : LocaleEnv { void body_(); };
@@ -96,7 +96,7 @@ struct LocaleEnv__NothingSetFallsBackToEnglish : LocaleEnv { void body_(); };
 UTest LocaleEnv__NothingSetFallsBackToEnglish_case{"LocaleEnv.NothingSetFallsBackToEnglish", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__NothingSetFallsBackToEnglish f; xlings::test::run_fixture(f); }};
 
 void LocaleEnv__NothingSetFallsBackToEnglish::body_() {
-    expect(eq(xlings::platform::get_system_language(), "en"));
+    expect(eq(luban::platform::get_system_language(), "en"));
 }
 
 struct LocaleEnv__EmptyValueIsTreatedAsUnset : LocaleEnv { void body_(); };
@@ -107,7 +107,7 @@ void LocaleEnv__EmptyValueIsTreatedAsUnset::body_() {
     // `LANG=` is how a wrapper script clears an inherited value; treating the
     // empty string as a language would yield "".
     set_env_("LANG", "");
-    expect(eq(xlings::platform::get_system_language(), "en"));
+    expect(eq(luban::platform::get_system_language(), "en"));
 }
 
 struct LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased : LocaleEnv { void body_(); };
@@ -117,7 +117,7 @@ UTest LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased_case{"LocaleEnv.TagIsC
 void LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased::body_() {
     for (auto* tag : { "zh_CN.UTF-8", "zh-CN", "zh.UTF-8", "zh@pinyin", "ZH_CN" }) {
         set_env_("LANG", tag);
-        expect(eq(xlings::platform::get_system_language(), "zh")) << tag;
+        expect(eq(luban::platform::get_system_language(), "zh")) << tag;
     }
 }
 
@@ -125,7 +125,7 @@ void LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased::body_() {
 UTest SystemLanguage__AlwaysAnswersSomething{"SystemLanguage.AlwaysAnswersSomething", [] {
     // Whatever the host is, the answer is a non-empty lowercase tag: callers
     // index a table with it.
-    const auto lang = xlings::platform::get_system_language();
+    const auto lang = luban::platform::get_system_language();
     expect(!static_cast<bool>(lang.empty()));
     expect(eq(lang, std::string(lang | std::views::transform([](char c) {
         return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);

@@ -4,12 +4,12 @@ import std;
 import nlohmann.json;
 import xlings.core.log;
 import xlings.core.compact;
-import xlings.platform;
+import luban.platform;
 import xlings.core.config;
 import xlings.core.utils;
 import xlings.core.mirror;
 import xlings.core.xim.indexfetch;
-import xlings.libs.tinyhttps;
+import luban.http;
 
 namespace xlings::xim {
 
@@ -51,8 +51,8 @@ bool ensure_local_repo_link_(const std::filesystem::path& localDir,
         return false;
     }
 
-    if constexpr (platform::is_windows) {
-        if (!platform::create_directory_link(localDir, sourceDir)) {
+    if constexpr (luban::platform::is_windows) {
+        if (!luban::platform::create_directory_link(localDir, sourceDir)) {
             log::error("failed to create directory link: {} -> {}",
                        localDir.string(), sourceDir.string());
             return false;
@@ -78,7 +78,7 @@ std::vector<IndexRepo> discover_sub_repos_(const std::filesystem::path& repoDir,
 
     std::string content;
     try {
-        content = platform::read_file_to_string(luaFile.string());
+        content = luban::platform::read_file_to_string(luaFile.string());
     } catch (...) {
         return {};
     }
@@ -296,7 +296,7 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
         if (urls.empty()) urls.push_back(url);
 
         std::string lastErr;
-        auto tmpDir = fs::path(localDir.string() + ".tmp." + std::to_string(platform::get_pid()));
+        auto tmpDir = fs::path(localDir.string() + ".tmp." + std::to_string(luban::platform::get_pid()));
         std::error_code ec;
         fs::remove_all(tmpDir, ec);
         for (std::size_t i = 0; i < urls.size(); ++i) {
@@ -309,7 +309,7 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
             // github-only sub-index can't freeze `xlings update` for minutes.
             constexpr int kReachMs = 3000;
             if (!is_local_repo_url(urls[i])
-                && !std::isfinite(tinyhttps::probe_latency(urls[i], kReachMs))) {
+                && !std::isfinite(luban::http::probe_latency(urls[i], kReachMs))) {
                 log::debug("index repo host unreachable within {}ms, skipping: {}",
                            kReachMs, urls[i]);
                 lastErr = "host unreachable: " + urls[i];
@@ -362,7 +362,7 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
     // unreachable (firewalled github) rather than stalling git pull ~127s. The
     // existing local copy stays valid, so this is non-fatal.
     if (!is_local_repo_url(url)
-        && !std::isfinite(tinyhttps::probe_latency(url, 3000))) {
+        && !std::isfinite(luban::http::probe_latency(url, 3000))) {
         log::debug("index repo origin unreachable, keeping existing copy: {}", url);
         return true;
     }
@@ -404,7 +404,7 @@ std::vector<IndexRepo> load_sub_repos_json(const std::filesystem::path& jsonFile
     if (!fs::exists(jsonFile)) return {};
 
     try {
-        auto content = platform::read_file_to_string(jsonFile.string());
+        auto content = luban::platform::read_file_to_string(jsonFile.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) return {};
 
@@ -462,7 +462,7 @@ void save_sub_repos_json(const std::filesystem::path& jsonFile,
     }
     try {
         std::filesystem::create_directories(jsonFile.parent_path());
-        platform::write_string_to_file(jsonFile.string(), json.dump(2));
+        luban::platform::write_string_to_file(jsonFile.string(), json.dump(2));
     } catch (...) {
         log::warn("failed to save sub-repos JSON: {}", jsonFile.string());
     }
@@ -890,7 +890,7 @@ std::string get_repo_head_hash(const std::filesystem::path& repoDir) {
         auto verFile = repoDir / ".xlings-index-version";
         if (fs::exists(verFile)) {
             try {
-                auto v = platform::read_file_to_string(verFile.string());
+                auto v = luban::platform::read_file_to_string(verFile.string());
                 while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' '))
                     v.pop_back();
                 if (!v.empty()) return "artifact:" + v;
@@ -900,7 +900,7 @@ std::string get_repo_head_hash(const std::filesystem::path& repoDir) {
     }
 
     try {
-        auto content = platform::read_file_to_string(headFile.string());
+        auto content = luban::platform::read_file_to_string(headFile.string());
         // Trim trailing whitespace/newlines
         while (!content.empty() && (content.back() == '\n' || content.back() == '\r' || content.back() == ' '))
             content.pop_back();
@@ -912,7 +912,7 @@ std::string get_repo_head_hash(const std::filesystem::path& repoDir) {
         auto ref = content.substr(5);
         auto refFile = repoDir / ".git" / ref;
         if (fs::exists(refFile)) {
-            auto hash = platform::read_file_to_string(refFile.string());
+            auto hash = luban::platform::read_file_to_string(refFile.string());
             while (!hash.empty() && (hash.back() == '\n' || hash.back() == '\r' || hash.back() == ' '))
                 hash.pop_back();
             if (!hash.empty()) return hash;
@@ -933,7 +933,7 @@ std::string get_repo_head_hash(const std::filesystem::path& repoDir) {
         // fallback believed to be the common path is one nobody tests.
         auto packedFile = repoDir / ".git" / "packed-refs";
         if (!fs::exists(packedFile)) return {};
-        auto packed = platform::read_file_to_string(packedFile.string());
+        auto packed = luban::platform::read_file_to_string(packedFile.string());
         std::size_t pos = 0;
         while (pos < packed.size()) {
             auto eol = packed.find('\n', pos);

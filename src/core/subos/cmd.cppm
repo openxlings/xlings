@@ -5,7 +5,7 @@ import std;
 import xlings.core.config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
@@ -217,7 +217,7 @@ inline int prepare_entry_(const std::string& name, EventStream& stream) {
 inline std::string rebuild_path_for_subos_(const std::string& orig_path,
                                           const fs::path& home_dir,
                                           const fs::path& new_bin) {
-    const char SEP = platform::path_separator();
+    const char SEP = luban::platform::path_separator();
     auto subos_root = (luban::subos::HomeView{home_dir}.subos_root()).string();
     std::string out;
     out.reserve(orig_path.size() + new_bin.string().size() + 1);
@@ -270,7 +270,7 @@ inline fs::path pkgdir_for_binding_(std::string_view binding) {
 
     if (!fs::is_directory(store, ec)) return {};
     const auto suffix = "-x-" + name;
-    for (const auto& entry : platform::dir_entries(store)) {
+    for (const auto& entry : luban::platform::dir_entries(store)) {
         if (!entry.is_directory(ec)) continue;
         if (!entry.path().filename().string().ends_with(suffix)) continue;
         if (auto candidate = entry.path() / version;
@@ -284,7 +284,7 @@ inline fs::path pkgdir_for_binding_(std::string_view binding) {
 inline luban::subos::manifest::Placeholders placeholders_for_(const fs::path& subosDir) {
     return luban::subos::manifest::Placeholders{
         .subosdir    = subosDir,
-        .home        = platform::get_home_dir(),
+        .home        = luban::platform::get_home_dir(),
         .xlings_home = Config::paths().homeDir,
         .pkgdir_of   = pkgdir_for_binding_,
     };
@@ -355,7 +355,7 @@ inline void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolv
                 offends = is_loader_coupled_soname_(
                     fs::path(entry).filename().string());
             } else if (fs::is_directory(entry, ec)) {
-                for (const auto& e : platform::dir_entries(entry)) {
+                for (const auto& e : luban::platform::dir_entries(entry)) {
                     if (is_loader_coupled_soname_(e.path().filename().string())) {
                         offends = true;
                         break;
@@ -457,11 +457,11 @@ inline void apply_subos_env_(const std::string& name) {
         if (v.unresolved) continue;
         const auto existing = utils::get_env_or_default(v.var);
         if (v.op == luban::subos::manifest::OP_PREPEND) {
-            platform::set_env_variable(v.var, platform::prepend_to_list(v.var, v.value, existing, ':'));
+            luban::platform::set_env_variable(v.var, luban::platform::prepend_to_list(v.var, v.value, existing, ':'));
         } else if (!utils::env_is_set(v.var)) {
             // Not `existing.empty()`: an exported-but-empty variable is a value
             // the user chose, and `set` yields to the user's value.
-            platform::set_env_variable(v.var, v.value);
+            luban::platform::set_env_variable(v.var, v.value);
         }
     }
 }

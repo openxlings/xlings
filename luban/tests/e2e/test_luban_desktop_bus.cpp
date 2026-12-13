@@ -8,7 +8,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.vm;
 import luban.xbus.address;
 import luban.xbus.node;
@@ -357,14 +357,14 @@ E2E LubanDesktopBus__ADesktopRunsOnAVirtualDisplayAndEverythingOfItIsOnTheBus{"L
         std::map<std::string, std::optional<std::string>> was;
         ~Restore() {
             for (const auto& [k, v] : was)
-                if (v) xlings::platform::set_env_variable(k, *v);
-                else xlings::platform::unset_env_variable(k);
+                if (v) luban::platform::set_env_variable(k, *v);
+                else luban::platform::unset_env_variable(k);
         }
     } restore;
     for (const auto& [k, v] : env) {
         const char* before = std::getenv(k.c_str());
         restore.was[k] = before ? std::optional<std::string>(before) : std::nullopt;
-        xlings::platform::set_env_variable(k, v);
+        luban::platform::set_env_variable(k, v);
     }
     const fs::path h = home.dir();
 

@@ -7,7 +7,7 @@ module xlings.core.config;
 import std;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.core.utils;
 import xlings.core.home;
 import xlings.core.home_identity;
@@ -101,7 +101,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             projectDeclaration_ = toml;
             projectDeclarationError_ = declared.error();
             projectSubosMode_ = ProjectSubosMode::Anonymous;
-            platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
+            luban::platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
             return;
         }
         if (!declared->project) {
@@ -115,7 +115,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
         auto cfg = view::ProjectPlace{dir}.legacy_declaration();
         log::debug("config: loading project config from {}", cfg.string());
         try {
-            json = nlohmann::json::parse(platform::read_file_to_string(cfg.string()), nullptr, false);
+            json = nlohmann::json::parse(luban::platform::read_file_to_string(cfg.string()), nullptr, false);
         } catch (...) {
             return;
         }
@@ -137,7 +137,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             hasProjectConfig_ = true;
             // Export project dir so child processes (shims, os.execute)
             // can find project workspace even when CWD changes.
-            platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
+            luban::platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
             // Project-level mirror/lang override global
             if (json.contains("mirror") && json["mirror"].is_string())
                 mirror_ = json["mirror"].get<std::string>();
@@ -164,7 +164,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             bool hasProjectStateJson = false;
             if (!projectStatePath.empty() && fs::exists(projectStatePath)) {
                 try {
-                    auto stateContent = platform::read_file_to_string(projectStatePath.string());
+                    auto stateContent = luban::platform::read_file_to_string(projectStatePath.string());
                     projectStateJson = nlohmann::json::parse(stateContent, nullptr, false);
                     hasProjectStateJson = !projectStateJson.is_discarded() && projectStateJson.is_object();
                 } catch (...) {
@@ -629,7 +629,7 @@ void Config::refresh_known_projects_() {
         return;
     }
     try {
-        auto content = platform::read_file_to_string(configPath.string());
+        auto content = luban::platform::read_file_to_string(configPath.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) {
             knownProjects_ = {};
@@ -690,7 +690,7 @@ void Config::register_known_project(const std::filesystem::path& dir) {
     nlohmann::json json = nlohmann::json::object();
     if (fs::exists(configPath)) {
         try {
-            auto content = platform::read_file_to_string(configPath.string());
+            auto content = luban::platform::read_file_to_string(configPath.string());
             json = nlohmann::json::parse(content, nullptr, false);
             // Same refusal as record_client_version / mark_hint_seen: never
             // replace a document we could not parse. Trading an unregistered
@@ -703,7 +703,7 @@ void Config::register_known_project(const std::filesystem::path& dir) {
     if (!projects.is_object()) projects = nlohmann::json::object();
     projects[key.string()] = nlohmann::json{{"lastSeen", stamp}};
 
-    platform::write_string_to_file(configPath.string(), json.dump(2));
+    luban::platform::write_string_to_file(configPath.string(), json.dump(2));
     // This runs right after save_versions in a project-scope install; keep
     // the versions DB trusted rather than demoting every reader until the
     // next install (no-op unless the DB mirrors what was just written).
@@ -720,14 +720,14 @@ void Config::forget_known_project(const std::filesystem::path& dir) {
     if (!fs::exists(configPath)) return;
     nlohmann::json json;
     try {
-        json = nlohmann::json::parse(platform::read_file_to_string(configPath.string()), nullptr, false);
+        json = nlohmann::json::parse(luban::platform::read_file_to_string(configPath.string()), nullptr, false);
     } catch (...) { return; }
     // Never replace a document that could not be parsed (as register_known_project).
     if (json.is_discarded() || !json.is_object()) return;
     auto it = json.find("knownProjects");
     if (it == json.end() || !it->is_object() || !it->contains(dir.string())) return;
     it->erase(dir.string());
-    platform::write_string_to_file(configPath.string(), json.dump(2));
+    luban::platform::write_string_to_file(configPath.string(), json.dump(2));
     xlings::restamp_versions_db_if_equal(self.paths_.homeDir, json);
     if (const auto after = file_stat_(configPath)) {
         self.remember_known_projects_(json, after->first, after->second);
@@ -847,7 +847,7 @@ void Config::save_workspace() {
     } else {
         json["aliases"] = sws.aliases;
     }
-    platform::write_file_atomic(subosConfigPath.string(), json.dump(2));
+    luban::platform::write_file_atomic(subosConfigPath.string(), json.dump(2));
     // Written is observed (design 2026-11-27 §21.2 item 2). The file was read
     // for this update above -- an unreadable one throws before here -- and now
     // holds exactly this state. A subos the command itself created (a home

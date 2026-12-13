@@ -2,11 +2,11 @@ import xlings.test.support;
 import xlings.test.support.fixture;
 import std;
 import nlohmann.json;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import xlings.core.xim.downloader;
 import xlings.core.xim.libxpkg.types.type;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -29,7 +29,7 @@ nlohmann::json payload(std::string_view transcript, std::string_view kind) {
 }
 
 E2E FirstRunNetwork__SocketCapsNeverExpandTheCallersBudget{"FirstRunNetwork.SocketCapsNeverExpandTheCallersBudget", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
-    using xlings::tinyhttps::bounded_timeout_seconds;
+    using luban::http::bounded_timeout_seconds;
     expect(eq(bounded_timeout_seconds(30, "8"), 8));
     expect(eq(bounded_timeout_seconds(3, "8"), 3));
     for (const auto* invalid : {"0", "-1", "off", "8seconds", "99999999999999999999"})
@@ -100,7 +100,7 @@ E2E FirstRunNetwork__ProbeReadsARealResourceAndDistinguishesAnHttpFailure{"First
 }};
 
 E2E FirstRunNetwork__OnlyIncreasingBytesRenewTheIdleBudget{"FirstRunNetwork.OnlyIncreasingBytesRenewTheIdleBudget", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
-    xlings::tinyhttps::TransferBudget idle(30, 120);
+    luban::http::TransferBudget idle(30, 120);
     idle.progress(20, 1);
     expect(!static_cast<bool>(idle.expired(49)));
     idle.progress(49, 1); // heartbeat or a duplicate progress sample
@@ -109,13 +109,13 @@ E2E FirstRunNetwork__OnlyIncreasingBytesRenewTheIdleBudget{"FirstRunNetwork.Only
     expect(!static_cast<bool>(idle.expired(79)));
     for (int t = 60; t < 120; t += 10) idle.progress(t, t);
     expect(static_cast<bool>(idle.expired(120))); // continued bytes cannot renew total time
-    xlings::tinyhttps::TransferBudget disabled(0, 0);
+    luban::http::TransferBudget disabled(0, 0);
     expect(!static_cast<bool>(disabled.expired(100000)));
 }};
 
 E2E FirstRunNetwork__EveryCandidateAttemptIsReportedBeforeTransfer{"FirstRunNetwork.EveryCandidateAttemptIsReportedBeforeTransfer", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
     auto home = tk::Home::isolated("network-source-attempt");
-    xlings::tinyhttps::DownloadOptions opts;
+    luban::http::DownloadOptions opts;
     opts.destFile = home.root() / "downloaded.bin";
     opts.urls = {"https://first.invalid/file", "https://second.invalid/file"};
     opts.retryCount = 0;
@@ -124,12 +124,12 @@ E2E FirstRunNetwork__EveryCandidateAttemptIsReportedBeforeTransfer{"FirstRunNetw
     opts.transferOverride = [&](const std::string& url, const std::filesystem::path& file) {
         expect(!static_cast<bool>(attempts.empty()));
         expect(eq(attempts.back(), url));
-        if (url == opts.urls.front()) return xlings::tinyhttps::DownloadFileResult{
-            .success = false, .error = "HTTP 404", .failure = xlings::tinyhttps::FailureKind::Source};
+        if (url == opts.urls.front()) return luban::http::DownloadFileResult{
+            .success = false, .error = "HTTP 404", .failure = luban::http::FailureKind::Source};
         tk::write_file(file, "payload");
-        return xlings::tinyhttps::DownloadFileResult{.success = true, .bytesWritten = 7};
+        return luban::http::DownloadFileResult{.success = true, .bytesWritten = 7};
     };
-    const auto result = xlings::tinyhttps::download_file(opts);
+    const auto result = luban::http::download_file(opts);
     expect(fatal(static_cast<bool>(result.success))) << result.error;
     expect(eq(attempts, opts.urls));
     expect(eq(result.sourceUrl, opts.urls.back()));
@@ -165,7 +165,7 @@ E2E FirstRunNetwork__DiagnosticCapabilitiesLeaveTheHomeUnchanged{"FirstRunNetwor
 
 E2E FirstRunNetwork__AVerifiedCacheHitStartsNoMetadataConnection{"FirstRunNetwork.AVerifiedCacheHitStartsNoMetadataConnection", tag{"area:cli"}, clause{"NET-SOCKET-CAPS"}, [] {
     auto home = tk::Home::isolated("network-cache-reuse");
-    auto listener = xlings::platform::LoopbackListener::open();
+    auto listener = luban::platform::LoopbackListener::open();
     expect(fatal(static_cast<bool>(listener))) << listener.error();
     std::atomic<int> connections{0};
     std::jthread proxy([&](std::stop_token stop) {
@@ -180,10 +180,10 @@ E2E FirstRunNetwork__AVerifiedCacheHitStartsNoMetadataConnection{"FirstRunNetwor
         void set(std::string name, std::string value) {
             const auto* old = std::getenv(name.c_str());
             saved.emplace(name, old ? old : "");
-            xlings::platform::set_env_variable(name, value);
+            luban::platform::set_env_variable(name, value);
         }
         ~Environment() {
-            for (const auto& [key, value] : saved) xlings::platform::set_env_variable(key, value);
+            for (const auto& [key, value] : saved) luban::platform::set_env_variable(key, value);
         }
     } environment;
     const auto proxyUrl = std::format("http://127.0.0.1:{}", listener->port());
@@ -194,12 +194,12 @@ E2E FirstRunNetwork__AVerifiedCacheHitStartsNoMetadataConnection{"FirstRunNetwor
         environment.set("no_proxy", "");
     }
     // Positive control: the metadata client really reaches this proxy.
-    expect(eq(xlings::tinyhttps::query_content_length("https://resource.invalid/payload.bin", 1), -1));
+    expect(eq(luban::http::query_content_length("https://resource.invalid/payload.bin", 1), -1));
     expect(fatal(gt(connections.load(), 0)));
     connections.store(0);
     const auto cache = home.root() / "cache";
     tk::write_file(cache / "payload.bin", "payload");
-    const auto digest = xlings::sha256::hex_file(cache / "payload.bin");
+    const auto digest = luban::sha256::hex_file(cache / "payload.bin");
     expect(fatal(static_cast<bool>(digest)));
     xlings::xim::DownloadTask task;
     task.name = "cached";

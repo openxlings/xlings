@@ -6,7 +6,7 @@ import mcpplibs.os;
 import luban.subos.home_view;
 import luban.subos.ports;
 import xlings.subos.tools;
-import xlings.platform;
+import luban.platform;
 
 // xlings' use of the host door (design 2026-12-12-host-door-design.md, HD7): the client this
 // program asks -- the host's provider in this process on a native build (luban.hostdoor.host),
@@ -42,7 +42,7 @@ std::optional<Identity> identity();
 bool is_admin();
 // The ids a sandbox maps its processes to: this program's, from the identity (euid 0 for the
 // administrator); zeros where the door has none.
-platform::UserIds user_ids();
+luban::platform::UserIds user_ids();
 std::optional<std::uint32_t> owner(const fs::path& p);
 bool own(const fs::path& p, std::uint32_t uid, std::uint32_t gid, bool tree);
 bool writable(const fs::path& p);

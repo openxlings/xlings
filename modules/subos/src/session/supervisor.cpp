@@ -12,8 +12,8 @@ import mcpplibs.os;
 import luban.subos.confine;
 import nlohmann.json;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.root_mount;
+import luban.platform;
+import luban.platform.root_mount;
 import luban.subos.home_view;
 import luban.subos.policy;
 import xlings.subos.broker;
@@ -26,11 +26,11 @@ namespace {
 
 namespace os = mcpplibs::os;
 namespace ch = mcpplibs::os::channel;
-namespace sig = platform::sig;
+namespace sig = luban::platform::sig;
 
 // Sessions need a SessionHost (design §17): a process that outlives its parent and channels that
 // carry handles. Linux and macOS; Windows has none yet.
-constexpr bool kSessions = platform::is_linux || platform::is_macos;
+constexpr bool kSessions = luban::platform::is_linux || luban::platform::is_macos;
 
 void report(std::string_view what) {
     std::println(std::cerr, "[xlings:subos] {}", what);
@@ -236,7 +236,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     std::optional<std::array<int, 2>> proxyBridge;
     if (!L.proxy_url.empty()) {
         const auto resolved = network::resolve_proxy(L.proxy_url);
-        if (!resolved || !(proxyBridge = platform::unix_pair())) {
+        if (!resolved || !(proxyBridge = luban::platform::unix_pair())) {
             report(resolved ? "cannot create the private proxy bridge" : resolved.error());
             (void)audit({{"event", "session-setup-failed"}, {"session", info.id}, {"reason", "proxy"}});
             ready(false);
@@ -257,7 +257,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     // session (asked of the sandbox); they are drained at every turn of the queue. The others are
     // caught and let go, never ignored: an ignored signal stays ignored in every program started
     // from here (the backend, a brokered command), a caught one does not.
-    (void)platform::route_signals({sig::terminate, sig::hangup, sig::interrupt, sig::quit, sig::pipe}, {});
+    (void)luban::platform::route_signals({sig::terminate, sig::hangup, sig::interrupt, sig::quit, sig::pipe}, {});
 
     // The broker's name exists before the backend starts: bwrap binds it into the sandbox.
     std::shared_ptr<ch::listener> brokers;
@@ -288,8 +288,8 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     // The caller's input, which session-init's own input (the channel) no longer is; the null
     // device where there is none to hand.
     if (auto input = ch::stream::standard(0)) start.carry_streams.push_back(std::move(input));
-    else start.carry_streams.push_back(platform::stream_of_descriptor(platform::open_null()));
-    if (proxyBridge) start.carry_streams.push_back(platform::stream_of_descriptor((*proxyBridge)[1]));
+    else start.carry_streams.push_back(luban::platform::stream_of_descriptor(luban::platform::open_null()));
+    if (proxyBridge) start.carry_streams.push_back(luban::platform::stream_of_descriptor((*proxyBridge)[1]));
     auto launched = luban::subos::confine::start(std::move(start));
     if (!launched) {
         const bool network = !L.pasta.empty() && launched.error().find("pasta") != std::string::npos;
@@ -297,7 +297,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
                        : std::format("cannot start the sandbox: {}", launched.error()));
         (void)audit({{"event", "session-setup-failed"}, {"session", info.id},
                      {"reason", network ? "pasta" : "start"}, {"detail", launched.error()}});
-        if (proxyBridge) platform::close_fd((*proxyBridge)[0]);
+        if (proxyBridge) luban::platform::close_fd((*proxyBridge)[0]);
         ready(false);
         return kExitSetup;
     }
@@ -313,7 +313,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     auto give_up = [&](std::string_view reason) {
         sandbox->backend().kill();
         if (proxyRelay) proxyRelay->stop();
-        if (proxyBridge) platform::close_fd((*proxyBridge)[0]);
+        if (proxyBridge) luban::platform::close_fd((*proxyBridge)[0]);
         report(reason);
         ready(false);
         return kExitSetup;
@@ -328,8 +328,8 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
         std::string namespaceFailure;
         if (valid) {
             rootContext.held = std::move(message->streams);
-            for (std::size_t i = 0; i < 3; ++i) rootContext.descriptors[i] = platform::descriptor_of(rootContext.held[i]);
-            if (auto normalized = platform::root_mount::normalize(rootContext.descriptors); !normalized)
+            for (std::size_t i = 0; i < 3; ++i) rootContext.descriptors[i] = luban::platform::descriptor_of(rootContext.held[i]);
+            if (auto normalized = luban::platform::root_mount::normalize(rootContext.descriptors); !normalized)
                 namespaceFailure = normalized.error();
         }
         if (!valid || !namespaceFailure.empty()) {
@@ -368,18 +368,18 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
                         {"target", event.target}, {"port", event.port}, {"remote_dns", event.remote_dns},
                         {"reason", event.reason}, {"mode", "proxy"}}, luban::journal::Kind::Net);
                 });
-                std::vector<platform::PollFd> watched;
+                std::vector<luban::platform::PollFd> watched;
                 if (open_bridge >= 0) watched.push_back({open_bridge});
                 const auto relayed = proxyRelay->fds();
                 watched.insert(watched.end(), relayed.begin(), relayed.end());
-                platform::poll_fds(watched, 200);
+                luban::platform::poll_fds(watched, 200);
                 if (open_bridge >= 0 && (watched.front().readable || watched.front().closed)) {
-                    const auto client = platform::receive_message(open_bridge, 128);
+                    const auto client = luban::platform::receive_message(open_bridge, 128);
                     if (!client) {
                         // The bridge closes when session-init exits -- the end of every proxy
                         // session -- and bwrap, the sandbox's backend, outlives it by a moment.
                         shared->queue.push({.kind = Kind::GatewayLost});
-                        platform::close_fd(open_bridge);
+                        luban::platform::close_fd(open_bridge);
                         open_bridge = -1;
                     } else {
                         auto descriptors = client->fds;
@@ -389,26 +389,26 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
                                        {"reason", "gateway connection limit"}}, luban::journal::Kind::Net);
                             descriptors.clear();
                         }
-                        platform::close_fds(descriptors);
+                        luban::platform::close_fds(descriptors);
                     }
                 }
             }
-            if (open_bridge >= 0) platform::close_fd(open_bridge);
+            if (open_bridge >= 0) luban::platform::close_fd(open_bridge);
         });
     }
     std::jthread notices;
     auto start_notices = [&](ch::stream listener) {
         notices = std::jthread([&, held = std::move(listener)](std::stop_token stop) {
-            const int fd = platform::descriptor_of(held);
+            const int fd = luban::platform::descriptor_of(held);
             while (!stop.stop_requested()) {
-                platform::PollFd watched{fd};
-                platform::poll_fds(std::span(&watched, 1), 200);
+                luban::platform::PollFd watched{fd};
+                luban::platform::poll_fds(std::span(&watched, 1), 200);
                 if (watched.closed && !watched.readable) return;
                 if (!watched.readable) continue;
-                const auto request = platform::net_notify::next(fd);
+                const auto request = luban::platform::net_notify::next(fd);
                 if (!request) continue;
                 bool allowed{};
-                if (request->kind == platform::net_notify::Kind::Exec) {
+                if (request->kind == luban::platform::net_notify::Kind::Exec) {
                     allowed = audit({{"event", "exec"}, {"session", info.id},
                         {"path", request->execPath.empty() ? std::string("?") : request->execPath},
                         {"pid", request->pid}}, luban::journal::Kind::Exec);
@@ -420,7 +420,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
                         {"address", request->address}, {"port", request->port},
                         {"address_readable", request->address_readable}, {"result", "unknown"}}, luban::journal::Kind::Net);
                 }
-                (void)platform::net_notify::complete(fd, request->id, allowed);
+                (void)luban::platform::net_notify::complete(fd, request->id, allowed);
             }
         });
     };
@@ -458,7 +458,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     auto end_brokered = [&](Brokered& b, bool outright) {
         if (!b.running) return;
         if (b.command) { if (outright) b.command->kill(); else b.command->terminate(); }
-        else if (b.pty_pid > 0) platform::send_signal_group(b.pty_pid, outright ? sig::kill : sig::hangup);
+        else if (b.pty_pid > 0) luban::platform::send_signal_group(b.pty_pid, outright ? sig::kill : sig::hangup);
     };
 
     auto start_brokered = [&](Brokered& b, wire::Message& m) {
@@ -501,27 +501,27 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
         // 2026-10-16 L §4). Without one it is non-interactive, and a command that would ask says
         // which flag answers it.
         if (m.json.value("tty", false)) {
-            const int in = platform::descriptor_of(m.streams[0]);
-            const int out = platform::descriptor_of(m.streams[1]);
-            auto pty = platform::open_pty(in);
-            const int bp = pty ? platform::fork_process() : -1;
+            const int in = luban::platform::descriptor_of(m.streams[0]);
+            const int out = luban::platform::descriptor_of(m.streams[1]);
+            auto pty = luban::platform::open_pty(in);
+            const int bp = pty ? luban::platform::fork_process() : -1;
             if (bp == 0) {
-                platform::reset_signals();
+                luban::platform::reset_signals();
                 // A session of its own, on its own terminal, never on the caller's (whose
                 // foreground is the caller's job inside).
-                platform::new_session();
+                luban::platform::new_session();
                 std::error_code cec;
                 if (!cwd.empty()) fs::current_path(cwd, cec);
-                platform::close_fd((*pty)[0]);
+                luban::platform::close_fd((*pty)[0]);
                 const int slave[3] = {(*pty)[1], (*pty)[1], (*pty)[1]};
-                platform::redirect_stdio(slave);
-                (void)platform::take_controlling_terminal();
-                (void)platform::exec_path(full, env);
-                platform::exit_now(kExitCannotRun);
+                luban::platform::redirect_stdio(slave);
+                (void)luban::platform::take_controlling_terminal();
+                (void)luban::platform::exec_path(full, env);
+                luban::platform::exit_now(kExitCannotRun);
             }
-            if (pty) platform::close_fd((*pty)[1]);
+            if (pty) luban::platform::close_fd((*pty)[1]);
             if (bp <= 0) {
-                if (pty) platform::close_fd((*pty)[0]);
+                if (pty) luban::platform::close_fd((*pty)[0]);
                 wire::send(*b.peer, {{"exit", kExitSetup}, {"error", "the broker could not start it"}});
                 b.peer.reset();
                 return;
@@ -530,12 +530,12 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
             b.relay = std::make_shared<std::atomic<bool>>(false);
             auto streams = std::make_shared<std::vector<ch::stream>>(std::move(m.streams));
             std::thread([master = (*pty)[0], in, out, streams, done = b.relay] {
-                platform::relay_terminal(master, in, out);
-                platform::close_fd(master);
+                luban::platform::relay_terminal(master, in, out);
+                luban::platform::close_fd(master);
                 done->store(true);
             }).detach();
             std::thread([shared, who = b.who, bp] {
-                const auto st = platform::wait_process(bp, true);
+                const auto st = luban::platform::wait_process(bp, true);
                 os::process::exit_status s{};
                 if (st) s = st->exited ? os::process::exit_status{.code = st->code}
                                        : os::process::exit_status{.code = st->signal, .by_environment = true};
@@ -579,7 +579,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     while (true) {
         if (audit_failed.load() || root_failed) break;
         if (status && (!control_open || (drained_by && std::chrono::steady_clock::now() >= *drained_by))) break;
-        for (int s : platform::pending_signals())
+        for (int s : luban::platform::pending_signals())
             if ((s == sig::terminate || s == sig::hangup) && !status) sandbox->backend().terminate();
 
         const auto now = std::chrono::steady_clock::now();
@@ -793,7 +793,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     for (auto& b : brokered) {
         if (failed) end_brokered(b, true);
         if (b.command) (void)b.command->wait();
-        else if (b.pty_pid > 0 && b.running) (void)platform::wait_process(b.pty_pid, true);
+        else if (b.pty_pid > 0 && b.running) (void)luban::platform::wait_process(b.pty_pid, true);
     }
     brokered.clear();
     if (!status) {
@@ -825,7 +825,7 @@ std::optional<Info> prepared_(const luban::subos::HomeView& home, Launch& L) {
     else L.env.erase(std::string(kRootViewEnv));
     if (L.trace_exec) L.env["XLINGS_SESSION_TRACE"] = "1";
     if (L.trace_net) L.env["XLINGS_SESSION_NET_TRACE"] = "1";
-    return Info{ .instance = L.instance, .id = new_id(), .supervisor_pid = platform::get_pid(),
+    return Info{ .instance = L.instance, .id = new_id(), .supervisor_pid = luban::platform::get_pid(),
                  .started = luban::journal::utc_now(), .backend = L.backend, .digest = L.digest,
                  .ttl = L.ttl, .detached = L.detached, .persist = L.persist.empty() ? std::string("all") : L.persist };
 }
@@ -868,11 +868,11 @@ int host(const luban::subos::HomeView& home, Launch L) {
     auto& [mine, theirs] = *ends;
     const auto log = home.logs_dir(L.instance) / "session.log";
     fs::create_directories(log.parent_path(), ec);
-    const auto output = platform::stream_of_descriptor(platform::open_for_append(log));
+    const auto output = luban::platform::stream_of_descriptor(luban::platform::open_for_append(log));
     os::process::spawn_options o;
-    o.program = platform::get_executable_path();
+    o.program = luban::platform::get_executable_path();
     o.args = {"__session-supervise"};
-    platform_impl::with_live_environment(o);
+    luban::platform_impl::with_live_environment(o);
     o.input_channel = &theirs;
     if (output) o.out_stream = o.err_stream = &output;
     else o.out = o.err = os::process::stdio::null;
@@ -931,7 +931,7 @@ int supervise_started(const luban::subos::HomeView& home,
         return kExitSetup;
     }
     auto info = info_from_json(handed->value("info", nlohmann::json::object()));
-    info.supervisor_pid = platform::get_pid();
+    info.supervisor_pid = luban::platform::get_pid();
     return supervise(home, *L, info, [caller](bool ok) {
         (void)wire::send(*caller, {{"ready", ok}});
         caller->close();

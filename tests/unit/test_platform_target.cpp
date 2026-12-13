@@ -1,12 +1,12 @@
 import std;
-import xlings.platform.target;
+import luban.platform.target;
 
 import mcpplibs.mtest;
 import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-using namespace xlings::platform;
+using namespace luban::platform;
 
 // The build target is what packages must match: this process's ABI. Reading it
 // from the machine would install aarch64 artifacts into an x86_64 process's
@@ -29,12 +29,12 @@ UTest PlatformTarget__BuildDescribesThisProcess{"PlatformTarget.BuildDescribesTh
 // emulation. Falling back to the build target means a caller never has to
 // handle "unknown machine" -- the only interesting case is disagreement.
 UTest PlatformTarget__HostIsReadableAndAgreesUnlessEmulated{"PlatformTarget.HostIsReadableAndAgreesUnlessEmulated", [] {
-    expect(!static_cast<bool>(xlings::platform::host().os.empty()));
-    expect(!static_cast<bool>(xlings::platform::host().arch.empty()));
-    expect(eq(xlings::platform::host().os, build().os)) << "the OS cannot be emulated away here";
-    expect(eq(is_emulated(), build().arch != xlings::platform::host().arch));
+    expect(!static_cast<bool>(luban::platform::host().os.empty()));
+    expect(!static_cast<bool>(luban::platform::host().arch.empty()));
+    expect(eq(luban::platform::host().os, build().os)) << "the OS cannot be emulated away here";
+    expect(eq(is_emulated(), build().arch != luban::platform::host().arch));
 
     // Memoised: two reads of the same question give the same answer.
-    expect(eq(xlings::platform::host(), xlings::platform::host()));
+    expect(eq(luban::platform::host(), luban::platform::host()));
     expect(eq(build(), build()));
 }};

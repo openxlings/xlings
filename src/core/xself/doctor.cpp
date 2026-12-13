@@ -10,7 +10,7 @@ import xlings.core.config;
 import xlings.core.glyph;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import xlings.core.utils;
 import xlings.runtime;
@@ -42,7 +42,7 @@ import xlings.core.xim.repo;
 import xlings.core.destructive_log;
 import xlings.core.home_config;
 import xlings.core.home_health;
-import xlings.platform.target;
+import luban.platform.target;
 import xlings.core.home_identity;
 import xlings.core.admin_steps;
 import xlings.core.abi;
@@ -106,7 +106,7 @@ DoctorState load_state_() {
         st.otherSnapshots.push_back(std::move(snapshot));
     }
 
-    st.xlingsBin = p.homeDir / "bin" / (platform::is_windows ? "xlings.exe" : "xlings");
+    st.xlingsBin = p.homeDir / "bin" / (luban::platform::is_windows ? "xlings.exe" : "xlings");
     if (!fs::exists(st.xlingsBin)) st.xlingsBin = p.homeDir / "xlings";
 
     // Was this database written for another root?
@@ -159,10 +159,10 @@ bool payload_has_any_executable_(const fs::path& dir) {
     auto scan = [](const fs::path& d) {
         std::error_code ec;
         if (!fs::is_directory(d, ec)) return false;
-        for (auto& e : platform::dir_entries(d)) {
+        for (auto& e : luban::platform::dir_entries(d)) {
             std::error_code fec;
             if (!e.is_regular_file(fec) && !e.is_symlink(fec)) continue;
-            if constexpr (platform::is_windows) {
+            if constexpr (luban::platform::is_windows) {
                 auto ext = e.path().extension().string();
                 if (ext == ".exe" || ext == ".bat" || ext == ".cmd") return true;
             } else {
@@ -405,7 +405,7 @@ std::vector<Finding> detect_subos_manifest_(const xvm::VersionDB& db,
     const auto effective = mf::select_effective(info, mf::active_versions(*doc));
     const auto resolved = mf::resolve(effective, mf::Placeholders{
         .subosdir    = subosDir,
-        .home        = platform::get_home_dir(),
+        .home        = luban::platform::get_home_dir(),
         .xlings_home = Config::paths().homeDir,
         .pkgdir_of   = [](std::string_view binding) -> fs::path {
             const auto at = binding.find('@');
@@ -420,7 +420,7 @@ std::vector<Finding> detect_subos_manifest_(const xvm::VersionDB& db,
             }
             if (!fs::is_directory(store, ec)) return {};
             const auto suffix = "-x-" + name;
-            for (const auto& entry : platform::dir_entries(store)) {
+            for (const auto& entry : luban::platform::dir_entries(store)) {
                 if (!entry.is_directory(ec)) continue;
                 if (!entry.path().filename().string().ends_with(suffix)) continue;
                 if (auto candidate = entry.path() / version;
@@ -768,7 +768,7 @@ std::vector<Finding> detect_versions_sources_() {
     nlohmann::json dbRoot = nlohmann::json::value_t::discarded;
     try {
         dbRoot = nlohmann::json::parse(
-            platform::read_file_to_string(dbPath.string()), nullptr, false);
+            luban::platform::read_file_to_string(dbPath.string()), nullptr, false);
     } catch (...) {
         return out;
     }
@@ -888,7 +888,7 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
     const auto xpkgs = Config::global_data_dir() / "xpkgs";
     std::error_code ec;
     if (fs::is_directory(xpkgs, ec)) {
-        for (const auto& pkgDir : platform::dir_entries(xpkgs)) {
+        for (const auto& pkgDir : luban::platform::dir_entries(xpkgs)) {
             if (!pkgDir.is_directory()) continue;
             const auto storeName = pkgDir.path().filename().string();
             const auto sep = storeName.find("-x-");
@@ -897,7 +897,7 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
             if (name != "xlings") continue;
             const auto ns = sep == std::string::npos
                 ? std::string{} : storeName.substr(0, sep);
-            for (const auto& verDir : platform::dir_entries(pkgDir.path())) {
+            for (const auto& verDir : luban::platform::dir_entries(pkgDir.path())) {
                 if (!verDir.is_directory()) continue;
                 const auto version = verDir.path().filename().string();
                 // Positive evidence only: a payload that failed to install is
@@ -1490,7 +1490,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
     if (binDirInsideHome && fs::exists(p.binDir)) {
         std::error_code hec;
         auto homeCanon = fs::weakly_canonical(p.homeDir, hec);
-        for (auto& entry : platform::dir_entries(p.binDir)) {
+        for (auto& entry : luban::platform::dir_entries(p.binDir)) {
             std::error_code ec;
             if (!entry.is_regular_file(ec) && !entry.is_symlink(ec)) continue;
             auto fname = entry.path().filename().string();
@@ -2003,7 +2003,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             for (const auto& storeRoot : {Config::global_data_dir() / "xpkgs",
                                           Config::project_data_dir() / "xpkgs"}) {
                 if (!fs::is_directory(storeRoot, sec)) continue;
-                for (const auto& pkgDir : platform::dir_entries(storeRoot)) {
+                for (const auto& pkgDir : luban::platform::dir_entries(storeRoot)) {
                     if (!pkgDir.is_directory()) continue;
                     const auto storeName = pkgDir.path().filename().string();
                     const auto sep = storeName.find("-x-");
@@ -2012,7 +2012,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                     const auto name = sep == std::string::npos
                         ? storeName : storeName.substr(sep + 3);
                     for (const auto& verDir :
-                            platform::dir_entries(pkgDir.path())) {
+                            luban::platform::dir_entries(pkgDir.path())) {
                         if (!verDir.is_directory()) continue;
                         const auto version =
                             verDir.path().filename().string();
@@ -2104,11 +2104,11 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                 std::error_code sec;
                 const auto store = Config::paths().dataDir / "xpkgs";
                 if (fs::is_directory(store, sec)) {
-                    for (const auto& pkgDir : platform::dir_entries(store)) {
+                    for (const auto& pkgDir : luban::platform::dir_entries(store)) {
                         if (!pkgDir.is_directory()) continue;
                         const auto storeName = pkgDir.path().filename().string();
                         for (const auto& verDir :
-                                platform::dir_entries(pkgDir.path())) {
+                                luban::platform::dir_entries(pkgDir.path())) {
                             if (!verDir.is_directory()) continue;
                             payloadAuditRoots.push_back({
                                 .path = verDir.path(),
@@ -2349,7 +2349,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         // Notice, not Error, when it works: this is the cell that is supposed
         // to be boring. When it fails it is an Error, because a home whose
         // packages resolve no users is broken in a way nothing else reports.
-        if constexpr (platform::is_linux) {
+        if constexpr (luban::platform::is_linux) {
             for (const auto& root : payloadAuditRoots) {
                 const auto& storeName = root.storeName;
                 // `<ns>-x-glibc`, any namespace.
@@ -2366,7 +2366,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                     "\"{}\" --library-path \"{}\" \"{}\" passwd {} 2>/dev/null",
                     loader.string(), lib64.string(), getent.string(),
                     subos::door::user_ids().euid);
-                auto [rc, out] = platform::run_command_capture(cmd);
+                auto [rc, out] = luban::platform::run_command_capture(cmd);
 
                 if (rc == 0 && !out.empty()) {
                     add({
@@ -2969,7 +2969,7 @@ void repair_local_(const DoctorState& st, const Scan& scan,
                     document[std::string(mf::BLOCK)] = mf::describe_block(
                         p.subosDir, document,
                         std::format("xlings {}", Info::VERSION),
-                        platform::host_glibc_version());
+                        luban::platform::host_glibc_version());
                     changed = true;
                     actionNote(glyph::mark(glyph::bullet, "subos manifest"),
                          std::format("described subos '{}' (runtime {})",
@@ -3011,7 +3011,7 @@ void repair_local_(const DoctorState& st, const Scan& scan,
                                          mf::config_path(p.subosDir))));
                 } else if (changed) {
                     try {
-                        platform::write_string_to_file(
+                        luban::platform::write_string_to_file(
                             mf::config_path(p.subosDir).string(),
                             document.dump(2));
                     } catch (const std::exception& e) {
@@ -3411,7 +3411,7 @@ void repair_state_(RepairReport& out) {
             nlohmann::json dbRoot = nlohmann::json::value_t::discarded;
             try {
                 dbRoot = nlohmann::json::parse(
-                    platform::read_file_to_string(dbPath.string()),
+                    luban::platform::read_file_to_string(dbPath.string()),
                     nullptr, false);
             } catch (...) {
             }
@@ -4662,14 +4662,14 @@ void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out) {
         for (const auto& file : candidates) {
             std::string text;
             try {
-                text = platform::read_file_to_string(file.string());
+                text = luban::platform::read_file_to_string(file.string());
             } catch (const std::exception&) { continue; }
             if (text.find(reloc.oldRoot) == std::string::npos) continue;
             auto doc = nlohmann::json::parse(text, nullptr, false);
             if (doc.is_discarded()) continue;
             if (!rebase_json_(doc, reloc)) continue;
             try {
-                platform::write_string_to_file(file.string(), doc.dump());
+                luban::platform::write_string_to_file(file.string(), doc.dump());
                 ++caches;
             } catch (const std::exception& e) {
                 out.notes.emplace_back(glyph::mark(glyph::failed, "index cache"),
@@ -4717,7 +4717,7 @@ void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out) {
         if (auto doc = luban::subos::manifest::read_document(root)) {
             if (rebase_json_(*doc, reloc)) {
                 try {
-                    platform::write_string_to_file(
+                    luban::platform::write_string_to_file(
                         luban::subos::manifest::config_path(root).string(),
                         doc->dump(2));
                     ++manifests;
@@ -5722,7 +5722,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             });
             return 2;
         }
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", *subos);
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", *subos);
         Config::set_active_subos_override(*subos);
     }
 
@@ -5765,7 +5765,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
     // What a system install contributes (design §4), said once at the top:
     // which binary is answering, and the system files it reads.
     {
-        const auto entry = home::describe_entry(platform::get_executable_path(),
+        const auto entry = home::describe_entry(luban::platform::get_executable_path(),
                                                 Config::paths().homeDir);
         if (entry.system)
             stream.emit(LogEvent{LogLevel::info, std::format(
@@ -5787,13 +5787,13 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
         std::error_code ec;
         // The home's filesystem, when it is not one that does everything
         // natively: how xlings publishes there (design 2026-10-15-filesystem-capabilities).
-        if (const auto caps = platform::fs_caps(Config::paths().homeDir); caps.measured) {
+        if (const auto caps = luban::platform::fs_caps(Config::paths().homeDir); caps.measured) {
             std::vector<std::string> differs;
             if (!caps.rename_no_replace)
                 differs.push_back(caps.hard_links ? "no atomic rename flags: entries are published as hard links"
                                                   : "no atomic rename flags and no hard links: entries are renamed onto free names");
-            if (!caps.symlinks && !platform::is_windows) differs.push_back("no symbolic links");
-            if (!caps.case_sensitive && platform::is_linux) differs.push_back("names are not case-sensitive");
+            if (!caps.symlinks && !luban::platform::is_windows) differs.push_back("no symbolic links");
+            if (!caps.case_sensitive && luban::platform::is_linux) differs.push_back("names are not case-sensitive");
             if (!differs.empty()) {
                 std::string what;
                 for (const auto& d : differs) what += (what.empty() ? "" : "; ") + d;
@@ -5929,7 +5929,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             localCatalog.reset();
         } else if (scope) {
             auto resolved = localCatalog->resolve_target(
-                *scope, std::string(platform::build_os()));
+                *scope, std::string(luban::platform::build_os()));
             if (!resolved) {
                 stream.emit(ErrorEvent{
                     .code = ErrorCode::InvalidInput,

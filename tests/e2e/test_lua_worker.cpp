@@ -1,9 +1,9 @@
 import xlings.test.support;
 import std;
 import mcpplibs.xpkg.executor;
-import xlings.platform.worker;
+import luban.platform.worker;
 import xlings.core.xim.lua_protocol;
-import xlings.libs.elfread;
+import luban.elfread;
 import nlohmann.json;
 import luban.hostdoor;
 import mcpplibs.os;
@@ -16,7 +16,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xp = mcpplibs::xpkg;
 namespace protocol = xlings::xim::lua_protocol;
-namespace transport = xlings::platform::worker;
+namespace transport = luban::platform::worker;
 
 E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"LuaWorker.DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects", tag{"area:xim"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("lua-worker-protocol");
@@ -282,7 +282,7 @@ E2E LuaWorker__UndeclaredPayloadlessConfigRemovalRunsWithoutASandbox{"LuaWorker.
 }};
 
 E2E LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly{"LuaWorker.RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonly", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
-    const auto runtime = xlings::elfread::read(tk::xlings_binary());
+    const auto runtime = luban::elfread::read(tk::xlings_binary());
     expect(fatal(static_cast<bool>(runtime)));
     if (runtime->interpreter.empty())
         skip((std::ostringstream{} << "static entry has no PT_INTERP alias to exercise").str());
@@ -327,7 +327,7 @@ E2E LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonl
     fs::create_directories(entry.parent_path());
     fs::copy_file(tk::xlings_binary(), entry);
     tk::write_file(entry, entry_bytes);
-    const auto patched = xlings::elfread::read(entry);
+    const auto patched = luban::elfread::read(entry);
     expect(fatal(static_cast<bool>(patched)));
     expect(fatal(eq(patched->interpreter, replacement)));
     auto environment = home.env();

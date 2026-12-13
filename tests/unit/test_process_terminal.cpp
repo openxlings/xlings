@@ -7,8 +7,8 @@
 
 import std;
 import xlings.test.support;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 
 import xlings.test.support.sys;
 import mcpplibs.os;
@@ -34,13 +34,13 @@ UTest ProcessTerminal__AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBa
         const int fd = px::open(slave.c_str(), px::o_rdwr);
         if (fd < 0 || px::make_controlling_terminal(fd) != 0) px::exit_now(90);
         px::dup2(fd, 0); px::dup2(fd, 1); px::dup2(fd, 2);
-        const int rc = xlings::platform::run_argv_with_timeout(
+        const int rc = luban::platform::run_argv_with_timeout(
             {"/bin/sh", "-c", "stty -echo && stty echo && exit 7"}, std::chrono::seconds(5));
         const bool back = px::tcgetpgrp(0) == px::getpgrp();
         if (rc != 7 || !back) px::exit_now(back ? 100 + (rc & 0x3f) : 99);
         // Without a deadline too: run_argv starts a job as a shell does (D36), so a key that
         // interrupts reaches the program and not the caller.
-        const int plain = xlings::platform::run_argv({"/bin/sh", "-c", "stty -echo && stty echo && exit 7"});
+        const int plain = luban::platform::run_argv({"/bin/sh", "-c", "stty -echo && stty echo && exit 7"});
         const bool again = px::tcgetpgrp(0) == px::getpgrp();
         px::exit_now(plain == 7 && again ? 0 : (again ? 100 + (plain & 0x3f) : 98));
     }
@@ -112,7 +112,7 @@ constexpr const char* kWhy =
 // not read from (`timeout` had put it in a background group), and Ctrl-C did
 // nothing: the person was stuck for the child's whole half-hour bound.
 UTest ProcessTerminal__AnUnattendedChildHasNoTerminalToAskOn{"ProcessTerminal.AnUnattendedChildHasNoTerminalToAskOn", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
-    const int status = at_a_terminal([] { return xlings::platform::run_shell_unattended(kAsksNobody); });
+    const int status = at_a_terminal([] { return luban::platform::run_shell_unattended(kAsksNobody); });
     expect(fatal(static_cast<bool>(px::exited(status)))) << status;
     expect(eq(px::exit_status(status), 0)) << kWhy;
 }};
@@ -121,7 +121,7 @@ UTest ProcessTerminal__AnUnattendedChildHasNoTerminalToAskOn{"ProcessTerminal.An
 // JSON calls, the Luban OS window's jobs): nobody sees a prompt it prints.
 UTest ProcessTerminal__AStreamedChildHasNoTerminalToAskOn{"ProcessTerminal.AStreamedChildHasNoTerminalToAskOn", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     const int status = at_a_terminal([] {
-        return xlings::platform::stream::run({"/bin/sh", "-c", kAsksNobody},
+        return luban::platform::stream::run({"/bin/sh", "-c", kAsksNobody},
                                              [](std::string_view, std::string_view) {});
     });
     expect(fatal(static_cast<bool>(px::exited(status)))) << status;
@@ -148,17 +148,17 @@ int start_copy(std::string_view name, const std::filesystem::path& path) {
 // A program that took its stop word over (D36): the request ends the child's unit, the run answers
 // 130, and the program then ends as the request would have ended it.
 child process_terminal_request_child{"process-terminal-request", [](std::vector<std::string> args) {
-    xlings::platform::take_over_stop(std::nullopt);
-    const int rc = xlings::platform::run_shell_unattended(
+    luban::platform::take_over_stop(std::nullopt);
+    const int rc = luban::platform::run_shell_unattended(
         std::format("echo $$ > '{}'; exec sleep 60", args.at(0)));
     if (rc != 130) return 80;
-    xlings::platform::end_as_requested();
+    luban::platform::end_as_requested();
     return 0;   // not reached: the request ends the program
 }};
 
 // A program that took its stop word over with a grace and never finishes in order.
 child process_terminal_grace_child{"process-terminal-grace", [](std::vector<std::string> args) {
-    xlings::platform::take_over_stop(std::chrono::milliseconds(300));
+    luban::platform::take_over_stop(std::chrono::milliseconds(300));
     std::ofstream(args.at(0)) << "armed";
     std::this_thread::sleep_for(std::chrono::seconds(30));
     return 0;
@@ -223,7 +223,7 @@ UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTer
 
 UTest ProcessTerminal__AnUnattendedChildPastItsLimitIsEndedWhole{"ProcessTerminal.AnUnattendedChildPastItsLimitIsEndedWhole", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
     const auto started = std::chrono::steady_clock::now();
-    const int rc = xlings::platform::run_shell_unattended("sleep 60 & sleep 60",
+    const int rc = luban::platform::run_shell_unattended("sleep 60 & sleep 60",
                                                           std::chrono::milliseconds(200));
     expect(eq(rc, 124));
     expect(lt(std::chrono::steady_clock::now() - started, std::chrono::seconds(5)));
@@ -235,7 +235,7 @@ UTest ProcessTerminal__AnUnattendedChildDiesWithItsCaller{"ProcessTerminal.AnUna
     const int caller = px::fork();
     expect(fatal(ge(caller, 0)));
     if (caller == 0) {
-        (void)xlings::platform::run_shell_unattended(
+        (void)luban::platform::run_shell_unattended(
             std::format("echo $$ > '{}'; exec sleep 60", started.string()));
         px::exit_now(0);
     }
@@ -274,9 +274,9 @@ UTest ProcessTerminal__AJoinedCommandsTerminalFollowsTheCallersWindowSize{"Proce
     int caller_master = -1, caller = -1;
     open_pair(caller_master, caller);
     expect(fatal(eq(px::set_window_size(caller_master, 24, 80), 0)));
-    auto command = xlings::platform::open_pty(caller);
+    auto command = luban::platform::open_pty(caller);
     expect(fatal(static_cast<bool>(command)));
-    std::thread relay([m = (*command)[0], caller] { xlings::platform::relay_terminal(m, caller, caller); });
+    std::thread relay([m = (*command)[0], caller] { luban::platform::relay_terminal(m, caller, caller); });
     auto size_of = [](int fd) { return px::window_size(fd).value_or(std::pair<unsigned short, unsigned short>{}); };
     expect(eq(size_of((*command)[1]), (std::pair<unsigned short, unsigned short>{24, 80}))) << "made at the caller's size";
     // The person resizes the window: the command's terminal follows, soon.
@@ -298,8 +298,8 @@ UTest ProcessTerminal__AJoinedCommandsTerminalFollowsTheCallersWindowSize{"Proce
 // nanoseconds overflowed into the past, and the child was ended at once with
 // 124 -- the way a session in a private domain (subos use, a desktop) runs.
 UTest ProcessTerminal__AChildWithoutALimitRunsToItsEnd{"ProcessTerminal.AChildWithoutALimitRunsToItsEnd", tag{"area:subos"}, clause{"SUBOS-DOMAIN-SESSION-UNLIMITED"}, except{mcpplibs::mtest::platform::windows}, [] {
-    expect(eq(xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 1; exit 3"}, std::chrono::milliseconds::max()), 3));
-    expect(eq(xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 5"}, std::chrono::milliseconds(300)), 124));
+    expect(eq(luban::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 1; exit 3"}, std::chrono::milliseconds::max()), 3));
+    expect(eq(luban::platform::run_argv_with_timeout({"/bin/sh", "-c", "sleep 5"}, std::chrono::milliseconds(300)), 124));
 }};
 
 // A working directory removed under the caller (a hook's directory, gone by the
@@ -311,7 +311,7 @@ UTest ProcessTerminal__AChildStartsWhereTheCallersDirectoryIsGone{"ProcessTermin
     std::filesystem::create_directories(gone);
     std::filesystem::current_path(gone);
     std::filesystem::remove(gone);
-    const int rc = xlings::platform::run_argv_with_timeout({"/bin/sh", "-c", "test \"$(pwd -P)\" = / && exit 3"},
+    const int rc = luban::platform::run_argv_with_timeout({"/bin/sh", "-c", "test \"$(pwd -P)\" = / && exit 3"},
                                                            std::chrono::minutes(1));
     std::filesystem::current_path(before);
     expect(eq(rc, 3)) << "the child started, in /";

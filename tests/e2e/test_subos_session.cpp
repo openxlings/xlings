@@ -3,7 +3,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 
@@ -293,7 +293,7 @@ print("b-left", os.waitstatus_to_exitcode(status))
 // and speaks one JSON object a datagram. A client that finds nobody at the new name lists that
 // session and asks it to end the way it speaks (session family design §2a).
 E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.AnOlderSupervisorIsListedAndStoppedAsItSpeaks", tag{"area:subos"}, clause{"SES-COMPAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
-    namespace p = xlings::platform;
+    namespace p = luban::platform;
     auto home = tk::Home::isolated("session-compat");
     auto created = home.xlings({"subos", "new", "box"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();

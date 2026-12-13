@@ -85,7 +85,7 @@ std::string event_to_ndjson_line_(const Event& e);
 // thread, CancellationToken driving capability execution.
 class InterfaceSession {
 public:
-    InterfaceSession(EventStream& stream, CancellationToken& token);
+    InterfaceSession(EventStream& stream, luban::runtime::CancellationToken& token);
 
     ~InterfaceSession();
 
@@ -108,7 +108,7 @@ private:
     void handle_stdin_line_(std::string_view line);
 
     EventStream& stream_;
-    CancellationToken& token_;
+    luban::runtime::CancellationToken& token_;
     std::mutex io_mtx_;
     // A duplicate of fd 1 taken at construction time, before any capability
     // runs. Every NDJSON line this session writes goes out through it

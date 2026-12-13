@@ -1,7 +1,7 @@
 module xlings.test.support.fixture;
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::test::fixture {
 
@@ -79,10 +79,10 @@ Response respond(const std::filesystem::path& root, std::string_view request) {
 
 struct Server::Impl {
     std::filesystem::path root;
-    xlings::platform::LoopbackListener listener;
+    luban::platform::LoopbackListener listener;
     std::jthread worker;
 
-    Impl(std::filesystem::path rootPath, xlings::platform::LoopbackListener port)
+    Impl(std::filesystem::path rootPath, luban::platform::LoopbackListener port)
         : root{std::move(rootPath)}, listener{std::move(port)} {
         worker = std::jthread([this](std::stop_token stop) {
             while (!stop.stop_requested()) {
@@ -126,7 +126,7 @@ std::expected<Server, std::string> Server::start(const std::filesystem::path& ro
     const auto directory = std::filesystem::canonical(root, ec);
     if (ec || !std::filesystem::is_directory(directory, ec))
         return std::unexpected("fixture root must be a readable directory");
-    auto listener = xlings::platform::LoopbackListener::open(port);
+    auto listener = luban::platform::LoopbackListener::open(port);
     if (!listener) return std::unexpected(listener.error());
     return Server{std::make_unique<Impl>(directory, std::move(*listener))};
 }

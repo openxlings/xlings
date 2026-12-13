@@ -27,7 +27,7 @@ import xlings.theme;
 import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import luban.hostdoor;
 import luban.hostdoor.host;
@@ -134,7 +134,7 @@ std::vector<completion::Candidate> completion_live_values_(
             const auto dir = Config::paths().homeDir / "config" / "themes";
             std::error_code ec;
             if (std::filesystem::is_directory(dir, ec)) {
-                for (const auto& entry : platform::dir_entries(dir)) {
+                for (const auto& entry : luban::platform::dir_entries(dir)) {
                     if (entry.path().extension() == ".json") {
                         add(entry.path().stem().string(), "theme");
                     }
@@ -614,7 +614,7 @@ void dispatch_data_event(const DataEvent& e) {
     }
     else if (e.kind == "download_progress") {
         // Skip CLI rendering in TUI mode (agent TUI handles progress separately)
-        if (platform::is_tui_mode()) return;
+        if (luban::platform::is_tui_mode()) return;
         render_download_event_(json);
     }
     else if (!kind_is_interface_only_(e.kind)) {
@@ -839,7 +839,7 @@ void generate_xlings_json_(const std::filesystem::path& dir, const xvm::Workspac
     nlohmann::json root;
     root["workspace"] = ws;
     auto outPath = dir / ".xlings.json";
-    platform::write_string_to_file(outPath.string(), root.dump(2));
+    luban::platform::write_string_to_file(outPath.string(), root.dump(2));
 }
 
 // Normalize a target-spec from positional args for the single-target
@@ -934,7 +934,7 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
     }
     // Its entry: this binary when it is a system package's (the package
     // manager updates it), a copy of it otherwise.
-    const auto exe = platform::get_executable_path();
+    const auto exe = luban::platform::get_executable_path();
     const auto entry = layer / "bin" / "xlings";
     if (!fs::exists(entry, ec)) {
         if (home::describe_entry(exe, layer).system) fs::create_symlink(exe, entry, ec);
@@ -944,9 +944,9 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
             return 1;
         }
     }
-    platform::set_env_variable("XLINGS_HOME", layer.string());
-    platform::unset_env_variable("XLINGS_ACTIVE_SUBOS");
-    if (int rc = platform::run_argv_with_timeout(std::vector<std::string>{entry.string(), "self", "init"},
+    luban::platform::set_env_variable("XLINGS_HOME", layer.string());
+    luban::platform::unset_env_variable("XLINGS_ACTIVE_SUBOS");
+    if (int rc = luban::platform::run_argv_with_timeout(std::vector<std::string>{entry.string(), "self", "init"},
                                                  std::chrono::hours(1));
         rc != 0)
         return rc;
@@ -955,7 +955,7 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
     if (reconfig) argv.push_back("--reconfig");
     if (!from.empty()) argv.insert(argv.end(), {"--from", from});
     argv.insert(argv.end(), targets.begin(), targets.end());
-    const int rc = platform::run_argv_with_timeout(argv, std::chrono::hours(6));
+    const int rc = luban::platform::run_argv_with_timeout(argv, std::chrono::hours(6));
     if (rc == 0)
         log::info("in the system layer {}: every user's shell finds it after their own "
                   "(their profile, from the next shell on)", layer.string());
@@ -1009,7 +1009,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
         auto cfg = cur / ".xlings.json";
         if (fs::exists(cfg, ec) && fs::is_regular_file(cfg, ec)) {
             try {
-                auto content = platform::read_file_to_string(cfg.string());
+                auto content = luban::platform::read_file_to_string(cfg.string());
                 auto json = nlohmann::json::parse(content, nullptr, false);
                 if (!json.is_discarded() && json.contains("workspace") && json["workspace"].is_object()) {
                     auto workspace = xvm::workspace_from_json(json["workspace"]);
@@ -1278,7 +1278,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             const auto dir = Config::paths().homeDir / "config" / "themes";
             std::error_code lec;
             if (std::filesystem::is_directory(dir, lec)) {
-                for (const auto& e : platform::dir_entries(dir)) {
+                for (const auto& e : luban::platform::dir_entries(dir)) {
                     if (e.path().extension() == ".json")
                         known.push_back(e.path().stem().string());
                 }
@@ -1315,7 +1315,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                     const auto dir = Config::paths().homeDir / "config" / "themes";
                     std::error_code lec;
                     if (std::filesystem::is_directory(dir, lec)) {
-                        for (const auto& e : platform::dir_entries(dir)) {
+                        for (const auto& e : luban::platform::dir_entries(dir)) {
                             if (e.path().extension() == ".json")
                                 known.push_back(e.path().stem().string());
                         }
@@ -1449,7 +1449,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         const auto dir = Config::paths().homeDir / "config" / "themes";
         std::error_code lec;
         if (std::filesystem::is_directory(dir, lec)) {
-            for (const auto& e : platform::dir_entries(dir)) {
+            for (const auto& e : luban::platform::dir_entries(dir)) {
                 if (e.path().extension() != ".json") continue;
                 log::println("  {:<18} {}", e.path().stem().string(),
                              Config::display_path(e.path()));
@@ -1786,7 +1786,7 @@ void load_configured_theme_() {
 
     std::string content;
     try {
-        content = platform::read_file_to_string(path.string());
+        content = luban::platform::read_file_to_string(path.string());
     } catch (...) {
         if (!theme_problem_is_news_("unreadable")) return;
         diag::emit({
@@ -1889,7 +1889,7 @@ bool changes_nothing_(std::span<const std::string_view> words) {
 // xlings behaves, never what a user's other programs keep there.
 std::vector<std::string> journal_env_names_() {
     std::vector<std::string> out;
-    for (const auto& name : luban::journal::redact_env(platform::environment())) {
+    for (const auto& name : luban::journal::redact_env(luban::platform::environment())) {
         const bool kept = name.starts_with("XLINGS_") || name.starts_with("LUBAN_") || name == "LANG"
             || name.starts_with("LC_") || name == "TERM" || name == "SHELL" || name == "DISPLAY"
             || name == "WAYLAND_DISPLAY" || name.ends_with("_PROXY") || name.ends_with("_proxy");
@@ -2039,7 +2039,7 @@ int dispatch_(int argc, char* argv[]) {
         if (token == "__store-add") {
             // Run where the store can be written: the administrator's, the
             // view's own process never (it is the layer above).
-            if (!Config::paths().systemLayer.empty() || !platform::can_write(Config::paths().homeDir)) {
+            if (!Config::paths().systemLayer.empty() || !luban::platform::can_write(Config::paths().homeDir)) {
                 // A machine's shared store is the host's: its broker adds to it.
                 if (Config::paths().systemLayer.empty()) {
                     std::vector<std::string> words{"__store-add"};
@@ -2363,7 +2363,7 @@ int dispatch_(int argc, char* argv[]) {
     // Unlike interface mode, we do NOT set tui_mode(true) — log output should
     // still reach the terminal, just without ANSI decoration.
     if (agent_mode) {
-        platform::set_env_variable("XLINGS_AGENT_MODE", "1");
+        luban::platform::set_env_variable("XLINGS_AGENT_MODE", "1");
         diag::show_codes(true);
         stream.set_enabled(tui_listener, false);
         log::enable_color(false);
@@ -2545,7 +2545,7 @@ int dispatch_(int argc, char* argv[]) {
         // process acts as, inherited through XLINGS_ACTOR -- never declared by
         // this process for itself -- else what this process can tell.
         std::string principal = agent ? "agent" : cmd == "interface" ? "program"
-                              : platform::stdin_is_terminal() ? "person" : "program";
+                              : luban::platform::stdin_is_terminal() ? "person" : "program";
         std::string principalSource = "observed";
         if (const char* a = std::getenv("XLINGS_ACTOR"); a && *a && std::string_view(a).size() <= 256
             && std::ranges::all_of(std::string_view(a), [](char c) {
@@ -2557,15 +2557,15 @@ int dispatch_(int argc, char* argv[]) {
         luban::journal::ops::begin(Config::paths().homeDir, trace,
                             nlohmann::json{{"client", "xlings"}, {"version", std::string(Info::VERSION)},
                                            {"argv", luban::journal::ops::redact_argv(words)},
-                                           {"platform", std::string(platform::os_name())},
+                                           {"platform", std::string(luban::platform::os_name())},
                                            {"layout", home::format::kLayout},
                                            {"actor", agent ? "agent" : cmd == "interface" ? "program" : "cli"},
                                            {"principal", principal}, {"principal_source", principalSource},
                                            {"env", journal_env_names_()}},
                             !(inherited && trace == inherited));
-        platform::set_env_variable("XLINGS_TRACE_ID", trace);
-        platform::set_env_variable("XLINGS_ACTOR", principal);
-        if (const auto proc = luban::journal::ops::proc(); !proc.empty()) platform::set_env_variable("XLINGS_OPS_PARENT", proc);
+        luban::platform::set_env_variable("XLINGS_TRACE_ID", trace);
+        luban::platform::set_env_variable("XLINGS_ACTOR", principal);
+        if (const auto proc = luban::journal::ops::proc(); !proc.empty()) luban::platform::set_env_variable("XLINGS_OPS_PARENT", proc);
     }
 
     // Told once per version, not once per command -- see
@@ -2793,7 +2793,7 @@ int dispatch_(int argc, char* argv[]) {
             if (args.is_flag_set("use")) forwarded.push_back("--use");
             if (!from.empty()) forwarded.insert(forwarded.end(), {"--from", from});
             if (auto rc = run_in_domain_(name, forwarded)) return *rc;
-            platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+            luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
             (void)Config::set_active_subos_override(name);
         }
         if (!from.empty()) {
@@ -3103,9 +3103,9 @@ int run_guarded_(int argc, char* argv[]) {
         // defect (design mcpp 2026-10-16 §14 X6): on Windows without
         // LongPathsEnabled every path is limited to 259 characters.
         const auto longest = std::max(e.path1().native().size(), e.path2().native().size());
-        if (e.code() == std::errc::filename_too_long || (platform::is_windows && longest >= 260)) {
+        if (e.code() == std::errc::filename_too_long || (luban::platform::is_windows && longest >= 260)) {
             log::error("  the path is too long ({} characters) for this system", longest);
-            log::error("  hint: {}", platform::is_windows
+            log::error("  hint: {}", luban::platform::is_windows
                 ? "enable long paths (HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem LongPathsEnabled = 1), "
                   "or use a shorter XLINGS_HOME"
                 : "use a shorter XLINGS_HOME");

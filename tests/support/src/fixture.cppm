@@ -1,7 +1,7 @@
 export module xlings.test.support.fixture;
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 export namespace xlings::test::fixture {
 

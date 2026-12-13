@@ -34,16 +34,16 @@ module xlings.core.entry_binary;
 import std;
 import xlings.core.log;
 import xlings.core.version_order;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.lock;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 
 namespace xlings::entry_binary {
 
 fs::path path_of(const fs::path& homeDir) {
-    const auto name = std::string("xlings") + std::string(platform::exe_suffix());
+    const auto name = std::string("xlings") + std::string(luban::platform::exe_suffix());
     auto p = homeDir / "bin" / name;
     if (!fs::exists(p)) p = homeDir / name;
     return p;
@@ -52,8 +52,8 @@ fs::path path_of(const fs::path& homeDir) {
 std::string version_of(const fs::path& entry) {
     std::error_code ec;
     if (!fs::exists(entry, ec) || ec) return {};
-    auto [rc, out] = platform::run_command_capture(
-        platform::shell_quote(entry.string()) + " --version 2>&1");
+    auto [rc, out] = luban::platform::run_command_capture(
+        luban::platform::shell_quote(entry.string()) + " --version 2>&1");
     if (rc != 0) return {};
     // `xlings <version>` -- take the last whitespace-delimited token of the
     // first non-empty line. Tolerant on purpose: a future banner change must
@@ -89,7 +89,7 @@ bool replace_with(const fs::path& payloadBinary, const fs::path& entry,
         return true;
     }
     const auto before = version_of(entry);
-    if (!platform::atomic_replace_executable(payloadBinary, entry)) {
+    if (!luban::platform::atomic_replace_executable(payloadBinary, entry)) {
         log::warn("could not replace the entry binary {} <- {}",
                   entry.string(), payloadBinary.string());
         return false;
@@ -132,7 +132,7 @@ std::expected<std::string, std::string> digest_(const fs::path& path) {
     std::error_code ec;
     if (!fs::is_regular_file(fs::symlink_status(path, ec)) || ec)
         return std::unexpected(path.string() + ": managed entry must be a readable regular file");
-    const auto digest = sha256::hex_file(path);
+    const auto digest = luban::sha256::hex_file(path);
     if (!digest) return std::unexpected(path.string() + ": cannot hash managed entry");
     return *digest;
 }
@@ -152,7 +152,7 @@ std::expected<void, std::string> publish_record_(const fs::path& path, const Jso
         auto current = read_record_(path);
         if (!current || *current != *previous) return std::unexpected(path.string() + ": managed entry record changed");
     }
-    try { platform::write_file_atomic(path.string(), doc.dump(2)); }
+    try { luban::platform::write_file_atomic(path.string(), doc.dump(2)); }
     catch (const std::exception& error) { return std::unexpected(error.what()); }
     return {};
 }

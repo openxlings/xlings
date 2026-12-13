@@ -47,7 +47,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -55,8 +55,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -89,7 +89,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -6366,22 +6366,22 @@ int run_xvm_registration_production_child_(
         return fail(2, "failed to create isolated Config fixtures");
     }
 
-    xlings::platform::set_env_variable("HOME", (root / "home").string());
-    xlings::platform::set_env_variable("XLINGS_HOME", home.string());
-    xlings::platform::set_env_variable(
+    luban::platform::set_env_variable("HOME", (root / "home").string());
+    luban::platform::set_env_variable("XLINGS_HOME", home.string());
+    luban::platform::set_env_variable(
         "XLINGS_ACTIVE_SUBOS", "env-scope");
-    xlings::platform::set_env_variable("XLINGS_PROJECT_DIR", "");
+    luban::platform::set_env_variable("XLINGS_PROJECT_DIR", "");
     // The child is a fresh home's global scope, whatever SubOS the test runs
     // in: an inherited XLINGS_SUBOS_MODE reads as "entered", and the entry is
     // then (correctly) left alone -- a result about the caller, not the code.
-    xlings::platform::set_env_variable("XLINGS_SUBOS_MODE", "");
-    xlings::platform::set_env_variable(
+    luban::platform::set_env_variable("XLINGS_SUBOS_MODE", "");
+    luban::platform::set_env_variable(
         "XDG_CONFIG_HOME", (root / "config").string());
-    xlings::platform::set_env_variable(
+    luban::platform::set_env_variable(
         "XDG_CACHE_HOME", (root / "cache").string());
-    xlings::platform::set_env_variable(
+    luban::platform::set_env_variable(
         "XDG_DATA_HOME", (root / "data").string());
-    xlings::platform::set_env_variable("TMPDIR", temp.string());
+    luban::platform::set_env_variable("TMPDIR", temp.string());
     fs::current_path(project);
 
     constexpr std::string_view executableExtension = os::is_windows ? ".exe" : "";
@@ -6441,7 +6441,7 @@ int run_xvm_registration_production_child_(
         mcpplibs::xpkg::ExecutionContext context;
         context.pkg_name = node.name;
         context.version = node.version;
-        context.platform = std::string(xlings::platform::os_name());
+        context.platform = std::string(luban::platform::os_name());
         context.arch = "x86_64";
         context.install_file = recipe;
         context.install_dir = installDir;
@@ -6721,11 +6721,11 @@ UTest XimXvmProductionPathTest__UsesMatchingScopedArtifactsAndSuppressesFailedEf
     fs::create_directories(root);
     std::string command;
     for (const auto& word : child_command("xvm-registration-production-child", std::vector<std::string>{root.string()}))
-        command += (command.empty() ? "" : " ") + xlings::platform::shell_quote(word);
+        command += (command.empty() ? "" : " ") + luban::platform::shell_quote(word);
     if constexpr (os::is_windows) command = "\"" + command + "\"";
-    auto child = xlings::platform::spawn_command(command);
+    auto child = luban::platform::spawn_command(command);
     expect(fatal(gt(child.pid, 0)));
-    auto [status, output] = xlings::platform::wait_or_kill(
+    auto [status, output] = luban::platform::wait_or_kill(
         child, nullptr, std::chrono::seconds{30});
     expect(eq(status, 0)) << output;
     std::error_code ec;
@@ -7036,11 +7036,11 @@ UTest XimXvmRemovalArtifactTest__RemovesExactLibraryDestinationBeforeReplacement
     const auto oldSource = oldPayload / destinationName;
     const auto newSource = newPayload / destinationName;
     const auto unrelatedSource = unrelatedPayload / target;
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         oldSource.string(), "OLD");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         newSource.string(), "NEW");
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         unrelatedSource.string(), "SENTINEL");
     xlings::xvm::place_library(
         (oldPayload / destinationName).string(), destinationName, libDir);
@@ -7075,7 +7075,7 @@ UTest XimXvmRemovalArtifactTest__RemovesExactLibraryDestinationBeforeReplacement
 
     expect(!static_cast<bool>(fs::exists(libDir / destinationName)));
     expect(fatal(static_cast<bool>(fs::exists(libDir / target))));
-    expect(eq(xlings::platform::read_file_to_string(
+    expect(eq(luban::platform::read_file_to_string(
             (libDir / target).string()), "SENTINEL"));
 
     xlings::xvm::add_version(
@@ -7084,9 +7084,9 @@ UTest XimXvmRemovalArtifactTest__RemovesExactLibraryDestinationBeforeReplacement
     xlings::xvm::place_library(
         (newPayload / destinationName).string(), destinationName, libDir);
     expect(fatal(static_cast<bool>(fs::exists(libDir / destinationName))));
-    expect(eq(xlings::platform::read_file_to_string(
+    expect(eq(luban::platform::read_file_to_string(
             (libDir / destinationName).string()), "NEW"));
-    expect(eq(xlings::platform::read_file_to_string(
+    expect(eq(luban::platform::read_file_to_string(
             (libDir / target).string()), "SENTINEL"));
 
     std::error_code ec;
@@ -7103,7 +7103,7 @@ UTest XimXvmRemovalArtifactTest__UsesLegacyLibraryFilenameWhenVersionDestination
     const auto libDir = testRoot / "lib";
     const auto filename = std::string{"liblegacy.so"};
     fs::create_directories(sourceDir);
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (sourceDir / filename).string(), "LEGACY");
     xlings::xvm::place_library(
         (sourceDir / filename).string(), filename, libDir);
@@ -7144,7 +7144,7 @@ UTest XimXvmRemovalArtifactTest__KeepsDestinationOwnedBySurvivingLibraryVersion{
     const auto target = std::string{"compiler-runtime"};
     const auto filename = std::string{"libcompiler.so"};
     fs::create_directories(sourceDir);
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (sourceDir / filename).string(), "SURVIVOR");
     xlings::xvm::place_library(
         (sourceDir / filename).string(), filename, libDir);
@@ -7171,7 +7171,7 @@ UTest XimXvmRemovalArtifactTest__KeepsDestinationOwnedBySurvivingLibraryVersion{
         libDir, dbBefore, currentDb, removalResult))));
 
     expect(fatal(static_cast<bool>(fs::exists(libDir / filename))));
-    expect(eq(xlings::platform::read_file_to_string(
+    expect(eq(luban::platform::read_file_to_string(
             (libDir / filename).string()), "SURVIVOR"));
     std::error_code ec;
     fs::remove_all(testRoot, ec);
@@ -7186,7 +7186,7 @@ UTest XimXvmRemovalArtifactTest__KeepsProgramShimWhenUsableVersionSurvives{"XimX
     const auto binDir = testRoot / "bin";
     fs::create_directories(binDir);
     const auto shim = binDir / (os::is_windows ? "cc.exe" : "cc");
-    xlings::platform::write_string_to_file(shim.string(), "SHIM");
+    luban::platform::write_string_to_file(shim.string(), "SHIM");
 
     xlings::xvm::VersionDB dbBefore;
     xlings::xvm::add_version(
@@ -7211,7 +7211,7 @@ UTest XimXvmRemovalArtifactTest__KeepsProgramShimWhenUsableVersionSurvives{"XimX
         binDir, dbBefore, currentDb, installed, removalResult))));
 
     expect(static_cast<bool>(fs::exists(shim)));
-    expect(eq(xlings::platform::read_file_to_string(shim.string()), "SHIM"));
+    expect(eq(luban::platform::read_file_to_string(shim.string()), "SHIM"));
     std::error_code ec;
     fs::remove_all(testRoot, ec);
 }};
@@ -7225,7 +7225,7 @@ UTest XimXvmRemovalArtifactTest__VirtualGroupNeverOwnsSameNamedProgramShim{"XimX
     const auto binDir = testRoot / "bin";
     fs::create_directories(binDir);
     const auto shim = binDir / (os::is_windows ? "toolchain.exe" : "toolchain");
-    xlings::platform::write_string_to_file(shim.string(), "UNRELATED");
+    luban::platform::write_string_to_file(shim.string(), "UNRELATED");
 
     xlings::xvm::VersionDB dbBefore;
     auto& info = dbBefore["toolchain"];
@@ -7245,7 +7245,7 @@ UTest XimXvmRemovalArtifactTest__VirtualGroupNeverOwnsSameNamedProgramShim{"XimX
         binDir, dbBefore, {}, {}, removalResult))));
 
     expect(static_cast<bool>(fs::exists(shim)));
-    expect(eq(xlings::platform::read_file_to_string(shim.string()), "UNRELATED"));
+    expect(eq(luban::platform::read_file_to_string(shim.string()), "UNRELATED"));
     std::error_code ec;
     fs::remove_all(testRoot, ec);
 }};

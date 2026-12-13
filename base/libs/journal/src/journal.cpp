@@ -428,7 +428,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// observe depends on nothing of xlings, xlings.platform included: the platform is mcpplibs.os'.
+// observe depends on nothing of xlings, luban.platform included: the platform is mcpplibs.os'.
 constexpr bool kLinux = mcpplibs::os::is_linux;
 
 struct Identity {

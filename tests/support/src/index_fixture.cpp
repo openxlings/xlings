@@ -2,7 +2,7 @@ module xlings.test.support.index_fixture;
 import std;
 import xlings.test.support.fixture;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 
 namespace xlings::test::index_fixture {
 namespace {
@@ -71,7 +71,7 @@ struct Store {
             if (!listening) throw std::runtime_error(listening.error());
             server.emplace(std::move(*listening));
             const auto version = std::format("{{url='{}',sha256='{}'}}",
-                server->url() + "/fixture-data-1.0.0.tar", sha256::hex(data));
+                server->url() + "/fixture-data-1.0.0.tar", luban::sha256::hex(data));
             std::string recipe = "package = {spec='1',name='fixture-data',type='package',"
                 "archs={'x86_64','aarch64'},xpm={";
             for (const auto* platform : {"linux", "macosx", "windows"})
@@ -81,7 +81,7 @@ struct Store {
             const auto tool = tool_payload();
             write(root / "fixture-tool-1.0.0.tar", tool);
             const auto toolVersion = std::format("{{url='{}',sha256='{}'}}",
-                server->url() + "/fixture-tool-1.0.0.tar", sha256::hex(tool));
+                server->url() + "/fixture-tool-1.0.0.tar", luban::sha256::hex(tool));
             std::string toolRecipe = "package = {spec='1',name='fixture-tool',type='package',"
                 "archs={'x86_64','aarch64'},xpm={";
             for (const auto* platform : {"linux", "macosx", "windows"})

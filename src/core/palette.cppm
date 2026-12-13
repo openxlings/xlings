@@ -1,7 +1,7 @@
 export module xlings.core.palette;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.theme;
 
 // The color table and the single answer to "may we emit color at all".
@@ -33,7 +33,7 @@ inline auto plain_forced() -> bool { return detail::plain_override_(); }
 inline auto stdout_is_terminal() -> bool {
     // A console on Windows, isatty on POSIX — the same probe the download
     // progress renderer already trusts before it moves the cursor.
-    return platform::supports_rewrite_output();
+    return luban::platform::supports_rewrite_output();
 }
 
 // The de-facto opt-outs. xlings already honors both in the shell profiles it
@@ -67,7 +67,7 @@ inline auto colors_enabled() -> bool {
 // different destination: `xlings install > log` still has an interactive
 // stderr, and `2>&1 | cat` has neither.
 inline auto colors_enabled_err() -> bool {
-    return !opted_out_() && platform::stderr_is_terminal();
+    return !opted_out_() && luban::platform::stderr_is_terminal();
 }
 
 // ─── Background detection ──────────────────────────────────
@@ -116,7 +116,7 @@ inline auto from_colorfgbg_() -> std::optional<Background> {
 
 inline auto detect_() -> Background {
     if (auto e = from_env_override_()) return *e;
-    if (auto t = platform::query_terminal_is_light()) {
+    if (auto t = luban::platform::query_terminal_is_light()) {
         return *t ? Background::Light : Background::Dark;
     }
     if (auto c = from_colorfgbg_())    return *c;

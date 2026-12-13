@@ -19,10 +19,10 @@ import luban.subos.policy_store;
 import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import luban.desktop.host;
 import opensal.wlr;
 import :core;
@@ -34,7 +34,7 @@ AppSettings read_app_settings(const fs::path& home) {
     std::error_code ec;
     const auto file = home / "config" / "luban-os.json";
     if (!fs::is_regular_file(file, ec)) return s;
-    auto j = Json::parse(platform::read_file_to_string(file.string()), nullptr, false);
+    auto j = Json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
     if (!j.is_object()) return s;
     s.default_system = j.value("default_system", std::string{});
     s.countdown = std::clamp(j.value("countdown", 10), 0, 120);
@@ -65,7 +65,7 @@ void write_app_settings(const fs::path& home, const AppSettings& s) {
     for (const auto& [k, v] : s.console_sizes) j["console_sizes"][k] = v;
     std::error_code ec;
     fs::create_directories(home / "config", ec);
-    platform::write_file_atomic((home / "config" / "luban-os.json").string(), j.dump(2));
+    luban::platform::write_file_atomic((home / "config" / "luban-os.json").string(), j.dump(2));
 }
 
 void Job::take(const service::Event& e) {
@@ -410,8 +410,8 @@ void host_menu_(App& a) {
         if (!a.keyboard_wanted) a.pointer_lock_asked = false;
     }
     else if (picked == "menu:new-window") {
-        const auto self = platform::get_executable_path();
-        (void)platform::spawn_detached({self.string(), "--attach", a.current}, a.home / "logs" / "luban-os.log");
+        const auto self = luban::platform::get_executable_path();
+        (void)luban::platform::spawn_detached({self.string(), "--attach", a.current}, a.home / "logs" / "luban-os.log");
     } else if (picked.starts_with("menu:desktop:") || picked == "menu:console") {
         a.once_console = picked == "menu:console";
         a.once_desktop = a.once_console ? std::string{} : picked.substr(13);

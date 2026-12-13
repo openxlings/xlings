@@ -1,9 +1,9 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.home.domain_producer;
-import xlings.libs.elfread;
+import luban.elfread;
 import luban.subos.home_view;
 import luban.subos.manifest;
 
@@ -18,7 +18,7 @@ using Json = nlohmann::json;
 E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{"DomainProducer.InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData", tag{"area:subos"}, tag{"medium"}, clause{"DOM-BUILD-INSIDE"}, clause{"DOM-LAYOUTS"}, clause{"LUBAN-ENTER-QUIET"}, clause{"PERM-FETCH-ASK"}, clause{"SUBOS-DOMAIN-SESSION-GPU"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:DOM-BUILD-INSIDE"}, clause{"isolation:DOM-LAYOUTS"}, clause{"isolation:LUBAN-ENTER-QUIET"}, clause{"isolation:PERM-FETCH-ASK"}, clause{"isolation:SUBOS-DOMAIN-SESSION-GPU"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
-    const auto executable = xlings::elfread::read(tk::xlings_binary());
+    const auto executable = luban::elfread::read(tk::xlings_binary());
     expect(fatal(static_cast<bool>(executable))) << "cannot read the candidate ELF executable";
     if (!executable->interpreter.empty())
         skip((std::ostringstream{} << "domain root runtime requires the static release candidate; the development client has an ELF interpreter").str());
@@ -114,10 +114,10 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     {
         // What the owner's side was run with reaches the root's command
         // (E18: luban's own greeting asks for no line of xlings').
-        xlings::platform::set_env_variable("XLINGS_ENTER_QUIET", "1");
+        luban::platform::set_env_variable("XLINGS_ENTER_QUIET", "1");
         auto quiet = xlings::home::domain_producer::command((**scope).domain, backendArguments, std::nullopt,
                                                              backendSource ? &*backendSource : nullptr, true);
-        xlings::platform::unset_env_variable("XLINGS_ENTER_QUIET");
+        luban::platform::unset_env_variable("XLINGS_ENTER_QUIET");
         expect(fatal(static_cast<bool>(quiet))) << quiet.error();
         expect(ne(std::ranges::search(*quiet, std::vector<std::string>{"--setenv", "XLINGS_ENTER_QUIET", "1"}).begin(), quiet->end()));
     }
@@ -191,7 +191,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
 
     // Explicit grants provide a shell and its exact loader dependencies; the
     // root still obtains no host directories implicitly.
-    const auto shell = xlings::elfread::read("/bin/sh");
+    const auto shell = luban::elfread::read("/bin/sh");
     expect(fatal(static_cast<bool>(shell)));
     std::set<fs::path> shellFiles{"/bin/sh"};
     if (!shell->interpreter.empty()) {
@@ -440,7 +440,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
 E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"DomainProducer.AHostCountsItsSystemsAndASystemDoesNotListItsSiblings", tag{"area:subos"}, tag{"medium"}, clause{"LAYER-VISIBILITY"}, clause{"SUBOS-DOMAIN-RELAYED"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:LAYER-VISIBILITY"}, clause{"isolation:SUBOS-DOMAIN-RELAYED"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
-    const auto executable = xlings::elfread::read(tk::xlings_binary());
+    const auto executable = luban::elfread::read(tk::xlings_binary());
     expect(fatal(static_cast<bool>(executable)));
     if (!executable->interpreter.empty()) skip((std::ostringstream{} << "a domain root runs the static release candidate").str());
     auto home = tk::Home::isolated("domain-layers");
@@ -519,7 +519,7 @@ E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Domai
 E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSystemsOnTwoRuntimesShareOnePayload", tag{"area:subos"}, tag{"medium"}, clause{"RUNTIME-SCOPE"}, clause{"DOMAIN-LUBAN-SYSTEM"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:RUNTIME-SCOPE"}, clause{"isolation:DOMAIN-LUBAN-SYSTEM"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
-    const auto executable = xlings::elfread::read(tk::xlings_binary());
+    const auto executable = luban::elfread::read(tk::xlings_binary());
     expect(fatal(static_cast<bool>(executable)));
     if (!executable->interpreter.empty()) skip((std::ostringstream{} << "a domain root runs the static release candidate").str());
     auto home = tk::Home::isolated("domain-runtimes");

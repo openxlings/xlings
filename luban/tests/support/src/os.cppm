@@ -6,7 +6,7 @@ export module luban.test.support.os;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import mcpplibs.mtest;
 import xlings.test.support;
 using namespace mcpplibs::mtest;
@@ -101,7 +101,7 @@ bool app_can_run_(const tk::Home& home) {
     const auto st = home.root() / "host.json";
     auto r = run_script(home, std::format("wait quick-start\nwaitfor host.known true 60\nstate {}\n", st.string()));
     expect(eq(r.exit_code, 0)) << r.transcript();
-    if (r.exit_code != 0) return xlings::platform::is_linux;
+    if (r.exit_code != 0) return luban::platform::is_linux;
     return read_state(st)["host"]["can_run"].get<bool>();
 }
 std::array<float, 4> rect(const Json& state, const std::string& anchor) {

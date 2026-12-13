@@ -4,7 +4,7 @@ import std;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xself.shell_profile;
-import xlings.platform;
+import luban.platform;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
 import xlings.core.subos.ports;
@@ -59,7 +59,7 @@ bool home_dir_safe_to_remove_(const fs::path& home) {
     }
 
     // Reject if it's exactly $HOME (the user's home dir, not a subdir of it).
-    auto userHome = fs::path(platform::get_home_dir());
+    auto userHome = fs::path(luban::platform::get_home_dir());
     if (!userHome.empty()) {
         auto userHomeCanon = fs::weakly_canonical(userHome, ec);
         if (ec) userHomeCanon = userHome;
@@ -80,8 +80,8 @@ bool home_dir_safe_to_remove_(const fs::path& home) {
 // the directory we're about to delete. Returns the path it moved to.
 fs::path chdir_to_safe_() {
     std::error_code ec;
-    fs::path safe = platform::is_windows ? "C:\\" : "/";
-    if (auto* tmp = std::getenv(platform::is_windows ? "TEMP" : "TMPDIR")) safe = tmp;
+    fs::path safe = luban::platform::is_windows ? "C:\\" : "/";
+    if (auto* tmp = std::getenv(luban::platform::is_windows ? "TEMP" : "TMPDIR")) safe = tmp;
     fs::current_path(safe, ec);
     return safe;
 }
@@ -99,7 +99,7 @@ bool windows_self_displace_(const fs::path& xlingsExe) {
     else if (auto* t = std::getenv("TMP")) tempDir = t;
     else tempDir = "C:\\Windows\\Temp";
 
-    auto pid = static_cast<unsigned>(platform::get_pid());
+    auto pid = static_cast<unsigned>(luban::platform::get_pid());
     auto pending = tempDir / ("xlings-pending-delete-" + std::to_string(pid) + ".exe");
 
     // MoveFileW handles running exe (same volume) via internal trick.
@@ -117,7 +117,7 @@ bool windows_self_displace_(const fs::path& xlingsExe) {
     log::info("self uninstall: launcher moved to {}; will be cleaned on next restart",
               pending.string());
     // TODO: route a platform::schedule_delete_on_reboot(pending) call
-    // through xlings.platform to invoke MoveFileExW(MOVEFILE_DELAY_UNTIL_REBOOT).
+    // through luban.platform to invoke MoveFileExW(MOVEFILE_DELAY_UNTIL_REBOOT).
     // For now, the temp file lingers harmlessly until reboot or manual delete.
     return true;
 }
@@ -192,11 +192,11 @@ std::vector<fs::path> hooked_startup_files_(const fs::path& userHome) {
     // Not a fixed path under the home: each PowerShell host reports its own
     // $PROFILE, and OneDrive folder redirection can move both. Same probe
     // install used to find them.
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         for (const auto& p : shell_profile::probe_hosts(
                  shell_profile::kPowerShellHosts,
                  [](const std::string& cmd) {
-                     return platform::run_command_capture(cmd);
+                     return luban::platform::run_command_capture(cmd);
                  })) {
             if (p.status == shell_profile::ProbeStatus::Answered) files.push_back(p.path);
         }
@@ -207,7 +207,7 @@ std::vector<fs::path> hooked_startup_files_(const fs::path& userHome) {
 void emit_shell_advisory_(const fs::path& home) {
     // Detect startup-file lines that source xlings's shell init scripts and
     // print them so the user can clean up manually.
-    auto userHome = fs::path(platform::get_home_dir());
+    auto userHome = fs::path(luban::platform::get_home_dir());
     if (userHome.empty()) return;
 
     // Both spellings: POSIX rc files carry the generic form, PowerShell
@@ -293,7 +293,7 @@ int cmd_uninstall(UninstallOpts opts) {
     log::debug("self uninstall: chdir → {}", safe.string());
 
     // Displace the running xlings.exe before bulk-removing the home tree.
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         auto xlingsExe = home / "bin" / "xlings.exe";
         if (!windows_self_displace_(xlingsExe)) {
             log::error("self uninstall: failed to displace running xlings.exe; aborting");
@@ -374,7 +374,7 @@ int cmd_uninstall(UninstallOpts opts) {
     } else {
         log::println("xlings uninstalled. {} removed.", home.string());
     }
-    if constexpr (platform::is_windows)
+    if constexpr (luban::platform::is_windows)
         log::println("the launcher binary will be cleaned up on next system restart.");
     return 0;
 }

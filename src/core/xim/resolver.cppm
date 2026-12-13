@@ -8,7 +8,7 @@ import xlings.core.xim.catalog;
 import xlings.core.xim.install_state;
 import xlings.core.config;
 import xlings.core.xim.compatibility;
-import xlings.platform;
+import luban.platform;
 
 export namespace xlings::xim {
 

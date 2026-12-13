@@ -1,6 +1,6 @@
 import std;
-import xlings.platform;
-import xlings.platform.worker;
+import luban.platform;
+import luban.platform.worker;
 import xlings.test.support;
 
 import mcpplibs.mtest;
@@ -9,7 +9,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
-namespace worker = xlings::platform::worker;
+namespace worker = luban::platform::worker;
 
 UTest PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformWorker.RecipeCaptureIncludesBothStreamsAndExecChildren", [] {
     if constexpr (!tk::is_posix)
@@ -21,14 +21,14 @@ UTest PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformW
         worker::OutputCapture capture(log);
         std::cout << "recipe stdout\n";
         std::cerr << "recipe stderr\n";
-        const auto pid = xlings::platform::fork_process();
+        const auto pid = luban::platform::fork_process();
         if (pid == 0) {
-            (void)xlings::platform::exec_path(
+            (void)luban::platform::exec_path(
                 {"/bin/sh", "-c", "printf child_stdout; printf child_stderr >&2"}, home.env());
-            xlings::platform::exit_now(127);
+            luban::platform::exit_now(127);
         }
-        if (auto status = xlings::platform::wait_process(pid, true))
-            code = xlings::platform::exit_code(*status);
+        if (auto status = luban::platform::wait_process(pid, true))
+            code = luban::platform::exit_code(*status);
     }
     expect(eq(code, 0));
     const auto text = tk::read_file(log);

@@ -8,7 +8,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.tools;
 import luban.subos.ports;
 import xlings.runtime;
@@ -42,7 +42,7 @@ import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.version_order;
 import luban.subos.home_view;
 
@@ -51,14 +51,14 @@ namespace xlings::subos {
 nlohmann::json read_config_json_(const fs::path& path) {
     if (!fs::exists(path)) return nlohmann::json::object();
     try {
-        auto content = platform::read_file_to_string(path.string());
+        auto content = luban::platform::read_file_to_string(path.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         return json.is_discarded() ? nlohmann::json::object() : json;
     } catch (...) { return nlohmann::json::object(); }
 }
 
 void write_config_json_(const fs::path& path, const nlohmann::json& json) {
-    platform::write_string_to_file(path.string(), json.dump(2));
+    luban::platform::write_string_to_file(path.string(), json.dump(2));
 }
 
 // How many command names this subos routes, and how many packages back them.
@@ -78,7 +78,7 @@ SubosCounts count_subos_(const fs::path& dir, bool withPackages) {
 
     auto binDir = dir / "bin";
     if (fs::exists(binDir)) {
-        for (auto& e : platform::dir_entries(binDir)) {
+        for (auto& e : luban::platform::dir_entries(binDir)) {
             auto stem = e.path().stem().string();
             if (!xself::is_builtin_shim(stem) && stem != "xvm-alias")
                 ++counts.commands;
@@ -280,7 +280,7 @@ void update_current_symlink_(EventStream& stream,
     // switch would fail to replace it, leaving `subos/current` pointing at
     // whatever was active the day the home was created -- while `subos list`
     // reported the switch as done.
-    if (!platform::create_directory_link(linkPath, targetDir)) {
+    if (!luban::platform::create_directory_link(linkPath, targetDir)) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::Permission,
             .message = std::format("failed to update current symlink: {}",
@@ -456,7 +456,7 @@ int use_emit_shell(const std::string& name,
             if (v.op == luban::subos::manifest::OP_PREPEND) {
                 std::println(std::cout,
                     R"SH(if set -q {0}; and test -n "${0}"; set -gx {0} "{1}:${0}"; else; set -gx {0} "{2}"; end;)SH",
-                    v.var, v.value, platform::prepend_to_list(v.var, v.value, "", ':'));
+                    v.var, v.value, luban::platform::prepend_to_list(v.var, v.value, "", ':'));
             } else {
                 std::println(std::cout, R"SH(if not set -q {0}; set -gx {0} "{1}"; end;)SH",
                              v.var, v.value);
@@ -502,7 +502,7 @@ int use_emit_shell(const std::string& name,
             // empty PATH-list element reads as "the current directory".
             // A list that means something when empty (XDG_DATA_DIRS) keeps
             // that meaning behind the new directory (J28).
-            if (const auto fallback = platform::list_default(v.var); !fallback.empty())
+            if (const auto fallback = luban::platform::list_default(v.var); !fallback.empty())
                 std::println(std::cout, R"(export {0}="{1}:${{{0}:-{2}}}";)", v.var, v.value, fallback);
             else
                 std::println(std::cout, R"(export {0}="{1}${{{0}:+:${0}}}";)", v.var, v.value);
@@ -588,7 +588,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
         // Ctrl-C reaches only its own program (each has a terminal of the
         // session's). The session ends a moment after its last terminal.
         bool started = false;
-        if (!platform::is_windows && cmd.empty() && platform::stdin_is_terminal() && !session::find(home_view(), name)) {
+        if (!luban::platform::is_windows && cmd.empty() && luban::platform::stdin_is_terminal() && !session::find(home_view(), name)) {
             auto rc = sandbox::enter(name, stream, sandbox::EnterOptions{
                 .backend = sandbox_backend, .gpu = gpu, .env = declared_env_(name), .ttl = session::kPeerIdleSeconds,
                 .detached = true, .announce = false, .preset = preset, .overrides = overrides, .persist = persisted});
@@ -629,8 +629,8 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // XLINGS_BIN; XLINGS_BIN we set here is mostly defensive (covers the
     // case where the child shell is started with --norc and never sources
     // the profile).
-    platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-    platform::set_env_variable("XLINGS_BIN", bin_dir.string());
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    luban::platform::set_env_variable("XLINGS_BIN", bin_dir.string());
     // E2a: the subos's library farm, DECLARED rather than derivable.
     //
     // Two consumers need it and neither should have to guess. The linker
@@ -644,10 +644,10 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // `XLINGS_BIN` + "/../lib" would work today and is exactly the coincidence
     // this replaces: it is true because of how the farm happens to be laid
     // out, not because anything promised it.
-    platform::set_env_variable(
+    luban::platform::set_env_variable(
         "XLINGS_SUBOS_LIB",
         (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
-    platform::set_env_variable("PATH", new_path);
+    luban::platform::set_env_variable("PATH", new_path);
 
     // The subos's declared environment, applied to this process before it is
     // replaced -- so the shell (or the single `--cmd`) inherits it, and so
@@ -673,7 +673,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     std::cout.flush();
     std::cerr.flush();
 
-    return platform::run_shell(cmd, cmd.empty());
+    return luban::platform::run_shell(cmd, cmd.empty());
 }
 
 int use(const std::string& name, EventStream& stream) {
@@ -812,7 +812,7 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
         // live mount and erase the image's contents before EBUSY surfaces.
         // Detect and umount first.
         auto mountpoint = dir / ".mountpoint";
-        if (platform::is_linux && fs::exists(mountpoint)
+        if (luban::platform::is_linux && fs::exists(mountpoint)
             && sandbox::is_mounted_(mountpoint))
         {
             if (sandbox::unmount_image_(mountpoint) != 0) {
@@ -968,7 +968,7 @@ std::string pick_subos_or_fail_(std::string_view verb, EventStream& stream,
 int apply_declared_policy_(const std::string& name, const std::string& proxy, EventStream& stream,
                            const std::function<void(std::string_view)>& usageError) {
     auto manifest = nlohmann::json::parse(
-        platform::read_file(home_view().instance(name) / ".xlings.json").value_or(""), nullptr, false);
+        luban::platform::read_file(home_view().instance(name) / ".xlings.json").value_or(""), nullptr, false);
     const std::string declared = manifest.is_object() && manifest.contains("policy") && manifest["policy"].is_string()
         ? manifest["policy"].get<std::string>() : std::string{};
     if (declared.empty() && proxy.empty()) return 0;
@@ -1468,7 +1468,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             const auto file = home_view().instance_file(name);
             std::error_code fec;
             auto instance = fs::is_regular_file(file, fec)
-                ? nlohmann::json::parse(platform::read_file_to_string(file.string()), nullptr, false)
+                ? nlohmann::json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false)
                 : nlohmann::json();
             if (instance.is_object() && instance.value("making", std::string{}) == fromSpec) {
                 log::info("finishing '{}' ({})", name, fromSpec);
@@ -1630,7 +1630,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             }
             else if (a == "--user" && i + 1 < argc) {
                 // Who logs in to a root this once (part 3 §6.1).
-                platform::set_env_variable("XLINGS_ROOT_LOGIN", argv[++i]);
+                luban::platform::set_env_variable("XLINGS_ROOT_LOGIN", argv[++i]);
             }
             else if (!a.empty() && a[0] != '-' && name.empty()) {
                 name = std::move(a);
@@ -1701,7 +1701,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // later command would.
         // Wherever there is a session host (Linux, macOS); on Windows --keep /
         // --ttl change nothing and the shell below is the whole entry.
-        if (!platform::is_windows && sandbox && !no_keep && (keep_forever || ttl_sec > 0)
+        if (!luban::platform::is_windows && sandbox && !no_keep && (keep_forever || ttl_sec > 0)
             && !session::find(home_view(), name)) {
             if (auto rc = use_detail_::prepare_entry_(name, stream); rc != 0) return rc;
             use_detail_::apply_subos_env_(name);
@@ -1919,13 +1919,13 @@ int run(int argc, char* argv[], EventStream& stream) {
         auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
         std::optional<std::string> prevOverride;
         const auto enter = [&] {
-            platform::set_env_variable("XLINGS_ACTIVE_SUBOS", target);
+            luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", target);
             prevOverride = Config::set_active_subos_override(target);
         };
         const auto leave = [&] {
             if (!prevOverride) return;
             (void)Config::set_active_subos_override(*prevOverride);
-            platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+            luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
             prevOverride.reset();
         };
         if (!hosted) {
@@ -1970,7 +1970,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         (*doc)[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
             .runtime   = declared,
             .by        = std::format("xlings {}", Info::VERSION),
-            .hostGlibc = platform::host_glibc_version(),
+            .hostGlibc = luban::platform::host_glibc_version(),
             .intent    = luban::subos::manifest::Intent::Create,
             // A human asked for this one by name. That is what `explicit`
             // means, and it is true here in a way it is not on any path that

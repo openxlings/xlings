@@ -6,7 +6,7 @@ import luban.subos.home_view;
 import luban.subos.ports;
 import xlings.subos.tools;
 import xlings.core.xim.extract;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 
@@ -106,7 +106,7 @@ UTest SubosTools__ATreeIsCopiedInProcessWithLinksModesAndTimes{"SubosTools.ATree
     fs::permissions(from / "etc/ro", fs::perms::owner_read | fs::perms::owner_exec);
     const auto to = home.root() / "to";
     tk::write_file(to / "already", "kept");
-    auto copied = xlings::platform::copy_tree(from, to);
+    auto copied = luban::platform::copy_tree(from, to);
     fs::permissions(from / "etc/ro", fs::perms::owner_all);
     expect(fatal(static_cast<bool>(copied))) << copied.error();
     expect(eq(tk::read_file(to / "usr/bin/tool"), "#!/bin/sh\necho tool\n"));

@@ -2,7 +2,7 @@ module xlings.core.xvm.shim_identity;
 
 import std;
 
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xvm {
 
@@ -31,7 +31,7 @@ constexpr std::size_t kChunk = 1u << 20;
 
 ShimClassifier::ShimClassifier(fs::path entryBinary)
     : entry_(std::move(entryBinary)) {
-    entryId_ = platform::file_identity(entry_);
+    entryId_ = luban::platform::file_identity(entry_);
     std::error_code ec;
     if (entryId_) {
         entrySize_ = fs::file_size(entry_, ec);
@@ -41,7 +41,7 @@ ShimClassifier::ShimClassifier(fs::path entryBinary)
 
 ShimClassifier::Content
 ShimClassifier::content_of_(const fs::path& path,
-                            const platform::FileIdentity& id) {
+                            const luban::platform::FileIdentity& id) {
     if (auto it = content_.find(id); it != content_.end()) return it->second;
 
     const auto remember = [&](Content c) { content_[id] = c; return c; };
@@ -83,7 +83,7 @@ ShimClassifier::content_of_(const fs::path& path,
 }
 
 bool ShimClassifier::same_bytes_as_entry_(const fs::path& path,
-                                          const platform::FileIdentity& id) {
+                                          const luban::platform::FileIdentity& id) {
     if (auto it = sameAsEntry_.find(id); it != sameAsEntry_.end()) {
         return it->second;
     }
@@ -126,7 +126,7 @@ ShimIdentity ShimClassifier::classify(const fs::path& path) {
 
     if (!fs::is_regular_file(st)) return { .state = ShimState::Foreign };
 
-    const auto id = platform::file_identity(path);
+    const auto id = luban::platform::file_identity(path);
     if (!id) return { .state = ShimState::Unknown };
     if (entryId_ && *id == *entryId_) return { .state = ShimState::Current };
 

@@ -5,7 +5,7 @@ import std;
 // constants; LC_CTYPE likewise from the C library's (design D25: no header outside a binding).
 import mcpplibs.mwrap.libarchive;
 import mcpplibs.mwrap.libc.macros;
-import xlings.platform;
+import luban.platform;
 
 using namespace mcpplibs::mwrap::libarchive::macros;
 using mcpplibs::mwrap::libc::macros::LC_CTYPE;
@@ -255,7 +255,7 @@ copy_entry_data_(struct archive* src, struct archive* dst) {
 void ensure_archive_locale_() {
     static std::once_flag once;
     std::call_once(once, [] {
-        if constexpr (platform::is_windows) {
+        if constexpr (luban::platform::is_windows) {
             if (!std::setlocale(LC_CTYPE, ".UTF-8")) {
                 std::setlocale(LC_CTYPE, "");
             }
@@ -272,7 +272,7 @@ void ensure_archive_locale_() {
 
 ExtractErrorKind write_failure_kind(std::error_code ec) {
     if (ec == std::errc::no_space_on_device) return ExtractErrorKind::NoSpace;
-    if (platform::is_quota_exceeded(ec)) return ExtractErrorKind::NoSpace;
+    if (luban::platform::is_quota_exceeded(ec)) return ExtractErrorKind::NoSpace;
     if (ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted
         || ec == std::errc::read_only_file_system)
         return ExtractErrorKind::PermissionDenied;
@@ -355,7 +355,7 @@ extract_archive_detailed(const std::filesystem::path& archive,
 
     bool copyFileSymlinks = false;
     if (options.copyFileSymlinksWhenUnavailable) {
-        const auto caps = platform::fs_caps(canonicalDest);
+        const auto caps = luban::platform::fs_caps(canonicalDest);
         copyFileSymlinks = caps.measured && !caps.symlinks;
     }
 

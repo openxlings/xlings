@@ -7,7 +7,7 @@ import luban.test.support.xdesk;
 import luban.test.support.os;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 

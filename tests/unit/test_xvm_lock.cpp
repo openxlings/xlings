@@ -33,7 +33,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -41,8 +41,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -73,7 +73,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -166,7 +166,7 @@ UTest XvmStateLock__AnUnrelatedHolderIsExcludedWithAnActionableMessage{"XvmState
         // Re-entry is by design for a child of the holder, so clear the
         // marker the holder exported to stand in for an unrelated process:
         // one that shares nothing but the home directory.
-        xlings::platform::set_env_variable("XLINGS_STATE_LOCK_HELD", "");
+        luban::platform::set_env_variable("XLINGS_STATE_LOCK_HELD", "");
 
         auto other = xlings::xvm::acquire_state_lock(
             home, std::chrono::milliseconds{50});
@@ -331,13 +331,13 @@ std::filesystem::path home_config_test_home_(const char* name) {
     // Locks are re-entrant for a child of the holder; an earlier test in this
     // binary may have left the marker set. Clear it so each case starts as an
     // unrelated process.
-    xlings::platform::set_env_variable("XLINGS_STATE_LOCK_HELD", "");
+    luban::platform::set_env_variable("XLINGS_STATE_LOCK_HELD", "");
     return home;
 }
 
 void write_home_config_(const std::filesystem::path& home,
                         const nlohmann::json& json) {
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (home / ".xlings.json").string(), json.dump(2));
 }
 
@@ -347,14 +347,14 @@ UTest HomeConfig__ReadsAMissingOrCorruptConfigAsEmpty{"HomeConfig.ReadsAMissingO
     const auto home = home_config_test_home_("read");
     expect(static_cast<bool>(xlings::read_home_config(home).empty()));
 
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (home / ".xlings.json").string(), "{not json");
     expect(static_cast<bool>(xlings::read_home_config(home).empty()))
         << "a corrupt config must read as no config, not throw";
 
     // A JSON document that is valid but not an object is equally unusable as
     // a config: every caller indexes it by key.
-    xlings::platform::write_string_to_file(
+    luban::platform::write_string_to_file(
         (home / ".xlings.json").string(), "[1, 2, 3]");
     expect(static_cast<bool>(xlings::read_home_config(home).empty()));
 
@@ -403,7 +403,7 @@ UTest HomeConfig__CommitsAgainstTheDocumentAsItIsNowNotAsItWasRead{"HomeConfig.C
 UTest HomeConfig__DecliningToCommitLeavesTheFileByteForByte{"HomeConfig.DecliningToCommitLeavesTheFileByteForByte", [] {
     const auto home = home_config_test_home_("declined");
     write_home_config_(home, nlohmann::json{{"lang", "zh"}});
-    const auto before = xlings::platform::read_file_to_string(
+    const auto before = luban::platform::read_file_to_string(
         (home / ".xlings.json").string());
 
     auto committed = xlings::update_home_config(
@@ -414,7 +414,7 @@ UTest HomeConfig__DecliningToCommitLeavesTheFileByteForByte{"HomeConfig.Declinin
     expect(fatal(static_cast<bool>(committed.has_value()))) << committed.error();
     expect(!static_cast<bool>(*committed));
 
-    expect(eq(xlings::platform::read_file_to_string(
+    expect(eq(luban::platform::read_file_to_string(
                   (home / ".xlings.json").string()), before))
         << "a declined update rewrote the file anyway";
 
@@ -435,7 +435,7 @@ UTest HomeConfig__RefusesWhileAnUnrelatedProcessHoldsTheLock{"HomeConfig.Refuses
 
         // Stand in for an unrelated process: drop the re-entrancy marker the
         // holder exported, so the update below is not treated as its child.
-        xlings::platform::set_env_variable("XLINGS_STATE_LOCK_HELD", "");
+        luban::platform::set_env_variable("XLINGS_STATE_LOCK_HELD", "");
 
         bool ran = false;
         auto committed = xlings::update_home_config(

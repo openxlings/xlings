@@ -14,7 +14,7 @@ import std;
 import xlings.core.config;
 import xlings.core.log;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.mirror.types;
 
 namespace xlings::mirror {
@@ -139,7 +139,7 @@ const std::vector<Mirror>& load_once_() {
 
         std::error_code ec;
         if (fs::exists(user_path, ec)) {
-            auto content = platform::read_file_to_string(user_path.string());
+            auto content = luban::platform::read_file_to_string(user_path.string());
             if (auto parsed = parse_mirrors_json_(content)) {
                 log::debug("[mirror] loaded {} mirrors from {}",
                           parsed->size(), user_path.string());

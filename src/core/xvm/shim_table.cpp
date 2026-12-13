@@ -9,7 +9,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xself.init;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xvm {
 
@@ -17,7 +17,7 @@ namespace xlings::xvm {
 // names its shims as the system it was loaded upon does.
 std::string shim_filename(std::string_view name) {
     std::string fn(name);
-    const auto ext = platform::exe_suffix();
+    const auto ext = luban::platform::exe_suffix();
     if (!ext.empty() && !fn.ends_with(ext)) fn += ext;
     return fn;
 }
@@ -60,7 +60,7 @@ ActualScan scan_actual(const std::filesystem::path& binDir,
     std::error_code ec;
     if (!std::filesystem::exists(binDir, ec)) return scan;
 
-    for (const auto& entry : platform::dir_entries(binDir)) {
+    for (const auto& entry : luban::platform::dir_entries(binDir)) {
         std::error_code fec;
         if (!entry.is_regular_file(fec) && !entry.is_symlink(fec)) continue;
         auto fname = entry.path().filename().string();
@@ -177,7 +177,7 @@ TableReport apply_table(const TableDiff& diff,
         // running cannot be unlinked, and the shim being removed is very
         // often `xlings.exe`'s own hard link. `displace_locked_file` renames
         // the occupant aside there and is a plain unlink on POSIX.
-        if (!platform::displace_locked_file(path)) {
+        if (!luban::platform::displace_locked_file(path)) {
             report.failed.emplace_back(name, "in use");
             log::debug("[shim-table] remove failed (in use): {}", path.string());
             continue;

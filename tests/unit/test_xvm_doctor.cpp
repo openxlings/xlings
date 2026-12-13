@@ -35,7 +35,7 @@ import xlings.core.xvm.commands;
 import xlings.core.compact;
 import xlings.core.config;
 import xlings.core.home_config;
-import xlings.platform;
+import luban.platform;
 import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.profile;
@@ -43,8 +43,8 @@ import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
 import xlings.capabilities;
-import xlings.libs.tinyhttps;
-import xlings.libs.sha256;
+import luban.http;
+import luban.sha.sha256;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
@@ -81,7 +81,7 @@ struct ScopedEnvVar {
     }
 
     void set(std::string_view value) {
-        xlings::platform::set_env_variable(name, std::string(value));
+        luban::platform::set_env_variable(name, std::string(value));
     }
 };
 
@@ -989,7 +989,7 @@ UTest SubosSnapshots__ReadsEverySubosAndSkipsWhatIsNotOne{"SubosSnapshots.ReadsE
 
     auto write_subos = [&](const std::string& name, std::string_view body) {
         fs::create_directories(home / "subos" / name);
-        xlings::platform::write_string_to_file(
+        luban::platform::write_string_to_file(
             (home / "subos" / name / ".xlings.json").string(), std::string(body));
     };
 

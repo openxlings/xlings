@@ -2,7 +2,7 @@ module xlings.core.xself.doctor;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.entry_binary;
 import luban.subos.home_view;
 import luban.subos.policy;
@@ -18,7 +18,7 @@ std::vector<Finding> detect_policy_clients_(const fs::path& homeDir, std::string
     const bool exists = fs::exists(root, ec);
     if (!exists && !ec) return out;
     const auto entry = entry_binary::path_of(homeDir);
-    const auto remedy = platform::shell_quote(entry.string()) + " self update";
+    const auto remedy = luban::platform::shell_quote(entry.string()) + " self update";
     for (auto it = fs::directory_iterator(root, ec); !ec && it != std::default_sentinel; it.increment(ec)) {
         const auto name = it->path().filename().string();
         auto file = luban::subos::policy_store::read(home, name);

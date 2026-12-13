@@ -8,17 +8,17 @@ import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import xlings.core.profile;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
-import xlings.libs.elfread;
+import luban.elfread;
 import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
@@ -37,7 +37,7 @@ import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
 import xlings.image;
-import xlings.platform.target;
+import luban.platform.target;
 import xlings.subos.tools;
 import xlings.subos.caps;
 import xlings.subos.edition;
@@ -129,7 +129,7 @@ nlohmann::json abi_of_(const nlohmann::json& v) {
 // and musl (luban-tiny-musl).
 std::optional<std::string> abi_refusal_(const nlohmann::json& abi) {
     const auto arch = abi.value("arch", std::string());
-    const auto host = platform::host().arch;
+    const auto host = luban::platform::host().arch;
     if (!arch.empty() && arch != host)
         return std::format("it is built for {}, and this machine is {}", arch, host);
     const auto kernel = abi.value("kernel", std::string());
@@ -204,7 +204,7 @@ std::expected<void, std::string> preflight_domain_at_creation_(std::string_view 
     std::string_view domain, std::string_view fromSpec) {
     if (domain.empty()) return {};
     if (!rootfs) return std::unexpected("--domain requires --rootfs");
-    if constexpr (!platform::is_linux) return std::unexpected("prefix-domain root producers require Linux namespaces");
+    if constexpr (!luban::platform::is_linux) return std::unexpected("prefix-domain root producers require Linux namespaces");
     auto selected = xlings::home::prefix_domain::resolve(home_dir_(), fs::path(domain));
     if (!selected) return std::unexpected(selected.error());
     if (selected->privateHome) {
@@ -294,7 +294,7 @@ int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageEr
     if (argc != 4 || std::string_view(argv[3]).starts_with("-")) {
         usageError("usage: xlings subos __domain-check <home>"); return 2;
     }
-    if constexpr (!platform::is_linux) { error_(stream, "a private domain needs Linux namespaces"); return 1; }
+    if constexpr (!luban::platform::is_linux) { error_(stream, "a private domain needs Linux namespaces"); return 1; }
     auto selected = xlings::home::prefix_domain::resolve(home_dir_(), fs::path(argv[3]));
     if (!selected) { error_(stream, selected.error()); return 1; }
     if (!selected->privateHome) {
@@ -302,7 +302,7 @@ int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageEr
         return 0;
     }
     std::string why;
-    if (auto prepared = xlings::home::domain_producer::prepare(*selected, platform::get_executable_path()); !prepared) {
+    if (auto prepared = xlings::home::domain_producer::prepare(*selected, luban::platform::get_executable_path()); !prepared) {
         why = prepared.error();
     } else if (const auto init = initialize_domain_(*selected, argv[3], stream); !domain_built_(*selected, init)) {
         why = !init ? init.error() : *init != 0 ? std::format("exit {}", *init) : std::string("it did nothing");
@@ -331,7 +331,7 @@ std::optional<int> produce_domain_at_creation_(const std::string& name, bool,
     auto selected = xlings::home::prefix_domain::resolve(home_dir_(), fs::path(domain));
     if (!selected) { error_(stream, selected.error()); return 1; }
     if (!selected->privateHome) return std::nullopt;
-    const auto entry = platform::get_executable_path();
+    const auto entry = luban::platform::get_executable_path();
     if (auto prepared = xlings::home::domain_producer::prepare(*selected, entry); !prepared) {
         error_(stream, prepared.error()); return 1;
     }
@@ -366,9 +366,9 @@ std::optional<int> produce_domain_at_creation_(const std::string& name, bool,
     const auto set_aside = [&] {
         const auto half = luban::subos::HomeView{selected->physicalHome}.instance(name);
         if (fs::exists(half, ec))
-            fs::rename(half, half.parent_path() / std::format(".unfinished-{}-{}", name, platform::get_pid()), ec);
+            fs::rename(half, half.parent_path() / std::format(".unfinished-{}-{}", name, luban::platform::get_pid()), ec);
     };
-    if (xlings::stop_requested()) {
+    if (luban::runtime::stop_requested()) {
         // Cancelled: nothing made another way, the half set aside, said once.
         set_aside();
         stream.emit(ErrorEvent{.code = ErrorCode::Cancelled, .message = std::format("making '{}' was cancelled", name),
@@ -484,7 +484,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
         rootfs = rootfs || declared->rootfs;
     }
     if (!rootfs) return 0;
-    if constexpr (!platform::is_linux) {
+    if constexpr (!luban::platform::is_linux) {
         error_(stream, "a rootfs SubOS is a Linux root; this host is not Linux",
                "build it on Linux; on Windows import it with `wsl --import` (xlings subos export <n> --tar)");
         return 1;

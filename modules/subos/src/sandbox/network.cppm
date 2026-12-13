@@ -1,7 +1,7 @@
 export module xlings.subos.network;
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 export namespace xlings::subos::network {
 
@@ -15,7 +15,7 @@ struct Proxy {
 std::expected<Proxy, std::string> parse_proxy(std::string_view url);
 struct ResolvedProxy {
     Proxy declared;
-    std::vector<platform::network::Address> addresses;
+    std::vector<luban::platform::network::Address> addresses;
 };
 std::expected<ResolvedProxy, std::string> resolve_proxy(std::string_view url);
 
@@ -41,7 +41,7 @@ public:
     ~Relay();
     // Takes ownership of accepted socket descriptors from the private netns.
     bool add(int client);
-    std::vector<platform::PollFd> fds() const;
+    std::vector<luban::platform::PollFd> fds() const;
     // Every outbound attempt is audited before connecting; result is audited
     // before acknowledging the SOCKS CONNECT. False terminates that stream.
     void tick(const std::function<bool(const Event&)>& audit);

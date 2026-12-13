@@ -20,4 +20,4 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-platform = { path = "../../../modules/platform" }   # a user's processes
+luban.platform = { path = "../../../base/platform" }   # a user's processes

@@ -6,7 +6,7 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.core.config;
-import xlings.platform.target;
+import luban.platform.target;
 
 import mcpplibs.mtest;
 
@@ -18,7 +18,7 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string other_arch() {
-    return std::string_view(xlings::platform::build_arch()) == "x86_64" ? "aarch64" : "x86_64";
+    return std::string_view(luban::platform::build_arch()) == "x86_64" ? "aarch64" : "x86_64";
 }
 
 // A package whose every platform has one artifact, for another machine.

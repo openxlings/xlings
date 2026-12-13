@@ -1,0 +1,10 @@
+# sha: SHA-256 and SHA-512 in process. Hashes are checked while a download is verified, and
+# shelling out to `sha256sum` would make that depend on what the machine has installed. A library
+# of base: the standard library only.
+[package]
+namespace = "luban"
+name      = "sha"
+version   = "0.1.0"
+
+[targets.sha]
+kind = "lib"

@@ -4,7 +4,7 @@ import std;
 
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 
@@ -94,7 +94,7 @@ load_shim_view(const std::filesystem::path& subosDir,
 
     nlohmann::json j;
     try {
-        auto content = platform::read_file_to_string(path.string());
+        auto content = luban::platform::read_file_to_string(path.string());
         j = nlohmann::json::parse(content, nullptr, false);
     } catch (...) {
         return std::nullopt;
@@ -190,7 +190,7 @@ void store_shim_view(const std::filesystem::path& subosDir,
         std::error_code ec;
         fs::create_directories(path.parent_path(), ec);
         if (ec) return;
-        platform::write_file_atomic(path.string(), j.dump(2));
+        luban::platform::write_file_atomic(path.string(), j.dump(2));
     } catch (const std::exception& e) {
         // An accelerator that could not write costs one full resolution on
         // the next dispatch. Nothing else.

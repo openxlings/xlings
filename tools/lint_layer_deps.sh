@@ -25,7 +25,7 @@ report() { echo "::error file=$1::$2"; bad=$((bad + 1)); }
 # `import x;` / `export import x;` at the start of a line, comments excluded.
 imports() {
   grep -rnE --include='*.cppm' --include='*.cpp' '^[[:space:]]*(export[[:space:]]+)?import[[:space:]]+[A-Za-z0-9_.:]+' "$@" 2>/dev/null \
-    | sed -E 's/^([^:]+):([0-9]+):[[:space:]]*(export[[:space:]]+)?import[[:space:]]+([A-Za-z0-9_.]+).*/\1:\2 \4/' || true
+    | sed -E 's/^([^:]+):([0-9]+):[[:space:]]*(export[[:space:]]+)?import[[:space:]]+([A-Za-z0-9_.:]+).*/\1:\2 \4/' || true
 }
 
 # base/: what xlings and Luban both link (base/README.md), by the same rule. Its modules begin
@@ -203,7 +203,7 @@ fi
 base_specs=" $(ls base/specs 2>/dev/null | tr '\n' ' ')"
 while read -r where module; do
   [ -z "${module:-}" ] && continue
-  case "$module" in std|std.*|mcpplibs.*|compat.*|nlohmann.*|marzer.*) continue ;; esac
+  case "$module" in std|std.*|mcpplibs.*|compat.*|nlohmann.*|marzer.*|:*) continue ;; esac
   is_base "$module" && continue
   case " $base_specs " in *" ${module%%.*} "*) continue ;; esac
   report "${where%%:*}" "base imports $module ($where): base depends on the standard library, mcpp-index's libraries, the specifications and itself only"

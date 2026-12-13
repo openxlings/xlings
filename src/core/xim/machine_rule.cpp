@@ -2,9 +2,9 @@ module xlings.core.xim.machine_rule;
 
 import std;
 import mcpplibs.xpkg;
-import xlings.libs.elfread;
-import xlings.platform;
-import xlings.platform.target;
+import luban.elfread;
+import luban.platform;
+import luban.platform.target;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
@@ -78,9 +78,9 @@ Surface of_database_entry(const xvm::VInfo& info, const xvm::VData& data,
 }
 
 std::vector<Foreign> foreign(const Surface& surface) {
-    if constexpr (!platform::is_linux) return {};
+    if constexpr (!luban::platform::is_linux) return {};
     // A build of an architecture the table lacks: nothing to compare with.
-    return foreign(surface, platform::build_arch());
+    return foreign(surface, luban::platform::build_arch());
 }
 
 Surface of_payload(const fs::path& payload) {
@@ -106,7 +106,7 @@ std::vector<Foreign> foreign(const Surface& surface, std::string_view machine) {
         std::error_code ec;
         const auto real = fs::canonical(file, ec);
         if (ec || !fs::is_regular_file(real, ec) || !seen.insert(real).second) return;
-        const auto info = elfread::read(real);
+        const auto info = luban::elfread::read(real);
         if (!info) return;   // not ELF -- a script, an archive, data: nothing to judge
         if (!runs_(*host, info->machine, info->bits))
             out.push_back({ .file = file.string(), .machine = name_of(info->machine, info->bits) });
@@ -125,8 +125,8 @@ std::vector<Foreign> foreign(const Surface& surface, std::string_view machine) {
 }
 
 std::string host_machine() {
-    if (const auto* host = mcpplibs::xpkg::find_arch(platform::build_arch())) return std::string(host->name);
-    return std::string(platform::build_arch());
+    if (const auto* host = mcpplibs::xpkg::find_arch(luban::platform::build_arch())) return std::string(host->name);
+    return std::string(luban::platform::build_arch());
 }
 
 std::string describe(std::string_view package, const std::vector<Foreign>& files) {

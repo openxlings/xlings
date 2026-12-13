@@ -7,7 +7,7 @@
 // unaffected. The sudo-gated behavior is covered by the e2e test.
 
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.door;
 import luban.hostdoor.host;
 

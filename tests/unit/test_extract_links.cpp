@@ -11,7 +11,7 @@
 import xlings.test.support;
 import std;
 import xlings.core.xim.extract;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 
@@ -78,7 +78,7 @@ UTest ExtractLinks__ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries{"Ex
 
 UTest ExtractLinks__FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks{"ExtractLinks.FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
     auto home = tk::Home::isolated("extract-file-links");
-    xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
+    luban::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
     const auto archive = home.root() / "file-links.tar";
     {
         std::ofstream out(archive, std::ios::binary);
@@ -102,7 +102,7 @@ UTest ExtractLinks__FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks{
 
 UTest ExtractLinks__FileLinkCopiesRequireAnArchivedRegularFile{"ExtractLinks.FileLinkCopiesRequireAnArchivedRegularFile", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
     auto home = tk::Home::isolated("extract-file-link-rejections");
-    xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
+    luban::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
     xlings::xim::ExtractOptions options;
     options.copyFileSymlinksWhenUnavailable = true;
     for (const auto& target : {"dir", "missing", "../outside", "preexisting"}) {

@@ -10,7 +10,7 @@ import xlings.test.support;
 import xlings.test.support.fixture;
 import std;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.archives;
 
@@ -26,7 +26,7 @@ namespace {
 
 constexpr std::string_view kOffline = "offline (test)";
 
-std::string sha_(std::string_view bytes) { return xlings::sha256::hex(bytes); }
+std::string sha_(std::string_view bytes) { return luban::sha256::hex(bytes); }
 
 // Bytes of a payload: distinct per name, and past the size an error stub has.
 std::string bytes_(std::string_view name, std::string_view salt) {

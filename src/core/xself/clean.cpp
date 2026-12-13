@@ -3,7 +3,7 @@ module xlings.core.xself.clean;
 import std;
 import xlings.core.config;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.core.profile;
 import luban.subos.home_view;
 
@@ -20,7 +20,7 @@ int cmd_clean(bool dryRun) {
     // sits. Neither is a cache.
     auto cachedir = p.homeDir / ".xlings";
     std::error_code sameEc;
-    const auto userHome = platform::get_home_dir();
+    const auto userHome = luban::platform::get_home_dir();
     const bool isUserHome = !userHome.empty()
         && fs::equivalent(p.homeDir, fs::path(userHome), sameEc);
     const bool looksLikeHome = fs::exists(cachedir / ".xlings.json")

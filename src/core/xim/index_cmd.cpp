@@ -8,7 +8,7 @@ import xlings.core.log;
 import xlings.core.version_order;
 import xlings.core.xim.indexfetch;
 import xlings.core.xim.repo;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.check;
@@ -22,7 +22,7 @@ std::string installed_index_version(const std::filesystem::path& repoDir) {
     auto marker = repoDir / ".xlings-index-version";
     if (!std::filesystem::exists(marker, ec)) return {};
     try {
-        auto v = platform::read_file_to_string(marker.string());
+        auto v = luban::platform::read_file_to_string(marker.string());
         while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' '))
             v.pop_back();
         return v;

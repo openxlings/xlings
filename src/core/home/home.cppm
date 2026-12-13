@@ -2,7 +2,7 @@ export module xlings.core.home;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.home_identity;
 import xlings.home.format;
 

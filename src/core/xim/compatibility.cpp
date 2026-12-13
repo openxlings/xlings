@@ -3,12 +3,12 @@ module xlings.core.xim.compatibility;
 import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.compat;
-import xlings.platform.target;
+import luban.platform.target;
 
 namespace xlings::xim {
 
 std::string host_architecture() {
-    return std::string(platform::build_arch());
+    return std::string(luban::platform::build_arch());
 }
 
 const mcpplibs::xpkg::PlatformResource* find_entry(

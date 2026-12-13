@@ -5,13 +5,13 @@ import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.errors;
 import xlings.core.xvm.owner;
 import xlings.core.version_order;
-import xlings.libs.elfread;
+import luban.elfread;
 // For `project_contributions()` -- the one answer to "which project
 // declares this command". Implementation-unit import only; the xvm
 // interface stays free of xself.
@@ -21,7 +21,7 @@ import xlings.core.xvm.shim_view;
 import xlings.core.home_config;
 import xlings.core.home_identity;
 import xlings.subos.rootfs;
-import xlings.platform.target;
+import luban.platform.target;
 import xlings.core.home.layers;
 import xlings.core.home;
 
@@ -29,7 +29,7 @@ namespace xlings::xvm {
 
 std::expected<std::string, std::string> root_compiler_alias(std::string alias,
     const VData& data, const std::filesystem::path& scope, const std::filesystem::path& root) {
-    if constexpr (!platform::is_linux) return alias;
+    if constexpr (!luban::platform::is_linux) return alias;
     if (!data.bindingGroup || data.bindingGroup->provider != "xim:gcc"
         || data.bindingGroup->rootTarget != "xim-gnu-gcc") return alias;
     const auto end = alias.find_first_of(" \t");
@@ -43,8 +43,8 @@ std::expected<std::string, std::string> root_compiler_alias(std::string alias,
         || (found + flag.size() != alias.size() && alias[found + flag.size()] != ' '
             && alias[found + flag.size()] != '\t')) return alias;
     std::string loader;
-    if constexpr (platform::build_arch() == "x86_64") loader = "/lib64/ld-linux-x86-64.so.2";
-    else if constexpr (platform::build_arch() == "aarch64") loader = "/lib/ld-linux-aarch64.so.1";
+    if constexpr (luban::platform::build_arch() == "x86_64") loader = "/lib64/ld-linux-x86-64.so.2";
+    else if constexpr (luban::platform::build_arch() == "aarch64") loader = "/lib/ld-linux-aarch64.so.1";
     else return std::unexpected("this GCC root has no supported logical loader for its architecture");
     std::error_code ec;
     if (!std::filesystem::is_regular_file(root / std::filesystem::path(loader).relative_path(), ec) || ec)
@@ -105,7 +105,7 @@ resolve_owner_home(const std::filesystem::path& invoked) {
         // answered with the system's choice.
         const auto path = std::getenv("PATH") ? std::string(std::getenv("PATH")) : std::string();
         for (std::size_t start = 0; start <= path.size();) {
-            auto end = path.find(platform::path_separator(), start);
+            auto end = path.find(luban::platform::path_separator(), start);
             if (end == std::string::npos) end = path.size();
             const auto dir = path.substr(start, end - start);
             start = end + 1;
@@ -118,7 +118,7 @@ resolve_owner_home(const std::filesystem::path& invoked) {
         }
     }
 
-    auto exe = platform::get_executable_path();
+    auto exe = luban::platform::get_executable_path();
     if (!exe.empty()) {
         if (auto h = walk_up(exe)) return h;
     }
@@ -142,10 +142,10 @@ handoff_target(const std::filesystem::path& ownImage) {
     const auto home = resolve_owner_home(ownImage);
     if (!home) return std::nullopt;
     const auto entry = *home / "bin"
-        / ((platform::os_name() == "windows") ? "xlings.exe" : "xlings");
+        / ((luban::platform::os_name() == "windows") ? "xlings.exe" : "xlings");
 
-    const auto self = platform::file_identity(ownImage);
-    const auto target = platform::file_identity(entry);
+    const auto self = luban::platform::file_identity(ownImage);
+    const auto target = luban::platform::file_identity(entry);
     if (!self || !target || *self == *target) return std::nullopt;
 
     std::error_code ec;
@@ -165,7 +165,7 @@ handoff_target(const std::filesystem::path& ownImage) {
 bool consume_handoff_marker() {
     const char* v = std::getenv("XLINGS_HANDOFF");
     if (v == nullptr || *v == '\0') return false;
-    platform::set_env_variable("XLINGS_HANDOFF", "");
+    luban::platform::set_env_variable("XLINGS_HANDOFF", "");
     return true;
 }
 
@@ -299,7 +299,7 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
     }
 
     // hop 3: default ~/.xlings — covers orphan shims copied out of a home.
-    fs::path defaultHome = fs::path(platform::get_home_dir()) / ".xlings";
+    fs::path defaultHome = fs::path(luban::platform::get_home_dir()) / ".xlings";
     if (!same(owner.value_or(fs::path{}), defaultHome)
         && !same(envHome, defaultHome)
         && home_knows_program(defaultHome, program)) {
@@ -327,7 +327,7 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
 std::span<const std::string_view> executable_extensions_() {
     static constexpr std::string_view kWin[]   = {"", ".exe", ".bat", ".cmd"};
     static constexpr std::string_view kPosix[] = {""};
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         return std::span<const std::string_view>{kWin};
     } else {
         return std::span<const std::string_view>{kPosix};
@@ -394,7 +394,7 @@ std::filesystem::path resolve_executable(const std::string& program_name,
     auto candidate2 = base / "bin" / program_name;
     if (fs::exists(candidate2)) return candidate2;
 
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         // Windows: try .exe / .bat / .cmd (bare name already tried above)
         constexpr std::string_view win_exts[] = {".exe", ".bat", ".cmd"};
         for (auto ext : win_exts) {
@@ -458,7 +458,7 @@ AliasResolution resolve_alias_program(const std::string& program_name,
 
     std::size_t start = 0;
     while (start <= searchPath.size() && !searchPath.empty()) {
-        auto end = searchPath.find(platform::path_separator(), start);
+        auto end = searchPath.find(luban::platform::path_separator(), start);
         auto part = searchPath.substr(
             start, end == std::string_view::npos ? std::string_view::npos
                                                  : end - start);
@@ -479,14 +479,14 @@ std::optional<std::string> merge_shim_env_value(const std::string& expanded,
     if (existing.empty()) return expanded;
     std::size_t start = 0;
     while (start <= existing.size()) {
-        auto end = existing.find(platform::path_separator(), start);
+        auto end = existing.find(luban::platform::path_separator(), start);
         auto part = existing.substr(start, end == std::string::npos
                                            ? std::string::npos : end - start);
         if (part == expanded) return std::nullopt;  // already present
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    return expanded + platform::path_separator() + existing;
+    return expanded + luban::platform::path_separator() + existing;
 }
 
 std::optional<std::string> setup_envs(const VData& vdata,
@@ -510,7 +510,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
     // value is the home's default, which is the wrong one inside a project
     // subos. The most specific answerer wins.
     if (!active_subos_dir.empty()) {
-        platform::set_env_variable(
+        luban::platform::set_env_variable(
             "XLINGS_SUBOS_LIB",
             (std::filesystem::path(active_subos_dir) / "lib").string());
     }
@@ -529,9 +529,9 @@ std::optional<std::string> setup_envs(const VData& vdata,
         auto existing = std::string(std::getenv(key.c_str()) ? std::getenv(key.c_str()) : "");
         // An unset list that means something (XDG_DATA_DIRS: /usr/share)
         // keeps its meaning behind what is put in front (J28).
-        if (existing.empty()) existing = platform::list_default(key);
+        if (existing.empty()) existing = luban::platform::list_default(key);
         if (auto merged = merge_shim_env_value(expanded, existing))
-            platform::set_env_variable(key, *merged);
+            luban::platform::set_env_variable(key, *merged);
     }
 
     // Prepend resolved program's directory to PATH
@@ -542,14 +542,14 @@ std::optional<std::string> setup_envs(const VData& vdata,
         std::string new_path;
         if (!dir.empty()) new_path = dir;
         if (!bin_dir.empty()) {
-            if (!new_path.empty()) new_path += platform::path_separator();
+            if (!new_path.empty()) new_path += luban::platform::path_separator();
             new_path += bin_dir;
         }
         if (!existing_path.empty()) {
-            if (!new_path.empty()) new_path += platform::path_separator();
+            if (!new_path.empty()) new_path += luban::platform::path_separator();
             new_path += existing_path;
         }
-        platform::set_env_variable("PATH", new_path);
+        luban::platform::set_env_variable("PATH", new_path);
     }
     return std::nullopt;
 }
@@ -653,7 +653,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
     if (rawPath == nullptr || *rawPath == '\0') return {};
 
     std::filesystem::path home(xlings_home);
-    auto entry = home / "bin" / (platform::os_name() == "windows"
+    auto entry = home / "bin" / (luban::platform::os_name() == "windows"
                                      ? "xlings.exe" : "xlings");
 
     const auto exts = executable_extensions_();
@@ -661,7 +661,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
     std::string_view search(rawPath);
     std::size_t start = 0;
     while (start <= search.size()) {
-        auto end = search.find(platform::path_separator(), start);
+        auto end = search.find(luban::platform::path_separator(), start);
         auto part = search.substr(
             start, end == std::string_view::npos ? std::string_view::npos
                                                  : end - start);
@@ -690,7 +690,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
 // so it stays quiet there.
 void report_passthrough_(const std::string& program_name,
                          const std::filesystem::path& host) {
-    if (!platform::stderr_is_terminal()) return;
+    if (!luban::platform::stderr_is_terminal()) return;
     // `warn`, and NOT `info`, for a reason that has nothing to do with
     // severity: `log::info` writes to STDOUT (log.cppm), so it would land in
     // the piped output of the command being passed through --
@@ -720,7 +720,7 @@ int run_windows_(std::vector<std::string> args) {
             }
         }
     }
-    return platform::run_argv(args);   // a script's arguments are held to cmd's rule there
+    return luban::platform::run_argv(args);   // a script's arguments are held to cmd's rule there
 }
 
 int exec_host_program_(const std::filesystem::path& host,
@@ -728,8 +728,8 @@ int exec_host_program_(const std::filesystem::path& host,
     auto hostStr = host.string();
     std::vector<std::string> args{hostStr};
     for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-    if constexpr (platform::is_posix) {
-        (void)platform::become(args);
+    if constexpr (luban::platform::is_posix) {
+        (void)luban::platform::become(args);
         log::error("xlings: failed to exec '{}'", hostStr);
         return 127;
     } else {
@@ -819,7 +819,7 @@ std::optional<LddDelegation> ldd_delegation_(int argc, char* argv[]) {
 
     std::error_code ec;
     if (!std::filesystem::is_regular_file(target, ec) || ec) return std::nullopt;
-    auto info = elfread::read(target);
+    auto info = luban::elfread::read(target);
     if (!info || info->interpreter.empty()) return std::nullopt;
 
     // The interpreter has to be runnable, or delegating would turn a working
@@ -1051,7 +1051,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
               if (auto host = find_host_passthrough_(program_name, xlings_home);
                   !host.empty()) {
                 report_passthrough_(program_name, host);
-                platform::set_env_variable("XLINGS_SHIM_DEPTH",
+                luban::platform::set_env_variable("XLINGS_SHIM_DEPTH",
                                            std::to_string(depth + 1));
                 return exec_host_program_(host, argc, argv);
               }
@@ -1298,18 +1298,18 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         if (!expanded_path.empty() && std::filesystem::exists(expanded_path))
             new_path = expanded_path;
         if (std::filesystem::exists(bin_path)) {
-            if (!new_path.empty()) new_path += platform::path_separator();
+            if (!new_path.empty()) new_path += luban::platform::path_separator();
             new_path += bin_path;
         }
         if (!cfg_bin.empty()) {
-            if (!new_path.empty()) new_path += platform::path_separator();
+            if (!new_path.empty()) new_path += luban::platform::path_separator();
             new_path += cfg_bin;
         }
         if (!existing_path.empty()) {
-            if (!new_path.empty()) new_path += platform::path_separator();
+            if (!new_path.empty()) new_path += luban::platform::path_separator();
             new_path += existing_path;
         }
-        platform::set_env_variable("PATH", new_path);
+        luban::platform::set_env_variable("PATH", new_path);
 
         // Setup custom envs
         if (auto vanishing =
@@ -1368,7 +1368,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             if (!alias_exe.empty()) {
                 std::string alias_rest = (first_space != std::string::npos)
                     ? alias_cmd.substr(first_space) : "";
-                alias_cmd = platform::shell_quote(alias_exe.string()) + alias_rest;
+                alias_cmd = luban::platform::shell_quote(alias_exe.string()) + alias_rest;
                 log::debug("  resolved: {} -> {}", alias_prog, alias_exe.string());
             } else if (alias_prog == program_name) {
                 log::error("xlings: alias for '{}' references itself but real binary not found", program_name);
@@ -1377,7 +1377,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             }
         }
 
-        platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+        luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 
         // An alias that is plain words naming this payload's own program
         // (gcc's `gcc --sysroot=<dir>`) runs directly: no /bin/sh between
@@ -1385,7 +1385,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // shell (design part 2 §2.4 G2, SHIM-NO-SHELL). Anything the shell
         // would interpret -- a variable, a quote, a pipe -- still goes
         // through it, as before.
-        if constexpr (platform::is_posix) {
+        if constexpr (luban::platform::is_posix) {
             if (alias_cmd.find_first_of("$`'\"\\|;&<>()*?[]{}~#\n") == std::string::npos) {
                 std::vector<std::string> words;
                 std::istringstream in(alias_cmd);
@@ -1396,7 +1396,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                         std::vector<std::string> args{exe.string()};
                         args.insert(args.end(), words.begin() + 1, words.end());
                         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-                        (void)platform::become(args);
+                        (void)luban::platform::become(args);
                         log::error("xlings: failed to exec '{}'", exe.string());
                         return 127;
                     }
@@ -1407,10 +1407,10 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // An alias that is plain words runs as argv, replacing this process --
         // no shell, which a Luban root may not have (Luban design §A4). Shell
         // syntax in it (the recipe asked for a shell) goes through one.
-        if constexpr (platform::is_posix) {
-            if (auto words = platform::split_plain_words(alias_cmd)) {
+        if constexpr (luban::platform::is_posix) {
+            if (auto words = luban::platform::split_plain_words(alias_cmd)) {
                 for (int i = 1; i < argc; ++i) words->emplace_back(argv[i]);
-                (void)platform::become(*words);
+                (void)luban::platform::become(*words);
                 log::error("xlings: failed to exec '{}'", words->front());
                 return 127;
             }
@@ -1418,7 +1418,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // Windows: an alias without cmd.exe syntax whose first word is this
         // payload's program runs directly, as on POSIX above. White space
         // separates its words; a backslash is a path's, not an escape.
-        if constexpr (platform::is_windows) {
+        if constexpr (luban::platform::is_windows) {
             if (alias_cmd.find_first_of("\"%^&|<>()!\r\n") == std::string::npos) {
                 std::vector<std::string> words;
                 std::istringstream in(alias_cmd);
@@ -1438,8 +1438,8 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // arguments appended to it pass through that shell's parser; on
         // Windows one it would read as syntax is refused, not rewritten.
         std::vector<std::string> appended(argv + 1, argv + argc);
-        if constexpr (platform::is_windows) {
-            if (auto problem = platform::command_interpreter_problem(appended); !problem.empty()) {
+        if constexpr (luban::platform::is_windows) {
+            if (auto problem = luban::platform::command_interpreter_problem(appended); !problem.empty()) {
                 log::error("xlings: {}; the alias of '{}' runs through cmd.exe", problem, program_name);
                 return 126;
             }
@@ -1447,9 +1447,9 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         std::string cmd = alias_cmd;
         for (const auto& arg : appended) {
             cmd += " ";
-            cmd += platform::shell_quote(arg);
+            cmd += luban::platform::shell_quote(arg);
         }
-        return platform::exec(cmd);
+        return luban::platform::exec(cmd);
     }
 
     // See `ldd_target_interpreter_`. Placed BEFORE `resolve_executable` on
@@ -1464,13 +1464,13 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     //
     // ELF and PT_INTERP are a Linux concern; macOS has no `ldd` and Windows
     // has no loader to hand the file to.
-    if constexpr (platform::is_linux) {
+    if constexpr (luban::platform::is_linux) {
         if (program_name == "ldd") {
             if (auto d = ldd_delegation_(argc, argv)) {
                 for (const auto& [name, value] : d->env) {
-                    platform::set_env_variable(name, value);
+                    luban::platform::set_env_variable(name, value);
                 }
-                platform::set_env_variable("XLINGS_SHIM_DEPTH",
+                luban::platform::set_env_variable("XLINGS_SHIM_DEPTH",
                                            std::to_string(depth + 1));
                 // Only the file: ldd's own flags became the environment
                 // above, and the loader would read any of them left on the
@@ -1508,12 +1508,12 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     }
 
     // Increment shim depth before exec so child processes see it
-    platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+    luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 
-    if constexpr (platform::is_posix) {
+    if constexpr (luban::platform::is_posix) {
         std::vector<std::string> args{exe_path.string()};
         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-        (void)platform::become(args);
+        (void)luban::platform::become(args);
         // Returned: the exec failed.
         log::error("xlings: failed to exec '{}'",
                    Config::display_path(exe_path));

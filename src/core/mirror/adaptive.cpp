@@ -22,7 +22,7 @@ module xlings.core.mirror.adaptive;
 
 import std;
 import xlings.core.log;
-import xlings.libs.tinyhttps;
+import luban.http;
 
 namespace xlings::mirror::adaptive {
 
@@ -71,7 +71,7 @@ double host_latency(const std::string& url, const ProbeFn& probe) {
     }
     double lat = probe
         ? probe(host)
-        : tinyhttps::probe_latency(host, kProbeTimeoutMs);
+        : luban::http::probe_latency(host, kProbeTimeoutMs);
     {
         std::scoped_lock lock(c.mtx);
         c.latency.emplace(host, lat);

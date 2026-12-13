@@ -2,7 +2,7 @@ import std;
 import xlings.ui;
 import xlings.core.palette;
 import xlings.core.uimode;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xim.downloader;
 
 import mcpplibs.mtest;
@@ -46,11 +46,11 @@ UTest ProgressOutput__AgentRedirectionAndCliModeDisableTtyRewrite{"ProgressOutpu
 UTest ProgressOutput__NoColorSuppressesColourButNotProgress{"ProgressOutput.NoColorSuppressesColourButNotProgress", [] {
     const auto* previous_term = std::getenv("TERM");
     const std::string saved_term = previous_term ? previous_term : "";
-    xlings::platform::set_env_variable("TERM", "xterm-256color");
+    luban::platform::set_env_variable("TERM", "xterm-256color");
     const auto* previous = std::getenv("NO_COLOR");
     const std::string saved = previous ? previous : "";
 
-    xlings::platform::set_env_variable("NO_COLOR", "1");
+    luban::platform::set_env_variable("NO_COLOR", "1");
     expect(static_cast<bool>(xlings::palette::opted_out_()));
     // A terminal whose colour is opted out still redraws in place.
     xlings::ui::Detected noColour = kTerminal;
@@ -61,7 +61,7 @@ UTest ProgressOutput__NoColorSuppressesColourButNotProgress{"ProgressOutput.NoCo
 
     // Present but empty is how a wrapper clears an inherited value; treating
     // it as an opt-out would make colour impossible to turn back on.
-    xlings::platform::set_env_variable("NO_COLOR", "");
+    luban::platform::set_env_variable("NO_COLOR", "");
     expect(!static_cast<bool>(xlings::palette::opted_out_()));
 
     // `--agent` does opt out of colour: that output is parsed by a machine.
@@ -69,8 +69,8 @@ UTest ProgressOutput__NoColorSuppressesColourButNotProgress{"ProgressOutput.NoCo
     expect(static_cast<bool>(xlings::palette::opted_out_()));
     xlings::palette::set_plain(false);
 
-    xlings::platform::set_env_variable("NO_COLOR", saved);
-    xlings::platform::set_env_variable("TERM", saved_term);
+    luban::platform::set_env_variable("NO_COLOR", saved);
+    luban::platform::set_env_variable("TERM", saved_term);
 }};
 
 UTest ProgressOutput__RedirectedRenderingHasNoControlBytes{"ProgressOutput.RedirectedRenderingHasNoControlBytes", [] {

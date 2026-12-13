@@ -18,7 +18,7 @@
 
 import std;
 import xlings.core;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import xlings.ui.gui;
 import imgui.app;
@@ -73,7 +73,7 @@ void attach_(xlings::EventStream& stream, Model& model) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-    xlings::platform::init_console_output();
+    luban::platform::init_console_output();
     (void)xlings::Config::paths();          // resolve the home before anything reads it
 
     Model model;

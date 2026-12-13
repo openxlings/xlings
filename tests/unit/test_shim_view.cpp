@@ -8,7 +8,7 @@
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.home_config;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
@@ -48,7 +48,7 @@ struct ShimViewTest {
 
     void SetUp() {
         home_ = fs::temp_directory_path()
-              / "xlings_shim_view_test" / std::to_string(xlings::platform::get_pid())
+              / "xlings_shim_view_test" / std::to_string(luban::platform::get_pid())
               / xlings::test::case_slug();
         std::error_code ec;
         fs::remove_all(home_, ec);
@@ -62,13 +62,13 @@ struct ShimViewTest {
     void writeHomeConfig(std::string_view content) {
         auto dir = home_ / "data";
         fs::create_directories(dir);
-        xlings::platform::write_string_to_file(
+        luban::platform::write_string_to_file(
             (home_ / ".xlings.json").string(), std::string(content));
     }
     void writeVersionsDb(std::string_view content) {
         auto dir = home_ / "data";
         fs::create_directories(dir);
-        xlings::platform::write_string_to_file(
+        luban::platform::write_string_to_file(
             xlings::versions_db_path(home_).string(), std::string(content));
     }
     // The DB file's real shape since the freshness stamp: a wrapper carrying
@@ -95,7 +95,7 @@ struct ShimViewTest {
         writeVersionsDb(wrapper.dump(2));
     }
     std::string readVersionsDb() {
-        return xlings::platform::read_file_to_string(
+        return luban::platform::read_file_to_string(
             xlings::versions_db_path(home_).string());
     }
     static std::string dumpOf(std::string_view content) {
@@ -560,7 +560,7 @@ void ShimViewTest__ViewMissesOnWrongProgramContextOrGarbage::body_() {
 
     // Corrupt the cache file: miss, not an exception.
     auto cachePath = home_ / ".shim-view" / "mcpp.json";
-    xlings::platform::write_string_to_file(cachePath.string(), "{ oops");
+    luban::platform::write_string_to_file(cachePath.string(), "{ oops");
     expect(eq(xlings::xvm::load_shim_view(home_, "", "mcpp", fp), std::nullopt));
 
     // A program name is one path component; anything carrying a separator
@@ -638,7 +638,7 @@ void ShimViewTest__FingerprintAbsentMarkRoundTrips::body_() {
 
     xlings::xvm::store_shim_view(home_, "", "mcpp", fp, view);
     // The absent mark is visible in the file as a word, not magic numbers.
-    auto raw = xlings::platform::read_file_to_string(
+    auto raw = luban::platform::read_file_to_string(
         (home_ / ".shim-view" / "mcpp.json").string());
     expect(ne(raw.find("\"absent\""), std::string::npos));
 

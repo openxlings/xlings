@@ -5,7 +5,7 @@ import xlings.core.home.domain_producer;
 import xlings.core.entry_binary;
 import xlings.core.xvm.shim_identity;
 import nlohmann.json;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.xvm.lock;
 
 import mcpplibs.mtest;
@@ -43,7 +43,7 @@ UTest DomainEntry__FollowsTheCurrentCallerAcrossPathsAndSamePathUpgrades{"Domain
     expect(fatal(static_cast<bool>(producer::prepare(*selected, first))));
     const auto entry = selected->physicalHome / "bin/xlings";
     expect(eq(record_(*selected)["schema"], 2));
-    expect(eq(record_(*selected)["sha256"], *xlings::sha256::hex_file(first)));
+    expect(eq(record_(*selected)["sha256"], *luban::sha256::hex_file(first)));
     tk::write_file(selected->physicalHome / "data/keep", "scope data remains");
     expect(fatal(static_cast<bool>(producer::refresh_entry(*selected, next))));
     expect(eq(tk::read_file(entry), tk::read_file(next)));
@@ -52,7 +52,7 @@ UTest DomainEntry__FollowsTheCurrentCallerAcrossPathsAndSamePathUpgrades{"Domain
     expect(fatal(static_cast<bool>(producer::refresh_entry(*selected, next))));
     expect(eq(tk::read_file(entry), tk::read_file(next)));
     expect(eq(record_(*selected)["state"], "ready"));
-    expect(eq(record_(*selected)["sha256"], *xlings::sha256::hex_file(next)));
+    expect(eq(record_(*selected)["sha256"], *luban::sha256::hex_file(next)));
     expect(eq(tk::read_file(selected->physicalHome / "data/keep"), "scope data remains"));
 }};
 
@@ -97,7 +97,7 @@ UTest DomainEntry__RecoversOnlyTheOldOrNewDigestAuthorizedByTheJournal{"DomainEn
     const auto initial = record_(*selected);
     auto pending = initial;
     pending["state"] = "pending";
-    pending["pending_sha256"] = *xlings::sha256::hex_file(next);
+    pending["pending_sha256"] = *luban::sha256::hex_file(next);
     const auto interruptedStage = fs::path(entry.string() + ".xlings.new");
     pending["pending_staging"] = interruptedStage.generic_string();
     tk::write_file(interruptedStage, tk::read_file(next));
@@ -109,7 +109,7 @@ UTest DomainEntry__RecoversOnlyTheOldOrNewDigestAuthorizedByTheJournal{"DomainEn
     // Model a crash after the executable swap but before the proof commit.
     write_record_(*selected, pending);
     expect(fatal(static_cast<bool>(producer::refresh_entry(*selected, next))));
-    expect(eq(record_(*selected)["sha256"], *xlings::sha256::hex_file(next)));
+    expect(eq(record_(*selected)["sha256"], *luban::sha256::hex_file(next)));
     expect(!static_cast<bool>(record_(*selected).contains("pending_sha256")));
     write_record_(*selected, pending);
     tk::write_file(entry, "an unauthorized third client");

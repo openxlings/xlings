@@ -12,12 +12,12 @@ import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import xlings.core.profile;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
-import xlings.libs.elfread;
+import luban.elfread;
 import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
@@ -35,7 +35,7 @@ import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
 import xlings.image;
-import xlings.platform.target;
+import luban.platform.target;
 import xlings.subos.tools;
 import xlings.subos.door;
 import xlings.subos.caps;
@@ -125,7 +125,7 @@ std::expected<void, std::string> require_new_output_(const fs::path& path) {
 }
 
 std::expected<void, std::string> publish_file_(const fs::path& from, const fs::path& to) {
-    return platform::rename_no_replace(from, to);
+    return luban::platform::rename_no_replace(from, to);
 }
 
 bool safe_component_(std::string_view value) {
@@ -169,7 +169,7 @@ int run_tool_(const std::vector<std::string>& argv, EventStream& stream, std::st
     std::string tail;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(30);
     luban::journal::ops::Span span(std::string(what), {{"tool", name}});
-    const int rc = platform::stream::run(argv, [&](std::string_view, std::string_view bytes) {
+    const int rc = luban::platform::stream::run(argv, [&](std::string_view, std::string_view bytes) {
         out << bytes;
         tail.append(bytes);
         if (tail.size() > 64 * 1024) tail.erase(0, tail.size() - 32 * 1024);

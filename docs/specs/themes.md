@@ -179,7 +179,7 @@ borrowing them from `core/palette`:
 
 - `theme` answers "which colour";
 - `palette` answers "can this terminal colour, and is its background dark" —
-  which needs `xlings.platform`.
+  which needs `luban.platform`.
 
 Keeping that line lets every front end (`xlings-gui` included) and `core/log`,
 which still writes SGR during the migration, depend on it without a cycle.

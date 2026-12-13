@@ -1,7 +1,7 @@
 module xlings.subos.tools;
 
 import std;
-import xlings.platform;
+import luban.platform;
 import luban.subos.home_view;
 import luban.subos.ports;
 
@@ -163,9 +163,9 @@ std::vector<Found> candidates(std::string_view tool, const luban::subos::HomeVie
         if (home_only && (loc.source == Source::RootOwned || loc.source == Source::Host)) continue;
         switch (loc.source) {
         case Source::RootOwned: {
-            if constexpr (!platform::is_linux) break;
+            if constexpr (!luban::platform::is_linux) break;
             const fs::path p(loc.where);
-            if (auto own = platform::file_ownership(p); own && own->uid == 0 && !(own->mode & 022))
+            if (auto own = luban::platform::file_ownership(p); own && own->uid == 0 && !(own->mode & 022))
                 out.push_back({std::string(tool), p, Source::RootOwned});
             break;
         }

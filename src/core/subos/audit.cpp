@@ -7,7 +7,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import xlings.core.utils;
 import xlings.core.xself;
@@ -34,7 +34,7 @@ import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import xlings.core.home.prefix_domain;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.version_order;
 
 namespace xlings::subos {
@@ -140,11 +140,11 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
     luban::journal::append(logfile, luban::journal::Event{ .kind = luban::journal::Kind::Perm,
         .fields = {{"event", "request-approved"}, {"instance", name}, {"request", r->id},
                    {"program", r->argv.empty() ? "" : r->argv[0]}}});
-    std::vector<std::string> full{ platform::get_executable_path().string() };
+    std::vector<std::string> full{ luban::platform::get_executable_path().string() };
     full.insert(full.end(), r->argv.begin(), r->argv.end());
     if (std::ranges::find(full, std::string("-y")) == full.end()) full.push_back("-y");
-    platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-    const int rc = platform::run_argv(full);
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    const int rc = luban::platform::run_argv(full);
     luban::journal::append(logfile, luban::journal::Event{ .kind = luban::journal::Kind::Perm,
         .fields = {{"event", "request-done"}, {"instance", name}, {"request", r->id}, {"exit", rc}}});
     return rc;
@@ -217,14 +217,14 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     }
     // As a sandbox's broker runs it: this host's environment, acting on this
     // instance, from the home (never the caller's project).
-    std::vector<std::string> full{platform::get_executable_path().string()};
+    std::vector<std::string> full{luban::platform::get_executable_path().string()};
     full.insert(full.end(), request.begin(), request.end());
-    platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-    for (const auto* k : {"XLINGS_SUBOS_MODE", "XLINGS_PROJECT_DIR"}) platform::unset_env_variable(k);
-    if (!platform::stdin_is_terminal()) platform::set_env_variable("XLINGS_NON_INTERACTIVE", "1");
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    for (const auto* k : {"XLINGS_SUBOS_MODE", "XLINGS_PROJECT_DIR"}) luban::platform::unset_env_variable(k);
+    if (!luban::platform::stdin_is_terminal()) luban::platform::set_env_variable("XLINGS_NON_INTERACTIVE", "1");
     std::error_code ec;
     fs::current_path(home.home, ec);
-    const int rc = platform::run_argv(full);
+    const int rc = luban::platform::run_argv(full);
     luban::journal::append(logfile, luban::journal::Event{.kind = luban::journal::Kind::Perm,
         .fields = {{"event", "broker-done"}, {"instance", name}, {"via", "machine"}, {"actor", actor},
                    {"program", request.front()}, {"exit", rc}}});

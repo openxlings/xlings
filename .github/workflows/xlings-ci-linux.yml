@@ -101,7 +101,7 @@ jobs:
         run: bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh
 
       # Repository rules, every tools/lint_*.sh: a subos is deleted in one
-      # place (user data); system headers only in modules/platform; platform
+      # place (user data); system headers only in base/platform; platform
       # selection is `if constexpr`; package layers import downward only.
       # Milliseconds, no build. A new lint joins by being a tools/lint_*.sh.
       - name: repository lints (tools/lint_*.sh)

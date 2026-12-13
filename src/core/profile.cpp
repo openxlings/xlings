@@ -8,7 +8,7 @@ import xlings.core.home;
 import xlings.core.home.layers;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.core.utils;
 import xlings.core.xvm.db;
 import xlings.core.xvm.types;
@@ -29,7 +29,7 @@ std::string utc_now_iso_() {
 int next_gen_number_(const fs::path& gensDir) {
     int maxNum = 0;
     if (!fs::exists(gensDir)) return 1;
-    for (auto& entry : platform::dir_entries(gensDir)) {
+    for (auto& entry : luban::platform::dir_entries(gensDir)) {
         auto stem = entry.path().stem().string();
         try { maxNum = std::max(maxNum, std::stoi(stem)); }
         catch (...) {}
@@ -57,7 +57,7 @@ Generation load_current(const fs::path& envDir) {
     auto profilePath = envDir / ".profile.json";
     if (!fs::exists(profilePath)) return {0, "", "init", {}};
     try {
-        auto content = platform::read_file_to_string(profilePath.string());
+        auto content = luban::platform::read_file_to_string(profilePath.string());
         auto json = nlohmann::json::parse(content);
         Generation gen;
         gen.number  = json.value("current_generation", 0);
@@ -87,13 +87,13 @@ int commit(const fs::path& envDir,
         {"packages",   packages}
     };
     auto genFile = gensDir / (([](int n) { char b[8]; std::snprintf(b, sizeof(b), "%03d", n); return std::string(b); })(nextGen) + ".json");
-    platform::write_string_to_file(genFile.string(), genJson.dump(2));
+    luban::platform::write_string_to_file(genFile.string(), genJson.dump(2));
 
     nlohmann::json profileJson = {
         {"current_generation", nextGen},
         {"packages",           packages}
     };
-    platform::write_string_to_file((envDir / ".profile.json").string(),
+    luban::platform::write_string_to_file((envDir / ".profile.json").string(),
                                 profileJson.dump(2));
 
     return 0;
@@ -104,10 +104,10 @@ std::vector<Generation> list_generations(const fs::path& envDir) {
     auto gensDir = envDir / "generations";
     if (!fs::exists(gensDir)) return result;
 
-    for (auto& entry : platform::dir_entries(gensDir)) {
+    for (auto& entry : luban::platform::dir_entries(gensDir)) {
         if (!entry.is_regular_file()) continue;
         try {
-            auto content = platform::read_file_to_string(entry.path().string());
+            auto content = luban::platform::read_file_to_string(entry.path().string());
             auto json = nlohmann::json::parse(content);
             Generation gen;
             gen.number  = json.value("generation", 0);
@@ -136,7 +136,7 @@ rollback(const fs::path& envDir, int targetGen) {
                 std::format("generation {} not found", targetGen));
         }
         try {
-            auto content = platform::read_file_to_string(genFile.string());
+            auto content = luban::platform::read_file_to_string(genFile.string());
             auto json = nlohmann::json::parse(content);
             for (auto it = json["packages"].begin(); it != json["packages"].end(); ++it)
                 packages[it.key()] = it.value().get<std::string>();
@@ -150,7 +150,7 @@ rollback(const fs::path& envDir, int targetGen) {
         {"current_generation", targetGen},
         {"packages",           packages}
     };
-    platform::write_string_to_file((envDir / ".profile.json").string(),
+    luban::platform::write_string_to_file((envDir / ".profile.json").string(),
                                 profileJson.dump(2));
 
     return packages;
@@ -163,7 +163,7 @@ std::vector<SubosSnapshot> load_subos_snapshots(const fs::path& xlingsHome,
     std::error_code ec;
     if (!fs::is_directory(subosDir, ec)) return snapshots;
 
-    for (auto& entry : platform::dir_entries(subosDir)) {
+    for (auto& entry : luban::platform::dir_entries(subosDir)) {
         std::error_code dec;
         if (!entry.is_directory(dec)) continue;
         auto name = entry.path().filename().string();
@@ -173,7 +173,7 @@ std::vector<SubosSnapshot> load_subos_snapshots(const fs::path& xlingsHome,
         if (!fs::exists(wsPath, fec)) continue;
         auto mark_unreadable = [&] { if (unreadable) unreadable->push_back(name); };
         try {
-            auto content = platform::read_file_to_string(wsPath.string());
+            auto content = luban::platform::read_file_to_string(wsPath.string());
             auto json = nlohmann::json::parse(content, nullptr, false);
             if (json.is_discarded() || !json.is_object()) {
                 mark_unreadable();
@@ -207,7 +207,7 @@ bool save_subos_workspace(const fs::path& subosRoot,
     std::error_code ec;
     if (fs::exists(wsPath, ec)) {
         try {
-            auto content = platform::read_file_to_string(wsPath.string());
+            auto content = luban::platform::read_file_to_string(wsPath.string());
             auto parsed = nlohmann::json::parse(content, nullptr, false);
             if (!parsed.is_discarded() && parsed.is_object()) {
                 json = std::move(parsed);
@@ -223,7 +223,7 @@ bool save_subos_workspace(const fs::path& subosRoot,
     }
     json["workspace"] = xvm::subos_workspace_to_json(workspace);
     try {
-        platform::write_string_to_file(wsPath.string(), json.dump(2));
+        luban::platform::write_string_to_file(wsPath.string(), json.dump(2));
     } catch (...) {
         return false;
     }
@@ -527,11 +527,11 @@ int gc(const fs::path& xlingsHome, bool dryRun) {
     std::uintmax_t freedBytes = 0;
     int removedCount = 0;
 
-    for (auto& pkgEntry : platform::dir_entries(pkgDir)) {
+    for (auto& pkgEntry : luban::platform::dir_entries(pkgDir)) {
         if (fs::is_symlink(pkgEntry.symlink_status())) continue;
         if (!pkgEntry.is_directory()) continue;
         auto pkgName = pkgEntry.path().filename().string();
-        for (auto& verEntry : platform::dir_entries(pkgEntry)) {
+        for (auto& verEntry : luban::platform::dir_entries(pkgEntry)) {
             if (fs::is_symlink(verEntry.symlink_status())
                 || !home::layers::owns_payload(xlingsHome, verEntry.path())) continue;
             if (!verEntry.is_directory()) continue;

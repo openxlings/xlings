@@ -2,7 +2,7 @@ module xlings.runtime.event_stream;
 
 import std;
 import xlings.runtime.event;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 
 
 // ── out-of-line class members ──────────────────────────────────
@@ -49,7 +49,7 @@ void EventStream::set_can_select(bool on)  { interactive_ = on; }
 auto EventStream::interactive() const -> bool { return interactive_; }
 auto EventStream::can_confirm() const -> bool { return canConfirm_; }
 
-auto EventStream::prompt(PromptEvent req, CancellationToken* cancel, std::chrono::milliseconds timeout) -> Outcome {
+auto EventStream::prompt(PromptEvent req, luban::runtime::CancellationToken* cancel, std::chrono::milliseconds timeout) -> Outcome {
     auto id = req.id;
 
     // Check auto-responders first (by prefix match). An explicitly registered

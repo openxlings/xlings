@@ -2,8 +2,8 @@ import xlings.test.support;
 import std;
 import xlings.subos.library_cache;
 import xlings.subos.caps;
-import xlings.platform.root_mount;
-import xlings.libs.elfread;
+import luban.platform.root_mount;
+import luban.elfread;
 
 import mcpplibs.mtest;
 
@@ -14,7 +14,7 @@ namespace lc = xlings::subos::library_cache;
 namespace fs = std::filesystem;
 
 UTest RootLibraryCache__GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging{"RootLibraryCache.GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
-    const std::vector<xlings::platform::root_mount::Binding> bindings{
+    const std::vector<luban::platform::root_mount::Binding> bindings{
         {"/private/skeleton", "/owned/home"},
         {"/owned/home/data/xpkgs/xim-x-glibc/2.42", "/owned/home/data/xpkgs/xim-x-glibc/2.42"}};
     const auto argv =
@@ -55,7 +55,7 @@ UTest RootLibraryCache__ActualGeneratorUsesPrivateRunAndPreservesMachineState{"R
     fs::path generator;
     for (const auto* path : {"/usr/sbin/ldconfig.real", "/sbin/ldconfig.real",
                              "/usr/sbin/ldconfig", "/sbin/ldconfig"}) {
-        const auto elf = xlings::elfread::read(path);
+        const auto elf = luban::elfread::read(path);
         if (elf && elf->interpreter.empty()) { generator = fs::canonical(path); break; }
     }
     expect(fatal(!static_cast<bool>(generator.empty()))) << "this Linux namespace lane needs its static glibc ldconfig";
@@ -88,7 +88,7 @@ UTest RootLibraryCache__ActualGeneratorUsesPrivateRunAndPreservesMachineState{"R
     tk::write_file(root / "etc/ld.so.conf", "/run/xlings-cache-authority\n");
     tk::write_file(root / "run/user-owned", "retain machine runtime data");
     const auto sourceBefore = tk::read_file(authority / "libc.so.6");
-    const std::vector<xlings::platform::root_mount::Binding> bindings{
+    const std::vector<luban::platform::root_mount::Binding> bindings{
         {authority, "/run/xlings-cache-authority"}};
     const auto generated = lc::refresh(root, {home.dir()}, "probe", bindings);
     expect(fatal(static_cast<bool>(generated))) << generated.error();

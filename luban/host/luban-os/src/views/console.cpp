@@ -3,14 +3,14 @@ module luban.os;
 import std;
 import imkit.imgui;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import luban.vm;
 import luban.term;
 import :core;
 
 namespace luban::os {
 
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 
 namespace {
 
@@ -110,7 +110,7 @@ std::unique_ptr<Console> Console::over_(vm::Client client, const std::string& na
 std::unique_ptr<Console> Console::sandbox(const fs::path& xlings, const fs::path& home, const std::string& name,
                                           const std::string& persist, std::function<void()> wake, std::string& error,
                                           const std::string& greeting) {
-    if constexpr (platform::is_windows) {
+    if constexpr (luban::platform::is_windows) {
         // On a PC the sandbox is in the Luban host machine: its shell on a
         // terminal there, through the host machine's agent.
         auto agent = vm::host_machine_agent(home);
@@ -122,7 +122,7 @@ std::unique_ptr<Console> Console::sandbox(const fs::path& xlings, const fs::path
         return over_(std::move(*agent), name, false, std::move(wake), error, greeting,
                      [argv, env](vm::Client& cl, int rows, int cols) { return cl.open_command(1, argv, rows, cols, env, false); });
     }
-    auto env = platform::environment();
+    auto env = luban::platform::environment();
     env["XLINGS_HOME"] = home.string();
     // The welcome is ours; xlings' own line is not said.
     if (!greeting.empty()) env["XLINGS_ENTER_QUIET"] = "1";
@@ -136,25 +136,25 @@ std::unique_ptr<Console> Console::sandbox(const fs::path& xlings, const fs::path
 std::unique_ptr<Console> Console::process(const std::vector<std::string>& argv, std::map<std::string, std::string> env,
                                           const std::string& name, std::function<void()> wake, std::string& error,
                                           const std::string& greeting) {
-    auto pty = platform::open_pty();
+    auto pty = luban::platform::open_pty();
     if (!pty) { error = "no pseudo-terminal here"; return nullptr; }
     std::unique_ptr<Console> c(new Console());
     c->screen_.feed(greeting);
     c->name_ = name;
     c->wake_ = std::move(wake);
-    platform::set_terminal_size((*pty)[0], static_cast<unsigned short>(c->rows_), static_cast<unsigned short>(c->cols_));
+    luban::platform::set_terminal_size((*pty)[0], static_cast<unsigned short>(c->rows_), static_cast<unsigned short>(c->cols_));
     env["TERM"] = "xterm-256color";
-    const int pid = platform::fork_process();
+    const int pid = luban::platform::fork_process();
     if (pid == 0) {
-        platform::new_session();
+        luban::platform::new_session();
         const std::array<int, 3> stdio{(*pty)[1], (*pty)[1], (*pty)[1]};
-        platform::redirect_stdio(stdio);
-        platform::take_controlling_terminal();
-        platform::exec_program(argv, env);
-        platform::exit_now(127);
+        luban::platform::redirect_stdio(stdio);
+        luban::platform::take_controlling_terminal();
+        luban::platform::exec_program(argv, env);
+        luban::platform::exit_now(127);
     }
     std::vector<int> slave{(*pty)[1]};
-    platform::close_fds(slave);
+    luban::platform::close_fds(slave);
     if (pid < 0) { error = "cannot start its shell"; return nullptr; }
     c->master_ = (*pty)[0];
     c->pid_ = pid;
@@ -162,10 +162,10 @@ std::unique_ptr<Console> Console::process(const std::vector<std::string>& argv, 
     c->io_ = std::thread([self] {
         std::array<char, 65536> buf{};
         while (!self->stop_) {
-            std::array<platform::PollFd, 1> p{{{.fd = self->master_}}};
-            platform::poll_fds(p, 100);
+            std::array<luban::platform::PollFd, 1> p{{{.fd = self->master_}}};
+            luban::platform::poll_fds(p, 100);
             if (!p[0].readable && !p[0].closed) continue;
-            auto n = platform::read_some(self->master_, buf);
+            auto n = luban::platform::read_some(self->master_, buf);
             if (!n || *n == 0) break;
             std::string replies;
             {
@@ -173,10 +173,10 @@ std::unique_ptr<Console> Console::process(const std::vector<std::string>& argv, 
                 self->screen_.feed(std::string_view(buf.data(), *n));
                 replies = self->screen_.take_replies();
             }
-            if (!replies.empty()) (void)platform::write_all(self->master_, replies);
+            if (!replies.empty()) (void)luban::platform::write_all(self->master_, replies);
             self->paced_wake_();
         }
-        if (auto st = platform::wait_process(self->pid_, true)) self->code_ = platform::exit_code(*st);
+        if (auto st = luban::platform::wait_process(self->pid_, true)) self->code_ = luban::platform::exit_code(*st);
         self->alive_ = false;
         if (self->wake_) self->wake_();
     });
@@ -202,15 +202,15 @@ void Console::paced_wake_() {
 Console::~Console() {
     stop_ = true;
     if (client_ && alive_) client_->close(1);
-    if (pid_ > 0 && alive_) platform::send_signal(pid_, platform::sig::hangup);
+    if (pid_ > 0 && alive_) luban::platform::send_signal(pid_, luban::platform::sig::hangup);
     if (io_.joinable()) io_.join();
-    if (master_ >= 0) { std::vector<int> fds{master_}; platform::close_fds(fds); }
+    if (master_ >= 0) { std::vector<int> fds{master_}; luban::platform::close_fds(fds); }
 }
 
 void Console::write(std::string_view bytes) {
     if (!alive_ || bytes.empty()) return;
     if (client_) client_->send(1, bytes);
-    else if (master_ >= 0) (void)platform::write_all(master_, bytes);
+    else if (master_ >= 0) (void)luban::platform::write_all(master_, bytes);
 }
 
 void Console::resize(int rows, int cols) {
@@ -222,7 +222,7 @@ void Console::resize(int rows, int cols) {
         screen_.resize(rows, cols);
     }
     if (client_) client_->resize(1, rows, cols);
-    else if (master_ >= 0) platform::set_terminal_size(master_, static_cast<unsigned short>(rows), static_cast<unsigned short>(cols));
+    else if (master_ >= 0) luban::platform::set_terminal_size(master_, static_cast<unsigned short>(rows), static_cast<unsigned short>(cols));
 }
 
 namespace {

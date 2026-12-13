@@ -6,8 +6,8 @@ import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xself;
 import xlings.core.xim.payload;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 
 namespace xlings::xim {
 
@@ -24,7 +24,7 @@ namespace {
 void ensure_entry_in_bin(const std::filesystem::path& bin) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    const auto dst = bin / ("xlings" + std::string(platform::exe_suffix()));
+    const auto dst = bin / ("xlings" + std::string(luban::platform::exe_suffix()));
     if (fs::exists(fs::symlink_status(dst, ec))) return;
     auto entry = xself::xlings_binary_in_home(Config::paths().homeDir);
     if (entry.empty() && !Config::paths().systemLayer.empty())
@@ -98,7 +98,7 @@ mcpplibs::xpkg::ExecutionContext make_execution_context(const HookScope& scope) 
     ctx.platform = std::string(host_platform_tag());
     // The home's host machine (design 2026-11-27 §5.1): the architecture of
     // the packages this client installs, pkginfo.arch() in a hook.
-    ctx.arch = std::string(platform::build_arch());
+    ctx.arch = std::string(luban::platform::build_arch());
     ctx.install_dir = scope.install_dir;
     ctx.xpkg_dir = scope.xpkg_dir;
     std::error_code ec;

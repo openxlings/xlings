@@ -2,7 +2,7 @@ module xlings.core.home_config;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.log;
 import xlings.core.xvm.lock;
 
@@ -264,7 +264,7 @@ private:
 std::optional<std::string> read_versions_db_stamp_prefix(
         const std::filesystem::path& dbPath) {
     constexpr std::size_t kPrefix = 4096;
-    auto read = platform::read_file(dbPath, kPrefix);
+    auto read = luban::platform::read_file(dbPath, kPrefix);
     if (!read) return std::nullopt;
     std::string head = std::move(*read);
     try {
@@ -313,7 +313,7 @@ home_config_capture(const std::filesystem::path& configPath,
     // a later caller validating against the NEW stat would receive a capture
     // of the OLD bytes.
     const auto statBefore = stat_now(configPath);
-    auto content = platform::read_file_to_string(configPath.string());
+    auto content = luban::platform::read_file_to_string(configPath.string());
     const auto after = stat_now(configPath);
 
     // Stopping at `versions` is safe only for bytes xlings itself dumped
@@ -450,7 +450,7 @@ std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& ho
 
     if (dbExists) {
         try {
-            auto content = platform::read_file_to_string(dbPath.string());
+            auto content = luban::platform::read_file_to_string(dbPath.string());
             auto json = nlohmann::json::parse(content, nullptr, false);
             if (!json.is_discarded() && json.is_object()
                 && json.value(kDbFormatKey, 0) == kDbFormat
@@ -493,7 +493,7 @@ std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& ho
             result = nlohmann::json::object();
         } else {
             try {
-                auto content = platform::read_file_to_string(configPath.string());
+                auto content = luban::platform::read_file_to_string(configPath.string());
                 auto doc = nlohmann::json::parse(content, nullptr, false);
                 if (doc.is_discarded() || !doc.is_object()) return std::nullopt;
                 if (auto it = doc.find(kVersionsKey);
@@ -525,7 +525,7 @@ nlohmann::json read_home_config(const std::filesystem::path& home) {
     std::error_code ec;
     if (!std::filesystem::exists(path, ec) || ec) return nlohmann::json::object();
     try {
-        auto content = platform::read_file_to_string(path.string());
+        auto content = luban::platform::read_file_to_string(path.string());
         auto parsed = nlohmann::json::parse(content, nullptr, false);
         if (parsed.is_discarded() || !parsed.is_object()) {
             return nlohmann::json::object();
@@ -555,7 +555,7 @@ void restamp_versions_db_if_equal(const std::filesystem::path& home,
         if (sec || tec) return;
 
         auto wrapper = nlohmann::json::parse(
-            platform::read_file_to_string(dbPath.string()), nullptr, false);
+            luban::platform::read_file_to_string(dbPath.string()), nullptr, false);
         if (wrapper.is_discarded() || !wrapper.is_object()
             || wrapper.value(kDbFormatKey, 0) != kDbFormat
             || !wrapper.contains(kDbStampKey)
@@ -577,7 +577,7 @@ void restamp_versions_db_if_equal(const std::filesystem::path& home,
         const auto newStamp = versions_db_stamp(size, mtime);
         if (wrapper[kDbStampKey].get<std::string>() == newStamp) return;
         wrapper[kDbStampKey] = newStamp;
-        platform::write_file_atomic(dbPath.string(), wrapper.dump(2));
+        luban::platform::write_file_atomic(dbPath.string(), wrapper.dump(2));
     } catch (...) {
         // Stamp stays stale; readers fall back to the config field.
     }
@@ -591,7 +591,7 @@ std::expected<bool, std::string> update_home_config(const std::filesystem::path&
     if (!mutate(json)) return false;
 
     try {
-        platform::write_string_to_file(
+        luban::platform::write_string_to_file(
             home_config_path(home).string(), json.dump(2));
     } catch (const std::exception& e) {
         return std::unexpected(std::format(

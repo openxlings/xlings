@@ -9,7 +9,7 @@ import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
-import xlings.platform;
+import luban.platform;
 import xlings.core.subos.root;
 import luban.subos.roles;
 import luban.subos.home_view;
@@ -115,7 +115,7 @@ void bring_project_forward_() {
     if (!fs::is_regular_file(legacy, ec)) return;
     nlohmann::json person;
     try {
-        person = nlohmann::json::parse(platform::read_file_to_string(legacy.string()), nullptr, false);
+        person = nlohmann::json::parse(luban::platform::read_file_to_string(legacy.string()), nullptr, false);
     } catch (...) {
         return;
     }
@@ -175,7 +175,7 @@ void bring_project_forward_() {
     const auto read_object = [&](const fs::path& file) -> std::optional<nlohmann::json> {
         if (!fs::is_regular_file(file, ec)) return nlohmann::json::object();
         try {
-            auto j = nlohmann::json::parse(platform::read_file_to_string(file.string()), nullptr, false);
+            auto j = nlohmann::json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
             if (j.is_object()) return j;
         } catch (...) {
         }
@@ -209,13 +209,13 @@ void bring_project_forward_() {
     }
     if (changed) {
         fs::create_directories(state, ec);
-        platform::write_file_atomic(place.state_file().string(), own->dump(2) + "\n");
+        luban::platform::write_file_atomic(place.state_file().string(), own->dump(2) + "\n");
     }
     if (!local.empty() && local != "_" && fs::is_directory(place.environment(local), ec)) {
         fs::rename(place.environment(local), place.environment("_"), ec);
         if (ec) return;   // not brought forward: the next writing command tries again
     }
-    platform::write_file_atomic(toml.string(), *text);
+    luban::platform::write_file_atomic(toml.string(), *text);
     // Its programs are on PATH as every project's are (a named one's were not, #764).
     Config::reload_state();
     (void)xself::sync_shim_tables();

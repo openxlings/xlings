@@ -2,12 +2,12 @@ module xlings.carrier;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.stream;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.stream;
+import luban.platform.target;
 import luban.subos.home_view;
 import xlings.subos.std_loader;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 import xlings.carrier.wsl2;
 import xlings.carrier.vz;
 
@@ -20,7 +20,7 @@ Carrier local() {
     c.name = "local";
     c.probe = [](const HomeView&) { return Probe{.supported = true, .reason = "this machine's kernel"}; };
     c.ensure = [](const HomeView&) -> std::expected<Endpoint, std::string> {
-        return Endpoint{.carrier = "local", .xlings = platform::get_executable_path().string()};
+        return Endpoint{.carrier = "local", .xlings = luban::platform::get_executable_path().string()};
     };
     c.stop = [](const Endpoint&) -> std::expected<void, std::string> { return {}; };
     c.grant = [](const Endpoint&, const fs::path& host, bool, std::string_view) -> std::expected<std::string, std::string> {
@@ -57,7 +57,7 @@ std::optional<nlohmann::json> ask_probe_(const Endpoint& at) {
     std::vector<std::string> argv = at.launcher;
     argv.insert(argv.end(), {at.xlings, "__carrier-probe"});
     std::string out;
-    if (platform::stream::run(argv, [&](std::string_view stream, std::string_view bytes) {
+    if (luban::platform::stream::run(argv, [&](std::string_view stream, std::string_view bytes) {
             if (stream == "stdout") out.append(bytes);
         }) != 0)
         return std::nullopt;   // an older guest without the probe
@@ -88,7 +88,7 @@ void keep_probe_(const fs::path& file, const nlohmann::json& j) {
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
     try {
-        platform::write_file_atomic(file.string(), j.dump() + "\n");
+        luban::platform::write_file_atomic(file.string(), j.dump() + "\n");
     } catch (const std::exception&) {
         // luban status reads it; the call does not depend on it.
     }
@@ -170,7 +170,7 @@ std::expected<void, std::string> bring_guest(const HomeView& home, const Endpoin
     std::vector<std::string> argv = at.launcher;
     argv.push_back((fs::path(*granted) / "xlings").generic_string());
     argv.insert(argv.end(), {"__carrier-adopt", fs::path(at.xlings).parent_path().generic_string()});
-    const int rc = platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { log.append(bytes); });
+    const int rc = luban::platform::stream::run(argv, [&](std::string_view, std::string_view bytes) { log.append(bytes); });
     record();
     if (rc != 0) return fail(std::format("adopting the build there exited {}", rc));
     auto after = ask_probe_(at);
@@ -189,7 +189,7 @@ int guest_adopt(std::span<const std::string> args) {
         return 2;
     }
     const fs::path bin(args[0]);
-    const auto self = platform::get_executable_path();
+    const auto self = luban::platform::get_executable_path();
     std::error_code ec;
     if (!fs::is_directory(bin, ec)) {
         std::println(std::cerr, "{} is not a directory", bin.string());
@@ -237,7 +237,7 @@ std::expected<int, std::string> bring_userland(const fs::path& root, const fs::p
     // that runs it, which is the machine's only when the probe runs in it.
     if (at < 1 && fs::is_regular_file(root / "bin/busybox", ec) && !fs::exists(root / "bin/ls", ec)) {
         std::string listed;
-        (void)platform::stream::run({(root / "bin/busybox").string(), "--list-full"},
+        (void)luban::platform::stream::run({(root / "bin/busybox").string(), "--list-full"},
                                     [&](std::string_view stream, std::string_view chunk) {
                                         if (stream == "stdout") listed.append(chunk);
                                     });
@@ -265,7 +265,7 @@ std::expected<int, std::string> bring_userland(const fs::path& root, const fs::p
     }
     fs::create_directories(record.parent_path(), ec);
     try {
-        platform::write_file_atomic(record.string(), nlohmann::json{{"revision", kUserlandRevision}}.dump() + "\n");
+        luban::platform::write_file_atomic(record.string(), nlohmann::json{{"revision", kUserlandRevision}}.dump() + "\n");
     } catch (const std::exception& e) {
         return std::unexpected(record.string() + ": " + e.what());
     }
@@ -277,11 +277,11 @@ int guest_probe() {
     // The machine's root is the one its home is in (/xlings in /), and only a
     // carrier's image says so (etc/xlings/root.json): nothing is linked on a
     // machine that is not one.
-    const auto home = platform::get_executable_path().parent_path().parent_path();
+    const auto home = luban::platform::get_executable_path().parent_path().parent_path();
     const auto root = home.parent_path();
     std::optional<int> userland;
     if (fs::is_regular_file(root / "etc/xlings/root.json", ec)) {
-        auto brought = bring_userland(root, home, platform::build_arch());
+        auto brought = bring_userland(root, home, luban::platform::build_arch());
         if (brought) userland = *brought;
         else std::println(std::cerr, "the userland was not brought forward: {}", brought.error());
     }
@@ -290,7 +290,7 @@ int guest_probe() {
         std::fstream dev("/dev/kvm", std::ios::in | std::ios::out);
         kvm = dev.is_open();
     }
-    nlohmann::json j{{"kvm", kvm}, {"kernel", platform::kernel_release()}};
+    nlohmann::json j{{"kvm", kvm}, {"kernel", luban::platform::kernel_release()}};
     if (!client_version().empty()) j["version"] = client_version();
     if (userland) j["userland"] = *userland;
     std::println("{}", j.dump());
@@ -331,14 +331,14 @@ std::vector<std::string_view> carriers_of(std::string_view platform) {
 
 int terminal(const Endpoint& at, std::span<const std::string> args, const std::map<std::string, std::string>& env) {
     if (at.launcher.empty())
-        for (const auto& [k, v] : env) platform::set_env_variable(k, v);
-    return platform::run_argv(command(at, args, env));
+        for (const auto& [k, v] : env) luban::platform::set_env_variable(k, v);
+    return luban::platform::run_argv(command(at, args, env));
 }
 
 std::expected<Reply, std::string> control(const Endpoint& at, std::string_view capability, const nlohmann::json& args) {
     const std::vector<std::string> call{"interface", std::string(capability), "--args", args.dump()};
     std::string out, err;
-    const int rc = platform::stream::run(command(at, call, {}), [&](std::string_view stream, std::string_view bytes) {
+    const int rc = luban::platform::stream::run(command(at, call, {}), [&](std::string_view stream, std::string_view bytes) {
         (stream == "stderr" ? err : out).append(bytes);
     });
     Reply reply;
@@ -364,7 +364,7 @@ int relay(const Endpoint& at, std::string_view capability, const nlohmann::json&
           const std::map<std::string, std::string>& env, const std::function<void(std::string_view)>& line,
           std::string* diagnostics) {
     if (at.launcher.empty())
-        for (const auto& [k, v] : env) platform::set_env_variable(k, v);
+        for (const auto& [k, v] : env) luban::platform::set_env_variable(k, v);
     const std::vector<std::string> call{"interface", std::string(capability), "--args", args.dump()};
     std::string pending;
     auto flush = [&](bool all) {
@@ -379,7 +379,7 @@ int relay(const Endpoint& at, std::string_view capability, const nlohmann::json&
             pending.clear();
         }
     };
-    const int rc = platform::stream::run(command(at, call, at.launcher.empty() ? std::map<std::string, std::string>{} : env),
+    const int rc = luban::platform::stream::run(command(at, call, at.launcher.empty() ? std::map<std::string, std::string>{} : env),
         [&](std::string_view stream, std::string_view bytes) {
             if (stream == "stderr") {
                 if (diagnostics) diagnostics->append(bytes);
@@ -388,7 +388,7 @@ int relay(const Endpoint& at, std::string_view capability, const nlohmann::json&
             pending.append(bytes);
             flush(false);
         },
-        [] { return xlings::stop_requested(); });
+        [] { return luban::runtime::stop_requested(); });
     flush(true);
     return rc;
 }

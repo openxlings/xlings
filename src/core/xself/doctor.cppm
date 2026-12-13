@@ -26,8 +26,8 @@ import xlings.core.xim.payload;   // classify_payload_platform
 import xlings.core.xim.install_state;
 import xlings.core.profile;
 import luban.subos.manifest;
-import xlings.platform;
-import xlings.platform.target;   // platform::host().arch for the runtime family
+import luban.platform;
+import luban.platform.target;   // platform::host().arch for the runtime family
 
 namespace xlings::xself {
 
@@ -450,7 +450,7 @@ struct DoctorState {
     std::optional<xvm::HomeRelocation> relocation;
 };
 
-constexpr std::string_view shim_ext_ = platform::is_windows ? ".exe" : "";
+constexpr std::string_view shim_ext_ = luban::platform::is_windows ? ".exe" : "";
 
 
 // ── detection ────────────────────────────────────────────────────────

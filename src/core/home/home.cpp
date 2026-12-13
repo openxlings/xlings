@@ -2,7 +2,7 @@ module xlings.core.home;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.home_identity;
 import xlings.core.home.domain_producer_source;
 import xlings.subos.situation;
@@ -41,7 +41,7 @@ std::optional<nlohmann::json> read_marker(const fs::path& home) {
     std::error_code ec;
     auto path = home_identity::marker_path(home);
     if (!fs::is_regular_file(path, ec)) return std::nullopt;
-    auto j = nlohmann::json::parse(platform::read_file(path).value_or(""), nullptr, false);
+    auto j = nlohmann::json::parse(luban::platform::read_file(path).value_or(""), nullptr, false);
     if (j.is_discarded() || !j.is_object()) return std::nullopt;
     return j;
 }
@@ -55,11 +55,11 @@ bool path_is_under(const fs::path& p, std::string_view prefix) {
 
 Mode infer_mode(const fs::path& home, Source source) {
     if (source == Source::SelfContained) return Mode::Portable;
-    auto user_default = fs::path(platform::get_home_dir()) / ".xlings";
+    auto user_default = fs::path(luban::platform::get_home_dir()) / ".xlings";
     if (home.lexically_normal() == user_default.lexically_normal()) return Mode::User;
     // Where distributions install shared software. A home there that this
     // user cannot write is a system install whatever it was called.
-    if constexpr (platform::is_posix) {
+    if constexpr (luban::platform::is_posix) {
         for (auto prefix : {"/usr", "/opt", "/var/lib"}) {
             if (path_is_under(home, prefix)) return Mode::System;
         }
@@ -76,11 +76,11 @@ Entry describe_entry(const fs::path& exe, const fs::path& home) {
     // Root's file where packages install, outside the home, is a package's
     // whoever runs it: its package manager replaces it, and nothing else
     // should. Both conditions: root's own build in a work tree is not one.
-    if constexpr (platform::is_posix) {
+    if constexpr (luban::platform::is_posix) {
         const bool packaged = std::ranges::any_of(
             std::array{"/usr", "/opt", "/bin", "/sbin", "/snap"},
             [&](const char* prefix) { return path_is_under(exe, prefix); });
-        const auto own = platform::file_ownership(exe);
+        const auto own = luban::platform::file_ownership(exe);
         e.system = packaged && own && own->uid == 0;
     }
     return e;
@@ -102,7 +102,7 @@ fs::path program_data() {
 
 fs::path system_config_path() {
     if (auto v = env_or_empty("XLINGS_SYSTEM_CONFIG"); !v.empty()) return v;
-    if constexpr (platform::is_windows) return program_data() / "xlings" / "config.json";
+    if constexpr (luban::platform::is_windows) return program_data() / "xlings" / "config.json";
     else return "/etc/xlings/config.json";
 }
 
@@ -110,7 +110,7 @@ nlohmann::json read_system_config() {
     std::error_code ec;
     const auto path = system_config_path();
     if (!fs::is_regular_file(path, ec)) return nlohmann::json::object();
-    auto j = nlohmann::json::parse(platform::read_file(path).value_or(""), nullptr, false);
+    auto j = nlohmann::json::parse(luban::platform::read_file(path).value_or(""), nullptr, false);
     return j.is_object() ? j : nlohmann::json::object();
 }
 
@@ -156,7 +156,7 @@ bool declares_upstreams(const fs::path& home) {
     if (sizeError || timeError) return false;
     if (auto it = known.find(home); it != known.end() && it->second.size == size && it->second.mtime == mtime)
         return it->second.declared;
-    auto config = nlohmann::json::parse(platform::read_file(file).value_or(""), nullptr, false);
+    auto config = nlohmann::json::parse(luban::platform::read_file(file).value_or(""), nullptr, false);
     const bool declared = !config.is_discarded() && config.is_object() && config.contains("upstreams")
                           && config["upstreams"].is_array() && !config["upstreams"].empty();
     known[home] = {size, mtime, declared};
@@ -182,7 +182,7 @@ std::expected<std::optional<fs::path>, std::string> read_system_layer() {
         if (const auto record = subos::situation::root_record(); record && fs::equivalent(record->home, layer, ec))
             return std::optional<fs::path>{fs::canonical(layer, ec)};
     if (layer.empty()) {
-        if constexpr (platform::is_windows) layer = program_data() / "xlings" / "home";
+        if constexpr (luban::platform::is_windows) layer = program_data() / "xlings" / "home";
         else layer = "/xlings";
     }
     auto shared = shares_store(layer);
@@ -260,7 +260,7 @@ std::expected<void, std::string> declare(const fs::path& home,
     if (!changed) return {};
     auto path = home_identity::marker_path(home);
     try {
-        platform::write_file_atomic(path.string(), marker->dump(2) + "\n");
+        luban::platform::write_file_atomic(path.string(), marker->dump(2) + "\n");
     } catch (const std::exception& error) {
         return std::unexpected(path.string() + ": " + error.what());
     }
@@ -275,7 +275,7 @@ std::expected<nlohmann::json, std::string> read_json_for_update(const fs::path& 
     if (ec) return std::unexpected(path.string() + ": " + ec.message());
     if (!fs::is_regular_file(path, ec) || ec)
         return std::unexpected(path.string() + ": not a readable regular JSON file");
-    auto read = platform::read_file(path);
+    auto read = luban::platform::read_file(path);
     if (!read) return std::unexpected(path.string() + ": cannot be read: " + read.error().message());
     const std::string& text = *read;
     auto j = nlohmann::json::parse(text, nullptr, false);

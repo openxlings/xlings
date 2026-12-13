@@ -7,7 +7,7 @@ import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.runtime;
 import xlings.core.utils;
 import xlings.core.xself;
@@ -34,7 +34,7 @@ import xlings.subos.door;
 import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 import xlings.core.subos.root;
 import xlings.subos.rootfs;
 import luban.subos.roles;
@@ -184,7 +184,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
         else if (a == "--temp") temp = true;
         else if (a == "--from" && i + 1 < argc) from = argv[++i];
         else if (a == "--cwd" && i + 1 < argc) cwd = argv[++i];
-        else if (a == "--user" && i + 1 < argc) platform::set_env_variable("XLINGS_ROOT_LOGIN", argv[++i]);
+        else if (a == "--user" && i + 1 < argc) luban::platform::set_env_variable("XLINGS_ROOT_LOGIN", argv[++i]);
         else if (a == "--env" && i + 1 < argc) {
             auto kv = split_env_(argv[++i]);
             if (!kv) return fail("--env expects K=V");
@@ -262,21 +262,21 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
         }
         auto& p = Config::paths();
         auto bin_dir = luban::subos::HomeView{p.homeDir}.instance(name) / "bin";
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-        platform::set_env_variable("XLINGS_BIN", bin_dir.string());
-        platform::set_env_variable("XLINGS_SUBOS_LIB", (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
-        platform::set_env_variable("PATH", use_detail_::rebuild_path_for_subos_(
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        luban::platform::set_env_variable("XLINGS_BIN", bin_dir.string());
+        luban::platform::set_env_variable("XLINGS_SUBOS_LIB", (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
+        luban::platform::set_env_variable("PATH", use_detail_::rebuild_path_for_subos_(
             utils::get_env_or_default("PATH"), p.homeDir, bin_dir));
         use_detail_::apply_subos_env_(name);
-        for (auto& [k, v] : env) platform::set_env_variable(k, v);
+        for (auto& [k, v] : env) luban::platform::set_env_variable(k, v);
         luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
             .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec"}, {"instance", name}, {"mode", "shell"},
                        {"program", command[0]}, {"argc", command.size()}}});
-        if (timeout && platform::is_windows)
+        if (timeout && luban::platform::is_windows)
             log::warn("--timeout needs --sandbox on Windows; running without it");
-        rc = timeout && platform::is_posix ? platform::run_argv_with_timeout(command, *timeout)
-                                           : platform::run_argv(command);
+        rc = timeout && luban::platform::is_posix ? luban::platform::run_argv_with_timeout(command, *timeout)
+                                           : luban::platform::run_argv(command);
         luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
             .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec-end"}, {"instance", name}, {"mode", "shell"},
@@ -371,7 +371,7 @@ void stop_legacy_keeper_(const std::string& name) {
     int pid = 0;
     std::ifstream(pid_file) >> pid;
     // Not a program this one started: the host door ends it (asked first, then by force).
-    if (pid > 0 && platform::is_process_alive(pid)) (void)subos::door::end_program(static_cast<std::uint64_t>(pid));
+    if (pid > 0 && luban::platform::is_process_alive(pid)) (void)subos::door::end_program(static_cast<std::uint64_t>(pid));
     fs::remove(pid_file, ec);
     fs::remove(pid_file.parent_path() / ".keeper.lastused", ec);
 }
@@ -410,7 +410,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
     const auto instance = *scope ? (**scope).producerInstance : Config::subos_dir(resolved.selected);
     const auto instanceHome = *scope ? (**scope).domain.physicalHome : Config::paths().homeDir;
     const auto logicalHome = *scope ? (**scope).domain.logicalHome : Config::paths().homeDir;
-    auto user = utils::get_env_or_default(platform::is_windows ? "USERNAME" : "USER");
+    auto user = utils::get_env_or_default(luban::platform::is_windows ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
     if (!role_allows_at_(instanceHome, luban::subos::roles::Op::Copy, resolved.selected, stream)) return 1;
     // A rootfs instance's own tree is everything but what the projection and
@@ -444,7 +444,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
         fs::path to = paths[1];
         std::error_code ec;
         if (fs::is_directory(to, ec)) to /= rel.filename();
-        done = platform::copy_out_of_beneath(root, rel, to);
+        done = luban::platform::copy_out_of_beneath(root, rel, to);
     } else {
         std::error_code ec;
         if (!fs::exists(fs::symlink_status(paths[0], ec))) {
@@ -452,7 +452,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
                                     .recoverable = false });
             return 1;
         }
-        done = platform::copy_into_beneath(paths[0], root, rel);
+        done = luban::platform::copy_into_beneath(paths[0], root, rel);
     }
     if (!done) {
         stream.emit(ErrorEvent{ .code = ErrorCode::Internal,

@@ -22,8 +22,8 @@ module luban.vm;
 import std;
 import mcpplibs.os;
 import nlohmann.json;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import luban.journal;
 import xlings.image;
 import luban.subos.home_view;
@@ -39,7 +39,7 @@ namespace luban::vm {
 namespace {
 
 using Json = nlohmann::json;
-namespace platform = xlings::platform;
+namespace platform = luban::platform;
 namespace proto = luban::vm::protocol;
 
 constexpr int kStopped = 3;
@@ -87,11 +87,11 @@ int run_tool_(const fs::path& home, std::string_view tool, std::vector<std::stri
     args.insert(args.begin(), bin->string());
     if (out) {
         std::string got;
-        const int rc = platform::stream::run(args, [&](std::string_view, std::string_view b) { got.append(b); });
+        const int rc = luban::platform::stream::run(args, [&](std::string_view, std::string_view b) { got.append(b); });
         *out = got;
         return rc;
     }
-    return platform::run_argv(args);
+    return luban::platform::run_argv(args);
 }
 
 // The volume attached at its tree (attached once; a Mac restarts with it detached).
@@ -105,7 +105,7 @@ bool attached_(const fs::path& home) {
 }
 
 int connect_(const fs::path& home, std::string_view name) {
-    return platform::unix_connect_stream(run_dir(home, name) / "luban.sock");
+    return luban::platform::unix_connect_stream(run_dir(home, name) / "luban.sock");
 }
 
 std::optional<proto::Frame> await_(int fd, proto::Decoder& d, char want, std::chrono::seconds limit) {
@@ -117,10 +117,10 @@ std::optional<proto::Frame> await_(int fd, proto::Decoder& d, char want, std::ch
             if (!f || !*f) break;
             if ((**f).type == want) return **f;
         }
-        std::array<platform::PollFd, 1> p{{{.fd = fd}}};
-        platform::poll_fds(p, 200);
+        std::array<luban::platform::PollFd, 1> p{{{.fd = fd}}};
+        luban::platform::poll_fds(p, 200);
         if (p[0].readable || p[0].closed) {
-            auto n = platform::read_some(fd, buf);
+            auto n = luban::platform::read_some(fd, buf);
             if (!n || *n == 0) return std::nullopt;
             d.feed(std::string_view(buf.data(), *n));
         }
@@ -195,19 +195,19 @@ int start_(const fs::path& home, const Args& a) {
                              {"cmdline", "console=hvc0 quiet panic=-1 ip=dhcp luban.carrier=1 luban.fs=virtiofs"},
                              {"cpus", 2}, {"memory", 2048}, {"grants", true}, {"network", true},
                              {"shares", Json::array({{{"tag", "root"}, {"dir", tree.string()}, {"read_only", false}}})}}}};
-    platform::write_file_atomic((dir / "state.json").string(), state.dump(2));
-    auto pid = platform::spawn_detached({platform::get_executable_path().string(), "__vm-supervise", home.string(), a.name},
+    luban::platform::write_file_atomic((dir / "state.json").string(), state.dump(2));
+    auto pid = luban::platform::spawn_detached({luban::platform::get_executable_path().string(), "__vm-supervise", home.string(), a.name},
                                         log_dir(home, a.name) / "supervisor.log");
     if (!pid) return 1;
     // Up when its agent answers through the supervisor.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    while (std::chrono::steady_clock::now() < deadline && platform::process_alive(*pid)) {
+    while (std::chrono::steady_clock::now() < deadline && luban::platform::process_alive(*pid)) {
         if (const int fd = connect_(home, a.name); fd >= 0) {
             proto::Decoder d;
-            (void)platform::write_all(fd, proto::encode('Q', 0));
+            (void)luban::platform::write_all(fd, proto::encode('Q', 0));
             const auto hello = await_(fd, d, 'H', std::chrono::seconds(2));
             std::vector<int> close{fd};
-            platform::close_fds(close);
+            luban::platform::close_fds(close);
             if (hello) return 0;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -220,9 +220,9 @@ int start_(const fs::path& home, const Args& a) {
 int stop_(const fs::path& home, const Args& a) {
     const int fd = connect_(home, a.name);
     if (fd < 0) return 0;
-    (void)platform::write_all(fd, proto::encode('P', 0));
+    (void)luban::platform::write_all(fd, proto::encode('P', 0));
     std::vector<int> close{fd};
-    platform::close_fds(close);
+    luban::platform::close_fds(close);
     for (int i = 0; i < 300 && running(home, a.name); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return running(home, a.name) ? 1 : 0;
 }
@@ -231,10 +231,10 @@ int share_(const fs::path& home, const Args& a) {
     const int fd = connect_(home, a.name);
     if (fd < 0) return kStopped;
     proto::Decoder d;
-    (void)platform::write_all(fd, proto::encode_json('S', 0, Json{{"grants", {{a.tag, Json::array({a.host, a.mode == "ro"})}}}}));
+    (void)luban::platform::write_all(fd, proto::encode_json('S', 0, Json{{"grants", {{a.tag, Json::array({a.host, a.mode == "ro"})}}}}));
     const auto reply = await_(fd, d, 'S', std::chrono::seconds(10));
     std::vector<int> close{fd};
-    platform::close_fds(close);
+    luban::platform::close_fds(close);
     const auto j = reply ? Json::parse(reply->payload, nullptr, false) : Json();
     if (!j.is_object() || !j.value("ok", false)) return 1;
     std::println("/grant/{}", a.tag);
@@ -247,10 +247,10 @@ int exec_(const fs::path& home, const Args& a) {
     if (a.argv.empty()) return 2;
     const int fd = connect_(home, a.name);
     if (fd < 0) return 125;
-    const bool tty = platform::stdin_is_terminal() && platform::stdout_is_terminal();
+    const bool tty = luban::platform::stdin_is_terminal() && luban::platform::stdout_is_terminal();
     Json open{{"argv", a.argv}};
     if (tty) {
-        const auto size = platform::terminal_size(0).value_or(std::pair<unsigned short, unsigned short>{24, 80});
+        const auto size = luban::platform::terminal_size(0).value_or(std::pair<unsigned short, unsigned short>{24, 80});
         const char* term = std::getenv("TERM");
         open["rows"] = size.first;
         open["cols"] = size.second;
@@ -258,7 +258,7 @@ int exec_(const fs::path& home, const Args& a) {
     } else {
         open["pipes"] = true;
     }
-    if (!platform::write_all(fd, proto::encode_json('O', 1, open))) return 125;
+    if (!luban::platform::write_all(fd, proto::encode_json('O', 1, open))) return 125;
     std::optional<mcpplibs::os::terminal::raw_mode> saved;
     if (tty)
         if (auto entered = mcpplibs::os::terminal::raw_mode::enter({.pass_output = true}))
@@ -268,18 +268,18 @@ int exec_(const fs::path& home, const Args& a) {
     bool input = true;
     int code = 125;
     for (bool done = false; !done;) {
-        std::array<platform::PollFd, 2> p{{{.fd = input ? 0 : -1}, {.fd = fd}}};
-        platform::poll_fds(p, 200);
+        std::array<luban::platform::PollFd, 2> p{{{.fd = input ? 0 : -1}, {.fd = fd}}};
+        luban::platform::poll_fds(p, 200);
         if (p[1].readable || p[1].closed) {
-            auto n = platform::read_some(fd, buf);
+            auto n = luban::platform::read_some(fd, buf);
             if (!n || *n == 0) break;
             d.feed(std::string_view(buf.data(), *n));
             for (;;) {
                 auto f = d.next();
                 if (!f || !*f) break;
                 const auto& frame = **f;
-                if (frame.type == 'D') (void)platform::write_all(1, frame.payload);
-                else if (frame.type == 'E') (void)platform::write_all(2, frame.payload);
+                if (frame.type == 'D') (void)luban::platform::write_all(1, frame.payload);
+                else if (frame.type == 'E') (void)luban::platform::write_all(2, frame.payload);
                 else if (frame.type == 'X') {
                     const auto j = Json::parse(frame.payload, nullptr, false);
                     code = j.is_object() ? j.value("code", 0) : 0;
@@ -289,18 +289,18 @@ int exec_(const fs::path& home, const Args& a) {
             }
         }
         if (input && (p[0].readable || p[0].closed)) {
-            auto n = platform::read_some(0, buf);
+            auto n = luban::platform::read_some(0, buf);
             if (!n || *n == 0) {
                 input = false;
-                if (!tty) (void)platform::write_all(fd, proto::encode('F', 1));
+                if (!tty) (void)luban::platform::write_all(fd, proto::encode('F', 1));
             } else {
-                (void)platform::write_all(fd, proto::encode('D', 1, std::string_view(buf.data(), *n)));
+                (void)luban::platform::write_all(fd, proto::encode('D', 1, std::string_view(buf.data(), *n)));
             }
         }
     }
     saved.reset();   // the mode this terminal had comes back
     std::vector<int> close{fd};
-    platform::close_fds(close);
+    luban::platform::close_fds(close);
     return code;
 }
 

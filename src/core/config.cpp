@@ -4,11 +4,11 @@ import std;
 import mcpplibs.mwrap.libc.macros;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.core.utils;
 import xlings.core.home;
 import xlings.core.home_identity;
-import xlings.libs.tinyhttps;
+import luban.http;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
@@ -221,7 +221,7 @@ std::expected<void, std::string> Config::start_own_home() {
     std::error_code ec;
     fs::create_directories(p.homeDir / "data", ec);
     if (ec) return std::unexpected(std::format("cannot make {}: {}", p.homeDir.string(), ec.message()));
-    auto system = nlohmann::json::parse(platform::read_file_to_string((p.systemLayer / ".xlings.json").string()), nullptr, false);
+    auto system = nlohmann::json::parse(luban::platform::read_file_to_string((p.systemLayer / ".xlings.json").string()), nullptr, false);
     if (!system.is_object()) system = nlohmann::json::object();
     const auto file = p.homeDir / ".xlings.json";
     if (!fs::exists(file, ec)) {
@@ -230,7 +230,7 @@ std::expected<void, std::string> Config::start_own_home() {
         for (const auto* key : {"mirror", "lang"})
             if (system.contains(key)) own[key] = system[key];
         try {
-            platform::write_file_atomic(file.string(), own.dump(2) + "\n");
+            luban::platform::write_file_atomic(file.string(), own.dump(2) + "\n");
         } catch (const std::exception& e) {
             return std::unexpected(std::format("cannot write {}: {}", file.string(), e.what()));
         }
@@ -241,7 +241,7 @@ std::expected<void, std::string> Config::start_own_home() {
     const auto manifest = luban::subos::HomeView{p.homeDir}.instance("default") / ".xlings.json";
     if (!fs::exists(manifest, ec)) {
         auto theirs = nlohmann::json::parse(
-            platform::read_file_to_string((luban::subos::HomeView{p.systemLayer}.instance("default") / ".xlings.json").string()), nullptr, false);
+            luban::platform::read_file_to_string((luban::subos::HomeView{p.systemLayer}.instance("default") / ".xlings.json").string()), nullptr, false);
         auto view = nlohmann::json::object();
         view["workspace"] = nlohmann::json::object();
         if (theirs.is_object() && theirs.contains("subos_info")) view["subos_info"] = theirs["subos_info"];
@@ -250,7 +250,7 @@ std::expected<void, std::string> Config::start_own_home() {
         if (view.contains("subos_info") && view["subos_info"].is_object()) view["subos_info"]["envs"] = nlohmann::json::object();
         fs::create_directories(manifest.parent_path(), ec);
         try {
-            platform::write_file_atomic(manifest.string(), view.dump(2) + "\n");
+            luban::platform::write_file_atomic(manifest.string(), view.dump(2) + "\n");
         } catch (const std::exception& e) {
             return std::unexpected(std::format("cannot write {}: {}", manifest.string(), e.what()));
         }
@@ -258,7 +258,7 @@ std::expected<void, std::string> Config::start_own_home() {
     // `subos/current`, as a home has it: a user's PATH puts its bin first
     // (profile.d/xlings-user.sh, and a machine's commands run for them).
     if (const auto current = luban::subos::HomeView{p.homeDir}.instance("current"); !fs::exists(fs::symlink_status(current, ec)))
-        platform::create_directory_link(current, manifest.parent_path());
+        luban::platform::create_directory_link(current, manifest.parent_path());
     return {};
 }
 
@@ -468,7 +468,7 @@ Config::read_workspace_file_(const std::filesystem::path& path) {
         return std::nullopt;
     }
     try {
-        auto content = platform::read_file_to_string(path.string());
+        auto content = luban::platform::read_file_to_string(path.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) return std::nullopt;
         // A subos file with no `workspace` key IS observed -- it is the shape a
@@ -655,7 +655,7 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 }
 
 double Config::probe_resource_server_latency_(const std::string& server) {
-    return tinyhttps::probe_latency(server, 2000);
+    return luban::http::probe_latency(server, 2000);
 }
 
 [[nodiscard]] std::string Config::selected_resource_server_for_(std::string_view mirror) const {
@@ -718,16 +718,16 @@ Config::Config() {
         paths_.homeDir = envHome;
         paths_.homeSource = home::Source::Env;
     } else {
-        auto exePath   = platform::get_executable_path();
+        auto exePath   = luban::platform::get_executable_path();
         auto exeParent = exePath.parent_path();
         auto candidate = exeParent.parent_path();
         auto hasRootConfig = !exePath.empty() && fs::exists(candidate / ".xlings.json");
-        const auto kBinName = (platform::os_name() == "windows")
+        const auto kBinName = (luban::platform::os_name() == "windows")
             ? "bin/xlings.exe" : "bin/xlings";
         auto hasRootBin = !exePath.empty() && fs::exists(candidate / kBinName);
 
         bool isSelfContained = hasRootConfig && hasRootBin;
-        if constexpr (platform::is_windows) {
+        if constexpr (luban::platform::is_windows) {
             // Windows: shims are hardlinks/copies (not symlinks), so
             // get_executable_path() returns the shim path inside a subos
             // dir (e.g. ~/.xlings/subos/current/bin/xlings.exe). That
@@ -737,7 +737,7 @@ Config::Config() {
             // "version" and "activeSubos"; subos config only has workspace.
             if (isSelfContained) {
                 try {
-                    auto cfg = platform::read_file_to_string(
+                    auto cfg = luban::platform::read_file_to_string(
                         (candidate / ".xlings.json").string());
                     auto j = nlohmann::json::parse(cfg, nullptr, false);
                     isSelfContained = !j.is_discarded()
@@ -754,7 +754,7 @@ Config::Config() {
         } else if (auto record = root_record_(); record && fs::is_directory(record->home, rec)) {
             paths_.homeDir = record->home;
         } else {
-            paths_.homeDir = fs::path(platform::get_home_dir()) / ".xlings";
+            paths_.homeDir = fs::path(luban::platform::get_home_dir()) / ".xlings";
         }
     }
     // The locator (SPEC-010): one hop from the raw home to the actual home.
@@ -767,7 +767,7 @@ Config::Config() {
         std::error_code lec;
         if (fs::exists(locator, lec)) {
             nlohmann::json doc = nlohmann::json::parse(
-                platform::read_file_to_string(locator.string()), nullptr, false);
+                luban::platform::read_file_to_string(locator.string()), nullptr, false);
             const auto target = !doc.is_discarded() && doc.is_object() && doc.contains("home")
                 && doc["home"].is_string() ? fs::path(doc["home"].get<std::string>()) : fs::path{};
             if (target.empty() || !target.is_absolute())
@@ -794,8 +794,8 @@ Config::Config() {
     // Who that is, and where, is the situation's (design 2026-10-21 §3.0).
     if (std::error_code lec; paths_.homeSource != home::Source::Anchored && fs::is_directory(paths_.homeDir, lec)
         && subos::situation::measure(paths_.homeDir).who == subos::situation::Who::User
-        && !platform::can_write(paths_.homeDir)) {
-        const auto own = fs::path(platform::get_home_dir()) / ".xlings";
+        && !luban::platform::can_write(paths_.homeDir)) {
+        const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings";
         // A command that only reads, by a user with no home of their own yet,
         // reads the system's as it is: no ~/.xlings made, nothing said.
         if (!fs::equivalent(own, paths_.homeDir, lec) && !(reads_only_() && !fs::exists(own, lec))) {
@@ -806,12 +806,12 @@ Config::Config() {
             paths_.homeDir = own;
             paths_.homeSource = home::Source::Default;
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
-                platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
+                luban::platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
             // What it and the xlings it starts act on is this home, not the
             // system's subos and runtime.
-            platform::set_env_variable("XLINGS_HOME", own.string());
+            luban::platform::set_env_variable("XLINGS_HOME", own.string());
             systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
+            luban::platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
         }
     }
     // A shim of a user's own view (part 2 J48): anchored at their ~/.xlings,
@@ -819,15 +819,15 @@ Config::Config() {
     // subos their own -- as their xlings does. It read the system's subos and
     // ran the system's choice (or none).
     if (std::error_code lec; paths_.homeSource == home::Source::Anchored && paths_.systemLayer.empty()) {
-        const auto own = fs::path(platform::get_home_dir()) / ".xlings";
+        const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings";
         if (auto record = root_record_(); record && fs::is_directory(record->home, lec)
             && fs::equivalent(own, paths_.homeDir, lec) && !fs::equivalent(own, record->home, lec)
             && subos::situation::measure(record->home).who == subos::situation::Who::User) {
             paths_.systemLayer = record->home;
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
-                platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
+                luban::platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
             systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
+            luban::platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
         }
     }
 
@@ -1149,7 +1149,7 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
     std::error_code ec;
     if (!fs::exists(configPath, ec)) return false;
     try {
-        auto content = platform::read_file_to_string(configPath.string());
+        auto content = luban::platform::read_file_to_string(configPath.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) return false;
         auto it = json.find("hintsSeen");
@@ -1405,7 +1405,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     if (value.rfind("file://", 0) == 0) {
         value.erase(0, 7);
         // file:///C:/path → /C:/path after erase; strip leading '/' before drive letter
-        if constexpr (platform::is_windows) {
+        if constexpr (luban::platform::is_windows) {
             if (value.size() >= 3 && value[0] == '/' && std::isalpha(static_cast<unsigned char>(value[1])) && value[2] == ':') {
                 value.erase(0, 1);
             }
@@ -1482,7 +1482,7 @@ std::vector<std::string> Config::list_subos_names() {
     std::vector<std::string> names;
     auto dir = luban::subos::HomeView{instance_().paths_.homeDir}.subos_root();
     if (!std::filesystem::exists(dir)) return names;
-    for (auto& entry : platform::dir_entries(dir)) {
+    for (auto& entry : luban::platform::dir_entries(dir)) {
         if (entry.is_directory()) {
             auto name = entry.path().filename().string();
             if (name != "current") names.push_back(name);
@@ -1531,7 +1531,7 @@ void Config::save_versions() {
         // database, never an authority.)
         json["dbIndex"] = xvm::program_index_to_json(versions);
     }
-    platform::write_file_atomic(configPath.string(), json.dump(2));
+    luban::platform::write_file_atomic(configPath.string(), json.dump(2));
 
     if (useGlobal) {
         // The DB file gets its own copy of the versions map, wrapped with a
@@ -1560,7 +1560,7 @@ void Config::save_versions() {
                 xlings::versions_db_stamp(stamp->first, stamp->second);
             wrapper["versions"] = xvm::versions_to_json(versions);
             try {
-                platform::write_file_atomic(dbPath.string(), wrapper.dump(2));
+                luban::platform::write_file_atomic(dbPath.string(), wrapper.dump(2));
             } catch (const std::exception& e) {
                 log::warn("could not write {} ({}); the home config's versions "
                           "field stays the authoritative copy",
@@ -1638,16 +1638,16 @@ std::expected<void, std::string> rmw_home_config_locked_(
     const std::string timeoutEnv(xvm::lock_timeout_env());
     const bool timeoutWasSet = utils::env_is_set(timeoutEnv);
     const auto savedTimeout = utils::get_env_or_default(timeoutEnv);
-    platform::set_env_variable(timeoutEnv, "");
+    luban::platform::set_env_variable(timeoutEnv, "");
     auto lock = xvm::acquire_state_lock(homeDir, kTimeout);
-    if (timeoutWasSet) platform::set_env_variable(timeoutEnv, savedTimeout);
-    else platform::unset_env_variable(timeoutEnv);
+    if (timeoutWasSet) luban::platform::set_env_variable(timeoutEnv, savedTimeout);
+    else luban::platform::unset_env_variable(timeoutEnv);
     if (!lock) return std::unexpected(lock.error());
 
     nlohmann::json json = nlohmann::json::object();
     if (std::filesystem::exists(configPath)) {
         try {
-            auto content = platform::read_file_to_string(configPath.string());
+            auto content = luban::platform::read_file_to_string(configPath.string());
             json = nlohmann::json::parse(content, nullptr, false);
             if (json.is_discarded() || !json.is_object()) return {};
         } catch (...) { return {}; }
@@ -1656,7 +1656,7 @@ std::expected<void, std::string> rmw_home_config_locked_(
     if (!mutate(json)) return {};
 
     try {
-        platform::write_string_to_file(configPath.string(), json.dump(2));
+        luban::platform::write_string_to_file(configPath.string(), json.dump(2));
     } catch (const std::exception& e) {
         return std::unexpected(e.what());
     }
@@ -1675,7 +1675,7 @@ std::expected<void, std::string> rmw_home_config_locked_(
     auto configPath = instance_().paths_.homeDir / ".xlings.json";
     if (!fs::exists(configPath)) return {};
     try {
-        auto content = platform::read_file_to_string(configPath.string());
+        auto content = luban::platform::read_file_to_string(configPath.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) return {};
         auto it = json.find("version");
@@ -1689,7 +1689,7 @@ std::expected<void, std::string> rmw_home_config_locked_(
     auto configPath = instance_().paths_.homeDir / ".xlings.json";
     if (!fs::exists(configPath)) return nlohmann::json::object();
     try {
-        auto json = nlohmann::json::parse(platform::read_file_to_string(configPath.string()), nullptr, false);
+        auto json = nlohmann::json::parse(luban::platform::read_file_to_string(configPath.string()), nullptr, false);
         if (json.is_discarded() || !json.is_object()) return nlohmann::json::object();
         auto it = json.find("upgrade");
         return it != json.end() && it->is_object() ? *it : nlohmann::json::object();
@@ -1724,7 +1724,7 @@ Config::record_client_version(const std::string& version) {
     auto configPath = instance_().paths_.homeDir / ".xlings.json";
     if (!fs::exists(configPath)) return {};
     try {
-        auto content = platform::read_file_to_string(configPath.string());
+        auto content = luban::platform::read_file_to_string(configPath.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) return {};
         auto it = json.find("verifiedBy");
@@ -1758,7 +1758,7 @@ std::string Config::update_notice_said() {
     std::error_code ec;
     if (!fs::exists(configPath, ec)) return {};
     try {
-        const auto json = nlohmann::json::parse(platform::read_file_to_string(configPath.string()), nullptr, false);
+        const auto json = nlohmann::json::parse(luban::platform::read_file_to_string(configPath.string()), nullptr, false);
         if (json.is_object() && json.contains("updateNoticeSaid") && json["updateNoticeSaid"].is_string())
             return json["updateNoticeSaid"].get<std::string>();
     } catch (...) {}

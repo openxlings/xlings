@@ -4,7 +4,7 @@ import std;
 import xlings.core.config;
 import xlings.core.mirror;
 import xlings.core.xim.indexfetch;
-import xlings.libs.tinyhttps;
+import luban.http;
 
 export namespace xlings::xim {
 

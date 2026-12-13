@@ -1,0 +1,90 @@
+# The OS boundary, as its own package.
+#
+# WHY IT COMES OUT CLEANLY DESPITE ITS SIZE
+#
+# 3230 lines and 81 importers, but its own dependency list is one entry:
+# `luban.runtime.cancellation` (115 lines, itself a leaf). The breadth is all
+# upstream. That makes it the easiest node in the graph to lift out, not the
+# hardest -- what matters for extraction is what a module DEPENDS ON, not what
+# depends on it.
+#
+# BUILD FLAGS ARE NOT INHERITED
+#
+# mcpp propagates `[toolchain]` and `[target.<triple>]` from the workspace root
+# to members; `[build]` is NOT on that list. The root carries
+# `-DLIBARCHIVE_STATIC -DUNICODE -D_UNICODE`, and a member missing a macro it
+# needs does not fail to build -- it builds something else. On Windows a
+# missing -DUNICODE resolves the generic-name Win32 APIs to their ANSI
+# variants, which changes behaviour on non-ASCII paths and goes red on exactly
+# one of three CI platforms.
+#
+# Measured before the move, per flag:
+#   -DUNICODE/-D_UNICODE   not needed -- platform/windows.cpp calls the
+#                          explicit `W` APIs (10 of them) and contains zero
+#                          TCHAR / _T() / LPCTSTR
+#   -DLIBARCHIVE_STATIC    not needed -- `archive` appears nowhere in platform
+#   include_dirs           not needed -- every #include is a system header
+#
+# Re-run that macro check before adding a source file here. The Windows
+# loopback TCP boundary now declares its Winsock link dependency below.
+[package]
+namespace = "luban"
+name      = "platform"
+version   = "0.1.0"
+
+[targets.platform]
+kind = "lib"
+
+[dependencies]
+luban.runtime = { path = "../libs/runtime" }   # cancellation
+# The system below xlings (design 2026-12-11 §9): its platform constants and what it answers.
+# 0.4.11 (openkal 0.26.3: a channel that carries handles, a unit in the terminal's foreground,
+# a start without a controlling terminal; design O3, O4); 0.4.12 (openkal 0.26.4: output passed
+# as written in raw mode, the terminal's modes kept, the standard streams to hand on; S5); 0.4.13
+# (a program started on streams handed over, a wait that leaves ending to another thread; S4).
+mcpplibs.os = "0.4.14"
+# One start into a sandbox (session family design C1): the hook worker is started through it.
+luban.subos = { path = "../subos" }   # the SubOS subsystem: its model and the one start into a sandbox (luban.subos.confine)
+
+# Every unit but the per-target ones below (design 2026-12-11, principle 20, D26: a target's own
+# code is chosen here, never by the preprocessor).
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/fs/*.cpp*", "src/isolation/*.cpp*", "src/net/*.cpp*",
+           "src/os/*.cpp*", "src/process/*.cpp*", "src/triple/*.cpp*"]
+
+# What the host door will answer for luban.platform:os (the system's conventions are mcpplibs.os', platform.cpp)
+# (src/os/host): one unit per target, the names declared once in src/os/os.cppm.
+[target.linux.build]
+sources = ["src/os/host/posix.cpp", "src/os/host/linux.cpp", "src/os/host/fs_linux.cpp",
+           "src/os/host/network_linux.cpp",
+           "src/os/host/machine_etc_posix.cpp",
+           "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
+           "src/os/host/isolation_linux.cpp", "src/os/host/net_notify_linux.cpp", "src/os/host/root_mount_linux.cpp",
+           "src/os/host/process_posix.cpp", "src/os/host/worker_posix.cpp"]
+
+[target.macos.build]
+sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_macos.cpp",
+           "src/os/host/network_none.cpp",
+           "src/os/host/machine_etc_posix.cpp",
+           "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
+           "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
+           "src/os/host/process_posix.cpp", "src/os/host/worker_posix.cpp"]
+
+# Loopback TCP fixtures use Winsock on Windows (administrator rights are the host door's: base/hostdoor/host).
+# bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
+[target.windows.build]
+sources = ["src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",
+           "src/os/host/network_none.cpp",
+           "src/os/host/machine_etc_none.cpp", "src/os/host/tcp_windows.cpp", "src/os/host/local_socket_windows.cpp",
+           "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
+           "src/os/host/process_windows.cpp", "src/os/host/worker_windows.cpp"]
+ldflags = ["-lws2_32", "-lbcrypt"]
+# Windows' headers as the units read them: no min/max macros, the lean set.
+cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
+
+[target.'cfg(os = "openkal")'.build]
+sources = ["src/os/host/openkal.cpp", "src/os/host/fs_openkal.cpp",
+           "src/os/host/network_none.cpp",
+           "src/os/host/machine_etc_none.cpp", "src/os/host/sockets_openkal.cpp",
+           "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
+           "src/os/host/worker_openkal.cpp"]

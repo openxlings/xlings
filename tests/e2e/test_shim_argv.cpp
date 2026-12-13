@@ -7,7 +7,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 
 import mcpplibs.mtest;
 
@@ -111,7 +111,7 @@ const std::vector<std::string> kHard{
 }  // namespace
 
 E2E ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentReachesTheProgramAsGiven", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-ARGV-INTACT"}, cap::xlings_bin, [] {
-    const fs::path self = xlings::platform::get_executable_path();
+    const fs::path self = luban::platform::get_executable_path();
     const auto program = self.stem().string();
     auto home = probe_home("shim-argv", program, self.parent_path());
     const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
@@ -135,7 +135,7 @@ E2E ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentReach
 // Started where the directory has been removed (a step's scratch directory, gone): xlings read the
 // directory while it started and aborted; the shim now becomes its program with its arguments.
 E2E ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimStartedWhereItsDirectoryIsGoneRunsItsProgram", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
-    const fs::path self = xlings::platform::get_executable_path();
+    const fs::path self = luban::platform::get_executable_path();
     const auto program = self.stem().string();
     auto home = probe_home("shim-gone", program, self.parent_path());
     const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
@@ -155,7 +155,7 @@ E2E ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimS
 }};
 
 E2E ShimArgv__ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax{"ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-SCRIPT-ARGV"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
-    const fs::path self = xlings::platform::get_executable_path();
+    const fs::path self = luban::platform::get_executable_path();
     auto home = probe_home("shim-script", self.stem().string(), self.parent_path());
     const auto installed = home.xlings({"install", "scriptprobe@1.0.0", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();

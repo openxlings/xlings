@@ -2,7 +2,7 @@ module xlings.core.home_health;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import luban.platform;
 import xlings.core.home_config;
 import luban.subos.home_view;
 
@@ -44,7 +44,7 @@ std::optional<nlohmann::json> parse_file(const fs::path& path) {
     std::error_code ec;
     if (!fs::is_regular_file(path, ec)) return std::nullopt;
     try {
-        auto doc = nlohmann::json::parse(platform::read_file_to_string(path.string()), nullptr, false);
+        auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(path.string()), nullptr, false);
         if (doc.is_discarded()) return nlohmann::json(nlohmann::json::value_t::discarded);
         return doc;
     } catch (...) {
@@ -172,7 +172,7 @@ std::expected<Repaired, std::string> repair(const fs::path& home) {
                                         "old ones are in {}", out.kept.filename().string()));
     }
     try {
-        platform::write_file_atomic(path.string(), doc.dump(2) + "\n");
+        luban::platform::write_file_atomic(path.string(), doc.dump(2) + "\n");
     } catch (const std::exception& e) {
         return std::unexpected(std::string("cannot write ") + path.string() + ": " + e.what());
     }

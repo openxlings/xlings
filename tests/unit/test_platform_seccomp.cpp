@@ -3,7 +3,7 @@
 
 
 import std;
-import xlings.platform;
+import luban.platform;
 
 import xlings.test.support.sys;
 import mcpplibs.mwrap.libc;
@@ -23,11 +23,11 @@ namespace cap = xlings::test::cap;
 constexpr bool kFiltered = os::is_linux && (os::ARCH == os::architecture::x86_64 || os::ARCH == os::architecture::aarch64);
 
 UTest SubosSeccomp__TheProgramIsNonEmptyOnSupportedArchitectures{"SubosSeccomp.TheProgramIsNonEmptyOnSupportedArchitectures", [] {
-    auto p = xlings::platform::seccomp::block_terminal_injection();
+    auto p = luban::platform::seccomp::block_terminal_injection();
     if constexpr (kFiltered) {
         expect(fatal(!static_cast<bool>(p.empty())));
         expect(eq(p.size() % 8, 0u));
-        expect(lt(xlings::platform::seccomp::instruction_count(p), 64u));
+        expect(lt(luban::platform::seccomp::instruction_count(p), 64u));
     } else {
         expect(static_cast<bool>(p.empty()));
     }
@@ -39,7 +39,7 @@ UTest SubosSeccomp__AProcessCarryingTheFilterCannotInjectIntoATerminal{"SubosSec
     } else {
         // In a child: install the filter, then try TIOCSTI (and the 64-bit
         // spelling with a high bit set) on stdin, and an unrelated ioctl.
-        const auto program = xlings::platform::seccomp::block_terminal_injection();
+        const auto program = luban::platform::seccomp::block_terminal_injection();
         const int pid = px::fork();
         expect(fatal(ge(pid, 0)));
         if (pid == 0) {
@@ -71,15 +71,15 @@ UTest SubosSeccomp__ExecRemainsBlockedUntilTheSupervisorAllowsOrDeniesIt{"SubosS
         skip("the filter is written for x86_64 and aarch64");
     } else {
         for (bool allow : {false, true}) {
-            auto ctl = xlings::platform::unix_pair();
+            auto ctl = luban::platform::unix_pair();
             expect(fatal(static_cast<bool>(ctl)));
             const int pid = px::fork();
             expect(fatal(ge(pid, 0)));
             if (pid == 0) {
                 px::close((*ctl)[0]);
-                const int listener = xlings::platform::seccomp::exec_listener();
+                const int listener = luban::platform::seccomp::exec_listener();
                 const int fds[] = {listener};
-                (void)xlings::platform::send_message((*ctl)[1], "listener",
+                (void)luban::platform::send_message((*ctl)[1], "listener",
                     listener >= 0 ? std::span<const int>(fds) : std::span<const int>{});
                 if (listener < 0) px::exit_now(77);
                 px::close(listener);
@@ -101,20 +101,20 @@ UTest SubosSeccomp__ExecRemainsBlockedUntilTheSupervisorAllowsOrDeniesIt{"SubosS
                 }
             } cleanup{pid, (*ctl)[0]};
             px::close((*ctl)[1]);
-            xlings::platform::PollFd ready{cleanup.socket};
-            expect(fatal(gt(xlings::platform::poll_fds(std::span(&ready, 1), 2000), 0)));
-            auto msg = xlings::platform::receive_message(cleanup.socket);
+            luban::platform::PollFd ready{cleanup.socket};
+            expect(fatal(gt(luban::platform::poll_fds(std::span(&ready, 1), 2000), 0)));
+            auto msg = luban::platform::receive_message(cleanup.socket);
             expect(fatal(static_cast<bool>(msg)));
             if (msg->fds.empty()) skip((std::ostringstream{} << "kernel cannot install an exec notification filter").str());
             cleanup.listener = msg->fds.front();
-            xlings::platform::PollFd notification{cleanup.listener};
-            expect(fatal(gt(xlings::platform::poll_fds(std::span(&notification, 1), 2000), 0)));
-            auto ex = xlings::platform::seccomp::next_exec(cleanup.listener);
+            luban::platform::PollFd notification{cleanup.listener};
+            expect(fatal(gt(luban::platform::poll_fds(std::span(&notification, 1), 2000), 0)));
+            auto ex = luban::platform::seccomp::next_exec(cleanup.listener);
             expect(fatal(static_cast<bool>(ex)));
             expect(eq(ex->path, "/bin/true"));
             int status = 0;
             expect(fatal(eq(px::waitpid(pid, &status, px::wnohang), 0))) << "exec was released before its audit";
-            expect(fatal(static_cast<bool>(xlings::platform::seccomp::complete_exec(cleanup.listener, ex->id, allow))));
+            expect(fatal(static_cast<bool>(luban::platform::seccomp::complete_exec(cleanup.listener, ex->id, allow))));
             expect(fatal(eq(px::waitpid(pid, &status, 0), pid)));
             cleanup.pid = -1;
             expect(fatal(static_cast<bool>(px::exited(status))));
@@ -127,7 +127,7 @@ UTest SubosSeccomp__OneListenerBlocksBothExecAndDatagramsUntilTheirAuditComplete
         skip("the filter is written for x86_64 and aarch64");
     } else {
         for (bool allowExec : {false, true}) {
-            auto control = xlings::platform::unix_pair();
+            auto control = luban::platform::unix_pair();
             expect(fatal(static_cast<bool>(control)));
             const int pid = px::fork();
             expect(fatal(ge(pid, 0)));
@@ -138,11 +138,11 @@ UTest SubosSeccomp__OneListenerBlocksBothExecAndDatagramsUntilTheirAuditComplete
                 std::jthread helper([&] {
                     const int listener = ready.get();
                     const std::array descriptors{listener};
-                    (void)xlings::platform::send_message((*control)[1], "listener",
+                    (void)luban::platform::send_message((*control)[1], "listener",
                         listener >= 0 ? std::span<const int>(descriptors) : std::span<const int>{});
                     if (listener >= 0) px::close(listener);
                 });
-                const int listener = xlings::platform::net_notify::listener({.network = true, .exec = true});
+                const int listener = luban::platform::net_notify::listener({.network = true, .exec = true});
                 prepared.set_value(listener);
                 helper.join();
                 px::close((*control)[1]);
@@ -164,28 +164,28 @@ UTest SubosSeccomp__OneListenerBlocksBothExecAndDatagramsUntilTheirAuditComplete
                 }
             } cleanup{pid, (*control)[0]};
             px::close((*control)[1]);
-            xlings::platform::PollFd ready{cleanup.channel};
-            expect(fatal(gt(xlings::platform::poll_fds(std::span(&ready, 1), 2000), 0)));
-            const auto handoff = xlings::platform::receive_message(cleanup.channel);
+            luban::platform::PollFd ready{cleanup.channel};
+            expect(fatal(gt(luban::platform::poll_fds(std::span(&ready, 1), 2000), 0)));
+            const auto handoff = luban::platform::receive_message(cleanup.channel);
             expect(fatal(static_cast<bool>(handoff)));
             expect(fatal(eq(handoff->fds.size(), 1u))) << "one combined listener must be installed, with no EBUSY fallback";
             cleanup.listener = handoff->fds.front();
-            for (const auto expected : {xlings::platform::net_notify::Kind::Network, xlings::platform::net_notify::Kind::Exec}) {
-                xlings::platform::PollFd pending{cleanup.listener};
-                expect(fatal(gt(xlings::platform::poll_fds(std::span(&pending, 1), 2000), 0)));
-                const auto notification = xlings::platform::net_notify::next(cleanup.listener);
+            for (const auto expected : {luban::platform::net_notify::Kind::Network, luban::platform::net_notify::Kind::Exec}) {
+                luban::platform::PollFd pending{cleanup.listener};
+                expect(fatal(gt(luban::platform::poll_fds(std::span(&pending, 1), 2000), 0)));
+                const auto notification = luban::platform::net_notify::next(cleanup.listener);
                 expect(fatal(static_cast<bool>(notification)));
                 expect(eq(notification->kind, expected));
                 int status{};
                 expect(fatal(eq(px::waitpid(pid, &status, px::wnohang), 0))) << "the call ran before its audit acknowledgement";
-                if (expected == xlings::platform::net_notify::Kind::Network) {
+                if (expected == luban::platform::net_notify::Kind::Network) {
                     expect(eq(notification->syscall, "sendto"));
                     expect(eq(notification->address, "127.0.0.1"));
                     expect(eq(notification->port, 9u));
                     expect(static_cast<bool>(notification->address_readable));
                 } else expect(eq(notification->execPath, "/bin/true"));
-                expect(fatal(static_cast<bool>(xlings::platform::net_notify::complete(cleanup.listener, notification->id,
-                    expected == xlings::platform::net_notify::Kind::Exec && allowExec))));
+                expect(fatal(static_cast<bool>(luban::platform::net_notify::complete(cleanup.listener, notification->id,
+                    expected == luban::platform::net_notify::Kind::Exec && allowExec))));
             }
             int status{};
             expect(fatal(eq(px::waitpid(pid, &status, 0), pid)));

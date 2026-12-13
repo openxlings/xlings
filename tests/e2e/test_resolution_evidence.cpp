@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.core.config;
-import xlings.libs.sha256;
+import luban.sha.sha256;
 
 import mcpplibs.mtest;
 
@@ -105,13 +105,13 @@ E2E EntryActivationE2E__ARecipeCannotClaimTheSharedEntryInAFreshHome{"EntryActiv
     fs::copy_file(tk::xlings_binary(), entry);
     const auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
-    const auto before = xlings::sha256::hex_file(entry);
+    const auto before = luban::sha256::hex_file(entry);
     expect(fatal(static_cast<bool>(before)));
     const auto result = home.xlings({"install", "fixture:forged@1.0.0", "-y"});
     expect(ne(result.exit_code, 0)) << result.transcript();
     expect(ne(result.transcript().find("only the xlings package"), std::string::npos))
         << result.transcript();
-    expect(eq(xlings::sha256::hex_file(entry), before));
+    expect(eq(luban::sha256::hex_file(entry), before));
     expect(eq(home.xlings({"--version"}).exit_code, 0));
 }};
 

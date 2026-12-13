@@ -4,13 +4,13 @@ import std;
 import mcpplibs.os;
 import luban.compat;
 import xlings.subos.root_etc;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import luban.climodel;
 import nlohmann.json;
 import xlings.i18n;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.stream;
+import luban.platform;
+import luban.platform.stream;
 import luban.subos.home_view;
 import xlings.subos.door;
 import luban.service;
@@ -79,8 +79,8 @@ fs::path home_dir_() {
     // <home>/bin/luban beside <home>/bin/xlings, with <home>/.xlings.json. A
     // carrier's machine (/xlings) and a portable home are such homes.
     std::error_code ec;
-    if (const auto bin = xlings::platform::get_executable_path().parent_path();
-        fs::exists(bin / (xlings::platform::is_windows ? "xlings.exe" : "xlings"), ec)
+    if (const auto bin = luban::platform::get_executable_path().parent_path();
+        fs::exists(bin / (luban::platform::is_windows ? "xlings.exe" : "xlings"), ec)
         && fs::exists(bin.parent_path() / ".xlings.json", ec))
         return bin.parent_path();
     if (const char* u = std::getenv("HOME"); u && *u) return fs::path(u) / ".xlings";
@@ -112,7 +112,7 @@ bool ask_(std::string_view question) {
     return answer == "y" || answer == "Y" || answer == "yes";
 }
 
-bool can_ask_(const Globals& g) { return !g.agent && !g.json && xlings::platform::stdin_is_terminal(); }
+bool can_ask_(const Globals& g) { return !g.agent && !g.json && luban::platform::stdin_is_terminal(); }
 
 // A line typed without being shown (a password): the terminal raw, nothing
 // echoed, backspace honoured, restored however it ends.
@@ -122,7 +122,7 @@ std::string read_hidden_(std::string_view prompt) {
     std::string line;
     std::optional<mcpplibs::os::terminal::raw_mode> saved;
     if (auto entered = mcpplibs::os::terminal::raw_mode::enter()) saved.emplace(std::move(*entered));
-    for (char ch = 0; xlings::platform::read_exact(0, &ch, 1);) {
+    for (char ch = 0; luban::platform::read_exact(0, &ch, 1);) {
         if (ch == '\r' || ch == '\n') break;
         if (ch == 3 || ch == 4) { line.clear(); break; }   // Ctrl-C / Ctrl-D: nothing
         if ((ch == 127 || ch == 8) && !line.empty()) line.pop_back();
@@ -159,7 +159,7 @@ int raw_write_(const fs::path& from, const fs::path& to) {
     }
     out.flush();
     out.close();
-    if (!xlings::platform::sync_file(to)) { std::println(std::cerr, "\nluban: {} did not flush", to.string()); return 1; }
+    if (!luban::platform::sync_file(to)) { std::println(std::cerr, "\nluban: {} did not flush", to.string()); return 1; }
     std::println(std::cerr, "\r  100%  {} written and flushed", human_size_(done));
     return 0;
 }
@@ -174,7 +174,7 @@ std::expected<fs::path, int> source_image_(const svc::Context& c, const std::str
                                            Exported& keep) {
     std::error_code ec;
     if (fs::is_regular_file(source, ec)) return fs::absolute(source);
-    keep.file = fs::temp_directory_path() / std::format("luban-{}-{}{}", source, xlings::platform::get_pid(), ext);
+    keep.file = fs::temp_directory_path() / std::format("luban-{}-{}{}", source, luban::platform::get_pid(), ext);
     auto out = svc::export_environment(c, {.name = source, .file = keep.file});
     if (!out.ok()) return std::unexpected(out.code);
     return keep.file;
@@ -200,7 +200,7 @@ std::optional<std::string> option_(std::span<const std::string> args, std::strin
 
 int write_cmd_(const svc::Context& c, std::span<const std::string> rest, const Globals& g) {
     const bool json = g.json, agent = g.agent, yes = g.yes;
-    if constexpr (!xlings::platform::is_linux) {
+    if constexpr (!luban::platform::is_linux) {
         std::println(std::cerr, "luban: writing a drive is Linux-only in this version -- `luban export <name> x.iso` "
                                 "here, then write the ISO with this system's own drive writer");
         return 1;
@@ -222,7 +222,7 @@ int write_cmd_(const svc::Context& c, std::span<const std::string> rest, const G
                                             human_size_(drive.bytes),
                                             drive.serial != drive.name ? ", serial " + drive.serial : std::string{});
     // Asked before anything is made: the drive is erased.
-    const bool can_ask = !agent && xlings::platform::stdin_is_terminal();
+    const bool can_ask = !agent && luban::platform::stdin_is_terminal();
     const auto given = option_(rest, "--serial");
     if (!can_ask || yes) {
         if (!yes || !given || *given != drive.serial) {
@@ -254,7 +254,7 @@ int write_cmd_(const svc::Context& c, std::span<const std::string> rest, const G
         return raw_write_(*image, drive.dev);
     }
     // Not this user's to write: the one door, recorded.
-    const auto self = xlings::platform::get_executable_path();
+    const auto self = luban::platform::get_executable_path();
     return xlings::subos::door::elevate(luban::subos::HomeView{home_dir_()},
                                          {self.string(), "__write", image->string(), drive.dev.string()},
                                          "luban write: a boot drive");
@@ -265,7 +265,7 @@ int write_cmd_(const svc::Context& c, std::span<const std::string> rest, const G
 // connection on stdin/stdout; it relays to the proxy and back. A proxy that
 // is down refuses that connection -- the machine has no other way out.
 int pipe_(const std::string& host, const std::string& port_text) {
-    namespace net = xlings::platform::network;
+    namespace net = luban::platform::network;
     std::uint16_t port = 0;
     std::from_chars(port_text.data(), port_text.data() + port_text.size(), port);
     auto addresses = net::resolve_proxy(host, port);
@@ -316,23 +316,23 @@ int pipe_(const std::string& host, const std::string& port_text) {
 // socket: qemu runs this per connection (guestfwd ...-cmd:), the connection on
 // stdin/stdout.
 int pipe_unix_(const std::string& socket) {
-    namespace platform = xlings::platform;
-    const int fd = platform::unix_connect_stream(socket);
+    namespace platform = luban::platform;
+    const int fd = luban::platform::unix_connect_stream(socket);
     if (fd < 0) return 1;
     std::array<char, 65536> buf{};
     bool in_open = true;
     for (;;) {
-        std::array<platform::PollFd, 2> p{{{.fd = in_open ? 0 : -1}, {.fd = fd}}};
-        platform::poll_fds(p, -1);
+        std::array<luban::platform::PollFd, 2> p{{{.fd = in_open ? 0 : -1}, {.fd = fd}}};
+        luban::platform::poll_fds(p, -1);
         if (in_open && (p[0].readable || p[0].closed)) {
-            auto n = platform::read_some(0, buf);
+            auto n = luban::platform::read_some(0, buf);
             if (!n || *n == 0) in_open = false;
-            else if (!platform::write_all(fd, std::string_view(buf.data(), *n))) return 0;
+            else if (!luban::platform::write_all(fd, std::string_view(buf.data(), *n))) return 0;
         }
         if (p[1].readable || p[1].closed) {
-            auto n = platform::read_some(fd, buf);
+            auto n = luban::platform::read_some(fd, buf);
             if (!n || *n == 0) return 0;
-            if (!platform::write_all(1, std::string_view(buf.data(), *n))) return 0;
+            if (!luban::platform::write_all(1, std::string_view(buf.data(), *n))) return 0;
         }
     }
 }
@@ -648,7 +648,7 @@ int cmd_new(const svc::Context& c, const Parsed& p, const Globals& g, Renderer& 
                 std::println("  the two did not match; again");
             }
         }
-        if (!password.empty()) o.password_hash = xlings::sha512::crypt(password, xlings::sha512::random_salt());
+        if (!password.empty()) o.password_hash = luban::sha512::crypt(password, luban::sha512::random_salt());
         std::ranges::fill(password, '\0');
         o.no_password = p.flag("--no-password");
     }
@@ -684,7 +684,7 @@ int cmd_run(const svc::Context& c, const Parsed& p, const Globals& g) {
     if (display == "terminal") {
         // A system that starts as a machine (or runs as one) runs it there,
         // with its own kernel -- not in a sandbox beside it.
-        if constexpr (!xlings::platform::is_windows) {
+        if constexpr (!luban::platform::is_windows) {
             const auto settings = svc::read_settings(c.home, p.words[0]);
             if (vm::running(c.home, p.words[0]) || (settings && settings->mode == "machine"))
                 return vm::run(c, p.words[0], p.after, p.option("--user").value_or(""));
@@ -707,7 +707,7 @@ int cmd_run(const svc::Context& c, const Parsed& p, const Globals& g) {
         for (char ch : w) q += ch == '\'' ? std::string("'\\''") : std::string(1, ch);
         command += (command.empty() ? "" : " ") + (plain ? w : q + "'");
     }
-    return xlings::platform::run_argv({app->string(), "--attach", p.words[0], "--app", command});
+    return luban::platform::run_argv({app->string(), "--attach", p.words[0], "--app", command});
 }
 
 // `luban enter <name> --display virtual[=WxH@S]`: its desktop on a virtual
@@ -781,7 +781,7 @@ int cmd_enter(const svc::Context& c, const Parsed& p, const Globals& g) {
     // its console here otherwise, and why.
     if (o.display.empty()) {
         if (auto e = svc::describe(c, target); e && svc::enter_plan(*e).target == "desktop") {
-            const bool shown = !xlings::platform::is_linux || std::getenv("WAYLAND_DISPLAY") || std::getenv("DISPLAY");
+            const bool shown = !luban::platform::is_linux || std::getenv("WAYLAND_DISPLAY") || std::getenv("DISPLAY");
             if (shown && !svc::luban_os_app(c.home).empty()) o.display = "window";
             else if (c.sink)
                 c.sink(svc::notice(std::format("{} shows its desktop in a window; {} -- its console here", target,
@@ -798,7 +798,7 @@ int cmd_enter(const svc::Context& c, const Parsed& p, const Globals& g) {
         }
         std::vector<std::string> argv{app->string(), "--attach", target};
         if (once) argv.insert(argv.end(), {"--desktop", *once});
-        return xlings::platform::run_argv(argv);
+        return luban::platform::run_argv(argv);
     }
     // A machine that is running is entered as the machine it is.
     const auto mode = p.option("--mode").value_or(vm::running(c.home, target) ? std::string("machine") : settings->mode);
@@ -872,7 +872,7 @@ int cmd_status(const svc::Context& c, const Parsed& p, const Globals& g, Rendere
         if (net == "none") network = "none";
         else if (net == "proxy") network = "only its proxy " + in.value("proxy", std::string{});
         else {
-            const auto host = xlings::platform::environment();
+            const auto host = luban::platform::environment();
             const bool machine = e->settings.mode == "machine";
             network = svc::network_line(host, machine ? svc::host_proxy_env(host, svc::kQemuGateway, svc::kQemuNat) : host);
             // Running with what it was started with: a changed host proxy is the next start's.
@@ -1124,7 +1124,7 @@ openas::Actor principal(const Globals& g) {
     if (const char* a = std::getenv("XLINGS_ACTOR"); a && *a)
         if (auto known = openas::parse(a)) return *known;
     if (g.agent) return {openas::Kind::agent, {}, {}};
-    return {xlings::platform::stdin_is_terminal() ? openas::Kind::person : openas::Kind::program, {}, {}};
+    return {luban::platform::stdin_is_terminal() ? openas::Kind::person : openas::Kind::program, {}, {}};
 }
 
 // How the journal knows who it is (openas §2.5): `given` on this command
@@ -1286,7 +1286,7 @@ int interface_(std::span<const std::string> rest, const Globals& g) {
         return fail("the arguments are not a JSON object", "--args '{\"name\": \"box\"}'", 1);
     auto argv = argv_of(*it, args);
     if (!argv) return fail(argv.error(), std::format("luban interface --describe: what {} takes", it->name), 1);
-    std::vector<std::string> child{xlings::platform::get_executable_path().string(), "--agent", "--json"};
+    std::vector<std::string> child{luban::platform::get_executable_path().string(), "--agent", "--json"};
     child.insert(child.end(), argv->begin(), argv->end());
     // Lines as they come, per stream: the verb's own events become envelope
     // lines; its result object is data; anything else is a log line.
@@ -1309,7 +1309,7 @@ int interface_(std::span<const std::string> rest, const Globals& g) {
         }
         line({{"kind", "log"}, {"level", stream == "stderr" ? "warn" : "info"}, {"text", std::string(text)}});
     };
-    const int rc = xlings::platform::stream::run(child, [&](std::string_view stream, std::string_view chunk) {
+    const int rc = luban::platform::stream::run(child, [&](std::string_view stream, std::string_view chunk) {
         auto& buf = pending[std::string(stream)];
         buf.append(chunk);
         for (auto nl = buf.find('\n'); nl != std::string::npos; nl = buf.find('\n')) {
@@ -1489,8 +1489,8 @@ std::string_view to_string(Place p) {
 }
 
 std::string default_carrier() {
-    if constexpr (xlings::platform::is_windows) return "wsl2";
-    else if constexpr (xlings::platform::is_macos) return "vz";
+    if constexpr (luban::platform::is_windows) return "wsl2";
+    else if constexpr (luban::platform::is_macos) return "vz";
     else return {};
 }
 
@@ -1592,12 +1592,12 @@ Drive inspect_drive(const fs::path& dev, const fs::path& sys, const fs::path& mo
 // the session reads and writes, as it would a window's stdin and stdout.
 // Kept for the process's life; the pair's end closes when the stream does.
 std::expected<int, std::string> bus_display_(const std::string& path, const std::string& role) {
-    namespace platform = xlings::platform;
+    namespace platform = luban::platform;
     auto node = luban::xbus::Node::connect({.name = "luban-desktop", .actor = "program:luban-desktop", .telemetry = false});
     if (!node) return std::unexpected("not on the bus: " + node.error());
     auto stream = (*node)->open(path, nlohmann::json{{"role", role}}.dump(), {.window = 8u << 20}, std::chrono::seconds(10));
     if (!stream) return std::unexpected(std::format("cannot open the display {}: {}", path, stream.error().message));
-    auto pair = platform::make_socket_pair();
+    auto pair = luban::platform::make_socket_pair();
     if (!pair) return std::unexpected(std::string("no socket pair for the display"));
     struct Held { std::shared_ptr<luban::xbus::Node> node; luban::xbus::Stream stream; int fd; };
     auto held = std::make_shared<Held>(Held{*node, *stream, (*pair)[1]});
@@ -1609,16 +1609,16 @@ std::expected<int, std::string> bus_display_(const std::string& path, const std:
                 if (held->stream.ended()) break;
                 continue;
             }
-            if (!platform::write_all(held->fd, chunk->bytes)) break;
+            if (!luban::platform::write_all(held->fd, chunk->bytes)) break;
         }
         // The display went: the session reads its end.
-        (void)platform::network::shutdown_write(held->fd);
+        (void)luban::platform::network::shutdown_write(held->fd);
     }).detach();
     // To the display: what the session draws.
     std::thread([held] {
         std::array<char, 1 << 16> buf{};
         for (;;) {
-            auto n = platform::read_some(held->fd, buf);
+            auto n = luban::platform::read_some(held->fd, buf);
             if (!n || *n == 0) break;
             if (!held->stream.write(std::string_view(buf.data(), *n), std::chrono::seconds(30))) break;
         }
@@ -1672,10 +1672,10 @@ int desktop_(const std::vector<std::string>& rest) {
         auto fd = bus_display_(display, role);
         if (!fd) { log(fd.error()); return 1; }
         const std::array<int, 2> stdio{*fd, *fd};
-        xlings::platform::redirect_stdio(stdio);
+        luban::platform::redirect_stdio(stdio);
     }
     if (!socket.empty()) return wlr::bridge({.socket = socket, .log = log, .region = region});
-    auto env = xlings::platform::environment();
+    auto env = luban::platform::environment();
     const auto dirs = wlr::session_dirs(env);
     std::optional<wlr::Session> session;
     if (id == "-") { if (auto all = wlr::sessions(dirs); !all.empty()) session = all.front(); }
@@ -1702,44 +1702,44 @@ int desktop_(const std::vector<std::string>& rest) {
 // 16-bit), as openhal.audio on standard output -- one output stream. Ends
 // when its standard input does (the window went).
 int audio_(const std::vector<std::string>& rest) {
-    namespace platform = xlings::platform;
+    namespace platform = luban::platform;
     namespace audio = openhal::audio;
     const std::filesystem::path fifo = rest.size() > 1 ? rest[1] : "/tmp/luban-audio.pcm";
-    if (!platform::make_fifo(fifo, 0666)) {
+    if (!luban::platform::make_fifo(fifo, 0666)) {
         std::println(std::cerr, "luban __audio: no named pipe at {}", fifo.string());
         return 1;
     }
     // Read and write: no end of it while the sound server comes and goes.
-    const int fd = platform::open_device(fifo);
+    const int fd = luban::platform::open_device(fifo);
     if (fd < 0) {
         std::println(std::cerr, "luban __audio: cannot open {}", fifo.string());
         return 1;
     }
     const audio::Format format{};
-    if (!platform::write_all(1, audio::encode(audio::Open{.stream = 1, .format = format}))) return 0;
+    if (!luban::platform::write_all(1, audio::encode(audio::Open{.stream = 1, .format = format}))) return 0;
     std::array<char, 9600> buf{};      // 50 ms
     std::string carry;                  // a frame cut short, until the rest comes
     for (;;) {
-        std::array<platform::PollFd, 2> p{{{.fd = 0}, {.fd = fd}}};
-        platform::poll_fds(p, 1000);
+        std::array<luban::platform::PollFd, 2> p{{{.fd = 0}, {.fd = fd}}};
+        luban::platform::poll_fds(p, 1000);
         // What the server wrote first, then whether the window is still there.
         if (p[1].readable) {
-            if (auto n = platform::read_some(fd, buf); n && *n > 0) {
+            if (auto n = luban::platform::read_some(fd, buf); n && *n > 0) {
                 carry.append(buf.data(), *n);
                 const auto whole = carry.size() - carry.size() % format.frame_bytes();
                 if (whole > 0) {
-                    if (!platform::write_all(1, audio::encode(audio::Samples{.stream = 1, .bytes = carry.substr(0, whole)}))) break;
+                    if (!luban::platform::write_all(1, audio::encode(audio::Samples{.stream = 1, .bytes = carry.substr(0, whole)}))) break;
                     carry.erase(0, whole);
                 }
             }
         }
         if (p[0].closed || p[0].readable) {
-            auto n = platform::read_some(0, buf);
+            auto n = luban::platform::read_some(0, buf);
             if (!n || *n == 0) break;
         }
     }
     std::vector<int> fds{fd};
-    platform::close_fds(fds);
+    luban::platform::close_fds(fds);
     return 0;
 }
 
@@ -1828,12 +1828,12 @@ int run(int argc, char* argv[]) {
                                          {"actor", g.agent ? "agent" : "cli"}, {"principal", who},
                                          {"principal_source", std::string(principal_source(g))}},
                                     !(inherited && trace == inherited));
-        xlings::platform::set_env_variable("XLINGS_TRACE_ID", trace);
+        luban::platform::set_env_variable("XLINGS_TRACE_ID", trace);
         // What this runs acts as this does (openas §2.5), and names this step
         // as its cause.
-        xlings::platform::set_env_variable("XLINGS_ACTOR", who);
+        luban::platform::set_env_variable("XLINGS_ACTOR", who);
         if (const auto proc = luban::journal::ops::proc(); !proc.empty())
-            xlings::platform::set_env_variable("XLINGS_OPS_PARENT", proc);
+            luban::platform::set_env_variable("XLINGS_OPS_PARENT", proc);
     }
     const int rc = [&]() -> int {
         if (rest.empty()) return overview(c, g);

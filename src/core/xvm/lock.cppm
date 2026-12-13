@@ -2,7 +2,7 @@ export module xlings.core.xvm.lock;
 
 import std;
 
-import xlings.platform;
+import luban.platform;
 
 // Serialize the commands that mutate xlings state.
 //
@@ -121,7 +121,7 @@ private:
 
     void clear_owner_();
 
-    platform::FileLock lock_;
+    luban::platform::FileLock lock_;
     bool held_ { false };
     bool bypassed_ { false };
     bool inherited_ { false };

@@ -1680,6 +1680,7 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 | D68 | 先把依赖理成单向，再导出 Luban | 依赖只朝一个方向：openkal 与 `mcpplibs.os` ← base ← xlings ← Luban；xdesk 只依赖 base。Luban 对 xlings 只经接口 A（`Port`：装包、`store_query`、`scope_vars`、策略、会话；接口的类型在 base），不 import xlings 的模块。按归属搬家：`platform` 的余下给 `mcpplibs.os`（缺口记上游）；宿主之门的客户端（`subos.door`）与外部程序表（`subos.tools`）给 base 的 kit；系统的根（`rootfs`、`root_etc`、`root_check`、`boot`、`edition`、`library_cache`、`located`）、机器镜像（`image`）、载体（`carrier`）与 `src/core/subos` 里根、域、载体的编排给 Luban（X3b、X3e）；`xlings subos` 的隔离命令改为一行提示（X3f）。xlings 自己留下包管理（xim、xvm）、home 与它的格式、作用域与内容表、钩子沙箱（经 `luban.confine`）。xlings 的 GC 与 shim 需要知道的根的引用，改为根登记的引用记录（派生状态），不读根的布局。之后 `luban/DEPENDENCIES.toml` 的 `shared` 层为空，lint 拒绝 Luban import `xlings.*` | 先导出，Luban 按 git 依赖 xlings 的内部模块（边界固化在错误的地方：xlings 改内部会打断 Luban，xlings 也背着环境的实现出 openkal 版本） | 采纳 |
 | D69 | 目录按角色划分，不设 `kits/` | 一个目录说一个角色。base：`specs/`（opensubos，以及迁往 openlifa 之前的 opencaps、opensal、openbus）、`subos/`（opensubos 的实现，base 的核心子系统，一个包 `luban.subos`：实例、清单、策略与对外身份 `luban.subos.*`，进沙箱的唯一入口 `luban.subos.confine`；后端表与网络转发随 X3d 进来）、`hostdoor/`（`client/`、`host/`，一份协议的两端）、`services/`（xbus）、`libs/`（不知道 SubOS、包与机器的库：i18n、term、diag、journal、telemetry、climodel、guard）。luban：`hal/`（openhal 的提供者 openhal-host、openhal-emu，导出为 `luban-os/hal`，D47）、`adapters/`（opensal-wlr）、`libs/`（cursor、imkit、tray），没有 `specs/`。包名就是它的模块的根（`luban.subos`、`luban.i18n`、`luban.term`），不带角色或 kit 的后缀；命名空间区分两个同名的包（`luban.subos` 与 `xlings.subos`，`luban.i18n` 与 `xlings.i18n`），mcpp 按完整的标识链接（UP-C2 已修好）。模块名不变 | 保留 `kits/`：子系统、服务的两端与小库同在一层，目录说不出架构；subos 单独成仓：规范在 base，两个使用者的版本一起走，没有第三个使用者之前多一个发布的协调点 | 采纳 |
 | D70 | 规范在 openlifa 的就从 openlifa 依赖 | openas：删掉 `luban/specs/openas`（0.1.0，过时的副本），改依赖 mcpp-index 的 `openlifa.openas` 0.2.1。openhal：规范迁到 `openlifa/openhal`，0.6 的结构改造（DM3）在那里做，本仓库删除副本，开发期按 git 加提交依赖它（J3）。opensal、openbus、opencaps、openwx 在下一个版本稳定之后再迁（opensal 0.8 的 `Toplevel` 随 J6）；opensal 不归 xdesk：Luban 的窗口、机器与 guest 也说它，放进 xdesk 会让 Luban 构建依赖 xdesk | openas 继续用副本；所有规范现在一起迁（规范还在变时每次改动都跨仓库） | 采纳 |
+| D71–D75 | xlings 只留包管理；Luban 的代码、测试、CI 与通用基础模块拆到 `luban-os` 的仓库，`luban-os` 不依赖 xlings 的代码（补充三） | 导出点在 X3、Y2–Y5 之后；Luban 经 `DEPENDENCIES.toml` 用 xlings 的两层 | 采纳 |
 
 ### 20.5 D22 到 D24：机器（建议）
 
@@ -2881,3 +2882,33 @@ openbus 上，用 C++ 的 concept 与四种手写的编码定义契约。
 
 **不变的。** openkal 不认识设备、不定义驱动接口；平台差异只在 openkal 的实现、openhal 的实现与宿主之门；关键路径与
 两个导出点的条件不变；openhal 0.5 的编码与名字只有 Luban OS 在用，随同一列车改，不留兼容。
+
+## 补充三：xlings 只留包管理，其余拆到 luban-os（2026-12-13）
+
+**为什么补充。** 一次 push 在 Linux 上约 90 分钟墙钟、235 个 job 分钟，大半是 Luban、xdesk、hal 与 base 的构建和
+测试；`mcpp test` 的模式分不开 `tests/unit` 与 `luban/tests/unit`（U1 一行）。两个导出点原来排在 X3 与 Y2–Y5 之后，
+代码在那之前一直在 xlings 的 CI 里。这里把导出提前到现在，并把"导出前做完"的解耦改成"导出时做完"。
+
+**决定。**
+
+| 编号 | 决定 | 取代 |
+|---|---|---|
+| D71 | xlings 仓库没有 Luban 的代码、测试与 CI。Luban 相关的全部在 `luban-os` 下的仓库：base、hal、xdesk、luban、xim-pkgindex-luban，各一条 `eco/split` 与它的第一个 PR | 导出点二在 Y2–Y5、X3 之后（§26.3） |
+| D72 | `luban-os` 的仓库不依赖 xlings 仓库的任何代码：没有 `xlings.*` 的 import、没有指向 xlings 的路径或 git 依赖。Luban 只在运行与测试时用一个 xlings 程序（已发布的版本或 xlings CI 的候选），经它的命令、JSON 事件与 `Port` | `luban/DEPENDENCIES.toml` 的 `base`、`shared` 两层 |
+| D73 | 通用的基础模块归 base：`modules/platform` → `base/platform`（`luban.platform`），`modules/libs` → `base/libs/{sha,elfread,http}`，`modules/runtime` → `base/libs/runtime`；测试的通用部分（临时目录、程序、系统绑定）→ `base/libs/testkit`（`luban.testkit`）。xlings 与 Luban 都用的 SubOS 部分归 base 的 `luban.subos`：系统根的格式（`root_etc`、`rootfs`、`root_check`、`library_cache`、`edition`、`boot`、`located`）、外部程序的表（`tools`）、宿主之门的客户端（`door`）、镜像与载体（`image`、`carrier`：`root` 档位在没有 Linux 内核的宿主上的后端） | 平台模块"迁往 `mcpplibs.os` 与宿主之门"在本轮之后（D65）；载体随 Luban 的机器（D65 的一部分） |
+| D74 | 只有一边用的随那一边：xlings 的包、索引、仓库、会话、作用域与它的话；Luban 的话（`luban.words`）、系统的服务、机器与桌面。Luban 经 `Port` 取会话与仓库的回答，不 import `xlings.store`、`xlings.subos.session` | Y1 余下的部分 |
+| D75 | 依赖方向：openkal 与 mcpp-index 的库 → base → {xlings、hal} → {xdesk、luban}。xlings 按 git 加 `eco/split` 依赖 base，稳定后按版本；hal、xdesk、luban 同样依赖 base 与 hal。跨仓库的联调由每个仓库 CI 里的"依赖方分支"作业与每晚的定时运行承担 | 导出前在一棵树里联调 |
+
+**任务。**
+
+| 任务 | 内容 | 依赖 | 完成的标志 |
+|---|---|---|---|
+| Z0 | 本补充；U1 一行与 UP-C3 记"拆仓库解决" | — | 已写 |
+| Z1 | 在 xlings 分支上把 D73 的模块移进 `base/`，改名为 `luban.*`，所有使用者改 import；lint 的路径随之改 | — | 全量构建、lint、现有用例不变 |
+| Z2 | Luban 不再 import `xlings.*`：话（D74）、会话与仓库经 `Port`、测试只用 `luban.testkit` 与自己的支持库；`luban/DEPENDENCIES.toml` 删除 | Z1 | `grep 'import xlings' luban/ base/` 为空；Luban 的构建与用例在 `LUBAN_CI=on` 下通过 |
+| Z3 | 带历史导出：`base/` → `luban-os/base`，`luban/hal` → `luban-os/hal`，`luban/xdesk` → `luban-os/xdesk`，其余 `luban/`、`docs/luban`、Luban 的测试、工具与工作流 → `luban-os/luban`；各自的清单（工作区、依赖改为 git 加分支）、`AGENTS.md`、README、lint、CI；各开第一个 PR | Z2 | 四个仓库的 CI 在三个系统上通过 |
+| Z4 | xlings 删除 `base/`、`luban/` 与 Luban 的测试、作业、发布步骤（归档不再带 `bin/luban`）、`docs/luban`；按 git 加分支依赖 base；文档与 `AGENTS.md` 改写 | Z3 | xlings 的 CI 没有 Luban 的作业并全部通过 |
+| Z5 | 联调：luban 的 CI 取 xlings CI 的候选程序跑 Luban 的 e2e；base 的 CI 有构建 xlings 分支的作业；结论写回本节 | Z3、Z4 | 两条线各通过一次 |
+
+**仍然不变的。** 规范归 openlifa（D41、D70）；包名是模块的根（D69）；Luban OS 的发布暂停（§3.6），恢复时由
+`luban-os/luban` 发布。

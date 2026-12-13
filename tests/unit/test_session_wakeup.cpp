@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.platform;
+import luban.platform;
 import xlings.subos.session;
 import xlings.subos.session.wire;
 import luban.subos.policy;
@@ -40,7 +40,7 @@ struct Init {
         for (const auto& [k, v] : tk::inherited_env())
             if (!k.starts_with("XLINGS_SESSION_")) s.env.emplace_back(k, v);
         s.env.emplace_back(std::string(session::kTtlEnv), "0");
-        s.carry_streams.push_back(xlings::platform::stream_of_descriptor(xlings::platform::open_null()));
+        s.carry_streams.push_back(luban::platform::stream_of_descriptor(luban::platform::open_null()));
         auto launched = luban::subos::confine::start(std::move(s));
         if (!launched) throw std::runtime_error("cannot start session-init: " + launched.error());
         started = std::make_shared<luban::subos::confine::Started>(std::move(*launched));
@@ -63,9 +63,9 @@ struct Init {
     }
 
     bool exec(int id, std::vector<std::string> argv) const {
-        const auto a = xlings::platform::stream_of_descriptor(xlings::platform::open_null());
-        const auto b = xlings::platform::stream_of_descriptor(xlings::platform::open_null());
-        const auto c = xlings::platform::stream_of_descriptor(xlings::platform::open_null());
+        const auto a = luban::platform::stream_of_descriptor(luban::platform::open_null());
+        const auto b = luban::platform::stream_of_descriptor(luban::platform::open_null());
+        const auto c = luban::platform::stream_of_descriptor(luban::platform::open_null());
         const ch::stream* stdio[] = {&a, &b, &c};
         return wire::send(started->channel(), Json{{"op", "exec"}, {"id", id}, {"argv", argv}, {"cwd", "/"}}, stdio);
     }
@@ -75,28 +75,28 @@ struct Init {
 
 UTest SessionMessages__PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation{"SessionMessages.PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTruncation", tag{"area:subos"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux sequenced packet sockets").str());
-    const auto sockets = xlings::platform::unix_pair();
-    const auto pipe = xlings::platform::make_pipe();
+    const auto sockets = luban::platform::unix_pair();
+    const auto pipe = luban::platform::make_pipe();
     expect(fatal(static_cast<bool>(sockets)));
     expect(fatal(static_cast<bool>(pipe)));
     struct Close {
         std::vector<int> fds;
-        ~Close() { xlings::platform::close_fds(fds); }
+        ~Close() { luban::platform::close_fds(fds); }
     } channels{{(*sockets)[0], (*sockets)[1], (*pipe)[0], (*pipe)[1]}};
-    expect(fatal(static_cast<bool>(xlings::platform::write_fd((*pipe)[1], "marker"))));
+    expect(fatal(static_cast<bool>(luban::platform::write_fd((*pipe)[1], "marker"))));
     const int descriptor[]{(*pipe)[0]};
-    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "small", descriptor))));
+    expect(fatal(static_cast<bool>(luban::platform::send_message((*sockets)[0], "small", descriptor))));
     const std::string large(64 * 1024, 'x');
-    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], large))));
-    auto first = xlings::platform::receive_message((*sockets)[1]);
+    expect(fatal(static_cast<bool>(luban::platform::send_message((*sockets)[0], large))));
+    auto first = luban::platform::receive_message((*sockets)[1]);
     expect(fatal(static_cast<bool>(first)));
     expect(eq(first->data, "small"));
     expect(fatal(eq(first->fds.size(), 1)));
     Close received{first->fds};
     char marker[6];
-    expect(fatal(static_cast<bool>(xlings::platform::read_exact(first->fds[0], marker, sizeof(marker)))));
+    expect(fatal(static_cast<bool>(luban::platform::read_exact(first->fds[0], marker, sizeof(marker)))));
     expect(eq(std::string(marker, sizeof(marker)), "marker"));
-    const auto second = xlings::platform::receive_message((*sockets)[1]);
+    const auto second = luban::platform::receive_message((*sockets)[1]);
     expect(fatal(static_cast<bool>(second)));
     expect(eq(second->data, large));
     const auto fdCount = [] {
@@ -106,15 +106,15 @@ UTest SessionMessages__PacketSizingPreservesBoundariesAndDescriptorsAndRejectsTr
     };
     const auto before = fdCount();
     for (int i = 0; i != 16; ++i) {
-        expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "too large", descriptor))));
-        expect(!static_cast<bool>(xlings::platform::receive_message((*sockets)[1], 4)));
+        expect(fatal(static_cast<bool>(luban::platform::send_message((*sockets)[0], "too large", descriptor))));
+        expect(!static_cast<bool>(luban::platform::receive_message((*sockets)[1], 4)));
     }
     const std::vector<int> tooMany(9, (*pipe)[0]);
-    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "fds", tooMany))));
-    expect(!static_cast<bool>(xlings::platform::receive_message((*sockets)[1])));
+    expect(fatal(static_cast<bool>(luban::platform::send_message((*sockets)[0], "fds", tooMany))));
+    expect(!static_cast<bool>(luban::platform::receive_message((*sockets)[1])));
     expect(eq(fdCount(), before));
-    expect(fatal(static_cast<bool>(xlings::platform::send_message((*sockets)[0], "last"))));
-    const auto last = xlings::platform::receive_message((*sockets)[1]);
+    expect(fatal(static_cast<bool>(luban::platform::send_message((*sockets)[0], "last"))));
+    const auto last = luban::platform::receive_message((*sockets)[1]);
     expect(fatal(static_cast<bool>(last)));
     expect(eq(last->data, "last"));
 }};
@@ -182,7 +182,7 @@ UTest SessionWakeup__JoinedChildrenReportCompletionSignalsAndExecFailureImmediat
     const auto signaled = init.reply(150);
     expect(fatal(static_cast<bool>(signaled)));
     expect(eq((*signaled)["id"], 2));
-    expect(eq((*signaled)["signal"], xlings::platform::sig::terminate));
+    expect(eq((*signaled)["signal"], luban::platform::sig::terminate));
 
     expect(fatal(static_cast<bool>(init.exec(3, {"/xlings-wakeup-test/no-such-program"}))));
     const auto failure = init.reply(2000);

@@ -23,8 +23,8 @@ import xlings.core.xim.downloader;
 import xlings.core.xim.archives;
 import xlings.core.xim.completion_adapters;
 import xlings.core.log;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import xlings.core.config;
 import xlings.core.view.scope;
 import xlings.core.home;
@@ -55,7 +55,7 @@ import xlings.core.xvm.commands;
 import xlings.core.xvm.shim;
 import xlings.core.xim.libxpkg.types.script;
 import xlings.core.xim.libxpkg.types.subos;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 import luban.subos.home_view;
 
 namespace xlings::xim {
@@ -778,7 +778,7 @@ std::expected<void, std::string> cleanup_removed_xvm_program_artifacts(
         if (xvm::has_usable_workspace_version(currentDb, installed, target)) {
             continue;
         }
-        const std::string_view shimExtension = platform::exe_suffix();
+        const std::string_view shimExtension = luban::platform::exe_suffix();
         std::string shimName = target;
         if (!shimExtension.empty() && !shimName.ends_with(shimExtension)) {
             shimName += shimExtension;
@@ -919,7 +919,7 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus,
                                 const std::string& name) {
     ExtractOptions options;
-    options.copyFileSymlinksWhenUnavailable = platform::is_windows;
+    options.copyFileSymlinksWhenUnavailable = luban::platform::is_windows;
     if (onStatus) {
         options.onProgress = [&onStatus, name](const ExtractProgress& p) {
             const auto fraction = static_cast<float>(p.consumed) / static_cast<float>(p.total);
@@ -938,7 +938,7 @@ ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>&
 std::filesystem::path hook_log_path_(std::string_view coordinate,
                                      std::string_view version,
                                      std::string_view hook) {
-    if (!platform::is_tui_mode()) {
+    if (!luban::platform::is_tui_mode()) {
         if (log::get_level() <= log::Level::Debug) return {};
         if (const char* e = std::getenv("XLINGS_HOOK_OUTPUT");
             e && std::string_view(e) == "inherit") {
@@ -1324,7 +1324,7 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
                                       {"libdirs", dep.libdirs},
                                       {"source", dep.source}});
         }
-        platform::write_file_atomic(path.string(), record.dump(2) + "\n");
+        luban::platform::write_file_atomic(path.string(), record.dump(2) + "\n");
         return {};
     } catch (const std::exception& error) {
         return std::unexpected("cannot record payload resolution: " + std::string(error.what()));
@@ -1398,7 +1398,7 @@ uninstall_xpkg_file_(const std::filesystem::path& indexPkgFile, const std::files
     // succeeding silently.
     std::string text;
     try {
-        text = platform::read_file_to_string(kept.string());
+        text = luban::platform::read_file_to_string(kept.string());
     } catch (const std::exception& e) {
         return std::unexpected(std::format("cannot read the kept recipe at {}: {}", kept.string(), e.what()));
     }
@@ -1424,7 +1424,7 @@ bool is_archive_(const std::filesystem::path& path) {
 }
 
 std::string detect_arch_() {
-    return std::string(xlings::platform::build_arch());
+    return std::string(luban::platform::build_arch());
 }
 
 std::string default_res_server_() {
@@ -1582,7 +1582,7 @@ std::filesystem::path private_stage_dir_(const std::filesystem::path& runtimeDir
     }
     if (sanitized.empty()) sanitized = "pkg";
     return runtimeDir / ".stage"
-        / std::format("{}-{}", sanitized, platform::get_pid());
+        / std::format("{}-{}", sanitized, luban::platform::get_pid());
 }
 
 // spec "3": the download's content in `installDir` before install() runs
@@ -1748,7 +1748,7 @@ load_workspace_file_checked_(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) return std::nullopt;
     try {
-        auto content = platform::read_file_to_string(path.string());
+        auto content = luban::platform::read_file_to_string(path.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
         if (json.is_discarded() || !json.is_object()) return std::nullopt;
         if (!json.contains("workspace") || !json["workspace"].is_object())
@@ -1777,7 +1777,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
             auto subosRoot = view::ProjectPlace{projectRoot}.environments();
             std::error_code ec;
             if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
-                for (auto& entry : platform::dir_entries(subosRoot)) {
+                for (auto& entry : luban::platform::dir_entries(subosRoot)) {
                     if (entry.is_directory()) {
                         push(entry.path() / ".xlings.json");
                     }
@@ -1789,7 +1789,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
     auto subosRoot = ::luban::subos::HomeView{Config::paths().homeDir}.subos_root();
     std::error_code ec;
     if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
-        for (auto& entry : platform::dir_entries(subosRoot)) {
+        for (auto& entry : luban::platform::dir_entries(subosRoot)) {
             if (entry.is_directory()) {
                 auto name = entry.path().filename().string();
                 if (name != "current") {
@@ -1830,7 +1830,7 @@ std::vector<std::string> views_choosing(const std::string& target, const std::st
         nlohmann::json config;
         try {
             if (!fs::is_regular_file(view / ".xlings.json", ec)) continue;
-            config = nlohmann::json::parse(platform::read_file_to_string((view / ".xlings.json").string()), nullptr, false);
+            config = nlohmann::json::parse(luban::platform::read_file_to_string((view / ".xlings.json").string()), nullptr, false);
         } catch (...) {
             continue;
         }
@@ -2050,9 +2050,9 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
         Config::workspace_mut() = beforeWorkspace;
         Config::workspace_installed_mut() = beforeInstalled;
         try {
-            platform::write_file_atomic(versionPath.string(), oldVersions->dump(2));
+            luban::platform::write_file_atomic(versionPath.string(), oldVersions->dump(2));
             if (workspacePath != versionPath)
-                platform::write_file_atomic(workspacePath.string(), oldWorkspace->dump(2));
+                luban::platform::write_file_atomic(workspacePath.string(), oldWorkspace->dump(2));
         } catch (const std::exception& rollback) {
             failure += "; metadata rollback failed: " + std::string(rollback.what());
         }
@@ -2114,7 +2114,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
         // question nobody was asked. The sysroot may still answer it.
         fresh[std::string(mf::BLOCK)] = mf::describe_block(
             subosDir, fresh, std::format("xlings {}", Info::VERSION),
-            platform::host_glibc_version());
+            luban::platform::host_glibc_version());
         doc = std::move(fresh);
     }
     if (!doc->contains(std::string(mf::BLOCK))
@@ -2125,7 +2125,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
         // glibc@2.39 right here and were being declared glibc@2.44.
         (*doc)[std::string(mf::BLOCK)] = mf::describe_block(
             subosDir, *doc, std::format("xlings {}", Info::VERSION),
-            platform::host_glibc_version());
+            luban::platform::host_glibc_version());
     }
 
     // C1 -- the subos layer's "exactly one", for the case where nothing else
@@ -2309,7 +2309,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
     }
 
     try {
-        platform::write_string_to_file(docPath.string(), doc->dump(2));
+        luban::platform::write_string_to_file(docPath.string(), doc->dump(2));
     } catch (const std::exception& e) {
         return std::unexpected(std::format("[xim] failed to write {}: {}", docPath.string(), e.what()));
     }
@@ -2527,9 +2527,9 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         Config::workspace_mut() = workspaceBefore;
         Config::workspace_installed_mut() = installedBefore;
         try {
-            platform::write_file_atomic(versionPath.string(), oldVersionDocument->dump(2));
+            luban::platform::write_file_atomic(versionPath.string(), oldVersionDocument->dump(2));
             if (workspacePath != versionPath)
-                platform::write_file_atomic(workspacePath.string(), oldWorkspaceDocument->dump(2));
+                luban::platform::write_file_atomic(workspacePath.string(), oldWorkspaceDocument->dump(2));
         } catch (const std::exception& error) {
             failure += "; metadata rollback failed: " + std::string(error.what());
         }
@@ -2573,10 +2573,10 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             resolve_xpkg_filesystem_effect(effectDb, effectWorkspace, effect);
         if (!resolved || !resolved->active || !xvm::is_xlings_binary(resolved->target))
             continue;
-        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(platform::exe_suffix()));
+        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
         auto sourceName = resolved->sourceName;
-        if (!sourceName.ends_with(platform::exe_suffix()))
-            sourceName += platform::exe_suffix();
+        if (!sourceName.ends_with(luban::platform::exe_suffix()))
+            sourceName += luban::platform::exe_suffix();
         const auto source = std::filesystem::path(resolved->path) / sourceName;
         if (std::filesystem::exists(source) &&
             !xself::replace_entry_binary(source, entry, resolved->target + "@" + effect.version,
@@ -2606,7 +2606,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
 // failure is the node's, E_FOREIGN_MACHINE; nothing is registered.
 std::optional<std::string> foreign_machine_(const PlanNode& node, const std::filesystem::path& dataDir,
                                             mcpplibs::xpkg::PackageExecutor& executor, bool useAfterInstall) {
-    if constexpr (!platform::is_linux) return std::nullopt;
+    if constexpr (!luban::platform::is_linux) return std::nullopt;
     const auto payload = node_payload_path(node, dataDir);
     auto registration = normalize_xpkg_registration_plan(
         node, executor.xvm_operations(),
@@ -2826,7 +2826,7 @@ archive_task_for(const PlanNode& node, const mcpplibs::xpkg::Package& pkg, std::
     return std::optional<DownloadTask>(std::move(task));
 }
 
-std::expected<void, std::string> Installer::execute(const InstallPlan& requestedPlan, const DownloaderConfig& dlConfig, std::function<void(const InstallStatus&)> onStatus, InstallRequestHandler onInstallRequests, DownloadProgressSink onProgressState, CancellationToken* cancel, bool useAfterInstall, bool reconfig) {
+std::expected<void, std::string> Installer::execute(const InstallPlan& requestedPlan, const DownloaderConfig& dlConfig, std::function<void(const InstallStatus&)> onStatus, InstallRequestHandler onInstallRequests, DownloadProgressSink onProgressState, luban::runtime::CancellationToken* cancel, bool useAfterInstall, bool reconfig) {
 
     auto plan = requestedPlan;
     if (plan.has_errors()) {
@@ -2957,7 +2957,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             if (node.isSystemPM || node.pkgType == 3 || !node.borrowedPayload.empty()) continue;
             const auto local = node_payload_path(node, dataDir);
             std::error_code ec;
-            if (const auto target = platform::dir_link_target(local)) {
+            if (const auto target = luban::platform::dir_link_target(local)) {
                 if (!fs::exists(local, ec)) {
                     log::info("{}@{}: its upstream payload is gone; installing it here", node.name, node.version);
                     fs::remove(local, ec);
@@ -2975,7 +2975,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 if (!complete(candidate, node.revision)) continue;
                 fs::create_directories(local.parent_path(), ec);
                 std::string why;
-                if (!platform::create_dir_link(candidate, local, why)) {
+                if (!luban::platform::create_dir_link(candidate, local, why)) {
                     log::debug("{}@{}: cannot link {} ({}); installing it here", node.name, node.version,
                                candidate.string(), why);
                     break;
@@ -3252,7 +3252,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // a recipe of spec 1 or 2 that imports an index lib, whose import
             // then answers with a stub. In spec 3 the import is an error, and
             // a recipe importing none has nothing to miss.
-            const auto text = platform::read_file_to_string(node.pkgFile.string());
+            const auto text = luban::platform::read_file_to_string(node.pkgFile.string());
             const bool importsLib = mcpplibs::xpkg::recipe_code(text).find("import(") != std::string::npos
                 && text.find("xim.pkgindex.") != std::string::npos;
             if (importsLib && mcpplibs::xpkg::declared_spec(text).value_or("1") != "3") {
@@ -3305,7 +3305,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // them. A home whose links cannot be made binds by path, as before.
         std::optional<std::string> scopeFamily;
         bool scopeBinding = false;
-        if constexpr (platform::is_linux) {
+        if constexpr (luban::platform::is_linux) {
             if (std::ranges::any_of(node.runtime_deps, [&](const std::string& spec) {
                     const auto* d = detail_::dep_node_for_(plan, node, spec);
                     return d && abi::is_runtime(d->name);
@@ -3392,7 +3392,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     const auto family = provider ? abi::family_of(*provider) : std::nullopt;
                     const auto tag = family ? family->tag
                                    : scopeFamily ? *scopeFamily
-                                   : std::format("linux-{}-glibc", platform::build_arch());
+                                   : std::format("linux-{}-glibc", luban::platform::build_arch());
                     const auto via = abi::dir(Config::paths().homeDir, tag);
                     if (provider && (family || abi::is_cxx_runtime(depNode.name))) {
                         r.libdirs = {via.string()};
@@ -3451,7 +3451,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                         const auto provider = abi::provider_at(dep.name, dep.version, dep.install_dir);
                         const auto family = provider ? abi::family_of(*provider) : std::nullopt;
                         const auto tag = family ? family->tag
-                                       : std::format("linux-{}-glibc", platform::build_arch());
+                                       : std::format("linux-{}-glibc", luban::platform::build_arch());
                         const auto via = abi::dir(Config::paths().homeDir, tag);
                         dep.source = "scope";
                         dep.libdirs = {via.string()};
@@ -3968,17 +3968,17 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                         : '_';
                 }
                 auto envKey = "XLINGS_BUILDDEP_" + upper + "_PATH";
-                platform::set_env_variable(envKey, bdDir.string());
+                luban::platform::set_env_variable(envKey, bdDir.string());
                 setEnvKeys.push_back(envKey);
                 auto bdBin = (bdDir / "bin").string();
                 if (std::filesystem::exists(bdDir / "bin")) {
-                    newPath = bdBin + std::string(1, platform::path_separator()) + newPath;
+                    newPath = bdBin + std::string(1, luban::platform::path_separator()) + newPath;
                 }
                 log::debug("[{}] build_dep {} -> {} (env {})",
                            node.name, bd, bdDir.string(), envKey);
             }
             if (!setEnvKeys.empty()) {
-                platform::set_env_variable("PATH", newPath);
+                luban::platform::set_env_variable("PATH", newPath);
             }
 
             // The commands the hook runs write to a log, not to the
@@ -3999,9 +3999,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
 
             // Restore env regardless of hook outcome
             if (!setEnvKeys.empty()) {
-                platform::set_env_variable("PATH", oldPath);
+                luban::platform::set_env_variable("PATH", oldPath);
                 for (auto& k : setEnvKeys) {
-                    platform::set_env_variable(k, "");
+                    luban::platform::set_env_variable(k, "");
                 }
             }
 
@@ -4203,17 +4203,17 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             auto binDir = ctx.bin_dir.string();
             auto curPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
             if (!binDir.empty() && curPath.find(binDir) == std::string::npos) {
-                platform::set_env_variable("PATH",
-                    binDir + std::string(1, platform::path_separator()) + curPath);
-                curPath = binDir + std::string(1, platform::path_separator()) + curPath;
+                luban::platform::set_env_variable("PATH",
+                    binDir + std::string(1, luban::platform::path_separator()) + curPath);
+                curPath = binDir + std::string(1, luban::platform::path_separator()) + curPath;
             }
             // The patchelf this plan installs is the one the later nodes are
             // relocated with -- from its payload, since a home that was
             // never initialised has no shim for it. (One the user removed
             // is not used: only this plan's.)
             if (node.name == "patchelf" && std::filesystem::is_regular_file(ctx.install_dir / "bin" / "patchelf")) {
-                platform::set_env_variable("PATH", (ctx.install_dir / "bin").string()
-                    + std::string(1, platform::path_separator()) + curPath);
+                luban::platform::set_env_variable("PATH", (ctx.install_dir / "bin").string()
+                    + std::string(1, luban::platform::path_separator()) + curPath);
             }
             // elfpatch decides what would change before it looks for a tool
             // (design 2026-11-27 §9.3, libxpkg 0.0.68): files to relocate and
@@ -4513,7 +4513,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // A toolchain bound through them starts, whether or not anything
         // installed after it had a runtime dep. Inside a root they are its
         // generation's, never switched from here.
-        if constexpr (platform::is_linux) {
+        if constexpr (luban::platform::is_linux) {
             const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
             if (abi::is_runtime(node.name) && !(rootInstance && *rootInstance))
                 if (auto refreshed = abi::refresh(Config::paths().homeDir, std::format("install {}", node.name)))
@@ -5088,7 +5088,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             }
             if (changed) {
                 try {
-                    platform::write_string_to_file(
+                    luban::platform::write_string_to_file(
                         mf::config_path(artifactSubosDir).string(),
                         doc->dump(2));
                 } catch (const std::exception& e) {
@@ -5204,13 +5204,13 @@ namespace xlings::xim {
 
 bool patchelf_reachable() {
     namespace fs = std::filesystem;
-    if constexpr (!platform::is_linux) return true;
+    if constexpr (!luban::platform::is_linux) return true;
     std::error_code ec;
     if (fs::exists(Config::paths().binDir / "patchelf", ec)) return true;
     const char* path = std::getenv("PATH");
     std::string_view rest = path ? path : "";
     while (!rest.empty()) {
-        const auto c = rest.find(platform::path_separator());
+        const auto c = rest.find(luban::platform::path_separator());
         const auto dir = rest.substr(0, c);
         if (!dir.empty() && fs::exists(fs::path(std::string(dir)) / "patchelf", ec)) return true;
         if (c == std::string_view::npos) break;

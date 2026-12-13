@@ -3,8 +3,8 @@ module;
 export module xlings.core.elf_same_source;
 
 import std;
-import xlings.platform;
-import xlings.libs.elfread;
+import luban.platform;
+import luban.elfread;
 import xlings.core.log;
 import xlings.core.version_order;
 
@@ -472,7 +472,7 @@ inline std::string locate_patchelf(const std::filesystem::path& scanned) {
     // No payload in this store. Fall back so that an older home stays
     // verifiable, and say so -- landing here means the fields are being read
     // by a tool that did not write them.
-    auto [rc, out] = platform::run_command_capture(
+    auto [rc, out] = luban::platform::run_command_capture(
         "command -v patchelf 2>/dev/null");
     if (rc != 0) return {};
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
@@ -508,7 +508,7 @@ inline bool is_nested_store_root_(const std::filesystem::path& dir) {
 
 // Every ELF under DIR whose loader and libc come from different payloads.
 //
-// Reads the two fields in-process (see xlings.libs.elfread), which is what
+// Reads the two fields in-process (see luban.elfread), which is what
 // makes this affordable to run over a whole store: the previous reader forked
 // `patchelf` twice per ELF through a shell and patchelf read each file in full,
 // so a single pass over a real 73 GB home moved 56.54 GB and took two minutes.
@@ -559,7 +559,7 @@ scan_payload_report(const std::filesystem::path& dir) {
 
         if (!it->is_regular_file(ec) || it->is_symlink(ec)) continue;
 
-        auto info = elfread::read(it->path());
+        auto info = luban::elfread::read(it->path());
         if (!info) continue;                    // not an ELF we can read
         if (info->interpreter.empty()) continue; // library or static: nothing to pair
 

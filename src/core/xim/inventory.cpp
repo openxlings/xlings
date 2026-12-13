@@ -11,7 +11,7 @@ import xlings.core.xvm.bindings;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.types;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::xim {
 
@@ -564,14 +564,14 @@ std::vector<InstalledPackageRecord> assemble_inventory(const xvm::VersionDB& db,
     if (includePayloadOnly) for (const auto& storeRoot : storeRoots) {
         std::error_code ec;
         if (!std::filesystem::is_directory(storeRoot, ec)) continue;
-        for (const auto& packageDir : platform::dir_entries(storeRoot)) {
+        for (const auto& packageDir : luban::platform::dir_entries(storeRoot)) {
             if (!packageDir.is_directory(ec)) continue;
             const auto storeName = packageDir.path().filename().string();
             const auto [namespaceName, name] =
                 identity_from_store_name(storeName);
             if (!identity_matches(namespaceName, name, filter, match)) continue;
             for (const auto& versionDir :
-                    platform::dir_entries(packageDir.path())) {
+                    luban::platform::dir_entries(packageDir.path())) {
                 if (!versionDir.is_directory(ec)) continue;
                 trace_payload_visit(trace, versionDir.path());
                 const auto stamped = std::filesystem::is_regular_file(

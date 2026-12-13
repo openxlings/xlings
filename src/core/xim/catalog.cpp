@@ -10,8 +10,8 @@ import xlings.core.xim.index;
 import xlings.core.xim.repo;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.semver;
-import xlings.platform.target;
-import xlings.platform;
+import luban.platform.target;
+import luban.platform;
 import nlohmann.json;
 
 namespace xlings::xim {
@@ -396,7 +396,7 @@ resolve_local_coordinate(const PackageCatalog& catalog,
                          std::string_view coordinate) {
     if (!catalog.is_loaded() || coordinate.empty()) return std::nullopt;
     auto resolved = catalog.resolve_target(
-        std::string(coordinate), std::string(platform::build_os()));
+        std::string(coordinate), std::string(luban::platform::build_os()));
     if (!resolved) return std::nullopt;
     return std::move(*resolved);
 }
@@ -717,7 +717,7 @@ std::vector<std::string> reserved_namespaces(const std::filesystem::path& indexD
     const auto file = indexDir / "index-compat.json";
     std::error_code ec;
     if (!std::filesystem::is_regular_file(file, ec)) return out;
-    const auto j = nlohmann::json::parse(platform::read_file_to_string(file.string()), nullptr, false);
+    const auto j = nlohmann::json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
     if (!j.is_object() || !j.contains("namespaces") || !j["namespaces"].is_object()) return out;
     for (const auto& ns : j["namespaces"].value("reserved", nlohmann::json::array()))
         if (ns.is_string() && !ns.get<std::string>().empty()) out.push_back(ns.get<std::string>());

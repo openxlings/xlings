@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
-import xlings.libs.elfread;
+import luban.elfread;
 import nlohmann.json;
 import luban.subos.home_view;
 
@@ -19,7 +19,7 @@ using Json = nlohmann::json;
 E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage{"DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage", tag{"area:subos"}, tag{"medium"}, clause{"DOM-BUILD-INSIDE"}, clause{"DOM-PREFIX"}, clause{"DOM-LAYOUTS"}, clause{"DOM-SOURCE"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:DOM-BUILD-INSIDE"}, clause{"isolation:DOM-PREFIX"}, clause{"isolation:DOM-LAYOUTS"}, clause{"isolation:DOM-SOURCE"}, clause{"isolation:HOME-LAYER-RESOLVE"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
-    const auto executable = xlings::elfread::read(tk::xlings_binary());
+    const auto executable = luban::elfread::read(tk::xlings_binary());
     if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "image export requires the static release binary").str());
     auto owner = tk::Home::isolated("domain-source-producer");
     const auto source = owner.root() / "source";
@@ -139,7 +139,7 @@ E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage{"
 
 E2E RootExport__OwnsBorrowedClosureAndOmitsOtherScopeVersions{"RootExport.OwnsBorrowedClosureAndOmitsOtherScopeVersions", tag{"area:subos"}, tag{"medium"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux root export").str());
-    const auto executable = xlings::elfread::read(tk::xlings_binary());
+    const auto executable = luban::elfread::read(tk::xlings_binary());
     if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "image export requires the static release binary").str());
     auto owner = tk::Home::isolated("mixed-source-export");
     fs::create_directories(owner.dir() / "bin");

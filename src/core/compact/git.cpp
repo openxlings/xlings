@@ -4,7 +4,7 @@ import std;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.utils;
-import xlings.platform;
+import luban.platform;
 
 namespace xlings::compact::git {
 
@@ -20,7 +20,7 @@ std::string resolve_ca_bundle(const std::function<bool(const std::string&)>& exi
 }
 
 bool available() {
-    auto [rc, _] = platform::run_command_capture(detail_::command_({"--version"}));
+    auto [rc, _] = luban::platform::run_command_capture(detail_::command_({"--version"}));
     return rc == 0;
 }
 
@@ -51,18 +51,18 @@ Result capture(const std::vector<std::string>& args, EnsureMode mode) {
     if (!ensure_available(mode)) {
         return {1, "git is required but unavailable"};
     }
-    auto [rc, output] = platform::run_command_capture(detail_::command_(args));
+    auto [rc, output] = luban::platform::run_command_capture(detail_::command_(args));
     return {rc, output};
 }
 
 int exec(const std::vector<std::string>& args, EnsureMode mode) {
     if (!ensure_available(mode)) return 1;
-    return platform::exec(detail_::command_(args));
+    return luban::platform::exec(detail_::command_(args));
 }
 
-platform::ProcessHandle spawn(const std::vector<std::string>& args, EnsureMode mode) {
+luban::platform::ProcessHandle spawn(const std::vector<std::string>& args, EnsureMode mode) {
     if (!ensure_available(mode)) return {};
-    return platform::spawn_command(detail_::command_(args));
+    return luban::platform::spawn_command(detail_::command_(args));
 }
 
 Result clone_shallow(const std::string& url,

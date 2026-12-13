@@ -20,10 +20,10 @@ import luban.subos.policy_store;
 import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
-import xlings.libs.sha512;
+import luban.sha.sha512;
 import luban.journal;
-import xlings.platform;
-import xlings.platform.target;
+import luban.platform;
+import luban.platform.target;
 import luban.desktop.host;
 import opensal.wlr;
 import :core;
@@ -240,7 +240,7 @@ fs::path App::luban_binary(const std::string& name) const {
     }
     if (const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name); at.domain)
         return fs::is_regular_file(at.home.home / "bin" / "luban", ec) ? at.logical / "bin" / "luban" : fs::path{};
-    for (const auto& p : {platform::get_executable_path().parent_path() / "luban", home / "bin" / "luban"})
+    for (const auto& p : {luban::platform::get_executable_path().parent_path() / "luban", home / "bin" / "luban"})
         if (fs::is_regular_file(p, ec)) return p;
     return {};
 }
@@ -260,7 +260,7 @@ void App::open_console(const std::string& name, bool machine) {
             // On the bus (design 2026-10-24 §4.3): the desktop runs on its own and
             // this window is one of its displays; a program alone in the window
             // (and a PC's host machine) still has a session of its own.
-            if (xlings::platform::is_linux && once_app.empty())
+            if (luban::platform::is_linux && once_app.empty())
                 display = Display::bus(home, name, *session, env ? env->settings.persist : "all", desktop_size, clipboard_grant(name),
                                        [w] { w->wake(); }, error);
             else
