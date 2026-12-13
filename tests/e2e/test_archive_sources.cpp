@@ -381,7 +381,7 @@ E2E ArchiveSources__ALinkIsTakenAsTheFileItNames{"ArchiveSources.ALinkIsTakenAsT
                                      {{"XLINGS_ARCHIVES", dir.string()},
                                       {"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
     expect(fatal(eq(install.exit_code, 0))) << install.transcript();
-    const auto cached = home.dir() / "data" / "runtimedir" / host_file_("beta");
+    const auto cached = home.dir() / "data" / "runtimedir" / "downloads" / sha_(f.files[host_file_("beta")]) / host_file_("beta");
     expect(!static_cast<bool>(fs::is_symlink(fs::symlink_status(cached)))) << cached.string();
     expect(eq(tk::read_file(cached), f.files[host_file_("beta")]));
 }};
@@ -539,4 +539,48 @@ E2E ArchiveSources__ANetworkFailureIsReportedOnceWithItsReason{"ArchiveSources.A
     expect(ne(out.find("404"), std::string::npos)) << out;
     expect(eq(count_(out, "download failed"), 1u)) << out;
     expect(eq(out.find("in no source"), std::string::npos)) << out;
+}};
+
+// #769: two packages whose archives end in one file name and differ in bytes (GitHub's tag
+// archives of one release in two repositories), installed in one transaction, each unpack their
+// own -- a download is kept by what it holds, not by its name.
+E2E ArchiveSources__TwoArchivesOfOneNameAreEachTheirOwn{"ArchiveSources.TwoArchivesOfOneNameAreEachTheirOwn", tag{"area:xim"}, clause{"DOWNLOAD-BY-CONTENT"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("archives-one-name");
+    auto f = make_fixture_(home.root() / "fixture", "http://127.0.0.1:9");
+    const std::string red = "red bytes, archive release-1.0.0", blue = "blue bytes, archive release-1.0.0";
+    for (const auto& [name, bytes] : {std::pair<std::string, std::string>{"red", red}, {"blue", blue}}) {
+        const auto entry = std::format("{{ url = 'http://127.0.0.1:9/{}/release-1.0.0.bin', sha256 = '{}' }}", name, sha_(bytes));
+        tk::write_file(f.index / "pkgs" / name.substr(0, 1) / std::format("{}.lua", name), std::format(R"LUA(
+package = {{
+    spec = '1', name = '{0}', type = 'package', archs = {{'x86_64', 'aarch64'}},
+    xpm = {{ linux = {{ ['1.0.0'] = {1} }}, macosx = {{ ['1.0.0'] = {1} }}, windows = {{ ['1.0.0'] = {1} }} }},
+}}
+import('xim.libxpkg.pkginfo')
+function install()
+    os.mkdir(pkginfo.install_dir())
+    os.cp(pkginfo.install_file(), path.join(pkginfo.install_dir(), 'payload.bin'))
+    return true
+end
+function config() return true end
+)LUA", name, entry));
+    }
+    init_home_(home, config_(f));
+    const auto archives = home.root() / "archives";
+    tk::write_file(archives / "red copy", red);
+    tk::write_file(archives / "blue copy", blue);
+    const auto install = home.xlings({"install", "fixture:red@1.0.0", "fixture:blue@1.0.0", "-y"},
+                                     {{"XLINGS_ARCHIVES", archives.string()},
+                                      {"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
+    expect(fatal(eq(install.exit_code, 0))) << install.transcript();
+    expect(eq(payload_(home, "red"), red)) << "the first package unpacked its own archive";
+    expect(eq(payload_(home, "blue"), blue)) << "and the second its own";
+
+    // A home's cache from before: the archive at runtimedir/<name> still serves, by its sha256.
+    auto again = tk::Home::isolated("archives-old-cache");
+    init_home_(again, config_(f));
+    tk::write_file(again.dir() / "data" / "runtimedir" / host_file_("beta"), f.files[host_file_("beta")]);
+    const auto old = again.xlings({"install", "fixture:beta@1.0.0", "-y"},
+                                  {{"XLINGS_NET_UNREACHABLE", std::string(kOffline)}});
+    expect(eq(old.exit_code, 0)) << old.transcript();
+    expect(eq(payload_(again, "beta"), f.files[host_file_("beta")])) << "an archive kept by its name before is served by its content";
 }};

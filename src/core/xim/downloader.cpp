@@ -505,7 +505,23 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
 
     log::debug("downloading {} from {}", task.name, task.url);
 
-    // Extract filename from URL
+    // The archive's identity: the sha256 its recipe states, or -- for a
+    // recipe that states none -- the one a bundle's manifest in an archive
+    // directory records for this package's archive on this host.
+    std::string want = archives::lower_hex(task.sha256);
+    if (want.empty() && !task.package.empty()) {
+        if (auto recorded = archives::recorded_sha256(task.package, task.version, task.host))
+            want = *recorded;
+    }
+
+    // THE FILE IS NAMED BY WHAT IT HOLDS (D67, #769): `downloads/<sha256>/<name>`, or
+    // `downloads/url-<hash of the URL>/<name>` when the identity is not known. Two archives of
+    // one name (GitHub's tag archives of one release in several repositories) used to share
+    // `<runtimedir>/<name>`: the later download replaced the earlier one between its check and
+    // its package's extraction, which then unpacked the other package's files. A path names one
+    // content now, so a file once verified is never replaced by another; the same URL with the
+    // same bytes still finds its cache. The name keeps the URL's last segment (without a
+    // query), which is what install_file() names and what tells the archive's format.
     std::string url = task.url;
     std::string filename;
     auto lastSlash = url.rfind('/');
@@ -515,8 +531,13 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         if (q != std::string::npos) filename = filename.substr(0, q);
     }
     if (filename.empty()) filename = task.name + ".download";
+    const std::string key = !want.empty() ? want : "url-" + sha256::hex(url).substr(0, 32);
 
-    auto destFile = task.destDir / filename;
+    auto destFile = task.destDir / "downloads" / key / filename;
+    {
+        std::error_code dirEc;
+        fs::create_directories(destFile.parent_path(), dirEc);
+    }
     auto sidecarPath = destFile;
     sidecarPath += ".meta";
     result.localFile = destFile;
@@ -538,15 +559,25 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         return result;
     }
 
-    // The archive's identity: the sha256 its recipe states, or -- for a
-    // recipe that states none -- the one a bundle's manifest in an archive
-    // directory records for this package's archive on this host.
-    std::string want = archives::lower_hex(task.sha256);
-    if (want.empty() && !task.package.empty()) {
-        if (auto recorded = archives::recorded_sha256(task.package, task.version, task.host))
-            want = *recorded;
-    }
     const auto offline = archives::offline_reason();
+
+    // ── The previous layout: `<runtimedir>/<name>` (before D67) ──
+    // A file there whose bytes are this archive's is taken into its place by content (linked,
+    // copied where a link cannot be made), so a home's cache and an archive placed there by hand
+    // still serve offline. Only by its sha256: by name alone it may be another package's.
+    if (!want.empty() && !fs::exists(destFile)) {
+        std::error_code lec;
+        const auto legacy = task.destDir / filename;
+        if (fs::is_regular_file(legacy, lec)) {
+            if (auto digest = sha256::hex_file(legacy); digest && *digest == want) {
+                fs::create_hard_link(legacy, destFile, lec);
+                if (lec) {
+                    lec.clear();
+                    fs::copy_file(legacy, destFile, fs::copy_options::overwrite_existing, lec);
+                }
+            }
+        }
+    }
 
     // ── Cache hit path 1: sha256 verified (cheapest, most reliable) ──
     // If the identity is known and the on-disk file matches, we're

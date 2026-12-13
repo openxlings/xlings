@@ -153,7 +153,7 @@ its file name. Each download asks its sources in order, and the first file
 whose bytes have that digest is verified and installed as a downloaded one
 would be:
 
-1. the download cache (`data/runtimedir`, the file under the URL's name);
+1. the download cache (`data/runtimedir/downloads/<sha256>/<the URL's file name>`, or `url-<hash of the URL>` in place of the sha256 when the recipe states none: two archives of one name are two files; an archive kept at `data/runtimedir/<name>` by an older xlings still serves when its sha256 is the recipe's);
 2. the directory of `install --from <dir>`;
 3. the directories of `XLINGS_ARCHIVES` (separated like `PATH`);
 4. the directories of `.xlings.json` `archives`;

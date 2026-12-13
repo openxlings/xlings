@@ -41,6 +41,10 @@ ARCHIVE-DIR-VERIFIED
 # a download asks the download cache, then install --from, then XLINGS_ARCHIVES, then .xlings.json
 # archives, and the network last; offline (XLINGS_NET_UNREACHABLE) the network is not asked
 ARCHIVE-DIR-ORDER
+# a download is kept by what it holds (downloads/<sha256>/<name>, #769): two packages whose archives
+# share a file name and differ in bytes, installed together, each unpack their own; an archive a
+# home kept at runtimedir/<name> before is still served when its sha256 is the recipe's
+DOWNLOAD-BY-CONTENT
 # an archive directory's sha256 index is memoised by path, size and mtime: a changed file is
 # hashed again, a removed one forgotten
 ARCHIVE-DIR-INDEX

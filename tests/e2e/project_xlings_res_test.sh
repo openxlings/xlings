@@ -30,7 +30,8 @@ write_home_config "$HOME_DIR" "CN" "$XLINGS_RES_INDEX_DIR"
 NINJA_ARCHIVE="$(ninja_archive_name 1.12.1)"
 XPKG_DIR="$SCENARIO_DIR/.xlings/data/xpkgs/projectrepo-x-ninja/1.12.1"
 RUNTIME_DIR="$SCENARIO_DIR/.xlings/data/runtimedir"
-[[ -f "$RUNTIME_DIR/$NINJA_ARCHIVE" ]] \
+# Kept by its content (downloads/<sha256 or url-hash>/<name>, #769), under the project's home.
+find "$RUNTIME_DIR/downloads" -name "$NINJA_ARCHIVE" -type f 2>/dev/null | grep -q . \
   || fail "ninja XLINGS_RES archive missing from project-local runtimedir"
 
 [[ -x "$XPKG_DIR/ninja" ]] \

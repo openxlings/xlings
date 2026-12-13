@@ -134,7 +134,7 @@ mirror = "CN"
 一个归档的身份是其配方给出的 sha256，而不是它的 URL 或文件名。每次下载按顺序询问各来源，第一个字节具有该摘要的文件经校验后，
 按下载所得的文件安装：
 
-1. 下载缓存（`data/runtimedir`，以 URL 的文件名存放的文件）；
+1. 下载缓存（`data/runtimedir/downloads/<sha256>/<URL 的文件名>`；配方没有写 sha256 时用 `url-<URL 的哈希>` 代替：同名的两个归档是两个文件；旧版 xlings 放在 `data/runtimedir/<文件名>` 的归档，sha256 与配方一致时仍然可用）；
 2. `install --from <dir>` 的目录；
 3. `XLINGS_ARCHIVES` 中的目录（分隔方式与 `PATH` 相同）；
 4. `.xlings.json` 的 `archives` 中的目录；
