@@ -180,6 +180,16 @@ std::expected<std::optional<Choice>, Refusal> resolve(const VersionDB& db, const
     return std::unexpected(Refusal{std::format("no installed package runs {}", format), {}});
 }
 
+VersionDB without(const VersionDB& db, std::string_view package, std::string_view version) {
+    VersionDB out = db;
+    for (auto& [target, info] : out)
+        std::erase_if(info.versions, [&](const auto& entry) {
+            return !entry.second.runs.empty() && strip_namespace(entry.first) == version
+                && names_(package, package_of_(entry.second));
+        });
+    return out;
+}
+
 std::vector<std::string> command_line(const RunsCommand& command, std::string_view program,
                                       std::string_view file, std::string_view argv0) {
     std::vector<std::string> out;

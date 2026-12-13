@@ -110,7 +110,7 @@ void installs_(const tk::Home& home, std::vector<std::string> targets) {
 
 }  // namespace
 
-E2E ProgramFormats__OneFunctionChoosesTheRunner{"ProgramFormats.OneFunctionChoosesTheRunner", tag{"area:xvm"}, tag{"medium"}, clause{"RUNNER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E ProgramFormats__OneFunctionChoosesTheRunner{"ProgramFormats.OneFunctionChoosesTheRunner", tag{"area:xvm"}, tag{"medium"}, clause{"RUNNER-RESOLVE"}, clause{"RUNNER-KEPT-VISIBLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = home_("formats-resolve");
     installs_(home, {"xim:demo-run@1.0.0", "xim:demo-run@2.0.0"});
     expect(fatal(eq(home.xlings({"use", "demo-run", "1.0.0"}).exit_code, 0)));
@@ -132,13 +132,23 @@ E2E ProgramFormats__OneFunctionChoosesTheRunner{"ProgramFormats.OneFunctionChoos
     expect(fatal(eq(home.xlings({"use", "demo-run", "1.0.0"}).exit_code, 0)));
     auto floor = program_(home, home.root(), "floor");
     expect(ne(floor.out.find("demo-run 2.0.0"), std::string::npos)) << floor.transcript();
+    // The runner a program needs, and no other installed one replaces: its removal names the
+    // program; --force removes it anyway.
+    auto kept = home.xlings({"remove", "demo-run@2.0.0", "-y"});
+    expect(eq(kept.exit_code, 2)) << kept.transcript();
+    expect(ne(kept.transcript().find("floor@1.0.0  is a program of format demo"), std::string::npos)) << kept.transcript();
+    expect(fatal(eq(home.xlings({"remove", "demo-run@2.0.0", "--force", "-y"}).exit_code, 0)));
     // None installed meets it: a needs-install failure naming both sides and the command.
-    expect(fatal(eq(home.xlings({"remove", "demo-run@2.0.0", "-y"}).exit_code, 0)));
     auto unmet = program_(home, home.root(), "floor");
     expect(ne(unmet.exit_code, 0)) << unmet.transcript();
     expect(ne(unmet.err.find("xim:demo-run>=2.0.0"), std::string::npos)) << unmet.transcript();
     expect(ne(unmet.err.find("1.0.0"), std::string::npos)) << unmet.transcript();
     expect(ne(unmet.err.find("xlings install xim:demo-run>=2.0.0"), std::string::npos)) << unmet.transcript();
+    // self doctor reports it, with the same install.
+    auto doctor = home.xlings({"self", "doctor"});
+    expect(ne(doctor.exit_code, 0)) << doctor.transcript();
+    expect(ne(doctor.out.find("floor 1.0.0 is a program of format 'demo'"), std::string::npos)) << doctor.transcript();
+    expect(ne(doctor.out.find("xlings install xim:demo-run>=2.0.0"), std::string::npos)) << doctor.transcript();
 }};
 
 E2E ProgramFormats__TheScopeSelectsARunnerAndNeverBringsACommand{"ProgramFormats.TheScopeSelectsARunnerAndNeverBringsACommand", tag{"area:xvm"}, tag{"medium"}, clause{"RUNNER-SCOPE-CONFIG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {

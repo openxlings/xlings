@@ -34,7 +34,8 @@ xlings remove broken --force -y
   naming `xlings remove ripgrep` and `xlings remove gh`.
 - `xim.remove_absent`: not installed in this scope; the error names the
   scope that has it and the command (`--subos <name>`).
-- Other packages depend on it: they are listed; `--force` removes it anyway.
+- Other packages depend on it, or programs of a format it runs that no other
+  installed runner would start: they are listed; `--force` removes it anyway.
 - `xim.uninstall_hook_failed`, `xim.uninstall_recipe_unavailable`: the hook
   failed or its recipe is gone; `--force` removes without it.
 - `cli.needs_confirmation`: agent mode without `-y`; exit 2.

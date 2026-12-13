@@ -176,6 +176,11 @@ enum class FindingKind {
     // layout keeps answering for it, and the next command run where it can be
     // written adds it.
     HomeMarkerMissing,
+    // A registered program of a format this environment does not start on its kernel, whose runner
+    // cannot be chosen (design 2026-12-11 §7.5): none installed, or none that meets the version the
+    // program or the scope names. Reported with the install that answers it; resolution happens at
+    // each start, so there is no derived record for `--fix` to rebuild.
+    RunnerUnresolved,
     BindingState,
     OtherSubos,
     // The subos does not describe itself: no `subos_info` block, or one that
@@ -508,6 +513,7 @@ struct AuditSelection {
 
 std::vector<Finding> detect_policy_clients_(const fs::path& homeDir, std::string_view entryVersion);
 std::vector<Finding> detect_foreign_machine_(const DoctorState& st);
+std::vector<Finding> detect_runners_(const DoctorState& st);
 
 Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
              const AuditSelection& audit);

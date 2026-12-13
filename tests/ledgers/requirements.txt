@@ -1003,6 +1003,10 @@ RUNNER-SCOPE-CONFIG
 # row, the active declared runner; an unmet condition takes the highest installed version that
 # meets it or fails as needs-install
 RUNNER-RESOLVE
+# a runner a registered program resolves to, and that no other installed runner replaces, is
+# refused by remove naming the program (--force removes it); self doctor reports every program
+# whose runner cannot be chosen, with its install
+RUNNER-KEPT-VISIBLE
 # native is an alias of the full name <system>-<arch> of the kernel the environment runs on; a
 # runner declares the full names it runs
 FORMAT-FULL-NAME

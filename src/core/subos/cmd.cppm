@@ -365,7 +365,9 @@ export std::optional<SubosInfo> info(const std::string& name);
 
 // ── Shared by this module's implementation units ─────────────────────
 //
-// src/core/subos/cmd.cpp   lifecycle (new / use / list / info / remove) and `run`
+// src/core/subos/cmd.cpp      lifecycle (use / list / info) and `run`
+// src/core/subos/cmd_remove.cpp remove
+// src/core/subos/create.cpp   new, new --from
 // src/core/subos/run.cpp       exec, start, cp, and the isolation flags
 // src/core/subos/configure.cpp config, status, doctor, policy packages
 // src/core/subos/audit.cpp     requests / approve / deny, report, ps, log

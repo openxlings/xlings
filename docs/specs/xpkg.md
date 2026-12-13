@@ -161,6 +161,10 @@ presents = {
   to start, relative paths resolved against its payload), `${argv0}` (the name
   it was called by) for `runs`; `${program}` and `${scope}` (the scope's
   directory) for `presents`.
+- A runner version a registered program resolves to, with no other installed
+  runner to take its place, is kept: removing it is refused naming the program
+  (`--force` removes it); `self doctor` reports a program whose runner cannot
+  be chosen, with its install.
 - The host runs only commands an installed package declared. A scope's
   configuration (a project's `xlings.toml`, a SubOS's settings) chooses a
   runner by package and version; it never brings a command.

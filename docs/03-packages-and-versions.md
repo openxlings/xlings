@@ -234,8 +234,10 @@ the xlings that is running, linked by another package — then asks once.
 A version is refused only when removing it breaks a package that depends on it:
 one linked against that payload, or one that runs its programs and would have no
 installed version left that meets its constraint. One that only runs the program
-and still has another version is told which version stays. `--force` removes it
-anyway.
+and still has another version is told which version stays. A runner is refused
+the same way when a program of the format it runs resolves to it and no other
+installed runner would. `--force` removes it anyway; `xlings self doctor` then
+names each program whose runner cannot be chosen, with its install.
 
 ## Platforms
 

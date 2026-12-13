@@ -249,6 +249,20 @@ bool evict_invalid_archive_cache_(
         const std::filesystem::path& archive,
         const ExtractError& error);
 
+// What the installer's implementation units share (installer, installer_scope, installer_execute,
+// installer_uninstall).
+std::vector<ScopeRepair> drop_dangling_references_(const xvm::VersionDB& db, xvm::Workspace& active,
+                                                   xvm::WorkspaceInstalled& installed);
+void publish_scope_repairs_(std::vector<ScopeRepair> dropped);
+std::filesystem::path node_payload_path(const PlanNode& node, const std::filesystem::path& dataDir);
+void normalize_scope_metadata(xvm::Workspace& active, xvm::WorkspaceInstalled& installed);
+// An extraction failure as the interface names it: its code and the remedy.
+struct ExtractWireError {
+    std::string code;
+    std::string hint;
+};
+ExtractWireError extract_wire_error_(const ExtractError& error);
+
 // The users of this system whose view has chosen `target@version` from this
 // home's store (design 2026-10-20 §4.7): read from each user's home in the
 // system's passwd (XLINGS_ETC_PASSWD names another file), never a shared
@@ -256,6 +270,18 @@ bool evict_invalid_archive_cache_(
 std::vector<std::string> views_choosing(const std::string& target, const std::string& version);
 
 namespace detail_ {
+
+std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(const std::string& expandedPath,
+                                                                           const std::filesystem::path& dataDir);
+ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus, const std::string& name);
+const PlanNode* dep_node_for_(const InstallPlan& plan, const PlanNode& consumer, std::string_view spec);
+std::expected<void, std::string> save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& ctx);
+std::optional<xvm::SubosWorkspace> load_workspace_file_checked_(const std::filesystem::path& path);
+void detach_selection_(const xvm::VersionDB& db, xvm::Workspace& active, xvm::WorkspaceInstalled& installed,
+                       const std::string& target, const std::string& version);
+std::expected<void, std::string> publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorkspace,
+                                                        xvm::WorkspaceInstalled candidateInstalled,
+                                                        const std::vector<mcpplibs::xpkg::XvmOp>& operations = {});
 
 // `<hook> hook failed: <error>`, then the last lines of what the hook and its
 // commands printed, then where the whole record is. `log` is the file the

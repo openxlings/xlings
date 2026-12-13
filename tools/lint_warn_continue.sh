@@ -19,7 +19,13 @@ cd "$ROOT"
 
 files=(
   src/core/xim/installer.cpp
+  src/core/xim/installer_execute.cpp
+  src/core/xim/installer_scope.cpp
+  src/core/xim/installer_uninstall.cpp
   src/core/xim/commands.cpp
+  src/core/xim/commands_install.cpp
+  src/core/xim/commands_query.cpp
+  src/core/xim/commands_remove.cpp
   src/core/xvm/commands.cpp
   src/core/xvm/removal.cpp
 )

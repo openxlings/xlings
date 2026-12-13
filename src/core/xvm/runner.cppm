@@ -56,6 +56,10 @@ std::expected<std::optional<Choice>, Refusal> resolve(const VersionDB& db, const
                                                      const std::map<std::string, std::string>& configured,
                                                      std::string_view format, std::string_view condition);
 
+// The records once `package`'s `version` is removed: what resolve() answers after a removal
+// (`remove` names the programs a runner's removal leaves without one).
+VersionDB without(const VersionDB& db, std::string_view package, std::string_view version);
+
 // The argv the runner is started with: its command's words with `${program}` (the runner's program
 // file), `${file}` (the program's file) and `${argv0}` (the name the program was started by).
 std::vector<std::string> command_line(const RunsCommand& command, std::string_view program,

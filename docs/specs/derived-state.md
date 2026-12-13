@@ -3,7 +3,7 @@
 > Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3.
 > Implemented in `src/core/xim/host_facts.cpp` (host facts),
 > `src/core/xim/install_state.cpp` (the configured verdict),
-> `src/core/xim/installer.cpp` (removal, a release registered again),
+> `src/core/xim/installer_uninstall.cpp` (removal) and `installer.cpp` (a release registered again),
 > `src/core/xself/doctor.cpp` and `src/core/xself/repair.cpp` (repair),
 > `src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
 > `src/core/xvm/materialize.cpp` and base's `luban.platform` `place_file` (placement),

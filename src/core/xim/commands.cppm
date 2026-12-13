@@ -1,6 +1,7 @@
 export module xlings.core.xim.commands;
 
 import std;
+import nlohmann.json;
 import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
@@ -269,8 +270,8 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
 struct RemovalBlocker {
     std::string name;
     std::string version;
-    std::string reason;     // "linked" | "unsatisfied"
-    std::string detail;     // the script that names the payload, or the constraint
+    std::string reason;     // "linked" | "unsatisfied" | "runner"
+    std::string detail;     // the script that names the payload, the constraint, or the format it runs
 };
 struct RemovalAllowance {
     std::string name;
@@ -397,5 +398,39 @@ int cmd_clear_xpkg(const std::string& what);
 // the upgrade misbehaves. We surface a hint at the end pointing at how to
 // remove old versions.
 int cmd_update(const std::string& target, bool yes, EventStream& stream);
+
+// What the commands' implementation units share (commands, commands_install, commands_remove,
+// commands_query).
+//
+// A question nobody can answer (agent mode, no terminal): the caller states which way its default
+// goes, because only it knows whether its default is affirmative.
+enum class WhenNobodyCanAnswer {
+    Proceed,   // the default is affirmative: do it, as this has always done
+    Refuse,    // the default declines: stopping silently would read as success
+};
+// Returns true to proceed. On refusal it has already emitted the diagnostic; `*rc` carries the exit
+// code the command should return. `again` is the command that answers it (the one asked, with `-y`).
+bool confirmed_or_refused_(EventStream& stream, std::string id, std::string question, std::string defaultValue,
+                           std::string_view what, WhenNobodyCanAnswer policy, int* rc, std::string_view again = {});
+// One requested target's outcome in the `install_targets` record (protocol 1.1).
+struct InstallTargetReport_ {
+    std::string request;
+    std::string namespaceName;
+    std::string name;
+    std::string version;
+    int revision { 0 };
+    int floor { 0 };
+    std::string status { "failed" };   // installed | already_present | failed
+    std::filesystem::path payloadDir;  // published unless failed
+};
+std::string install_targets_payload_(std::span<const InstallTargetReport_> targets);
+void emit_scope_repairs_(EventStream& stream);
+nlohmann::json scope_record_();
+std::string_view status_name_(mcpplibs::xpkg::PackageStatus s);
+nlohmann::json extensions_json_(const mcpplibs::xpkg::Package& pkg);
+void report_unsupported_(const std::vector<UnsupportedNode>& nodes, EventStream& stream);
+// Node lines are not printed while a nested step installs.
+extern bool gNodeLinesQuiet;
+void sort_by_closeness(std::vector<PackageMatch>& candidates, std::string_view target);
 
 } // namespace xlings::xim

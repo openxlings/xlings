@@ -115,6 +115,7 @@ Counts count_(const Scan& scan) {
                 break;
             case FindingKind::LoaderLibcSplit:
             case FindingKind::PayloadForeignMachine:
+            case FindingKind::RunnerUnresolved:
                 // Counted as broken, so it reaches the exit code. A finding
                 // that prints and then exits 0 is how a check gets ignored by
                 // every script that wraps it.
@@ -581,6 +582,11 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                     add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
                 if (!f.remedyNote.empty())
                     add("  " + glyph::mark(glyph::note, "note"), f.remedyNote);
+                break;
+            case FindingKind::RunnerUnresolved:
+                add(glyph::mark(glyph::failed, "runner"), f.detail);
+                if (!f.remedy.empty())
+                    add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
                 break;
             case FindingKind::PayloadForeignMachine:
                 add(glyph::mark(glyph::failed, "foreign machine"), f.detail);
