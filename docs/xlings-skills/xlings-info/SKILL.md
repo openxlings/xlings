@@ -14,10 +14,12 @@ what this home has of it.
 xlings info cmake
 xlings info gcc@16
 xlings info gcc --all-versions
+xlings info cmake --json     # the record package_info
 ```
 
 ## Reads, writes, network
 
+- `--json`: stdout is the command's record, one JSON document (warnings and errors on stderr).
 - Reads the synced index and the home's records. Changes nothing.
 
 ## Refusals

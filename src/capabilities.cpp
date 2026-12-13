@@ -116,7 +116,7 @@ auto SearchPackages::spec() const -> CapabilitySpec {
         .description = "Search available packages by keyword (fuzzy match). Use plain name without version or namespace (e.g. gc matches gcc, musl-gcc)",
         .inputSchema = R"JSON({"type":"object","properties":{"keyword":{"type":"string","description":"Keyword for fuzzy matching package names, e.g. gc, nod, rust"},"category":{"type":"string","description":"Only packages whose recipe lists this category, e.g. luban-desktop (the keyword may then be empty)"}}})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"packages"},
     };
 }
 
@@ -220,7 +220,7 @@ auto PlanInstall::spec() const -> CapabilitySpec {
         .description = "Resolve targets and report what install_packages WOULD do (no download, no install)",
         .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"}},"global":{"type":"boolean"}},"required":["targets"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"install_plan"},
     };
 }
 
@@ -306,15 +306,15 @@ auto ListPackages::spec() const -> CapabilitySpec {
     return {
         .name = "list_packages",
         .description = "List installed packages. Filter is a plain package name keyword (fuzzy match, not regex)",
-        .inputSchema = R"JSON({"type":"object","properties":{"filter":{"type":"string","description":"Plain package name to filter, e.g. gcc, node"}}})JSON",
+        .inputSchema = R"JSON({"type":"object","properties":{"filter":{"type":"string","description":"Plain package name to filter, e.g. gcc, node"},"all":{"type":"boolean","description":"Every subos, not only the current one"}}})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"installed_packages"},
     };
 }
 
 auto ListPackages::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
-    return exit_result(xim::cmd_list(json.value("filter", ""), stream));
+    return exit_result(xim::cmd_list(json.value("filter", ""), stream, json.value("all", false)));
 }
 
 auto PackageInfo::spec() const -> CapabilitySpec {
@@ -323,7 +323,7 @@ auto PackageInfo::spec() const -> CapabilitySpec {
         .description = "Get detailed package info: versions, install status, metadata. Use namespace:name format (e.g. xim:gcc)",
         .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Package in namespace:name format, e.g. xim:gcc"},"platform":{"type":"string","description":"Whose build is described: linux, macosx, windows (default: this machine's)"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"package_info"},
     };
 }
 
@@ -339,7 +339,7 @@ auto PayloadStatus::spec() const -> CapabilitySpec {
                        "(local | upstream | absent), complete -- without installing anything",
         .inputSchema = R"JSON({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"description":"Targets, e.g. xim:gcc@16.1.0"}},"required":["targets"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"payload_status"},
     };
 }
 
@@ -371,7 +371,7 @@ auto NetworkEndpoints::spec() const -> CapabilitySpec {
     return {.name = "network_endpoints",
             .description = "Configured index discovery endpoints, without any network requests or installation",
             .inputSchema = R"({"type":"object","properties":{}})",
-            .outputSchema = R"({"type":"object"})", .destructive = false};
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"network_endpoints"}};
 }
 
 auto NetworkEndpoints::execute(Params, EventStream& stream) -> Result {
@@ -400,7 +400,7 @@ auto ProbeUrl::spec() const -> CapabilitySpec {
     return {.name = "probe_url",
             .description = "Small GET through the download transport; caller owns the total process deadline",
             .inputSchema = R"({"type":"object","properties":{"url":{"type":"string"},"socket_timeout_ms":{"type":"integer"}},"required":["url"]})",
-            .outputSchema = R"({"type":"object"})", .destructive = false};
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"network_probe"}};
 }
 
 auto ProbeUrl::execute(Params params, EventStream& stream) -> Result {
@@ -425,7 +425,7 @@ auto ListVersions::spec() const -> CapabilitySpec {
         .description = "List installed versions for a package and show which is active. Use plain name (e.g. gcc not xim:gcc)",
         .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Plain package name, e.g. gcc, node"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"installed_versions"},
     };
 }
 
@@ -459,7 +459,7 @@ auto SystemStatus::spec() const -> CapabilitySpec {
         .description = "Show xlings system configuration and status",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"system_info", "binding_state"},
     };
 }
 
@@ -523,7 +523,7 @@ auto ListIndexVersions::spec() const -> CapabilitySpec {
         .description = "List published index snapshots and which one is in use",
         .inputSchema = R"({"type":"object","properties":{"name":{"type":"string"}}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"index_versions"},
     };
 }
 
@@ -554,7 +554,7 @@ auto ListSubos::spec() const -> CapabilitySpec {
         .description = "List all sub-OSs and which one is active",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_list"},
     };
 }
 
@@ -568,7 +568,7 @@ auto ListSubosShims::spec() const -> CapabilitySpec {
         .description = "List installed shim binaries in the active sub-OS bin directory",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_shims"},
     };
 }
 
@@ -678,7 +678,7 @@ auto ListRepos::spec() const -> CapabilitySpec {
         .description = "List configured xim package index repositories (global + project)",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"repo_list"},
     };
 }
 
@@ -858,7 +858,7 @@ auto Env::spec() const -> CapabilitySpec {
         .description = "Return effective xlings environment (home, active sub-OS, paths, mirror, lang)",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"env"},
     };
 }
 
@@ -969,7 +969,7 @@ auto SubosEnv::spec() const -> CapabilitySpec {
         .description = "The variables a sub-OS declares for the programs run in it (its packages' environment: GL driver and EGL vendor paths and the like), resolved as `subos use` applies them: a subos_env data event with vars [{var, op (set | prepend), value}]. Omit name for the active sub-OS",
         .inputSchema = R"({"type":"object","properties":{"name":{"type":"string","description":"Sub-OS name; omit for the active one"}}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_env"},
     };
 }
 
@@ -1030,7 +1030,7 @@ auto SubosEvents::spec() const -> CapabilitySpec {
         .description = "A sub-OS's audit events (sessions, commands, permission decisions), recorded outside its sandbox. Each event is a subos_event data event; variable values are never recorded, only names",
         .inputSchema = R"({"type":"object","properties":{"name":{"type":"string"},"kind":{"type":"string","description":"ops, lifecycle, perm, exec, net or fs"},"session":{"type":"string"},"limit":{"type":"integer","description":"The last N events; default 200"}},"required":["name"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"},"count":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_event"},
     };
 }
 

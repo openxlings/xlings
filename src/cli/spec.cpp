@@ -15,17 +15,20 @@ namespace {
 struct Facts {
     std::string_view effect;
     std::string_view scope;
+    // A read's records (interface-ndjson-v1 §7): what `--json` prints (D10). A read command that
+    // declares records takes --json from this table.
+    std::vector<std::string_view> records {};
 };
 const std::map<std::string_view, Facts>& facts_() {
     static const std::map<std::string_view, Facts> value{
         {"install", {"reversible", "subos"}},     {"download", {"external", "host"}},
         {"remove", {"irreversible", "subos"}},    {"update", {"reversible", "home"}},
-        {"search", {"read", "home"}},             {"list", {"read", "subos"}},
-        {"info", {"read", "home"}},               {"why", {"read", "subos"}},
+        {"search", {"read", "home", {"packages"}}},             {"list", {"read", "subos", {"installed_packages"}}},
+        {"info", {"read", "home", {"package_info"}}},               {"why", {"read", "subos", {"resolutions"}}},
         {"use", {"reversible", "subos"}},         {"config", {"reversible", "home"}},
         {"subos", {"irreversible", "home"}},
         {"subos new", {"reversible", "home"}},    {"subos use", {"external", "subos"}},
-        {"subos list", {"read", "home"}},         {"subos remove", {"irreversible", "home"}},
+        {"subos list", {"read", "home", {"subos_list"}}},         {"subos remove", {"irreversible", "home"}},
         {"subos info", {"read", "subos"}},        {"subos stop", {"reversible", "subos"}},
         {"subos exec", {"external", "subos"}},    {"subos start", {"external", "subos"}},
         {"subos cp", {"irreversible", "subos"}},  {"subos config", {"reversible", "subos"}},
@@ -39,7 +42,7 @@ const std::map<std::string_view, Facts>& facts_() {
         {"self", {"irreversible", "home"}},
         {"self install", {"reversible", "home"}}, {"self uninstall", {"irreversible", "home"}},
         {"self init", {"reversible", "home"}},    {"self update", {"external", "home"}},
-        {"self config", {"read", "home"}},        {"self clean", {"irreversible", "home"}},
+        {"self config", {"read", "home", {"home_config"}}},        {"self clean", {"irreversible", "home"}},
         {"self migrate", {"reversible", "home"}}, {"self log", {"read", "home"}},
         {"self doctor", {"reversible", "home"}},
         {"script", {"external", "host"}},         {"interface", {"external", "home"}},
@@ -47,7 +50,7 @@ const std::map<std::string_view, Facts>& facts_() {
         {"index list", {"read", "home"}},         {"index use", {"reversible", "home"}},
         {"index check", {"read", "host"}},
         {"profile", {"reversible", "home"}},
-        {"profile list", {"read", "home"}},       {"profile commit", {"reversible", "home"}},
+        {"profile list", {"read", "home", {"profile_generations"}}},       {"profile commit", {"reversible", "home"}},
         {"profile rollback", {"reversible", "home"}},
     };
     return value;
@@ -57,6 +60,12 @@ CommandSpec with_facts_(CommandSpec command, const std::string& path = {}) {
     if (const auto found = facts_().find(path); found != facts_().end()) {
         command.effect = found->second.effect;
         command.scope = found->second.scope;
+        if (!found->second.records.empty()
+            && std::ranges::none_of(command.options, [](const OptionSpec& o) { return o.syntax == "--json"; })) {
+            std::string kinds;
+            for (const auto kind : found->second.records) kinds += (kinds.empty() ? "" : ", ") + std::string(kind);
+            command.options.push_back({"--json", std::format("Print the result as JSON on stdout ({})", kinds)});
+        }
     }
     for (auto& child : command.children) {
         const auto childPath = path.empty() ? child.name : path + " " + child.name;
@@ -66,6 +75,13 @@ CommandSpec with_facts_(CommandSpec command, const std::string& path = {}) {
 }
 
 }  // namespace
+
+std::vector<std::string> records_of(std::string_view path) {
+    std::vector<std::string> out;
+    if (const auto found = facts_().find(path); found != facts_().end())
+        for (const auto kind : found->second.records) out.emplace_back(kind);
+    return out;
+}
 
 const CommandSpec& root() {
     static const CommandSpec value = with_facts_(CommandSpec{

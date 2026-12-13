@@ -88,6 +88,25 @@ int cmd_config(EventStream& stream) {
         }
     }
 
+    // The record (interface-ndjson-v1 §7): the same settings by key, the panel rendered beside it.
+    nlohmann::json record{{"home", p.homeDir.string()}, {"data", p.dataDir.string()},
+                          {"subos_dir", p.subosDir.string()}, {"active_subos", p.activeSubos},
+                          {"bin", p.binDir.string()}, {"mirror", mirror}, {"lang", lang},
+                          {"effective_lang", std::string(effectiveLang)},
+                          {"ui_mode", std::string(ui::to_string(ui::current_mode()))},
+                          {"theme", Config::theme()}, {"index_repos", nlohmann::json::array()},
+                          {"archives", nlohmann::json::array()}};
+    if (Config::tui_interactive()) record["interactive"] = *Config::tui_interactive();
+    for (const auto& dir : Config::archives()) record["archives"].push_back(dir.string());
+    for (const auto& repo : repos) record["index_repos"].push_back({{"name", repo.name}, {"url", repo.url}});
+    if (Config::has_project_config()) {
+        record["project_data"] = Config::project_data_dir().string();
+        record["project_index_repos"] = nlohmann::json::array();
+        for (const auto& repo : Config::project_index_repos())
+            record["project_index_repos"].push_back({{"name", repo.name}, {"url", repo.url}});
+    }
+    stream.emit(DataEvent{"home_config", record.dump()});
+
     nlohmann::json payload;
     payload["title"] = "xlings config";
     payload["fields"] = std::move(fieldsJson);

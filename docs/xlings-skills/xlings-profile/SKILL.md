@@ -15,6 +15,7 @@ xlings profile rollback 3
 
 ## Reads, writes, network
 
+- `profile list --json`: the record `profile_generations` on stdout, one JSON document.
 - `commit` records the scope's active versions as a generation; `rollback`
   makes a recorded generation active again. No network.
 

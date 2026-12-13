@@ -7,6 +7,7 @@ import xlings.core.console;
 import xlings.core.palette;
 
 using mcpplibs::mwrap::libc::macros::stderr;
+using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::log {
 
@@ -17,6 +18,12 @@ std::string gContext_;
 std::ofstream gFile_;
 
 bool gColor_{ true };
+
+bool gStdoutReserved_{ false };
+
+void reserve_stdout(bool on) { gStdoutReserved_ = on; }
+
+std::FILE* out_() { return gStdoutReserved_ ? stderr() : stdout(); }
 
 void set_level(Level level) {
     gLevel_ = level;

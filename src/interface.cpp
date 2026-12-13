@@ -142,8 +142,13 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
         for (auto& s : registry.list_all()) names.push_back(s.name);
         nlohmann::json layouts = nlohmann::json::array();
         for (int l = 1; l <= home::kLayout; ++l) layouts.push_back(l);
+        nlohmann::json provides = nlohmann::json::array(), needs = nlohmann::json::array();
+        for (const auto p : kProvides) provides.push_back(p);
+        for (const auto n : kNeeds) needs.push_back(n);
         std::cout << nlohmann::json({{"protocol_version", kProtocolVersion},
                                      {"version", std::string(Info::VERSION)},
+                                     {"provides", std::move(provides)},
+                                     {"needs", std::move(needs)},
                                      {"capabilities", std::move(names)},
                                      {"home_layouts", std::move(layouts)},
                                      {"features", {"index_dir", "index_store", "upstreams", "payload_status",
@@ -153,7 +158,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "package_extensions", "domain_relayed", "installed_only", "user_views", "needs_root", "subos_env", "install_into_subos",
                                                    "package_versions", "domain_check", "store_roots",
                                                    "step_outcomes", "hook_notices", "update_available",
-                                                   "machine_rule", "diagnostics"}}}).dump()
+                                                   "machine_rule", "diagnostics", "capability_records"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }
@@ -164,12 +169,16 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
         for (auto& s : specs) {
             auto inputSchema = nlohmann::json::parse(s.inputSchema, nullptr, false);
             auto outputSchema = nlohmann::json::parse(s.outputSchema, nullptr, false);
+            if (outputSchema.is_discarded()) outputSchema = nlohmann::json::object();
+            // The records it emits are its contract (interface-ndjson-v1 §7); rendering events are not.
+            if (!s.records.empty()) outputSchema["x-records"] = s.records;
             arr.push_back({
                 {"name", s.name},
                 {"description", s.description},
                 {"destructive", s.destructive},
+                {"reads", s.reads},
                 {"inputSchema", inputSchema.is_discarded() ? nlohmann::json(s.inputSchema) : inputSchema},
-                {"outputSchema", outputSchema.is_discarded() ? nlohmann::json(s.outputSchema) : outputSchema},
+                {"outputSchema", outputSchema},
             });
         }
         nlohmann::json out = {{"protocol_version", kProtocolVersion},

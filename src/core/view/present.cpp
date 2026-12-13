@@ -5,6 +5,7 @@ import nlohmann.json;
 import mcpplibs.xpkg;
 import luban.platform;
 import luban.subos.home_view;
+import luban.subos.instance;
 import xlings.core.xim.payload;
 import xlings.core.xim.index;
 import xlings.core.semver;
@@ -12,17 +13,6 @@ import xlings.core.semver;
 namespace xlings::view::present {
 
 namespace {
-
-std::expected<nlohmann::json, std::string> read_json_(const fs::path& file) {
-    std::error_code ec;
-    if (!fs::exists(fs::symlink_status(file, ec))) return nlohmann::json::object();
-    auto text = luban::platform::read_file(file);
-    if (!text) return std::unexpected(std::format("{} could not be read: {}", file.string(), text.error().message()));
-    auto j = nlohmann::json::parse(*text, nullptr, false);
-    if (j.is_discarded() || !j.is_object())
-        return std::unexpected(std::format("{} is not a JSON object", file.string()));
-    return j;
-}
 
 fs::path content_dir_(const fs::path& scope_dir) { return scope_dir / "content"; }
 
@@ -41,8 +31,10 @@ std::optional<fs::path> program_in_(const fs::path& payload, std::string_view na
 }  // namespace
 
 std::expected<std::string, std::string> presenter_of(const fs::path& home, std::string_view instance) {
-    const auto file = luban::subos::HomeView{home}.instance_file(instance);
-    auto j = read_json_(file);
+    const luban::subos::HomeView view{home};
+    const auto file = view.instance_file(instance);
+    // The owner's file, of a schema this xlings reads (SHARED-FORMAT-SCHEMA).
+    auto j = luban::subos::instance::read(view, instance, "xlings", "xlings self update");
     if (!j) return std::unexpected(j.error());
     const auto it = j->find("presenter");
     if (it == j->end()) return std::string(kOverlay);

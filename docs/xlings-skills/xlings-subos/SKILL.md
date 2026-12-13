@@ -26,6 +26,7 @@ xlings subos remove work -y
 
 ## Reads, writes, network
 
+- `subos list --json`: the record `subos_list` on stdout, one JSON document.
 - `new`, `config`, `upgrade`, `rollback` write the home; `remove` deletes the
   SubOS and its home directory (the user's files).
 - `exec`, `use` and `start` run programs inside it; `--sandbox` isolates them

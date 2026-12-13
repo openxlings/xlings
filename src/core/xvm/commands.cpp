@@ -929,6 +929,16 @@ void emit_version_panel_(const std::string& target,
         bool highlight = (ver == candidates.active);
         fieldsJson.push_back({{"label", ver}, {"value", path_info}, {"highlight", highlight}});
     }
+    // The record (interface-ndjson-v1 §7), then the panel rendered from the same rows.
+    nlohmann::json versions = nlohmann::json::array();
+    for (const auto& ver : candidates.versions) {
+        nlohmann::json row{{"version", ver}, {"active", ver == candidates.active}};
+        if (const auto* vdata = get_vdata(db, target, ver); vdata && !vdata->path.empty()) row["path"] = vdata->path;
+        if (candidates.system.contains(ver)) row["system"] = true;
+        versions.push_back(std::move(row));
+    }
+    stream.emit(DataEvent{"installed_versions", nlohmann::json{{"target", target}, {"subos", Config::subos_scope().name},
+                                                               {"versions", std::move(versions)}}.dump()});
     nlohmann::json payload;
     payload["title"] = candidates.title;
     payload["fields"] = std::move(fieldsJson);

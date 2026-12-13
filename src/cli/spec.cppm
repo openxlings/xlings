@@ -27,6 +27,10 @@ using luban::climodel::spec::suggest;
 
 const CommandSpec& root();
 
+// The record kinds a read command prints with --json (D10), by its path (`list`, `subos info`);
+// empty for a command that declares none.
+std::vector<std::string> records_of(std::string_view path);
+
 const CommandSpec* find(std::span<const std::string_view> path);
 
 // The subset of root's options every command accepts. Kept as a view over

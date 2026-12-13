@@ -346,6 +346,7 @@ int cmd_search(const std::string& keyword, EventStream& stream, const std::strin
 // disk in xpkgs/" — that's *globally* installed and shared across
 // subos. The new C2 schema stores per-subos opt-in via
 // `workspace_installed`, so the subos-scoped list intersects the two.
+// Emits `installed_packages` (the scope and each package: interface-ndjson-v1 §7), then renders it.
 int cmd_list(const std::string& filter, EventStream& stream, bool all = false);
 
 // === info command ===

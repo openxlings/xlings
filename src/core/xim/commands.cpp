@@ -370,31 +370,28 @@ int cmd_why(const std::string& target, const std::string& dep,
         return 1;
     }
 
+    // The record (interface-ndjson-v1 §7): each installed version's resolution, its dependencies
+    // narrowed to `dep`; the lines below are rendered from it.
+    nlohmann::json resolutions = nlohmann::json::array();
     for (const auto& recPath : records) {
         auto content = luban::platform::read_file_to_string(recPath.string());
         auto json = nlohmann::json::parse(content, nullptr, false);
-        if (json.is_discarded()) continue;
-        // `stdout` named explicitly. Stream-less `std::println("{}", x)`
-        // makes clang instantiate `basic_format_string` with the format string
-        // itself as an argument ("call to deleted constructor of
-        // formatter<basic_format_string<...>>"), and whether it does depends on
-        // what else the TU imports -- this file compiled under clang until an
-        // unrelated import was added to it. Naming the stream removes the
-        // deduction entirely.
-        std::println(stdout(), "{}", json.value("package", std::string{}));
-        for (const auto& d : json.value("deps", nlohmann::json::array())) {
-            const auto spec = d.value("spec", std::string{});
-            if (!dep.empty() && spec.find(dep) == std::string::npos) continue;
-            std::println(stdout(), "  {}", spec);
-            std::println(stdout(), "    resolved  {}   (source: {})",
-                         d.value("version", std::string{}),
+        if (!json.is_object()) continue;
+        nlohmann::json deps = nlohmann::json::array();
+        for (const auto& d : json.value("deps", nlohmann::json::array()))
+            if (dep.empty() || d.value("spec", std::string{}).find(dep) != std::string::npos) deps.push_back(d);
+        resolutions.push_back({{"package", json.value("package", std::string{})}, {"deps", std::move(deps)}});
+    }
+    stream.emit(DataEvent{"resolutions", nlohmann::json{{"target", bare}, {"resolutions", resolutions}}.dump()});
+    for (const auto& r : resolutions) {
+        log::println("{}", r.value("package", std::string{}));
+        for (const auto& d : r["deps"]) {
+            log::println("  {}", d.value("spec", std::string{}));
+            log::println("    resolved  {}   (source: {})", d.value("version", std::string{}),
                          d.value("source", std::string{}));
-            std::println(stdout(), "    payload   {}",
-                         Config::display_path(d.value("install_dir", std::string{})));
-            for (const auto& l : d.value("libdirs", nlohmann::json::array())) {
-                std::println(stdout(), "    libdir    {}",
-                             Config::display_path(l.get<std::string>()));
-            }
+            log::println("    payload   {}", Config::display_path(d.value("install_dir", std::string{})));
+            for (const auto& l : d.value("libdirs", nlohmann::json::array()))
+                log::println("    libdir    {}", Config::display_path(l.get<std::string>()));
         }
     }
     return 0;
@@ -481,6 +478,14 @@ void emit_scope_repairs_(EventStream& stream) {
 }
 
 namespace {
+
+// The scope a record is about (F1 in the machine interface): a SubOS by its name, a project by its
+// directory and the home environment it stacks on.
+nlohmann::json scope_record_() {
+    const auto scope = Config::subos_scope();
+    if (scope.project.empty()) return {{"kind", "subos"}, {"name", scope.name}};
+    return {{"kind", "project"}, {"dir", scope.project.string()}, {"base", scope.base}};
+}
 
 // A recipe's status as the spec spells it.
 std::string_view status_name_(mcpplibs::xpkg::PackageStatus s) {
@@ -3278,7 +3283,11 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
                 std::ranges::sort(systemRows);
             }
 
+    // The record (interface-ndjson-v1 §7, design 2026-12-11 §6.3): what the rows below are rendered
+    // from, emitted first. `--json` prints it.
+    nlohmann::json record{{"scope", scope_record_()}, {"packages", nlohmann::json::array()}};
     if (installed.empty() && systemRows.empty()) {
+        stream.emit(DataEvent{"installed_packages", record.dump()});
         if (all) {
             log::println("no installed packages found");
         } else {
@@ -3378,8 +3387,29 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
             status = match.degradedReason.empty() ? std::string("system") : status + " \u00b7 system";
         listItems.push_back({match.canonicalName + "@" + match.version,
                              desc, status});
+        nlohmann::json row{{"package", match.canonicalName}, {"namespace", match.namespaceName},
+                           {"name", match.name}, {"version", match.version}, {"programs", match.programs},
+                           {"subos", match.suboses}};
+        if (!match.programs.empty())
+            row["active"] = std::ranges::any_of(match.programs, [&](std::string_view program) {
+                return served_by_this_row(program, match.version);
+            });
+        if (!match.degradedReason.empty()) row["degraded"] = match.degradedReason;
+        if (status.find("declared") != std::string::npos) row["declared"] = true;
+        if (status.starts_with("system") || status.ends_with("system")) row["system"] = true;
+        record["packages"].push_back(std::move(row));
     }
-    for (const auto& [coordinate, desc] : systemRows) listItems.push_back({coordinate, desc, "system"});
+    for (const auto& [coordinate, desc] : systemRows) {
+        listItems.push_back({coordinate, desc, "system"});
+        const auto at = coordinate.rfind('@');
+        const auto package = coordinate.substr(0, at);
+        const auto colon = package.find(':');
+        record["packages"].push_back({{"package", package},
+                                      {"namespace", colon == std::string::npos ? std::string() : package.substr(0, colon)},
+                                      {"name", package.substr(colon == std::string::npos ? 0 : colon + 1)},
+                                      {"version", coordinate.substr(at + 1)}, {"system", true}});
+    }
+    stream.emit(DataEvent{"installed_packages", record.dump()});
     nlohmann::json listPayload;
     listPayload["title"] = std::string(all
         ? i18n::tr("Installed packages (all subos):")
@@ -3832,6 +3862,8 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     }
     infoPayload["fields"] = std::move(fieldsJson);
     infoPayload["extra_fields"] = std::move(extraJson);
+    // The record first (interface-ndjson-v1 §7): the panel is rendered from the same facts.
+    stream.emit(DataEvent{"package_info", infoPayload["package"].dump()});
     stream.emit(DataEvent{"info_panel", infoPayload.dump()});
     return 0;
 }

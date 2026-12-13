@@ -1531,7 +1531,7 @@ xlings 的 CI 去掉：`LUBAN_CI` 开关、`xlings-ci-luban-fresh.yml`、各工�
 | V16 | 上一个发布的客户端读存身份的记录时的行为（与 V9 一起决定 `layout`） | X4b |
 | V17 | cmdline 从 0.3.0 到 0.5.0 跨过 0.4.x 的帮助渲染变化：`--help`、`docs/generated/`、agent 手册、断言发布文本的套件各差多少 | X2c。**结论**：没有差异——xlings 的帮助、`docs/generated/` 与 agent 手册由它自己的命令树渲染，生成文档、spec 一致性与文档脚本在 0.5.0 上原样通过；变的只有语法：短选项连写按 POSIX 拆开，未声明的 `-x` 是用法错误（退出码 2） |
 | V18 | 分发时应用变量多出的时间（今天经 shim 已约 115 ms，V4）；进 R9 的预算 | X3h、X5b |
-| V19 | 现有十来处 `--json` 里哪些与规则不同（写 stderr 的、每行一个对象的），收齐时谁受影响 | X3c |
+| V19 | 现有十来处 `--json` 里哪些与规则不同（写 stderr 的、每行一个对象的），收齐时谁受影响 | X3c。**结论（XC2）**：规则由命令表的记录给出（`src/cli/spec.cpp` 的事实表：效果为 `read` 且声明记录的命令得到 `--json`，stdout 是记录，一种记录时是它本身，否则按种类成对象；警告与错误在 stderr）：`list`、`search`、`info`、`why`、`subos list`、`self config`、`profile list`。答案是日志条目序列的（`subos log`、`ps`、`requests`、`self log`）每行一个对象，每条是一条记录；`subos exec --json` 不是读，结果写 stderr（stdout 属于被运行的程序）；`subos info`、`status`、`index list`、`index check` 已是一个文档；`subos diff` 随根档位移到 luban（XC5） |
 | V20 | mcpp-index 里的 `marzer.tomlplusplus` 能否在 openkal-musl 上构建；不能时用哪个 TOML 库。**结论（X0）**：3.4.0 能构建，用它 | X0 |
 | V21 | 轻量环境的 kit 的边界：今天的会话代码里"一次运行"与"长驻、判定"能否干净分开 | X3d。**结论**：能，按文件分在 §5.8.1；会话（长驻、判定）暂留 xlings，随会话命令移到 `luban`；第二处组装是钩子在编译之后对规格的改动，改成调用里的授权 |
 | V22 | `sandbox` 档位经分发启动时每次多出的时间；三个系统上各能强制到什么程度，做不到的那一档怎样说 | X3i |

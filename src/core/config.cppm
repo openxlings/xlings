@@ -142,6 +142,9 @@ using MirrorServerMap = std::unordered_map<std::string, std::vector<std::string>
 export struct SubosScope {
     std::string name;
     std::filesystem::path root;
+    // A project's scope: its root, and the home environment it stacks on (its name, or "none").
+    std::filesystem::path project;
+    std::string base;
 };
 
 export enum class ProjectSubosMode {

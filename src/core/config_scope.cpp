@@ -80,8 +80,13 @@ using detail_::configured_from_json_;
 }
 
 [[nodiscard]] SubosScope Config::resolve_subos_scope_() const {
-    const auto scope = view::resolve(scope_ask_());
-    return {scope.name, scope.dir};
+    const auto ask = scope_ask_();
+    const auto scope = view::resolve(ask);
+    if (!scope.is_project()) return {scope.name, scope.dir};
+    const auto base = scope.base.kind == view::Base::Kind::None    ? std::string("none")
+                    : scope.base.kind == view::Base::Kind::Named   ? scope.base.name
+                                                                   : view::shell_environment(ask);
+    return {scope.name, scope.dir, scope.project, base};
 }
 
 void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {

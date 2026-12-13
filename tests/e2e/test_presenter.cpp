@@ -83,3 +83,24 @@ E2E Presenter__AnInstancesChangeIsAGenerationItsNamedPresenterMakesCurrent{"Pres
     expect(ne(refused.exit_code, 0)) << refused.transcript();
     expect(ne(refused.transcript().find("no installed package presents 'nobody'"), std::string::npos)) << refused.transcript();
 }};
+
+E2E Presenter__AnOwnerFileOfANewerSchemaIsRefusedNamingTheUpgrade{"Presenter.AnOwnerFileOfANewerSchemaIsRefusedNamingTheUpgrade", tag{"area:subos"}, tag{"medium"}, clause{"SHARED-FORMAT-SCHEMA"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("presenter-schema");
+    tk::place_entry(home.dir() / "bin" / "xlings");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
+    store_presenter(home.dir());
+    // The owner -- a newer program -- wrote its file in a schema this xlings does not read.
+    const auto file = home.dir() / "config/subos/box/instance.json";
+    nlohmann::json j = nlohmann::json::object();
+    if (fs::exists(file)) j = nlohmann::json::parse(tk::read_file(file));
+    j["presenter"] = "demo";
+    j["schema"] = 99;
+    tk::write_file(file, j.dump(2));
+
+    auto refused = home.xlings({"install", "xim:fixture-tool@1.0.0", "--subos", "box", "-y"});
+    expect(ne(refused.exit_code, 0)) << refused.transcript();
+    expect(ne(refused.transcript().find("schema 99"), std::string::npos)) << refused.transcript();
+    expect(ne(refused.transcript().find("xlings self update"), std::string::npos)) << refused.transcript();
+    expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box/presented.json")));
+}};

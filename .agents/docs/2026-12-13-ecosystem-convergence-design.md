@@ -154,6 +154,14 @@ xlings-<version>-openkal/                      （一个 okb 包，各系统相�
 - 用例不按形态分支：同一个用例在两条线上运行。`static-xlings` 能力只认本机的静态 ELF：要把 xlings 复制进一个根里运行
   的用例在 okb 线上跳过（那是本机分发的性质）。只在 okb 线上不成立的，是门缺一个动词或镜像缺一个实现，按缺口修，
   不加豁免。
+- 原生程序的能力：`cap::native_xlings`（被测程序是本机程序：启动沙箱、做根与域、驱动载体）在 okb 线上为否；`userns`、
+  `mntns-owner`、`bwrap`、`sandbox`、`pasta`、`landlock` 描述被测程序对宿主隔离的使用，被测程序是 ok 包时同样为否。
+  根、域、载体、桌面会话、系统视图的用例带 `cap::native_xlings`；它们随 XC5 移到 luban。
+- 跑 e2e 集合找到的镜像缺口，各在其层修正：环回 TCP 经 mcpplibs.os 的 `net`（固定装置的 HTTP 服务，base 的
+  `luban.platform`）；镜像里"本程序"是包的入口 `bin/<name>` 而不是镜像（`get_executable_path`，再次运行自己时用）；
+  解包后可执行的条目经 `mcpplibs::os::fs::set_executable` 标记（卷不存模式字，libarchive 的 `fchmod` 被拒）；钩子的
+  `fs.chmod` 设置请求里的执行部分（libxpkg 0.0.71）；文件的所有者经宿主之门回答（`luban::subos::door::owner`）。
+- CI 的依赖载荷缓存按 `runner.arch` 分开：aarch64 的 runner 曾恢复 x86_64 的载荷，规则 M 拒绝了它。
 - CI：Linux 工作流的 `image` 作业构建一次 okb 包（x86_64 与 aarch64 的镜像）并附上；`okb`（Linux x86_64）与
   `okb-aarch64` 作业、macOS 与 Windows 工作流的 okb 步骤取同一提交的包，加上本系统的门，经 xlings 安装 okrun 0.8.0，
   以 `tools/ci/okb_lane.sh` 运行 e2e 集合。

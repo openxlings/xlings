@@ -81,14 +81,6 @@ item   = "RECORD-IDENTITY-MIGRATION"
 reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
-item   = "LIST-RECORDS"
-reason = "planned: lands at checkpoint XC2"
-
-[[ledger.requirements.waiver]]
-item   = "CAPABILITY-RECORD-CONTRACT"
-reason = "planned: lands at checkpoint XC2"
-
-[[ledger.requirements.waiver]]
 item   = "DOCTOR-SCOPE-REACH"
 reason = "planned: lands at checkpoint XC3"
 
@@ -111,14 +103,6 @@ reason = "planned: lands at checkpoint XC7"
 [[ledger.requirements.waiver]]
 item   = "FORMAT-FULL-NAME"
 reason = "planned: lands at checkpoint XC7"
-
-[[ledger.requirements.waiver]]
-item   = "SHARED-FORMAT-SCHEMA"
-reason = "planned: lands at checkpoint XC2"
-
-[[ledger.requirements.waiver]]
-item   = "CAPS-HANDSHAKE"
-reason = "planned: lands at checkpoint XC2"
 
 [[ledger.requirements.waiver]]
 item   = "BROKER-SAME-DECIDE"

@@ -12,10 +12,12 @@ Lists the packages of the synced indexes whose name or description matches.
 ```
 xlings search python
 xlings search --category luban-desktop
+xlings search python --json   # the record packages
 ```
 
 ## Reads, writes, network
 
+- `--json`: stdout is the command's record, one JSON document (warnings and errors on stderr).
 - Reads the synced indexes (syncs them when there are none). Changes nothing.
 
 ## Next

@@ -36,6 +36,12 @@ export void set_context(std::string ctx);
 export void clear_context();
 
 export void enable_color(bool enabled);
+
+// A command whose stdout is its record (`--json`): what would be written to stdout -- progress,
+// status lines -- goes to stderr instead, so stdout carries the one JSON document.
+export void reserve_stdout(bool on);
+std::FILE* out_();
+
 bool color_on_err_();
 
 std::string colored_(palette::Rgb c, const char* text);
@@ -62,7 +68,7 @@ void debug(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Debug) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
         if (!luban::platform::is_tui_mode()) {
-            emit_line_(stdout(), "[debug]", palette::dim(), false, msg);
+            emit_line_(out_(), "[debug]", palette::dim(), false, msg);
         }
         write_to_file_("[debug] ", msg);
     }
@@ -73,7 +79,7 @@ void info(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Info) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
         if (!luban::platform::is_tui_mode()) {
-            emit_line_(stdout(), "[xlings]", palette::cyan(), false, msg);
+            emit_line_(out_(), "[xlings]", palette::cyan(), false, msg);
         }
         write_to_file_("[xlings] ", msg);
     }
@@ -103,7 +109,7 @@ export template<typename... Args>
 void println(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Info) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
-        if (!luban::platform::is_tui_mode()) emit_raw_(stdout(), msg, true);
+        if (!luban::platform::is_tui_mode()) emit_raw_(out_(), msg, true);
         write_to_file_("[status] ", msg);
     }
 }
@@ -112,7 +118,7 @@ export template<typename... Args>
 void print(std::format_string<Args...> fmt, Args&&... args) {
     if (gLevel_ <= Level::Info) {
         auto msg = std::format(fmt, std::forward<Args>(args)...);
-        emit_raw_(stdout(), msg, false);
+        emit_raw_(out_(), msg, false);
     }
 }
 

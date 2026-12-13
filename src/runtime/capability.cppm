@@ -17,6 +17,12 @@ export struct CapabilitySpec {
     std::string outputSchema;     // JSON Schema
     bool destructive { false };
     bool asyncCapable { true };
+    // A read: it changes nothing, and what it answers is its records.
+    bool reads { false };
+    // The record kinds it emits (data events; interface-ndjson-v1 §7). The listing declares them in
+    // its outputSchema (`x-records`); rendering events (styled_list, info_panel, tip, ...) are never
+    // records. A read capability declares at least one, and emits each.
+    std::vector<std::string> records {};
 };
 
 export struct Capability {

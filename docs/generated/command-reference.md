@@ -52,7 +52,7 @@ Search for packages
 
 Effect: `read`; scope: `home`
 
-Options: `--category <NAME>` — Only packages in this category (luban-desktop: the desktops)
+Options: `--category <NAME>` — Only packages in this category (luban-desktop: the desktops); `--json` — Print the result as JSON on stdout (packages)
 
 ## `xlings list [filter]`
 
@@ -60,7 +60,7 @@ List installed packages
 
 Effect: `read`; scope: `subos`
 
-Options: `-a, --all` — Show every subos
+Options: `-a, --all` — Show every subos; `--json` — Print the result as JSON on stdout (installed_packages)
 
 ## `xlings info <package> [version]`
 
@@ -68,13 +68,15 @@ Show package information
 
 Effect: `read`; scope: `home`
 
-Options: `--all-versions` — Show every available version
+Options: `--all-versions` — Show every available version; `--json` — Print the result as JSON on stdout (package_info)
 
 ## `xlings why <package> [dep]` (more)
 
 Show why a dependency resolved to the version it did
 
 Effect: `read`; scope: `subos`
+
+Options: `--json` — Print the result as JSON on stdout (resolutions)
 
 ## `xlings use <target> [version]`
 
@@ -120,7 +122,7 @@ List SubOS environments
 
 Effect: `read`; scope: `home`
 
-Options: `--all` — Also list the Luban systems (luban ls lists them as systems)
+Options: `--all` — Also list the Luban systems (luban ls lists them as systems); `--json` — Print the result as JSON on stdout (subos_list)
 
 ## `xlings subos remove <name>`
 
@@ -316,6 +318,8 @@ Show configuration
 
 Effect: `read`; scope: `home`
 
+Options: `--json` — Print the result as JSON on stdout (home_config)
+
 ## `xlings self clean`
 
 Clean cache
@@ -399,6 +403,8 @@ Effect: `reversible`; scope: `home`
 List recorded generations
 
 Effect: `read`; scope: `home`
+
+Options: `--json` — Print the result as JSON on stdout (profile_generations)
 
 ## `xlings profile commit [reason]`
 

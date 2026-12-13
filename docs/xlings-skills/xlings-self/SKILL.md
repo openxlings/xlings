@@ -22,6 +22,7 @@ xlings self config
 
 ## Reads, writes, network
 
+- `self config --json`: the record `home_config` on stdout, one JSON document.
 - `doctor` reads; `doctor --fix` repairs derived state (shims, records,
   registrations), never a SubOS's home directory.
 - `update` downloads and installs the newest xlings.
