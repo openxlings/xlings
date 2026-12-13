@@ -308,9 +308,8 @@ After feature PRs merge, if a release is planned:
 
 ```bash
 # On main:
-# Edit ALL THREE: mcpp.toml `version`, src/core/config.cppm VERSION and
-# luban/src/cli/cli.cppm kVersion (luban is released as the xlings it drives;
-# tests/unit/test_luban_contract.cpp fails when they differ).
+# Edit BOTH: mcpp.toml `version` and src/core/config.cppm VERSION (Luban OS is
+# released from luban-os/luban with its own version).
 # (mcpp's target fingerprint includes the package version, so a bump moves
 #  the build output to a new target/<triple>/<fp>/bin/xlings — check
 #  `./that/binary --version` before concluding anything from a manual test.)
@@ -332,9 +331,6 @@ not a finished release:
 #    The GitHub runner cannot push large assets to GitCode: the upload stalls
 #    on the cross-border OBS wall, the job logs it and moves on green.
 bash tools/mirror-latest.sh xlings
-#    and the payloads released beside it (AGENTS.md: luban, luban-os, xdesk,
-#    luban-cursors).
-for p in luban luban-os xdesk luban-cursors; do bash tools/mirror-latest.sh $p; done
 
 #    Verify with GET, never HEAD: GitCode answers 401 to HEAD and
 #    302 -> CDN 200 to GET, so a HEAD check reports a healthy asset missing
@@ -342,9 +338,9 @@ for p in luban luban-os xdesk luban-cursors; do bash tools/mirror-latest.sh $p; 
 curl -sSL -o /dev/null -w '%{http_code}\n' \
   https://gitcode.com/xlings-res/xlings/releases/download/<ver>/xlings-<ver>-linux-x86_64.tar.gz
 
-# 2. Write the release into an xim-pkgindex checkout (xlings, luban, luban-os,
-#    xim:xdesk; every platform block and ["latest"], each with its sha256;
-#    all or nothing), then open the index PR.
+# 2. Write the release into an xim-pkgindex checkout (xim:xlings: every platform
+#    block and ["latest"], each with its sha256; all or nothing), then open the
+#    index PR.
 python3 tools/bump_index.py <ver> ../xim-pkgindex
 ```
 
