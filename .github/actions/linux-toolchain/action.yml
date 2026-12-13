@@ -94,6 +94,7 @@ runs:
           ~/.mcpp
           !~/.mcpp/bmi
           !~/.mcpp/build-cache
+          !~/.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
           .mcpp
           !.mcpp/bmi
           !.mcpp/build-cache
@@ -137,6 +138,7 @@ runs:
           ~/.mcpp
           !~/.mcpp/bmi
           !~/.mcpp/build-cache
+          !~/.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
           .mcpp
           !.mcpp/bmi
           !.mcpp/build-cache
@@ -204,7 +206,7 @@ runs:
       if: env.XLINGS_KEEP_RESTORED_BMIS != '1'
       shell: bash
       run: |
-        rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache
+        rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
 
     - name: Prepare bootstrap package index
       shell: bash

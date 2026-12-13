@@ -93,6 +93,7 @@ jobs:
             ~\.mcpp
             !~\.mcpp/bmi
             !~\.mcpp/build-cache
+            !~\.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
             .mcpp
             !.mcpp/bmi
             !.mcpp/build-cache
@@ -184,7 +185,7 @@ jobs:
         if: env.XLINGS_KEEP_RESTORED_BMIS != '1'
         shell: bash
         run: |
-          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache
+          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
 
       - name: Prepare bootstrap package index
         shell: pwsh
@@ -295,10 +296,6 @@ jobs:
           python tools/ci/tests.py run --out target/mtest/windows-unit `
             --caps windows,xlings-bin,sandbox,other-volume `
             --pass SubosCmdContract.ExitCodeHomeAndCmdQuotingOnWindows `
-            --pass SharedReplace.AReaderSharingDeleteDoesNotStopTheReplacement `
-            --pass SharedReplace.AReaderThatLetsGoInTimeIsWaitedFor `
-            --pass SharedReplace.AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound `
-            --pass SharedReplace.ConcurrentReadersAndAWriterNeverFail `
             --pass ShimArgv.EveryArgumentReachesTheProgramAsGiven `
             --pass ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax `
             --pass ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries `

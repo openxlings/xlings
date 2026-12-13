@@ -639,9 +639,17 @@ void XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks::body_() {
         (srcInclude / "outside.h").string(), "/* outside */");
     auto sysrootInclude = testDir_ / "sysroot" / "usr" / "include";
 
+    // A warning is written at level warn outside a TUI: what another case of this program left
+    // set (the level, the TUI mode) is not this case's.
+    const auto level = xlings::log::get_level();
+    const bool tui = luban::platform::is_tui_mode();
+    xlings::log::set_level(xlings::log::Level::Warn);
+    luban::platform::set_tui_mode(false);
     luban::testkit::capture_stderr();
     xlings::xvm::install_headers(srcInclude.string(), sysrootInclude);
     const auto warnings = luban::testkit::captured_stderr();
+    xlings::log::set_level(level);
+    luban::platform::set_tui_mode(tui);
 
     expect(ne(warnings.find("outside this home"), std::string::npos))
         << "the guard said nothing; stderr was:\n" << warnings;

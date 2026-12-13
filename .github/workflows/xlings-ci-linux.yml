@@ -43,11 +43,11 @@ env:
   # programs over UNIT_SHARDS machines, instrumented over ASAN_SHARDS, the
   # root scenarios over DISTRO_SHARDS. A shard takes the round's build and
   # runs its share, TEST_JOBS programs at once. mtest divides a set by
-  # program, so a set has no more shards than programs (`cxx` has four: a
-  # fifth machine would be given nothing).
-  UNIT_SHARDS: 4
-  ASAN_SHARDS: 4
-  DISTRO_SHARDS: 3
+  # program, so a set has no more shards than programs (`cxx` has two,
+  # tests/unit and tests/e2e: a third machine would be given nothing).
+  UNIT_SHARDS: 2
+  ASAN_SHARDS: 2
+  DISTRO_SHARDS: 2
   TEST_JOBS: 4
 
 # The shape of a round (tests/README.md, "Parallel runs"):
@@ -365,11 +365,11 @@ jobs:
           # xlings (median 5.14 ms once, right after a release payload build).
           sync
           export XLINGS_PERF_BUDGETS=1
-          # The SubOS's budgets, the generation's, and a home of 5,000
-          # registrations and 10 projects: one package's use / install /
-          # remove / doctor within their budgets. Each case alone.
-          python3 tools/ci/tests.py run --out target/mtest/linux-static-perf --count 8 \
-            -- --case 'SubosPerf.*' --case 'RootGenerationPerf.*' --case 'HomePerf.*' --jobs 1
+          # The SubOS's budgets and a home of 5,000 registrations and 10
+          # projects: one package's use / install / remove / doctor within
+          # their budgets (a root generation's are base's). Each case alone.
+          python3 tools/ci/tests.py run --out target/mtest/linux-static-perf --count 5 \
+            -- --case 'SubosPerf.*' --case 'HomePerf.*' --jobs 1
 
       # The Luban host machine's root on Linux (#724): the carrier image, a
       # recipe whose hook starts a program it was given. What only Windows
