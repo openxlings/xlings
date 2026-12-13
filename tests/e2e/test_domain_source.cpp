@@ -30,7 +30,8 @@ E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedHome{"D
     tk::write_file(payload / ".xlings-resolution.json", Json{{"package", "fixture:domain-source@1.0.0"},
         {"deps", Json::array()}, {"future", "unknown record remains"}}.dump());
     Json workspace{{"source-member", {{"active", coordinate}, {"installed", Json::array({coordinate})}}}};
-    tk::write_file(payload / ".xlings.json", Json{{"workspace", workspace}, {"subos_kind", "rootfs"}}.dump());
+    tk::write_file(payload / ".xlings.json", Json{{"workspace", workspace}, {"subos_kind", "rootfs"},
+                                                  {"packages", Json::array({"fixture:test-presenter@1.0.0"})}}.dump());
     tk::write_file(source / ".xlings-home", R"({"schema":1,"mode":"root","layout":"multi","future":42})");
     const auto physicalSource = fs::canonical(source);
     Json version{{"path", (physicalSource / "data/xpkgs/fixture-x-domain-source/1.0.0/bin").generic_string()},
@@ -46,6 +47,7 @@ E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedHome{"D
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     fs::create_directories(primary / "pkgs");
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    tk::write_file(repo / "pkgs/t/test-presenter.lua", xlings::test::presenter_index_recipe());
     tk::write_file(repo / "pkgs/d/domain-source.lua", R"LUA(
         local proc = assert(io.open('/proc/self/status', 'r'))
         local identity = proc:read('*a'); proc:close()
@@ -97,8 +99,6 @@ E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedHome{"D
     expect(fatal(static_cast<bool>(initialized))) << initialized.error();
     expect(fatal(!static_cast<bool>(initialized->timed_out))) << initialized->transcript();
     expect(fatal(eq(initialized->exit_code, 0))) << "signal=" << initialized->signal << '\n' << initialized->transcript();
-    // Its roots' presenter in the domain's home, as a release has Luban's.
-    xlings::test::place_presenter(selected->physicalHome);
     const std::vector<std::string> create{"subos", "new", "source-root", "--rootfs", "--owner", xlings::test::root_owner(), "--from", "fixture:domain-source@1.0.0"};
     auto created = runProducer(create);
     expect(fatal(static_cast<bool>(created))) << created.error();
@@ -150,9 +150,8 @@ E2E RootExport__OwnsBorrowedClosureAndOmitsOtherScopeVersions{"RootExport.OwnsBo
     tk::place_entry(owner.dir() / "bin/xlings");
     auto initialized = owner.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
-    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    // Its roots' presenter, as a release has Luban's.
     xlings::test::place_presenter(owner.dir());
-    xlings::test::place_presenter(owner.dir() / "domains/xlings/private");
     auto created = owner.xlings({"subos", "new", "mixed-root", "--rootfs", "--owner", xlings::test::root_owner()});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto source = owner.root() / "system";

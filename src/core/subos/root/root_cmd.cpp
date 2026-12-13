@@ -688,6 +688,13 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
         error_(stream, synced.root_error, std::format("xlings subos remove {}", name), ErrorCode::Internal);
         return 1;
     }
+    if (!luban::subos::rootfs::current(luban::subos::HomeView{home}.instance(name))) {
+        auto named = view::present::presenter_of(home, name);
+        error_(stream, std::format("'{}' was made and not presented: no installed package presents '{}'", name,
+                                   named ? *named : std::string("?")),
+               "its owner installs the package that presents it", ErrorCode::NotFound);
+        return 1;
+    }
     return 0;
 }
 

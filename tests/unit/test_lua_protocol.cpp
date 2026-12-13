@@ -38,6 +38,8 @@ UTest LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaPro
     package.xpm.deps["linux"] = {"fixture:lib@>=2", "host:compiler@4"};
     package.xpm.exports["linux"].runtime = {.loader = "ld", .libdirs = {"lib64"}, .abi = "musl"};
     package.xpm.inherits = {{"ubuntu", "linux"}};
+    package.runs["ok"] = {.program = "tool", .command = {"${program}", "--", "${file}"}};
+    package.presents["luban"] = {.program = "tool", .command = {"${program}", "__present", "${scope}"}};
     const auto restored = protocol::package(protocol::encode(package));
     expect(eq(restored.type, package.type));
     expect(eq(restored.description, package.description));
@@ -48,6 +50,10 @@ UTest LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaPro
     expect(eq(restored.xpm.runtime_deps, package.xpm.runtime_deps));
     expect(eq(restored.xpm.build_deps, package.xpm.build_deps));
     expect(eq(restored.xpm.exports.at("linux").runtime.abi, "musl"));
+    // What a package declares the host runs crosses whole: a presenter read in the worker presents.
+    expect(eq(restored.runs.at("ok").command, package.runs.at("ok").command));
+    expect(eq(restored.presents.at("luban").program, "tool"));
+    expect(eq(restored.presents.at("luban").command.back(), "${scope}"));
     auto malformed = protocol::encode(package);
     malformed.erase("xpm");
     expect(throws<nlohmann::json::exception>([&] { protocol::package(malformed); }));

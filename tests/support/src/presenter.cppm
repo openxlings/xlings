@@ -20,6 +20,10 @@ std::string root_owner(std::string_view presenter = "luban");
 // recipe of an index takes the same lines.
 std::string presenter_script();
 std::string presenter_recipe(std::string_view presenter = "luban");
+// The presenter as an index's recipe (`<index>/pkgs/t/test-presenter.lua`): a root's edition that
+// lists `fixture:test-presenter@1.0.0` first carries its presenter into the home the root lives in
+// (a domain's), as an edition of Luban's carries xim:luban.
+std::string presenter_index_recipe(std::string_view presenter = "luban");
 // The presenter placed in a home's store, as an installed package leaves it.
 void place_presenter(const fs::path& home, std::string_view presenter = "luban");
 // A root of a test home: the presenter placed, then `subos new <name> --rootfs --owner ...` with the

@@ -4303,6 +4303,26 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             }
         }
 
+        // The recipe kept beside the payload before its config publishes it: what the payload
+        // declares (a presenter's `presents`) is read from there by the publication itself.
+        if (!readOnlyPayload && node.pkgType != 3 /* Config */) {
+            // TODO(config): same soft policy as the install stamp. A
+            // config package with no author-created payload must not
+            // become installed solely because xlings copied metadata into
+            // install_dir. Future libxpkg/spec work should define the
+            // stricter config contract.
+            if (auto snapshot = detail_::save_xpkg_snapshot_(node.pkgFile, ctx.install_dir);
+                !snapshot) {
+                log::error("failed to save xpkg snapshot for {}: {}",
+                           node.name, snapshot.error());
+                if (onStatus) {
+                    onStatus({ node.name, InstallPhase::Failed, 0.0f,
+                               snapshot.error() });
+                }
+                continue;
+            }
+        }
+
         std::size_t appliedInstallRequests = 0;
         // Process deferred pkgmanager.install()/remove() requests synchronously
         // before config hook, so config can access sub-dependencies
@@ -4393,24 +4413,6 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 allRequests.begin() + static_cast<std::ptrdiff_t>(appliedInstallRequests),
                 allRequests.end());
             onInstallRequests(pendingRequests);
-        }
-
-        if (!readOnlyPayload && node.pkgType != 3 /* Config */) {
-            // TODO(config): same soft policy as the install stamp. A
-            // config package with no author-created payload must not
-            // become installed solely because xlings copied metadata into
-            // install_dir. Future libxpkg/spec work should define the
-            // stricter config contract.
-            if (auto snapshot = detail_::save_xpkg_snapshot_(node.pkgFile, ctx.install_dir);
-                !snapshot) {
-                log::error("failed to save xpkg snapshot for {}: {}",
-                           node.name, snapshot.error());
-                if (onStatus) {
-                    onStatus({ node.name, InstallPhase::Failed, 0.0f,
-                               snapshot.error() });
-                }
-                continue;
-            }
         }
 
         // C2, execution point 2 (warn-only): the closure predicate the

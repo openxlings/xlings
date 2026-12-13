@@ -124,6 +124,21 @@ xpkg::PlatformMatrix unpack_PlatformMatrix(const Json& j) {
         v.exports.emplace(it.key(), unpack_ExportsBlock(it.value()));
     return v;
 }
+// A package's declared commands (`runs`, `presents`): name -> {program, command}.
+Json commands_(const std::map<std::string, xpkg::CommandTemplate>& v) {
+    Json j = Json::object();
+    for (const auto& [name, t] : v) j[name] = {{"program", t.program}, {"command", t.command}};
+    return j;
+}
+std::map<std::string, xpkg::CommandTemplate> commands_(const Json& j) {
+    std::map<std::string, xpkg::CommandTemplate> v;
+    for (auto it = j.begin(); it != j.end(); ++it) {
+        auto& t = v[it.key()];
+        it.value().at("program").get_to(t.program);
+        it.value().at("command").get_to(t.command);
+    }
+    return v;
+}
 Json pack(const xpkg::Package& v) {
     Json j = Json::object();
     j["spec"] = v.spec;
@@ -146,6 +161,8 @@ Json pack(const xpkg::Package& v) {
     j["type"] = static_cast<int>(v.type);
     j["extensions"] = v.extensions;
     j["host_facts"] = v.host_facts;
+    j["runs"] = commands_(v.runs);
+    j["presents"] = commands_(v.presents);
     j["warnings"] = v.warnings;
     return j;
 }
@@ -174,6 +191,8 @@ xpkg::Package unpack_Package(const Json& j) {
     if (j.contains("type")) v.type = static_cast<xpkg::PackageType>(j.at("type").get<int>());
     if (j.contains("extensions")) j.at("extensions").get_to(v.extensions);
     if (j.contains("host_facts")) j.at("host_facts").get_to(v.host_facts);
+    if (j.contains("runs")) v.runs = commands_(j.at("runs"));
+    if (j.contains("presents")) v.presents = commands_(j.at("presents"));
     if (j.contains("warnings")) j.at("warnings").get_to(v.warnings);
     return v;
 }

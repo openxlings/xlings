@@ -38,6 +38,37 @@ std::string presenter_recipe(std::string_view presenter) {
 }
 
 // The presenter placed in a home's store, as an installed package leaves it.
+std::string presenter_index_recipe(std::string_view presenter) {
+    nlohmann::json script = presenter_script();
+    return std::format(R"(package = {{
+    spec = "1",
+    name = "test-presenter",
+    description = "the presenter of the tests' roots",
+    type = "package",
+    archs = {{ "x86_64", "aarch64" }},
+    programs = {{ "test-present" }},
+    presents = {{ {} = {{ program = "test-present", command = {{ "${{program}}", "__present", "${{scope}}" }} }} }},
+    xpm = {{ linux = {{ ["1.0.0"] = {{}} }} }},
+}}
+
+import("xim.libxpkg.pkginfo")
+import("xim.libxpkg.xvm")
+
+function install()
+    local bin = path.join(pkginfo.install_dir(), "bin")
+    os.mkdir(bin)
+    io.writefile(path.join(bin, "test-present"), {})
+    os.exec("chmod +x " .. path.join(bin, "test-present"))
+    return true
+end
+
+function config()
+    xvm.add("test-present", {{ bindir = path.join(pkginfo.install_dir(), "bin") }})
+    return true
+end
+)", presenter, script.dump());
+}
+
 void place_presenter(const fs::path& home, std::string_view presenter) {
     const auto payload = home / "data/xpkgs/xim-x-test-presenter/1.0.0";
     luban::testkit::write_file(payload / "bin/test-present", presenter_script());
@@ -76,10 +107,19 @@ int present(const fs::path& scope_dir) {
             std::println(std::cerr, "test presenter: {}", laid.error());
             return 1;
         }
-    if (auto etc = luban::subos::root_etc::fill_machine_etc(tree / "etc", scope_dir); !etc) {
-        std::println(std::cerr, "test presenter: {}", etc.error());
+    // Its machine state, as a root's presenter fills it: /etc, its users, the scripts a login runs.
+    namespace re = luban::subos::root_etc;
+    const auto etc = tree / "etc";
+    const auto failed = [](const std::string& why) {
+        std::println(std::cerr, "test presenter: {}", why);
         return 1;
-    }
+    };
+    if (auto r = re::fill_machine_etc(etc, scope_dir); !r) return failed(r.error());
+    if (auto r = re::apply_sysusers(etc, rf::usr_of(scope_dir)); !r) return failed(r.error());
+    if (auto r = re::ensure_prompt_script(etc); !r) return failed(r.error());
+    if (auto r = re::ensure_user_layer_scripts(etc); !r) return failed(r.error());
+    if (auto r = re::ensure_sudoers(etc); !r) return failed(r.error());
+    if (auto r = re::ensure_machine_id(etc); !r) return failed(r.error());
     // The newest generations kept, as a presenter keeps them.
     (void)rf::prune(scope_dir, rf::kKeepGenerations);
     return 0;

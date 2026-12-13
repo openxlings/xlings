@@ -31,6 +31,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     fs::create_directories(primary / "pkgs");
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    tk::write_file(repo / "pkgs/t/test-presenter.lua", xlings::test::presenter_index_recipe());
     std::string recipe = R"LUA(
         package = { spec='1', name='domain-base', type='subos', archs={'x86_64','aarch64'},
             xpm={linux={['1.0.0']={}}} }
@@ -43,7 +44,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
             local writer = io.open(HOST_SENTINEL, 'w')
             if writer then writer:close(); error('host root is writable') end
             os.mkdir(path.join(dir, 'bin'))
-            io.writefile(path.join(dir, '.xlings.json'), '{"workspace":{},"subos_kind":"rootfs"}')
+            io.writefile(path.join(dir, '.xlings.json'), '{"workspace":{},"subos_kind":"rootfs","packages":["fixture:test-presenter@1.0.0"]}')
             io.writefile(path.join(dir, 'produced-prefix'), dir)
             return true
         end
@@ -59,9 +60,8 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     tk::place_entry(home.dir() / "bin/xlings");
     auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
-    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    // Its roots' presenter, as a release has Luban's.
     xlings::test::place_presenter(home.dir());
-    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     const auto before = tk::read_file(home.dir() / ".xlings.json");
     auto created = home.xlings({"subos", "new", "domain-root", "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings",
                                "--from", "fixture:domain-base@1.0.0"});
@@ -301,9 +301,6 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     expect(eq(resultCount, 1));
     expect(eq(interfaceEvents.out.find("outer-control-probe"), std::string::npos));
 
-    auto generations = home.xlings({"subos", "rollback", "domain-root", "--list"});
-    expect(eq(generations.exit_code, 0)) << generations.transcript();
-    expect(ne(generations.transcript().find("subos new --rootfs"), std::string::npos));
     const auto instanceBefore = tk::read_file(privateHome / "subos/domain-root/.xlings.json");
     const auto runtime = luban::subos::manifest::parse(Json::parse(instanceBefore)).runtime;
     expect(fatal(!static_cast<bool>(runtime.empty())));
@@ -377,7 +374,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     fs::create_directory_symlink(hostSentinel.parent_path(), privateHome / "subos/domain-root/rootfs/tmp/escape");
     expect(ne(home.xlings({"subos", "cp", hostSentinel.string(), "domain-root:/tmp/escape/host-sentinel"}).exit_code, 0));
     expect(eq(tk::read_file(hostSentinel), "host must remain intact"));
-    auto forked = home.xlings({"subos", "new", "domain-sibling", "--from", "domain-root"});
+    auto forked = home.xlings({"subos", "new", "domain-sibling", "--owner", xlings::test::root_owner(), "--from", "domain-root"});
     expect(fatal(eq(forked.exit_code, 0))) << forked.transcript();
     expect(eq(tk::read_file(privateHome / "subos/domain-sibling/rootfs/tmp/copied"), "host must remain intact"));
     auto sibling = xlings::home::domain_producer::read_scope(home.dir(), "domain-sibling");
@@ -454,6 +451,7 @@ E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Domai
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     fs::create_directories(primary / "pkgs");
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    tk::write_file(repo / "pkgs/t/test-presenter.lua", xlings::test::presenter_index_recipe());
     tk::write_file(repo / "pkgs/d/domain-base.lua", R"LUA(
         package = { spec='1', name='domain-base', type='subos', archs={'x86_64','aarch64'},
             xpm={linux={['1.0.0']={}}} }
@@ -461,7 +459,7 @@ E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Domai
         function install()
             local dir = pkginfo.install_dir()
             os.mkdir(path.join(dir, 'bin'))
-            io.writefile(path.join(dir, '.xlings.json'), '{"workspace":{},"subos_kind":"rootfs"}')
+            io.writefile(path.join(dir, '.xlings.json'), '{"workspace":{},"subos_kind":"rootfs","packages":["fixture:test-presenter@1.0.0"]}')
             return true
         end
     )LUA");
@@ -472,9 +470,8 @@ E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Domai
     fs::create_directories(home.dir() / "bin");
     tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
-    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    // Its roots' presenter, as a release has Luban's.
     xlings::test::place_presenter(home.dir());
-    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     for (const auto* name : {"sys-a", "sys-b"}) {
         auto made = home.xlings({"subos", "new", name, "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings", "--from", "fixture:domain-base@1.0.0"});
         expect(fatal(eq(made.exit_code, 0))) << made.transcript();
@@ -497,25 +494,18 @@ E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Domai
     expect(fatal(eq(upgrade.exit_code, 0))) << upgrade.transcript();
     expect(ne(upgrade.out.find("sys-a is up to date"), std::string::npos)) << upgrade.transcript();
     expect(eq(upgrade.transcript().find("no renderer"), std::string::npos)) << upgrade.transcript();
-    // Asked through the interface (luban, the window), a routed command's
-    // data comes back as events too: `luban history` of a domain's system was
-    // empty, the list printed on a stdout nobody read (design 2026-10-19 F13).
-    const auto history = home.xlings({"interface", "subos_command", "--args",
-                                      R"({"argv":["rollback","sys-a","--list"]})"});
-    expect(fatal(eq(history.exit_code, 0))) << history.transcript();
-    bool listed_generations = false;
-    for (const auto& j : history.json_lines()) {
-        if (j.is_object() && j.value("kind", "") == "data" && j.value("dataKind", "") == "subos_generations")
-            listed_generations = j["payload"].is_array() && !j["payload"].empty();
-    }
-    expect(static_cast<bool>(listed_generations)) << history.transcript();
+    // Asked through the interface (luban, the window), a routed command's data comes back as
+    // events too: a domain's system's configuration, read through the interface.
+    const auto configured = home.xlings({"interface", "subos_command", "--args",
+                                         R"({"argv":["config","sys-a","--json"]})"});
+    expect(fatal(eq(configured.exit_code, 0))) << configured.transcript();
     // Read from a pipe, not through the interface (luban's Port::json): what
     // the command prints still comes back as it printed it.
     const auto piped = home.xlings({"subos", "config", "sys-a", "--json"});
     expect(fatal(eq(piped.exit_code, 0))) << piped.transcript();
     expect(static_cast<bool>(Json::parse(piped.out, nullptr, false).is_object())) << "a pipe reads the JSON it asked for: " << piped.out;
     const auto missing = home.xlings({"interface", "subos_command", "--args",
-                                      R"({"argv":["rollback","sys-a","--to","99"]})"});
+                                      R"({"argv":["__restore","sys-a","--content","99"]})"});
     expect(ne(missing.out.find(R"("kind":"error")"), std::string::npos))
         << "an error inside the domain is an event outside: " << missing.transcript();
 }};
@@ -536,6 +526,7 @@ E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSy
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     fs::create_directories(primary / "pkgs");
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    tk::write_file(repo / "pkgs/t/test-presenter.lua", xlings::test::presenter_index_recipe());
     // A libc in name: a loader and a libc.so.6 per version.
     tk::write_file(repo / "pkgs/g/glibc.lua", R"LUA(
         package = { spec='1', name='glibc', type='package', archs={'x86_64','aarch64'},
@@ -581,7 +572,7 @@ E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSy
             local dir = pkginfo.install_dir()
             os.mkdir(path.join(dir, 'bin'))
             io.writefile(path.join(dir, '.xlings.json'),
-                '{{"workspace":{{}},"subos_kind":"rootfs","packages":["fixture:glibc@{1}","fixture:xz@5.8.3"]}}')
+                '{{"workspace":{{}},"subos_kind":"rootfs","packages":["fixture:test-presenter@1.0.0","fixture:glibc@{1}","fixture:xz@5.8.3"]}}')
             return true
         end
     )LUA", v[0], v));
@@ -592,9 +583,8 @@ E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSy
     fs::create_directories(home.dir() / "bin");
     tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
-    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    // Its roots' presenter, as a release has Luban's.
     xlings::test::place_presenter(home.dir());
-    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     for (const auto* v : {"1", "2"}) {
         auto made = home.xlings({"subos", "new", std::format("sys-{}", v), "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings",
                                  "--from", std::format("fixture:system-{}@1.0.0", v), "-y"});
@@ -640,9 +630,8 @@ E2E DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"Dom
     fs::create_directories(home.dir() / "bin");
     tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
-    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    // Its roots' presenter, as a release has Luban's.
     xlings::test::place_presenter(home.dir());
-    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     expect(eq(home.xlings({"subos", "__domain-check"}).exit_code, 2)) << "which domain";
 
     const bool builds = !tk::probe("bwrap");

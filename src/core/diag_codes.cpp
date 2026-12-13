@@ -53,7 +53,7 @@ const std::vector<Row>& rows_() {
               {{"run a command in it", "xlings subos exec {subos} -- xlings list"},
                {"keep a session", "xlings subos start {subos}"}}, "DiagActions.AgentSession" },
             { "subos.luban_tier", {Error}, "a root's or a machine's operation is its owner's, Luban's: xlings does not make, present, roll back, export or boot a root",
-              {{"with luban", "{command}"},
+              {{"with luban", "{command}", Elsewhere},
                {"install luban first", "xlings install luban"}}, "DiagActions.Scope" },
             { "subos.needs_admin", {Error}, "a user of a system asked for what changes it for every user; nothing changed",
               {{"as the administrator", "sudo xlings {command}", Elsewhere}}, "DiagActions.Situation" },

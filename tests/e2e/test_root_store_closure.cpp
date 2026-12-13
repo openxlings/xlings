@@ -1,4 +1,5 @@
 import luban.testkit;
+import xlings.test.support.presenter;
 import std;
 import mcpplibs.os;
 import luban.platform;
@@ -157,6 +158,12 @@ struct RunningView {
             xlings::subos_root::declare_kind(home.dir(), "box", luban::subos::roles::Kind::Rootfs);
         if (!declared)
             throw std::runtime_error(declared.error());
+        // Presented by its owner: the tests' presenter.
+        const auto ownerFile = home.dir() / "config/subos/box/instance.json";
+        auto owner = Json::parse(tk::read_file(ownerFile));
+        owner["presenter"] = "luban";
+        tk::write_file(ownerFile, owner.dump());
+        xlings::test::place_presenter(home.dir());
         rf::Inputs initial;
         initial.payloads = {payload};
         initial.programs = {{"old-visible", payload / "bin/old-visible"}};

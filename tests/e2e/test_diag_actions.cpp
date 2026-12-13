@@ -852,5 +852,10 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     expect(fatal(eq(s.run({"install"}).exit_code, 0)));
     tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[vars]\nGREETING = \"two\"\n");
     s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "scope.declaration_pending"));
+    // A root's operation is its owner's: the luban command, and luban to install where the home has
+    // none (this home's index has no luban: the install says so).
+    s.take(s.raised(s.run({"subos", "rollback", "sys"}), "subos.luban_tier"), [&](std::string_view label, const tk::RunResult& r) {
+        expect(ne(r.transcript().find("luban"), std::string::npos)) << label << "\n" << r.transcript();
+    });
     s.done();
 }};
