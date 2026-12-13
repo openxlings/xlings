@@ -33,9 +33,9 @@ export import xlings.core.xself.clean;
 export import xlings.core.xself.migrate;
 export import xlings.core.xself.doctor;
 // Re-exported so external callers (main.cpp, xvm/commands.cppm,
-// xim/installer.cppm) reach `xself::compat::v*::*` through the umbrella
+// xim/installer.cppm) reach `compat::xself::v*::*` through the umbrella
 // module without depending on the compact-managed module file directly.
-export import xlings.core.xself.compat;
+export import xlings.compat.xself;
 
 import xlings.runtime;
 // Leaf module (std + json only). `self` needs the same answer to "is this a

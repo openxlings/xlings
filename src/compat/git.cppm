@@ -1,4 +1,4 @@
-export module xlings.core.compact.git;
+export module xlings.compat.git;
 
 import std;
 import xlings.core.config;
@@ -6,9 +6,10 @@ import xlings.core.log;
 import xlings.core.utils;
 import luban.platform;
 
-export namespace xlings::compact::git {
+export namespace xlings::compat::git {
 
-// Compact compatibility boundary for Git operations.
+// COMPAT(0.1 -> permanent: the machine's git is whatever it is) the compatibility boundary for
+// Git operations: which git runs, where a missing one comes from, the certificates it is given.
 //
 // xlings currently uses the external `git` CLI for package-index sync and
 // `.git` source downloads. Keep all CLI invocation behind this module so
@@ -95,7 +96,7 @@ inline void prepend_current_bin_dir_() {
 }
 
 // #378: xvm-injected GIT_SSL_CAINFO (xim-pkgindex#406) never reaches us —
-// compact::git execs the binary directly, bypassing the shim. Pin it here so
+// compat::git execs the binary directly, bypassing the shim. Pin it here so
 // index sync works with system git, XLINGS_COMPACT_GIT_BIN overrides, and
 // bootstrap alike. User/CI-set GIT_SSL_CAINFO always wins.
 inline void ensure_ca_env_() {
@@ -107,7 +108,7 @@ inline void ensure_ca_env_() {
     });
     if (!bundle.empty()) {
         luban::platform::set_env_variable("GIT_SSL_CAINFO", bundle);
-        log::debug("compact::git: GIT_SSL_CAINFO={} (/etc/ssl/cert.pem absent)", bundle);
+        log::debug("compat::git: GIT_SSL_CAINFO={} (/etc/ssl/cert.pem absent)", bundle);
     }
 }
 
@@ -224,4 +225,4 @@ Result set_origin(const std::filesystem::path& repo, const std::string& url);
 
 Result fetch_reset_origin_head(const std::filesystem::path& repo);
 
-} // namespace xlings::compact::git
+} // namespace xlings::compat::git

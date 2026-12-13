@@ -95,8 +95,15 @@ Rules:
   version that reads it (`min_client`, a layout), so the older client refuses
   with the command that fixes it instead of guessing.
 - **Additions only within a major version** of a protocol or a format.
-- **Compatibility code says when it goes**: `COMPAT(<since> … drop in <YYYY.M>)`,
-  kept at least six months after the release that made it unnecessary.
+- **Compatibility code says when it goes and sits where it can be found**:
+  `COMPAT(<since> -> drop in <YYYY.M>)`, or `COMPAT(<since> -> permanent ...)` for
+  what does not expire, kept at least six months after the release that made it
+  unnecessary. The code of a shim is under a `compat/` directory (`src/compat`,
+  `modules/<m>/src/compat`), in a namespace named for the version it dates from
+  (`v2026_12`), so that removing it is deleting the namespace and following the
+  build errors. What translates an upstream's interface for this client is a
+  port, not compatibility, and is not there. `tools/lint_compat.sh` holds the
+  markers and the directories to this.
 
 What moves forward on its own, without a layout change (2026.10.15):
 

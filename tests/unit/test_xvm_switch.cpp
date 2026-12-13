@@ -31,7 +31,7 @@ import xlings.core.xvm.lock;
 import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.commands;
-import xlings.core.compact;
+import xlings.compat;
 import xlings.core.config;
 import xlings.core.home_config;
 import luban.platform;

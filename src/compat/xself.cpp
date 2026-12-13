@@ -6,7 +6,7 @@
 //
 //   1. Bump the codebase past the removal target.
 //   2. Delete the matching `namespace vX_Y_Z { ... }` block in this file.
-//   3. Rebuild — every reference to `xself::compat::vX_Y_Z::*` surfaces as
+//   3. Rebuild — every reference to `compat::xself::vX_Y_Z::*` surfaces as
 //      a hard build error. Delete the call and any surrounding
 //      `COMPAT(X.Y.Z → drop in A.B.C)` marker comment. No grep needed.
 //
@@ -15,14 +15,14 @@
 //   * permanent self-heal  (profile auto-upgrade — keeps paying off as
 //                           the embedded resource version evolves)
 // The `removal_target` line in each block tells you which is which.
-module xlings.core.xself.compat;
+module xlings.compat.xself;
 
 import std;
 import xlings.core.log;
 import luban.platform;
 import xlings.core.xself.profile_resources;
 
-namespace xlings::xself::compat {
+namespace xlings::compat::xself {
 
 namespace v0_4_8 {
 
@@ -104,9 +104,9 @@ void auto_upgrade_profiles_if_stale(const fs::path& home_dir) {
         std::string_view  bytes;
     };
     const Slot slots[] = {
-        { "xlings-profile.sh",   profile_resources::bash_sh },
-        { "xlings-profile.fish", profile_resources::fish    },
-        { "xlings-profile.ps1",  profile_resources::pwsh    },
+        { "xlings-profile.sh",   ::xlings::xself::profile_resources::bash_sh },
+        { "xlings-profile.fish", ::xlings::xself::profile_resources::fish    },
+        { "xlings-profile.ps1",  ::xlings::xself::profile_resources::pwsh    },
     };
 
     for (auto& s : slots) {
@@ -115,7 +115,7 @@ void auto_upgrade_profiles_if_stale(const fs::path& home_dir) {
         // The one writer keeps what it replaces; a failure here does not
         // block the command the user ran (the next run tries again).
         if (!fs::exists(path, ec)) continue;
-        (void)profile_resources::write_profile(home_dir, path, s.bytes);
+        (void)::xlings::xself::profile_resources::write_profile(home_dir, path, s.bytes);
     }
 }
 

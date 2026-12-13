@@ -31,7 +31,7 @@ import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.materialize;
-import xlings.core.compact;
+import xlings.compat;
 import xlings.core.config;
 import xlings.core.home_config;
 import luban.platform;
@@ -954,7 +954,7 @@ void ShimCreateTest__EnsureSubosShimsCreatesAll::body_() {
     }
 }
 
-// COMPAT(0.4.8 → drop in 0.6.0): tests for xself::compat::cleanup_legacy_alias_shims.
+// COMPAT(0.4.8 → drop in 0.6.0): tests for compat::xself::cleanup_legacy_alias_shims.
 // Delete this whole TEST_F block when the compat module is removed.
 struct ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks : ShimCreateTest { void body_(); };
 
@@ -983,7 +983,7 @@ void ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks::body_()
         auto userFile = binDir / "xim";
         std::ofstream(userFile) << "user data\n";
 
-        xlings::xself::compat::v0_4_8::cleanup_legacy_alias_shims(binDir, src);
+        xlings::compat::xself::v0_4_8::cleanup_legacy_alias_shims(binDir, src);
 
         // Regular user file with a colliding name must survive.
         expect(static_cast<bool>(fs::exists(userFile)));

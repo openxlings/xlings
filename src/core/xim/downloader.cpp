@@ -4,7 +4,7 @@ import std;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
 import xlings.core.palette;
-import xlings.core.compact;
+import xlings.compat;
 import luban.platform;
 import luban.subos.door;
 import luban.platform.loopback_http;
@@ -384,7 +384,7 @@ DownloadResult git_clone_one(const DownloadTask& task) {
     const bool hadLive = fs::exists(destDir / ".git");
     if (hadLive) {
         log::debug("already cloned {}, pulling latest...", task.name);
-        auto pull = compact::git::pull_ff_only(destDir);
+        auto pull = compat::git::pull_ff_only(destDir);
         if (pull.rc == 0) {
             result.success = true;
             return result;
@@ -401,7 +401,7 @@ DownloadResult git_clone_one(const DownloadTask& task) {
         const auto& url = urls[i];
         log::debug("cloning {} attempt {}/{}: {}",
                    task.name, i + 1, urls.size(), url);
-        auto clone = compact::git::clone_shallow(url, staging, true);
+        auto clone = compat::git::clone_shallow(url, staging, true);
         if (clone.rc == 0 && fs::exists(staging / ".git")) {
             if (i > 0)
                 log::info("[mirror] git clone fallback succeeded via {}", url);
@@ -467,7 +467,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
                 const auto& url = urls[i];
                 log::debug("cloning {} (cancellable) attempt {}/{}: {}",
                            task.name, i + 1, urls.size(), url);
-                auto h = compact::git::spawn({
+                auto h = compat::git::spawn({
                     "clone", "--depth", "1", "--recursive", "--quiet",
                     url, staging.string()
                 });

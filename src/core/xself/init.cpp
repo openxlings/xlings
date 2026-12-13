@@ -13,7 +13,7 @@ import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
 import luban.subos.door;
-import xlings.core.xself.compat;
+import xlings.compat.xself;
 import xlings.core.xself.profile_resources;
 import luban.subos.manifest;
 import xlings.core.xim.commands;
@@ -171,7 +171,7 @@ std::size_t ensure_subos_shims(const fs::path& target_bin_dir,
     }
 
     // COMPAT(0.4.8 → drop in 0.6.0): one-shot migration cleanup.
-    compat::v0_4_8::cleanup_legacy_alias_shims(target_bin_dir, shim_src);
+    compat::xself::v0_4_8::cleanup_legacy_alias_shims(target_bin_dir, shim_src);
 
     luban::platform::make_files_executable(target_bin_dir);
     return failures;

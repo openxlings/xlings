@@ -1,4 +1,5 @@
-module xlings.core.compact.git;
+module xlings.compat.git;
+// COMPAT(0.1 -> permanent: the machine's git is whatever it is): see git.cppm.
 
 import std;
 import xlings.core.config;
@@ -6,7 +7,7 @@ import xlings.core.log;
 import xlings.core.utils;
 import luban.platform;
 
-namespace xlings::compact::git {
+namespace xlings::compat::git {
 
 std::string resolve_ca_bundle(const std::function<bool(const std::string&)>& exists) {
     if (exists("/etc/ssl/cert.pem")) return {};

@@ -7,7 +7,7 @@ import xlings.store;
 import xlings.core.xself.upgrade;
 import std;
 import xlings.core.xself.init;
-import xlings.core.xself.compat;
+import xlings.compat.xself;
 import xlings.core.config;
 import xlings.core.glyph;
 import nlohmann.json;

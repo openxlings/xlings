@@ -3,7 +3,7 @@ module xlings.core.xim.repo;
 import std;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.core.compact;
+import xlings.compat;
 import luban.platform;
 import xlings.core.config;
 import xlings.core.utils;
@@ -263,7 +263,7 @@ bool is_local_repo_url(std::string_view u) {
 bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force) {
     namespace fs = std::filesystem;
 
-    if (!compact::git::ensure_available()) {
+    if (!compat::git::ensure_available()) {
         log::error("git is required to update package index: {}", url);
         return false;
     }
@@ -315,7 +315,7 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
                 lastErr = "host unreachable: " + urls[i];
                 continue;
             }
-            auto clone = compact::git::clone_shallow(urls[i], tmpDir, false);
+            auto clone = compat::git::clone_shallow(urls[i], tmpDir, false);
             if (clone.rc == 0) {
                 if (i > 0)
                     log::info("[mirror] index repo fallback succeeded via {}", urls[i]);
@@ -366,15 +366,15 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
         log::debug("index repo origin unreachable, keeping existing copy: {}", url);
         return true;
     }
-    auto setOrigin = compact::git::set_origin(localDir, url);
+    auto setOrigin = compat::git::set_origin(localDir, url);
     if (setOrigin.rc != 0) {
         log::warn("failed to set index repo origin: {}", setOrigin.output);
     }
 
-    auto pull = compact::git::pull_ff_only(localDir);
+    auto pull = compat::git::pull_ff_only(localDir);
     if (pull.rc != 0) {
         log::warn("git pull failed, trying reset: {}", pull.output);
-        auto reset = compact::git::fetch_reset_origin_head(localDir);
+        auto reset = compat::git::fetch_reset_origin_head(localDir);
         if (reset.rc != 0) {
             log::error("git reset failed: {}", reset.output);
             return false;

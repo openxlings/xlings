@@ -5,7 +5,7 @@ import std;
 import xlings.core.config;
 // Cross-version compat (currently: legacy alias cleanup, profile upgrade).
 // See compact/xself.cppm — each compat lives in its own version sub-namespace.
-import xlings.core.xself.compat;
+import xlings.compat.xself;
 // Generated at build time from config/shell/*.{sh,fish,ps1}; see mcpp.toml.
 import xlings.core.xself.profile_resources;
 import luban.subos.manifest;

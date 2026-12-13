@@ -4,7 +4,7 @@ import std;
 import xlings.core.xself.init;   // create_shim, LinkResult
 // Cross-version compat module (legacy alias names + safety predicate
 // live under v0_4_8). See compact/xself.cppm.
-import xlings.core.xself.compat;
+import xlings.compat.xself;
 
 import xlings.core.config;
 import xlings.core.glyph;

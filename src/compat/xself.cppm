@@ -6,7 +6,7 @@
 //
 //   1. Bump the codebase past the removal target.
 //   2. Delete the matching `namespace vX_Y_Z { ... }` block in this file.
-//   3. Rebuild — every reference to `xself::compat::vX_Y_Z::*` surfaces as
+//   3. Rebuild — every reference to `compat::xself::vX_Y_Z::*` surfaces as
 //      a hard build error. Delete the call and any surrounding
 //      `COMPAT(X.Y.Z → drop in A.B.C)` marker comment. No grep needed.
 //
@@ -15,13 +15,13 @@
 //   * permanent self-heal  (profile auto-upgrade — keeps paying off as
 //                           the embedded resource version evolves)
 // The `removal_target` line in each block tells you which is which.
-export module xlings.core.xself.compat;
+export module xlings.compat.xself;
 
 import std;
 import luban.platform;
 import xlings.core.xself.profile_resources;
 
-namespace xlings::xself::compat {
+namespace xlings::compat::xself {
 
 namespace fs = std::filesystem;
 
@@ -188,4 +188,4 @@ void auto_upgrade_profiles_if_stale(const fs::path& home_dir);
 
 } // namespace v0_4_17
 
-} // namespace xlings::xself::compat
+} // namespace xlings::compat::xself

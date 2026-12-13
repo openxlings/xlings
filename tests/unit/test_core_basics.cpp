@@ -31,7 +31,7 @@ import xlings.core.xvm.lock;
 import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.commands;
-import xlings.core.compact;
+import xlings.compat;
 import xlings.core.config;
 import xlings.core.home_config;
 import luban.platform;
@@ -336,8 +336,8 @@ UTest CompactGitTest__MissingGitWithNeverInstallReturnsFalse{"CompactGitTest.Mis
     ScopedEnvVar noAuto("XLINGS_NO_AUTO_INSTALL_GIT", "");
     ScopedEnvVar bootstrap("XLINGS_COMPACT_GIT_BOOTSTRAP", "");
 
-    expect(!static_cast<bool>(xlings::compact::git::ensure_available(
-        xlings::compact::git::EnsureMode::NeverInstall)));
+    expect(!static_cast<bool>(xlings::compat::git::ensure_available(
+        xlings::compat::git::EnsureMode::NeverInstall)));
 
     fs::remove_all(missingGit.parent_path());
 }};
@@ -353,7 +353,7 @@ UTest CompactGitTest__MissingGitHonorsNoAutoInstallFlag{"CompactGitTest.MissingG
     ScopedEnvVar noAuto("XLINGS_NO_AUTO_INSTALL_GIT", "1");
     ScopedEnvVar bootstrap("XLINGS_COMPACT_GIT_BOOTSTRAP", "");
 
-    expect(!static_cast<bool>(xlings::compact::git::ensure_available()));
+    expect(!static_cast<bool>(xlings::compat::git::ensure_available()));
 
     fs::remove_all(missingGit.parent_path());
 }};
@@ -361,26 +361,26 @@ UTest CompactGitTest__MissingGitHonorsNoAutoInstallFlag{"CompactGitTest.MissingG
 // ── compact::git CA bundle resolution (#378) ──
 UTest CompactGitTest__CaBundleDefaultPresentReturnsEmpty{"CompactGitTest.CaBundleDefaultPresentReturnsEmpty", [] {
     auto exists = [](const std::string& p) { return p == "/etc/ssl/cert.pem"; };
-    expect(eq(xlings::compact::git::resolve_ca_bundle(exists), ""));
+    expect(eq(xlings::compat::git::resolve_ca_bundle(exists), ""));
 }};
 
 UTest CompactGitTest__CaBundleDebianLayout{"CompactGitTest.CaBundleDebianLayout", [] {
     auto exists = [](const std::string& p) {
         return p == "/etc/ssl/certs/ca-certificates.crt";
     };
-    expect(eq(xlings::compact::git::resolve_ca_bundle(exists), "/etc/ssl/certs/ca-certificates.crt"));
+    expect(eq(xlings::compat::git::resolve_ca_bundle(exists), "/etc/ssl/certs/ca-certificates.crt"));
 }};
 
 UTest CompactGitTest__CaBundleRhelLayout{"CompactGitTest.CaBundleRhelLayout", [] {
     auto exists = [](const std::string& p) {
         return p == "/etc/pki/tls/certs/ca-bundle.crt";
     };
-    expect(eq(xlings::compact::git::resolve_ca_bundle(exists), "/etc/pki/tls/certs/ca-bundle.crt"));
+    expect(eq(xlings::compat::git::resolve_ca_bundle(exists), "/etc/pki/tls/certs/ca-bundle.crt"));
 }};
 
 UTest CompactGitTest__CaBundleNothingFoundReturnsEmpty{"CompactGitTest.CaBundleNothingFoundReturnsEmpty", [] {
     auto exists = [](const std::string&) { return false; };
-    expect(eq(xlings::compact::git::resolve_ca_bundle(exists), ""));
+    expect(eq(xlings::compat::git::resolve_ca_bundle(exists), ""));
 }};
 
 UTest XimRepoTest__SyncWithoutGitPreservesExistingSnapshot{"XimRepoTest.SyncWithoutGitPreservesExistingSnapshot", [] {

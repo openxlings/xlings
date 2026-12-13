@@ -5,8 +5,8 @@
 // an older client wrote to what this one writes, once, idempotently, and is
 // recorded; nothing dispatches an operation to "the code of the version that
 // wrote the home" -- that would keep every old format's code alive forever.
-// The reading of an older shape lives in `COMPAT(... drop in YYYY.M)` code for
-// at least six months.
+// The reading of an older shape lives in marked compatibility code (tools/lint_compat.sh)
+// for at least six months.
 export module xlings.home.format;
 
 import std;
