@@ -10,7 +10,7 @@ export module xlings.subos.session.wire;
 import std;
 import mcpplibs.os;
 import nlohmann.json;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 export namespace xlings::subos::session::wire {
 
@@ -85,11 +85,11 @@ inline std::optional<nlohmann::json> receive_whole(ch::endpoint& from) {
     return j;
 }
 
-inline fs::path info_path(const HomeView& home, std::string_view instance) {
+inline fs::path info_path(const luban::subos::HomeView& home, std::string_view instance) {
     return home.run_dir(instance) / "session.json";
 }
 // The local socket a supervisor before 2026.12 listens on (COMPAT: 2027.4).
-inline fs::path compat_socket(const HomeView& home, std::string_view instance) {
+inline fs::path compat_socket(const luban::subos::HomeView& home, std::string_view instance) {
     return home.run_dir(instance) / "exec.sock";
 }
 

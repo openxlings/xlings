@@ -24,6 +24,7 @@ platform           = { path = "../../../modules/platform" }
 runtime            = { path = "../../../modules/runtime" }
 luban.journal      = { path = "../../../base/kits/journal" }
 subos              = { path = "../../../modules/subos" }
+luban.suboskit = { path = "../../../base/kits/subos" }   # the SubOS model (D68)
 luban-service      = { path = "../../os/service" }
 luban-vm           = { path = "../../os/vm" }
 opensal            = { path = "../../../base/specs/opensal" }

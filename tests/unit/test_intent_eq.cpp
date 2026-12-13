@@ -9,8 +9,8 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.libs.sha256;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.caps;
 import xlings.subos.spec;
 import xlings.confine.provider;
@@ -22,11 +22,11 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace pol = xlings::subos::policy;
+namespace pol = luban::subos::policy;
 namespace sp = xlings::subos::spec;
 namespace caps = xlings::subos::caps;
 namespace pv = xlings::confine::provider;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 
 namespace {
 

@@ -3,8 +3,8 @@ export module xlings.subos.broker;
 import std;
 import mcpplibs.os;
 import nlohmann.json;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 export import xlings.subos.situation;
 
 // The broker (design §8, §9): how the xlings inside a sandbox changes what it
@@ -37,14 +37,14 @@ inline constexpr int kExitPermission = 13;   // E_PERMISSION
 // what decide() is asked, one op per target.
 struct Classified {
     situation::Touch touch { situation::Touch::Read };
-    std::vector<policy::Op> ops;
+    std::vector<luban::subos::policy::Op> ops;
 };
 
 // `argv` is the command after `xlings` and without global flags.
 Classified classify(std::span<const std::string> argv, std::string_view instance);
 
 // The supervisor's answer for a whole command: the strictest of its ops.
-policy::Decision decide(const policy::Policy& p, const Classified& c);
+luban::subos::policy::Decision decide(const luban::subos::policy::Policy& p, const Classified& c);
 
 // The supervisor's verdict on one request (design 2026-10-21 §3.3): the one
 // every carrier's supervisor gives -- a sandbox's session, a machine's
@@ -61,7 +61,7 @@ struct Verdict {
 };
 // `where`: the caller's side, as a hint says it ("outside the sandbox", "on
 // the host").
-Verdict judge(const HomeView& home, const policy::Policy& p, std::string_view instance,
+Verdict judge(const luban::subos::HomeView& home, const luban::subos::policy::Policy& p, std::string_view instance,
               std::span<const std::string> argv, std::string_view where);
 
 // ── inside: the client ───────────────────────────────────────────────
@@ -82,10 +82,10 @@ struct Request {
     std::string reason;
 };
 
-std::expected<std::string, std::string> enqueue(const HomeView& home, std::string_view instance,
+std::expected<std::string, std::string> enqueue(const luban::subos::HomeView& home, std::string_view instance,
                     std::span<const std::string> argv, std::string_view reason);
-std::vector<Request> pending(const HomeView& home, std::string_view instance);
+std::vector<Request> pending(const luban::subos::HomeView& home, std::string_view instance);
 // Removes it from the queue.
-std::optional<Request> take(const HomeView& home, std::string_view instance, std::string_view id);
+std::optional<Request> take(const luban::subos::HomeView& home, std::string_view instance, std::string_view id);
 
 }  // namespace xlings::subos::broker

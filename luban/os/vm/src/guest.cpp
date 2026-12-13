@@ -11,7 +11,7 @@ import luban.vm.protocol;
 import luban.xbus.router;
 import luban.telemetry;
 import opensal.wlr;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace luban::vm {
 
@@ -339,7 +339,7 @@ void follow_generation_() {
     static const auto params = cmdline_();
     static std::optional<fs::path> mounted;
     if (!params.contains("luban.home") || !params.contains("luban.name")) return;
-    const auto subos = xlings::subos::HomeView{fs::path(params.at("luban.home"))}.instance(params.at("luban.name"));
+    const auto subos = luban::subos::HomeView{fs::path(params.at("luban.home"))}.instance(params.at("luban.name"));
     std::error_code ec;
     const auto now = fs::canonical(xlings::subos::rootfs::usr_of(subos), ec);
     if (ec) return;
@@ -819,7 +819,7 @@ int guest_init(int, char*[]) {
     // Its /usr is the generation, mounted, not a link into the store (design
     // 2026-10-16 L §6.2): a root from before is laid out so once, here.
     if (!home.empty() && params.contains("luban.name")) {
-        const auto subos = xlings::subos::HomeView{home}.instance(params.at("luban.name"));
+        const auto subos = luban::subos::HomeView{home}.instance(params.at("luban.name"));
         if (auto laid = xlings::subos::rootfs::lay_out("/", xlings::subos::rootfs::usr_of(subos), home); !laid)
             console_("its /usr: " + laid.error());
         else if (auto mounted = xlings::subos::rootfs::mount_usr("/", subos); !mounted)

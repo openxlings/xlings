@@ -6,7 +6,7 @@ import nlohmann.json;
 import xlings.libs.sha256;
 import xlings.platform;
 import xlings.platform.stream;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::carrier::wsl2 {
 
@@ -54,7 +54,7 @@ std::string first_lines(const std::string& text, int n) {
 // Platform, through the elevation door -- asked once, by xlings.
 const std::string kInstall = std::string(kSetupCommand) + "   (once: WSL from the index and the Virtual Machine Platform; administrator; then restart)";
 
-Probe probe(const subos::HomeView&) {
+Probe probe(const luban::subos::HomeView&) {
     const auto wsl = wsl_exe();
     if (!wsl) {
         if constexpr (!platform::is_windows)
@@ -94,7 +94,7 @@ Probe probe(const subos::HomeView&) {
     return {.supported = true, .reason = "WSL2", .evidence = first_lines(flat, 6)};
 }
 
-fs::path carrier_dir(const subos::HomeView& home) { return home.home / "carriers" / "wsl2"; }
+fs::path carrier_dir(const luban::subos::HomeView& home) { return home.home / "carriers" / "wsl2"; }
 
 }  // namespace
 
@@ -120,13 +120,13 @@ std::expected<std::string, std::string> grant(const Endpoint& at, const fs::path
     return target;
 }
 
-std::expected<Endpoint, std::string> current(const subos::HomeView& home, Endpoint at) {
+std::expected<Endpoint, std::string> current(const luban::subos::HomeView& home, Endpoint at) {
     if (auto brought = bring_guest(home, at, carrier_dir(home) / "probe.json", grant); !brought)
         return std::unexpected(brought.error());
     return at;
 }
 
-std::expected<Endpoint, std::string> ensure(const subos::HomeView& home) {
+std::expected<Endpoint, std::string> ensure(const luban::subos::HomeView& home) {
     const auto wsl = wsl_exe();
     if (!wsl) return std::unexpected("WSL is not installed");
     const auto name = distro_name(home.home);

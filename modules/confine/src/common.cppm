@@ -1,7 +1,7 @@
 export module xlings.confine.common;
 
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.intent;
 import xlings.subos.spec;
 
@@ -11,7 +11,7 @@ export namespace xlings::confine::common {
 namespace fs = std::filesystem;
 namespace sp = xlings::subos::spec;
 namespace in = xlings::subos::intent;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 
 // A POSIX sandbox's paths are POSIX paths, whichever host compiled the spec.
 std::string posix(const fs::path& p);

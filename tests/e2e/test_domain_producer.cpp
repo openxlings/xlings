@@ -4,8 +4,8 @@ import nlohmann.json;
 import xlings.platform;
 import xlings.core.home.domain_producer;
 import xlings.libs.elfread;
-import xlings.subos.home_view;
-import xlings.subos.manifest;
+import luban.subos.home_view;
+import luban.subos.manifest;
 
 import mcpplibs.mtest;
 
@@ -90,7 +90,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     expect(eq(state["root"]["kind"], "rootfs"));
     expect(static_cast<bool>(state["root"]["tree"].get<std::string>().starts_with("/xlings/subos/domain-root/")));
     expect(ne(home.xlings({"subos", "use", "domain-root", "--shell=sh"}).exit_code, 0));
-    const auto descriptor = Json::parse(tk::read_file(xlings::subos::HomeView{home.dir()}.instance_file("domain-root")));
+    const auto descriptor = Json::parse(tk::read_file(luban::subos::HomeView{home.dir()}.instance_file("domain-root")));
     expect(eq(descriptor["prefix_domain"]["physical_home"], fs::canonical(privateHome).generic_string()));
     expect(eq(descriptor["prefix_domain"]["logical_home"], "/xlings"));
     auto scope = xlings::home::domain_producer::read_scope(home.dir(), "domain-root");
@@ -143,8 +143,8 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     auto switched = home.xlings({"interface", "switch_subos", "--args", Json{{"name", "domain-root"}}.dump()});
     expect(ne(switched.exit_code, 0)) << switched.transcript();
     expect(eq(tk::read_file(home.dir() / ".xlings.json"), beforeSwitch));
-    const xlings::subos::HomeView producer{privateHome};
-    const xlings::subos::HomeView outer{home.dir()};
+    const luban::subos::HomeView producer{privateHome};
+    const luban::subos::HomeView outer{home.dir()};
     auto info = home.xlings({"subos", "info", "domain-root"});
     expect(fatal(eq(info.exit_code, 0))) << info.transcript();
     expect(ne(info.transcript().find("/xlings/subos/domain-root"), std::string::npos));
@@ -301,7 +301,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     expect(eq(generations.exit_code, 0)) << generations.transcript();
     expect(ne(generations.transcript().find("subos new --rootfs"), std::string::npos));
     const auto instanceBefore = tk::read_file(privateHome / "subos/domain-root/.xlings.json");
-    const auto runtime = xlings::subos::manifest::parse(Json::parse(instanceBefore)).runtime;
+    const auto runtime = luban::subos::manifest::parse(Json::parse(instanceBefore)).runtime;
     expect(fatal(!static_cast<bool>(runtime.empty())));
     auto rebound = home.xlings({"subos", "runtime", runtime, "domain-root"});
     expect(eq(rebound.exit_code, 0)) << rebound.transcript();

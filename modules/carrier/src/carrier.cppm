@@ -2,14 +2,14 @@ export module xlings.carrier;
 
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 // A carrier: where a SubOS runs, and how this xlings reaches it
 // (SubOS design part 3 §5).
 export namespace xlings::carrier {
 
 namespace fs = std::filesystem;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 
 // How to run something where the SubOS is.
 struct Endpoint {

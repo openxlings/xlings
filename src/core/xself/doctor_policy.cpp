@@ -4,16 +4,16 @@ import std;
 import nlohmann.json;
 import xlings.platform;
 import xlings.core.entry_binary;
-import xlings.subos.home_view;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.home_view;
+import luban.subos.policy;
+import luban.subos.policy_store;
 
 namespace xlings::xself {
 
 std::vector<Finding> detect_policy_clients_(const fs::path& homeDir, std::string_view entryVersion) {
     std::vector<Finding> out;
-    const subos::HomeView home{homeDir};
-    const auto root = subos::HomeView{homeDir}.config_root();
+    const luban::subos::HomeView home{homeDir};
+    const auto root = luban::subos::HomeView{homeDir}.config_root();
     std::error_code ec;
     const bool exists = fs::exists(root, ec);
     if (!exists && !ec) return out;
@@ -21,7 +21,7 @@ std::vector<Finding> detect_policy_clients_(const fs::path& homeDir, std::string
     const auto remedy = platform::shell_quote(entry.string()) + " self update";
     for (auto it = fs::directory_iterator(root, ec); !ec && it != std::default_sentinel; it.increment(ec)) {
         const auto name = it->path().filename().string();
-        auto file = subos::policy_store::read(home, name);
+        auto file = luban::subos::policy_store::read(home, name);
         std::string detail, fix;
         if (!file) {
             detail = file.error();
@@ -32,7 +32,7 @@ std::vector<Finding> detect_policy_clients_(const fs::path& homeDir, std::string
             detail = std::format("{}: min_client = {}; could not observe the entry's version at {}",
                 name, (**file).min_client, entry.string());
             fix = "restore the entry, then run self doctor again; its version was not observed";
-        } else if (auto supported = subos::policy::check_client(**file, entryVersion); !supported) {
+        } else if (auto supported = luban::subos::policy::check_client(**file, entryVersion); !supported) {
             detail = std::format("{}: {} ({})", name, supported.error(), entry.string());
             fix = "older clients cannot enforce this policy; upgrade the entry before using this instance";
         } else {

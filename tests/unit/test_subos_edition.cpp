@@ -5,14 +5,14 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.subos.edition;
-import xlings.subos.policy;
+import luban.subos.policy;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace ed = xlings::subos::edition;
-namespace policy = xlings::subos::policy;
+namespace policy = luban::subos::policy;
 
 namespace {
 

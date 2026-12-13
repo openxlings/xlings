@@ -1,9 +1,9 @@
-module xlings.subos.policy;
+module luban.subos.policy;
 
 import std;
 import nlohmann.json;
 
-namespace xlings::subos::policy {
+namespace luban::subos::policy {
 
 std::string_view to_string(Preset p) {
     switch (p) {
@@ -85,9 +85,9 @@ bool env_name_matches(std::string_view name, std::span<const std::string> patter
     return false;
 }
 
-}  // namespace xlings::subos::policy
+}  // namespace luban::subos::policy
 
-namespace xlings::subos::policy {
+namespace luban::subos::policy {
 
 namespace {
 
@@ -818,9 +818,9 @@ Decision decide(const Policy& p, const Op& op) {
     return {Action::Deny, "unknown operation '" + op.kind + "'"};
 }
 
-}  // namespace xlings::subos::policy
+}  // namespace luban::subos::policy
 
-namespace xlings::subos::policy {
+namespace luban::subos::policy {
 
 std::expected<Mount, std::string> parse_mount(std::string_view spec, std::string_view home,
                                               std::string_view cwd) {
@@ -856,4 +856,4 @@ std::expected<Mount, std::string> parse_mount(std::string_view spec, std::string
     return m;
 }
 
-}  // namespace xlings::subos::policy
+}  // namespace luban::subos::policy

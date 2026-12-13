@@ -1,4 +1,4 @@
-export module xlings.subos.ports;
+export module luban.subos.ports;
 
 import std;
 
@@ -6,7 +6,7 @@ import std;
 // (design §23.3). xlings core implements these in src/core/subos/ports;
 // tests implement them with lambdas. A port that is not set answers
 // "unavailable" -- the SubOS core never calls through an empty function.
-export namespace xlings::subos {
+export namespace luban::subos {
 
 namespace fs = std::filesystem;
 
@@ -19,4 +19,4 @@ struct Ports {
     std::function<std::optional<fs::path>(const fs::path& path)> shim_owner;
 };
 
-}  // namespace xlings::subos
+}  // namespace luban::subos

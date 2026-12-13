@@ -11,7 +11,7 @@ import xlings.i18n;
 import luban.journal;
 import xlings.platform;
 import xlings.platform.stream;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.door;
 import luban.service;
 import luban.vm;
@@ -255,7 +255,7 @@ int write_cmd_(const svc::Context& c, std::span<const std::string> rest, const G
     }
     // Not this user's to write: the one door, recorded.
     const auto self = xlings::platform::get_executable_path();
-    return xlings::subos::door::elevate(xlings::subos::HomeView{home_dir_()},
+    return xlings::subos::door::elevate(luban::subos::HomeView{home_dir_()},
                                          {self.string(), "__write", image->string(), drive.dev.string()},
                                          "luban write: a boot drive");
 }
@@ -1775,7 +1775,7 @@ int run(int argc, char* argv[]) {
             std::vector<luban::climodel::completion::Candidate> out;
             if (r.argument.empty()) return out;
             std::error_code ec;
-            for (const auto& e : std::filesystem::directory_iterator(xlings::subos::HomeView{home_dir_()}.subos_root(), ec))
+            for (const auto& e : std::filesystem::directory_iterator(luban::subos::HomeView{home_dir_()}.subos_root(), ec))
                 if (e.is_directory(ec) && e.path().filename() != "current" && !e.path().filename().string().starts_with("."))
                     out.push_back({e.path().filename().string(), {}});
             return out;

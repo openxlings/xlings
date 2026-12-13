@@ -12,7 +12,7 @@ import xlings.platform;
 import xlings.subos.door;
 import xlings.core.xself.compat;
 import xlings.core.xself.profile_resources;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.core.xim.commands;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
@@ -25,7 +25,7 @@ import xlings.core.entry_binary;
 import xlings.core.home_identity;
 import xlings.core.home;
 import xlings.core.subos.root;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::xself {
 
@@ -188,7 +188,7 @@ void write_if_missing_(const fs::path& path, std::string_view content) {
 // the file. Idempotent: a block that already validates is left alone, so the
 // envs packages declared into it survive.
 void ensure_subos_manifest_(const fs::path& subos_dir) {
-    namespace mf = xlings::subos::manifest;
+    namespace mf = luban::subos::manifest;
     auto path = subos_dir / ".xlings.json";
 
     // Which of the two things this run is doing, decided by the one fact that
@@ -382,7 +382,7 @@ bool ensure_home_layout(const fs::path& home_dir) {
     std::error_code ec;
     if (home_dir.empty()) return false;
 
-    auto default_subos = subos::HomeView{home_dir}.instance("default");
+    auto default_subos = luban::subos::HomeView{home_dir}.instance("default");
     auto dirs = {
         home_dir,
         home_dir / "bin",
@@ -419,7 +419,7 @@ bool ensure_home_layout(const fs::path& home_dir) {
         }
     }
 
-    auto current_link = subos::HomeView{home_dir}.instance("current");
+    auto current_link = luban::subos::HomeView{home_dir}.instance("current");
     platform::create_directory_link(current_link, default_subos);
 
     // The home's identity (home_identity): written once, by the layout that
@@ -702,7 +702,7 @@ ShimSyncSummary sync_shim_tables() {
     // check: a root's /usr does not need shims.
     if (const auto dir = Config::xvm_artifact_subos_dir();
         (dir != Config::global_subos_dir() || Config::global_workspace_observed())
-        && dir.parent_path() == subos::HomeView{Config::paths().homeDir}.subos_root()) {
+        && dir.parent_path() == luban::subos::HomeView{Config::paths().homeDir}.subos_root()) {
         const auto name = dir.filename().string();
         luban::journal::Timed rootTimed("root generation " + name,
                                  std::format("updating the root of '{}'", name));
@@ -729,9 +729,9 @@ ShimSyncSummary sync_shim_tables() {
     // A user's view made before it had `subos/current` (part 2 J48): what
     // their PATH names, made by the first change since.
     if (const auto& p = Config::paths(); !p.systemLayer.empty())
-        if (const auto current = subos::HomeView{p.homeDir}.instance("current");
-            !fs::exists(fs::symlink_status(current, ec)) && fs::is_directory(subos::HomeView{p.homeDir}.instance("default"), ec))
-            platform::create_directory_link(current, subos::HomeView{p.homeDir}.instance("default"));
+        if (const auto current = luban::subos::HomeView{p.homeDir}.instance("current");
+            !fs::exists(fs::symlink_status(current, ec)) && fs::is_directory(luban::subos::HomeView{p.homeDir}.instance("default"), ec))
+            platform::create_directory_link(current, luban::subos::HomeView{p.homeDir}.instance("default"));
     if (entry.empty() || !fs::exists(entry, ec)) {
         // Pre-`self init` bootstrap: there is nothing to link to yet, and
         // ensure_home_layout will build the table when it lands.
@@ -861,7 +861,7 @@ std::vector<fs::path> shim_bin_dirs_(const fs::path& home) {
             if (seen.insert(canon).second) out.push_back(bin);
         }
     };
-    add_subos_root(subos::HomeView{home}.subos_root());
+    add_subos_root(luban::subos::HomeView{home}.subos_root());
 
     std::error_code ec;
     const bool thisHome = fs::weakly_canonical(home, ec)
@@ -1004,7 +1004,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
         const auto scope = Config::subos_scope();
         std::error_code ec;
         const auto declared = fs::symlink_status(
-            subos::HomeView{root}.config_dir(scope.name) / "policy.json", ec);
+            luban::subos::HomeView{root}.config_dir(scope.name) / "policy.json", ec);
         if (ec && ec != std::errc::no_such_file_or_directory) {
             log::error("shared entry activation cannot inspect scope policy: {}", ec.message());
             return false;

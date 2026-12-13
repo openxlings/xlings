@@ -5,8 +5,8 @@ import xlings.carrier;
 import xlings.libs.sha256;
 import xlings.platform;
 import xlings.platform.stream;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 import xlings.subos.tools;
 
 namespace xlings::carrier::vz {
@@ -24,7 +24,7 @@ struct Helper {
     std::vector<std::string> argv;   // what a verb is appended to
 };
 
-std::optional<Helper> helper(const subos::HomeView&) {
+std::optional<Helper> helper(const luban::subos::HomeView&) {
     if (const char* seam = std::getenv("XLINGS_VZ_HELPER"); seam && *seam) return Helper{{seam}};
     std::error_code ec;
     const auto luban = platform::get_executable_path().parent_path() / "luban";
@@ -50,7 +50,7 @@ std::string trimmed(std::string s) {
     return s;
 }
 
-Probe probe(const subos::HomeView& home) {
+Probe probe(const luban::subos::HomeView& home) {
     const bool seam = std::getenv("XLINGS_VZ_HELPER") != nullptr;
     if (!seam && !platform::is_macos)
         return {.supported = false, .reason = "the vz carrier exists on macOS", .route = "--carrier local"};
@@ -69,7 +69,7 @@ Probe probe(const subos::HomeView& home) {
 
 std::expected<std::string, std::string> grant(const Endpoint& at, const fs::path& host, bool writable,
                                               std::string_view name) {
-    const auto h = helper(subos::HomeView{});
+    const auto h = helper(luban::subos::HomeView{});
     if (!h) return std::unexpected("there is no luban beside this xlings");
     auto r = run(*h, {"share", "--name", at.instance, "--host", host.string(), "--tag",
                                        std::string(name), "--mode", writable ? "rw" : "ro"});
@@ -77,7 +77,7 @@ std::expected<std::string, std::string> grant(const Endpoint& at, const fs::path
     return trimmed(r.out);
 }
 
-std::expected<Endpoint, std::string> ensure(const subos::HomeView& home) {
+std::expected<Endpoint, std::string> ensure(const luban::subos::HomeView& home) {
     const auto h = helper(home);
     if (!h) return std::unexpected("there is no luban beside this xlings to run the Luban host machine");
     const auto name = vm_name(home.home);
@@ -153,7 +153,7 @@ Carrier make() {
     c.probe = probe;
     c.ensure = ensure;
     c.stop = [](const Endpoint& at) -> std::expected<void, std::string> {
-        const auto h = helper(subos::HomeView{});
+        const auto h = helper(luban::subos::HomeView{});
         if (!h) return std::unexpected("there is no luban beside this xlings");
         if (auto r = run(*h, {"stop", "--name", at.instance}); r.rc != 0)
             return std::unexpected(std::format("the host machine {} did not stop: {}", at.instance, trimmed(r.out)));

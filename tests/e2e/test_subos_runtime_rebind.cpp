@@ -8,7 +8,7 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.core.config;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 
 import mcpplibs.mtest;
 
@@ -48,7 +48,7 @@ end
 
 std::string declared_(const tk::Home& home) {
     const auto doc = Json::parse(tk::read_file(home.dir() / "subos" / "default" / ".xlings.json"));
-    return std::string(xlings::subos::manifest::parse(doc).runtime);
+    return std::string(luban::subos::manifest::parse(doc).runtime);
 }
 
 std::string active_(const tk::Home& home) {

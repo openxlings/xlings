@@ -1,4 +1,4 @@
-export module xlings.subos.roles;
+export module luban.subos.roles;
 
 import std;
 
@@ -11,7 +11,7 @@ import std;
 // Operations that are safe on an instance are a disaster on the running
 // system, so every command asks this one table instead of remembering to
 // check (ROOT-ROLE-TABLE: every command x every kind/role, tested).
-export namespace xlings::subos::roles {
+export namespace luban::subos::roles {
 
 enum class Kind { View, Rootfs };
 
@@ -47,9 +47,9 @@ struct Verdict {
 
 Verdict check(Op op, Kind kind, Role role, std::string_view name);
 
-}  // namespace xlings::subos::roles
+}  // namespace luban::subos::roles
 
-namespace xlings::subos::roles {
+namespace luban::subos::roles {
 
 std::string_view to_string(Kind k) { return k == Kind::Rootfs ? "rootfs" : "view"; }
 
@@ -111,4 +111,4 @@ Verdict check(Op op, Kind kind, Role role, std::string_view name) {
     return {};
 }
 
-}  // namespace xlings::subos::roles
+}  // namespace luban::subos::roles

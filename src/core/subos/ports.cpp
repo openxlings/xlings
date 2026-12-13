@@ -7,17 +7,17 @@ import xlings.core.xim.commands;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.shim_identity;
 import xlings.runtime;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 
 namespace xlings::subos {
 
-HomeView home_view() {
-    return HomeView{ .home = Config::paths().homeDir };
+luban::subos::HomeView home_view() {
+    return luban::subos::HomeView{ .home = Config::paths().homeDir };
 }
 
-Ports make_ports(EventStream& stream) {
-    Ports ports;
+luban::subos::Ports make_ports(EventStream& stream) {
+    luban::subos::Ports ports;
     ports.install_backend = [&stream](std::string_view package) -> std::expected<void, std::string> {
         std::vector<std::string> targets{ "xim:" + std::string(package) };
         if (xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, stream) != 0)

@@ -3,7 +3,7 @@ import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.subos.rootfs;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import nlohmann.json;
 
 import mcpplibs.mtest;
@@ -19,7 +19,7 @@ E2E SubosStateE2E__PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserDa
     auto domain = xlings::home::prefix_domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
     expect(fatal(static_cast<bool>(domain))) << domain.error();
     expect(fatal(static_cast<bool>(xlings::home::prefix_domain::prepare_private(*domain))));
-    const xlings::subos::HomeView producer{domain->physicalHome};
+    const luban::subos::HomeView producer{domain->physicalHome};
     const auto instance = producer.instance("box");
     tk::write_file(instance / ".xlings.json", R"({"workspace":{}})");
     tk::write_file(producer.instance_file("box"), R"({"kind":"rootfs"})");

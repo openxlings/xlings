@@ -7,7 +7,7 @@ import xlings.platform;
 import xlings.runtime;
 import xlings.core.xim.commands;  // auto_install_backend_ needs cmd_install
 import xlings.subos.gpu;
-import xlings.subos.policy;
+import luban.subos.policy;
 import nlohmann.json;
 import xlings.core.xvm.shim;   // resolve_owner_home: reject another home's shim
 
@@ -178,8 +178,8 @@ export struct EnterOptions {
     bool announce { true };
     // A preset named on this call (--sandbox=dev|private|locked) and its
     // overrides; both may only tighten the instance's own policy.
-    std::optional<policy::Preset> preset;
-    policy::Overrides overrides;
+    std::optional<luban::subos::policy::Preset> preset;
+    luban::subos::policy::Overrides overrides;
     std::vector<std::string> publish;             // --publish HOST:SANDBOX (net=nat)
     // `--persist home|none`: a root's state through a memory overlay, gone
     // when the session ends (Luban OS architecture §10.1).
@@ -198,7 +198,7 @@ export int supervise_detached();
 // What entering `name` under `pol` would give on this host, without entering:
 // the compiled spec (or the refusal), and the platform matrix. For
 // `subos status` and the interface. Nothing is created or mounted.
-export nlohmann::json preview(const std::string& name, const policy::Policy& pol, EventStream& stream);
+export nlohmann::json preview(const std::string& name, const luban::subos::policy::Policy& pol, EventStream& stream);
 
 // `xlings self doctor --isolation [--fix] [--json]`.
 export int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream);

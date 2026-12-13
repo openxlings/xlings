@@ -11,10 +11,10 @@ import xlings.core.xim.commands;
 import xlings.core.xim.compatibility;
 import xlings.subos.gpu;
 import xlings.core.xvm.shim;
-import xlings.subos.home_view;
-import xlings.subos.ports;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.home_view;
+import luban.subos.ports;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.caps;
 import xlings.subos.spec;
 import xlings.confine.provider;
@@ -31,14 +31,14 @@ import xlings.core.subos.ports;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.door;
 import xlings.subos.root_etc;
 import xlings.subos.tools;
 import xlings.carrier;
 import xlings.carrier.wsl2;
 import xlings.subos.userdata;
-import xlings.subos.persona;
+import luban.subos.persona;
 import xlings.subos.edition;
 import xlings.platform.stream;
 
@@ -126,7 +126,7 @@ void init_sandbox_dirs_(const fs::path& subos_dir,
     // `<subos>/.xlings/subos/_/` tree disjoint from where PATH points.
     // Empty `<subos>/subos/` ≈ "this is an xlings-managed dir, not a
     // user project root" — boundary check terminates the walk.
-    fs::create_directories(subos::HomeView{subos_dir}.subos_root());
+    fs::create_directories(luban::subos::HomeView{subos_dir}.subos_root());
 
     // Pseudo-root for proot chroot (`-r`). Using an empty directory
     // that is NOT the subos_dir itself avoids a proot detranslate_path
@@ -174,7 +174,7 @@ int init_image_(const fs::path& img, const std::string& size) {
     if (fs::exists(img)) return 0;
     // A sparse file of `size` (K/M/G/T suffixes, as truncate takes it), then
     // an ext4 on it with the mkfs the tool table finds.
-    auto bytes = policy::parse_size(size);
+    auto bytes = luban::subos::policy::parse_size(size);
     if (!bytes) {
         log::error("image size '{}' is not a size", size);
         return 1;
@@ -189,7 +189,7 @@ int init_image_(const fs::path& img, const std::string& size) {
         log::error("cannot size {}: {}", img.string(), ec.message());
         return 1;
     }
-    auto mkfs = subos::door::first_tool("mkfs.ext4", subos::home_view(), Ports{});
+    auto mkfs = subos::door::first_tool("mkfs.ext4", subos::home_view(), luban::subos::Ports{});
     if (!mkfs) {
         log::error("mkfs.ext4 is not available; {}", subos::tools::install_hint("mkfs.ext4"));
         return 1;
@@ -412,7 +412,7 @@ constexpr std::string_view kSessionInitPath = "/run/xlings/xlings";
 
 // What a sandbox must be compared on to decide whether a call may join the
 // running session: everything that isolates, nothing that varies per call.
-std::string spec_digest_(const spec::SandboxSpec& sb, const spec::Request& request, const policy::Policy& pol) {
+std::string spec_digest_(const spec::SandboxSpec& sb, const spec::Request& request, const luban::subos::policy::Policy& pol) {
     auto stable = sb;
     if (!request.root.empty()) {
         std::erase_if(stable.mounts, [&](const spec::MountOp& mount) {
@@ -423,7 +423,7 @@ std::string spec_digest_(const spec::SandboxSpec& sb, const spec::Request& reque
     if (!request.root.empty()) {
         j["root_scope"] = request.instance;
         j["root_instance"] = request.instance_dir.generic_string();
-        j["root_policy"] = policy::to_json(pol);
+        j["root_policy"] = luban::subos::policy::to_json(pol);
     }
     for (auto k : {"argv", "env", "cwd", "degraded"}) j.erase(k);
     return std::format("{:016x}", std::hash<std::string>{}(j.dump()));
@@ -432,9 +432,9 @@ std::string spec_digest_(const spec::SandboxSpec& sb, const spec::Request& reque
 
 // observe >= standard: the host paths a sandbox can write, to list what
 // changed in them when the session ends.
-std::vector<std::string> rw_mount_sources_(const policy::Policy& pol) {
+std::vector<std::string> rw_mount_sources_(const luban::subos::policy::Policy& pol) {
     std::vector<std::string> out;
-    if (pol.observe == policy::Observe::Off || pol.observe == policy::Observe::Basic) return out;
+    if (pol.observe == luban::subos::policy::Observe::Off || pol.observe == luban::subos::policy::Observe::Basic) return out;
     for (auto& m : pol.mounts) if (m.rw) out.push_back(m.src);
     return out;
 }
@@ -508,12 +508,12 @@ std::string read_first_line_(const fs::path& file) {
 // nothing chosen, with a proxy for the network -- is the proxy's exit: asked
 // THROUGH the proxy (curl, from the tool table), cached in the persona per
 // proxy for a day. Anything that fails is UTC, never the host's zone.
-std::string resolve_zone_(const HomeView& home, const subos::Ports& ports, EventStream& stream,
+std::string resolve_zone_(const luban::subos::HomeView& home, const luban::subos::Ports& ports, EventStream& stream,
                           std::string_view name,
-                          const policy::Policy& pol, subos::persona::Persona& persona) {
-    const bool via_proxy = pol.tz == "proxy" || (pol.tz.empty() && pol.net == policy::Net::Proxy);
+                          const luban::subos::policy::Policy& pol, luban::subos::persona::Persona& persona) {
+    const bool via_proxy = pol.tz == "proxy" || (pol.tz.empty() && pol.net == luban::subos::policy::Net::Proxy);
     if (!via_proxy) {
-        const auto zone = subos::persona::normalize_zone(pol.tz);
+        const auto zone = luban::subos::persona::normalize_zone(pol.tz);
         return zone.empty() ? std::string("UTC") : zone;
     }
     if (pol.proxy.empty()) return "UTC";
@@ -560,7 +560,7 @@ std::string resolve_zone_(const HomeView& home, const subos::Ports& ports, Event
         [&](std::string_view channel, std::string_view bytes) { if (channel == "stdout") out.append(bytes); },
         [&] { return std::chrono::steady_clock::now() > deadline; });
     while (!out.empty() && std::isspace(static_cast<unsigned char>(out.back()))) out.pop_back();
-    const auto zone = rc == 0 ? subos::persona::normalize_zone(out) : std::string{};
+    const auto zone = rc == 0 ? luban::subos::persona::normalize_zone(out) : std::string{};
     if (zone.empty()) {
         log::warn("time zone: UTC -- the proxy's exit could not be asked ({}): {}", url,
                   rc == 0 ? "not a zone: " + out.substr(0, 40) : std::format("exit {}", rc));
@@ -569,7 +569,7 @@ std::string resolve_zone_(const HomeView& home, const subos::Ports& ports, Event
     persona.tz_proxy = pol.proxy;
     persona.tz_zone = zone;
     persona.tz_at = now;
-    if (auto w = subos::persona::write(home, name, persona); !w) log::warn("{}", w.error());
+    if (auto w = luban::subos::persona::write(home, name, persona); !w) log::warn("{}", w.error());
     log::debug("time zone: {} (the exit of {})", zone, pol.proxy);
     return zone;
 }
@@ -606,7 +606,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     }
 
     auto& p = Config::paths();
-    auto subos_dir = subos::HomeView{p.homeDir}.instance(name);
+    auto subos_dir = luban::subos::HomeView{p.homeDir}.instance(name);
     auto storage = read_storage_mode_(subos_dir);
 
     auto user = utils::get_env_or_default(platform::is_windows ? "USERNAME" : "USER");
@@ -638,7 +638,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                                 .recoverable = false });
         return kFail;
     }
-    const bool rootfs = *kind == roles::Kind::Rootfs;
+    const bool rootfs = *kind == luban::subos::roles::Kind::Rootfs;
     auto preset = opts.preset;
     if (rootfs) {
         if constexpr (!platform::is_linux) {
@@ -651,7 +651,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             });
             return kFail;
         }
-        if (!preset && !policy_store::has_file(home, name)) preset = policy::Preset::Dev;
+        if (!preset && !luban::subos::policy_store::has_file(home, name)) preset = luban::subos::policy::Preset::Dev;
         if (auto r = subos_root::refresh(p.homeDir, name, "enter"); r && !*r) {
             stream.emit(ErrorEvent{ .code = ErrorCode::Internal,
                                     .message = "the root of '" + name + "' could not be prepared: "
@@ -664,14 +664,14 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     // What this instance may do: its policy file, a stricter preset named on
     // this call, this call's (tighten-only) overrides. A policy that does not
     // parse, or names what this version cannot enforce, refuses entry.
-    auto effective = policy_store::effective(home, name, preset, opts.overrides, Info::VERSION);
+    auto effective = luban::subos::policy_store::effective(home, name, preset, opts.overrides, Info::VERSION);
     if (!effective) {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = effective.error(),
                                 .recoverable = false });
         return kFail;
     }
     auto pol = std::move(*effective);
-    if (policy::fetches_into_layer(pol) && !rootfs) {
+    if (luban::subos::policy::fetches_into_layer(pol) && !rootfs) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::InvalidInput,
             .message = "fetch = layer installs into the root's own system scope, and '" + name
@@ -796,7 +796,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             log::debug("the prompt's scripts: {}", written.error());
         // Its machine-id and this computer's time zone, for one made before
         // they were (part 2 J43); a neutral identity's are its persona's.
-        if (pol.identity != policy::Identity::Neutral) {
+        if (pol.identity != luban::subos::policy::Identity::Neutral) {
             if (auto written = subos::root_etc::ensure_machine_id(request.root / "etc"); !written)
                 log::debug("its machine-id: {}", written.error());
             if (auto written = subos::root_etc::ensure_localtime(request.root / "etc"); !written)
@@ -817,8 +817,8 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     // A neutral identity is a persona (Luban design §C4): the same host name
     // and machine-id every time this instance is entered, and a time zone
     // that is the proxy's exit unless one was chosen.
-    if (pol.identity == policy::Identity::Neutral) {
-        auto persona = subos::persona::read_or_make(home, name);
+    if (pol.identity == luban::subos::policy::Identity::Neutral) {
+        auto persona = luban::subos::persona::read_or_make(home, name);
         if (!persona) {
             stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = persona.error(), .recoverable = false});
             return kFail;
@@ -884,7 +884,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         // cannot create a directory inside a read-only bind.
         for (auto dir : {"logs", "run", "state", "subos"}) fs::create_directories(p.homeDir / dir);
         // A neutral identity's user and its passwd/group (spec: etc-neutral/).
-        if (pol.identity == policy::Identity::Neutral)
+        if (pol.identity == luban::subos::policy::Identity::Neutral)
             init_sandbox_dirs_(subos_dir, "user", subos::door::user_ids().uid, subos::door::user_ids().gid, "etc-neutral");
         if (storage == StorageMode::Image) {
             auto mp_home = image_mountpoint / user;
@@ -1002,7 +1002,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         trace_spec.erase("argv");
         trace_spec["argc"] = sb.argv.size();
         luban::journal::trace("spec", trace_spec.dump());
-        if (pol.preset != policy::Preset::Legacy) report_degraded_(sb);
+        if (pol.preset != luban::subos::policy::Preset::Legacy) report_degraded_(sb);
         // proot because bwrap is there and cannot make a sandbox (Ubuntu 24.04's
         // AppArmor restriction, most often): never silently. Asked for by name,
         // it is the user's choice and goes unremarked.
@@ -1105,7 +1105,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             line = std::format("{} ({} arguments)", backend_name, argv.size());
             luban::journal::trace("provider", line);
         }
-        std::vector<std::string> pass(policy::kBaseEnvPass.begin(), policy::kBaseEnvPass.end());
+        std::vector<std::string> pass(luban::subos::policy::kBaseEnvPass.begin(), luban::subos::policy::kBaseEnvPass.end());
         pass.insert(pass.end(), pol.env_pass.begin(), pol.env_pass.end());
         // The supervisor hosts the session: the sandbox's owner stays outside it,
         // watching, and the audit is written where the sandbox cannot reach (F15).
@@ -1116,7 +1116,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .backend = backend_name,
             .digest = digest,
             .spec = sb.describe(),
-            .audit_required = pol.preset == policy::Preset::Locked,
+            .audit_required = pol.preset == luban::subos::policy::Preset::Locked,
             .exec_env = sb.env,
             .env_pass = std::move(pass),
             .default_cwd = sb.cwd.string(),
@@ -1126,11 +1126,11 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .timeout = opts.timeout,
             .pasta = sb.net_nat ? xlings::confine::provider::pasta_args(sb, subos::door::user_ids()) : std::vector<std::string>{},
             .proxy_url = sb.net_proxy ? sb.proxy_url : std::string{},
-            .trace_net = (sb.net_nat || sb.net_proxy) && (pol.observe == policy::Observe::Standard || pol.observe == policy::Observe::Full),
+            .trace_net = (sb.net_nat || sb.net_proxy) && (pol.observe == luban::subos::policy::Observe::Standard || pol.observe == luban::subos::policy::Observe::Full),
             .broker_policy = brokered ? std::optional(pol) : std::nullopt,
             .broker_exe = { host_exe_() },
             .broker_env = broker_env_(request.host_env, p.homeDir, name),
-            .trace_exec = pol.observe == policy::Observe::Full && sb.backend == spec::Backend::Bwrap,
+            .trace_exec = pol.observe == luban::subos::policy::Observe::Full && sb.backend == spec::Backend::Bwrap,
             .rw_paths = rw_mount_sources_(pol),
             .refresh_root = rootView.view
                 ? std::function<std::expected<void, std::string>(std::span<const int, 3>)>{
@@ -1165,7 +1165,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                       "it does not contain the filesystem, network or processes. "
                       "A boundary: --carrier wsl2.");
         }
-        if (pol.preset != policy::Preset::Legacy) report_degraded_(*compiled);
+        if (pol.preset != luban::subos::policy::Preset::Legacy) report_degraded_(*compiled);
         payload["backend"] = "home-redirect";
         if (opts.announce) stream.emit(DataEvent{"subos_entering", payload.dump()});
         std::fflush(nullptr);
@@ -1181,12 +1181,12 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     }
 }
 
-nlohmann::json preview(const std::string& name, const policy::Policy& pol, EventStream& stream) {
+nlohmann::json preview(const std::string& name, const luban::subos::policy::Policy& pol, EventStream& stream) {
     const auto home = subos::home_view();
     const auto ports = subos::make_ports(stream);
     auto user = utils::get_env_or_default(platform::os_name() == "windows" ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
-    const auto dir = subos::HomeView{Config::paths().homeDir}.instance(name);
+    const auto dir = luban::subos::HomeView{Config::paths().homeDir}.instance(name);
     spec::Request request{ .instance = name, .instance_dir = dir, .user = user,
                            .storage = to_spec_storage_(read_storage_mode_(dir)) };
     if (pol.grants.contains("gpu")) {
@@ -1225,7 +1225,7 @@ namespace {
 // namespaces and nothing else. Asked once; the commands are printed; run
 // through the one door for administrator rights (sudo asks for the password
 // at the terminal).
-int repair_isolation_(const HomeView& home, const subos::Ports& ports,
+int repair_isolation_(const luban::subos::HomeView& home, const luban::subos::Ports& ports,
                       const std::vector<caps::Backend>& candidates, bool yes, EventStream& stream,
                       std::string_view question) {
     auto read_sysctl = [](const char* path) -> std::string {
@@ -1325,7 +1325,7 @@ int repair_isolation_(const HomeView& home, const subos::Ports& ports,
 // Machine Platform, each through the one door for administrator rights
 // (UAC). Asked once, the commands printed; nothing to find or install by
 // hand. 3010 is Windows asking for one restart.
-int repair_wsl_(const HomeView& home, bool yes, EventStream& stream) {
+int repair_wsl_(const luban::subos::HomeView& home, bool yes, EventStream& stream) {
     log::info("this machine needs a one-time setup before it can run a Linux SubOS:");
     log::info("  WSL (Microsoft's, from the xlings index) and the Virtual Machine Platform it runs on.");
     auto asked = confirm::ask(stream, "self.doctor.isolation.wsl",
@@ -1545,7 +1545,7 @@ int prepare_carrier_host(bool yes, EventStream& stream) {
 }
 
 namespace {
-std::vector<caps::Backend> root_candidates_(const HomeView& home, const Ports& ports, EventStream& stream) {
+std::vector<caps::Backend> root_candidates_(const luban::subos::HomeView& home, const luban::subos::Ports& ports, EventStream& stream) {
     auto candidates = caps::bwrap_candidates(home, ports);
     if (candidates.empty()) {
         // No bwrap at all. It is a package (T1) and a root cannot do without

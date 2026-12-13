@@ -2,7 +2,7 @@ export module xlings.carrier.wsl2;
 
 import std;
 import xlings.carrier;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 // The wsl2 carrier (SubOS design part 3 §5.3).
 //

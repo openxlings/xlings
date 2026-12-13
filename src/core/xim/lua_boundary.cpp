@@ -20,11 +20,11 @@ import xlings.core.xim.extract;
 import xlings.core.xim.lua_protocol;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
-import xlings.subos.home_view;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.home_view;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.caps;
-import xlings.subos.ports;
+import luban.subos.ports;
 import xlings.subos.spec;
 import xlings.subos.std_loader;
 import xlings.confine.provider;
@@ -61,25 +61,25 @@ std::expected<xpkg::PackageExecutor, std::string> in_process(const fs::path& pac
     if (executor) executor->set_host_ports(host_ports());
     return executor;
 }
-std::expected<std::optional<subos::policy::Policy>, std::string> policy() {
+std::expected<std::optional<luban::subos::policy::Policy>, std::string> policy() {
     const auto& p = Config::paths();
-    return subos::policy_store::read({p.homeDir}, p.activeSubos, Info::VERSION);
+    return luban::subos::policy_store::read({p.homeDir}, p.activeSubos, Info::VERSION);
 }
 // What reading a recipe runs under. Inside a Luban system its policy is the
 // one already around this process (design 2026-10-20 §4.13 V12): a worker
 // under it again needs the home written, which a sandbox's /xlings never is
 // -- a desktop's search found nothing. A read there is as in a home with no
 // policy.
-std::expected<std::optional<subos::policy::Policy>, std::string> read_policy() {
+std::expected<std::optional<luban::subos::policy::Policy>, std::string> read_policy() {
     auto p = policy();
     if (p && *p && Config::inside_root())
         p->reset();
     return p;
 }
-subos::policy::Policy minimum_layer_policy() {
-    auto declared = subos::policy::preset(subos::policy::Preset::Dev);
-    declared.needs["fs"] = subos::policy::Need::Must;
-    declared.needs["pid"] = subos::policy::Need::Must;
+luban::subos::policy::Policy minimum_layer_policy() {
+    auto declared = luban::subos::policy::preset(luban::subos::policy::Preset::Dev);
+    declared.needs["fs"] = luban::subos::policy::Need::Must;
+    declared.needs["pid"] = luban::subos::policy::Need::Must;
     return declared;
 }
 std::expected<bool, std::string> needs_layer_boundary(const std::string& provider = {}) {
@@ -636,13 +636,13 @@ worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::stri
 }
 
 std::expected<std::shared_ptr<Worker>, std::string>
-launch(const subos::policy::Policy& declared, const fs::path& package,
+launch(const luban::subos::policy::Policy& declared, const fs::path& package,
        const xpkg::ExecutionContext& context, bool build = false,
        const std::vector<fs::path>& hook_logs = {}, bool readonly_payload = false,
        bool layer_only = false, const std::vector<subos::spec::MountOp>& runtime_mounts = {}) {
     try {
         const auto& paths = Config::paths();
-        subos::HomeView home{paths.homeDir};
+        luban::subos::HomeView home{paths.homeDir};
         auto w = std::make_shared<Worker>();
         w->effect_context = context;
         w->readonly_payload = readonly_payload;
@@ -663,7 +663,7 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
                 return std::unexpected("recipe log directory traverses a symlink: " +
                                        w->recipe_logs.string());
         }
-        w->audit_state->required = declared.preset == subos::policy::Preset::Locked;
+        w->audit_state->required = declared.preset == luban::subos::policy::Preset::Locked;
         auto parent = home.run_dir(paths.activeSubos) / "lua";
         fs::create_directories(parent);
         // A home on another machine's filesystem (a Luban machine's, over
@@ -697,7 +697,7 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
                 executable = door;
         std::vector<std::string> command{executable.string(), "__xpkg-worker"};
         const bool full_trace =
-            platform::is_linux && declared.observe == subos::policy::Observe::Full;
+            platform::is_linux && declared.observe == luban::subos::policy::Observe::Full;
         if (full_trace)
             command.push_back(std::string(platform::worker::kTraceFlag));
         auto capabilities = subos::caps::probe(home, {});
@@ -742,7 +742,7 @@ launch(const subos::policy::Policy& declared, const fs::path& package,
         if (fence) {
             for (const auto dimension : {"fs", "pid"})
                 if (auto need = p.needs.find(dimension); need != p.needs.end())
-                    need->second = subos::policy::Need::Should;
+                    need->second = luban::subos::policy::Need::Should;
             // What the worker writes, outside the instance the fence allows
             // (design 2026-10-20 §4.10, G12): its private directory and the
             // captured output in it, the recipe and hook logs, and this home's
@@ -1047,8 +1047,8 @@ std::expected<xpkg::Package, std::string> metadata(const fs::path& package,
     if (!*p)
         p->emplace(minimum_layer_policy());
     if (*layer_required) {
-        (**p).needs["fs"] = subos::policy::Need::Must;
-        (**p).needs["pid"] = subos::policy::Need::Must;
+        (**p).needs["fs"] = luban::subos::policy::Need::Must;
+        (**p).needs["pid"] = luban::subos::policy::Need::Must;
     }
     const auto absolute_package = fs::absolute(package);
     // The index whose libs the recipe's top level imports is read there.
@@ -1091,8 +1091,8 @@ std::expected<xpkg::PackageIndex, std::string> build_index(const fs::path& repo,
     if (!*p)
         p->emplace(minimum_layer_policy());
     if (*layer_required) {
-        (**p).needs["fs"] = subos::policy::Need::Must;
-        (**p).needs["pid"] = subos::policy::Need::Must;
+        (**p).needs["fs"] = luban::subos::policy::Need::Must;
+        (**p).needs["pid"] = luban::subos::policy::Need::Must;
     }
     xpkg::LoaderBoundaries boundaries;
     boundaries.metadata = [&](const xpkg::MetadataInvocation& invocation) {
@@ -1137,8 +1137,8 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
             p->emplace(minimum_layer_policy());
     }
     if (readonly_payload) {
-        (**p).needs["fs"] = subos::policy::Need::Must;
-        (**p).needs["pid"] = subos::policy::Need::Must;
+        (**p).needs["fs"] = luban::subos::policy::Need::Must;
+        (**p).needs["pid"] = luban::subos::policy::Need::Must;
     }
     const auto absolute_package = fs::absolute(package);
     auto worker =

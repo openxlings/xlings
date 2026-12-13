@@ -1,6 +1,6 @@
 module xlings.core.subos;
 
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.core.subos.root;
 import xlings.core.home.prefix_domain;
 import std;
@@ -10,7 +10,7 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.subos.tools;
-import xlings.subos.ports;
+import luban.subos.ports;
 import xlings.runtime;
 import xlings.core.utils;
 import xlings.core.xself;
@@ -22,7 +22,7 @@ import xlings.subos.gpu;
 import xlings.subos.door;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.cli.spec;
 import xlings.i18n;
 import xlings.core.confirm;
@@ -32,11 +32,11 @@ import xlings.carrier;
 import xlings.carrier.wsl2;
 import xlings.core.subos.carrier_image;
 import xlings.subos.caps;
-import xlings.subos.model;
+import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.broker;
 import luban.journal;
 import xlings.core.home;
@@ -44,7 +44,7 @@ import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.libs.sha256;
 import xlings.core.version_order;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::subos {
 
@@ -153,7 +153,7 @@ std::vector<SubosInfo> list_all() {
     return candidate_view().candidates;
 }
 
-// The rules live in the SubOS core (xlings.subos.model) and work on names;
+// The rules live in the SubOS core (luban.subos.model) and work on names;
 // this maps their answer back to the instances it is about.
 CandidateResolution_ resolve_candidate_(std::string_view query) {
     auto all = candidate_view(false).candidates;
@@ -161,7 +161,7 @@ CandidateResolution_ resolve_candidate_(std::string_view query) {
     names.reserve(all.size());
     for (const auto& c : all) names.push_back(c.name);
 
-    auto r = model::resolve_name(query, names);
+    auto r = luban::subos::model::resolve_name(query, names);
     CandidateResolution_ out{ .selected = std::move(r.selected),
                               .reason = std::move(r.reason),
                               .autoSelected = r.autoSelected };
@@ -270,7 +270,7 @@ UseNameResolution_ resolve_use_name_(std::string_view query,
 void update_current_symlink_(EventStream& stream,
                               const fs::path& homeDir,
                               const fs::path& targetDir) {
-    auto linkPath = subos::HomeView{homeDir}.instance("current");
+    auto linkPath = luban::subos::HomeView{homeDir}.instance("current");
     std::error_code ec;
     fs::remove(linkPath, ec);
     // The same helper `self init` uses to create this link, rather than
@@ -403,7 +403,7 @@ void warn_sandbox_without_gpu_(const std::string& name, bool gpu,
 
 void warn_storage_dormant_on_shell_(const std::string& name) {
     auto& p = Config::paths();
-    auto storage = sandbox::read_storage_mode_(subos::HomeView{p.homeDir}.instance(name));
+    auto storage = sandbox::read_storage_mode_(luban::subos::HomeView{p.homeDir}.instance(name));
     if (storage == sandbox::StorageMode::Shared) return;
     // Hint disabled: wording was ambiguous ("use --sandbox to activate"
     // reads as either the verb or the `subos use` command) and it fired
@@ -424,7 +424,7 @@ int use_emit_shell(const std::string& name,
     warn_storage_dormant_on_shell_(name);
 
     auto& p = Config::paths();
-    auto bin_dir = subos::HomeView{p.homeDir}.instance(name) / "bin";
+    auto bin_dir = luban::subos::HomeView{p.homeDir}.instance(name) / "bin";
 
     bool is_fish = (shell_kind == "fish");
     bool is_pwsh = (shell_kind == "pwsh" || shell_kind == "powershell" ||
@@ -453,7 +453,7 @@ int use_emit_shell(const std::string& name,
             // R"SH(...)SH": the fish source below contains `)"`, which ends a
             // plain R"(...)" literal early -- and the truncation compiles,
             // because what is left is still a valid string.
-            if (v.op == manifest::OP_PREPEND) {
+            if (v.op == luban::subos::manifest::OP_PREPEND) {
                 std::println(std::cout,
                     R"SH(if set -q {0}; and test -n "${0}"; set -gx {0} "{1}:${0}"; else; set -gx {0} "{2}"; end;)SH",
                     v.var, v.value, platform::prepend_to_list(v.var, v.value, "", ':'));
@@ -473,7 +473,7 @@ int use_emit_shell(const std::string& name,
             if (v.unresolved) continue;
             // ';' rather than ':' -- these are path lists, and on Windows the
             // separator is the one the platform's own tools split on.
-            if (v.op == manifest::OP_PREPEND) {
+            if (v.op == luban::subos::manifest::OP_PREPEND) {
                 std::println(std::cout,
                     R"($env:{0} = if ($env:{0}) {{ '{1}' + ';' + $env:{0} }} else {{ '{1}' }})",
                     v.var, v.value);
@@ -496,7 +496,7 @@ int use_emit_shell(const std::string& name,
     std::println(std::cout, R"(export PATH="{}";)", new_path);
     for (const auto& v : envVars) {
         if (v.unresolved) continue;
-        if (v.op == manifest::OP_PREPEND) {
+        if (v.op == luban::subos::manifest::OP_PREPEND) {
             // ${VAR:+:$VAR} appends the separator only when VAR is non-empty,
             // so an unset variable does not become a trailing ':' -- which an
             // empty PATH-list element reads as "the current directory".
@@ -529,7 +529,7 @@ std::map<std::string, std::string> declared_env_(const std::string& name) {
 }
 
 int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, const std::string& sandbox_backend, bool gpu, const std::string& cmd,
-                    std::optional<policy::Preset> preset, const policy::Overrides& overrides, std::string_view persist)
+                    std::optional<luban::subos::policy::Preset> preset, const luban::subos::policy::Overrides& overrides, std::string_view persist)
 {
     const std::string persisted(persist.empty() ? "all" : persist);
     if (persisted != "all" && persisted != "home" && persisted != "none") {
@@ -539,7 +539,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     }
     if (persisted != "all") {
         const auto kind = subos_root::read_kind(Config::paths().homeDir, name);
-        if (!kind || *kind != roles::Kind::Rootfs) {
+        if (!kind || *kind != luban::subos::roles::Kind::Rootfs) {
             stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
                                    .message = std::format("--persist {} keeps a root's state from a session; '{}' is not a root", persist, name),
                                    .recoverable = false});
@@ -618,7 +618,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     }
 
     auto& p = Config::paths();
-    auto bin_dir = subos::HomeView{p.homeDir}.instance(name) / "bin";
+    auto bin_dir = luban::subos::HomeView{p.homeDir}.instance(name) / "bin";
 
     auto orig_path = utils::get_env_or_default("PATH");
     auto new_path  = use_detail_::rebuild_path_for_subos_(
@@ -646,7 +646,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // out, not because anything promised it.
     platform::set_env_variable(
         "XLINGS_SUBOS_LIB",
-        (subos::HomeView{p.homeDir}.instance(name) / "lib").string());
+        (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
     platform::set_env_variable("PATH", new_path);
 
     // The subos's declared environment, applied to this process before it is
@@ -743,7 +743,7 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
     }
     if (*scope) {
         const auto& actual = **scope;
-        if (!role_allows_at_(actual.domain.physicalHome, roles::Op::Remove, name, stream)) return 1;
+        if (!role_allows_at_(actual.domain.physicalHome, luban::subos::roles::Op::Remove, name, stream)) return 1;
         auto preflight = xlings::home::domain_producer::check_control_removal(actual, name);
         if (!preflight) {
             stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = preflight.error(), .recoverable = false });
@@ -776,7 +776,7 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
         return 0;
     }
 
-    if (!role_allows_(roles::Op::Remove, name, stream)) return 1;
+    if (!role_allows_(luban::subos::roles::Op::Remove, name, stream)) return 1;
     auto dir = Config::subos_dir(name);
     if (fs::exists(dir)) {
         // A SubOS's home is where its user works -- an agent's clone, a
@@ -981,30 +981,30 @@ int apply_declared_policy_(const std::string& name, const std::string& proxy, Ev
     return run_config_(static_cast<int>(words.size()), argv.data(), stream, usageError);
 }
 
-int declare_isolation_at_creation_(const std::string& name, std::optional<policy::Preset> preset,
+int declare_isolation_at_creation_(const std::string& name, std::optional<luban::subos::policy::Preset> preset,
                                    const std::string& from, EventStream& stream) {
     const auto home = home_view();
-    std::optional<policy::Policy> pol;
+    std::optional<luban::subos::policy::Policy> pol;
     std::string origin;
     if (preset) {
-        pol = policy::preset(*preset);
+        pol = luban::subos::policy::preset(*preset);
         origin = "subos new --sandbox";
     } else if (!from.empty() && from.find_first_of(":@") == std::string::npos
-               && policy_store::has_file(home, from)) {
-        auto src = policy_store::read(home, from);
+               && luban::subos::policy_store::has_file(home, from)) {
+        auto src = luban::subos::policy_store::read(home, from);
         if (src && *src) { pol = **src; origin = "subos new --from " + from; }
     }
     if (!pol) return 0;
-    if (auto w = policy_store::write(home, name, *pol); !w) {
+    if (auto w = luban::subos::policy_store::write(home, name, *pol); !w) {
         stream.emit(ErrorEvent{ .code = ErrorCode::Internal, .message = w.error(), .recoverable = true });
         return 1;
     }
     luban::journal::append(home.logs_dir(name) / "events.ndjson", luban::journal::Event{
         .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "policy-change"}, {"instance", name}, {"by", origin},
-                   {"diff", policy::diff(policy::legacy(), *pol)}}});
+                   {"diff", luban::subos::policy::diff(luban::subos::policy::legacy(), *pol)}}});
     log::info("'{}' is declared {}: `xlings subos use {}` and `subos exec` enter it that way",
-              name, policy::to_string(pol->preset), name);
+              name, luban::subos::policy::to_string(pol->preset), name);
     return 0;
 }
 
@@ -1241,7 +1241,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // --sandbox[=dev|private|locked]: how isolated the instance is, declared
         // once here -- every later `use` / `exec` enters it that way without
         // being told (design §7). Bare `--sandbox` is dev.
-        std::optional<policy::Preset> declared;
+        std::optional<luban::subos::policy::Preset> declared;
         // --rootfs: the instance can be presented as `/` (design part 2 §3.1).
         bool rootfs = false;
         std::string domain;
@@ -1298,7 +1298,7 @@ int run(int argc, char* argv[], EventStream& stream) {
                 std::string v = a == "--sandbox" ? std::string("dev") : a.substr(10);
                 if (a == "--sandbox" && i + 1 < argc) {
                     const std::string_view next = argv[i + 1];
-                    if (policy::preset_from_string(next)) v = argv[++i];
+                    if (luban::subos::policy::preset_from_string(next)) v = argv[++i];
                     else if (next == "bwrap" || next == "proot" || next == "landlock") v = argv[++i];
                 }
                 if (v == "bwrap" || v == "proot" || v == "landlock") {
@@ -1307,8 +1307,8 @@ int run(int argc, char* argv[], EventStream& stream) {
                                            "dev, private or locked", v, v));
                     return 1;
                 }
-                declared = policy::preset_from_string(v);
-                if (!declared || *declared == policy::Preset::Legacy) {
+                declared = luban::subos::policy::preset_from_string(v);
+                if (!declared || *declared == luban::subos::policy::Preset::Legacy) {
                     usageError("--sandbox expects dev, private or locked");
                     return 1;
                 }
@@ -1859,7 +1859,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             return 1;
         }
         const std::string binding = argv[3];
-        if (!manifest::is_binding(binding)) {
+        if (!luban::subos::manifest::is_binding(binding)) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::InvalidInput,
                 .message = "invalid runtime '" + binding
@@ -1879,7 +1879,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         if (argc > 5) domainArgs.insert(domainArgs.end(), argv + 5, argv + argc);
         if (auto result = run_domain_operation_(target, domainArgs, stream)) return *result;
         const auto dir = Config::subos_dir(target);
-        auto doc = manifest::read_document(dir);
+        auto doc = luban::subos::manifest::read_document(dir);
         if (!doc) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::InvalidInput,
@@ -1897,14 +1897,14 @@ int run(int argc, char* argv[], EventStream& stream) {
         // is what can be declared.
         const std::string requested = binding;
         std::string resolved = binding;
-        if (!manifest::runtime_is_hosted(binding)) {
+        if (!luban::subos::manifest::runtime_is_hosted(binding)) {
             if (auto version = xim::index_version_of(
-                    manifest::runtime_query_for(binding) + "@" + std::string(manifest::binding_version(binding))))
-                resolved = std::string(manifest::binding_name(binding)) + "@" + *version;
+                    luban::subos::manifest::runtime_query_for(binding) + "@" + std::string(luban::subos::manifest::binding_version(binding))))
+                resolved = std::string(luban::subos::manifest::binding_name(binding)) + "@" + *version;
         }
         const auto& declared = resolved;
 
-        const auto previous = manifest::parse(*doc).runtime;
+        const auto previous = luban::subos::manifest::parse(*doc).runtime;
         if (previous == declared) {
             log::info("subos '{}' already declares {}", target, declared);
             return 0;
@@ -1915,7 +1915,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // cached paths and the other is what the activation path re-reads,
         // and setting only one puts the payload in the right place while
         // reporting that it is not there.
-        const bool hosted = manifest::runtime_is_hosted(binding);
+        const bool hosted = luban::subos::manifest::runtime_is_hosted(binding);
         auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
         std::optional<std::string> prevOverride;
         const auto enter = [&] {
@@ -1964,18 +1964,18 @@ int run(int argc, char* argv[], EventStream& stream) {
         // workspace), and the copy read before it would put the workspace
         // back as it was -- the version just installed no longer installed
         // here, and its activation below refused.
-        if (auto current = manifest::read_document(dir)) doc = std::move(current);
+        if (auto current = luban::subos::manifest::read_document(dir)) doc = std::move(current);
         const auto before = *doc;
         auto runtimeAbi = runtime_abi_for(declared);
-        (*doc)[std::string(manifest::BLOCK)] = manifest::make_block({
+        (*doc)[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
             .runtime   = declared,
             .by        = std::format("xlings {}", Info::VERSION),
             .hostGlibc = platform::host_glibc_version(),
-            .intent    = manifest::Intent::Create,
+            .intent    = luban::subos::manifest::Intent::Create,
             // A human asked for this one by name. That is what `explicit`
             // means, and it is true here in a way it is not on any path that
             // took a default.
-            .runtimeSource = std::string(manifest::RUNTIME_SOURCE_EXPLICIT),
+            .runtimeSource = std::string(luban::subos::manifest::RUNTIME_SOURCE_EXPLICIT),
             .runtimeAbi    = std::move(runtimeAbi),
             .runtimeRequest = requested != declared ? requested : std::string{},
         });
@@ -1987,8 +1987,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         // the declaration goes back -- the outcome is Refused, nothing
         // changed, and the command fails (design 2026-11-27 §6.2).
         if (!hosted) {
-            const int used = xvm::cmd_use(std::string(manifest::binding_name(declared)),
-                                          std::string(manifest::binding_version(declared)), stream);
+            const int used = xvm::cmd_use(std::string(luban::subos::manifest::binding_name(declared)),
+                                          std::string(luban::subos::manifest::binding_version(declared)), stream);
             leave();
             if (used != 0) {
                 write_config_json_(dir / ".xlings.json", before);

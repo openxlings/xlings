@@ -3,15 +3,15 @@ module xlings.confine.linux_proot;
 import std;
 import xlings.confine.implementation;
 import xlings.confine.common;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.caps;
 import xlings.subos.intent;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.spec;
 
 namespace xlings::confine::backends {
 
-namespace policy = xlings::subos::policy;
+namespace policy = luban::subos::policy;
 using sp::MountKind;
 
 Implementation linux_proot() {

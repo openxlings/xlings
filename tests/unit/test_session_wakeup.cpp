@@ -3,7 +3,7 @@ import std;
 import xlings.platform;
 import xlings.subos.session;
 import xlings.subos.session.wire;
-import xlings.subos.policy;
+import luban.subos.policy;
 import nlohmann.json;
 import luban.confine;
 import mcpplibs.os;
@@ -212,7 +212,7 @@ UTest SessionJoin__AJoinedCommandsShellIsTheOneNamedNow{"SessionJoin.AJoinedComm
 }};
 
 UTest SessionDetached__TheLaunchCrossesToTheSupervisorAsItIs{"SessionDetached.TheLaunchCrossesToTheSupervisorAsItIs", tag{"area:subos"}, clause{"SES-DETACHED-PROGRAM"}, [] {
-    namespace pol = xlings::subos::policy;
+    namespace pol = luban::subos::policy;
     // An instance nobody declared a policy for: legacy, which no policy file may say.
     auto legacy = pol::preset(pol::Preset::Legacy);
     legacy.grants_allowed.insert("display");

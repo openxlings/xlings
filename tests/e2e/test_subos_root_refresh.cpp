@@ -4,7 +4,7 @@ import nlohmann.json;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.subos.rootfs;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.core.subos.root;
 
 import mcpplibs.mtest;
@@ -18,7 +18,7 @@ namespace xvm = xlings::xvm;
 E2E SubosRootRefresh__MachineLayoutFailureRestoresThePreviousProjection{"SubosRootRefresh.MachineLayoutFailureRestoresThePreviousProjection", tag{"area:subos"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("root-layout-rollback");
     const auto box = home.dir() / "subos/box";
-    expect(fatal(static_cast<bool>(xlings::subos_root::declare_kind(home.dir(), "box", xlings::subos::roles::Kind::Rootfs))));
+    expect(fatal(static_cast<bool>(xlings::subos_root::declare_kind(home.dir(), "box", luban::subos::roles::Kind::Rootfs))));
     const auto before = xlings::subos::rootfs::commit(box, {}, "prior empty projection");
     expect(fatal(static_cast<bool>(before))) << before.error();
     tk::write_file(box / "rootfs/var", "user data obstructing machine directories");

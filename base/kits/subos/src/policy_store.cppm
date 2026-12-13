@@ -1,9 +1,9 @@
-export module xlings.subos.policy_store;
+export module luban.subos.policy_store;
 
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 
 // Reading and writing an instance's policy file (design §7.2), and folding
 // a single call's choices into it (design §7.3).
@@ -15,7 +15,7 @@ import xlings.subos.policy;
 //   3. this call's overrides (--net, --allow, --mount ...), tighten-only.
 //
 // No file and no preset: Legacy -- the instance as it was, plus the S0 fixes.
-export namespace xlings::subos::policy_store {
+export namespace luban::subos::policy_store {
 
 namespace fs = std::filesystem;
 
@@ -38,4 +38,4 @@ effective(const HomeView& home, std::string_view instance,
           std::optional<policy::Preset> call_preset, const policy::Overrides& overrides,
           std::string_view client_version);
 
-}  // namespace xlings::subos::policy_store
+}  // namespace luban::subos::policy_store

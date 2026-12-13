@@ -6,9 +6,9 @@ import xlings.platform;
 import xlings.subos.broker;
 import xlings.subos.tools;
 import xlings.subos.door;
-import xlings.subos.home_view;
-import xlings.subos.ports;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.ports;
+import luban.subos.policy;
 
 namespace xlings::clipboard {
 
@@ -22,8 +22,8 @@ std::string env_(const char* name) {
 }
 
 std::optional<std::filesystem::path> tool_(std::string_view name) {
-    const subos::HomeView home{env_("XLINGS_HOME")};
-    if (auto f = subos::door::first_tool(name, home, subos::Ports{})) return f->bin;
+    const luban::subos::HomeView home{env_("XLINGS_HOME")};
+    if (auto f = subos::door::first_tool(name, home, luban::subos::Ports{})) return f->bin;
     return std::nullopt;
 }
 
@@ -119,7 +119,7 @@ std::optional<std::string> bridge_tool(std::string_view argv0) {
     if (dir.empty()) return std::nullopt;
     const std::filesystem::path p(argv0);
     const auto name = p.filename().string();
-    if (std::ranges::find(subos::policy::kClipboardTools, name) == subos::policy::kClipboardTools.end())
+    if (std::ranges::find(luban::subos::policy::kClipboardTools, name) == luban::subos::policy::kClipboardTools.end())
         return std::nullopt;
     // Started by name from PATH (the bridge's directory is first), or by
     // the bridge's own path; never a package's shim of the same name.

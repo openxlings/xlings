@@ -1,8 +1,8 @@
 module xlings.subos.intent;
 
 import std;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.spec;
 
 namespace xlings::subos::intent {
@@ -14,7 +14,7 @@ std::string posix(const fs::path& p) { return p.generic_string(); }
 // A host path a mount may not use (design §11): the system's own trees, the
 // sandbox's machinery, and the xlings home or anything above it.
 std::optional<std::string> mount_refusal(const std::string& src, const std::string& dst,
-                                         const HomeView& home) {
+                                         const luban::subos::HomeView& home) {
     auto norm = [](const std::string& p) { return fs::path(p).lexically_normal().generic_string(); };
     const auto s = norm(src), d = norm(dst);
     const auto h = posix(home.home.lexically_normal());
@@ -33,10 +33,10 @@ std::optional<std::string> mount_refusal(const std::string& src, const std::stri
 
 }  // namespace
 
-policy::Need Intent::need(std::string_view dimension) const {
-    if (no_degrade) return policy::Need::Must;
+luban::subos::policy::Need Intent::need(std::string_view dimension) const {
+    if (no_degrade) return luban::subos::policy::Need::Must;
     auto it = needs.find(dimension);
-    return it == needs.end() ? policy::Need::Should : it->second;
+    return it == needs.end() ? luban::subos::policy::Need::Should : it->second;
 }
 
 bool Intent::exists(std::string_view path) const {
@@ -59,11 +59,11 @@ std::string Intent::resolve(std::string_view path) const {
     return ec ? std::string(path) : resolved.generic_string();
 }
 
-Intent lower(const policy::Policy& policy, const HomeView& home, const spec::Request& r) {
+Intent lower(const luban::subos::policy::Policy& policy, const luban::subos::HomeView& home, const spec::Request& r) {
     Intent in;
     in.instance = r.instance;
     in.instance_dir = r.instance_dir;
-    in.id.neutral = policy.identity == policy::Identity::Neutral;
+    in.id.neutral = policy.identity == luban::subos::policy::Identity::Neutral;
     in.id.user = in.id.neutral ? std::string("user") : r.user;
     in.id.login = r.user;
     in.id.home_inside = "/home/" + in.id.user;
@@ -85,7 +85,7 @@ Intent lower(const policy::Policy& policy, const HomeView& home, const spec::Req
     in.net.host_loopback = policy.grants.contains("host-loopback") || r.grants.contains("host-loopback");
     in.net.publish = r.publish;
     in.env.clear = !policy.env_inherit;
-    in.env.pass.assign(policy::kBaseEnvPass.begin(), policy::kBaseEnvPass.end());
+    in.env.pass.assign(luban::subos::policy::kBaseEnvPass.begin(), luban::subos::policy::kBaseEnvPass.end());
     in.env.pass.insert(in.env.pass.end(), policy.env_pass.begin(), policy.env_pass.end());
     in.env.explicit_any = policy.env_explicit_any;
     in.disable_userns = policy.disable_userns;

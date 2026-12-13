@@ -1,8 +1,8 @@
 export module xlings.subos.tools;
 
 import std;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 
 // Every external program the SubOS code runs, resolved in one place
 // (SubOS design part 3 §6.4).
@@ -50,8 +50,8 @@ std::span<const Tool> known();
 // Every candidate for `tool`, in the table's order, that exists. Nothing is
 // probed: whether a found binary WORKS is the caller's question (caps probes
 // bwrap). An unknown name is a programming error and finds nothing.
-std::vector<Found> candidates(std::string_view tool, const HomeView& home, const Ports& ports);
-std::optional<Found> first(std::string_view tool, const HomeView& home, const Ports& ports);
+std::vector<Found> candidates(std::string_view tool, const luban::subos::HomeView& home, const luban::subos::Ports& ports);
+std::optional<Found> first(std::string_view tool, const luban::subos::HomeView& home, const luban::subos::Ports& ports);
 
 // "xlings install <package>" or empty.
 std::string install_hint(std::string_view tool);
@@ -62,6 +62,6 @@ std::string how_to_get(std::string_view tool);
 
 // A data file a package carries (firmware, boot files): <relative> under the
 // newest installed version of xim:<package> in the home, if there is one.
-std::optional<fs::path> payload_file(const HomeView& home, std::string_view package, const fs::path& relative);
+std::optional<fs::path> payload_file(const luban::subos::HomeView& home, std::string_view package, const fs::path& relative);
 
 }  // namespace xlings::subos::tools

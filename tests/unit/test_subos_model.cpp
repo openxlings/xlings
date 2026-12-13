@@ -1,15 +1,15 @@
-// xlings.subos.model (C4): how a typed name resolves to an instance. The
+// luban.subos.model (C4): how a typed name resolves to an instance. The
 // rules moved out of src/core/subos.cpp unchanged; these pin them on names
 // alone, without a home.
 import std;
-import xlings.subos.model;
+import luban.subos.model;
 
 import mcpplibs.mtest;
 import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace m = xlings::subos::model;
+namespace m = luban::subos::model;
 
 namespace {
 const std::vector<std::string> kNames{"Dev", "default", "dev-gpu", "py311", "web"};

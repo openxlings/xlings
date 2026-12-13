@@ -4,9 +4,9 @@ import nlohmann.json;
 import xlings.core.subos.root;
 import xlings.subos.boot;
 import luban.stage0;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.rootfs;
-import xlings.subos.roles;
+import luban.subos.roles;
 
 import mcpplibs.mtest;
 
@@ -18,8 +18,8 @@ namespace sr = xlings::subos_root;
 namespace bt = xlings::subos::boot;
 namespace st = luban::stage0;
 namespace rf = xlings::subos::rootfs;
-namespace rl = xlings::subos::roles;
-using xlings::subos::HomeView;
+namespace rl = luban::subos::roles;
+using luban::subos::HomeView;
 
 UTest SubosState__OnlyMissingLegacyKindDefaultsToViewAndUpdatesKeepUnknownKeys{"SubosState.OnlyMissingLegacyKindDefaultsToViewAndUpdatesKeepUnknownKeys", tag{"area:subos"}, clause{"STATE-STRICT"}, clause{"STATE-KEEP-UNKNOWN"}, [] {
     auto home = tk::Home::isolated("kind-state");

@@ -1,4 +1,4 @@
-export module xlings.subos.manifest;
+export module luban.subos.manifest;
 
 import std;
 
@@ -29,7 +29,7 @@ import nlohmann.json;
 // the doctor reporter and the repairer share one predicate instead of
 // describing the rules twice and drifting apart.
 
-export namespace xlings::subos::manifest {
+export namespace luban::subos::manifest {
 
 namespace fs = std::filesystem;
 
@@ -748,4 +748,4 @@ struct Resolved {
 // resolved quietly.
 std::vector<Resolved> resolve(const Info& info, const Placeholders& ph);
 
-} // namespace xlings::subos::manifest
+} // namespace luban::subos::manifest

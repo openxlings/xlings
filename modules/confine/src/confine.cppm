@@ -2,9 +2,9 @@ export module xlings.confine;
 
 import std;
 export import xlings.confine.implementation;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.caps;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.spec;
 
 // Policy + host capabilities -> a sandbox (SubOS design part 3 §6.1-6.2).
@@ -25,7 +25,7 @@ export namespace xlings::confine {
 std::span<const Implementation> implementations();
 const Implementation* find(sp::Backend backend);
 
-std::expected<sp::SandboxSpec, sp::Refusal> compile(const subos::policy::Policy& policy,
+std::expected<sp::SandboxSpec, sp::Refusal> compile(const luban::subos::policy::Policy& policy,
                                                     const HomeView& home, const Caps& caps,
                                                     const sp::Request& request);
 

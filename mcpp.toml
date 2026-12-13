@@ -64,6 +64,7 @@ members = [
     "base/kits/guard",
     "base/kits/climodel",
     "base/kits/journal",
+    "base/kits/subos",
     "base/kits/i18n",
     "base/kits/diag",
     "base/kits/term",
@@ -215,6 +216,7 @@ ui       = { path = "modules/ui" }
 luban.climodel = { path = "base/kits/climodel" }
 luban.guard    = { path = "base/kits/guard" }      # asking before what cannot be undone
 luban.journal  = { path = "base/kits/journal" }    # one event model, one journal
+luban.suboskit    = { path = "base/kits/subos" }      # the SubOS model: an instance's places, declaration, policy (D68)
 luban.diag     = { path = "base/kits/diag" }       # one problem, one object: its text and record
 subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }

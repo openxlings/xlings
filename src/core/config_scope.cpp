@@ -18,7 +18,7 @@ import xlings.core.home_config;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
 import xlings.subos.situation;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings {
 
@@ -284,7 +284,7 @@ void Config::load_project_config_() {
     // environment's (XT-3), never a project's.
     auto looks_like_xlings_home = [&](const fs::path& dir) {
         std::error_code lec;
-        return fs::is_directory(subos::HomeView{dir}.subos_root(), lec) || home_identity::is_subos_of_a_home(dir);
+        return fs::is_directory(luban::subos::HomeView{dir}.subos_root(), lec) || home_identity::is_subos_of_a_home(dir);
     };
 
     fs::path cur = startDir;
@@ -410,7 +410,7 @@ void Config::load_project_config_() {
         }
         if (self.projectBase_.kind == view::Base::Kind::Named) {
             if (claims(self.project_base_layer_()))
-                return { display_path(subos::HomeView{self.paths_.homeDir}.instance(self.projectBase_.name) / ".xlings.json"), false };
+                return { display_path(luban::subos::HomeView{self.paths_.homeDir}.instance(self.projectBase_.name) / ".xlings.json"), false };
             return {};
         }
     } else if (const auto env = self.environment_layer_()) {

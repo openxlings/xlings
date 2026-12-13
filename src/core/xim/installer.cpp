@@ -48,7 +48,7 @@ import xlings.core.xvm.materialize;
 import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.errors;
 import xlings.core.xvm.inspect;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.subos.tools;
 import xlings.core.profile;
 import xlings.core.xvm.commands;
@@ -56,7 +56,7 @@ import xlings.core.xvm.shim;
 import xlings.core.xim.libxpkg.types.script;
 import xlings.core.xim.libxpkg.types.subos;
 import xlings.runtime.cancellation;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::xim {
 
@@ -1786,7 +1786,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
         }
     }
 
-    auto subosRoot = ::xlings::subos::HomeView{Config::paths().homeDir}.subos_root();
+    auto subosRoot = ::luban::subos::HomeView{Config::paths().homeDir}.subos_root();
     std::error_code ec;
     if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
         for (auto& entry : platform::dir_entries(subosRoot)) {
@@ -1857,7 +1857,7 @@ std::string scope_label_(const std::filesystem::path& configPath) {
     namespace fs = std::filesystem;
     const auto dir = configPath.parent_path();
     std::error_code ec;
-    const auto homeSubos = fs::weakly_canonical(::xlings::subos::HomeView{Config::paths().homeDir}.subos_root(), ec);
+    const auto homeSubos = fs::weakly_canonical(::luban::subos::HomeView{Config::paths().homeDir}.subos_root(), ec);
     if (fs::weakly_canonical(dir.parent_path(), ec) == homeSubos) return dir.filename().string();
     const auto project = Config::project_dir();
     if (!project.empty()) {
@@ -2080,7 +2080,7 @@ std::expected<void, std::string> detach_current_subos_(const std::string& target
 
 std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs::xpkg::XvmOp>& operations,
                                                       const PlanNode& node) {
-    namespace mf = xlings::subos::manifest;
+    namespace mf = luban::subos::manifest;
 
     std::vector<const mcpplibs::xpkg::XvmOp*> declarations;
     for (const auto& op : operations)
@@ -2482,7 +2482,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     for (const auto& name : pinning) {
         if (name == Config::paths().activeSubos)
             continue;
-        const auto root = ::xlings::subos::HomeView{Config::paths().homeDir}.instance(name);
+        const auto root = ::luban::subos::HomeView{Config::paths().homeDir}.instance(name);
         if (root == scope)
             continue;
         auto workspace = load_workspace_file_checked_(root / ".xlings.json");
@@ -3167,7 +3167,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     std::optional<std::string> hostGlibcCache;
     auto host_glibc_recorded = [&]() -> const std::string& {
         if (!hostGlibcCache) {
-            namespace mf = xlings::subos::manifest;
+            namespace mf = luban::subos::manifest;
             hostGlibcCache.emplace();
             if (auto doc = mf::read_document(Config::xvm_artifact_subos_dir()))
                 *hostGlibcCache = mf::parse(*doc).host_glibc;
@@ -5071,7 +5071,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     // hold a section for each, and leaving the other one behind would
     // point a driver search at a payload that is being deleted.
     {
-        namespace mf = xlings::subos::manifest;
+        namespace mf = luban::subos::manifest;
         if (auto doc = mf::read_document(artifactSubosDir)) {
             bool changed = false;
             for (const auto& binding :

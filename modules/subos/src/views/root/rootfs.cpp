@@ -5,7 +5,7 @@ import nlohmann.json;
 import xlings.platform;
 import luban.journal;
 import xlings.store;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::subos::rootfs {
 
@@ -928,7 +928,7 @@ std::optional<std::string> host_of(const fs::path& root, const fs::path& home) {
     if (!recorded) return std::nullopt;
     const auto target = *recorded;
     // <home>/subos/<name>/root/usr
-    const auto rel = target.lexically_relative(subos::HomeView{home}.subos_root());
+    const auto rel = target.lexically_relative(luban::subos::HomeView{home}.subos_root());
     auto it = rel.begin();
     if (rel.empty() || it == rel.end() || it->string() == "..") return std::nullopt;
     const auto name = it->string();

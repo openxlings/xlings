@@ -3,9 +3,9 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
-import xlings.subos.persona;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.persona;
+import luban.subos.policy;
 
 import mcpplibs.mtest;
 
@@ -13,9 +13,9 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace persona = xlings::subos::persona;
-namespace pol = xlings::subos::policy;
-using xlings::subos::HomeView;
+namespace persona = luban::subos::persona;
+namespace pol = luban::subos::policy;
+using luban::subos::HomeView;
 
 UTest Persona__IsMadeOnceAndThenTheSame{"Persona.IsMadeOnceAndThenTheSame", tag{"area:subos"}, clause{"PRIVACY-PERSONA-STABLE"}, [] {
     auto home = tk::Home::isolated("persona");

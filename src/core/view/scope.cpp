@@ -2,7 +2,7 @@ module xlings.core.view.scope;
 
 import std;
 import xlings.core.view.declaration;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::view {
 
@@ -40,12 +40,12 @@ Scope resolve(const Ask& ask) {
         };
     }
     const auto name = shell_environment(ask);
-    const auto dir = subos::HomeView{ask.home}.instance(name);
+    const auto dir = luban::subos::HomeView{ask.home}.instance(name);
     return {.kind = Scope::Kind::Home, .name = name, .dir = dir, .declares = environment_declaration(dir)};
 }
 
 std::vector<Layer> chain(const Scope& scope, const Ask& ask) {
-    const subos::HomeView home{ask.home};
+    const luban::subos::HomeView home{ask.home};
     if (!scope.is_project())
         return {{.role = Layer::Role::Environment, .name = scope.name, .dir = scope.dir, .declares = scope.declares, .written = true}};
     std::vector<Layer> layers{{.role = Layer::Role::Project, .name = scope.name, .dir = scope.dir, .declares = scope.declares, .written = true}};

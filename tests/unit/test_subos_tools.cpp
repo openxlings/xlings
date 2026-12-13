@@ -2,8 +2,8 @@
 // (xlings.subos.tools), and a tarball is written in-process (part 3 §6.4).
 import xlings.test.support;
 import std;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 import xlings.subos.tools;
 import xlings.core.xim.extract;
 import xlings.platform;
@@ -15,8 +15,8 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace tools = xlings::subos::tools;
-using xlings::subos::HomeView;
-using xlings::subos::Ports;
+using luban::subos::HomeView;
+using luban::subos::Ports;
 
 UTest SubosTools__APayloadComesFromTheHomeAndAnUnknownNameFromNowhere{"SubosTools.APayloadComesFromTheHomeAndAnUnknownNameFromNowhere", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-payload");

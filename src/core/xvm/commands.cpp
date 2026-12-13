@@ -10,7 +10,7 @@ import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.version_order;
 import xlings.core.palette;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.platform;
 import xlings.runtime;
 import nlohmann.json;
@@ -208,7 +208,7 @@ std::expected<void, std::string> remove_library(const std::string& name, const f
 bool runtime_activation_refused_(const VersionDB& db,
                                  const std::string& target,
                                  const std::string& requestedVersion) {
-    namespace mf = xlings::subos::manifest;
+    namespace mf = luban::subos::manifest;
 
     const auto doc = mf::read_document(Config::subos_scope().root);
     if (!doc) return false;

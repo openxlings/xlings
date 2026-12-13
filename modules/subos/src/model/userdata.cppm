@@ -3,7 +3,7 @@ export module xlings.subos.userdata;
 import std;
 import luban.guard;
 import luban.journal;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 // SubOS user data.
 //
@@ -35,7 +35,7 @@ struct Census {
 // and on Linux while anything is mounted under it. Recorded in the
 // destructive log with how it was confirmed.
 [[nodiscard]] std::expected<void, std::string>
-delete_subos(const HomeView& home, const std::filesystem::path& dir, std::string_view op,
+delete_subos(const luban::subos::HomeView& home, const std::filesystem::path& dir, std::string_view op,
              const luban::guard::UserConfirmed& confirmed);
 
 // The mount point under `dir` (or `dir` itself) in a /proc/self/mountinfo

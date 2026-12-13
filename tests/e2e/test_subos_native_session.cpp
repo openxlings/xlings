@@ -6,8 +6,8 @@
 import xlings.test.support;
 import std;
 import xlings.subos.caps;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.spec;
 import xlings.confine;
 
@@ -47,7 +47,7 @@ E2E NativeSession__TheHomeRedirectLaunchesAsTheSupervisorsSessionInit{"NativeSes
     r.instance_dir = "/h/subos/box";
     r.user = "u";
     r.argv = {"/bin/echo", "hi"};
-    auto compiled = xlings::confine::compile(xlings::subos::policy::legacy(), xlings::subos::HomeView{"/h"}, mac, r);
+    auto compiled = xlings::confine::compile(luban::subos::policy::legacy(), luban::subos::HomeView{"/h"}, mac, r);
     expect(fatal(static_cast<bool>(compiled)));
     expect(eq(compiled->backend, sp::Backend::HomeRedirect));
     auto launched = *compiled;

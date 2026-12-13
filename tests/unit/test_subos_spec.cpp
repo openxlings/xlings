@@ -6,8 +6,8 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.caps;
 import xlings.subos.spec;
 import xlings.confine.provider;
@@ -21,10 +21,10 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace sp = xlings::subos::spec;
 namespace pv = xlings::confine::provider;
-namespace pol = xlings::subos::policy;
+namespace pol = luban::subos::policy;
 namespace caps = xlings::subos::caps;
 namespace gates = xlings::confine::gates;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 using V = std::vector<std::string>;
 
 namespace {

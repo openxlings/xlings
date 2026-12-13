@@ -1,8 +1,8 @@
 export module xlings.subos.intent;
 
 import std;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.spec;
 
 // What a sandbox is asked to be, before anything decides how
@@ -41,7 +41,7 @@ struct Identity {
 };
 
 struct Network {
-    policy::Net mode { policy::Net::Host };
+    luban::subos::policy::Net mode { luban::subos::policy::Net::Host };
     std::string proxy;           // Net::Proxy
     bool host_loopback { false };
     std::vector<std::string> publish;
@@ -85,9 +85,9 @@ struct Intent {
 
     // How hard a dimension is required: Must under --no-degrade, else the
     // policy's word, else Should.
-    std::map<std::string, policy::Need, std::less<>> needs;
+    std::map<std::string, luban::subos::policy::Need, std::less<>> needs;
     bool no_degrade { false };
-    [[nodiscard]] policy::Need need(std::string_view dimension) const;
+    [[nodiscard]] luban::subos::policy::Need need(std::string_view dimension) const;
 
     // A host path exists (the request's seam, so goldens pin host facts).
     [[nodiscard]] bool exists(std::string_view path) const;
@@ -97,6 +97,6 @@ struct Intent {
     [[nodiscard]] bool device(std::string_view path) const;
 };
 
-Intent lower(const policy::Policy& policy, const HomeView& home, const spec::Request& request);
+Intent lower(const luban::subos::policy::Policy& policy, const luban::subos::HomeView& home, const spec::Request& request);
 
 }  // namespace xlings::subos::intent

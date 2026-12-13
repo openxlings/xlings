@@ -23,7 +23,7 @@ import std;
 import nlohmann.json;
 import luban.journal;
 import xlings.platform;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.located;
 import luban.service;
 import luban.vm.protocol;
@@ -320,11 +320,11 @@ std::optional<int> spawn_(const std::vector<std::string>& argv, const std::map<s
 // as its /xlings); else this home's.
 fs::path system_luban_(const fs::path& home, std::string_view name) {
     std::error_code ec;
-    if (std::ifstream in(xlings::subos::HomeView{home}.instance_file(name)); in) {
+    if (std::ifstream in(luban::subos::HomeView{home}.instance_file(name)); in) {
         const auto doc = Json::parse(in, nullptr, false);
         if (doc.is_object() && doc.value("carrier", std::string("local")) != "local") return "/xlings/bin/luban";
     }
-    if (const auto at = xlings::subos::locate(xlings::subos::HomeView{home}, name); at.domain && fs::is_regular_file(at.home.home / "bin" / "luban", ec))
+    if (const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name); at.domain && fs::is_regular_file(at.home.home / "bin" / "luban", ec))
         return at.logical / "bin" / "luban";
     return luban_binary(home);
 }
@@ -415,7 +415,7 @@ int desktop_supervise(const fs::path& home, std::string_view name, std::span<con
     // reads -- a machine's ivshmem memory, else a file in the system's own home
     // (writable where the system runs), bound into it.
     std::size_t kFramesBytes = std::size_t{128} << 20;
-    const auto at = xlings::subos::locate(xlings::subos::HomeView{home}, name);
+    const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name);
     auto frames_file = at.home.home / "run" / "desktops" / std::string(name) / "frames";
     if (machine) {
         if (const auto f = started_frames(home, name)) { frames_file = f->first; kFramesBytes = static_cast<std::size_t>(f->second); }

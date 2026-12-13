@@ -1,14 +1,14 @@
 module xlings.confine.common;
 
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.intent;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.spec;
 
 namespace xlings::confine::common {
 
-namespace policy = xlings::subos::policy;
+namespace policy = luban::subos::policy;
 using sp::MountKind;
 
 std::string posix(const fs::path& p) { return p.generic_string(); }

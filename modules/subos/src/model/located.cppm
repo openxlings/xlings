@@ -1,7 +1,7 @@
 export module xlings.subos.located;
 
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 // Where an instance's own files are. A Luban system lives in a prefix domain
 // (part 3 §3.4): the owner home holds its control record, and its tree, its
@@ -12,7 +12,7 @@ import xlings.subos.home_view;
 export namespace xlings::subos {
 
 struct Located {
-    HomeView home;                  // the home whose subos/<name> is the instance
+    luban::subos::HomeView home;                  // the home whose subos/<name> is the instance
     std::filesystem::path logical;  // that home as the instance sees it
     bool domain { false };
 };
@@ -21,7 +21,7 @@ struct Located {
 // reported by the readers that need it, not guessed around. A system on a
 // Mac's vz carrier is where the Mac sees its host machine's tree (part 4
 // §6.2): <home>/carriers/vz/root/xlings, /xlings inside, when attached.
-Located locate(const HomeView& owner, std::string_view name);
+Located locate(const luban::subos::HomeView& owner, std::string_view name);
 
 // `p` (under the instance's physical home) as this host reaches it: a link
 // on the way that names the logical home (what the instance sees, /xlings)

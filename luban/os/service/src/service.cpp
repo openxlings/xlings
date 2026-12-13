@@ -8,13 +8,13 @@ import luban.opencaps;
 import xlings.platform;
 import xlings.subos.door;
 import luban.journal;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.located;
 import xlings.carrier;
 import xlings.platform.stream;
 import xlings.subos.edition;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.root_etc;
 import xlings.libs.sha512;
 import xlings.subos.rootfs;
@@ -27,7 +27,7 @@ namespace luban::service {
 namespace {
 
 using Json = nlohmann::json;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 
 Json read_json_(const fs::path& file) {
     std::error_code ec;
@@ -341,7 +341,7 @@ void preset_login_shell_(const Context& c, std::string_view name, std::string sh
     const auto root = root_of(c.home, name);
     if (!usr || !root) return;
     if (shell.empty()) {
-        const auto at = xlings::subos::locate(xlings::subos::HomeView{c.home}, name);
+        const auto at = xlings::subos::locate(luban::subos::HomeView{c.home}, name);
         const auto file = xlings::subos::physical(at, *usr / "share" / "luban" / "settings.json");
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) return;
@@ -733,7 +733,7 @@ bool gpu_granted(const fs::path& home, std::string_view name) { return granted(h
 
 bool granted(const fs::path& home, std::string_view name, std::string_view grant) {
     const auto at = xlings::subos::locate(HomeView{home}, name);
-    auto p = xlings::subos::policy_store::read(at.home, name);
+    auto p = luban::subos::policy_store::read(at.home, name);
     return p && *p && (*p)->grants.contains(grant);
 }
 
@@ -1265,8 +1265,8 @@ Outcome export_environment(const Context& c, const ExportOptions& o) {
             }
             manifest["providers"] = providers;
         }
-        if (auto pol = xlings::subos::policy_store::read(view, o.name); pol && pol->has_value())
-            manifest["policy"] = xlings::subos::policy::to_json(**pol);
+        if (auto pol = luban::subos::policy_store::read(view, o.name); pol && pol->has_value())
+            manifest["policy"] = luban::subos::policy::to_json(**pol);
         if (auto s = read_settings(c.home, o.name)) manifest["settings"] = s->document;
         // What it runs on and the index naming it: made again offline.
         const auto trees = carried_(at, o.name, instance);
@@ -1322,9 +1322,9 @@ Outcome import_environment(const Context& c, const fs::path& file, std::string n
     }
     // Its isolation, before anything is made: never looser than the edition's
     // without the user's word (an upgrade never loosens either).
-    std::optional<xlings::subos::policy::Policy> wanted;
+    std::optional<luban::subos::policy::Policy> wanted;
     if (auto p = manifest->find("policy"); p != manifest->end() && p->is_object()) {
-        auto parsed = xlings::subos::policy::from_json(*p);
+        auto parsed = luban::subos::policy::from_json(*p);
         if (!parsed) {
             if (c.sink) c.sink(error(std::format("{}: its policy cannot be read: {}", file.string(), parsed.error())));
             return {.code = 1};
@@ -1360,16 +1360,16 @@ Outcome import_environment(const Context& c, const fs::path& file, std::string n
     if (made != 0) return {.code = made};
     const HomeView view = xlings::subos::locate(HomeView{c.home}, name).home;
     if (wanted) {
-        auto now = xlings::subos::policy_store::read(view, name);
-        const auto base = now && now->has_value() ? **now : xlings::subos::policy::legacy();
-        const auto looser = xlings::subos::policy::loosened(base, *wanted);
+        auto now = luban::subos::policy_store::read(view, name);
+        const auto base = now && now->has_value() ? **now : luban::subos::policy::legacy();
+        const auto looser = luban::subos::policy::loosened(base, *wanted);
         if (!looser.empty() && !c.yes) {
             std::string what;
             for (const auto& l : looser) what += (what.empty() ? "" : ", ") + l;
             if (c.sink) c.sink(error(std::format("{} asks for less isolation than its edition ({}); {} was made with the "
                                                  "edition's", file.string(), what, name),
                                      std::format("luban import {} --name {} -y (after `luban rm {} -y`)", file.string(), name, name)));
-        } else if (auto w = xlings::subos::policy_store::write(view, name, *wanted); !w && c.sink) {
+        } else if (auto w = luban::subos::policy_store::write(view, name, *wanted); !w && c.sink) {
             c.sink(error(w.error()));
         }
     }

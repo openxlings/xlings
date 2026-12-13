@@ -26,8 +26,8 @@ import xlings.platform;
 import xlings.platform.stream;
 import luban.journal;
 import xlings.image;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 import xlings.subos.tools;
 import xlings.subos.door;
 import luban.service;
@@ -73,7 +73,7 @@ fs::path volume_(const fs::path& home) { return carrier_dir_(home) / "root.spars
 
 // A tool of the operating system (T0), from the one table.
 std::optional<fs::path> os_tool_(const fs::path& home, std::string_view name) {
-    if (auto found = xlings::subos::door::first_tool(std::string(name), xlings::subos::HomeView{home}, xlings::subos::Ports{}))
+    if (auto found = xlings::subos::door::first_tool(std::string(name), luban::subos::HomeView{home}, luban::subos::Ports{}))
         return found->bin;
     return std::nullopt;
 }

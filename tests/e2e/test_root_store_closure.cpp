@@ -8,10 +8,10 @@ import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
 import xlings.subos.rootfs;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.session;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.broker;
 
 import mcpplibs.mtest;
@@ -138,7 +138,7 @@ struct RunningView {
                                {{"active", "fixture:1.0.0"}, {"installed", {"fixture:1.0.0"}}}}}}}
                            .dump());
         const auto declared =
-            xlings::subos_root::declare_kind(home.dir(), "box", xlings::subos::roles::Kind::Rootfs);
+            xlings::subos_root::declare_kind(home.dir(), "box", luban::subos::roles::Kind::Rootfs);
         if (!declared)
             throw std::runtime_error(declared.error());
         rf::Inputs initial;
@@ -170,7 +170,7 @@ struct RunningView {
                         {"--ro-bind", binding.source.string(), binding.destination.string()});
         argv.insert(argv.end(),
                     {"--bind", (home.root() / "results").string(), "/run/root-view-result", "--bind",
-                     xlings::subos::HomeView{home.dir()}.broker_name("box").string(),
+                     luban::subos::HomeView{home.dir()}.broker_name("box").string(),
                      std::string(xlings::subos::broker::kNameInside), "--",
                      p::get_executable_path().string()});
         auto environment = tk::inherited_env();
@@ -192,7 +192,7 @@ struct RunningView {
                 .default_cwd = "/",
                 .ttl = 30,
                 .detached = true,
-                .broker_policy = xlings::subos::policy::preset(xlings::subos::policy::Preset::Dev),
+                .broker_policy = luban::subos::policy::preset(luban::subos::policy::Preset::Dev),
                 .broker_exe = {tk::xlings_binary().string()},
                 .broker_env = std::move(owner),
                 .refresh_root =
@@ -221,7 +221,7 @@ struct RunningView {
 
     Json command(const std::vector<std::string>& arguments) {
         namespace ch = mcpplibs::os::channel;
-        auto peer = ch::endpoint::connect(xlings::subos::HomeView{home.dir()}.run_dir("box"), "broker");
+        auto peer = ch::endpoint::connect(luban::subos::HomeView{home.dir()}.run_dir("box"), "broker");
         if (!peer)
             throw std::runtime_error("fixture broker unavailable");
         auto input = p::stream_of_descriptor(p::open_null());

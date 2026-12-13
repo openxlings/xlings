@@ -1,4 +1,4 @@
-export module xlings.subos.home_view;
+export module luban.subos.home_view;
 
 import std;
 
@@ -17,7 +17,7 @@ import std;
 // A sandbox that could rewrite its own policy or audit would make both
 // decorative; keeping them outside the instance is what makes the read-only
 // mount topology enough to protect them.
-export namespace xlings::subos {
+export namespace luban::subos {
 
 namespace fs = std::filesystem;
 
@@ -33,7 +33,7 @@ struct HomeView {
     fs::path instance_file(std::string_view name) const { return config_dir(name) / "instance.json"; }
     // Who an instance with a neutral identity is to the outside: its host
     // name, machine-id and the time zone its proxy's exit resolved to
-    // (xlings.subos.persona). Made once; never copied with a fork.
+    // (luban.subos.persona). Made once; never copied with a fork.
     fs::path persona_file(std::string_view name) const { return config_dir(name) / "persona.json"; }
     // Which SubOS this home boots (part 2 §8), when it is a machine's root.
     fs::path boot_file() const { return home / "boot.json"; }
@@ -49,4 +49,4 @@ struct HomeView {
     fs::path broker_name(std::string_view name) const { return run_dir(name) / "broker"; }
 };
 
-}  // namespace xlings::subos
+}  // namespace luban::subos

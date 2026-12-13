@@ -18,15 +18,15 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.libs.elfread;
 import xlings.core.subos.root;
-import xlings.subos.home_view;
-import xlings.subos.policy_store;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy_store;
+import luban.subos.policy;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
 import xlings.subos.root_check;
 import xlings.subos.door;
 import xlings.subos.library_cache;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
@@ -132,7 +132,7 @@ namespace {
 
 std::vector<std::string> configured_keys_(const fs::path& home, const std::string& name) {
     std::vector<std::string> out;
-    const auto configured = read_json_(HomeView{home}.instance(name) / ".xlings.json")
+    const auto configured = read_json_(luban::subos::HomeView{home}.instance(name) / ".xlings.json")
                                 .value("configured", nlohmann::json::object());
     for (auto it = configured.begin(); it != configured.end(); ++it) out.push_back(it.key());
     return out;
@@ -152,9 +152,9 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     }
     if (name.empty()) { usageError("usage: xlings subos upgrade <name> [--to <version>|<ns:name[@version]>] [--dry-run] [-y]"); return 1; }
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
-    if (!role_allows_(roles::Op::Packages, name, stream)) return 1;
+    if (!role_allows_(luban::subos::roles::Op::Packages, name, stream)) return 1;
     const auto home = home_dir_();
-    const auto file = HomeView{home}.instance_file(name);
+    const auto file = luban::subos::HomeView{home}.instance_file(name);
     auto instance = read_json_(file);
     const auto now = subos::edition::read(instance);
     if (!now) {
@@ -196,7 +196,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
         return 1;
     }
     if (const auto m = read_json_(top.second / ".xlings.json").value("min_client", std::string()); !m.empty()) {
-        const auto order = policy::compare_client_versions(Info::VERSION, m);
+        const auto order = luban::subos::policy::compare_client_versions(Info::VERSION, m);
         if (!order || *order < 0) {
             error_(stream, std::format("{} needs xlings >= {}, this is {}", top.first, m, Info::VERSION),
                    "xlings self update");
@@ -235,11 +235,11 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     std::vector<std::string> loosened;
     bool apply_policy = false;
     if (!chain->policy.empty() && chain->policy != now->policy) {
-        auto current = policy_store::read(HomeView{home}, name);
+        auto current = luban::subos::policy_store::read(luban::subos::HomeView{home}, name);
         auto next = select_policy_package_(chain->policy, /*upgrade=*/false);
         if (!next) { error_(stream, next.error().second); return next.error().first; }
-        const auto base = current && *current ? **current : policy::legacy();
-        loosened = policy::loosened(base, *next);
+        const auto base = current && *current ? **current : luban::subos::policy::legacy();
+        loosened = luban::subos::policy::loosened(base, *next);
         apply_policy = loosened.empty();
     }
 
@@ -280,7 +280,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     // them; the top's win. Nothing outside usr/ is touched -- home/ and the
     // machine's state are the user's. The manifest keys an edition owns
     // follow it; the scope's own keys (workspace, configured, subos_info) stay.
-    const auto dir = HomeView{home}.instance(name);
+    const auto dir = luban::subos::HomeView{home}.instance(name);
     std::error_code ec;
     for (auto t = chain->templates.rbegin(); t != chain->templates.rend(); ++t) {
         for (fs::recursive_directory_iterator it(t->second, ec), end; !ec && it != end; it.increment(ec)) {
@@ -358,7 +358,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
         error_(stream, "the root of '" + name + "' could not be laid out: " + r->error(), {}, ErrorCode::Internal);
         return 1;
     }
-    luban::journal::append(HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+    luban::journal::append(luban::subos::HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
         .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "upgrade"}, {"instance", name}, {"from", now->ref}, {"to", top.first}}});
     log::info("'{}' is {} (generation {}); `xlings subos rollback {}` goes back", name, top.first,
@@ -390,8 +390,8 @@ int run_rollback_(int argc, char* argv[], EventStream& stream, const UsageError&
         if (auto result = run_domain_operation_(name, domainArgs, stream)) return *result;
     }
     if (!exists_(name)) { usageError("usage: xlings subos rollback <name> [--to <generation>] [--list]"); return 1; }
-    if (!role_allows_(roles::Op::Rollback, name, stream)) return 1;
-    const auto dir = HomeView{home_dir_()}.instance(name);
+    if (!role_allows_(luban::subos::roles::Op::Rollback, name, stream)) return 1;
+    const auto dir = luban::subos::HomeView{home_dir_()}.instance(name);
     const auto gens = rf::generations(dir);
     const auto now = rf::current(dir);
     if (list) {
@@ -436,7 +436,7 @@ int run_rollback_(int argc, char* argv[], EventStream& stream, const UsageError&
         error_(stream, cache.error());
         return 1;
     }
-    luban::journal::append(HomeView{home_dir_()}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+    luban::journal::append(luban::subos::HomeView{home_dir_()}.logs_dir(name) / "events.ndjson", luban::journal::Event{
         .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "rollback"}, {"instance", name}, {"from", now ? *now : 0}, {"to", *to}}});
     log::info("'{}': root generation {} (was {})", name, *to, now ? std::to_string(*now) : "none");
@@ -494,7 +494,7 @@ int run_check_(int argc, char* argv[], EventStream& stream, const UsageError& us
 
 int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usageError) {
     const auto home = home_dir_();
-    const auto file = HomeView{home}.boot_file();
+    const auto file = luban::subos::HomeView{home}.boot_file();
     std::string name;
     bool once = false, mark_good = false, fallback = false, now = false;
     for (int i = 3; i < argc; ++i) {
@@ -523,7 +523,7 @@ int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usa
         return 0;
     }
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
-    if (!role_allows_(roles::Op::Boot, name, stream)) return 1;
+    if (!role_allows_(luban::subos::roles::Op::Boot, name, stream)) return 1;
     // --now (part 2 §8.1): hand / to it without restarting the kernel. Only
     // an init that can re-exec stage-0 can do that -- busybox init with a
     // `::restart:` entry naming stage-0 (/usr/bin/luban-init, or xlings-init
@@ -559,7 +559,7 @@ int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usa
     else if (fallback) cfg->fallback = name;
     else { cfg->default_entry = name; cfg->tries[name] = bt::kTries; }
     if (auto s = bt::save(file, *cfg); !s) { error_(stream, s.error()); return 1; }
-    luban::journal::append(HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+    luban::journal::append(luban::subos::HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
         .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "boot-entry"}, {"instance", name},
                    {"as", once ? "once" : fallback ? "fallback" : "default"}}});

@@ -12,7 +12,7 @@ import luban.confine;
 import nlohmann.json;
 import xlings.platform;
 import xlings.platform.root_mount;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.network;
 import xlings.subos.root_check;
 import xlings.subos.session.wire;
@@ -293,7 +293,7 @@ int session_init(std::span<const std::string> args) {
         const fs::path dir(bridge);
         fs::create_directories(dir, bec);
         const auto self = platform::get_executable_path();
-        for (const auto tool : policy::kClipboardTools) {
+        for (const auto tool : luban::subos::policy::kClipboardTools) {
             fs::remove(dir / tool, bec);
             fs::create_symlink(self, dir / tool, bec);
         }

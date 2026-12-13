@@ -29,7 +29,7 @@ import xlings.core.xvm.bindings;
 import xlings.core.xvm.removal;
 import xlings.core.xvm.registration;
 import xlings.core.xvm.errors;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.materialize;
 import xlings.core.xvm.shim;

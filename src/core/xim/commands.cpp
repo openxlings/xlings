@@ -36,9 +36,9 @@ import xlings.core.xim.overlay;
 // subos's own declaration here closes no cycle. The alternative was a second
 // manifest reader living in xim, and this repo has paid for "the same decision
 // derived in two places" often enough to not add another.
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.subos.door;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.core.log;
 import xlings.core.update_notice;
 import xlings.core.diag;
@@ -73,7 +73,7 @@ using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::xim {
 
-namespace subosmf = xlings::subos::manifest;
+namespace subosmf = luban::subos::manifest;
 
 // A confirmation, and what to do when nobody can answer it.
 //
@@ -1141,7 +1141,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // What the system's scope took in, configuration included.
             const auto configured = [&] {
                 auto doc = nlohmann::json::parse(platform::read_file_to_string(
-                    (subos::HomeView{system->home}.instance(system->scope) / ".xlings.json").string()), nullptr, false);
+                    (luban::subos::HomeView{system->home}.instance(system->scope) / ".xlings.json").string()), nullptr, false);
                 const auto c = doc.is_object() ? doc.value("configured", nlohmann::json::object()) : nlohmann::json::object();
                 return c.is_object() ? c : nlohmann::json::object();
             }();
@@ -1188,7 +1188,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 std::string list;
                 for (const auto& m : missing) list += (list.empty() ? "" : " ") + m;
                 const auto command = "sudo xlings install " + list;
-                subos::HomeView view{paths.homeDir};
+                luban::subos::HomeView view{paths.homeDir};
                 // An agent is never elevated (it is told the command); nobody
                 // at a terminal is, unless sudo needs no question.
                 const char* agentMode = std::getenv("XLINGS_AGENT_MODE");

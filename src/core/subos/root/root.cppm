@@ -3,7 +3,7 @@ export module xlings.core.subos.root;
 import std;
 import xlings.core.xvm.types;
 import xlings.subos.rootfs;
-import xlings.subos.roles;
+import luban.subos.roles;
 
 // The adapter between a SubOS's workspace and its root projection (design
 // part 2 §6): xvm's entries and the payloads they live in, turned into
@@ -17,7 +17,7 @@ import xlings.subos.roles;
 export namespace xlings::subos_root {
 
 namespace fs = std::filesystem;
-namespace rl = xlings::subos::roles;
+namespace rl = luban::subos::roles;
 
 // Declared at `subos new --rootfs`, in config/subos/<n>/instance.json (owner-
 // written, read-only inside, like the policy). Absent is a view: every SubOS

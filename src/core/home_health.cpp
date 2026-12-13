@@ -4,7 +4,7 @@ import std;
 import nlohmann.json;
 import xlings.platform;
 import xlings.core.home_config;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::home_health {
 
@@ -71,7 +71,7 @@ std::optional<nlohmann::json> versions_from_db(const fs::path& home) {
 nlohmann::json subos_registry(const fs::path& home) {
     nlohmann::json out = nlohmann::json::object();
     std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(subos::HomeView{home}.subos_root(), ec)) {
+    for (const auto& entry : fs::directory_iterator(luban::subos::HomeView{home}.subos_root(), ec)) {
         std::error_code fec;
         const auto name = entry.path().filename().string();
         if (name == "current" || entry.is_symlink(fec) || !entry.is_directory(fec)) continue;

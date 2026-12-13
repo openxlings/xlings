@@ -1,0 +1,15 @@
+# The SubOS model (opensubos, base/specs/opensubos: the instance directory, chapter 2; the
+# content declaration, chapter 3; the policy, chapter 4): where an instance's things live, what it
+# declares, who it is to the outside, and the policy it is entered under -- read and written by
+# xlings (a light environment) and by Luban (a system) alike (design D68, X9).
+[package]
+namespace = "luban"
+name      = "suboskit"
+version   = "0.1.0"
+
+[targets.suboskit]
+kind = "lib"
+
+[dependencies]
+nlohmann.json = "3.12.0"
+mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge" }   # "0.4.14" once released (openkal 0.27)

@@ -17,18 +17,18 @@ import xlings.core.xim.commands;
 import xlings.subos.gpu;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.cli.spec;
 import xlings.i18n;
 import xlings.core.confirm;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
-import xlings.subos.model;
+import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
-import xlings.subos.home_view;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.home_view;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.broker;
 import xlings.subos.door;
 import luban.journal;
@@ -37,7 +37,7 @@ import xlings.core.home.domain_producer;
 import xlings.libs.sha256;
 import xlings.core.subos.root;
 import xlings.subos.rootfs;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.core.version_order;
 
 namespace xlings::subos {
@@ -67,8 +67,8 @@ int parse_isolation_flag_(std::string_view a, int& i, int argc, char* argv[],
         x.sandbox = true;
         auto v = a.substr(10);
         if (v == "bwrap" || v == "proot" || v == "landlock") { x.backend = v; return 1; }
-        auto p = policy::preset_from_string(v);
-        if (!p || *p == policy::Preset::Legacy) {
+        auto p = luban::subos::policy::preset_from_string(v);
+        if (!p || *p == luban::subos::policy::Preset::Legacy) {
             err = std::format("--sandbox={}: expected dev, private or locked (or a backend: bwrap, proot, landlock)", v);
             return -1;
         }
@@ -77,7 +77,7 @@ int parse_isolation_flag_(std::string_view a, int& i, int argc, char* argv[],
     }
     if (a == "--net" || a.starts_with("--net=")) {
         auto v = value("--net");
-        auto n = v ? policy::net_from_string(*v) : std::nullopt;
+        auto n = v ? luban::subos::policy::net_from_string(*v) : std::nullopt;
         if (!n) { err = "--net expects host, nat, none or proxy"; return -1; }
         x.overrides.net = *n;
         x.sandbox = true;
@@ -87,20 +87,20 @@ int parse_isolation_flag_(std::string_view a, int& i, int argc, char* argv[],
         auto v = value("--proxy");
         if (!v || v->empty()) { err = "--proxy expects socks5h://HOST:PORT"; return -1; }
         x.overrides.proxy = *v;
-        x.overrides.net = policy::Net::Proxy;
+        x.overrides.net = luban::subos::policy::Net::Proxy;
         x.sandbox = true;
         return 1;
     }
     if (a == "--fetch" || a.starts_with("--fetch=")) {
         auto v = value("--fetch");
-        auto f = v ? policy::fetch_from_string(*v) : std::nullopt;
+        auto f = v ? luban::subos::policy::fetch_from_string(*v) : std::nullopt;
         if (!f) { err = "--fetch expects auto, ask or deny"; return -1; }
         x.overrides.fetch = *f;
         return 1;
     }
     if (a == "--observe" || a.starts_with("--observe=")) {
         auto v = value("--observe");
-        auto level = v ? policy::observe_from_string(*v) : std::nullopt;
+        auto level = v ? luban::subos::policy::observe_from_string(*v) : std::nullopt;
         if (!level) { err = "--observe expects off, basic, standard or full"; return -1; }
         x.overrides.observe = *level;
         x.sandbox = true;
@@ -123,7 +123,7 @@ int parse_isolation_flag_(std::string_view a, int& i, int argc, char* argv[],
         auto v = value("--mount");
         if (!v) { err = "--mount expects <host>[:<inside>][:ro|rw]"; return -1; }
         std::error_code ec;
-        auto m = policy::parse_mount(*v, utils::get_env_or_default("HOME"),
+        auto m = luban::subos::policy::parse_mount(*v, utils::get_env_or_default("HOME"),
                                      fs::current_path(ec).generic_string());
         if (!m) { err = m.error(); return -1; }
         x.overrides.mounts.push_back(std::move(*m));
@@ -191,7 +191,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             env[kv->first] = kv->second;
         }
         else if (a == "--timeout" && i + 1 < argc) {
-            auto d = model::parse_duration(argv[++i]);
+            auto d = luban::subos::model::parse_duration(argv[++i]);
             if (!d) return fail("--timeout expects seconds or 30s / 10m / 2h");
             timeout = std::chrono::seconds(*d);
         }
@@ -261,10 +261,10 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             if (ec) return fail("--cwd: " + cwd + ": " + ec.message());
         }
         auto& p = Config::paths();
-        auto bin_dir = subos::HomeView{p.homeDir}.instance(name) / "bin";
+        auto bin_dir = luban::subos::HomeView{p.homeDir}.instance(name) / "bin";
         platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         platform::set_env_variable("XLINGS_BIN", bin_dir.string());
-        platform::set_env_variable("XLINGS_SUBOS_LIB", (subos::HomeView{p.homeDir}.instance(name) / "lib").string());
+        platform::set_env_variable("XLINGS_SUBOS_LIB", (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
         platform::set_env_variable("PATH", use_detail_::rebuild_path_for_subos_(
             utils::get_env_or_default("PATH"), p.homeDir, bin_dir));
         use_detail_::apply_subos_env_(name);
@@ -328,7 +328,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
         }
         else if (r < 0) { usageError(err); return 1; }
         if (a == "--ttl" && i + 1 < argc) {
-            auto d = model::parse_duration(argv[++i]);
+            auto d = luban::subos::model::parse_duration(argv[++i]);
             if (!d) { usageError("--ttl expects seconds or 30s / 10m / 2h"); return 1; }
             ttl = static_cast<int>(*d);
         }
@@ -365,7 +365,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
 // A keeper process an xlings before 2026.10 left behind (sessions replaced
 // it): `subos stop` still ends it. COMPAT: drop in 2027.4.
 void stop_legacy_keeper_(const std::string& name) {
-    const auto pid_file = subos::HomeView{Config::paths().homeDir}.instance(name) / ".keeper.pid";
+    const auto pid_file = luban::subos::HomeView{Config::paths().homeDir}.instance(name) / ".keeper.pid";
     std::error_code ec;
     if (!fs::exists(pid_file, ec)) return;
     int pid = 0;
@@ -412,7 +412,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
     const auto logicalHome = *scope ? (**scope).domain.logicalHome : Config::paths().homeDir;
     auto user = utils::get_env_or_default(platform::is_windows ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
-    if (!role_allows_at_(instanceHome, roles::Op::Copy, resolved.selected, stream)) return 1;
+    if (!role_allows_at_(instanceHome, luban::subos::roles::Op::Copy, resolved.selected, stream)) return 1;
     // A rootfs instance's own tree is everything but what the projection and
     // the kernel provide (part 2 §6.1); a view's is its home and /tmp.
     const auto kind = subos_root::read_kind(instanceHome, resolved.selected);
@@ -421,11 +421,11 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
                                 .recoverable = false });
         return 1;
     }
-    const bool rootfs = *kind == roles::Kind::Rootfs;
+    const bool rootfs = *kind == luban::subos::roles::Kind::Rootfs;
     auto mapped = rootfs
-        ? model::inside_to_root(instance / std::string(rootfs::kTree),
+        ? luban::subos::model::inside_to_root(instance / std::string(rootfs::kTree),
                                 inst.second, logicalHome)
-        : model::inside_to_host(instance, user, inst.second);
+        : luban::subos::model::inside_to_host(instance, user, inst.second);
     if (!mapped) {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput,
             .message = rootfs ? inst.second + " is not the root's own (/usr, /proc, /sys, /dev, /run and "
@@ -459,7 +459,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
             .message = "copy failed: " + done.error(), .recoverable = false });
         return 1;
     }
-    luban::journal::append(xlings::subos::HomeView{instanceHome}.logs_dir(resolved.selected) / "events.ndjson", luban::journal::Event{
+    luban::journal::append(luban::subos::HomeView{instanceHome}.logs_dir(resolved.selected) / "events.ndjson", luban::journal::Event{
         .kind = luban::journal::Kind::Fs,
         .fields = {{"event", "cp"}, {"instance", resolved.selected},
                    {"direction", src ? "out" : "in"}, {"path", inst.second}}});

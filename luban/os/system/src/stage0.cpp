@@ -8,7 +8,7 @@ import xlings.subos.boot;
 import xlings.subos.root_etc;
 import xlings.subos.rootfs;
 import xlings.subos.library_cache;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.root_check;
 
 namespace luban::stage0 {
@@ -18,7 +18,7 @@ namespace rootfs = xlings::subos::rootfs;
 namespace library_cache = xlings::subos::library_cache;
 namespace boot = xlings::subos::boot;
 namespace root_etc = xlings::subos::root_etc;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 
 namespace {
 

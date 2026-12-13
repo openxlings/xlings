@@ -12,9 +12,9 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
 import xlings.subos.rootfs;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.boot;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.library_cache;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
@@ -60,7 +60,7 @@ rl::Kind kind_of(const fs::path& home, std::string_view name) {
 }
 
 std::expected<rl::Kind, std::string> read_kind(const fs::path& home, std::string_view name) {
-    const auto file = subos::HomeView{home}.instance_file(name);
+    const auto file = luban::subos::HomeView{home}.instance_file(name);
     const auto j = read_json(file);
     if (!j) return std::unexpected(j.error());
     return kind_in(*j, file);
@@ -68,7 +68,7 @@ std::expected<rl::Kind, std::string> read_kind(const fs::path& home, std::string
 
 std::expected<void, std::string> declare_kind(const fs::path& home, std::string_view name,
                                               rl::Kind kind) {
-    const auto file = subos::HomeView{home}.instance_file(name);
+    const auto file = luban::subos::HomeView{home}.instance_file(name);
     auto j = read_json(file);
     if (!j) return std::unexpected(j.error());
     if (auto previous = kind_in(*j, file); !previous) return std::unexpected(previous.error());
@@ -114,11 +114,11 @@ std::expected<rl::Role, std::string> read_role(const fs::path& home, std::string
     auto host = read_running_host(home);
     if (!host) return std::unexpected(host.error());
     r.host = *host == std::string(name);
-    auto c = xlings::subos::boot::load(subos::HomeView{home}.boot_file());
+    auto c = xlings::subos::boot::load(luban::subos::HomeView{home}.boot_file());
     if (!c) return std::unexpected(c.error());
     {
         std::error_code ec;
-        if (fs::exists(subos::HomeView{home}.boot_file(), ec))
+        if (fs::exists(luban::subos::HomeView{home}.boot_file(), ec))
             r.boot_entry = c->default_entry == name || c->fallback == name
                         || (c->once && *c->once == name);
     }
@@ -127,7 +127,7 @@ std::expected<rl::Role, std::string> read_role(const fs::path& home, std::string
 
 fs::path tree_of(const fs::path& home, std::string_view name) {
     if (running_host(home) == std::string(name)) return "/";
-    return subos::HomeView{home}.instance(name) / std::string(rf::kTree);
+    return luban::subos::HomeView{home}.instance(name) / std::string(rf::kTree);
 }
 
 rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
@@ -323,7 +323,7 @@ refresh(const fs::path& home, std::string_view name, const fs::path& subos_dir,
 }
 
 std::expected<bool, std::string> restore_packages(const fs::path& home, std::string_view name, int generation) {
-    const auto dir = subos::HomeView{home}.instance(name);
+    const auto dir = luban::subos::HomeView{home}.instance(name);
     const auto record = dir / "generations" / std::format("{}.workspace.json", generation);
     std::error_code ec;
     if (!fs::is_regular_file(record, ec)) return false;
@@ -347,7 +347,7 @@ refresh(const fs::path& home, std::string_view name, std::string_view reason) {
     auto kind = read_kind(home, name);
     if (!kind) return std::unexpected(kind.error());
     if (*kind != rl::Kind::Rootfs) return std::nullopt;
-    const auto dir = subos::HomeView{home}.instance(name);
+    const auto dir = luban::subos::HomeView{home}.instance(name);
     xvm::Workspace ws;
     for (auto& snap : profile::load_subos_snapshots(home))
         if (snap.name == name) ws = snap.workspace.active;

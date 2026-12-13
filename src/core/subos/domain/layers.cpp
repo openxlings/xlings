@@ -11,7 +11,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
 import xlings.core.xvm.owner;
 import xlings.core.xim.payload;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::home::layers {
 
@@ -198,7 +198,7 @@ std::expected<Snapshot, std::string> read_snapshot(const fs::path& home, std::st
     if (!json) return std::unexpected(canonical.string() + ": versions could not be observed");
     auto valid = validate_versions_(*json);
     if (!valid) return std::unexpected(canonical.string() + ": " + valid.error());
-    const auto scopePath = subos::HomeView{canonical}.instance(scope) / ".xlings.json";
+    const auto scopePath = luban::subos::HomeView{canonical}.instance(scope) / ".xlings.json";
     auto document = read_json_for_update(scopePath);
     if (!document) return std::unexpected(document.error());
     const auto workspace = document->value("workspace", nlohmann::json::object());

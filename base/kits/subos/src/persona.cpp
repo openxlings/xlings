@@ -1,10 +1,10 @@
-module xlings.subos.persona;
+module luban.subos.persona;
 
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
-namespace xlings::subos::persona {
+namespace luban::subos::persona {
 
 namespace fs = std::filesystem;
 
@@ -79,4 +79,4 @@ std::string normalize_zone(std::string_view tz) {
     return std::string(tz);
 }
 
-}  // namespace xlings::subos::persona
+}  // namespace luban::subos::persona

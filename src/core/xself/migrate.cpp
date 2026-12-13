@@ -6,14 +6,14 @@ import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::xself {
 
 int cmd_migrate() {
     namespace fs = std::filesystem;
     auto& p = Config::paths();
-    auto subosDir   = subos::HomeView{p.homeDir}.subos_root();
+    auto subosDir   = luban::subos::HomeView{p.homeDir}.subos_root();
     auto defaultDir = subosDir / "default";
 
     if (fs::exists(defaultDir / "bin")) {

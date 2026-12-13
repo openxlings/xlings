@@ -1,7 +1,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.subos.policy;
+import luban.subos.policy;
 
 import mcpplibs.mtest;
 
@@ -17,7 +17,7 @@ E2E PolicyCompatibility__NewPoliciesDeclareTheirMinimumClient{"PolicyCompatibili
     expect(fatal(eq(set.exit_code, 0))) << set.transcript();
     auto doc = nlohmann::json::parse(tk::read_file(home.dir() / "config" / "subos" / "box" / "policy.json"));
     expect(fatal(static_cast<bool>(doc["min_client"].is_string())));
-    expect(eq(doc["min_client"].get<std::string>(), xlings::subos::policy::kPolicyMinClient));
+    expect(eq(doc["min_client"].get<std::string>(), luban::subos::policy::kPolicyMinClient));
     auto show = home.xlings({"subos", "config", "box", "--json"});
     expect(fatal(eq(show.exit_code, 0))) << show.transcript();
     expect(eq(nlohmann::json::parse(show.out)["min_client"], doc["min_client"]));

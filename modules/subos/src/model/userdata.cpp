@@ -4,7 +4,7 @@ import std;
 import xlings.platform;
 import luban.guard;
 import luban.journal;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace fs = std::filesystem;
 
@@ -93,7 +93,7 @@ std::optional<fs::path> mount_under(const fs::path& dir) {
 // which only luban::guard::ask() can produce -- so a repair, an upgrade or a
 // rollback cannot reach it.
 std::expected<void, std::string>
-delete_subos(const HomeView& home, const fs::path& dir, std::string_view op,
+delete_subos(const luban::subos::HomeView& home, const fs::path& dir, std::string_view op,
              const luban::guard::UserConfirmed& confirmed) {
     std::error_code ec;
     if (fs::is_symlink(dir, ec)) {

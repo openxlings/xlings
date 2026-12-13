@@ -17,19 +17,19 @@ import xlings.core.xim.commands;
 import xlings.subos.gpu;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.cli.spec;
 import xlings.i18n;
 import xlings.core.confirm;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
-import xlings.subos.model;
+import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.broker;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
@@ -43,11 +43,11 @@ namespace xlings::subos {
 // domain's when the system lives in one -- a session started from here keeps
 // its requests, audit and session files here, one started where the system
 // lives (luban's) keeps them there. Read from both; nothing is entered.
-std::vector<std::pair<HomeView, std::optional<xlings::home::prefix_domain::Domain>>>
+std::vector<std::pair<luban::subos::HomeView, std::optional<xlings::home::prefix_domain::Domain>>>
 record_homes_(std::string_view name) {
-    std::vector<std::pair<HomeView, std::optional<xlings::home::prefix_domain::Domain>>> out{{home_view(), std::nullopt}};
+    std::vector<std::pair<luban::subos::HomeView, std::optional<xlings::home::prefix_domain::Domain>>> out{{home_view(), std::nullopt}};
     if (auto scope = xlings::home::domain_producer::read_scope(Config::paths().homeDir, name); scope && *scope)
-        out.push_back({HomeView{(**scope).domain.physicalHome}, (**scope).domain});
+        out.push_back({luban::subos::HomeView{(**scope).domain.physicalHome}, (**scope).domain});
     return out;
 }
 
@@ -195,7 +195,7 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     }
     const auto home = home_view();
     const auto logfile = home.logs_dir(name) / "events.ndjson";
-    auto policy = subos::policy_store::effective(home, name, std::nullopt, {}, Info::VERSION);
+    auto policy = luban::subos::policy_store::effective(home, name, std::nullopt, {}, Info::VERSION);
     if (!policy) {
         std::println(std::cerr, "[xlings] E_PERMISSION: {}'s policy could not be read: {}", name, policy.error());
         return subos::broker::kExitPermission;
@@ -206,7 +206,7 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     event["via"] = "machine";
     if (!actor.empty()) event["actor"] = actor;
     if (!luban::journal::append_checked(logfile, luban::journal::Event{.kind = luban::journal::Kind::Perm, .fields = event})
-        && policy->preset == subos::policy::Preset::Locked) {
+        && policy->preset == luban::subos::policy::Preset::Locked) {
         std::println(std::cerr, "[xlings] E_AUDIT_WRITE: cannot write {}", logfile.string());
         return subos::session::kExitSetup;
     }
@@ -350,8 +350,8 @@ int run_ps_(int argc, char* argv[], EventStream& stream) {
     // (part 2 J40) -- one luban started where its system lives.
     auto sessions = session::list(home_view());
     if (auto domain = xlings::home::prefix_domain::resolve(Config::paths().homeDir); domain && domain->privateHome)
-        if (std::error_code dec; fs::is_directory(subos::HomeView{domain->physicalHome}.run_root(), dec))
-            for (auto& i : session::list(HomeView{domain->physicalHome})) sessions.push_back(std::move(i));
+        if (std::error_code dec; fs::is_directory(luban::subos::HomeView{domain->physicalHome}.run_root(), dec))
+            for (auto& i : session::list(luban::subos::HomeView{domain->physicalHome})) sessions.push_back(std::move(i));
     if (json) {
         for (auto& i : sessions) std::println(std::cout, "{}", session::to_json(i).dump());
         return 0;

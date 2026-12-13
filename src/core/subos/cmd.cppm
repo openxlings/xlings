@@ -15,9 +15,9 @@ import xlings.core.xim.commands;  // auto_install_backend_ needs cmd_install
 import xlings.subos.gpu;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
-import xlings.subos.policy;
-import xlings.subos.roles;
+import luban.subos.manifest;
+import luban.subos.policy;
+import luban.subos.roles;
 // Leaf module (std + json only). Same source for "is this a global option"
 // that the CLI validator uses, so the two cannot disagree about `--yes`.
 import xlings.cli.spec;
@@ -25,7 +25,7 @@ import xlings.carrier;
 
 // What the root commands' files share (root/root_shared.cppm).
 export import :root_shared;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::subos {
 
@@ -218,7 +218,7 @@ inline std::string rebuild_path_for_subos_(const std::string& orig_path,
                                           const fs::path& home_dir,
                                           const fs::path& new_bin) {
     const char SEP = platform::path_separator();
-    auto subos_root = (subos::HomeView{home_dir}.subos_root()).string();
+    auto subos_root = (luban::subos::HomeView{home_dir}.subos_root()).string();
     std::string out;
     out.reserve(orig_path.size() + new_bin.string().size() + 1);
 
@@ -281,8 +281,8 @@ inline fs::path pkgdir_for_binding_(std::string_view binding) {
     return {};
 }
 
-inline manifest::Placeholders placeholders_for_(const fs::path& subosDir) {
-    return manifest::Placeholders{
+inline luban::subos::manifest::Placeholders placeholders_for_(const fs::path& subosDir) {
+    return luban::subos::manifest::Placeholders{
         .subosdir    = subosDir,
         .home        = platform::get_home_dir(),
         .xlings_home = Config::paths().homeDir,
@@ -330,7 +330,7 @@ inline bool is_loader_coupled_soname_(std::string_view file) {
 // directories on it are usually the point of the declaration, and a package
 // that gathers dependencies into one directory has no way to ask for "all of
 // these except the libc" today.
-inline void drop_loader_coupled_dirs_(std::vector<manifest::Resolved>& vars) {
+inline void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& vars) {
     for (auto& v : vars) {
         const bool is_preload = v.var == "LD_PRELOAD"
                              || v.var == "DYLD_INSERT_LIBRARIES";
@@ -381,7 +381,7 @@ inline void drop_loader_coupled_dirs_(std::vector<manifest::Resolved>& vars) {
                 v.providers.empty() ? std::string{"?"} : v.providers.front());
         }
     }
-    std::erase_if(vars, [](const manifest::Resolved& v) {
+    std::erase_if(vars, [](const luban::subos::manifest::Resolved& v) {
         return v.value.empty() && !v.unresolved;
     });
 }
@@ -390,18 +390,18 @@ inline void drop_loader_coupled_dirs_(std::vector<manifest::Resolved>& vars) {
 //
 // Empty for a subos with no declarations, which is every subos until a package
 // makes one -- so both call sites below stay silent in the common case.
-inline std::vector<manifest::Resolved> subos_env_for_(const std::string& name) {
+inline std::vector<luban::subos::manifest::Resolved> subos_env_for_(const std::string& name) {
     const auto dir = Config::subos_dir(name);
-    auto doc = manifest::read_document(dir);
+    auto doc = luban::subos::manifest::read_document(dir);
     if (!doc) return {};
     // C2: only the providers that can take effect. A package installed at two
     // versions keeps both sections -- the dormant one is what lets `xlings use`
     // switch back without a reinstall -- but only the active one contributes.
     // Which is active is xvm's answer, recorded in this same file; nothing here
     // re-derives it. See manifest::select_effective.
-    auto info = manifest::select_effective(manifest::parse(*doc),
-                                           manifest::active_versions(*doc));
-    auto vars = manifest::resolve(info, placeholders_for_(dir));
+    auto info = luban::subos::manifest::select_effective(luban::subos::manifest::parse(*doc),
+                                           luban::subos::manifest::active_versions(*doc));
+    auto vars = luban::subos::manifest::resolve(info, placeholders_for_(dir));
     drop_loader_coupled_dirs_(vars);
     return vars;
 }
@@ -416,7 +416,7 @@ inline std::vector<manifest::Resolved> subos_env_for_(const std::string& name) {
 // exec) says it only with -v -- its output is the program's (design
 // 2026-10-19 F21); a variable that could not be set is said either way.
 inline void report_injected_env_(const std::string& subosName,
-                                 const std::vector<manifest::Resolved>& vars, bool summary = true) {
+                                 const std::vector<luban::subos::manifest::Resolved>& vars, bool summary = true) {
     if (vars.empty()) return;
     std::set<std::string> providers;
     for (const auto& v : vars)
@@ -456,7 +456,7 @@ inline void apply_subos_env_(const std::string& name) {
     for (const auto& v : envVars) {
         if (v.unresolved) continue;
         const auto existing = utils::get_env_or_default(v.var);
-        if (v.op == manifest::OP_PREPEND) {
+        if (v.op == luban::subos::manifest::OP_PREPEND) {
             platform::set_env_variable(v.var, platform::prepend_to_list(v.var, v.value, existing, ':'));
         } else if (!utils::env_is_set(v.var)) {
             // Not `existing.empty()`: an exported-but-empty variable is a value
@@ -471,7 +471,7 @@ inline void apply_subos_env_(const std::string& name) {
 // The variables a SubOS declares for the programs run in it, resolved -- what
 // `subos use` and `subos exec` apply (the Port's subos_env: Luban starts a
 // machine's GL qemu with its graphics stack's).
-export inline std::vector<manifest::Resolved> declared_variables(const std::string& name) {
+export inline std::vector<luban::subos::manifest::Resolved> declared_variables(const std::string& name) {
     return use_detail_::subos_env_for_(name);
 }
 
@@ -504,8 +504,8 @@ int use_spawn_shell(const std::string& name, EventStream& stream,
                     const std::string& sandbox_backend = "",
                     bool gpu = false,
                     const std::string& cmd = "",
-                    std::optional<policy::Preset> preset = std::nullopt,
-                    const policy::Overrides& overrides = {},
+                    std::optional<luban::subos::policy::Preset> preset = std::nullopt,
+                    const luban::subos::policy::Overrides& overrides = {},
                     std::string_view persist = {});
 
 // Back-compat single-arg entry point: keeps existing callers (anyone who
@@ -551,8 +551,8 @@ std::map<std::string, std::string> declared_env_(const std::string& name);
 struct IsolationArgs {
     bool sandbox { false };
     std::string backend;
-    std::optional<policy::Preset> preset;
-    policy::Overrides overrides;
+    std::optional<luban::subos::policy::Preset> preset;
+    luban::subos::policy::Overrides overrides;
     std::vector<std::string> publish;    // --publish HOST:SANDBOX
 };
 // 1 = consumed, 0 = not ours, -1 = malformed (`err` says why).
@@ -561,7 +561,7 @@ int parse_isolation_flag_(std::string_view a, int& i, int argc, char* argv[],
 // "K=V" -> {K, V}; nullopt without '='.
 std::optional<std::pair<std::string, std::string>> split_env_(std::string_view kv);
 void stop_legacy_keeper_(const std::string& name);
-int declare_isolation_at_creation_(const std::string& name, std::optional<policy::Preset> preset,
+int declare_isolation_at_creation_(const std::string& name, std::optional<luban::subos::policy::Preset> preset,
                                    const std::string& from, EventStream& stream);
 
 // A declared instance -- a policy, or a root -- is entered sandboxed however
@@ -569,8 +569,8 @@ int declare_isolation_at_creation_(const std::string& name, std::optional<policy
 bool enters_sandboxed_(const std::string& name);
 // The role table (part 2 §8.3), asked by every command that could hurt the
 // running system: false after emitting the refusal and what to do instead.
-bool role_allows_(roles::Op op, const std::string& name, EventStream& stream);
-bool role_allows_at_(const fs::path& home, roles::Op op, const std::string& name, EventStream& stream);
+bool role_allows_(luban::subos::roles::Op op, const std::string& name, EventStream& stream);
+bool role_allows_at_(const fs::path& home, luban::subos::roles::Op op, const std::string& name, EventStream& stream);
 // A subos-type xpkg's payload (its template), installed when missing; empty
 // after emitting why it could not be.
 fs::path resolve_base_package_(const std::string& spec, EventStream& stream);
@@ -656,7 +656,7 @@ int run_log_(int argc, char* argv[], EventStream& stream, const UsageError& usag
 int run_rollback_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& usageError, bool yes);
 // src/core/subos/configure.cpp: a policy package, read and locked (installed when absent).
-std::expected<policy::Policy, std::pair<int, std::string>> select_policy_package_(const std::string& ref, bool upgrade);
+std::expected<luban::subos::policy::Policy, std::pair<int, std::string>> select_policy_package_(const std::string& ref, bool upgrade);
 int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_check_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);

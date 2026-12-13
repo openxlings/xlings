@@ -1,7 +1,7 @@
 // Where a SubOS runs (its carrier, design part 3 §5), and the listing of SubOS:
 module xlings.core.subos;
 
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.core.subos.root;
 import std;
 import xlings.core.config;
@@ -10,7 +10,7 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.subos.tools;
-import xlings.subos.ports;
+import luban.subos.ports;
 import xlings.runtime;
 import xlings.core.utils;
 import xlings.core.xself;
@@ -20,7 +20,7 @@ import xlings.core.xim.commands;
 import xlings.subos.gpu;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.cli.spec;
 import xlings.i18n;
 import xlings.core.confirm;
@@ -30,11 +30,11 @@ import xlings.carrier;
 import xlings.carrier.wsl2;
 import xlings.core.subos.carrier_image;
 import xlings.subos.caps;
-import xlings.subos.model;
+import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.broker;
 import luban.journal;
 import xlings.core.home;
@@ -252,11 +252,11 @@ int run_list_(EventStream& stream, bool listAll) {
                                {"commands", commands},
                                {"packages", packages},
                                {"active", active},
-                               {"kind", std::string(roles::to_string(*declared_kind))},
+                               {"kind", std::string(luban::subos::roles::to_string(*declared_kind))},
                                {"host", role.host}, {"boot_entry", role.boot_entry},
                                {"carrier", where.carrier}, {"abi", where.abi},
                                {"view", role.host ? "machine"
-                                        : *declared_kind == roles::Kind::Rootfs ? "root" : "overlay"}});
+                                        : *declared_kind == luban::subos::roles::Kind::Rootfs ? "root" : "overlay"}});
     }
     nlohmann::json payload;
     payload["entries"] = std::move(entriesJson);

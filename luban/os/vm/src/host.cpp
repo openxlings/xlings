@@ -10,8 +10,8 @@ import xlings.platform;
 import xlings.platform.stream;
 import xlings.image;
 import xlings.platform.target;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 import xlings.subos.tools;
 import xlings.subos.door;
 import xlings.carrier;
@@ -231,12 +231,12 @@ struct GlQemu {
 
 // Found, or installed the first time a machine may draw with this host's GPU
 // (T1, as the qemu is). Why not, said as the machine's state says it.
-std::expected<GlQemu, std::string> gl_qemu_(const service::Context& c, const xlings::subos::HomeView& view) {
-    auto found = xlings::subos::door::first_tool("qemu-system-gl", view, xlings::subos::Ports{});
+std::expected<GlQemu, std::string> gl_qemu_(const service::Context& c, const luban::subos::HomeView& view) {
+    auto found = xlings::subos::door::first_tool("qemu-system-gl", view, luban::subos::Ports{});
     if (!found) {
         say_(c, service::phase("gpu", "begin", "installing 3D for machines (qemu with OpenGL)"));
         const int rc = c.port.capability("install_packages", {{"targets", Json::array({"xim:qemu-system-gl"})}, {"yes", true}}, c.sink);
-        found = xlings::subos::door::first_tool("qemu-system-gl", view, xlings::subos::Ports{});
+        found = xlings::subos::door::first_tool("qemu-system-gl", view, luban::subos::Ports{});
         say_(c, service::phase("gpu", found ? "done" : "failed", "installing 3D for machines (qemu with OpenGL)"));
         if (!found)
             return std::unexpected(std::format("xim:qemu-system-gl {} (xlings install qemu-system-gl)",
@@ -286,11 +286,11 @@ void stamp_identity_(const service::Context& c, std::string_view name) {
 // needed -- as a machine's kernel is (a Windows PC's host machine has nobody to
 // type it), and for an image's boot alike. What this home then has; nothing
 // when the install failed.
-std::vector<xlings::subos::tools::Found> install_monitor_(const service::Context& c, const xlings::subos::HomeView& view,
+std::vector<xlings::subos::tools::Found> install_monitor_(const service::Context& c, const luban::subos::HomeView& view,
                                                           std::string_view qemu) {
     say_(c, service::phase("vmm", "begin", "installing the virtual machine monitor"));
     const int rc = c.port.capability("install_packages", {{"targets", Json::array({"xim:qemu-system"})}, {"yes", true}}, c.sink);
-    auto all = xlings::subos::door::tool(qemu, view, xlings::subos::Ports{});
+    auto all = xlings::subos::door::tool(qemu, view, luban::subos::Ports{});
     if (rc != 0) all.clear();
     say_(c, service::phase("vmm", all.empty() ? "failed" : "done", "installing the virtual machine monitor"));
     return all;
@@ -298,7 +298,7 @@ std::vector<xlings::subos::tools::Found> install_monitor_(const service::Context
 
 int start_impl_(const service::Context& c, std::string_view name, const EnterOptions& o) {
     const auto& arch = xlings::image::native_arch();
-    const xlings::subos::HomeView view{c.home};
+    const luban::subos::HomeView view{c.home};
     stamp_identity_(c, name);
     if (arch.qemu.empty()) {
         say_(c, service::error(std::format("a machine runs on x86_64 and aarch64 hosts (this one is {})", platform::build_arch())));
@@ -308,7 +308,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     // In the table's order, the first that can share a directory with the
     // machine (9p, asked of the device itself: its properties name the fsdev
     // it shares) -- a host's qemu without it does not hide the index's.
-    auto all = xlings::subos::door::tool(arch.qemu, view, xlings::subos::Ports{});
+    auto all = xlings::subos::door::tool(arch.qemu, view, luban::subos::Ports{});
     if (all.empty()) {
         say_(c, service::phase("preflight", "done", "checking this host"));
         all = install_monitor_(c, view, arch.qemu);
@@ -376,7 +376,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     }
     // The home the root's links name: a system in a prefix domain sees its
     // domain's home at the logical path (/xlings); the files are elsewhere.
-    const auto at = xlings::subos::locate(xlings::subos::HomeView{c.home}, name);
+    const auto at = xlings::subos::locate(luban::subos::HomeView{c.home}, name);
     const auto home = at.logical.lexically_normal().string();
     const auto home_files = at.home.home.lexically_normal().string();
     if (home_files.find(',') != std::string::npos || root->string().find(',') != std::string::npos) {
@@ -471,7 +471,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
     else if (want_virtiofs && !mk->caps.contains("virtio-fs"))
         files = std::format("9p (the kernel {} has no virtio-fs: {})", mk->version, kernel_fix);
     else if (want_virtiofs) {
-        auto found = xlings::subos::door::first_tool("virtiofsd", view, xlings::subos::Ports{});
+        auto found = xlings::subos::door::first_tool("virtiofsd", view, luban::subos::Ports{});
         // Installed the first time; one that could not be (an index without
         // it, a host it is not built for) is tried again a day later, not at
         // every start.
@@ -484,7 +484,7 @@ int start_impl_(const service::Context& c, std::string_view name, const EnterOpt
         if (!found && !recently()) {
             say_(c, service::phase("files", "begin", "installing virtio-fs for machines"));
             (void)c.port.capability("install_packages", {{"targets", Json::array({"xim:virtiofsd"})}, {"yes", true}}, c.sink);
-            found = xlings::subos::door::first_tool("virtiofsd", view, xlings::subos::Ports{});
+            found = xlings::subos::door::first_tool("virtiofsd", view, luban::subos::Ports{});
             say_(c, service::phase("files", found ? "done" : "failed", "installing virtio-fs for machines"));
             if (!found) platform::write_file_atomic(tried.string(), luban::journal::utc_now() + "\n");
         }
@@ -709,8 +709,8 @@ std::pair<Ending, int> session_(const service::Context& c, std::string_view name
 
 int boot_image_(const service::Context& c, const fs::path& image, const EnterOptions& o) {
     const auto& arch = xlings::image::native_arch();
-    const xlings::subos::HomeView view{c.home};
-    auto qemu = xlings::subos::door::first_tool(arch.qemu, view, xlings::subos::Ports{});
+    const luban::subos::HomeView view{c.home};
+    auto qemu = xlings::subos::door::first_tool(arch.qemu, view, luban::subos::Ports{});
     if (!qemu) {
         // As a machine's start: installed the first time (luban-os-ci L6-02,
         // a new home's `luban enter <image>` only said what to install).
@@ -843,7 +843,7 @@ int start_in_carrier_(const service::Context& c, std::string_view name, const En
         return 1;
     }
     const auto* carrier = xlings::carrier::find("wsl2");
-    auto at = carrier ? carrier->ensure(xlings::subos::HomeView{c.home}) : std::unexpected(std::string("no wsl2 carrier"));
+    auto at = carrier ? carrier->ensure(luban::subos::HomeView{c.home}) : std::unexpected(std::string("no wsl2 carrier"));
     if (!at) {
         say_(c, service::error("the Luban host machine did not start: " + at.error(), "luban status"));
         return 1;
@@ -929,7 +929,7 @@ std::optional<std::string> started_files(const fs::path& home, std::string_view 
 std::expected<Client, std::string> Client::connect(const fs::path& home, std::string_view name) {
     if constexpr (platform::is_windows) {
         const auto* carrier = xlings::carrier::find("wsl2");
-        auto at = carrier ? carrier->ensure(xlings::subos::HomeView{home}) : std::unexpected(std::string("no wsl2 carrier"));
+        auto at = carrier ? carrier->ensure(luban::subos::HomeView{home}) : std::unexpected(std::string("no wsl2 carrier"));
         if (!at) return std::unexpected(at.error());
         auto argv = at->launcher;
         argv.insert(argv.end(), {"/xlings/bin/luban", "__pipe-unix", std::format("/xlings/run/machines/{}/luban.sock", name)});
@@ -999,7 +999,7 @@ bool Client::end_input(std::uint32_t channel) { return write_(proto::encode('F',
 std::expected<Client, std::string> host_machine_agent(const fs::path& home) {
     if constexpr (!platform::is_windows) return std::unexpected(std::string("only a PC reaches its host machine through a relay"));
     const auto* carrier = xlings::carrier::find("wsl2");
-    auto at = carrier ? carrier->ensure(xlings::subos::HomeView{home}) : std::unexpected(std::string("no wsl2 carrier"));
+    auto at = carrier ? carrier->ensure(luban::subos::HomeView{home}) : std::unexpected(std::string("no wsl2 carrier"));
     if (!at) return std::unexpected(at.error());
     auto argv = at->launcher;
     argv.insert(argv.end(), {"/xlings/bin/luban", "__agent-stdio"});
@@ -1113,7 +1113,7 @@ int enter_in_carrier_(const service::Context& c, std::string_view name, const En
         say_(c, service::error("this luban has no wsl2 carrier"));
         return 1;
     }
-    auto at = carrier->ensure(xlings::subos::HomeView{c.home});
+    auto at = carrier->ensure(luban::subos::HomeView{c.home});
     if (!at) {
         say_(c, service::error("the Luban host machine did not start: " + at.error(), "luban status"));
         return 1;

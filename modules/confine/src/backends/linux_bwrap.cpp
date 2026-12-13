@@ -3,16 +3,16 @@ module xlings.confine.linux_bwrap;
 import std;
 import xlings.confine.implementation;
 import xlings.confine.common;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.caps;
 import xlings.subos.intent;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.spec;
 import xlings.subos.root_etc;
 
 namespace xlings::confine::backends {
 
-namespace policy = xlings::subos::policy;
+namespace policy = luban::subos::policy;
 using sp::MountKind;
 using common::posix;
 

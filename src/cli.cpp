@@ -36,17 +36,17 @@ import xlings.core.subos.ports;
 import luban.journal;
 import xlings.home.format;
 import xlings.subos.broker;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.core.subos.sandbox;
 import xlings.capabilities;
 import xlings.agent.text_renderer;
 import xlings.interface;
 import xlings.core.subos;
 import xlings.core.subos.root;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.core.xself;
 import xlings.core.xself.init;
 import xlings.core.xim.commands;
@@ -121,7 +121,7 @@ std::vector<completion::Candidate> completion_live_values_(
         } else if (option == "--observe") {
             for (auto value : {"off", "basic", "standard", "full"}) add(value);
         } else if (option == "--allow" || option == "--disallow") {
-            for (auto value : subos::policy::kGrants) add(std::string(value));
+            for (auto value : luban::subos::policy::kGrants) add(std::string(value));
         } else if (option == "--shell") {
             // Kept in step with what xvm::parse_shell accepts; aliases are
             // cheap to offer and the parser is the authority.

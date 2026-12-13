@@ -74,7 +74,7 @@ std::expected<void, std::string> check_ownership(const fs::path& record,
 
 }  // namespace
 
-std::vector<std::string> command(const fs::path& root, const HomeView& home,
+std::vector<std::string> command(const fs::path& root, const luban::subos::HomeView& home,
                                  const fs::path& scratch, const fs::path& bwrap,
                                  std::span<const platform::root_mount::Binding> bindings) {
     std::vector<std::string> argv;
@@ -95,7 +95,7 @@ std::vector<std::string> command(const fs::path& root, const HomeView& home,
     return argv;
 }
 
-std::expected<bool, std::string> refresh(const fs::path& root, const HomeView& home,
+std::expected<bool, std::string> refresh(const fs::path& root, const luban::subos::HomeView& home,
                                         std::string_view instance,
                                         std::span<const platform::root_mount::Binding> bindings) {
     try {

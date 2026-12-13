@@ -2,8 +2,8 @@ module xlings.subos.caps;
 
 import std;
 import xlings.platform;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 import xlings.subos.tools;
 import nlohmann.json;
 import luban.journal;
@@ -21,8 +21,8 @@ Backend backend_of(const tools::Found& f, bool usable = false) {
                     .usable = usable };
 }
 
-std::optional<Backend> payload_bwrap(const HomeView& home) {
-    for (const auto& f : tools::candidates("bwrap", home, Ports{}))
+std::optional<Backend> payload_bwrap(const luban::subos::HomeView& home) {
+    for (const auto& f : tools::candidates("bwrap", home, luban::subos::Ports{}))
         if (f.source == tools::Source::Payload) return backend_of(f);
     return std::nullopt;
 }
@@ -76,7 +76,7 @@ nlohmann::json entry_of(const Backend& b) {
 
 // state/isolation-caps.json (design §18): probe results per key. A probe
 // is a process start per candidate per entry; on the hot path it is not.
-void probe_cached(std::vector<Backend>& all, const HomeView& home, bool fresh) {
+void probe_cached(std::vector<Backend>& all, const luban::subos::HomeView& home, bool fresh) {
     // Host and producer have different namespace/credential authority, even
     // when their backend bytes match. An unobserved context is never cached.
     const auto context = probe_context();
@@ -121,7 +121,7 @@ void probe_cached(std::vector<Backend>& all, const HomeView& home, bool fresh) {
 
 }  // namespace
 
-std::vector<Backend> bwrap_candidates(const HomeView& home, const Ports& ports, bool fresh) {
+std::vector<Backend> bwrap_candidates(const luban::subos::HomeView& home, const luban::subos::Ports& ports, bool fresh) {
     std::vector<Backend> out;
     if constexpr (!platform::is_linux) return out;
     for (const auto& f : tools::candidates("bwrap", home, ports)) out.push_back(backend_of(f));
@@ -129,7 +129,7 @@ std::vector<Backend> bwrap_candidates(const HomeView& home, const Ports& ports, 
     return out;
 }
 
-std::optional<Backend> locate_bwrap(const HomeView& home, const Ports& ports) {
+std::optional<Backend> locate_bwrap(const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     auto all = bwrap_candidates(home, ports);
     // In the table's order, the one that can do the most: forbid nested user
     // namespaces, then overlays.
@@ -141,14 +141,14 @@ std::optional<Backend> locate_bwrap(const HomeView& home, const Ports& ports) {
     return std::nullopt;
 }
 
-std::optional<Backend> locate_proot(const HomeView& home, const Ports& ports) {
+std::optional<Backend> locate_proot(const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     // PATH is not searched: a `proot` on PATH may be an xlings shim, and
     // running it would move the whole session to whichever home owns it.
     if (auto f = tools::first("proot", home, ports)) return backend_of(*f, true);
     return std::nullopt;
 }
 
-std::optional<fs::path> locate_pasta(const HomeView& home, const Ports& ports, std::string& why_not) {
+std::optional<fs::path> locate_pasta(const luban::subos::HomeView& home, const luban::subos::Ports& ports, std::string& why_not) {
     auto found = tools::first("pasta", home, ports);
     if (!found) {
         why_not = "pasta (passt) is not installed";
@@ -183,7 +183,7 @@ void probe_bwrap(Backend& b) {
     }
 }
 
-Caps probe(const HomeView& home, const Ports& ports) {
+Caps probe(const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     Caps c;
     c.platform = std::string(platform_name());
     if constexpr (platform::is_linux) {

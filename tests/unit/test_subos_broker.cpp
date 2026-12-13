@@ -2,8 +2,8 @@
 // what it sends outside, and what only the owner does.
 import std;
 import xlings.subos.broker;
-import xlings.subos.policy;
-import xlings.subos.home_view;
+import luban.subos.policy;
+import luban.subos.home_view;
 
 import mcpplibs.mtest;
 import xlings.test.support;
@@ -11,7 +11,7 @@ import xlings.test.support;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace b = xlings::subos::broker;
-namespace pol = xlings::subos::policy;
+namespace pol = luban::subos::policy;
 using T = xlings::subos::situation::Touch;
 using V = std::vector<std::string>;
 
@@ -90,7 +90,7 @@ UTest SubosBroker__ARequestThatCannotBeRecordedIsAnErrorNotAWait{"SubosBroker.AR
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / std::format("xtest-broker-queue-{}", std::random_device{}());
     fs::create_directories(dir);
-    const xlings::subos::HomeView home{dir};
+    const luban::subos::HomeView home{dir};
     std::ofstream(dir / "state") << "a file where the state directory goes";
     const auto blocked = b::enqueue(home, "box", V{"install", "jq"}, "fetch=ask");
     expect(!static_cast<bool>(blocked.has_value()));

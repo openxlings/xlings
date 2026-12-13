@@ -9,12 +9,12 @@
 // It also remembers the time zone the proxy's exit resolved to, and for which
 // proxy, so `tz = proxy` asks the network only when the proxy changes or the
 // answer is a day old.
-export module xlings.subos.persona;
+export module luban.subos.persona;
 
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
-export namespace xlings::subos::persona {
+export namespace luban::subos::persona {
 
 struct Persona {
     std::string hostname;        // 12 lowercase hex digits
@@ -34,4 +34,4 @@ std::expected<void, std::string> write(const HomeView& home, std::string_view na
 // anything else -> empty (not a zone).
 std::string normalize_zone(std::string_view tz);
 
-}  // namespace xlings::subos::persona
+}  // namespace luban::subos::persona

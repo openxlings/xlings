@@ -14,8 +14,8 @@ import nlohmann.json;
 import luban.journal;
 import xlings.platform;
 import xlings.platform.root_mount;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.broker;
 import xlings.subos.network;
 import xlings.subos.session.wire;
@@ -166,7 +166,7 @@ struct Brokered {
 
 }  // namespace
 
-int supervise(const HomeView& home, Launch& L, Info& info, const std::function<void(bool)>& ready) {
+int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const std::function<void(bool)>& ready) {
     auto shared = std::make_shared<Shared>();
     // The name joiners reach, before anything is started: a second session of the instance is
     // refused here.
@@ -812,7 +812,7 @@ namespace {
 
 // The instance's run directory, the session-init's environment and the session's Info; nothing
 // when the instance has a session already.
-std::optional<Info> prepared_(const HomeView& home, Launch& L) {
+std::optional<Info> prepared_(const luban::subos::HomeView& home, Launch& L) {
     std::error_code ec;
     fs::create_directories(home.run_dir(L.instance), ec);
     fs::permissions(home.run_dir(L.instance), fs::perms::owner_all, fs::perm_options::replace, ec);
@@ -832,7 +832,7 @@ std::optional<Info> prepared_(const HomeView& home, Launch& L) {
 
 }  // namespace
 
-int supervise_here(const HomeView& home, Launch L, std::function<void(bool)> ready) {
+int supervise_here(const luban::subos::HomeView& home, Launch L, std::function<void(bool)> ready) {
     if constexpr (!kSessions) return kExitSetup;
     auto info = prepared_(home, L);
     if (!info) {
@@ -842,7 +842,7 @@ int supervise_here(const HomeView& home, Launch L, std::function<void(bool)> rea
     return supervise(home, L, *info, ready);
 }
 
-int host(const HomeView& home, Launch L) {
+int host(const luban::subos::HomeView& home, Launch L) {
     if constexpr (!kSessions) return kExitSetup;
     std::error_code ec;
     auto prepared = prepared_(home, L);
@@ -910,7 +910,7 @@ int host(const HomeView& home, Launch L) {
     return 0;
 }
 
-int supervise_started(const HomeView& home,
+int supervise_started(const luban::subos::HomeView& home,
                       const std::function<std::expected<void, std::string>(Launch&)>& take_over) {
     if constexpr (!kSessions) return kExitSetup;
     auto in = ch::endpoint::from_input();

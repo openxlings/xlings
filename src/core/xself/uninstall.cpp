@@ -8,7 +8,7 @@ import xlings.platform;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
 import xlings.core.subos.ports;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::xself {
 
@@ -143,7 +143,7 @@ int print_summary_(const fs::path& home,
     std::error_code listEc;
     int subosCount = 0;
     std::uintmax_t homeBytes = 0, homeFiles = 0, otherFiles = 0;
-    for (auto it = fs::directory_iterator(subos::HomeView{home}.subos_root(), listEc);
+    for (auto it = fs::directory_iterator(luban::subos::HomeView{home}.subos_root(), listEc);
          !listEc && it != std::default_sentinel; it.increment(listEc)) {
         std::error_code e;
         if (it->is_symlink(e) || !it->is_directory(e)) continue;
@@ -310,7 +310,7 @@ int cmd_uninstall(UninstallOpts opts) {
         home / ".xlings.json",
     };
     if (!opts.keepData) {
-        targets.push_back(subos::HomeView{home}.subos_root());
+        targets.push_back(luban::subos::HomeView{home}.subos_root());
         targets.push_back(home / "data");
     }
 

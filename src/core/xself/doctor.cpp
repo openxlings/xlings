@@ -37,7 +37,7 @@ import xlings.core.xim.payload;
 import xlings.core.xim.install_state;
 import xlings.core.xim.commands;
 import xlings.core.profile;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.core.xim.repo;
 import xlings.core.destructive_log;
 import xlings.core.home_config;
@@ -46,7 +46,7 @@ import xlings.platform.target;
 import xlings.core.home_identity;
 import xlings.core.admin_steps;
 import xlings.core.abi;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::xself {
 
@@ -323,7 +323,7 @@ std::vector<Finding> detect_subos_manifest_(const xvm::VersionDB& db,
                                             const xvm::Workspace& workspace,
                                             const fs::path& subosDir,
                                             const std::string& subosName) {
-    namespace mf = xlings::subos::manifest;
+    namespace mf = luban::subos::manifest;
     std::vector<Finding> out;
 
     // D1 — structure. Anything wrong here makes the rest unreadable, so it is
@@ -1013,7 +1013,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
     // time it needs one -- derived state (design 2026-10-20 WuXian §13.3, H25).
     std::error_code viewEc;
     const bool inheritingView = !p.systemLayer.empty()
-        && !fs::exists(xlings::subos::manifest::config_path(p.subosDir), viewEc);
+        && !fs::exists(luban::subos::manifest::config_path(p.subosDir), viewEc);
     if (!inheritingView)
         for (auto&& f : detect_subos_manifest_(st.db, st.ws, p.subosDir,
                                                p.activeSubos.empty() ? "default"
@@ -1938,7 +1938,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             std::error_code sec;
             const auto activeRoot = fs::weakly_canonical(p.subosDir, sec);
             for (const auto& name : Config::list_subos_names()) {
-                auto root = subos::HomeView{p.homeDir}.instance(name);
+                auto root = luban::subos::HomeView{p.homeDir}.instance(name);
                 std::error_code rec;
                 if (fs::weakly_canonical(root, rec) == activeRoot) continue;
                 sysrootRoots.push_back({name, std::move(root)});
@@ -2269,7 +2269,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         // declared runtime's own package is compared -- a musl-interpreted
         // tool in a glibc subos is a different runtime, not a drifted one.
         if (audit.deep && !interpUse.empty()) {
-            namespace mf = xlings::subos::manifest;
+            namespace mf = luban::subos::manifest;
             const auto scope = Config::subos_scope();
             if (const auto doc = mf::read_document(scope.root)) {
                 const auto info = mf::parse(*doc);
@@ -2464,7 +2464,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             report({});
             for (const auto& name : Config::list_subos_names()) {
                 std::error_code rec;
-                if (fs::weakly_canonical(subos::HomeView{p.homeDir}.instance(name), rec) == activeRoot) continue;
+                if (fs::weakly_canonical(luban::subos::HomeView{p.homeDir}.instance(name), rec) == activeRoot) continue;
                 report(name);
             }
         }
@@ -2705,7 +2705,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             .detail     = std::format("subos '{}' has an unreadable {}",
                                        name,
                                        Config::display_path(
-                                           subos::HomeView{p.homeDir}.instance(name) / ".xlings.json")),
+                                           luban::subos::HomeView{p.homeDir}.instance(name) / ".xlings.json")),
             .remedy     = "xlings self doctor --fix",
             .remedyNote = "--fix keeps the unreadable file as "
                           ".xlings.json.corrupt-<time> and writes a fresh one; "
@@ -2724,7 +2724,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                 registered.insert(it.key());
         }
         std::error_code ec;
-        for (auto it = fs::directory_iterator(subos::HomeView{p.homeDir}.subos_root(), ec);
+        for (auto it = fs::directory_iterator(luban::subos::HomeView{p.homeDir}.subos_root(), ec);
              !ec && it != std::default_sentinel; it.increment(ec)) {
             const auto name = it->path().filename().string();
             if (name.empty() || name.starts_with('.') || name == "current") continue;
@@ -2909,7 +2909,7 @@ void repair_local_(const DoctorState& st, const Scan& scan,
     // by a second reading of the rules -- so what `--fix` touches is exactly
     // what was reported.
     {
-        namespace mf = xlings::subos::manifest;
+        namespace mf = luban::subos::manifest;
         const bool wantsBlock = std::ranges::any_of(
             scan.findings, [](const Finding& f) {
                 return f.kind == FindingKind::SubosManifest
@@ -3325,7 +3325,7 @@ void repair_home_layout_(const Scan& scan, bool dryRun, RepairReport& out) {
                    : std::format("deleted {} ({})", Config::display_path(legacy),
                                  destructive_log::human_bytes(size.bytes)));
         } else if (f.kind == FindingKind::SubosUnreadable) {
-            const auto config = subos::HomeView{p.homeDir}.instance(f.target) / ".xlings.json";
+            const auto config = luban::subos::HomeView{p.homeDir}.instance(f.target) / ".xlings.json";
             if (dryRun) {
                 out.planned.push_back(std::format(
                     "keep {} as .xlings.json.corrupt-<time> and write a fresh one",
@@ -3333,7 +3333,7 @@ void repair_home_layout_(const Scan& scan, bool dryRun, RepairReport& out) {
                 continue;
             }
             // ':' is not a filename character on Windows.
-            auto stamp = subos::manifest::utc_now_iso();
+            auto stamp = luban::subos::manifest::utc_now_iso();
             std::ranges::replace(stamp, ':', '-');
             const auto kept = config.parent_path() / (".xlings.json.corrupt-" + stamp);
             std::error_code ec;
@@ -4706,7 +4706,7 @@ void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out) {
         std::error_code sec;
         const auto activeRoot = fs::weakly_canonical(p.subosDir, sec);
         for (const auto& name : Config::list_subos_names()) {
-            auto root = subos::HomeView{p.homeDir}.instance(name);
+            auto root = luban::subos::HomeView{p.homeDir}.instance(name);
             std::error_code rec;
             if (fs::weakly_canonical(root, rec) == activeRoot) continue;
             subosRoots.push_back(std::move(root));
@@ -4714,11 +4714,11 @@ void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out) {
     }
 
     for (const auto& root : subosRoots) {
-        if (auto doc = subos::manifest::read_document(root)) {
+        if (auto doc = luban::subos::manifest::read_document(root)) {
             if (rebase_json_(*doc, reloc)) {
                 try {
                     platform::write_string_to_file(
-                        subos::manifest::config_path(root).string(),
+                        luban::subos::manifest::config_path(root).string(),
                         doc->dump(2));
                     ++manifests;
                 } catch (const std::exception& e) {
@@ -4726,7 +4726,7 @@ void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out) {
                         glyph::mark(glyph::failed, "subos manifest"),
                         std::format("could not re-point {}: {}",
                                     Config::display_path(
-                                        subos::manifest::config_path(root)),
+                                        luban::subos::manifest::config_path(root)),
                                     e.what()));
                 }
             }

@@ -27,7 +27,7 @@ export module xlings.core.home_identity;
 import std;
 import nlohmann.json;
 import xlings.platform;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 export namespace xlings::home_identity {
 
@@ -53,7 +53,7 @@ inline bool has_legacy_signature(const std::filesystem::path& dir) {
     const std::string_view binName =
         (platform::os_name() == "windows") ? "xlings.exe" : "xlings";
     if (!fs::exists(dir / "bin" / std::string(binName), ec)) return false;
-    return fs::is_directory(subos::HomeView{dir}.subos_root(), ec);
+    return fs::is_directory(luban::subos::HomeView{dir}.subos_root(), ec);
 }
 
 // Whether `dir` is a directory of the form `<home>/subos/<name>`.
@@ -165,7 +165,7 @@ inline bool adopt_legacy_home(const std::filesystem::path& home) {
     if (has_marker(home)) return true;
     std::error_code ec;
     if (!fs::is_regular_file(home / ".xlings.json", ec)
-        || !fs::is_directory(subos::HomeView{home}.subos_root(), ec))
+        || !fs::is_directory(luban::subos::HomeView{home}.subos_root(), ec))
         return false;
     if (is_subos_of_a_home(home)) return false;
     return write_marker(home).has_value();

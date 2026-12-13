@@ -6,12 +6,12 @@ import nlohmann.json;
 import xlings.platform;
 import xlings.libs.elfread;
 import xlings.subos.caps;
-import xlings.subos.ports;
+import luban.subos.ports;
 import xlings.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
-import xlings.subos.policy;
-import xlings.subos.home_view;
+import luban.subos.policy;
+import luban.subos.home_view;
 
 import mcpplibs.mtest;
 
@@ -135,13 +135,13 @@ struct DirectBackend {
 // mounts and namespaces. This is an equivalent direct-provider baseline,
 // not a claim to have measured an historical release artifact.
 DirectBackend direct_backend(const Box& box, const std::vector<std::string>& command) {
-    const subos::HomeView home{box.home.dir()};
+    const luban::subos::HomeView home{box.home.dir()};
     const auto environment = box.home.env();
-    const auto caps = subos::caps::probe(home, subos::Ports{});
+    const auto caps = subos::caps::probe(home, luban::subos::Ports{});
     subos::spec::Request request{
         .instance = "box", .instance_dir = home.instance("box"), .user = environment.at("USER"),
         .argv = command, .preferred = subos::spec::Backend::Bwrap, .host_env = environment};
-    const auto compiled = xlings::confine::compile(subos::policy::legacy(), home, caps, request);
+    const auto compiled = xlings::confine::compile(luban::subos::policy::legacy(), home, caps, request);
     if (!compiled) throw std::runtime_error("direct-provider baseline did not compile");
     if (compiled->backend != subos::spec::Backend::Bwrap || compiled->mounts.empty() || !compiled->unshare_pid)
         throw std::runtime_error("direct-provider baseline omitted the sandbox");

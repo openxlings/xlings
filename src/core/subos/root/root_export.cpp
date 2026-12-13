@@ -18,14 +18,14 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.libs.elfread;
 import xlings.core.subos.root;
-import xlings.subos.home_view;
-import xlings.subos.policy_store;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy_store;
+import luban.subos.policy;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
 import xlings.subos.root_check;
 import xlings.subos.library_cache;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
@@ -220,7 +220,7 @@ std::expected<nlohmann::json, std::pair<std::string, std::string>> apply_boot_pr
         return std::unexpected(std::pair{std::format("the boot profile {} could not be installed into '{}'", ref, name),
                                          std::string("--boot virt or --boot generic, or --kernel <vmlinuz>")});
     const auto key = ref.substr(0, ref.find('@'));
-    const auto configured = read_json_(HomeView{home}.instance(name) / ".xlings.json").value("configured", nlohmann::json::object());
+    const auto configured = read_json_(luban::subos::HomeView{home}.instance(name) / ".xlings.json").value("configured", nlohmann::json::object());
     for (auto it = configured.begin(); it != configured.end(); ++it) {
         const auto at = it.key().rfind('@');
         if (at == std::string::npos || it.key().substr(0, at) != key) continue;
@@ -461,7 +461,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         return 0;
     }
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
-    if (!role_allows_(roles::Op::Export, name, stream)) return 1;
+    if (!role_allows_(luban::subos::roles::Op::Export, name, stream)) return 1;
     if constexpr (!platform::is_linux) {
         error_(stream, "exporting a root needs Linux", "export it on a Linux machine");
         return 1;
@@ -486,10 +486,10 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     }
 
     const auto home = home_dir_();
-    const auto instance = HomeView{home}.instance(name);
+    const auto instance = luban::subos::HomeView{home}.instance(name);
     // How an image boots: --boot, else the edition's profile; else the
     // root's own kernel (or --kernel). Applied before the root is read.
-    auto boot = read_json_(HomeView{home}.instance_file(name)).value("boot", nlohmann::json::object());
+    auto boot = read_json_(luban::subos::HomeView{home}.instance_file(name)).value("boot", nlohmann::json::object());
     if (boot_profile.empty() && kernel_file.empty() && (!iso.empty() || !drive.empty() || !qcow2.empty()))
         boot_profile = boot.value("profile", std::string());
     if (!boot_profile.empty()) {
@@ -590,7 +590,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     if (!scratch) { error_(stream, scratch.error(), {}, ErrorCode::Internal); return 1; }
     const auto stage = scratch->path() / "rootfs";
     const auto image_home = stage / home.relative_path();
-    const auto image_default = subos::HomeView{image_home}.instance("default");
+    const auto image_default = luban::subos::HomeView{image_home}.instance("default");
     log::info("exporting '{}' ...", name);
 
     // The image's own system home: this instance is its `default`.
@@ -675,7 +675,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     // sysroot now at subos/default.
     {
         auto plan = rf::plan(subos_root::inputs(home, instance, ws->active, exportedVersions));
-        const auto from = instance.generic_string(), to = (subos::HomeView{home}.instance("default")).generic_string();
+        const auto from = instance.generic_string(), to = (luban::subos::HomeView{home}.instance("default")).generic_string();
         for (auto& l : plan.links) {
             auto t = l.target.generic_string();
             if (t.starts_with(from + "/") || t == from) l.target = to + t.substr(from.size());
@@ -689,9 +689,9 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
             return 1;
         }
     }
-    fs::create_directories(subos::HomeView{image_home}.subos_root(), ec);
+    fs::create_directories(luban::subos::HomeView{image_home}.subos_root(), ec);
     if (!check_io()) return 1;
-    fs::create_directory_symlink("default", subos::HomeView{image_home}.instance("current"), ec);
+    fs::create_directory_symlink("default", luban::subos::HomeView{image_home}.instance("current"), ec);
     if (!check_io()) return 1;
     fs::create_directories(image_home / "bin", ec);
     if (!check_io()) return 1;
@@ -768,9 +768,9 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         const bool multi = home == fs::path("/xlings");
         nlohmann::json marker{{"layout", multi ? "multi" : "single"}, {"mode", "root"}, {"root_layout", multi ? "multi" : "single"}};
         if (!write_json(image_home / ".xlings-home", marker)) return 1;
-        fs::create_directories(subos::HomeView{image_home}.config_dir("default"), ec);
+        fs::create_directories(luban::subos::HomeView{image_home}.config_dir("default"), ec);
         if (!check_io()) return 1;
-        if (!write_json(subos::HomeView{image_home}.config_dir("default") / "instance.json",
+        if (!write_json(luban::subos::HomeView{image_home}.config_dir("default") / "instance.json",
                         nlohmann::json{{"kind", "rootfs"}})) return 1;
         bt::Config boot;
         if (auto saved = bt::save(image_home / "boot.json", boot); !saved) {
@@ -811,7 +811,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         }
         // After the machine's /etc: its record of what its /usr presents is
         // this host's, and the image's is the image's own default.
-        if (auto l = rf::lay_out(stage, rf::usr_of(subos::HomeView{home}.instance("default")), home, usrForm); !l) {
+        if (auto l = rf::lay_out(stage, rf::usr_of(luban::subos::HomeView{home}.instance("default")), home, usrForm); !l) {
             error_(stream, l.error(), {}, ErrorCode::Internal);
             return 1;
         }
@@ -874,7 +874,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
             return 1;
         }
     }
-    luban::journal::append(HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
+    luban::journal::append(luban::subos::HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
         .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "export"}, {"instance", name}, {"to", fs::absolute(out).string()},
                    {"with_data", with_data}}});
@@ -943,7 +943,7 @@ int run_pack_(int argc, char* argv[], EventStream& stream, const UsageError& usa
     nlohmann::json j;
     j["workspace"] = nlohmann::json::object();
     for (auto& [t, v] : ws->active) j["workspace"][t] = v;
-    if (*kind == roles::Kind::Rootfs) j["subos_kind"] = "rootfs";
+    if (*kind == luban::subos::roles::Kind::Rootfs) j["subos_kind"] = "rootfs";
     {
         std::ofstream config(stage / ".xlings.json");
         config << j.dump(2) << "\n";

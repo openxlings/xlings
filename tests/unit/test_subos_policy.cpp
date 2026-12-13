@@ -3,9 +3,9 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.home_view;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.caps;
 import xlings.subos.spec;
 import xlings.confine.provider;
@@ -15,10 +15,10 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace pol = xlings::subos::policy;
+namespace pol = luban::subos::policy;
 namespace sp = xlings::subos::spec;
 namespace caps = xlings::subos::caps;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 
 namespace {
 
@@ -295,7 +295,7 @@ UTest SubosPolicy__TheGpuIsWhatTheHostDoorGivesAndItsAbsenceIsSaid{"SubosPolicy.
 }};
 
 UTest SubosPolicy__APackageReferenceNeedsItsResolutionAndKeepsIt{"SubosPolicy.APackageReferenceNeedsItsResolutionAndKeepsIt", tag{"area:subos"}, clause{"POL-PACK"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
-    namespace p = xlings::subos::policy;
+    namespace p = luban::subos::policy;
     expect(static_cast<bool>(p::is_package_ref("xim:policy-ci-strict@1")));
     expect(!static_cast<bool>(p::is_package_ref("private")));
     // Named but never selected through `subos config`: refused, not guessed.
@@ -314,7 +314,7 @@ UTest SubosPolicy__APackageReferenceNeedsItsResolutionAndKeepsIt{"SubosPolicy.AP
 }};
 
 UTest SubosPolicy__APackageExtendsAPresetNeverAnotherPackage{"SubosPolicy.APackageExtendsAPresetNeverAnotherPackage", tag{"area:subos"}, clause{"POL-PACK"}, [] {
-    namespace p = xlings::subos::policy;
+    namespace p = luban::subos::policy;
     auto ok = p::from_package(nlohmann::json{{"extends", "private"}, {"isolation", {{"net", "none"}}}},
                               "xim:a@1", {"xim:a@1.0.0", "00"});
     expect(fatal(static_cast<bool>(ok))) << ok.error();
@@ -330,7 +330,7 @@ UTest SubosPolicy__APackageExtendsAPresetNeverAnotherPackage{"SubosPolicy.APacka
 // wherever it appears, is allowed by the decision, and is what tells the entry
 // that the instance must be a root (a view refuses to start with it).
 UTest SubosPolicy__FetchLayerIsTheRootsOwnScope{"SubosPolicy.FetchLayerIsTheRootsOwnScope", tag{"area:subos"}, clause{"PERM-FETCH-LAYER"}, clause{"POL-UNKNOWN-REFUSED"}, [] {
-    namespace p = xlings::subos::policy;
+    namespace p = luban::subos::policy;
     expect(static_cast<bool>(p::fetch_from_string("layer")));
     auto file = p::from_json(nlohmann::json{{"extends", "dev"}, {"permissions", {{"fetch", "layer"}}}});
     expect(fatal(static_cast<bool>(file))) << file.error();
@@ -384,7 +384,7 @@ UTest SubosPolicy__MinimumClientRoundTripsAndRefusesAnOlderClient{"SubosPolicy.M
 }};
 
 UTest SubosPolicy__NewFilesDeclareASchemaFloorAndPreserveStricterMinimums{"SubosPolicy.NewFilesDeclareASchemaFloorAndPreserveStricterMinimums", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
-    namespace store = xlings::subos::policy_store;
+    namespace store = luban::subos::policy_store;
     auto temp = xlings::test::Home::isolated("policy-client");
     const HomeView home{temp.dir()};
     expect(fatal(static_cast<bool>(store::write(home, "box", pol::preset(pol::Preset::Dev)))));
@@ -404,7 +404,7 @@ UTest SubosPolicy__NewFilesDeclareASchemaFloorAndPreserveStricterMinimums{"Subos
 }};
 
 UTest SubosPolicy__MissingPolicyIsLegacyButPresentInvalidStateRefuses{"SubosPolicy.MissingPolicyIsLegacyButPresentInvalidStateRefuses", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, clause{"POLICY-MIN-CLIENT"}, [] {
-    namespace store = xlings::subos::policy_store;
+    namespace store = luban::subos::policy_store;
     auto temp = xlings::test::Home::isolated("policy-state");
     const HomeView home{temp.dir()};
     const auto path = home.policy_file("box");

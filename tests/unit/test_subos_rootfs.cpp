@@ -8,7 +8,7 @@ import xlings.subos.root_etc;
 import xlings.platform;
 import xlings.subos.rootfs;
 import xlings.subos.boot;
-import xlings.subos.roles;
+import luban.subos.roles;
 
 import mcpplibs.mtest;
 
@@ -18,7 +18,7 @@ namespace fs = std::filesystem;
 namespace tk = xlings::test;
 namespace rf = xlings::subos::rootfs;
 namespace bt = xlings::subos::boot;
-namespace rl = xlings::subos::roles;
+namespace rl = luban::subos::roles;
 
 namespace {
 

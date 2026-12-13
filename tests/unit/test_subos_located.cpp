@@ -2,7 +2,7 @@
 // in the domain's private home, seen inside as /xlings (part 3 §3.4).
 import xlings.test.support;
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.located;
 
 import mcpplibs.mtest;
@@ -13,7 +13,7 @@ namespace tk = xlings::test;
 
 UTest SubosLocated__ASystemInAPrefixDomainIsFoundInItsPrivateHome{"SubosLocated.ASystemInAPrefixDomainIsFoundInItsPrivateHome", tag{"area:subos"}, clause{"DOMAIN-LUBAN-SYSTEM"}, [] {
     auto home = tk::Home::isolated("located");
-    const xlings::subos::HomeView owner{home.dir()};
+    const luban::subos::HomeView owner{home.dir()};
     const auto physical = home.dir() / "domains/xlings/private";
     tk::write_file(owner.instance_file("box"), std::format(R"({{"kind":"rootfs","prefix_domain":{{"logical_home":"/xlings",
         "owner_home":"{0}","physical_home":"{1}","private_home":true,"schema":1}}}})",
@@ -42,7 +42,7 @@ UTest SubosLocated__ALinkThatNamesTheSystemsHomeIsFollowedIntoWhereThisHostHasIt
     namespace fs = std::filesystem;
     auto home = tk::Home::isolated("located-physical");
     const auto physical = home.dir() / "domains/xlings/private";
-    const xlings::subos::Located at{xlings::subos::HomeView{physical}, "/xlings-located-test", true};
+    const xlings::subos::Located at{luban::subos::HomeView{physical}, "/xlings-located-test", true};
     tk::write_file(physical / "data/xpkgs/x-labwc/1/share/wayland-sessions/labwc.desktop", "[Desktop Entry]\n");
     const auto root = physical / "subos/box/rootfs";
     fs::create_directories(root / "usr/share");
@@ -53,6 +53,6 @@ UTest SubosLocated__ALinkThatNamesTheSystemsHomeIsFollowedIntoWhereThisHostHasIt
     // A relative link on the way, and a path with no links, are what they are.
     fs::create_symlink("share", root / "usr/share2");
     expect(eq(xlings::subos::physical(at, root / "usr/share2/wayland-sessions"), (physical / "data/xpkgs/x-labwc/1/share/wayland-sessions").lexically_normal()));
-    const xlings::subos::Located here_only{xlings::subos::HomeView{home.dir()}, home.dir(), false};
+    const xlings::subos::Located here_only{luban::subos::HomeView{home.dir()}, home.dir(), false};
     expect(eq(xlings::subos::physical(here_only, root / "usr/share/wayland-sessions"), root / "usr/share/wayland-sessions"));
 }};

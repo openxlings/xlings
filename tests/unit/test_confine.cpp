@@ -3,9 +3,9 @@
 import xlings.test.support;
 import std;
 import xlings.subos.caps;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.spec;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.confine;
 import xlings.confine.gates;
 
@@ -78,12 +78,12 @@ UTest Confine__TheSelectorHonoursANamedBackendOrSaysWhyNotAndLandlockStartsAsThi
     r.user = "u";
     r.argv = {"make"};
     r.host_exists = [](std::string_view) { return true; };
-    const xlings::subos::HomeView home{"/h"};
+    const luban::subos::HomeView home{"/h"};
     r.preferred = sp::Backend::Landlock;
-    auto refused = cf::compile(xlings::subos::policy::legacy(), home, linux_host(true, false, 0), r);
+    auto refused = cf::compile(luban::subos::policy::legacy(), home, linux_host(true, false, 0), r);
     expect(fatal(!static_cast<bool>(refused)));
     expect(eq(refused.error().missing.front().dimension, "backend"));
-    auto fenced = cf::compile(xlings::subos::policy::legacy(), home, linux_host(true, false, 2), r);
+    auto fenced = cf::compile(luban::subos::policy::legacy(), home, linux_host(true, false, 2), r);
     expect(fatal(static_cast<bool>(fenced)));
     expect(eq(fenced->backend, sp::Backend::Landlock));
     auto launched = *fenced;
@@ -95,14 +95,14 @@ UTest Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWith
     // A setuid bwrap (a recipe's, where sudo needs no password) enters, but
     // does not support --disable-userns: bwrap failing after the entry left
     // the session without its init (xim-pkgindex #945, Ubuntu 24.04 runner).
-    namespace policy = xlings::subos::policy;
+    namespace policy = luban::subos::policy;
     sp::Request r;
     r.instance = "box";
     r.instance_dir = "/h/subos/box";
     r.user = "u";
     r.argv = {"make"};
     r.host_exists = [](std::string_view) { return true; };
-    const xlings::subos::HomeView home{"/h"};
+    const luban::subos::HomeView home{"/h"};
     auto locked = policy::preset(policy::Preset::Locked);
     locked.no_degrade = true;
     expect(fatal(static_cast<bool>(locked.disable_userns)));
@@ -137,8 +137,8 @@ UTest Confine__ARootSpeaksCUtf8WhateverTheHostsLocale{"Confine.ARootSpeaksCUtf8W
     r.host_exists = [](std::string_view) { return true; };
     r.host_env = {{"LANG", "en_US.UTF-8"}, {"LC_ALL", "en_US.UTF-8"}, {"LC_CTYPE", "zh_CN.UTF-8"},
                   {"LANGUAGE", "en_US"}, {"TERM", "xterm-256color"}};
-    const xlings::subos::HomeView view{home.dir()};
-    auto spec = cf::compile(xlings::subos::policy::legacy(), view, linux_host(true, false, 0), r);
+    const luban::subos::HomeView view{home.dir()};
+    auto spec = cf::compile(luban::subos::policy::legacy(), view, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(spec)));
     expect(eq(spec->env.at("LANG"), "C.UTF-8"));
     for (const auto& [k, v] : spec->env)
@@ -163,8 +163,8 @@ UTest Confine__ASystemsOwnSessionFactsPassWhateverThePolicy{"Confine.ASystemsOwn
     r.host_exists = [](std::string_view) { return true; };
     r.system_env = {{"LUBAN_KIND", "sandbox"}, {"LUBAN_PERSIST", "all"}, {"PS1", "[luban] $ "}};
     r.explicit_env = {{"MY_SECRET", "x"}};
-    const xlings::subos::HomeView view{home.dir()};
-    auto strict = xlings::subos::policy::preset(xlings::subos::policy::Preset::Dev);
+    const luban::subos::HomeView view{home.dir()};
+    auto strict = luban::subos::policy::preset(luban::subos::policy::Preset::Dev);
     strict.env_explicit_any = false;   // a caller's --env only by name
     auto spec = cf::compile(strict, view, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(spec))) << (spec ? std::string{} : (spec.error().missing.empty() ? std::string("refused") : spec.error().missing.front().reason));
@@ -189,22 +189,22 @@ UTest Confine__PersistPutsTheRootsStateBehindAMemoryOverlay{"Confine.PersistPuts
     r.root = root;
     r.root_mounts = {{sp::MountKind::RoBind, "/h/.xlings/data/xpkgs/x", "/h/.xlings/data/xpkgs/x"}};
     r.host_exists = [](std::string_view) { return true; };
-    const xlings::subos::HomeView view{home.dir()};
+    const luban::subos::HomeView view{home.dir()};
     const auto overlays = [](const sp::SandboxSpec& s) {
         std::set<std::string> out;
         for (const auto& m : s.mounts) if (m.kind == sp::MountKind::TmpOverlay) out.insert(m.dst);
         return out;
     };
     r.persist = sp::Persist::All;
-    auto all = cf::compile(xlings::subos::policy::legacy(), view, linux_host(true, false, 0), r);
+    auto all = cf::compile(luban::subos::policy::legacy(), view, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(all)));
     expect(static_cast<bool>(overlays(*all).empty()));
     r.persist = sp::Persist::Home;
-    auto kept = cf::compile(xlings::subos::policy::legacy(), view, linux_host(true, false, 0), r);
+    auto kept = cf::compile(luban::subos::policy::legacy(), view, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(kept)));
     expect(eq(overlays(*kept), (std::set<std::string>{"/etc", "/root", "/var"})));
     r.persist = sp::Persist::None;
-    auto none = cf::compile(xlings::subos::policy::legacy(), view, linux_host(true, false, 0), r);
+    auto none = cf::compile(luban::subos::policy::legacy(), view, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(none)));
     expect(eq(overlays(*none), (std::set<std::string>{"/etc", "/home", "/root", "/var"})));
     const auto argv = cf::launch_argv(*none, "/self/xlings");
@@ -219,7 +219,7 @@ UTest Confine__PersistPutsTheRootsStateBehindAMemoryOverlay{"Confine.PersistPuts
     }
     expect(lt(last_own, first_store)) << "an overlay or /tmp mounted over the store's binds";
     r.preferred = sp::Backend::Proot;
-    auto proot = cf::compile(xlings::subos::policy::legacy(), view, linux_host(false, true, 0), r);
+    auto proot = cf::compile(luban::subos::policy::legacy(), view, linux_host(false, true, 0), r);
     expect(fatal(!static_cast<bool>(proot)));
     expect(eq(proot.error().missing.front().dimension, "persist"));
 }};
@@ -234,8 +234,8 @@ UTest Confine__AnInstanceSeesNoOtherInstanceOrItsConfig{"Confine.AnInstanceSeesN
     r.user = "u";
     r.argv = {"sh"};
     r.host_exists = [](std::string_view) { return true; };
-    const xlings::subos::HomeView home{"/h"};
-    auto s = cf::compile(xlings::subos::policy::legacy(), home, linux_host(true, false, 0), r);
+    const luban::subos::HomeView home{"/h"};
+    auto s = cf::compile(luban::subos::policy::legacy(), home, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(s)));
     const auto has = [&](sp::MountKind k, std::string_view dst) {
         return std::ranges::any_of(s->mounts, [&](const sp::MountOp& m) { return m.kind == k && m.dst == dst; });
@@ -252,7 +252,7 @@ UTest Confine__AnInstanceSeesNoOtherInstanceOrItsConfig{"Confine.AnInstanceSeesN
 // and openSUSE Leap 15's /lib64 (ld-linux) are directories of their own, and
 // binding /usr/lib over them left /bin/sh without its loader.
 UTest Confine__TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve{"Confine.TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve", tag{"area:subos"}, clause{"SANDBOX-HOST-USERLAND"}, [] {
-    const xlings::subos::HomeView home{"/h"};
+    const luban::subos::HomeView home{"/h"};
     auto mounts_on = [&](std::set<std::string_view> present, std::map<std::string_view, std::string> links) {
         sp::Request r;
         r.instance = "box";
@@ -266,7 +266,7 @@ UTest Confine__TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve{"Conf
             auto it = links.find(p);
             return it == links.end() ? std::string(p) : it->second;
         };
-        auto s = cf::compile(xlings::subos::policy::legacy(), home, linux_host(true, false, 0), r);
+        auto s = cf::compile(luban::subos::policy::legacy(), home, linux_host(true, false, 0), r);
         expect(static_cast<bool>(s));
         std::map<std::string, std::string> top;
         if (s)
@@ -289,7 +289,7 @@ UTest Confine__TheHostsProgramAndLibraryDirectoriesAreWhereTheHostsResolve{"Conf
 // A device mounted in (--mount /dev/kvm) is usable inside: a plain bind is
 // nodev in the sandbox's mount namespace, and opening the node failed.
 UTest Confine__AMountedDeviceNodeIsBoundWithItsDevicesUsable{"Confine.AMountedDeviceNodeIsBoundWithItsDevicesUsable", tag{"area:subos"}, clause{"ISO-MOUNT"}, [] {
-    namespace policy = xlings::subos::policy;
+    namespace policy = luban::subos::policy;
     sp::Request r;
     r.instance = "box";
     r.instance_dir = "/h/subos/box";
@@ -297,7 +297,7 @@ UTest Confine__AMountedDeviceNodeIsBoundWithItsDevicesUsable{"Confine.AMountedDe
     r.argv = {"make"};
     r.host_exists = [](std::string_view) { return true; };
     r.host_device = [](std::string_view p) { return p == "/dev/kvm"; };
-    const xlings::subos::HomeView home{"/h"};
+    const luban::subos::HomeView home{"/h"};
     auto p = policy::legacy();
     p.mounts = {{.src = "/dev/kvm"}, {.src = "/data"}, {.src = "/ro", .rw = false}};
     auto s = cf::compile(p, home, linux_host(true, false, 0), r);

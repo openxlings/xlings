@@ -1,7 +1,7 @@
 module luban.os;
 
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.located;
 import nlohmann.json;
 import xlings.platform;

@@ -7,7 +7,7 @@ module luban.vm;
 import std;
 import nlohmann.json;
 import xlings.platform;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.located;
 import xlings.subos.root_etc;
 import luban.service;
@@ -74,7 +74,7 @@ std::expected<MachineKernel, std::string> machine_kernel(const fs::path& home, s
     } else {
         // Its version's own manifest (what luban upgrade rewrites), else what
         // its edition's chain declared when it was made (instance.json).
-        const auto at = xlings::subos::locate(xlings::subos::HomeView{home}, name);
+        const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name);
         for (const auto& file : {at.home.instance(name) / ".xlings.json", at.home.instance_file(name)}) {
             const auto boot = read_json_(file).value("boot", Json::object());
             if (const auto ref = boot.is_object() ? boot.value("virt", std::string{}) : std::string{}; !ref.empty()) {

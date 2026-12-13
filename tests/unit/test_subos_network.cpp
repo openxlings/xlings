@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import xlings.platform;
 import xlings.subos.network;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.spec;
 import xlings.subos.caps;
 import xlings.confine.provider;
@@ -14,7 +14,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace network = xlings::subos::network;
 namespace tk = xlings::test;
-namespace policy = xlings::subos::policy;
+namespace policy = luban::subos::policy;
 namespace spec = xlings::subos::spec;
 
 UTest SubosNetwork__ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes{"SubosNetwork.ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes", tag{"area:subos"}, [] {

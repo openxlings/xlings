@@ -6,7 +6,7 @@ module luban.service;
 
 import std;
 import xlings.platform;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace luban::service {
 
@@ -81,7 +81,7 @@ bool name_reserved(const fs::path& home, std::string_view name) {
 }
 
 bool name_left_over(const fs::path& home, std::string_view name) {
-    const xlings::subos::HomeView view{home};
+    const luban::subos::HomeView view{home};
     std::error_code ec;
     return !name.empty() && !fs::is_directory(view.instance(name), ec) && fs::exists(view.config_dir(name), ec)
            && !name_reserved(home, name);
@@ -89,7 +89,7 @@ bool name_left_over(const fs::path& home, std::string_view name) {
 
 std::vector<Unfinished> unfinished(const fs::path& home) {
     std::vector<Unfinished> out;
-    for (const auto& dir : {xlings::subos::HomeView{home}.subos_root(), xlings::subos::HomeView{home / "domains" / "xlings" / "private"}.subos_root()}) {
+    for (const auto& dir : {luban::subos::HomeView{home}.subos_root(), luban::subos::HomeView{home / "domains" / "xlings" / "private"}.subos_root()}) {
         std::error_code ec;
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             const auto file = it->path().filename().string();

@@ -3,8 +3,8 @@ export module xlings.subos.door;
 import std;
 export import luban.hostdoor;
 import mcpplibs.os;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 import xlings.subos.tools;
 import xlings.platform;
 
@@ -19,7 +19,7 @@ export namespace xlings::subos::door {
 namespace fs = std::filesystem;
 
 // The environment's verbs (`tool`, `tool_hint`) added to `provider'.
-void add_environment_verbs(luban::hostdoor::Provider& provider, const Ports& ports);
+void add_environment_verbs(luban::hostdoor::Provider& provider, const luban::subos::Ports& ports);
 
 // The door this process asks: the host's provider (and, for the door program, the environment's
 // verbs) in a native build, XLINGS_DOOR over a channel in an image.
@@ -63,13 +63,13 @@ bool rights_without_question();
 // `argv' with administrator rights, recorded in <home>/logs/elevation.ndjson; 77 when nobody
 // can be asked and no right is held without a question, or when the door cannot answer.
 inline constexpr int kNobodyToAsk = 77;
-int elevate(const HomeView& home, const std::vector<std::string>& argv, std::string_view purpose);
+int elevate(const luban::subos::HomeView& home, const std::vector<std::string>& argv, std::string_view purpose);
 
 // Every candidate for an external program, in the table's order (the environment's `tool'). The
 // caller's `ports' answer whether a found program is another home's shim; in an image the door
 // program answers with its own.
-std::vector<tools::Found> tool(std::string_view name, const HomeView& home, const Ports& ports);
-std::optional<tools::Found> first_tool(std::string_view name, const HomeView& home, const Ports& ports);
+std::vector<tools::Found> tool(std::string_view name, const luban::subos::HomeView& home, const luban::subos::Ports& ports);
+std::optional<tools::Found> first_tool(std::string_view name, const luban::subos::HomeView& home, const luban::subos::Ports& ports);
 
 // One line for a caller to print when `elevate' returned kNobodyToAsk: what needed the rights,
 // and that it has to be run where it can ask.

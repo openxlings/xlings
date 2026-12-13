@@ -19,14 +19,14 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.libs.elfread;
 import xlings.core.subos.root;
-import xlings.subos.home_view;
-import xlings.subos.policy_store;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy_store;
+import luban.subos.policy;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
 import xlings.subos.root_check;
 import xlings.subos.library_cache;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
@@ -49,7 +49,7 @@ import xlings.core.xim.commands;  // auto_install_backend_ needs cmd_install
 import xlings.subos.gpu;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.cli.spec;
 
 namespace xlings::subos::rootcmd_ {
@@ -74,7 +74,7 @@ void error_(EventStream& stream, std::string message, std::string hint = {},
 
 bool exists_(const std::string& name) {
     std::error_code ec;
-    return !name.empty() && fs::is_directory(HomeView{home_dir_()}.instance(name), ec);
+    return !name.empty() && fs::is_directory(luban::subos::HomeView{home_dir_()}.instance(name), ec);
 }
 
 std::string read_text_(const fs::path& p) {

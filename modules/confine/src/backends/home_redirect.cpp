@@ -3,10 +3,10 @@ module xlings.confine.home_redirect;
 import std;
 import xlings.confine.implementation;
 import xlings.confine.common;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.caps;
 import xlings.subos.intent;
-import xlings.subos.policy;
+import luban.subos.policy;
 import xlings.subos.spec;
 
 namespace xlings::confine::backends {
@@ -21,7 +21,7 @@ Implementation home_redirect() {
     impl.available = [](const Caps&, const in::Intent& i, fs::path&) -> std::optional<sp::Unmet> {
         if (i.persist != sp::Persist::All)
             return sp::Unmet{"persist", "keeping nothing of a session needs a mount namespace this platform's sandbox does not have",
-                             "luban enter <name> --mode machine --temp", xlings::subos::policy::Need::Must};
+                             "luban enter <name> --mode machine --temp", luban::subos::policy::Need::Must};
         return std::nullopt;
     };
     impl.view = [](const in::Intent&, const HomeView&, sp::SandboxSpec&) -> std::optional<sp::Unmet> {

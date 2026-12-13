@@ -20,14 +20,14 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.libs.elfread;
 import xlings.core.subos.root;
-import xlings.subos.home_view;
-import xlings.subos.policy_store;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy_store;
+import luban.subos.policy;
 import xlings.subos.rootfs;
 import xlings.subos.root_etc;
 import xlings.subos.root_check;
 import xlings.subos.library_cache;
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
@@ -60,29 +60,29 @@ namespace bt = xlings::subos::boot;
 
 bool enters_sandboxed_(const std::string& name) {
     const auto kind = subos_root::read_kind(home_dir_(), name);
-    return policy_store::has_file(home_view(), name) || !kind || *kind == roles::Kind::Rootfs;
+    return luban::subos::policy_store::has_file(home_view(), name) || !kind || *kind == luban::subos::roles::Kind::Rootfs;
 }
 
-bool role_allows_(roles::Op op, const std::string& name, EventStream& stream) {
+bool role_allows_(luban::subos::roles::Op op, const std::string& name, EventStream& stream) {
     const auto home = home_dir_();
     const auto domainScope = xlings::home::domain_producer::read_scope(home, name);
     if (!domainScope) { error_(stream, domainScope.error()); return false; }
     if (*domainScope) {
-        error_(stream, std::format("cannot {} '{}': this operation requires the prefix-domain scope adapter", roles::to_string(op), name),
+        error_(stream, std::format("cannot {} '{}': this operation requires the prefix-domain scope adapter", luban::subos::roles::to_string(op), name),
                "export is available through the namespace producer; the outer control directory is not the package workspace");
         return false;
     }
     return role_allows_at_(home, op, name, stream);
 }
 
-bool role_allows_at_(const fs::path& home, roles::Op op, const std::string& name, EventStream& stream) {
+bool role_allows_at_(const fs::path& home, luban::subos::roles::Op op, const std::string& name, EventStream& stream) {
     const auto kind = subos_root::read_kind(home, name);
     if (!kind) { error_(stream, kind.error()); return false; }
     const auto role = subos_root::read_role(home, name);
     if (!role) { error_(stream, role.error()); return false; }
-    const auto v = roles::check(op, *kind, *role, name);
+    const auto v = luban::subos::roles::check(op, *kind, *role, name);
     if (v.allowed) return true;
-    error_(stream, std::format("cannot {} '{}': {}", roles::to_string(op), name, v.reason), v.next);
+    error_(stream, std::format("cannot {} '{}': {}", luban::subos::roles::to_string(op), name, v.reason), v.next);
     return false;
 }
 
@@ -217,10 +217,10 @@ std::expected<void, std::string> preflight_domain_at_creation_(std::string_view 
                                                (home_dir_() / ".xlings.json").string()));
         if (registry->contains("subos") && (*registry)["subos"].contains(std::string(name)))
             return std::unexpected(std::format("subos '{}' already exists", name));
-        if (auto fresh = require_new_output_(HomeView{home_dir_()}.instance(name)); !fresh) return fresh;
-        if (auto fresh = require_new_output_(HomeView{home_dir_()}.instance_file(name)); !fresh) return fresh;
-        if (auto fresh = require_new_output_(HomeView{home_dir_()}.config_dir(name)); !fresh) return fresh;
-        if (auto fresh = require_new_output_(HomeView{selected->physicalHome}.instance(name)); !fresh) return fresh;
+        if (auto fresh = require_new_output_(luban::subos::HomeView{home_dir_()}.instance(name)); !fresh) return fresh;
+        if (auto fresh = require_new_output_(luban::subos::HomeView{home_dir_()}.instance_file(name)); !fresh) return fresh;
+        if (auto fresh = require_new_output_(luban::subos::HomeView{home_dir_()}.config_dir(name)); !fresh) return fresh;
+        if (auto fresh = require_new_output_(luban::subos::HomeView{selected->physicalHome}.instance(name)); !fresh) return fresh;
         if (!fromSpec.empty() && fromSpec.find_first_of(":@") == std::string_view::npos)
             return std::unexpected("cross-prefix producer --from requires a package coordinate; host-scope forks need an explicit domain import");
     }
@@ -276,7 +276,7 @@ std::expected<int, std::string> initialize_domain_(const xlings::home::prefix_do
 // initialised inside has its default SubOS.
 bool domain_built_(const xlings::home::prefix_domain::Domain& selected, const std::expected<int, std::string>& init) {
     std::error_code ec;
-    return init && *init == 0 && fs::is_directory(subos::HomeView{selected.physicalHome}.instance("default"), ec);
+    return init && *init == 0 && fs::is_directory(luban::subos::HomeView{selected.physicalHome}.instance("default"), ec);
 }
 
 }  // namespace
@@ -364,7 +364,7 @@ std::optional<int> produce_domain_at_creation_(const std::string& name, bool,
     // Its half in the domain, set aside: the name is free for the next
     // attempt, and what was made stays to look at (design 2026-10-21 §7.3, J7).
     const auto set_aside = [&] {
-        const auto half = HomeView{selected->physicalHome}.instance(name);
+        const auto half = luban::subos::HomeView{selected->physicalHome}.instance(name);
         if (fs::exists(half, ec))
             fs::rename(half, half.parent_path() / std::format(".unfinished-{}-{}", name, platform::get_pid()), ec);
     };
@@ -380,7 +380,7 @@ std::optional<int> produce_domain_at_creation_(const std::string& name, bool,
         // private namespace could not make is made in this home's prefix, said
         // once. Its half there is set aside, not deleted, so the name stays free
         // for a later attempt. Nothing of it here yet, or this is not that.
-        const HomeView owner{home_dir_()};
+        const luban::subos::HomeView owner{home_dir_()};
         if (fellBack && !fs::exists(owner.instance_file(name), ec) && !fs::exists(owner.instance(name), ec)) {
             set_aside();
             *fellBack = true;
@@ -422,7 +422,7 @@ std::optional<int> run_domain_operation_(const std::string& name,
     const auto* callerMode = std::getenv("XLINGS_SUBOS_MODE");
     if (callerMode && std::string_view(callerMode) == "sandbox" && arguments.size() >= 2 && arguments[1] == "config" &&
         std::ranges::any_of(arguments.subspan(2), [](const std::string& value) { return value.starts_with("--") && value != "--json"; })) {
-        const auto decision = policy::decide(policy::legacy(), {.kind = "policy_change", .from_inside = true, .instance = name});
+        const auto decision = luban::subos::policy::decide(luban::subos::policy::legacy(), {.kind = "policy_change", .from_inside = true, .instance = name});
         stream.emit(ErrorEvent{ .code = ErrorCode::Permission, .message = "E_PERMISSION: " + decision.reason,
             .recoverable = false, .hint = "outside the sandbox: " + decision.owner_command });
         return 13;
@@ -461,7 +461,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
     if (!domain.empty()) {
         auto selected = xlings::home::prefix_domain::resolve(home, fs::path(domain));
         if (!selected) { error_(stream, selected.error()); return 1; }
-        const auto file = HomeView{home}.instance_file(name);
+        const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto doc = xlings::home::read_json_for_update(file);
         if (!doc) { error_(stream, doc.error()); return 1; }
         (*doc)["prefix_domain"] = nlohmann::json::parse(xlings::home::prefix_domain::serialize(*selected));
@@ -474,12 +474,12 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
     if (exists_(from)) {
         const auto kind = subos_root::read_kind(home, from);
         if (!kind) { error_(stream, kind.error()); return 1; }
-        rootfs = rootfs || *kind == roles::Kind::Rootfs;
+        rootfs = rootfs || *kind == luban::subos::roles::Kind::Rootfs;
     }
     // A root made from a template (subos:luban-*): what it declares.
     std::optional<Declared> declared;
     if (!from.empty() && !exists_(from)) {
-        declared = declared_by_template_(HomeView{home}.instance(name), stream);
+        declared = declared_by_template_(luban::subos::HomeView{home}.instance(name), stream);
         if (!declared) return 1;
         rootfs = rootfs || declared->rootfs;
     }
@@ -489,7 +489,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
                "build it on Linux; on Windows import it with `wsl --import` (xlings subos export <n> --tar)");
         return 1;
     }
-    if (auto d = subos_root::declare_kind(home, name, roles::Kind::Rootfs); !d) {
+    if (auto d = subos_root::declare_kind(home, name, luban::subos::roles::Kind::Rootfs); !d) {
         error_(stream, d.error(), {}, ErrorCode::Internal);
         return 1;
     }
@@ -501,7 +501,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
         }
     }
     if (declared && (!declared->init.empty() || !declared->abi.empty() || !declared->boot.empty())) {
-        const auto file = HomeView{home}.instance_file(name);
+        const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto j = read_json_(file);
         if (!declared->init.empty()) j["init"] = declared->init;
         if (!declared->abi.empty()) j["root_abi"] = declared->abi;
@@ -518,7 +518,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
         log::info("'{}' from {}: {} package(s)", name, chain, declared->packages.size());
         // What was asked, recorded before anything can fail: running the
         // same command again finishes an environment a failure left behind.
-        const auto file = HomeView{home}.instance_file(name);
+        const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto j = read_json_(file);
         j["making"] = from;
         if (auto written = write_json_(file, j); !written) {
@@ -547,7 +547,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
         if (!top.empty() && from.find('@') == std::string::npos) ref += "@" + top.filename().string();
         // `configured` names each package this scope installed as
         // "<ns>:<name>@<version>" -- whether or not it put a program on PATH.
-        const auto configured = read_json_(HomeView{home}.instance(name) / ".xlings.json")
+        const auto configured = read_json_(luban::subos::HomeView{home}.instance(name) / ".xlings.json")
                                     .value("configured", nlohmann::json::object());
         nlohmann::json packages = nlohmann::json::object();
         for (const auto& spec : declared->packages) {
@@ -562,7 +562,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
             }
             packages[key] = version;
         }
-        const auto file = HomeView{home}.instance_file(name);
+        const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto j = read_json_(file);
         j["edition"] = {{"ref", ref}, {"chain", declared->chain}, {"packages", packages}};
         // Where each layer came from (design 2026-10-18 §4.4): its index.
@@ -582,7 +582,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
                ErrorCode::Internal);
         return 1;
     }
-    const auto usr = rf::usr_of(HomeView{home}.instance(name));
+    const auto usr = rf::usr_of(luban::subos::HomeView{home}.instance(name));
     // Its login shell is the best its /usr has with everything in it
     // (LUBAN-SHELL): the layout's first refresh chose one before the
     // packages, from a /usr with only /bin/sh. A shell someone chose since

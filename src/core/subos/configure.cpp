@@ -2,7 +2,7 @@
 // gives it, and whether it is healthy (module xlings.core.subos).
 module xlings.core.subos;
 
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.subos.rootfs;
 import xlings.core.subos.root;
 import std;
@@ -20,25 +20,25 @@ import xlings.core.xim.commands;
 import xlings.subos.gpu;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.cli.spec;
 import xlings.i18n;
 import xlings.core.confirm;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
-import xlings.subos.model;
+import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
-import xlings.subos.policy;
-import xlings.subos.persona;
+import luban.subos.policy;
+import luban.subos.persona;
 import xlings.subos.network;
-import xlings.subos.policy_store;
+import luban.subos.policy_store;
 import xlings.subos.broker;
 import luban.journal;
 import xlings.core.home;
 import xlings.libs.sha256;
 import xlings.core.version_order;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::subos {
 
@@ -47,13 +47,13 @@ namespace xlings::subos {
 // read from the newest matching version and locked by sha256. On a system
 // install, /etc/xlings/config.json's `subos_policy_sources` (globs) limits
 // which packages an owner may select.
-std::expected<policy::Policy, std::pair<int, std::string>>
+std::expected<luban::subos::policy::Policy, std::pair<int, std::string>>
 select_policy_package_(const std::string& ref, bool upgrade) {
     const auto sys = home::read_system_config();
     if (auto it = sys.find("subos_policy_sources"); it != sys.end() && it->is_array()) {
         bool allowed = false;
         for (auto& g : *it)
-            if (g.is_string() && policy::glob_match(g.get<std::string>(), ref)) allowed = true;
+            if (g.is_string() && luban::subos::policy::glob_match(g.get<std::string>(), ref)) allowed = true;
         if (!allowed)
             return std::unexpected(std::pair{13, std::format(
                 "E_PERMISSION: {} is not among the policy packages {} allows ({})",
@@ -104,9 +104,9 @@ select_policy_package_(const std::string& ref, bool upgrade) {
     if (!sha || doc.is_discarded())
         return std::unexpected(std::pair{2, std::format("{}: not readable JSON", file.string())});
     const auto from = std::format("{}:{}@{}", ns, name, dir->filename().string());
-    auto p = policy::from_package(doc, ref, {from, *sha});
+    auto p = luban::subos::policy::from_package(doc, ref, {from, *sha});
     if (!p) return std::unexpected(std::pair{2, std::format("{}: {}", from, p.error())});
-    if (auto supported = policy::check_client(*p, Info::VERSION); !supported)
+    if (auto supported = luban::subos::policy::check_client(*p, Info::VERSION); !supported)
         return std::unexpected(std::pair{2, std::format("{}: {}", from, supported.error())});
     return std::move(*p);
 }
@@ -120,18 +120,18 @@ int run_config_(int argc, char* argv[], EventStream& stream,
     int nameIndex = 0;
     std::vector<std::pair<int, std::string>> normalizedMounts;
     bool json = false, reset = false;
-    std::optional<policy::Preset> preset;
+    std::optional<luban::subos::policy::Preset> preset;
     std::optional<std::string> package;          // --sandbox ns:name[@version]
     bool upgrade = false;                        // --policy-upgrade
-    std::optional<policy::Net> net;
+    std::optional<luban::subos::policy::Net> net;
     std::optional<std::string> proxy;
     std::optional<std::string> tz;               // --tz utc|proxy|<Area/City>
-    std::optional<policy::Fetch> fetch, index_update;
-    std::optional<policy::Observe> observe;
+    std::optional<luban::subos::policy::Fetch> fetch, index_update;
+    std::optional<luban::subos::policy::Observe> observe;
     std::optional<bool> no_degrade;
     std::set<std::string> allow, disallow, env_pass;
     std::optional<std::set<std::string>> grants_allowed;
-    std::vector<policy::Mount> mounts;
+    std::vector<luban::subos::policy::Mount> mounts;
     std::set<std::string> unmounts;
     bool changed = false;
     auto value_of = [&](int& i, std::string_view a, std::string_view flag) -> std::optional<std::string> {
@@ -155,10 +155,10 @@ int run_config_(int argc, char* argv[], EventStream& stream,
         if (a == "--json") json = true;
         else if (a == "--reset") { reset = true; changed = true; }
         else if ((v = value_of(i, a, "--sandbox"))) {
-            if (policy::is_package_ref(*v)) package = *v;
+            if (luban::subos::policy::is_package_ref(*v)) package = *v;
             else {
-                preset = policy::preset_from_string(*v);
-                if (!preset || *preset == policy::Preset::Legacy) {
+                preset = luban::subos::policy::preset_from_string(*v);
+                if (!preset || *preset == luban::subos::policy::Preset::Legacy) {
                     usageError("--sandbox expects dev, private, locked or a policy package (ns:name[@version])");
                     return 1;
                 }
@@ -167,7 +167,7 @@ int run_config_(int argc, char* argv[], EventStream& stream,
         }
         else if (a == "--policy-upgrade") { upgrade = true; changed = true; }
         else if ((v = value_of(i, a, "--net"))) {
-            net = policy::net_from_string(*v);
+            net = luban::subos::policy::net_from_string(*v);
             if (!net) { usageError("--net expects host, nat, none or proxy"); return 1; }
             changed = true;
         }
@@ -175,29 +175,29 @@ int run_config_(int argc, char* argv[], EventStream& stream,
             const auto endpoint = network::parse_proxy(*v);
             if (!endpoint) { usageError(endpoint.error()); return 1; }
             proxy = *v;
-            net = policy::Net::Proxy;
+            net = luban::subos::policy::Net::Proxy;
             changed = true;
         }
         else if ((v = value_of(i, a, "--tz"))) {
             // A neutral identity's zone (Luban design §C4): UTC, the proxy's
             // exit ("proxy"), or an IANA name.
             if (*v == "proxy") tz = "proxy";
-            else if (auto zone = subos::persona::normalize_zone(*v); !zone.empty()) tz = zone;
+            else if (auto zone = luban::subos::persona::normalize_zone(*v); !zone.empty()) tz = zone;
             else { usageError("--tz expects utc, proxy or a zone name such as Asia/Tokyo"); return 1; }
             changed = true;
         }
         else if ((v = value_of(i, a, "--fetch"))) {
-            fetch = policy::fetch_from_string(*v);
+            fetch = luban::subos::policy::fetch_from_string(*v);
             if (!fetch) { usageError("--fetch expects auto, ask or deny"); return 1; }
             changed = true;
         }
         else if ((v = value_of(i, a, "--index-update"))) {
-            index_update = policy::fetch_from_string(*v);
+            index_update = luban::subos::policy::fetch_from_string(*v);
             if (!index_update) { usageError("--index-update expects auto, ask or deny"); return 1; }
             changed = true;
         }
         else if ((v = value_of(i, a, "--observe"))) {
-            observe = policy::observe_from_string(*v);
+            observe = luban::subos::policy::observe_from_string(*v);
             if (!observe) { usageError("--observe expects off, basic, standard or full"); return 1; }
             changed = true;
         }
@@ -207,7 +207,7 @@ int run_config_(int argc, char* argv[], EventStream& stream,
         else if ((v = value_of(i, a, "--env-pass"))) { auto e = split(*v); env_pass.insert(e.begin(), e.end()); changed = true; }
         else if ((v = value_of(i, a, "--mount"))) {
             std::error_code ec;
-            auto m = policy::parse_mount(*v, utils::get_env_or_default("HOME"),
+            auto m = luban::subos::policy::parse_mount(*v, utils::get_env_or_default("HOME"),
                                          fs::current_path(ec).generic_string());
             if (!m) { usageError(m.error()); return 1; }
             auto spec = m->src + (m->dst.empty() ? "" : ":" + m->dst);
@@ -233,29 +233,29 @@ int run_config_(int argc, char* argv[], EventStream& stream,
     if (auto result = run_domain_operation_(name, domainArgs, stream)) return *result;
     const auto home = home_view();
 
-    auto current = policy_store::read(home, name, Info::VERSION);
+    auto current = luban::subos::policy_store::read(home, name, Info::VERSION);
     if (!current) {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = current.error(),
                                 .recoverable = true, .hint = "fix the file, or: xlings subos config " + name + " --reset" });
         if (!reset) return 1;
     }
-    const policy::Policy before = current && *current ? **current : policy::legacy();
+    const luban::subos::policy::Policy before = current && *current ? **current : luban::subos::policy::legacy();
 
     if (!changed) {
-        auto doc = policy::to_json(before);
+        auto doc = luban::subos::policy::to_json(before);
         doc["source"] = current && *current ? "file" : "default";
         std::println(std::cout, "{}", json ? doc.dump() : doc.dump(2));
         return 0;
     }
 
     // The host is what grants isolation, not something isolated (part 2 §8.3).
-    if (!role_allows_(roles::Op::Policy, name, stream)) return 1;
+    if (!role_allows_(luban::subos::roles::Op::Policy, name, stream)) return 1;
 
     // Only the owner, outside the sandbox (design §8.1): the instance does not
     // get to rewrite what it is allowed.
     const bool inside = utils::get_env_or_default("XLINGS_SUBOS_MODE") == "sandbox";
-    auto decision = policy::decide(before, {.kind = "policy_change", .from_inside = inside, .instance = name});
-    if (decision.action != policy::Action::Allow) {
+    auto decision = luban::subos::policy::decide(before, {.kind = "policy_change", .from_inside = inside, .instance = name});
+    if (decision.action != luban::subos::policy::Action::Allow) {
         stream.emit(ErrorEvent{ .code = ErrorCode::Permission,
             .message = "E_PERMISSION: " + decision.reason, .recoverable = false,
             .hint = "outside the sandbox: " + decision.owner_command });
@@ -279,7 +279,7 @@ int run_config_(int argc, char* argv[], EventStream& stream,
         }
         package = before.extends;
     }
-    std::optional<policy::Policy> selected;
+    std::optional<luban::subos::policy::Policy> selected;
     if (package) {
         auto p = select_policy_package_(*package, upgrade);
         if (!p) {
@@ -291,24 +291,24 @@ int run_config_(int argc, char* argv[], EventStream& stream,
         // What the owner is choosing, against the preset it builds on: a
         // package can loosen as well as tighten, and that is shown, not hidden.
         if (!json) {
-            const auto base = policy::preset(selected->preset);
+            const auto base = luban::subos::policy::preset(selected->preset);
             log::info("{} ({}), compared with the built-in {}:", *package,
-                      selected->package->from, policy::to_string(selected->preset));
-            for (auto& c : policy::diff(base, *selected))
+                      selected->package->from, luban::subos::policy::to_string(selected->preset));
+            for (auto& c : luban::subos::policy::diff(base, *selected))
                 if (!c.starts_with("/extends") && !c.starts_with("/resolved")) log::info("  {}", c);
         }
     }
 
-    policy::Policy after = selected ? *selected : preset ? policy::preset(*preset) : before;
-    if (!selected && !preset && before.preset == policy::Preset::Legacy) {
+    luban::subos::policy::Policy after = selected ? *selected : preset ? luban::subos::policy::preset(*preset) : before;
+    if (!selected && !preset && before.preset == luban::subos::policy::Preset::Legacy) {
         // The first declaration of an undeclared instance starts from dev.
-        after = policy::preset(policy::Preset::Dev);
+        after = luban::subos::policy::preset(luban::subos::policy::Preset::Dev);
     }
     if (net) after.net = *net;
     if (proxy) after.proxy = *proxy;
     if (tz) {
         after.tz = *tz;
-        if (after.identity != policy::Identity::Neutral)
+        if (after.identity != luban::subos::policy::Identity::Neutral)
             log::info("--tz takes effect with a neutral identity (the private and locked presets); "
                       "'{}' keeps the host's for now", name);
     }
@@ -321,7 +321,7 @@ int run_config_(int argc, char* argv[], EventStream& stream,
         for (auto& g : *grants_allowed) after.grants_allowed.insert(g);
     }
     for (auto& g : allow) {
-        if (std::ranges::find(policy::kGrants, std::string_view(g)) == policy::kGrants.end()) {
+        if (std::ranges::find(luban::subos::policy::kGrants, std::string_view(g)) == luban::subos::policy::kGrants.end()) {
             usageError("--allow " + g + ": not a grant"); return 1;
         }
         after.grants.insert(g);
@@ -329,29 +329,29 @@ int run_config_(int argc, char* argv[], EventStream& stream,
     for (auto& g : disallow) { after.grants.erase(g); after.grants_allowed.erase(g); }
     for (auto& e : env_pass)
         if (std::ranges::find(after.env_pass, e) == after.env_pass.end()) after.env_pass.push_back(e);
-    std::erase_if(after.mounts, [&](const policy::Mount& m) {
+    std::erase_if(after.mounts, [&](const luban::subos::policy::Mount& m) {
         return unmounts.contains(m.src) || unmounts.contains(m.dst);
     });
     for (auto m : mounts) {
         if (!m.mode_given && after.mounts_ro_default) m.rw = false;
-        std::erase_if(after.mounts, [&](const policy::Mount& x) { return x.src == m.src; });
+        std::erase_if(after.mounts, [&](const luban::subos::policy::Mount& x) { return x.src == m.src; });
         after.mounts.push_back(std::move(m));
     }
 
-    if (auto why = policy::not_enforced(after)) { usageError(*why); return 1; }
-    if (auto w = policy_store::write(home, name, after); !w) {
+    if (auto why = luban::subos::policy::not_enforced(after)) { usageError(*why); return 1; }
+    if (auto w = luban::subos::policy_store::write(home, name, after); !w) {
         stream.emit(ErrorEvent{ .code = ErrorCode::Internal, .message = w.error(), .recoverable = true });
         return 1;
     }
-    auto changes = policy::diff(before, after);
+    auto changes = luban::subos::policy::diff(before, after);
     luban::journal::append(home.logs_dir(name) / "events.ndjson", luban::journal::Event{
         .kind = luban::journal::Kind::Lifecycle,
         .fields = {{"event", "policy-change"}, {"instance", name}, {"diff", changes}}});
     if (json) {
         std::println(std::cout, "{}", nlohmann::json{{"instance", name}, {"diff", changes},
-                                          {"policy", policy::to_json(after)}}.dump());
+                                          {"policy", luban::subos::policy::to_json(after)}}.dump());
     } else {
-        log::info("'{}' policy ({}):", name, policy::to_string(after.preset));
+        log::info("'{}' policy ({}):", name, luban::subos::policy::to_string(after.preset));
         for (auto& c : changes) log::info("  {}", c);
         if (session::find(home, name))
             log::info("the running session keeps its isolation until `xlings subos stop {}`", name);
@@ -400,7 +400,7 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
         };
         // The manifest: what the instance holds. Unreadable is not empty.
         {
-            const auto manifest = subos::HomeView{Config::paths().homeDir}.instance(name) / ".xlings.json";
+            const auto manifest = luban::subos::HomeView{Config::paths().homeDir}.instance(name) / ".xlings.json";
             std::error_code ec;
             if (fs::exists(manifest, ec)) {
                 std::ifstream in(manifest, std::ios::binary);
@@ -410,18 +410,18 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
             }
         }
         // The policy: declared, readable, enforceable by this version.
-        policy::Policy pol = policy::legacy();
-        auto file = policy_store::read(home, name);
+        luban::subos::policy::Policy pol = luban::subos::policy::legacy();
+        auto file = luban::subos::policy_store::read(home, name);
         bool supported = true;
         if (!file) {
             add("policy", "error", file.error(), "xlings subos config " + name + " --reset");
         } else if (*file) {
             pol = **file;
-            if (auto compatible = policy::check_client(pol, Info::VERSION); !compatible) {
+            if (auto compatible = luban::subos::policy::check_client(pol, Info::VERSION); !compatible) {
                 supported = false;
                 add("client", "error", compatible.error(), "xlings self update");
             }
-            add("policy", "ok", std::format("{} ({})", home.policy_file(name).string(), policy::to_string(pol.preset)));
+            add("policy", "ok", std::format("{} ({})", home.policy_file(name).string(), luban::subos::policy::to_string(pol.preset)));
         } else {
             add("policy", "ok", "none declared: the instance enters as it always has");
         }
@@ -494,7 +494,7 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
     {
         EventStream quiet;
         report["gates"] = sandbox::preview(names.empty() ? std::string("default") : names.front(),
-                                           policy::legacy(), quiet)["gates"];
+                                           luban::subos::policy::legacy(), quiet)["gates"];
     }
     report["errors"] = errors;
     if (json) {
@@ -541,9 +541,9 @@ int run_status_(int argc, char* argv[], EventStream& stream,
     if (json) domainArgs.push_back("--json");
     if (auto result = run_domain_operation_(name, domainArgs, stream)) return *result;
     const auto home = home_view();
-    auto file = policy_store::read(home, name, Info::VERSION);
+    auto file = luban::subos::policy_store::read(home, name, Info::VERSION);
     nlohmann::json out{{"instance", name}};
-    policy::Policy pol = policy::legacy();
+    luban::subos::policy::Policy pol = luban::subos::policy::legacy();
     if (!file) {
         out["policy_error"] = file.error();
     } else if (*file) {
@@ -552,7 +552,7 @@ int run_status_(int argc, char* argv[], EventStream& stream,
     } else {
         out["policy_source"] = "default";
     }
-    out["requested"] = policy::to_json(pol);
+    out["requested"] = luban::subos::policy::to_json(pol);
     EventStream quiet;
     if (!file) {
         out["effective"] = {{"enters", false}, {"missing", nlohmann::json::array({
@@ -574,9 +574,9 @@ int run_status_(int argc, char* argv[], EventStream& stream,
         }
         const auto kind = *declared_kind;
         const auto role = *declared_role;
-        nlohmann::json root{{"kind", std::string(roles::to_string(kind))}, {"host", role.host},
+        nlohmann::json root{{"kind", std::string(luban::subos::roles::to_string(kind))}, {"host", role.host},
                             {"boot_entry", role.boot_entry}};
-        if (kind == roles::Kind::Rootfs) {
+        if (kind == luban::subos::roles::Kind::Rootfs) {
             const auto dir = home.instance(name);
             if (auto g = rootfs::current(dir)) {
                 root["generation"] = *g;
@@ -594,11 +594,11 @@ int run_status_(int argc, char* argv[], EventStream& stream,
     }
     // Who it is to the outside, and what a sandbox sharing this kernel cannot
     // hide -- said, not implied (Luban design §C2, §C5).
-    if (pol.identity == policy::Identity::Neutral) {
+    if (pol.identity == luban::subos::policy::Identity::Neutral) {
         nlohmann::json id;
         std::error_code ec;
         if (fs::exists(home.persona_file(name), ec)) {
-            if (auto persona = subos::persona::read_or_make(home, name)) {
+            if (auto persona = luban::subos::persona::read_or_make(home, name)) {
                 id["hostname"] = persona->hostname;
                 if (!persona->tz_zone.empty())
                     id["tz_resolved"] = {{"zone", persona->tz_zone}, {"proxy", persona->tz_proxy}};
@@ -606,7 +606,7 @@ int run_status_(int argc, char* argv[], EventStream& stream,
                 id["persona_error"] = persona.error();
             }
         }
-        id["tz"] = !pol.tz.empty() ? pol.tz : pol.net == policy::Net::Proxy ? std::string("proxy") : std::string("UTC");
+        id["tz"] = !pol.tz.empty() ? pol.tz : pol.net == luban::subos::policy::Net::Proxy ? std::string("proxy") : std::string("UTC");
         id["exposed"] = nlohmann::json::array({"the kernel version (uname)", "the CPU model (/proc/cpuinfo)",
                                                "the host paths of what is bound in (/proc/self/mountinfo)"});
         id["route"] = "a machine view runs it on a kernel of its own";
@@ -638,9 +638,9 @@ int run_status_(int argc, char* argv[], EventStream& stream,
     }
     if (out.contains("policy_error")) std::println(std::cout, "  policy: {}", out["policy_error"].get<std::string>());
     std::println(std::cout, "  requested  preset={} net={} fetch={} observe={} identity={}",
-                 policy::to_string(pol.preset), policy::to_string(pol.net),
-                 policy::to_string(pol.fetch), policy::to_string(pol.observe),
-                 pol.identity == policy::Identity::Neutral ? "neutral" : "host");
+                 luban::subos::policy::to_string(pol.preset), luban::subos::policy::to_string(pol.net),
+                 luban::subos::policy::to_string(pol.fetch), luban::subos::policy::to_string(pol.observe),
+                 pol.identity == luban::subos::policy::Identity::Neutral ? "neutral" : "host");
     if (eff.value("enters", false)) {
         const auto& sp = eff["spec"];
         std::println(std::cout, "  effective  backend={} pid={} net={} hostname={}", sp.value("backend", "?"),

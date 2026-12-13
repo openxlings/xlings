@@ -9,7 +9,7 @@
 > doctor's clearing comes with the scope transaction (X3g). Implemented in `src/core/view`: the
 > file in `declaration` (toml++ from mcpp-index); where a command acts and its layers in `scope`
 > (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which XT-4's lint
-> holds every other unit to; a home environment's places are `xlings.subos.home_view`'s). The
+> holds every other unit to; a home environment's places are `luban.subos.home_view`'s). The
 > state files are still opened by the configuration that reads them for the scope. The sections every environment shares (`base`, `[workspace]`, `[vars]`,
 > `[runners]`, `[isolation]`) are also the "declaration" chapter of opensubos; this file adds the
 > keys that are xlings' own and the mapping from a project's `.xlings.json`.

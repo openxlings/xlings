@@ -9,8 +9,8 @@ import nlohmann.json;
 import luban.journal;
 import xlings.platform;
 import xlings.subos.door;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import xlings.subos.session.wire;
 
 namespace xlings::subos::session {
@@ -36,7 +36,7 @@ bool env_allowed(std::string_view name, const std::vector<std::string>& pass) {
 
 // The supervisor of a live session, at the name it listens at; errc::not_found where nobody listens
 // there (none runs, or one started by an xlings before 2026.12: `compat`).
-std::expected<ch::endpoint, os::errc> reach(const HomeView& home, std::string_view instance) {
+std::expected<ch::endpoint, os::errc> reach(const luban::subos::HomeView& home, std::string_view instance) {
     auto peer = ch::endpoint::connect(home.run_dir(instance), wire::kSessionName);
     if (!peer) return std::unexpected(peer.error().code);
     return std::move(*peer);
@@ -70,7 +70,7 @@ std::optional<Msg> recv_msg(int sock) {
     return out;
 }
 
-bool answers(const HomeView& home, std::string_view instance) {
+bool answers(const luban::subos::HomeView& home, std::string_view instance) {
     if constexpr (os::is_openkal) return false;
     const int fd = platform::unix_connect(wire::compat_socket(home, instance));
     if (fd < 0) return false;
@@ -78,7 +78,7 @@ bool answers(const HomeView& home, std::string_view instance) {
     return true;
 }
 
-ExecResult join(const HomeView& home, std::string_view instance, const ExecRequest& r) {
+ExecResult join(const luban::subos::HomeView& home, std::string_view instance, const ExecRequest& r) {
     if constexpr (os::is_openkal) return {kExitSetup, "setup", "no running session for '" + std::string(instance) + "'"};
     const int fd = platform::unix_connect(wire::compat_socket(home, instance));
     if (fd < 0) return {kExitSetup, "setup", "no running session for '" + std::string(instance) + "'"};
@@ -122,7 +122,7 @@ ExecResult join(const HomeView& home, std::string_view instance, const ExecReque
     return result;
 }
 
-void stop(const HomeView& home, std::string_view instance) {
+void stop(const luban::subos::HomeView& home, std::string_view instance) {
     if constexpr (os::is_openkal) return;
     if (const int fd = platform::unix_connect(wire::compat_socket(home, instance)); fd >= 0) {
         send_msg(fd, {{"op", "stop"}});
@@ -169,7 +169,7 @@ nlohmann::json to_json(const Launch& l) {
                         {"trace_exec", l.trace_exec}, {"rw_paths", l.rw_paths},
                         {"root_view", l.root_view}};
     if (l.timeout) j["timeout_ms"] = l.timeout->count();
-    if (l.broker_policy) j["broker_policy"] = policy::to_handed(*l.broker_policy);
+    if (l.broker_policy) j["broker_policy"] = luban::subos::policy::to_handed(*l.broker_policy);
     return j;
 }
 
@@ -201,7 +201,7 @@ std::expected<Launch, std::string> launch_from_json(const nlohmann::json& j) {
         if (auto t = j.find("timeout_ms"); t != j.end())
             l.timeout = std::chrono::milliseconds(t->get<std::int64_t>());
         if (auto p = j.find("broker_policy"); p != j.end()) {
-            auto pol = policy::from_handed(*p);
+            auto pol = luban::subos::policy::from_handed(*p);
             if (!pol) return std::unexpected("the broker's policy: " + pol.error());
             l.broker_policy = std::move(*pol);
         }
@@ -213,7 +213,7 @@ std::expected<Launch, std::string> launch_from_json(const nlohmann::json& j) {
 
 // ── discovery ────────────────────────────────────────────────────────
 
-std::optional<Info> find(const HomeView& home, std::string_view instance) {
+std::optional<Info> find(const luban::subos::HomeView& home, std::string_view instance) {
     if constexpr (!kSessions) return std::nullopt;
     auto ip = wire::info_path(home, instance);
     std::error_code ec;
@@ -232,7 +232,7 @@ std::optional<Info> find(const HomeView& home, std::string_view instance) {
     return std::nullopt;
 }
 
-std::vector<Info> list(const HomeView& home) {
+std::vector<Info> list(const luban::subos::HomeView& home) {
     std::vector<Info> out;
     auto root = home.run_root();
     std::error_code ec;
@@ -259,7 +259,7 @@ std::map<std::string, std::string> joined_env(const std::map<std::string, std::s
     return env;
 }
 
-ExecResult join(const HomeView& home, std::string_view instance, const ExecRequest& r) {
+ExecResult join(const luban::subos::HomeView& home, std::string_view instance, const ExecRequest& r) {
     if constexpr (!kSessions)
         return {kExitSetup, "setup", "sessions are not implemented on this platform yet"};
     if (r.argv.empty()) return {kExitSetup, "setup", "no command"};
@@ -310,7 +310,7 @@ std::vector<std::string> in_private_network(const std::vector<std::string>& argv
     return out;
 }
 
-bool stop(const HomeView& home, std::string_view instance) {
+bool stop(const luban::subos::HomeView& home, std::string_view instance) {
     auto info = find(home, instance);
     if (!info) return false;
     if (auto reached = reach(home, instance)) {

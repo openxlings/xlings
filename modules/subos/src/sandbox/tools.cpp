@@ -2,8 +2,8 @@ module xlings.subos.tools;
 
 import std;
 import xlings.platform;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 
 namespace xlings::subos::tools {
 
@@ -149,7 +149,7 @@ std::span<const Tool> known() {
     return tools;
 }
 
-std::vector<Found> candidates(std::string_view tool, const HomeView& home, const Ports& ports) {
+std::vector<Found> candidates(std::string_view tool, const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     std::vector<Found> out;
     const auto* e = entry(tool);
     if (!e) return out;
@@ -192,7 +192,7 @@ std::vector<Found> candidates(std::string_view tool, const HomeView& home, const
     return out;
 }
 
-std::optional<Found> first(std::string_view tool, const HomeView& home, const Ports& ports) {
+std::optional<Found> first(std::string_view tool, const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     auto all = candidates(tool, home, ports);
     if (all.empty()) return std::nullopt;
     return all.front();
@@ -211,7 +211,7 @@ std::string how_to_get(std::string_view tool) {
     return std::format("{} is {}", tool, e->tool.os);
 }
 
-std::optional<fs::path> payload_file(const HomeView& home, std::string_view package, const fs::path& relative) {
+std::optional<fs::path> payload_file(const luban::subos::HomeView& home, std::string_view package, const fs::path& relative) {
     // data/xpkgs/xim-x-<package>/<version>/<relative>, the newest version first.
     const auto root = home.home / "data" / "xpkgs" / ("xim-x-" + std::string(package));
     std::error_code ec;

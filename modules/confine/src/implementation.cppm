@@ -1,7 +1,7 @@
 export module xlings.confine.implementation;
 
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.caps;
 import xlings.subos.intent;
 import xlings.subos.spec;
@@ -19,7 +19,7 @@ export namespace xlings::confine {
 namespace fs = std::filesystem;
 namespace sp = xlings::subos::spec;
 namespace in = xlings::subos::intent;
-using xlings::subos::HomeView;
+using luban::subos::HomeView;
 using xlings::subos::caps::Caps;
 
 // What an implementation provides for one interface of the platform matrix

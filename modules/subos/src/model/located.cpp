@@ -3,11 +3,11 @@ module xlings.subos.located;
 import std;
 import xlings.subos.rootfs;
 import nlohmann.json;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::subos {
 
-Located locate(const HomeView& owner, std::string_view name) {
+Located locate(const luban::subos::HomeView& owner, std::string_view name) {
     Located here{owner, owner.home, false};
     std::ifstream in(owner.instance_file(name));
     if (!in) return here;
@@ -16,7 +16,7 @@ Located locate(const HomeView& owner, std::string_view name) {
     if (doc.value("carrier", std::string{}) == "vz") {
         std::error_code ec;
         const auto tree = owner.home / "carriers" / "vz" / "root" / "xlings";
-        if (std::filesystem::is_directory(HomeView{tree}.instance(name), ec)) return {HomeView{tree}, "/xlings", true};
+        if (std::filesystem::is_directory(luban::subos::HomeView{tree}.instance(name), ec)) return {luban::subos::HomeView{tree}, "/xlings", true};
         return here;
     }
     const auto d = doc.find("prefix_domain");
@@ -24,7 +24,7 @@ Located locate(const HomeView& owner, std::string_view name) {
     const std::filesystem::path physical = d->value("physical_home", std::string{});
     const std::filesystem::path logical = d->value("logical_home", std::string{});
     if (physical.empty() || logical.empty()) return here;
-    return {HomeView{physical}, logical, true};
+    return {luban::subos::HomeView{physical}, logical, true};
 }
 
 namespace {

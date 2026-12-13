@@ -10,10 +10,10 @@ import luban.vm;
 import luban.term;
 import opensal;
 import opensal.wire;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.located;
-import xlings.subos.policy_store;
-import xlings.subos.policy;
+import luban.subos.policy_store;
+import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
 import xlings.libs.sha512;
@@ -351,9 +351,9 @@ ImportPreview preview_import_(const fs::path& file, const std::vector<std::strin
     if (m.contains("edition") && m["edition"].is_object()) p.edition = m["edition"].value("ref", "");
     if (m.contains("packages") && m["packages"].is_object()) p.packages = m["packages"].size();
     if (m.contains("policy") && m["policy"].is_object()) {
-        if (auto pol = xlings::subos::policy::from_json(m["policy"])) {
-            p.preset = std::string(xlings::subos::policy::to_string(pol->preset));
-            if (pol->preset == xlings::subos::policy::Preset::Legacy)
+        if (auto pol = luban::subos::policy::from_json(m["policy"])) {
+            p.preset = std::string(luban::subos::policy::to_string(pol->preset));
+            if (pol->preset == luban::subos::policy::Preset::Legacy)
                 p.wider.push_back(std::string(tr("luban.os.system.no_isolation_preset_environment_made")));
             // A grant as what it lets the system do.
             static constexpr std::array<std::array<std::string_view, 2>, 7> kGrants{{

@@ -3,7 +3,7 @@
 // its runtime binding, a name that names a subos.
 module xlings.core.subos;
 
-import xlings.subos.roles;
+import luban.subos.roles;
 import xlings.core.subos.root;
 import std;
 import xlings.core.config;
@@ -12,7 +12,7 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.platform;
 import xlings.subos.tools;
-import xlings.subos.ports;
+import luban.subos.ports;
 import xlings.runtime;
 import xlings.core.utils;
 import xlings.core.xself;
@@ -22,7 +22,7 @@ import xlings.core.xim.commands;
 import xlings.subos.gpu;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import xlings.cli.spec;
 import xlings.i18n;
 import xlings.core.confirm;
@@ -32,11 +32,11 @@ import xlings.carrier;
 import xlings.carrier.wsl2;
 import xlings.core.subos.carrier_image;
 import xlings.subos.caps;
-import xlings.subos.model;
+import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
+import luban.subos.policy;
+import luban.subos.policy_store;
 import xlings.subos.broker;
 import luban.journal;
 import xlings.core.home;
@@ -44,7 +44,7 @@ import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.libs.sha256;
 import xlings.core.version_order;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace xlings::subos {
 
@@ -58,7 +58,7 @@ namespace xlings::subos {
 // The block is added even when `.xlings.json` already exists, which is the
 // difference from the surrounding code: the file predates the block, so
 // "the file is there" does not mean "the subos describes itself".
-bool ensure_subos_info_(const fs::path& dir, manifest::Intent intent,
+bool ensure_subos_info_(const fs::path& dir, luban::subos::manifest::Intent intent,
                         std::string_view requested) {
     // An unparseable manifest is not an empty one: rebuilding it from {} would
     // write a blank workspace over the subos's real one (home::read_json_for_update).
@@ -72,7 +72,7 @@ bool ensure_subos_info_(const fs::path& dir, manifest::Intent intent,
 
     // Only replace a block that is absent or unusable. Rewriting a valid one
     // would discard the envs a package declared into it.
-    if (manifest::validate_block(json).empty()) return true;
+    if (luban::subos::manifest::validate_block(json).empty()) return true;
 
     // An unusable block can still carry a valid runtime binding, and that
     // binding — not the caller's request — is what the subos was declared
@@ -86,10 +86,10 @@ bool ensure_subos_info_(const fs::path& dir, manifest::Intent intent,
     // Resolved only for Create. Under Describe step 5 does not exist, so the
     // default is never consulted -- and asking would make every repair and
     // every rebuild rebuild the catalog for an answer it then discards.
-    auto runtime = intent == manifest::Intent::Create
-        ? manifest::runtime_for(dir, json, intent, requested,
+    auto runtime = intent == luban::subos::manifest::Intent::Create
+        ? luban::subos::manifest::runtime_for(dir, json, intent, requested,
                                 resolve_default_runtime().binding)
-        : manifest::runtime_for(dir, json, intent, requested);
+        : luban::subos::manifest::runtime_for(dir, json, intent, requested);
 
     // Carry the recorded ABI across the rebuild when the binding did not
     // change. It is a creation-time fact -- what the package DECLARED it
@@ -98,12 +98,12 @@ bool ensure_subos_info_(const fs::path& dir, manifest::Intent intent,
     // would let `doctor --fix` erase something only the original install
     // could know, which is the shape that once gave two different subos
     // byte-identical `created_at` values.
-    const auto prior = manifest::parse(json);
+    const auto prior = luban::subos::manifest::parse(json);
     std::string carriedAbi;
     if (!prior.runtime_abi.empty() && prior.runtime == runtime)
         carriedAbi = prior.runtime_abi;
 
-    json[std::string(manifest::BLOCK)] = manifest::make_block({
+    json[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
         .runtime    = std::move(runtime),
         .by         = std::format("xlings {}", Info::VERSION),
         .hostGlibc  = platform::host_glibc_version(),
@@ -135,14 +135,14 @@ bool ensure_subos_info_(const fs::path& dir, manifest::Intent intent,
 // that what they got was DERIVED -- which is a different fact from "the
 // package told us", and worth being able to tell apart.
 std::string runtime_abi_for(std::string_view binding) {
-    if (manifest::runtime_is_hosted(binding)) return {};
-    auto abi = xim::index_runtime_abi_of(manifest::runtime_query_for(binding));
+    if (luban::subos::manifest::runtime_is_hosted(binding)) return {};
+    auto abi = xim::index_runtime_abi_of(luban::subos::manifest::runtime_query_for(binding));
     return abi ? *abi : std::string{};
 }
 
 DefaultRuntime resolve_default_runtime() {
     // Queried by coordinate, recorded by name -- see the two constants.
-    const std::string pkg{manifest::DEFAULT_RUNTIME_PACKAGE};
+    const std::string pkg{luban::subos::manifest::DEFAULT_RUNTIME_PACKAGE};
 
     // The missing access argument is a decision, not an omission: every caller
     // of THIS function (`subos new`, fork, block rebuild) runs on a home that
@@ -157,10 +157,10 @@ DefaultRuntime resolve_default_runtime() {
     // argument. If you unify them, keep the difference -- making every rebuild
     // and every fork able to sync would put a network round trip behind
     // frequent, previously offline operations.
-    if (auto version = xim::index_version_of(manifest::DEFAULT_RUNTIME_QUERY))
+    if (auto version = xim::index_version_of(luban::subos::manifest::DEFAULT_RUNTIME_QUERY))
         return DefaultRuntime{.binding = pkg + "@" + *version, .resolved = true};
     return DefaultRuntime{
-        .binding = std::string(manifest::DEFAULT_RUNTIME_FALLBACK),
+        .binding = std::string(luban::subos::manifest::DEFAULT_RUNTIME_FALLBACK),
         .resolved = false,
     };
 }
@@ -237,12 +237,12 @@ int create(const std::string& name, const fs::path& customDir,
     // surfaced at write time would leave a registered subos that cannot
     // satisfy its own invariants.
     std::string effectiveRuntime = runtime;
-    std::string runtimeSource{manifest::RUNTIME_SOURCE_EXPLICIT};
+    std::string runtimeSource{luban::subos::manifest::RUNTIME_SOURCE_EXPLICIT};
     if (effectiveRuntime.empty()) {
         const auto def = resolve_default_runtime();
         effectiveRuntime = def.binding;
-        runtimeSource = std::string(def.resolved ? manifest::RUNTIME_SOURCE_INDEX
-                                                 : manifest::RUNTIME_SOURCE_FALLBACK);
+        runtimeSource = std::string(def.resolved ? luban::subos::manifest::RUNTIME_SOURCE_INDEX
+                                                 : luban::subos::manifest::RUNTIME_SOURCE_FALLBACK);
         if (!def.resolved) {
             // Said out loud, because the alternative is a subos silently
             // pinned to whatever this build was compiled with while the index
@@ -255,14 +255,14 @@ int create(const std::string& name, const fs::path& customDir,
             stream.emit(LogEvent{
                 .level = LogLevel::warn,
                 .message = "index could not answer which "
-                           + std::string(manifest::DEFAULT_RUNTIME_PACKAGE)
+                           + std::string(luban::subos::manifest::DEFAULT_RUNTIME_PACKAGE)
                            + " to bind to; using the built-in " + effectiveRuntime
                            + ". Run `xlings update` and recreate, or pass "
                              "`--runtime <package>@<version>`.",
             });
         }
     }
-    if (!manifest::is_binding(effectiveRuntime)) {
+    if (!luban::subos::manifest::is_binding(effectiveRuntime)) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::InvalidInput,
             .message = "invalid --runtime '" + effectiveRuntime
@@ -297,7 +297,7 @@ int create(const std::string& name, const fs::path& customDir,
         return 1;
     }
 
-    auto dir = customDir.empty() ? (subos::HomeView{p.homeDir}.instance(name)) : customDir;
+    auto dir = customDir.empty() ? (luban::subos::HomeView{p.homeDir}.instance(name)) : customDir;
 
     // A directory that is already there but is not a registered subos holds
     // somebody's files: a subos whose registration was lost, or -- through
@@ -370,14 +370,14 @@ int create(const std::string& name, const fs::path& customDir,
             j["storage"] = sandbox::storage_to_string_(storage);
         if (storage == sandbox::StorageMode::Image)
             j["imageSize"] = imageSize;
-        auto newRuntime = manifest::runtime_for(
-            dir, j, manifest::Intent::Create, effectiveRuntime);
+        auto newRuntime = luban::subos::manifest::runtime_for(
+            dir, j, luban::subos::manifest::Intent::Create, effectiveRuntime);
         auto newRuntimeAbi = runtime_abi_for(newRuntime);
-        j[std::string(manifest::BLOCK)] = manifest::make_block({
+        j[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
             .runtime    = std::move(newRuntime),
             .by         = std::format("xlings {}", Info::VERSION),
             .hostGlibc  = platform::host_glibc_version(),
-            .intent     = manifest::Intent::Create,
+            .intent     = luban::subos::manifest::Intent::Create,
             // Claimed only here. This is the one path that KNOWS: the value
             // was decided above, before runtime_for was asked, and step 2
             // returns it verbatim. The other two Create call sites hand
@@ -389,7 +389,7 @@ int create(const std::string& name, const fs::path& customDir,
             .runtimeAbi    = std::move(newRuntimeAbi),
         });
         write_config_json_(subosConfig, j);
-    } else if (!ensure_subos_info_(dir, manifest::Intent::Create,
+    } else if (!ensure_subos_info_(dir, luban::subos::manifest::Intent::Create,
                                    effectiveRuntime)) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::Internal,
@@ -470,11 +470,11 @@ int create(const std::string& name, const fs::path& customDir,
     // before saying so. A creation that reports success and leaves a subos
     // that doctor immediately condemns is the failure mode this whole slice
     // exists to remove -- "it happened" and "it worked" must not look alike.
-    if (auto findings = manifest::validate(dir); !findings.empty()) {
+    if (auto findings = luban::subos::manifest::validate(dir); !findings.empty()) {
         std::string detail;
         for (const auto& f : findings) {
             if (!detail.empty()) detail += "; ";
-            detail += std::string(manifest::describe(f.kind));
+            detail += std::string(luban::subos::manifest::describe(f.kind));
             if (!f.detail.empty()) detail += " (" + f.detail + ")";
         }
         // Roll back to the state before the command: the registry entry first,
@@ -781,7 +781,7 @@ int new_from(const std::string& name, const fs::path& customDir,
     } else {
         // ── local fork path: source is an existing subos by name ──────
         if (reject_unrouted_domain_(fromSpec, "forking", stream)) return 1;
-        baseDir = subos::HomeView{p.homeDir}.instance(fromSpec);
+        baseDir = luban::subos::HomeView{p.homeDir}.instance(fromSpec);
         if (!fs::is_directory(baseDir)) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::NotFound,
@@ -813,7 +813,7 @@ int new_from(const std::string& name, const fs::path& customDir,
         // design part 2 §2.6): refused before anything is fetched.
         if (auto m = manifest.is_object() ? manifest.find("min_client") : manifest.end();
             !manifest.is_discarded() && manifest.is_object() && m != manifest.end() && m->is_string()) {
-            const auto order = policy::compare_client_versions(Info::VERSION, m->get<std::string>());
+            const auto order = luban::subos::policy::compare_client_versions(Info::VERSION, m->get<std::string>());
             if (!order || *order < 0) {
                 stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
                     .message = std::format("{} needs xlings >= {}, this is {}", fromSpec, m->get<std::string>(),
@@ -852,7 +852,7 @@ int new_from(const std::string& name, const fs::path& customDir,
         return rc;
     }
 
-    auto dstDir = customDir.empty() ? (subos::HomeView{p.homeDir}.instance(name)) : customDir;
+    auto dstDir = customDir.empty() ? (luban::subos::HomeView{p.homeDir}.instance(name)) : customDir;
 
     // Overlay base content on top — workspace (.xlings.json), any
     // templates/static files. We re-issue create()'s file writes
@@ -883,16 +883,16 @@ int new_from(const std::string& name, const fs::path& customDir,
     // content that was just copied in, envs included.
     if (!subosCfg.contains("workspace"))
         subosCfg["workspace"] = nlohmann::json::object();
-    if (!manifest::validate_block(subosCfg).empty()) {
-        auto forkRuntime = manifest::runtime_for(
-            dstDir, subosCfg, manifest::Intent::Create, runtime,
+    if (!luban::subos::manifest::validate_block(subosCfg).empty()) {
+        auto forkRuntime = luban::subos::manifest::runtime_for(
+            dstDir, subosCfg, luban::subos::manifest::Intent::Create, runtime,
             resolve_default_runtime().binding);
         auto forkAbi = runtime_abi_for(forkRuntime);
-        subosCfg[std::string(manifest::BLOCK)] = manifest::make_block({
+        subosCfg[std::string(luban::subos::manifest::BLOCK)] = luban::subos::manifest::make_block({
             .runtime    = std::move(forkRuntime),
             .by         = std::format("xlings {}", Info::VERSION),
             .hostGlibc  = platform::host_glibc_version(),
-            .intent     = manifest::Intent::Create,
+            .intent     = luban::subos::manifest::Intent::Create,
             .runtimeAbi = std::move(forkAbi),
         });
     }
@@ -903,7 +903,7 @@ int new_from(const std::string& name, const fs::path& customDir,
     // was accepted, and vanished. Say so at the moment it stops mattering.
     if (!runtime.empty()) {
         const auto effective =
-            manifest::parse(subosCfg).runtime;
+            luban::subos::manifest::parse(subosCfg).runtime;
         if (!effective.empty() && effective != runtime) {
             log::warn("--runtime {} ignored: '{}' inherits {} from its base, "
                       "which is what the payloads it just copied were built "

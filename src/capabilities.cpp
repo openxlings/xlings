@@ -26,7 +26,7 @@ import xlings.platform;
 import xlings.runtime.cancellation;
 import xlings.core.utf8;
 import luban.journal;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.core.subos.ports;
 
 namespace xlings::capabilities {
@@ -886,11 +886,11 @@ namespace xlings::capabilities {
 
 namespace {
 
-std::expected<subos::HomeView, std::string> scope_home_(std::string_view name) {
+std::expected<luban::subos::HomeView, std::string> scope_home_(std::string_view name) {
     const auto owner = subos::home_view();
     auto scope = home::domain_producer::read_scope(owner.home, name);
     if (!scope) return std::unexpected(scope.error());
-    return *scope ? subos::HomeView{(**scope).domain.physicalHome} : owner;
+    return *scope ? luban::subos::HomeView{(**scope).domain.physicalHome} : owner;
 }
 
 // `xlings subos ...` as a child of this process, its stdout and stderr

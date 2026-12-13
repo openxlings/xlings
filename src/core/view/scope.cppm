@@ -7,7 +7,7 @@ import xlings.core.view.declaration;
 // file a person declares it in, the directory commands write, and what it stacks on. Resolved in
 // one place from the command line, the environment and the project search; its layers, top down,
 // are `chain`. The paths of a project's state are said here and nowhere else
-// (tools/lint_scope_paths.sh); a home environment's are xlings.subos.home_view's.
+// (tools/lint_scope_paths.sh); a home environment's are luban.subos.home_view's.
 export namespace xlings::view {
 
 // A project's places (§5.3). A project has no name: what commands write is <root>/.xlings/.

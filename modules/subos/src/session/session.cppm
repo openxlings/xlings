@@ -2,8 +2,8 @@ export module xlings.subos.session;
 
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 
 // Sessions (design §12, §16): one running sandbox per instance, hosted by a
 // supervisor outside it.
@@ -63,8 +63,8 @@ Info info_from_json(const nlohmann::json& j);
 
 // The live session of an instance. A session.json whose supervisor is gone
 // is stale: it is removed, and the instance has no session.
-std::optional<Info> find(const HomeView& home, std::string_view instance);
-std::vector<Info> list(const HomeView& home);
+std::optional<Info> find(const luban::subos::HomeView& home, std::string_view instance);
+std::vector<Info> list(const luban::subos::HomeView& home);
 
 // ── Hosting ──────────────────────────────────────────────────────────
 
@@ -92,7 +92,7 @@ struct Launch {
     // The broker (xlings.subos.broker): set, the supervisor listens on
     // HomeView::broker_socket and runs what the policy allows with `exe`
     // (this client, on the host) in `broker_env`.
-    std::optional<policy::Policy> broker_policy;
+    std::optional<luban::subos::policy::Policy> broker_policy;
     std::vector<std::string> broker_exe;
     std::map<std::string, std::string> broker_env;
     // observe=full (design §22): every program executed in the sandbox is
@@ -133,18 +133,18 @@ inline constexpr std::string_view kLandlockRwEnv = "XLINGS_SESSION_LANDLOCK_RW";
 // process -- `xlings __session-supervise`, no terminal, its output the
 // instance's session.log, the Launch handed over on the channel at its input
 // -- and returns 0 once the session is ready, or kExitSetup.
-int host(const HomeView& home, Launch launch);
+int host(const luban::subos::HomeView& home, Launch launch);
 
 // The session in this process, to its end, `ready` told once whether it started: what a program
 // holding the Launch's functions itself runs on a thread of its own (a test's fixture with a root
 // view of its own making). `host` is the product's way in.
-int supervise_here(const HomeView& home, Launch launch, std::function<void(bool)> ready);
+int supervise_here(const luban::subos::HomeView& home, Launch launch, std::function<void(bool)> ready);
 
 // `xlings __session-supervise`: the Launch and the session's Info from the
 // channel at its input, `take_over` making the Launch's functions of its
 // `root_view`, then the session to its end; the caller is told once whether
 // it started.
-int supervise_started(const HomeView& home,
+int supervise_started(const luban::subos::HomeView& home,
                       const std::function<std::expected<void, std::string>(Launch&)>& take_over);
 
 // ── Joining ──────────────────────────────────────────────────────────
@@ -168,7 +168,7 @@ struct ExecResult {
 
 // Run a command in the live session of `instance`, with this process's
 // stdin/stdout/stderr.
-ExecResult join(const HomeView& home, std::string_view instance, const ExecRequest& request);
+ExecResult join(const luban::subos::HomeView& home, std::string_view instance, const ExecRequest& request);
 
 // A joined command's environment: the session's own, what the request
 // passed that the policy lets in (`pass`: names, `PREFIX*`), and SHELL as
@@ -178,7 +178,7 @@ std::map<std::string, std::string> joined_env(const std::map<std::string, std::s
 
 // Ask a live session to end (its supervisor ends the sandbox; the host door
 // ends it outright when the supervisor does not).
-bool stop(const HomeView& home, std::string_view instance);
+bool stop(const luban::subos::HomeView& home, std::string_view instance);
 
 // ── net=nat ──────────────────────────────────────────────────────────
 

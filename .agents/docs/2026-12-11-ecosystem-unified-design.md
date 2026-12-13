@@ -662,7 +662,9 @@ read    = ["${home}/Android/Sdk"]       # 默认：只读的 store 与系统的�
 | 代理的转发（`network`） | kit `subos` | `net=proxy` 是意图的一部分，钩子与会话都用 |
 | 唯一的入口 `prepare(策略, 家, 能力, 调用) → {规格, 命令, 环境, pasta, 代理}` 与经 `luban.confine` 的启动 | kit `subos` | "源码里只有一处组装沙箱" |
 | 会话：监督者、broker、线路、`Launch`、session-init；局面（`situation`） | 暂留 `modules/subos` | xlings 的 `subos use/exec/start` 今天还用它们；移进 `luban/env` 会让 `src/` 导入 `luban.*`。随会话命令移到 `luban`（R8，X4）一起移 |
-| 实例模型与清单、宿主之门的客户端、外部程序表、标准加载器、图形与 GPU 的事实、根的视图 | 留在 xlings | 关于"包"与"系统"的知识，kit 的准入规则（R1）不收 |
+| 实例的模型与 home 的视图（`model`、`roles`、`home_view`、`ports`）、清单（`manifest`）、对外的身份（`persona`） | kit `subos`（D68，X9 的 Y1） | xlings 与 Luban 都读写同一个实例目录；不知道"包"与"机器" |
+| 宿主之门的客户端、外部程序表 | base 的 kit（D68，X9 的 Y4） | 两边都问宿主 |
+| 标准加载器、图形与 GPU 的事实、根的视图 | Luban（D68，X9 的 Y3） | 关于"系统"的知识，kit 的准入规则（R1）不收 |
 
 kit 的包名是 `luban.suboskit`（模块 `luban.subos.*`）：与 `modules/subos` 的包同名会触发 UP-C2（§26.6），与
 `luban.i18nkit` 同样处理，上游修好后改回。
@@ -2705,6 +2707,8 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | 导出点一（B0–B2、X6a） | 未开始 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
 | X3g | 声明先于选择完成（`SCOPE-PIN-PRECEDENCE`）；事务未开始 |
+| X8 | 完成（#769，D67）：下载放在 `downloads/<sha256>/<名字>`（没有摘要的放在 `url-<地址的摘要>`），旧版放在 `runtimedir/<名字>` 的归档按摘要相符照常使用；`DOWNLOAD-BY-CONTENT` |
+| X9 | Y1 的一部分完成：SubOS 的模型（`home_view`、`model`、`roles`、`ports`、`persona`、`manifest`、`policy`、`policy_store`）移进 base 的 kit `subos`（包 `luban.suboskit`，模块 `luban.subos.*`，读写文件经 `mcpplibs.os`），xlings 与 Luban 都从 base 引用它，`luban/DEPENDENCIES.toml` 不再列这些模块。kit 的包名按 §5.8 是 `luban.suboskit`（UP-C2）。余下：Luban 的 `store`、`session` 经 `Port`，以及 Y2–Y5 |
 | X3b、X3c、X3e、X3f、X3h、X3i、X4、X5、J3 到 J8、DM1 到 DM7、L、K、N1、I | 未开始 |
 
 **主线。** 按关键路径，每段一个 checkpoint、一次 CI：

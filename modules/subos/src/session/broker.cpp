@@ -3,8 +3,8 @@ module xlings.subos.broker;
 import std;
 import nlohmann.json;
 import luban.journal;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 import mcpplibs.os;
 import xlings.platform;
 import xlings.subos.door;
@@ -21,7 +21,7 @@ Classified classify(std::span<const std::string> argv, std::string_view instance
     for (std::size_t i = 1; i < argv.size(); ++i)
         if (!argv[i].empty() && argv[i][0] != '-') positional.push_back(argv[i]);
     auto op = [&](std::string kind, std::string target) {
-        return policy::Op{ .kind = std::move(kind), .target = std::move(target), .from_inside = true,
+        return luban::subos::policy::Op{ .kind = std::move(kind), .target = std::move(target), .from_inside = true,
                            .instance = std::string(instance) };
     };
 
@@ -88,17 +88,17 @@ Classified classify(std::span<const std::string> argv, std::string_view instance
     return c;
 }
 
-policy::Decision decide(const policy::Policy& p, const Classified& c) {
-    if (c.touch == situation::Touch::Read) return {policy::Action::Allow, "read-only"};
-    policy::Decision worst{policy::Action::Allow, "this instance's own state"};
+luban::subos::policy::Decision decide(const luban::subos::policy::Policy& p, const Classified& c) {
+    if (c.touch == situation::Touch::Read) return {luban::subos::policy::Action::Allow, "read-only"};
+    luban::subos::policy::Decision worst{luban::subos::policy::Action::Allow, "this instance's own state"};
     for (const auto& op : c.ops) {
-        auto d = policy::decide(p, op);
+        auto d = luban::subos::policy::decide(p, op);
         if (static_cast<int>(d.action) > static_cast<int>(worst.action)) worst = std::move(d);
     }
     return worst;
 }
 
-Verdict judge(const HomeView& home, const policy::Policy& p, std::string_view instance,
+Verdict judge(const luban::subos::HomeView& home, const luban::subos::policy::Policy& p, std::string_view instance,
               std::span<const std::string> argv, std::string_view where) {
     Verdict v;
     if (argv.empty()) {
@@ -110,22 +110,22 @@ Verdict judge(const HomeView& home, const policy::Policy& p, std::string_view in
     const auto cls = classify(argv, instance);
     auto d = decide(p, cls);
     v.event = {{"event", "decision"}, {"program", argv[0]}, {"argc", argv.size()},
-               {"action", std::string(policy::to_string(d.action))}, {"reason", d.reason}};
-    if (cls.touch == situation::Touch::Home) d.action = policy::Action::Deny;
+               {"action", std::string(luban::subos::policy::to_string(d.action))}, {"reason", d.reason}};
+    if (cls.touch == situation::Touch::Home) d.action = luban::subos::policy::Action::Deny;
     // Deny by default: the broker runs, as the owner, only what changes this
     // instance on its behalf. Anything else -- what the client runs locally,
     // or never heard of -- is refused here, whoever sent it: a process inside
     // can talk to the socket without the client.
     if (cls.touch == situation::Touch::Read) {
-        d.action = policy::Action::Deny;
+        d.action = luban::subos::policy::Action::Deny;
         d.reason = std::format("`{}` is not something the broker runs; it runs inside the system", argv[0]);
     }
-    if (d.action == policy::Action::Deny) {
+    if (d.action == luban::subos::policy::Action::Deny) {
         v.error = "E_PERMISSION: " + d.reason;
         if (!d.owner_command.empty()) v.hint = std::format("{}: {}", where, d.owner_command);
         return v;
     }
-    if (d.action == policy::Action::Ask) {
+    if (d.action == luban::subos::policy::Action::Ask) {
         // A request that could not be recorded is said so, never "waiting"
         // for one nobody can see (part 2 J41).
         auto queued = enqueue(home, instance, argv, d.reason);
@@ -148,7 +148,7 @@ Verdict judge(const HomeView& home, const policy::Policy& p, std::string_view in
 
 // ── queue ────────────────────────────────────────────────────────────
 
-std::expected<std::string, std::string> enqueue(const HomeView& home, std::string_view instance,
+std::expected<std::string, std::string> enqueue(const luban::subos::HomeView& home, std::string_view instance,
                                                 std::span<const std::string> argv, std::string_view reason) {
     std::random_device rd;
     const auto id = std::format("r{:06x}", rd() & 0xffffff);
@@ -165,7 +165,7 @@ std::expected<std::string, std::string> enqueue(const HomeView& home, std::strin
     return id;
 }
 
-std::vector<Request> pending(const HomeView& home, std::string_view instance) {
+std::vector<Request> pending(const luban::subos::HomeView& home, std::string_view instance) {
     std::vector<Request> out;
     std::error_code ec;
     const auto dir = home.requests_dir(instance);
@@ -183,7 +183,7 @@ std::vector<Request> pending(const HomeView& home, std::string_view instance) {
     return out;
 }
 
-std::optional<Request> take(const HomeView& home, std::string_view instance, std::string_view id) {
+std::optional<Request> take(const luban::subos::HomeView& home, std::string_view instance, std::string_view id) {
     for (auto& r : pending(home, instance)) {
         if (r.id != id) continue;
         std::error_code ec;

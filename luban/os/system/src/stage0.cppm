@@ -1,7 +1,7 @@
 export module luban.stage0;
 
 import std;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 // Stage-0 (design part 2 §8.2): xlings as the first process of a machine
 // whose root is a SubOS -- the kernel's `init=<home>/boot/xlings-init`.
@@ -20,7 +20,7 @@ import xlings.subos.home_view;
 //
 // Before any home or Config is read: at this point /proc is not mounted, so
 // nothing that finds a home by its executable could.
-namespace luban::stage0 { using xlings::subos::HomeView; }
+namespace luban::stage0 { using luban::subos::HomeView; }
 
 export namespace luban::stage0 {
 

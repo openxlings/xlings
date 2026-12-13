@@ -7,7 +7,7 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.core.config;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 
 import mcpplibs.mtest;
 
@@ -60,7 +60,7 @@ end
 
 Json block_(const tk::Home& home) {
     const auto doc = Json::parse(tk::read_file(home.dir() / "subos" / "default" / ".xlings.json"));
-    return doc.value(std::string(xlings::subos::manifest::BLOCK), Json::object());
+    return doc.value(std::string(luban::subos::manifest::BLOCK), Json::object());
 }
 
 }  // namespace
@@ -82,7 +82,7 @@ E2E VersionDeclared__ARebindToAVersionLineDeclaresWhatItResolvedTo{"VersionDecla
     expect(eq(block.value("runtime_request", ""), "glibc@~2.44")) << block.dump(2);
     expect(ne(out.find("now declares glibc@2.44.3 (asked glibc@~2.44)"), std::string::npos)) << out;
     // The view serves the declared version.
-    expect(eq(xlings::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3"));
+    expect(eq(luban::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3"));
 
 }};
 
@@ -90,12 +90,12 @@ E2E VersionDeclared__AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServe
     auto home = home_("version-declared-format");
     const auto installed = home.xlings({"install", "glibc@2.44.3", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
-    expect(fatal(eq(xlings::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3")));
+    expect(fatal(eq(luban::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3")));
     // What `subos runtime glibc@2.44` used to write: the request, a version
     // the store does not have, while the view serves 2.44.3.
     const auto manifest = home.dir() / "subos" / "default" / ".xlings.json";
     auto doc = Json::parse(tk::read_file(manifest));
-    doc[std::string(xlings::subos::manifest::BLOCK)]["runtime"] = "glibc@2.44";
+    doc[std::string(luban::subos::manifest::BLOCK)]["runtime"] = "glibc@2.44";
     tk::write_file(manifest, doc.dump(2));
 
     const auto fix = home.xlings({"self", "doctor", "--fix", "-y"});

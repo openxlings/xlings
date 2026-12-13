@@ -1,4 +1,4 @@
-export module xlings.subos.model;
+export module luban.subos.model;
 
 import std;
 
@@ -6,7 +6,7 @@ import std;
 // an agent typed resolves to an instance, and what to suggest when it does
 // not. Works on names alone, so it is tested without a home and shared by
 // every surface that resolves one (use, exec, start, remove, the interface).
-export namespace xlings::subos::model {
+export namespace luban::subos::model {
 
 struct NameResolution {
     std::string selected;               // empty when nothing was chosen
@@ -49,9 +49,9 @@ std::optional<std::filesystem::path> inside_to_root(const std::filesystem::path&
 // "90", "90s", "10m", "2h" -> seconds; nullopt for anything else.
 std::optional<long long> parse_duration(std::string_view text);
 
-}  // namespace xlings::subos::model
+}  // namespace luban::subos::model
 
-namespace xlings::subos::model {
+namespace luban::subos::model {
 
 namespace {
 
@@ -188,4 +188,4 @@ std::optional<long long> parse_duration(std::string_view text) {
     return n * mult;
 }
 
-}  // namespace xlings::subos::model
+}  // namespace luban::subos::model

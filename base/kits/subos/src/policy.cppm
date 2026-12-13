@@ -1,4 +1,4 @@
-export module xlings.subos.policy;
+export module luban.subos.policy;
 
 import std;
 import nlohmann.json;
@@ -11,7 +11,7 @@ import nlohmann.json;
 // the sandbox that actually runs. This module holds the TYPES and the values
 // every layer starts from; reading policy.json, merging and decide() build on
 // them.
-export namespace xlings::subos::policy {
+export namespace luban::subos::policy {
 
 enum class Preset {
     Legacy,    // an instance nobody declared a policy for: today's behaviour
@@ -257,4 +257,4 @@ struct Decision {
 // (for the answer that counts) call THIS, with the same policy file.
 Decision decide(const Policy& p, const Op& op);
 
-}  // namespace xlings::subos::policy
+}  // namespace luban::subos::policy

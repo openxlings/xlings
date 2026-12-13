@@ -35,10 +35,10 @@ base = [
 shared = [
     "xlings.subos.root_etc", "xlings.subos.rootfs", "xlings.subos.boot", "xlings.subos.root_check",
     "xlings.subos.library_cache", "xlings.subos.edition",
-    "xlings.subos.home_view", "xlings.subos.located",
+    "xlings.subos.located",
     "xlings.image",
     "xlings.carrier", "xlings.carrier.*",
-    "xlings.subos.tools", "xlings.subos.ports",
+    "xlings.subos.tools",
     "xlings.subos.door",
 ]
 
@@ -54,16 +54,6 @@ shared = [
 "luban/host/luban-os" = ["base", "shared"]
 "luban/apps"       = ["base", "shared"]
 "luban/tests"      = ["base", "shared"]
-
-[[migrating]]
-module = "xlings.subos.policy"
-where = ["luban/os/service", "luban/host/luban-os", "luban/tests"]
-to = "Port capabilities policy_get and policy_set (xlings implements them)"
-
-[[migrating]]
-module = "xlings.subos.policy_store"
-where = ["luban/os/service", "luban/host/luban-os", "luban/tests"]
-to = "Port capabilities policy_get and policy_set"
 
 [[migrating]]
 module = "xlings.subos.session"

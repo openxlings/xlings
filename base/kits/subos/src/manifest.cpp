@@ -1,10 +1,10 @@
-module xlings.subos.manifest;
+module luban.subos.manifest;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
+import mcpplibs.os;
 
-namespace xlings::subos::manifest {
+namespace luban::subos::manifest {
 
 std::string family_of(std::string_view runtime, std::string_view arch) {
     const auto at   = runtime.find('@');
@@ -153,7 +153,9 @@ std::optional<nlohmann::json> read_document(const fs::path& subosDir) {
     std::error_code ec;
     if (!fs::exists(path, ec) || ec) return std::nullopt;
     try {
-        auto content = platform::read_file_to_string(path.string());
+        auto read = mcpplibs::os::fs::read(path);
+        if (!read) return std::nullopt;
+        const std::string& content = *read;
         auto parsed  = nlohmann::json::parse(content, nullptr, false);
         if (parsed.is_discarded() || !parsed.is_object()) return std::nullopt;
         return parsed;

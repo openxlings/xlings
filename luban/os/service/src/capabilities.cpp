@@ -7,7 +7,7 @@ import xlings.platform.target;
 import openhal;
 import openhal.host;
 import luban.service.port;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 
 namespace luban::service {
 
@@ -167,7 +167,7 @@ fs::path luban_os_app(const fs::path& home) {
     // Beside luban (a release, a test home), or where `xlings install
     // luban-os` puts it: a program of the home's active SubOS.
     for (const auto& p : {xlings::platform::get_executable_path().parent_path() / name, home / "bin" / name,
-                          xlings::subos::HomeView{home}.instance("current") / "bin" / name})
+                          luban::subos::HomeView{home}.instance("current") / "bin" / name})
         if (fs::exists(p, ec)) return p;
     return {};
 }

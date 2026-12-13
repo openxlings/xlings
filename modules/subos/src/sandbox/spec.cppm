@@ -2,8 +2,8 @@ export module xlings.subos.spec;
 
 import std;
 import nlohmann.json;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import luban.subos.home_view;
+import luban.subos.policy;
 
 // What a sandbox is, as data (design §16). xlings.confine compiles a policy
 // and the host's capabilities into one (part 3 §6.2).
@@ -55,7 +55,7 @@ struct Unmet {
     std::string dimension;   // "fs", "pid", "net", "identity", ...
     std::string reason;
     std::string fix;         // least-privilege remedy, a command when there is one
-    policy::Need need { policy::Need::Should };
+    luban::subos::policy::Need need { luban::subos::policy::Need::Should };
 };
 
 struct Request {

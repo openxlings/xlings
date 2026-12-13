@@ -4,8 +4,8 @@ import std;
 import luban.hostdoor;
 import luban.hostdoor.host;
 import mcpplibs.os;
-import xlings.subos.home_view;
-import xlings.subos.ports;
+import luban.subos.home_view;
+import luban.subos.ports;
 import xlings.subos.tools;
 import xlings.platform;
 
@@ -31,9 +31,9 @@ bool agent_mode() {
 
 }  // namespace
 
-void add_environment_verbs(hd::Provider& provider, const Ports& ports) {
+void add_environment_verbs(hd::Provider& provider, const luban::subos::Ports& ports) {
     provider.offer("tool", [ports](hd::Request& r) {
-        const HomeView home{fs::path(r.args.value("home", std::string()))};
+        const luban::subos::HomeView home{fs::path(r.args.value("home", std::string()))};
         json found = json::array();
         for (auto const& f : tools::candidates(r.args.value("name", std::string()), home, ports))
             found.push_back(json{{"tool", f.tool}, {"bin", f.bin.string()}, {"source", std::string(tools::to_string(f.source))}});
@@ -138,7 +138,7 @@ bool rights_without_question() {
     return a && a.value.value("without_question", false);
 }
 
-int elevate(const HomeView& home, const std::vector<std::string>& argv, std::string_view purpose) {
+int elevate(const luban::subos::HomeView& home, const std::vector<std::string>& argv, std::string_view purpose) {
     auto a = client().call("elevate", json{{"argv", argv}, {"purpose", std::string(purpose)},
                                             {"log", (home.home / "logs" / "elevation.ndjson").string()},
                                             {"ask", !agent_mode()}});
@@ -146,7 +146,7 @@ int elevate(const HomeView& home, const std::vector<std::string>& argv, std::str
     return a.value.value("exit", kNobodyToAsk);
 }
 
-std::vector<tools::Found> tool(std::string_view name, const HomeView& home, const Ports& ports) {
+std::vector<tools::Found> tool(std::string_view name, const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     if constexpr (!os::is_image) return tools::candidates(name, home, ports);
     std::vector<tools::Found> out;
     auto a = client().call("tool", json{{"name", std::string(name)}, {"home", home.home.string()}});
@@ -161,7 +161,7 @@ std::vector<tools::Found> tool(std::string_view name, const HomeView& home, cons
     return out;
 }
 
-std::optional<tools::Found> first_tool(std::string_view name, const HomeView& home, const Ports& ports) {
+std::optional<tools::Found> first_tool(std::string_view name, const luban::subos::HomeView& home, const luban::subos::Ports& ports) {
     auto all = tool(name, home, ports);
     if (all.empty()) return std::nullopt;
     return all.front();

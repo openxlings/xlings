@@ -6,7 +6,7 @@
 // The module deliberately takes paths and a resolver instead of reaching for
 // Config, so everything here runs without a home on disk.
 import std;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 import nlohmann.json;
 import xlings.subos.userdata;
 
@@ -15,7 +15,7 @@ import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace m = xlings::subos::manifest;
+namespace m = luban::subos::manifest;
 namespace fs = std::filesystem;
 
 namespace {

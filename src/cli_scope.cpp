@@ -11,8 +11,8 @@ import xlings.core.log;
 import xlings.core.diag;
 import xlings.platform;
 import xlings.core.subos.root;
-import xlings.subos.roles;
-import xlings.subos.home_view;
+import luban.subos.roles;
+import luban.subos.home_view;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
 
@@ -50,7 +50,7 @@ int project_refusal_(const std::vector<std::string>& words) {
     const auto& base = Config::project_base();
     if (base.kind != view::Base::Kind::Named) return -1;
     std::error_code ec;
-    if (!std::filesystem::is_directory(subos::HomeView{Config::paths().homeDir}.instance(base.name), ec)) {
+    if (!std::filesystem::is_directory(luban::subos::HomeView{Config::paths().homeDir}.instance(base.name), ec)) {
         diag::emit({
             .code    = "xim.subos_absent",
             .summary = std::format("subos '{}', this project's base, does not exist", base.name),
@@ -61,7 +61,7 @@ int project_refusal_(const std::vector<std::string>& words) {
         });
         return 1;
     }
-    if (::xlings::subos_root::kind_of(Config::paths().homeDir, base.name) == ::xlings::subos::roles::Kind::Rootfs) {
+    if (::xlings::subos_root::kind_of(Config::paths().homeDir, base.name) == ::luban::subos::roles::Kind::Rootfs) {
         diag::emit({
             .code    = "scope.base_not_overlay",
             .summary = std::format("'{}' is a Luban system; a project stacks only on an overlay environment", base.name),
@@ -83,8 +83,8 @@ int environment_refusal_(const std::vector<std::string>& words) {
     if (words.empty() || !acts.contains(words.front())) return -1;
     std::optional<std::filesystem::path> environment;
     for (std::size_t i = 0; i < words.size(); ++i) {
-        if (words[i] == "--subos" && i + 1 < words.size()) environment = subos::HomeView{Config::paths().homeDir}.instance(words[i + 1]);
-        else if (words[i].starts_with("--subos=")) environment = subos::HomeView{Config::paths().homeDir}.instance(words[i].substr(8));
+        if (words[i] == "--subos" && i + 1 < words.size()) environment = luban::subos::HomeView{Config::paths().homeDir}.instance(words[i + 1]);
+        else if (words[i].starts_with("--subos=")) environment = luban::subos::HomeView{Config::paths().homeDir}.instance(words[i].substr(8));
         else if ((words[i] == "-g" || words[i] == "--global") && !environment) environment = Config::global_subos_dir();
     }
     const auto broken = Config::environment_declaration_error(environment);

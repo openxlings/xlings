@@ -14,10 +14,10 @@ import luban.vm;
 import luban.term;
 import opensal;
 import opensal.wire;
-import xlings.subos.home_view;
+import luban.subos.home_view;
 import xlings.subos.located;
-import xlings.subos.policy_store;
-import xlings.subos.policy;
+import luban.subos.policy_store;
+import luban.subos.policy;
 import xlings.subos.root_etc;
 import luban.service.archive;
 import xlings.libs.sha512;
@@ -200,7 +200,7 @@ opensal::Size App::device_size_(int w, int h) const {
 }
 
 ClipboardGrant App::clipboard_grant(const std::string& name) const {
-    auto p = xlings::subos::policy_store::read(xlings::subos::HomeView{home}, name);
+    auto p = luban::subos::policy_store::read(luban::subos::HomeView{home}, name);
     if (!p) return {};
     if (!*p) return {.copy = true, .paste = true};
     return {.copy = (*p)->grants.contains("clipboard"), .paste = (*p)->grants.contains("clipboard-paste")};
@@ -209,13 +209,13 @@ ClipboardGrant App::clipboard_grant(const std::string& name) const {
 // Its sound out to this computer (design 2026-10-20 §20.1): the `audio`
 // grant; a system from before policies has it.
 bool App::sound_grant(const std::string& name) const {
-    auto p = xlings::subos::policy_store::read(xlings::subos::HomeView{home}, name);
+    auto p = luban::subos::policy_store::read(luban::subos::HomeView{home}, name);
     if (!p) return false;
     return !*p || (*p)->grants.contains("audio");
 }
 
 bool App::gpu_grant(const std::string& name) const {
-    auto p = xlings::subos::policy_store::read(xlings::subos::HomeView{home}, name);
+    auto p = luban::subos::policy_store::read(luban::subos::HomeView{home}, name);
     return p && *p && (*p)->grants.contains("gpu");
 }
 
@@ -234,11 +234,11 @@ void App::close_display() {
 
 fs::path App::luban_binary(const std::string& name) const {
     std::error_code ec;
-    if (std::ifstream in(xlings::subos::HomeView{home}.instance_file(name)); in) {
+    if (std::ifstream in(luban::subos::HomeView{home}.instance_file(name)); in) {
         const auto doc = nlohmann::json::parse(in, nullptr, false);
         if (doc.is_object() && doc.value("carrier", std::string("local")) != "local") return fs::path("/xlings/bin/luban");
     }
-    if (const auto at = xlings::subos::locate(xlings::subos::HomeView{home}, name); at.domain)
+    if (const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name); at.domain)
         return fs::is_regular_file(at.home.home / "bin" / "luban", ec) ? at.logical / "bin" / "luban" : fs::path{};
     for (const auto& p : {platform::get_executable_path().parent_path() / "luban", home / "bin" / "luban"})
         if (fs::is_regular_file(p, ec)) return p;

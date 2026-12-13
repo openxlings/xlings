@@ -7,9 +7,9 @@ import xlings.test.support;
 import nlohmann.json;
 import xlings.core.clipboard;
 import xlings.subos.broker;
-import xlings.subos.policy;
-import xlings.subos.policy_store;
-import xlings.subos.home_view;
+import luban.subos.policy;
+import luban.subos.policy_store;
+import luban.subos.home_view;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -19,7 +19,7 @@ namespace os = mcpplibs::os;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
-namespace pol = xlings::subos::policy;
+namespace pol = luban::subos::policy;
 
 UTest Clipboard__ThroughTheTerminalIsOsc52WithBase64{"Clipboard.ThroughTheTerminalIsOsc52WithBase64", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
     expect(eq(xlings::clipboard::osc52("hello"), "\x1b]52;c;aGVsbG8=\x07"));
@@ -45,17 +45,17 @@ UTest Clipboard__TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichCl
     // A policy file without the clipboard grants is readable by the clients
     // before them; one with them says it needs the client that knows them.
     auto home = tk::Home::isolated("clipboard-policy");
-    const xlings::subos::HomeView view{home.dir()};
-    expect(fatal(static_cast<bool>(xlings::subos::policy_store::write(view, "plain", pol::preset(pol::Preset::Private)))));
+    const luban::subos::HomeView view{home.dir()};
+    expect(fatal(static_cast<bool>(luban::subos::policy_store::write(view, "plain", pol::preset(pol::Preset::Private)))));
     auto plain = nlohmann::json::parse(tk::read_file(view.policy_file("plain")));
     expect(eq(plain["min_client"], std::string(pol::kPolicyMinClient)));
-    expect(fatal(static_cast<bool>(xlings::subos::policy_store::write(view, "granted", p))));
+    expect(fatal(static_cast<bool>(luban::subos::policy_store::write(view, "granted", p))));
     auto granted = nlohmann::json::parse(tk::read_file(view.policy_file("granted")));
     expect(eq(granted["min_client"], std::string(pol::kClipboardMinClient)));
     // desktop-control (Luban OS design 2026-10-24 §3.4): explicit too, and newer.
     expect(!static_cast<bool>(pol::legacy().grants_allowed.contains("desktop-control")));
     p.grants.insert("desktop-control");
-    expect(fatal(static_cast<bool>(xlings::subos::policy_store::write(view, "driven", p))));
+    expect(fatal(static_cast<bool>(luban::subos::policy_store::write(view, "driven", p))));
     expect(eq(nlohmann::json::parse(tk::read_file(view.policy_file("driven")))["min_client"], std::string(pol::kDesktopControlMinClient)));
 }};
 

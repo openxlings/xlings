@@ -1,12 +1,12 @@
-module xlings.subos.policy_store;
+module luban.subos.policy_store;
 
 import std;
 import nlohmann.json;
-import xlings.platform;
-import xlings.subos.home_view;
-import xlings.subos.policy;
+import mcpplibs.os;
+import luban.subos.home_view;
+import luban.subos.policy;
 
-namespace xlings::subos::policy_store {
+namespace luban::subos::policy_store {
 
 namespace {
 
@@ -22,7 +22,7 @@ std::expected<std::optional<nlohmann::json>, std::string> read_document(const fs
     if (ec) return std::unexpected(path.string() + ": " + ec.message());
     if (!fs::is_regular_file(status))
         return std::unexpected(path.string() + ": policy must be a regular file, not a symlink or directory -- refusing to enter");
-    auto read = platform::read_file(path);
+    auto read = mcpplibs::os::fs::read(path);
     if (!read) return std::unexpected(path.string() + ": cannot read policy -- refusing to enter");
     const std::string& text = *read;
     auto doc = nlohmann::json::parse(text, nullptr, false);
@@ -90,11 +90,8 @@ std::expected<void, std::string> write(const HomeView& home, std::string_view in
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
     if (ec) return std::unexpected("cannot create " + path.parent_path().string() + ": " + ec.message());
-    try {
-        platform::write_file_atomic(path.string(), doc.dump(2) + '\n');
-    } catch (const std::exception& error) {
-        return std::unexpected(error.what());
-    }
+    if (auto written = mcpplibs::os::fs::write_atomic(path, doc.dump(2) + '\n'); !written)
+        return std::unexpected(written.error().message());
     return {};
 }
 
@@ -135,4 +132,4 @@ effective(const HomeView& home, std::string_view instance,
     return policy::apply(std::move(p), overrides);
 }
 
-}  // namespace xlings::subos::policy_store
+}  // namespace luban::subos::policy_store
