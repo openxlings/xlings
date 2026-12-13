@@ -27,8 +27,8 @@ import luban.subos.caps;
 import luban.subos.ports;
 import luban.subos.spec;
 import luban.subos.std_loader;
-import xlings.confine.provider;
-import xlings.confine;
+import luban.subos.backend.provider;
+import luban.subos.backend;
 import luban.subos.network;
 import luban.subos.session;
 import luban.subos.door.worker;
@@ -677,7 +677,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         }
         if (luban::platform::on_linux())
             request.preferred = fence ? luban::subos::spec::Backend::Landlock : luban::subos::spec::Backend::Bwrap;
-        auto compiled = xlings::confine::compile(p, home, capabilities, request);
+        auto compiled = luban::subos::backend::compile(p, home, capabilities, request);
         if (!compiled) {
             std::string reason = "Lua worker isolation unavailable";
             for (const auto& missing : compiled.error().missing)
@@ -878,7 +878,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             // runtime, from a pure function with its own fixtures.
             for (const auto& mount : runtime_mounts)
                 sandbox.mounts.push_back(mount);
-            command = xlings::confine::provider::bwrap_argv(sandbox);
+            command = luban::subos::backend::provider::bwrap_argv(sandbox);
         } else if (sandbox.backend == luban::subos::spec::Backend::Landlock) {
             // The fence the worker puts up before it reads anything
             // (worker_main): it writes its scratch, the devices, its hook
@@ -917,10 +917,10 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             // platform path, still an external worker with no in-process fallback.
             log::warn("Lua worker isolation is advisory on {}", capabilities.platform);
         }
-        auto env = xlings::confine::provider::process_env(sandbox, inherited);
+        auto env = luban::subos::backend::provider::process_env(sandbox, inherited);
         env.erase("XLINGS_BROKER_SOCKET");
         env.erase("XLINGS_SUBOS_MODE");
-        auto pasta = sandbox.net_nat ? xlings::confine::provider::pasta_args(sandbox, luban::subos::door::user_ids())
+        auto pasta = sandbox.net_nat ? luban::subos::backend::provider::pasta_args(sandbox, luban::subos::door::user_ids())
                                      : std::vector<std::string>{};
         const auto proxy_url = sandbox.net_proxy ? sandbox.proxy_url : std::string{};
         if constexpr (mcpplibs::os::is_openkal) {

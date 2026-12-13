@@ -77,6 +77,23 @@ xlings install      # installs what the project declares
 xmake build         # the project's toolchain is on PATH here
 ```
 
+## Isolation
+
+A project that writes `[isolation]` starts every program it runs confined (Linux):
+
+```toml
+[isolation]
+network = false          # default true
+write   = ["."]          # default: the project's directory
+read    = ["${home}/Android/Sdk"]
+```
+
+Its programs see the system's programs and the xlings home read-only, a `/home` and `/tmp` of
+their own, and only the paths named; the project's `.xlings/` stays read-only to them. Like
+`[vars]`, it takes effect at `xlings install`. Where nothing can enforce it (no usable bwrap, or
+macOS and Windows) the program does not start (`env.isolation_unavailable`); it never runs
+unconfined. A home environment's `subos/<name>/xlings.toml` declares it the same way.
+
 ## A project with a `.xlings.json`
 
 A project written for an older xlings has a `.xlings.json` that a person wrote. It

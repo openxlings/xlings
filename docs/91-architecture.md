@@ -13,16 +13,16 @@ modules/            linked into xlings, one per responsibility
   i18n/             xlings' words over base's i18n
   ui/               theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the environment over base's SubOS subsystem: intent, views, policy
-  confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
+  subos/            the environment over base's SubOS subsystem: user data, graphics
 apps/               programs on the host: gui
 src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
 ```
 
 What xlings and Luban OS both use is [base](https://github.com/luban-os/base) (modules `luban.*`,
 by git): the platform layer (`luban.platform`: every system header and call), the SubOS subsystem
-(`luban.subos.*`: an instance's model, a root's format, the sandbox's description and tools, sessions,
-images, carriers -- local, wsl2, vz), the host door, and the libraries (sha, elfread, http, runtime,
+(`luban.subos.*`: an instance's model, a root's format, the sandbox's description and tools, the
+light environment's kit -- intent, backends, selector, one start -- sessions, images, carriers -- local,
+wsl2, vz), the host door, and the libraries (sha, elfread, http, runtime,
 guard, journal, climodel, i18n, diag, testkit). [Luban OS](https://github.com/luban-os/luban) runs
 xlings and is not linked into it.
 
@@ -107,8 +107,7 @@ export.
 
 | Where | What |
 |---|---|
-| `modules/subos/src/` | `model/`, `policy/`, `intent/`, `sandbox/` (elevation, gpu) -- the rest of an instance is base's `luban.subos` (spec, caps, the tool table, network, a root's generations and library cache, sessions) |
-| `modules/confine/src/` | the backends, the selector, the platform matrix (from the backends' own probes) |
+| `modules/subos/src/` | `model/` (user data), `sandbox/` (graphics, gpu) -- the rest of an instance is base's `luban.subos` (spec, caps, the tool table, network, the kit with its intent, backends and platform matrix, a root's generations and library cache, sessions) |
 | `src/core/subos/` | the `subos` commands: lifecycle, carrier routing, exec, config, audit, `root/` (projection, rollback, boot, export, pack) |
 | `src/core/xim/` | resolver, downloader, installer, catalog, indexes |
 | `src/core/xvm/` | version database, workspace, shims |

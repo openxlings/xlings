@@ -2,6 +2,11 @@ module xlings.core.xvm.shim;
 
 import std;
 import xlings.core.view.vars;
+import xlings.core.view.isolation;
+import luban.subos.kit;
+import luban.subos.caps;
+import luban.subos.ports;
+import luban.subos.home_view;
 import xlings.core.view.scope;
 import nlohmann.json;
 import xlings.core.config;
@@ -493,6 +498,11 @@ std::optional<std::string> merge_shim_env_value(const std::string& expanded,
     return expanded + luban::platform::path_separator() + existing;
 }
 
+// The scope's declared isolation (XT-20 to XT-22), read once the program's scope is known (its
+// variables applied): what an environment's program starts under. Unset for a name the scope does
+// not claim (the host's program runs as it is).
+std::optional<std::expected<std::optional<luban::subos::kit::Environment>, std::string>> gIsolation_;
+
 std::optional<std::string> setup_envs(const VData& vdata,
                 const std::string& resolved_path,
                 const std::string& xlings_home,
@@ -568,6 +578,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
                 .actions = {{"take the declaration", "xlings install"}},
             });
     view::vars::apply(view::vars::table());
+    gIsolation_ = view::isolation::taken();
     return std::nullopt;
 }
 
@@ -723,7 +734,10 @@ void report_passthrough_(const std::string& program_name,
 // (.bat, .cmd) can only be run by cmd.exe, so an argument that interpreter
 // would read as syntax is refused with its reason rather than escaped: `%`
 // has no escape on a command line.
+std::optional<int> confined_(const std::vector<std::string>& args, std::string_view shown);
+
 int run_windows_(std::vector<std::string> args) {
+    if (auto confined = confined_(args, args.front())) return *confined;
     // A file without a suffix beside one with it (a payload's POSIX script
     // `bin/gcc` next to `bin/gcc.exe`) is not what Windows runs: cmd.exe
     // used to pick the suffixed one, so the program is the same here.
@@ -742,7 +756,48 @@ int run_windows_(std::vector<std::string> args) {
 
 // The shim becomes the program it routes to, keeping its process (POSIX). An image cannot replace
 // itself with another program: it runs the program and passes its status on, as Windows does.
+// An environment that declares isolation starts its program through the light environment's kit,
+// or not at all (XT-22); inside one, no second layer (ENV-LAYER-ONLY). nullopt: start it as it is.
+std::optional<int> confined_(const std::vector<std::string>& args, std::string_view shown) {
+    if (!gIsolation_) return std::nullopt;
+    const auto& taken = *gIsolation_;
+    if (!taken) {
+        log::error("xlings: {} does not start: its scope's isolation could not be read ({})", shown, taken.error());
+        log::error("  hint: xlings install   (in the scope, to take its declaration again)");
+        return 1;
+    }
+    if (!*taken) return std::nullopt;
+    auto env = luban::platform::environment();
+    if (luban::subos::kit::inside(env)) return std::nullopt;
+    const luban::subos::HomeView home{Config::paths().homeDir};
+    const auto caps = luban::subos::caps::probe(home, luban::subos::Ports{});
+    std::error_code ec;
+    const auto cwd = std::filesystem::current_path(ec);
+    auto prepared = luban::subos::kit::prepare(**taken, home, caps, args, cwd.generic_string(), std::move(env));
+    if (!prepared) {
+        const auto& unmet = prepared.error().missing.front();
+        std::vector<diag::Action> actions{{"see what this machine can enforce", "xlings self doctor --isolation"}};
+        if (unmet.fix == "xlings install bwrap") actions.push_back({"install a sandbox backend", "xlings install bwrap"});
+        diag::emit({
+            .level   = diag::Level::Error,
+            .code    = "env.isolation_unavailable",
+            .summary = std::format("{} does not start: its scope declares an isolation nothing here can hold ({}{})",
+                                   shown, unmet.reason, unmet.fix.empty() ? std::string() : "; " + unmet.fix),
+            .actions = std::move(actions),
+        });
+        return 1;
+    }
+    log::debug("{} starts confined in {}", shown, (*taken)->name);
+    auto rc = luban::subos::kit::run(*prepared);
+    if (!rc) {
+        log::error("xlings: {} could not be started confined: {}", shown, rc.error());
+        return 1;
+    }
+    return *rc;
+}
+
 int become_or_run_(const std::vector<std::string>& args, std::string_view shown, int failed) {
+    if (auto confined = confined_(args, shown)) return *confined;
     if constexpr (mcpplibs::os::is_image) return luban::platform::run_argv(args);
     (void)luban::platform::become(args);
     // Returned: the exec failed.
@@ -752,6 +807,7 @@ int become_or_run_(const std::vector<std::string>& args, std::string_view shown,
 
 int exec_host_program_(const std::filesystem::path& host,
                        int argc, char* argv[]) {
+    gIsolation_.reset();   // the host's program, not the scope's
     auto hostStr = host.string();
     std::vector<std::string> args{hostStr};
     for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
@@ -1530,6 +1586,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             cmd += " ";
             cmd += luban::platform::shell_quote(arg);
         }
+        if (auto confined = confined_({"/bin/sh", "-c", cmd}, program_name)) return *confined;
         return luban::platform::exec(cmd);
     }
 

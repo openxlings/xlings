@@ -26,13 +26,6 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 9> kOwn{{
     {"default_index", "xim"},
 }};
 
-// Sections of the declaration chapter this xlings does not apply yet. Read and ignored, each
-// would change what a program sees without saying so ([isolation]: it would run unconfined), so
-// a file that writes one is not read (XT-23).
-constexpr std::array<std::pair<std::string_view, std::string_view>, 1> kNotYet{{
-    {"isolation", "a declared isolation starts every program confined"},
-}};
-
 Json to_json_(const toml::node& node) {
     if (const auto* table = node.as_table()) {
         Json out = Json::object();
@@ -195,6 +188,28 @@ std::expected<Declaration, std::string> read(const fs::path& file, Declares of) 
             d.settings["runners"] = to_json_(value);
             continue;
         }
+        // A declared isolation (XT-20): the paths its programs write and read, and whether they have
+        // the network; taken by `xlings install`, applied by the dispatch through the kit.
+        if (k == "isolation") {
+            const auto* table = value.as_table();
+            if (!table) return std::unexpected(std::format("{}: [isolation] is a table", where_(file, value)));
+            for (auto&& [name, v] : *table) {
+                const auto key = name.str();
+                if (key == "network") {
+                    if (!v.is_boolean())
+                        return std::unexpected(std::format("{}: network is true or false", where_(file, v)));
+                } else if (key == "write" || key == "read") {
+                    const auto* paths = v.as_array();
+                    if (!paths || !std::ranges::all_of(*paths, [](const toml::node& p) { return p.is_string(); }))
+                        return std::unexpected(std::format("{}: {} is a list of paths", where_(file, v), key));
+                } else {
+                    return std::unexpected(std::format("{}: '{}' is not a key of [isolation] (network, write, read)",
+                                                       where_(file, v), key));
+                }
+            }
+            d.settings["isolation"] = to_json_(value);
+            continue;
+        }
         if (const auto own = std::ranges::find(kOwn, k, &std::pair<std::string_view, std::string_view>::first);
             own != kOwn.end()) {
             if (k == "workspace") {
@@ -209,11 +224,6 @@ std::expected<Declaration, std::string> read(const fs::path& file, Declares of) 
             d.settings[std::string(own->second)] = to_json_(value);
             continue;
         }
-        if (const auto later = std::ranges::find(kNotYet, k, &std::pair<std::string_view, std::string_view>::first);
-            later != kNotYet.end())
-            return std::unexpected(std::format(
-                "{}: [{}] is not applied by this xlings ({}); a newer xlings reads it -- `xlings self update`, "
-                "or take the section out", where_(file, value), k, later->second));
         return std::unexpected(std::format("{}: '{}' is not a key xlings.toml has (docs/specs/xlings-toml.md)",
                                            where_(file, value), k));
     }

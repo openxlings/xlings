@@ -24,7 +24,9 @@ xlings install --from ./bundle gcc -y
 A package is `name`, `name@version`, `ns:name` (from the index named ns) or
 `local:name` (a recipe added with `xlings config --add-xpkg`). `xlings install`
 alone installs what the project's `xlings.toml` declares (`[workspace]`); outside a
-project, what the environment's `~/.xlings/subos/<name>/xlings.toml` declares.
+project, what the environment's `~/.xlings/subos/<name>/xlings.toml` declares. It also takes the
+declaration's `[vars]` and `[isolation]`: with `[isolation]` every program of the scope then starts
+confined (Linux), or not at all (`env.isolation_unavailable`).
 
 ## Reads, writes, network
 

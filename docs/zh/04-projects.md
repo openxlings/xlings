@@ -71,6 +71,22 @@ xlings install      # installs what the project declares
 xmake build         # the project's toolchain is on PATH here
 ```
 
+## 隔离
+
+项目写了 `[isolation]` 时，它运行的每个程序都在隔离中启动（Linux）：
+
+```toml
+[isolation]
+network = false          # default true
+write   = ["."]          # default: the project's directory
+read    = ["${home}/Android/Sdk"]
+```
+
+程序只读地看到系统的程序与 xlings home，有自己的 `/home` 与 `/tmp`，以及所列的路径；项目的 `.xlings/`
+对它只读。与 `[vars]` 相同，它在 `xlings install` 时生效。机器上没有能强制它的后端时（没有可用的 bwrap，或在
+macOS、Windows 上），程序不启动（`env.isolation_unavailable`），不会不加隔离地运行。home 的环境在
+`subos/<name>/xlings.toml` 里以同样的写法声明。
+
 ## 有 `.xlings.json` 的项目
 
 为更早的 xlings 写的项目里有人写的 `.xlings.json`。它照旧可用（`"subos": "<n>"` 读作 `base = "none"`）。第一次

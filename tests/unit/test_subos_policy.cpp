@@ -8,8 +8,8 @@ import luban.subos.policy;
 import luban.subos.policy_store;
 import luban.subos.caps;
 import luban.subos.spec;
-import xlings.confine.provider;
-import xlings.confine;
+import luban.subos.backend.provider;
+import luban.subos.backend;
 
 import mcpplibs.mtest;
 
@@ -125,7 +125,7 @@ UTest SubosPolicy__OneDecideAnswersFetchGrantsAndChanges{"SubosPolicy.OneDecideA
 }};
 
 UTest SubosPolicy__LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespaces{"SubosPolicy.LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespaces", tag{"area:subos"}, clause{"POL-PRESETS"}, clause{"ISO-SPEC-GOLDEN"}, [] {
-    auto s = xlings::confine::compile(pol::preset(pol::Preset::Locked), HomeView{"/h"}, bwrap_host(), req());
+    auto s = luban::subos::backend::compile(pol::preset(pol::Preset::Locked), HomeView{"/h"}, bwrap_host(), req());
     expect(fatal(static_cast<bool>(s.has_value())));
     expect(static_cast<bool>(s->unshare_net));
     expect(static_cast<bool>(s->disable_userns));
@@ -136,7 +136,7 @@ UTest SubosPolicy__LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespace
     expect(eq(s->env.at("TZ"), "UTC"));
     expect(eq(s->env.at("LANG"), "C.UTF-8"));
     expect(!static_cast<bool>(s->env.contains("LC_TIME")));
-    auto a = xlings::confine::provider::bwrap_argv(*s);
+    auto a = luban::subos::backend::provider::bwrap_argv(*s);
     expect(ne(std::ranges::find(a, "--unshare-net"), a.end()));
     expect(ne(std::ranges::find(a, "/h/subos/box/etc-neutral/passwd"), a.end()));
     expect(eq(std::ranges::find(a, "/etc/localtime"), a.end())) << "the host's zone stays outside";
@@ -144,32 +144,32 @@ UTest SubosPolicy__LockedCompilesToNoNetworkANeutralIdentityAndNoNestedNamespace
 
 UTest SubosPolicy__AMustThisHostCannotMeetRefusesAndAShouldDegrades{"SubosPolicy.AMustThisHostCannotMeetRefusesAndAShouldDegrades", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, clause{"ISO-NO-DEGRADE"}, [] {
     // private needs a private network; without pasta there is none to give.
-    auto r = xlings::confine::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(), req());
+    auto r = luban::subos::backend::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(), req());
     expect(fatal(!static_cast<bool>(r.has_value())));
     expect(eq(r.error().missing.front().dimension, "net"));
     expect(ne(r.error().missing.front().fix.find("passt"), std::string::npos));
     // With pasta, it enters.
-    expect(static_cast<bool>(xlings::confine::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), req())));
+    expect(static_cast<bool>(luban::subos::backend::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), req())));
 
     // proot under dev: entered, degraded, and says what.
     luban::subos::caps::Caps proot;
     proot.platform = "linux";
     proot.proot = luban::subos::caps::Backend{ .name = "proot", .bin = "/p", .source = "payload", .usable = true };
-    auto dev = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, proot, req());
+    auto dev = luban::subos::backend::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, proot, req());
     expect(fatal(static_cast<bool>(dev.has_value())));
     expect(!static_cast<bool>(dev->degraded.empty()));
     // ...and with --no-degrade, refused.
     auto strict = pol::preset(pol::Preset::Dev);
     strict.no_degrade = true;
-    expect(!static_cast<bool>(xlings::confine::compile(strict, HomeView{"/h"}, proot, req())));
+    expect(!static_cast<bool>(luban::subos::backend::compile(strict, HomeView{"/h"}, proot, req())));
 }};
 
 UTest SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpensNothingUnlessPublishedOrGranted", tag{"area:subos"}, clause{"ISO-NET-NAT"}, clause{"ISO-GRANTS"}, [] {
     auto r = req();
-    auto s = xlings::confine::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), r);
+    auto s = luban::subos::backend::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), r);
     expect(fatal(static_cast<bool>(s.has_value())));
     expect(static_cast<bool>(s->net_nat));
-    auto a = xlings::confine::provider::pasta_args(*s, {1000, 1000, 1000});
+    auto a = luban::subos::backend::provider::pasta_args(*s, {1000, 1000, 1000});
     auto has = [&](std::vector<std::string> seq) {
         return std::ranges::search(a, seq).begin() != a.end();
     };
@@ -178,14 +178,14 @@ UTest SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpens
     expect(static_cast<bool>(has({"--no-map-gw"})));
     // bwrap must not make a second network namespace: it runs in the one the
     // holder made and pasta joined (session::in_private_network).
-    auto b = xlings::confine::provider::bwrap_argv(*s);
+    auto b = luban::subos::backend::provider::bwrap_argv(*s);
     expect(eq(std::ranges::find(b, "--unshare-net"), b.end()));
 
     r.publish = {"18080:80"};
     r.grants = {"host-loopback"};
-    auto p = xlings::confine::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), r);
+    auto p = luban::subos::backend::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), r);
     expect(fatal(static_cast<bool>(p.has_value())));
-    auto pa = xlings::confine::provider::pasta_args(*p, {1000, 1000, 1000});
+    auto pa = luban::subos::backend::provider::pasta_args(*p, {1000, 1000, 1000});
     expect(ne(std::ranges::search(pa, std::vector<std::string>{"-t", "18080:80"}).begin(), pa.end()));
     expect(eq(std::ranges::find(pa, "--no-map-gw"), pa.end()));
 
@@ -193,13 +193,13 @@ UTest SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpens
     // root one: passt would drop to nobody before joining a namespace root
     // made, so it runs as the namespace's owner (xlings#732).
     expect(eq(std::ranges::find(a, "--runas"), a.end()));
-    auto rooted = xlings::confine::provider::pasta_args(*s, {0, 0, 0});
+    auto rooted = luban::subos::backend::provider::pasta_args(*s, {0, 0, 0});
     expect(ne(std::ranges::search(rooted, std::vector<std::string>{"--runas", "0:0"}).begin(), rooted.end()));
-    auto sudoed = xlings::confine::provider::pasta_args(*s, {1000, 1000, 0});
+    auto sudoed = luban::subos::backend::provider::pasta_args(*s, {1000, 1000, 0});
     expect(ne(std::ranges::search(sudoed, std::vector<std::string>{"--runas", "1000:1000"}).begin(), sudoed.end()));
 
     // --publish without nat is a degradation dev reports, not silence.
-    auto d = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(true), r);
+    auto d = luban::subos::backend::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(true), r);
     expect(fatal(static_cast<bool>(d.has_value())));
     expect(static_cast<bool>(std::ranges::any_of(d->degraded, [](auto& u) { return u.dimension == "publish"; })));
 }};
@@ -233,7 +233,7 @@ UTest SubosPolicy__AMountMayNotReachTheHomeOrTheSystem{"SubosPolicy.AMountMayNot
     auto refused = [&](std::string src, std::string dst) {
         auto p = pol::preset(pol::Preset::Dev);
         p.mounts.push_back({.src = src, .dst = dst});
-        return !xlings::confine::compile(p, HomeView{"/h/.xlings"}, bwrap_host(), req()).has_value();
+        return !luban::subos::backend::compile(p, HomeView{"/h/.xlings"}, bwrap_host(), req()).has_value();
     };
     expect(static_cast<bool>(refused("/h/.xlings", "")));          // the home itself
     expect(static_cast<bool>(refused("/h", "/x")));                // above it
@@ -247,7 +247,7 @@ UTest SubosPolicy__AGrantOpensOneSocketAndPointsItsVariableAtIt{"SubosPolicy.AGr
     r.host_env = {{"SSH_AUTH_SOCK", "/run/user/1/ssh"}, {"DISPLAY", ":0"},
                   {"DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1/bus"}};
     r.grants = {"ssh-agent", "display", "dbus"};
-    auto s = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), r);
+    auto s = luban::subos::backend::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), r);
     expect(fatal(static_cast<bool>(s.has_value())));
     expect(eq(s->env.at("SSH_AUTH_SOCK"), "/tmp/.xlings-ssh-agent"));
     expect(eq(s->env.at("DISPLAY"), ":0"));
@@ -258,7 +258,7 @@ UTest SubosPolicy__AGrantOpensOneSocketAndPointsItsVariableAtIt{"SubosPolicy.AGr
     expect(static_cast<bool>(has_bind("/run/user/1/ssh", "/tmp/.xlings-ssh-agent")));
     expect(static_cast<bool>(has_bind("/tmp/.X11-unix", "/tmp/.X11-unix")));
     // Ungranted, none of it is there.
-    auto none = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), req());
+    auto none = luban::subos::backend::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), req());
     expect(!static_cast<bool>(none->env.contains("SSH_AUTH_SOCK")));
 }};
 
@@ -268,7 +268,7 @@ UTest SubosPolicy__TheGpuIsWhatTheHostDoorGivesAndItsAbsenceIsSaid{"SubosPolicy.
     r.grants = {"gpu"};
     r.gpu_nodes = {"/dev/dri", "/dev/nvidiactl"};
     r.gpu_views = {"/sys"};
-    auto s = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), r);
+    auto s = luban::subos::backend::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), r);
     expect(fatal(static_cast<bool>(s.has_value())));
     auto has = [&](sp::MountKind kind, std::string path) {
         return std::ranges::any_of(s->mounts, [&](const sp::MountOp& m) { return m.kind == kind && m.src == path && m.dst == path; });
@@ -281,7 +281,7 @@ UTest SubosPolicy__TheGpuIsWhatTheHostDoorGivesAndItsAbsenceIsSaid{"SubosPolicy.
     auto bare = req();
     bare.grants = {"gpu"};
     bare.gpu_absent = "a device is given to an environment by binding its node, which only Linux's sandboxes do";
-    auto without = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), bare);
+    auto without = luban::subos::backend::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, bwrap_host(), bare);
     expect(fatal(static_cast<bool>(without.has_value())));
     const auto gpu = std::ranges::find(without->degraded, std::string("gpu"), &sp::Unmet::dimension);
     expect(fatal(gpu != without->degraded.end()));
@@ -289,7 +289,7 @@ UTest SubosPolicy__TheGpuIsWhatTheHostDoorGivesAndItsAbsenceIsSaid{"SubosPolicy.
     // --no-degrade: refused, the GPU named.
     auto strict = pol::preset(pol::Preset::Dev);
     strict.no_degrade = true;
-    auto refused = xlings::confine::compile(strict, HomeView{"/h"}, bwrap_host(), bare);
+    auto refused = luban::subos::backend::compile(strict, HomeView{"/h"}, bwrap_host(), bare);
     expect(fatal(!static_cast<bool>(refused.has_value())));
     expect(static_cast<bool>(std::ranges::any_of(refused.error().missing, [](auto& u) { return u.dimension == "gpu"; })));
 }};

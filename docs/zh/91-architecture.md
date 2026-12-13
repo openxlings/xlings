@@ -11,15 +11,14 @@ modules/            linked into xlings, one per responsibility
   i18n/             xlings' words over base's i18n
   ui/               theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the environment over base's SubOS subsystem: intent, views, policy
-  confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
+  subos/            the environment over base's SubOS subsystem: user data, graphics
 apps/               programs on the host: gui
 src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
 ```
 
 xlings 与 Luban OS 都用的是 [base](https://github.com/luban-os/base)（模块 `luban.*`，按 git 依赖）：平台层
 （`luban.platform`：全部系统头文件与系统调用）、SubOS 子系统（`luban.subos.*`：实例的模型、根的格式、沙箱的描述与工具表、
-会话、镜像、载体——local、wsl2、vz）、宿主之门，以及各库（sha、elfread、http、runtime、guard、journal、climodel、i18n、
+轻量环境的 kit——意图、后端、选择器、唯一的启动——会话、镜像、载体——local、wsl2、vz）、宿主之门，以及各库（sha、elfread、http、runtime、guard、journal、climodel、i18n、
 diag、testkit）。[Luban OS](https://github.com/luban-os/luban) 运行 xlings，不链接进它。
 
 各层只向下依赖：`modules/` 从不使用前端；任何代码都不 import Luban OS。平台用 `if constexpr` 选择，所以每次构建都会编译每个
@@ -96,8 +95,7 @@ sequenceDiagram
 
 | 位置 | 内容 |
 |---|---|
-| `modules/subos/src/` | `model/`、`policy/`、`intent/`、`sandbox/`（elevation、gpu）——实例的其余部分是 base 的 `luban.subos`（spec、caps、工具表、network、根的代与库缓存、会话） |
-| `modules/confine/src/` | 各后端、选择器、平台矩阵（来自各后端自己的探测） |
+| `modules/subos/src/` | `model/`（用户数据）、`sandbox/`（graphics、gpu）——实例的其余部分是 base 的 `luban.subos`（spec、caps、工具表、network、kit 及其意图、后端与平台矩阵、根的代与库缓存、会话） |
 | `src/core/subos/` | `subos` 命令：生命周期、承载路由、exec、config、审计、`root/`（投影、rollback、boot、export、pack） |
 | `src/core/xim/` | 解析器、下载器、安装器、目录、索引 |
 | `src/core/xvm/` | 版本数据库、workspace、shim |

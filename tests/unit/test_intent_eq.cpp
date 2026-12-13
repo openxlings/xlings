@@ -13,8 +13,8 @@ import luban.subos.home_view;
 import luban.subos.policy;
 import luban.subos.caps;
 import luban.subos.spec;
-import xlings.confine.provider;
-import xlings.confine;
+import luban.subos.backend.provider;
+import luban.subos.backend;
 
 import mcpplibs.mtest;
 
@@ -25,7 +25,7 @@ namespace fs = std::filesystem;
 namespace pol = luban::subos::policy;
 namespace sp = luban::subos::spec;
 namespace caps = luban::subos::caps;
-namespace pv = xlings::confine::provider;
+namespace pv = luban::subos::backend::provider;
 using luban::subos::HomeView;
 
 namespace {
@@ -120,7 +120,7 @@ sp::Request request_of(int storage, bool interactive, int grants, bool root, std
 
 nlohmann::json outcome(const pol::Policy& p, const luban::subos::caps::Caps& c, const sp::Request& r) {
     const HomeView home{"/h/.xlings"};
-    auto compiled = xlings::confine::compile(p, home, c, r);
+    auto compiled = luban::subos::backend::compile(p, home, c, r);
     if (!compiled) {
         nlohmann::json j{{"refused", nlohmann::json::array()}};
         for (const auto& u : compiled.error().missing)

@@ -17,9 +17,9 @@ import luban.subos.policy;
 import luban.subos.policy_store;
 import luban.subos.caps;
 import luban.subos.spec;
-import xlings.confine.provider;
-import xlings.confine;
-import xlings.confine.gates;
+import luban.subos.backend.provider;
+import luban.subos.backend;
+import luban.subos.backend.gates;
 import luban.subos.session;
 import luban.subos.rootfs;
 import xlings.core.abi;
@@ -929,7 +929,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         }
 
         auto host_caps = luban::subos::caps::probe(home, ports);
-        auto compiled = xlings::confine::compile(pol, home, host_caps, request);
+        auto compiled = luban::subos::backend::compile(pol, home, host_caps, request);
 
         // Nothing usable and nothing asked for: fetch a backend, once.
         if (!compiled && !request.preferred && compiled.error().missing.front().dimension == "backend") {
@@ -959,7 +959,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 return kFail;
             }
             host_caps = luban::subos::caps::probe(home, ports);
-            compiled = xlings::confine::compile(pol, home, host_caps, request);
+            compiled = luban::subos::backend::compile(pol, home, host_caps, request);
             if (!compiled && compiled.error().missing.front().dimension == "backend") {
                 stream.emit(ErrorEvent{
                     .code = ErrorCode::NotFound,
@@ -1103,10 +1103,10 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             launched.argv.push_back("--");
             launched.argv.insert(launched.argv.end(), sb.argv.begin(), sb.argv.end());
         }
-        // The implementation's command (xlings.confine): bwrap's or proot's
+        // The implementation's command (luban.subos.backend): bwrap's or proot's
         // argv around session-init, or -- Landlock, no view to mount it into
         // -- this binary where it is, fencing itself before it starts anything.
-        const auto argv = xlings::confine::launch_argv(launched, host_exe_());
+        const auto argv = luban::subos::backend::launch_argv(launched, host_exe_());
 
         if (luban::journal::trace_enabled("provider")) {
             std::string line;
@@ -1120,7 +1120,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         const int rc = luban::subos::session::host(home, luban::subos::session::Launch{
             .instance = name,
             .argv = std::move(argv),
-            .env = xlings::confine::provider::process_env(sb, request.host_env),
+            .env = luban::subos::backend::provider::process_env(sb, request.host_env),
             .backend = backend_name,
             .digest = digest,
             .spec = sb.describe(),
@@ -1132,7 +1132,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .detached = opts.detached,
             .persist = opts.persist,
             .timeout = opts.timeout,
-            .pasta = sb.net_nat ? xlings::confine::provider::pasta_args(sb, luban::subos::door::user_ids()) : std::vector<std::string>{},
+            .pasta = sb.net_nat ? luban::subos::backend::provider::pasta_args(sb, luban::subos::door::user_ids()) : std::vector<std::string>{},
             .proxy_url = sb.net_proxy ? sb.proxy_url : std::string{},
             .trace_net = (sb.net_nat || sb.net_proxy) && (pol.observe == luban::subos::policy::Observe::Standard || pol.observe == luban::subos::policy::Observe::Full),
             .broker_policy = brokered ? std::optional(pol) : std::nullopt,
@@ -1156,7 +1156,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         // Windows: the home redirect (dotfile isolation), its command in a
         // Job Object -- the whole tree ends with it, or at --timeout (124).
         auto host_caps = luban::subos::caps::probe(home, ports);
-        auto compiled = xlings::confine::compile(pol, home, host_caps, request);
+        auto compiled = luban::subos::backend::compile(pol, home, host_caps, request);
         if (!compiled) {
             emit_refusal_(stream, compiled.error());
             return kFail;
@@ -1207,7 +1207,7 @@ nlohmann::json preview(const std::string& name, const luban::subos::policy::Poli
     }
     const auto host_caps = luban::subos::caps::probe(home, ports);
     nlohmann::json out;
-    auto compiled = xlings::confine::compile(pol, home, host_caps, request);
+    auto compiled = luban::subos::backend::compile(pol, home, host_caps, request);
     if (compiled) {
         out["enters"] = true;
         out["spec"] = compiled->describe();
@@ -1218,9 +1218,9 @@ nlohmann::json preview(const std::string& name, const luban::subos::policy::Poli
             out["missing"].push_back({{"dimension", m.dimension}, {"reason", m.reason}, {"fix", m.fix}});
     }
     out["gates"] = nlohmann::json::array();
-    for (auto& g : xlings::confine::gates::probe(host_caps))
+    for (auto& g : luban::subos::backend::gates::probe(host_caps))
         out["gates"].push_back({{"gate", g.gate}, {"supported", g.supported},
-                                {"enforced", std::string(xlings::confine::gates::to_string(g.enforced))},
+                                {"enforced", std::string(luban::subos::backend::gates::to_string(g.enforced))},
                                 {"reason", g.reason}, {"route", g.route}});
     return out;
 }
@@ -1476,9 +1476,9 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     report["pasta"] = host_caps.pasta ? nlohmann::json(host_caps.pasta->string())
                                       : nlohmann::json(host_caps.pasta_missing);
     report["gates"] = nlohmann::json::array();
-    for (auto& g : xlings::confine::gates::probe(host_caps))
+    for (auto& g : luban::subos::backend::gates::probe(host_caps))
         report["gates"].push_back({{"gate", g.gate}, {"supported", g.supported},
-                                   {"enforced", std::string(xlings::confine::gates::to_string(g.enforced))}, {"reason", g.reason}});
+                                   {"enforced", std::string(luban::subos::backend::gates::to_string(g.enforced))}, {"reason", g.reason}});
     // Under the AppArmor restriction the one-time setup also gives a bwrap
     // that can forbid nested user namespaces (a setuid one cannot): until
     // then a private policy refuses to enter, so this host is not ready.

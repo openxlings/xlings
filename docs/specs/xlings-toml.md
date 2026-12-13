@@ -2,9 +2,10 @@
 
 > Status: in force from the release after 2026.12.5.3 for a project's file: `base`, `[workspace]`,
 > xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29);
-> for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]` and
-> `[runners]` are applied (XC4, XC7); `[isolation]` is refused by name until the release that
-> applies it (XT-23).
+> for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]`,
+> `[runners]` and `[isolation]` are applied (XC4, XC7, XC6); a declared isolation starts a program
+> through base's light environment kit (`luban.subos.kit`) on Linux and is refused elsewhere
+> (XT-22).
 > In each layer the declaration comes before its selections (XT-5, XT-7, XT-15). Of XT-8, `info`
 > names the origin of the active version (`from`) and `list` marks a declared one (`declared`); the
 > doctor's clearing comes with the scope transaction (X3g). Implemented in `src/core/view`: the
@@ -116,6 +117,8 @@ read    = ["${home}/Android/Sdk"]
 | Clause | Text | Case |
 |---|---|---|
 | XT-20 | Writing `[isolation]` selects the `sandbox` level for every program the environment starts. `write` defaults to the directory of the declaring file; `read` defaults to the read-only store and the system runtime; `network` defaults to `true`. Relative paths are relative to the declaring file | `ENV-SANDBOX-DECLARED` |
+| XT-20a | A program of it sees the system's programs and the home read-only, a `/home` and `/tmp` of its own, the paths of `write` writable and those of `read` read-only, and the network only when `network` is true. The scope's own state (a project's `.xlings/`, a home environment's files other than `home/` and `tmp/`) stays read-only beneath a written path. Its variables are those the dispatch gives it; `LUBAN_ENVIRONMENT` names the environment | `ENV-SANDBOX-DECLARED` |
+| XT-20b | A program started from inside an environment starts as it is: the environment adds no second layer | `ENV-LAYER-ONLY` |
 | XT-21 | It only narrows, and takes effect only through `xlings install` (as XT-18) | `ENV-SANDBOX-DECLARED` |
 | XT-22 | When no back end on this machine can enforce it, the program must not start; the diagnostic is `env.isolation_unavailable` with a runnable way out. It must not run unconfined | `ENV-SANDBOX-UNAVAILABLE` |
 

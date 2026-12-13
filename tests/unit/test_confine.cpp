@@ -6,8 +6,8 @@ import luban.subos.caps;
 import luban.subos.policy;
 import luban.subos.spec;
 import luban.subos.home_view;
-import xlings.confine;
-import xlings.confine.gates;
+import luban.subos.backend;
+import luban.subos.backend.gates;
 
 import mcpplibs.mtest;
 
@@ -15,8 +15,8 @@ using namespace mcpplibs::mtest;
 namespace cap = luban::testkit::cap;
 namespace sp = luban::subos::spec;
 namespace caps = luban::subos::caps;
-namespace cf = xlings::confine;
-namespace gates = xlings::confine::gates;
+namespace cf = luban::subos::backend;
+namespace gates = luban::subos::backend::gates;
 
 namespace {
 

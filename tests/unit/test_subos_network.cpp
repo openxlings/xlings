@@ -5,8 +5,8 @@ import luban.subos.network;
 import luban.subos.policy;
 import luban.subos.spec;
 import luban.subos.caps;
-import xlings.confine.provider;
-import xlings.confine;
+import luban.subos.backend.provider;
+import luban.subos.backend;
 
 import mcpplibs.mtest;
 
@@ -42,7 +42,7 @@ UTest SubosNetwork__BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGat
     caps.platform = "linux";
     caps.bwrap = luban::subos::caps::Backend{.name = "bwrap", .bin = "/bwrap", .usable = true};
     caps.userns = true;
-    const auto compiled = xlings::confine::compile(requested, {.home = "/h"}, caps,
+    const auto compiled = luban::subos::backend::compile(requested, {.home = "/h"}, caps,
         {.instance = "box", .instance_dir = "/h/subos/box", .argv = {"true"},
          .host_exists = [](std::string_view) { return true; }});
     expect(fatal(static_cast<bool>(compiled)));
@@ -50,13 +50,13 @@ UTest SubosNetwork__BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGat
     expect(static_cast<bool>(compiled->net_proxy));
     expect(!static_cast<bool>(compiled->net_nat));
     expect(eq(compiled->env.at("ALL_PROXY"), "socks5h://127.0.0.1:1080"));
-    const auto argv = xlings::confine::provider::bwrap_argv(*compiled);
+    const auto argv = luban::subos::backend::provider::bwrap_argv(*compiled);
     expect(ne(std::ranges::find(argv, "--unshare-net"), argv.end()));
     expect(eq(compiled->describe()["net"]["dns"], "remote"));
     for (const auto* other : {"macos", "windows"}) {
         caps.platform = other;
         requested.needs["net"] = luban::subos::policy::Need::Must;
-        expect(!static_cast<bool>(xlings::confine::compile(requested, {.home = "/h"}, caps,
+        expect(!static_cast<bool>(luban::subos::backend::compile(requested, {.home = "/h"}, caps,
             {.instance = "box", .instance_dir = "/h/subos/box", .host_exists = [](std::string_view) { return true; }})));
     }
 }};

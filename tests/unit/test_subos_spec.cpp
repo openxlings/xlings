@@ -10,9 +10,9 @@ import luban.subos.home_view;
 import luban.subos.policy;
 import luban.subos.caps;
 import luban.subos.spec;
-import xlings.confine.provider;
-import xlings.confine;
-import xlings.confine.gates;
+import luban.subos.backend.provider;
+import luban.subos.backend;
+import luban.subos.backend.gates;
 import luban.subos.session;
 
 import mcpplibs.mtest;
@@ -20,10 +20,10 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace cap = luban::testkit::cap;
 namespace sp = luban::subos::spec;
-namespace pv = xlings::confine::provider;
+namespace pv = luban::subos::backend::provider;
 namespace pol = luban::subos::policy;
 namespace caps = luban::subos::caps;
-namespace gates = xlings::confine::gates;
+namespace gates = luban::subos::backend::gates;
 using luban::subos::HomeView;
 using V = std::vector<std::string>;
 
@@ -86,7 +86,7 @@ V concat(std::initializer_list<V> parts) {
 }  // namespace
 
 UTest SubosSpec__LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes{"SubosSpec.LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, clause{"COMPAT-UNDECLARED"}, [] {
-    auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), request({"/bin/bash", "-c", "true"}));
+    auto spec = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(), request({"/bin/bash", "-c", "true"}));
     expect(fatal(static_cast<bool>(spec.has_value())));
     expect(eq(spec->backend, sp::Backend::Bwrap));
     auto expected = concat({
@@ -124,7 +124,7 @@ UTest SubosSpec__LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes{"SubosSpec.LegacyBwrap
 UTest SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.LegacyInteractiveShellGetsDashIOnlyOnATerminal", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
     auto r = request();
     r.interactive = true;
-    auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r);
+    auto spec = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(), r);
     expect(fatal(static_cast<bool>(spec.has_value())));
     expect(eq(spec->argv, (V{"/bin/bash", "-i"})));
     // Interactive or not, the same sandbox (a terminal joins it as a peer):
@@ -137,7 +137,7 @@ UTest SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.Legac
     expect(eq(std::ranges::find(a, std::string("--seccomp")), a.end()));
     expect(eq(pv::process_env(*spec, {}).at(std::string(luban::subos::session::kBlockInjectionEnv)), std::string("1")));
     r.interactive = false;
-    auto script = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r);
+    auto script = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(), r);
     expect(eq(script->argv, (V{"/bin/bash"})));
     expect(static_cast<bool>(script->new_session));
     expect(static_cast<bool>(script->block_tiocsti));
@@ -146,7 +146,7 @@ UTest SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.Legac
 UTest SubosSpec__LegacyTmpfsAndImageStorage{"SubosSpec.LegacyTmpfsAndImageStorage", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
     auto r = request({"/bin/bash", "-c", "true"});
     r.storage = sp::Storage::Tmpfs;
-    auto t = pv::bwrap_argv(*xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r));
+    auto t = pv::bwrap_argv(*luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(), r));
     const V tail{"--tmpfs", "/home/u", "--tmpfs", "/tmp",
                  "--chdir", "/home/u", "--", "/bin/bash", "-c", "true"};
     expect(fatal(ge(t.size(), tail.size())));
@@ -156,13 +156,13 @@ UTest SubosSpec__LegacyTmpfsAndImageStorage{"SubosSpec.LegacyTmpfsAndImageStorag
 
     r.storage = sp::Storage::Image;
     r.image_mountpoint = "/h/subos/box/.mountpoint";
-    auto i = pv::bwrap_argv(*xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r));
+    auto i = pv::bwrap_argv(*luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(), r));
     expect(ne(std::ranges::search(i, V{"--bind", "/h/subos/box/.mountpoint", "/home"}).begin(), i.end()));
     expect(ne(std::ranges::search(i, V{"--tmpfs", "/tmp"}).begin(), i.end()));
 }};
 
 UTest SubosSpec__LegacyProotArgvIsUnchanged{"SubosSpec.LegacyProotArgvIsUnchanged", tag{"area:subos"}, clause{"ISO-SPEC-GOLDEN"}, [] {
-    auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false),
+    auto spec = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false),
                             request({"/bin/bash", "-c", "true"}));
     expect(fatal(static_cast<bool>(spec.has_value())));
     expect(eq(spec->backend, sp::Backend::Proot));
@@ -184,21 +184,21 @@ UTest SubosSpec__LegacyProotArgvIsUnchanged{"SubosSpec.LegacyProotArgvIsUnchange
 UTest SubosSpec__BackendRefusalsSayWhatIsMissingAndHowToFixIt{"SubosSpec.BackendRefusalsSayWhatIsMissingAndHowToFixIt", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, [] {
     luban::subos::caps::Caps none;
     none.platform = "linux";
-    auto r = xlings::confine::compile(pol::legacy(), kHome, none, request());
+    auto r = luban::subos::backend::compile(pol::legacy(), kHome, none, request());
     expect(fatal(!static_cast<bool>(r.has_value())));
     expect(eq(r.error().missing.front().dimension, "backend"));
     expect(eq(r.error().missing.front().need, pol::Need::Must));
 
     auto req = request();
     req.preferred = sp::Backend::Bwrap;
-    auto b = xlings::confine::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false), req);
+    auto b = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false), req);
     expect(fatal(!static_cast<bool>(b.has_value())));
     expect(ne(b.error().missing.front().reason.find("uid map"), std::string::npos))
         << "the probe's own words, not a guess";
 
     auto tmpfs = request();
     tmpfs.storage = sp::Storage::Tmpfs;
-    auto t = xlings::confine::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false), tmpfs);
+    auto t = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false), tmpfs);
     expect(fatal(!static_cast<bool>(t.has_value())));
     expect(eq(t.error().missing.front().dimension, "storage"));
 }};
@@ -208,7 +208,7 @@ UTest SubosSpec__GpuGrantBindsOnlyTheDevicesTheHostDoorGives{"SubosSpec.GpuGrant
     r.grants.insert("gpu");
     r.gpu_nodes = {"/dev/nvidiactl", "/dev/dri"};   // the door's answer (`devices gpu`)
     r.gpu_views = {"/sys"};
-    auto a = pv::bwrap_argv(*xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r));
+    auto a = pv::bwrap_argv(*luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(), r));
     expect(ne(std::ranges::search(a, V{"--dev-bind", "/dev/nvidiactl", "/dev/nvidiactl"}).begin(), a.end()));
     expect(ne(std::ranges::search(a, V{"--dev-bind", "/dev/dri", "/dev/dri"}).begin(), a.end()));
     expect(eq(std::ranges::search(a, V{"--dev-bind", "/dev/nvidia0", "/dev/nvidia0"}).begin(), a.end()));
@@ -218,7 +218,7 @@ UTest SubosSpec__GpuGrantBindsOnlyTheDevicesTheHostDoorGives{"SubosSpec.GpuGrant
 UTest SubosSpec__HomeRedirectOnMacosAndWindows{"SubosSpec.HomeRedirectOnMacosAndWindows", tag{"area:subos"}, clause{"PLAT-HINT"}, [] {
     luban::subos::caps::Caps mac;
     mac.platform = "macos";
-    auto m = xlings::confine::compile(pol::legacy(), kHome, mac, request());
+    auto m = luban::subos::backend::compile(pol::legacy(), kHome, mac, request());
     expect(fatal(static_cast<bool>(m.has_value())));
     expect(eq(m->backend, sp::Backend::HomeRedirect));
     expect(eq(m->env.at("HOME"), "/h/subos/box/home/u"));
@@ -226,7 +226,7 @@ UTest SubosSpec__HomeRedirectOnMacosAndWindows{"SubosSpec.HomeRedirectOnMacosAnd
 
     luban::subos::caps::Caps win;
     win.platform = "windows";
-    auto w = xlings::confine::compile(pol::legacy(), kHome, win, request());
+    auto w = luban::subos::backend::compile(pol::legacy(), kHome, win, request());
     expect(fatal(static_cast<bool>(w.has_value())));
     expect(static_cast<bool>(w->env.contains("USERPROFILE")));
     expect(!static_cast<bool>(w->env.contains("HOME")));
@@ -237,7 +237,7 @@ UTest SubosSpec__DescribeCarriesEnvironmentNamesNeverValues{"SubosSpec.DescribeC
     r.host_env = {{"GITHUB_TOKEN", "ghp_secret"}, {"LANG", "C.UTF-8"}};
     auto p = pol::legacy();
     p.env_inherit = false;
-    auto spec = xlings::confine::compile(p, kHome, linux_caps(), r);
+    auto spec = luban::subos::backend::compile(p, kHome, linux_caps(), r);
     expect(fatal(static_cast<bool>(spec.has_value())));
     auto text = spec->describe().dump();
     expect(eq(text.find("ghp_secret"), std::string::npos));
@@ -267,7 +267,7 @@ UTest SubosSpec__TheEnvironmentIsAnAllowList{"SubosSpec.TheEnvironmentIsAnAllowL
     r.host_env = {{"GITHUB_TOKEN", "x"}, {"SSH_AUTH_SOCK", "/run/a"}, {"XAUTHORITY", "/x"},
                   {"DBUS_SESSION_BUS_ADDRESS", "unix:"}, {"LANG", "C.UTF-8"}, {"LC_ALL", "C"},
                   {"EDITOR", "vi"}, {"https_proxy", "http://p"}, {"XLINGS_AGENT_MODE", "1"}};
-    auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r);
+    auto spec = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(), r);
     expect(fatal(static_cast<bool>(spec.has_value())));
     for (auto k : {"GITHUB_TOKEN", "SSH_AUTH_SOCK", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"})
         expect(!static_cast<bool>(spec->env.contains(k))) << k;
@@ -277,7 +277,7 @@ UTest SubosSpec__TheEnvironmentIsAnAllowList{"SubosSpec.TheEnvironmentIsAnAllowL
 }};
 
 UTest SubosSpec__ProotSaysWhatItCannotIsolate{"SubosSpec.ProotSaysWhatItCannotIsolate", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, [] {
-    auto spec = xlings::confine::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false), request());
+    auto spec = luban::subos::backend::compile(pol::legacy(), kHome, linux_caps(/*bwrap_ok=*/false), request());
     expect(fatal(static_cast<bool>(spec.has_value())));
     expect(!static_cast<bool>(spec->unshare_pid));
     expect(!static_cast<bool>(spec->degraded.empty()));
@@ -288,14 +288,14 @@ UTest SubosSpec__LandlockIsAskedForAndNeedsTheKernel{"SubosSpec.LandlockIsAskedF
     auto c = linux_caps(false, false);
     auto r = request({"make"});
     r.preferred = sp::Backend::Landlock;
-    auto none = xlings::confine::compile(pol::preset(pol::Preset::Dev), kHome, c, r);
+    auto none = luban::subos::backend::compile(pol::preset(pol::Preset::Dev), kHome, c, r);
     expect(fatal(!static_cast<bool>(none)));
     expect(eq(none.error().missing[0].dimension, "backend"));
     expect(ne(none.error().missing[0].reason.find("Landlock"), std::string::npos));
 
     // Not chosen on its own: an unusable bwrap and no proot is still a refusal.
     c.landlock_abi = 3;
-    expect(!static_cast<bool>(xlings::confine::compile(pol::preset(pol::Preset::Dev), kHome, c, request({"make"}))));
+    expect(!static_cast<bool>(luban::subos::backend::compile(pol::preset(pol::Preset::Dev), kHome, c, request({"make"}))));
 }};
 
 UTest SubosSpec__LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite{"SubosSpec.LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite", tag{"area:subos"}, clause{"ISO-LANDLOCK"}, [] {
@@ -306,7 +306,7 @@ UTest SubosSpec__LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite{"SubosSp
     auto policy = pol::preset(pol::Preset::Dev);
     policy.mounts.push_back({.src = "/work", .dst = "", .rw = true});
     policy.mounts.push_back({.src = "/ref", .dst = "", .rw = false});
-    auto s = xlings::confine::compile(policy, kHome, c, r);
+    auto s = luban::subos::backend::compile(policy, kHome, c, r);
     expect(fatal(static_cast<bool>(s))) << s.error().missing[0].reason;
     expect(eq(s->backend, sp::Backend::Landlock));
     expect(static_cast<bool>(s->mounts.empty())) << "no view: nothing is mounted";
@@ -328,7 +328,7 @@ UTest SubosSpec__LandlockWritesOnlyTheInstanceAndWhatIsMountedReadWrite{"SubosSp
 
     // A mapping elsewhere has no meaning without a view.
     policy.mounts = {{.src = "/work", .dst = "/w", .rw = true}};
-    expect(!static_cast<bool>(xlings::confine::compile(policy, kHome, c, r)));
+    expect(!static_cast<bool>(luban::subos::backend::compile(policy, kHome, c, r)));
     // What private requires, Landlock cannot give.
-    expect(!static_cast<bool>(xlings::confine::compile(pol::preset(pol::Preset::Private), kHome, c, r)));
+    expect(!static_cast<bool>(luban::subos::backend::compile(pol::preset(pol::Preset::Private), kHome, c, r)));
 }};

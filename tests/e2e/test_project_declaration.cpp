@@ -178,11 +178,11 @@ E2E ProjectDeclaration__WhatCannotBeReadStopsWhatActsOnTheProject{"ProjectDeclar
     auto home = home_("project-unreadable");
     expect(fatal(eq(home.xlings({"install", "demo@1.0.0", "-y"}).exit_code, 0)));
     const auto project = home.root() / "project";
-    // A section this xlings does not apply: never ignored, the program does not run in its place.
-    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[isolation]\nnetwork = false\n");
+    // A section this xlings does not know: never ignored, the program does not run in its place.
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[machine]\ncpus = 2\n");
     const auto install = in_(home, project, {"install"});
     expect(eq(install.exit_code, 1)) << install.transcript();
-    expect(ne(install.transcript().find("xlings.toml:4: [isolation] is not applied"), std::string::npos)) << install.transcript();
+    expect(ne(install.transcript().find("xlings.toml:4: 'machine' is not a key xlings.toml has"), std::string::npos)) << install.transcript();
     const auto ran = program_(home, project, "demo");
     expect(eq(ran.exit_code, 1)) << ran.transcript();
     expect(eq(ran.out.find("demo 1.0.0"), std::string::npos)) << ran.transcript();

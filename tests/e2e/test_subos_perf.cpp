@@ -9,8 +9,8 @@ import luban.elfread;
 import luban.subos.caps;
 import luban.subos.ports;
 import luban.subos.spec;
-import xlings.confine.provider;
-import xlings.confine;
+import luban.subos.backend.provider;
+import luban.subos.backend;
 import luban.subos.policy;
 import luban.subos.home_view;
 
@@ -142,11 +142,11 @@ DirectBackend direct_backend(const Box& box, const std::vector<std::string>& com
     luban::subos::spec::Request request{
         .instance = "box", .instance_dir = home.instance("box"), .user = environment.at("USER"),
         .argv = command, .preferred = luban::subos::spec::Backend::Bwrap, .host_env = environment};
-    const auto compiled = xlings::confine::compile(luban::subos::policy::legacy(), home, caps, request);
+    const auto compiled = luban::subos::backend::compile(luban::subos::policy::legacy(), home, caps, request);
     if (!compiled) throw std::runtime_error("direct-provider baseline did not compile");
     if (compiled->backend != luban::subos::spec::Backend::Bwrap || compiled->mounts.empty() || !compiled->unshare_pid)
         throw std::runtime_error("direct-provider baseline omitted the sandbox");
-    return {xlings::confine::provider::bwrap_argv(*compiled), xlings::confine::provider::process_env(*compiled, environment)};
+    return {luban::subos::backend::provider::bwrap_argv(*compiled), luban::subos::backend::provider::process_env(*compiled, environment)};
 }
 
 } // namespace

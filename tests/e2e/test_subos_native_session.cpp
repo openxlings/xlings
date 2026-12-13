@@ -9,7 +9,7 @@ import luban.subos.caps;
 import luban.subos.home_view;
 import luban.subos.policy;
 import luban.subos.spec;
-import xlings.confine;
+import luban.subos.backend;
 
 import mcpplibs.mtest;
 
@@ -47,12 +47,12 @@ E2E NativeSession__TheHomeRedirectLaunchesAsTheSupervisorsSessionInit{"NativeSes
     r.instance_dir = "/h/subos/box";
     r.user = "u";
     r.argv = {"/bin/echo", "hi"};
-    auto compiled = xlings::confine::compile(luban::subos::policy::legacy(), luban::subos::HomeView{"/h"}, mac, r);
+    auto compiled = luban::subos::backend::compile(luban::subos::policy::legacy(), luban::subos::HomeView{"/h"}, mac, r);
     expect(fatal(static_cast<bool>(compiled)));
     expect(eq(compiled->backend, sp::Backend::HomeRedirect));
     auto launched = *compiled;
     launched.argv = {"/run/xlings/xlings", "__session-init", "--", "/bin/echo", "hi"};
-    expect(eq(xlings::confine::launch_argv(launched, "/Applications/x/bin/xlings"), (std::vector<std::string>{"/Applications/x/bin/xlings", "__session-init", "--", "/bin/echo", "hi"})));
+    expect(eq(luban::subos::backend::launch_argv(launched, "/Applications/x/bin/xlings"), (std::vector<std::string>{"/Applications/x/bin/xlings", "__session-init", "--", "/bin/echo", "hi"})));
 }};
 
 E2E NativeSession__MacosRunsTheHomeRedirectUnderTheSupervisor{"NativeSession.MacosRunsTheHomeRedirectUnderTheSupervisor", tag{"area:subos"}, tag{"medium"}, clause{"SESSION-NATIVE-SUPERVISED"}, only{mcpplibs::mtest::platform::macos}, cap::xlings_bin, cap::native_xlings, [] {

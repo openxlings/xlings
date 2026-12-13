@@ -56,26 +56,6 @@ hosts    = ["windows"]
 item   = "OPENKAL-COEXIST"
 reason = "planned: lands at checkpoint XC8 -- the okb lane runs xlings through openkal beside the native packages it starts"
 
-
-
-[[ledger.requirements.waiver]]
-item   = "ENV-SANDBOX-DECLARED"
-reason = "planned: lands at checkpoint XC6"
-
-[[ledger.requirements.waiver]]
-item   = "ENV-SANDBOX-UNAVAILABLE"
-reason = "planned: lands at checkpoint XC6"
-
-
-
-
-
-[[ledger.requirements.waiver]]
-item   = "ENV-LAYER-ONLY"
-reason = "planned: lands at checkpoint XC6"
-
-
-
 # The sets CI runs (tests/README.md).
 # The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
 [sets.cxx]

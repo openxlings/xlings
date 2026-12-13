@@ -835,7 +835,7 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     const auto project = home.root() / "project";
     s.cwd = project;
     // An xlings.toml this xlings cannot use: act on the home's environment, or leave the project.
-    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[isolation]\nnetwork = false\n");
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[machine]\ncpus = 2\n");
     s.take(s.raised(s.run({"install", "demo@1.0.0"}), "scope.declaration_unreadable"), [&](std::string_view label, const tk::RunResult& r) {
         expect(eq(r.exit_code, 0)) << label << "\n" << r.transcript();
     });
@@ -857,5 +857,14 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     s.take(s.raised(s.run({"subos", "rollback", "sys"}), "subos.luban_tier"), [&](std::string_view label, const tk::RunResult& r) {
         expect(ne(r.transcript().find("luban"), std::string::npos)) << label << "\n" << r.transcript();
     });
+    // A declared isolation nothing here can hold (only the home's tools are looked for, and it has
+    // no bwrap): the program does not start; the way says what this machine can enforce.
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[isolation]\nnetwork = false\n");
+    s.env["XLINGS_TOOLS_SEARCH"] = "home";
+    expect(fatal(eq(s.run({"install"}).exit_code, 0)));
+    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "env.isolation_unavailable"),
+           [&](std::string_view label, const tk::RunResult& r) {
+               expect(ne(r.transcript().find("bwrap"), std::string::npos)) << label << "\n" << r.transcript();
+           });
     s.done();
 }};

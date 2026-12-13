@@ -65,7 +65,9 @@ UTest ViewDeclaration__WhatItCannotReadIsNamedWithItsLine{"ViewDeclaration.WhatI
     };
     refused("[workspace]\nmcpp = \n", "xlings.toml:2");          // not TOML: its line
     refused("\n\ncolour = \"red\"\n", ":3: 'colour' is not a key");  // an unknown key, never ignored
-    refused("[isolation]\nnetwork = false\n", "[isolation] is not applied by this xlings");
+    refused("[isolation]\nnetwork = \"no\"\n", "network is true or false");
+    refused("[isolation]\nwrite = \".\"\n", "write is a list of paths");
+    refused("[isolation]\ndevices = []\n", "'devices' is not a key of [isolation]");
     refused("[vars]\nA = 1\n", "A is a value, or { prepend = ");
     refused("[workspace]\nnode = { solaris = \"1\" }\n", "node's value is a version, or a table");
     refused("base = 3\n", "base is a home environment's name");
