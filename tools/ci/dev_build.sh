@@ -36,12 +36,18 @@ mcpp test --no-run "${flags[@]}"
 # The newest: a restored build state keeps the build directory of an older
 # configuration (another mcpp, another toolchain) beside this one's, and the
 # first one found was that stale program -- every lane then tested it.
-find_bin() { find "$PWD/target" -path "*bin/$1" -type f -perm -111 -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-; }
+# By the program's name under a bin/ directory: where mcpp places a member's program
+# (bin/<member>/, or bin/ for the selected one) is the engine's to decide.
+find_bin() { find "$PWD/target" -path "*/bin/*" -name "$1" -type f -perm -111 -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-; }
 env_out="${GITHUB_ENV:-/dev/null}"
 if [[ "$profile" == dev ]]; then
-  luban_os="$(find_bin luban-os/luban-os)"
-  xdesk="$(find_bin xdesk-app/xdesk)"
-  test -x "$luban_os" && test -x "$xdesk"
+  luban_os="$(find_bin luban-os)"
+  xdesk="$(find_bin xdesk)"
+  if [[ ! -x "$luban_os" || ! -x "$xdesk" ]]; then
+    echo "::error::the build left no luban-os or xdesk program (found: '${luban_os}' '${xdesk}')" >&2
+    find "$PWD/target" -maxdepth 5 -type d -name bin -exec ls {} \; >&2
+    exit 1
+  fi
   { echo "LUBAN_OS_BIN=$luban_os"; echo "XDESK_BIN=$xdesk"; } >> "$env_out"
   "$xdesk" --probe
 fi

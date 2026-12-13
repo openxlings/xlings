@@ -11,7 +11,7 @@
 | 包 | 内容 |
 |---|---|
 | `base/specs/opensal` | 表面：接收像素、返回事件；`opensal.wire` 跨地址空间传递 |
-| `luban/specs/openhal` | 设备：一台机器有哪些 GPU、显示器、音频端点和输入设备 |
+| `openlifa.openhal`（[openlifa/openhal](https://github.com/openlifa/openhal)） | 设备：一台机器有哪些 GPU、显示器、音频端点和输入设备 |
 | `openlifa.openas`（mcpp-index） | 主体与它们做的事：主体与委托、效果类别、一次运行的信封 |
 | `base/specs/openbus` | 总线：按路径与接口的对象，call、发布、stream、event、region，路由之间的链路 |
 | `luban/hal/openhal-host` | openhal 在 Linux、macOS、Windows 上的设备源 |

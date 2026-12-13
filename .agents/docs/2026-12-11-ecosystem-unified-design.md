@@ -2712,6 +2712,7 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X3g | 声明先于选择完成（`SCOPE-PIN-PRECEDENCE`）；事务未开始 |
 | X8 | 完成（#769，D67）：下载放在 `downloads/<sha256>/<名字>`（没有摘要的放在 `url-<地址的摘要>`），旧版放在 `runtimedir/<名字>` 的归档按摘要相符照常使用；`DOWNLOAD-BY-CONTENT` |
 | X9 | Y1 的一部分完成：SubOS 的模型（`home_view`、`model`、`roles`、`ports`、`persona`、`manifest`、`policy`、`policy_store`）移进 base 的 `subos/model`（包 `luban.subos`，模块 `luban.subos.*`，读写文件经 `mcpplibs.os`），xlings 与 Luban 都从 base 引用它，`luban/DEPENDENCIES.toml` 不再列这些模块。余下：Luban 的 `store`、`session` 经 `Port`，以及 Y2–Y5 |
+| X10 | 完成（2026-12-13）：base 与 luban 按角色分目录（D69），`luban.subos` 一个包（模型与 `luban.subos.confine`），包名即模块的根（UP-C2 在 mcpp 2026.12.13.2 已不复现）；openas 改用 `openlifa.openas` 0.2.1；openhal 带历史迁到 `openlifa/openhal`（0.5.0，规范自己的一致性测试与 CI），本仓库按提交依赖，删除副本（J3）。xdesk 的 linux-gnu 载荷以 gcc-runtime 16.1.0 为运行时上限（xim-pkgindex 加入 16.1.0）；下一次 Luban 发布的版本在 edition 里钉 gcc-runtime 16.1.0。走 ok 镜像的程序用 clang 与 openkal-llvm-runtime，不受此限 |
 | X3b、X3c、X3e、X3f、X3h、X3i、X4、X5、J3 到 J8、DM1 到 DM7、L、K、N1、I | 未开始 |
 
 **主线。** 按关键路径，每段一个 checkpoint、一次 CI：

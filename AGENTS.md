@@ -16,7 +16,7 @@ base/      Luban OS's base, shaped here before its own repository, a directory p
            (opensubos, opencaps, opensal, openbus), subos/ (opensubos' implementation: the model and the one start into a sandbox),
            hostdoor/ (client, host), services/ (xbus), libs/ (guard, climodel, journal, i18n, diag, term,
            telemetry); modules `luban.*`, used by two or more of xlings, Luban and the desktop
-luban/     specs/ (openhal until it is openlifa's), hal/ (openhal's providers), adapters/ (opensal-wlr),
+luban/     hal/ (openhal's providers; openhal and openas are openlifa's), adapters/ (opensal-wlr),
            libs/ (cursor, imkit, tray), xdesk/ (the desktop: openwx, base, layout, compositor, app; its own
            repository at the second export point) -- independent projects kept here -- apps/ (programs
            inside a system), os/ (Luban OS: stage-0, service, vm, the luban command, compat, the app's

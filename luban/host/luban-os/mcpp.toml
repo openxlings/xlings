@@ -28,7 +28,7 @@ luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)
 luban-service      = { path = "../../os/service" }
 luban-vm           = { path = "../../os/vm" }
 opensal            = { path = "../../../base/specs/opensal" }
-openhal            = { path = "../../specs/openhal" }
+openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "851fe546bd1c526c3c1fea299f35e7a78c41d144" }   # 0.5.0, until it is indexed (D70)
 luban.term = { path = "../../../base/libs/term" }
 luban-desktop-host = { path = "../../os/window" }
 imkit              = { path = "../../libs/imkit" }

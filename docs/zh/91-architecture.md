@@ -25,7 +25,7 @@ modules/            linked into xlings, one per responsibility
   subos/            the SubOS core over base/subos: intent, sandbox, views, session
   confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
   carrier/          where a SubOS runs: local, wsl2, vz
-luban/              Luban OS: specs/ (openhal until it is openlifa's), hal/ (openhal's providers),
+luban/              Luban OS: hal/ (openhal's providers; the specification is openlifa/openhal),
                     adapters/ (opensal-wlr), libs/ (cursor, imkit, tray), xdesk/ (the desktop: base,
                     layout, compositor, app), apps/ (programs in a system), os/ (system, service, vm,
                     cli, compat, window)

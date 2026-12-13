@@ -6,7 +6,6 @@ directory; every package is its own `mcpp.toml` (design 2026-10-19 §28).
 
 | Directory | What | May import | Moves out |
 |---|---|---|---|
-| `specs/` | `openhal` until it is openlifa's (J3); a specification's home is openlifa (D70) | the standard library and itself; never another specification | to openlifa |
 | `hal/` | openhal's providers: `openhal-host` (Linux, macOS, Windows), `openhal-emu` (a machine's emulated devices) | the standard library, specifications, base, their C libraries and mcpp-index packages; never `xlings.*` or Luban's system modules | as a whole (`luban-os/hal`, D47) |
 | `adapters/` | `opensal-wlr`: a wlroots compositor's output as an opensal surface | as `hal/` | with Luban |
 | `libs/` | Libraries only Luban uses: `cursor` (cursorkit), `imkit`, `tray` | as `hal/` | with a user outside this repository |
@@ -43,7 +42,7 @@ Luban's tests are found with xlings' (`mcpp.toml` `[test] discover`) and named
 the same way (`unit/test_luban_cli`); `xdev report` reads both requirements
 files.
 
-`specs/`, `hal/`, `adapters/`, `libs/` and base's directories are kept as independent projects: their names do not say
+`hal/`, `adapters/`, `libs/` and base's directories are kept as independent projects: their names do not say
 Luban, their comments and documents do not point into this repository, their
 versions move on their own. Moving one to its own repository is a subtree
 split and a changed dependency line. `tools/lint_layer_deps.sh` checks the
@@ -56,10 +55,13 @@ devices), opensal (a surface), openas (who did what, and who may), opencaps (wha
 parts provide and need), openwx (the plane a desktop is). They do not
 reference one another; implementations connect them.
 
-## specs/
+## Specifications
+
+Luban keeps no specification of its own: openhal and openas are openlifa's (`openlifa.openhal`,
+`openlifa.openas`, D70), and those two or more parties use are base's (`base/specs/`).
 
 - `opensal` -- a surface: given pixels, gives back events; `opensal.wire` carries one across an address space. It is base's (`base/specs/opensal`): Luban and the desktop both use it, as `openbus` (`base/specs/openbus`).
-- `openhal` -- devices: which GPUs, displays, audio endpoints and input devices a machine has.
+- `openhal` -- devices: which GPUs, displays, audio endpoints and input devices a machine has: openlifa's ([openlifa/openhal](https://github.com/openlifa/openhal), by commit until it is indexed).
 - `openas` -- actors (people, agents, programs, services), what they did and what they may do: openlifa's (`openlifa.openas` from mcpp-index, D70).
 - `opencaps` -- what the parts of a system provide and need, by name and level, so that parts released apart can tell whether they work together. It is base's (`base/specs/opencaps`, module `luban.opencaps`): xlings and Luban both read it.
 - `openwx` -- open WuXian: the desktop's own (`xdesk/openwx`), until it goes to openlifa.

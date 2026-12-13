@@ -12,7 +12,7 @@ small on purpose.
 | Package | What |
 |---|---|
 | `base/specs/opensal` | a surface: given pixels, gives back events; `opensal.wire` across an address space |
-| `luban/specs/openhal` | devices: which GPUs, displays, audio endpoints and input devices a machine has |
+| `openlifa.openhal` ([openlifa/openhal](https://github.com/openlifa/openhal)) | devices: which GPUs, displays, audio endpoints and input devices a machine has |
 | `openlifa.openas` (mcpp-index) | actors and what they do: the actor and its delegation, effect classes, the envelope of a run |
 | `base/specs/openbus` | the bus: objects by path and interface, call, publish, stream, event, region, links between routers |
 | `luban/hal/openhal-host` | openhal's source on Linux, macOS and Windows |
