@@ -25,14 +25,8 @@ while IFS= read -r hit; do
   [[ -n "$hit" ]] || continue
   echo "::error::a preprocessor branch or macro (if constexpr over mcpplibs.os, a unit the manifest selects, or the manifest's cxxflags): $hit"
   bad=$((bad + 1))
-done < <(grep -rnE --include='*.cpp' --include='*.cppm' "$directive" src modules apps luban 2>/dev/null \
-           | grep -v '^luban/tests/' || true)
+done < <(grep -rnE --include='*.cpp' --include='*.cppm' "$directive" src modules apps 2>/dev/null || true)
 
-while IFS= read -r hit; do
-  echo "::error::system header in a platform interface unit (move it to the .cpp that calls it): $hit"
-  bad=$((bad + 1))
-done < <(grep -rnE --include='*.cppm' '^[[:space:]]*#[[:space:]]*include[[:space:]]*<' base/platform/src 2>/dev/null \
-           | grep -vE '#[[:space:]]*include[[:space:]]*<c[a-z]+>' || true)
 
 if [ "$bad" -gt 0 ]; then
   echo "platform branch lint: FAIL ($bad finding(s))"

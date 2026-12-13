@@ -5,7 +5,7 @@
 A SubOS can be presented **as `/`**: its `/usr` is a view of package payloads,
 and its `/etc`, `/home` and `/var` are the machine's own state. The same
 declaration can be entered as a sandbox, exported as a container image or a disk,
-or booted by a kernel. This is what [Luban](luban/README.md) builds on; this
+or booted by a kernel. This is what [Luban](https://github.com/luban-os/luban/blob/main/docs/README.md) builds on; this
 chapter is the xlings side.
 
 ## A root
@@ -57,7 +57,7 @@ in-process — GPT, FAT, ISO 9660 with El Torito entries for BIOS and UEFI, the
 hybrid partition table that lets the same ISO boot from a drive, qcow2 — so the
 machine making them needs no partitioning, ISO or qemu-img tool. What boots it
 (the kernel, limine, the command line) is a boot profile; see
-[Luban: images](luban/05-images.md).
+[Luban: images](https://github.com/luban-os/luban/blob/main/docs/05-images.md).
 
 The output must not exist; a reused target is refused and left alone.
 
@@ -105,7 +105,7 @@ xlings subos pack mydistro --as myns:mydistro@1.0      # a SubOS package for you
 xlings subos diff box mydistro                         # what differs
 ```
 
-[32](32-authoring-a-subos-template.md) and [Luban: editions](luban/02-editions.md)
+[32](32-authoring-a-subos-template.md) and [Luban: editions](https://github.com/luban-os/luban/blob/main/docs/02-editions.md)
 cover writing one as a template.
 
 ## The system layer

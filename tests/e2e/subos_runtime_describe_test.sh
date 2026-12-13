@@ -123,9 +123,9 @@ S1_RUNTIME="$(block_field "$H1/subos/default/.xlings.json" runtime)"
 # sibling test subos_runtime_binding_test.sh pins the literal on purpose: it
 # asserts WHAT the default is. This one asserts the default is not used, so it
 # has to follow the default.
-CURRENT_DEFAULT="$(sed -n 's/.*DEFAULT_RUNTIME_FALLBACK = "\(.*\)".*/\1/p' \
-    "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/base/subos/src/manifest.cppm" \
-    | head -1)"
+# base's DEFAULT_RUNTIME_FALLBACK (luban-os/base subos/src/manifest.cppm), as the sibling test
+# pins it.
+CURRENT_DEFAULT="glibc@2.44"
 [[ -n "$CURRENT_DEFAULT" ]] \
   || note_fail "S1: could not read DEFAULT_RUNTIME_FALLBACK out of manifest.cppm"
 [[ "$S1_RUNTIME" != "$CURRENT_DEFAULT" ]] \

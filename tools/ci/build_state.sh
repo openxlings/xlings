@@ -33,7 +33,7 @@ pack)
   present=()
   for p in "${paths[@]}"; do [[ -e "$p" ]] && present+=("$(realpath -s "$p")"); done
   tar -P --zstd -cf "$out" \
-    --exclude='target/*/*/bin/tests' --exclude='target/*/*/bin/luban/tests' \
+    --exclude='target/*/*/bin/tests' \
     --exclude='target/mtest' --exclude='target/xtest-artifacts' --exclude='.mtest' \
     "${present[@]}"
   ls -lh "$out" | awk '{print "build state:", $5}'

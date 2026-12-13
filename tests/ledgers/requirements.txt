@@ -17,14 +17,6 @@ NET-ENDPOINTS
 # a resource GET probe uses download proxy and TLS settings and reports status without
 # credential-bearing URLs
 NET-PROBE
-# the runner reports exit code, stdout and stderr
-TK-RUN
-# a run starts from the environment the test names, nothing inherited
-TK-HERMETIC
-# a timed-out run is killed with its process group
-TK-TIMEOUT
-# a pty with nothing typed exposes a program that waits for input
-TK-PTY
 # an index_repos entry's dir and store place its data and the payloads it serves; payload_status
 # says what a target is here without installing; sync_index syncs one index into a directory
 XIM-INDEX-DIR-STORE
@@ -103,23 +95,6 @@ UX-ONE-PLAN
 # a root a host cannot run is refused (or its one-time setup asked) before the packages it
 # declares are fetched
 UX-PREFLIGHT
-# a child run with a deadline in its own process group holds the caller's terminal while it runs,
-# and the terminal comes back
-PROCESS-TERMINAL-JOB
-# xlings takes its stop word over once for the program: a request to end asks every long step to
-# stop, and a command that does not finish within its grace is ended as the request would have
-# ended it
-PROCESS-STOP-WORD
-# a child run with a deadline and named without a place is found on the caller's PATH as it is now
-# (spelled Path on Windows)
-PROCESS-RUN-BY-NAME
-# a child run with a deadline starts where the caller's working directory has been removed (a
-# hook's directory, gone): in the system's root, not refused as a program not found
-PROCESS-RUN-REMOVED-CWD
-# an isolated home lives outside the user's home and is removed
-TK-HOME
-# an unknown capability fails; network is opt-in
-TK-CAPS
 # XTEST metadata is registered before tests run
 TK-META
 
@@ -218,9 +193,6 @@ OBS-NET
 
 # entering forks and supervises instead of exec-replacing xlings
 SES-SUPERVISOR
-# an interactive command that joins a session runs on a terminal of its own that follows the
-# caller's window size (within 100 ms), its signals and its bytes
-SES-JOIN-TERMINAL
 # a SubOS reaches the host's clipboard through the broker under grants of their own (clipboard:
 # copy, clipboard-paste: read), never implied and never the whole display; without the grant copy
 # goes through the terminal (OSC 52) and says how to get the host's; status says which
@@ -238,10 +210,6 @@ SES-SIGNALS
 # a session whose supervisor an older xlings started (a local socket, exec.sock) is listed, joined
 # and stopped as it speaks until 2027.4 (COMPAT)
 SES-COMPAT
-# a detached session's supervisor is a program the starting command starts (`xlings
-# __session-supervise`, no terminal, its output the session log), handed the launch and the root
-# view on the channel at its input; nothing of it crosses as a function
-SES-DETACHED-PROGRAM
 
 # ── broker and permissions (design §8, §9) ──────────────────────────────────────────────────────
 
@@ -323,11 +291,6 @@ DOC-ISOLATION
 # a sandbox presents the host's /bin, /sbin and /lib* where the host's resolve: a merged /usr's
 # links into /usr, a non-merged host's own directories (Alpine, openSUSE Leap 15)
 SANDBOX-HOST-USERLAND
-# replacing a state file does not fail because another process reads it: xlings' own readers open
-# it shared for deletion and the replacement is a POSIX-semantics rename on Windows; a reader
-# without FILE_SHARE_DELETE is waited for up to about 2 s, then the failure is reported with the
-# old content intact (#715)
-ATOMIC-REPLACE-SHARED
 # a symbolic link of an archive whose text names a directory is traversed after extraction,
 # whatever the order of the archive's entries: on Windows it is made as a directory link once the
 # directory exists
@@ -434,8 +397,6 @@ BOOT-STAGE0
 BOOT-ONCE-FALLBACK
 # subos boot --now switches user space where the init supports it, refuses elsewhere
 BOOT-NOW
-# a root's own /etc/ld.so.cache (ldconfig) is read by programs that enter through /lib64
-ROOT-LDCACHE
 # pack/export refuse existing outputs; cleanup only removes exclusively owned staging
 OUTPUT-PRESERVE
 # missing legacy metadata defaults; invalid or unreadable present SubOS/boot metadata is refused
@@ -463,10 +424,6 @@ ROOT-STD-LOADER-RUNTIME
 POLICY-MIN-CLIENT
 # local HTTP fixtures serve owned test data on loopback without external network access
 TEST-HTTP-FIXTURE
-# Building a root generation from 300 package payloads takes at most one second
-PERF-GEN-BUILD
-# Switching an existing root generation takes at most ten milliseconds
-PERF-GEN-SWITCH
 # Real PID 1 startup through preparing exec init takes at most 200 milliseconds, including
 # fallback and boot --now
 PERF-STAGE0
@@ -476,9 +433,6 @@ PERF-STAGE0
 # packages import downward only: luban -> modules, modules -/-> luban or the frontend; platform
 # selection is if constexpr
 LAYOUT-DEPS
-# luban/ holds specs (standard library and themselves only), kits (never xlings or Luban) and os
-# (Luban OS; its service imports no presentation)
-LAYOUT-SPECS
 # a payload a retained generation links into is not deleted by remove; rolling back to that
 # generation finds every target
 ROOT-GC-ROOT
@@ -693,9 +647,6 @@ SUBOS-READONLY-USER
 # a recipe's extensions are kept and handed on unchanged (package_info, search), within their type
 # and size rules
 XPKG-EXTENSIONS
-# catalogues register by domain; English is complete in each; no key without English; arguments
-# agree; the fallback chain and pick(); no tr(en, zh) in luban-os
-I18N-DOMAINS
 
 # ── a system's network, a user's own home, the prompt (design 2026-10-19 §27) ───────────────────
 
@@ -722,32 +673,11 @@ SUBOS-ROOT-INSTANCE-WORKSPACE
 
 # ── 2026-10-21 ecosystem usability (design 2026-10-21) ──────────────────────────────────────────
 
-# a filesystem's type is the mount table's name for its device (9p2000.L answers statfs with the
-# far side's type); 9p, virtiofs, NFS, SMB and FUSE are another machine's; a private directory of
-# a user's on this machine's filesystem is the runtime directory, /run/user/<uid>, then
-# <temp>/xlings-<uid>, only the user's
-PLATFORM-FS-TYPE
-# a program xlings starts (a shell command captured, a cancellable command, a conversation over
-# its streams) inherits xlings' environment as it is when it starts -- with what xlings set since
-# its own start -- and a captured command's error stream is in its output
-PLATFORM-SPAWN-LIVE-ENV
-# a directory put in front of an unset or empty XDG_DATA_DIRS / XDG_CONFIG_DIRS keeps what the
-# empty list meant (/usr/local/share:/usr/share, /etc/xdg) -- in a program's shim, a SubOS's
-# session and `subos use`, and a machine's qemu; a list that is set is left as the session's
-PLATFORM-ENV-LIST-DEFAULT
 # a Lua worker whose home is on another machine's filesystem (a Luban machine's, over 9p or
 # virtiofs) keeps its private directory and captured output on this machine's, and its Landlock
 # fence holds its directories open so a filesystem that keeps no inodes does not forget them --
 # recipes are read, packages install
 XIM-WORKER-REMOTE-HOME
-# where xlings runs (host, sandbox, machine, a system booted as itself), who runs it (owner, the
-# system's administrator, a user's view) and which store it reads (personal, shared, own) are
-# measured in one place, and one table says where a change goes: here, the host's broker, `sudo`,
-# the owner on the host, or one line when the host has no broker
-SUBOS-SITUATION
-# in a Luban system a user's own packages, versions and settings need no sudo; updating the index
-# (every user's) says `sudo xlings update` in one line and changes nothing
-SUBOS-SUDO-SCOPE
 # in a Luban machine reading this computer's store, `sudo xlings install/remove/update` and a
 # user's store addition reach the host's broker through the agent (a channel of the guest's, the
 # host's luban running `xlings subos __broker-serve`): the instance's policy decides, the audit
@@ -758,17 +688,6 @@ SUBOS-MACHINE-BROKER
 # there; `xlings self log` shows the linked record in place, and `--subos <name>` (`luban status
 # <name> --log`) shows the latest operation on that system; a cancel is recorded
 OPS-LINK
-# a package's declared checks (share/luban/checks.d, written from a recipe's
-# extensions.luban.checks) may be `run` (a command), `launcher` (an application id: its desktop
-# entry in /usr/share/applications, not hidden) or `gui` and `sound` (a window that maps, a sound
-# that is heard), the last two a desktop session's -- said as such by the self-check, never failed
-# for want of one
-LUBAN-PACKAGE-CHECKS
-# a session run where a system lives -- subos use, exec, start, log inside a private domain (a
-# desktop, a shell) -- has no time limit; other domain operations end at 30 minutes, and a child
-# given no limit is never ended for being late (design 2026-10-24 J69: a desktop ended at 30
-# minutes with 124)
-SUBOS-DOMAIN-SESSION-UNLIMITED
 # a session run where a system lives in a private domain (subos use, exec, start) sees this
 # computer's GPU device nodes (DRM, NVIDIA, WSL's dxg), so the system's own gpu grant decides; a
 # domain's maintenance operations see none (design 2026-10-24 J58: a desktop in a private domain
@@ -830,10 +749,6 @@ ARCH-PLAN-REFUSAL
 # through the interface: remove_package's fields, the local_recipes and self_doctor capabilities
 # (#593)
 INTERFACE-CLI-VERBS
-# a cached download with no sha256 is checked for freshness with HEAD, and where HEAD is refused
-# by method (401, 403, 405, 501 -- GitCode's release assets) with the headers of a GET stopped
-# after its first block; nothing is downloaded
-FRESHNESS-GET
 # a node's archive is extracted into a directory of its own beside it
 # (runtimedir/<namespace>-<name>-<version>), install_file() names the archive there, and the
 # directory is removed when the node ends: two flat archives installed one after the other do not
@@ -1040,10 +955,6 @@ OVERLAY-IDENTICAL-NAME
 # first is a usage error (exit 2) naming both ways to say it, and the plan line says the version
 # once (#754)
 REMOVE-ONE-PACKAGE
-# Luban's tests, jobs and release artifacts run only when the switch is on (repository variable
-# LUBAN_CI=on, the PR label ci:luban, or a dispatch with luban=true): off, the lane plan leaves
-# out the tests under luban/tests and the report Luban's requirements
-CI-LUBAN-SWITCH
 # the gate judges the runs of one CI run's group at once (`mtest gate --group`): a ledger is met by
 # any passing case of the group, and one whose hosts or tags no run of the group had is noted, not
 # judged
@@ -1164,25 +1075,72 @@ SUBOS-USERDATA-DELETE
 
 # ── the host door (design 2026-12-12-host-door-design.md, M4) ───────────────────────────────────
 
-# a host door request and answer are one message each; one that cannot be read is said as such,
-# never taken as empty
-HOSTDOOR-PROTOCOL
-# every verb of the host door is available or unavailable with its reason, also where no provider
-# can be reached
-HOSTDOOR-UNAVAILABLE-SAYS-WHY
 # a client reaches a provider in its own process and over a channel with the same answers
 HOSTDOOR-TRANSPORTS-AGREE
-# the host's provider answers who the program runs as, owners and the user database where the
-# system has them, and says why where not
-HOSTDOOR-HOST-IDENTITY
-# a request for administrator rights runs nothing where nobody may and can be asked and no right
-# is held, and every request is recorded
-HOSTDOOR-HOST-ELEVATE-RECORDED
 # the host door's program starts a hook worker confined for the program that asks (an image),
 # holds its unit, relay and audits, and hands back the worker's exchange, over which hooks run as
 # over a worker started in process
 HOSTDOOR-CONFINE-START
-# a program this one did not start is ended through the host door by its identifier (asked first,
-# then by force), and a machine's init is asked to hand user space over only where there is a
-# Linux init
-HOSTDOOR-HOST-END-PROGRAM
+
+# ── Luban systems as xlings builds them (from Luban's ledger with the split: xlings' cases prove them) ──
+
+# inside a Luban system a regular user's xlings is a view of the system's store: it reads the
+# system's index and packages without copying them, never fetches an index or runs a recipe of its
+# own, says what the system already provides instead of installing it, runs what the user chose
+# (their view's own shims, through the system's xlings, first on their PATH), sees the system's
+# versions in use and list, adds a version the store lacks once through the elevation door (sudo
+# xlings __store-add) -- lacks meaning the system does not register it, a payload another system
+# sharing the store took in included --, and with nobody to ask fails with E_NEEDS_ROOT and the
+# exact sudo command
+LUBAN-USER-VIEW
+
+# inside a Luban system, in a sandbox and a machine alike, the current subos is the system itself;
+# an explicit XLINGS_ACTIVE_SUBOS still wins
+LUBAN-CURRENT-SYSTEM
+
+# an edition declares its ABI (arch, kernel, libc, libc floor); one this machine cannot run is
+# refused before anything is fetched; a kernel is a hint for images, never installed into the root
+LUBAN-ABI
+
+# luban-tiny: created from its xpkg, exported, booted, installs inside
+LUBAN-TINY
+
+# luban-core: compiles and runs a program inside
+LUBAN-CORE
+
+# luban-desktop: a GL program compiled inside renders a frame offscreen, every GL object from the
+# payloads
+LUBAN-DESKTOP-RENDER
+
+# an xpkg's from chain merges workspaces, the upper one winning; subos new --dry-run says each
+# layer (its index, its manifest as written) and the packages merged, making nothing; an instance
+# records the index of each layer
+LUBAN-FROM-CHAIN
+
+# luban new / subos new --from names the edition and its chain once, prints no per-template or
+# per-generation lines, and reports packages that failed only because a dependency did as one line
+# under that cause
+LUBAN-NEW-OUTPUT
+
+# an environment a failure left unfinished is finished by running the same luban new / subos new
+# --from again; another edition under the same name is refused with the command that finishes it
+LUBAN-NEW-RERUN
+
+# an environment's persist setting decides what a session keeps of a root's own state: all, only
+# /home, or nothing (a memory overlay, gone when the session ends); a backend without a mount
+# namespace refuses it with the route
+LUBAN-PERSIST
+
+# a frontend that greets for itself (luban's welcome) asks xlings for no entering line with
+# XLINGS_ENTER_QUIET=1, and a root entered through its private prefix domain is asked the same
+LUBAN-ENTER-QUIET
+
+# terminals entering one environment are peers: the first starts its session in the background and
+# joins it as later ones do, any of them leaves at once, Ctrl-C reaches only its own program, and
+# the session ends a moment after the last; a session keeping only /home (or nothing) is joined by
+# an entry keeping as much
+LUBAN-SESSION-PEERS
+
+# xlings links nothing of Luban OS (its system, desktop or devices): what both use is base's
+# (luban-os/base), and Luban runs xlings (design 2026-12-11 supplement three, D72)
+LUBAN-ARCH-DEPS

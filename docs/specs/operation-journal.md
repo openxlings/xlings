@@ -1,6 +1,6 @@
 # Operation journal
 
-In force since 2026.10.13.1. Implemented by `luban.journal` (`ops`, base/libs/journal) and read by
+In force since 2026.10.13.1. Implemented by `luban.journal` (`ops`, base's libs/journal) and read by
 `xlings self log`.
 
 ## Files

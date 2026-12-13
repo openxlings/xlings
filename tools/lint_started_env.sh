@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 dirs=()
-for d in src modules luban/os luban/host luban/env; do [[ -d "$d" ]] && dirs+=("$d"); done
+for d in src modules; do [[ -d "$d" ]] && dirs+=("$d"); done
 fail=0
 while IFS=: read -r file line _; do
     [[ "$file" == base/platform/* ]] && continue

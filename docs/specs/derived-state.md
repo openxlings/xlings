@@ -6,7 +6,7 @@
 > `src/core/xim/installer.cpp` (removal, a release registered again),
 > `src/core/xself/doctor.cpp` and `src/core/xself/repair.cpp` (repair),
 > `src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
-> `src/core/xvm/materialize.cpp` and `base/platform` `place_file` (placement),
+> `src/core/xvm/materialize.cpp` and base's `luban.platform` `place_file` (placement),
 > and `src/core/xvm/registration.cpp` (a release's members).
 
 Much of a home is derived: payload directories, shims, sysroot links, the

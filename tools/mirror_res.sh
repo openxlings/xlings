@@ -25,33 +25,6 @@ case "$PROJ" in
     p="xlings-${VER}"
     DEFAULT_ASSETS="${p}-linux-x86_64.tar.gz ${p}-linux-x86_64.tar.gz.sha256 ${p}-linux-aarch64.tar.gz ${p}-linux-aarch64.tar.gz.sha256 ${p}-macosx-arm64.tar.gz ${p}-macosx-arm64.tar.gz.sha256 ${p}-windows-x86_64.zip ${p}-windows-x86_64.zip.sha256"
     ;;
-  luban)
-    # luban, released with xlings as its own payload (luban/tools/luban_release.sh):
-    # every platform xlings is released for.
-    : "${SRC_REPO:=openxlings/xlings}"
-    p="luban-${VER}"
-    DEFAULT_ASSETS="${p}-linux-x86_64.tar.gz ${p}-linux-x86_64.tar.gz.sha256 ${p}-linux-aarch64.tar.gz ${p}-linux-aarch64.tar.gz.sha256 ${p}-macosx-arm64.tar.gz ${p}-macosx-arm64.tar.gz.sha256 ${p}-windows-x86_64.zip ${p}-windows-x86_64.zip.sha256"
-    ;;
-  luban-os)
-    # The Luban OS app, released with xlings (its own payload): Linux x86_64,
-    # macOS arm64, Windows x86_64.
-    : "${SRC_REPO:=openxlings/xlings}"
-    p="luban-os-${VER}"
-    DEFAULT_ASSETS="${p}-linux-x86_64.tar.gz ${p}-linux-x86_64.tar.gz.sha256 ${p}-macosx-arm64.tar.gz ${p}-macosx-arm64.tar.gz.sha256 ${p}-windows-x86_64.zip ${p}-windows-x86_64.zip.sha256"
-    ;;
-  xdesk)
-    # xdesk, the Luban OS desktop compositor, released with xlings (Linux x86_64).
-    : "${SRC_REPO:=openxlings/xlings}"
-    p="xdesk-${VER}"
-    DEFAULT_ASSETS="${p}-linux-x86_64.tar.gz ${p}-linux-x86_64.tar.gz.sha256"
-    ;;
-  luban-cursors)
-    # The Luban pointer theme (luban:cursors), released with xlings: data, one
-    # archive for every system (luban/tools/cursors_release.sh).
-    : "${SRC_REPO:=openxlings/xlings}"
-    p="luban-cursors-${VER}"
-    DEFAULT_ASSETS="${p}.tar.gz ${p}.tar.gz.sha256"
-    ;;
   mcpp)
     : "${SRC_REPO:=mcpp-community/mcpp}"
     # Mirror each archive and its authoritative checksum sidecar so resource
@@ -60,7 +33,7 @@ case "$PROJ" in
     DEFAULT_ASSETS="${p}-linux-x86_64.tar.gz ${p}-linux-x86_64.tar.gz.sha256 ${p}-linux-aarch64.tar.gz ${p}-linux-aarch64.tar.gz.sha256 ${p}-macosx-arm64.tar.gz ${p}-macosx-arm64.tar.gz.sha256 ${p}-windows-x86_64.zip ${p}-windows-x86_64.zip.sha256"
     ;;
   *)
-    echo "[mirror] unknown project '$PROJ' (expected xlings|luban|luban-os|xdesk|luban-cursors|mcpp)" >&2
+    echo "[mirror] unknown project '$PROJ' (expected xlings|mcpp)" >&2
     exit 2
     ;;
 esac

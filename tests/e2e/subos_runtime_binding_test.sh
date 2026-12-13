@@ -35,8 +35,9 @@ set -uo pipefail
 # shellcheck source=./project_test_lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 
-EXPECTED_DEFAULT="$(sed -n 's/.*DEFAULT_RUNTIME_FALLBACK = "\(.*\)".*/\1/p' \
-    "$ROOT_DIR/base/subos/src/manifest.cppm" | head -1)"
+# base's DEFAULT_RUNTIME_FALLBACK (luban-os/base subos/src/manifest.cppm), pinned here: a change of
+# the default there fails this test until it is said here too.
+EXPECTED_DEFAULT="glibc@2.44"
 # Guarded, because an empty expectation does not fail -- it makes S1a compare
 # "" against a subos that also recorded nothing, and passes. A constant renamed
 # out from under this sed would then be reported as the feature working.

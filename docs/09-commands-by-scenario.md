@@ -4,7 +4,7 @@
 
 The lookup, once the nouns are known. Every command and option is in the
 [generated reference](generated/command-reference.md); luban's are in
-[its own](generated/luban-command-reference.md).
+[its own](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md).
 
 ## The command tree
 
@@ -21,7 +21,7 @@ noun is under it; options are the cheapest addition and the most numerous.
 | `profile`, `script` | the profile's history; xlings scripts |
 
 `luban` is a second front door for environments: each of its environment
-commands is the `xlings subos` command it names ([Luban](luban/README.md)).
+commands is the `xlings subos` command it names ([Luban](https://github.com/luban-os/luban/blob/main/docs/README.md)).
 
 ## Packages
 

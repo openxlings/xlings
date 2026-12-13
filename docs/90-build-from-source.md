@@ -18,7 +18,7 @@ mcpp build -p luban-tool    # luban   -> .../bin/luban-tool/luban
 ## Test
 
 ```bash
-mcpp test                   # every C++ test program (tests/, luban/tests/), built and run
+mcpp test                   # every C++ test program (tests/), built and run
 mtest run --set cxx         # the same through the mtest engine (xlings install), stored and reported
 mtest run --tag suite:lint  # the repository's rules (tools/lint_*.sh)
 ```

@@ -48,7 +48,7 @@ luban run agent -- claude
 ```
 
 创建完成时就是私有的：网络只有那个代理，有自己的身份，看不到你的 home。
-[Luban：agent 工作区](luban/04-agent-workspace.md)
+[Luban：agent 工作区](https://github.com/luban-os/luban/blob/main/docs/zh/04-agent-workspace.md)
 
 ## 一个 Linux 环境、一个镜像、一台机器
 
@@ -58,7 +58,7 @@ luban export box box.iso            # a live image; or box.img, a drive
 luban enter box --mode machine --temp                       # boot it in a local virtual machine
 ```
 
-[Luban](luban/README.md)
+[Luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md)
 
 ## 自己的包和索引
 

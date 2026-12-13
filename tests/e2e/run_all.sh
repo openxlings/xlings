@@ -312,9 +312,6 @@ ORPHAN_EXEMPT=(
     "rootfs_instance_test.sh"               # xlings-ci-linux.yml (distro)
     "rootfs_image_test.sh"                  # xlings-ci-linux.yml (distro, docker + sudo)
     "rootfs_boot_test.sh"                   # xlings-ci-linux.yml (distro, qemu)
-    "luban_image_test.sh"                   # xlings-ci-linux.yml (distro, qemu): ISO and drive boot
-    "luban_init_test.sh"                    # mtest.toml, set shell (luban/tests/e2e; the release tarball)
-    "luban_carrier_test.sh"                 # xlings-ci-linux.yml (acceptance: the carrier's machine runs a root)
     "nfs_home_test.sh"                      # xlings-ci-linux.yml (filesystems, an NFSv3 export)
     "fat_home_test.sh"                      # xlings-ci-linux.yml (filesystems, a vfat image)
     # Sub-tests invoked by project_e2e_test.sh (E2E-05), not standalone.

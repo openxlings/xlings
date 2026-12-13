@@ -8,13 +8,8 @@ on:
     branches: [main, master, 'release/**']
   pull_request:
     branches: [main, master, 'release/**']
-  # A run of a branch by hand: the whole matrix, Luban's lanes when asked.
+  # A run of a branch by hand: the whole matrix.
   workflow_dispatch:
-    inputs:
-      luban:
-        description: Run Luban's tests and jobs too (they are paused)
-        type: boolean
-        default: false
 
 # A newer push to the same PR supersedes the run in flight; main and release
 # branches keep every run (each one is a commit that landed).
@@ -23,18 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Luban's CI is paused (design 2026-12-05-fix-release-2026.12.5.3 §3.6):
-  # its tests (luban/tests), its jobs and its release artifacts run only when
-  # the repository variable LUBAN_CI is `on`, on a PR labelled `ci:luban`, or
-  # in a run dispatched with `luban`. Off, their cases (tagged `luban`) are
-  # left out of every run and their ledger is not judged (tools/ci/tests.py;
-  # [ledger.luban] tags in mtest.toml). A job cannot read this env in its
-  # `if:`; those repeat the expression.
-  LUBAN_CI: ${{ (vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true) && 'on' || 'off' }}
   # An xim-pkgindex branch whose packages are not published yet (a PR's,
   # while both PRs are in flight; the repository variable is unset when the
   # index PR merges): what CI installs its tools from (tools/ci/xlings_tools.sh)
-  # and what the tool table is held to (tools/lint_tools_provenance.sh).
+  # and what the tool table is held to (luban-os/base tools/lint_tools_provenance.sh).
   XLINGS_TOOLS_INDEX_REF: ${{ vars.XLINGS_INDEX_UNDER_TEST || 'main' }}
   XLINGS_PROVENANCE_INDEX_REF: ${{ vars.XLINGS_INDEX_UNDER_TEST || 'main' }}
   GIT_TERMINAL_PROMPT: 0
@@ -71,7 +58,6 @@ env:
 #         ├─ build ─┬─ unit (i/n) ... the C++ programs (mtest set `cxx`) over
 #         │         │                 UNIT_SHARDS machines
 #         │         └─ acceptance ... checks, then the static gates on the release
-#         ├─ desktop-payloads ....... the app's and xdesk's release payloads
 #         └─ build-asan ─ asan (i/n)  main and `ci:asan`: instrumented, ASAN_SHARDS
 #   report (every job's mtest store: one group, its gate)
 #
@@ -101,7 +87,7 @@ jobs:
         run: bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh
 
       # Repository rules, every tools/lint_*.sh: a subos is deleted in one
-      # place (user data); system headers only in base/platform; platform
+      # place (user data); system headers only in base's luban.platform; platform
       # selection is `if constexpr`; package layers import downward only.
       # Milliseconds, no build. A new lint joins by being a tools/lint_*.sh.
       - name: repository lints (tools/lint_*.sh)
@@ -134,7 +120,6 @@ jobs:
         uses: ./.github/actions/linux-toolchain
         with:
           mcpp-cache: mcpp-v4-ci-linux-release-
-
 
       # The candidate the downstream lanes run, from the last round's release
       # build when there is one (only what changed is rebuilt; a published
@@ -218,54 +203,6 @@ jobs:
       - name: Build, pack and run the image (x86_64-openkal)
         run: bash tools/ci/image_trial.sh x86_64-openkal
 
-  # The Luban OS app's, xdesk's and the pointer theme's release payloads, as
-  # release.yml makes them (a glibc program, the system's loader, no RPATH,
-  # its NEEDED checked; every shape in the theme): a release must not be the
-  # first to find the packaging broken.
-  # Its own optimized build, beside the others.
-  desktop-payloads:
-    needs: plan
-    if: vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Linux toolchain
-        uses: ./.github/actions/linux-toolchain
-        with:
-          mcpp-cache: mcpp-v4-ci-linux-desktop-
-          sandbox: 'false'
-
-      - name: Luban OS, xdesk and pointer theme release payloads
-        run: |
-          bash tools/ci/xlings_tools.sh patchelf
-          mcpp build -p luban-os --profile dist
-          bash luban/tools/luban_os_release.sh
-          mcpp build -p xdesk-app --profile dist
-          bash luban/tools/xdesk_release.sh
-          mcpp build -p cursor-make --profile dist
-          bash luban/tools/cursors_release.sh
-
-      # XBus's numbers (design 2026-10-22 §9), reported, not yet a gate: a
-      # call, a stream's bytes, a region's references, on this runner.
-      - name: XBus performance (reported)
-        continue-on-error: true
-        run: |
-          mcpp build -p xbus-tool --profile release
-          xbus=$(ls -t target/*/*/bin/xbus-tool/xbus | head -1)
-          {
-            echo '### XBus performance (this runner, reported)'
-            echo '```'
-            for b in call ping pubsub stream region; do "$xbus" bench "$b"; done
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          for b in call ping pubsub stream region; do "$xbus" bench "$b" --json; done > target/xbus-bench.ndjson
-
-      - name: Diagnose a failed mcpp build
-        if: failure()
-        run: bash tools/ci/diagnose_mcpp.sh
-
   # The same for the instrumented build, where the asan lane runs.
   build-asan:
     needs: plan
@@ -315,15 +252,10 @@ jobs:
         with:
           save: 'false'
 
-
       - name: The round's development build
         uses: ./.github/actions/linux-build
         with:
           state: consume
-
-      - name: The fonts Luban OS ships (its layout baselines')
-        if: env.LUBAN_CI == 'on'
-        run: bash tools/ci/luban_fonts.sh
 
       # The capabilities this lane promises (tests/README.md): a case that
       # needs one of them and finds it missing FAILS the job instead of
@@ -345,15 +277,6 @@ jobs:
             target/mtest/
           include-hidden-files: true
           if-no-files-found: ignore
-
-      # The Luban OS window as its tests saw it (every view, three sizes,
-      # English and Chinese, a desktop and the Host key's menu): for people.
-      - name: Attach the Luban OS screenshots
-        uses: actions/upload-artifact@v4
-        if: always() && hashFiles('target/xtest-artifacts/luban-os/**') != ''
-        with:
-          name: luban-os-screenshots
-          path: target/xtest-artifacts/luban-os/
 
       - name: Diagnose a failed mcpp build
         if: failure()
@@ -378,15 +301,10 @@ jobs:
         with:
           save: 'false'
 
-
       - name: The round's development build
         uses: ./.github/actions/linux-build
         with:
           state: consume
-
-      - name: The fonts Luban OS ships (its layout baselines')
-        if: env.LUBAN_CI == 'on'
-        run: bash tools/ci/luban_fonts.sh
 
       # The scripts drive the round's development build (mtest.toml hands them XLINGS_BIN).
       - name: Multiplatform contract scripts
@@ -453,22 +371,6 @@ jobs:
           python3 tools/ci/tests.py run --out target/mtest/linux-static-perf --count 8 \
             -- --case 'SubosPerf.*' --case 'RootGenerationPerf.*' --case 'HomePerf.*' --jobs 1
 
-      # Luban OS as a first-time user meets it: the quick start makes a real
-      # system (downloaded, set up), its console opens and runs what is typed;
-      # an exported system is imported and has what it carried. With the
-      # release client: a development build cannot enter a root.
-      - name: Luban OS first use, with the release client
-        id: first_use
-        if: env.LUBAN_CI == 'on'
-        env:
-          XLINGS_TEST_NETWORK: '1'
-        run: |
-          python3 tools/ci/tests.py run --out target/mtest/linux-luban-os-first-use \
-            --caps linux,posix,pty,xlings-bin,static-xlings,userns,bwrap,sandbox,network \
-            -- --program luban/tests/e2e --case 'Luban.*' \
-            --case 'LubanOs.AFirstTimeUserMakesASystemFromTheQuickStartAndUsesIt' \
-            --case 'LubanOs.AnImportedSystemHasWhatItsArchiveCarried'
-
       # The Luban host machine's root on Linux (#724): the carrier image, a
       # recipe whose hook starts a program it was given. What only Windows
       # and macOS users met is here on every PR.
@@ -481,19 +383,6 @@ jobs:
             --caps linux,posix,xlings-bin,static-xlings,userns,bwrap,network \
             --pass HookRuntime.AHostMachineLikeRootRunsAHooksDownloadedProgram \
             -- --program tests/e2e --case 'HookRuntime.*'
-
-      # Luban on a WSL 2 carrier (part 4 §8.2), through the stand-in wsl.exe:
-      # the release's luban makes a system in the carrier's machine, which runs
-      # a root -- a sandbox, so it is this lane's (the shell suite's lane has
-      # none: its machine would stop at the one-time sandbox setup).
-      - name: Luban on a carrier, with the release client
-        if: env.LUBAN_CI == 'on'
-        env:
-          XLINGS_TARBALL: ${{ github.workspace }}/candidate/release.tar.gz
-          XLINGS_TEST_NETWORK: '1'
-        run: |
-          python3 tools/ci/tests.py run --no-host --out target/mtest/linux-luban-carrier --count 1 \
-            -- --program luban/tests/e2e/luban_carrier_test.sh
 
       # net=nat under a root supervisor, as a WSL 2 carrier runs it (#732):
       # root through sudo, with the release client. A development build's
@@ -852,7 +741,7 @@ jobs:
   # (#672: the WSL1 action this lane used answered 403 on every run, and the
   # check it ran never read the root's os-release). Blocking: a failed import
   # or run is red. WSL 2 that cannot be set up twice is the environment's,
-  # said by its own step, as in xlings-ci-windows.yml's luban-wsl2 lane.
+  # said by its own step.
   wsl-import:
     needs: distro
     runs-on: windows-2025
@@ -941,30 +830,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
-  # Luban's own layers (luban-os/luban-os-ci, design 2026-10-21 §9.6): this
-  # build handed to its L2 -- a system's xlings in a machine -- which reports
-  # there. Dispatching another organization's workflow takes a token of the
-  # maintainer's (LUBAN_OS_CI_TOKEN: actions write on luban-os/luban-os-ci);
-  # without it the job says so and passes, as the layers only report yet (E4).
-  luban-os-ci:
-    needs: release
-    if: >-
-      needs.release.outputs.release_ready == 'true' && (vars.LUBAN_CI == 'on'
-      || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true)
-    runs-on: ubuntu-24.04
-    env:
-      GH_TOKEN: ${{ secrets.LUBAN_OS_CI_TOKEN }}
-    steps:
-      - name: Dispatch L2 with this build
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::no LUBAN_OS_CI_TOKEN: luban-os-ci's L2 was not dispatched for this build (./run.sh L2 --bin <this build> runs it on a computer)"
-            exit 0
-          fi
-          gh workflow run layers.yml -R luban-os/luban-os-ci -f layer=L2 -f xlings_run="${{ github.run_id }}" \
-            -f index="${{ vars.XLINGS_INDEX_UNDER_TEST || '' }}"
-          echo "luban-os-ci L2 dispatched for run ${{ github.run_id }}: https://github.com/luban-os/luban-os-ci/actions" >> "$GITHUB_STEP_SUMMARY"
-
   # One report for the Linux lanes, in the step summary.
   report:
     needs: [release, build, unit, acceptance, asan, e2e, isolation-fix, arch-package, distro, wsl-import]
@@ -998,7 +863,7 @@ jobs:
 
       # Every job's store taken into one group (this CI run), its report, and
       # the gate: failures, budgets, the requirement ledgers -- a line of
-      # tests/ledgers/ (luban/tests/ledgers/ while Luban's CI is on) with no
+      # tests/ledgers/ with no
       # passing case and no waiver fails -- and every program against the
       # hosts that ran it. Windows' ledger (`hosts`) is noted, not judged.
       - name: Gate
@@ -1056,10 +921,6 @@ jobs:
         with:
           profile: asan
           state: consume
-
-      - name: The fonts Luban OS ships (its layout baselines')
-        if: env.LUBAN_CI == 'on'
-        run: bash tools/ci/luban_fonts.sh
 
       - name: Tests (asan, shard ${{ matrix.shard }})
         run: |

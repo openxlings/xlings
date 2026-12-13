@@ -6,8 +6,7 @@
   tests.py gate --host SYSTEM --in DIR [--in DIR ...] [--set full]   (each DIR a job's attached store)
 
 `run` runs `mtest run <arguments>` with its report written into DIR (report.json, report.md,
-junit.xml), leaves Luban's cases out unless LUBAN_CI is on (`--exclude-tag luban`), and then holds
-the run to what the job promised:
+junit.xml), and then holds the run to what the job promised:
 
   --caps   capabilities this job has: a case skipped for a missing capability named here fails
            the job (a job must not silently skip its own subject)
@@ -82,10 +81,6 @@ def config_for(leave_host_out=False, host_args=()):
         config.write_text(original, encoding='utf-8')
 
 
-def luban_left_out():
-    return os.environ.get('LUBAN_CI', 'off') != 'on'
-
-
 def run(args, rest):
     with config_for(args.no_host, args.host_args.split() if args.host_args else ()):
         return run_engine(args, rest)
@@ -96,8 +91,6 @@ def run_engine(args, rest):
     out.mkdir(parents=True, exist_ok=True)
     cmd = ['mtest', 'run', *rest, '--report-json', str(out / 'report.json'),
            '--md', str(out / 'report.md'), '--junit', str(out / 'junit.xml')]
-    if luban_left_out() and '--tag' not in rest:
-        cmd += ['--exclude-tag', 'luban']
     if os.environ.get('GITHUB_RUN_ID') and '--group' not in rest:
         cmd += ['--group', os.environ['GITHUB_RUN_ID']]
     print('+', ' '.join(cmd), flush=True)
@@ -142,7 +135,6 @@ def gate(args):
             print('+', ' '.join(cmd), flush=True)
             status |= subprocess.call(cmd)
     grp = ['--group', group] if group else []
-    luban = ['--exclude-tag', 'luban'] if luban_left_out() else []
     # The shell suite's scripts that another program or job runs (run_all.sh's ORPHAN_EXEMPT: a
     # distro program, a root job, a parent script): their discovered program only skips here.
     others = [a for name in run_elsewhere() for a in ('--exclude-program', f'tests/e2e/{name}')]
@@ -155,7 +147,7 @@ def gate(args):
         cmd = ['mtest', 'gate', *grp, '--set', args.set or 'full']
         print('+', ' '.join(cmd), flush=True)
         status |= subprocess.call(cmd)
-        cmd = ['mtest', 'ci', 'coverage', *grp, *luban, *others]
+        cmd = ['mtest', 'ci', 'coverage', *grp, *others]
         print('+', ' '.join(cmd), flush=True)
         status |= coverage_here(cmd, args.host)
     return 1 if status else 0

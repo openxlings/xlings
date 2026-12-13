@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The diagnostic codes' reference, rendered from xlings' code table
 (`xlings --diagnostic-codes-json`, design 2026-12-11 §6.4.1) and checked for drift; and
-every way's command, checked against the command tree of the program it runs (xlings', luban's):
+every way's command, checked against xlings' command tree when xlings runs it:
 its command path exists and each option it writes is one of that command's.
 
-    test_generated_diagnostic_codes.py --xlings <path> [--luban <path>] [--write]
+    test_generated_diagnostic_codes.py --xlings <path> [--write]
 """
 from pathlib import Path
 import argparse
@@ -14,7 +14,6 @@ import subprocess
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--xlings", required=True)
-parser.add_argument("--luban", help="the luban beside the xlings under test, when elsewhere")
 parser.add_argument("--write", action="store_true",
                     help="rewrite docs/generated/diagnostic-codes.md in place")
 args = parser.parse_args()
@@ -63,12 +62,7 @@ for row in rows:
         raise SystemExit(f"{row['code']}: a warning or an error with no way out")
 
 # The command trees the ways run in.
-luban = Path(args.luban) if args.luban else next(
-    (c for c in (Path(args.xlings).parent / "luban", Path(args.xlings).parent / "luban-tool" / "luban")
-     if c.is_file()), None)
 trees = {"xlings": json.loads(subprocess.check_output([args.xlings, "--command-reference-json"], text=True))}
-if luban is not None:
-    trees["luban"] = json.loads(subprocess.check_output([str(luban), "--command-reference-json"], text=True))
 
 
 def options_of(node):
@@ -84,10 +78,8 @@ def check(code, shape):
     words = shlex.split(shape.replace("{", "X").replace("}", "X"))
     if words and words[0] == "sudo":
         words = words[1:]
-    if not words or words[0] not in ("xlings", "luban"):
-        return   # not a program of ours (`cd`): nothing to check it against
-    if words[0] not in trees:
-        raise SystemExit(f"{code}: '{shape}' runs luban, and there is no luban to check it against")
+    if not words or words[0] != "xlings":
+        return   # another program (`cd`, Luban's `luban`, checked in its own repository)
     node = trees[words[0]]
     known = options_of(node)    # the global options
     rest = words[1:]

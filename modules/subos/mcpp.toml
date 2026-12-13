@@ -24,12 +24,12 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.sha = { path = "../../base/libs/sha" }
-luban.elfread = { path = "../../base/libs/elfread" }
-luban.platform = { path = "../../base/platform" }
+luban.sha = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }
+luban.elfread = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }
+luban.platform = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }
 home     = { path = "../home" }       # xlings.store: payload roots of a generation
-luban.journal = { path = "../../base/libs/journal" }   # the audit, the trace
-luban.subos   = { path = "../../base/subos" }     # the SubOS model it builds on (D68)
-luban.guard = { path = "../../base/libs/guard" }   # UserConfirmed: a deletion of user data was asked
-luban.hostdoor      = { path = "../../base/hostdoor/client" }        # the host door: protocol and client
-luban.hostdoor-host = { path = "../../base/hostdoor/host" }   # its provider on this host
+luban.journal = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }   # the audit, the trace
+luban.subos   = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }     # the SubOS model it builds on (D68)
+luban.guard = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }   # UserConfirmed: a deletion of user data was asked
+luban.hostdoor      = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }        # the host door: protocol and client
+luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }   # its provider on this host

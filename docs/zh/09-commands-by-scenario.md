@@ -3,7 +3,7 @@
 [English](../09-commands-by-scenario.md) | **简体中文**
 
 知道名词之后的速查。每个命令和参数都在[生成的参考](../generated/command-reference.md)里；
-luban 的在[它自己的参考](../generated/luban-command-reference.md)里。
+luban 的在[它自己的参考](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md)里。
 
 ## 命令树
 
@@ -18,7 +18,7 @@ luban 的在[它自己的参考](../generated/luban-command-reference.md)里。
 | `interface`、`agent` | 驱动 xlings 的程序 |
 | `profile`、`script` | profile 的历史；xlings 脚本 |
 
-`luban` 是环境的第二个入口：它的每个环境命令就是它所对应的 `xlings subos` 命令（[Luban](luban/README.md)）。
+`luban` 是环境的第二个入口：它的每个环境命令就是它所对应的 `xlings subos` 命令（[Luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md)）。
 
 ## 包
 

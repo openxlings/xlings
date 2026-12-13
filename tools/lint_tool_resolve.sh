@@ -19,27 +19,26 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-dirs=(modules/subos base/subos src/core/subos src/core/home)
-[ -d luban ] && dirs+=(luban)
+dirs=(modules/subos src/core/subos src/core/home)
 bad=0
 flag() { echo "::error::$1: $2"; bad=$((bad + 1)); }
 
 while IFS= read -r hit; do flag "shell line" "$hit"; done < <(
   grep -rnE --include='*.cpp' --include='*.cppm' 'std::system\(' "${dirs[@]}" \
-    | grep -v '^luban/tests/' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
 
 tools='bwrap|proot|pasta|tar|cp|mkfs\.ext4|truncate|mountpoint|wsl|wsl\.exe'
 while IFS= read -r hit; do flag "unresolved tool (use xlings.subos.tools)" "$hit"; done < <(
   grep -rnE --include='*.cpp' --include='*.cppm' "\{[[:space:]]*\"($tools)\"[[:space:]]*," "${dirs[@]}" \
-    | grep -v '^base/subos/src/sandbox/tools.cpp:' | grep -v 'tool-ok:' \
-    | grep -v '^luban/tests/' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
+    | grep -v 'tool-ok:' \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
 
 admin='mount|umount|chown|install|apparmor_parser|sudo'
 while IFS= read -r hit; do flag "administrator command outside door::elevate" "$hit"; done < <(
   grep -rnE --include='*.cpp' --include='*.cppm' \
        "\{[[:space:]]*\"($admin)\"[[:space:]]*,[[:space:]]*(\"-|[A-Za-z_>.-]+\.string\(\)|[a-z_]+ \+ \")" "${dirs[@]}" \
     | grep -v 'door::elevate' | grep -v 'tool-ok:' \
-    | grep -v '^luban/tests/' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)
 
 if [ "$bad" -gt 0 ]; then
   echo "tool resolution lint: FAIL ($bad finding(s))"

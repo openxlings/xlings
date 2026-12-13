@@ -19,7 +19,7 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-luban.subos = { path = "../../base/subos" }
-luban.platform = { path = "../../base/platform" }
-luban.runtime  = { path = "../../base/libs/runtime" }
+luban.subos = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }
+luban.platform = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }
+luban.runtime  = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }
 xlings.subos    = { path = "../subos" }

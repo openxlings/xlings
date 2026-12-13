@@ -11,4 +11,4 @@ kind = "lib"
 [dependencies]
 nlohmann.json = "3.12.0"
 mcpplibs.mtest = "0.11.6"
-luban.testkit = { path = "../../base/libs/testkit" }
+luban.testkit = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }

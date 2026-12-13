@@ -3,7 +3,7 @@
 [English](../12-roots-and-generations.md) | **简体中文**
 
 SubOS 可以**作为 `/`** 呈现：它的 `/usr` 是包 payload 的视图，`/etc`、`/home`、`/var` 是这台机器自己的状态。
-同一份声明可以作为沙箱进入、导出成容器镜像或磁盘，或者由内核直接启动。[Luban](luban/README.md) 就建立在这上面；
+同一份声明可以作为沙箱进入、导出成容器镜像或磁盘，或者由内核直接启动。[Luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md) 就建立在这上面；
 本章讲 xlings 这一侧。
 
 ## 根
@@ -49,7 +49,7 @@ luban export box box.iso                        # a live ISO: the root in memory
 机器启动用的镜像属于 Luban（`luban export`）；`xlings subos export` 把根写成目录、tar 包或文件系统镜像。导出的镜像是自足的：实例成为镜像里默认的 SubOS，带上闭包里的每个 payload（workspace、已安装的包、每个 ELF 的
 loader 与搜索路径）、静态的 xlings 以及启动阶段。镜像在进程内写出——GPT、FAT、带 BIOS 与 UEFI El Torito 启动项的
 ISO 9660、让同一个 ISO 也能从驱动器启动的混合分区表、qcow2——所以制作镜像的机器不需要分区、ISO 或 qemu-img 工具。
-由什么来启动它（内核、limine、内核命令行）是启动层（boot profile），见 [Luban：镜像](luban/05-images.md)。
+由什么来启动它（内核、limine、内核命令行）是启动层（boot profile），见 [Luban：镜像](https://github.com/luban-os/luban/blob/main/docs/zh/05-images.md)。
 
 输出目标必须不存在；重用的目标会被拒绝，原文件保持不变。
 
@@ -91,7 +91,7 @@ xlings subos pack mydistro --as myns:mydistro@1.0      # a SubOS package for you
 xlings subos diff box mydistro                         # what differs
 ```
 
-把它写成模板见 [32](32-authoring-a-subos-template.md) 和 [Luban：edition](luban/02-editions.md)。
+把它写成模板见 [32](32-authoring-a-subos-template.md) 和 [Luban：edition](https://github.com/luban-os/luban/blob/main/docs/zh/02-editions.md)。
 
 ## 系统层
 

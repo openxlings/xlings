@@ -20,9 +20,9 @@ Rules a catalogue follows:
 - Arguments are `std::format`'s `{}` (`{0}`, `{1}` when a translation reorders).
 - `check(domain)` is empty: each program's tests assert it.
 
-Who uses it: xlings (`modules/ui` registers the domain `xlings`), the luban
-command (`luban`), the Luban OS app (`luban.os`). It needs the standard
-library and `base/platform` (the system's language). Libraries (`base/`, `luban/hal`,
-`luban/adapters`, `luban/libs`) do not import it: a library is given its words already translated.
+Who uses it: xlings (`modules/ui` registers the domain `xlings`); Luban OS registers its own
+domains with `luban.i18n` directly. It needs the standard
+library and base's `luban.platform` (the system's language). Libraries do not import it: a
+library is given its words already translated.
 
 Not here: the words themselves, and how a frontend draws them.

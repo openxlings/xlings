@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The docs as a contract.
 
-- every English chapter (docs/*.md, docs/luban/*.md) has its mirror under
+- every English chapter (docs/*.md) has its mirror under
   docs/zh/ with the same ##/### headings in the same order and the same code
   blocks byte for byte, and both carry their language line;
 - every relative link in README*.md and docs/ resolves;
 - nothing that must not be published is there (personal paths, links into
   .agents/, attributions, the old dated header);
-- every `xlings` / `luban` command in a bash or console block parses against
+- every `xlings` command in a bash or console block parses against
   the command tree and its path answers --help;
 - the interface answers with one terminal NDJSON line.
 """
@@ -22,8 +22,6 @@ import tempfile
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--xlings", required=True)
-parser.add_argument("--luban", default="",
-                    help="the luban beside it (default: found next to --xlings)")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[3]
 docs = root / "docs"
@@ -40,7 +38,7 @@ def rel(path):
 
 # --- pairs -----------------------------------------------------------------
 
-english = sorted(p for p in list(docs.glob("*.md")) + list((docs / "luban").glob("*.md")))
+english = sorted(docs.glob("*.md"))
 if len(english) < 20:
     fail(f"only {len(english)} English chapters found under docs/")
 
@@ -197,18 +195,6 @@ counted = check_commands("xlings", args.xlings, xtree, text)
 if counted < 30:
     fail(f"only {counted} xlings command paths found in the docs")
 
-luban = Path(args.luban) if args.luban else next(
-    (c for c in (Path(args.xlings).parent / "luban", Path(args.xlings).parent / "luban-tool" / "luban")
-     if c.is_file()), None)
-if luban is None:
-    fail("no luban beside the xlings under test; name it with --luban")
-    lcounted = 0
-else:
-    ltree = json.loads(subprocess.check_output([str(luban), "--command-reference-json"], text=True, env=env))
-    lcounted = check_commands("luban", str(luban), ltree, text)
-    if lcounted < 10:
-        fail(f"only {lcounted} luban command paths found in the docs")
-
 # --- the interface -----------------------------------------------------------
 
 for capability, expected_code in (("system_status", 0), ("no_such", 1)):
@@ -224,4 +210,4 @@ for capability, expected_code in (("system_status", 0), ("no_such", 1)):
 temp.cleanup()
 if failures:
     raise SystemExit("docs: " + str(len(failures)) + " problem(s)\n  " + "\n  ".join(failures))
-print(f"docs: ok ({len(english)} chapter pairs, {counted} xlings and {lcounted} luban command paths, NDJSON)")
+print(f"docs: ok ({len(english)} chapter pairs, {counted} xlings command paths, NDJSON)")

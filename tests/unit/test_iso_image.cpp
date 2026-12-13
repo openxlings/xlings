@@ -1,13 +1,10 @@
-// What xlings gives Luban (design 2026-10-20 WuXian §16.2): the contracts
-// a Luban test cannot check without importing xlings' frontend, which
-// luban/ never does -- an ISO written in-process the way a machine's image
-// needs it, and luban released as the xlings it drives.
+// An ISO written in-process by xlings' archive writer (xlings.core.xim.extract) the way a machine's
+// image needs it: bootable from a disc and from a drive on BIOS and UEFI, with base's GPT
+// (luban.subos.image) beside it.
 import luban.testkit;
 import std;
 import luban.subos.image;
 import xlings.core.xim.extract;
-import xlings.core.config;
-import luban.cli;
 
 import mcpplibs.mtest;
 
@@ -60,7 +57,7 @@ fs::path iso_of(tk::Home& home, std::string_view boot, bool info_table) {
 // (no xorriso): an El Torito EFI entry, and the hybrid GPT whose EFI system
 // partition is that same FAT image -- the layout xorriso's
 // -efi-boot-part --efi-boot-image --protective-msdos-label writes.
-UTest LubanImage__AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne{"LubanImage.AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
+UTest IsoImage__AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne{"IsoImage.AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
     auto home = tk::Home::isolated("luban-iso-bios");
     const auto iso = iso_of(home, "boot/limine/limine-bios-cd.bin", true);
     const auto before = fs::file_size(iso);
@@ -102,7 +99,7 @@ UTest LubanImage__AnIsoGetsAUefiEntryAndAHybridGptBesideItsBiosOne{"LubanImage.A
     }
 }};
 
-UTest LubanImage__AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage{"LubanImage.AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
+UTest IsoImage__AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage{"IsoImage.AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage", tag{"area:luban"}, clause{"LUBAN-ISO-UEFI"}, clause{"LUBAN-ISO-HYBRID"}, [] {
     auto home = tk::Home::isolated("luban-iso-efi");
     const auto iso = iso_of(home, "boot/limine/limine-uefi-cd.bin", false);
     auto efi = luban::subos::image::iso_find(iso, "boot/limine/limine-uefi-cd.bin");
@@ -117,9 +114,4 @@ UTest LubanImage__AnIsoForAMachineWithNoBiosBootsOnlyItsEfiImage{"LubanImage.AnI
     expect(eq((*entries)[0].lba, efi->lba));
     expect(eq((*entries)[0].sectors, 1474560 / 512));
     expect(static_cast<bool>(luban::subos::image::read_gpt(iso)));
-}};
-
-UTest LubanCli__LubanIsReleasedAsTheXlingsItDrives{"LubanCli.LubanIsReleasedAsTheXlingsItDrives", tag{"area:luban"}, clause{"LUBAN-TOOL-SHIPPED"}, [] {
-    expect(eq(luban::cli::kVersion, xlings::Info::VERSION))
-        << "bump luban/os/cli/src/cli.cppm kVersion with mcpp.toml and src/core/config.cppm";
 }};

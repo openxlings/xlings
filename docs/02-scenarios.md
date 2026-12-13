@@ -52,7 +52,7 @@ luban run agent -- claude
 
 Private from the moment it exists: its only network is the proxy, it has an
 identity of its own, it sees nothing of your home. [Luban: agent
-workspace](luban/04-agent-workspace.md)
+workspace](https://github.com/luban-os/luban/blob/main/docs/04-agent-workspace.md)
 
 ## A Linux environment, an image, a machine
 
@@ -62,7 +62,7 @@ luban export box box.iso            # a live image; or box.img, a drive
 luban enter box --mode machine --temp                       # boot it in a local virtual machine
 ```
 
-[Luban](luban/README.md)
+[Luban](https://github.com/luban-os/luban/blob/main/docs/README.md)
 
 ## Your own packages and index
 

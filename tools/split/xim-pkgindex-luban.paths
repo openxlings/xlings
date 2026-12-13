@@ -1,4 +1,0 @@
-# What luban-os/xim-pkgindex-luban is made of, from openxlings/xim-pkgindex (design §13.1, N1).
-pkgs/luban/
-glob:libs/luban*.lua
-tools/res/luban/

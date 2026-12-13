@@ -9,36 +9,26 @@ a SubOS work inside.
 ## Packages
 
 ```text
-base/               Luban OS's base, shared by xlings and Luban (modules `luban.*`), a directory per role
-  specs/            opensubos, opencaps (what parts provide and need), opensal, openbus
-  subos/            opensubos' implementation: an instance's model, its policy, the one start into a sandbox
-  hostdoor/         client/ and host/: what the host system answers
-  services/         xbus
-  libs/             guard (confirmation tokens), journal (audit, redaction), climodel (one declared
-                    command tree: help by level, completion, the parser made from it), i18n (tr, the
-                    language, catalogues, the glossary), diag (one problem as one object), term, telemetry
 modules/            linked into xlings, one per responsibility
-  libs/             json, sha256, tinyhttps -- nothing of xlings
-  runtime/          cancellation
-  platform/         the OS boundary: every system header and call
   i18n/             xlings' words over base's i18n
   ui/               theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the SubOS core over base/subos: intent, sandbox, views, session
+  subos/            the environment over base's SubOS subsystem: intent, views, policy
   confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
-  carrier/          where a SubOS runs: local, wsl2, vz
-luban/              Luban OS: hal/ (openhal's providers; the specification is openlifa/openhal),
-                    adapters/ (opensal-wlr), libs/ (cursor, imkit, tray), xdesk/ (the desktop: base,
-                    layout, compositor, app), apps/ (programs in a system), os/ (system, service, vm,
-                    cli, compat, window)
-apps/               programs on the host: luban (and stage-0 as luban-init), luban-os, gui
+apps/               programs on the host: gui
 src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
 ```
 
-Layers import downward only: `luban/` uses `modules/` and `base/`; `modules/` uses `base/` and
-never `luban` or the frontend; `base/` uses neither. System headers and calls live in `modules/platform` and
-nowhere else; a platform is chosen with `if constexpr`, so every build compiles
-every branch. These are build rules (`tools/lint_*.sh`), not conventions.
+What xlings and Luban OS both use is [base](https://github.com/luban-os/base) (modules `luban.*`,
+by git): the platform layer (`luban.platform`: every system header and call), the SubOS subsystem
+(`luban.subos.*`: an instance's model, a root's format, the sandbox's description and tools, sessions,
+images, carriers -- local, wsl2, vz), the host door, and the libraries (sha, elfread, http, runtime,
+guard, journal, climodel, i18n, diag, testkit). [Luban OS](https://github.com/luban-os/luban) runs
+xlings and is not linked into it.
+
+Layers import downward only: `modules/` never uses the frontend; nothing imports Luban OS. A platform
+is chosen with `if constexpr`, so every build compiles every branch. These are build rules
+(`tools/lint_*.sh`), not conventions.
 
 ## Data layout
 
@@ -117,10 +107,8 @@ export.
 
 | Where | What |
 |---|---|
-| `modules/subos/src/` | `model/`, `policy/`, `intent/`, `sandbox/` (spec, caps, the tool table, elevation, network, gpu), `views/root/` (generations, library cache), `session/` (supervisor, session-init, broker) |
+| `modules/subos/src/` | `model/`, `policy/`, `intent/`, `sandbox/` (elevation, gpu) -- the rest of an instance is base's `luban.subos` (spec, caps, the tool table, network, a root's generations and library cache, sessions) |
 | `modules/confine/src/` | the backends, the selector, the platform matrix (from the backends' own probes) |
-| `modules/carrier/src/` | local, wsl2 (and its one-time setup), vz |
-| `luban/src/` | `boot` (boot entries), `stage0` (the first process), `machine` (/etc, sysusers), `cli`, `image` (GPT, FAT, ISO, qcow2) |
 | `src/core/subos/` | the `subos` commands: lifecycle, carrier routing, exec, config, audit, `root/` (projection, rollback, boot, export, pack) |
 | `src/core/xim/` | resolver, downloader, installer, catalog, indexes |
 | `src/core/xvm/` | version database, workspace, shims |

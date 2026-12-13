@@ -1,5 +1,5 @@
 # i18n: how a program's words reach a person in their language (design
-# 2026-10-19 §7). The mechanism is base's i18n library (base/libs/i18n), shared with
+# 2026-10-19 §7). The mechanism is base's i18n library (luban-os/base libs/i18n), shared with
 # xdesk and every program; this is xlings' face of it -- the same names under
 # xlings::i18n, xlings' words the default domain, the system's language read
 # through luban.platform. Each program keeps its own words (catalogues) and
@@ -13,5 +13,5 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-luban.platform = { path = "../../base/platform" }   # the system's language
-luban.i18n = { path = "../../base/libs/i18n" }   # the mechanism (base's: xdesk uses it too)
+luban.platform = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }   # the system's language
+luban.i18n = { git = "https://github.com/luban-os/base.git", branch = "eco/split" }   # the mechanism (base's: xdesk uses it too)

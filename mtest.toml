@@ -1,6 +1,6 @@
 # How xlings' tests are run, selected, divided and judged (design 2026-12-11 §16.1, X1).
 #
-# The C++ tests are mcpplibs.mtest programs that `mcpp test` builds (tests/**, luban/tests/**):
+# The C++ tests are mcpplibs.mtest programs that `mcpp test` builds (tests/**):
 # each case states its kind, places, capabilities, clauses and resources in code. This file
 # states what code cannot: the shell suites, the sets CI runs, the requirement ledgers and the
 # hosts a case must pass on. `mtest run`, `mtest gate` and `mtest report` read it; `mcpp test`
@@ -33,9 +33,8 @@ resources = ["serial:fixture-index"]
 # every case (`full`), or waived below with its reason; a waiver a case has made stale fails the gate.
 # An isolation requirement is met only by a case that runs a real sandbox, which states
 # `clause{"isolation:ID"}` beside the ID. Each ledger is judged by the CI group its evidence is in
-# (`hosts`): the Linux workflow's for xlings' and Luban's requirements, the Windows workflow's for
-# what only Windows proves; Luban's also only where its cases were selected (tag `luban`, left out
-# while Luban's CI is paused).
+# (`hosts`): the Linux workflow's for xlings' requirements, the Windows workflow's for what only
+# Windows proves. Luban OS's, base's, hal's and xdesk's are judged in their own repositories.
 [ledger.requirements]
 file     = "tests/ledgers/requirements.txt"
 evidence = "clauses"
@@ -50,12 +49,6 @@ hosts    = ["linux"]
 file     = "tests/ledgers/windows.txt"
 evidence = "clauses"
 hosts    = ["windows"]
-
-[ledger.luban]
-file     = "luban/tests/ledgers/luban.txt"
-evidence = "clauses"
-hosts    = ["linux"]
-tags     = ["luban"]
 
 # Requirements designed and not met yet: what each waits for.
 [[ledger.requirements.waiver]]
@@ -178,68 +171,10 @@ reason = "planned: lands at checkpoint X3b"
 item   = "SUBOS-USERDATA-DELETE"
 reason = "planned: lands at checkpoint X3b"
 
-[[ledger.luban.waiver]]
-item   = "LUBAN-DESKTOP-KDE-ADAPTER"
-reason = "planned: designed; its checkpoint has not landed"
-
-[[ledger.luban.waiver]]
-item   = "LUBAN-DESKTOP-CLASSIC"
-reason = "planned: designed; its checkpoint has not landed"
-
-[[ledger.luban.waiver]]
-item   = "LUBAN-PACKAGE-FORM"
-reason = "planned: designed; its checkpoint has not landed"
-
-[[ledger.luban.waiver]]
-item   = "LUBAN-CORE-TOOLS"
-reason = "planned: designed; its checkpoint has not landed"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-KERNEL-CONTENT"
-reason = "planned: lands at checkpoint K1b"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-ISOLATION"
-reason = "planned: lands at checkpoint K1d"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-RUN-EXIT"
-reason = "planned: lands at checkpoint K1d"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-FAILURE-CODES"
-reason = "planned: lands at checkpoint K1d"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-SINGLE-START"
-reason = "planned: lands at checkpoint K1d"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-CHANNEL-OWNER"
-reason = "planned: lands at checkpoint K1d"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-PATH-CONFINED"
-reason = "planned: lands at checkpoint K1c"
-
-[[ledger.luban.waiver]]
-item   = "EXEC-CONTEXT-CAPS"
-reason = "planned: lands at checkpoint K1a"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-PROFILE-BOOT"
-reason = "planned: lands at checkpoint K1b"
-
-[[ledger.luban.waiver]]
-item   = "MACHINE-PROFILE-DEVICES"
-reason = "planned: lands at checkpoint K1d"
-
-# The sets CI runs (tests/README.md). Luban's tests are left out unless LUBAN_CI is on
-# (design 2026-12-05 §3.6): their cases carry the tag `luban`, and CI adds `--exclude-tag luban`
-# unless LUBAN_CI is on (tools/ci/tests.py).
+# The sets CI runs (tests/README.md).
 # The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
 [sets.cxx]
-programs = ["tests/unit", "tests/e2e", "luban/tests/unit", "luban/tests/e2e"]
+programs = ["tests/unit", "tests/e2e"]
 
 [sets.unit]
 kinds = ["unit"]
@@ -295,11 +230,6 @@ tags = ["suite:contract-scripts"]
 
 [programs."contract-scripts/test_version_consistency"]
 command = ["bash", "-c", "python3 tests/unit/scripts/test_version_consistency.py"]
-tags = ["suite:contract-scripts"]
-# platforms: linux
-
-[programs."contract-scripts/test_windows_header_hygiene"]
-command = ["bash", "-c", "python3 tests/unit/scripts/test_windows_header_hygiene.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
@@ -373,28 +303,12 @@ tags = ["suite:lint"]
 command = ["bash", "-c", "bash tools/lint_host_door.sh"]
 tags = ["suite:lint"]
 
-[programs."lint/lint_compat"]
-command = ["bash", "-c", "bash tools/lint_compat.sh"]
-tags = ["suite:lint"]
-
-[programs."lint/lint_i18n"]
-command = ["bash", "-c", "bash tools/lint_i18n.sh"]
-tags = ["suite:lint"]
-
-[programs."lint/luban_os_icon"]
-command = ["bash", "-c", "python3 luban/tools/luban_os_icon.py --check"]
-tags = ["suite:lint"]
-
 [programs."lint/lint_tool_resolve"]
 command = ["bash", "-c", "bash tools/lint_tool_resolve.sh"]
 tags = ["suite:lint"]
 
 [programs."lint/lint_host_deps"]
 command = ["bash", "-c", "bash tools/lint_host_deps.sh"]
-tags = ["suite:lint"]
-
-[programs."lint/lint_tools_provenance"]
-command = ["bash", "-c", "bash tools/lint_tools_provenance.sh"]
 tags = ["suite:lint"]
 
 [programs."lint/lint_test_tree"]
@@ -438,10 +352,6 @@ timeout = "30m"   # roots built and booted: minutes, not the default five
 tags = ["suite:distro"]
 # platforms: linux
 
-[programs."distro/luban_image_test"]
-command = ["bash", "-c", "bash luban/tests/e2e/luban_image_test.sh"]
-timeout = "30m"   # roots built and booted: minutes, not the default five
-tags = ["suite:distro", "luban"]
 # platforms: linux
 
 [programs."wsl/wsl_import"]
@@ -459,29 +369,10 @@ tags = ["suite:aur"]
 
 # Luban's scripts of the release's shell suite (tests/suites.toml's e2e-shell ran them beside
 # run_all.sh): the release tarball as their argument, as run_one.sh gives it.
-[programs."luban/tests/e2e/luban_init_test.sh"]
-command = ["bash", "-c", "bash luban/tests/e2e/luban_init_test.sh \"$(realpath \"${XLINGS_TARBALL:-build/release.tar.gz}\")\""]
-kind = "e2e"
-timeout = "20m"
-tags = ["shell", "luban"]
 # platforms: linux
 
 # The carrier's machine runs a root (a sandbox): acceptance runs it, not the shell suite's lane.
-[programs."luban/tests/e2e/luban_carrier_test.sh"]
-command = ["bash", "-c", "bash luban/tests/e2e/luban_carrier_test.sh \"$(realpath \"${XLINGS_TARBALL:-build/release.tar.gz}\")\""]
-kind = "e2e"
-timeout = "20m"
-tags = ["luban", "suite:carrier"]
 # platforms: linux
-
-[cases."luban/tests/e2e/luban_carrier_test.sh"]
-clauses = ["CARRIER-WSL2-LUBAN"]
-
-[cases."distro/luban_image_test"]
-clauses = ["LUBAN-ISO", "LUBAN-DRIVE", "LUBAN-TRY", "LUBAN-BOOT-PROFILE", "LUBAN-ISO-UEFI", "LUBAN-ISO-HYBRID", "LUBAN-QCOW2", "LUBAN-MACHINE-DESKTOP", "LAYER-BOUNDARY-IN-SYSTEM", "LUBAN-MACHINE-NETWORK", "LUBAN-RUN-MACHINE", "LUBAN-MACHINE-POWEROFF", "LUBAN-MACHINE-SUDO"]
-
-[cases."luban/tests/e2e/luban_init_test.sh"]
-clauses = ["LUBAN-INIT", "LUBAN-TOOL-SHIPPED"]
 
 [cases."aur/aur_package_test"]
 clauses = ["DEPLOY-S-AUR"]
@@ -511,7 +402,7 @@ clauses = ["HOME-SYSTEM-MODE", "DEPLOY-S-ENTRY"]
 clauses = ["DEPLOY-M-SYSTEM", "HOME-LAYER-RESOLVE"]
 
 [cases."lint/lint_layer_deps"]
-clauses = ["LAYOUT-DEPS", "LAYOUT-SPECS", "LUBAN-ARCH-DEPS"]
+clauses = ["LAYOUT-DEPS", "LUBAN-ARCH-DEPS"]
 
 [cases."lint/lint_host_deps"]
 clauses = ["HOST-DEPS-T0"]
@@ -519,11 +410,8 @@ clauses = ["HOST-DEPS-T0"]
 [cases."lint/lint_tool_resolve"]
 clauses = ["TOOL-RESOLVE"]
 
-[cases."lint/lint_tools_provenance"]
-clauses = ["TOOLS-PROVENANCE"]
-
 [cases."contract-scripts/test_ci_tests"]
-clauses = ["CI-LUBAN-SWITCH", "CI-GATE-GROUP"]
+clauses = ["CI-GATE-GROUP"]
 
 [cases."wsl/wsl_import"]
 clauses = ["EXPORT-WSL"]

@@ -15,9 +15,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|if|ifdef|ifndef|elif|else|endif|define|undef|pragma)\b' \
-          tests luban/tests base/libs/testkit --include='*.cpp' --include='*.cppm' \
-        | grep -v '^tests/fixtures/' | grep -v '^tests/e2e/fixtures/' | grep -v '^tests/e2e/runtime/' \
-        | grep -vE '^base/libs/testkit/src/sys/[a-z]+\.cpp:' || true)"
+          tests --include='*.cpp' --include='*.cppm' \
+        | grep -v '^tests/fixtures/' | grep -v '^tests/e2e/fixtures/' | grep -v '^tests/e2e/runtime/' \  || true)"
 bad=0
 while IFS= read -r hit; do
     [[ -n "$hit" ]] || continue

@@ -17,7 +17,7 @@
 [Forum]: https://forum.d2learn.org/category/9/xlings
 
 <p align=center>
-  <em>Used by: <a href="https://github.com/mcpp-community/mcpp">MCPP</a> · <a href="docs/luban/README.md"><b>Luban</b></a></em>
+  <em>Used by: <a href="https://github.com/mcpp-community/mcpp">MCPP</a> · <a href="https://github.com/luban-os/luban"><b>Luban</b></a></em>
 </p>
 
 One tool to install any version of anything, run it without root, and isolate
@@ -119,7 +119,7 @@ xlings self doctor --fix
 A whole Linux userland in one command, rootless — then boot it as a machine.
 Luban is the OS model on xlings: environments made from editions, rolled back by
 generation, exported as images, shown in the Luban OS window with their desktop.
-[Quick start](docs/luban/01-quick-start.md) · [The desktop](docs/luban/08-desktop.md)
+[Quick start](https://github.com/luban-os/luban/blob/main/docs/01-quick-start.md) · [The desktop](https://github.com/luban-os/luban/blob/main/docs/08-desktop.md)
 
 ```bash
 xlings install luban  # the luban command (luban-os: the window)
@@ -128,7 +128,7 @@ luban enter box       # its shell; exit to leave
 ```
 Smaller or desktop editions (`--edition tiny`, `--edition desktop`), the same
 system as a machine with its own kernel (`--mode machine`), bootable images
-(`luban export`), the Luban OS window, macOS and Windows: [Quick start](docs/luban/01-quick-start.md).
+(`luban export`), the Luban OS window, macOS and Windows: [Quick start](https://github.com/luban-os/luban/blob/main/docs/01-quick-start.md).
 
 
 ## Documentation
@@ -140,7 +140,7 @@ system as a machine with its own kernel (`--mode machine`), bootable images
 | **SubOS** | [SubOS](docs/10-subos.md) · [Sandbox and policy](docs/11-sandbox-and-policy.md) · [Roots and generations](docs/12-roots-and-generations.md) · [macOS and Windows](docs/13-subos-on-macos-and-windows.md) |
 | **Extend** | [Authoring a package](docs/30-authoring-a-package.md) · [Hosting an index](docs/31-hosting-an-index.md) · [SubOS templates](docs/32-authoring-a-subos-template.md) |
 | **Contracts** | [Agents and the machine interface](docs/50-agents-and-machine-interface.md) · [Supported platforms](docs/51-supported-platforms.md) · [Specifications](docs/specs/README.md) · [Commands](docs/generated/command-reference.md) |
-| **Luban** | [Luban OS](docs/luban/README.md) — environments, editions, images and machines on xlings |
+| **Luban** | [Luban OS](https://github.com/luban-os/luban/blob/main/docs/README.md) — environments, editions, images and machines on xlings |
 | **xlings itself** | [Build from source](docs/90-build-from-source.md) · [Architecture](docs/91-architecture.md) · [Release](docs/92-release.md) |
 
 All of it: [docs/](docs/README.md).
@@ -149,7 +149,7 @@ All of it: [docs/](docs/README.md).
 
 - [MCPP](https://github.com/mcpp-community/mcpp) — modern C++ toolchain, distributed through xlings
 - [xim-pkgindex](https://github.com/openxlings/xim-pkgindex) — the official package index
-- [Luban](docs/luban/README.md) — the OS model on xlings: environments, editions, bootable images
+- [Luban](https://github.com/luban-os/luban/blob/main/docs/README.md) — the OS model on xlings: environments, editions, bootable images
 - [Forum](https://forum.d2learn.org/category/9/xlings) · QQ 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues)
 - Contributing: [issues](https://xlings.d2learn.org/en/documents/community/contribute/issues.html) · [packages](https://xlings.d2learn.org/en/documents/community/contribute/add-xpkg.html) · [docs](https://xlings.d2learn.org/en/documents/community/contribute/documentation.html)
 

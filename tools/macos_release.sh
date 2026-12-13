@@ -68,21 +68,6 @@ fi
 BIN_SRC="$(find "$PROJECT_DIR/target" -path '*/bin/xlings' -type f -perm -111 -exec ls -t {} + | head -1)"
 [[ -f "$BIN_SRC" ]] || fail "C++ binary not found at $BIN_SRC"
 
-# luban (Luban design §A1.1): the Luban OS tool, its own package (it links
-# luban and modules/, nothing of the frontend). Here it manages Luban
-# environments on this Mac; stage-0 (luban-init) is a Linux machine's.
-LUBAN_ARGS=(build -p luban-tool --profile dist)
-if [[ -n "${MCPP_TARGET:-}" ]]; then LUBAN_ARGS+=(--target "$MCPP_TARGET"); fi
-"$MCPP_BIN" "${LUBAN_ARGS[@]}" 2>&1 || fail "mcpp build -p luban-tool failed"
-LUBAN_SRC="$(find "$PROJECT_DIR/target" -path '*/bin/luban-tool/luban' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$LUBAN_SRC" ]] || fail "luban not found"
-# xbus (design 2026-10-22 §8): what is on a bus, seen and used, beside luban.
-XBUS_ARGS=(build -p xbus-tool --profile dist)
-if [[ -n "${MCPP_TARGET:-}" ]]; then XBUS_ARGS+=(--target "$MCPP_TARGET"); fi
-"$MCPP_BIN" "${XBUS_ARGS[@]}" 2>&1 || fail "mcpp build -p xbus-tool failed"
-XBUS_SRC="$(find "$PROJECT_DIR/target" -path '*/bin/xbus-tool/xbus' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$XBUS_SRC" ]] || fail "xbus not found"
-
 info "Verifying no LLVM toolchain dependency..."
 if otool -L "$BIN_SRC" | grep -q "llvm"; then
     otool -L "$BIN_SRC"
@@ -149,14 +134,7 @@ rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR/bin"
 
 cp "$BIN_SRC"          "$OUT_DIR/bin/xlings"
-cp "$LUBAN_SRC"        "$OUT_DIR/bin/luban"
-cp "$XBUS_SRC"         "$OUT_DIR/bin/xbus"
 chmod +x "$OUT_DIR/bin/"*
-# luban runs the Luban host machine (Virtualization.framework): signed, ad
-# hoc, with that framework's entitlement (part 4 §6.6). An ad-hoc signature
-# is what a downloaded binary without quarantine runs with.
-codesign --force --sign - --entitlements "$PROJECT_DIR/luban/host/luban/luban.entitlements" "$OUT_DIR/bin/luban" \
-  || fail "codesign bin/luban with the virtualization entitlement failed"
 
 # .xlings.json — release packages default to GLOBAL. Users can switch mirror
 # locally after install, and CI also keeps GLOBAL for github.com endpoints.
@@ -192,7 +170,7 @@ info "Package assembled: $OUT_DIR"
 # ── 4. Verification ─────────────────────────────────────────────
 info "=== Verification ==="
 
-for f in bin/xlings bin/luban; do
+for f in bin/xlings; do
   [[ -x "$OUT_DIR/$f" ]] || fail "$f is missing or not executable"
 done
 info "OK: all binaries present and executable"
@@ -200,11 +178,6 @@ info "OK: all binaries present and executable"
 OTOOL_OUT="$(otool -L "$OUT_DIR/bin/xlings")"
 echo "$OTOOL_OUT" | grep -q "llvm" && fail "packaged bin/xlings still links against LLVM runtime dylibs"
 info "OK: packaged bin/xlings has no LLVM runtime dependency"
-otool -L "$OUT_DIR/bin/luban" | grep -q "llvm" && fail "packaged bin/luban links against LLVM runtime dylibs"
-"$OUT_DIR/bin/luban" --version | grep -q "^luban $VERSION" || fail "bin/luban does not report $VERSION"
-codesign -d --entitlements - "$OUT_DIR/bin/luban" 2>&1 | grep -q "com.apple.security.virtualization" \
-  || fail "bin/luban is not signed with the virtualization entitlement"
-info "OK: bin/luban carries the virtualization entitlement"
 
 [[ -f "$OUT_DIR/.xlings.json" ]] || fail ".xlings.json missing"
 info "OK: .xlings.json present"

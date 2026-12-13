@@ -17,7 +17,7 @@
 [社区论坛]: https://forum.d2learn.org/category/9/xlings
 
 <p align=center>
-  <em>使用者: <a href="https://github.com/mcpp-community/mcpp">MCPP</a> · <a href="docs/zh/luban/README.md"><b>Luban</b></a></em>
+  <em>使用者: <a href="https://github.com/mcpp-community/mcpp">MCPP</a> · <a href="https://github.com/luban-os/luban"><b>Luban</b></a></em>
 </p>
 
 一个工具，安装任意版本的任意软件，无需 root 运行，并像一个独立的 OS 一样隔离它 ——
@@ -115,7 +115,7 @@ xlings self doctor --fix
 
 一条命令得到完整的 Linux 用户态，无需 root——然后把它当作机器启动。Luban 是建立在 xlings 上的 OS 模型：
 由 edition 创建环境、按代回滚、导出为镜像，并连同桌面显示在 Luban OS 窗口里。
-[快速开始](docs/zh/luban/01-quick-start.md) · [桌面](docs/zh/luban/08-desktop.md)
+[快速开始](https://github.com/luban-os/luban/blob/main/docs/zh/01-quick-start.md) · [桌面](https://github.com/luban-os/luban/blob/main/docs/zh/08-desktop.md)
 
 ```bash
 xlings install luban  # the luban command (luban-os: the window)
@@ -123,7 +123,7 @@ luban new box         # a Linux system, no root needed (Luban Core: shells, edit
 luban enter box       # its shell; exit to leave
 ```
 更小的或带桌面的 edition（`--edition tiny`、`--edition desktop`）、用自己的内核把同一个系统作为机器启动
-（`--mode machine`）、可启动镜像（`luban export`）、Luban OS 窗口、macOS 与 Windows：[快速开始](docs/zh/luban/01-quick-start.md)。
+（`--mode machine`）、可启动镜像（`luban export`）、Luban OS 窗口、macOS 与 Windows：[快速开始](https://github.com/luban-os/luban/blob/main/docs/zh/01-quick-start.md)。
 
 
 ## 文档
@@ -135,7 +135,7 @@ luban enter box       # its shell; exit to leave
 | **SubOS** | [SubOS](docs/zh/10-subos.md) · [沙箱与策略](docs/zh/11-sandbox-and-policy.md) · [根与代](docs/zh/12-roots-and-generations.md) · [macOS 与 Windows](docs/zh/13-subos-on-macos-and-windows.md) |
 | **扩展** | [编写包](docs/zh/30-authoring-a-package.md) · [自建索引](docs/zh/31-hosting-an-index.md) · [SubOS 模板](docs/zh/32-authoring-a-subos-template.md) |
 | **约定** | [Agent 与机器接口](docs/zh/50-agents-and-machine-interface.md) · [支持的平台](docs/zh/51-supported-platforms.md) · [规范（英文）](docs/specs/README.md) · [命令参考](docs/generated/command-reference.md) |
-| **Luban** | [Luban OS](docs/zh/luban/README.md) —— 建在 xlings 上的环境、edition、镜像与机器 |
+| **Luban** | [Luban OS](https://github.com/luban-os/luban/blob/main/docs/zh/README.md) —— 建在 xlings 上的环境、edition、镜像与机器 |
 | **xlings 本身** | [从源码构建](docs/zh/90-build-from-source.md) · [架构](docs/zh/91-architecture.md) · [发布](docs/zh/92-release.md) |
 
 全部文档：[docs/zh/](docs/zh/README.md)。
@@ -144,7 +144,7 @@ luban enter box       # its shell; exit to leave
 
 - [MCPP](https://github.com/mcpp-community/mcpp) —— 现代 C++ 工具链，通过 xlings 分发
 - [xim-pkgindex](https://github.com/openxlings/xim-pkgindex) —— 官方包索引
-- [Luban](docs/zh/luban/README.md) —— 建在 xlings 上的 OS 模型：环境、edition、可启动镜像
+- [Luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md) —— 建在 xlings 上的 OS 模型：环境、edition、可启动镜像
 - [论坛](https://forum.d2learn.org/category/9/xlings) · QQ 群 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues)
 - 参与贡献：[Issue 与 Bug 修复](https://xlings.d2learn.org/documents/community/contribute/issues.html) · [添加新包](https://xlings.d2learn.org/documents/community/contribute/add-xpkg.html) · [文档编写](https://xlings.d2learn.org/documents/community/contribute/documentation.html)
 

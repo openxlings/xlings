@@ -1,8 +1,8 @@
 """CI's runs of the tests (tools/ci/tests.py) keep what a job promises.
 
 A job states the capabilities it has, the cases that must pass on it, and how many cases must run.
-A case skipped for a capability the job promises fails the job instead of passing quietly; Luban's
-cases are left out unless the switch is on (LUBAN_CI, CI-LUBAN-SWITCH). The mtest engine here is a
+A case skipped for a capability the job promises fails the job instead of passing quietly. The
+mtest engine here is a
 stand-in that records what it was asked and writes the report a test names, so this checks the
 wrapper and not the engine.
 """
@@ -39,7 +39,7 @@ def run(cases, *wrapper_args, env=None, status=0):
             launcher = bin_dir / "mtest"
             launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{tmp / "fake_mtest.py"}" "$@"\n')
             launcher.chmod(0o755)
-        e = {k: v for k, v in os.environ.items() if k not in ("LUBAN_CI", "GITHUB_RUN_ID", "GITHUB_STEP_SUMMARY")}
+        e = {k: v for k, v in os.environ.items() if k not in ("GITHUB_RUN_ID", "GITHUB_STEP_SUMMARY")}
         e.update({"PATH": str(bin_dir) + os.pathsep + e.get("PATH", ""), "FAKE_ARGS": str(tmp / "args.json"),
                   "FAKE_CASES": json.dumps(cases), "FAKE_STATUS": str(status)})
         e.update(env or {})
@@ -49,13 +49,6 @@ def run(cases, *wrapper_args, env=None, status=0):
 
 
 PASS = {"id": "A.Passes", "status": "pass"}
-
-
-def test_luban_cases_are_left_out_unless_the_switch_is_on():
-    _, args, _ = run([PASS], "--", "--set", "cxx")
-    assert args[args.index("--exclude-tag") + 1] == "luban", args
-    _, args, _ = run([PASS], "--", "--set", "cxx", env={"LUBAN_CI": "on"})
-    assert "--exclude-tag" not in args, args
 
 
 def test_a_run_joins_the_group_of_its_ci_run():
@@ -111,7 +104,7 @@ def test_the_gate_judges_the_runs_of_its_group_at_once():
             launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{tmp / "fake_mtest.py"}" "$@"\n')
             launcher.chmod(0o755)
         (tmp / "runs").mkdir()
-        e = {k: v for k, v in os.environ.items() if k not in ("LUBAN_CI", "GITHUB_STEP_SUMMARY")}
+        e = {k: v for k, v in os.environ.items() if k not in ("GITHUB_STEP_SUMMARY",)}
         e.update({"PATH": str(bin_dir) + os.pathsep + e.get("PATH", ""), "GITHUB_RUN_ID": "42",
                   "FAKE_CALLS": str(tmp / "calls.ndjson")})
         r = subprocess.run([sys.executable, str(ROOT / "tools/ci/tests.py"), "gate", "--host", "linux",

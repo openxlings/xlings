@@ -28,7 +28,7 @@ Specifications are in English only.
 
 The command reference is generated from the command tree:
 [xlings](../generated/command-reference.md),
-[luban](../generated/luban-command-reference.md). The hook interface's
+[luban](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md). The hook interface's
 reference is generated from libxpkg's interface manifest:
 [xpkg hook API](../generated/xpkg-hook-api.md). The diagnostic codes are generated from the code
 table: [diagnostic codes](../generated/diagnostic-codes.md).

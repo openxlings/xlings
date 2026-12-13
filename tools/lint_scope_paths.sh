@@ -21,7 +21,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-dirs=(src modules base luban/os luban/host luban/hal luban/adapters luban/libs)
+dirs=(src modules)
 project='/ "xlings\.toml"|"\.xlings" / "(subos|\.xlings\.json|data)"'
 home='/ "subos"( /|;|\)|,|\})|/ "subos/|"(config|run|logs)" / "subos"'
 bad=0
@@ -33,7 +33,7 @@ while IFS= read -r hit; do
   echo "::error::a home environment's place joined outside HomeView (use luban.subos.home_view): $hit"
   bad=$((bad + 1))
 done < <(grep -rnE "$home" "${dirs[@]}" --include='*.cpp' --include='*.cppm' 2>/dev/null \
-           | grep -v -e '^base/subos/src/home_view.cppm:' -e '^src/core/view/' -e '^luban/os/window/' || true)
+           | grep -v -e '^src/core/view/' || true)
 
 if [ "$bad" -ne 0 ]; then
   echo "lint_scope_paths: $bad finding(s)"

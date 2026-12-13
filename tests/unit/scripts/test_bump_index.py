@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """tools/bump_index.py writes a release into the index (part 3, U3).
 
-xlings, luban, luban-os and xim:xdesk have one writer of their versions: this
-release. The entries it writes are the ones written by hand before it, byte for
-byte; it writes all four recipes or none (--luban), or xlings alone while
-Luban's releases are paused; a second run changes nothing.
+xim:xlings has one writer of its versions: this release. The entries it writes are the ones written
+by hand before it, byte for byte; a missing asset writes nothing; a second run changes nothing.
 """
 from pathlib import Path
 import hashlib
@@ -34,9 +32,6 @@ def recipe(blocks):
 
 RECIPES = {
     "pkgs/x/xlings.lua": ("xlings", {"linux": ["x86_64", "aarch64"], "macosx": ["aarch64"], "windows": ["x86_64"]}),
-    "pkgs/luban/luban.lua": ("luban", {"linux": ["x86_64", "aarch64"], "macosx": ["aarch64"], "windows": ["x86_64"]}),
-    "pkgs/luban/luban-os.lua": ("luban-os", {"linux": ["x86_64"], "macosx": ["aarch64"], "windows": ["x86_64"]}),
-    "pkgs/x/xdesk.lua": ("xdesk", {"linux": ["x86_64"]}),
 }
 ASSET = {("linux", "x86_64"): "linux-x86_64.tar.gz", ("linux", "aarch64"): "linux-aarch64.tar.gz",
          ("macosx", "aarch64"): "macosx-arm64.tar.gz", ("windows", "x86_64"): "windows-x86_64.zip"}
@@ -69,9 +64,9 @@ def sidecars(work, version, skip=None):
     return out
 
 
-def run(work, version, sha, luban=True):
+def run(work, version, sha):
     return subprocess.run([sys.executable, str(TOOL), version, str(work / "idx"), "--sha256-dir", str(sha)]
-                          + (["--luban"] if luban else []), capture_output=True, text=True)
+                          , capture_output=True, text=True)
 
 
 def expected(version_old, version_new):
@@ -117,7 +112,7 @@ def test_a_missing_asset_writes_nothing():
         work = Path(tmp)
         index_at(work / "idx", OLD)
         before = {p: (work / "idx" / p).read_text() for p in RECIPES}
-        missing = f"xdesk-{NEW}-linux-x86_64.tar.gz"
+        missing = f"xlings-{NEW}-linux-aarch64.tar.gz"
         result = run(work, NEW, sidecars(work, NEW, skip=missing))
         assert result.returncode != 0
         assert missing in result.stderr, result.stderr
@@ -129,31 +124,9 @@ def test_macos_arm64_assets_are_the_index_aarch64():
         work = Path(tmp)
         index_at(work / "idx", OLD)
         assert run(work, NEW, sidecars(work, NEW)).returncode == 0
-        text = (work / "idx/pkgs/luban/luban-os.lua").read_text()
+        text = (work / "idx/pkgs/x/xlings.lua").read_text()
         mac = text[text.index("        macosx = {"):text.index("        windows = {")]
-        assert f'aarch64 = "{digest("luban-os", "macosx", "aarch64", NEW)}"' in mac, mac
-
-
-def test_without_luban_it_writes_xlings_alone():
-    with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
-        index_at(work / "idx", OLD)
-        before = {p: (work / "idx" / p).read_text() for p in RECIPES}
-        sha = work / "sha"
-        sha.mkdir()
-        # A release made without Luban: xlings' assets only.
-        for platform, arches in RECIPES["pkgs/x/xlings.lua"][1].items():
-            for arch in arches:
-                name = f"xlings-{NEW}-{ASSET[(platform, arch)]}"
-                (sha / f"{name}.sha256").write_text(f"{digest('xlings', platform, arch, NEW)}  {name}\n")
-        result = run(work, NEW, sha, luban=False)
-        assert result.returncode == 0, result.stderr
-        assert (work / "idx/pkgs/x/xlings.lua").read_text() == expected(OLD, NEW)["pkgs/x/xlings.lua"]
-        for path in RECIPES:
-            if path != "pkgs/x/xlings.lua":
-                assert (work / "idx" / path).read_text() == before[path], path
-        # The same assets with --luban: theirs are missing, nothing more is written.
-        assert run(work, NEW, sha).returncode != 0
+        assert f'aarch64 = "{digest("xlings", "macosx", "aarch64", NEW)}"' in mac, mac
 
 
 def test_an_older_version_is_added_without_moving_latest():
@@ -162,7 +135,7 @@ def test_an_older_version_is_added_without_moving_latest():
         index_at(work / "idx", NEW)
         older = "2026.1.1.9"
         assert run(work, older, sidecars(work, older)).returncode == 0
-        text = (work / "idx/pkgs/x/xdesk.lua").read_text()
+        text = (work / "idx/pkgs/x/xlings.lua").read_text()
         assert f'["latest"] = {{ ref = "{NEW}" }}' in text, text
         assert f'["{older}"] = {{' in text, text
 

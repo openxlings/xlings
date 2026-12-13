@@ -158,6 +158,6 @@ xlings subos doctor            # every instance: its policy, a real entry, its p
 | `subos cp <src> <dst>` | copy in or out (one side `<name>:<path>`) |
 | `subos config / status / doctor` | policy, what is in effect, health ([11](11-sandbox-and-policy.md)) |
 | `subos log / report` | audit ([11](11-sandbox-and-policy.md)) |
-| `subos upgrade <name>` | move to the edition's newest ([Luban](luban/03-environments.md)) |
+| `subos upgrade <name>` | move to the edition's newest ([Luban](https://github.com/luban-os/luban/blob/main/docs/03-environments.md)) |
 | `subos rollback / export / boot / diff / pack` | roots ([12](12-roots-and-generations.md)) |
 | `subos list / info / remove` | list, details, delete |

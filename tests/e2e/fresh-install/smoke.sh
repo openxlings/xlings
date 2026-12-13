@@ -345,7 +345,7 @@ suite_luban_window() {
     run "install luban-os" xlings install luban-os -y -g
     LUBAN_OS="$(command -v luban-os)" || fail "luban-os is not on PATH after its install"
     ok "luban-os at $LUBAN_OS"
-    # The one-time setup a restricted host asks for (docs/luban/07-host-support.md).
+    # The one-time setup a restricted host asks for (luban-os/luban docs/07-host-support.md).
     run "luban setup" luban setup -y
     # Installed where xlings puts programs, not beside luban: luban finds it.
     STATUS="$(luban status 2>&1)" || true

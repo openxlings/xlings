@@ -115,25 +115,6 @@ mkdir -p "$OUT_DIR/bin"
 
 cp "$BIN_SRC"         "$OUT_DIR/bin/xlings"
 
-# luban (Luban design §A1.1): the Luban OS tool and stage-0 in one static
-# binary, its own package -- it links luban and modules/, nothing of the
-# frontend. Shipped under both names: `luban`, and `luban-init` (a machine's
-# init=, which an export copies from beside the entry).
-"$MCPP_BIN" build -p luban-tool --profile dist --target "$MCPP_TARGET" 2>&1 || fail "mcpp build -p luban-tool failed"
-LUBAN_SRC="$(find "$PROJECT_DIR/target/$MCPP_TARGET" -path '*/bin/luban-tool/luban' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$LUBAN_SRC" ]] || fail "luban not found"
-if command -v file &>/dev/null; then
-  file "$LUBAN_SRC" | grep -qi "statically linked" || fail "luban is not statically linked"
-fi
-cp "$LUBAN_SRC"       "$OUT_DIR/bin/luban"
-cp "$LUBAN_SRC"       "$OUT_DIR/bin/luban-init"
-
-# xbus (design 2026-10-22 §8): what is on a bus, seen and used -- ls, call,
-# dump, profile, bench -- static, beside luban, whose systems' buses it reads.
-"$MCPP_BIN" build -p xbus-tool --profile dist --target "$MCPP_TARGET" 2>&1 || fail "mcpp build -p xbus-tool failed"
-XBUS_SRC="$(find "$PROJECT_DIR/target/$MCPP_TARGET" -path '*/bin/xbus-tool/xbus' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$XBUS_SRC" ]] || fail "xbus not found"
-cp "$XBUS_SRC"        "$OUT_DIR/bin/xbus"
 chmod +x "$OUT_DIR/bin/"*
 
 # .xlings.json — release packages default to GLOBAL. Users can switch mirror
