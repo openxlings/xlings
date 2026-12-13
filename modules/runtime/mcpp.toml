@@ -16,4 +16,4 @@ kind = "lib"
 [dependencies]
 libs = { path = "../libs" }
 # The platform constants (design 2026-12-11 §9: no preprocessor branches).
-mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge" }   # "0.4.14" once released (openkal 0.27)
+mcpplibs.os = "0.4.14"

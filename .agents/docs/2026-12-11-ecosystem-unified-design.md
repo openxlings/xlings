@@ -1405,6 +1405,7 @@ X1 与 X2a 找到的上游缺口（U2 是 mtest 的，U3 是 `mcpplibs.os` 的�
 | U2 | 期望的消息（`<<` 的右边）不论成立与否都求值（没有宏） | 消息惰性求值（一个返回字符串的函数） | 已解决：mtest 0.11.4 的 `<< [&] { ... }` 只在失败时调用；有代价或有副作用的消息这样写 |
 | U2 | 测试程序不认识的选项被忽略，照常跑全部用例 | 不认识的选项是用法错误（退出码 2），`--help` 打印用法 | 无 |
 | U3 | `process` 不能在伪终端上启动程序，没有作业控制 | 没有控制终端的会话与单元持有前台进 openkal（D28，任务 O1 到 O3）；伪终端是 openhal 的终端设备（H1） | 前一半已解决：openkal 0.26.3、`mcpplibs.os` 0.4.11（`no_terminal`、`foreground`）；伪终端仍在封装模块与会话的终端一步，等 H1 |
+| U1 | `mcpp test` 的模式是名字的子串，没有排除：能选中 `tests/unit` 的模式也选中 `luban/tests/unit`，Luban 的 CI 暂停时它的测试程序照样编译（xlings#741 UP-C3） | 以 `!` 开头的模式排除名字含有其余部分的测试，且不构建它（mcpp-community/mcpp#1087） | 拆仓库解决：`luban/tests` 里 xdesk、hal、base 的库的测试随它们导出（CI 拆分的阶段一、二），Luban 自己的随导出点二离开，此后本仓库只有 `tests/unit`、`tests/e2e`，模式不再有歧义；在那之前 Luban 的 CI 暂停时不构建 `luban-os`、`xdesk-app`（`tools/ci/dev_build.sh`），用例在运行时排除（`--exclude-tag luban`） |
 | U1 | 项目索引的 `rev`（`[indices] x = { url, rev }`、`mcpp index pin`）不生效：mcpp 不把它交给 xlings，索引总是取默认分支的最新提交，也不报错；于是索引的分支不能像依赖那样按 git + 提交交叉验证 | mcpp 把 `rev`/`tag` 写进 xlings 的 `index_repos`，xlings 的索引仓库按它取出（取不到时报错） | 无：索引的修复（mcpp-index#1011）要发布后 xlings 的 CI 才用得到 |
 | U3 | `ipc` 的连接不能带描述符 | 本地连接上收发描述符 | 已解决：`mcpplibs.os` 0.4.11 的 `channel`（消息带通道与流）、0.4.12 的 `stream::standard`、0.4.13 以交来的流启动程序；会话一族改用它（会话族设计 S4） |
 | U3 | `process` 的单元不是一个没有控制终端的会话：子程序要问人时会等在终端上，而不是立刻失败 | `spawn_options` 的"自己的会话" | 已解决：`mcpplibs.os` 0.4.11 的 `no_terminal`；`platform.stream` 一份实现（会话族设计 S3a）。Windows 上它是脱离控制台，后代各得一个控制台（xlings#741 UP-W1），那里不用它 |
@@ -2445,9 +2446,10 @@ flowchart LR
   下的仓库（base、luban、xdesk、hal、luban-os、xim-pkgindex-luban），以及随本轮从本仓库迁出的规范
   `openlifa/openhal`（补充一）。它们在开发分支上进行，每个仓库保留一个 PR，本轮不合入。
   其余是通用的仓库——`mcpplibs/mcpp-index`、`mcpplibs/cmdline`、`openxlings/xim-pkgindex`、`mcpplibs/mwrap`、
-  为 mwrap 新建的 `mcpplibs/<库>-m`、`mcpplibs` 下其他的库（`os`、`mtest`、`openkal-*`）与 `mcpp-community/mcpp`：
+  为 mwrap 新建的 `mcpplibs/<库>-m`、`mcpplibs` 下其他的库（`os`、`mtest`、`openkal-*`）：
   它们的 PR 修的是自己的缺陷或补的是自己的能力，达到合入标准（CI 通过、评审过）就合入并发布，核心仓库再用
-  发布的版本。这样核心仓库的 CI 用到的都是已发布的上游，不必把上游的分支钉进去（索引按提交钉住在 mcpp 里
+  发布的版本。`mcpp-community/mcpp` 例外（2026-12-13 起）：本轮不改它的代码，缺口只提 issue、记进上游缺陷的
+  登记（xlings#741），在使用的一侧解决并写进对应的文档。这样核心仓库的 CI 用到的都是已发布的上游，不必把上游的分支钉进去（索引按提交钉住在 mcpp 里
   还不生效，§16.1 U1）。
 - **一条开发分支（核心仓库）。** 每个核心仓库一条分支（`eco/split`，新仓库也是）。开发的每个 checkpoint 是这条
   分支上的一个 commit；不合入 main。
@@ -2541,8 +2543,14 @@ flowchart LR
 
 **CI 的接法。**
 
-- 每个草稿 PR 在每次 push 时跑它仓库的 CI。xlings 的 PR 带 `ci:asan`；导出点二之前带 `ci:luban`（Luban 的测试还
-  在这棵树里）。
+- 每个草稿 PR 在每次 push 时跑它仓库的 CI。xlings 的 PR 只在改到 Luban 的那次 push 带 `ci:luban`，asan 在 main 上
+  跑（或临时加 `ci:asan`）。
+- **CI 的成本靠拆仓库降下来（2026-12-13）。** 一次 push 的 Linux 工作流墙钟约 90 分钟、235 个 job 分钟，其中 Luban、
+  xdesk、hal 与 base 的构建和测试程序都在 xlings 的 CI 里。分四个阶段：阶段零，Luban 的 CI 暂停时不构建
+  `luban-os`、`xdesk-app`，PR 不常带 `ci:asan`、`ci:luban`；阶段一，base 带历史导出到 `luban-os/base`，连同它的
+  测试与 CI（导出点一）；阶段二，xdesk 与 hal 导出到 `luban-os/xdesk`、`luban-os/hal`；阶段三，Luban 导出（导出点
+  二）。各仓库用同一套可复用的工作流，跨仓库的联调按日程跑。`mcpp test` 的模式分不开 `tests/unit` 与
+  `luban/tests/unit`（§16.1 的 U1 一行），这也由拆仓库解决。
 - base 分支 push 之后触发 xlings 与 luban 分支的 CI；触发不到时由每晚一次的定时运行兜住。xlings 分支的 CI 产出
   候选构建（三个系统、两个架构），luban 与索引的分支取它来测。
 - 每次运行在摘要里写出各仓库解析到的提交；通过的那一组写回联调清单。
@@ -2703,9 +2711,9 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X2c | 完成，除轻量环境的 SubOS kit（随 X3d） |
 | X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
 | X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
-| J1、J2、J1b | 完成（2026-12-13）；J1b 按分支依赖 `mcpplibs.os`，随 U9 的发布换成版本 |
+| J1、J2、J1b | 完成（2026-12-13）；J1b 依赖 `mcpplibs.os` 0.4.14（U9 发布后由分支换成版本，镜像的平台组 openkal-platform 0.33.0） |
 | U8 | 发布（2026-12-13）：openkal 0.27.1 一族按依赖方向合入、改为按版本依赖、打标签、镜像到 GitCode，顺序是 openkal 0.27.1（规范；测试依赖 os，发布时不解析）→ 各实现（linux 0.28.1、macos 0.25.1、windows 0.24.1、freebsd 0.3.1、dos 0.4.0；emscripten 0.16.0、posix 0.3.0、uefi 0.14.0、svr4 0.4.0、opensbi 0.11.0 先前已标签）→ `mcpplibs.os` 0.4.14 → openkal-image 0.8.0 → openkal-musl 0.31.0 → openkal-llvm-runtime 0.22.0、mcpp.plugins 0.29.0 → openkal-platform 0.33.0 → mcpp-index 一个 PR 同时加入全组（之前标签对使用者不可见）。合入前的复审发现 `kal_event_write` 在 epoll、kqueue 上按一次就绪完成部分字节，与条款 7.4（写完整个缓冲区或报告原因）和 7.24（与同名操作同一结果）不一致：实现改为保留进度、整块完成，一致性套件加入大于管道容量的写（Linux 修复前不成立、修复后成立；macOS、Windows 的 CI 成立），未进索引的版本号不变、标签移到修复后。各仓库 README 精简到 150 行以内，细节移到 `docs/` |
-| U9 | `mcpplibs.os` 0.4.14（os#35）：已有 API 不变，后端用 `openkal.conn`、`kal_close`、`kal_process_pipe`；新增文件与映射、带句柄的连接（文件与管道的一端）；托管检查以分支的 C 库与 C++ 运行时验证，发布随 U8 |
+| U9 | `mcpplibs.os` 0.4.14（os#35）：已有 API 不变，后端用 `openkal.conn`、`kal_close`、`kal_process_pipe`；新增文件与映射、带句柄的连接（文件与管道的一端）；托管检查以分支的 C 库与 C++ 运行时验证，发布随 U8（mcpp-index#1035）；xlings 的清单都改为按版本依赖 |
 | 新仓库 | `luban-os/base`、`luban`、`xdesk`、`hal`、`xim-pkgindex-luban` 与 `openlifa/openhal` 已建（初始提交）；`openlifa/openidl` 未建 |
 | 导出点一（B0–B2、X6a） | 未开始 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
