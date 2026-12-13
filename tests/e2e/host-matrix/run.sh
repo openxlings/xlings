@@ -3,6 +3,11 @@
 #
 #   tests/e2e/host-matrix/run.sh --tarball <xlings release .tar.gz> --evidence <dir>
 #                            [--index <xim-pkgindex checkout>] [--scenarios "a b"] [--mirror GLOBAL|CN]
+#                            [--suite <dir of scenarios> --luban <luban binary>]
+#
+# xlings' scenarios are here; another project adds its own (--suite: its scenarios/*.sh, sourcing
+# ../lib.sh as these do) and its program beside xlings in the user's home (--luban: luban-os/luban's
+# integration runs its scenarios this way).
 #
 # Runs as the machine's administrator (root, or a user sudo lets through).
 # It makes an ORDINARY user -- no sudo at all, which is what a user's
@@ -16,7 +21,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tarball="" evidence="" index="" mirror="${HM_MIRROR:-GLOBAL}"
-scenarios="install doctor presets proxy clipboard edition agent upgrade terminal inside oldhome hookrt"
+scenarios="install doctor presets proxy clipboard hookrt"
+suite="" luban=""
 user="${HM_USER:-hm}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -25,6 +31,8 @@ while [[ $# -gt 0 ]]; do
         --index) index="$(realpath "$2")"; shift 2 ;;
         --scenarios) scenarios="$2"; shift 2 ;;
         --mirror) mirror="$2"; shift 2 ;;
+        --suite) suite="$(realpath "$2")"; shift 2 ;;
+        --luban) luban="$(realpath "$2")"; shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -48,6 +56,12 @@ for g in sudo wheel admin; do as_root gpasswd -d "$user" "$g" >/dev/null 2>&1 ||
 as_root rm -rf "$work"
 as_root mkdir -p "$work/state" "$work/evidence" "$work/xlings"
 as_root cp -r "$here" "$work/suite"
+if [[ -n "$suite" ]]; then
+    for f in "$suite"/*.sh; do   # a suite adds scenarios; it never replaces one of xlings'
+        [[ ! -e "$work/suite/scenarios/$(basename "$f")" ]] || { echo "--suite: $(basename "$f") is an xlings scenario's name" >&2; exit 2; }
+        as_root cp "$f" "$work/suite/scenarios/"
+    done
+fi
 as_root cp "$tarball" "$work/xlings.tar.gz"
 [[ -n "$index" ]] && as_root cp -r "$index" "$work/index"
 as_root chown -R "$user:" "$work"
@@ -56,6 +70,10 @@ if as_user sudo -n true >/dev/null 2>&1; then echo "$user can sudo: not a user's
 # The build under test, as quick_install installs it.
 as_user bash -c "cd '$work/xlings' && tar -xzf ../xlings.tar.gz && cd */ && ./bin/xlings self install </dev/null" \
     > "$evidence/install.log" 2>&1 || { tail -30 "$evidence/install.log"; echo "self install failed" >&2; exit 1; }
+if [[ -n "$luban" ]]; then
+    as_root install -m 0755 -o "$user" "$luban" "$userhome/.xlings/bin/luban"
+    as_root install -m 0755 -o "$user" "$luban" "$userhome/.xlings/bin/luban-init"
+fi
 as_user "$userhome/.xlings/bin/xlings" config --mirror "$mirror" >/dev/null
 # What the scenarios' fixtures run on (a SOCKS proxy, a JSON edit): python,
 # from xlings -- a home of its own, not the user's -- never the machine's

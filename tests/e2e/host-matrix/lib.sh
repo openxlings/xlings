@@ -17,7 +17,7 @@ EVIDENCE="$HM_EVIDENCE/$SCENARIO.ndjson"
 export XLINGS_HOME="${XLINGS_HOME:-$HOME/.xlings}"
 export XLINGS_NON_INTERACTIVE=1
 X() { "$XLINGS_HOME/bin/xlings" "$@"; }
-L() { "$XLINGS_HOME/bin/luban" "$@"; }
+L() { "$XLINGS_HOME/bin/luban" "$@"; }   # a luban run.sh --luban put beside xlings
 
 json_str() {   # a JSON string literal of $1
     local s="$1"

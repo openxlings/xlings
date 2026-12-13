@@ -1,7 +1,8 @@
 name: xlings-ci-host-matrix
 
-# The host matrix (Luban OS design part 2 §5): the same scenarios
-# (tests/e2e/host-matrix/scenarios) on the hosts users have -- AppArmor's user
+# The host matrix (Luban OS design part 2 §5): xlings' scenarios
+# (tests/e2e/host-matrix/scenarios; Luban's are luban-os/luban's, run with this
+# harness's --suite --luban) on the hosts users have -- AppArmor's user
 # namespace restriction on and off, SELinux, other kernels, other userlands --
 # each run as an ORDINARY user without sudo, where a one-time setup is asked
 # for the way a person meets it. Every incident of 2026.10.10 came from a CI
