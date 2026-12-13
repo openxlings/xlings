@@ -29,8 +29,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 9> kOwn{{
 // Sections of the declaration chapter this xlings does not apply yet. Read and ignored, each
 // would change what a program sees without saying so ([isolation]: it would run unconfined), so
 // a file that writes one is not read (XT-23).
-constexpr std::array<std::pair<std::string_view, std::string_view>, 3> kNotYet{{
-    {"vars", "variables reach programs through the content table"},
+constexpr std::array<std::pair<std::string_view, std::string_view>, 2> kNotYet{{
     {"runners", "a format's runner is selected per scope"},
     {"isolation", "a declared isolation starts every program confined"},
 }};
@@ -160,6 +159,25 @@ std::expected<Declaration, std::string> read(const fs::path& file, Declares of) 
             if (!value.is_boolean())
                 return std::unexpected(std::format("{}: project is true or false", where_(file, value)));
             d.project = *value.value<bool>();
+            continue;
+        }
+        // A project's variables (XT-16): a value, or { prepend = "..." }; taken by `xlings install`.
+        if (k == "vars") {
+            if (of != Declares::Project)
+                return std::unexpected(std::format(
+                    "{}: an environment's variables are set with `xlings config --var`; [vars] is a project's",
+                    where_(file, value)));
+            const auto* table = value.as_table();
+            if (!table) return std::unexpected(std::format("{}: [vars] is a table of names", where_(file, value)));
+            for (auto&& [name, v] : *table) {
+                const auto* inner = v.as_table();
+                const bool prepend = inner && inner->size() == 1 && inner->contains("prepend")
+                                     && (*inner)["prepend"].is_string();
+                if (!v.is_string() && !prepend)
+                    return std::unexpected(std::format("{}: {} is a value, or {{ prepend = \"...\" }}",
+                                                       where_(file, v), name.str()));
+            }
+            d.settings["vars"] = to_json_(value);
             continue;
         }
         if (const auto own = std::ranges::find(kOwn, k, &std::pair<std::string_view, std::string_view>::first);

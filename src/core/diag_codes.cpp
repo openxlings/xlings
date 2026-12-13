@@ -36,6 +36,8 @@ const std::vector<Row>& rows_() {
                {"to proceed", "xlings remove {package} --older-than {version} -y"}}, "DiagActions.Remove" },
             { "scope.base_not_overlay", {Error}, "a project's base is a Luban system; a project stacks only on an overlay environment",
               {{"work in the system with luban", "luban enter {name}", Elsewhere}}, "DiagActions.Scope" },
+            { "scope.declaration_pending", {Warn}, "a project's [vars] changed since its last install; its programs run with what that install took until the next one",
+              {{"take the declaration", "xlings install"}}, "DiagActions.Scope" },
             { "scope.declaration_unreadable", {Error}, "a project's or a home environment's xlings.toml cannot be used (not TOML, a key it does not have, a section this xlings does not apply); nothing acts on that scope",
               {{"act on the home's environment instead", "xlings {command} -g"},
                {"outside this project", "cd {directory}", Elsewhere}}, "DiagActions.Scope" },

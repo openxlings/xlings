@@ -1,6 +1,7 @@
 export module xlings.core.subos;
 
 import std;
+import xlings.core.view.vars;
 
 import xlings.core.config;
 import nlohmann.json;
@@ -245,165 +246,10 @@ inline std::string rebuild_path_for_subos_(const std::string& orig_path,
     return out;
 }
 
-// Where a provider's payload lives, for `${pkgdir}`.
-//
-// A binding is `<name>@<version>` and carries no namespace, while the store
-// directory is `<ns>-x-<name>` (or a bare `<name>` for the primary index). So
-// the bare spelling is tried first and the namespaced ones are found by scan.
-// The scan is over the handful of bindings that actually appear in `envs`,
-// not over the whole store.
-//
-// Returning empty is meaningful: expansion then leaves `${pkgdir}` in place
-// rather than collapsing the value to a host path, and doctor D3 reports it.
-inline fs::path pkgdir_for_binding_(std::string_view binding) {
-    const auto at = binding.find('@');
-    if (at == std::string_view::npos) return {};
-    const std::string name(binding.substr(0, at));
-    const std::string version(binding.substr(at + 1));
-    if (name.empty() || version.empty()) return {};
-
-    const auto store = Config::paths().dataDir / "xpkgs";
-    std::error_code ec;
-
-    if (auto direct = store / name / version; fs::is_directory(direct, ec))
-        return direct;
-
-    if (!fs::is_directory(store, ec)) return {};
-    const auto suffix = "-x-" + name;
-    for (const auto& entry : luban::platform::dir_entries(store)) {
-        if (!entry.is_directory(ec)) continue;
-        if (!entry.path().filename().string().ends_with(suffix)) continue;
-        if (auto candidate = entry.path() / version;
-            fs::is_directory(candidate, ec)) {
-            return candidate;
-        }
-    }
-    return {};
-}
-
-inline luban::subos::manifest::Placeholders placeholders_for_(const fs::path& subosDir) {
-    return luban::subos::manifest::Placeholders{
-        .subosdir    = subosDir,
-        .home        = luban::platform::get_home_dir(),
-        .xlings_home = Config::paths().homeDir,
-        .pkgdir_of   = pkgdir_for_binding_,
-    };
-}
-
-// Is this the name of a library that is welded to a particular ld.so?
-//
-// ld.so and libc.so.6 are two halves of one build and talk to each other over
-// GLIBC_PRIVATE. Pairing halves from different builds does not fail to load --
-// it segfaults before main, naming nothing.
-//
-// This list is deliberately just those two, and not the rest of the glibc set.
-// The argument for a wider list is that libm and friends come from the same
-// build; the argument against is measured. nvidia-gl-host-link has to offer
-// the vendor library libpthread/librt/libdl, which since glibc 2.34 are
-// compatibility stubs with 27, 13 and 9 defined symbols -- their
-// implementations moved into libc.so.6 -- and without them the NVIDIA device
-// disappears from EGL enumeration entirely. Flagging those would break a
-// working configuration to prevent nothing. libm has real surface (1203
-// symbols), but a host binary that picks up a mismatched libm dies with
-// "version `GLIBC_2.38' not found" and names the file. Loud and diagnosable
-// is not what this guard is for; it is for the failure that names nothing.
-inline bool is_loader_coupled_soname_(std::string_view file) {
-    return file == "libc.so.6"
-        || file.starts_with("libc.musl-")
-        || file.starts_with("ld-linux")
-        || file.starts_with("ld-musl");
-}
-
-// Refuse to put a libc on a process-global search path.
-//
-// LD_LIBRARY_PATH and LD_PRELOAD are inherited by every child, and most
-// children in a subos are HOST binaries running under the HOST loader. A
-// directory of ours holding libc.so.6 hands them our half of a pair whose
-// other half is the host's, which is the loader/libc split the rest of this
-// codebase exists to prevent -- arrived at from the one direction the
-// same-source assertion cannot see, because nothing we installed is wrong.
-// `xlings subos use` returned a /bin/bash that died of SIGSEGV before
-// printing a character, on a host whose glibc was the same upstream version
-// as ours and merely a different build.
-//
-// Dropping the offending entry rather than the whole variable: the other
-// directories on it are usually the point of the declaration, and a package
-// that gathers dependencies into one directory has no way to ask for "all of
-// these except the libc" today.
-inline void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& vars) {
-    for (auto& v : vars) {
-        const bool is_preload = v.var == "LD_PRELOAD"
-                             || v.var == "DYLD_INSERT_LIBRARIES";
-        if (v.var != "LD_LIBRARY_PATH" && v.var != "DYLD_LIBRARY_PATH"
-            && !is_preload) continue;
-
-        std::vector<std::string> kept, dropped;
-        std::error_code ec;
-        // Hand-rolled split/join. `views::split | ranges::to<std::string>`
-        // reads better and makes gcc 16 fail the whole module with "Bad file
-        // data" pointing at an unrelated TU; gcc 15 compiles it. Not worth a
-        // toolchain investigation for four lines.
-        for (std::size_t pos = 0; pos <= v.value.size(); ) {
-            const auto sep = v.value.find(':', pos);
-            const auto len = (sep == std::string::npos ? v.value.size() : sep) - pos;
-            std::string entry = v.value.substr(pos, len);
-            pos = (sep == std::string::npos ? v.value.size() : sep) + 1;
-            if (entry.empty()) { if (sep == std::string::npos) break; continue; }
-
-            bool offends = false;
-            if (is_preload) {
-                offends = is_loader_coupled_soname_(
-                    fs::path(entry).filename().string());
-            } else if (fs::is_directory(entry, ec)) {
-                for (const auto& e : luban::platform::dir_entries(entry)) {
-                    if (is_loader_coupled_soname_(e.path().filename().string())) {
-                        offends = true;
-                        break;
-                    }
-                }
-            }
-            (offends ? dropped : kept).push_back(std::move(entry));
-            if (sep == std::string::npos) break;
-        }
-        if (dropped.empty()) continue;
-
-        v.value.clear();
-        for (const auto& k : kept) {
-            if (!v.value.empty()) v.value += ':';
-            v.value += k;
-        }
-        for (const auto& d : dropped) {
-            std::println(std::cerr,
-                "[xlings]   {} — dropped {} (declared by {}): it holds a libc, "
-                "and this variable is inherited by host binaries running under "
-                "the host loader",
-                v.var, d,
-                v.providers.empty() ? std::string{"?"} : v.providers.front());
-        }
-    }
-    std::erase_if(vars, [](const luban::subos::manifest::Resolved& v) {
-        return v.value.empty() && !v.unresolved;
-    });
-}
-
-// The variables a subos exports, resolved and ready to apply.
-//
-// Empty for a subos with no declarations, which is every subos until a package
-// makes one -- so both call sites below stay silent in the common case.
+// The variables a subos exports, resolved and ready to apply: its packages' (view::vars, the one
+// table a shim's dispatch reads too).
 inline std::vector<luban::subos::manifest::Resolved> subos_env_for_(const std::string& name) {
-    const auto dir = Config::subos_dir(name);
-    auto doc = luban::subos::manifest::read_document(dir);
-    if (!doc) return {};
-    // C2: only the providers that can take effect. A package installed at two
-    // versions keeps both sections -- the dormant one is what lets `xlings use`
-    // switch back without a reinstall -- but only the active one contributes.
-    // Which is active is xvm's answer, recorded in this same file; nothing here
-    // re-derives it. See manifest::select_effective.
-    auto info = luban::subos::manifest::select_effective(luban::subos::manifest::parse(*doc),
-                                           luban::subos::manifest::active_versions(*doc));
-    auto vars = luban::subos::manifest::resolve(info, placeholders_for_(dir));
-    drop_loader_coupled_dirs_(vars);
-    return vars;
+    return xlings::view::vars::package_vars(Config::subos_dir(name));
 }
 
 // UC-2: say what was injected.
@@ -453,17 +299,8 @@ inline void report_injected_env_(const std::string& subosName,
 inline void apply_subos_env_(const std::string& name) {
     const auto envVars = subos_env_for_(name);
     report_injected_env_(name, envVars, log::get_level() == log::Level::Debug);
-    for (const auto& v : envVars) {
-        if (v.unresolved) continue;
-        const auto existing = utils::get_env_or_default(v.var);
-        if (v.op == luban::subos::manifest::OP_PREPEND) {
-            luban::platform::set_env_variable(v.var, luban::platform::prepend_to_list(v.var, v.value, existing, ':'));
-        } else if (!utils::env_is_set(v.var)) {
-            // Not `existing.empty()`: an exported-but-empty variable is a value
-            // the user chose, and `set` yields to the user's value.
-            luban::platform::set_env_variable(v.var, v.value);
-        }
-    }
+    // The environment's table: its person's vars over the process's, its packages' filling the rest.
+    xlings::view::vars::apply(xlings::view::vars::table_of_env(Config::subos_dir(name)));
 }
 
 }

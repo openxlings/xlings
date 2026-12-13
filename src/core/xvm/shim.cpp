@@ -1,6 +1,8 @@
 module xlings.core.xvm.shim;
 
 import std;
+import xlings.core.view.vars;
+import xlings.core.view.scope;
 import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
@@ -552,6 +554,19 @@ std::optional<std::string> setup_envs(const VData& vdata,
         }
         luban::platform::set_env_variable("PATH", new_path);
     }
+    // The scope's variables (design 2026-12-11 §5.7): a person's and its packages', the table
+    // `subos use` applies too. A project's are what its last install took.
+    if (const auto scope = Config::subos_scope(); !scope.project.empty())
+        if (const auto said = view::vars::project_vars_moved_on(scope.project, Config::project_declared_vars());
+            !said.empty())
+            diag::emit({
+                .level   = diag::Level::Warn,
+                .code    = "scope.declaration_pending",
+                .summary = said,
+                .source  = Config::display_path(view::ProjectPlace{scope.project}.declaration()),
+                .actions = {{"take the declaration", "xlings install"}},
+            });
+    view::vars::apply(view::vars::table());
     return std::nullopt;
 }
 

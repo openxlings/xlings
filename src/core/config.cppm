@@ -328,6 +328,7 @@ private:
     // person's .xlings.json), what the project stacks on, and why it could not be read.
     std::filesystem::path projectDeclaration_;
     view::Base projectBase_;
+    nlohmann::json projectDeclaredVars_ = nlohmann::json::object();
     std::string projectDeclarationError_;
     // The home's xlings.toml (XT-3): its settings in .xlings.json's shape, or why it cannot be used.
     std::filesystem::path homeDeclaration_;
@@ -913,6 +914,9 @@ public:
     [[nodiscard]] static bool project_declaration_legacy();
     // What the project stacks on (XT-9 to XT-11).
     [[nodiscard]] static const view::Base& project_base();
+    // The project declaration's [vars] as written (design 2026-12-11 §5.7): what `xlings install`
+    // takes; a program runs with what the last install took.
+    [[nodiscard]] static const nlohmann::json& project_declared_vars();
     // The version the declaration of this command's scope pins `target` to -- the project's, or
     // outside a project the environment's (XT-3, XT-7): a selection of another would not take
     // effect.

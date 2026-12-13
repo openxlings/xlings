@@ -187,6 +187,13 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// A scope's variables (design 2026-12-11 §5.7): read them, or set and unset a home environment's.
+class ScopeVars : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 class SubosEvents : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;

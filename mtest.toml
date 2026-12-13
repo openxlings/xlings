@@ -61,14 +61,6 @@ item   = "SCOPE-FOREIGN-RECORD"
 reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
-item   = "SCOPE-VARS"
-reason = "planned: lands at checkpoint XC4"
-
-[[ledger.requirements.waiver]]
-item   = "SCOPE-VARS-PROJECT-INSTALL"
-reason = "planned: lands at checkpoint XC4"
-
-[[ledger.requirements.waiver]]
 item   = "RECORD-IDENTITY-MIGRATION"
 reason = "planned: lands at checkpoint XC7"
 

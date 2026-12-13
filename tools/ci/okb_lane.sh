@@ -25,6 +25,7 @@ export XLINGS_TEST_RUNNER_DIR="$(dirname "$runner")"
 entry="$pkg/bin/xlings"; [[ "$windows" == 1 ]] && entry="$pkg/bin/xlings.exe"
 export XLINGS_BIN="$entry"
 echo "program under test: $XLINGS_BIN (runner $runner)"
-PATH="$XLINGS_TEST_RUNNER_DIR:$PATH" "$XLINGS_BIN" --version | tee /dev/stderr | grep -q '^xlings ' \
-  || { echo "::error::the package's launcher did not answer --version"; exit 1; }
+version="$(PATH="$XLINGS_TEST_RUNNER_DIR:$PATH" "$XLINGS_BIN" --version 2>&1)" || true
+echo "$version"
+grep -q '^xlings ' <<<"$version" || { echo "::error::the package's launcher did not answer --version"; exit 1; }
 python3 tools/ci/tests.py run --out "$out" --caps "$caps" -- --set e2e "$@"

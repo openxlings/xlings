@@ -36,6 +36,28 @@ end
 )LUA", name);
 }
 
+// A package whose program prints the variables the tests set.
+std::string env_recipe_() {
+    return R"LUA(
+package = { spec = '1', name = 'showenv', description = 'showenv', type = 'package', archs = {'x86_64', 'aarch64'},
+  xpm = { linux = { ['1.0.0'] = {} } } }
+import('xim.libxpkg.pkginfo')
+import('xim.libxpkg.xvm')
+function install()
+  local bin = path.join(pkginfo.install_dir(), 'bin')
+  os.mkdir(bin)
+  io.writefile(path.join(bin, 'showenv'),
+    '#!/bin/sh\necho "GREETING=$GREETING"\necho "FROMPKG=$FROMPKG"\necho "TOOLS=$TOOLS"\necho "PROJ=$PROJ"\n')
+  os.exec('chmod +x ' .. path.join(bin, 'showenv'))
+  return true
+end
+function config()
+  xvm.add('showenv', { bindir = path.join(pkginfo.install_dir(), 'bin') })
+  return true
+end
+)LUA";
+}
+
 // A home whose xlings is its own, with an index of `demo` and `tool` (1.0.0, 2.0.0).
 tk::Home home_(std::string_view name) {
     auto home = tk::Home::isolated(name);
@@ -43,6 +65,7 @@ tk::Home home_(std::string_view name) {
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     tk::write_file(index / "pkgs" / "d" / "demo.lua", recipe_("demo"));
     tk::write_file(index / "pkgs" / "t" / "tool.lua", recipe_("tool"));
+    tk::write_file(index / "pkgs" / "s" / "showenv.lua", env_recipe_());
     auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"));
     config["xim"] = {{"index-repo", index.generic_string()}};
     config["index_repos"] = Json::array({{{"name", "xim"}, {"url", index.generic_string()}, {"source", "git"}}});
@@ -345,4 +368,94 @@ E2E ScopeTransaction__DoctorChecksTheScopeItNames{"ScopeTransaction.DoctorChecks
     expect(ne(broken.exit_code, 0)) << broken.transcript();
     expect(eq(broken.out.find("OK — "), std::string::npos)) << broken.transcript();
     expect(ne(broken.out.find("demo"), std::string::npos)) << broken.transcript();
+}};
+
+E2E ScopeVars__OneTableAppliedThroughAShimAsThroughSubosUse{"ScopeVars.OneTableAppliedThroughAShimAsThroughSubosUse", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-VARS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("scope-vars");
+    expect(fatal(eq(home.xlings({"install", "showenv@1.0.0", "-y"}).exit_code, 0)));
+    // A package's declared variables (as its config records them in the environment's content).
+    const auto file = home.dir() / "subos" / "default" / ".xlings.json";
+    auto doc = Json::parse(tk::read_file(file), nullptr, false);
+    expect(fatal(static_cast<bool>(doc.is_object())));
+    doc["subos_info"]["envs"]["showenv@1.0.0"] = Json::array(
+        {{{"var", "FROMPKG"}, {"op", "set"}, {"value", "package"}}, {{"var", "GREETING"}, {"op", "set"}, {"value", "package"}}});
+    doc["workspace"]["showenv"] = {{"active", "1.0.0"}};
+    tk::write_file(file, doc.dump(2));
+    // A person's, through the command.
+    expect(fatal(eq(home.xlings({"config", "--var", "GREETING=hello"}).exit_code, 0)));
+    auto prepended = home.xlings({"config", "--prepend-var", "TOOLS=/opt/front"});
+    expect(fatal(eq(prepended.exit_code, 0))) << prepended.transcript();
+    expect(ne(prepended.out.find("in subos default"), std::string::npos)) << prepended.transcript();
+
+    // Through the shim: a person's value over the process's, a package's set only where nothing is,
+    // a prepend in front.
+    tk::RunOptions o;
+    o.argv = {(home.dir() / "subos" / "default" / "bin" / "showenv").string()};
+    o.env = home.env();
+    o.env["GREETING"] = "from-the-shell";
+    o.env["TOOLS"] = "/usr/bin";
+    auto ran = tk::run(o);
+    expect(eq(ran.exit_code, 0)) << ran.transcript();
+    expect(ne(ran.out.find("GREETING=hello"), std::string::npos)) << ran.transcript();
+    expect(ne(ran.out.find("FROMPKG=package"), std::string::npos)) << ran.transcript();
+    expect(ne(ran.out.find("TOOLS=/opt/front:/usr/bin"), std::string::npos)) << ran.transcript();
+    // A package's set yields to the process's value.
+    o.env["FROMPKG"] = "mine";
+    ran = tk::run(o);
+    expect(ne(ran.out.find("FROMPKG=mine"), std::string::npos)) << ran.transcript();
+
+    // The same table through `subos use --shell` (what an activated shell gets).
+    auto shell = home.xlings({"subos", "use", "default", "--shell", "sh"});
+    expect(eq(shell.exit_code, 0)) << shell.transcript();
+    expect(ne(shell.out.find("export GREETING=\"hello\""), std::string::npos)) << shell.out;
+    expect(ne(shell.out.find("FROMPKG"), std::string::npos)) << shell.out;
+    // And the interface says each with its source.
+    auto listed = home.xlings({"interface", "scope_vars", "--args", "{}"});
+    bool user = false, package = false;
+    for (const auto& line : listed.json_lines())
+        if (line.value("dataKind", "") == "scope_vars")
+            for (const auto& v : line["payload"]["vars"]) {
+                user = user || (v.value("var", "") == "GREETING" && v.value("source", "") == "user");
+                package = package || (v.value("var", "") == "FROMPKG" && v.value("source", "") == "package");
+            }
+    expect(static_cast<bool>(user && package)) << listed.transcript();
+    expect(fatal(eq(home.xlings({"config", "--unset-var", "GREETING"}).exit_code, 0)));
+    o.env.erase("GREETING");
+    ran = tk::run(o);
+    expect(ne(ran.out.find("GREETING=package"), std::string::npos)) << ran.transcript();
+}};
+
+E2E ScopeVars__AProjectsVarsReachItsProgramsOnlyAfterInstall{"ScopeVars.AProjectsVarsReachItsProgramsOnlyAfterInstall", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-VARS-PROJECT-INSTALL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("project-vars");
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[workspace]\nshowenv = \"1.0.0\"\n\n[vars]\nPROJ = \"${projectdir}/one\"\n");
+    const auto show = [&] {
+        tk::RunOptions o;
+        o.argv = {(home.dir() / "subos" / "default" / "bin" / "showenv").string()};
+        o.env = home.env();
+        o.cwd = project;
+        return tk::run(o);
+    };
+    // Cloned, not installed: nothing of its [vars] reaches a program (the program is not there yet).
+    auto installed = in_(home, project, {"install"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(ne(installed.out.find("this project sets PROJ"), std::string::npos)) << installed.transcript();
+    auto ran = show();
+    expect(ne(ran.out.find("PROJ=" + (project / "one").string()), std::string::npos)) << ran.transcript();
+    // The declaration changes: the last install's value stays, said once.
+    tk::write_file(project / "xlings.toml", "[workspace]\nshowenv = \"1.0.0\"\n\n[vars]\nPROJ = \"two\"\n");
+    ran = show();
+    expect(ne(ran.out.find("PROJ=" + (project / "one").string()), std::string::npos)) << ran.transcript();
+    expect(ne(ran.err.find("[vars] changed since its last install"), std::string::npos)) << ran.transcript();
+    expect(ne(ran.err.find("xlings install"), std::string::npos)) << ran.transcript();
+    ran = show();
+    expect(eq(ran.err.find("[vars] changed"), std::string::npos)) << ran.transcript();
+    // Its install takes them.
+    expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
+    ran = show();
+    expect(ne(ran.out.find("PROJ=two"), std::string::npos)) << ran.transcript();
+    // A command does not write the declaration.
+    auto refused = in_(home, project, {"config", "--var", "PROJ=three"});
+    expect(ne(refused.exit_code, 0)) << refused.transcript();
+    expect(ne(refused.transcript().find("xlings.toml ([vars])"), std::string::npos)) << refused.transcript();
 }};

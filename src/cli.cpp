@@ -4,6 +4,7 @@ import xlings.core.xim.lua_boundary;
 import luban.subos.door.worker;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.view.vars;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
@@ -421,17 +422,34 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
             }
             auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
             auto targets = Config::workspace_install_targets(workspace);
-            if (targets.empty()) {
+            int rc = 0;
+            if (targets.empty())
                 log::println("{} declares no tools ([workspace] is empty)", toml.string());
-                return 0;
+            else
+                rc = xim::cmd_install(targets, true, false, stream,
+                                      /*forceGlobal=*/false,
+                                      /*cancel=*/nullptr,
+                                      /*dryRun=*/false,
+                                      /*useAfterInstall=*/true,
+                                      /*allInStore=*/nullptr,
+                                      reconfig);
+            // The declaration changes how programs run only through `install` (design 2026-12-11
+            // §5.7, D3): its [vars] are taken now, and named (with -v, their values).
+            if (rc == 0) {
+                const auto vars = declared->settings.value("vars", nlohmann::json::object());
+                if (auto taken = view::vars::take_project_vars(cur, vars); !taken) {
+                    log::error("{}", taken.error());
+                    return 1;
+                }
+                if (vars.is_object() && !vars.empty()) {
+                    std::string names;
+                    for (auto it = vars.begin(); it != vars.end(); ++it)
+                        names += (names.empty() ? "" : ", ") + it.key()
+                               + (log::get_level() == log::Level::Debug ? " = " + it.value().dump() : std::string{});
+                    log::println("this project sets {}", names);
+                }
             }
-            return xim::cmd_install(targets, true, false, stream,
-                                    /*forceGlobal=*/false,
-                                    /*cancel=*/nullptr,
-                                    /*dryRun=*/false,
-                                    /*useAfterInstall=*/true,
-                                    /*allInStore=*/nullptr,
-                                    reconfig);
+            return rc;
         }
 
         // Then a person's .xlings.json (XT-26)

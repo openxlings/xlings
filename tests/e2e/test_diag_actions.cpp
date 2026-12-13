@@ -846,5 +846,11 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     tk::write_file(home.dir() / "config" / "subos" / "sys" / "instance.json", R"({"kind": "rootfs"})");
     tk::write_file(project / "xlings.toml", "base = \"sys\"\n");
     s.take(s.raised(s.run({"install"}), "scope.base_not_overlay"));
+    // A project's [vars] changed after its install: its program runs with the install's, said once;
+    // the way takes the declaration.
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[vars]\nGREETING = \"one\"\n");
+    expect(fatal(eq(s.run({"install"}).exit_code, 0)));
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[vars]\nGREETING = \"two\"\n");
+    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "scope.declaration_pending"));
     s.done();
 }};

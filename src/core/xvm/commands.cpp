@@ -271,7 +271,19 @@ bool runtime_activation_refused_(const VersionDB& db,
 int cmd_use_in_scope(const std::string& target, const std::string& version, EventStream& stream, bool strict) {
     const int rc = cmd_use(target, version, stream, strict);
     if (rc != 0 || version.empty()) return rc;
-    const std::array wants{view::transaction::Want{.package = target, .version = version, .serves = {target}}};
+    // The version asked for as the key it is registered under; a request that names no key exactly
+    // (`latest`, a prefix, an alias) is whichever key the use resolved it to.
+    Config::reload_state();
+    std::string key;
+    const auto db = Config::versions();
+    if (const auto it = db.find(target); it != db.end())
+        for (const auto& [registered, _] : it->second.versions)
+            if (version_key_matches(version, registered)) key = registered;
+    const auto workspace = Config::effective_workspace();
+    if (key.empty())
+        if (const auto active = workspace.find(target); active != workspace.end()) key = active->second;
+    const std::array wants{view::transaction::Want{.package = target, .version = key.empty() ? version : key,
+                                                   .serves = {target}}};
     return view::transaction::settle(view::transaction::check(wants), stream);
 }
 

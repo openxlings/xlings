@@ -4,6 +4,7 @@ import luban.subos.roles;
 import xlings.core.subos.root;
 import xlings.core.home.prefix_domain;
 import std;
+import xlings.core.view.vars;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -438,8 +439,11 @@ int use_emit_shell(const std::string& name,
     // tests the live variable rather than what this process happens to see:
     // `--shell` output is frequently captured once and eval'd later, in a
     // shell whose environment has moved on.
-    const auto envVars = use_detail_::subos_env_for_(name);
-    use_detail_::report_injected_env_(name, envVars);
+    use_detail_::report_injected_env_(name, use_detail_::subos_env_for_(name));
+    // The environment's table (view::vars): its packages' first, a person's vars after them -- a
+    // person's value is set outright, a package's only where nothing is.
+    auto envVars = xlings::view::vars::table_of_env(Config::subos_dir(name));
+    std::ranges::stable_partition(envVars, [](const auto& v) { return v.source == "package"; });
 
     if (is_fish) {
         std::println(std::cout, R"(set -gx XLINGS_ACTIVE_SUBOS "{}";)", name);
@@ -453,13 +457,15 @@ int use_emit_shell(const std::string& name,
             // R"SH(...)SH": the fish source below contains `)"`, which ends a
             // plain R"(...)" literal early -- and the truncation compiles,
             // because what is left is still a valid string.
-            if (v.op == luban::subos::manifest::OP_PREPEND) {
+            if (v.op == "prepend") {
                 std::println(std::cout,
                     R"SH(if set -q {0}; and test -n "${0}"; set -gx {0} "{1}:${0}"; else; set -gx {0} "{2}"; end;)SH",
-                    v.var, v.value, luban::platform::prepend_to_list(v.var, v.value, "", ':'));
+                    v.name, v.value, luban::platform::prepend_to_list(v.name, v.value, "", ':'));
+            } else if (v.source == "user") {
+                std::println(std::cout, R"SH(set -gx {0} "{1}";)SH", v.name, v.value);
             } else {
                 std::println(std::cout, R"SH(if not set -q {0}; set -gx {0} "{1}"; end;)SH",
-                             v.var, v.value);
+                             v.name, v.value);
             }
         }
         return 0;
@@ -473,16 +479,18 @@ int use_emit_shell(const std::string& name,
             if (v.unresolved) continue;
             // ';' rather than ':' -- these are path lists, and on Windows the
             // separator is the one the platform's own tools split on.
-            if (v.op == luban::subos::manifest::OP_PREPEND) {
+            if (v.op == "prepend") {
                 std::println(std::cout,
                     R"($env:{0} = if ($env:{0}) {{ '{1}' + ';' + $env:{0} }} else {{ '{1}' }})",
-                    v.var, v.value);
+                    v.name, v.value);
+            } else if (v.source == "user") {
+                std::println(std::cout, R"($env:{0} = '{1}')", v.name, v.value);
             } else {
                 // `$null -eq`, not `-not`: PowerShell's `-not` is true for an
                 // empty string too, which would overwrite a value the user
                 // deliberately set to "".
                 std::println(std::cout, R"(if ($null -eq $env:{0}) {{ $env:{0} = '{1}' }})",
-                             v.var, v.value);
+                             v.name, v.value);
             }
         }
         return 0;
@@ -496,20 +504,23 @@ int use_emit_shell(const std::string& name,
     std::println(std::cout, R"(export PATH="{}";)", new_path);
     for (const auto& v : envVars) {
         if (v.unresolved) continue;
-        if (v.op == luban::subos::manifest::OP_PREPEND) {
+        if (v.op == "prepend") {
             // ${VAR:+:$VAR} appends the separator only when VAR is non-empty,
             // so an unset variable does not become a trailing ':' -- which an
             // empty PATH-list element reads as "the current directory".
             // A list that means something when empty (XDG_DATA_DIRS) keeps
             // that meaning behind the new directory (J28).
-            if (const auto fallback = luban::platform::list_default(v.var); !fallback.empty())
-                std::println(std::cout, R"(export {0}="{1}:${{{0}:-{2}}}";)", v.var, v.value, fallback);
+            if (const auto fallback = luban::platform::list_default(v.name); !fallback.empty())
+                std::println(std::cout, R"(export {0}="{1}:${{{0}:-{2}}}";)", v.name, v.value, fallback);
             else
-                std::println(std::cout, R"(export {0}="{1}${{{0}:+:${0}}}";)", v.var, v.value);
+                std::println(std::cout, R"(export {0}="{1}${{{0}:+:${0}}}";)", v.name, v.value);
+        } else if (v.source == "user") {
+            // A person's value is set outright: it wins over what the shell had (§5.7).
+            std::println(std::cout, R"(export {0}="{1}";)", v.name, v.value);
         } else {
             // `${VAR=v}`, NOT `${VAR:=v}`. The colon form also assigns when VAR
             // is set-but-empty, which would overwrite a value the user chose.
-            std::println(std::cout, R"(: "${{{0}={1}}}"; export {0};)", v.var, v.value);
+            std::println(std::cout, R"(: "${{{0}={1}}}"; export {0};)", v.name, v.value);
         }
     }
     return 0;
@@ -521,9 +532,9 @@ int use_emit_shell(const std::string& name,
 // is the instance's, not the host's: it enters by name.
 std::map<std::string, std::string> declared_env_(const std::string& name) {
     std::map<std::string, std::string> env;
-    for (const auto& v : use_detail_::subos_env_for_(name)) {
+    for (const auto& v : xlings::view::vars::table_of_env(Config::subos_dir(name))) {
         if (v.unresolved) continue;
-        if (auto value = utils::get_env_or_default(v.var); !value.empty()) env[v.var] = value;
+        if (auto value = utils::get_env_or_default(v.name); !value.empty()) env[v.name] = value;
     }
     return env;
 }

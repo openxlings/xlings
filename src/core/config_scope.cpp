@@ -115,6 +115,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
         }
         json = std::move(declared->settings);
         projectBase_ = declared->base;
+        projectDeclaredVars_ = json.value("vars", nlohmann::json::object());
         projectDeclaration_ = toml;
     } else {
         auto cfg = view::ProjectPlace{dir}.legacy_declaration();
@@ -491,6 +492,8 @@ void Config::load_project_config_() {
 }
 
 [[nodiscard]] const view::Base& Config::project_base() { return instance_().projectBase_; }
+
+[[nodiscard]] const nlohmann::json& Config::project_declared_vars() { return instance_().projectDeclaredVars_; }
 
 [[nodiscard]] std::optional<std::string> Config::declared_version(std::string_view target) {
     auto& self = instance_();

@@ -1,6 +1,6 @@
 ---
 name: xlings-config
-description: Use when reading or changing xlings's settings - language, mirror, indexes, local recipes, archive directories, runtime.
+description: Use when reading or changing xlings's settings - language, mirror, indexes, local recipes, archive directories, runtime, an environment's variables.
 ---
 
 # xlings config
@@ -18,6 +18,10 @@ xlings config --add-xpkg ./mytool.lua
 xlings config --list-xpkg
 xlings config --clear-xpkg stale
 xlings config --add-archives /mnt/archives
+xlings config --var GREETING=hello              # every program run in this environment sees it
+xlings config --prepend-var PATH=/opt/tools/bin
+xlings config --unset-var GREETING
+xlings config --vars                            # its own and its packages', with where each comes from
 ```
 
 ## Reads, writes, network
@@ -25,6 +29,9 @@ xlings config --add-archives /mnt/archives
 - Writes the home's configuration. No network; a new index is fetched by
   `xlings update`.
 - A recipe added with `--add-xpkg` is installed as `local:<name>`.
+- `--var`, `--prepend-var`, `--unset-var` write the environment's variables (`--subos <n>`, `-g`):
+  a value set here wins over the shell's, a package's only fills what is unset, a prepend goes in
+  front. Applied by the shim and by `subos use`.
 
 ## Refusals
 
@@ -34,6 +41,9 @@ xlings config --add-archives /mnt/archives
   nothing is added.
 - `cli.setting_declared`: the home's `~/.xlings/xlings.toml` declares the
   setting; change it there (`xlings config` shows the file). Nothing is written.
+
+- In a project the variables are its `xlings.toml`'s `[vars]`, taken by `xlings install`: the
+  command refuses to write them (`-g` writes the shell's environment instead).
 
 ## Related
 
