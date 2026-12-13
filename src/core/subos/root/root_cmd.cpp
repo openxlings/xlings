@@ -673,6 +673,21 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
             return 1;
         }
     }
+    // Its first generation, presented by its owner: the root is there before anything is installed
+    // into it (an edition's install has presented it already, and this is the same content again).
+    if (luban::subos::rootfs::current(luban::subos::HomeView{home}.instance(name))) return 0;
+    const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    const auto prevOverride = Config::set_active_subos_override(name);
+    Config::reload_state();
+    const auto synced = xself::sync_shim_tables();
+    (void)Config::set_active_subos_override(prevOverride);
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+    Config::reload_state();
+    if (!synced.root_error.empty()) {
+        error_(stream, synced.root_error, std::format("xlings subos remove {}", name), ErrorCode::Internal);
+        return 1;
+    }
     return 0;
 }
 

@@ -1,4 +1,5 @@
 import luban.testkit;
+import xlings.test.support.presenter;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -124,7 +125,7 @@ E2E InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APubl
     fs::create_directories(home.dir() / "bin");
     tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
-    const auto created = home.xlings({"subos", "new", "box", "--rootfs"});
+    const auto created = xlings::test::new_root(home, "box");
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto box = home.dir() / "subos/box";
     const auto scopeBefore = nlohmann::json::parse(tk::read_file(box / ".xlings.json"));
@@ -137,7 +138,7 @@ E2E InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APubl
     const auto failed = home.xlings({"install", "fixture:basegood@1.0.0", "-y"}, env);
     const auto out = failed.transcript();
     expect(ne(failed.exit_code, 0)) << out;
-    expect(ne(out.find("was not updated"), std::string::npos)) << out;
+    expect(ne(out.find("was not presented"), std::string::npos)) << out;
     expect(eq(out.find("package(s) installed"), std::string::npos)) << out;
     expect(eq(out.find("to switch"), std::string::npos)) << out;
     const auto scopeAfter = nlohmann::json::parse(tk::read_file(box / ".xlings.json"));

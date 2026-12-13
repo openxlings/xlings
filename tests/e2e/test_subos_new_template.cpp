@@ -8,6 +8,7 @@
 // resolves to subos:0.1.0 -- `xlings use` to switch": the same version, under
 // its namespaced key.
 import luban.testkit;
+import xlings.test.support.presenter;
 import std;
 import nlohmann.json;
 import luban.platform.target;
@@ -75,6 +76,8 @@ end
     tk::place_entry(home.dir() / "bin/xlings");
     auto initialized = home.xlings({"self", "init"});
     expect(eq(initialized.exit_code, 0)) << initialized.transcript();
+    // Its roots' presenter, as a release has Luban's.
+    xlings::test::place_presenter(home.dir());
     return home;
 }
 
@@ -91,7 +94,7 @@ E2E SubosNewTemplate__AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs
     // A terminal, as a person has one: the nested installs must neither be
     // stopped for touching it nor print a plan of their own.
     tk::RunOptions run;
-    run.argv = {"subos", "new", "box", "--from", "fixture:t-top@1.0.0"};
+    run.argv = {"subos", "new", "box", "--owner", xlings::test::root_owner(), "--from", "fixture:t-top@1.0.0"};
     run.pty = true;
     run.env = {{"XLINGS_TOOLS_SEARCH", "home"}};
     run.timeout = std::chrono::seconds(90);
@@ -119,7 +122,7 @@ E2E SubosNewTemplate__AHostThatCannotMakeARootIsToldBeforeAnythingIsFetched{"Sub
     tk::write_file(bwrap, "#!/bin/sh\necho 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n");
     fs::permissions(bwrap, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     // Nobody at a terminal (an agent): the one-time setup cannot be asked.
-    auto created = home.xlings({"subos", "new", "box", "--from", "fixture:t-top@1.0.0"},
+    auto created = home.xlings({"subos", "new", "box", "--owner", xlings::test::root_owner(), "--from", "fixture:t-top@1.0.0"},
                                {{"XLINGS_TOOLS_SEARCH", "home"}}, std::chrono::seconds(90));
     expect(fatal(!static_cast<bool>(created.timed_out))) << created.transcript();
     std::ifstream sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
@@ -163,24 +166,24 @@ E2E SubosNewTemplate__AnEditionDeclaresItsAbiAndOneThisMachineCannotRunIsRefused
              {"abi", host + "-linux-gnu"}, {"workspace", Json::object()}}));
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
     // An edition that uses what a newer client reads says so: refused first.
-    auto newer = home.xlings({"subos", "new", "n", "--from", "fixture:newer@1.0.0"}, env);
+    auto newer = home.xlings({"subos", "new", "n", "--owner", xlings::test::root_owner(), "--from", "fixture:newer@1.0.0"}, env);
     expect(ne(newer.exit_code, 0)) << newer.transcript();
     expect(ne(newer.transcript().find("needs xlings >= 9999.1.1.1"), std::string::npos)) << newer.transcript();
     expect(ne(newer.transcript().find("xlings self update"), std::string::npos)) << newer.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/n"))) << "half-made";
-    auto refused = home.xlings({"subos", "new", "a", "--from", "fixture:abi-other@1.0.0"}, env);
+    auto refused = home.xlings({"subos", "new", "a", "--owner", xlings::test::root_owner(), "--from", "fixture:abi-other@1.0.0"}, env);
     expect(ne(refused.exit_code, 0)) << refused.transcript();
     expect(ne(refused.transcript().find("built for " + other), std::string::npos)) << refused.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/fixture-x-hello"))) << "fetched for a root it then refused";
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/a"))) << "half-made";
     // libc is a choice: musl is made (luban-tiny-musl), one the index has no
     // payloads for is refused, naming it.
-    auto musl = home.xlings({"subos", "new", "b", "--from", "fixture:abi-musl@1.0.0"}, env);
+    auto musl = home.xlings({"subos", "new", "b", "--owner", xlings::test::root_owner(), "--from", "fixture:abi-musl@1.0.0"}, env);
     expect(eq(musl.exit_code, 0)) << musl.transcript();
-    auto uclibc = home.xlings({"subos", "new", "b2", "--from", "fixture:abi-uclibc@1.0.0"}, env);
+    auto uclibc = home.xlings({"subos", "new", "b2", "--owner", xlings::test::root_owner(), "--from", "fixture:abi-uclibc@1.0.0"}, env);
     expect(ne(uclibc.exit_code, 0));
     expect(ne(uclibc.transcript().find("libc=uclibc"), std::string::npos)) << uclibc.transcript();
-    auto made = home.xlings({"subos", "new", "c", "--from", "fixture:abi-here@1.0.0"}, env);
+    auto made = home.xlings({"subos", "new", "c", "--owner", xlings::test::root_owner(), "--from", "fixture:abi-here@1.0.0"}, env);
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     const auto instance = Json::parse(tk::read_file(home.dir() / "config/subos/c/instance.json"));
     expect(eq(instance["root_abi"]["arch"], host));
@@ -246,7 +249,7 @@ end
     };
     edition({{"1.0.0", v1}, {"2.0.0", v2}});
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
-    auto made = home.xlings({"subos", "new", "u", "--from", "fixture:ed@1.0.0"}, env);
+    auto made = home.xlings({"subos", "new", "u", "--owner", xlings::test::root_owner(), "--from", "fixture:ed@1.0.0"}, env);
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     auto record = [&] { return Json::parse(tk::read_file(home.dir() / "config/subos/u/instance.json"))["edition"]; };
     expect(eq(record()["ref"], "fixture:ed@1.0.0"));
@@ -305,7 +308,7 @@ end
     tk::write_file(repo / "pkgs/u/unpinned.lua", template_recipe("unpinned",
         Json{{"subos_kind", "rootfs"}, {"abi", host + "-linux-gnu"}, {"packages", {"fixture:lib"}},
              {"workspace", Json::object()}}));
-    auto fresh = home.xlings({"subos", "new", "un", "--from", "fixture:unpinned@1.0.0"}, env);
+    auto fresh = home.xlings({"subos", "new", "un", "--owner", xlings::test::root_owner(), "--from", "fixture:unpinned@1.0.0"}, env);
     expect(fatal(eq(fresh.exit_code, 0))) << fresh.transcript();
     auto current = home.xlings({"subos", "upgrade", "un", "--dry-run"}, env);
     expect(fatal(eq(current.exit_code, 0))) << current.transcript();
@@ -392,7 +395,7 @@ end
     expect(fatal(static_cast<bool>(fs::exists(payload / ".xlings-resolution.json"))));
     fs::remove(payload / ".xlings-resolution.json");   // as an older client left it
 
-    auto made = home.xlings({"subos", "new", "box", "--from", "fixture:t-libc@1.0.0", "-y"}, env);
+    auto made = home.xlings({"subos", "new", "box", "--owner", xlings::test::root_owner(), "--from", "fixture:t-libc@1.0.0", "-y"}, env);
     const auto out = made.transcript();
     expect(eq(made.exit_code, 0)) << out;
     expect(eq(out.find("--reconfig"), std::string::npos)) << out;
@@ -466,7 +469,7 @@ end
     // default still uses zz with libr 1.0.0: a conflict, said before anything is made.
     old_record();
     expect(fatal(eq(home.xlings({"use", "libr", "1.0.0"}, env).exit_code, 0)));
-    auto refused = home.xlings({"subos", "new", "conflict", "--from", "fixture:t-zz@1.0.0", "-y"}, env);
+    auto refused = home.xlings({"subos", "new", "conflict", "--owner", xlings::test::root_owner(), "--from", "fixture:t-zz@1.0.0", "-y"}, env);
     expect(ne(refused.exit_code, 0)) << refused.transcript();
     expect(ne(refused.transcript().find("which subos 'default' still uses"), std::string::npos))
         << refused.transcript();
@@ -474,7 +477,7 @@ end
 
     // default has moved to 2.0.0: zz is rebuilt against it, in place.
     expect(fatal(eq(home.xlings({"use", "libr", "2.0.0"}, env).exit_code, 0)));
-    auto made = home.xlings({"subos", "new", "box", "--from", "fixture:t-zz@1.0.0", "-y"}, env);
+    auto made = home.xlings({"subos", "new", "box", "--owner", xlings::test::root_owner(), "--from", "fixture:t-zz@1.0.0", "-y"}, env);
     expect(eq(made.exit_code, 0)) << made.transcript();
     expect(ne(made.transcript().find("built against libr 1.0.0"), std::string::npos)) << made.transcript();
     expect(eq(Json::parse(tk::read_file(record))["deps"][0]["version"], "2.0.0")) << made.transcript();
@@ -527,7 +530,7 @@ end
     tk::write_file(bwrap, "#!/bin/sh\nexit 0\n");
     fs::permissions(bwrap, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
-    const std::vector<std::string> make{"subos", "new", "dev", "--from", "fixture:t-rerun@1.0.0", "-y"};
+    const std::vector<std::string> make{"subos", "new", "dev", "--owner", xlings::test::root_owner(), "--from", "fixture:t-rerun@1.0.0", "-y"};
 
     tk::write_file(gate, "1");
     auto failed = home.xlings(make, env);
@@ -543,7 +546,7 @@ end
     expect(eq(out.find("xlings install -y --subos"), std::string::npos)) << out;
 
     // Another edition under the same name is not a re-run.
-    auto other = home.xlings({"subos", "new", "dev", "--from", "fixture:t-top@1.0.0", "-y"}, env);
+    auto other = home.xlings({"subos", "new", "dev", "--owner", xlings::test::root_owner(), "--from", "fixture:t-top@1.0.0", "-y"}, env);
     expect(ne(other.exit_code, 0)) << other.transcript();
     expect(ne(other.transcript().find("was being made from fixture:t-rerun@1.0.0"), std::string::npos))
         << other.transcript();
@@ -586,7 +589,7 @@ E2E SubosNewTemplate__ADryRunSaysWhatTheChainIsAndMakesNothing{"SubosNewTemplate
     expect(eq(data["layers"][2]["ref"], "fixture:t-base@1.0.0"));
     expect(eq(data["packages"], Json::array({"fixture:hello@1.0.0"})));
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/box"))) << "nothing was made";
-    auto text = home.xlings({"subos", "new", "box", "--from", "fixture:t-luban@1.0.0", "--dry-run"});
+    auto text = home.xlings({"subos", "new", "box", "--owner", xlings::test::root_owner(), "--from", "fixture:t-luban@1.0.0", "--dry-run"});
     expect(eq(text.exit_code, 0)) << text.transcript();
     expect(ne(text.transcript().find("fixture:t-top@1.0.0"), std::string::npos)) << text.transcript();
     expect(ne(home.xlings({"subos", "new", "box", "--dry-run"}).exit_code, 0)) << "nothing to read";

@@ -1,4 +1,5 @@
 import luban.testkit;
+import xlings.test.support.presenter;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -58,8 +59,11 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     tk::place_entry(home.dir() / "bin/xlings");
     auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
+    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    xlings::test::place_presenter(home.dir());
+    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     const auto before = tk::read_file(home.dir() / ".xlings.json");
-    auto created = home.xlings({"subos", "new", "domain-root", "--rootfs", "--domain", "/xlings",
+    auto created = home.xlings({"subos", "new", "domain-root", "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings",
                                "--from", "fixture:domain-base@1.0.0"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto privateHome = home.dir() / "domains/xlings/private";
@@ -379,17 +383,18 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     auto sibling = xlings::home::domain_producer::read_scope(home.dir(), "domain-sibling");
     expect(fatal(static_cast<bool>(sibling))) << sibling.error(); expect(fatal(static_cast<bool>(*sibling)));
     expect(eq((**sibling).domain.physicalHome, (**scope).domain.physicalHome));
-    expect(ne(home.xlings({"subos", "new", "cross-domain-fork", "--from", "domain-root", "--rootfs", "--domain", "/other-prefix"}).exit_code, 0));
+    expect(ne(home.xlings({"subos", "new", "cross-domain-fork", "--from", "domain-root", "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/other-prefix"}).exit_code, 0));
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/cross-domain-fork")));
-    const auto output = home.root() / "export.tar.gz";
+    // The system home it carries is not written over what is there.
+    const auto output = home.root() / "export";
     tk::write_file(output, "user-owned output");
-    auto exported = home.xlings({"subos", "export", "domain-root", "--tar", output.string()});
+    auto exported = home.xlings({"subos", "__export-home", "domain-root", "--into", output.string()});
     expect(ne(exported.exit_code, 0));
     expect(eq(tk::read_file(output), "user-owned output"));
-    auto collision = home.xlings({"subos", "new", "domain-root", "--rootfs", "--domain", "/xlings", "-y"});
+    auto collision = home.xlings({"subos", "new", "domain-root", "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings", "-y"});
     expect(ne(collision.exit_code, 0)) << collision.transcript();
     expect(eq(tk::read_file(hostSentinel), "host must remain intact"));
-    auto failed = home.xlings({"subos", "new", "failed-domain-root", "--rootfs", "--domain", "/xlings",
+    auto failed = home.xlings({"subos", "new", "failed-domain-root", "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings",
                               "--from", "fixture:missing-base@1.0.0"});
     expect(ne(failed.exit_code, 0)) << failed.transcript();
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/failed-domain-root")));
@@ -467,8 +472,11 @@ E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Domai
     fs::create_directories(home.dir() / "bin");
     tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    xlings::test::place_presenter(home.dir());
+    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     for (const auto* name : {"sys-a", "sys-b"}) {
-        auto made = home.xlings({"subos", "new", name, "--rootfs", "--domain", "/xlings", "--from", "fixture:domain-base@1.0.0"});
+        auto made = home.xlings({"subos", "new", name, "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings", "--from", "fixture:domain-base@1.0.0"});
         expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     }
     const auto listed = home.xlings({"subos", "list"});
@@ -584,8 +592,11 @@ E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSy
     fs::create_directories(home.dir() / "bin");
     tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    xlings::test::place_presenter(home.dir());
+    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     for (const auto* v : {"1", "2"}) {
-        auto made = home.xlings({"subos", "new", std::format("sys-{}", v), "--rootfs", "--domain", "/xlings",
+        auto made = home.xlings({"subos", "new", std::format("sys-{}", v), "--rootfs", "--owner", xlings::test::root_owner(), "--domain", "/xlings",
                                  "--from", std::format("fixture:system-{}@1.0.0", v), "-y"});
         expect(fatal(eq(made.exit_code, 0))) << made.transcript();
         expect(eq(made.transcript().find("still uses"), std::string::npos)) << made.transcript();
@@ -606,7 +617,7 @@ E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSy
     // image's <home>/abi is the runtime its root carries (2026.10.15.1
     // refused: "/xlings/abi/...: export path is outside the checked payload closure").
     const auto output = home.root() / "export";
-    auto exported = home.xlings({"subos", "export", "sys-2", "--rootfs", output.string()});
+    auto exported = home.xlings({"subos", "__export-home", "sys-2", "--into", output.string()});
     expect(fatal(eq(exported.exit_code, 0))) << exported.transcript();
     expect(eq(fs::read_symlink(output / "xlings/abi").generic_string(), "subos/default/root/usr/lib/xlings-abi"));
     expect(eq(fs::read_symlink(output / "xlings/subos/default/root/usr/lib/xlings-abi/linux-x86_64-glibc/libc.so.6").generic_string(), "/xlings/data/xpkgs/fixture-x-glibc/2.0.0/lib64/libc.so.6"));
@@ -629,6 +640,9 @@ E2E DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"Dom
     fs::create_directories(home.dir() / "bin");
     tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    xlings::test::place_presenter(home.dir());
+    xlings::test::place_presenter(home.dir() / "domains/xlings/private");
     expect(eq(home.xlings({"subos", "__domain-check"}).exit_code, 2)) << "which domain";
 
     const bool builds = !tk::probe("bwrap");

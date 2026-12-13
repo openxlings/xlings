@@ -16,16 +16,19 @@ using Json = nlohmann::json;
 E2E Layering__TheMachinesCommandsSayTheyAreLubans{"Layering.TheMachinesCommandsSayTheyAreLubans", tag{"area:subos"}, clause{"LAYER-LUBAN-OWNS-MACHINE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("layering-moved");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
-    auto boot = home.xlings({"subos", "boot", "box", "--once"});
-    expect(eq(boot.exit_code, 2)) << boot.transcript();
-    expect(ne(boot.transcript().find("luban boot box --once"), std::string::npos)) << boot.transcript();
-    auto iso = home.xlings({"subos", "export", "box", "--iso", (home.dir() / "x.iso").string()});
-    expect(eq(iso.exit_code, 2)) << iso.transcript();
-    expect(ne(iso.transcript().find("luban export"), std::string::npos)) << iso.transcript();
-    // The implementation answers under its plumbing name.
-    auto entries = home.xlings({"subos", "__boot"});
-    expect(eq(entries.exit_code, 0)) << entries.transcript();
-    expect(ne(entries.transcript().find("default"), std::string::npos)) << entries.transcript();
+    // Each says the luban command that does it (`subos.luban_tier`), exit 1.
+    const std::vector<std::pair<std::vector<std::string>, std::string>> moved{
+        {{"subos", "boot", "box", "--once"}, "luban boot box --once"},
+        {{"subos", "rollback", "box", "--to", "2"}, "luban rollback box --to 2"},
+        {{"subos", "export", "box", "--iso", (home.dir() / "x.iso").string()}, "luban export"},
+        {{"subos", "new", "box", "--rootfs"}, "luban new box"},
+    };
+    for (const auto& [argv, says] : moved) {
+        auto r = home.xlings(argv);
+        expect(eq(r.exit_code, 1)) << r.transcript();
+        expect(ne(r.transcript().find(says), std::string::npos)) << r.transcript();
+        expect(ne(r.transcript().find("with luban"), std::string::npos)) << r.transcript();
+    }
 }};
 
 E2E Layering__AnOlderHomesStageZeroBecomesLubanInit{"Layering.AnOlderHomesStageZeroBecomesLubanInit", tag{"area:subos"}, clause{"LAYER-LUBAN-OWNS-MACHINE"}, clause{"HOME-FORMAT-STEPS"}, cap::xlings_bin, [] {

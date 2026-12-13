@@ -55,7 +55,7 @@ E2E NativeSession__TheHomeRedirectLaunchesAsTheSupervisorsSessionInit{"NativeSes
     expect(eq(xlings::confine::launch_argv(launched, "/Applications/x/bin/xlings"), (std::vector<std::string>{"/Applications/x/bin/xlings", "__session-init", "--", "/bin/echo", "hi"})));
 }};
 
-E2E NativeSession__MacosRunsTheHomeRedirectUnderTheSupervisor{"NativeSession.MacosRunsTheHomeRedirectUnderTheSupervisor", tag{"area:subos"}, tag{"medium"}, clause{"SESSION-NATIVE-SUPERVISED"}, only{mcpplibs::mtest::platform::macos}, cap::xlings_bin, [] {
+E2E NativeSession__MacosRunsTheHomeRedirectUnderTheSupervisor{"NativeSession.MacosRunsTheHomeRedirectUnderTheSupervisor", tag{"area:subos"}, tag{"medium"}, clause{"SESSION-NATIVE-SUPERVISED"}, only{mcpplibs::mtest::platform::macos}, cap::xlings_bin, cap::native_xlings, [] {
     Box box;
     expect(eq(box.exec({"--", "/bin/sh", "-c", "exit 3"}).exit_code, 3));
     expect(eq(box.exec({"--", "no-such-program"}).exit_code, 127));

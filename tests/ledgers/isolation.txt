@@ -47,8 +47,6 @@ isolation:ISO-NET-NAT
 isolation:ISO-NET-PROXY
 # private / locked forbid nested user namespaces
 isolation:ISO-DISABLE-USERNS
-# an instance can run on its own rootfs
-isolation:ISO-ROOTFS
 
 # ── observability (design §22) ──────────────────────────────────────────────────────────────────
 

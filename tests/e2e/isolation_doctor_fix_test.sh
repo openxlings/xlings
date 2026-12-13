@@ -77,7 +77,7 @@ grep -q 'self doctor --isolation --fix' <<<"$entry" || fail "the fix was not off
 
 log "1c. nobody to ask (the interface, as luban and a carrier's guest call it): exit 2, the setup and its command as an event"
 set +e
-asked="$(X interface subos_command --args '{"argv":["new","rbox","--rootfs"]}' 2>&1)"; rc=$?
+asked="$(X interface subos_command --args '{"argv":["new","rbox","--rootfs","--owner","{\"kind\":\"rootfs\",\"presenter\":\"luban\"}"]}' 2>&1)"; rc=$?
 set -e
 printf '%s\n' "$asked" | sed 's/^/      | /'
 [[ $rc -eq 2 ]] || fail "a setup nobody could confirm was not exit 2 (rc=$rc)"

@@ -349,11 +349,6 @@ DOM-BOOTSTRAP
 DOM-ELFPATCH-FAILCLOSED
 # deployment R in both layouts: multi (/xlings) and single (/home/<u>/.xlings)
 DOM-LAYOUTS
-# every form-X executable of tiny/core resolves its closure in an empty root; programs run with no
-# mapping outside it
-ECO-HOST-INDEPENDENT
-# a shim (aliases included) dispatches in a root with no /bin/sh
-SHIM-NO-SHELL
 # a shim hands every argument to its program as given -- quotes, `&`, `%`, `^`, white space,
 # trailing backslashes, non-ASCII; on Windows the program is created directly (CreateProcessW, the
 # argv quoted by the MSVC / CommandLineToArgvW rules), never through cmd.exe
@@ -363,30 +358,13 @@ SHIM-ARGV-INTACT
 SHIM-REMOVED-CWD
 # every subos command x every kind/role is accepted or refused by the one table
 ROOT-ROLE-TABLE
-# root projection: merged-usr links, /usr at the current generation, direct links
-ROOT-PROJECT
 # a generation switch is one rename; the pointer is old or new, never neither
 ROOT-GEN-ATOMIC
-# rollback moves the pointer; it does not re-run use
-ROOT-ROLLBACK
-# factory /etc fills only what is missing; sysusers only appends
-ROOT-ETC-FACTORY
 # a host-built program (PT_INTERP /lib64/ld-linux) runs in a root, finding its libraries through
 # /lib64 = the root's /usr/lib
 ROOT-LIBSEARCH
 # a process in a root maps nothing from outside it
 ROOT-NO-HOST
-# with glibc broken, the static xlings rolls the root back
-ROOT-SURVIVES-GLIBC
-# in deployment R, self update is a new generation of the host SubOS and can be rolled back
-ROOT-SELF-UPDATE
-# --rootfs instance: uid 0 inside, no host /usr, policy, broker and audit as for any instance
-INST-ROOTFS
-# subos export --tar is a root docker imports and runs
-EXPORT-OCI
-# subos export --tar imports with wsl --import, and the imported root is the edition (WSL 2 on CI;
-# blocking)
-EXPORT-WSL
 # a trial boot not marked good falls back; marked good it becomes the default
 BOOT-ONCE-FALLBACK
 # pack/export refuse existing outputs; cleanup only removes exclusively owned staging
@@ -1085,15 +1063,8 @@ LUBAN-CURRENT-SYSTEM
 # refused before anything is fetched; a kernel is a hint for images, never installed into the root
 LUBAN-ABI
 
-# luban-tiny: created from its xpkg, exported, booted, installs inside
-LUBAN-TINY
 
-# luban-core: compiles and runs a program inside
-LUBAN-CORE
 
-# luban-desktop: a GL program compiled inside renders a frame offscreen, every GL object from the
-# payloads
-LUBAN-DESKTOP-RENDER
 
 # an xpkg's from chain merges workspaces, the upper one winning; subos new --dry-run says each
 # layer (its index, its manifest as written) and the packages merged, making nothing; an instance

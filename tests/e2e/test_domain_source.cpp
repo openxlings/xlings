@@ -1,4 +1,5 @@
 import luban.testkit;
+import xlings.test.support.presenter;
 import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
@@ -16,11 +17,11 @@ namespace domain = xlings::home::prefix_domain;
 namespace producer = xlings::home::domain_producer;
 using Json = nlohmann::json;
 
-E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage{"DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage", tag{"area:subos"}, tag{"medium"}, clause{"DOM-BUILD-INSIDE"}, clause{"DOM-PREFIX"}, clause{"DOM-LAYOUTS"}, clause{"DOM-SOURCE"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:DOM-BUILD-INSIDE"}, clause{"isolation:DOM-PREFIX"}, clause{"isolation:DOM-LAYOUTS"}, clause{"isolation:DOM-SOURCE"}, clause{"isolation:HOME-LAYER-RESOLVE"}, [] {
+E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedHome{"DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedHome", tag{"area:subos"}, tag{"medium"}, clause{"DOM-BUILD-INSIDE"}, clause{"DOM-PREFIX"}, clause{"DOM-LAYOUTS"}, clause{"DOM-SOURCE"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:DOM-BUILD-INSIDE"}, clause{"isolation:DOM-PREFIX"}, clause{"isolation:DOM-LAYOUTS"}, clause{"isolation:DOM-SOURCE"}, clause{"isolation:HOME-LAYER-RESOLVE"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     if (const auto why = tk::probe("bwrap")) skip((std::ostringstream{} << *why).str());
     const auto executable = luban::elfread::read(tk::xlings_binary());
-    if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "image export requires the static release binary").str());
+    if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "the exported system home requires the static release binary").str());
     auto owner = tk::Home::isolated("domain-source-producer");
     const auto source = owner.root() / "source";
     const auto payload = source / "data/xpkgs/fixture-x-domain-source/1.0.0";
@@ -96,7 +97,9 @@ E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage{"
     expect(fatal(static_cast<bool>(initialized))) << initialized.error();
     expect(fatal(!static_cast<bool>(initialized->timed_out))) << initialized->transcript();
     expect(fatal(eq(initialized->exit_code, 0))) << "signal=" << initialized->signal << '\n' << initialized->transcript();
-    const std::vector<std::string> create{"subos", "new", "source-root", "--rootfs", "--from", "fixture:domain-source@1.0.0"};
+    // Its roots' presenter in the domain's home, as a release has Luban's.
+    xlings::test::place_presenter(selected->physicalHome);
+    const std::vector<std::string> create{"subos", "new", "source-root", "--rootfs", "--owner", xlings::test::root_owner(), "--from", "fixture:domain-source@1.0.0"};
     auto created = runProducer(create);
     expect(fatal(static_cast<bool>(created))) << created.error();
     expect(fatal(!static_cast<bool>(created->timed_out))) << created->transcript();
@@ -117,7 +120,8 @@ E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage{"
     expect(eq(Json::parse(status.out)["root"]["kind"], "rootfs"));
     const auto output = owner.root() / "export";
     fs::create_directory(output);
-    const std::vector<std::string> exportArgs{"subos", "export", "source-root", "--rootfs", "/run/xlings-domain-output/rootfs"};
+    // The system home an image carries (luban writes the root around it).
+    const std::vector<std::string> exportArgs{"subos", "__export-home", "source-root", "--into", "/run/xlings-domain-output/rootfs"};
     auto exported = runProducer(exportArgs, producer::OutputBinding{output, "/run/xlings-domain-output"});
     expect(fatal(static_cast<bool>(exported))) << exported.error();
     expect(fatal(!static_cast<bool>(exported->timed_out))) << exported->transcript();
@@ -140,13 +144,16 @@ E2E DomainSourceProducer__ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage{"
 E2E RootExport__OwnsBorrowedClosureAndOmitsOtherScopeVersions{"RootExport.OwnsBorrowedClosureAndOmitsOtherScopeVersions", tag{"area:subos"}, tag{"medium"}, clause{"HOME-LAYER-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux root export").str());
     const auto executable = luban::elfread::read(tk::xlings_binary());
-    if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "image export requires the static release binary").str());
+    if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "the exported system home requires the static release binary").str());
     auto owner = tk::Home::isolated("mixed-source-export");
     fs::create_directories(owner.dir() / "bin");
     tk::place_entry(owner.dir() / "bin/xlings");
     auto initialized = owner.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
-    auto created = owner.xlings({"subos", "new", "mixed-root", "--rootfs"});
+    // Its roots' presenter, here and in the domain's home, as a release has Luban's.
+    xlings::test::place_presenter(owner.dir());
+    xlings::test::place_presenter(owner.dir() / "domains/xlings/private");
+    auto created = owner.xlings({"subos", "new", "mixed-root", "--rootfs", "--owner", xlings::test::root_owner()});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto source = owner.root() / "system";
     const auto payload = source / "data/xpkgs/fixture-x-visible/1.0.0";
@@ -172,7 +179,7 @@ E2E RootExport__OwnsBorrowedClosureAndOmitsOtherScopeVersions{"RootExport.OwnsBo
     tk::write_file(scopeFile, scope.dump());
     const auto sourceBefore = tk::read_file(source / ".xlings.json");
     const auto output = owner.root() / "image";
-    auto exported = owner.xlings({"subos", "export", "mixed-root", "--rootfs", output.string()});
+    auto exported = owner.xlings({"subos", "__export-home", "mixed-root", "--into", output.string()});
     expect(fatal(eq(exported.exit_code, 0))) << exported.transcript();
     const auto imageHome = output / owner.dir().relative_path();
     const auto image = Json::parse(tk::read_file(imageHome / ".xlings.json"));

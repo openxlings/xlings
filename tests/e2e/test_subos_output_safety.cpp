@@ -73,27 +73,3 @@ E2E SubosOutputSafety__PackRejectsPathTraversalNeedsNoHostTarAndCleansUpAfterAFa
         fs::permissions(locked, fs::perms::owner_all);
     }
 }};
-
-E2E SubosOutputSafety__ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging{"SubosOutputSafety.ExportRefusesFilesDirectoriesAndDanglingLinksBeforeStaging", tag{"area:subos"}, clause{"OUTPUT-PRESERVE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
-    auto home = tk::Home::isolated("export-safety");
-    const auto created = home.xlings({"subos", "new", "box", "--rootfs"});
-    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
-    const auto out = home.root() / "out";
-    fs::create_directory(out);
-    const auto empty = out / "existing-root";
-    fs::create_directory(empty);
-    const auto archive = out / "existing.tar.gz";
-    tk::write_file(archive, "keep archive");
-    const auto disk = out / "existing.img";
-    fs::create_symlink("missing-image", disk);
-    for (const auto& [flag, path] : std::vector<std::pair<std::string, fs::path>>{
-             {"--rootfs", empty}, {"--tar", archive}, {"--disk", disk}}) {
-        const auto r = home.xlings({"subos", "export", "box", flag, path.string()});
-        expect(ne(r.exit_code, 0)) << r.transcript();
-        expect(ne(r.transcript().find("output already exists"), std::string::npos)) << r.transcript();
-    }
-    expect(static_cast<bool>(fs::is_empty(empty)));
-    expect(eq(tk::read_file(archive), "keep archive"));
-    expect(eq(fs::read_symlink(disk), fs::path("missing-image")));
-    expect_no_staging(out);
-}};

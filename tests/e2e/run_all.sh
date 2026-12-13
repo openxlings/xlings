@@ -309,8 +309,6 @@ ORPHAN_EXEMPT=(
     "system_install_test.sh"                # xlings-ci-linux.yml (isolation-fix, uses sudo)
     "aur_package_test.sh"                   # xlings-ci-linux.yml (arch-package, root in archlinux)
     "system_layer_test.sh"                  # xlings-ci-linux.yml (isolation-fix, uses sudo)
-    "rootfs_instance_test.sh"               # xlings-ci-linux.yml (distro)
-    "rootfs_image_test.sh"                  # xlings-ci-linux.yml (distro, docker + sudo)
     "nfs_home_test.sh"                      # xlings-ci-linux.yml (filesystems, an NFSv3 export)
     "fat_home_test.sh"                      # xlings-ci-linux.yml (filesystems, a vfat image)
     # Sub-tests invoked by project_e2e_test.sh (E2E-05), not standalone.

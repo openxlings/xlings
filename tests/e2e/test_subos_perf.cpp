@@ -1,6 +1,7 @@
 // Release budgets from Part 1 §21.1 and Part 2 §15. Candidate and baseline
 // use the same blocking fork/exec/wait runner; testkit's polling is not timed.
 import luban.testkit;
+import xlings.test.support.presenter;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -235,7 +236,7 @@ E2E SubosPerf__ColdExecAddsAtMostTenMillisecondsToTheDirectProvider{"SubosPerf.C
 E2E SubosPerf__RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds{"SubosPerf.RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-ROOT-ENTRY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-ROOT-ENTRY"}, [] {
     if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
-    const auto created = box.home.xlings({"subos", "new", "root-perf", "--rootfs"});
+    const auto created = xlings::test::new_root(box.home, "root-perf");
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto payload = box.home.dir() / "data/xpkgs/fixture-x-xlings/1.0.0";
     fs::create_directories(payload / "bin");

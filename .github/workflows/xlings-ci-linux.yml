@@ -40,20 +40,19 @@ env:
   # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
   XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
   # The tests' machines (mtest.toml sets, `mtest run --shard i/n`): the C++
-  # programs over UNIT_SHARDS machines, instrumented over ASAN_SHARDS, the
-  # root scenarios over DISTRO_SHARDS. A shard takes the round's build and
+  # programs over UNIT_SHARDS machines, instrumented over ASAN_SHARDS (a root's scenarios are
+  # Luban's, in luban-os/luban). A shard takes the round's build and
   # runs its share, TEST_JOBS programs at once. mtest divides a set by
   # program, so a set has no more shards than programs (`cxx` has two,
   # tests/unit and tests/e2e: a third machine would be given nothing).
   UNIT_SHARDS: 2
   ASAN_SHARDS: 2
-  DISTRO_SHARDS: 2
   TEST_JOBS: 4
 
 # The shape of a round (tests/README.md, "Parallel runs"):
 #
-#   plan ─┬─ release ─────────────┬─ e2e, isolation-fix, host-matrix, arch-package, root, filesystems,
-#         │  (the one release     │  distro → wsl-import
+#   plan ─┬─ release ─────────────┬─ e2e, isolation-fix, host-matrix, arch-package, root, filesystems
+#         │  (the one release     │
 #         │   build)              └─ (acceptance takes it when it is ready)
 #         ├─ build ─┬─ unit (i/n) ... the C++ programs (mtest set `cxx`) over
 #         │         │                 UNIT_SHARDS machines
@@ -75,7 +74,6 @@ jobs:
     outputs:
       unit: ${{ steps.lanes.outputs.unit }}
       asan: ${{ steps.lanes.outputs.asan }}
-      distro: ${{ steps.lanes.outputs.distro }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -102,11 +100,11 @@ jobs:
         id: lanes
         run: |
           shards() { python3 -c 'import json, sys; n = int(sys.argv[1]); print(json.dumps([f"{i}/{n}" for i in range(1, n + 1)]))' "$1"; }
-          { echo "unit=$(shards "$UNIT_SHARDS")"; echo "asan=$(shards "$ASAN_SHARDS")"; echo "distro=$(shards "$DISTRO_SHARDS")"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "unit=$(shards "$UNIT_SHARDS")"; echo "asan=$(shards "$ASAN_SHARDS")"; } | tee -a "$GITHUB_OUTPUT"
 
   # The ONE release build of this commit on Linux x86_64, and nothing else:
-  # every lane that runs the release (e2e, distro, the host matrix, the
-  # Windows WSL 2 lane, acceptance) starts the moment it is attached.
+  # every lane that runs the release (e2e, the host matrix, acceptance) starts the moment it is
+  # attached.
   release:
     needs: plan
     runs-on: ubuntu-24.04
@@ -813,167 +811,8 @@ jobs:
   # editions -- entered in bwrap, exported to docker, booted under qemu with
   # their own kernel -- against THIS build's release binary (static: an
   # exported image's xlings runs with no host under it).
-  distro:
-    needs: [plan, release]
-    if: ${{ !cancelled() && needs.release.outputs.release_ready == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.distro) }}
-    runs-on: ubuntu-24.04
-    env:
-      XLINGS_TEST_NETWORK: '1'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Fetch the release artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: xlings-linux-x86_64
-          path: build
-
-      - name: The tests' engine
-        uses: ./.github/actions/mtest
-
-      - name: Lane capabilities (bwrap, qemu, kvm)
-        run: |
-          # Every tool from the index (tools/ci/xlings_tools.sh): the images
-          # themselves are written in-process (no xorriso, no qemu-img).
-          bash tools/ci/xlings_tools.sh bwrap qemu-system e2fsprogs edk2-firmware limine
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          # KVM when the runner has it: a boot in seconds instead of a minute.
-          if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
-
-      - name: Binary under test
-        run: |
-          mkdir -p build/extracted
-          tar -xzf build/release.tar.gz -C build/extracted
-          echo "XLINGS_BIN=$(find "$GITHUB_WORKSPACE/build/extracted" -path '*/bin/xlings' -type f | head -1)" >> "$GITHUB_ENV"
-
-      - name: Roots, images, boots
-        run: |
-          shard='${{ matrix.shard }}'
-          python3 tools/ci/tests.py run --no-host --out "target/mtest/linux-distro-${shard%%/*}" \
-            -- --tag suite:distro --shard "$shard" --jobs 1
-
-      # The luban-tiny tarball the image scenario exported, for wsl --import.
-      - name: Attach the root tarball
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: luban-tiny-tar
-          path: /tmp/xlings-e2e-*/rootfs_image/tiny.tar.gz
-          if-no-files-found: ignore
-
-      - name: Attach the run
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mtest-linux-distro-${{ strategy.job-index }}
-          path: |
-            .mtest/
-            target/mtest/
-          include-hidden-files: true
-          if-no-files-found: ignore
-
-  # EXPORT-WSL (design part 2 §13): the tarball a Linux build exported,
-  # imported by Windows -- on WSL 2, which the hosted Windows runners have
-  # (#672: the WSL1 action this lane used answered 403 on every run, and the
-  # check it ran never read the root's os-release). Blocking: a failed import
-  # or run is red. WSL 2 that cannot be set up twice is the environment's,
-  # said by its own step.
-  wsl-import:
-    needs: distro
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Fetch the root tarball
-        uses: actions/download-artifact@v4
-        with:
-          name: luban-tiny-tar
-          path: root
-
-      - name: WSL 2 (the runner's environment)
-        id: setup
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Alpine-3.22
-          wsl-version: 2
-
-      - name: WSL 2 (the runner's environment, again)
-        id: setup_again
-        if: steps.setup.outcome != 'success'
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Alpine-3.22
-          wsl-version: 2
-
-      - name: The runner's WSL 2 is there
-        if: steps.setup.outcome != 'success' && steps.setup_again.outcome != 'success'
-        shell: pwsh
-        run: |
-          Write-Host "::error::the runner's WSL 2 could not be set up twice (the environment, not xlings): see the two setup steps"
-          exit 1
-
-      # The tests' engine, from the published xlings at the version
-      # .xlings.json pins.
-      - name: xlings and mtest
-        shell: pwsh
-        env:
-          XLINGS_NON_INTERACTIVE: '1'
-          XLINGS_VERSION: ${{ env.BOOTSTRAP_XLINGS_VERSION }}
-        run: |
-          $script = "$env:TEMP\xlings-quick-install.ps1"
-          for ($i = 1; $i -le 3; $i++) {
-            try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop `
-                    -Uri https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 `
-                    -OutFile $script; break }
-            catch { Write-Host "bootstrap download failed (attempt $i/3); retrying"; Start-Sleep 10 }
-          }
-          & $script
-          $xlings = "$env:USERPROFILE\.xlings\bin\xlings.exe"
-          if (-not (Test-Path $xlings)) { Write-Host "::error::no xlings installed"; exit 1 }
-          $pin = (Get-Content .xlings.json | ConvertFrom-Json).workspace.mtest
-          & $xlings install -y "xim:mtest@$pin"
-          if ($LASTEXITCODE -ne 0) { Write-Host "::error::xlings install mtest@$pin failed"; exit 1 }
-          "$env:USERPROFILE\.xlings\subos\current\bin" >> $env:GITHUB_PATH
-          "$env:USERPROFILE\.xlings\bin"                 >> $env:GITHUB_PATH
-
-      - name: wsl --import, run
-        shell: pwsh
-        run: |
-          $tar = Get-ChildItem -Recurse root -Filter tiny.tar.gz | Select-Object -First 1
-          if (-not $tar) { Write-Host "::error::no tarball from the distro job"; exit 1 }
-          $env:LUBAN_TINY_TAR = $tar.FullName
-          # A lane of its own on a Windows machine (WSL 2), not the Windows CI: its run in this
-          # group must not make the group judge what only xlings-ci-windows.yml proves
-          # ([ledger.windows] hosts).
-          $env:MTEST_HOST = "windows-wsl"
-          python tools/ci/tests.py run --no-host --out target/mtest/windows-wsl --count 1 -- --tag suite:wsl
-          exit $LASTEXITCODE
-
-      - name: Attach the run
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mtest-linux-wsl
-          path: |
-            .mtest/
-            target/mtest/
-          include-hidden-files: true
-          if-no-files-found: ignore
-
-  # One report for the Linux lanes, in the step summary.
   report:
-    needs: [release, build, unit, acceptance, asan, e2e, okb, okb-aarch64, isolation-fix, filesystems, arch-package, distro, wsl-import]
+    needs: [release, build, unit, acceptance, asan, e2e, okb, okb-aarch64, isolation-fix, filesystems, arch-package]
     if: always()
     runs-on: ubuntu-24.04
     permissions:

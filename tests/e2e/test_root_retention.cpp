@@ -1,4 +1,5 @@
 import luban.testkit;
+import xlings.test.support.presenter;
 import std;
 import nlohmann.json;
 import xlings.store;
@@ -25,9 +26,9 @@ fs::path tool_payload(const tk::Home& home) {
 
 }  // namespace
 
-E2E RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt{"RootRetention.RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
+E2E RootRetention__RemoveKeepsWhatAnOlderGenerationLinksInto{"RootRetention.RemoveKeepsWhatAnOlderGenerationLinksInto", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("root-retention");
-    auto created = home.xlings({"subos", "new", "box", "--rootfs"});
+    auto created = xlings::test::new_root(home, "box");
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto box = home.dir() / "subos/box";
 
@@ -51,16 +52,11 @@ E2E RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt{"
     expect(fatal(eq(ledger->size(), 1u)));
     expect(eq(ledger->front().target, "fixture-tool"));
 
-    // The defect this replaces: rollback succeeded and /usr/bin pointed at a
-    // payload `remove` had deleted.
-    auto rolled = home.xlings({"subos", "rollback", "box", "--to", std::to_string(*with_tool)});
-    expect(fatal(eq(rolled.exit_code, 0))) << rolled.transcript();
-    expect(static_cast<bool>(fs::exists(box / "root/usr/bin/fixture-tool"))) << rolled.transcript();
 }};
 
 E2E RootRetention__PruningTheLastHolderReleasesTheRetainedPayload{"RootRetention.PruningTheLastHolderReleasesTheRetainedPayload", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-GEN-RETAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("root-release");
-    expect(fatal(eq(home.xlings({"subos", "new", "box", "--rootfs"}).exit_code, 0)));
+    expect(fatal(eq(xlings::test::new_root(home, "box").exit_code, 0)));
     const auto box = home.dir() / "subos/box";
     expect(fatal(eq(home.xlings({"install", "fixture-tool", "-y"}, kBox).exit_code, 0)));
     const auto holder = rf::current(box);
@@ -101,7 +97,7 @@ E2E RootRetention__ARootPointerThatNamesNoGenerationPrunesNothing{"RootRetention
 
 E2E RootGeneration__ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem{"RootGeneration.ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem", tag{"area:subos"}, clause{"ROOT-GEN-DURABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("root-durable");
-    expect(fatal(eq(home.xlings({"subos", "new", "box", "--rootfs"}).exit_code, 0)));
+    expect(fatal(eq(xlings::test::new_root(home, "box").exit_code, 0)));
     auto env = kBox;
     env["XLINGS_TRACE"] = "durability";
     auto installed = home.xlings({"install", "fixture-tool", "-y"}, env);

@@ -77,7 +77,7 @@ E2E SubosStateE2E__InvalidInstanceMetadataBlocksStatusCopyConfigAndPackWithoutMu
     }
 }};
 
-E2E SubosStateE2E__CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABootCommand{"SubosStateE2E.CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABootCommand", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
+E2E SubosStateE2E__CorruptBootStateBlocksWhatItProtects{"SubosStateE2E.CorruptBootStateBlocksWhatItProtects", tag{"area:subos"}, clause{"STATE-STRICT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("boot-state");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto boot = home.dir() / "boot.json";
@@ -89,8 +89,7 @@ E2E SubosStateE2E__CorruptBootStateCannotRemoveProtectionOrBeOverwrittenByABootC
              {"subos", "cp", source.string(), "box:/tmp/copied.txt"},
              {"subos", "config", "box", "--sandbox=dev"},
              {"subos", "remove", "box", "-y"},
-             {"interface", "remove_subos", "--args", R"({"name":"box","yes":true})"},
-             {"subos", "__boot", "--mark-good"}}) {
+             {"interface", "remove_subos", "--args", R"({"name":"box","yes":true})"}}) {
         const auto result = home.xlings(args);
         expect(ne(result.exit_code, 0)) << result.transcript();
         expect(ne(result.transcript().find("boot.json"), std::string::npos)) << result.transcript();

@@ -49,7 +49,7 @@ void name_presenter(const fs::path& home, std::string_view instance, std::string
 
 }  // namespace
 
-E2E Presenter__AnInstancesChangeIsAGenerationItsNamedPresenterMakesCurrent{"Presenter.AnInstancesChangeIsAGenerationItsNamedPresenterMakesCurrent", tag{"area:subos"}, tag{"medium"}, clause{"PRESENTER-BY-NAME"}, clause{"PRESENT-KEEPS-PREVIOUS"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E Presenter__AnInstancesChangeIsAGenerationItsNamedPresenterMakesCurrent{"Presenter.AnInstancesChangeIsAGenerationItsNamedPresenterMakesCurrent", tag{"area:subos"}, tag{"medium"}, clause{"PRESENTER-BY-NAME"}, clause{"PRESENT-KEEPS-PREVIOUS"}, clause{"ROOT-REFRESH-FAIL"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("presenter");
     tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));

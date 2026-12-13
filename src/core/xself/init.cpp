@@ -17,6 +17,7 @@ import xlings.core.xself.compat;
 import xlings.core.xself.profile_resources;
 import luban.subos.manifest;
 import xlings.core.xim.commands;
+import xlings.core.xim.retention;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
@@ -752,6 +753,9 @@ ShimSyncSummary sync_shim_tables() {
                 return summary;
             }
             log::debug("subos '{}': generation {} presented by {}", name, *generation, command->package);
+            // The presenter keeps the newest generations; what only the pruned ones held is
+            // released now (design part 3 §7.1).
+            (void)xim::retention::release();
         }
     }
     auto entry = shim_entry_();

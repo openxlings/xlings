@@ -1379,7 +1379,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             return plan_from_(fromSpec, stream);
         }
         // A root is its owner's to declare: --owner says so, --rootfs alone does not.
-        if (rootfs && owner.value("kind", std::string{}) != "rootfs")
+        if (rootfs && (!owner.is_object() || owner.value("kind", std::string{}) != "rootfs"))
             return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
                                std::format("luban new {}{}", name, fromSpec.empty() ? std::string{} : " --edition " + fromSpec));
         if (abi != "native" && abi != "linux") { usageError("--abi expects native or linux"); return 1; }
