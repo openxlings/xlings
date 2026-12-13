@@ -138,7 +138,7 @@ const std::vector<Row>& rows_() {
             { "xvm.use_breaks_dependent", {Error}, "a use would leave a version that follows this package outside the range it requires; nothing changed",
               {{"use a version every dependent allows", "xlings use {program} {version}"},
                {"or switch anyway", "xlings use {program} {version} --force"},
-               {"or switch in a new environment made from this one", "xlings subos new {name} --from {current}"}}, "DiagActions.Versions" },
+               {"or switch in a new environment made from this one", "xlings subos new {name} --from {current}", Elsewhere}}, "DiagActions.Versions" },
             { "xvm.unknown_target", {Error}, "a name this home has no versions of",
               {{"install it", "xlings install {name}"},
                {"search", "xlings search {name}"}}, "DiagActions.Versions" },

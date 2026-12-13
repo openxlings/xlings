@@ -240,6 +240,16 @@ end
 )LUA", name, list, ns.empty() ? std::string{} : std::format("namespace = '{}', ", ns));
 }
 
+// A program of version 1.0.0 that follows `dependency` within `range` (spec §4.8: a dependency written
+// as a table is bound; `follow` keeps it on the scope's active version).
+std::string follower_recipe_(std::string_view name, std::string_view dependency, std::string_view range) {
+    const auto deps = std::format("deps = {{ runtime = {{ {{ '{}@{}', bind = 'follow' }} }} }},", dependency, range);
+    auto recipe = program_recipe_(name, {"1.0.0"});
+    const auto at = recipe.find("linux = { ");
+    recipe.insert(at + 10, deps + " ");
+    return recipe;
+}
+
 }  // namespace
 
 // ─── The record ────────────────────────────────────────────
@@ -488,6 +498,18 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
     // A name on PATH that nothing declares or records: find its package.
     shim("demo4");
     s.take(s.raised(s.program(bin / "demo4", home.root()), "xvm.not_in_subos"));
+
+    // A version that follows a program, and a switch that would leave the range it requires: a
+    // version it allows, the same switch forced, or an environment made from this one.
+    auto graph = versions_home_("diag-graph");
+    tk::write_file(graph.root() / "index" / "pkgs" / "f" / "follower.lua", follower_recipe_("follower", "demo", ">=1 <3"));
+    s.use(graph);
+    for (const auto* spec : {"demo@3.0.0", "follower@1.0.0"}) {
+        const auto installed = graph.xlings({"install", spec, "-y"});
+        expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    }
+    expect(fatal(eq(graph.xlings({"use", "demo", "2.0.0"}).exit_code, 0)));
+    s.take(s.raised(s.run({"use", "demo", "3.0.0"}), "xvm.use_breaks_dependent"));
     s.done();
 }};
 

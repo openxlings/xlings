@@ -342,8 +342,11 @@ bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, cons
     if (!first.allowed.empty())
         ways.push_back({ "use a version every dependent allows", std::format("xlings use {} {}", first.package, first.allowed.front()) });
     ways.push_back({ "or switch anyway", std::format("xlings use {} {} --force", first.package, move.to) });
+    // The environment is named for the switch it is for: a name is made of letters, digits and dashes.
+    auto environment = std::format("{}-{}", first.package, move.to);
+    std::ranges::replace(environment, '.', '-');
     ways.push_back({ "or switch in a new environment made from this one",
-                     std::format("xlings subos new <name> --from {}", Config::subos_scope().name) });
+                     std::format("xlings subos new {} --from {}", environment, Config::subos_scope().name) });
     diag::emit({
         .code    = "xvm.use_breaks_dependent",
         .summary = std::format("{} {} would leave {} {} outside the range it requires", first.package, move.to,
