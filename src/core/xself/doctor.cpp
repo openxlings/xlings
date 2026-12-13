@@ -130,8 +130,15 @@ DoctorState load_state_() {
     // deletion -- each used to answer "is the payload gone" for themselves, in
     // terms of the recorded path alone, and a moved home makes that answer yes
     // for everything while every payload is present under the new root.
+    // Asked of the records as written: read as identities they are this home's already, and the links
+    // the home placed still name the root they were written for.
+    const auto written = [&] {
+        const auto text = luban::platform::read_file(p.homeDir / ".xlings.json");
+        const auto j = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();
+        return j.is_object() && j.contains("versions") ? xvm::versions_from_json(j["versions"]) : st.db;
+    }();
     st.relocation = xvm::detect_relocation(
-        st.db, st.homeStr,
+        written, st.homeStr,
         [](const std::string& path) {
             std::error_code ec;
             return fs::exists(path, ec);

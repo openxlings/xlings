@@ -1257,6 +1257,9 @@ std::string read_place_(const std::string& path, const std::string& home, bool b
     if (path.empty() || home.empty()) return path;
     if (path.starts_with(kHomeMarker)) return expand_path(path, home);
     if (borrowed || home_place_(path, home)) return path;
+    // A store this machine has (a project's own, beside the home's) is read where it is; another
+    // home's, gone from here, is the same identity in this home's store.
+    if (std::error_code ec; std::filesystem::exists(path, ec)) return path;
     if (auto place = store_place_(path)) return join_(home_prefix_(home), *place);
     return path;
 }

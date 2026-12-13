@@ -771,6 +771,9 @@ void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out) {
                 if (touched) ++records;
             }
         }
+        // A record read by its identity is this home's already; what it says of the old root is its
+        // derived path, written again here (reloc.entries counts the records that name it).
+        records = std::max(records, reloc.entries);
         if (records > 0) {
             Config::save_versions();
             out.notes.emplace_back(
