@@ -188,23 +188,23 @@ openkal-image 0.8.0 运行 `release-binaries.yml`（平台 0.33.0），release �
 xlings 拒绝变更它并说出文件与键；luban 在它下一次运行时为自己的系统补上这个键（实例文件是拥有者的）。xlings 的
 保留与 GC 读呈现者为每代写下的引用记录，不读根的布局。
 
-**移到 luban 的命令。**
+**内容的操作留在 xlings，根与机器的操作归 luban。** 一个 SubOS 的包、版本、模板链是内容，由 xlings 经接口 A 操作；
+根的种类、呈现、世代、镜像、启动、域与载体是 luban 的。
 
-| xlings 今天 | luban |
-|---|---|
-| `subos new --rootfs`、`--from <根的版本>`、`--carrier`、`--domain`；`__domain-check` | `luban new` |
-| `subos upgrade`、`rollback`（含 `--list`） | `luban upgrade`、`rollback`、`history` |
-| `subos export`、`__export`、`check`、`boot`、`__boot`、`diff` | `luban export`、`check`、`boot`、`diff` |
-| 根的 `use`、`exec`、`start`、`stop`、`cp` | `luban enter`、`run`、`stop`、`cp` |
+| 操作 | 归属 | 说明 |
+|---|---|---|
+| 由模板建作用域（`subos new --from`）、升级模板链（`subos upgrade`）、比较两个作用域的包（`subos diff`） | xlings | 根的作用域照常经接口 B 呈现 |
+| 恢复作用域的内容为某一代（`scope_restore`，接口 A） | xlings | luban 的回滚调用它 |
+| 根的种类与呈现者（拥有者文件）、主机为根做的准备 | luban | `luban new` 先写拥有者文件，再经接口 A 让 xlings 由版本模板建作用域 |
+| 回滚（`rollback`、`history`）、导出（`export`、`__export`）、自检与启动（`check`、`boot`、`__boot`） | luban | 读根的世代与内容表 |
+| 域（`--domain`、`__domain-check`）、载体（`--carrier`、`--abi`） | luban | 域：luban 以域的 home 为 `XLINGS_HOME` 运行 xlings；载体上的系统由那里的 luban 管理 |
+| 根的会话（根的 `use`、`exec`、`start`、`stop`、`cp`） | luban | `luban enter`、`run`、`stop`、`cp`，建在 kit 上 |
 
-- `xlings subos` 收到这些时给出一个提示码（`subos.luban_tier`）：原样可运行的 `luban` 命令；luban 未安装时加上
-  `xlings install luban`。退出码 1。
-- 回滚由 luban 决定、由 xlings 执行内容：luban 经接口 A 的 `scope_restore` 让 xlings 把作用域的包恢复为某一代内容表
-  的 `workspace`，xlings 照常写出下一代并呈现。
-- 域（根里的 `/xlings` 系统 home）由 luban 产生：它以该 home 为 `XLINGS_HOME` 运行 xlings。把一个域当作层来读
-  （`domain_producer_source`）是 xlings 的 home 分层，留在 xlings。
-- 载体（`wsl2`、`vz`）随机器档位归 luban：一个载体上的系统由那里的 luban 管理；VIEW-KERNEL-EQ 的证据来自 luban 的
-  WSL 2 线。
+- `xlings subos` 收到归 luban 的选项或命令时给出一个提示码（`subos.luban_tier`）：原样可运行的 `luban` 命令；
+  luban 未安装时加上 `xlings install luban`。退出码 1。
+- 一个声明为根（`subos_kind = "rootfs"`）的模板只用于拥有者文件已写明呈现者的实例；否则 xlings 给出同一提示。
+- 域里把一个域当作层来读（`domain_producer_source`）是 xlings 的 home 分层，留在 xlings。
+- VIEW-KERNEL-EQ 的证据来自 luban 的 WSL 2 线。
 
 **会话建在 kit 上（BC3）。** 进入一个根与运行一个声明了隔离的环境是同一个机制的两种用法：base 的 kit 按内容表、
 变量与意图组装并启动受限的进程树（今天 `src/core/subos/sandbox.cpp` 的组装移入 kit）。luban 的根会话以根树与
@@ -214,8 +214,8 @@ xlings 拒绝变更它并说出文件与键；luban 在它下一次运行时为�
 **留在 xlings。** `overlay` 作用域的全部命令；有名字的沙箱会话在 XC6 换到 kit 之前保持原样；`subos pack`（声明
 打成 subos 种类的包）与 `subos runtime`（作用域的运行时绑定）只对 `overlay` 作用域。
 
-**次序。** ① 内容表的三部分与根的呈现（xlings 写表、luban 的 `__present`）；② `luban new`、`upgrade`、
-`rollback`、`export`、`check`、`boot`、`diff` 与域，xlings 的提示；③ 载体；④ BC3 的 kit 与根的视图；
+**次序。** ① 内容表的三部分与根的呈现（xlings 写表、luban 的 `__present`）；② `luban new` 经接口 A、
+`rollback` 与 `scope_restore`、`export`、`check`、`boot` 与域，xlings 的提示；③ 载体；④ BC3 的 kit 与根的视图；
 ⑤ luban 的根会话与 xlings 的声明隔离（XC6）；⑥ xlings 删去 `src/core/subos` 里根、域、载体与会话的组装，测试与
 文档随之移到 luban（主方案 A22 的三章）。每一步 xlings 与 luban 各一个提交，两边的 CI 对彼此的候选通过。
 

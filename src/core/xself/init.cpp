@@ -3,6 +3,8 @@ module xlings.core.xself.init;
 
 import std;
 import xlings.core.view.present;
+import xlings.core.view.content;
+import luban.subos.roles;
 import luban.journal;
 import xlings.core.config;
 import xlings.core.view.scope;
@@ -714,7 +716,22 @@ ShimSyncSummary sync_shim_tables() {
             log::error("{}", summary.root_error);
             return summary;
         }
+        // A root is presented by its owner: one that names no presenter is not changed here.
+        auto kind = subos_root::read_kind(home, name);
+        if (!kind) {
+            summary.root_error = std::format("subos '{}' was not presented: {}", name, kind.error());
+            log::error("{}", summary.root_error);
+            return summary;
+        }
+        if (*presenter == view::present::kOverlay && *kind == luban::subos::roles::Kind::Rootfs) {
+            summary.root_error = std::format(
+                "subos '{}' is a root and names no presenter: its owner names one as `presenter` in {}",
+                name, luban::subos::HomeView{home}.instance_file(name).string());
+            log::error("{}", summary.root_error);
+            return summary;
+        }
         if (*presenter != view::present::kOverlay) {
+            luban::journal::Timed presentTimed("present " + name, std::format("presenting '{}'", name));
             auto command = view::present::command_of(home, *presenter, dir);
             if (!command) {
                 summary.root_error = std::format("subos '{}' was not presented by '{}': {}", name, *presenter,
@@ -722,50 +739,19 @@ ShimSyncSummary sync_shim_tables() {
                 log::error("{}", summary.root_error);
                 return summary;
             }
-            nlohmann::json table = {{"scope", "home:" + name}, {"presenter", *presenter},
-                                    {"programs", nlohmann::json::object()}};
-            const auto db = Config::versions();
-            for (const auto& [target, version] : Config::workspace()) {
-                nlohmann::json entry = {{"version", version}};
-                if (auto info = db.find(target); info != db.end())
-                    if (auto v = info->second.versions.find(version); v != info->second.versions.end())
-                        entry["path"] = v->second.path;
-                table["programs"][target] = std::move(entry);
+            auto table = view::content::table(home, name, dir, *presenter);
+            if (!table) {
+                summary.root_error = std::format("subos '{}' was not presented: {}", name, table.error());
+                log::error("{}", summary.root_error);
+                return summary;
             }
-            auto generation = view::present::present(dir, table, *command);
+            auto generation = view::present::present(dir, *table, *command);
             if (!generation) {
                 summary.root_error = generation.error();
                 log::error("{}", summary.root_error);
                 return summary;
             }
             log::debug("subos '{}': generation {} presented by {}", name, *generation, command->package);
-        }
-    }
-    // A rootfs SubOS's /usr is derived from the same workspace (design part 2
-    // §6): every workspace change gives it a new generation. Before the entry
-    // check: a root's /usr does not need shims.
-    if (const auto dir = Config::xvm_artifact_subos_dir();
-        (dir != Config::global_subos_dir() || Config::global_workspace_observed())
-        && dir.parent_path() == luban::subos::HomeView{Config::paths().homeDir}.subos_root()) {
-        const auto name = dir.filename().string();
-        luban::journal::Timed rootTimed("root generation " + name,
-                                 std::format("updating the root of '{}'", name));
-        if (auto r = subos_root::refresh(Config::paths().homeDir, name, dir, Config::workspace(),
-                                         Config::versions(), "workspace change")) {
-            if (!*r) {
-                summary.root_error = std::format("the root of subos '{}' was not updated: {}",
-                                                 name, r->error());
-                log::error("{}", summary.root_error);
-                return summary;
-            } else if ((*r)->changed) {
-                // Every workspace change is a generation: one line per node of
-                // an install is noise; `subos status` keeps the count and the
-                // conflicts, and the command that made the root says where it is.
-                log::debug("subos '{}': root generation {}{}", name, (*r)->generation,
-                          (*r)->conflicts ? std::format(" ({} name conflict(s), see `xlings subos "
-                                                        "status {}`)", (*r)->conflicts, name)
-                                          : std::string{});
-            }
         }
     }
     auto entry = shim_entry_();

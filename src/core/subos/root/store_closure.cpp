@@ -331,6 +331,8 @@ std::expected<Closure, std::string> collect(const Inputs& inputs) {
                 result.metadata.push_back(policy);
             }
         }
+        // The generation it is at, when its presenter has committed one (a plan for the next one
+        // is made before it).
         if (auto generation = luban::subos::rootfs::current(inputs.instance)) {
             if (auto valid = luban::subos::rootfs::validate_generation(inputs.instance, *generation);
                 !valid)
@@ -341,8 +343,6 @@ std::expected<Closure, std::string> collect(const Inputs& inputs) {
             result.generationUsr = fs::canonical(path, ec);
             if (ec)
                 return std::unexpected("root generation is unreadable");
-        } else {
-            return std::unexpected("root has no checked immutable generation");
         }
         return result;
     } catch (const std::exception& error) {
@@ -432,7 +432,6 @@ std::expected<json, std::string> view_plan(const Inputs& inputs) {
         json plan{{"schema", 1}, {"owner", std::move(owner)}, {"scope", inputs.scope},
                   {"stage", (physicalHome / "run/subos" / inputs.scope).string()},
                   {"instance", inputs.instance.string()},
-                  {"generation", closure->generation}, {"generation_usr", closure->generationUsr.string()},
                   // What a home looks like where the root sees one: its directories, empty.
                   {"skeleton", {"data/xpkgs", "subos", "config", "logs", "run", "state", "bin", "abi"}},
                   {"homes", json::array()}, {"mounts", json::array()}, {"steps", json::array()}};
