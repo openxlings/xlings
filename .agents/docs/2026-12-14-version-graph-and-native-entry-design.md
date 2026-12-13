@@ -349,7 +349,7 @@ relocated: its names resolve through the runner"）。签名的验证与笔记�
 | K3 | xlings：实现端口；删去 patchelf 的自动安装与查找；文档 | xlings | K1、K2 |
 | C1 | 兼容代码集中（E15）：`src/core/compact/` 改名为 `src/compat/`，现有散落的兼容代码迁入，`tools/lint_compat.sh`；libxpkg 的兼容代码同样归入 `src/compat/`（随 P1） | xlings、libxpkg | — |
 | XC8 | Windows okb 线（openkal-llvm-runtime 0.22.1 → openkal-platform 0.33.1 → 进索引 → xlings 换版本） | openkal、mcpp-index、xlings | — |
-| D1 | xim-pkgindex 的文档：配方指南中的约束文法、条目 deps、绑定种类、何时用 `follow`、`elf` 接口；直接调用 patchelf 的配方（约十个）改用 `elf.edit`；索引 CI 启用新的检查规则 | xim-pkgindex | P1、K2 |
+| D1 | xim-pkgindex 的文档：配方指南中的约束文法、条目 deps、绑定种类、何时用 `follow`、`elf` 接口；直接调用 patchelf 的配方（约十个）保持不动：它们声明了 patchelf，旧客户端与新客户端都能运行；改用 `elf.edit` 要求这些版本写 `min_client` 不低于 2026.12.14.1，把旧客户端挡在这些版本之外，等索引的客户端下限升到该版本时再改；索引 CI 启用新的检查规则 | xim-pkgindex | P1、K2 |
 | L1 | luban 配合：根会话已经在 luban（`luban.service.session`）；xlings 侧删除根会话的组装（XC5 ⑥）放在 R1 之后 | xlings、luban | R1 |
 | RV | 综合 review 与汇报（XC9、RP1），交所有者审核合入 | — | 以上全部 |
 
