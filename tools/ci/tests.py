@@ -24,8 +24,8 @@ Every run joins the group of this CI run (`--group $GITHUB_RUN_ID`). `gate` take
 in (`mtest ci collect`), writes the group's report (`mtest ci report`), and judges the group:
 failures, budgets and the requirement ledgers (`mtest gate --group`: a ledger is met by any passing
 case of the group; one whose `hosts` or `tags` no run of the group had is noted, not judged), and
-every program of mtest.toml against the hosts that ran it (`mtest ci coverage`; Luban's left out
-while paused; a case that runs only on another system is that system's gate's; the scripts
+every program of mtest.toml against the hosts that ran it (`mtest ci coverage`; a case that runs
+only on another system is that system's gate's; the scripts
 run_all.sh says another program runs are left out). It reads mtest.toml without `[host]`: the gate's
 job has no build, and what it judges are the runs. `--host` names the system whose CI the group is.
 """

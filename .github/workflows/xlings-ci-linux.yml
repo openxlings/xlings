@@ -483,12 +483,25 @@ jobs:
   # /usr/lib/xlings/bwrap and an AppArmor profile with sudo, which is why it
   # has a runner of its own.
   isolation-fix:
-    needs: release
+    needs: [release, build]
     if: ${{ !cancelled() && needs.release.outputs.release_ready == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # The round's build, with the runner's restriction left on (sandbox: false): the C++ case of
+      # a bwrap that fails as the restriction makes it fail runs here, where no host bwrap works.
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          save: 'false'
+          sandbox: 'false'
+
+      - name: The round's development build
+        uses: ./.github/actions/linux-build
+        with:
+          state: consume
 
       - name: Fetch the release artifact
         uses: actions/download-artifact@v4
@@ -504,6 +517,13 @@ jobs:
           mkdir -p build/extracted
           tar -xzf build/release.tar.gz -C build/extracted
           echo "XLINGS_BIN=$(find "$GITHUB_WORKSPACE/build/extracted" -path '*/bin/xlings' -type f | head -1)" >> "$GITHUB_ENV"
+
+      - name: A failed probe on the restricted host, before the repair
+        run: |
+          python3 tools/ci/tests.py run --out target/mtest/linux-isolation-probe \
+            --caps linux,xlings-bin \
+            --pass SubosIsolation.AFailedProbeQuotesBwrapAndNeverAdvisesASysctl \
+            -- --program tests/e2e --case 'SubosIsolation.AFailedProbeQuotesBwrapAndNeverAdvisesASysctl'
 
       - name: self doctor --isolation --fix
         run: |

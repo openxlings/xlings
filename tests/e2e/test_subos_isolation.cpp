@@ -106,7 +106,7 @@ E2E SubosIsolation__AFailedProbeQuotesBwrapAndNeverAdvisesASysctl{"SubosIsolatio
     for (const char* host : {"/usr/lib/xlings/bwrap", "/usr/bin/bwrap", "/usr/local/bin/bwrap"}) {
         if (!fs::exists(host)) continue;
         if (tk::run({.argv = {host, "--ro-bind", "/", "/", "--", "/bin/true"}}).exit_code == 0)
-            skip((std::ostringstream{} << host << " works here; the isolation-fix lane covers the failing case").str());
+            skip((std::ostringstream{} << host << " works here; the isolation-fix lane runs this case on the restricted host").str());
     }
     // A bwrap that fails the way Ubuntu 24.04's AppArmor makes it fail.
     auto bin = home.dir() / "data" / "xpkgs" / "xim-x-bwrap" / "0.0.0" / "bin" / "bwrap";
