@@ -104,7 +104,7 @@ cp "$XLINGS_BIN" "$S2/bin/xlings"
 S2_OUT="$(RUN "$S2" self doctor --fix 2>&1 || true)"
 grep -q 'dropped' <<<"$S2_OUT" || { printf '%s\n' "$S2_OUT" >&2
   fail "S2: the fixture did not reach a prune; the test proves nothing"; }
-grep -q 'OK — workspace, shims, and payloads are all consistent' <<<"$S2_OUT" \
+grep -q 'OK — subos [^:]*: workspace, shims, and payloads are all consistent' <<<"$S2_OUT" \
   && { printf '%s\n' "$S2_OUT" >&2
        fail "S2: a run that dropped a registration still reported OK"; }
 grep -q 'registration(s) dropped' <<<"$S2_OUT" \

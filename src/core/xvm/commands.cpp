@@ -1,6 +1,7 @@
 module xlings.core.xvm.commands;
 
 import std;
+import xlings.core.view.transaction;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.home.format;
@@ -265,6 +266,13 @@ bool runtime_activation_refused_(const VersionDB& db,
                "`xlings use {} {}`",
                mismatch->declared, target, mf::binding_version(mismatch->declared));
     return true;
+}
+
+int cmd_use_in_scope(const std::string& target, const std::string& version, EventStream& stream, bool strict) {
+    const int rc = cmd_use(target, version, stream, strict);
+    if (rc != 0 || version.empty()) return rc;
+    const std::array wants{view::transaction::Want{.package = target, .version = version, .serves = {target}}};
+    return view::transaction::settle(view::transaction::check(wants), stream);
 }
 
 int cmd_use(const std::string& target, const std::string& version, EventStream& stream, bool strict) {

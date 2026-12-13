@@ -38,6 +38,9 @@ project, what the environment's `~/.xlings/subos/<name>/xlings.toml` declares.
 
 ## Refusals
 
+- Exit 0 means what was asked is in effect in this scope: in the store, registered here, and serving
+  the programs it was to serve (`-u`, or nothing served them). A version a declaration keeps out
+  fails with the declaration's way out; `interface install_packages` says it as `scope_change`.
 - Not in the index: the error lists the closest names and how old the
   index snapshot is; `xlings update` syncs it.
 - `xim.ambiguous_target`: several indexes have the name; use `ns:name`.

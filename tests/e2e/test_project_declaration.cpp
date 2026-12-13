@@ -247,3 +247,102 @@ E2E ProjectDeclaration__AnEnvironmentAndTheHomeDeclareTheirOwn{"ProjectDeclarati
     r = home.xlings({"config"});
     expect(ne(r.err.find("subos/<name>/xlings.toml"), std::string::npos)) << r.transcript();
 }};
+
+namespace {
+
+// The `scope_change` record a command's interface run emitted, or null.
+Json scope_change_(const tk::RunResult& r) {
+    for (const auto& line : r.json_lines())
+        if (line.value("kind", "") == "data" && line.value("dataKind", "") == "scope_change") return line["payload"];
+    return nullptr;
+}
+
+}  // namespace
+
+E2E ScopeTransaction__TheExitCodeIsWhatTheScopeIsAfterTheCommand{"ScopeTransaction.TheExitCodeIsWhatTheScopeIsAfterTheCommand", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-TXN-POSTCONDITION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("scope-txn");
+    // An install: in the store, registered here, serving the program nothing served -- said as one record.
+    auto installed = home.xlings({"interface", "install_packages", "--args", R"({"targets":["demo@1.0.0"],"yes":true})"});
+    const auto change = scope_change_(installed);
+    expect(fatal(static_cast<bool>(change.is_object()))) << installed.transcript();
+    expect(eq(change.value("satisfied", false), true)) << change.dump();
+    expect(eq(change["scope"].value("kind", ""), "subos")) << change.dump();
+    const auto& row = change["targets"][0];
+    expect(eq(row.value("store", ""), "present")) << row.dump();
+    expect(eq(row.value("registered", ""), "yes")) << row.dump();
+    expect(eq(row["active"]["demo"].value("in_effect", ""), "1.0.0")) << row.dump();
+    // `use`: the version serves the program here.
+    expect(fatal(eq(home.xlings({"install", "demo@2.0.0", "-y"}).exit_code, 0)));
+    auto used = home.xlings({"use", "demo", "2.0.0"});
+    expect(eq(used.exit_code, 0)) << used.transcript();
+    expect(ne(program_(home, home.root(), "demo").out.find("demo 2.0.0"), std::string::npos));
+
+    // In a project whose declaration keeps 1.0.0: `install -u` of 2.0.0 puts it in the store and
+    // registers it, and the command fails, because 2.0.0 is not what runs here -- with the
+    // declaration's way out, and the record saying what is in effect.
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");
+    expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
+    auto pinned = in_(home, project, {"install", "demo@2.0.0", "-u", "-y"});
+    expect(ne(pinned.exit_code, 0)) << pinned.transcript();
+    expect(ne(pinned.transcript().find("demo is 1.0.0 in this project's declaration"), std::string::npos)) << pinned.transcript();
+    expect(ne(program_(home, project, "demo").out.find("demo 1.0.0"), std::string::npos));
+    auto viaInterface = in_(home, project, {"interface", "install_packages", "--args", R"({"targets":["demo@2.0.0"],"useAfterInstall":true,"yes":true})"});
+    const auto refused = scope_change_(viaInterface);
+    expect(fatal(static_cast<bool>(refused.is_object()))) << viaInterface.transcript();
+    expect(eq(refused.value("satisfied", true), false)) << refused.dump();
+    expect(eq(refused["scope"].value("kind", ""), "project")) << refused.dump();
+    expect(eq(refused["targets"][0]["active"]["demo"].value("in_effect", ""), "1.0.0")) << refused.dump();
+
+    // A removal: it is no longer registered here.
+    auto removed = home.xlings({"interface", "remove_package", "--args", R"({"target":"demo@2.0.0","yes":true})"});
+    const auto gone = scope_change_(removed);
+    expect(fatal(static_cast<bool>(gone.is_object()))) << removed.transcript();
+    expect(eq(gone["targets"][0].value("registered", ""), "no")) << gone.dump();
+    expect(eq(gone.value("satisfied", false), true)) << gone.dump();
+}};
+
+E2E ScopeTransaction__AStoreHitIsRegisteredAndActiveInTheScopeThatAsked{"ScopeTransaction.AStoreHitIsRegisteredAndActiveInTheScopeThatAsked", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-STORE-HIT-REGISTERS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("store-hit");
+    expect(fatal(eq(home.xlings({"install", "tool@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
+    // The payload is in the store already; the other SubOS asking for it registers it there and the
+    // program runs there.
+    auto hit = home.xlings({"interface", "install_packages", "--args", R"({"targets":["tool@1.0.0"],"yes":true,"subos":"other"})"});
+    expect(eq(hit.exit_code, 0)) << hit.transcript();
+    auto listed = home.xlings({"list", "--json"}, {{"XLINGS_ACTIVE_SUBOS", "other"}});
+    const auto doc = Json::parse(listed.out, nullptr, false);
+    expect(fatal(static_cast<bool>(doc.is_object()))) << listed.transcript();
+    const auto row = std::ranges::find_if(doc["packages"], [](const Json& p) { return p.value("name", "") == "tool"; });
+    expect(fatal(ne(row, doc["packages"].end()))) << doc.dump();
+    expect(static_cast<bool>(std::ranges::contains((*row)["subos"], Json("other")))) << row->dump();
+    tk::RunOptions o;
+    o.argv = {(home.dir() / "subos" / "other" / "bin" / "tool").string()};
+    o.env = home.env();
+    auto ran = tk::run(o);
+    expect(ne(ran.out.find("tool 1.0.0"), std::string::npos)) << ran.transcript();
+}};
+
+E2E ScopeTransaction__DoctorChecksTheScopeItNames{"ScopeTransaction.DoctorChecksTheScopeItNames", tag{"area:self"}, tag{"medium"}, clause{"DOCTOR-SCOPE-REACH"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("doctor-scope");
+    expect(fatal(eq(home.xlings({"install", "demo@1.0.0", "-y"}).exit_code, 0)));
+    // The home environment: its OK line names it.
+    auto here = home.xlings({"self", "doctor"});
+    expect(eq(here.exit_code, 0)) << here.transcript();
+    expect(ne(here.out.find("OK — subos default: workspace, shims, and payloads are all consistent"), std::string::npos))
+        << here.transcript();
+    // A project: the project and what it stacks on.
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");
+    expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
+    auto there = in_(home, project, {"self", "doctor"});
+    expect(eq(there.exit_code, 0)) << there.transcript();
+    expect(ne(there.out.find("OK — project "), std::string::npos)) << there.transcript();
+    expect(ne(there.out.find("(over default)"), std::string::npos)) << there.transcript();
+    // A program of the content table with no route to it (F4) is a finding of that scope.
+    fs::remove(home.dir() / "subos" / "default" / "bin" / "demo");
+    auto broken = home.xlings({"self", "doctor"});
+    expect(ne(broken.exit_code, 0)) << broken.transcript();
+    expect(eq(broken.out.find("OK — "), std::string::npos)) << broken.transcript();
+    expect(ne(broken.out.find("demo"), std::string::npos)) << broken.transcript();
+}};

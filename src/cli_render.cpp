@@ -148,6 +148,12 @@ bool kind_is_interface_only_(std::string_view kind) {
         // The nodes with no artifact for this machine: the terminal says it
         // per request, and -v each chain (protocol 1.20).
         "install_unsupported",
+        // A read's record (protocol 1.21): the panel or list emitted beside it is its rendering.
+        "installed_packages", "package_info", "installed_versions", "resolutions", "home_config",
+        "profile_generations",
+        // What a write did to its scope (protocol 1.21): the terminal says the steps and the
+        // summary; what is not in effect is said as its error.
+        "scope_change",
     };
     return std::ranges::contains(kCapabilityOnly, kind)
         || std::ranges::contains(kWireDuplicate, kind);

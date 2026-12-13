@@ -441,7 +441,10 @@ Every name of the interface is one of four kinds:
 A failure a hook tolerates is written with Lua's `pcall`. An action whose
 target exists already (`fs.move`, `fs.copy`) is an error unless it is given
 `{ replace = true }`; an action that is already true (`fs.mkdir` of a
-directory, `fs.remove` of a path that is not there) is done.
+directory, `fs.remove` of a path that is not there) is done. `fs.chmod` on a
+volume that stores whether a file starts rather than a mode word (an ok image
+under its loader) sets the request's execute part, where the file is readable,
+and holds when it returns (libxpkg 0.0.71).
 
 ### 6.2 spec `"3"` (libxpkg 0.0.68)
 

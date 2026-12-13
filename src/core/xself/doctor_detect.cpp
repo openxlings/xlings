@@ -128,7 +128,10 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
     std::error_code viewEc;
     const bool inheritingView = !p.systemLayer.empty()
         && !fs::exists(luban::subos::manifest::config_path(p.subosDir), viewEc);
-    if (!inheritingView)
+    // A project's scope keeps its selections in the project's state (<root>/.xlings/.xlings.json),
+    // not in a SubOS instance's manifest: the manifest check is a SubOS's (F1, the scope doctor checks).
+    const bool projectScope = !Config::subos_scope().project.empty();
+    if (!inheritingView && !projectScope)
         for (auto&& f : detect_subos_manifest_(st.db, st.ws, p.subosDir,
                                                p.activeSubos.empty() ? "default"
                                                                      : p.activeSubos)) {

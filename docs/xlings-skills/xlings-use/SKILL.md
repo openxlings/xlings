@@ -27,6 +27,8 @@ xlings use node 22.11.0 -g     # in the shell's SubOS, not the project's
 
 ## Refusals
 
+- Exit 0 means the version serves the program in this scope; `interface use_version` says it as
+  `scope_change`.
 - `xvm.not_in_subos`: the version is not installed in this scope
   (`xlings install <name>@<version>`).
 - `xvm.unknown_target`: the name is not one this home knows.

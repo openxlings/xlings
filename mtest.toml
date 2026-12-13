@@ -61,14 +61,6 @@ item   = "SCOPE-FOREIGN-RECORD"
 reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
-item   = "SCOPE-TXN-POSTCONDITION"
-reason = "planned: lands at checkpoint XC3"
-
-[[ledger.requirements.waiver]]
-item   = "SCOPE-STORE-HIT-REGISTERS"
-reason = "planned: lands at checkpoint XC3"
-
-[[ledger.requirements.waiver]]
 item   = "SCOPE-VARS"
 reason = "planned: lands at checkpoint XC4"
 
@@ -79,10 +71,6 @@ reason = "planned: lands at checkpoint XC4"
 [[ledger.requirements.waiver]]
 item   = "RECORD-IDENTITY-MIGRATION"
 reason = "planned: lands at checkpoint XC7"
-
-[[ledger.requirements.waiver]]
-item   = "DOCTOR-SCOPE-REACH"
-reason = "planned: lands at checkpoint XC3"
 
 [[ledger.requirements.waiver]]
 item   = "ENV-SANDBOX-DECLARED"

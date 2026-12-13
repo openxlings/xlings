@@ -180,6 +180,12 @@ bool runtime_activation_refused_(const VersionDB& db,
 int cmd_use(const std::string& target, const std::string& version,
             EventStream& stream, bool strict = false);
 
+// `xlings use <target> <version>` as a command that writes the scope: cmd_use, then its
+// postcondition (design 2026-12-11 §5.6): the version serves the program here, said as
+// `scope_change`; the exit code is that answer.
+int cmd_use_in_scope(const std::string& target, const std::string& version,
+                     EventStream& stream, bool strict = false);
+
 // The versions `xlings use <target>` / the listing panel may choose from.
 //
 // 0.4.19+: defaults to **current subos scope** (only versions in

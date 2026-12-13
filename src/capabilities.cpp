@@ -447,7 +447,7 @@ auto UseVersion::spec() const -> CapabilitySpec {
 auto UseVersion::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     const auto target = json.value("target", "");
-    const int rc = xvm::cmd_use(target, json.value("version", ""), stream);
+    const int rc = xvm::cmd_use_in_scope(target, json.value("version", ""), stream);
     // Activation is a use site of the package's configuration (xpkg host_facts).
     if (rc == 0) xim::reconcile_host_facts({}, target, stream);
     return exit_result(rc);

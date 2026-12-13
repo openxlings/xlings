@@ -1708,8 +1708,8 @@ int dispatch_(int argc, char* argv[]) {
                 return activated(first, xvm::cmd_use_by_name(first, stream, show_all,
                                                              strict));
             return activated(first.substr(0, at),
-                             xvm::cmd_use(first.substr(0, at),
-                                          first.substr(at + 1), stream, strict));
+                             xvm::cmd_use_in_scope(first.substr(0, at),
+                                                   first.substr(at + 1), stream, strict));
         }
         // n == 2: must be `<name> <version>`
         if (first.find('@') != std::string::npos) {
@@ -1722,8 +1722,8 @@ int dispatch_(int argc, char* argv[]) {
                        first, bare, std::string(args.positional(1)));
             return 1;
         }
-        return activated(first, xvm::cmd_use(first, std::string(args.positional(1)),
-                                             stream, strict));
+        return activated(first, xvm::cmd_use_in_scope(first, std::string(args.positional(1)),
+                                                      stream, strict));
     };
     // config
     actions["config"] = [&stream](const cmdline::ParsedArgs& args) -> int {

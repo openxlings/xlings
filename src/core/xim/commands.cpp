@@ -13,6 +13,7 @@ module xlings.core.xim.commands;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
 import xlings.core.xim.index;
@@ -479,13 +480,8 @@ void emit_scope_repairs_(EventStream& stream) {
 
 namespace {
 
-// The scope a record is about (F1 in the machine interface): a SubOS by its name, a project by its
-// directory and the home environment it stacks on.
-nlohmann::json scope_record_() {
-    const auto scope = Config::subos_scope();
-    if (scope.project.empty()) return {{"kind", "subos"}, {"name", scope.name}};
-    return {{"kind", "project"}, {"dir", scope.project.string()}, {"base", scope.base}};
-}
+// The scope a record is about (F1 in the machine interface).
+nlohmann::json scope_record_() { return view::transaction::scope_record(); }
 
 // A recipe's status as the spec spells it.
 std::string_view status_name_(mcpplibs::xpkg::PackageStatus s) {
@@ -687,6 +683,9 @@ DownloadProgressSink download_progress_sink(EventStream& stream, std::string str
 }
 
 int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel, bool dryRun, bool useAfterInstall, bool* allInStore, bool reconfig) {
+    // What served each program before: an install makes its version serve a program nothing served,
+    // and with --use every program it registered (design 2026-11-27 §6.2).
+    const auto before = Config::effective_workspace();
     std::vector<InstallTargetReport_> report;
     report.reserve(targets.size());
     for (const auto& target : targets) {
@@ -708,6 +707,30 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
         throw;
     }
     emit_report();
+    // The postcondition (design 2026-12-11 §5.6, F3, F5): what was asked is in the store, registered
+    // in this scope and serving here; the exit code is that answer.
+    if (!dryRun && rc == 0) {
+        std::vector<view::transaction::Want> wants;
+        // A program the command is to make serve: with --use by its last request, else -- nothing
+        // served it before -- by one of the versions this command asked for, whichever the install
+        // made active.
+        std::map<std::string, std::vector<std::pair<std::size_t, std::string>>> askedFor;
+        for (const auto& t : report) {
+            if (t.status == "failed" || t.payloadDir.empty()) continue;
+            for (const auto& [program, version] : view::transaction::programs_of(t.payloadDir))
+                if (useAfterInstall || !before.contains(program)) askedFor[program].emplace_back(wants.size(), version);
+            wants.push_back({.package = t.namespaceName.empty() ? t.name : t.namespaceName + ":" + t.name,
+                             .version = t.version, .payload = t.payloadDir});
+        }
+        for (const auto& [program, candidates] : askedFor) {
+            auto chosen = useAfterInstall ? candidates.back() : candidates.front();
+            if (!useAfterInstall)
+                for (const auto& c : candidates)
+                    if (view::transaction::in_effect(program, c.second)) { chosen = c; break; }
+            wants[chosen.first].serves.push_back(program);
+        }
+        if (!wants.empty()) rc = view::transaction::settle(view::transaction::check(wants), stream);
+    }
     // Read from the same record `install_targets` publishes, so the caller's
     // wording and the machine-readable status cannot disagree.
     if (allInStore)
@@ -1383,7 +1406,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     };
     record_report();
 
-    std::size_t notActivated = 0;
     int findings = 0;   // the checks' findings over every node (design 2026-11-27 §4)
     // What each node's hooks said to the user (§9.2), in the order the nodes
     // finished: shown after the summary, at most kNoticeLines per package.
@@ -1435,14 +1457,17 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // user passed --use to force activation. Otherwise preserve the
             // existing active version. Pairs with the symmetric guard in
             // installer.cppm process_xvm_operations_.
-            if ((active.empty() || useAfterInstall) &&
+            // A version a declaration keeps out is not selected here: the postcondition says so,
+            // once, with the declaration's way out (design 2026-12-11 §5.4, §5.6).
+            const auto declared = Config::declared_version(match.name);
+            const bool keptOut = declared && !xvm::version_key_matches(match.version, *declared);
+            if ((active.empty() || useAfterInstall) && !keptOut &&
                 xvm::has_version(db, match.name, match.version)) {
                 auto useRet = xvm::cmd_use(match.name, match.version, stream);
                 if (useRet != 0) {
                     // Installed, not activated (design 2026-11-27 §6.2): said
                     // as that outcome; asked for with --use, it fails the
                     // command.
-                    ++notActivated;
                     stream.emit(ErrorEvent{
                         .code = ErrorCode::Unsupported,
                         .message = std::format("{}@{} is installed, not activated in this subos (see above)",
@@ -1558,7 +1583,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         record_report();
         activate_requested_targets();
         if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty()) return 1;
-        return useAfterInstall && notActivated > 0 ? 1 : 0;
+        // Whether what was asked is in effect is the postcondition's answer (cmd_install).
+        return 0;
     }
 
     // One line per node that does something, numbered against the nodes that
@@ -1839,7 +1865,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     //
     // A refused node is a failed command too (C1): a script that installs a
     // recipe this client cannot run learns it from the exit code.
-    return failed_count() > 0 || refused_count() > 0 || (useAfterInstall && notActivated > 0) ? 1 : 0;
+    // Whether what was asked is in effect is the postcondition's answer (cmd_install).
+    return failed_count() > 0 || refused_count() > 0 ? 1 : 0;
 }
 
 std::expected<bool, std::string>
@@ -2157,6 +2184,12 @@ int cmd_remove_resolved_(const std::string& target,
     }
 
     auto match = catalog.resolve_target(resolveTarget, detect_platform());
+    // Where the store keeps it, for the postcondition below (said before the removal changes
+    // anything the match refers to).
+    std::filesystem::path removedPayload;
+    if (match)
+        removedPayload = (match->storeRoot.empty() ? Config::paths().dataDir / "xpkgs" : match->storeRoot)
+                         / package_store_name(match->namespaceName, match->name) / match->version;
     if (match) {
         displayName = match->canonicalName;
         displayVersion = match->version;
@@ -2422,6 +2455,15 @@ int cmd_remove_resolved_(const std::string& target,
     // could not name).
     std::vector<std::string> pinnedBy = result->detachedOnly ? result->keptFor : std::vector<std::string>{};
     std::erase(pinnedBy, subos);
+
+    // The postcondition (design 2026-12-11 §5.6): the version is no longer registered in this
+    // scope, whether or not its payload stays for another.
+    {
+        const std::array wants{view::transaction::Want{
+            .package = displayName, .version = displayVersion, .payload = removedPayload, .registered = false}};
+        if (const int settled = view::transaction::settle(view::transaction::check(wants), stream); settled != 0)
+            rc = settled;
+    }
 
     nlohmann::json summaryPayload;
     summaryPayload["subos"] = subos;

@@ -796,9 +796,12 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                 "{} — nothing here could restore them; the rest of the home "
                 "is consistent", what), true);
         } else {
-            add("status",
-                "OK — workspace, shims, and payloads are all consistent",
-                true);
+            // The scope it checked (F4, design 2026-12-11 §5.6): a SubOS, or a project over its base.
+            const auto scope = Config::subos_scope();
+            const auto where = scope.project.empty()
+                ? std::format("subos {}", scope.name)
+                : std::format("project {} (over {})", Config::display_path(scope.project), scope.base);
+            add("status", std::format("OK — {}: workspace, shims, and payloads are all consistent", where), true);
         }
     } else {
         if (counts.missing > 0)
