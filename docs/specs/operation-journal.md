@@ -1,6 +1,6 @@
 # Operation journal
 
-In force since 2026.10.13.1. Implemented by `luban.journal` (`ops`, base/kits/journal) and read by
+In force since 2026.10.13.1. Implemented by `luban.journal` (`ops`, base/libs/journal) and read by
 `xlings self log`.
 
 ## Files
@@ -34,7 +34,7 @@ Every line is a JSON object with `ts` (UTC, second resolution), `trace`, `proc`
 | `diagnostic` | each diagnostic the command showed | its record: `level`, `code`, `summary`, `source`, `facts`, `actions`, `nothingChanged` ([Diagnostics](diagnostics.md) §11) |
 | other | an event a step records | its own fields |
 
-`principal` is who runs it, in openas's form (`luban/specs/openas`:
+`principal` is who runs it, in openas's form (`openlifa.openas`:
 `agent:<name>;via=person:<name>`), and `principal_source` how it is known:
 `given` (luban's `--as`, on the command line of whoever ran it), `inherited`
 (`XLINGS_ACTOR`, set by the process that started this one), or `observed`

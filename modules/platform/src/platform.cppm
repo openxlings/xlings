@@ -89,7 +89,7 @@ namespace platform {
     export using platform_impl::FileLock;
 
     // Who this program runs as, owners and the sudo invoker are the host door's
-    // (base/kits/hostdoor-host, xlings.subos.door).
+    // (base/hostdoor/host, xlings.subos.door).
     export using platform_impl::can_write;
     export using platform_impl::create_dir_link;
     export using platform_impl::dir_link_target;

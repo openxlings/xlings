@@ -38,7 +38,7 @@ done
 grep -q '^Inherits=Luban$' "$out/share/icons/default/index.theme" || fail "the default theme does not inherit Luban"
 mkdir -p "$out/share/licenses/luban-cursors"
 cp "$project/LICENSE" "$out/share/licenses/luban-cursors/LICENSE"
-printf 'luban-cursors %s (openxlings/xlings): the Luban pointer theme, drawn by cursorkit (luban/kits/cursor) from luban/os/window/cursors/luban.path; Apache-2.0\n' \
+printf 'luban-cursors %s (openxlings/xlings): the Luban pointer theme, drawn by cursorkit (luban/libs/cursor) from luban/os/window/cursors/luban.path; Apache-2.0\n' \
   "$version" > "$out/README.provenance"
 
 file="$project/build/$name.tar.gz"

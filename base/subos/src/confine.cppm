@@ -1,4 +1,4 @@
-// luban.confine: one start into a sandbox (session family design, SF7, SF8, C1).
+// luban.subos.confine: one start into a sandbox (session family design, SF7, SF8, C1).
 //
 // The caller has a sandbox backend's command (xlings' providers compile a sandbox to one; with no
 // backend it is the program's own). The kit starts it with a channel at the confined program's
@@ -6,18 +6,18 @@
 // channel until it may run: the program says it arrived, the starter joins the network of the
 // namespace the backend made (pasta, for net=nat) and lets it go on, handing it what it needs as
 // handles. No program is ever given a descriptor by its number.
-export module luban.confine;
+export module luban.subos.confine;
 
 import std;
 export import mcpplibs.os;
 
-export namespace luban::confine {
+export namespace luban::subos::confine {
 
 namespace os = mcpplibs::os;
 
 // The handshake's words, the first two messages on the confined program's channel.
-inline constexpr std::string_view kArrived = "luban.confine: arrived";
-inline constexpr std::string_view kGo = "luban.confine: go";
+inline constexpr std::string_view kArrived = "luban.subos.confine: arrived";
+inline constexpr std::string_view kGo = "luban.subos.confine: go";
 
 // The network of the namespace the backend made, joined before the program runs (Linux): pasta's
 // command without its target, which the kit appends (the namespace's first process). pasta leaves
@@ -72,4 +72,4 @@ struct Arrived {
 };
 std::expected<Arrived, std::string> arrive();
 
-}  // namespace luban::confine
+}  // namespace luban::subos::confine

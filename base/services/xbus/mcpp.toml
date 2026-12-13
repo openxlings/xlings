@@ -13,7 +13,7 @@ kind = "lib"
 
 [dependencies]
 openbus   = { path = "../../specs/openbus" }
-luban.telemetry = { path = "../../kits/telemetry" }
+luban.telemetry = { path = "../../libs/telemetry" }
 nlohmann.json = "3.12.0"
 
 # The backend, one per target (src/backend/): chosen here, never by the preprocessor (design

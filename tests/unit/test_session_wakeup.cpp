@@ -5,7 +5,7 @@ import xlings.subos.session;
 import xlings.subos.session.wire;
 import luban.subos.policy;
 import nlohmann.json;
-import luban.confine;
+import luban.subos.confine;
 import mcpplibs.os;
 
 import mcpplibs.mtest;
@@ -26,24 +26,24 @@ child session_init_child{"session-init", [](std::vector<std::string> args) {
     return session::session_init(args);
 }};
 
-// A session-init started as the supervisor starts it (luban.confine: a channel at its input, its
+// A session-init started as the supervisor starts it (luban.subos.confine: a channel at its input, its
 // unit), handed the null device as the caller's input; what it says is read by a thread of its
 // own, so a reply is waited for with a bound.
 struct Init {
-    std::shared_ptr<luban::confine::Started> started;
+    std::shared_ptr<luban::subos::confine::Started> started;
     std::uint64_t pid{0};
     std::shared_ptr<wire::Queue<std::optional<Json>>> said = std::make_shared<wire::Queue<std::optional<Json>>>();
 
     explicit Init(std::vector<std::string> args = {}) {
-        luban::confine::Start s;
+        luban::subos::confine::Start s;
         s.argv = child_command("session-init", args);
         for (const auto& [k, v] : tk::inherited_env())
             if (!k.starts_with("XLINGS_SESSION_")) s.env.emplace_back(k, v);
         s.env.emplace_back(std::string(session::kTtlEnv), "0");
         s.carry_streams.push_back(xlings::platform::stream_of_descriptor(xlings::platform::open_null()));
-        auto launched = luban::confine::start(std::move(s));
+        auto launched = luban::subos::confine::start(std::move(s));
         if (!launched) throw std::runtime_error("cannot start session-init: " + launched.error());
-        started = std::make_shared<luban::confine::Started>(std::move(*launched));
+        started = std::make_shared<luban::subos::confine::Started>(std::move(*launched));
         pid = started->backend().id();
         std::thread([said = said, started = started] {
             while (auto m = wire::receive(started->channel())) said->push(m->json);

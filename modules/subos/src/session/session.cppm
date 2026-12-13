@@ -9,7 +9,7 @@ import luban.subos.policy;
 // supervisor outside it.
 //
 //   host:     supervisor (an xlings process) -- the session's name, audit
-//                 |  started through luban.confine: a channel at its input,
+//                 |  started through luban.subos.confine: a channel at its input,
 //                 |  the backend and all it starts one unit (session family
 //                 |  design §2a, S3b)
 //   sandbox:  session-init (xlings in an internal mode, the first process)
@@ -184,7 +184,7 @@ bool stop(const luban::subos::HomeView& home, std::string_view instance);
 
 // A backend's command started inside the user and network namespace that
 // `xlings __netns` makes and holds while it runs; pasta joins that namespace
-// through the holder's first child (luban.confine). A namespace bwrap makes
+// through the holder's first child (luban.subos.confine). A namespace bwrap makes
 // itself refuses pasta (EPERM switching to its user namespace).
 std::vector<std::string> in_private_network(const std::vector<std::string>& argv);
 // `xlings __netns <uid> <gid> -- <argv...>`: the holder. It makes the

@@ -148,7 +148,7 @@ E2E SubosNetworkE2E__ProxyHasOneExitAndPassesTheUnresolvableDomainToThatExit{"Su
     expect(eq(proxy.connections.load(), 1)) << "direct probes cannot reach the proxy by bypassing the gate";
 }};
 
-// A hook's worker under net=proxy (session family design C1, S2b): started through luban.confine,
+// A hook's worker under net=proxy (session family design C1, S2b): started through luban.subos.confine,
 // it runs the loopback gateway in the namespace bwrap made and hands each client over the bridge it
 // was given as a handle; the one exit is still the declared proxy.
 E2E SubosNetworkE2E__AHooksWorkerReachesTheNetworkOnlyThroughTheDeclaredProxy{"SubosNetworkE2E.AHooksWorkerReachesTheNetworkOnlyThroughTheDeclaredProxy", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-PROXY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-PROXY"}, [] {

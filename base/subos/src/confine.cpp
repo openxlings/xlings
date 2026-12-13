@@ -1,9 +1,9 @@
-module luban.confine;
+module luban.subos.confine;
 
 import std;
 import mcpplibs.os;
 
-namespace luban::confine {
+namespace luban::subos::confine {
 
 namespace {
 
@@ -145,4 +145,4 @@ std::expected<Arrived, std::string> arrive() {
     return Arrived{std::move(*channel), std::move(go->channels), std::move(go->streams)};
 }
 
-}  // namespace luban::confine
+}  // namespace luban::subos::confine

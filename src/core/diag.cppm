@@ -3,7 +3,7 @@ export module xlings.core.diag;
 import std;
 export import luban.diag;
 
-// The shape is luban.diag's (base/kits/diag: the type, its text, its record, its contract); here
+// The shape is luban.diag's (base/libs/diag: the type, its text, its record, its contract); here
 // is what xlings does with one: a log line at its level, codes shown on request, and the version
 // candidates a fact lists.
 export namespace xlings::diag {

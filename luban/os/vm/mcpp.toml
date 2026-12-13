@@ -15,18 +15,18 @@ nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 libs     = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }
 runtime  = { path = "../../../modules/runtime" }
-luban.journal = { path = "../../../base/kits/journal" }
+luban.journal = { path = "../../../base/libs/journal" }
 subos    = { path = "../../../modules/subos" }
-luban.suboskit = { path = "../../../base/kits/subos" }   # the SubOS model (D68)
+luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)
 image    = { path = "../../../modules/image" }
 carrier  = { path = "../../../modules/carrier" }
 luban-service = { path = "../service" }
-opensal-wlr = { path = "../../kits/opensal-wlr" }
+opensal-wlr = { path = "../../adapters/opensal-wlr" }
 opensal   = { path = "../../../base/specs/opensal" }
 openhal   = { path = "../../specs/openhal" }
-openhal-emu = { path = "../../kits/openhal-emu" }
+openhal-emu = { path = "../../hal/openhal-emu" }
 luban.xbus      = { path = "../../../base/services/xbus" }
-luban.telemetry = { path = "../../../base/kits/telemetry" }
+luban.telemetry = { path = "../../../base/libs/telemetry" }
 
 # A Mac's machines and its Luban host machine run on Virtualization.framework
 # (luban.vm.native.vz), called through the Objective-C runtime.

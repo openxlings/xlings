@@ -1,10 +1,10 @@
-// xlings.platform.worker, what every target shares: the start through luban.confine and the framed
+// xlings.platform.worker, what every target shares: the start through luban.subos.confine and the framed
 // exchange over the two pipes the worker is handed (session family design C1, S2b). What a system
 // alone does (the trace, the captured output, the recipe logs) is in its host unit.
 module xlings.platform.worker;
 import std;
 import mcpplibs.os;
-import luban.confine;
+import luban.subos.confine;
 import xlings.platform;
 
 namespace xlings::platform::worker {
@@ -47,7 +47,7 @@ bool write_frame(os::channel::stream& to, std::string_view message) {
 }  // namespace
 
 std::expected<Exchange, std::string> arrive() {
-    auto arrived = luban::confine::arrive();
+    auto arrived = luban::subos::confine::arrive();
     if (!arrived) return std::unexpected(arrived.error());
     if (arrived->streams.size() < 2) return std::unexpected("the worker was not handed its exchange");
     Exchange e{std::move(arrived->channel), std::move(arrived->streams[0]), std::move(arrived->streams[1]), std::nullopt};
@@ -60,7 +60,7 @@ std::expected<std::string, std::string> receive(Exchange& e) { return read_frame
 bool send(Exchange& e, std::string_view message) { return write_frame(e.answers, message); }
 
 struct Process::State {
-    std::optional<luban::confine::Started> started;
+    std::optional<luban::subos::confine::Started> started;
     os::channel::stream requests, answers;   // this side's ends: written, read
     std::optional<os::channel::stream> listener;   // the trace the worker handed back
     int proxy_bridge{-1};
@@ -88,10 +88,10 @@ std::expected<Process, std::string> Process::launch(const std::vector<std::strin
     auto state = std::make_unique<State>();
     auto request = os::channel::stream::pipe(), answer = os::channel::stream::pipe();
     if (!request || !answer) return std::unexpected("cannot create the Lua worker's exchange");
-    luban::confine::Start s;
+    luban::subos::confine::Start s;
     s.argv = argv;
     for (const auto& [k, v] : env) s.env.emplace_back(k, v);
-    if (!network.pasta.empty()) s.nat = luban::confine::Nat{network.pasta};
+    if (!network.pasta.empty()) s.nat = luban::subos::confine::Nat{network.pasta};
     s.carry_streams.push_back(std::move(request->first));    // the worker reads requests here
     s.carry_streams.push_back(std::move(answer->second));    // and writes its answers here
     state->requests = std::move(request->second);
@@ -108,7 +108,7 @@ std::expected<Process, std::string> Process::launch(const std::vector<std::strin
     } else if (network.proxy) {
         return std::unexpected("proxy worker relay is unavailable");
     }
-    auto started = luban::confine::start(std::move(s));
+    auto started = luban::subos::confine::start(std::move(s));
     if (!started) return std::unexpected("cannot start the Lua worker: " + started.error());
     state->started.emplace(std::move(*started));
     if constexpr (platform::is_linux) {

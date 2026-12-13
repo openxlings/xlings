@@ -18,11 +18,11 @@ i18n     = { path = "../../../modules/i18n" }
 libs     = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }
 runtime  = { path = "../../../modules/runtime" }
-luban.journal = { path = "../../../base/kits/journal" }
+luban.journal = { path = "../../../base/libs/journal" }
 subos    = { path = "../../../modules/subos" }
-luban.suboskit = { path = "../../../base/kits/subos" }   # the SubOS model (D68)
+luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)
 image    = { path = "../../../modules/image" }
 carrier  = { path = "../../../modules/carrier" }
 openhal      = { path = "../../specs/openhal" }
 luban.opencaps = { path = "../../../base/specs/opencaps" }
-openhal-host = { path = "../../kits/openhal-host" }
+openhal-host = { path = "../../hal/openhal-host" }

@@ -53,7 +53,7 @@ agent 在 edition 里不锁版本：创建时安装当时最新的并记录下�
 
 ## 从 agent 或程序驱动 Luban
 
-人敲的命令就是程序用的动词，以 openas（`luban/specs/openas`）描述和报告：每个动词的效果类别——只读、可撤销、
+人敲的命令就是程序用的动词，以 openas（`openlifa.openas`）描述和报告：每个动词的效果类别——只读、可撤销、
 不可撤销、对外——它的参数与选项，以及回答它的问题的选项；一次运行是若干 NDJSON 行（`phase`、`progress`、`log`、
 `notice`、`error`、`data`），最后是 `result`。
 

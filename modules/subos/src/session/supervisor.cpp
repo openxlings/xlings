@@ -1,4 +1,4 @@
-// The supervisor (session family design §2a, S3b, S4): it starts the sandbox through luban.confine
+// The supervisor (session family design §2a, S3b, S4): it starts the sandbox through luban.subos.confine
 // -- session-init at the far end of the channel placed at its input, the caller's input and the
 // proxy gateway's bridge handed over as handles, no descriptor given by its number -- and then
 // owns the session. Every endpoint (the sandbox's control channel, each joiner, each broker's
@@ -9,7 +9,7 @@ module xlings.subos.session;
 
 import std;
 import mcpplibs.os;
-import luban.confine;
+import luban.subos.confine;
 import nlohmann.json;
 import luban.journal;
 import xlings.platform;
@@ -280,17 +280,17 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
     // What the read-write mounts held before: taken before the start, since the main command may
     // write the moment the sandbox is let go on.
     const auto fs_since = fs::file_time_type::clock::now();
-    luban::confine::Start start;
+    luban::subos::confine::Start start;
     // net=nat: the backend runs in the namespace the holder makes, which pasta joins.
     start.argv = L.pasta.empty() ? L.argv : in_private_network(L.argv);
     for (const auto& [k, v] : L.env) start.env.emplace_back(k, v);
-    if (!L.pasta.empty()) start.nat = luban::confine::Nat{L.pasta};
+    if (!L.pasta.empty()) start.nat = luban::subos::confine::Nat{L.pasta};
     // The caller's input, which session-init's own input (the channel) no longer is; the null
     // device where there is none to hand.
     if (auto input = ch::stream::standard(0)) start.carry_streams.push_back(std::move(input));
     else start.carry_streams.push_back(platform::stream_of_descriptor(platform::open_null()));
     if (proxyBridge) start.carry_streams.push_back(platform::stream_of_descriptor((*proxyBridge)[1]));
-    auto launched = luban::confine::start(std::move(start));
+    auto launched = luban::subos::confine::start(std::move(start));
     if (!launched) {
         const bool network = !L.pasta.empty() && launched.error().find("pasta") != std::string::npos;
         report(network ? std::format("net=nat: pasta could not set up the network ({})", launched.error())
@@ -301,7 +301,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
         ready(false);
         return kExitSetup;
     }
-    auto sandbox = std::make_shared<luban::confine::Started>(std::move(*launched));
+    auto sandbox = std::make_shared<luban::subos::confine::Started>(std::move(*launched));
     const auto sandbox_id = sandbox->backend().id();
     // The caller's terminal while the main command runs on its own (restored when session-init
     // says it ended, and by the caller's kept modes however the session ends).

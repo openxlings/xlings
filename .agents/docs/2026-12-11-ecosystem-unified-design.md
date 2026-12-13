@@ -666,8 +666,8 @@ read    = ["${home}/Android/Sdk"]       # 默认：只读的 store 与系统的�
 | 宿主之门的客户端、外部程序表 | base 的 kit（D68，X9 的 Y4） | 两边都问宿主 |
 | 标准加载器、图形与 GPU 的事实、根的视图 | Luban（D68，X9 的 Y3） | 关于"系统"的知识，kit 的准入规则（R1）不收 |
 
-kit 的包名是 `luban.suboskit`（模块 `luban.subos.*`）：与 `modules/subos` 的包同名会触发 UP-C2（§26.6），与
-`luban.i18nkit` 同样处理，上游修好后改回。
+包名就是模块的根：`luban.subos`（模块 `luban.subos.*`）与 xlings 的 `xlings.subos` 是两个包（D69；同名包的
+链接缺陷 UP-C2 已在 mcpp 里修好，2026.12.13.2 复验）。
 
 **步骤。**
 
@@ -1143,7 +1143,7 @@ ABI，按 openkal 自己的准入规则补进 openkal（SPEC 7.11、7.1、6.2）
 
 | 仓库 | 内容 | 依赖 |
 |---|---|---|
-| `luban-os/base`（新） | 规范 `opensubos`、`opencaps`；kit `subos`、`confine`、`hostdoor`、`journal`、`guard`、`climodel`、`i18nkit`。准入规则：xlings 与 Luban 都链接，且不知道"包"也不知道"机器" | mcpp 生态、openkal |
+| `luban-os/base`（新） | 规范 `opensubos`、`opencaps`；kit `subos`、`confine`、`hostdoor`、`journal`、`guard`、`climodel`、`i18n`。准入规则：xlings 与 Luban 都链接，且不知道"包"也不知道"机器" | mcpp 生态、openkal |
 | `openxlings/xlings` | 包管理；入口与两个镜像；`apps/gui`、`apps/xdev`（去掉测试部分）；自己的测试、文档、发布 | base |
 | `luban-os/luban`（新） | 规范 opensal、openhal、openas、openwx、openbus；其余 kit；xbus；xdesk；`os/`、`host/`；环境与机器的实现；测试（含 `luban-os-ci` 的场景）；`docs/luban`；Luban 的设计文档 | base；运行与测试时需要一个已发布的 xlings |
 | `luban-os/xim-pkgindex-luban`（新） | `luban:` 子索引：`pkgs/luban`（36 个配方）、`libs/luban*.lua`、`tools/res/luban`、它的文档 | 由主索引声明 |
@@ -1173,7 +1173,7 @@ ABI，按 openkal 自己的准入规则补进 openkal（SPEC 7.11、7.1、6.2）
 | `xlings.cli.cmdline`（命令树到 cmdline 的转换）、由命令树生成的语法检查与 `--json` 规则 | 随 `climodel`；base 钉一个 cmdline 版本，xlings 与 luban 经它得到同一个解析器 | base |
 | `src/core/view` 的类型与规则（`Scope`、内容表、登记记录的 `schema`、事务的终态与 `scope_change`） | 声明进 `opensubos`；实现留在 xlings | base；xlings |
 | 会话代码里"一次运行"的部分（由意图启动一棵进程树、放变量、等它结束） | kit `subos`（轻量环境，§5.8）；"长驻与判定"的部分按下面的行去 `luban.env` | base；luban |
-| `xlings.i18n`、`luban/kits/i18n` | `i18nkit`（一个） | base |
+| `xlings.i18n`、`luban/kits/i18n` | `luban.i18n`（一个） | base |
 | `subos.{home_view, located, manifest, roles, ports, situation, spec, caps, intent}` | `opensubos`（声明）、`subos`（共用模型） | base |
 | `xlings.confine`（SPI、可移植后端） | `confine` | base |
 | `luban/specs/opencaps` | `opencaps` | base |
@@ -1677,6 +1677,8 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 | D30 | GPU 的三件事（建议） | 描述与授予的语义在 openhal，环境的能力在 opencaps，执行在宿主之门；机器与 ok 镜像经同一种命令流（virtio-gpu 的 virgl、venus）由原生渲染者执行；镜像里不加载驱动（子设计 §4.2） | 产品里的 bwrap 设备绑定作为唯一做法；让镜像加载原生 GPU 驱动 |
 | D67 | 下载按内容命名（#769） | 一次下载落在 `<runtimedir>/downloads/<sha256>/<文件名>`（描述没有 sha256 时用 URL 的哈希代替），先写临时名、校验后改名，落定的文件不再被替换；安装用这次下载交回的路径解包。同一个 URL、同一份内容仍命中缓存；两个归档同名、内容不同的包各有各的文件。旧的 `<runtimedir>/<文件名>` 是派生状态，不再读，`self clean` 可删 | 按 URL 最后一段命名、锁只在下载期间持有（现状：同一事务里同名归档的包会解出别的包的源码，且没有任何报错）；锁持有到解包结束（同名的安装被串行化，问题仍在缓存的替换上） | 采纳 |
 | D68 | 先把依赖理成单向，再导出 Luban | 依赖只朝一个方向：openkal 与 `mcpplibs.os` ← base ← xlings ← Luban；xdesk 只依赖 base。Luban 对 xlings 只经接口 A（`Port`：装包、`store_query`、`scope_vars`、策略、会话；接口的类型在 base），不 import xlings 的模块。按归属搬家：`platform` 的余下给 `mcpplibs.os`（缺口记上游）；宿主之门的客户端（`subos.door`）与外部程序表（`subos.tools`）给 base 的 kit；系统的根（`rootfs`、`root_etc`、`root_check`、`boot`、`edition`、`library_cache`、`located`）、机器镜像（`image`）、载体（`carrier`）与 `src/core/subos` 里根、域、载体的编排给 Luban（X3b、X3e）；`xlings subos` 的隔离命令改为一行提示（X3f）。xlings 自己留下包管理（xim、xvm）、home 与它的格式、作用域与内容表、钩子沙箱（经 `luban.confine`）。xlings 的 GC 与 shim 需要知道的根的引用，改为根登记的引用记录（派生状态），不读根的布局。之后 `luban/DEPENDENCIES.toml` 的 `shared` 层为空，lint 拒绝 Luban import `xlings.*` | 先导出，Luban 按 git 依赖 xlings 的内部模块（边界固化在错误的地方：xlings 改内部会打断 Luban，xlings 也背着环境的实现出 openkal 版本） | 采纳 |
+| D69 | 目录按角色划分，不设 `kits/` | 一个目录说一个角色。base：`specs/`（opensubos，以及迁往 openlifa 之前的 opencaps、opensal、openbus）、`subos/`（opensubos 的实现，base 的核心子系统，一个包 `luban.subos`：实例、清单、策略与对外身份 `luban.subos.*`，进沙箱的唯一入口 `luban.subos.confine`；后端表与网络转发随 X3d 进来）、`hostdoor/`（`client/`、`host/`，一份协议的两端）、`services/`（xbus）、`libs/`（不知道 SubOS、包与机器的库：i18n、term、diag、journal、telemetry、climodel、guard）。luban：`hal/`（openhal 的提供者 openhal-host、openhal-emu，导出为 `luban-os/hal`，D47）、`adapters/`（opensal-wlr）、`libs/`（cursor、imkit、tray），没有 `specs/`。包名就是它的模块的根（`luban.subos`、`luban.i18n`、`luban.term`），不带角色或 kit 的后缀；命名空间区分两个同名的包（`luban.subos` 与 `xlings.subos`，`luban.i18n` 与 `xlings.i18n`），mcpp 按完整的标识链接（UP-C2 已修好）。模块名不变 | 保留 `kits/`：子系统、服务的两端与小库同在一层，目录说不出架构；subos 单独成仓：规范在 base，两个使用者的版本一起走，没有第三个使用者之前多一个发布的协调点 | 采纳 |
+| D70 | 规范在 openlifa 的就从 openlifa 依赖 | openas：删掉 `luban/specs/openas`（0.1.0，过时的副本），改依赖 mcpp-index 的 `openlifa.openas` 0.2.1。openhal：规范迁到 `openlifa/openhal`，0.6 的结构改造（DM3）在那里做，本仓库删除副本，开发期按 git 加提交依赖它（J3）。opensal、openbus、opencaps、openwx 在下一个版本稳定之后再迁（opensal 0.8 的 `Toplevel` 随 J6）；opensal 不归 xdesk：Luban 的窗口、机器与 guest 也说它，放进 xdesk 会让 Luban 构建依赖 xdesk | openas 继续用副本；所有规范现在一起迁（规范还在变时每次改动都跨仓库） | 采纳 |
 
 ### 20.5 D22 到 D24：机器（建议）
 
@@ -2244,6 +2246,7 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | X7 | 发布流程（一个打包 job、入口按系统构建、签名、okb）、CI 的最终形态、文档、三个仓库的 `AGENTS.md` | X6 | candidate-install 在三个系统上通过 |
 | X8 | 下载按内容命名（#769，D67）：`downloader` 的目标路径、临时名与改名、`installer` 用下载交回的路径；镜像（GLOBAL、CN）与同 URL 的缓存命中不变 | — | 用例：一个事务里装两个归档同名、内容不同的包，各自解出自己的源码；同一个包装第二次命中缓存；带旧缓存的 home 升级后照常安装 |
 | X9 | 依赖理成单向（D68），分五步各一次 CI：Y1 接口 A 的类型进 base，Luban 的 `store`、`session`、`policy`、`policy_store`、`home_view`、`ports` 改经 `Port`；Y2 Luban 的 `platform` 改用 `mcpplibs.os`；Y3 根、镜像、载体及其编排移进 `luban/env`、Luban 的机器（并入 X3b、X3e），`xlings subos` 隔离命令改提示（X3f）；Y4 `door`、`tools` 进 base 的 kit；Y5 Luban 的测试只用自己的支持库。完成后导出 Luban、xdesk、hal（导出点二，X6b、J8） | X3d | `luban/DEPENDENCIES.toml` 的 `shared` 为空，`tools/lint_layer_deps.sh` 拒绝 Luban import `xlings.*`；xlings 的全量与镜像线通过；现有 Luban 用例不变 |
+| X10 | 目录按角色（D69）与规范从 openlifa 依赖（D70）：base 的 `kits/` 拆成 `subos/`、`hostdoor/`、`libs/`，luban 的 `kits/` 拆成 `hal/`、`adapters/`、`libs/`；`luban/specs/openas` 换成 `openlifa.openas`；openhal 迁到 `openlifa/openhal`（J3） | X9 的 Y1 | 构建、lint 与现有用例不变；`lint_layer_deps.sh` 按新目录判；本仓库没有 openas、openhal 的副本 |
 
 **仓库与桌面（补充一 §11，D45 到 D51）**
 
@@ -2701,14 +2704,14 @@ X3a 的余下（状态文件只由 `view` 打开、`list` 的来源与 doctor �
 | X2d | 码表、整条记录、`DIAG-ACTIONS-RUNNABLE` 完成；余下命令里直接打印的错误与 `ErrorEvent`、luban 的提示 |
 | X3d | 进程一族完成（会话 S1–S6、C1：进沙箱只有 `luban.confine` 一处）；余下轻量环境的 kit（内容表、变量、意图到进程树）与本机后端进 `luban/env` |
 | J1、J2、J1b | 完成（2026-12-13）；J1b 按分支依赖 `mcpplibs.os`，随 U9 的发布换成版本 |
-| U8 | 实现完成，PR 在 `openkal-org` 的 15 个仓库（各 PR #1）与 mcpp 的 `observes`（mcpp#1082）；CI 在跑。发布按 openkal → 各实现 → openkal-image（ld）→ openkal-musl → openkal-llvm-runtime → mcpp.plugins（`mcpplibs.os` 0.4.14）→ openkal-platform 0.33.0 |
+| U8 | 发布（2026-12-13）：openkal 0.27.1 一族按依赖方向合入、改为按版本依赖、打标签、镜像到 GitCode，顺序是 openkal 0.27.1（规范；测试依赖 os，发布时不解析）→ 各实现（linux 0.28.1、macos 0.25.1、windows 0.24.1、freebsd 0.3.1、dos 0.4.0；emscripten 0.16.0、posix 0.3.0、uefi 0.14.0、svr4 0.4.0、opensbi 0.11.0 先前已标签）→ `mcpplibs.os` 0.4.14 → openkal-image 0.8.0 → openkal-musl 0.31.0 → openkal-llvm-runtime 0.22.0、mcpp.plugins 0.29.0 → openkal-platform 0.33.0 → mcpp-index 一个 PR 同时加入全组（之前标签对使用者不可见）。合入前的复审发现 `kal_event_write` 在 epoll、kqueue 上按一次就绪完成部分字节，与条款 7.4（写完整个缓冲区或报告原因）和 7.24（与同名操作同一结果）不一致：实现改为保留进度、整块完成，一致性套件加入大于管道容量的写（Linux 修复前不成立、修复后成立；macOS、Windows 的 CI 成立），未进索引的版本号不变、标签移到修复后。各仓库 README 精简到 150 行以内，细节移到 `docs/` |
 | U9 | `mcpplibs.os` 0.4.14（os#35）：已有 API 不变，后端用 `openkal.conn`、`kal_close`、`kal_process_pipe`；新增文件与映射、带句柄的连接（文件与管道的一端）；托管检查以分支的 C 库与 C++ 运行时验证，发布随 U8 |
 | 新仓库 | `luban-os/base`、`luban`、`xdesk`、`hal`、`xim-pkgindex-luban` 与 `openlifa/openhal` 已建（初始提交）；`openlifa/openidl` 未建 |
 | 导出点一（B0–B2、X6a） | 未开始 |
 | X3a | 三步完成（项目的声明、作用域是一个值、每一层的声明）与 XT-4；余下见上 |
 | X3g | 声明先于选择完成（`SCOPE-PIN-PRECEDENCE`）；事务未开始 |
 | X8 | 完成（#769，D67）：下载放在 `downloads/<sha256>/<名字>`（没有摘要的放在 `url-<地址的摘要>`），旧版放在 `runtimedir/<名字>` 的归档按摘要相符照常使用；`DOWNLOAD-BY-CONTENT` |
-| X9 | Y1 的一部分完成：SubOS 的模型（`home_view`、`model`、`roles`、`ports`、`persona`、`manifest`、`policy`、`policy_store`）移进 base 的 kit `subos`（包 `luban.suboskit`，模块 `luban.subos.*`，读写文件经 `mcpplibs.os`），xlings 与 Luban 都从 base 引用它，`luban/DEPENDENCIES.toml` 不再列这些模块。kit 的包名按 §5.8 是 `luban.suboskit`（UP-C2）。余下：Luban 的 `store`、`session` 经 `Port`，以及 Y2–Y5 |
+| X9 | Y1 的一部分完成：SubOS 的模型（`home_view`、`model`、`roles`、`ports`、`persona`、`manifest`、`policy`、`policy_store`）移进 base 的 `subos/model`（包 `luban.subos`，模块 `luban.subos.*`，读写文件经 `mcpplibs.os`），xlings 与 Luban 都从 base 引用它，`luban/DEPENDENCIES.toml` 不再列这些模块。余下：Luban 的 `store`、`session` 经 `Port`，以及 Y2–Y5 |
 | X3b、X3c、X3e、X3f、X3h、X3i、X4、X5、J3 到 J8、DM1 到 DM7、L、K、N1、I | 未开始 |
 
 **主线。** 按关键路径，每段一个 checkpoint、一次 CI：

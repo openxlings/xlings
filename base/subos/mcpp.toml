@@ -1,0 +1,19 @@
+# The SubOS subsystem, opensubos' implementation (base/specs/opensubos): where an instance's things
+# live (the instance directory, chapter 2), what it declares (chapter 3), who it is to the outside,
+# the policy it is entered under (chapter 4) -- read and written by xlings (a light environment) and by
+# Luban (a system) alike (design D68, X9) -- and the one start into a sandbox (luban.subos.confine,
+# design 2026-12-12-session-family-design.md SF7, SF8, C1): a backend's command is its caller's, the
+# start puts a channel at the confined program's input, holds the backend and what it starts as one
+# unit, and joins a namespace's network before the program runs. It never imports xlings.* or Luban's
+# system modules (tools/lint_layer_deps.sh).
+[package]
+namespace = "luban"
+name      = "subos"
+version   = "0.1.0"
+
+[targets.subos]
+kind = "lib"
+
+[dependencies]
+nlohmann.json = "3.12.0"
+mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge" }   # "0.4.14" once released (openkal 0.27)

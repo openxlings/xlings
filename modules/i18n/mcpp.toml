@@ -1,5 +1,5 @@
 # i18n: how a program's words reach a person in their language (design
-# 2026-10-19 §7). The mechanism is the i18n kit (luban/kits/i18n), shared with
+# 2026-10-19 §7). The mechanism is base's i18n library (base/libs/i18n), shared with
 # xdesk and every program; this is xlings' face of it -- the same names under
 # xlings::i18n, xlings' words the default domain, the system's language read
 # through xlings.platform. Each program keeps its own words (catalogues) and
@@ -14,4 +14,4 @@ kind = "lib"
 
 [dependencies]
 platform = { path = "../platform" }   # the system's language
-luban.i18nkit = { path = "../../base/kits/i18n" }   # the mechanism (a kit of base: xdesk uses it too)
+luban.i18n = { path = "../../base/libs/i18n" }   # the mechanism (base's: xdesk uses it too)

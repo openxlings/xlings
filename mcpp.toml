@@ -48,28 +48,26 @@ members = [
     "luban/os/cli",
     "base/specs/opensal",
     "luban/specs/openhal",
-    "luban/specs/openas",
     "luban/xdesk/openwx",
     "base/specs/openbus",
-    "luban/kits/imkit",
-    "luban/kits/openhal-host",
-    "luban/kits/openhal-emu",
-    "luban/kits/tray",
-    "luban/kits/opensal-wlr",
-    "luban/kits/cursor",
-    "base/kits/telemetry",
-    "base/kits/hostdoor",
-    "base/kits/hostdoor-host",
-    "base/kits/confine",
-    "base/kits/guard",
-    "base/kits/climodel",
-    "base/kits/journal",
-    "base/kits/subos",
-    "base/kits/i18n",
-    "base/kits/diag",
-    "base/kits/term",
+    "luban/libs/imkit",
+    "luban/hal/openhal-host",
+    "luban/hal/openhal-emu",
+    "luban/libs/tray",
+    "luban/adapters/opensal-wlr",
+    "luban/libs/cursor",
+    "base/libs/telemetry",
+    "base/hostdoor/client",
+    "base/hostdoor/host",
+    "base/libs/guard",
+    "base/libs/climodel",
+    "base/libs/journal",
+    "base/subos",
+    "base/libs/i18n",
+    "base/libs/diag",
+    "base/libs/term",
     "base/specs/opencaps",
-    "luban/kits/cursor/tool",
+    "luban/libs/cursor/tool",
     "base/services/xbus",
     "base/services/xbus/tool",
     "luban/xdesk/base",
@@ -213,11 +211,11 @@ platform = { path = "modules/platform" }
 home     = { path = "modules/home" }
 i18n     = { path = "modules/i18n" }
 ui       = { path = "modules/ui" }
-luban.climodel = { path = "base/kits/climodel" }
-luban.guard    = { path = "base/kits/guard" }      # asking before what cannot be undone
-luban.journal  = { path = "base/kits/journal" }    # one event model, one journal
-luban.suboskit    = { path = "base/kits/subos" }      # the SubOS model: an instance's places, declaration, policy (D68)
-luban.diag     = { path = "base/kits/diag" }       # one problem, one object: its text and record
+luban.climodel = { path = "base/libs/climodel" }
+luban.guard    = { path = "base/libs/guard" }      # asking before what cannot be undone
+luban.journal  = { path = "base/libs/journal" }    # one event model, one journal
+luban.subos    = { path = "base/subos" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
+luban.diag     = { path = "base/libs/diag" }       # one problem, one object: its text and record
 subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
 carrier  = { path = "modules/carrier" }
@@ -251,23 +249,22 @@ luban-cli    = { path = "luban/os/cli" }
 luban-compat = { path = "luban/os/compat" }
 opensal     = { path = "base/specs/opensal" }
 openhal     = { path = "luban/specs/openhal" }
-openas      = { path = "luban/specs/openas" }
+openlifa.openas = "0.2.1"   # the actors specification, from openlifa (D70)
 luban.opencaps = { path = "base/specs/opencaps" }
 openwx      = { path = "luban/xdesk/openwx" }
 openbus     = { path = "base/specs/openbus" }
-openhal-host = { path = "luban/kits/openhal-host" }
-openhal-emu = { path = "luban/kits/openhal-emu" }
-opensal-wlr = { path = "luban/kits/opensal-wlr" }
+openhal-host = { path = "luban/hal/openhal-host" }
+openhal-emu = { path = "luban/hal/openhal-emu" }
+opensal-wlr = { path = "luban/adapters/opensal-wlr" }
 xdesk-base = { path = "luban/xdesk/base" }
 xdesk-layout = { path = "luban/xdesk/layout" }
-tray       = { path = "luban/kits/tray" }
-cursorkit  = { path = "luban/kits/cursor" }
-luban.telemetry  = { path = "base/kits/telemetry" }
-luban.i18nkit = { path = "base/kits/i18n" }
-hostdoor   = { path = "base/kits/hostdoor" }
-hostdoor-host = { path = "base/kits/hostdoor-host" }
-luban.confine = { path = "base/kits/confine" }   # one start into a sandbox (C1)
-luban.termkit = { path = "base/kits/term" }
+tray       = { path = "luban/libs/tray" }
+cursorkit  = { path = "luban/libs/cursor" }
+luban.telemetry  = { path = "base/libs/telemetry" }
+luban.i18n = { path = "base/libs/i18n" }
+hostdoor   = { path = "base/hostdoor/client" }
+hostdoor-host = { path = "base/hostdoor/host" }
+luban.term = { path = "base/libs/term" }
 luban.xbus       = { path = "base/services/xbus" }
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the

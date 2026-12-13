@@ -1,4 +1,4 @@
-// The telemetry kit (base/kits/telemetry; design 2026-10-22 §8.1): metrics
+// The telemetry kit (base/libs/telemetry; design 2026-10-22 §8.1): metrics
 // by name are exact under threads and their quantiles bounded; the flight
 // recorder keeps the last records in order; the log writes one object a
 // line, filters by level, rotates, and the recorder still holds what the

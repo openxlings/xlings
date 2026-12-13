@@ -7,31 +7,33 @@ xlings 是一个用 C++23 模块写成的静态二进制。本章是它的地图
 ## 包
 
 ```text
-base/               Luban OS's base, shared by xlings and Luban (modules `luban.*`)
-  specs/            opensubos, opencaps (what parts provide and need)
-  kits/             hostdoor, hostdoor-host (what the host system answers), confine (one start
-                    into a sandbox), guard (confirmation tokens), journal (audit, redaction),
-                    climodel (one declared command tree: help by level, completion, the parser
-                    made from it), i18n (tr, the language, catalogues, the glossary), diag (one
-                    problem as one object: its text and record)
+base/               Luban OS's base, shared by xlings and Luban (modules `luban.*`), a directory per role
+  specs/            opensubos, opencaps (what parts provide and need), opensal, openbus
+  subos/            opensubos' implementation: an instance's model, its policy, the one start into a sandbox
+  hostdoor/         client/ and host/: what the host system answers
+  services/         xbus
+  libs/             guard (confirmation tokens), journal (audit, redaction), climodel (one declared
+                    command tree: help by level, completion, the parser made from it), i18n (tr, the
+                    language, catalogues, the glossary), diag (one problem as one object), term, telemetry
 modules/            linked into xlings, one per responsibility
   libs/             json, sha256, tinyhttps -- nothing of xlings
   runtime/          cancellation
   platform/         the OS boundary: every system header and call
-  i18n/             xlings' words over the i18n kit
+  i18n/             xlings' words over base's i18n
   ui/               theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the SubOS core: model, policy, intent, sandbox, views, session
+  subos/            the SubOS core over base/subos: intent, sandbox, views, session
   confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
   carrier/          where a SubOS runs: local, wsl2, vz
-luban/              Luban OS: specs/ (contracts), kits/ (reusable components), xdesk/ (the desktop:
-                    base, layout, compositor, app), apps/ (programs in a system), os/ (system, service,
-                    vm, cli, compat, window)
+luban/              Luban OS: specs/ (openhal until it is openlifa's), hal/ (openhal's providers),
+                    adapters/ (opensal-wlr), libs/ (cursor, imkit, tray), xdesk/ (the desktop: base,
+                    layout, compositor, app), apps/ (programs in a system), os/ (system, service, vm,
+                    cli, compat, window)
 apps/               programs on the host: luban (and stage-0 as luban-init), luban-os, gui
 src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
 ```
 
-各层只向下依赖：`luban/` 使用 `modules/` 与 `base/`；`modules/` 使用 `base/`，从不使用 `luban` 或前端；`base/` 的 kit 两者都不用。系统头文件和系统调用只在
+各层只向下依赖：`luban/` 使用 `modules/` 与 `base/`；`modules/` 使用 `base/`，从不使用 `luban` 或前端；`base/` 两者都不用。系统头文件和系统调用只在
 `modules/platform` 里；平台用 `if constexpr` 选择，所以每次构建都会编译每个分支。这些是构建规则（`tools/lint_*.sh`），不是约定。
 
 ## 数据布局

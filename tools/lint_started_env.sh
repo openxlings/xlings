@@ -12,7 +12,7 @@
 # Checked: each `os::process::process::spawn(` / `os::process::run(` in src/, modules/ (but
 # modules/platform, which states it itself) and the programs of luban/ that use xlings.platform
 # (luban/os, luban/host, luban/env) has `with_live_environment` or `clear_env` in the 60 lines
-# before it. A kit (base/, luban/kits, luban/xdesk) changes no environment and is not checked:
+# before it. A library (base/, luban/hal, luban/adapters, luban/libs, luban/xdesk) changes no environment and is not checked:
 # what it starts on its caller's behalf takes the environment as a parameter (hostdoor::start).
 set -euo pipefail
 cd "$(dirname "$0")/.."

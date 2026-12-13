@@ -1123,8 +1123,8 @@ openas::Actor principal(const Globals& g) {
         if (auto given = openas::parse(g.as)) return *given;
     if (const char* a = std::getenv("XLINGS_ACTOR"); a && *a)
         if (auto known = openas::parse(a)) return *known;
-    if (g.agent) return {openas::Kind::Agent, {}, {}};
-    return {xlings::platform::stdin_is_terminal() ? openas::Kind::Person : openas::Kind::Program, {}, {}};
+    if (g.agent) return {openas::Kind::agent, {}, {}};
+    return {xlings::platform::stdin_is_terminal() ? openas::Kind::person : openas::Kind::program, {}, {}};
 }
 
 // How the journal knows who it is (openas §2.5): `given` on this command
@@ -1163,7 +1163,7 @@ std::vector<openas::Verb> verbs() {
     for (const auto& cmd : tree().children) {
         if (cmd.effect.empty()) continue;   // not a verb: interface, the binding itself
         openas::Verb v{.name = cmd.name, .summary = cmd.description,
-                       .effect = openas::effect_from(cmd.effect).value_or(openas::Effect::External)};
+                       .effect = openas::read_effect(cmd.effect)};
         for (const auto& a : cmd.arguments)
             v.arguments.push_back({.name = a.name, .description = a.description, .required = a.required, .repeated = a.variadic});
         for (const auto* list : {&cmd.options, &tree().options})
@@ -1188,10 +1188,10 @@ Json describe_json() {
         for (const auto& a : v.arguments)
             args.push_back({{"name", a.name}, {"description", a.description}, {"required", a.required}, {"repeated", a.repeated}});
         for (const auto& o : v.options) opts.push_back({{"name", o.name}, {"description", o.description}, {"flag", o.flag}});
-        verbs_json.push_back({{"name", v.name}, {"summary", v.summary}, {"effect", std::string(openas::name_of(v.effect))},
+        verbs_json.push_back({{"name", v.name}, {"summary", v.summary}, {"effect", std::string(openas::name(v.effect))},
                               {"arguments", std::move(args)}, {"options", std::move(opts)}, {"answers", v.answers}});
     }
-    return {{"openas", std::string(openas::kVersion)}, {"client", "luban"}, {"version", std::string(kVersion)},
+    return {{"openas", std::string(openas::version)}, {"client", "luban"}, {"version", std::string(kVersion)},
             {"verbs", std::move(verbs_json)}};
 }
 

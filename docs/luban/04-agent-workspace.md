@@ -60,7 +60,7 @@ recorded, and `upgrade` moves it. An upgrade never loosens isolation.
 ## Driving Luban from an agent or a program
 
 The same verbs a person types are a program's, described and reported in
-openas (`luban/specs/openas`): each verb's effect -- read, reversible,
+openas (`openlifa.openas`): each verb's effect -- read, reversible,
 irreversible, external -- its arguments and options, and the options that
 answer its questions; a run is NDJSON lines (`phase`, `progress`, `log`,
 `notice`, `error`, `data`) ending with `result`.

@@ -5,11 +5,11 @@
 # that includes it; a module exports just the names, macros as constants.
 #
 # In base/, luban/ and apps/, an #include is allowed only in:
-#   base/kits/*/src/{posix,linux,macos,windows}.cpp  a base kit's unit for one target, which the
+#   base/{subos,hostdoor,libs}/*/src/{posix,linux,macos,windows}.cpp  a base library's unit for one target, which the
 #                                              manifest selects (luban.hostdoor.host)
 #   luban/xdesk/*/src/native/                  xdesk.native.wayland / .text (xkbcommon,
 #                                              pixman, FreeType, HarfBuzz, wlroots' missing two)
-#   luban/kits/*/src/native/                   a kit's binding to its platform (openhal-host)
+#   luban/{hal,adapters,libs}/*/src/native/   a library's binding to its platform (openhal-host)
 #   base/services/*/src/backend/              a service's backends, the only place it meets a platform (xbus)
 #                                              or C library (imkit.imgui: Dear ImGui)
 #   luban/os/window/src/                       SDL and Dear ImGui's backends
@@ -21,8 +21,8 @@ cd "$(dirname "$0")/.."
 
 hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|import)' base luban apps --include='*.cpp' --include='*.cppm' --include='*.mm' \
         | grep -v '/tests/' \
-        | grep -vE '^base/kits/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
-        | grep -vE '^luban/kits/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
+        | grep -vE '^base/(subos|hostdoor|libs)/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
+        | grep -vE '^luban/(hal|adapters|libs)/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
         | grep -vE '^luban/xdesk/[^/]+/src/native/' \
         | grep -v '^luban/os/window/src/' \
         | grep -v '^luban/os/vm/src/native/' || true)"

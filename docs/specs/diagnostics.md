@@ -2,7 +2,7 @@
 
 > Status: in force since 2026.8.22.1 (§2.1, §2.1b and §3 revised in 2026.8.22.2; §2.3, §10 and
 > §11 added with the code table).
-> Implemented in `base/kits/diag` (`luban.diag`: the shape, its text, its record, the code table's
+> Implemented in `base/libs/diag` (`luban.diag`: the shape, its text, its record, the code table's
 > row and check), `src/core/diag.cppm`, `src/core/diag_codes.cpp` (xlings' code table),
 > `src/core/uimode.cppm`, `modules/ui/src/theme.cppm`; asserted by `tests/unit/test_diag.cpp` and
 > `tests/e2e/test_diag_actions.cpp`.

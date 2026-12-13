@@ -44,7 +44,7 @@ runtime = { path = "../runtime" }   # cancellation
 # (a program started on streams handed over, a wait that leaves ending to another thread; S4).
 mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge" }   # "0.4.14" once released (openkal 0.27)
 # One start into a sandbox (session family design C1): the hook worker is started through it.
-luban.confine = { path = "../../base/kits/confine" }
+luban.subos = { path = "../../base/subos" }   # the SubOS subsystem: its model and the one start into a sandbox (luban.subos.confine)
 
 # Every unit but the per-target ones below (design 2026-12-11, principle 20, D26: a target's own
 # code is chosen here, never by the preprocessor).
@@ -70,7 +70,7 @@ sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_mac
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
            "src/os/host/process_posix.cpp", "src/os/host/worker_posix.cpp"]
 
-# Loopback TCP fixtures use Winsock on Windows (administrator rights are the host door's: base/kits/hostdoor-host).
+# Loopback TCP fixtures use Winsock on Windows (administrator rights are the host door's: base/hostdoor/host).
 # bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
 [target.windows.build]
 sources = ["src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",

@@ -17,4 +17,4 @@ nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 libs     = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }
 subos    = { path = "../../../modules/subos" }
-luban.suboskit = { path = "../../../base/kits/subos" }   # the SubOS model (D68)
+luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)

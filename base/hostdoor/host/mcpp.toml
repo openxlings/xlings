@@ -29,5 +29,5 @@ cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 sources = ["src/none.cpp"]
 
 [dependencies]
-hostdoor = { path = "../hostdoor" }
+hostdoor = { path = "../client" }
 mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge" }   # "0.4.14" once released (openkal 0.27)

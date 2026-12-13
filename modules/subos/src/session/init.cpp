@@ -1,5 +1,5 @@
 // session-init, the sandbox's first program (session family design §2a, S3b, S4). It arrives on
-// the channel its start placed at its input (luban.confine) and is handed the caller's input and,
+// the channel its start placed at its input (luban.subos.confine) and is handed the caller's input and,
 // under net=proxy, the gateway's bridge. It runs the main command and the commands that join,
 // each in a unit of its own on the streams it was handed; a command on a terminal runs on one
 // made here (the pseudo-terminal, until openhal's terminal device, H1). The channel's messages,
@@ -8,7 +8,7 @@ module xlings.subos.session;
 
 import std;
 import mcpplibs.os;
-import luban.confine;
+import luban.subos.confine;
 import nlohmann.json;
 import xlings.platform;
 import xlings.platform.root_mount;
@@ -251,7 +251,7 @@ int network_holder(std::span<const std::string> args) {
 
 int session_init(std::span<const std::string> args) {
     if constexpr (!kInitSessions) return kExitSetup;
-    auto arrived = luban::confine::arrive();
+    auto arrived = luban::subos::confine::arrive();
     if (!arrived) {
         std::println(std::cerr, "xlings: {}", arrived.error());
         return kExitSetup;

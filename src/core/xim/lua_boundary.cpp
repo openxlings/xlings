@@ -1279,7 +1279,7 @@ int worker_main(int argc, char* argv[]) {
     const bool trace = argc == 3 && std::string_view(argv[2]) == platform::worker::kTraceFlag;
     if (argc != 2 && !trace)
         return 125;
-    // Its starter (luban.confine) lets it go on and hands it its exchange.
+    // Its starter (luban.subos.confine) lets it go on and hands it its exchange.
     auto arrived = platform::worker::arrive();
     if (!arrived)
         return 125;

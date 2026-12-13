@@ -1,4 +1,4 @@
-// xlings.i18n: the i18n kit (luban/kits/i18n) as xlings' programs use it --
+// xlings.i18n: base's i18n (base/libs/i18n) as xlings' programs use it --
 // the same mechanism as every program (design 2026-10-19 §7), with xlings'
 // own words the default domain ("xlings": its keys predate dotted domains)
 // and the system's language read through xlings.platform (Windows' user

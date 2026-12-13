@@ -3,8 +3,8 @@
 # and the desktop's terminal both use it (design 2026-12-12, supplement one, J1).
 [package]
 namespace = "luban"
-name      = "termkit"
+name      = "term"
 version   = "0.1.0"
 
-[targets.termkit]
+[targets.term]
 kind = "lib"

@@ -1,4 +1,4 @@
-// xdesk's words through the i18n kit (luban/kits/i18n): the desktop's text is
+// xdesk's words through base's i18n (base/libs/i18n): the desktop's text is
 // its English, each word it shows has its Chinese, the catalogues check
 // clean, and xlings' words go through the same mechanism (xlings.i18n is
 // the kit with xlings' default domain).

@@ -12,16 +12,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 pattern='#[[:space:]]*include[[:space:]]*<(unistd|fcntl|poll|sched|signal|csignal|cerrno|cstring|cstddef|dirent|pwd|grp|termios|pty|spawn|crt_externs|io|windows|winsock2|ws2tcpip|sys/[^>]+|linux/[^>]+|mach/[^>]+)(\.h)?>|#[[:space:]]*include[[:space:]]*<time\.h>'
-# base/ and luban/ too; a base kit's unit for one target (base/kits/*/src/{posix,linux,macos,windows}.cpp:
-# luban.hostdoor.host) is the kit's,
-# since base is used without xlings.platform, and so is a kit's binding to
-# its platform (luban/kits/*/src/native/, a service's base/services/*/src/backend/), a hypervisor's binding
+# base/ and luban/ too; a base library's unit for one target (base/{subos,hostdoor,libs}/*/src/{posix,linux,macos,windows}.cpp:
+# luban.hostdoor.host) is the library's,
+# since base is used without xlings.platform, and so is a library's binding to
+# its platform (luban/{hal,adapters,libs}/*/src/native/, a service's base/services/*/src/backend/), a hypervisor's binding
 # (luban/os/vm/src/native/) and the desktop's Wayland binding (luban/xdesk/*/src/native/: the descriptors
 # libwayland and wlroots take, design 2026-12-12 D63).
 hits="$(grep -rnE "$pattern" src modules apps base luban --include='*.cpp' --include='*.cppm' \
         | grep -v '^modules/platform/' | grep -v '^luban/tests/' \
-        | grep -vE '^base/kits/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
-        | grep -vE '^luban/kits/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
+        | grep -vE '^base/(subos|hostdoor|libs)/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
+        | grep -vE '^luban/(hal|adapters|libs)/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
         | grep -vE '^luban/xdesk/[^/]+/src/native/' \
         | grep -v '^luban/os/vm/src/native/' || true)"
 if [[ -n "$hits" ]]; then

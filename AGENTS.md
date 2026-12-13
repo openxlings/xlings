@@ -10,17 +10,18 @@ Design records live in `.agents/docs/` (the current architecture:
 
 ```
 modules/   xlings' own libraries (home, runtime, i18n, ui); platform, libs, subos, confine, carrier and image
-           are on their way out (to mcpplibs.os and the host door, mcpp-index's libraries, base's kits and
+           are on their way out (to mcpplibs.os and the host door, mcpp-index's libraries, base/subos and
            luban/env, Luban's machine: design 2026-12-12 D65)
-base/      Luban OS's base, shaped here before its own repository: specs/ (opensubos, opencaps, opensal, openbus),
-           kits/ (hostdoor, hostdoor-host, confine, guard, climodel, journal, i18n, diag, term, telemetry),
-           services/ (xbus); modules `luban.*`,
-           used by two or more of xlings, Luban and the desktop
-luban/     specs/ (openhal, openas), kits/ (libraries: their in-process implementations, reusable
-           components), xdesk/ (the desktop: openwx, base, layout, compositor, app; its own repository
-           at the second export point) -- independent projects kept here -- apps/ (programs inside a system), os/ (Luban OS: stage-0, service,
-           vm, the luban command, compat, the app's window), host/ (luban and luban-os, the programs
-           on the host), tests/ (Luban's tests and ledgers), tools/ (Luban's release scripts)
+base/      Luban OS's base, shaped here before its own repository, a directory per role (D69): specs/
+           (opensubos, opencaps, opensal, openbus), subos/ (opensubos' implementation: the model and the one start into a sandbox),
+           hostdoor/ (client, host), services/ (xbus), libs/ (guard, climodel, journal, i18n, diag, term,
+           telemetry); modules `luban.*`, used by two or more of xlings, Luban and the desktop
+luban/     specs/ (openhal until it is openlifa's), hal/ (openhal's providers), adapters/ (opensal-wlr),
+           libs/ (cursor, imkit, tray), xdesk/ (the desktop: openwx, base, layout, compositor, app; its own
+           repository at the second export point) -- independent projects kept here -- apps/ (programs
+           inside a system), os/ (Luban OS: stage-0, service, vm, the luban command, compat, the app's
+           window), host/ (luban and luban-os, the programs on the host), tests/ (Luban's tests and
+           ledgers), tools/ (Luban's release scripts)
 apps/      xlings' programs on the host (gui)
 src/       the xlings frontend and core still being moved into modules/
 tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings.test.support), e2e/*.sh, ledgers/
@@ -28,12 +29,12 @@ tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings.test.support),
 
 Imports go downward only (`tools/lint_layer_deps.sh`): `luban/` -> `modules/`;
 `modules/` never imports `luban.*` or `src/`; `src/` never imports `luban.*`. In `luban/`:
-a spec imports only the standard library and itself; a kit (and xdesk) never imports `xlings.*` or
-`luban.*`; `os/service` imports no presentation (`luban/README.md`).
+a spec imports only the standard library and itself; a library (hal/, adapters/, libs/, and xdesk)
+never imports `xlings.*` or Luban's system modules; `os/service` imports no presentation (`luban/README.md`).
 What two or more of xlings, Luban and the desktop use is base's (D42, D46); a module is xlings' own.
-A kit (`luban/kits/*`) is an independent project that xlings may build on too
-(`luban.i18n` in base is the i18n kit, `xlings.i18n` xlings' words over it; nlohmann.json comes from
-mcpp-index, one copy).
+A package's name is its modules' root (`luban.subos`, `xlings.subos`: the namespace tells them apart);
+`luban.i18n` in base is the mechanism, `xlings.i18n` xlings' words over it; nlohmann.json comes from
+mcpp-index, one copy. A specification that is openlifa's comes from mcpp-index (`openlifa.openas`).
 Luban is kept here until it has its own repository: what of xlings each Luban package may
 import is `luban/DEPENDENCIES.toml` (base and shared modules; xlings' domain through `Port`).
 
@@ -68,7 +69,7 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.
   module that exports the names used (macros as constants) and is imported
   everywhere else (`xdesk.native.*`, `luban.desktop.imgui`; `tools/lint_c_headers.sh`).
 - **What the host system answers goes through the host door** (`xlings.subos.door`, a client of
-  `base/kits/hostdoor`; design `2026-12-12-host-door-design.md`): who the program runs as,
+  `base/hostdoor/client`; design `2026-12-12-host-door-design.md`): who the program runs as,
   owners, and administrator rights (logged in `logs/elevation.ndjson`; never asked where nobody
   can answer, never in agent mode). External programs come from one table (`xlings.subos.tools`,
   the SubOS environment's `tool` verb). A host dependency is T0 (the OS), T1 (a package in the

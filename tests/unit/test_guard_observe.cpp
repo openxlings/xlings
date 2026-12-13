@@ -1,4 +1,4 @@
-// luban.guard and luban.journal (base/kits, C1): the confirmation token, the Asker
+// luban.guard and luban.journal (base/libs, C1): the confirmation token, the Asker
 // port, the journal and redaction. Both were lifted out of src/core with
 // their behaviour unchanged; these pin that behaviour at the new seam.
 import std;

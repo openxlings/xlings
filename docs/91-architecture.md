@@ -9,32 +9,34 @@ a SubOS work inside.
 ## Packages
 
 ```text
-base/               Luban OS's base, shared by xlings and Luban (modules `luban.*`)
-  specs/            opensubos, opencaps (what parts provide and need)
-  kits/             hostdoor, hostdoor-host (what the host system answers), confine (one start
-                    into a sandbox), guard (confirmation tokens), journal (audit, redaction),
-                    climodel (one declared command tree: help by level, completion, the parser
-                    made from it), i18n (tr, the language, catalogues, the glossary), diag (one
-                    problem as one object: its text and record)
+base/               Luban OS's base, shared by xlings and Luban (modules `luban.*`), a directory per role
+  specs/            opensubos, opencaps (what parts provide and need), opensal, openbus
+  subos/            opensubos' implementation: an instance's model, its policy, the one start into a sandbox
+  hostdoor/         client/ and host/: what the host system answers
+  services/         xbus
+  libs/             guard (confirmation tokens), journal (audit, redaction), climodel (one declared
+                    command tree: help by level, completion, the parser made from it), i18n (tr, the
+                    language, catalogues, the glossary), diag (one problem as one object), term, telemetry
 modules/            linked into xlings, one per responsibility
   libs/             json, sha256, tinyhttps -- nothing of xlings
   runtime/          cancellation
   platform/         the OS boundary: every system header and call
-  i18n/             xlings' words over the i18n kit
+  i18n/             xlings' words over base's i18n
   ui/               theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the SubOS core: model, policy, intent, sandbox, views, session
+  subos/            the SubOS core over base/subos: intent, sandbox, views, session
   confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
   carrier/          where a SubOS runs: local, wsl2, vz
-luban/              Luban OS: specs/ (contracts), kits/ (reusable components), xdesk/ (the desktop:
-                    base, layout, compositor, app), apps/ (programs in a system), os/ (system, service,
-                    vm, cli, compat, window)
+luban/              Luban OS: specs/ (openhal until it is openlifa's), hal/ (openhal's providers),
+                    adapters/ (opensal-wlr), libs/ (cursor, imkit, tray), xdesk/ (the desktop: base,
+                    layout, compositor, app), apps/ (programs in a system), os/ (system, service, vm,
+                    cli, compat, window)
 apps/               programs on the host: luban (and stage-0 as luban-init), luban-os, gui
 src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
 ```
 
 Layers import downward only: `luban/` uses `modules/` and `base/`; `modules/` uses `base/` and
-never `luban` or the frontend; a kit of `base/` uses neither. System headers and calls live in `modules/platform` and
+never `luban` or the frontend; `base/` uses neither. System headers and calls live in `modules/platform` and
 nowhere else; a platform is chosen with `if constexpr`, so every build compiles
 every branch. These are build rules (`tools/lint_*.sh`), not conventions.
 

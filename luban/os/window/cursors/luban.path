@@ -1,6 +1,6 @@
 R"PATH(# The Luban pointer theme (luban:cursors; design 2026-10-20 WuXian §8): the
 # shapes opensal names (kCursors, CSS names), on cursorkit's 24-unit grid
-# (luban/kits/cursor/README.md). The window draws its pointer from this file
+# (luban/libs/cursor/README.md). The window draws its pointer from this file
 # at the screen's own density, and the release makes it the Xcursor theme a
 # Luban system installs (cursor-make), so the pointer is the same inside a
 # system and out. It is kept as a C++ raw string (its first and last lines)

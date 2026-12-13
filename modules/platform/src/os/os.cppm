@@ -254,7 +254,7 @@ namespace platform_impl {
 
     // ─── What this program may write ───
     // Whether this process may write into p (its effective identity). Who it runs as, owners and
-    // the user database are the host door's (base/kits/hostdoor-host).
+    // the user database are the host door's (base/hostdoor/host).
     export bool can_write(const std::filesystem::path& p);
 
 } // namespace platform_impl

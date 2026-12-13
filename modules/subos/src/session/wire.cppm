@@ -1,7 +1,7 @@
 // What the session's programs say to one another (session family design §2a, S4): one JSON object
 // a message, on mcpplibs.os channels, with the streams and channels it hands over. The supervisor
 // listens at a name in the instance's run directory; a joiner and a broker's caller reach it there,
-// session-init on the channel its start placed at its input (luban.confine). Before 2026.12 the
+// session-init on the channel its start placed at its input (luban.subos.confine). Before 2026.12 the
 // same conversations went over local sockets with descriptors attached; a supervisor started by
 // an older xlings still speaks that way, and a client that finds nobody at the new name speaks it
 // too (`compat`, COMPAT: 2027.4).

@@ -28,8 +28,8 @@ imports() {
     | sed -E 's/^([^:]+):([0-9]+):[[:space:]]*(export[[:space:]]+)?import[[:space:]]+([A-Za-z0-9_.]+).*/\1:\2 \4/' || true
 }
 
-# base/kits/<name>: the kits xlings and Luban both link (base/README.md), by the same rule. Their
-# modules begin with `luban.` (D44) and are what every kit may import.
+# base/: what xlings and Luban both link (base/README.md), by the same rule. Its modules begin
+# with `luban.` (D44) and are what every library may import.
 base_modules=""
 if [ -d base ]; then
   base_modules="$(grep -rhoE '^export module [A-Za-z0-9_.]+' base --include='*.cppm' | awk '{print $3}' | tr -d ';' | sort -u | tr '\n' ' ')"
@@ -68,29 +68,26 @@ while read -r where module; do
   case "$module" in luban|luban.*) report "${where%%:*}" "src/ imports $module ($where): xlings never links Luban; move what both need to modules/ or base/" ;; esac
 done < <(imports src)
 
-# luban/ and base/ hold four kinds of package (Luban OS part 4 §4; design 2026-10-19
-# §28; part 2 2026-10-22 §6.0): specs/, kits/, services/ and xdesk/ are independent projects kept here until they
-# move to their own repositories, os/ is Luban OS itself.
+# luban/ and base/ place a package by its role (design D69); each is an independent project kept here
+# until it moves to its own repository, and os/ is Luban OS itself.
 #
-#   luban/specs/<name>  a specification: the standard library and its own
-#                       modules (<name>, <name>.*). Specifications never import
-#                       one another; implementations connect them.
-#   luban/kits/<name>   a library linked into a program -- a specification's
-#                       in-process implementation or a reusable component: no
-#                       process, endpoint or state of its own. The standard
-#                       library, specifications, other kits and their C
-#                       libraries -- never xlings or Luban.
-#   base/services/<name>   a base service: a process of its own (or hosted by a
-#                       system's agent) owning an endpoint and its state, its
-#                       library how programs reach it. As a kit, and kits.
-#                       A kit never imports a service: a library does not
-#                       reach a running process; the program that links it does.
-#   luban/xdesk/<part>  the xdesk desktop: as a kit, and services' libraries
-#                       (how a program reaches a service) -- never xlings or Luban.
+#   <specs>/<name>      a specification (base/specs, luban/specs until openhal is openlifa's, the
+#                       desktop's luban/xdesk/openwx): the standard library and its own modules
+#                       (<name>, <name>.*). Specifications never import one another.
+#   libraries           linked into a program, no process, endpoint or state of their own: base's
+#                       subsystem (base/subos), the host door's two ends (base/hostdoor), base/libs,
+#                       and Luban's providers and libraries (luban/hal, luban/adapters, luban/libs).
+#                       The standard library, specifications, base and their C libraries -- never
+#                       xlings or Luban.
+#   base/services/<name>   a base service: a process of its own (or hosted by a system's agent)
+#                       owning an endpoint and its state, its library how programs reach it. As a
+#                       library; a library never imports a service: it does not reach a running
+#                       process, the program that links it does.
+#   luban/xdesk/<part>  the xdesk desktop: as a library, and services' libraries (how a program
+#                       reaches a service) -- never xlings or Luban.
 #   luban/os/service    the OS depends on no presentation: not the Luban OS
 #                       app's library (luban.desktop.*), not the desktop (xdesk.*).
-# The same holds in base (base/specs/<name>, base/services/<name>, base/kits/<name>) and for the
-# desktop's own specification (luban/xdesk/openwx).
+libraries="base/subos base/hostdoor base/libs luban/hal luban/adapters luban/libs"
 spec_dirs="$(ls -d luban/specs/*/ base/specs/*/ luban/xdesk/openwx/ 2>/dev/null || true)"
 spec_roots=""
 if [ -n "$spec_dirs" ]; then
@@ -105,7 +102,7 @@ if [ -n "$spec_dirs" ]; then
   done
 fi
 is_spec() { local m="${1%%.*}" r; for r in $spec_roots; do [ "$m" = "$r" ] && return 0; done; return 1; }
-for project in base/kits base/services luban/kits luban/xdesk; do
+for project in $libraries base/services luban/xdesk; do
   [ -d "$project" ] || continue
   while read -r where module; do
     [ -z "${module:-}" ] && continue
@@ -117,7 +114,7 @@ for project in base/kits base/services luban/kits luban/xdesk; do
     is_spec "$module" && continue
     is_base "$module" && continue
     case "$module" in
-      xlings|xlings.*|luban|luban.*) report "${where%%:*}" "$project imports $module ($where): it is reusable on its own -- the standard library, specifications, kits and their C libraries, never xlings or Luban" ;;
+      xlings|xlings.*|luban|luban.*) report "${where%%:*}" "$project imports $module ($where): it is reusable on its own -- the standard library, specifications, base and their C libraries, never xlings or Luban" ;;
     esac
   done < <(imports "$project")
 done
@@ -127,9 +124,9 @@ if [ -d base/services ]; then
   while read -r where module; do
     [ -z "${module:-}" ] && continue
     for r in $service_roots; do
-      case "$module" in "$r"|"$r".*) report "${where%%:*}" "a kit imports the service module $module ($where): a library never reaches a running service; the program that links it does" ;; esac
+      case "$module" in "$r"|"$r".*) report "${where%%:*}" "a library imports the service module $module ($where): a library never reaches a running service; the program that links it does" ;; esac
     done
-  done < <(imports base/kits luban/kits)
+  done < <(imports $libraries)
 fi
 # A service's own modules (<name>.detail.*) are its: what it shows above is
 # platform-free (part 2 2026-10-22 §6.0a), how it reaches the platform is not
@@ -226,4 +223,4 @@ if [ "$bad" -gt 0 ]; then
   echo "layer dependency lint: FAIL ($bad import(s) across a boundary)"
   exit 1
 fi
-echo "layer dependency lint: PASS (luban -> modules, modules -/-> luban, src; src -/-> luban; specs -> std and themselves; kits, xdesk -/-> xlings, luban; the OS service -/-> presentation; Luban's xlings imports as luban/DEPENDENCIES.toml allows)"
+echo "layer dependency lint: PASS (luban -> modules, modules -/-> luban, src; src -/-> luban; specs -> std and themselves; libraries, xdesk -/-> xlings, luban; the OS service -/-> presentation; Luban's xlings imports as luban/DEPENDENCIES.toml allows)"

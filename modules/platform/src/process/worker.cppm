@@ -1,4 +1,4 @@
-// The hook worker: a program started confined (luban.confine, session family design C1, S2b), spoken
+// The hook worker: a program started confined (luban.subos.confine, session family design C1, S2b), spoken
 // to over two pipes its starter hands it as handles -- a request, then its answer, each framed by its
 // length. No descriptor is given to it by its number.
 export module xlings.platform.worker;
