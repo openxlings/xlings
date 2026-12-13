@@ -9,7 +9,7 @@ import nlohmann.json;
 //   programs   each program in effect, its version and payload path
 //   links      what a root's /usr holds (luban.subos.rootfs' Inputs)
 //   view       what a root sees of this home (luban.subos.root_view's plan), for a root
-//   workspace  the packages and versions of this generation
+//   workspace  the packages of this generation, as the scope's state file records them
 //
 // The presenter turns it into what processes see; it reads nothing of this home's state files.
 export namespace xlings::view::content {

@@ -523,10 +523,6 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     }
     auto ws = workspace_of_(name);
     if (!ws) { error_(stream, "the workspace of '" + name + "' is unreadable"); return 1; }
-    if (auto r = subos_root::refresh(home, name, "export"); r && !*r) {
-        error_(stream, r->error(), {}, ErrorCode::Internal);
-        return 1;
-    }
 
     auto closureInputs = subos_root::store_closure::read_scope(home, name, subos_root::tree_of(home, name));
     if (!closureInputs) { error_(stream, closureInputs.error()); return 1; }

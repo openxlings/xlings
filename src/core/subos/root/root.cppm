@@ -42,30 +42,10 @@ fs::path tree_of(const fs::path& home, std::string_view name);
 luban::subos::rootfs::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
                              const xvm::Workspace& workspace, const xvm::VersionDB& db);
 
-std::expected<bool, std::string> refresh_cache(const fs::path& home, std::string_view name);
-
 // The packages a generation was built from (its `workspace`), recorded beside
 // it (generations/<N>.workspace.json) so that going back to it stays: the
 // next entry rebuilds the root from them. Restores that record into the
 // SubOS; false when the generation predates the record.
 std::expected<bool, std::string> restore_packages(const fs::path& home, std::string_view name, int generation);
-
-struct Refreshed {
-    int generation { 0 };
-    bool changed { false };
-    std::size_t conflicts { 0 };
-    std::vector<std::string> etc_added;
-    std::vector<std::string> users_added;
-};
-
-// Bring a rootfs SubOS's projection up to date with `workspace`. A view is
-// left alone (nullopt).
-std::optional<std::expected<Refreshed, std::string>>
-refresh(const fs::path& home, std::string_view name, const fs::path& subos_dir,
-        const xvm::Workspace& workspace, const xvm::VersionDB& db, std::string_view reason);
-
-// The same for a SubOS of this home by name, reading its workspace from disk.
-std::optional<std::expected<Refreshed, std::string>>
-refresh(const fs::path& home, std::string_view name, std::string_view reason);
 
 }  // namespace xlings::subos_root

@@ -45,6 +45,10 @@ import xlings.core.version_order;
 import xlings.core.confirm;
 
 import :root_shared;
+import luban.subos.root;
+import luban.subos.instance;
+import xlings.core.diag;
+import xlings.core.view.present;
 
 namespace xlings::subos {
 
@@ -436,7 +440,8 @@ std::optional<int> run_domain_operation_(const std::string& name,
     // (`subos config <n> --json` read by luban's Port::json), and so do the
     // commands that hand the terminal to a program (exec, use, start, log).
     const bool handsOverStdio = arguments.size() >= 2
-        && (arguments[1] == "exec" || arguments[1] == "use" || arguments[1] == "start" || arguments[1] == "log");
+        && (arguments[1] == "exec" || arguments[1] == "use" || arguments[1] == "start" || arguments[1] == "log"
+            || arguments[1] == "__owner-run");
     if (stream.structured() && !arguments.empty() && arguments[0] == "subos" && !handsOverStdio) {
         auto relayed = run_domain_relayed_((**scope).domain,
                                            std::vector<std::string>(arguments.begin() + 1, arguments.end()),
@@ -449,6 +454,107 @@ std::optional<int> run_domain_operation_(const std::string& name,
                                                      handsOverStdio ? std::nullopt : std::optional(std::chrono::milliseconds(std::chrono::minutes(30))));
     if (!result) { error_(stream, result.error()); return 1; }
     return *result;
+}
+
+// What a root's or a machine's owner does (convergence design §5.4): said once, with the luban
+// command that does it, and how to get luban when this home has none.
+int luban_tier_(EventStream&, std::string what, std::string command) {
+    std::vector<diag::Action> ways{{"with luban", command}};
+    std::error_code ec;
+    if (!fs::exists(home_dir_() / "bin" / "luban", ec) && !Config::versions().contains("luban"))
+        ways.push_back({"install luban first", "xlings install luban"});
+    diag::emit({.code = "subos.luban_tier", .summary = std::move(what), .actions = std::move(ways)});
+    return 1;
+}
+
+// The owner file its owner handed over (`subos new --owner`): its keys over what the instance
+// file already holds, written with the file's schema.
+std::expected<void, std::string> place_owner_file_(const std::string& name, const nlohmann::json& owner) {
+    const luban::subos::HomeView view{home_dir_()};
+    auto doc = luban::subos::instance::read(view, name, "xlings", "xlings self update");
+    if (!doc) return std::unexpected(doc.error());
+    for (auto it = owner.begin(); it != owner.end(); ++it)
+        if (it.key() != "schema") (*doc)[it.key()] = it.value();
+    return luban::subos::instance::write(view, name, std::move(*doc));
+}
+
+int run_restore_(int argc, char* argv[], EventStream& stream, const std::function<void(std::string_view)>& usageError) {
+    std::string name;
+    std::optional<int> content, record;
+    for (int i = 3; i < argc; ++i) {
+        const std::string a = argv[i];
+        const auto number = [&](std::optional<int>& into) {
+            int k = 0;
+            const std::string v = i + 1 < argc ? argv[++i] : "";
+            auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), k);
+            if (ec != std::errc{} || p != v.data() + v.size() || k < 1) return false;
+            into = k;
+            return true;
+        };
+        if ((a == "--content" && number(content)) || (a == "--record" && number(record))) continue;
+        if (!a.empty() && a[0] != '-' && name.empty()) { name = a; continue; }
+        usageError("usage: xlings subos __restore <name> --content <generation> | --record <generation>");
+        return 2;
+    }
+    if (name.empty() || content.has_value() == record.has_value()) {
+        usageError("usage: xlings subos __restore <name> --content <generation> | --record <generation>");
+        return 2;
+    }
+    std::vector<std::string> routed(argv + 1, argv + argc);
+    if (auto result = run_domain_operation_(name, routed, stream)) return *result;
+    if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
+    const auto dir = luban::subos::HomeView{home_dir_()}.instance(name);
+    if (record) {
+        auto restored = subos_root::restore_packages(home_dir_(), name, *record);
+        if (!restored) { error_(stream, restored.error()); return 1; }
+        if (!*restored) {
+            log::warn("generation {} was made before generations recorded their packages: '{}' keeps the "
+                      "packages it has now", *record, name);
+        }
+        return 0;
+    }
+    const auto file = dir / "content" / std::format("{}.json", *content);
+    auto table = read_json_(file);
+    if (!table.contains("workspace")) {
+        error_(stream, std::format("{}: content generation {} records no packages", file.string(), *content));
+        return 1;
+    }
+    auto state = read_json_(dir / ".xlings.json");
+    state["workspace"] = table["workspace"];
+    if (auto written = write_json_(dir / ".xlings.json", state); !written) { error_(stream, written.error()); return 1; }
+    try {
+        luban::platform::write_file_atomic((dir / "content" / "current").string(), std::format("{}\n", *content));
+    } catch (const std::exception& e) {
+        error_(stream, std::format("content generation {} could not be made current: {}", *content, e.what()));
+        return 1;
+    }
+    return 0;
+}
+
+int run_owner_run_(int argc, char* argv[], EventStream& stream, const std::function<void(std::string_view)>& usageError) {
+    int dash = 3;
+    while (dash < argc && std::string_view(argv[dash]) != "--") ++dash;
+    if (dash != 4 || dash + 1 >= argc) {
+        usageError("usage: xlings subos __owner-run <name> -- <program> [args...]");
+        return 2;
+    }
+    const std::string name = argv[3];
+    const std::string program = argv[dash + 1];
+    if (program.empty() || program.find_first_of("/\\") != std::string::npos || program.starts_with(".")) {
+        usageError("__owner-run runs a program of this home's bin/, named without a path");
+        return 2;
+    }
+    std::vector<std::string> routed(argv + 1, argv + argc);
+    if (auto result = run_domain_operation_(name, routed, stream)) return *result;
+    if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
+    std::vector<std::string> command{(home_dir_() / "bin" / program).string()};
+    command.insert(command.end(), argv + dash + 2, argv + argc);
+    std::error_code ec;
+    if (!fs::exists(command.front(), ec)) {
+        error_(stream, std::format("{} is not in this home's bin/", program));
+        return 1;
+    }
+    return luban::platform::run_argv(command);
 }
 
 int declare_root_at_creation_(const std::string& name, bool rootfs, const std::string& from,
@@ -472,7 +578,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
     }
     // A fork of a root is a root (as a fork of a declared instance keeps its policy).
     if (exists_(from)) {
-        const auto kind = subos_root::read_kind(home, from);
+        const auto kind = luban::subos::root::read_kind(home, from);
         if (!kind) { error_(stream, kind.error()); return 1; }
         rootfs = rootfs || *kind == luban::subos::roles::Kind::Rootfs;
     }
@@ -484,22 +590,13 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
         rootfs = rootfs || declared->rootfs;
     }
     if (!rootfs) return 0;
-    if constexpr (!luban::platform::is_linux) {
-        error_(stream, "a rootfs SubOS is a Linux root; this host is not Linux",
-               "build it on Linux; on Windows import it with `wsl --import` (xlings subos export <n> --tar)");
-        return 1;
-    }
-    if (auto d = subos_root::declare_kind(home, name, luban::subos::roles::Kind::Rootfs); !d) {
-        error_(stream, d.error(), {}, ErrorCode::Internal);
-        return 1;
-    }
-    if (declared && !declared->abi.empty()) {
-        if (auto refused = abi_refusal_(declared->abi)) {
-            error_(stream, std::format("'{}' cannot be a root here: {}", name, *refused),
-                   "an edition built for this machine, or `luban try` with an image of it");
-            return 1;
-        }
-    }
+    // A root is its owner's: its owner file says it is one and names who presents it
+    // (convergence design §5.4). Without that, this is not a root xlings can make.
+    const auto kind = luban::subos::root::read_kind(home, name);
+    auto presenter = view::present::presenter_of(home, name);
+    if (!kind || !presenter || *kind != luban::subos::roles::Kind::Rootfs || *presenter == view::present::kOverlay)
+        return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
+                           std::format("luban new {}{}", name, from.empty() ? std::string{} : " --edition " + from));
     if (declared && (!declared->init.empty() || !declared->abi.empty() || !declared->boot.empty())) {
         const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto j = read_json_(file);
@@ -576,30 +673,6 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
             return 1;
         }
     }
-    auto r = subos_root::refresh(home, name, "subos new --rootfs");
-    if (r && !*r) {
-        error_(stream, "the root of '" + name + "' could not be laid out: " + r->error(), {},
-               ErrorCode::Internal);
-        return 1;
-    }
-    const auto usr = rf::usr_of(luban::subos::HomeView{home}.instance(name));
-    // Its login shell is the best its /usr has with everything in it
-    // (LUBAN-SHELL): the layout's first refresh chose one before the
-    // packages, from a /usr with only /bin/sh. A shell someone chose since
-    // (anything but /bin/sh) stays.
-    if (const auto tree = subos_root::tree_of(home, name); tree != "/") {
-        const auto best = luban::subos::root_etc::best_shell(usr);
-        if (best != "/bin/sh" && luban::subos::root_etc::login_shell(tree) == "/bin/sh") {
-            if (auto set = luban::subos::root_etc::set_login_shell(tree / "etc", "root", best); !set)
-                log::warn("'{}' keeps /bin/sh as its login shell: {}", name, set.error());
-        }
-    }
-    std::error_code ec;
-    log::info("'{}' is a root: generation {}; `xlings subos use {}` enters it as `/`", name,
-              r && *r ? (*r)->generation : 0, name);
-    if (!fs::exists(usr / "bin" / "sh", ec))
-        log::info("it has no shell yet: `xlings install busybox --subos {}`, or create it "
-                  "--from subos:luban-tiny", name);
     return 0;
 }
 

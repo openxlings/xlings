@@ -1164,7 +1164,7 @@ int run(int argc, char* argv[], EventStream& stream) {
     // A SubOS on another carrier: its xlings answers there (part 3 §5).
     static const std::set<std::string, std::less<>> kNamed{
         "use", "exec", "start", "stop", "remove", "info", "config", "status", "doctor", "cp", "log",
-        "report", "requests", "approve", "deny", "rollback", "boot", "__boot", "export", "__export", "diff", "pack",
+        "report", "requests", "approve", "deny", "export", "__export", "diff", "pack", "__restore", "__owner-run",
         "__broker-serve"};
     if (kNamed.contains(sub)) {
         for (int i = 3; i < argc; ++i) {
@@ -1204,7 +1204,7 @@ int run(int argc, char* argv[], EventStream& stream) {
     // for the owner goes through the namespace's one output binding. Asked
     // through the interface (luban, the window), what it says comes back as
     // events; at a terminal it speaks there itself, and asks there.
-    if (static const std::set<std::string_view> routed{"upgrade", "boot", "__boot", "export", "__export"};
+    if (static const std::set<std::string_view> routed{"upgrade", "export", "__export"};
         routed.contains(sub) && argc > 3 && argv[3][0] != '-') {
         auto scope = xlings::home::domain_producer::read_scope(Config::paths().homeDir, argv[3]);
         if (!scope) { usageError(scope.error()); return 1; }
@@ -1264,6 +1264,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // this SOCKS5h proxy, from the first time it is entered.
         std::string proxy;
         bool dryRun = false;                    // --dry-run: what --from would make, nothing made
+        nlohmann::json owner;                   // --owner: the owner file, as its owner wrote it
         std::vector<std::string> forwardArgs;   // what the carrier's xlings is asked
         for (int i = 3; i < argc; ++i) {
             std::string a = argv[i];
@@ -1290,6 +1291,14 @@ int run(int argc, char* argv[], EventStream& stream) {
             if (a.starts_with("--carrier=")) { requestedCarrier = a.substr(10); forward.keep = false; continue; }
             if (a.starts_with("--abi=")) { abi = a.substr(6); forward.keep = false; continue; }
             if (a == "--rootfs") { rootfs = true; continue; }
+            // --owner <json>: the instance's owner file as its owner wrote it (Luban for a root,
+            // convergence design §5.4), placed where the instance lives before what its template
+            // declares is installed.
+            if (a == "--owner" && i + 1 < argc) {
+                owner = nlohmann::json::parse(std::string(argv[++i]), nullptr, false);
+                if (!owner.is_object()) { usageError("--owner expects the owner file, a JSON object"); return 1; }
+                continue;
+            }
             if (a == "--dry-run") { dryRun = true; continue; }
             // What an archive carried (luban import): payloads and an index,
             // placed where this system is made before anything is fetched.
@@ -1369,6 +1378,10 @@ int run(int argc, char* argv[], EventStream& stream) {
             }
             return plan_from_(fromSpec, stream);
         }
+        // A root is its owner's to declare: --owner says so, --rootfs alone does not.
+        if (rootfs && owner.value("kind", std::string{}) != "rootfs")
+            return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
+                               std::format("luban new {}{}", name, fromSpec.empty() ? std::string{} : " --edition " + fromSpec));
         if (abi != "native" && abi != "linux") { usageError("--abi expects native or linux"); return 1; }
         const auto platformName = std::string(luban::subos::caps::platform_name());
         if (abi == "linux" && platformName == "linux") abi = "native";
@@ -1520,6 +1533,11 @@ int run(int argc, char* argv[], EventStream& stream) {
             ? new_from(name, {}, storage, imageSize, fromSpec, runtime, yesGiven, made)
             : create(name, {}, storage, imageSize, runtime, yesGiven, "-y", made);
         if (rc != 0) return rc;
+        if (owner.is_object() && !owner.empty())
+            if (auto placed = place_owner_file_(name, owner); !placed) {
+                stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = placed.error(), .recoverable = true});
+                return 1;
+            }
         if (auto r = declare_isolation_at_creation_(name, declared, fromSpec, stream); r != 0) return r;
         if (auto r = declare_root_at_creation_(name, rootfs, fromSpec, stream, domain); r != 0) return r;
         // The policy its template declares, and the proxy asked for here:
@@ -1832,7 +1850,6 @@ int run(int argc, char* argv[], EventStream& stream) {
         }
         return run_log_(argc, argv, stream, usageError);
     }
-    if (sub == "rollback") return run_rollback_(argc, argv, stream, usageError);
     if (sub == "upgrade") return run_upgrade_(argc, argv, stream, usageError, yesGiven);
     // A machine's boot entries and the images a machine boots are Luban's
     // (design §2): `luban boot`, `luban export`. Their implementation is here,
@@ -1842,9 +1859,9 @@ int run(int argc, char* argv[], EventStream& stream) {
     // (design §2): `luban boot`, `luban export`, which reach this
     // implementation through the plumbing names (cli.cpp says where the
     // user-facing spellings went).
-    if (sub == "__boot") return run_boot_(argc, argv, stream, usageError);
-    if (sub == "__check") return run_check_(argc, argv, stream, usageError);
     if (sub == "__domain-check") return run_domain_check_(argc, argv, stream, usageError);
+    if (sub == "__restore") return run_restore_(argc, argv, stream, usageError);
+    if (sub == "__owner-run") return run_owner_run_(argc, argv, stream, usageError);
     if (sub == "__export" || sub == "export") return run_export_(argc, argv, stream, usageError);
     if (sub == "diff") return run_diff_(argc, argv, stream, usageError);
     if (sub == "pack") return run_pack_(argc, argv, stream, usageError);

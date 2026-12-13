@@ -472,6 +472,19 @@ std::optional<int> run_domain_operation_(const std::string& name,
     std::span<const std::string> arguments, EventStream& stream);
 int declare_root_at_creation_(const std::string& name, bool rootfs, const std::string& from,
                               EventStream& stream, std::string_view domain = {});
+// `subos __restore <name> --content <N> | --record <N>`: the scope's packages as content generation
+// N recorded them (or, for a root generation made before content tables, its own record), made
+// the scope's again and N its current generation -- without presenting: its owner has already put
+// the presentation back (a root's rollback, convergence design §5.4).
+int run_restore_(int argc, char* argv[], EventStream& stream, const std::function<void(std::string_view)>& usageError);
+// `subos __owner-run <name> -- <program> [args...]`: a program of this home's bin/ run where the
+// instance lives (its domain's namespace, when it has one): what its owner does to it there.
+int run_owner_run_(int argc, char* argv[], EventStream& stream, const std::function<void(std::string_view)>& usageError);
+// A root's or a machine's operation, said as its owner's (`subos.luban_tier`): the luban command
+// that does it. Returns the exit code, 1.
+int luban_tier_(EventStream& stream, std::string what, std::string command);
+// The owner file `subos new --owner` handed over, placed where the instance lives.
+std::expected<void, std::string> place_owner_file_(const std::string& name, const nlohmann::json& owner);
 // Whether a root of what `manifest` declares (its `abi`) can be made here;
 // the reason when not (Luban design §A5). Asked before anything is fetched.
 std::optional<std::string> root_abi_refusal_(const nlohmann::json& manifest);
@@ -490,12 +503,9 @@ int run_broker_serve_(int argc, char* argv[], const UsageError& usageError);
 int run_ps_(int argc, char* argv[], EventStream& stream);
 int run_log_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 // src/core/subos/root/root_cmd.cpp: the root projection's commands.
-int run_rollback_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& usageError, bool yes);
 // src/core/subos/configure.cpp: a policy package, read and locked (installed when absent).
 std::expected<luban::subos::policy::Policy, std::pair<int, std::string>> select_policy_package_(const std::string& ref, bool upgrade);
-int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
-int run_check_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_diff_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);

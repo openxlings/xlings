@@ -24,7 +24,12 @@ std::expected<nlohmann::json, std::string> table(const fs::path& home, std::stri
             if (auto v = info->second.versions.find(version); v != info->second.versions.end())
                 entry["path"] = v->second.path;
         out["programs"][target] = std::move(entry);
-        out["workspace"][target] = version;
+    }
+    // The scope's own record of its packages, as its state file keeps it: what a restore of this
+    // generation writes back (`subos __restore`).
+    if (auto text = luban::platform::read_file(scope_dir / ".xlings.json")) {
+        auto doc = nlohmann::json::parse(*text, nullptr, false);
+        if (doc.is_object() && doc.contains("workspace")) out["workspace"] = doc["workspace"];
     }
     out["links"] = luban::subos::rootfs::to_json(subos_root::inputs(home, scope_dir, workspace, db));
     auto kind = subos_root::read_kind(home, instance);

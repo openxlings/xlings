@@ -212,119 +212,6 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
     return in;
 }
 
-std::expected<bool, std::string> refresh_cache(const fs::path& home, std::string_view name) {
-    const auto tree = tree_of(home, name);
-    if (tree == "/")
-        return luban::subos::library_cache::refresh(tree, {home}, name);
-    std::error_code ec;
-    if (!fs::exists(rf::presented_usr(tree) / "bin/ldconfig", ec)) {
-        if (ec)
-            return std::unexpected("cannot inspect root ldconfig: " + ec.message());
-        return false;
-    }
-    auto scope = store_closure::read_scope(home, std::string(name), tree);
-    if (!scope)
-        return std::unexpected(scope.error());
-    auto plan = store_closure::view_plan(*scope);
-    if (!plan)
-        return std::unexpected(plan.error());
-    auto view = luban::subos::root_view::prepare(*plan);
-    if (!view)
-        return std::unexpected(view.error());
-    const auto result = luban::subos::library_cache::refresh(tree, {home}, name, (*view)->bindings());
-    (*view)->close();
-    return result;
-}
-
-std::optional<std::expected<Refreshed, std::string>>
-refresh(const fs::path& home, std::string_view name, const fs::path& subos_dir,
-        const xvm::Workspace& workspace, const xvm::VersionDB& db, std::string_view reason) {
-    auto kind = read_kind(home, name);
-    if (!kind) return std::unexpected(kind.error());
-    if (*kind != rl::Kind::Rootfs) return std::nullopt;
-    if (auto role = read_role(home, name); !role) return std::unexpected(role.error());
-    Refreshed out;
-    const auto plan = rf::plan(inputs(home, subos_dir, workspace, db));
-    out.conflicts = plan.conflicts.size();
-    const auto before = rf::current(subos_dir);
-    auto gen = rf::commit(subos_dir, plan, reason);
-    if (!gen) return std::unexpected(gen.error());
-    out.generation = *gen;
-    out.changed = !before || *before != *gen;
-    // What it was built from, for a rollback to restore (best effort: a
-    // generation without it is rolled back to its root only, and says so).
-    if (auto doc = read_json(subos_dir / ".xlings.json"); doc && doc->contains("workspace")) {
-        try {
-            const auto record = subos_dir / "generations" / std::format("{}.workspace.json", *gen);
-            fs::create_directories(record.parent_path());
-            luban::platform::write_file_atomic(record.string(),
-                                        nlohmann::json{{"format", 1}, {"workspace", (*doc)["workspace"]}}.dump() + "\n");
-        } catch (...) {}
-    }
-
-    const auto failed = [&](std::string error) -> std::expected<Refreshed, std::string> {
-        if (before && out.changed) {
-            if (auto restored = rf::switch_to(subos_dir, *before, rf::Flush::Durable, rf::Verify::Tree); !restored)
-                error += "; cannot restore prior generation: " + restored.error();
-        }
-        return std::unexpected(std::move(error));
-    };
-
-    // The machine state of the root this SubOS is: the instance's own tree,
-    // or `/` when it is the running host.
-    try {
-        const auto tree = tree_of(home, name);
-        if (tree != "/") {
-            if (auto laid = rf::lay_out(tree, rf::usr_of(subos_dir), home); !laid)
-                return failed(laid.error());
-        } else if (out.changed) {
-            // The running machine's /usr is the generation mounted: the new one
-            // is mounted over it, so what starts from now on sees it.
-            if (auto mounted = rf::mount_usr("/", subos_dir); !mounted)
-                return failed("its /usr: " + mounted.error());
-        }
-        const auto usr = rf::usr_of(subos_dir);
-        auto etc = luban::subos::root_etc::fill_machine_etc(tree / "etc", subos_dir);
-        if (!etc) return failed("machine /etc " + (tree / "etc").string() + ": " + etc.error());
-        out.etc_added = std::move(*etc);
-        auto users = luban::subos::root_etc::apply_sysusers(tree / "etc", usr);
-        if (!users) return failed("machine /etc " + (tree / "etc").string() + ": " + users.error());
-        out.users_added = std::move(*users);
-        if (auto written = luban::subos::root_etc::ensure_prompt_script(tree / "etc"); !written)
-            return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
-        else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
-        if (auto written = luban::subos::root_etc::ensure_user_layer_scripts(tree / "etc"); !written)
-            return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
-        else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
-        if (auto written = luban::subos::root_etc::ensure_sudoers(tree / "etc"); !written)
-            return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
-        else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
-        if (auto written = luban::subos::root_etc::ensure_machine_id(tree / "etc"); !written)
-            return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
-        else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
-        if (auto cache = refresh_cache(home, name); !cache)
-            return failed(cache.error());
-    } catch (const std::exception& error) {
-        return failed(error.what());
-    }
-    // Retention (design part 3 §7.1): the newest kKeepGenerations besides the
-    // current one; what only the pruned ones held is released.
-    if (out.changed && !rf::prune(subos_dir, rf::kKeepGenerations).empty()) {
-        (void)xim::retention::release();
-        // The records of generations no longer kept go with them.
-        std::error_code ec;
-        const auto kept = rf::generations(subos_dir);
-        for (const auto& entry : fs::directory_iterator(subos_dir / "generations", ec)) {
-            int n = 0;
-            const auto stem = entry.path().filename().string();
-            if (!stem.ends_with(".workspace.json")) continue;
-            std::from_chars(stem.data(), stem.data() + stem.size(), n);
-            if (std::ranges::find(kept, n) == kept.end()) fs::remove(entry.path(), ec);
-        }
-    }
-    return out;
-}
-
 std::expected<bool, std::string> restore_packages(const fs::path& home, std::string_view name, int generation) {
     const auto dir = luban::subos::HomeView{home}.instance(name);
     const auto record = dir / "generations" / std::format("{}.workspace.json", generation);
@@ -343,19 +230,6 @@ std::expected<bool, std::string> restore_packages(const fs::path& home, std::str
         return std::unexpected(e.what());
     }
     return true;
-}
-
-std::optional<std::expected<Refreshed, std::string>>
-refresh(const fs::path& home, std::string_view name, std::string_view reason) {
-    auto kind = read_kind(home, name);
-    if (!kind) return std::unexpected(kind.error());
-    if (*kind != rl::Kind::Rootfs) return std::nullopt;
-    const auto dir = luban::subos::HomeView{home}.instance(name);
-    xvm::Workspace ws;
-    for (auto& snap : profile::load_subos_snapshots(home))
-        if (snap.name == name) ws = snap.workspace.active;
-    const auto db = Config::versions();
-    return refresh(home, name, dir, ws, db, reason);
 }
 
 }  // namespace xlings::subos_root

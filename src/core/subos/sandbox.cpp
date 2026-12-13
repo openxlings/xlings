@@ -661,13 +661,6 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             return kFail;
         }
         if (!preset && !luban::subos::policy_store::has_file(home, name)) preset = luban::subos::policy::Preset::Dev;
-        if (auto r = subos_root::refresh(p.homeDir, name, "enter"); r && !*r) {
-            stream.emit(ErrorEvent{ .code = ErrorCode::Internal,
-                                    .message = "the root of '" + name + "' could not be prepared: "
-                                               + r->error(),
-                                    .recoverable = false });
-            return kFail;
-        }
     }
 
     // What this instance may do: its policy file, a stricter preset named on
