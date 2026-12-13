@@ -37,7 +37,11 @@ try {
   # rename too, which a real running image does not, so it would fail this even
   # when the fix is correct. Running the binary is the only faithful version.
   Push-Location $bin.Directory.Parent.FullName
-  try { $selfUpdate = & $installed self install 2>&1 | Out-String } finally { Pop-Location }
+  # A warning the program writes to stderr (running as an administrator is one) is output, not an
+  # error of this script: `2>&1` under "Stop" turns each stderr line into a terminating one.
+  $stopped = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { $selfUpdate = & $installed self install 2>&1 | Out-String } finally { $ErrorActionPreference = $stopped; Pop-Location }
   if ($LASTEXITCODE -ne 0) {
     Write-Host $selfUpdate
     throw "self install over the running binary failed (issue #473)"
