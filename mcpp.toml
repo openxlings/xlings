@@ -208,14 +208,14 @@ libs     = { path = "modules/libs" }
 runtime  = { path = "modules/runtime" }
 platform = { path = "modules/platform" }
 home     = { path = "modules/home" }
-i18n     = { path = "modules/i18n" }
+xlings.i18n     = { path = "modules/i18n" }
 ui       = { path = "modules/ui" }
 luban.climodel = { path = "base/libs/climodel" }
 luban.guard    = { path = "base/libs/guard" }      # asking before what cannot be undone
 luban.journal  = { path = "base/libs/journal" }    # one event model, one journal
 luban.subos    = { path = "base/subos" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
 luban.diag     = { path = "base/libs/diag" }       # one problem, one object: its text and record
-subos    = { path = "modules/subos" }
+xlings.subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
 carrier  = { path = "modules/carrier" }
 image    = { path = "modules/image" }

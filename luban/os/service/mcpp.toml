@@ -14,12 +14,12 @@ kind = "lib"
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 luban-compat = { path = "../compat" }
-i18n     = { path = "../../../modules/i18n" }
+xlings.i18n     = { path = "../../../modules/i18n" }
 libs     = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }
 runtime  = { path = "../../../modules/runtime" }
 luban.journal = { path = "../../../base/libs/journal" }
-subos    = { path = "../../../modules/subos" }
+xlings.subos    = { path = "../../../modules/subos" }
 luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)
 image    = { path = "../../../modules/image" }
 carrier  = { path = "../../../modules/carrier" }

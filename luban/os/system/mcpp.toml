@@ -16,5 +16,5 @@ kind = "lib"
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 libs     = { path = "../../../modules/libs" }
 platform = { path = "../../../modules/platform" }
-subos    = { path = "../../../modules/subos" }
+xlings.subos    = { path = "../../../modules/subos" }
 luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)

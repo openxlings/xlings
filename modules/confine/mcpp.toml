@@ -22,4 +22,4 @@ kind = "lib"
 libs     = { path = "../libs" }
 platform = { path = "../platform" }
 runtime  = { path = "../runtime" }
-subos    = { path = "../subos" }
+xlings.subos    = { path = "../subos" }
