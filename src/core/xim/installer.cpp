@@ -345,7 +345,15 @@ normalize_xpkg_registration_plan(
                 : std::string{},
             .fileSrc = kind == "files" ? operation.src : std::string{},
             .fileDst = kind == "files" ? operation.dst : std::string{},
+            .file = kind == "program" ? operation.file : std::string{},
+            .format = kind == "program" ? operation.format : std::string{},
+            .runner = kind == "program" ? operation.runner : std::string{},
         };
+        // The formats this program runs, as its package declares them.
+        if (kind == "program")
+            for (const auto& [format, command] : node.runs)
+                if (command.first == operation.name)
+                    registrationNode.runs[format] = {.program = command.first, .command = command.second};
         auto exactVersion =
             normalizeVersion(rawVersion, index, operation.name);
         if (!exactVersion) {
@@ -2036,7 +2044,7 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
         auto workspace = home::read_json_for_update(workspacePath);
         if (!versions || !workspace ||
             versions->value("versions", nlohmann::json::object()) !=
-                xvm::versions_to_json(Config::scope_versions()))
+                xvm::versions_to_record(Config::scope_versions(), Config::paths().homeDir.string()))
             throw std::runtime_error("version metadata was not saved");
         const auto persisted = xvm::subos_workspace_from_json(workspace->at("workspace"));
         if (persisted.active != Config::workspace() ||
@@ -2550,7 +2558,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         auto workspace = home::read_json_for_update(workspacePath);
         if (!versions || !workspace ||
             versions->value("versions", nlohmann::json::object()) !=
-                xvm::versions_to_json(Config::scope_versions()))
+                xvm::versions_to_record(Config::scope_versions(), Config::paths().homeDir.string()))
             throw std::runtime_error("version metadata was not saved");
         const auto persisted = xvm::subos_workspace_from_json(workspace->at("workspace"));
         if (persisted.active != Config::workspace() ||

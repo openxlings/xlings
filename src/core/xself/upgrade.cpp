@@ -76,7 +76,7 @@ std::vector<std::pair<fs::path, std::string>> runtime_declarations_to_bring_(con
 }  // namespace
 
 std::span<const home::format::Step> format_steps() {
-    static const std::array<home::format::Step, 3> value{{
+    static const std::array<home::format::Step, 4> value{{
         // The directories and the marker every home of this layout has
         // (ensure_home_layout, idempotent): a home an older client made lacks
         // the newer ones.
@@ -139,6 +139,29 @@ std::span<const home::format::Step> format_steps() {
                                      dir.filename().string(), served, was);
              }
              return said;
+         }},
+        // A registration names its payload by identity (design 2026-12-11 §5.5): the home's
+        // records written by a path in its store are brought forward once; a project's are at
+        // its first write. Not a layout change: `path` stays beside it in `${XLINGS_HOME}` form,
+        // which every released client reads (V9, V16).
+        {"record-identity",
+         [](const fs::path& h) {
+             auto doc = home::read_json_for_update(h / ".xlings.json");
+             return doc && doc->contains("versions") && xvm::record_names_paths((*doc)["versions"], h.string());
+         },
+         [](const fs::path& h) -> std::expected<std::string, std::string> {
+             const auto path = h / ".xlings.json";
+             auto doc = home::read_json_for_update(path);
+             if (!doc) return std::unexpected(doc.error());
+             if (!doc->contains("versions")) return std::string("no registrations");
+             const auto db = xvm::versions_from_record((*doc)["versions"], h.string());
+             (*doc)["versions"] = xvm::versions_to_record(db, h.string());
+             try {
+                 luban::platform::write_file_atomic(path.string(), doc->dump(2));
+             } catch (const std::exception& e) {
+                 return std::unexpected(path.string() + ": " + e.what());
+             }
+             return std::string("the home's registrations name their payload by identity");
          }},
     }};
     return value;

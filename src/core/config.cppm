@@ -329,6 +329,7 @@ private:
     std::filesystem::path projectDeclaration_;
     view::Base projectBase_;
     nlohmann::json projectDeclaredVars_ = nlohmann::json::object();
+    std::map<std::string, std::string> projectDeclaredRunners_;
     std::string projectDeclarationError_;
     // The home's xlings.toml (XT-3): its settings in .xlings.json's shape, or why it cannot be used.
     std::filesystem::path homeDeclaration_;
@@ -345,6 +346,7 @@ private:
     struct EnvironmentDeclaration {
         std::filesystem::path file;
         xvm::Workspace workspace;
+        std::map<std::string, std::string> runners;
         std::string error;
     };
     std::map<std::string, EnvironmentDeclaration> environmentDeclarations_;
@@ -917,6 +919,10 @@ public:
     // The project declaration's [vars] as written (design 2026-12-11 §5.7): what `xlings install`
     // takes; a program runs with what the last install took.
     [[nodiscard]] static const nlohmann::json& project_declared_vars();
+    // The format table the scope configures (`[runners]` of xlings.toml, design 2026-12-11 §7.4): a
+    // format to `native` or to its runner's package and version; the project's over its
+    // environment's over the home's.
+    [[nodiscard]] static std::map<std::string, std::string> runners();
     // The version the declaration of this command's scope pins `target` to -- the project's, or
     // outside a project the environment's (XT-3, XT-7): a selection of another would not take
     // effect.

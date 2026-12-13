@@ -626,7 +626,7 @@ std::vector<xvm::ProjectContribution> project_contributions() {
         xvm::VersionDB db;
         if (auto it = state.find("versions");
             it != state.end() && it->is_object()) {
-            db = xvm::versions_from_json(*it);
+            db = xvm::versions_from_record(*it, Config::paths().homeDir.string());
         }
         xvm::Workspace active;
         if (auto it = state.find("workspace");

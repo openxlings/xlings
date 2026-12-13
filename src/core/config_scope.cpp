@@ -116,6 +116,10 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
         json = std::move(declared->settings);
         projectBase_ = declared->base;
         projectDeclaredVars_ = json.value("vars", nlohmann::json::object());
+        projectDeclaredRunners_.clear();
+        if (const auto r = json.find("runners"); r != json.end() && r->is_object())
+            for (auto it = r->begin(); it != r->end(); ++it)
+                if (it.value().is_string()) projectDeclaredRunners_[it.key()] = it.value().get<std::string>();
         projectDeclaration_ = toml;
     } else {
         auto cfg = view::ProjectPlace{dir}.legacy_declaration();
@@ -180,9 +184,9 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
 
             if (hasProjectStateJson && projectStateJson.contains("versions") &&
                 projectStateJson["versions"].is_object()) {
-                projectVersions_ = xvm::versions_from_json(projectStateJson["versions"]);
+                projectVersions_ = xvm::versions_from_record(projectStateJson["versions"], paths_.homeDir.string());
             } else if (json.contains("versions") && json["versions"].is_object()) {
-                projectVersions_ = xvm::versions_from_json(json["versions"]);
+                projectVersions_ = xvm::versions_from_record(json["versions"], paths_.homeDir.string());
             }
 
             if (!projectSubosName_.empty()) {
@@ -509,6 +513,19 @@ void Config::load_project_config_() {
     return it->second;
 }
 
+[[nodiscard]] std::map<std::string, std::string> Config::runners() {
+    auto& self = instance_();
+    std::map<std::string, std::string> out;
+    if (const auto r = self.homeDeclared_.find("runners"); r != self.homeDeclared_.end() && r->is_object())
+        for (auto it = r->begin(); it != r->end(); ++it)
+            if (it.value().is_string()) out[it.key()] = it.value().get<std::string>();
+    if (const auto env = self.environment_layer_())
+        for (const auto& [format, runner] : self.environment_declaration_(env->dir).runners) out[format] = runner;
+    if (self.acts_on_project_())
+        for (const auto& [format, runner] : self.projectDeclaredRunners_) out[format] = runner;
+    return out;
+}
+
 [[nodiscard]] const std::string& Config::project_declaration_error() { return instance_().projectDeclarationError_; }
 
 [[nodiscard]] std::optional<Config::DeclarationError> Config::environment_declaration_error(
@@ -534,8 +551,12 @@ void Config::load_project_config_() {
     std::error_code ec;
     if (const auto file = view::environment_declaration(environment); std::filesystem::is_regular_file(file, ec)) {
         out.file = file;
-        if (auto d = view::read(file, view::Declares::Environment))
+        if (auto d = view::read(file, view::Declares::Environment)) {
             out.workspace = xvm::workspace_from_json(d->settings["workspace"]);
+            if (const auto r = d->settings.find("runners"); r != d->settings.end() && r->is_object())
+                for (auto it = r->begin(); it != r->end(); ++it)
+                    if (it.value().is_string()) out.runners[it.key()] = it.value().get<std::string>();
+        }
         else
             out.error = d.error();
     }

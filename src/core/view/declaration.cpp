@@ -29,8 +29,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 9> kOwn{{
 // Sections of the declaration chapter this xlings does not apply yet. Read and ignored, each
 // would change what a program sees without saying so ([isolation]: it would run unconfined), so
 // a file that writes one is not read (XT-23).
-constexpr std::array<std::pair<std::string_view, std::string_view>, 2> kNotYet{{
-    {"runners", "a format's runner is selected per scope"},
+constexpr std::array<std::pair<std::string_view, std::string_view>, 1> kNotYet{{
     {"isolation", "a declared isolation starts every program confined"},
 }};
 
@@ -178,6 +177,22 @@ std::expected<Declaration, std::string> read(const fs::path& file, Declares of) 
                                                        where_(file, v), name.str()));
             }
             d.settings["vars"] = to_json_(value);
+            continue;
+        }
+        // A format's runner (design 2026-12-11 §7.4): `native`, or a package with an optional
+        // version; its command is the installed package's own declaration, never the scope's.
+        if (k == "runners") {
+            const auto* table = value.as_table();
+            if (!table) return std::unexpected(std::format("{}: [runners] is a table of formats", where_(file, value)));
+            for (auto&& [format, runner] : *table) {
+                const auto named = runner.value<std::string>();
+                if (!runner.is_string() || !named || named->empty()
+                    || named->find_first_of(" \t") != std::string::npos)
+                    return std::unexpected(std::format(
+                        "{}: {} is `native` or a runner's package and version (\"xim:okrun@0.8.0\"); its command is "
+                        "the package's own", where_(file, runner), format.str()));
+            }
+            d.settings["runners"] = to_json_(value);
             continue;
         }
         if (const auto own = std::ranges::find(kOwn, k, &std::pair<std::string_view, std::string_view>::first);

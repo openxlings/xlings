@@ -56,13 +56,7 @@ hosts    = ["windows"]
 item   = "OPENKAL-COEXIST"
 reason = "planned: lands at checkpoint XC8 -- the okb lane runs xlings through openkal beside the native packages it starts"
 
-[[ledger.requirements.waiver]]
-item   = "SCOPE-FOREIGN-RECORD"
-reason = "planned: lands at checkpoint XC7"
 
-[[ledger.requirements.waiver]]
-item   = "RECORD-IDENTITY-MIGRATION"
-reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
 item   = "ENV-SANDBOX-DECLARED"
@@ -72,33 +66,15 @@ reason = "planned: lands at checkpoint XC6"
 item   = "ENV-SANDBOX-UNAVAILABLE"
 reason = "planned: lands at checkpoint XC6"
 
-[[ledger.requirements.waiver]]
-item   = "RUNNER-SCOPE-CONFIG"
-reason = "planned: lands at checkpoint XC7"
 
-[[ledger.requirements.waiver]]
-item   = "RUNNER-RESOLVE"
-reason = "planned: lands at checkpoint XC7"
 
-[[ledger.requirements.waiver]]
-item   = "FORMAT-FULL-NAME"
-reason = "planned: lands at checkpoint XC7"
 
-[[ledger.requirements.waiver]]
-item   = "BROKER-SAME-DECIDE"
-reason = "planned: lands at checkpoint XC5"
 
 [[ledger.requirements.waiver]]
 item   = "ENV-LAYER-ONLY"
 reason = "planned: lands at checkpoint XC6"
 
-[[ledger.requirements.waiver]]
-item   = "FORMAT-NATIVE-REGISTER"
-reason = "planned: lands at checkpoint XC7"
 
-[[ledger.requirements.waiver]]
-item   = "VIEW-KERNEL-EQ"
-reason = "planned: lands at checkpoint XC5 -- the carriers move to luban with the root tiers (convergence D82), and the requirement with them; its evidence is a guest kernel (WSL 2), which hosted runners do not have"
 
 # The sets CI runs (tests/README.md).
 # The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.

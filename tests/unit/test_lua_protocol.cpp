@@ -93,12 +93,19 @@ UTest LuaProtocol__PreservesResolvedDependenciesLogsAndDeferredScopeEffects{"Lua
                                 .dst = "usr/share/data",
                                 .args = {"a b"},
                                 .envs = {{"MODE", "value"}}});
+    response.xvm_ops.front().file = "lib/${arch}/tool.oke";
+    response.xvm_ops.front().format = "ok";
+    response.xvm_ops.front().runner = "xim:okrun>=0.7.1";
     response.install_requests = {{.op = "install", .target = "fixture:extra@1"}};
     const auto answer = protocol::response(protocol::encode(response));
     expect(fatal(eq(answer.xvm_ops.size(), 1u)));
     expect(eq(answer.xvm_ops.front().binding, "suite@2.4"));
     expect(eq(answer.xvm_ops.front().args, (std::vector<std::string>{"a b"})));
     expect(eq(answer.xvm_ops.front().envs, response.xvm_ops.front().envs));
+    // A program's file, format and runner cross whole: a program read in the worker keeps how it starts.
+    expect(eq(answer.xvm_ops.front().file, "lib/${arch}/tool.oke"));
+    expect(eq(answer.xvm_ops.front().format, "ok"));
+    expect(eq(answer.xvm_ops.front().runner, "xim:okrun>=0.7.1"));
     expect(eq(answer.install_requests.front().target, "fixture:extra@1"));
     auto malformed = protocol::encode(response);
     malformed.erase("install_requests");

@@ -57,6 +57,7 @@ import luban.platform;
 import luban.platform.target;
 import luban.http;
 import xlings.core.xvm.db;
+import xlings.core.xvm.runner;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.lock;
 import xlings.core.xvm.commands;
@@ -3855,6 +3856,21 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         }
 
         addField(extraJson, "xpkg path", Config::display_path(storePath));
+
+        // How the active version starts (design 2026-12-11 §7.5): its format and the runner the
+        // scope resolves for it, and why -- or what is missing.
+        if (const auto* active = activeVer.empty() ? nullptr : xvm::get_vdata(db, target, activeVer);
+            active && !active->format.empty()) {
+            const auto table = Config::runners();
+            if (xvm::runner::native(active->format, table)) {
+                addField(extraJson, "format", active->format + " (native here)");
+            } else {
+                addField(extraJson, "format", active->format);
+                const auto chosen = xvm::runner::resolve(db, Config::effective_workspace(), table, active->format, active->runner);
+                addField(extraJson, "runner", chosen ? std::format("{}@{} ({})", (*chosen)->package, (*chosen)->version, (*chosen)->why)
+                                                     : chosen.error().message + (chosen.error().install.empty() ? "" : ": " + chosen.error().install));
+            }
+        }
 
         auto binDir = Config::global_subos_bin_dir();
         auto shimPath = binDir / target;

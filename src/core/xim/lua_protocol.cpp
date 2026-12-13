@@ -312,6 +312,9 @@ Json pack(const xpkg::XvmOp& v) {
     j["protocol"] = v.protocol;
     j["entry"] = v.entry;
     j["program"] = v.program;
+    j["file"] = v.file;
+    j["format"] = v.format;
+    j["runner"] = v.runner;
     return j;
 }
 xpkg::XvmOp unpack_XvmOp(const Json& j) {
@@ -336,6 +339,10 @@ xpkg::XvmOp unpack_XvmOp(const Json& j) {
     v.protocol = j.value("protocol", std::string{});
     v.entry = j.value("entry", std::string{});
     v.program = j.value("program", std::string{});
+    // A program's file, format and runner (libxpkg 0.0.70): absent from an op that has none.
+    v.file = j.value("file", std::string{});
+    v.format = j.value("format", std::string{});
+    v.runner = j.value("runner", std::string{});
     return v;
 }
 Json pack(const xpkg::InstallRequest& v) {

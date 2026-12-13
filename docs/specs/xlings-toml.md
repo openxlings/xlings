@@ -2,8 +2,9 @@
 
 > Status: in force from the release after 2026.12.5.3 for a project's file: `base`, `[workspace]`,
 > xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29);
-> for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]`,
-> `[runners]` and `[isolation]` are refused by name until the release that applies them (XT-23).
+> for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]` and
+> `[runners]` are applied (XC4, XC7); `[isolation]` is refused by name until the release that
+> applies it (XT-23).
 > In each layer the declaration comes before its selections (XT-5, XT-7, XT-15). Of XT-8, `info`
 > names the origin of the active version (`from`) and `list` marks a declared one (`declared`); the
 > doctor's clearing comes with the scope transaction (X3g). Implemented in `src/core/view`: the
@@ -101,6 +102,7 @@ ok = "xim:okrun@0.7.3"
 | Clause | Text | Case |
 |---|---|---|
 | XT-19 | A key is a program format, a value a package and a version condition in the `deps` syntax. The file selects a runner; it never brings a command (commands come only from an installed package's `runs`) | `RUNNER-SCOPE-CONFIG` |
+| XT-19a | A value `native` starts that format on the environment's kernel (the format table); `native` itself is the kernel's full name `<system>-<arch>` (`linux-x86_64`). A project's table is over its environment's, an environment's over the home's | `FORMAT-NATIVE-REGISTER`, `FORMAT-FULL-NAME` |
 
 ### `[isolation]`
 

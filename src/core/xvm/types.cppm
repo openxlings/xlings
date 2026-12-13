@@ -22,6 +22,16 @@ struct BindingIntegrityIssue {
     std::string path;
 };
 
+// A command a runner package declares for a format (`runs`, libxpkg 0.0.70; design 2026-12-11 §7.2):
+// `program` is one of the package's programs, `command` the argv with `${program}`, `${file}` and
+// `${argv0}` in its words. Recorded on that program's registration, so a runner is chosen from the
+// records alone.
+struct RunsCommand {
+    std::string program;
+    std::vector<std::string> command;
+    bool operator==(const RunsCommand&) const = default;
+};
+
 struct VData {
     std::string path;
     std::string sourceHome;  // borrowed registration provenance; empty means this home
@@ -43,6 +53,16 @@ struct VData {
     std::string fileSrc;
     std::string fileDst;
     std::vector<std::string> alias;
+
+    // How the program starts (design 2026-12-11 §7.2): `file` relative to the payload root, `${arch}`
+    // expanded by the client (empty: the registered program itself); `format` its program format
+    // (empty or `native`: the kernel's); `runner` the runner's package with an optional version
+    // condition in the deps grammar (`xim:okrun>=0.7.1`, `xim:okrun@0.7.3`).
+    std::string file;
+    std::string format;
+    std::string runner;
+    // The formats this program runs, when its package declares `runs` for it.
+    std::map<std::string, RunsCommand> runs;
 
     std::map<std::string, std::string> envs;
     std::optional<BindingGroupRef> bindingGroup;

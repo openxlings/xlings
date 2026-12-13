@@ -494,6 +494,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             // legitimately delegate its registration to a deferred install
             // (gcc on Windows hands off to mingw-w64).
             node.programs = pkg->programs;
+            for (const auto& [format, command] : pkg->runs) node.runs[format] = {command.program, command.command};
 
             DepKind rt_kind = (kind == DepKind::Build) ? DepKind::Build
                                                        : DepKind::Runtime;

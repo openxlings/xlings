@@ -770,6 +770,15 @@ nlohmann::json vdata_to_json(const VData& vdata) {
     if (!vdata.alias.empty()) {
         j["alias"] = vdata.alias;
     }
+    if (!vdata.file.empty()) j["file"] = vdata.file;
+    if (!vdata.format.empty()) j["format"] = vdata.format;
+    if (!vdata.runner.empty()) j["runner"] = vdata.runner;
+    if (!vdata.runs.empty()) {
+        auto runs = nlohmann::json::object();
+        for (const auto& [format, command] : vdata.runs)
+            runs[format] = {{"program", command.program}, {"command", command.command}};
+        j["runs"] = std::move(runs);
+    }
     if (!vdata.envs.empty()) {
         nlohmann::json envs_j = nlohmann::json::object();
         for (auto it = vdata.envs.begin(); it != vdata.envs.end(); ++it) {
@@ -892,6 +901,21 @@ VData vdata_from_json(const nlohmann::json& j) {
     if (j.contains("alias") && j["alias"].is_array()) {
         for (auto& a : j["alias"]) {
             if (a.is_string()) vdata.alias.push_back(a.get<std::string>());
+        }
+    }
+    for (const auto& [field, destination] : {std::pair<const char*, std::string*>{"file", &vdata.file},
+                                              {"format", &vdata.format}, {"runner", &vdata.runner}})
+        if (j.contains(field) && j[field].is_string()) *destination = j[field].get<std::string>();
+    if (j.contains("runs") && j["runs"].is_object()) {
+        for (auto it = j["runs"].begin(); it != j["runs"].end(); ++it) {
+            const auto& value = it.value();
+            if (!value.is_object() || !value.contains("program") || !value["program"].is_string()
+                || !value.contains("command") || !value["command"].is_array())
+                continue;
+            RunsCommand command{.program = value["program"].get<std::string>()};
+            for (const auto& word : value["command"])
+                if (word.is_string()) command.command.push_back(word.get<std::string>());
+            vdata.runs.emplace(it.key(), std::move(command));
         }
     }
     if (j.contains("envs") && j["envs"].is_object()) {
@@ -1162,6 +1186,168 @@ VersionDB versions_from_json(const nlohmann::json& j) {
         db[it.key()] = vinfo_from_json(it.value());
     }
     return db;
+}
+
+namespace {
+
+constexpr std::string_view kHomeMarker = "${XLINGS_HOME}";
+
+// `<store>/<version>` and the rest of a path beneath a store, read from its shape: the two
+// components after the last `data/xpkgs`.
+struct StorePlace {
+    std::string store;    // xim-x-gcc, or a primary index's bare name
+    std::string version;
+    std::string rest;     // beneath the payload root, generic; empty for the root
+};
+
+std::optional<StorePlace> store_place_(std::string_view text) {
+    const auto generic = std::filesystem::path(std::string(text)).lexically_normal().generic_string();
+    const auto at = generic.rfind("/data/xpkgs/");
+    if (at == std::string::npos) return std::nullopt;
+    std::string_view tail(generic);
+    tail.remove_prefix(at + std::string_view("/data/xpkgs/").size());
+    const auto first = tail.find('/');
+    if (first == std::string_view::npos || first == 0) return std::nullopt;
+    StorePlace place;
+    place.store = std::string(tail.substr(0, first));
+    tail.remove_prefix(first + 1);
+    const auto second = tail.find('/');
+    place.version = std::string(tail.substr(0, second));
+    if (second != std::string_view::npos) place.rest = std::string(tail.substr(second + 1));
+    while (!place.rest.empty() && place.rest.back() == '/') place.rest.pop_back();
+    if (place.version.empty() || place.version == "." || place.version == "..") return std::nullopt;
+    return place;
+}
+
+std::string home_prefix_(const std::string& home) {
+    return std::filesystem::path(home).lexically_normal().generic_string() + "/data/xpkgs/";
+}
+
+// A path of this home's store, by its place there.
+std::optional<StorePlace> home_place_(const std::string& path, const std::string& home) {
+    if (path.empty() || home.empty()) return std::nullopt;
+    const auto generic = std::filesystem::path(path).lexically_normal().generic_string();
+    if (!generic.starts_with(home_prefix_(home))) return std::nullopt;
+    return store_place_(generic);
+}
+
+std::string package_of_store_(std::string_view store) {
+    if (const auto sep = store.find("-x-"); sep != std::string_view::npos)
+        return std::string(store.substr(0, sep)) + ":" + std::string(store.substr(sep + 3));
+    return std::string(store);
+}
+
+std::string store_of_package_(std::string_view package) {
+    if (const auto colon = package.find(':'); colon != std::string_view::npos)
+        return std::string(package.substr(0, colon)) + "-x-" + std::string(package.substr(colon + 1));
+    return std::string(package);
+}
+
+std::string join_(std::string_view base, const StorePlace& place) {
+    std::string out(base);
+    out += place.store;
+    out += '/';
+    out += place.version;
+    if (!place.rest.empty()) { out += '/'; out += place.rest; }
+    return out;
+}
+
+// A directory field as this home reads it: the marker expanded, another home's store re-rooted here.
+std::string read_place_(const std::string& path, const std::string& home, bool borrowed) {
+    if (path.empty() || home.empty()) return path;
+    if (path.starts_with(kHomeMarker)) return expand_path(path, home);
+    if (borrowed || home_place_(path, home)) return path;
+    if (auto place = store_place_(path)) return join_(home_prefix_(home), *place);
+    return path;
+}
+
+}  // namespace
+
+nlohmann::json versions_to_record(const VersionDB& db, const std::string& home) {
+    auto j = versions_to_json(db);
+    for (const auto& [target, info] : db) {
+        auto& versions = j[target]["versions"];
+        for (const auto& [version, data] : info.versions) {
+            if (!data.sourceHome.empty()) continue;
+            auto& entry = versions[version];
+            if (auto place = home_place_(data.path, home)) {
+                entry["payload"] = {{"package", package_of_store_(place->store)},
+                                    {"version", place->version},
+                                    {"store", "home"}};
+                if (!place->rest.empty()) entry["dir"] = place->rest;
+                else entry.erase("dir");
+                // Derived from the identity at every write, for the clients before this one.
+                entry["path"] = join_(home_prefix_(home), *place);
+            }
+            // Said by reading it, never kept: a record put right by hand is read as right.
+            if (auto issues = entry.find("bindingIntegrityIssues"); issues != entry.end() && issues->is_array()) {
+                auto kept = nlohmann::json::array();
+                for (const auto& issue : *issues)
+                    if (!issue.is_object() || issue.value("code", std::string()) != "payload-identity-unreadable")
+                        kept.push_back(issue);
+                if (kept.empty()) entry.erase("bindingIntegrityIssues");
+                else entry["bindingIntegrityIssues"] = std::move(kept);
+            }
+        }
+    }
+    return j;
+}
+
+VersionDB versions_from_record(const nlohmann::json& j, const std::string& home) {
+    VersionDB db;
+    if (!j.is_object()) return db;
+    for (auto it = j.begin(); it != j.end(); ++it) {
+        auto info = vinfo_from_json(it.value());
+        const auto* versions = it.value().is_object() && it.value().contains("versions")
+                                   ? &it.value()["versions"] : nullptr;
+        for (auto& [version, data] : info.versions) {
+            const nlohmann::json* entry = versions && versions->contains(version) ? &(*versions)[version] : nullptr;
+            const bool borrowed = !data.sourceHome.empty();
+            if (entry && entry->is_object() && entry->contains("payload") && !borrowed) {
+                const auto& payload = (*entry)["payload"];
+                const bool readable = payload.is_object() && payload.value("store", std::string()) == "home"
+                    && payload.contains("package") && payload["package"].is_string()
+                    && !payload["package"].get_ref<const std::string&>().empty()
+                    && payload.contains("version") && payload["version"].is_string()
+                    && !payload["version"].get_ref<const std::string&>().empty()
+                    && (!entry->contains("dir") || (*entry)["dir"].is_string());
+                if (readable) {
+                    StorePlace place{store_of_package_(payload["package"].get<std::string>()),
+                                     payload["version"].get<std::string>(),
+                                     entry->value("dir", std::string())};
+                    data.path = home.empty() ? join_(std::string(kHomeMarker) + "/data/xpkgs/", place)
+                                             : join_(home_prefix_(home), place);
+                } else {
+                    // Its text is kept and written back; doctor names it with its fix.
+                    data.path.clear();
+                    data.bindingUnreadable["payload"] = payload.dump();
+                    if (entry->contains("dir")) data.bindingUnreadable["dir"] = (*entry)["dir"].dump();
+                    data.bindingIntegrityIssues.push_back({.code = "payload-identity-unreadable", .path = "/payload"});
+                }
+            } else {
+                data.path = read_place_(data.path, home, borrowed);
+            }
+            data.includedir = read_place_(data.includedir, home, borrowed);
+            data.libdir = read_place_(data.libdir, home, borrowed);
+        }
+        db[it.key()] = std::move(info);
+    }
+    return db;
+}
+
+bool record_names_paths(const nlohmann::json& versions, const std::string& home) {
+    if (!versions.is_object()) return false;
+    for (auto it = versions.begin(); it != versions.end(); ++it) {
+        const auto& info = it.value();
+        if (!info.is_object() || !info.contains("versions") || !info["versions"].is_object()) continue;
+        const auto& entries = info["versions"];
+        for (auto e = entries.begin(); e != entries.end(); ++e) {
+            const auto& entry = e.value();
+            if (!entry.is_object() || entry.contains("payload") || entry.contains("layer")) continue;
+            if (home_place_(entry.value("path", std::string()), home)) return true;
+        }
+    }
+    return false;
 }
 
 nlohmann::json program_index_to_json(const VersionDB& db) {

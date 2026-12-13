@@ -25,6 +25,11 @@ struct RegistrationNode {
     std::string fileDst;
     std::vector<std::string> alias;
     std::map<std::string, std::string> envs;
+    // How the program starts and what it runs (VData).
+    std::string file;
+    std::string format;
+    std::string runner;
+    std::map<std::string, RunsCommand> runs;
     std::optional<RegistrationBinding> binding;
     // Is there actually a command behind this name?
     //

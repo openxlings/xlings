@@ -902,7 +902,7 @@ void Config::ensure_global_versions_() {
     // file when the home has one, else the home config's `versions` field,
     // and never "unreadable" mistaken for "empty".
     if (auto root = load_versions_json(paths_.homeDir)) {
-        globalVersions_ = xvm::versions_from_json(*root);
+        globalVersions_ = xvm::versions_from_record(*root, paths_.homeDir.string());
     } else {
         log::debug("config: versions unreadable in {}; treating as empty",
                    paths_.homeDir.string());
@@ -1520,7 +1520,7 @@ void Config::save_versions() {
     nlohmann::json json = std::move(*read);
 
     auto& versions = useGlobal ? self.globalVersions_ : self.projectVersions_;
-    json["versions"] = xvm::versions_to_json(versions);
+    json["versions"] = xvm::versions_to_record(versions, self.paths_.homeDir.string());
 
     if (useGlobal) {
         // The program-name index the cheap home-config capture answers
@@ -1558,7 +1558,7 @@ void Config::save_versions() {
             wrapper["format"] = 1;
             wrapper["stamp"] =
                 xlings::versions_db_stamp(stamp->first, stamp->second);
-            wrapper["versions"] = xvm::versions_to_json(versions);
+            wrapper["versions"] = xvm::versions_to_record(versions, self.paths_.homeDir.string());
             try {
                 luban::platform::write_file_atomic(dbPath.string(), wrapper.dump(2));
             } catch (const std::exception& e) {

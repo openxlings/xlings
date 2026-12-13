@@ -82,6 +82,7 @@ work.
 | a recipe's format | `spec` ([the xpkg format](xpkg.md) §2): 1, 2, 3 (libxpkg 0.0.68) | refuses that package alone, naming the update that reads it; the command fails when it was asked for |
 | a recipe | `revision` and `floor` per version ([the xpkg format](xpkg.md) §4.3) | — a changed revision reconfigures every scope on its next install; an installed payload at or above `floor` stays usable (2026.10.17.1) |
 | the version records | `data/versions.json` stamped against the home config | falls back to the home config's field (the source every client writes) |
+| a registration's identity (2026.12) | `payload` (package, version, store) and `dir` beside the derived `path` | reads `path`, which every write derives from the identity; runs, lists and switches the home unchanged (measured with 2026.12.5.2) |
 | the runtime indirection (2026.10.15) | `<home>/abi` -> `abi.gen/<n>`, `abi.json`, the record's `source: "scope"` | a payload bound through it runs on any client (its loader is an ordinary path); an older client rebinds such a package by path when it reinstalls it, which is still correct for that home |
 | a Luban system in the system domain (2026.10.15) | its control record's `prefix_domain` | an older `luban` lists it without its edition; `xlings subos` routes it through the domain as before |
 | administrator steps (2026.10.15) | `state/admin-steps.json` | ignored: the steps stay until a client that knows them runs `self doctor --fix` |
@@ -131,6 +132,19 @@ For a script or a CI job that calls xlings:
 - in recipes of spec 1 and 2, `fs.symlink` and `fs.remove` raise when not
   done, and `fs.remove` removes a whole tree;
 - `docs/specs/xpkg-manifest-v1.md` is replaced by [the xpkg format](xpkg.md).
+
+What moves forward on its own, without a layout change (2026.12): a
+registration names its payload by identity -- the store (`home`), the package
+and the version -- and the directory beneath the payload root; the path written
+beside it is derived from the identity at every write and read only by older
+clients. A record from before is read as an identity: a path in this home's
+store, one in another home's store (resolved to this home's store, or an
+ordinary "needs install" when it is not there), or a host program's path, kept
+as it is. The home's records are brought forward once (the home step
+`record-identity`); a project's at its first write. An identity that cannot be
+read is kept as written and named by `xlings self doctor`
+(`payload-identity-unreadable`) with its fix: reinstall the package, or discard
+the record with `--reset-metadata`.
 
 What moves forward on its own: a SubOS whose declaration an older client left
 naming a version its store lacks, while its view serves another, is brought to

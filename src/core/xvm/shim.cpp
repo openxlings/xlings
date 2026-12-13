@@ -13,6 +13,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.errors;
 import xlings.core.xvm.owner;
+import xlings.core.xvm.runner;
 import xlings.core.version_order;
 import luban.elfread;
 // For `project_contributions()` -- the one answer to "which project
@@ -867,6 +868,66 @@ std::optional<LddDelegation> ldd_delegation_(int argc, char* argv[]) {
     return d;
 }
 
+// The payload root a registration's path is beneath: `.../data/xpkgs/<package>/<version>`.
+std::filesystem::path payload_root_of_(const std::filesystem::path& path) {
+    std::filesystem::path root;
+    int after = -1;
+    for (const auto& part : path.lexically_normal()) {
+        if (after >= 2) break;
+        root /= part;
+        if (after >= 0) ++after;
+        else if (part == "xpkgs" && root.parent_path().filename() == "data") after = 0;
+    }
+    return after == 2 ? root : path;
+}
+
+// A program's `file` beneath its payload root, `${arch}` the kernel's (design 2026-12-11 §7.2);
+// empty when it names none (the registered program is its file).
+std::filesystem::path program_file_(const VData& vdata, const std::string& xlings_home) {
+    if (vdata.file.empty()) return {};
+    auto relative = vdata.file;
+    const auto host = runner::host_format();
+    const auto arch = host.substr(host.find('-') + 1);
+    for (auto at = relative.find("${arch}"); at != std::string::npos; at = relative.find("${arch}", at + arch.size()))
+        relative.replace(at, 7, arch);
+    return payload_root_of_(expand_path(vdata.path, xlings_home)) / relative;
+}
+
+// A program of `vdata.format`, started by its runner.
+int run_through_runner_(const std::string& program_name, const std::string& version, const VData& vdata,
+                        const Workspace& workspace, const std::map<std::string, std::string>& table,
+                        const std::string& xlings_home, int argc, char* argv[], int depth) {
+    const auto db = Config::versions();
+    auto chosen = runner::resolve(db, workspace, table, vdata.format, vdata.runner);
+    if (!chosen) {
+        log::error("xlings: {} {} is a program of format '{}': {}", program_name, version, vdata.format, chosen.error().message);
+        if (!chosen.error().install.empty()) log::error("  hint: {}", chosen.error().install);
+        return 1;
+    }
+    const auto& choice = **chosen;
+    const auto* runnerData = get_vdata(db, choice.target, choice.versionKey);
+    const auto runnerProgram = runnerData ? resolve_executable(choice.command.program, runnerData->path, xlings_home)
+                                          : std::filesystem::path{};
+    if (runnerProgram.empty()) {
+        log::error("xlings: {}'s runner {}@{} has no program '{}'", program_name, choice.package, choice.version,
+                   choice.command.program);
+        log::error("  hint: xlings install {}@{} --reconfig", choice.package, choice.version);
+        return 1;
+    }
+    auto file = program_file_(vdata, xlings_home);
+    if (file.empty()) file = resolve_executable(program_name, vdata.path, xlings_home);
+    if (file.empty() || !std::filesystem::exists(file)) {
+        log::error("xlings: {} {}'s file is not in its payload: {}", program_name, version, file.string());
+        log::error("  hint: xlings install {}@{} --reconfig", program_name, strip_namespace(version));
+        return 1;
+    }
+    log::debug("runner for {} ({}): {}@{}, {}", program_name, vdata.format, choice.package, choice.version, choice.why);
+    auto args = runner::command_line(choice.command, runnerProgram.string(), file.string(), program_name);
+    for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+    luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+    return become_or_run_(args, Config::display_path(runnerProgram), 1);
+}
+
 int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // Recursion guard: detect infinite shim re-invocation
     constexpr int MAX_SHIM_DEPTH = 8;
@@ -1504,7 +1565,14 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         }
     }
 
-    auto exe_path = resolve_executable(exec_name, vdata->path, xlings_home);
+    // A program of another format starts through its runner (design 2026-12-11 §7): the runner is
+    // chosen from the records and the scope's format table, its command from the runner package's
+    // own declaration.
+    if (const auto table = Config::runners(); !runner::native(vdata->format, table))
+        return run_through_runner_(program_name, resolved_version, *vdata, workspace, table, xlings_home, argc, argv, depth);
+
+    auto exe_path = program_file_(*vdata, xlings_home);
+    if (exe_path.empty()) exe_path = resolve_executable(exec_name, vdata->path, xlings_home);
     if (exe_path.empty() && !otherHome.home.empty()) {
         log::error("xlings: {} {} is recorded here by another home ({}), and this home does not have it",
                    program_name, resolved_version, otherHome.home.string());

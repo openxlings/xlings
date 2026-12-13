@@ -21,4 +21,4 @@ xlings profile rollback 3
 
 ## Related
 
-`use`, `list`, `luban rollback` (a root's generations, its presenter's).
+`use`, `list`; a root's generations are its presenter's: luban history, luban rollback.

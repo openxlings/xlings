@@ -632,7 +632,7 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         if (borrowed) {
             auto recordedDb = home::read_json_for_update(versionStatePath);
             if (!recordedDb || !recordedDb->contains("versions") ||
-                (*recordedDb)["versions"] != versions_to_json(candidateDb)) {
+                (*recordedDb)["versions"] != versions_to_record(candidateDb, Config::paths().homeDir.string())) {
                 restore("borrowed layer metadata could not be persisted");
                 return 1;
             }

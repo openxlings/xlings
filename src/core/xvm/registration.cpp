@@ -92,6 +92,10 @@ std::optional<std::string> legacy_payload_mismatch_(
     }
     if (data.alias != node.alias) return "alias";
     if (data.envs != node.envs) return "envs";
+    if (data.file != node.file) return "file";
+    if (data.format != node.format) return "format";
+    if (data.runner != node.runner) return "runner";
+    if (data.runs != node.runs) return "runs";
     return std::nullopt;
 }
 
@@ -794,6 +798,10 @@ apply_registration_batch(
             node.kind == "group" ? std::string{} : node.destinationName;
         data.alias = node.alias;
         data.envs = node.envs;
+        data.file = node.file;
+        data.format = node.format;
+        data.runner = node.runner;
+        data.runs = node.runs;
         data.bindingGroup.reset();
         data.bindingMembers.clear();
         data.bindingMembersDeclared = false;

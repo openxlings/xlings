@@ -378,6 +378,26 @@ VersionDB empty_version_db();
 
 VersionDB versions_from_json(const nlohmann::json& j);
 
+// A registration names what it registers by identity, not by location (design 2026-12-11 §5.5,
+// D9): the store (`home`), the package and the version of the payload, and the directory beneath
+// the payload root (`dir`), so a record another home wrote resolves to this home's store or is an
+// ordinary "needs install". `path` beside it is derived from the identity at every write and read
+// only by the clients before this one, which read nothing else: they run, list and switch such a
+// home unchanged (V9, V16 measured with 2026.12.5.2), so the layout does not rise.
+//
+// `home` is the home whose store `home` names, as this client sees it. Writing: a record whose
+// payload is in that store is written by identity; a borrowed one (`layer`) and an external one
+// (a host program) as they are. Reading: an identity resolves to that store; a record from before
+// it is read as one -- a path in the home, written `${XLINGS_HOME}`, or in another home's store
+// (its `.../data/xpkgs/<store>/<version>` shape) resolves to this home's store; any other path is
+// external and kept. An identity that cannot be read keeps its text, has no path, and is named by
+// doctor with its fix (`payload-identity-unreadable`).
+nlohmann::json versions_to_record(const VersionDB& db, const std::string& home);
+VersionDB versions_from_record(const nlohmann::json& j, const std::string& home);
+// Whether a `versions` document still names a payload of `home`'s store by its path: what the
+// home's migration step brings forward once.
+bool record_names_paths(const nlohmann::json& versions, const std::string& home);
+
 // The home config's cheap index of the DB's keys: {program: filename-stem}.
 // Written beside `versions` (as `dbIndex`) in the same dump, so the writer
 // cannot make the two diverge. Read by the partial home-config capture to

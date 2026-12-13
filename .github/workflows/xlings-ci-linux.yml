@@ -449,12 +449,12 @@ jobs:
           test -x "$candidate"
           echo "XLINGS_BIN=$candidate" >> "$GITHUB_ENV"
 
-      - name: Static domain lifecycle, checked system source and image export
+      - name: Static domain lifecycle, checked system source and exported system home
         id: static_domain
         continue-on-error: true
         run: |
           python3 tools/ci/tests.py run --out target/mtest/linux-static-domain \
-            --pass DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage \
+            --pass DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedHome \
             --pass RootExport.OwnsBorrowedClosureAndOmitsOtherScopeVersions \
             --pass DomainProducer.InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData \
             -- --program tests/e2e --case 'DomainSourceProducer.*' --case 'RootExport.*' --case 'DomainProducer.*'

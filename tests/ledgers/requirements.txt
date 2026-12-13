@@ -1028,8 +1028,6 @@ BROKER-SAME-DECIDE
 ENV-LAYER-ONLY
 # an environment's format table decides which formats it starts natively
 FORMAT-NATIVE-REGISTER
-# the same content declaration gives the same root view on every kernel
-VIEW-KERNEL-EQ
 # only a confirmed deletion of an instance removes its user data; derived state may be rebuilt by
 # any flow
 SUBOS-USERDATA-DELETE

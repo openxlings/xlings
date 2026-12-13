@@ -269,7 +269,7 @@ add_registered_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
     auto configPath = xlingsHome / ".xlings.json";
     xvm::VersionDB globalDB;
     if (auto versionsRoot = load_versions_json(xlingsHome)) {
-        globalDB = xvm::versions_from_json(*versionsRoot);
+        globalDB = xvm::versions_from_record(*versionsRoot, xlingsHome.string());
     } else {
         return std::unexpected(std::format(
             "{} could not be read, so which packages are in use is unknown",

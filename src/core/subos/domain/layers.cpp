@@ -212,7 +212,7 @@ std::expected<Snapshot, std::string> read_snapshot(const fs::path& home, std::st
     result.sourceHome = mapped ? (**context).physicalHome : canonical;
     result.logicalHome = mapped ? (**context).logicalHome : canonical;
     result.scope = scope;
-    result.versions = xvm::versions_from_json(*json);
+    result.versions = xvm::versions_from_record(*json, result.logicalHome.string());
     result.workspace = xvm::subos_workspace_from_json(workspace);
     for (const auto& [target, info] : result.versions)
         for (const auto& [version, data] : info.versions)
