@@ -367,6 +367,22 @@ P1、K2 ──→ D1
 关键路径是 P1 → G2 → N1 → N2 → N3 → R1；K1 → K2 → K3 与之并行，K2 与 P1 合为 libxpkg 的同一个版本。C1 → G1、
 XC8 并行；D1 在 libxpkg 发布之后独立进行。
 
+### 任务的状态
+
+| 编号 | 状态 | 说明 |
+|---|---|---|
+| C1 | 完成 | `src/core/compact` 成为 `src/compat`（模块 `xlings.compat*`，命名空间 `xlings::compat::*`）；`tools/lint_compat.sh` 检查标记与目录 |
+| P1 | 完成 | libxpkg 0.0.73：条目 `deps`、表形依赖项与 `bind`、五条检查规则、约束文法写全；一致性测试在 `tests/test_deps.cpp` |
+| K1 | 完成 | `luban.okelf`（base `libs/okelf`，约 1,270 行）；V49 的结果见 §6 |
+| K2 | 完成 | `HostPorts.elf`、钩子模块 `elf`、`elfpatch` 经端口写入 |
+| K3 | 完成 | xlings 实现端口；三处自动安装 patchelf 与 `patchelf_reachable` 删除；`closure_check`、`elf_same_source` 在进程内读取 |
+| G1 | 部分 | 图由各载荷的 `.xlings-resolution.json`（现记录每条边的 `bind`）按需扫描读出（`xlings.core.xvm.graph`）；不持久化索引，也没有格式步骤 `version-graph`（没有需要迁移的状态：旧记录读作 `bound`）。持久化索引在 V40 的测量说明需要时加入 |
+| G2 | 部分 | `use` 的检查（E5）、提示码 `xvm.use_breaks_dependent`、`--force`、`info` 的 `(follow)` 标注、版本自带 `deps` 的解析（resolver）已完成；绑定视图、`[bindings]` 翻转、store GC 的根、`self doctor` 的图检查尚未实现 |
+| N1、N2、N3 | 未实现 | shim 记录、原生入口（libokrun）与单文件（`.incbin`）依赖 V42 到 V45 的结论与原生入口的新程序，留给下一轮；E8、E9 的决定不变 |
+| R1 | 部分 | 版本 `2026.12.14.1`；发布物增加一个所有系统共用的压缩包 `xlings-<版本>-okb.tar.gz`（ok 包：两种架构的镜像，加四个系统的宿主之门），由 okrun 运行；`release.yml` 的 `channel`（release、prerelease、draft）使候选在草稿发布上验证，只有 release 才发布索引与镜像 |
+| XC8 | 进行中 | openkal-llvm-runtime 0.22.1 已发布并同步 CN 镜像；索引与 openkal-platform 0.33.1 的 PR 在审 |
+| D1、L1 | 未实现 | 依赖 libxpkg 0.0.73 的发布（D1）与 R1 之后的合入（L1） |
+
 ## 附录 A：多角度检查
 
 | 角度 | 检查 | 结论 |

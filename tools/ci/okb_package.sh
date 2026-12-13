@@ -6,7 +6,8 @@
 #   tools/ci/okb_package.sh image <out-dir>     build the images (x86_64, aarch64) and pack them:
 #                                               <out-dir>/xlings-okb.tar.gz, the package's directory
 #   tools/ci/okb_package.sh door <package-dir>  build this system's xlings-door (apps/door) and place
-#                                               it at libexec/xlings/<os>-<arch>/
+#                                               it at libexec/xlings/<os>-<arch>/ (OKB_DOOR_ARCH: cross-built for
+#                                               another architecture of Linux)
 #   tools/ci/okb_package.sh fetch <out-dir>     another lane: the Linux workflow's package for this
 #                                               commit (OKB_COMMIT: a pull request's head, else
 #                                               GITHUB_SHA), waiting until it is attached
@@ -48,6 +49,8 @@ door)
     Linux) os=linux ;; Darwin) os=macos ;; MINGW*|MSYS*|CYGWIN*) os=windows ;; *) os="$(uname -s | tr '[:upper:]' '[:lower:]')" ;;
   esac
   case "$(uname -m)" in x86_64|amd64|AMD64) arch=x86_64 ;; aarch64|arm64|ARM64) arch=aarch64 ;; *) arch="$(uname -m)" ;; esac
+  # A door cross-built for another architecture of Linux (the release builds aarch64 on x86_64).
+  arch="${OKB_DOOR_ARCH:-$arch}"
   args=(--release)
   # Linux: one static program, as the release's xlings is.
   [[ "$os" == linux ]] && args+=(--target "$arch-linux-musl")

@@ -94,16 +94,64 @@ struct NonTransitiveTag {
 
 // Which of the two search-path tags an ELF carries.
 //
-// Read in process (luban.okelf, which says which tag supplied the search
-// path): a check that runs over every ELF of every install has no process per
-// file to spend, and `readelf` is not something a payload is guaranteed to
-// have.
+// Parsed here rather than shelled out because there is no tool to shell out
+// TO: `patchelf --print-rpath` prints the value of whichever tag exists and
+// does not say which, and `readelf` is not something a payload is guaranteed
+// to have. It is also the right shape for a check that runs over every ELF of
+// every install -- no process per file.
 enum class PathTag { None, Rpath, Runpath };
 
 inline PathTag path_tag_of(const fs::path& file) {
-    const auto info = luban::okelf::read(file);
-    if (!info || info->searchPaths.empty()) return PathTag::None;
-    return info->fromRunpath ? PathTag::Runpath : PathTag::Rpath;
+    std::ifstream f(file, std::ios::binary);
+    if (!f) return PathTag::None;
+    std::string buf((std::istreambuf_iterator<char>(f)), {});
+    if (buf.size() < 64) return PathTag::None;
+    const auto* p = reinterpret_cast<const unsigned char*>(buf.data());
+    if (!(p[0] == 0x7f && p[1] == 'E' && p[2] == 'L' && p[3] == 'F'))
+        return PathTag::None;
+
+    const bool is64 = p[4] == 2;
+    // Little-endian only. Every target this check runs on is LE, and a wrong
+    // guess here would misreport rather than fail loudly, so it declines
+    // instead.
+    if (p[5] != 1) return PathTag::None;
+
+    auto rd = [&](std::size_t off, int width) -> std::uint64_t {
+        if (off + static_cast<std::size_t>(width) > buf.size()) return 0;
+        std::uint64_t v = 0;
+        for (int i = width - 1; i >= 0; --i) v = (v << 8) | p[off + static_cast<std::size_t>(i)];
+        return v;
+    };
+
+    const std::uint64_t phoff     = is64 ? rd(32, 8) : rd(28, 4);
+    const std::uint64_t phentsize = is64 ? rd(54, 2) : rd(42, 2);
+    const std::uint64_t phnum     = is64 ? rd(56, 2) : rd(44, 2);
+    if (phoff == 0 || phentsize == 0) return PathTag::None;
+
+    constexpr std::uint64_t PT_DYNAMIC = 2;
+    constexpr std::uint64_t DT_NULL = 0, DT_RPATH = 15, DT_RUNPATH = 29;
+
+    for (std::uint64_t i = 0; i < phnum; ++i) {
+        const std::uint64_t ph = phoff + i * phentsize;
+        if (rd(ph, 4) != PT_DYNAMIC) continue;
+        const std::uint64_t dynoff = is64 ? rd(ph + 8, 8) : rd(ph + 4, 4);
+        const int w = is64 ? 8 : 4;
+        // The WHOLE dynamic section, not the first hit. When both tags are
+        // present the loader IGNORES DT_RPATH and uses DT_RUNPATH, so an ELF
+        // carrying both behaves as Runpath -- and returning whichever
+        // happened to come first in the table would report the opposite on
+        // half of them.
+        bool sawRpath = false;
+        for (std::uint64_t d = dynoff; d + 2 * static_cast<std::uint64_t>(w) <= buf.size();
+             d += 2 * static_cast<std::uint64_t>(w)) {
+            const std::uint64_t tag = rd(d, w);
+            if (tag == DT_NULL) break;
+            if (tag == DT_RUNPATH) return PathTag::Runpath;
+            if (tag == DT_RPATH)   sawRpath = true;
+        }
+        return sawRpath ? PathTag::Rpath : PathTag::None;
+    }
+    return PathTag::None;
 }
 
 struct Report {

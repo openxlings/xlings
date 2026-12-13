@@ -19,6 +19,7 @@ import luban.journal;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.xpkg;
+import mcpplibs.xpkg.compat;
 import mcpplibs.xpkg.executor;
 import mcpplibs.xpkg.loader;
 import xlings.core.xim.catalog;
@@ -594,34 +595,34 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         if (!aliasStr.empty()) addField(fieldsJson, "aliases", aliasStr);
     }
 
-    auto join_deps = [](const std::vector<std::string>& v) {
+    // The dependencies of the version asked about: its own `deps` where its entry states them,
+    // else its platform's. A runtime dependency that follows the active version says so.
+    const auto declared = mcpplibs::xpkg::resolve_deps(pkg->xpm, platform, match->version);
+    auto join_deps = [&](const std::vector<std::string>& v, bool runtime) {
         std::string s;
         for (auto& d : v) {
             if (!s.empty()) s += " ";
             s += d;
+            if (runtime) {
+                const auto bind = declared.binds.find(d);
+                if (bind != declared.binds.end() && bind->second == "follow") s += " (follow)";
+            }
         }
         return s;
     };
-    auto rtIt = pkg->xpm.runtime_deps.find(platform);
-    auto bdIt = pkg->xpm.build_deps.find(platform);
-    bool hasRuntime = (rtIt != pkg->xpm.runtime_deps.end() && !rtIt->second.empty());
-    bool hasBuild   = (bdIt != pkg->xpm.build_deps.end()   && !bdIt->second.empty());
+    bool hasRuntime = !declared.runtime.empty();
+    bool hasBuild   = !declared.build.empty();
     // A recipe that writes `deps = { ... }` (the array form) declares no
     // split: the loader copies the one list into both kinds. Printing both
     // rows then shows the same list twice and reads as a package that needs
     // every runtime dependency again to build. Only a recipe that wrote
     // `runtime = {...}` / `build = {...}` gets two rows.
-    const bool sameLists = hasRuntime && hasBuild && rtIt->second == bdIt->second;
+    const bool sameLists = hasRuntime && hasBuild && declared.runtime == declared.build;
     if (sameLists) {
-        addField(fieldsJson, "deps", join_deps(rtIt->second));
-    } else if (hasRuntime || hasBuild) {
-        if (hasRuntime) addField(fieldsJson, "runtime deps", join_deps(rtIt->second));
-        if (hasBuild)   addField(fieldsJson, "build deps",   join_deps(bdIt->second));
+        addField(fieldsJson, "deps", join_deps(declared.runtime, true));
     } else {
-        auto depsIt = pkg->xpm.deps.find(platform);
-        if (depsIt != pkg->xpm.deps.end() && !depsIt->second.empty()) {
-            addField(fieldsJson, "deps", join_deps(depsIt->second));
-        }
+        if (hasRuntime) addField(fieldsJson, "runtime deps", join_deps(declared.runtime, true));
+        if (hasBuild)   addField(fieldsJson, "build deps",   join_deps(declared.build, false));
     }
 
     const auto storeName = package_store_name(match->namespaceName, match->name);

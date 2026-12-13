@@ -7,6 +7,12 @@ on:
         description: 'Release version (e.g., 0.2.0). Leave empty to use version from core/config.cppm'
         required: false
         type: string
+      channel:
+        description: 'release (published), prerelease (published, marked), or draft (a draft prerelease only its owner sees: what a candidate run is checked by)'
+        required: false
+        default: release
+        type: choice
+        options: [release, prerelease, draft]
 env:
   GIT_TERMINAL_PROMPT: 0
   # CI runs on github.com; force GLOBAL mirror so xim doesn't try gitee
@@ -296,6 +302,20 @@ jobs:
           name: xlings-linux-x86_64
           path: build/xlings-*-linux-x86_64.tar.gz
 
+      - name: Host door (the ok package's, for this system)
+        shell: bash
+        run: |
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
+
+      - name: Upload the host door
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-door-linux-x86_64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
+
   # Cross-build the aarch64-linux-musl release artefact on an x86_64 runner via
   # mcpp's cross toolchain (xim:aarch64-linux-musl-gcc), with the mcpp the
   # bootstrap installs and a freshly-updated package index. The ELF can't execute here, so the
@@ -381,6 +401,22 @@ jobs:
         with:
           name: xlings-linux-aarch64
           path: build/xlings-*-linux-aarch64.tar.gz
+
+      - name: Host door (the ok package's, for this system)
+        shell: bash
+        env:
+          OKB_DOOR_ARCH: aarch64
+        run: |
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
+
+      - name: Upload the host door
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-door-linux-aarch64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
 
   build-macos:
     runs-on: macos-15
@@ -614,6 +650,20 @@ jobs:
           name: xlings-macosx-arm64
           path: build/xlings-*-macosx-arm64.tar.gz
 
+      - name: Host door (the ok package's, for this system)
+        shell: bash
+        run: |
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
+
+      - name: Upload the host door
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-door-macos-aarch64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
+
   build-windows:
     runs-on: windows-latest
     steps:
@@ -804,8 +854,79 @@ jobs:
           name: xlings-windows-x86_64
           path: build/xlings-*-windows-x86_64.zip
 
-  prepare-candidates:
+      - name: Host door (the ok package's, for this system)
+        shell: bash
+        run: |
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
+
+      - name: Upload the host door
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-door-windows-x86_64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
+
+  # The one archive of the release for every system (design 2026-12-14, R1): the ok package -- the
+  # images of both architectures, built once, here -- with the host door each build job made for its
+  # system. It is run by okrun on any of them.
+  package-okb:
     needs: [build-linux, build-linux-aarch64, build-macos, build-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine version
+        id: version
+        run: |
+          if [[ -n "${{ inputs.version }}" ]]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)
+            [[ -n "$VER" ]] || { echo "Failed to read VERSION from src/core/config.cppm." >&2; exit 1; }
+            echo "version=$VER" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          sandbox: 'false'
+          save: 'false'
+          mcpp-cache: mcpp-v4-release-okb-
+
+      - name: The ok package (x86_64 and aarch64 images)
+        run: bash tools/ci/okb_package.sh image target/okb
+
+      - name: The host doors
+        uses: actions/download-artifact@v4
+        with:
+          pattern: xlings-door-*
+          merge-multiple: true
+          path: target/okb-doors
+
+      - name: One archive
+        run: |
+          ver="${{ steps.version.outputs.version }}"
+          tar -C target/okb -xzf target/okb/xlings-okb.tar.gz
+          mkdir -p target/okb/xlings-okb/libexec
+          cp -a target/okb-doors/. target/okb/xlings-okb/libexec/
+          find target/okb/xlings-okb/libexec -type f | sort
+          mv target/okb/xlings-okb "target/okb/xlings-$ver-okb"
+          mkdir -p target/okb-asset
+          tar -C target/okb -czf "target/okb-asset/xlings-$ver-okb.tar.gz" "xlings-$ver-okb"
+          ls -l target/okb-asset
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb-asset/xlings-*-okb.tar.gz
+          if-no-files-found: error
+
+  prepare-candidates:
+    needs: [build-linux, build-linux-aarch64, build-macos, build-windows, package-okb]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -865,8 +986,31 @@ jobs:
       - shell: pwsh
         run: powershell -File tests/e2e/candidate-install/smoke.ps1 (Get-ChildItem candidate/*.zip).FullName (Get-ChildItem sidecars/xlings-*-windows-x86_64.zip.sha256).FullName
 
+  # The single archive, started on each system the way a user does (design 2026-12-14, R1).
+  candidate-okb:
+    needs: [prepare-candidates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, runner: ubuntu-24.04, native: xlings-linux-x86_64, shell: bash}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm, native: xlings-linux-aarch64, shell: bash}
+          - {name: macos-arm64, runner: macos-15, native: xlings-macosx-arm64, shell: bash}
+          - {name: windows-x86_64, runner: windows-2022, native: xlings-windows-x86_64, shell: bash}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: '${{ matrix.native }}', path: candidate}
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-okb, path: okb}
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-release-sidecars, path: sidecars}
+      - shell: bash
+        run: bash tests/e2e/candidate-install/okb-smoke.sh okb/xlings-*-okb.tar.gz sidecars/xlings-*-okb.tar.gz.sha256 candidate/xlings-*
+
   create-release:
-    needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64]
+    needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64, candidate-okb]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -902,13 +1046,14 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: ${{ steps.version.outputs.version }}
-          draft: false
-          prerelease: false
+          draft: ${{ inputs.channel == 'draft' }}
+          prerelease: ${{ inputs.channel != 'release' }}
           files: |
             artifacts/xlings-linux-x86_64/xlings-*-linux-x86_64.tar.gz
             artifacts/xlings-linux-aarch64/xlings-*-linux-aarch64.tar.gz
             artifacts/xlings-macosx-arm64/xlings-*-macosx-arm64.tar.gz
             artifacts/xlings-windows-x86_64/xlings-*-windows-x86_64.zip
+            artifacts/xlings-okb/xlings-*-okb.tar.gz
             artifacts/xlings-release-sidecars/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -919,6 +1064,8 @@ jobs:
   # the release. See .agents/docs/2026-06-22-index-as-resource-impl-plan.md.
   publish-index:
     needs: [create-release]
+    # Only a release is published to the index and mirrored; a prerelease or a draft is for checking.
+    if: ${{ inputs.channel == 'release' }}
     runs-on: ubuntu-latest
     # secrets aren't available in step if: — surface them as env, gate on env.
     env:
@@ -999,6 +1146,7 @@ jobs:
   # later files (e.g. windows/macos missing). Best-effort, non-blocking.
   mirror-binaries:
     needs: [create-release]
+    if: ${{ inputs.channel == 'release' }}
     runs-on: ubuntu-latest
     # Hard backstop: normal runtime is 2-5 min. Without this, a stalled
     # GitCode upload/verify pinned the job for 40+ min (v0.4.65). The script
