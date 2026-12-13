@@ -36,11 +36,18 @@ done
 
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=1 ;; *) windows=0 ;; esac
 case "$native" in
-  *.zip) if command -v unzip >/dev/null 2>&1; then unzip -q "$native" -d "$work/native"
-         else powershell -NoProfile -Command "Expand-Archive -Path '$native' -DestinationPath '$work/native'"; fi ;;
-  *) tar -xzf "$native" -C "$work/native" ;;
+  *.zip)
+    if command -v unzip >/dev/null 2>&1; then
+      unzip -q "$native" -d "$work/native" || fail "$(basename "$native") did not unpack"
+    else
+      # PowerShell does not know a POSIX path of this shell: it is given the system's own.
+      powershell -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$(cd "$(dirname "$native")" && pwd)/$(basename "$native")")' -DestinationPath '$(cygpath -w "$work/native")' -Force" \
+        || fail "$(basename "$native") did not unpack"
+    fi ;;
+  *) tar -xzf "$native" -C "$work/native" || fail "$(basename "$native") did not unpack" ;;
 esac
 native_root=$(find "$work/native" -mindepth 1 -maxdepth 1 -type d | head -1)
+[[ -n "$native_root" ]] || fail "the native candidate unpacked to nothing"
 native_bin=$(find "$native_root" -path '*/bin/xlings*' -type f \( -name xlings -o -name xlings.exe \) | head -1)
 [[ -n "$native_bin" ]] || fail "the native candidate has no bin/xlings"
 
