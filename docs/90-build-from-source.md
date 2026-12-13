@@ -12,7 +12,6 @@ declared in the repository's own `.xlings.json`, so xlings installs them.
 git clone https://github.com/openxlings/xlings.git && cd xlings
 xlings install              # the toolchain the repository declares (mcpp, gcc)
 mcpp build                  # xlings  -> target/<triple>/<fingerprint>/bin/xlings
-mcpp build -p luban-tool    # luban   -> .../bin/luban-tool/luban
 ```
 
 ## Test

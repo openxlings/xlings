@@ -11,7 +11,6 @@ xlings 全部使用 C++23 模块，由 [mcpp](https://github.com/mcpp-community/
 git clone https://github.com/openxlings/xlings.git && cd xlings
 xlings install              # the toolchain the repository declares (mcpp, gcc)
 mcpp build                  # xlings  -> target/<triple>/<fingerprint>/bin/xlings
-mcpp build -p luban-tool    # luban   -> .../bin/luban-tool/luban
 ```
 
 ## 测试

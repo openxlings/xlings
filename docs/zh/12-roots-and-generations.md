@@ -55,15 +55,8 @@ ISO 9660、让同一个 ISO 也能从驱动器启动的混合分区表、qcow2�
 
 ## 启动
 
-以 `init=<home>/boot/luban-init`（`xlings-init` 是它以前的名字）启动的内核运行 stage-0：挂载内核文件系统，按 `boot.json` 选一个 SubOS，
-把 `/usr` 指向它，执行它的 init；init 起不来就试下一个。
-
-```bash
-luban boot box --once       # try box on the next boot; back to the default unless confirmed
-luban boot box --mark-good  # confirm it
-luban boot box              # make it the default
-luban boot box --now        # switch userland without restarting the kernel (when the init supports it)
-```
+镜像带的根作为 Luban 机器启动：stage-0（`luban-init`）与启动项（`luban boot`）是 Luban 的，见
+[Luban：机器](https://github.com/luban-os/luban/blob/main/docs/zh/06-machine.md)。
 
 ## 域：镜像里的 home 在哪里
 

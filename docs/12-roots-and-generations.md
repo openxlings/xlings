@@ -63,17 +63,8 @@ The output must not exist; a reused target is refused and left alone.
 
 ## Booting
 
-A kernel started with `init=<home>/boot/luban-init` (`xlings-init` is its older
-name) runs stage-0: it mounts the kernel filesystems, picks a SubOS from `boot.json`, points
-`/usr` at it and executes its init; an init that does not come up falls back to
-the next.
-
-```bash
-luban boot box --once       # try box on the next boot; back to the default unless confirmed
-luban boot box --mark-good  # confirm it
-luban boot box              # make it the default
-luban boot box --now        # switch userland without restarting the kernel (when the init supports it)
-```
+A root an image carries boots as a Luban machine: stage-0 (`luban-init`) and the boot
+entries (`luban boot`) are Luban's, in [Luban: machines](https://github.com/luban-os/luban/blob/main/docs/06-machine.md).
 
 ## Domains: where the home is inside the image
 
