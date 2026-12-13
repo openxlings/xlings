@@ -70,396 +70,20 @@ bool same_bytes_(const fs::path& a, const fs::path& b) {
     return true;
 }
 
-// What a directory of the image has mounted on it when the image runs
-// (design 2026-10-16 L §6.2): /usr the generation recorded for it, and a
-// generation's directory entry the directory its mounts.tsv names. Nothing
-// for any other path.
-std::optional<fs::path> mounted_at_(const fs::path& stage, const fs::path& inside) {
-    if (inside == "/usr") return rf::usr_target_of(stage);
-    for (auto generation = inside.parent_path(); generation.has_relative_path(); generation = generation.parent_path()) {
-        if (generation.parent_path().filename() != rf::kGenerations) continue;
-        const auto rel = inside.lexically_relative(generation);
-        for (const auto& [entry, target] : rf::mounts_of(stage / generation.relative_path()))
-            if (entry == rel) return target;
-        return std::nullopt;
-    }
-    return std::nullopt;
-}
-
-// A path of the image as the image sees it, resolved component by component
-// through the image's own links (an absolute link names a path of the
-// image, not of this machine) and its mounts -- what the kernel does inside
-// a chroot of the running image.
-fs::path inside_stage_(const fs::path& stage, const fs::path& inside, int& hops) {
-    fs::path current = "/";
-    std::error_code ec;
-    for (const auto& part : inside.relative_path()) {
-        if (part == ".") continue;
-        if (part == "..") { current = current.parent_path(); continue; }
-        const auto next = current / part;
-        const auto here = stage / next.relative_path();
-        if (fs::is_symlink(here, ec) && ++hops < 40) {
-            const auto target = fs::read_symlink(here, ec);
-            if (ec) return next;
-            current = inside_stage_(stage, (target.is_absolute() ? target : current / target).lexically_normal(), hops);
-        } else if (const auto mounted = fs::is_directory(here, ec) && fs::is_empty(here, ec) ? mounted_at_(stage, next)
-                                                                                            : std::nullopt;
-                   mounted && mounted->is_absolute() && ++hops < 40) {
-            current = inside_stage_(stage, mounted->lexically_normal(), hops);
-        } else {
-            current = next;
-        }
-    }
-    return current;
-}
-
-fs::path in_stage_(const fs::path& stage, const fs::path& inside) {
-    int hops = 0;
-    return stage / inside_stage_(stage, inside, hops).relative_path();
-}
-
-// Where limine's boot files are: beside the limine this home or this
-// machine has (the tool table), a limine payload, the machine's share.
-std::optional<fs::path> limine_data_(const fs::path& home, EventStream& stream) {
-    std::vector<fs::path> candidates;
-    auto ports = subos::make_ports(stream);
-    if (auto found = luban::subos::door::first_tool("limine", home_view(), ports))
-        candidates.push_back(found->bin.parent_path().parent_path() / "share" / "limine");
-    std::error_code ec;
-    for (fs::directory_iterator it(home / "data" / "xpkgs" / "xim-x-limine", ec), end; !ec && it != end; it.increment(ec))
-        candidates.push_back(it->path() / "share" / "limine");
-    candidates.insert(candidates.end(), {"/usr/share/limine", "/usr/local/share/limine"});
-    // What this machine boots with: limine's UEFI loader and CD image, and
-    // its BIOS stages where the machine has a BIOS.
-    const auto& machine = luban::subos::image::native_arch();
-    for (const auto& d : candidates) {
-        bool all = fs::is_regular_file(d / machine.efi_loader, ec) && fs::is_regular_file(d / "limine-uefi-cd.bin", ec);
-        if (machine.bios) all = all && fs::is_regular_file(d / "limine-bios-cd.bin", ec) && fs::is_regular_file(d / "limine-bios.sys", ec);
-        if (all) return d;
-    }
-    return std::nullopt;
-}
-
-// The kernel an image boots: --kernel, or the root's own (followed through
-// the image's links). None is refused with the route.
-// "6.8.0-71-generic" / "5.10" -> {6, 8, 0} / {5, 10}: what is compared.
-std::vector<int> version_parts_(std::string_view v) {
-    std::vector<int> out;
-    for (std::size_t i = 0; i < v.size() && out.size() < 3;) {
-        int n = 0;
-        auto [p, e] = std::from_chars(v.data() + i, v.data() + v.size(), n);
-        if (e != std::errc{}) break;
-        out.push_back(n);
-        i = static_cast<std::size_t>(p - v.data());
-        if (i >= v.size() || v[i] != '.') break;
-        ++i;
-    }
-    return out;
-}
-
-// The kernel an image boots: --kernel, or the root's own (followed through
-// the image's links). None is refused with the route -- the kernel its
-// edition recommends (boot.kernel) when it names one -- and one older than
-// what its userland needs (boot.kernel_min) is refused too (§A6).
-std::expected<fs::path, std::pair<std::string, std::string>> kernel_of_(const fs::path& stage, const fs::path& given,
-                                                                        const nlohmann::json& boot, std::string_view name) {
-    std::error_code ec;
-    fs::path kernel = given;
-    std::string version;
-    if (kernel.empty()) {
-        // The boot profile's kernel when it names one (a root may hold more).
-        if (const auto release = boot.is_object() ? boot.value("release", std::string()) : std::string(); !release.empty()) {
-            const auto candidate = in_stage_(stage, fs::path("/usr/lib/modules") / release / "vmlinuz");
-            if (fs::is_regular_file(candidate, ec)) { kernel = candidate; version = release; }
-        }
-    }
-    if (kernel.empty()) {
-        const auto modules = in_stage_(stage, "/usr/lib/modules");
-        for (fs::directory_iterator it(modules, ec), end; !ec && it != end; it.increment(ec)) {
-            const auto candidate = in_stage_(stage, fs::path("/usr/lib/modules") / it->path().filename() / "vmlinuz");
-            if (fs::is_regular_file(candidate, ec)) { kernel = candidate; version = it->path().filename().string(); break; }
-        }
-    }
-    if (kernel.empty() || !fs::is_regular_file(kernel, ec)) {
-        const auto recommended = boot.is_object() ? boot.value("kernel", std::string("linux-kernel")) : std::string("linux-kernel");
-        return std::unexpected(std::pair{
-            std::string("a bootable image needs a kernel, and this root has none"),
-            std::format("install one into it (xlings install {} --subos {}), or give --kernel <vmlinuz>", recommended, name)});
-    }
-    const auto floor = boot.is_object() ? boot.value("kernel_min", std::string()) : std::string();
-    if (!floor.empty() && !version.empty() && version_parts_(version) < version_parts_(floor))
-        return std::unexpected(std::pair{
-            std::format("its kernel is {}, and its userland needs {} or newer", version, floor),
-            std::format("a newer kernel: xlings install {} --subos {}",
-                        boot.value("kernel", std::string("linux-kernel")), name)});
-    return kernel;
-}
-
-// The console and the rest of a kernel command line an image adds to what it
-// must say (its root, its init): the boot profile's, or a machine's default.
-std::string kernel_args_(const nlohmann::json& boot) {
-    std::string line;
-    if (auto c = boot.is_object() ? boot.find("cmdline") : boot.end(); boot.is_object() && c != boot.end() && c->is_array())
-        for (const auto& a : *c) if (a.is_string()) line += (line.empty() ? "" : " ") + a.get<std::string>();
-    return line.empty() ? std::string("console=tty0 console=ttyS0") : line;
-}
-
-// "virt" -> xim:luban-boot-virt; a full reference stays as it is.
-std::string boot_profile_ref_(std::string_view profile) {
-    return profile.find(':') == std::string_view::npos ? std::format("xim:luban-boot-{}", profile) : std::string(profile);
-}
-
-// A boot profile (Luban OS design part 2 §2.4) is installed into the root,
-// as a kernel is to make an image: its kernel and limine come with it, and
-// its share/luban/boot.json says which kernel and what command line.
-std::expected<nlohmann::json, std::pair<std::string, std::string>> apply_boot_profile_(
-    const fs::path& home, const std::string& name, const std::string& ref, EventStream& stream) {
-    log::info("boot profile {} ...", ref);
-    const std::vector<std::string> targets{ref};
-    if (xim::cmd_install_step(targets, name, stream, /*plumbing=*/true) != 0)
-        return std::unexpected(std::pair{std::format("the boot profile {} could not be installed into '{}'", ref, name),
-                                         std::string("--boot virt or --boot generic, or --kernel <vmlinuz>")});
-    const auto key = ref.substr(0, ref.find('@'));
-    const auto configured = read_json_(luban::subos::HomeView{home}.instance(name) / ".xlings.json").value("configured", nlohmann::json::object());
-    for (auto it = configured.begin(); it != configured.end(); ++it) {
-        const auto at = it.key().rfind('@');
-        if (at == std::string::npos || it.key().substr(0, at) != key) continue;
-        const auto colon = key.find(':');
-        const auto file = home / "data" / "xpkgs"
-            / xim::package_store_name(colon == std::string::npos ? "xim" : key.substr(0, colon),
-                                      colon == std::string::npos ? key : key.substr(colon + 1))
-            / it.key().substr(at + 1) / "share" / "luban" / "boot.json";
-        auto profile = read_json_(file);
-        if (!profile.is_object() || profile.empty())
-            return std::unexpected(std::pair{std::format("{} has no share/luban/boot.json", ref), std::string{}});
-        return profile;
-    }
-    return std::unexpected(std::pair{std::format("{} is not installed in '{}'", ref, name), std::string{}});
-}
-
-std::uint64_t size_bytes_(std::string_view size) {
-    std::uint64_t n = 0;
-    auto [p, e] = std::from_chars(size.data(), size.data() + size.size(), n);
-    if (e != std::errc{}) return 0;
-    switch (p < size.data() + size.size() ? std::toupper(static_cast<unsigned char>(*p)) : 'B') {
-    case 'K': return n << 10;
-    case 'M': return n << 20;
-    case 'G': return n << 30;
-    case 'T': return n << 40;
-    default: return n;
-    }
-}
-
-// A drive image of the image in `stage` (Luban design §A9): GPT, a FAT
-// system partition with limine (UEFI, and BIOS when limine's tool is here),
-// the kernel and limine.conf, and an ext4 root the kernel mounts by its
-// PARTUUID -- a drive that boots on a machine as on qemu, and keeps what it
-// writes. The GPT and the FAT are written in-process (luban.subos.image).
-std::expected<void, std::pair<std::string, std::string>> write_drive_(
-    const fs::path& stage, const fs::path& home, const fs::path& kernel_file, const std::string& size,
-    const fs::path& scratch, const fs::path& output, const nlohmann::json& boot, std::string_view name,
-    EventStream& stream) {
-    auto kernel = kernel_of_(stage, kernel_file, boot, name);
-    if (!kernel) return std::unexpected(kernel.error());
-    auto limine = limine_data_(home, stream);
-    std::error_code ec;
-    if (!limine)
-        return std::unexpected(std::pair{std::string("limine's boot files are not here"), luban::subos::tools::install_hint("limine")});
-    const auto& machine = luban::subos::image::native_arch();
-    const std::uint64_t esp_bytes = 64ull << 20;
-    const std::uint64_t root_bytes = size_bytes_(size);
-    if (root_bytes < (64ull << 20)) return std::unexpected(std::pair{"--size " + size + ": too small for a root", std::string{}});
-    const auto root_uuid = luban::subos::image::random_guid();
-    // BIOS boot (limine's second stage) where the machine has a BIOS, the
-    // system partition, the root.
-    const std::uint64_t bios_bytes = 1ull << 20;
-    std::vector<std::uint64_t> sizes;
-    if (machine.bios) sizes.push_back(bios_bytes);
-    sizes.insert(sizes.end(), {esp_bytes, root_bytes});
-    const auto starts = luban::subos::image::layout(sizes);
-    const auto esp_start = starts[machine.bios ? 1 : 0];
-    // The root filesystem, as --disk makes it.
-    auto mkfs = tool_("mkfs.ext4", stream);
-    if (!mkfs) return std::unexpected(std::pair{std::string("mkfs.ext4 is not available"), luban::subos::tools::install_hint("mkfs.ext4")});
-    const auto rootfs = scratch / "root.ext4";
-    auto argv = as_root_({*mkfs, "-q", "-F", "-L", "luban", "-d", stage.string(), rootfs.string(), size}, stream);
-    if (!argv) return std::unexpected(std::pair{std::string("cannot write the root filesystem"), std::string{}});
-    if (run_tool_(*argv, stream, "writing the root filesystem") != 0)
-        return std::unexpected(std::pair{std::string("mkfs.ext4 failed"), std::string{}});
-    // The system partition.
-    // Stage-0 is luban-init: without it beside the client the image cannot
-    // start (xlings-init only hands over to it), so it is not made.
-    if (!fs::exists(stage / home.relative_path() / "boot" / "luban-init", ec))
-        return std::unexpected(std::pair{std::format("no luban-init beside {}: a machine starts with it, so the "
-                                                     "image would not boot", (home / "bin" / "xlings").string()),
-                                         std::string("xlings self update")});
-    const auto init = "luban-init";
-    const std::string conf = std::format(
-        "# A Luban drive (luban export <name> <file>.img)\ntimeout: 3\n\n/Luban\n    protocol: linux\n"
-        "    path: boot():/boot/vmlinuz\n"
-        "    cmdline: root=PARTUUID={} rw rootwait {} init={}/boot/{}\n",
-        luban::subos::image::to_string(root_uuid), kernel_args_(boot), home.generic_string(), init);
-    std::vector<luban::subos::image::File> files{
-        {.path = "EFI/BOOT/" + std::string(machine.efi_loader), .from = *limine / machine.efi_loader},
-        {.path = "boot/vmlinuz", .from = *kernel},
-        {.path = "boot/limine/limine.conf", .content = conf},
-    };
-    if (machine.bios) files.push_back({.path = "boot/limine/limine-bios.sys", .from = *limine / "limine-bios.sys"});
-    const auto esp = scratch / "esp.fat";
-    if (auto w = luban::subos::image::write_fat(esp, esp_bytes, files, static_cast<std::uint32_t>(esp_start), "LUBANESP"); !w)
-        return std::unexpected(std::pair{"the system partition: " + w.error(), std::string{}});
-    std::vector<luban::subos::image::Partition> parts;
-    if (machine.bios)
-        parts.push_back({.name = "BIOS boot", .type = luban::subos::image::kBiosBootType,
-                         .uuid = luban::subos::image::random_guid(), .content = {}, .bytes = bios_bytes});
-    parts.push_back({.name = "EFI system", .type = luban::subos::image::kEspType,
-                     .uuid = luban::subos::image::random_guid(), .content = esp, .bytes = esp_bytes});
-    parts.push_back({.name = "luban", .type = luban::subos::image::kLinuxType, .uuid = root_uuid,
-                     .content = rootfs, .bytes = root_bytes});
-    if (auto w = luban::subos::image::write_gpt_disk(output, parts); !w)
-        return std::unexpected(std::pair{"the drive: " + w.error(), std::string{}});
-    fs::remove(esp, ec);
-    fs::remove(rootfs, ec);
-    if (!machine.bios) return {};
-    auto ports = subos::make_ports(stream);
-    if (auto tool = luban::subos::door::first_tool("limine", home_view(), ports)) {
-        if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot on BIOS too") != 0)
-            log::warn("the drive boots with UEFI; BIOS boot needs `limine bios-install` to work here");
-    } else {
-        log::info("  boots with UEFI; on BIOS too with limine's tool ({})", luban::subos::tools::install_hint("limine"));
-    }
-    return {};
-}
-
-// A live ISO of the image in `stage` (Luban design §A9): limine boots the
-// kernel with the whole root as its initramfs -- the kernel unpacks it into
-// memory and runs stage-0 there, nothing to mount and no module to load.
-// Written in-process (the aarch64 design §4.2): ISO 9660 with a BIOS El
-// Torito entry where the machine has a BIOS and a UEFI one always, and a
-// hybrid GPT, so it boots from a disc and from a drive it is written to --
-// on BIOS too once `limine bios-install` has run (x86_64).
-std::expected<void, std::pair<std::string, std::string>> write_live_iso_(
-    const fs::path& stage, const fs::path& home, const fs::path& kernel_file, const fs::path& scratch,
-    const nlohmann::json& boot, std::string_view name, EventStream& stream) {
-    std::error_code ec;
-    auto found = kernel_of_(stage, kernel_file, boot, name);
-    if (!found) return std::unexpected(found.error());
-    const auto kernel = *found;
-    auto limine = limine_data_(home, stream);
-    if (!limine)
-        return std::unexpected(std::pair{std::string("limine's boot files are not here"),
-                                         luban::subos::tools::install_hint("limine")});
-    const auto& machine = luban::subos::image::native_arch();
-    const auto iso = scratch / "iso";
-    for (const auto* d : {"boot/limine", "EFI/BOOT"}) fs::create_directories(iso / d, ec);
-    fs::copy_file(kernel, iso / "boot" / "vmlinuz", ec);
-    if (ec) return std::unexpected(std::pair{"cannot copy the kernel: " + ec.message(), std::string{}});
-    log::info("packing the root as the live system's memory image ...");
-    if (auto packed = xim::write_archive(stage, iso / "boot" / "initramfs.img", xim::ArchiveFormat::CpioNewcGz); !packed)
-        return std::unexpected(std::pair{"writing the live image: " + packed.error(), std::string{}});
-    std::vector<std::string> boot_files{"limine-uefi-cd.bin"};
-    if (machine.bios) boot_files.insert(boot_files.end(), {"limine-bios-cd.bin", "limine-bios.sys"});
-    for (const auto& f : boot_files) {
-        fs::copy_file(*limine / f, iso / "boot" / "limine" / f, ec);
-        if (ec) return std::unexpected(std::pair{"cannot copy " + f + ": " + ec.message(), std::string{}});
-    }
-    fs::copy_file(*limine / machine.efi_loader, iso / "EFI" / "BOOT" / machine.efi_loader, ec);
-    // Stage-0 is luban-init: without it beside the client the image cannot
-    // start (xlings-init only hands over to it), so it is not made.
-    if (!fs::exists(stage / home.relative_path() / "boot" / "luban-init", ec))
-        return std::unexpected(std::pair{std::format("no luban-init beside {}: a machine starts with it, so the "
-                                                     "image would not boot", (home / "bin" / "xlings").string()),
-                                         std::string("xlings self update")});
-    const auto init = "luban-init";
-    {
-        std::ofstream conf(iso / "boot" / "limine" / "limine.conf");
-        conf << "# A live Luban system (luban export <name> <file>.iso)\n"
-             << "timeout: 3\n\n/Luban\n    protocol: linux\n    path: boot():/boot/vmlinuz\n"
-             << "    module_path: boot():/boot/initramfs.img\n"
-             << std::format("    cmdline: {} rdinit={}/boot/{}\n", kernel_args_(boot), home.generic_string(), init);
-        if (!conf) return std::unexpected(std::pair{std::string("cannot write limine.conf"), std::string{}});
-    }
-    const auto output = scratch / "output";
-    // The El Torito default entry: BIOS where there is one (limine's CD
-    // stage, a boot-info table patched in), else the EFI image itself.
-    const auto default_boot = machine.bios ? xim::ArchiveOptions{.boot = "boot/limine/limine-bios-cd.bin"}
-                                           : xim::ArchiveOptions{.boot = "boot/limine/limine-uefi-cd.bin", .boot_info_table = false};
-    if (auto written = xim::write_archive(iso, output, xim::ArchiveFormat::Iso9660, default_boot); !written)
-        return std::unexpected(std::pair{"writing the ISO: " + written.error(), std::string{}});
-    auto efi = luban::subos::image::iso_find(output, "boot/limine/limine-uefi-cd.bin");
-    if (!efi) return std::unexpected(std::pair{"the ISO: " + efi.error(), std::string{}});
-    if (auto hybrid = luban::subos::image::make_iso_hybrid(output, *efi, machine.bios); !hybrid)
-        return std::unexpected(std::pair{"making the ISO boot on UEFI: " + hybrid.error(), std::string{}});
-    if (!machine.bios) return {};
-    auto ports = subos::make_ports(stream);
-    if (auto tool = luban::subos::door::first_tool("limine", home_view(), ports)) {
-        if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot from a drive on BIOS") != 0)
-            log::warn("the ISO boots on UEFI and from a CD; from a drive on BIOS it needs `limine bios-install` to work here");
-    } else {
-        log::info("  boots on UEFI and from a CD; from a drive on BIOS too with limine's tool ({})",
-                  luban::subos::tools::install_hint("limine"));
-    }
-    return {};
-}
-
 }  // namespace
 
-int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& usageError) {
+int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageError& usageError) {
     std::string name;
-    fs::path rootfs_dir, tarball, disk, drive, iso, qcow2, kernel_file;
-    std::string size = "4G", boot_profile;
-    bool with_data = false;
+    fs::path into;
+    bool linked = false;
     for (int i = 3; i < argc; ++i) {
-        std::string a = argv[i];
-        if (a == "--rootfs" && i + 1 < argc) rootfs_dir = argv[++i];
-        else if (a == "--tar" && i + 1 < argc) tarball = argv[++i];
-        else if (a == "--disk" && i + 1 < argc) disk = argv[++i];
-        else if (a == "--iso" && i + 1 < argc) iso = argv[++i];
-        else if (a == "--drive" && i + 1 < argc) drive = argv[++i];
-        else if (a == "--qcow2" && i + 1 < argc) qcow2 = argv[++i];
-        else if (a == "--kernel" && i + 1 < argc) kernel_file = argv[++i];
-        else if (a == "--boot" && i + 1 < argc) boot_profile = argv[++i];
-        else if (a == "--size" && i + 1 < argc) size = argv[++i];
-        else if (a == "--with-data") with_data = true;
+        const std::string a = argv[i];
+        if (a == "--into" && i + 1 < argc) into = argv[++i];
+        else if (a == "--linked") linked = true;
         else if (!a.empty() && a[0] != '-' && name.empty()) name = a;
-        else { usageError("unknown option for `xlings subos export`: " + a); return 1; }
+        else { usageError("usage: xlings subos __export-home <name> --into <dir> [--linked]"); return 2; }
     }
-    const int outputs = !rootfs_dir.empty() + !tarball.empty() + !disk.empty() + !drive.empty() + !iso.empty()
-                        + !qcow2.empty();
-    if (name.empty() || outputs != 1) {
-        usageError("usage: xlings subos export <name> --rootfs <dir> | --tar <file> | --disk <file> | "
-                   "--drive <file> | --qcow2 <file> | --iso <file> [--size 4G] [--boot <profile> | --kernel <vmlinuz>] [--with-data]");
-        return 1;
-    }
-    // The flag and the file, whichever was asked for. A directory may be
-    // written `dir/` (that is how luban tells the format): the name is `dir`.
-    const auto [flag, given] = !rootfs_dir.empty() ? std::pair{"--rootfs", rootfs_dir}
-        : !tarball.empty() ? std::pair{"--tar", tarball} : !disk.empty() ? std::pair{"--disk", disk}
-        : !drive.empty() ? std::pair{"--drive", drive} : !iso.empty() ? std::pair{"--iso", iso}
-        : std::pair{"--qcow2", qcow2};
-    const fs::path target = given.has_filename() ? given : given.parent_path();
-    auto domainScope = xlings::home::domain_producer::read_scope(home_dir_(), name);
-    if (!domainScope) { error_(stream, domainScope.error()); return 1; }
-    if (*domainScope) {
-        const auto out = fs::absolute(target);
-        if (auto fresh = require_new_output_(out); !fresh) { error_(stream, fresh.error()); return 1; }
-        auto scratch = OwnedStage::create(out.parent_path());
-        if (!scratch) { error_(stream, scratch.error()); return 1; }
-        const fs::path guest = "/run/xlings-domain-output";
-        std::vector<std::string> arguments{"subos", "export", name, flag, (guest / "output").string()};
-        if (!disk.empty() || !drive.empty() || !qcow2.empty()) arguments.insert(arguments.end(), {"--size", size});
-        if (with_data) arguments.push_back("--with-data");
-        auto exported = xlings::home::domain_producer::run((**domainScope).domain, arguments,
-            xlings::home::domain_producer::OutputBinding{scratch->path(), guest});
-        if (!exported || *exported != 0) {
-            error_(stream, exported ? std::format("namespace export failed (exit {})", *exported) : exported.error());
-            return exported ? *exported : 1;
-        }
-        if (auto published = luban::platform::rename_no_replace(scratch->path() / "output", out); !published) {
-            error_(stream, published.error()); return 1;
-        }
-        return 0;
-    }
+    if (name.empty() || into.empty()) { usageError("usage: xlings subos __export-home <name> --into <dir> [--linked]"); return 2; }
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
     if (!role_allows_(luban::subos::roles::Op::Export, name, stream)) return 1;
     if constexpr (!luban::platform::is_linux) {
@@ -467,37 +91,10 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         return 1;
     }
 
-    const auto out = fs::absolute(target);
-    if (!kernel_file.empty() && iso.empty() && drive.empty() && qcow2.empty()) {
-        error_(stream, "--kernel names the kernel an ISO or a drive boots; a --disk boots the kernel given to it");
-        return 1;
-    }
-    if (!boot_profile.empty() && (iso.empty() && drive.empty() && qcow2.empty())) {
-        error_(stream, "--boot names how an ISO or a drive boots");
-        return 1;
-    }
-    if (!boot_profile.empty() && !kernel_file.empty()) {
-        error_(stream, "--boot and --kernel both say which kernel: give one");
-        return 1;
-    }
-    if (auto fresh = require_new_output_(out); !fresh) {
-        error_(stream, fresh.error(), "choose a new output path");
-        return 1;
-    }
-
+    const auto stage = fs::absolute(into);
+    if (auto fresh = require_new_output_(stage); !fresh) { error_(stream, fresh.error()); return 1; }
     const auto home = home_dir_();
     const auto instance = luban::subos::HomeView{home}.instance(name);
-    // How an image boots: --boot, else the edition's profile; else the
-    // root's own kernel (or --kernel). Applied before the root is read.
-    auto boot = read_json_(luban::subos::HomeView{home}.instance_file(name)).value("boot", nlohmann::json::object());
-    if (boot_profile.empty() && kernel_file.empty() && (!iso.empty() || !drive.empty() || !qcow2.empty()))
-        boot_profile = boot.value("profile", std::string());
-    if (!boot_profile.empty()) {
-        auto profile = apply_boot_profile_(home, name, boot_profile_ref_(boot_profile), stream);
-        if (!profile) { error_(stream, profile.error().first, profile.error().second); return 1; }
-        for (const auto* k : {"release", "cmdline"})
-            if (profile->contains(k)) boot[k] = (*profile)[k];
-    }
     // The image's xlings runs with no host under it: the static release build.
     fs::path entry = home / "bin" / "xlings";
     std::error_code ec;
@@ -582,9 +179,8 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         else ++target;
     }
 
-    auto scratch = OwnedStage::create(out.parent_path());
-    if (!scratch) { error_(stream, scratch.error(), {}, ErrorCode::Internal); return 1; }
-    const auto stage = scratch->path() / "rootfs";
+    fs::create_directories(stage, ec);
+    if (!check_io()) return 1;
     const auto image_home = stage / home.relative_path();
     const auto image_default = luban::subos::HomeView{image_home}.instance("default");
     log::info("exporting '{}' ...", name);
@@ -678,7 +274,6 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         }
         // A tarball or a directory is started by an init that mounts nothing:
         // its directories are links (design 2026-10-16 L §6.2).
-        const bool linked = !tarball.empty() || !rootfs_dir.empty();
         if (auto c = rf::commit(image_default, plan, "export of " + name,
                                 linked ? rf::Directories::Linked : rf::Directories::Mounted); !c) {
             error_(stream, c.error(), {}, ErrorCode::Internal);
@@ -764,15 +359,6 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         const bool multi = home == fs::path("/xlings");
         nlohmann::json marker{{"layout", multi ? "multi" : "single"}, {"mode", "root"}, {"root_layout", multi ? "multi" : "single"}};
         if (!write_json(image_home / ".xlings-home", marker)) return 1;
-        fs::create_directories(luban::subos::HomeView{image_home}.config_dir("default"), ec);
-        if (!check_io()) return 1;
-        if (!write_json(luban::subos::HomeView{image_home}.config_dir("default") / "instance.json",
-                        nlohmann::json{{"kind", "rootfs"}})) return 1;
-        bt::Config boot;
-        if (auto saved = bt::save(image_home / "boot.json", boot); !saved) {
-            error_(stream, saved.error(), {}, ErrorCode::Internal);
-            return 1;
-        }
     }
 
     // The image's <home>/abi is its root's runtime (what a session binds
@@ -784,110 +370,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
     }
     ec.clear();
 
-    // The root around it. An image that boots through stage-0 (a drive, an
-    // ISO, a disk) has /usr as the mount point stage-0 mounts; a tarball or a
-    // directory is started by another init (WSL, a container) and keeps the
-    // link (design 2026-10-16 L §6.2).
-    const auto usrForm = (!tarball.empty() || !rootfs_dir.empty()) ? rf::UsrForm::Link : rf::UsrForm::Mount;
-    {
-        const auto tree = subos_root::tree_of(home, name);
-        // Machine state: /etc always (factory links become the files they
-        // name -- they pointed into this home's copy of the instance), the
-        // rest only when asked for.
-        fs::copy(tree / "etc", stage / "etc", fs::copy_options::recursive
-                 | fs::copy_options::overwrite_existing, ec);
-        if (!check_io()) return 1;
-        if (with_data) {
-            for (auto d : {"root", "home", "var", "srv", "opt"}) {
-                if (auto copied = copy_tree_(tree / d, stage / d); !copied) {
-                    error_(stream, copied.error(), {}, ErrorCode::Internal);
-                    return 1;
-                }
-            }
-        }
-        // After the machine's /etc: its record of what its /usr presents is
-        // this host's, and the image's is the image's own default.
-        if (auto l = rf::lay_out(stage, rf::usr_of(luban::subos::HomeView{home}.instance("default")), home, usrForm); !l) {
-            error_(stream, l.error(), {}, ErrorCode::Internal);
-            return 1;
-        }
-        fs::create_directories(stage / "etc" / "xlings", ec);
-        if (!check_io()) return 1;
-        if (!write_json(stage / "etc" / "xlings" / "root.json",
-                        nlohmann::json{{"home", home.generic_string()}})) return 1;
-        const bool has_resolver = fs::exists(stage / "etc" / "resolv.conf", ec);
-        if (!check_io()) return 1;
-        if (!has_resolver) {
-            std::ofstream resolver(stage / "etc" / "resolv.conf");
-            resolver.close();
-            if (!resolver) { error_(stream, "cannot create resolver configuration"); return 1; }
-        }
-    }
-
-    int rc = 0;
-    if (!tarball.empty()) {
-        // In-process, root-owned entries: no host tar, no user namespace.
-        if (auto written = xim::write_tar_gz(stage, scratch->path() / "output", xim::ArchiveOwner::Root);
-            !written) {
-            error_(stream, "writing the tarball: " + written.error(), {}, ErrorCode::Internal);
-            return 1;
-        }
-    } else if (!disk.empty()) {
-        auto mkfs = tool_("mkfs.ext4", stream);
-        if (!mkfs) return 1;
-        auto argv = as_root_({*mkfs, "-q", "-F", "-L", "luban", "-d", stage.string(),
-                              (scratch->path() / "output").string(), size}, stream);
-        if (!argv) return 1;
-        rc = run_tool_(*argv, stream, "writing the disk image");
-    } else if (!drive.empty() || !qcow2.empty()) {
-        const auto raw = scratch->path() / (drive.empty() ? "drive.raw" : "output");
-        if (auto made = write_drive_(stage, home, kernel_file, size, scratch->path(), raw, boot, name, stream); !made) {
-            error_(stream, made.error().first, made.error().second);
-            return 1;
-        }
-        if (!qcow2.empty()) {
-            if (auto q = luban::subos::image::write_qcow2(raw, scratch->path() / "output"); !q) {
-                error_(stream, "writing the qcow2: " + q.error(), {});
-                return 1;
-            }
-        }
-    } else if (!iso.empty()) {
-        if (auto made = write_live_iso_(stage, home, kernel_file, scratch->path(), boot, name, stream); !made) {
-            error_(stream, made.error().first, made.error().second);
-            return 1;
-        }
-    }
-    if (rc != 0) return 1;
-    if (!rootfs_dir.empty()) {
-        if (auto published = luban::platform::rename_no_replace(stage, out); !published) {
-            error_(stream, published.error(), {}, ErrorCode::Internal);
-            return 1;
-        }
-    } else {
-        // Publish a completed file without ever replacing an existing name.
-        if (auto published = publish_file_(scratch->path() / "output", out); !published) {
-            error_(stream, published.error());
-            return 1;
-        }
-    }
-    luban::journal::append(luban::subos::HomeView{home}.logs_dir(name) / "events.ndjson", luban::journal::Event{
-        .kind = luban::journal::Kind::Lifecycle,
-        .fields = {{"event", "export"}, {"instance", name}, {"to", fs::absolute(out).string()},
-                   {"with_data", with_data}}});
-    log::info("'{}' exported to {} (its system home: {})", name, fs::absolute(out).string(),
-              home.string());
-    if (!tarball.empty())
-        log::info("  docker import {} luban:{}   |   wsl --import <distro> <dir> {}", out.string(), name,
-                  out.string());
-    if (!disk.empty())
-        log::info("  boots with init={}/boot/{} root=/dev/vda", home.string(),
-                  fs::exists(home / "bin" / "luban-init") ? "luban-init" : "xlings-init");
-    if (!drive.empty() || !qcow2.empty())
-        log::info("  a drive: `luban write {} <device>` puts it on one, `luban try {}` boots it here",
-                  out.string(), out.string());
-    if (!iso.empty())
-        log::info("  a live system: it runs from memory; write it to a drive with `luban write {} <device>`, "
-                  "try it with `luban try {}`", out.string(), out.string());
+    log::info("'{}': its system home is in {}", name, stage.string());
     return 0;
 }
 

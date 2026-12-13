@@ -24,6 +24,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 | `self.downgraded` | note | the home was last upgraded by a newer xlings than this one | back to it: `xlings use xlings {version}`<br>the newest: `xlings self update` (elsewhere) |
 | `self.upgrade_pending` | warn | the upgrade of the home left problems it could not fix by itself | fix: `xlings self doctor --fix`<br>details: `xlings self doctor`<br>or go back: `xlings use xlings {version}` |
 | `subos.interactive_in_agent_mode` | error | `subos use` would open an interactive shell, and agent mode never waits | run a command in it: `xlings subos exec {subos} -- xlings list`<br>keep a session: `xlings subos start {subos}` |
+| `subos.luban_tier` | error | a root's or a machine's operation is its owner's, Luban's: xlings does not make, present, roll back, export or boot a root | with luban: `{command}`<br>install luban first: `xlings install luban` |
 | `subos.needs_admin` | error | a user of a system asked for what changes it for every user; nothing changed | as the administrator: `sudo xlings {command}` (elsewhere) |
 | `subos.no_broker` | error | the store is read-only here and the host has no broker to write it; nothing changed | on the host, a newer luban: `luban upgrade` (elsewhere)<br>for yourself, without sudo: `xlings {command}` (elsewhere) |
 | `subos.owner_only` | error | only the owner of the store, on the host, can do this | as the owner, on the host: `xlings {command}` (elsewhere) |

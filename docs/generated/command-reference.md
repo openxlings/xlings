@@ -106,7 +106,7 @@ Create a SubOS
 
 Effect: `reversible`; scope: `home`
 
-Options: `--sandbox [PRESET]` — Declare its isolation once: dev (default), private or locked; `--storage <MODE>` — shared, tmpfs or image; `--image-size <SIZE>` — Image size; `--from <SOURCE>` — Fork source; `--runtime <SPEC>` — Runtime binding, e.g. glibc@2.44; `--rootfs` — Make it a root: entered, exported or booted as /; `--proxy <URL>` — Its network goes only through this SOCKS5h proxy, from the first entry; `--domain <HOME>` — Build a rootfs at this logical home prefix in an owned namespace; `--domain-if-possible <HOME>` — As --domain where this host can build in a private namespace; otherwise in this home's prefix, said once; `--carrier <NAME>` — Where it runs: local, wsl2 (Windows) or vz (macOS); default chosen by what it is; `--abi <ABI>` — native (this machine's programs) or linux; `--dry-run` — With --from: what it would be made of (each layer, its index, its manifest), nothing made; `--offline-from <DIR>` — Payloads and an index to make it from first (DIR/payloads, DIR/index): no network for what they hold
+Options: `--sandbox [PRESET]` — Declare its isolation once: dev (default), private or locked; `--storage <MODE>` — shared, tmpfs or image; `--image-size <SIZE>` — Image size; `--from <SOURCE>` — Fork source; `--runtime <SPEC>` — Runtime binding, e.g. glibc@2.44; `--rootfs` — A root, with --owner: its owner (luban new) declares and presents it; `--owner <JSON>` — The instance's owner file, as its owner wrote it; placed where the instance lives before its template's packages; `--proxy <URL>` — Its network goes only through this SOCKS5h proxy, from the first entry; `--domain <HOME>` — Build a rootfs at this logical home prefix in an owned namespace; `--domain-if-possible <HOME>` — As --domain where this host can build in a private namespace; otherwise in this home's prefix, said once; `--carrier <NAME>` — Where it runs: local, wsl2 (Windows) or vz (macOS); default chosen by what it is; `--abi <ABI>` — native (this machine's programs) or linux; `--dry-run` — With --from: what it would be made of (each layer, its index, its manifest), nothing made; `--offline-from <DIR>` — Payloads and an index to make it from first (DIR/payloads, DIR/index): no network for what they hold
 
 ## `xlings subos use [name]`
 
@@ -239,22 +239,6 @@ Move a SubOS made from an edition to its newest version (your packages stay your
 Effect: `reversible`; scope: `subos`
 
 Options: `--to <VERSION>` — This version of the edition, or the package that replaces it (ns:name[@version]); `--dry-run` — Show the plan only
-
-## `xlings subos rollback <name>`
-
-Move a root SubOS back to an earlier generation
-
-Effect: `reversible`; scope: `subos`
-
-Options: `--to <N>` — This generation (default: the one before); `--list` — List the generations
-
-## `xlings subos export <name>`
-
-Export a root SubOS as a directory or a tarball (an image a machine boots: luban export)
-
-Effect: `external`; scope: `host`
-
-Options: `--rootfs <DIR>` — A root directory (chroot, bwrap, nspawn); `--tar <FILE>` — A root tarball (docker import, podman import, wsl --import); `--disk <FILE>` — An ext4 filesystem image; `--size <SIZE>` — Disk size (default 4G); `--with-data` — Include /root, /home, /var, /srv, /opt
 
 ## `xlings subos diff <a> <b>`
 

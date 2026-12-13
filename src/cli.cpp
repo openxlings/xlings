@@ -838,23 +838,18 @@ int dispatch_(int argc, char* argv[]) {
     // can call it unknown, with the luban command that does it (`subos.luban_tier`).
     if (argc >= 3 && std::string_view(argv[1]) == "subos") {
         const std::string_view sub = argv[2];
-        // `subos export`'s bootable formats, which `luban export` writes.
-        static constexpr std::array<std::string_view, 5> moved{"--iso", "--drive", "--qcow2", "--kernel", "--boot"};
-        bool bootable = false;
-        for (int i = 3; i < argc && sub == "export"; ++i)
-            bootable = bootable || std::ranges::find(moved, std::string_view(argv[i])) != moved.end();
-        if (sub == "boot" || sub == "rollback" || bootable) {
+        if (sub == "boot" || sub == "rollback" || sub == "export") {
             std::string rest;
             for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
             std::vector<diag::Action> ways{{"with luban", sub == "boot" ? "luban boot" + rest
                                                         : sub == "rollback" ? "luban rollback" + rest
-                                                        : std::string("luban export <name> <file> (.iso, .img, .qcow2)")}};
+                                                        : std::string("luban export <name> <file> (.tar, .iso, .img, .qcow2, a directory)")}};
             if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / "luban", ec))
                 ways.push_back({"install luban first", "xlings install luban"});
             diag::emit({.code = "subos.luban_tier",
                         .summary = sub == "boot" ? "a machine's boot entries are Luban's"
                                    : sub == "rollback" ? "a root's generations are Luban's: it rolls a root back"
-                                   : "an image a machine boots is Luban's; `xlings subos export` writes --rootfs, --tar and --disk",
+                                   : "an image of a root is Luban's: it writes the root around the system home xlings gives it",
                         .actions = std::move(ways)});
             return 1;
         }

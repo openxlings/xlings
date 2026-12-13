@@ -1164,7 +1164,7 @@ int run(int argc, char* argv[], EventStream& stream) {
     // A SubOS on another carrier: its xlings answers there (part 3 §5).
     static const std::set<std::string, std::less<>> kNamed{
         "use", "exec", "start", "stop", "remove", "info", "config", "status", "doctor", "cp", "log",
-        "report", "requests", "approve", "deny", "export", "__export", "diff", "pack", "__restore", "__owner-run",
+        "report", "requests", "approve", "deny", "__export-home", "diff", "pack", "__restore", "__owner-run",
         "__broker-serve"};
     if (kNamed.contains(sub)) {
         for (int i = 3; i < argc; ++i) {
@@ -1204,7 +1204,7 @@ int run(int argc, char* argv[], EventStream& stream) {
     // for the owner goes through the namespace's one output binding. Asked
     // through the interface (luban, the window), what it says comes back as
     // events; at a terminal it speaks there itself, and asks there.
-    if (static const std::set<std::string_view> routed{"upgrade", "export", "__export"};
+    if (static const std::set<std::string_view> routed{"upgrade", "__export-home"};
         routed.contains(sub) && argc > 3 && argv[3][0] != '-') {
         auto scope = xlings::home::domain_producer::read_scope(Config::paths().homeDir, argv[3]);
         if (!scope) { usageError(scope.error()); return 1; }
@@ -1212,8 +1212,8 @@ int run(int argc, char* argv[], EventStream& stream) {
             std::vector<std::string> words;
             for (int i = 2; i < argc; ++i) words.emplace_back(argv[i]);
             std::optional<xlings::home::domain_producer::OutputBinding> output;
-            static const std::set<std::string_view> outputs{"--rootfs", "--tar", "--disk", "--iso", "--drive", "--qcow2"};
-            for (std::size_t i = 2; (sub == "export" || sub == "__export") && i + 1 < words.size(); ++i) {
+            static const std::set<std::string_view> outputs{"--into"};
+            for (std::size_t i = 2; sub == "__export-home" && i + 1 < words.size(); ++i) {
                 if (!outputs.contains(words[i])) continue;
                 const fs::path file = fs::absolute(words[i + 1]);
                 const bool dir = file.filename().empty();
@@ -1862,7 +1862,7 @@ int run(int argc, char* argv[], EventStream& stream) {
     if (sub == "__domain-check") return run_domain_check_(argc, argv, stream, usageError);
     if (sub == "__restore") return run_restore_(argc, argv, stream, usageError);
     if (sub == "__owner-run") return run_owner_run_(argc, argv, stream, usageError);
-    if (sub == "__export" || sub == "export") return run_export_(argc, argv, stream, usageError);
+    if (sub == "__export-home") return run_export_home_(argc, argv, stream, usageError);
     if (sub == "diff") return run_diff_(argc, argv, stream, usageError);
     if (sub == "pack") return run_pack_(argc, argv, stream, usageError);
 

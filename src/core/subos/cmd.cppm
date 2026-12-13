@@ -507,7 +507,10 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
 // src/core/subos/configure.cpp: a policy package, read and locked (installed when absent).
 std::expected<luban::subos::policy::Policy, std::pair<int, std::string>> select_policy_package_(const std::string& ref, bool upgrade);
 int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
-int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
+// `subos __export-home <name> --into <dir> [--linked]`: the system home an image of the root
+// carries (its packages' payloads, its own default instance and /usr generation, this client),
+// written under <dir> at the home's path; the image around it is its owner's (luban export).
+int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_diff_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 int run_pack_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 
