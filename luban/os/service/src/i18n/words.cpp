@@ -5,13 +5,14 @@
 module luban.service;
 
 import std;
-import xlings.i18n;
+import luban.i18n;
+import luban.platform;
 
 namespace luban::service {
 
 namespace {
 
-constexpr xlings::i18n::Entry kEnglish[] = {
+constexpr luban::i18n::Entry kEnglish[] = {
     // luban ls <pattern>
     {"luban.ls.no_match", "no environment matches '{}': luban ls lists them all"},
     // luban search
@@ -40,8 +41,12 @@ constexpr xlings::i18n::Entry kEnglish[] = {
 
 }  // namespace
 
-std::span<const xlings::i18n::Entry> words_en() { return kEnglish; }
+std::span<const luban::i18n::Entry> words_en() { return kEnglish; }
 
-void register_words() { xlings::i18n::register_catalogue("luban", "en", kEnglish); }
+void register_words() {
+    // Luban's programs speak the system's language unless told otherwise.
+    luban::i18n::set_system_language_source([] { return luban::platform::get_system_language(); });
+    luban::i18n::register_catalogue("luban", "en", kEnglish);
+}
 
 }  // namespace luban::service

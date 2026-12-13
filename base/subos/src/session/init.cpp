@@ -4,7 +4,7 @@
 // each in a unit of its own on the streams it was handed; a command on a terminal runs on one
 // made here (the pseudo-terminal, until openhal's terminal device, H1). The channel's messages,
 // the main command's end and each joined command's end come into one queue.
-module xlings.subos.session;
+module luban.subos.session;
 
 import std;
 import mcpplibs.os;
@@ -15,9 +15,9 @@ import luban.platform.root_mount;
 import luban.subos.policy;
 import luban.subos.network;
 import luban.subos.root_check;
-import xlings.subos.session.wire;
+import luban.subos.session.wire;
 
-namespace xlings::subos::session {
+namespace luban::subos::session {
 
 namespace {
 
@@ -511,4 +511,4 @@ int session_init(std::span<const std::string> args) {
     }
 }
 
-}  // namespace xlings::subos::session
+}  // namespace luban::subos::session

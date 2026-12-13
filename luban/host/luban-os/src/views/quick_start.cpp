@@ -4,7 +4,7 @@ module luban.os;
 
 import std;
 import nlohmann.json;
-import xlings.i18n;
+import luban.i18n;
 import imkit;
 import tray;
 import luban.service;
@@ -137,7 +137,7 @@ constexpr std::array<std::string_view, 3> kBases{"tiny", "core", "desktop"};
 // A data text in this language (a recipe's extensions.luban title, summary).
 std::string pick_(const std::map<std::string, std::string>& texts, std::string_view otherwise) {
     const std::map<std::string, std::string, std::less<>> t(texts.begin(), texts.end());
-    auto out = xlings::i18n::pick(t);
+    auto out = luban::i18n::pick(t);
     return out.empty() ? std::string(otherwise) : out;
 }
 
@@ -161,8 +161,8 @@ std::string chips_(const service::Offer& o) {
 
 // The term a card's title is, when the glossary explains it.
 std::optional<std::string_view> explained_(std::string_view title) {
-    for (const auto& t : xlings::i18n::glossary("luban.os"))
-        if (title.find(t.term) != std::string_view::npos) return xlings::i18n::explain(t.term);
+    for (const auto& t : luban::i18n::glossary("luban.os"))
+        if (title.find(t.term) != std::string_view::npos) return luban::i18n::explain(t.term);
     return std::nullopt;
 }
 

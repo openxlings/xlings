@@ -47,7 +47,7 @@ import nlohmann.json;
 export namespace luban::vm::protocol {
 
 inline constexpr std::string_view kPort = "luban.agent";
-// Where xlings inside a system reaches its broker (xlings.subos.broker's
+// Where xlings inside a system reaches its broker (luban.subos.broker's
 // kSocketInside): one JSON request per datagram with the caller's three
 // standard descriptors, {"started"} then {"exit", "error", "hint"} back.
 inline constexpr std::string_view kBrokerSocket = "/run/xlings/broker.sock";

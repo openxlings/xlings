@@ -3,12 +3,13 @@
 module luban.os;
 
 import std;
-import xlings.i18n;
+import luban.i18n;
+import luban.platform;
 
 namespace luban::os {
 
 namespace {
-constexpr xlings::i18n::Term kGlossary[] = {
+constexpr luban::i18n::Term kGlossary[] = {
     { "Compositor", "luban.os.glossary.compositor" },
     { "Wayland", "luban.os.glossary.wayland" },
     { "GPU", "luban.os.glossary.gpu" },
@@ -21,13 +22,14 @@ constexpr xlings::i18n::Term kGlossary[] = {
 }  // namespace
 
 void register_words() {
-    xlings::i18n::register_catalogue("luban.os", "en", words_en());
-    xlings::i18n::register_catalogue("luban.os", "zh", words_zh());
-    xlings::i18n::register_glossary("luban.os", kGlossary);
+    luban::i18n::set_system_language_source([] { return luban::platform::get_system_language(); });
+    luban::i18n::register_catalogue("luban.os", "en", words_en());
+    luban::i18n::register_catalogue("luban.os", "zh", words_zh());
+    luban::i18n::register_glossary("luban.os", kGlossary);
     // LUBAN_OS_LANG (tests, a person's one-off) wins over the setting.
-    xlings::i18n::set_override_env("LUBAN_OS_LANG");
+    luban::i18n::set_override_env("LUBAN_OS_LANG");
 }
 
-void set_language(std::string_view lang) { xlings::i18n::set_language(std::string(lang)); }
+void set_language(std::string_view lang) { luban::i18n::set_language(std::string(lang)); }
 
 }  // namespace luban::os

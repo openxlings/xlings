@@ -1,4 +1,4 @@
-export module xlings.subos.situation;
+export module luban.subos.situation;
 
 import std;
 
@@ -23,9 +23,9 @@ import std;
 //           own        the system's own, written here
 //
 // What a command touches comes from the broker's classification (the one
-// table of xlings's commands, xlings.subos.broker); route() is the table
+// table of xlings's commands, luban.subos.broker); route() is the table
 // below and nothing else decides it.
-export namespace xlings::subos::situation {
+export namespace luban::subos::situation {
 
 namespace fs = std::filesystem;
 
@@ -95,4 +95,4 @@ std::string_view to_string(Place p);
 std::string_view to_string(Who w);
 std::string_view to_string(Store s);
 
-}  // namespace xlings::subos::situation
+}  // namespace luban::subos::situation

@@ -11,7 +11,7 @@ export import luban.service.port;
 export import luban.service.settings;
 export import luban.service.capabilities;
 import std;
-import xlings.i18n;
+import luban.i18n;
 import nlohmann.json;
 import luban.opencaps;
 
@@ -164,7 +164,7 @@ inline constexpr std::string_view kQemuGateway = "10.0.2.2", kQemuNat = "10.0.2.
 // luban's words (i18n/words.cpp): the domain "luban", registered by the
 // programs that say them (luban, Luban OS) before anything is said.
 void register_words();
-std::span<const xlings::i18n::Entry> words_en();
+std::span<const luban::i18n::Entry> words_en();
 
 // `mode` is how this session runs (sandbox or machine).
 std::vector<std::string> welcome(const Environment& e, std::string_view mode, bool temp,

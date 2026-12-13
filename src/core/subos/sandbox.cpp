@@ -20,10 +20,10 @@ import luban.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 import xlings.confine.gates;
-import xlings.subos.session;
+import luban.subos.session;
 import luban.subos.rootfs;
 import xlings.core.abi;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.elfread;
 import xlings.core.confirm;
 import luban.journal;
@@ -579,7 +579,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     const bool gpu = opts.gpu;
     const auto& cmd = opts.cmd;
     // `subos exec` reports a failure before the command started as 125.
-    const int kFail = opts.exec_codes ? session::kExitSetup : 1;
+    const int kFail = opts.exec_codes ? luban::subos::session::kExitSetup : 1;
 
     // A session that outlives its shell needs a session host (design §16,
     // part 3 §6.3): Linux and macOS. On Windows the entry below is an
@@ -591,7 +591,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .recoverable = false,
             .hint = std::format("run commands with `xlings subos exec {} -- <cmd>`", name),
         });
-        return session::kExitSetup;
+        return luban::subos::session::kExitSetup;
     }
 
     // Refuse nested sandbox entry.
@@ -1026,7 +1026,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
 
         // One session per instance (design §12.1): a running one is JOINED --
         // same /tmp, processes and network as the terminal that started it.
-        if (auto live = session::find(home, name)) {
+        if (auto live = luban::subos::session::find(home, name)) {
             if (storage == StorageMode::Image) unmount_image_(image_mountpoint);
             if (live->digest != digest) {
                 stream.emit(ErrorEvent{
@@ -1036,7 +1036,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                     .recoverable = true,
                     .hint = std::format("xlings subos stop {}", name),
                 });
-                return session::kExitSetup;
+                return luban::subos::session::kExitSetup;
             }
             payload["backend"] = backend_name;
             payload["joined"] = live->id;
@@ -1044,7 +1044,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             std::fflush(nullptr);
             if (request.interactive && cmd.empty() && !opts.started_for_this)
                 log::info("joined the running session of '{}'", name);
-            auto r = session::join(home, name, session::ExecRequest{
+            auto r = luban::subos::session::join(home, name, luban::subos::session::ExecRequest{
                 .argv = sb.argv, .env = request.host_env, .tty = request.interactive, .shell = request.shell });
             if (!r.phase.empty() && r.phase == "setup")
                 log::error("{}", r.error);
@@ -1087,7 +1087,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         const bool brokered = sb.backend == luban::subos::spec::Backend::Bwrap || sb.backend == luban::subos::spec::Backend::Landlock;
         if (sb.backend == luban::subos::spec::Backend::Bwrap)
             launched.mounts.push_back({luban::subos::spec::MountKind::Bind, home.broker_name(name).string(),
-                                       std::string(broker::kNameInside)});
+                                       std::string(luban::subos::broker::kNameInside)});
         launched.argv = {std::string(kSessionInitPath), "__session-init"};
         if (!opts.detached) {
             // A detached session has no main command: it idles until its TTL or
@@ -1109,7 +1109,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         pass.insert(pass.end(), pol.env_pass.begin(), pol.env_pass.end());
         // The supervisor hosts the session: the sandbox's owner stays outside it,
         // watching, and the audit is written where the sandbox cannot reach (F15).
-        const int rc = session::host(home, session::Launch{
+        const int rc = luban::subos::session::host(home, luban::subos::session::Launch{
             .instance = name,
             .argv = std::move(argv),
             .env = xlings::confine::provider::process_env(sb, request.host_env),
@@ -1618,7 +1618,7 @@ int prepare_root_host(bool yes, EventStream& stream) {
 // command that prepared it (S3c). The root view it prepared is taken over here
 // and closed when the session ends.
 int supervise_detached() {
-    return session::supervise_started(subos::home_view(), [](session::Launch& launch)
+    return luban::subos::session::supervise_started(subos::home_view(), [](luban::subos::session::Launch& launch)
                                           -> std::expected<void, std::string> {
         if (launch.root_view.is_null()) return {};
         auto view = subos_root::root_view::adopt(launch.root_view);

@@ -5,7 +5,7 @@
 // caller) is read by a thread of its own, which puts what it hears into one queue; the sandbox's
 // end, a brokered command's end and the audit listener's notices are threads of their own too.
 // This thread alone changes the session's state, in the order the queue holds.
-module xlings.subos.session;
+module luban.subos.session;
 
 import std;
 import mcpplibs.os;
@@ -16,11 +16,11 @@ import luban.platform;
 import luban.platform.root_mount;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.subos.network;
-import xlings.subos.session.wire;
+import luban.subos.session.wire;
 
-namespace xlings::subos::session {
+namespace luban::subos::session {
 
 namespace {
 
@@ -938,4 +938,4 @@ int supervise_started(const luban::subos::HomeView& home,
     });
 }
 
-}  // namespace xlings::subos::session
+}  // namespace luban::subos::session

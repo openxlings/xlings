@@ -25,11 +25,11 @@ import xlings.core.destructive_log;
 import xlings.subos.userdata;
 import luban.subos.model;
 import xlings.core.subos.ports;
-import xlings.subos.session;
+import luban.subos.session;
 import luban.subos.home_view;
 import luban.subos.policy;
 import luban.subos.policy_store;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.subos.door;
 import luban.journal;
 import xlings.core.home;
@@ -163,9 +163,9 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
     auto fail = [&](std::string message, std::string hint = {}) {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = std::move(message),
                                 .recoverable = false, .hint = std::move(hint) });
-        if (json) std::println(std::cerr, "{}", nlohmann::json{{"exit", session::kExitSetup},
+        if (json) std::println(std::cerr, "{}", nlohmann::json{{"exit", luban::subos::session::kExitSetup},
                                                             {"phase", "setup"}}.dump());
-        return session::kExitSetup;
+        return luban::subos::session::kExitSetup;
     };
     for (int i = 3; i < argc; ++i) {
         std::string a = argv[i];
@@ -238,7 +238,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
     const auto started = std::chrono::steady_clock::now();
     int rc = 0;
     std::string mode;
-    if (iso.sandbox || iso.preset || session::find(home_view(), name)
+    if (iso.sandbox || iso.preset || luban::subos::session::find(home_view(), name)
         || enters_sandboxed_(name)) {
         mode = "sandbox";
         use_detail_::apply_subos_env_(name);
@@ -298,8 +298,8 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
                       std::chrono::steady_clock::now() - started).count();
         nlohmann::json result{{"instance", name}, {"exit", rc}, {"mode", mode}, {"ms", ms},
                               {"temp", temp}};
-        if (rc == session::kExitSetup) result["phase"] = "setup";
-        if (rc == session::kExitTimeout && timeout) result["timeout"] = true;
+        if (rc == luban::subos::session::kExitSetup) result["phase"] = "setup";
+        if (rc == luban::subos::session::kExitTimeout && timeout) result["timeout"] = true;
         std::println(std::cerr, "{}", result.dump());
     }
     return rc;
@@ -344,7 +344,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
     domainArgs[nameIndex - 1] = name;
     for (const auto& [index, spec] : normalizedMounts) domainArgs[index - 1] = spec;
     if (auto result = run_domain_operation_(name, domainArgs, stream)) return *result;
-    if (auto live = session::find(home_view(), name)) {
+    if (auto live = luban::subos::session::find(home_view(), name)) {
         log::info("'{}' is already running (session {})", name, live->id);
         return 0;
     }
@@ -354,7 +354,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
         .backend = iso.backend, .env = declared_env_(name), .ttl = ttl, .detached = true,
         .preset = iso.preset, .overrides = iso.overrides, .publish = iso.publish });
     if (rc != 0) return rc;
-    if (auto live = session::find(home_view(), name)) {
+    if (auto live = luban::subos::session::find(home_view(), name)) {
         log::info("started session {} for '{}'{}", live->id, name,
                   ttl > 0 ? std::format(" (ends after {}s idle)", ttl) : std::string(" (until `subos stop`)"));
         return 0;

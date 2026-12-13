@@ -9,10 +9,10 @@ import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
 import luban.subos.rootfs;
 import luban.subos.roles;
-import xlings.subos.session;
+import luban.subos.session;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.broker;
+import luban.subos.broker;
 
 import mcpplibs.mtest;
 
@@ -21,7 +21,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace p = luban::platform;
-namespace session = xlings::subos::session;
+namespace session = luban::subos::session;
 namespace closure = xlings::subos_root::store_closure;
 namespace view = xlings::subos_root::root_view;
 namespace rf = luban::subos::rootfs;
@@ -39,7 +39,7 @@ struct NamespaceProbe {
         p::unset_env_variable(roleVariable);
         if (value == "init") {
             const std::vector<std::string> arguments;
-            std::_Exit(session::session_init(arguments));
+            std::_Exit(luban::subos::session::session_init(arguments));
         }
         if (value != "probe")
             std::_Exit(125);
@@ -83,7 +83,7 @@ struct RunningView {
     // fixture's (supervise_here), not a view a detached supervisor takes over.
     std::jthread supervisor;
     ~RunningView() {
-        (void)session::stop({home.dir()}, "box");
+        (void)luban::subos::session::stop({home.dir()}, "box");
         if (supervisor.joinable())
             supervisor.join();
         if (prepared)
@@ -171,7 +171,7 @@ struct RunningView {
         argv.insert(argv.end(),
                     {"--bind", (home.root() / "results").string(), "/run/root-view-result", "--bind",
                      luban::subos::HomeView{home.dir()}.broker_name("box").string(),
-                     std::string(xlings::subos::broker::kNameInside), "--",
+                     std::string(luban::subos::broker::kNameInside), "--",
                      p::get_executable_path().string()});
         auto environment = tk::inherited_env();
         environment[roleVariable] = "init";
@@ -182,7 +182,7 @@ struct RunningView {
         owner["XLINGS_NON_INTERACTIVE"] = "1";
         owner.erase("XLINGS_SUBOS_MODE");
         owner.erase("XLINGS_PROJECT_DIR");
-        session::Launch launch{
+        luban::subos::session::Launch launch{
                 .instance = "box",
                 .argv = std::move(argv),
                 .env = environment,
@@ -208,7 +208,7 @@ struct RunningView {
         auto said = started->get_future();
         supervisor = std::jthread([this, started, launch = std::move(launch)]() mutable {
             auto once = std::make_shared<std::once_flag>();
-            const int rc = session::supervise_here({home.dir()}, std::move(launch), [started, once](bool ok) {
+            const int rc = luban::subos::session::supervise_here({home.dir()}, std::move(launch), [started, once](bool ok) {
                 std::call_once(*once, [&] { started->set_value(ok); });
             });
             std::call_once(*once, [&] { started->set_value(false); });
@@ -268,7 +268,7 @@ E2E RootStoreClosureIsolation__BrokerSuccessPublishesNewPayloadAndProjectionBefo
     const auto reply = running.install();
     expect(fatal(eq(reply.value("exit", -1), 0)))
         << reply << tk::read_file(running.home.root() / "broker.log");
-    const auto inspected = session::join({running.home.dir()}, "box",
+    const auto inspected = luban::subos::session::join({running.home.dir()}, "box",
                                          {.argv = {p::get_executable_path().string()}, .cwd = "/"});
     expect(fatal(eq(inspected.exit_code, 0))) << inspected.error;
     const auto result = Json::parse(tk::read_file(running.home.root() / "results/result.json"));
@@ -283,7 +283,7 @@ E2E RootStoreClosureIsolation__BrokerSuccessPublishesNewPayloadAndProjectionBefo
     const auto removed = running.command({"remove", "old-visible@fixture:1.0.0", "-y", "--force"});
     expect(fatal(eq(removed.value("exit", -1), 0)))
         << removed << tk::read_file(running.home.root() / "broker.log");
-    const auto afterRemoval = session::join(
+    const auto afterRemoval = luban::subos::session::join(
         {running.home.dir()}, "box", {.argv = {p::get_executable_path().string()}, .cwd = "/"});
     expect(fatal(eq(afterRemoval.exit_code, 0))) << afterRemoval.error;
     const auto retired = Json::parse(tk::read_file(running.home.root() / "results/result.json"));
@@ -307,9 +307,9 @@ E2E RootStoreClosureIsolation__FailedNamespaceRefreshReturns125AndEndsTheSession
     const auto reply = running.install();
     expect(eq(reply.value("exit", -1), 125)) << reply;
     expect(!static_cast<bool>(reply.value("error", "").empty()));
-    for (int attempt = 0; attempt < 100 && session::find({running.home.dir()}, "box"); ++attempt)
+    for (int attempt = 0; attempt < 100 && luban::subos::session::find({running.home.dir()}, "box"); ++attempt)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    expect(!static_cast<bool>(session::find({running.home.dir()}, "box")));
+    expect(!static_cast<bool>(luban::subos::session::find({running.home.dir()}, "box")));
     expect(!static_cast<bool>(fs::exists(running.home.dir() / "run/subos/box/session.json")));
     expect(ne(tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson")
                   .find("root-refresh-failed"), std::string::npos));

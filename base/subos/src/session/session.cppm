@@ -1,4 +1,4 @@
-export module xlings.subos.session;
+export module luban.subos.session;
 
 import std;
 import nlohmann.json;
@@ -25,9 +25,9 @@ import luban.subos.policy;
 // only the supervisor does, so the sandbox cannot answer for it.
 //
 // Messages are one JSON object each, the streams handed over with the message
-// they belong to (xlings.subos.session.wire). No program is given a
+// they belong to (luban.subos.session.wire). No program is given a
 // descriptor by its number.
-export namespace xlings::subos::session {
+export namespace luban::subos::session {
 
 namespace fs = std::filesystem;
 
@@ -89,7 +89,7 @@ struct Launch {
     std::vector<std::string> pasta;
     std::string proxy_url;                     // Linux, no-route netns and private relay
     bool trace_net { false };                  // nat connect/sendto attempts
-    // The broker (xlings.subos.broker): set, the supervisor listens on
+    // The broker (luban.subos.broker): set, the supervisor listens on
     // HomeView::broker_socket and runs what the policy allows with `exe`
     // (this client, on the host) in `broker_env`.
     std::optional<luban::subos::policy::Policy> broker_policy;
@@ -197,4 +197,4 @@ int network_holder(std::span<const std::string> args);
 // `xlings __session-init [-- <argv...>]`: the sandbox's first process.
 int session_init(std::span<const std::string> argv);
 
-}  // namespace xlings::subos::session
+}  // namespace luban::subos::session

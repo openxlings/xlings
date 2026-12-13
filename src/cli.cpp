@@ -35,7 +35,7 @@ import mcpplibs.os;
 import xlings.core.subos.ports;
 import luban.journal;
 import xlings.home.format;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.subos.policy;
 import xlings.core.subos.sandbox;
 import xlings.capabilities;
@@ -1904,13 +1904,13 @@ std::vector<std::string> journal_env_names_() {
 // what reaches the broker is the command as given, its global flags too, so
 // the events it emits (--agent, --json) are the ones the caller asked for.
 int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
-    namespace where = subos::situation;
+    namespace where = luban::subos::situation;
     if (words.empty()) return -1;
     const auto& paths = Config::paths();
     const auto s = where::measure(paths.systemLayer.empty() ? paths.homeDir : paths.systemLayer);
     if (s.place == where::Place::Host) return -1;
     const char* active = std::getenv("XLINGS_ACTIVE_SUBOS");
-    const auto cls = subos::broker::classify(words, active ? active : s.system);
+    const auto cls = luban::subos::broker::classify(words, active ? active : s.system);
     std::string line;
     for (const auto& w : words) line += " " + w;
     switch (where::route(s, cls.touch)) {
@@ -1920,7 +1920,7 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
             std::vector<std::string> given;
             for (int i = 1; i < argc; ++i) given.emplace_back(argv[i]);
             if (given.empty() || given.front() != words.front()) given = words;
-            return subos::broker::forward(given);
+            return luban::subos::broker::forward(given);
         }
         case where::Way::Admin:
             diag::emit({
@@ -1940,7 +1940,7 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
                     : "E_PERMISSION: this computer's store is its owner's: do it on the host",
                 .actions = { { "as the owner, on the host", "xlings" + line } },
             });
-            return subos::broker::kExitPermission;
+            return luban::subos::broker::kExitPermission;
         case where::Way::NoBroker:
             diag::emit({
                 .code    = "subos.no_broker",
@@ -1949,7 +1949,7 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
                              { "for yourself, without sudo", "xlings" + line } },
                 .nothingChanged = true,
             });
-            return subos::broker::kExitPermission;
+            return luban::subos::broker::kExitPermission;
     }
     return -1;
 }
@@ -2594,7 +2594,7 @@ int dispatch_(int argc, char* argv[]) {
         // situation -- host, sandbox, machine, a system booted as itself; the
         // owner, the system's administrator, a user's view; which store -- and
         // what the command touches decide it in one table
-        // (xlings.subos.situation). Help changes nothing: it was answered above.
+        // (luban.subos.situation). Help changes nothing: it was answered above.
         {
             std::vector<std::string> words;
             for (int i = 1; i < fargc; ++i) words.emplace_back(fargv[i]);

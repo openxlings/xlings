@@ -3,7 +3,7 @@ module xlings.core.clipboard;
 import std;
 import mcpplibs.os;
 import luban.platform;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.subos.tools;
 import luban.subos.door;
 import luban.subos.home_view;
@@ -163,7 +163,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
     const std::string instance = env_("XLINGS_ACTIVE_SUBOS");
     const auto grant = std::format("outside this environment: xlings subos config {} --allow {}",
                                    instance.empty() ? "<name>" : instance, paste ? "clipboard-paste" : "clipboard");
-    if (!subos::situation::measure({}).broker) {
+    if (!luban::subos::situation::measure({}).broker) {
         std::println(std::cerr, "{}: no broker to reach the host's clipboard", tool);
         return 1;
     }
@@ -176,10 +176,10 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
         const auto none = luban::platform::stream_of_descriptor(luban::platform::open_null());
         const auto out = mcpplibs::os::channel::stream::standard(1), err = mcpplibs::os::channel::stream::standard(2);
         const mcpplibs::os::channel::stream* stdio[] = {&none, &out, &err};
-        const int rc = subos::broker::forward(argv, none ? std::span<const mcpplibs::os::channel::stream* const>(stdio)
+        const int rc = luban::subos::broker::forward(argv, none ? std::span<const mcpplibs::os::channel::stream* const>(stdio)
                                                          : std::span<const mcpplibs::os::channel::stream* const>{},
                                               /*quiet_refusal=*/true);
-        if (rc == subos::broker::kExitPermission)
+        if (rc == luban::subos::broker::kExitPermission)
             std::println(std::cerr, "{}: reading the host's clipboard is not granted ({})", tool, grant);
         return rc;
     }
@@ -198,7 +198,7 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
     // reads it (a write of more than the pipe holds waits for the reader).
     auto pipe = mcpplibs::os::channel::stream::pipe();
     if (!pipe) return copy_through_terminal_(*data, "the text could not be handed to the broker");
-    int rc = subos::broker::kExitPermission;
+    int rc = luban::subos::broker::kExitPermission;
     {
         std::jthread writer([w = std::move(pipe->second), text = *data]() mutable {
             (void)w.write(text);
@@ -207,12 +207,12 @@ int bridge(std::string_view tool, std::span<const std::string> args) {
         const auto out = mcpplibs::os::channel::stream::standard(1), err = mcpplibs::os::channel::stream::standard(2);
         const mcpplibs::os::channel::stream* stdio[] = {&pipe->first, &out, &err};
         const std::vector<std::string> argv{"__clipboard", "copy"};
-        rc = subos::broker::forward(argv, stdio, /*quiet_refusal=*/true);
+        rc = luban::subos::broker::forward(argv, stdio, /*quiet_refusal=*/true);
         // A command that never read it (refused) leaves the writer at a pipe nobody reads: this
         // side's reading end goes, and the write ends there.
         pipe->first.close();
     }
-    if (rc != subos::broker::kExitPermission) return rc;
+    if (rc != luban::subos::broker::kExitPermission) return rc;
     return copy_through_terminal_(*data, "the host's clipboard is not granted; " + grant);
 }
 

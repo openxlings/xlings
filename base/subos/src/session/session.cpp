@@ -1,7 +1,7 @@
 // A session seen from outside it: whether one runs, a command joining it, a request to end it
 // (session family design §2a, S4). The supervisor (supervisor.cpp) and session-init (init.cpp)
-// are the other two programs; they speak over mcpplibs.os channels (xlings.subos.session.wire).
-module xlings.subos.session;
+// are the other two programs; they speak over mcpplibs.os channels (luban.subos.session.wire).
+module luban.subos.session;
 
 import std;
 import mcpplibs.os;
@@ -11,9 +11,9 @@ import luban.platform;
 import luban.subos.door;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.session.wire;
+import luban.subos.session.wire;
 
-namespace xlings::subos::session {
+namespace luban::subos::session {
 
 namespace {
 
@@ -336,4 +336,4 @@ bool stop(const luban::subos::HomeView& home, std::string_view instance) {
     return !find(home, instance);
 }
 
-}  // namespace xlings::subos::session
+}  // namespace luban::subos::session

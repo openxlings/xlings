@@ -1,7 +1,7 @@
 // The broker's classification (C15): what the xlings inside may do itself,
 // what it sends outside, and what only the owner does.
 import std;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.subos.policy;
 import luban.subos.home_view;
 
@@ -10,9 +10,9 @@ import xlings.test.support;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace b = xlings::subos::broker;
+namespace b = luban::subos::broker;
 namespace pol = luban::subos::policy;
-using T = xlings::subos::situation::Touch;
+using T = luban::subos::situation::Touch;
 using V = std::vector<std::string>;
 
 UTest SubosBroker__ReadsStayLocal{"SubosBroker.ReadsStayLocal", [] {

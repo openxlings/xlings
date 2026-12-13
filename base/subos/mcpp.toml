@@ -32,7 +32,7 @@ luban.hostdoor-host = { path = "../hostdoor/host" }
 # Every unit but the per-target ones below (D26: a target's own code is chosen here).
 [build]
 sources = ["src/*.cppm", "src/*.cpp", "src/root/*.cpp*", "src/sandbox/*.cpp*", "src/carrier/*.cpp*",
-           "src/image/*.cpp*"]
+           "src/image/*.cpp*", "src/session/*.cpp*"]
 
 [target.linux.build]
 sources = ["src/host/worker_posix.cpp"]

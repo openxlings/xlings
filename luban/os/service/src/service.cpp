@@ -1,7 +1,7 @@
 module luban.service;
 
 import std;
-import xlings.i18n;
+import luban.i18n;
 import luban.compat;
 import nlohmann.json;
 import luban.opencaps;
@@ -18,9 +18,8 @@ import luban.subos.policy_store;
 import luban.subos.root_etc;
 import luban.sha.sha512;
 import luban.subos.rootfs;
-import xlings.subos.session;
+import luban.subos.session;
 import luban.service.archive;
-import xlings.store;
 
 namespace luban::service {
 
@@ -255,7 +254,7 @@ std::expected<Environment, std::string> describe_(const Context& c, std::string_
             if (!root_has_(c, name, e.shell)) e.shell.clear();
         }
     }
-    e.running = xlings::subos::session::find(view, name).has_value();
+    e.running = luban::subos::session::find(view, name).has_value();
     if (auto usr = e.kind == "root" ? usr_of(c.home, name) : std::nullopt) {
         std::error_code ec;
         for (const auto& dir : {*usr / "local" / "share" / "wayland-sessions", *usr / "share" / "wayland-sessions"}) {
@@ -1103,10 +1102,10 @@ std::vector<Note> notes(const Context& c, const Environment& e) {
         // the archive is what it still is (J47); deleting it frees the space
         // and loses nothing it runs on.
         if (fs::exists(stays_here_(c, e.name), ec))
-            out.push_back({xlings::i18n::trf("luban.notes.relayout_stayed", mb),
+            out.push_back({luban::i18n::trf("luban.notes.relayout_stayed", mb),
                            {std::format("rm {}", kept->string()), std::format("luban rollback {} --to relayout", e.name)}});
         else
-            out.push_back({xlings::i18n::trf("luban.notes.relayout", mb),
+            out.push_back({luban::i18n::trf("luban.notes.relayout", mb),
                            {std::format("luban rollback {} --to relayout", e.name), std::format("rm {}", kept->string())}});
     }
     // A desktop with no cursor theme (a system from before the theme came
@@ -1119,7 +1118,7 @@ std::vector<Note> notes(const Context& c, const Environment& e) {
                 std::string package = "luban:cursors";
                 for (const auto& l : opencaps::registry())
                     if (l.name == "desktop-cursor" && !l.package.empty()) package = std::string(l.package);
-                out.push_back({std::string(xlings::i18n::tr("luban.notes.no_cursor_theme")),
+                out.push_back({std::string(luban::i18n::tr("luban.notes.no_cursor_theme")),
                                {std::format("luban run {} -- xlings install {}", e.name, package),
                                 std::format("luban upgrade {} --dry-run", e.name)}});
             }
@@ -1165,7 +1164,7 @@ std::vector<archive::Tree> carried_(const luban::subos::Located& at, std::string
         auto target = fs::read_symlink(it->path(), ec);
         if (ec) { ec.clear(); continue; }
         if (target.is_relative()) target = (it->path().parent_path() / target).lexically_normal();
-        if (auto root = xlings::store::payload_root(luban::subos::physical(at, target))) add(*root);
+        if (auto root = luban::subos::rootfs::payload_root(luban::subos::physical(at, target))) add(*root);
     }
     // The editions it was made from, and the packages its templates declared
     // (a package with no program or library has no link in the generation).

@@ -2,7 +2,7 @@ module xlings.core.home.layers;
 
 import std;
 import nlohmann.json;
-import xlings.subos.situation;
+import luban.subos.situation;
 import xlings.core.home;
 import xlings.core.home.evidence;
 import xlings.core.home.domain_producer_source;
@@ -176,7 +176,7 @@ std::expected<Snapshot, std::string> read_source_snapshot(const fs::path& physic
     if (!view) return std::unexpected(view.error());
     std::string own = "default";
     if (std::error_code ec; scope.empty())
-        if (const auto record = subos::situation::root_record(); record && fs::equivalent(record->home, physicalHome, ec))
+        if (const auto record = luban::subos::situation::root_record(); record && fs::equivalent(record->home, physicalHome, ec))
             own = record->name;
     return read_snapshot(*view, scope.empty() ? std::string_view(own) : scope);
 }

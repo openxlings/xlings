@@ -1,11 +1,11 @@
-export module xlings.subos.broker;
+export module luban.subos.broker;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
 import luban.subos.home_view;
 import luban.subos.policy;
-export import xlings.subos.situation;
+export import luban.subos.situation;
 
 // The broker (design §8, §9): how the xlings inside a sandbox changes what it
 // cannot write.
@@ -16,12 +16,12 @@ export import xlings.subos.situation;
 // one counts -- and then runs it on the host for this instance, writing to
 // the caller's terminal directly. `ask` queues the request for the owner
 // (`subos requests / approve / deny`); the caller gets exit 75 and the id.
-export namespace xlings::subos::broker {
+export namespace luban::subos::broker {
 
 namespace fs = std::filesystem;
 
 // The supervisor's name, bound into a sandbox with a view of its own (a
-// mcpplibs.os channel, session family design S4); as xlings.subos.situation
+// mcpplibs.os channel, session family design S4); as luban.subos.situation
 // knows it.
 inline constexpr std::string_view kNameInside = "/run/xlings/broker";
 // A machine's agent, and a supervisor started by an xlings before 2026.12:
@@ -33,7 +33,7 @@ inline constexpr std::string_view kSocketEnv = "XLINGS_BROKER_SOCKET";
 inline constexpr int kExitPending = 75;      // EX_TEMPFAIL: waiting for approval
 inline constexpr int kExitPermission = 13;   // E_PERMISSION
 
-// What a command touches (xlings.subos.situation: where it then goes), and
+// What a command touches (luban.subos.situation: where it then goes), and
 // what decide() is asked, one op per target.
 struct Classified {
     situation::Touch touch { situation::Touch::Read };
@@ -88,4 +88,4 @@ std::vector<Request> pending(const luban::subos::HomeView& home, std::string_vie
 // Removes it from the queue.
 std::optional<Request> take(const luban::subos::HomeView& home, std::string_view instance, std::string_view id);
 
-}  // namespace xlings::subos::broker
+}  // namespace luban::subos::broker

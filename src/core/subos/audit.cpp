@@ -25,10 +25,10 @@ import xlings.core.destructive_log;
 import xlings.subos.userdata;
 import luban.subos.model;
 import xlings.core.subos.ports;
-import xlings.subos.session;
+import luban.subos.session;
 import luban.subos.policy;
 import luban.subos.policy_store;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.subos.home_view;
 import luban.journal;
 import xlings.core.home;
@@ -89,10 +89,10 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
     const auto& name = pos[0];
     const auto homes = record_homes_(name);
     if (sub == "requests") {
-        std::vector<subos::broker::Request> reqs;
+        std::vector<luban::subos::broker::Request> reqs;
         for (const auto& [where, domain] : homes)
-            for (auto& r : subos::broker::pending(where, name)) reqs.push_back(std::move(r));
-        std::ranges::stable_sort(reqs, {}, &subos::broker::Request::created);
+            for (auto& r : luban::subos::broker::pending(where, name)) reqs.push_back(std::move(r));
+        std::ranges::stable_sort(reqs, {}, &luban::subos::broker::Request::created);
         if (json) {
             for (auto& r : reqs)
                 std::println(std::cout, "{}", nlohmann::json{{"id", r.id}, {"argv", r.argv}, {"created", r.created},
@@ -111,7 +111,7 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
     // there (J37).
     for (const auto& [where, domain] : homes) {
         if (!domain) continue;
-        const auto queued = subos::broker::pending(where, name);
+        const auto queued = luban::subos::broker::pending(where, name);
         if (std::ranges::none_of(queued, [&](const auto& q) { return q.id == pos[1]; })) continue;
         std::vector<std::string> again{"subos", std::string(sub), name, pos[1]};
         auto rc = xlings::home::domain_producer::run(*domain, again);
@@ -121,7 +121,7 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
         }
         return *rc;
     }
-    auto r = subos::broker::take(home, name, pos[1]);
+    auto r = luban::subos::broker::take(home, name, pos[1]);
     if (!r) {
         stream.emit(ErrorEvent{ .code = ErrorCode::NotFound,
             .message = std::format("no pending request {} for '{}'", pos[1], name),
@@ -180,7 +180,7 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     // machine never reads (luban-os-ci L2-02, a desktop in its own userland).
     if (auto scope = xlings::home::domain_producer::read_scope(Config::paths().homeDir, name); !scope) {
         std::println(std::cerr, "[xlings] {}", scope.error());
-        return subos::broker::kExitPermission;
+        return luban::subos::broker::kExitPermission;
     } else if (*scope) {
         std::vector<std::string> again{"subos", "__broker-serve", name};
         if (!actor.empty()) again.insert(again.end(), {"--actor", actor});
@@ -189,7 +189,7 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
         auto rc = xlings::home::domain_producer::run((**scope).domain, again);
         if (!rc) {
             std::println(std::cerr, "[xlings] {}", rc.error());
-            return subos::broker::kExitPermission;
+            return luban::subos::broker::kExitPermission;
         }
         return *rc;
     }
@@ -198,9 +198,9 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     auto policy = luban::subos::policy_store::effective(home, name, std::nullopt, {}, Info::VERSION);
     if (!policy) {
         std::println(std::cerr, "[xlings] E_PERMISSION: {}'s policy could not be read: {}", name, policy.error());
-        return subos::broker::kExitPermission;
+        return luban::subos::broker::kExitPermission;
     }
-    auto verdict = subos::broker::judge(home, *policy, name, request, "on the host");
+    auto verdict = luban::subos::broker::judge(home, *policy, name, request, "on the host");
     auto event = verdict.event;
     event["instance"] = name;
     event["via"] = "machine";
@@ -208,7 +208,7 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     if (!luban::journal::append_checked(logfile, luban::journal::Event{.kind = luban::journal::Kind::Perm, .fields = event})
         && policy->preset == luban::subos::policy::Preset::Locked) {
         std::println(std::cerr, "[xlings] E_AUDIT_WRITE: cannot write {}", logfile.string());
-        return subos::session::kExitSetup;
+        return luban::subos::session::kExitSetup;
     }
     if (!verdict.run) {
         if (!verdict.error.empty()) std::println(std::cerr, "[xlings] {}", verdict.error);
@@ -348,12 +348,12 @@ int run_ps_(int argc, char* argv[], EventStream& stream) {
     for (int i = 3; i < argc; ++i) if (std::string_view(argv[i]) == "--json") json = true;
     // Every home sessions may run from: this one, and the private domain's
     // (part 2 J40) -- one luban started where its system lives.
-    auto sessions = session::list(home_view());
+    auto sessions = luban::subos::session::list(home_view());
     if (auto domain = xlings::home::prefix_domain::resolve(Config::paths().homeDir); domain && domain->privateHome)
         if (std::error_code dec; fs::is_directory(luban::subos::HomeView{domain->physicalHome}.run_root(), dec))
-            for (auto& i : session::list(luban::subos::HomeView{domain->physicalHome})) sessions.push_back(std::move(i));
+            for (auto& i : luban::subos::session::list(luban::subos::HomeView{domain->physicalHome})) sessions.push_back(std::move(i));
     if (json) {
-        for (auto& i : sessions) std::println(std::cout, "{}", session::to_json(i).dump());
+        for (auto& i : sessions) std::println(std::cout, "{}", luban::subos::session::to_json(i).dump());
         return 0;
     }
     if (sessions.empty()) {

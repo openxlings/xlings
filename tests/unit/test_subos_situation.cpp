@@ -1,14 +1,14 @@
 import xlings.test.support;
 import std;
-import xlings.subos.situation;
-import xlings.subos.broker;
+import luban.subos.situation;
+import luban.subos.broker;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace sit = xlings::subos::situation;
-namespace broker = xlings::subos::broker;
+namespace sit = luban::subos::situation;
+namespace broker = luban::subos::broker;
 
 namespace {
 
@@ -17,7 +17,7 @@ sit::Facts machine(bool root, bool broker_there = true) {
             .writable = false, .read_only = true, .broker = broker_there};
 }
 
-sit::Touch touch(std::vector<std::string> argv) { return broker::classify(argv, "m").touch; }
+sit::Touch touch(std::vector<std::string> argv) { return luban::subos::broker::classify(argv, "m").touch; }
 
 }  // namespace
 

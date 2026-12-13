@@ -17,7 +17,7 @@ import xlings.core.xvm.lock;
 import xlings.core.home_config;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
-import xlings.subos.situation;
+import luban.subos.situation;
 import luban.subos.home_view;
 
 namespace xlings {

@@ -30,7 +30,7 @@ import luban.subos.std_loader;
 import xlings.confine.provider;
 import xlings.confine;
 import luban.subos.network;
-import xlings.subos.session;
+import luban.subos.session;
 namespace xlings::xim::lua_boundary {
 namespace xpkg = mcpplibs::xpkg;
 namespace fs = std::filesystem;
@@ -1020,7 +1020,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 return std::unexpected(watch.error());
             auto& [network, trace] = *watch;
             // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
-            if (!network.pasta.empty()) command = subos::session::in_private_network(command);
+            if (!network.pasta.empty()) command = luban::subos::session::in_private_network(command);
             auto child = luban::subos::worker::Process::launch(command, env, network, trace);
             if (!child)
                 return std::unexpected(child.error());
@@ -1260,7 +1260,7 @@ void add_door_verbs(luban::hostdoor::Provider& provider) {
         if (!watch)
             return Answer::failed(watch.error());
         // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
-        if (!watch->first.pasta.empty()) argv = subos::session::in_private_network(argv);
+        if (!watch->first.pasta.empty()) argv = luban::subos::session::in_private_network(argv);
         auto child = luban::subos::worker::Process::launch(argv, env, watch->first, watch->second);
         if (!child)
             return Answer::failed(child.error());
@@ -1301,14 +1301,14 @@ int worker_main(int argc, char* argv[]) {
     // A Landlock worker (launch, inside a Luban system) fences its writes
     // before it reads a request; a fence that cannot be put up ends it.
     if (const auto env = luban::platform::environment();
-        env.contains(std::string(subos::session::kLandlockRwEnv))) {
-        const auto rw = env.find(std::string(subos::session::kLandlockRwEnv));
+        env.contains(std::string(luban::subos::session::kLandlockRwEnv))) {
+        const auto rw = env.find(std::string(luban::subos::session::kLandlockRwEnv));
         std::vector<fs::path> paths;
         std::istringstream in{rw->second};
         for (std::string line; std::getline(in, line);)
             if (!line.empty())
                 paths.emplace_back(line);
-        luban::platform::unset_env_variable(std::string(subos::session::kLandlockRwEnv));
+        luban::platform::unset_env_variable(std::string(luban::subos::session::kLandlockRwEnv));
         if (!luban::platform::landlock::restrict_writes(paths, true))
             return 125;
     }

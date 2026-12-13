@@ -34,10 +34,10 @@ import xlings.core.subos.carrier_image;
 import luban.subos.caps;
 import luban.subos.model;
 import xlings.core.subos.ports;
-import xlings.subos.session;
+import luban.subos.session;
 import luban.subos.policy;
 import luban.subos.policy_store;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
@@ -546,7 +546,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
             return 2;
         }
         // A running session keeping as much is joined; one keeping more is not this.
-        if (auto live = session::find(home_view(), name); live && live->persist != persisted) {
+        if (auto live = luban::subos::session::find(home_view(), name); live && live->persist != persisted) {
             stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
                                    .message = std::format("'{}' has a running session, which keeps {}; "
                                                           "`xlings subos stop {}` first", name,
@@ -588,9 +588,9 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
         // Ctrl-C reaches only its own program (each has a terminal of the
         // session's). The session ends a moment after its last terminal.
         bool started = false;
-        if (!luban::platform::is_windows && cmd.empty() && luban::platform::stdin_is_terminal() && !session::find(home_view(), name)) {
+        if (!luban::platform::is_windows && cmd.empty() && luban::platform::stdin_is_terminal() && !luban::subos::session::find(home_view(), name)) {
             auto rc = sandbox::enter(name, stream, sandbox::EnterOptions{
-                .backend = sandbox_backend, .gpu = gpu, .env = declared_env_(name), .ttl = session::kPeerIdleSeconds,
+                .backend = sandbox_backend, .gpu = gpu, .env = declared_env_(name), .ttl = luban::subos::session::kPeerIdleSeconds,
                 .detached = true, .announce = false, .preset = preset, .overrides = overrides, .persist = persisted});
             if (rc != 0) return rc;
             started = true;
@@ -1702,7 +1702,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // Wherever there is a session host (Linux, macOS); on Windows --keep /
         // --ttl change nothing and the shell below is the whole entry.
         if (!luban::platform::is_windows && sandbox && !no_keep && (keep_forever || ttl_sec > 0)
-            && !session::find(home_view(), name)) {
+            && !luban::subos::session::find(home_view(), name)) {
             if (auto rc = use_detail_::prepare_entry_(name, stream); rc != 0) return rc;
             use_detail_::apply_subos_env_(name);
             auto rc = sandbox::enter(name, stream, sandbox::EnterOptions{
@@ -1747,8 +1747,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         std::vector<std::string> domainArgs{"subos", "stop", target};
         if (argc > 4) domainArgs.insert(domainArgs.end(), argv + 4, argv + argc);
         if (auto result = run_domain_operation_(target, domainArgs, stream)) return *result;
-        const bool had = session::find(home_view(), target).has_value();
-        if (had && !session::stop(home_view(), target)) {
+        const bool had = luban::subos::session::find(home_view(), target).has_value();
+        if (had && !luban::subos::session::stop(home_view(), target)) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::Internal,
                 .message = "the session of '" + target + "' did not stop",
@@ -1778,9 +1778,9 @@ int run(int argc, char* argv[], EventStream& stream) {
         std::vector<std::string> domainArgs{"subos", "ps", name};
         if (json) domainArgs.push_back("--json");
         if (auto result = run_domain_operation_(name, domainArgs, stream)) return *result;
-        const auto live = session::find(home_view(), name);
+        const auto live = luban::subos::session::find(home_view(), name);
         if (json) {
-            if (live) std::println(std::cout, "{}", session::to_json(*live).dump());
+            if (live) std::println(std::cout, "{}", luban::subos::session::to_json(*live).dump());
         } else if (!live) log::info("'{}' has no running session", name);
         else {
             nlohmann::json table{{"headers", {"SUBOS", "SESSION", "BACKEND", "STARTED", "PID", "MODE"}},

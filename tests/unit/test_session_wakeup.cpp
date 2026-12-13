@@ -1,8 +1,8 @@
 import xlings.test.support;
 import std;
 import luban.platform;
-import xlings.subos.session;
-import xlings.subos.session.wire;
+import luban.subos.session;
+import luban.subos.session.wire;
 import luban.subos.policy;
 import nlohmann.json;
 import luban.subos.confine;
@@ -13,17 +13,17 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
-namespace session = xlings::subos::session;
+namespace session = luban::subos::session;
 using Json = nlohmann::json;
 
 namespace {
 
 namespace ch = mcpplibs::os::channel;
-namespace wire = xlings::subos::session::wire;
+namespace wire = luban::subos::session::wire;
 
 // session-init itself: a copy of this program, started as the supervisor starts it.
 child session_init_child{"session-init", [](std::vector<std::string> args) {
-    return session::session_init(args);
+    return luban::subos::session::session_init(args);
 }};
 
 // A session-init started as the supervisor starts it (luban.subos.confine: a channel at its input, its
@@ -39,7 +39,7 @@ struct Init {
         s.argv = child_command("session-init", args);
         for (const auto& [k, v] : tk::inherited_env())
             if (!k.starts_with("XLINGS_SESSION_")) s.env.emplace_back(k, v);
-        s.env.emplace_back(std::string(session::kTtlEnv), "0");
+        s.env.emplace_back(std::string(luban::subos::session::kTtlEnv), "0");
         s.carry_streams.push_back(luban::platform::stream_of_descriptor(luban::platform::open_null()));
         auto launched = luban::subos::confine::start(std::move(s));
         if (!launched) throw std::runtime_error("cannot start session-init: " + launched.error());
@@ -200,15 +200,15 @@ UTest SessionJoin__AJoinedCommandsShellIsTheOneNamedNow{"SessionJoin.AJoinedComm
     const std::vector<std::string> pass{"SHELL", "TERM", "LC_*"};
     const Json request{{"env", {{"SHELL", "/usr/bin/zsh"}, {"TERM", "xterm"}, {"LC_ALL", "C"}, {"SECRET", "x"}}},
                        {"shell", "/usr/bin/fish"}};
-    const auto env = session::joined_env(session_env, request, pass);
+    const auto env = luban::subos::session::joined_env(session_env, request, pass);
     expect(eq(env.at("SHELL"), "/usr/bin/fish"));
     expect(eq(env.at("TERM"), "xterm"));
     expect(eq(env.at("LC_ALL"), "C"));
     expect(!static_cast<bool>(env.contains("SECRET"))) << "what the policy does not let in";
     expect(eq(env.at("HOME"), "/root"));
     // A request that names none (an older client): the policy's answer.
-    expect(eq(session::joined_env(session_env, Json{{"env", {{"SHELL", "/usr/bin/zsh"}}}}, pass).at("SHELL"), "/usr/bin/zsh"));
-    expect(eq(session::joined_env(session_env, Json::object(), pass).at("SHELL"), "/bin/sh"));
+    expect(eq(luban::subos::session::joined_env(session_env, Json{{"env", {{"SHELL", "/usr/bin/zsh"}}}}, pass).at("SHELL"), "/usr/bin/zsh"));
+    expect(eq(luban::subos::session::joined_env(session_env, Json::object(), pass).at("SHELL"), "/bin/sh"));
 }};
 
 UTest SessionDetached__TheLaunchCrossesToTheSupervisorAsItIs{"SessionDetached.TheLaunchCrossesToTheSupervisorAsItIs", tag{"area:subos"}, clause{"SES-DETACHED-PROGRAM"}, [] {
@@ -218,7 +218,7 @@ UTest SessionDetached__TheLaunchCrossesToTheSupervisorAsItIs{"SessionDetached.Th
     legacy.grants_allowed.insert("display");
     legacy.fetch_rules.push_back({.match = "xim:*", .index = "xim", .size_gt = 7, .action = pol::Fetch::Deny});
     legacy.mounts.push_back({.src = "/srv", .dst = "/data", .rw = false, .mode_given = true});
-    session::Launch l;
+    luban::subos::session::Launch l;
     l.instance = "box";
     l.argv = {"/usr/bin/bwrap", "--", "/run/xlings/xlings", "__session-init"};
     l.env = {{"A", "1"}};
@@ -233,7 +233,7 @@ UTest SessionDetached__TheLaunchCrossesToTheSupervisorAsItIs{"SessionDetached.Th
     l.broker_exe = {"/bin/xlings"};
     l.root_view = Json{{"stage", "/run/x"}};
     l.refresh_root = [](std::span<const int, 3>) -> std::expected<void, std::string> { return {}; };
-    const auto back = session::launch_from_json(Json::parse(session::to_json(l).dump()));
+    const auto back = luban::subos::session::launch_from_json(Json::parse(luban::subos::session::to_json(l).dump()));
     expect(fatal(static_cast<bool>(back))) << [&] { return back.error(); };
     expect(eq(back->argv, l.argv));
     expect(eq(back->env.at("A"), "1"));
@@ -268,8 +268,8 @@ UTest SessionDetached__ADocumentLargerThanAMessageCrossesWhole{"SessionDetached.
         doc["launch"]["root_view"]["bindings"].push_back({{"source", std::format("/h/data/xpkgs/p{}/1.0", i)}});
     const auto text = doc.dump();
     expect(fatal(gt(text.size(), std::size_t{512 * 1024})));
-    std::jthread sender([&] { expect(session::wire::send_whole(a, doc)); });
-    const auto back = session::wire::receive_whole(b);
+    std::jthread sender([&] { expect(luban::subos::session::wire::send_whole(a, doc)); });
+    const auto back = luban::subos::session::wire::receive_whole(b);
     sender.join();
     expect(fatal(static_cast<bool>(back)));
     expect(eq(back->dump(), text));

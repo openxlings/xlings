@@ -5,7 +5,7 @@ import nlohmann.json;
 import luban.platform;
 import xlings.core.home_identity;
 import xlings.core.home.domain_producer_source;
-import xlings.subos.situation;
+import luban.subos.situation;
 
 namespace xlings::home {
 
@@ -179,7 +179,7 @@ std::expected<std::optional<fs::path>, std::string> read_system_layer() {
     // system's root names, whatever that store's own marker says -- a machine
     // on a person's computer reads that person's home (design 2026-10-21 §3.0).
     if (std::error_code ec; !layer.empty())
-        if (const auto record = subos::situation::root_record(); record && fs::equivalent(record->home, layer, ec))
+        if (const auto record = luban::subos::situation::root_record(); record && fs::equivalent(record->home, layer, ec))
             return std::optional<fs::path>{fs::canonical(layer, ec)};
     if (layer.empty()) {
         if constexpr (luban::platform::is_windows) layer = program_data() / "xlings" / "home";

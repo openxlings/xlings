@@ -13,7 +13,7 @@ import luban.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 import xlings.confine.gates;
-import xlings.subos.session;
+import luban.subos.session;
 
 import mcpplibs.mtest;
 
@@ -135,7 +135,7 @@ UTest SubosSpec__LegacyInteractiveShellGetsDashIOnlyOnATerminal{"SubosSpec.Legac
     expect(static_cast<bool>(spec->block_tiocsti));
     auto a = pv::bwrap_argv(*spec);
     expect(eq(std::ranges::find(a, std::string("--seccomp")), a.end()));
-    expect(eq(pv::process_env(*spec, {}).at(std::string(xlings::subos::session::kBlockInjectionEnv)), std::string("1")));
+    expect(eq(pv::process_env(*spec, {}).at(std::string(luban::subos::session::kBlockInjectionEnv)), std::string("1")));
     r.interactive = false;
     auto script = xlings::confine::compile(pol::legacy(), kHome, linux_caps(), r);
     expect(eq(script->argv, (V{"/bin/bash"})));

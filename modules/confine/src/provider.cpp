@@ -3,12 +3,12 @@ module xlings.confine.provider;
 import std;
 import luban.platform;
 import luban.subos.spec;
-import xlings.subos.session;
+import luban.subos.session;
 
 namespace xlings::confine::provider {
 
 namespace spec = luban::subos::spec;
-namespace session = xlings::subos::session;
+namespace session = luban::subos::session;
 
 using luban::subos::spec::MountKind;
 
@@ -66,10 +66,10 @@ std::map<std::string, std::string> process_env(const luban::subos::spec::Sandbox
     if (s.backend == luban::subos::spec::Backend::Landlock) {
         std::string rw;
         for (const auto& p : s.landlock_rw) rw += p.generic_string() + "\n";
-        env[std::string(session::kLandlockRwEnv)] = rw;
+        env[std::string(luban::subos::session::kLandlockRwEnv)] = rw;
     }
     // session-init puts the terminal-injection filter up itself (it was bwrap's `--seccomp <fd>`).
-    if (s.backend == luban::subos::spec::Backend::Bwrap && s.block_tiocsti) env[std::string(session::kBlockInjectionEnv)] = "1";
+    if (s.backend == luban::subos::spec::Backend::Bwrap && s.block_tiocsti) env[std::string(luban::subos::session::kBlockInjectionEnv)] = "1";
     return env;
 }
 

@@ -13,7 +13,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.home_config;
-import xlings.subos.situation;
+import luban.subos.situation;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
 import luban.subos.home_view;
@@ -27,8 +27,8 @@ namespace {
 // What a Luban root records of the generation its /usr presents (design
 // 2026-10-16 L §6.2): the home and the system are read from it where no
 // environment says them (a `sudo` that reset the environment) --
-// xlings.subos.situation reads it, for every part that asks.
-std::optional<subos::situation::RootRecord> root_record_() { return subos::situation::root_record(); }
+// luban.subos.situation reads it, for every part that asks.
+std::optional<luban::subos::situation::RootRecord> root_record_() { return luban::subos::situation::root_record(); }
 
 bool inside_root_() {
     return !utils::get_env_or_default("XLINGS_ROOT_INSTANCE").empty() || root_record_().has_value();
@@ -793,7 +793,7 @@ Config::Config() {
     // and not for a shim, which runs what its owner home placed.
     // Who that is, and where, is the situation's (design 2026-10-21 §3.0).
     if (std::error_code lec; paths_.homeSource != home::Source::Anchored && fs::is_directory(paths_.homeDir, lec)
-        && subos::situation::measure(paths_.homeDir).who == subos::situation::Who::User
+        && luban::subos::situation::measure(paths_.homeDir).who == luban::subos::situation::Who::User
         && !luban::platform::can_write(paths_.homeDir)) {
         const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings";
         // A command that only reads, by a user with no home of their own yet,
@@ -822,7 +822,7 @@ Config::Config() {
         const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings";
         if (auto record = root_record_(); record && fs::is_directory(record->home, lec)
             && fs::equivalent(own, paths_.homeDir, lec) && !fs::equivalent(own, record->home, lec)
-            && subos::situation::measure(record->home).who == subos::situation::Who::User) {
+            && luban::subos::situation::measure(record->home).who == luban::subos::situation::Who::User) {
             paths_.systemLayer = record->home;
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
                 luban::platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());

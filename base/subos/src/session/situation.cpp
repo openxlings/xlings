@@ -1,14 +1,14 @@
-module xlings.subos.situation;
+module luban.subos.situation;
 
 import std;
 import luban.platform;
 import luban.subos.door;
 
-namespace xlings::subos::situation {
+namespace luban::subos::situation {
 
 namespace {
 
-// Where xlings inside a system reaches its broker (xlings.subos.broker): a
+// Where xlings inside a system reaches its broker (luban.subos.broker): a
 // sandbox's bind of the supervisor's name, or a machine's agent at the
 // socket's inside path; a sandbox without a view of its own (Landlock) names
 // the host path.
@@ -142,4 +142,4 @@ std::string_view to_string(Store s) {
     return "personal";
 }
 
-}  // namespace xlings::subos::situation
+}  // namespace luban::subos::situation

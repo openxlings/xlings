@@ -6,7 +6,7 @@ import std;
 import xlings.test.support;
 import nlohmann.json;
 import xlings.core.clipboard;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.subos.policy;
 import luban.subos.policy_store;
 import luban.subos.home_view;
@@ -31,10 +31,10 @@ UTest Clipboard__ThroughTheTerminalIsOsc52WithBase64{"Clipboard.ThroughTheTermin
 
 UTest Clipboard__TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichClientReadsIt{"Clipboard.TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichClientReadsIt", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
     using V = std::vector<std::string>;
-    namespace b = xlings::subos::broker;
+    namespace b = luban::subos::broker;
     auto copy = b::classify(V{"__clipboard", "copy"}, "box");
     auto paste = b::classify(V{"__clipboard", "paste"}, "box");
-    expect(fatal(eq(copy.touch, xlings::subos::situation::Touch::Instance)));
+    expect(fatal(eq(copy.touch, luban::subos::situation::Touch::Instance)));
     auto p = pol::preset(pol::Preset::Private);
     expect(eq(b::decide(p, copy).action, pol::Action::Deny));
     p.grants.insert("clipboard");

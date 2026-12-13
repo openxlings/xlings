@@ -5,7 +5,7 @@ export module luban.os:core;
 
 import std;
 import nlohmann.json;
-import xlings.i18n;
+import luban.i18n;
 import imkit;
 import tray;
 import luban.service;
@@ -41,13 +41,13 @@ using Json = nlohmann::json;
 // The words of the interface, by key (luban/host/luban-os/src/i18n, the domain
 // `luban.os`), through the shared mechanism (xlings.i18n): the app's
 // language setting, else LUBAN_OS_LANG and the system's.
-inline std::string_view tr(std::string_view key) { return xlings::i18n::tr(key); }
+inline std::string_view tr(std::string_view key) { return luban::i18n::tr(key); }
 // "auto", "en" or "zh".
 void set_language(std::string_view lang);
 // The app's words and glossary, registered first thing in run().
 void register_words();
-std::span<const xlings::i18n::Entry> words_en();
-std::span<const xlings::i18n::Entry> words_zh();
+std::span<const luban::i18n::Entry> words_en();
+std::span<const luban::i18n::Entry> words_zh();
 
 // What the app keeps of its own (<home>/config/luban-os.json): the default
 // system, the countdown, when each was last used, how it looks and where it

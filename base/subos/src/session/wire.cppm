@@ -5,14 +5,14 @@
 // same conversations went over local sockets with descriptors attached; a supervisor started by
 // an older xlings still speaks that way, and a client that finds nobody at the new name speaks it
 // too (`compat`, COMPAT: 2027.4).
-export module xlings.subos.session.wire;
+export module luban.subos.session.wire;
 
 import std;
 import mcpplibs.os;
 import nlohmann.json;
 import luban.subos.home_view;
 
-export namespace xlings::subos::session::wire {
+export namespace luban::subos::session::wire {
 
 namespace fs = std::filesystem;
 namespace ch = mcpplibs::os::channel;
@@ -118,4 +118,4 @@ class Queue {
     }
 };
 
-}  // namespace xlings::subos::session::wire
+}  // namespace luban::subos::session::wire

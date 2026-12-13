@@ -28,12 +28,12 @@ import xlings.core.destructive_log;
 import xlings.subos.userdata;
 import luban.subos.model;
 import xlings.core.subos.ports;
-import xlings.subos.session;
+import luban.subos.session;
 import luban.subos.policy;
 import luban.subos.persona;
 import luban.subos.network;
 import luban.subos.policy_store;
-import xlings.subos.broker;
+import luban.subos.broker;
 import luban.journal;
 import xlings.core.home;
 import luban.sha.sha256;
@@ -353,7 +353,7 @@ int run_config_(int argc, char* argv[], EventStream& stream,
     } else {
         log::info("'{}' policy ({}):", name, luban::subos::policy::to_string(after.preset));
         for (auto& c : changes) log::info("  {}", c);
-        if (session::find(home, name))
+        if (luban::subos::session::find(home, name))
             log::info("the running session keeps its isolation until `xlings subos stop {}`", name);
     }
     return 0;
@@ -485,7 +485,7 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
         {
             std::error_code ec;
             const bool recorded = fs::exists(home.run_dir(name) / "session.json", ec);
-            auto live = session::find(home, name);
+            auto live = luban::subos::session::find(home, name);
             if (live) add("session", "ok", "running (" + live->id + ")");
             else if (recorded) add("session", "ok", "a record of a session that had ended was removed");
         }
@@ -560,7 +560,7 @@ int run_status_(int argc, char* argv[], EventStream& stream,
     } else {
         out["effective"] = sandbox::preview(name, pol, quiet);
     }
-    if (auto live = session::find(home, name)) out["session"] = session::to_json(*live);
+    if (auto live = luban::subos::session::find(home, name)) out["session"] = luban::subos::session::to_json(*live);
     // What it is to this machine (part 2 §3.4): a view, or a root -- its
     // generation, what it would boot, whether it is the host.
     {

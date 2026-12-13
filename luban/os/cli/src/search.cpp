@@ -4,7 +4,7 @@ module luban.cli;
 
 import std;
 import nlohmann.json;
-import xlings.i18n;
+import luban.i18n;
 import luban.service;
 
 namespace luban::cli {
@@ -13,7 +13,7 @@ namespace {
 
 namespace svc = luban::service;
 using Json = nlohmann::json;
-using xlings::i18n::tr;
+using luban::i18n::tr;
 
 std::string lower_(std::string_view s) {
     std::string out(s);
@@ -34,7 +34,7 @@ bool offer_matches_(const svc::Offer& o, std::string_view keyword) {
 
 std::string text_(const std::map<std::string, std::string>& texts, std::string_view fallback) {
     std::map<std::string, std::string, std::less<>> t(texts.begin(), texts.end());
-    auto picked = xlings::i18n::pick(t);
+    auto picked = luban::i18n::pick(t);
     return picked.empty() ? std::string(fallback) : picked;
 }
 
@@ -62,7 +62,7 @@ int search(const svc::Context& c, std::string_view keyword, std::string_view gro
     // Could not read is never nothing offered: said, with its fix.
     if (!offers.error.empty()) {
         if (json) std::println("{}", Json{{"error", offers.error}, {"next", "xlings update"}}.dump());
-        else std::println(std::cerr, "luban: {}\n  next: xlings update", xlings::i18n::trf("luban.search.unreadable", offers.error));
+        else std::println(std::cerr, "luban: {}\n  next: xlings update", luban::i18n::trf("luban.search.unreadable", offers.error));
         return 1;
     }
     if (json) {
@@ -102,7 +102,7 @@ int search(const svc::Context& c, std::string_view keyword, std::string_view gro
             std::println("  {:<3} {:<16} {:<14} {:<10} {:<8} {}", tier, shown_ref_(*o), o->version.empty() ? "-" : o->version,
                          source, status, note);
             if (verbose)
-                for (const auto& why : o->ignored) std::println("      {}", xlings::i18n::trf("luban.search.ignored", why));
+                for (const auto& why : o->ignored) std::println("      {}", luban::i18n::trf("luban.search.ignored", why));
             if (verbose && !o->passed_over.empty()) std::println("      {}", o->passed_over);
         }
     }

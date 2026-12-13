@@ -4,12 +4,12 @@
 module luban.os;
 
 import std;
-import xlings.i18n;
+import luban.i18n;
 
 namespace luban::os {
 
 namespace {
-constexpr xlings::i18n::Entry kWords[] = {
+constexpr luban::i18n::Entry kWords[] = {
     { "luban.os.common.menu.back", "回到列表" },
     { "luban.os.common.menu.full_screen", "全屏" },
     { "luban.os.common.menu.leave_full_screen", "退出全屏" },
@@ -265,6 +265,6 @@ constexpr xlings::i18n::Entry kWords[] = {
 };
 }  // namespace
 
-std::span<const xlings::i18n::Entry> words_zh() { return kWords; }
+std::span<const luban::i18n::Entry> words_zh() { return kWords; }
 
 }  // namespace luban::os

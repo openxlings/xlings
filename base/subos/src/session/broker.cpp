@@ -1,4 +1,4 @@
-module xlings.subos.broker;
+module luban.subos.broker;
 
 import std;
 import nlohmann.json;
@@ -8,9 +8,9 @@ import luban.subos.policy;
 import mcpplibs.os;
 import luban.platform;
 import luban.subos.door;
-import xlings.subos.session.wire;
+import luban.subos.session.wire;
 
-namespace xlings::subos::broker {
+namespace luban::subos::broker {
 
 Classified classify(std::span<const std::string> argv, std::string_view instance) {
     using situation::Touch;
@@ -298,4 +298,4 @@ int forward(std::span<const std::string> argv, std::span<const ch::stream* const
     return kExitPermission;
 }
 
-}  // namespace xlings::subos::broker
+}  // namespace luban::subos::broker

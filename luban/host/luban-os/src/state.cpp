@@ -6,7 +6,7 @@ module luban.os;
 import std;
 import luban.compat;
 import nlohmann.json;
-import xlings.i18n;
+import luban.i18n;
 import imkit;
 import tray;
 import luban.service;
@@ -281,7 +281,7 @@ void App::open_console(const std::string& name, bool machine) {
     std::string greeting;
     if (env)
         for (const auto& line : service::welcome(*env, machine ? "machine" : "sandbox", false,
-                                                 {.zh = xlings::i18n::language() == "zh", .color = true, .utf8 = true}))
+                                                 {.zh = luban::i18n::language() == "zh", .color = true, .utf8 = true}))
             greeting += line + "\r\n";
     console = machine ? Console::machine(home, name, [w] { w->wake(); }, error, greeting)
                       : Console::sandbox(ctx.port.xlings(), home, name, env ? env->settings.persist : "all", [w] { w->wake(); },

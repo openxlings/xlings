@@ -9,7 +9,7 @@ import luban.platform;
 import xlings.core.xvm.shim;
 import xlings.core.home_identity;
 import xlings.core.home;
-import xlings.subos.session;
+import luban.subos.session;
 import xlings.core.subos.sandbox;
 import xlings.core.clipboard;
 import luban.subos.carrier;
@@ -26,7 +26,7 @@ int main(int argc, char* argv[]) {
     // net=nat's namespace holder: first, while this program has one thread (session.cppm).
     if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
         std::vector<std::string> args(argv + 2, argv + argc);
-        return xlings::subos::session::network_holder(args);
+        return luban::subos::session::network_holder(args);
     }
     // xlings' words, before anything can ask for one (design 2026-10-19 §7).
     xlings::ui::register_catalogues();
@@ -70,7 +70,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // The first process inside a SubOS sandbox (xlings.subos.session). Before
+    // The first process inside a SubOS sandbox (luban.subos.session). Before
     // everything: it must not read, adopt or write any home -- inside, the
     // home is the sandbox's view of it -- and it is not a shim.
     // Inside a carrier's machine (design part 3 §5.3): mount one granted
@@ -92,7 +92,7 @@ int main(int argc, char* argv[]) {
 
     if (argc >= 2 && std::string_view(argv[1]) == "__session-init") {
         std::vector<std::string> args(argv + 2, argv + argc);
-        return xlings::subos::session::session_init(args);
+        return luban::subos::session::session_init(args);
     }
 
     // The clipboard of a sandbox granted it: started as wl-copy / wl-paste /

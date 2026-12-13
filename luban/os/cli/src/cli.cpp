@@ -7,7 +7,7 @@ import luban.subos.root_etc;
 import luban.sha.sha512;
 import luban.climodel;
 import nlohmann.json;
-import xlings.i18n;
+import luban.i18n;
 import luban.journal;
 import luban.platform;
 import luban.platform.stream;
@@ -416,10 +416,10 @@ int host_status(const svc::Context& c, const Globals& g) {
         std::string line = std::format("xlings {} · luban {}", versions.xlings.empty() ? "?" : versions.xlings, versions.luban);
         if (!versions.app.empty()) line += std::format(" · luban-os {}", versions.app);
         if (!versions.index.empty()) line += std::format(" · index {}", versions.index);
-        std::println("  {:<9}{}", xlings::i18n::tr("luban.status.versions"), line);
+        std::println("  {:<9}{}", luban::i18n::tr("luban.status.versions"), line);
         for (const auto& m : versions.mismatches) std::println("  {:<9}  {} -- {}", "", m.why, m.next);
         if (g.verbose && !versions.looked)
-            std::println("  {:<9}  {}", "", xlings::i18n::tr("luban.status.unlisted"));
+            std::println("  {:<9}  {}", "", luban::i18n::tr("luban.status.unlisted"));
     }
     for (const auto& m : caps.modes) {
         if (m.ready) {
@@ -498,7 +498,7 @@ int overview(const svc::Context& c, const Globals& g, std::string_view pattern =
         return 1;
     }
     if (envs->empty() && !pattern.empty()) {
-        std::println("  {}", xlings::i18n::trf("luban.ls.no_match", pattern));
+        std::println("  {}", luban::i18n::trf("luban.ls.no_match", pattern));
         return 0;
     }
     if (envs->empty()) {
@@ -878,7 +878,7 @@ int cmd_status(const svc::Context& c, const Parsed& p, const Globals& g, Rendere
             // Running with what it was started with: a changed host proxy is the next start's.
             if (const auto started = machine ? vm::started_env(c.home, e->name) : std::nullopt)
                 if (const auto was = svc::network_line(host, *started); was != network)
-                    notes.push_back(svc::Note{xlings::i18n::trf("luban.status.proxy_changed", was),
+                    notes.push_back(svc::Note{luban::i18n::trf("luban.status.proxy_changed", was),
                                               {std::format("luban stop {0} && luban enter {0}", e->name)}});
         }
     }
@@ -919,7 +919,7 @@ int cmd_status(const svc::Context& c, const Parsed& p, const Globals& g, Rendere
     std::println("  starts    as a {}{}", e->settings.mode, e->settings.persist == "all" ? "" : std::format(", keeping {}", e->settings.persist == "home" ? "only /home" : "nothing"));
     if (!e->shell.empty()) std::println("  shell     {}", e->shell);
     if (e->carrier != "local") std::println("  carrier   {}", e->carrier);
-    std::println("  {:<9} {}", xlings::i18n::tr("luban.status.network"), network);
+    std::println("  {:<9} {}", luban::i18n::tr("luban.status.network"), network);
     if (gpu) std::println("  gpu       {}", *gpu);
     if (files) std::println("  files     {}", *files);
     if (!kernel.empty()) std::println("  kernel    {}", kernel);
