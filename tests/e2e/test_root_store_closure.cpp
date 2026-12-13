@@ -24,6 +24,23 @@ namespace p = luban::platform;
 namespace session = luban::subos::session;
 namespace closure = xlings::subos_root::store_closure;
 namespace view = xlings::subos_root::root_view;
+
+namespace {
+// The view of a scope: its plan, carried out.
+std::expected<std::shared_ptr<view::View>, std::string> prepare_(const xlings::subos_root::store_closure::Inputs& inputs) {
+    auto plan = xlings::subos_root::store_closure::view_plan(inputs);
+    if (!plan) return std::unexpected(plan.error());
+    return view::prepare(*plan);
+}
+// A running view brought to its scope's next plan.
+std::expected<void, std::string> refresh_(view::View& current, std::span<const int, 3> target) {
+    auto inputs = xlings::subos_root::store_closure::inputs_of(current.owner());
+    if (!inputs) return std::unexpected(inputs.error());
+    auto plan = xlings::subos_root::store_closure::view_plan(*inputs);
+    if (!plan) return std::unexpected(plan.error());
+    return current.refresh(target, *plan);
+}
+}  // namespace
 namespace rf = luban::subos::rootfs;
 using Json = nlohmann::json;
 
@@ -153,7 +170,7 @@ struct RunningView {
         auto inputs = closure::read_scope(home.dir(), "box", scope / "rootfs");
         if (!inputs)
             throw std::runtime_error(inputs.error());
-        auto result = view::prepare(*inputs);
+        auto result = prepare_(*inputs);
         if (!result)
             throw std::runtime_error(result.error());
         prepared = std::move(*result);
@@ -198,9 +215,9 @@ struct RunningView {
                     [current = prepared, failRefresh](std::span<const int, 3> target) {
                         if (failRefresh) {
                             const std::array<int, 3> broken{-1, target[1], target[2]};
-                            return current->refresh(broken);
+                            return refresh_(*current, broken);
                         }
-                        return current->refresh(target);
+                        return refresh_(*current, target);
                     },
                 .finalize_root = [current = prepared] { current->close(); }};
         auto started = std::make_shared<std::promise<bool>>();

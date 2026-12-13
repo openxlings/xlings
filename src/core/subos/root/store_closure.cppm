@@ -1,6 +1,7 @@
 export module xlings.core.subos.store_closure;
 
 import std;
+import nlohmann.json;
 export import xlings.core.xvm.types;
 
 export namespace xlings::subos_root::store_closure {
@@ -51,4 +52,12 @@ struct Closure {
 std::expected<Closure, std::string> collect(const Inputs& inputs);
 std::expected<Inputs, std::string> read_scope(const fs::path& home, const std::string& scope,
                                               const fs::path& root);
+
+// What a root sees of this home, as data (the content table's `view`, opensubos content table):
+// the homes it stands in for, then in order what is bound where and which documents are placed.
+// The store closure decides what is in it; the view's executor (`root_view`) only carries it out.
+// `owner` names the scope the plan was made for, so that a session can ask for the next one.
+std::expected<nlohmann::json, std::string> view_plan(const Inputs& inputs);
+nlohmann::json owner_of(const Inputs& inputs);
+std::expected<Inputs, std::string> inputs_of(const nlohmann::json& owner);
 } // namespace xlings::subos_root::store_closure

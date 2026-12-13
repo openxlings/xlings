@@ -225,7 +225,10 @@ std::expected<bool, std::string> refresh_cache(const fs::path& home, std::string
     auto scope = store_closure::read_scope(home, std::string(name), tree);
     if (!scope)
         return std::unexpected(scope.error());
-    auto view = root_view::prepare(*scope);
+    auto plan = store_closure::view_plan(*scope);
+    if (!plan)
+        return std::unexpected(plan.error());
+    auto view = root_view::prepare(*plan);
     if (!view)
         return std::unexpected(view.error());
     const auto result = luban::subos::library_cache::refresh(tree, {home}, name, (*view)->bindings());

@@ -44,6 +44,15 @@ import luban.platform.stream;
 
 namespace xlings::subos::sandbox {
 
+// A running root view brought to its scope's next plan (an install inside the root changed it).
+std::expected<void, std::string> refresh_root_view_(subos_root::root_view::View& view, std::span<const int, 3> target) {
+    auto inputs = subos_root::store_closure::inputs_of(view.owner());
+    if (!inputs) return std::unexpected("root refresh failed: " + inputs.error());
+    auto plan = subos_root::store_closure::view_plan(*inputs);
+    if (!plan) return std::unexpected("root refresh failed: " + plan.error());
+    return view.refresh(target, *plan);
+}
+
 nlohmann::json read_config_json_(const fs::path& path) {
     if (!fs::exists(path)) return nlohmann::json::object();
     try {
@@ -899,7 +908,13 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                                        .recoverable = false});
                 return kFail;
             }
-            auto prepared = subos_root::root_view::prepare(*scope);
+            auto plan = subos_root::store_closure::view_plan(*scope);
+            if (!plan) {
+                stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = plan.error(),
+                                       .recoverable = false});
+                return kFail;
+            }
+            auto prepared = subos_root::root_view::prepare(*plan);
             if (!prepared) {
                 stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = prepared.error(),
                                        .recoverable = false});
@@ -1134,7 +1149,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .rw_paths = rw_mount_sources_(pol),
             .refresh_root = rootView.view
                 ? std::function<std::expected<void, std::string>(std::span<const int, 3>)>{
-                    [view = rootView.view](std::span<const int, 3> target) { return view->refresh(target); }}
+                    [view = rootView.view](std::span<const int, 3> target) { return refresh_root_view_(*view, target); }}
                 : std::function<std::expected<void, std::string>(std::span<const int, 3>)>{},
             .finalize_root = rootView.view ? std::function<void()>{[view = rootView.view] { view->close(); }}
                                          : std::function<void()>{},
@@ -1623,7 +1638,7 @@ int supervise_detached() {
         if (launch.root_view.is_null()) return {};
         auto view = subos_root::root_view::adopt(launch.root_view);
         if (!view) return std::unexpected(view.error());
-        launch.refresh_root = [view = *view](std::span<const int, 3> target) { return view->refresh(target); };
+        launch.refresh_root = [view = *view](std::span<const int, 3> target) { return refresh_root_view_(*view, target); };
         launch.finalize_root = [view = *view] { view->close(); };
         return {};
     });

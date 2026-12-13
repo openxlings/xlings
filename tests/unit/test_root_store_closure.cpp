@@ -14,6 +14,15 @@ namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace closure = xlings::subos_root::store_closure;
 namespace view = xlings::subos_root::root_view;
+
+namespace {
+// The view of a scope: its plan, carried out.
+std::expected<std::shared_ptr<view::View>, std::string> prepare_(const xlings::subos_root::store_closure::Inputs& inputs) {
+    auto plan = xlings::subos_root::store_closure::view_plan(inputs);
+    if (!plan) return std::unexpected(plan.error());
+    return view::prepare(*plan);
+}
+}  // namespace
 namespace evidence = xlings::home::evidence;
 namespace rf = luban::subos::rootfs;
 using Json = nlohmann::json;
@@ -50,7 +59,7 @@ UTest RootStoreClosure__PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata{"Ro
     expect(fatal(static_cast<bool>(rf::commit(scope, rf::plan(generation), "fixture"))));
     auto inputs = closure::read_scope(fs::canonical(home.dir()), "box", scope / "rootfs");
     expect(fatal(static_cast<bool>(inputs))) << inputs.error();
-    auto prepared = view::prepare(*inputs);
+    auto prepared = prepare_(*inputs);
     expect(fatal(static_cast<bool>(prepared))) << prepared.error();
     const auto& bindings = (*prepared)->bindings();
     expect(static_cast<bool>(std::ranges::any_of(bindings, [&](const auto& binding) {
@@ -77,7 +86,7 @@ UTest RootStoreClosure__PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata{"Ro
     expect(!static_cast<bool>(filtered["versions"].contains("hidden")));
     (*prepared)->close();
     fs::remove(visible / ".xlings-resolution.json");
-    expect(!static_cast<bool>(view::prepare(*inputs)));
+    expect(!static_cast<bool>(prepare_(*inputs)));
     expect(eq(tk::read_file(hidden / "private.txt"), "another scope's payload"));
 }};
 
@@ -160,7 +169,7 @@ UTest RootStoreClosure__BorrowedHomeMetadataIsLimitedToTheCheckedScope{"RootStor
     expect(fatal(static_cast<bool>(rf::commit(scope, rf::plan(generation), "borrowed fixture"))));
     auto inputs = closure::read_scope(fs::canonical(home.dir()), "box", scope / "rootfs");
     expect(fatal(static_cast<bool>(inputs))) << inputs.error();
-    auto prepared = view::prepare(*inputs);
+    auto prepared = prepare_(*inputs);
     expect(fatal(static_cast<bool>(prepared))) << prepared.error();
     const auto& bindings = (*prepared)->bindings();
     expect(static_cast<bool>(std::ranges::any_of(bindings, [&](const auto& binding) {
@@ -218,13 +227,13 @@ UTest RootStoreClosure__ALinkIntoAnotherPayloadIsThatPayloadsNotThisOnes{"RootSt
     auto inputs = closure::read_scope(fs::canonical(home.dir()), "box", scope / "rootfs");
     expect(fatal(static_cast<bool>(inputs))) << inputs.error();
     {
-        auto prepared = view::prepare(*inputs);
+        auto prepared = prepare_(*inputs);
         expect(fatal(static_cast<bool>(prepared))) << prepared.error();
         (*prepared)->close();
     }
     // Its own library with the same search path is still refused.
     tk::write_elf(visible / "lib/libown.so.0", {.rpath = (hidden / "lib").string()});
-    auto refused = view::prepare(*inputs);
+    auto refused = prepare_(*inputs);
     expect(fatal(!static_cast<bool>(refused)));
     expect(ne(refused.error().find("outside its recorded root closure"), std::string::npos)) << refused.error();
 }};
@@ -308,7 +317,7 @@ UTest RootStoreClosure__AMemberTheScopeNeverTookIsNotProjectedNorABlock{"RootSto
     expect(fatal(static_cast<bool>(inputs))) << inputs.error();
     auto collected = closure::collect(*inputs);
     expect(fatal(static_cast<bool>(collected))) << collected.error();
-    auto prepared = view::prepare(*inputs);
+    auto prepared = prepare_(*inputs);
     expect(fatal(static_cast<bool>(prepared))) << prepared.error();
     const auto primary = std::ranges::find_if((*prepared)->bindings(), [&](const auto& binding) {
         return binding.destination == fs::canonical(home.dir()) / ".xlings.json";

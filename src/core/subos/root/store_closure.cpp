@@ -11,6 +11,7 @@ import xlings.core.xvm.bindings;
 import luban.elfread;
 import luban.subos.rootfs;
 import luban.subos.home_view;
+import nlohmann.json;
 
 namespace xlings::subos_root::store_closure {
 namespace ev = home::evidence;
@@ -362,6 +363,222 @@ std::expected<Inputs, std::string> read_scope(const fs::path& home, const std::s
     inputs.active = std::move(snapshot->workspace.active);
     inputs.installed = std::move(snapshot->workspace.installed);
     return inputs;
+}
+
+namespace {
+using json = nlohmann::json;
+
+void filter_versions_(json& versions, const xvm::WorkspaceInstalled& installed) {
+    for (auto target = versions.begin(); target != versions.end();) {
+        const auto selected = installed.find(target.key());
+        if (selected == installed.end()) {
+            target = versions.erase(target);
+            continue;
+        }
+        auto& entries = target.value().at("versions");
+        for (auto version = entries.begin(); version != entries.end();) {
+            if (std::ranges::find(selected->second, version.key()) == selected->second.end())
+                version = entries.erase(version);
+            else
+                ++version;
+        }
+        ++target;
+    }
+}
+
+json bind_(const fs::path& home, const fs::path& source, const fs::path& destination) {
+    return {{"op", "bind"}, {"home", home.string()}, {"source", source.string()},
+            {"destination", destination.string()}};
+}
+
+json document_(const fs::path& home, const fs::path& destination, json value) {
+    return {{"op", "document"}, {"home", home.string()}, {"destination", destination.string()},
+            {"value", std::move(value)}};
+}
+} // namespace
+
+json owner_of(const Inputs& inputs) {
+    return {{"home", inputs.home.string()}, {"scope", inputs.scope}, {"instance", inputs.instance.string()},
+            {"root", inputs.root.string()}, {"logical_home", inputs.logicalHome.string()},
+            {"control_instance", inputs.controlInstance.string()}};
+}
+
+std::expected<Inputs, std::string> inputs_of(const json& owner) {
+    try {
+        auto inputs = read_scope(owner.at("home").get<std::string>(), owner.at("scope").get<std::string>(),
+                                 owner.at("root").get<std::string>());
+        if (!inputs) return inputs;
+        if (fs::path(owner.at("instance").get<std::string>()) != inputs->instance)
+            return std::unexpected("root refresh owner identity changed");
+        inputs->logicalHome = owner.value("logical_home", std::string{});
+        inputs->controlInstance = owner.value("control_instance", std::string{});
+        return inputs;
+    } catch (const std::exception& error) {
+        return std::unexpected("the root view's owner is not a scope: " + std::string(error.what()));
+    }
+}
+
+std::expected<json, std::string> view_plan(const Inputs& inputs) {
+    auto closure = collect(inputs);
+    if (!closure) return std::unexpected(closure.error());
+    try {
+        std::error_code ec;
+        const auto physicalHome = fs::canonical(inputs.home);
+        const auto guestHome = inputs.logicalHome.empty() ? physicalHome : inputs.logicalHome;
+        if (!guestHome.is_absolute() || guestHome.lexically_normal() != guestHome)
+            return std::unexpected("root view logical home must be a normalized absolute path");
+        auto owner = owner_of(inputs);
+        owner["home"] = physicalHome.string();
+        json plan{{"schema", 1}, {"owner", std::move(owner)}, {"scope", inputs.scope},
+                  {"stage", (physicalHome / "run/subos" / inputs.scope).string()},
+                  {"instance", inputs.instance.string()},
+                  {"generation", closure->generation}, {"generation_usr", closure->generationUsr.string()},
+                  // What a home looks like where the root sees one: its directories, empty.
+                  {"skeleton", {"data/xpkgs", "subos", "config", "logs", "run", "state", "bin", "abi"}},
+                  {"homes", json::array()}, {"mounts", json::array()}, {"steps", json::array()}};
+        auto& steps = plan["steps"];
+        for (const auto& m : closure->mounts)
+            plan["mounts"].push_back({{"source", m.source.string()}, {"destination", m.destination.string()}});
+
+        std::set<fs::path> homes{guestHome};
+        for (const auto& payload : closure->mounts) homes.insert(payload.guestHome);
+        auto mapping = home::domain_producer_source::read();
+        if (!mapping) return std::unexpected(mapping.error());
+        auto system = home::read_system_layer();
+        if (!system) return std::unexpected(system.error());
+        if (*system && **system != physicalHome) homes.insert(**system);
+        for (const auto& source : closure->sources) homes.insert(source.executionHome);
+        const fs::path context(home::domain_producer_source::CONTEXT_FILE);
+        if (*mapping) {
+            homes.insert((**mapping).recordedHome);
+            homes.insert(context.parent_path());
+        }
+        for (const auto& h : homes) plan["homes"].push_back(h.string());
+
+        std::map<fs::path, fs::path> slots;
+        for (const auto& payload : closure->mounts) {
+            const auto [slot, inserted] = slots.emplace(payload.destination, payload.source);
+            if (!inserted && slot->second != payload.source)
+                return std::unexpected("two physical payloads claim the same root slot: " +
+                                       payload.destination.string());
+            if (inserted) steps.push_back(bind_(payload.guestHome, payload.source, payload.destination));
+            if (payload.home != payload.guestHome) {
+                steps.push_back(bind_(payload.home, payload.source, payload.source));
+                const auto record = payload.source / ".xlings-resolution.json";
+                steps.push_back(bind_(payload.home, record, record));
+                steps.push_back(bind_(payload.guestHome, record, payload.destination / ".xlings-resolution.json"));
+            }
+        }
+
+        std::map<fs::path, xvm::WorkspaceInstalled> sourceInstalled;
+        for (const auto& source : closure->sources)
+            for (const auto& [target, keys] : source.installed) {
+                auto& selected = sourceInstalled[source.executionHome][target];
+                for (const auto& key : keys)
+                    if (std::ranges::find(selected, key) == selected.end()) selected.push_back(key);
+            }
+        if (*mapping) {
+            const auto alias = (**mapping).recordedHome;
+            sourceInstalled.try_emplace(alias);
+            steps.push_back(bind_(context.parent_path(), context, context));
+            steps.push_back(bind_(alias, alias / ".xlings-home", alias / ".xlings-home"));
+        }
+        for (const auto& [sourceHome, selected] : sourceInstalled) {
+            auto primary = home::read_json_for_update(sourceHome / ".xlings.json");
+            if (!primary) return std::unexpected(primary.error());
+            auto versions = primary->value("versions", json::object());
+            filter_versions_(versions, selected);
+            (*primary)["versions"] = std::move(versions);
+            primary->erase("dbIndex");
+            primary->erase("knownProjects");
+            steps.push_back(document_(sourceHome, sourceHome / ".xlings.json", std::move(*primary)));
+            const auto marker = sourceHome / ".xlings-home";
+            if (!*mapping || sourceHome != (**mapping).recordedHome) steps.push_back(bind_(sourceHome, marker, marker));
+        }
+        for (const auto& source : closure->sources) {
+            const auto path = luban::subos::HomeView{source.executionHome}.instance(source.scope) / ".xlings.json";
+            auto document = home::read_json_for_update(path);
+            if (!document) return std::unexpected(document.error());
+            auto& workspace = (*document)["workspace"];
+            for (auto target = workspace.begin(); target != workspace.end();) {
+                const auto selected = source.installed.find(target.key());
+                if (selected == source.installed.end()) {
+                    target = workspace.erase(target);
+                    continue;
+                }
+                target.value()["installed"] = selected->second;
+                if (target.value().contains("active") &&
+                    std::ranges::find(selected->second, target.value()["active"].get<std::string>()) ==
+                        selected->second.end())
+                    target.value().erase("active");
+                ++target;
+            }
+            steps.push_back(document_(source.executionHome, path, std::move(*document)));
+        }
+
+        // The instance as the root sees it, with its generation's /usr and the root's own mounts.
+        const auto guestInstance = luban::subos::HomeView{guestHome}.instance(inputs.scope);
+        steps.push_back({{"op", "instance"}, {"home", guestHome.string()}, {"destination", guestInstance.string()}});
+        const auto skeletonInstance = [&](std::string_view name) {
+            return luban::subos::HomeView{fs::path{}}.instance(name).relative_path();
+        };
+        if (inputs.scope != "default")
+            steps.push_back({{"op", "link"}, {"home", guestHome.string()},
+                             {"path", skeletonInstance("default").string()}, {"target", inputs.scope}});
+        steps.push_back({{"op", "link"}, {"home", guestHome.string()},
+                         {"path", skeletonInstance("current").string()}, {"target", inputs.scope}});
+
+        // etc: what a package places into the system (ca-certificates' bundle, the files a recipe
+        // declares), which the root's /etc links name.
+        for (const auto name : {"usr", "lib", "bin", "share", "etc"}) {
+            const auto source = inputs.instance / name;
+            const auto status = fs::symlink_status(source, ec);
+            if (status.type() == fs::file_type::not_found) continue;
+            steps.push_back(bind_(guestHome, source, guestInstance / name));
+        }
+        // The entry, and luban beside it (projected into every root as /usr/bin/luban): what the
+        // root's links name.
+        for (const auto* program : {"xlings", "luban", "luban-init"}) {
+            const auto entry = physicalHome / "bin" / program;
+            const auto entryStatus = fs::symlink_status(entry, ec);
+            if (entryStatus.type() != fs::file_type::not_found)
+                steps.push_back(bind_(guestHome, fs::canonical(entry), guestHome / "bin" / program));
+        }
+
+        auto primary = home::read_json_for_update(physicalHome / ".xlings.json");
+        if (!primary) return std::unexpected(primary.error());
+        auto versions = xvm::versions_to_json(inputs.versions);
+        auto installed = inputs.installed;
+        for (const auto& [target, version] : inputs.active) {
+            auto& keys = installed[target];
+            if (std::ranges::find(keys, version) == keys.end()) keys.push_back(version);
+        }
+        filter_versions_(versions, installed);
+        (*primary)["versions"] = std::move(versions);
+        primary->erase("dbIndex");
+        primary->erase("knownProjects");
+        (*primary)["activeSubos"] = inputs.scope;
+        steps.push_back(document_(guestHome, guestHome / ".xlings.json", std::move(*primary)));
+
+        auto workspace = home::read_json_for_update(inputs.instance / ".xlings.json");
+        if (!workspace) return std::unexpected(workspace.error());
+        steps.push_back(document_(guestHome, guestInstance / ".xlings.json", std::move(*workspace)));
+        for (const auto& source : closure->metadata) {
+            if (source == physicalHome / ".xlings.json") continue;
+            steps.push_back(bind_(guestHome, source, guestHome / source.lexically_relative(physicalHome)));
+        }
+        // The home's package index, read-only: inside, every query has it; an install goes
+        // through the broker, which syncs it here.
+        for (fs::directory_iterator it(physicalHome / "data", ec), end; !ec && it != end; it.increment(ec)) {
+            const auto name = it->path().filename().string();
+            if (!name.starts_with("xim-pkgindex") && name != "xim-index-repos") continue;
+            if (std::error_code dec; !it->is_directory(dec) || it->is_symlink(dec)) continue;
+            steps.push_back(bind_(guestHome, it->path(), guestHome / "data" / name));
+        }
+        return plan;
+    } catch (const std::exception& error) {
+        return std::unexpected("cannot plan the root view: " + std::string(error.what()));
+    }
 }
 
 } // namespace xlings::subos_root::store_closure
