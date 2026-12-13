@@ -5,10 +5,10 @@ import std;
 import luban.subos.model;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace m = luban::subos::model;
 
 namespace {

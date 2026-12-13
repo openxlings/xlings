@@ -21,14 +21,14 @@ import std;
 import luban.platform;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 void set_env_(const char* k, const char* v) {
-    if (v) xlings::test::set_env(k, v); else xlings::test::unset_env(k);
+    if (v) luban::testkit::set_env(k, v); else luban::testkit::unset_env(k);
 }
 
 // Restores whatever the harness was started with, so these tests do not leak
@@ -54,7 +54,7 @@ struct LocaleEnv {
 
 struct LocaleEnv__ChineseSystemIsDetectedAsChinese : LocaleEnv { void body_(); };
 
-UTest LocaleEnv__ChineseSystemIsDetectedAsChinese_case{"LocaleEnv.ChineseSystemIsDetectedAsChinese", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__ChineseSystemIsDetectedAsChinese f; xlings::test::run_fixture(f); }};
+UTest LocaleEnv__ChineseSystemIsDetectedAsChinese_case{"LocaleEnv.ChineseSystemIsDetectedAsChinese", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__ChineseSystemIsDetectedAsChinese f; luban::testkit::run_fixture(f); }};
 
 void LocaleEnv__ChineseSystemIsDetectedAsChinese::body_() {
     set_env_("LANG", "zh_CN.UTF-8");
@@ -65,7 +65,7 @@ void LocaleEnv__ChineseSystemIsDetectedAsChinese::body_() {
 
 struct LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang : LocaleEnv { void body_(); };
 
-UTest LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang_case{"LocaleEnv.PrecedenceIsLcAllThenLcMessagesThenLang", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang f; xlings::test::run_fixture(f); }};
+UTest LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang_case{"LocaleEnv.PrecedenceIsLcAllThenLcMessagesThenLang", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang f; luban::testkit::run_fixture(f); }};
 
 void LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang::body_() {
     set_env_("LANG", "de_DE.UTF-8");
@@ -82,7 +82,7 @@ void LocaleEnv__PrecedenceIsLcAllThenLcMessagesThenLang::body_() {
 
 struct LocaleEnv__CAndPosixMeanNoLocalisation : LocaleEnv { void body_(); };
 
-UTest LocaleEnv__CAndPosixMeanNoLocalisation_case{"LocaleEnv.CAndPosixMeanNoLocalisation", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__CAndPosixMeanNoLocalisation f; xlings::test::run_fixture(f); }};
+UTest LocaleEnv__CAndPosixMeanNoLocalisation_case{"LocaleEnv.CAndPosixMeanNoLocalisation", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__CAndPosixMeanNoLocalisation f; luban::testkit::run_fixture(f); }};
 
 void LocaleEnv__CAndPosixMeanNoLocalisation::body_() {
     set_env_("LANG", "C");
@@ -93,7 +93,7 @@ void LocaleEnv__CAndPosixMeanNoLocalisation::body_() {
 
 struct LocaleEnv__NothingSetFallsBackToEnglish : LocaleEnv { void body_(); };
 
-UTest LocaleEnv__NothingSetFallsBackToEnglish_case{"LocaleEnv.NothingSetFallsBackToEnglish", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__NothingSetFallsBackToEnglish f; xlings::test::run_fixture(f); }};
+UTest LocaleEnv__NothingSetFallsBackToEnglish_case{"LocaleEnv.NothingSetFallsBackToEnglish", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__NothingSetFallsBackToEnglish f; luban::testkit::run_fixture(f); }};
 
 void LocaleEnv__NothingSetFallsBackToEnglish::body_() {
     expect(eq(luban::platform::get_system_language(), "en"));
@@ -101,7 +101,7 @@ void LocaleEnv__NothingSetFallsBackToEnglish::body_() {
 
 struct LocaleEnv__EmptyValueIsTreatedAsUnset : LocaleEnv { void body_(); };
 
-UTest LocaleEnv__EmptyValueIsTreatedAsUnset_case{"LocaleEnv.EmptyValueIsTreatedAsUnset", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__EmptyValueIsTreatedAsUnset f; xlings::test::run_fixture(f); }};
+UTest LocaleEnv__EmptyValueIsTreatedAsUnset_case{"LocaleEnv.EmptyValueIsTreatedAsUnset", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__EmptyValueIsTreatedAsUnset f; luban::testkit::run_fixture(f); }};
 
 void LocaleEnv__EmptyValueIsTreatedAsUnset::body_() {
     // `LANG=` is how a wrapper script clears an inherited value; treating the
@@ -112,7 +112,7 @@ void LocaleEnv__EmptyValueIsTreatedAsUnset::body_() {
 
 struct LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased : LocaleEnv { void body_(); };
 
-UTest LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased_case{"LocaleEnv.TagIsCutAtTheFirstSeparatorAndLowercased", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased f; xlings::test::run_fixture(f); }};
+UTest LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased_case{"LocaleEnv.TagIsCutAtTheFirstSeparatorAndLowercased", except{mcpplibs::mtest::platform::windows}, [] { LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased f; luban::testkit::run_fixture(f); }};
 
 void LocaleEnv__TagIsCutAtTheFirstSeparatorAndLowercased::body_() {
     for (auto* tag : { "zh_CN.UTF-8", "zh-CN", "zh.UTF-8", "zh@pinyin", "ZH_CN" }) {

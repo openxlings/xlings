@@ -6,10 +6,10 @@ import luban.subos.policy;
 import luban.subos.home_view;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace b = luban::subos::broker;
 namespace pol = luban::subos::policy;
 using T = luban::subos::situation::Touch;

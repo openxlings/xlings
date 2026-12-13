@@ -2,7 +2,7 @@
 // stacked workspaces on one WuXian, free windows, the workspace view and the
 // WuXian view, dragging on a frozen arrangement, the state -- and the spring
 // that moves them. openwx's conformance cases run against it.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import openwx;
 import openwx.conformance;
@@ -11,7 +11,7 @@ import xdesk.layout;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace layout = xdesk::layout;
 namespace wx = openwx;
 using layout::Direction;

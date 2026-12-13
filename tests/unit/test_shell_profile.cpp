@@ -19,10 +19,10 @@ import std;
 import xlings.core.xself.shell_profile;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
 namespace sp = xlings::xself::shell_profile;
 
@@ -301,7 +301,7 @@ struct ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent : Shel
 
                                                                        
 
-UTest ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent_case{"ShellProfileFileTest.AppendsToAnExistingProfileAndKeepsItsContent", [] { ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent_case{"ShellProfileFileTest.AppendsToAnExistingProfileAndKeepsItsContent", [] { ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent f; luban::testkit::run_fixture(f); }};
 
                                                                        
 
@@ -319,7 +319,7 @@ void ShellProfileFileTest__AppendsToAnExistingProfileAndKeepsItsContent::body_()
 
 struct ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical : ShellProfileFileTest { void body_(); };
 
-UTest ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical_case{"ShellProfileFileTest.SecondHookLeavesTheFileByteIdentical", [] { ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical_case{"ShellProfileFileTest.SecondHookLeavesTheFileByteIdentical", [] { ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical f; luban::testkit::run_fixture(f); }};
 
 void ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical::body_() {
     auto prof = dir / "profile.ps1";
@@ -337,7 +337,7 @@ void ShellProfileFileTest__SecondHookLeavesTheFileByteIdentical::body_() {
 struct ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories : ShellProfileFileTest { void body_(); };
 
                                                                         
-UTest ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories_case{"ShellProfileFileTest.CreatesTheProfileAndItsParentDirectories", [] { ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories_case{"ShellProfileFileTest.CreatesTheProfileAndItsParentDirectories", [] { ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories f; luban::testkit::run_fixture(f); }};
 
                                                                         
 void ShellProfileFileTest__CreatesTheProfileAndItsParentDirectories::body_() {
@@ -358,7 +358,7 @@ struct ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable : ShellP
                                                                           
                                                                         
                                                            
-UTest ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable_case{"ShellProfileFileTest.ReportsFailureWhenTheProfilePathIsUnusable", [] { ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable f; xlings::test::run_fixture(f); }};
+UTest ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable_case{"ShellProfileFileTest.ReportsFailureWhenTheProfilePathIsUnusable", [] { ShellProfileFileTest__ReportsFailureWhenTheProfilePathIsUnusable f; luban::testkit::run_fixture(f); }};
 
                                                                           
                                                                         

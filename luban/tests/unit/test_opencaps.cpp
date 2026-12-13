@@ -1,6 +1,6 @@
 // opencaps (luban/specs/opencaps): needs and provisions by name and level;
 // a name this side does not know is not met, and says so.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.opencaps;
 import luban.opencaps.conformance;
@@ -8,7 +8,7 @@ import luban.opencaps.conformance;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 UTest Opencaps__ANeedIsMetByTheSameNameAtItsLevelOrHigher{"Opencaps.ANeedIsMetByTheSameNameAtItsLevelOrHigher", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CAPS"}, [] {
     auto need = luban::opencaps::parse_need("root-layout>=2");
     expect(fatal(static_cast<bool>(need)));

@@ -2,7 +2,7 @@
 // §14): the index's data and its payloads where the client says (X1, X2), a
 // read-only upstream it installs from by link (X3), what a payload is here
 // without installing (X4), and the handshake (X5).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -10,8 +10,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

@@ -27,10 +27,10 @@ import xlings.core.xvm.shim_table;
 import luban.platform;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xvm = xlings::xvm;
 namespace fs = std::filesystem;
 

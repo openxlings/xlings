@@ -1,7 +1,7 @@
 // Luban's desktop subsystem (Luban OS architecture design §9, §14): a
 // terminal's screen from the bytes a program writes, the keys it is sent, and
 // opensal's wire -- a surface's frames and events across an address space.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import opensal;
 import opensal.wire;
@@ -11,7 +11,7 @@ import luban.term;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace term = luban::term;
 namespace wire = opensal::wire;
 

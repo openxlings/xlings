@@ -1,7 +1,7 @@
 // Namespaces an index reserves (design 2026-10-18 §4.2): a package another
 // index publishes in one is not taken, and is named with its recipe; packages
 // in the index's own namespaces, and anyone's elsewhere, are as before.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -9,8 +9,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

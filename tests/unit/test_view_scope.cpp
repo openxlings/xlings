@@ -1,6 +1,6 @@
 // Where a command acts (design 2026-12-11 §5.2): one resolution from the command line, the
 // environment and the project search, and the layers under it, top down.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;

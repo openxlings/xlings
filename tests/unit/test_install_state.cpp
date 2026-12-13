@@ -22,10 +22,10 @@ import xlings.core.xim.payload;
 import xlings.core.xvm.types;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xim = xlings::xim;
 namespace xvm = xlings::xvm;
 namespace fs = std::filesystem;
@@ -35,7 +35,7 @@ namespace {
 fs::path make_temp_root(const std::string& leaf) {
     auto root = fs::temp_directory_path()
               / ("xlings-install-state-" + leaf
-                 + xlings::test::case_slug());
+                 + luban::testkit::case_slug());
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);

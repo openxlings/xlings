@@ -8,9 +8,9 @@ export module xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 using namespace mcpplibs::mtest;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

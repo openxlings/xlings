@@ -1,6 +1,6 @@
 // A Luban system's self-check (design 2026-10-16 L §11): what it asks of a
 // root, which failures make it not usable, and the command that runs it.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.subos.root_check;
@@ -8,8 +8,8 @@ import luban.subos.root_check;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace rc = luban::subos::root_check;
 

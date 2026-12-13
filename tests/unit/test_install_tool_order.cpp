@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xim.resolver;
 import xlings.core.xim.libxpkg.types.type;
@@ -6,7 +6,7 @@ import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xim = xlings::xim;
 
 namespace {

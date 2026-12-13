@@ -24,13 +24,13 @@
 import std;
 import luban.platform;
 
-import xlings.test.support.sys;
+import luban.testkit.sys;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace px = xlings::test::sys::posix;
-namespace cap = xlings::test::cap;
+namespace px = luban::testkit::sys::posix;
+namespace cap = luban::testkit::cap;
 using luban::platform::parse_terminal_bg_is_light;
 using luban::platform::read_terminal_query_reply;
 
@@ -122,7 +122,7 @@ struct FramedRead {
 
 struct FramedRead__ImmediateCompleteReply : FramedRead { void body_(); };
 
-UTest FramedRead__ImmediateCompleteReply_case{"FramedRead.ImmediateCompleteReply", [] { FramedRead__ImmediateCompleteReply f; xlings::test::run_fixture(f); }};
+UTest FramedRead__ImmediateCompleteReply_case{"FramedRead.ImmediateCompleteReply", [] { FramedRead__ImmediateCompleteReply f; luban::testkit::run_fixture(f); }};
 
 void FramedRead__ImmediateCompleteReply::body_() {
     write_all(wr(), osc_reply_st(0x17));
@@ -134,7 +134,7 @@ void FramedRead__ImmediateCompleteReply::body_() {
 
 struct FramedRead__DelayedReplyPast50ms : FramedRead { void body_(); };
 
-UTest FramedRead__DelayedReplyPast50ms_case{"FramedRead.DelayedReplyPast50ms", [] { FramedRead__DelayedReplyPast50ms f; xlings::test::run_fixture(f); }};
+UTest FramedRead__DelayedReplyPast50ms_case{"FramedRead.DelayedReplyPast50ms", [] { FramedRead__DelayedReplyPast50ms f; luban::testkit::run_fixture(f); }};
 
 void FramedRead__DelayedReplyPast50ms::body_() {
     std::string payload = osc_reply_st(0xee);
@@ -151,7 +151,7 @@ void FramedRead__DelayedReplyPast50ms::body_() {
 
 struct FramedRead__FragmentedAcrossReads : FramedRead { void body_(); };
 
-UTest FramedRead__FragmentedAcrossReads_case{"FramedRead.FragmentedAcrossReads", [] { FramedRead__FragmentedAcrossReads f; xlings::test::run_fixture(f); }};
+UTest FramedRead__FragmentedAcrossReads_case{"FramedRead.FragmentedAcrossReads", [] { FramedRead__FragmentedAcrossReads f; luban::testkit::run_fixture(f); }};
 
 void FramedRead__FragmentedAcrossReads::body_() {
     std::thread t([&] {
@@ -172,7 +172,7 @@ void FramedRead__FragmentedAcrossReads::body_() {
 
 struct FramedRead__BelTerminatedReply : FramedRead { void body_(); };
 
-UTest FramedRead__BelTerminatedReply_case{"FramedRead.BelTerminatedReply", [] { FramedRead__BelTerminatedReply f; xlings::test::run_fixture(f); }};
+UTest FramedRead__BelTerminatedReply_case{"FramedRead.BelTerminatedReply", [] { FramedRead__BelTerminatedReply f; luban::testkit::run_fixture(f); }};
 
 void FramedRead__BelTerminatedReply::body_() {
     write_all(wr(), osc_reply_bel(0xff));
@@ -184,7 +184,7 @@ void FramedRead__BelTerminatedReply::body_() {
 
 struct FramedRead__StopsAtCprFence : FramedRead { void body_(); };
 
-UTest FramedRead__StopsAtCprFence_case{"FramedRead.StopsAtCprFence", [] { FramedRead__StopsAtCprFence f; xlings::test::run_fixture(f); }};
+UTest FramedRead__StopsAtCprFence_case{"FramedRead.StopsAtCprFence", [] { FramedRead__StopsAtCprFence f; luban::testkit::run_fixture(f); }};
 
 void FramedRead__StopsAtCprFence::body_() {
     // Everything the terminal sends is consumed up to and including the CPR,
@@ -196,7 +196,7 @@ void FramedRead__StopsAtCprFence::body_() {
 
 struct FramedRead__NoResponseReturnsWithinDeadline : FramedRead { void body_(); };
 
-UTest FramedRead__NoResponseReturnsWithinDeadline_case{"FramedRead.NoResponseReturnsWithinDeadline", [] { FramedRead__NoResponseReturnsWithinDeadline f; xlings::test::run_fixture(f); }};
+UTest FramedRead__NoResponseReturnsWithinDeadline_case{"FramedRead.NoResponseReturnsWithinDeadline", [] { FramedRead__NoResponseReturnsWithinDeadline f; luban::testkit::run_fixture(f); }};
 
 void FramedRead__NoResponseReturnsWithinDeadline::body_() {
     // Terminal answers neither OSC-11 nor DSR: must return bounded, not hang.

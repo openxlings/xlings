@@ -7,10 +7,10 @@ import luban.sha.sha256;
 import luban.http;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace sha = luban::sha256;
 
 // ── FIPS 180-4 / NIST test vectors ───────────────────────────────────

@@ -1,21 +1,21 @@
 // A test home's default index and mirror are the tests' own loopback fixture: it initializes,
 // installs from it, and a package it does not serve fails fast (TEST-HTTP-FIXTURE).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
-import xlings.test.support.index_fixture;
+import luban.testkit.index_fixture;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 E2E HttpFixture__DefaultHomeInitializesAndInstallsThroughItsOwnedLoopbackMirror{"HttpFixture.DefaultHomeInitializesAndInstallsThroughItsOwnedLoopbackMirror", tag{"area:testkit"}, clause{"TEST-HTTP-FIXTURE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("default-http");
     const auto config = nlohmann::json::parse(tk::read_file(home.dir() / ".xlings.json"));
-    const auto base = xlings::test::index_fixture::url();
+    const auto base = luban::testkit::index_fixture::url();
     expect(fatal(static_cast<bool>(base.starts_with("http://127.0.0.1:"))));
     expect(eq(config["XLINGS_RES"]["GLOBAL"][0], base));
     expect(eq(config["index_repos"][0]["source"], "git"));

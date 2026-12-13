@@ -1,7 +1,7 @@
 // The Luban OS app (Luban OS architecture design §14), headless (SDL's
 // offscreen driver): what a person sees first, with no system and with one;
 // the management panel; and that it draws something.
-import xlings.test.support;
+import luban.testkit;
 import luban.test.support.os;
 import std;
 import nlohmann.json;
@@ -12,8 +12,8 @@ import openhal.audio;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;

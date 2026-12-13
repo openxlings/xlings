@@ -4,8 +4,8 @@
 # private copy of an OS call -- the shape this rule removes.
 #
 # Allowed outside it:
-#   - tests/ and luban/tests/: the test tree has its own rule
-#     (tools/lint_test_tree.sh: its one binding module, xlings.test.support.sys);
+#   - tests/, luban/tests/ and the test kit's binding (base/libs/testkit/src/sys): the test tree has its own rule
+#     (tools/lint_test_tree.sh: its one binding module, luban.testkit.sys);
 #   - the C library headers that only carry `stdout` / `stderr` / time
 #     functions (<cstdio>, <cstdlib>, <ctime>) -- standard C++, no OS in them.
 set -euo pipefail
@@ -19,7 +19,7 @@ pattern='#[[:space:]]*include[[:space:]]*<(unistd|fcntl|poll|sched|signal|csigna
 # (luban/os/vm/src/native/) and the desktop's Wayland binding (luban/xdesk/*/src/native/: the descriptors
 # libwayland and wlroots take, design 2026-12-12 D63).
 hits="$(grep -rnE "$pattern" src modules apps base luban --include='*.cpp' --include='*.cppm' \
-        | grep -v '^base/platform/' | grep -v '^luban/tests/' \
+        | grep -v '^base/platform/' | grep -v '^luban/tests/' | grep -v '^base/libs/testkit/src/sys/' \
         | grep -vE '^base/(subos|hostdoor|libs)/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
         | grep -v '^base/subos/src/host/' \
         | grep -vE '^luban/(hal|adapters|libs)/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \

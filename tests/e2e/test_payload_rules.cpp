@@ -2,15 +2,15 @@
 // `xlings __payload-check`: rule M on a payload's static surface against the
 // architecture an entry lists it under, on any host; rule P on its search
 // paths, .pc and .la files (design 2026-11-27 §8.2, K2).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

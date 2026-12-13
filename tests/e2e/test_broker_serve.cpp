@@ -2,15 +2,15 @@
 // agent relays from root inside is judged by the one verdict every
 // supervisor gives (broker::judge, the instance's policy), recorded with who
 // asked and how it came, then run for the instance -- its own flags kept.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

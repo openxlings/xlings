@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import nlohmann.json;
@@ -13,8 +13,8 @@ import xlings.core.xim.payload;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace h = xlings::home;
 namespace layers = xlings::home::layers;

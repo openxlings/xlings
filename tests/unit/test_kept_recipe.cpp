@@ -2,7 +2,7 @@
 // §20.1, #743): the recipe as an index of one, and the closure of the index
 // libs it imports -- a lib's own imports included, each once, a name that is
 // not a lib of the index left out.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.subos.door;
@@ -11,8 +11,8 @@ import xlings.core.xim.payload;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 

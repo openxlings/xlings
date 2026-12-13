@@ -1,7 +1,7 @@
 // A reinstall of the same release registers what its config() registers now
 // (#754): the members it leaves out are withdrawn before its batch, and only
 // for the groups it registers again. xvm::members_left_out answers which.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xvm.types;
 import xlings.core.xvm.registration;
@@ -9,7 +9,7 @@ import xlings.core.xvm.registration;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xvm = xlings::xvm;
 
 UTest XvmReinstall__AMemberTheReleaseNoLongerRegistersIsLeftOutAndNothingElse{"XvmReinstall.AMemberTheReleaseNoLongerRegistersIsLeftOutAndNothingElse", tag{"area:xvm"}, clause{"REINSTALL-WITHDRAWS-DROPPED"}, [] {

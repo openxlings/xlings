@@ -2,15 +2,15 @@
 // 2026-11-27 X9): HEAD, and where a server refuses HEAD for what GET serves --
 // GitCode's release assets answer 401 -- the headers of a GET stopped after
 // its first block.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.http;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 UTest FreshnessGet__AHeadRefusedByMethodIsAskedWithGet{"FreshnessGet.AHeadRefusedByMethodIsAskedWithGet", tag{"area:xim"}, clause{"FRESHNESS-GET"}, [] {
     for (const int refused : {401, 403, 405, 501})

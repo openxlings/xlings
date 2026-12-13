@@ -3,7 +3,7 @@
 // removed and could not reinstall fails the fix, names the command that
 // finishes it and withholds verifiedBy (E2E-108, once
 // doctor_removed_not_reinstalled_test.sh). Contracts of 2026.9.12; #592.
-import xlings.test.support;
+import luban.testkit;
 import xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
@@ -12,8 +12,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;

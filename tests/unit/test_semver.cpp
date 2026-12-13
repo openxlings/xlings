@@ -2,10 +2,10 @@ import std;
 import xlings.core.semver;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using namespace xlings::semver;
 
 // ── Parse ──

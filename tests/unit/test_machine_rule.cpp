@@ -2,7 +2,7 @@
 // load -- its registered programs and libraries, the libraries directly in its
 // exported runtime directories, its loader -- is ELF of the host's machine;
 // the rest of the payload is the recipe's.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform.target;
 import xlings.core.xvm.registration;
@@ -11,8 +11,8 @@ import xlings.core.xim.machine_rule;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace rule = xlings::xim::machine_rule;
 

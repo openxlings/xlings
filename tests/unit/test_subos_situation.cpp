@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.situation;
 import luban.subos.broker;
@@ -6,7 +6,7 @@ import luban.subos.broker;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace sit = luban::subos::situation;
 namespace broker = luban::subos::broker;
 

@@ -52,11 +52,11 @@ import mcpplibs.cmdline;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 // `prompt()` returns a variant of three outcomes (see EventStream::Outcome).
 // These tests are about the round trip and not about the variant, so the value
 // is pulled out once here.
@@ -152,7 +152,7 @@ struct ProfileTest {
 
 struct ProfileTest__LoadCurrentEmpty : ProfileTest { void body_(); };
 
-UTest ProfileTest__LoadCurrentEmpty_case{"ProfileTest.LoadCurrentEmpty", [] { ProfileTest__LoadCurrentEmpty f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__LoadCurrentEmpty_case{"ProfileTest.LoadCurrentEmpty", [] { ProfileTest__LoadCurrentEmpty f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__LoadCurrentEmpty::body_() {
     // No profile file → returns generation 0
@@ -163,7 +163,7 @@ void ProfileTest__LoadCurrentEmpty::body_() {
 
 struct ProfileTest__CommitAndLoadRoundTrip : ProfileTest { void body_(); };
 
-UTest ProfileTest__CommitAndLoadRoundTrip_case{"ProfileTest.CommitAndLoadRoundTrip", [] { ProfileTest__CommitAndLoadRoundTrip f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__CommitAndLoadRoundTrip_case{"ProfileTest.CommitAndLoadRoundTrip", [] { ProfileTest__CommitAndLoadRoundTrip f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__CommitAndLoadRoundTrip::body_() {
     std::map<std::string, std::string> packages = {
@@ -191,7 +191,7 @@ void ProfileTest__CommitAndLoadRoundTrip::body_() {
 
 struct ProfileTest__ListGenerations : ProfileTest { void body_(); };
 
-UTest ProfileTest__ListGenerations_case{"ProfileTest.ListGenerations", [] { ProfileTest__ListGenerations f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__ListGenerations_case{"ProfileTest.ListGenerations", [] { ProfileTest__ListGenerations f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__ListGenerations::body_() {
     std::map<std::string, std::string> p1 = {{"gcc", "15.1.0"}};
@@ -210,7 +210,7 @@ void ProfileTest__ListGenerations::body_() {
 
 struct ProfileTest__Rollback : ProfileTest { void body_(); };
 
-UTest ProfileTest__Rollback_case{"ProfileTest.Rollback", [] { ProfileTest__Rollback f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__Rollback_case{"ProfileTest.Rollback", [] { ProfileTest__Rollback f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__Rollback::body_() {
     std::map<std::string, std::string> p1 = {{"gcc", "15.1.0"}};
@@ -236,7 +236,7 @@ void ProfileTest__Rollback::body_() {
 
 struct ProfileTest__RollbackToGenerationZeroSelectsNothing : ProfileTest { void body_(); };
 
-UTest ProfileTest__RollbackToGenerationZeroSelectsNothing_case{"ProfileTest.RollbackToGenerationZeroSelectsNothing", [] { ProfileTest__RollbackToGenerationZeroSelectsNothing f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__RollbackToGenerationZeroSelectsNothing_case{"ProfileTest.RollbackToGenerationZeroSelectsNothing", [] { ProfileTest__RollbackToGenerationZeroSelectsNothing f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__RollbackToGenerationZeroSelectsNothing::body_() {
     xlings::profile::commit(testDir_, {{"gcc", "15.1.0"}}, "install gcc");
@@ -248,7 +248,7 @@ void ProfileTest__RollbackToGenerationZeroSelectsNothing::body_() {
 
 struct ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml : ProfileTest { void body_(); };
 
-UTest ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml_case{"ProfileTest.RollbackNoLongerWritesTheUnreadWorkspaceYaml", [] { ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml_case{"ProfileTest.RollbackNoLongerWritesTheUnreadWorkspaceYaml", [] { ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml::body_() {
     // It recorded the intent here and stopped. Nothing in the tree read the
@@ -261,7 +261,7 @@ void ProfileTest__RollbackNoLongerWritesTheUnreadWorkspaceYaml::body_() {
 
 struct ProfileTest__RollbackNonexistentFails : ProfileTest { void body_(); };
 
-UTest ProfileTest__RollbackNonexistentFails_case{"ProfileTest.RollbackNonexistentFails", [] { ProfileTest__RollbackNonexistentFails f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__RollbackNonexistentFails_case{"ProfileTest.RollbackNonexistentFails", [] { ProfileTest__RollbackNonexistentFails f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__RollbackNonexistentFails::body_() {
     auto selection = xlings::profile::rollback(testDir_, 99);
@@ -272,7 +272,7 @@ void ProfileTest__RollbackNonexistentFails::body_() {
 
 struct ProfileTest__FindSubosReferencingEmpty : ProfileTest { void body_(); };
 
-UTest ProfileTest__FindSubosReferencingEmpty_case{"ProfileTest.FindSubosReferencingEmpty", [] { ProfileTest__FindSubosReferencingEmpty f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__FindSubosReferencingEmpty_case{"ProfileTest.FindSubosReferencingEmpty", [] { ProfileTest__FindSubosReferencingEmpty f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__FindSubosReferencingEmpty::body_() {
     // No subos dir → empty result
@@ -303,7 +303,7 @@ void write_subos_ws_(const std::filesystem::path& home,
 
 struct ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion : ProfileTest { void body_(); };
 
-UTest ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion_case{"ProfileTest.FindSubosPinningVersionNamesOnlyTheMatchingVersion", [] { ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion_case{"ProfileTest.FindSubosPinningVersionNamesOnlyTheMatchingVersion", [] { ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion::body_() {
     write_subos_ws_(testDir_, "dev",
@@ -324,7 +324,7 @@ struct ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive : Profil
 
                                                                             
                                                                 
-UTest ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive_case{"ProfileTest.FindSubosPinningVersionCountsInstalledNotJustActive", [] { ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive_case{"ProfileTest.FindSubosPinningVersionCountsInstalledNotJustActive", [] { ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive f; luban::testkit::run_fixture(f); }};
 
                                                                             
                                                                 
@@ -347,7 +347,7 @@ struct ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues : Profi
                                                                              
                                                                            
                                                                  
-UTest ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues_case{"ProfileTest.FindSubosPinningVersionMatchesNamespacedStoredValues", [] { ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues_case{"ProfileTest.FindSubosPinningVersionMatchesNamespacedStoredValues", [] { ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues f; luban::testkit::run_fixture(f); }};
 
                                                                              
                                                                            
@@ -365,7 +365,7 @@ void ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues::body_() 
 
 struct ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt : ProfileTest { void body_(); };
 
-UTest ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt_case{"ProfileTest.FindSubosPinningVersionIsEmptyWhenNobodyPinsIt", [] { ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt f; xlings::test::run_fixture(f); }};
+UTest ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt_case{"ProfileTest.FindSubosPinningVersionIsEmptyWhenNobodyPinsIt", [] { ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt f; luban::testkit::run_fixture(f); }};
 
 void ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt::body_() {
     write_subos_ws_(testDir_, "dev",
@@ -1515,9 +1515,9 @@ struct EnvScope {
     }
     void set_(const char* val) {
         if (!val) { clear_(); return; }
-        xlings::test::set_env(name, val);
+        luban::testkit::set_env(name, val);
     }
-    void clear_() { xlings::test::unset_env(name); }
+    void clear_() { luban::testkit::unset_env(name); }
 };
 
 // Wipe every proxy-related env var so each test starts from a clean slate.
@@ -1621,9 +1621,9 @@ UTest ThemeIcons__InfoPanelEmitsIconBytesToStdout{"ThemeIcons.InfoPanelEmitsIcon
         {"data dir",  "/tmp/xlings"},
     };
 
-    xlings::test::capture_stdout();
+    luban::testkit::capture_stdout();
     ui::print_info_panel("Test Panel", fields);
-    auto output = xlings::test::captured_stdout();
+    auto output = luban::testkit::captured_stdout();
 
     expect(fatal(!static_cast<bool>(output.empty())))
         << "print_info_panel emitted no bytes — ftxui rendering path broken";

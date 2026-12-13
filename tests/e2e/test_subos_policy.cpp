@@ -1,15 +1,15 @@
 // Policy, end to end (C14 + C20): `subos config` declares, the declaration
 // holds however the instance is entered, presets isolate what they say they
 // isolate, and a policy this version cannot enforce is refused.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

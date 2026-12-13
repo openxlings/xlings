@@ -2,7 +2,7 @@
 // choice and the role table (design part 2 §6, §8): the pure half, on temporary
 // directories. What they do inside a sandbox, a container and a booted kernel
 // is the scenarios' (tests/e2e/rootfs_*.sh).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.root_etc;
 import luban.platform;
@@ -13,9 +13,9 @@ import luban.subos.roles;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace rf = luban::subos::rootfs;
 namespace bt = luban::subos::boot;
 namespace rl = luban::subos::roles;

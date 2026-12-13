@@ -6,19 +6,19 @@
 
 
 import std;
-import xlings.test.support;
+import luban.testkit;
 import tray;
 import tray.dbus;
 
-import xlings.test.support.sys;
+import luban.testkit.sys;
 import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace px = xlings::test::sys::posix;
+namespace px = luban::testkit::sys::posix;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace dbus = tray::dbus;
 
 UTest Tray__AMessageIsTheSameAfterTheWire{"Tray.AMessageIsTheSameAfterTheWire", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-OS-TRAY"}, [] {

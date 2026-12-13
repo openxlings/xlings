@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.subos.network;
@@ -11,9 +11,9 @@ import xlings.confine;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace network = luban::subos::network;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace policy = luban::subos::policy;
 namespace spec = luban::subos::spec;
 

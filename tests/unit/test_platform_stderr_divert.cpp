@@ -1,6 +1,6 @@
 // A library's noise kept off a person's terminal (design 2026-10-24 J70):
 // lines on fd 2 that are diverted go to their sink, the others stay.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 
@@ -9,8 +9,8 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace libc = mcpplibs::mwrap::libc::macros;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 UTest PlatformStderr__ALineDivertedGoesToItsSinkAndTheOthersStay{"PlatformStderr.ALineDivertedGoesToItsSinkAndTheOthersStay", tag{"area:platform"}, clause{"LUBAN-OS-QUIET-TERMINAL"}, except{mcpplibs::mtest::platform::windows}, [] {
     std::mutex m;

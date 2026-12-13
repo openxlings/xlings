@@ -76,6 +76,7 @@ members = [
     "luban/host/luban",
     "luban/host/luban-os",
     "luban/xdesk/app",
+    "base/libs/testkit",
     "tests/support",
     "luban/tests/support",
     "apps/gui",
@@ -237,8 +238,9 @@ mcpplibs.xpkg = { git = "https://github.com/speak-agent/libxpkg.git", branch = "
 mcpplibs.mtest = "0.11.6"
 # The tests branch on mcpplibs.os' platform constants (`if constexpr`, never the preprocessor) and
 # take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc (a dependency above);
-# the system calls below mcpplibs.os come from the support's binding module (xlings.test.support.sys, D25).
+# the system calls below mcpplibs.os come from the support's binding module (luban.testkit.sys, D25).
 mcpplibs.os = "0.4.14"
+luban.testkit = { path = "base/libs/testkit" }
 test-support = { path = "tests/support" }
 luban-test-support = { path = "luban/tests/support" }
 # Tests drive Luban's own modules (stage-0, the luban command); the xlings

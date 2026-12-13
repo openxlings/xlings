@@ -20,10 +20,10 @@ import mcpplibs.xpkg;
 import xlings.core.xim.compatibility;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xp = mcpplibs::xpkg;
 
 namespace {

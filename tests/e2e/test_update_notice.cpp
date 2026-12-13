@@ -1,15 +1,15 @@
 // `xlings config --update-notice <BOOL>` turns the newer-xlings line off and
 // on (#425, design 2026-11-27 §9.2); anything but true or false is a usage
 // error that names the fix.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 E2E UpdateNotice__TheHomeTurnsItOffAndOn{"UpdateNotice.TheHomeTurnsItOffAndOn", tag{"area:xself"}, clause{"UPDATE-NOTICE"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("update-notice-config");

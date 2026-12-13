@@ -8,7 +8,7 @@
 // and each command has a budget, asserted in the static performance lane
 // (XLINGS_PERF_BUDGETS=1), the only place it runs. A failure carries the
 // command's XLINGS_TRACE=timing lines, which name the phase.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -16,8 +16,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

@@ -3,7 +3,7 @@
 // command on pipes keeps its bytes as written (an NDJSON stream: no echo, no
 // changed line ends), its standard error apart, its input closed when the
 // host says so, and its exit code; one on a terminal passes its exit code.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -13,7 +13,7 @@ import luban.vm.protocol;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace proto = luban::vm::protocol;
 using Json = nlohmann::json;
 

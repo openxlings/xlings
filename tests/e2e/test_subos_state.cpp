@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
@@ -9,8 +9,8 @@ import nlohmann.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 E2E SubosStateE2E__PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserData{"SubosStateE2E.PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserData", tag{"area:subos"}, clause{"DOM-LAYOUTS"}, clause{"ROOT-ROLE-TABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {

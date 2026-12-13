@@ -15,10 +15,10 @@ import std;
 import xlings.subos.graphics;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace gfx = xlings::subos::graphics;
 namespace fs = std::filesystem;
 

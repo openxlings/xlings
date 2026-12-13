@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.store;
@@ -7,11 +7,11 @@ import luban.subos.rootfs;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 // What keeps a payload alive besides a workspace: a retained root generation
 // that links into it (SubOS design part 3 §7.1).
 
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace rf = luban::subos::rootfs;
 

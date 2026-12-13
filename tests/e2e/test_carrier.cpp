@@ -1,6 +1,6 @@
 // Carriers (SubOS design part 3 §5): where a SubOS runs, and how this xlings
 // reaches it -- through one launcher prefix and the NDJSON interface.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.carrier;
@@ -8,8 +8,8 @@ import luban.subos.carrier;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace cr = luban::subos::carrier;
 

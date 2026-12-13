@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home;
@@ -10,8 +10,8 @@ import luban.subos.home_view;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace d = xlings::home::prefix_domain;
 namespace producer = xlings::home::domain_producer;

@@ -49,10 +49,10 @@ import mcpplibs.xpkg.executor;
 import mcpplibs.cmdline;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -128,7 +128,7 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 struct XlingsCatalogues {
     void SetUp() { xlings::ui::register_catalogues(); }
 };
-xlings::test::global_environment<XlingsCatalogues> kXlingsCatalogues;
+luban::testkit::global_environment<XlingsCatalogues> kXlingsCatalogues;
 
 UTest I18nTest__SetAndGetLanguageEn{"I18nTest.SetAndGetLanguageEn", [] {
     xlings::i18n::set_language("en");

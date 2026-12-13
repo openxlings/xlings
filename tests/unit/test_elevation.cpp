@@ -1,5 +1,5 @@
 // Administrator rights are asked for only where somebody can answer.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.subos.door;
@@ -9,7 +9,7 @@ import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace door = luban::subos::door;
 
 UTest Elevation__AgentModeAsksNobody{"Elevation.AgentModeAsksNobody", tag{"area:subos"}, clause{"ELEVATION-NOBODY-TO-ASK"}, [] {

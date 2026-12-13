@@ -12,10 +12,10 @@ import xlings.core.xim.overlay;
 import luban.platform;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace overlay = xlings::xim::overlay;
 namespace fs = std::filesystem;
 
@@ -192,7 +192,7 @@ struct OverlayStatusTest {
 
 struct OverlayStatusTest__UniqueWhenNoUpstreamRecipe : OverlayStatusTest { void body_(); };
 
-UTest OverlayStatusTest__UniqueWhenNoUpstreamRecipe_case{"OverlayStatusTest.UniqueWhenNoUpstreamRecipe", [] { OverlayStatusTest__UniqueWhenNoUpstreamRecipe f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__UniqueWhenNoUpstreamRecipe_case{"OverlayStatusTest.UniqueWhenNoUpstreamRecipe", [] { OverlayStatusTest__UniqueWhenNoUpstreamRecipe f; luban::testkit::run_fixture(f); }};
 
 void OverlayStatusTest__UniqueWhenNoUpstreamRecipe::body_() {
     write_recipe(overlayDir_, "solo", "1.0.0");
@@ -204,7 +204,7 @@ void OverlayStatusTest__UniqueWhenNoUpstreamRecipe::body_() {
 
 struct OverlayStatusTest__IdenticalBySha : OverlayStatusTest { void body_(); };
 
-UTest OverlayStatusTest__IdenticalBySha_case{"OverlayStatusTest.IdenticalBySha", [] { OverlayStatusTest__IdenticalBySha f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__IdenticalBySha_case{"OverlayStatusTest.IdenticalBySha", [] { OverlayStatusTest__IdenticalBySha f; luban::testkit::run_fixture(f); }};
 
 void OverlayStatusTest__IdenticalBySha::body_() {
     write_recipe(upstreamDir_, "alpha", "1.0.0");
@@ -222,7 +222,7 @@ void OverlayStatusTest__IdenticalBySha::body_() {
 
 struct OverlayStatusTest__ModifiedWhenBytesDiffer : OverlayStatusTest { void body_(); };
 
-UTest OverlayStatusTest__ModifiedWhenBytesDiffer_case{"OverlayStatusTest.ModifiedWhenBytesDiffer", [] { OverlayStatusTest__ModifiedWhenBytesDiffer f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__ModifiedWhenBytesDiffer_case{"OverlayStatusTest.ModifiedWhenBytesDiffer", [] { OverlayStatusTest__ModifiedWhenBytesDiffer f; luban::testkit::run_fixture(f); }};
 
 void OverlayStatusTest__ModifiedWhenBytesDiffer::body_() {
     write_recipe(upstreamDir_, "alpha", "1.0.0");
@@ -238,7 +238,7 @@ void OverlayStatusTest__ModifiedWhenBytesDiffer::body_() {
 
 struct OverlayStatusTest__BehindWhenUpstreamNewer : OverlayStatusTest { void body_(); };
 
-UTest OverlayStatusTest__BehindWhenUpstreamNewer_case{"OverlayStatusTest.BehindWhenUpstreamNewer", [] { OverlayStatusTest__BehindWhenUpstreamNewer f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__BehindWhenUpstreamNewer_case{"OverlayStatusTest.BehindWhenUpstreamNewer", [] { OverlayStatusTest__BehindWhenUpstreamNewer f; luban::testkit::run_fixture(f); }};
 
 void OverlayStatusTest__BehindWhenUpstreamNewer::body_() {
     // Upstream has moved on to 2.0.0; the overlay's recorded version is
@@ -256,7 +256,7 @@ void OverlayStatusTest__BehindWhenUpstreamNewer::body_() {
 
 struct OverlayStatusTest__NoRecordedVersionNeverReportsBehind : OverlayStatusTest { void body_(); };
 
-UTest OverlayStatusTest__NoRecordedVersionNeverReportsBehind_case{"OverlayStatusTest.NoRecordedVersionNeverReportsBehind", [] { OverlayStatusTest__NoRecordedVersionNeverReportsBehind f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__NoRecordedVersionNeverReportsBehind_case{"OverlayStatusTest.NoRecordedVersionNeverReportsBehind", [] { OverlayStatusTest__NoRecordedVersionNeverReportsBehind f; luban::testkit::run_fixture(f); }};
 
 void OverlayStatusTest__NoRecordedVersionNeverReportsBehind::body_() {
     // Brief: "declared latest ... 没有则空 (Status 退化为
@@ -273,7 +273,7 @@ void OverlayStatusTest__NoRecordedVersionNeverReportsBehind::body_() {
 
 struct OverlayStatusTest__MissingWhenFileIsGone : OverlayStatusTest { void body_(); };
 
-UTest OverlayStatusTest__MissingWhenFileIsGone_case{"OverlayStatusTest.MissingWhenFileIsGone", [] { OverlayStatusTest__MissingWhenFileIsGone f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__MissingWhenFileIsGone_case{"OverlayStatusTest.MissingWhenFileIsGone", [] { OverlayStatusTest__MissingWhenFileIsGone f; luban::testkit::run_fixture(f); }};
 
 void OverlayStatusTest__MissingWhenFileIsGone::body_() {
     // A TRACKED entry (`.overlay.json` has a record) whose file was deleted
@@ -288,7 +288,7 @@ void OverlayStatusTest__MissingWhenFileIsGone::body_() {
 
 struct OverlayStatusTest__MissingOutranksUpstreamComparisons : OverlayStatusTest { void body_(); };
 
-UTest OverlayStatusTest__MissingOutranksUpstreamComparisons_case{"OverlayStatusTest.MissingOutranksUpstreamComparisons", [] { OverlayStatusTest__MissingOutranksUpstreamComparisons f; xlings::test::run_fixture(f); }};
+UTest OverlayStatusTest__MissingOutranksUpstreamComparisons_case{"OverlayStatusTest.MissingOutranksUpstreamComparisons", [] { OverlayStatusTest__MissingOutranksUpstreamComparisons f; luban::testkit::run_fixture(f); }};
 
 void OverlayStatusTest__MissingOutranksUpstreamComparisons::body_() {
     // Even when an upstream candidate exists and declares a newer version

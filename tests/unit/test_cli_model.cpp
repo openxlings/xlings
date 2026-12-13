@@ -1,13 +1,13 @@
 // The shared command-line model (modules/cli): a tree declared once, help
 // shown by level, suggestions for a mistyped word.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.climodel;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace spec = luban::climodel::spec;
 using spec::Level;
 

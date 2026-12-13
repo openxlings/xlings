@@ -49,11 +49,11 @@ import mcpplibs.cmdline;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -139,7 +139,7 @@ struct AtomicWriteTest {
         namespace fs = std::filesystem;
         dir_ = fs::temp_directory_path() /
                ("xlings_atomic_write_" +
-                xlings::test::case_slug());
+                luban::testkit::case_slug());
         std::error_code ec;
         fs::remove_all(dir_, ec);
         fs::create_directories(dir_);
@@ -168,7 +168,7 @@ struct AtomicWriteTest {
 
 struct AtomicWriteTest__WritesContentAndLeavesNoStagingFile : AtomicWriteTest { void body_(); };
 
-UTest AtomicWriteTest__WritesContentAndLeavesNoStagingFile_case{"AtomicWriteTest.WritesContentAndLeavesNoStagingFile", [] { AtomicWriteTest__WritesContentAndLeavesNoStagingFile f; xlings::test::run_fixture(f); }};
+UTest AtomicWriteTest__WritesContentAndLeavesNoStagingFile_case{"AtomicWriteTest.WritesContentAndLeavesNoStagingFile", [] { AtomicWriteTest__WritesContentAndLeavesNoStagingFile f; luban::testkit::run_fixture(f); }};
 
 void AtomicWriteTest__WritesContentAndLeavesNoStagingFile::body_() {
     auto target = dir_ / "state.json";
@@ -180,7 +180,7 @@ void AtomicWriteTest__WritesContentAndLeavesNoStagingFile::body_() {
 
 struct AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile : AtomicWriteTest { void body_(); };
 
-UTest AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile_case{"AtomicWriteTest.OverwriteReplacesContentAndLeavesNoStagingFile", [] { AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile f; xlings::test::run_fixture(f); }};
+UTest AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile_case{"AtomicWriteTest.OverwriteReplacesContentAndLeavesNoStagingFile", [] { AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile f; luban::testkit::run_fixture(f); }};
 
 void AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile::body_() {
     auto target = dir_ / "state.json";
@@ -193,7 +193,7 @@ void AtomicWriteTest__OverwriteReplacesContentAndLeavesNoStagingFile::body_() {
 
 struct AtomicWriteTest__FailedWriteLeavesPreviousContentIntact : AtomicWriteTest { void body_(); };
 
-UTest AtomicWriteTest__FailedWriteLeavesPreviousContentIntact_case{"AtomicWriteTest.FailedWriteLeavesPreviousContentIntact", [] { AtomicWriteTest__FailedWriteLeavesPreviousContentIntact f; xlings::test::run_fixture(f); }};
+UTest AtomicWriteTest__FailedWriteLeavesPreviousContentIntact_case{"AtomicWriteTest.FailedWriteLeavesPreviousContentIntact", [] { AtomicWriteTest__FailedWriteLeavesPreviousContentIntact f; luban::testkit::run_fixture(f); }};
 
 void AtomicWriteTest__FailedWriteLeavesPreviousContentIntact::body_() {
     if constexpr (os::is_windows) {
@@ -224,7 +224,7 @@ void AtomicWriteTest__FailedWriteLeavesPreviousContentIntact::body_() {
 
 struct AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne : AtomicWriteTest { void body_(); };
 
-UTest AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne_case{"AtomicWriteTest.ReplacesTheInodeInsteadOfMutatingTheCommittedOne", [] { AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne f; xlings::test::run_fixture(f); }};
+UTest AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne_case{"AtomicWriteTest.ReplacesTheInodeInsteadOfMutatingTheCommittedOne", [] { AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne f; luban::testkit::run_fixture(f); }};
 
 void AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne::body_() {
     if constexpr (os::is_windows) {
@@ -254,7 +254,7 @@ void AtomicWriteTest__ReplacesTheInodeInsteadOfMutatingTheCommittedOne::body_() 
 
 struct AtomicWriteTest__PreservesExistingPermissionBits : AtomicWriteTest { void body_(); };
 
-UTest AtomicWriteTest__PreservesExistingPermissionBits_case{"AtomicWriteTest.PreservesExistingPermissionBits", [] { AtomicWriteTest__PreservesExistingPermissionBits f; xlings::test::run_fixture(f); }};
+UTest AtomicWriteTest__PreservesExistingPermissionBits_case{"AtomicWriteTest.PreservesExistingPermissionBits", [] { AtomicWriteTest__PreservesExistingPermissionBits f; luban::testkit::run_fixture(f); }};
 
 void AtomicWriteTest__PreservesExistingPermissionBits::body_() {
     if constexpr (os::is_windows) {
@@ -281,7 +281,7 @@ void AtomicWriteTest__PreservesExistingPermissionBits::body_() {
 
 struct AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt : AtomicWriteTest { void body_(); };
 
-UTest AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt_case{"AtomicWriteTest.WritesThroughSymlinkInsteadOfReplacingIt", [] { AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt f; xlings::test::run_fixture(f); }};
+UTest AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt_case{"AtomicWriteTest.WritesThroughSymlinkInsteadOfReplacingIt", [] { AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt f; luban::testkit::run_fixture(f); }};
 
 void AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt::body_() {
     if constexpr (os::is_windows) {
@@ -308,7 +308,7 @@ void AtomicWriteTest__WritesThroughSymlinkInsteadOfReplacingIt::body_() {
 
 struct AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing : AtomicWriteTest { void body_(); };
 
-UTest AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing_case{"AtomicWriteTest.ThrowsWhenParentDirectoryIsMissing", [] { AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing f; xlings::test::run_fixture(f); }};
+UTest AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing_case{"AtomicWriteTest.ThrowsWhenParentDirectoryIsMissing", [] { AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing f; luban::testkit::run_fixture(f); }};
 
 void AtomicWriteTest__ThrowsWhenParentDirectoryIsMissing::body_() {
     auto target = dir_ / "nope" / "state.json";

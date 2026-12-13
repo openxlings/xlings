@@ -4,7 +4,7 @@
 // and ask for a remove and an install by hand -- on every machine that had
 // the package (mcpp's completion, dropped from revision 1 to revision 0, in
 // the index CI of 2026.12.5.2).
-import xlings.test.support;
+import luban.testkit;
 import xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
@@ -13,8 +13,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;

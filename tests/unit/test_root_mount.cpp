@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.platform.root_mount;
@@ -6,8 +6,8 @@ import luban.platform.root_mount;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace rm = luban::platform::root_mount;
 
 UTest RootMount__InvalidDescriptorsCannotSelectAHostNamespace{"RootMount.InvalidDescriptorsCannotSelectAHostNamespace", tag{"area:subos"}, clause{"ROOT-NO-HOST"}, [] {

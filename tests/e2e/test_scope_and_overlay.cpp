@@ -2,7 +2,7 @@
 // removal works from what the home recorded, the overlay's recipes are taken
 // or refused by one decision, and a "not found" says how old the index is
 // (design 2026-11-27 §21; #747, #748, #749, #750, #751).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -10,8 +10,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

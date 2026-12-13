@@ -7,14 +7,14 @@
 // on 2026-10-04 printed `cat: .../sandbox-home/marker: No such file` and then
 // `ok`. The path it checked was never the one xlings uses. One C++ test, one
 // set of assertions, three platforms.
-import xlings.test.support;
+import luban.testkit;
 import std;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

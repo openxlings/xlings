@@ -1,11 +1,11 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.rootfs;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 
 namespace {
 
@@ -18,7 +18,7 @@ bool instrumented() {
 
 }  // namespace
 
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace rf = luban::subos::rootfs;
 

@@ -2,10 +2,10 @@ import std;
 import xlings.core.version_order;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using namespace xlings::version_order;
 
 UTest VersionOrder__FourComponentRevisionIsNumeric{"VersionOrder.FourComponentRevisionIsNumeric", [] {

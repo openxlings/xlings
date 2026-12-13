@@ -16,7 +16,7 @@
 //     XLINGS_ELFREAD_ORACLE + XLINGS_ELFREAD_STORE. Skipped when unset, which
 //     is CI; run locally it is the only test that can catch this parser being
 //     self-consistently wrong.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import mcpplibs.xpkg;
 import luban.elfread;
@@ -27,9 +27,9 @@ import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace er = luban::elfread;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 
 namespace {
 

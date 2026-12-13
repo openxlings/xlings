@@ -1,6 +1,6 @@
 // What Luban keeps for released older parts (design 2026-10-19 §15.3): each
 // entry's old behaviour, and the entries the compatibility spec lists.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.compat;
@@ -8,8 +8,8 @@ import luban.compat;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace compat = luban::compat;
 
 UTest LubanCompat__AFrozenEditionNameMovesToItsSuccessor{"LubanCompat.AFrozenEditionNameMovesToItsSuccessor", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-UPGRADE-REVERSIBLE"}, [] {

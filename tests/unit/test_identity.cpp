@@ -13,14 +13,14 @@ import luban.hostdoor.host;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
-void set_env_(const char* k, const char* v) { xlings::test::set_env(k, v); }
-void unset_env_(const char* k) { xlings::test::unset_env(k); }
+void set_env_(const char* k, const char* v) { luban::testkit::set_env(k, v); }
+void unset_env_(const char* k) { luban::testkit::unset_env(k); }
 
 // RAII helper: set/restore a set of environment variables around a test.
 struct EnvGuard {

@@ -2,10 +2,10 @@ import std;
 import luban.platform.target;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using namespace luban::platform;
 
 // The build target is what packages must match: this process's ABI. Reading it

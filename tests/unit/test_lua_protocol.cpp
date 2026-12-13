@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
@@ -8,7 +8,7 @@ import nlohmann.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xp = mcpplibs::xpkg;
 namespace protocol = xlings::xim::lua_protocol;
 

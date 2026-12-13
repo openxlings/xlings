@@ -2,7 +2,7 @@
 // conformance check, and the check refuses what breaks the specification
 // (each clause has a source that breaks it, so a check that holds nothing
 // cannot pass).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import openhal;
 import openhal.conformance;
@@ -11,7 +11,7 @@ import openhal.host;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 using openhal::Device;

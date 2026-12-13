@@ -2,16 +2,16 @@
 // replacement does not fail because of a reader, and xlings' own readers
 // never make it fail. On POSIX rename(2) never waits for a reader, so these
 // pass trivially there; the Windows lane is where they prove something.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace p = luban::platform;
 using namespace std::chrono_literals;
 

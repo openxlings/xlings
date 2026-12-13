@@ -1,15 +1,15 @@
 // A machine's drive image, written in-process (Luban design §A9): the GPT a
 // firmware reads, and the FAT a loader reads. Read back here byte by byte,
 // and by the machine's own tools where it has them.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.image;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace image = luban::subos::image;
 

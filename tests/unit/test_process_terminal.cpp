@@ -6,18 +6,18 @@
 
 
 import std;
-import xlings.test.support;
+import luban.testkit;
 import luban.platform;
 import luban.platform.stream;
 
-import xlings.test.support.sys;
+import luban.testkit.sys;
 import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace px = xlings::test::sys::posix;
-namespace cap = xlings::test::cap;
+namespace px = luban::testkit::sys::posix;
+namespace cap = luban::testkit::cap;
 UTest ProcessTerminal__AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBack{"ProcessTerminal.AChildInItsOwnGroupMayUseTheTerminalAndTheTerminalComesBack", tag{"area:platform"}, clause{"PROCESS-TERMINAL-JOB"}, except{mcpplibs::mtest::platform::windows}, [] {
     const int master = px::posix_openpt(px::o_rdwr | px::o_noctty);
     expect(fatal(ge(master, 0)));
@@ -165,7 +165,7 @@ child process_terminal_grace_child{"process-terminal-grace", [](std::vector<std:
 }};
 
 UTest ProcessTerminal__ARequestToEndEndsAnUnattendedChildAndThenTheCaller{"ProcessTerminal.ARequestToEndEndsAnUnattendedChildAndThenTheCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, except{mcpplibs::mtest::platform::windows}, [] {
-    auto home = xlings::test::Home::isolated("unattended-ctrl-c");
+    auto home = luban::testkit::Home::isolated("unattended-ctrl-c");
     const auto started = home.dir() / "started";
     // The program is a fresh copy of this one (the child below), not a fork: a forked process keeps
     // the state of a stop word this one may already watch, without the thread that watches it. The
@@ -197,7 +197,7 @@ UTest ProcessTerminal__ARequestToEndEndsAnUnattendedChildAndThenTheCaller{"Proce
 // the request would have ended it (D36): a request (SIGTERM, as above) at a command that does not
 // reach a safe point.
 UTest ProcessTerminal__AProgramThatDoesNotFinishIsEndedAfterItsGrace{"ProcessTerminal.AProgramThatDoesNotFinishIsEndedAfterItsGrace", tag{"area:platform"}, clause{"PROCESS-STOP-WORD"}, except{mcpplibs::mtest::platform::windows}, [] {
-    auto home = xlings::test::Home::isolated("stop-grace");
+    auto home = luban::testkit::Home::isolated("stop-grace");
     const auto armed = home.dir() / "armed";
     const int pid = start_copy("process-terminal-grace", armed);   // a fresh copy, as above
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
@@ -230,7 +230,7 @@ UTest ProcessTerminal__AnUnattendedChildPastItsLimitIsEndedWhole{"ProcessTermina
 }};
 
 UTest ProcessTerminal__AnUnattendedChildDiesWithItsCaller{"ProcessTerminal.AnUnattendedChildDiesWithItsCaller", tag{"area:self"}, clause{"ELEVATION-NOBODY-TO-ASK"}, only{mcpplibs::mtest::platform::linux}, [] {
-    auto home = xlings::test::Home::isolated("unattended-orphan");
+    auto home = luban::testkit::Home::isolated("unattended-orphan");
     const auto started = home.dir() / "started";
     const int caller = px::fork();
     expect(fatal(ge(caller, 0)));

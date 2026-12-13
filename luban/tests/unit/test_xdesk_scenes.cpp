@@ -1,14 +1,14 @@
 // The wallpaper engine's scenes (design 2026-10-24 §9.7): each one, stepped,
 // draws a picture that is not one colour, changes with time, answers the
 // pointer without failing, and draws the same from the same seed.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xdesk.scenes;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace scenes = xdesk::scenes;
 
 UTest XdeskScenes__EveryScenePaintsMovesAndIsTheSameFromItsSeed{"XdeskScenes.EveryScenePaintsMovesAndIsTheSameFromItsSeed", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WALLPAPER"}, [] {

@@ -2,7 +2,7 @@
 // and a still desktop, measured in CPU time -- xdesk's and the window's
 // together -- on the lane that has the machine to itself (`cpu`), with the
 // software renderer CI has. A miss says what was measured and the budget.
-import xlings.test.support;
+import luban.testkit;
 import luban.test.support.xdesk;
 import luban.test.support.os;
 import std;
@@ -14,8 +14,8 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace libc = mcpplibs::mwrap::libc::macros;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;

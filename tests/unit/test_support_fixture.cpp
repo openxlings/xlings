@@ -1,19 +1,19 @@
-// The tests' HTTP fixture (xlings.test.support.fixture): a loopback server that serves a
+// The tests' HTTP fixture (luban.testkit.fixture): a loopback server that serves a
 // directory's files exactly and nothing outside it, and the product's loopback client against it
 // (TEST-HTTP-FIXTURE).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
-import xlings.test.support.fixture;
+import luban.testkit.fixture;
 import luban.platform.loopback_http;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
-namespace fixture = xlings::test::fixture;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
+namespace fixture = luban::testkit::fixture;
 namespace http = luban::platform::loopback_http;
 
 namespace {
@@ -98,7 +98,7 @@ UTest LoopbackHttp__DownloadsExactBytesAndAttributesADestinationFailure{"Loopbac
     auto home = tk::Home::isolated("loopback-transfer");
     const std::string body{"payload\0binary", 14};
     tk::write_file(home.root() / "served/data.bin", body);
-    auto server = xlings::test::fixture::Server::start(home.root() / "served");
+    auto server = luban::testkit::fixture::Server::start(home.root() / "served");
     expect(fatal(static_cast<bool>(server))) << server.error();
     std::vector<double> progress;
     const auto result = http::download(server->url() + "/data.bin", home.root() / "download",

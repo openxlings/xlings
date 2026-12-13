@@ -4,7 +4,7 @@
 // (`hook-call-failed`); an install() that reported success with such a call
 // and left install_dir empty is a failed install (E16) -- the payload that was
 // to be moved is not there.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -12,8 +12,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

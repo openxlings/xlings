@@ -1,5 +1,5 @@
-import xlings.test.support;
-import xlings.test.support.fixture;
+import luban.testkit;
+import luban.testkit.fixture;
 import std;
 import nlohmann.json;
 import luban.http;
@@ -12,8 +12,8 @@ import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 namespace {
 nlohmann::json payload(std::string_view transcript, std::string_view kind) {

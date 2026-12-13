@@ -3,15 +3,15 @@
 // lane that runs the app (software rendering, no GPU), alone on its machine
 // (`cpu`: the other tests' load is not the app's). A miss says what was
 // measured and the budget; the state dump is kept with the artefacts.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

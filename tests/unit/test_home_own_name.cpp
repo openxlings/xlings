@@ -7,7 +7,7 @@
 // removed, no compiler of the shared home started ("No such file or
 // directory") until another install rewrote the generation. What a run writes
 // for later names the home as the home names itself.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.abi;
 import xlings.core.home_identity;
@@ -15,9 +15,9 @@ import xlings.core.home_identity;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace hi = xlings::home_identity;
 
 namespace {

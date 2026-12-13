@@ -6,7 +6,7 @@
 // The compositor this test plays needs POSIX's descriptor passing and shared
 // memory; the bridge runs in a Linux guest. The encoding tests run everywhere.
 
-import xlings.test.support;
+import luban.testkit;
 import std;
 import opensal;
 import opensal.wire;
@@ -15,14 +15,14 @@ import luban.platform;
 import opensal.wlr.wayland;
 import opensal.wlr;
 
-import xlings.test.support.sys;
+import luban.testkit.sys;
 import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace px = xlings::test::sys::posix;
+namespace px = luban::testkit::sys::posix;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace wl = opensal::wlr::wayland;
 namespace wlr = opensal::wlr;
 namespace wire = opensal::wire;

@@ -3,7 +3,7 @@
 // copied; what the system provides is not installed again; a version the store
 // lacks goes into it once, as the administrator, through the one door; and
 // with nobody to ask the exact command is given instead.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.subos.door;
@@ -12,8 +12,8 @@ import nlohmann.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

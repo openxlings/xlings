@@ -1,6 +1,6 @@
 // Where an instance's files are: a Luban system in a prefix domain has them
 // in the domain's private home, seen inside as /xlings (part 3 §3.4).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.home_view;
 import luban.subos.located;
@@ -8,8 +8,8 @@ import luban.subos.located;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 UTest SubosLocated__ASystemInAPrefixDomainIsFoundInItsPrivateHome{"SubosLocated.ASystemInAPrefixDomainIsFoundInItsPrivateHome", tag{"area:subos"}, clause{"DOMAIN-LUBAN-SYSTEM"}, [] {
     auto home = tk::Home::isolated("located");

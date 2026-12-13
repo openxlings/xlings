@@ -4,10 +4,10 @@ import xlings.core.config;
 import luban.platform;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using xlings::xim::parse_index_manifest;
 using xlings::xim::index_asset_urls;
 using xlings::xim::reconcile_index_temps;

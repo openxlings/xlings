@@ -2,7 +2,7 @@
 // its English, each word it shows has its Chinese, the catalogues check
 // clean, and xlings' words go through the same mechanism (xlings.i18n is
 // the kit with xlings' default domain).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.i18n;
 import xdesk.words;
@@ -10,7 +10,7 @@ import xdesk.words;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
 
 UTest XdeskWords__EveryWordTheDesktopShowsHasItsChineseAndTheCataloguesCheckClean{"XdeskWords.EveryWordTheDesktopShowsHasItsChineseAndTheCataloguesCheckClean", tag{"desktop"}, tag{"luban"}, tag{"area:luban"}, clause{"XDESK-WORDS"}, [] {

@@ -2,7 +2,7 @@
 // something has to be added when it runs. Arguments were; the environment its
 // recipe registered was not, and vim in a root could not find its runtime
 // files (`E1187: Failed to source defaults.vim`: $VIM is how it finds them).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
@@ -11,8 +11,8 @@ import xlings.core.subos.root;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace xvm = xlings::xvm;
 

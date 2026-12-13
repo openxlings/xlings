@@ -1,7 +1,7 @@
 // One default runtime per environment (Luban OS part 3 §4): a home's runtime
 // indirection points at the pinned or newest runtime it has, switches with
 // one rename, and says what changed and why.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.abi;
@@ -9,8 +9,8 @@ import xlings.core.abi;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace rt = xlings::abi;
 

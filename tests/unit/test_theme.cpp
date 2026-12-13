@@ -13,10 +13,10 @@ import xlings.theme;
 import xlings.core.palette;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using xlings::theme::Background;
 using xlings::theme::LoadIssue;
 using xlings::theme::Slot;

@@ -1,15 +1,15 @@
 // A name while it is made (design 2026-10-21 §7.3, J7): two makings never
 // take one name -- two processes, or two of the window's tasks in one.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.service;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace svc = luban::service;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 
 UTest LubanNames__OneProcessDoesNotTakeOverItsOwnMaking{"LubanNames.OneProcessDoesNotTakeOverItsOwnMaking", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-NAME-RESERVE"}, [] {
     auto home = tk::Home::isolated("luban-names");

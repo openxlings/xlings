@@ -1,5 +1,5 @@
 // xlings.core.home (C5): which home, in which mode, at which layout.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.home;
 import xlings.core.home_identity;
@@ -10,10 +10,10 @@ import luban.subos.door;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace h = xlings::home;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 
 namespace {
 fs::path fresh_home(std::string_view name) {

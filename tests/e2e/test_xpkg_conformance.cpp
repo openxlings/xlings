@@ -3,7 +3,7 @@
 // an install is an index of its own, its package is installed, and the case's
 // outcome and payload hold -- the same expectations libxpkg checks through
 // its executor, decided by the same code (mcpplibs.xpkg.conformance).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -12,8 +12,8 @@ import mcpplibs.xpkg.conformance;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace cf = mcpplibs::xpkg::conformance;
 

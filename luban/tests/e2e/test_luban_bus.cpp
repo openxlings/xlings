@@ -3,7 +3,7 @@
 // a relay's standard streams (luban __agent-stdio), this test as its
 // supervisor -- and the host's router, one per home, started by the first
 // that needs it.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -14,8 +14,8 @@ import luban.xbus.node;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace std::chrono_literals;

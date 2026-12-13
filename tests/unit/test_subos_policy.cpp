@@ -1,6 +1,6 @@
 // The policy model (C14): presets, the file (fail closed), tighten-only
 // overrides, the one decide(), and what the compiler makes of a preset.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.home_view;
@@ -14,7 +14,7 @@ import xlings.confine;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace pol = luban::subos::policy;
 namespace sp = luban::subos::spec;
 namespace caps = luban::subos::caps;
@@ -385,7 +385,7 @@ UTest SubosPolicy__MinimumClientRoundTripsAndRefusesAnOlderClient{"SubosPolicy.M
 
 UTest SubosPolicy__NewFilesDeclareASchemaFloorAndPreserveStricterMinimums{"SubosPolicy.NewFilesDeclareASchemaFloorAndPreserveStricterMinimums", tag{"area:subos"}, clause{"POLICY-MIN-CLIENT"}, [] {
     namespace store = luban::subos::policy_store;
-    auto temp = xlings::test::Home::isolated("policy-client");
+    auto temp = luban::testkit::Home::isolated("policy-client");
     const HomeView home{temp.dir()};
     expect(fatal(static_cast<bool>(store::write(home, "box", pol::preset(pol::Preset::Dev)))));
     auto p = store::read(home, "box");
@@ -405,7 +405,7 @@ UTest SubosPolicy__NewFilesDeclareASchemaFloorAndPreserveStricterMinimums{"Subos
 
 UTest SubosPolicy__MissingPolicyIsLegacyButPresentInvalidStateRefuses{"SubosPolicy.MissingPolicyIsLegacyButPresentInvalidStateRefuses", tag{"area:subos"}, clause{"POL-UNKNOWN-REFUSED"}, clause{"POLICY-MIN-CLIENT"}, [] {
     namespace store = luban::subos::policy_store;
-    auto temp = xlings::test::Home::isolated("policy-state");
+    auto temp = luban::testkit::Home::isolated("policy-state");
     const HomeView home{temp.dir()};
     const auto path = home.policy_file("box");
     expect(!static_cast<bool>(store::has_file(home, "box")));
@@ -418,10 +418,10 @@ UTest SubosPolicy__MissingPolicyIsLegacyButPresentInvalidStateRefuses{"SubosPoli
     expect(!static_cast<bool>(store::write(home, "box", pol::preset(pol::Preset::Dev))));
     std::filesystem::remove(path);
     const std::string broken = "{invalid policy";
-    xlings::test::write_file(path, broken);
+    luban::testkit::write_file(path, broken);
     expect(!static_cast<bool>(store::write(home, "box", pol::preset(pol::Preset::Dev))));
-    expect(eq(xlings::test::read_file(path), broken));
-    if constexpr (xlings::test::is_posix) {
+    expect(eq(luban::testkit::read_file(path), broken));
+    if constexpr (luban::testkit::is_posix) {
         std::filesystem::remove(path);
         std::filesystem::create_symlink("missing-policy-target", path);
         expect(static_cast<bool>(store::has_file(home, "box")));

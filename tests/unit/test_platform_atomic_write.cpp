@@ -1,13 +1,13 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace p = luban::platform;
 
 UTest PlatformAtomicWrite__ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName{"PlatformAtomicWrite.ReplacesAnExistingFileAndDoesNotOverwriteTheOldFixedScratchName", [] {

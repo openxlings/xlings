@@ -2,7 +2,7 @@
 // namespaced data for other programs, which xlings keeps and hands on as the
 // recipe wrote it -- in package_info and in search results -- with the
 // recipe's status beside it.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -10,8 +10,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

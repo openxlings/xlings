@@ -2,7 +2,7 @@
 // 2026-11-21-issue-724 §4.1): the decision, the worker's mounts, the
 // carrier's link and what a failed hook adds. Pure functions over a root
 // directory made here.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.spec;
 import luban.subos.std_loader;
@@ -10,8 +10,8 @@ import luban.subos.std_loader;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace sl = luban::subos::std_loader;
 namespace spec = luban::subos::spec;

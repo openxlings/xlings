@@ -6,10 +6,10 @@ import std;
 import xlings.core.elf_same_source;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace ec = xlings::elfcheck;
 
 namespace {

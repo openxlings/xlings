@@ -1,6 +1,6 @@
 // A Luban machine (Luban OS architecture design §8): the frames its host and
 // agent exchange, the initramfs it starts from, and what it can start from.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.image;
@@ -12,8 +12,8 @@ import luban.opencaps;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace proto = luban::vm::protocol;
 namespace fs = std::filesystem;
 

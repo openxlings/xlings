@@ -3,7 +3,7 @@
 // on Windows. A file of a package placed in the project's SubOS cannot be a
 // hard link to the home's payload there; it is a copy, recorded, and it
 // follows the package's version and goes with it like a link does.
-import xlings.test.support;
+import luban.testkit;
 import xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
@@ -12,8 +12,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;

@@ -1,4 +1,4 @@
-// xlings.test.support.sys on Linux: seccomp, the terminal-injection request, the mount namespace's
+// luban.testkit.sys on Linux: seccomp, the terminal-injection request, the mount namespace's
 // owner and Landlock (the manifest selects this unit for Linux only; src/sys.cppm says why).
 module;
 
@@ -14,18 +14,18 @@ module;
 #include <sys/syscall.h>
 #include <unistd.h>
 
-module xlings.test.support.sys;
+module luban.testkit.sys;
 
 import std;
 
-namespace xlings::test::sys::posix {
+namespace luban::testkit::sys::posix {
 
 // A socket made close-on-exec at once (Linux's SOCK_CLOEXEC; macOS has no such type flag).
 const int sock_cloexec = SOCK_CLOEXEC;
 
-}  // namespace xlings::test::sys::posix
+}  // namespace luban::testkit::sys::posix
 
-namespace xlings::test::sys::linux {
+namespace luban::testkit::sys::linux {
 
 int install_seccomp_filter(std::span<const std::uint8_t> program) {
     sock_fprog prog{};
@@ -66,4 +66,4 @@ int landlock_abi() {
     return static_cast<int>(::syscall(444, nullptr, 0, 1u));
 }
 
-}  // namespace xlings::test::sys::linux
+}  // namespace luban::testkit::sys::linux

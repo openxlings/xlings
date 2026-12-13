@@ -1,14 +1,14 @@
 // openbus's model and wire (base/specs/openbus/SPEC.md): paths and
 // patterns, frames, the fields codec, envelopes, region references, the
 // histogram a router reports with.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import openbus;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace ob = openbus;
 
 UTest Openbus__PathsAndPatterns{"Openbus.PathsAndPatterns", tag{"luban"}, tag{"area:luban"}, clause{"OPENBUS-MODEL"}, [] {

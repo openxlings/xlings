@@ -1,14 +1,14 @@
 // SHA-512 and the "$6$" password hash, against the published vectors (FIPS
 // 180-4; Drepper's SHA-crypt specification). A Luban system's user password
 // is hashed in-process with these, never by an external program.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.sha.sha512;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 UTest Sha512__MatchesThePublishedVectors{"Sha512.MatchesThePublishedVectors", tag{"area:libs"}, clause{"USER-PASSWORD"}, [] {
     expect(eq(luban::sha512::hex("abc"), "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
               "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"));

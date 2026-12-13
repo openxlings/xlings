@@ -5,15 +5,15 @@
 //
 // The scan walks the CLI's own spec (`--command-reference-json`), so a
 // command added later is scanned without anyone remembering to add it here.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

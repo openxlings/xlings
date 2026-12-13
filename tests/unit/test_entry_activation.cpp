@@ -1,5 +1,5 @@
 import std;
-import xlings.test.support;
+import luban.testkit;
 import luban.platform;
 import xlings.core.config;
 import xlings.core.xself;
@@ -11,7 +11,7 @@ import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 UTest EntryActivation__AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner{"EntryActivation.AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExistingOwner", [] {
     xlings::xim::PlanNode node;
     node.name = "fixture";
@@ -45,7 +45,7 @@ UTest EntryActivation__AnotherPackageCannotClaimTheSharedClientEvenWithoutAnExis
 
 namespace {
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 constexpr auto childMode = "XLINGS_TEST_BORROWED_ENTRY_CHILD";
 
 int check_borrowed_entry(std::string_view mode) {

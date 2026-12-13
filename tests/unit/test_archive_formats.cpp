@@ -1,14 +1,14 @@
 // The archives an image is written as (Luban design §A9): an initramfs the
 // kernel can unpack, and a CD image a BIOS can boot, both in-process.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xim.extract;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 

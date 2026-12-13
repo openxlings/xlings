@@ -2,14 +2,14 @@
 // capability does. The heartbeat slept in 500 ms slices and was joined at the
 // end of every call, so `interface payload_status` -- about 40 ms of work --
 // took 517 ms on every invocation mcpp made.
-import xlings.test.support;
+import luban.testkit;
 import std;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 UTest InterfaceSession__ACallEndsWhenItsCapabilityDoes{"InterfaceSession.ACallEndsWhenItsCapabilityDoes", tag{"area:interface"}, clause{"IFACE-CALL-ENDS"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("iface-call-ends");

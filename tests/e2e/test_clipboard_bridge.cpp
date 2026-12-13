@@ -2,14 +2,14 @@
 // desktop session they are the system's own -- the session's compositor is
 // the clipboard -- and never the host's through the broker; whatever goes
 // wrong is said on standard error, and nothing is pasted.
-import xlings.test.support;
+import luban.testkit;
 import std;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 

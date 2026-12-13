@@ -3,10 +3,10 @@ import xlings.core.xim.inventory;
 import xlings.core.xvm.types;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using namespace xlings::xim;
 
 UTest XimInventory__StoreNamesPreserveCanonicalIdentity{"XimInventory.StoreNamesPreserveCanonicalIdentity", [] {

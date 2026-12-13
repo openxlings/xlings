@@ -1,11 +1,11 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 // A command running on a terminal whose foreground is another process group
 // -- a shell's background job, or what the SubOS broker runs for a joined

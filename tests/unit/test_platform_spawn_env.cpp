@@ -3,11 +3,11 @@
 // xlings sets variables (GIT_SSL_CAINFO, PATH, ...) before it runs a command.
 import std;
 import luban.platform;
-import xlings.test.support;
+import luban.testkit;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 
 namespace {
 

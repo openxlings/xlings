@@ -1,14 +1,14 @@
 // xdesk.apps (Luban OS desktop part 2 §2.4): the applications a desktop
 // offers, from freedesktop's desktop entries -- found, searched, started.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xdesk.apps;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 namespace apps = xdesk::apps;
 namespace fs = std::filesystem;

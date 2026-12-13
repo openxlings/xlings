@@ -50,11 +50,11 @@ import mcpplibs.cmdline;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -398,7 +398,7 @@ struct XvmConfigTest {
 
 struct XvmConfigTest__WriteAndReadGlobalConfig : XvmConfigTest { void body_(); };
 
-UTest XvmConfigTest__WriteAndReadGlobalConfig_case{"XvmConfigTest.WriteAndReadGlobalConfig", [] { XvmConfigTest__WriteAndReadGlobalConfig f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__WriteAndReadGlobalConfig_case{"XvmConfigTest.WriteAndReadGlobalConfig", [] { XvmConfigTest__WriteAndReadGlobalConfig f; luban::testkit::run_fixture(f); }};
 
 void XvmConfigTest__WriteAndReadGlobalConfig::body_() {
     namespace fs = std::filesystem;
@@ -442,7 +442,7 @@ void XvmConfigTest__WriteAndReadGlobalConfig::body_() {
 
 struct XvmConfigTest__WriteAndReadSubosWorkspace : XvmConfigTest { void body_(); };
 
-UTest XvmConfigTest__WriteAndReadSubosWorkspace_case{"XvmConfigTest.WriteAndReadSubosWorkspace", [] { XvmConfigTest__WriteAndReadSubosWorkspace f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__WriteAndReadSubosWorkspace_case{"XvmConfigTest.WriteAndReadSubosWorkspace", [] { XvmConfigTest__WriteAndReadSubosWorkspace f; luban::testkit::run_fixture(f); }};
 
 void XvmConfigTest__WriteAndReadSubosWorkspace::body_() {
     namespace fs = std::filesystem;
@@ -475,7 +475,7 @@ void XvmConfigTest__WriteAndReadSubosWorkspace::body_() {
 
 struct XvmConfigTest__ProjectConfigOverridesWorkspace : XvmConfigTest { void body_(); };
 
-UTest XvmConfigTest__ProjectConfigOverridesWorkspace_case{"XvmConfigTest.ProjectConfigOverridesWorkspace", [] { XvmConfigTest__ProjectConfigOverridesWorkspace f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__ProjectConfigOverridesWorkspace_case{"XvmConfigTest.ProjectConfigOverridesWorkspace", [] { XvmConfigTest__ProjectConfigOverridesWorkspace f; luban::testkit::run_fixture(f); }};
 
 void XvmConfigTest__ProjectConfigOverridesWorkspace::body_() {
     // Simulate: subos workspace has gcc=15.1.0, project has gcc=14.2.0
@@ -498,7 +498,7 @@ void XvmConfigTest__ProjectConfigOverridesWorkspace::body_() {
 
 struct XvmConfigTest__CreateSubosDirectoryStructure : XvmConfigTest { void body_(); };
 
-UTest XvmConfigTest__CreateSubosDirectoryStructure_case{"XvmConfigTest.CreateSubosDirectoryStructure", [] { XvmConfigTest__CreateSubosDirectoryStructure f; xlings::test::run_fixture(f); }};
+UTest XvmConfigTest__CreateSubosDirectoryStructure_case{"XvmConfigTest.CreateSubosDirectoryStructure", [] { XvmConfigTest__CreateSubosDirectoryStructure f; luban::testkit::run_fixture(f); }};
 
 void XvmConfigTest__CreateSubosDirectoryStructure::body_() {
     namespace fs = std::filesystem;
@@ -550,7 +550,7 @@ struct XvmHeaderSymlinkTest {
 
 struct XvmHeaderSymlinkTest__InstallAndRemoveHeaders : XvmHeaderSymlinkTest { void body_(); };
 
-UTest XvmHeaderSymlinkTest__InstallAndRemoveHeaders_case{"XvmHeaderSymlinkTest.InstallAndRemoveHeaders", [] { XvmHeaderSymlinkTest__InstallAndRemoveHeaders f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__InstallAndRemoveHeaders_case{"XvmHeaderSymlinkTest.InstallAndRemoveHeaders", [] { XvmHeaderSymlinkTest__InstallAndRemoveHeaders f; luban::testkit::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__InstallAndRemoveHeaders::body_() {
     namespace fs = std::filesystem;
@@ -613,7 +613,7 @@ struct XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks : XvmHeaderSyml
                                                                            
                                                                            
                              
-UTest XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks_case{"XvmHeaderSymlinkTest.AnOutOfHomeSourceWarnsAndStillLinks", [] { XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks_case{"XvmHeaderSymlinkTest.AnOutOfHomeSourceWarnsAndStillLinks", [] { XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks f; luban::testkit::run_fixture(f); }};
 
                                                    
   
@@ -639,9 +639,9 @@ void XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks::body_() {
         (srcInclude / "outside.h").string(), "/* outside */");
     auto sysrootInclude = testDir_ / "sysroot" / "usr" / "include";
 
-    xlings::test::capture_stderr();
+    luban::testkit::capture_stderr();
     xlings::xvm::install_headers(srcInclude.string(), sysrootInclude);
-    const auto warnings = xlings::test::captured_stderr();
+    const auto warnings = luban::testkit::captured_stderr();
 
     expect(ne(warnings.find("outside this home"), std::string::npos))
         << "the guard said nothing; stderr was:\n" << warnings;
@@ -652,7 +652,7 @@ void XvmHeaderSymlinkTest__AnOutOfHomeSourceWarnsAndStillLinks::body_() {
 
 struct XvmHeaderSymlinkTest__InstallHeadersOverwrite : XvmHeaderSymlinkTest { void body_(); };
 
-UTest XvmHeaderSymlinkTest__InstallHeadersOverwrite_case{"XvmHeaderSymlinkTest.InstallHeadersOverwrite", [] { XvmHeaderSymlinkTest__InstallHeadersOverwrite f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__InstallHeadersOverwrite_case{"XvmHeaderSymlinkTest.InstallHeadersOverwrite", [] { XvmHeaderSymlinkTest__InstallHeadersOverwrite f; luban::testkit::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__InstallHeadersOverwrite::body_() {
     namespace fs = std::filesystem;
@@ -687,7 +687,7 @@ void XvmHeaderSymlinkTest__InstallHeadersOverwrite::body_() {
 
 struct XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir : XvmHeaderSymlinkTest { void body_(); };
 
-UTest XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir_case{"XvmHeaderSymlinkTest.RemoveHeadersNonexistentDir", [] { XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir_case{"XvmHeaderSymlinkTest.RemoveHeadersNonexistentDir", [] { XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir f; luban::testkit::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__RemoveHeadersNonexistentDir::body_() {
     namespace fs = std::filesystem;
@@ -717,7 +717,7 @@ struct XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand : XvmHead
                                                                           
                                                                          
                                              
-UTest XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand_case{"XvmHeaderSymlinkTest.ADestinationPrefixDecidesWhereHeadersLand", [] { XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand_case{"XvmHeaderSymlinkTest.ADestinationPrefixDecidesWhereHeadersLand", [] { XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand f; luban::testkit::run_fixture(f); }};
 
                                                                           
                                                                              
@@ -759,7 +759,7 @@ void XvmHeaderSymlinkTest__ADestinationPrefixDecidesWhereHeadersLand::body_() {
 
 struct XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval : XvmHeaderSymlinkTest { void body_(); };
 
-UTest XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval_case{"XvmHeaderSymlinkTest.APrefixDirectoryWithOtherContentSurvivesRemoval", [] { XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval f; xlings::test::run_fixture(f); }};
+UTest XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval_case{"XvmHeaderSymlinkTest.APrefixDirectoryWithOtherContentSurvivesRemoval", [] { XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval f; luban::testkit::run_fixture(f); }};
 
 void XvmHeaderSymlinkTest__APrefixDirectoryWithOtherContentSurvivesRemoval::body_() {
     namespace fs = std::filesystem;
@@ -815,7 +815,7 @@ struct ShimCreateTest {
 
 struct ShimCreateTest__CreatesShimOnUnix : ShimCreateTest { void body_(); };
 
-UTest ShimCreateTest__CreatesShimOnUnix_case{"ShimCreateTest.CreatesShimOnUnix", [] { ShimCreateTest__CreatesShimOnUnix f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__CreatesShimOnUnix_case{"ShimCreateTest.CreatesShimOnUnix", [] { ShimCreateTest__CreatesShimOnUnix f; luban::testkit::run_fixture(f); }};
 
 void ShimCreateTest__CreatesShimOnUnix::body_() {
     namespace fs = std::filesystem;
@@ -835,7 +835,7 @@ void ShimCreateTest__CreatesShimOnUnix::body_() {
 
 struct ShimCreateTest__SymlinkIsRelative : ShimCreateTest { void body_(); };
 
-UTest ShimCreateTest__SymlinkIsRelative_case{"ShimCreateTest.SymlinkIsRelative", [] { ShimCreateTest__SymlinkIsRelative f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__SymlinkIsRelative_case{"ShimCreateTest.SymlinkIsRelative", [] { ShimCreateTest__SymlinkIsRelative f; luban::testkit::run_fixture(f); }};
 
 void ShimCreateTest__SymlinkIsRelative::body_() {
     namespace fs = std::filesystem;
@@ -852,7 +852,7 @@ void ShimCreateTest__SymlinkIsRelative::body_() {
 
 struct ShimCreateTest__OverwritesExisting : ShimCreateTest { void body_(); };
 
-UTest ShimCreateTest__OverwritesExisting_case{"ShimCreateTest.OverwritesExisting", [] { ShimCreateTest__OverwritesExisting f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__OverwritesExisting_case{"ShimCreateTest.OverwritesExisting", [] { ShimCreateTest__OverwritesExisting f; luban::testkit::run_fixture(f); }};
 
 void ShimCreateTest__OverwritesExisting::body_() {
     namespace fs = std::filesystem;
@@ -873,7 +873,7 @@ void ShimCreateTest__OverwritesExisting::body_() {
 
 struct ShimCreateTest__OverwritesExistingSymlink : ShimCreateTest { void body_(); };
 
-UTest ShimCreateTest__OverwritesExistingSymlink_case{"ShimCreateTest.OverwritesExistingSymlink", [] { ShimCreateTest__OverwritesExistingSymlink f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__OverwritesExistingSymlink_case{"ShimCreateTest.OverwritesExistingSymlink", [] { ShimCreateTest__OverwritesExistingSymlink f; luban::testkit::run_fixture(f); }};
 
 void ShimCreateTest__OverwritesExistingSymlink::body_() {
     namespace fs = std::filesystem;
@@ -893,7 +893,7 @@ void ShimCreateTest__OverwritesExistingSymlink::body_() {
 
 struct ShimCreateTest__SourceNotExistReturnsFailed : ShimCreateTest { void body_(); };
 
-UTest ShimCreateTest__SourceNotExistReturnsFailed_case{"ShimCreateTest.SourceNotExistReturnsFailed", [] { ShimCreateTest__SourceNotExistReturnsFailed f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__SourceNotExistReturnsFailed_case{"ShimCreateTest.SourceNotExistReturnsFailed", [] { ShimCreateTest__SourceNotExistReturnsFailed f; luban::testkit::run_fixture(f); }};
 
 void ShimCreateTest__SourceNotExistReturnsFailed::body_() {
     auto dst = testDir_ / "dst" / "gcc";
@@ -904,7 +904,7 @@ void ShimCreateTest__SourceNotExistReturnsFailed::body_() {
 
 struct ShimCreateTest__IsBuiltinShimCoversAll : ShimCreateTest { void body_(); };
 
-UTest ShimCreateTest__IsBuiltinShimCoversAll_case{"ShimCreateTest.IsBuiltinShimCoversAll", [] { ShimCreateTest__IsBuiltinShimCoversAll f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__IsBuiltinShimCoversAll_case{"ShimCreateTest.IsBuiltinShimCoversAll", [] { ShimCreateTest__IsBuiltinShimCoversAll f; luban::testkit::run_fixture(f); }};
 
 void ShimCreateTest__IsBuiltinShimCoversAll::body_() {
     // 0.4.8: only the canonical `xlings` is a builtin shim. The legacy
@@ -923,7 +923,7 @@ void ShimCreateTest__IsBuiltinShimCoversAll::body_() {
 
 struct ShimCreateTest__EnsureSubosShimsCreatesAll : ShimCreateTest { void body_(); };
 
-UTest ShimCreateTest__EnsureSubosShimsCreatesAll_case{"ShimCreateTest.EnsureSubosShimsCreatesAll", [] { ShimCreateTest__EnsureSubosShimsCreatesAll f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__EnsureSubosShimsCreatesAll_case{"ShimCreateTest.EnsureSubosShimsCreatesAll", [] { ShimCreateTest__EnsureSubosShimsCreatesAll f; luban::testkit::run_fixture(f); }};
 
 void ShimCreateTest__EnsureSubosShimsCreatesAll::body_() {
     namespace fs = std::filesystem;
@@ -952,7 +952,7 @@ struct ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks : Shim
 
                                                                                       
                                                                     
-UTest ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks_case{"ShimCreateTest.CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks", [] { ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks f; xlings::test::run_fixture(f); }};
+UTest ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks_case{"ShimCreateTest.CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks", [] { ShimCreateTest__CleanupLegacyAliasShimsRemovesOnlyMatchingSymlinks f; luban::testkit::run_fixture(f); }};
 
                                                                                       
                                                                     

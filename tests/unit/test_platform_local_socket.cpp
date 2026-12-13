@@ -1,15 +1,15 @@
 // Local stream sockets and the lock a process holds while it lives (design
 // 2026-10-19 §3.2, §3.3, §3.7): what the Luban OS tray and its windows speak
 // over, on Linux, macOS and Windows.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 

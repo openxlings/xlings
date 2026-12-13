@@ -2,7 +2,7 @@
 // a Luban test cannot check without importing xlings' frontend, which
 // luban/ never does -- an ISO written in-process the way a machine's image
 // needs it, and luban released as the xlings it drives.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.image;
 import xlings.core.xim.extract;
@@ -12,8 +12,8 @@ import luban.cli;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace image = luban::subos::image;
 

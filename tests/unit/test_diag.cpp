@@ -15,10 +15,10 @@ import xlings.core.diag.codes;
 import nlohmann.json;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using xlings::diag::Action;
 using xlings::diag::Diagnostic;
 using xlings::diag::Fact;

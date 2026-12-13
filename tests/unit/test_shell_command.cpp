@@ -2,10 +2,10 @@ import std;
 import luban.platform;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 UTest ShellCommand__BuildsPlatformArguments{"ShellCommand.BuildsPlatformArguments", [] {
     expect(eq(luban::platform::shell_command_argv("/bin/sh", "exit 37", false), (std::vector<std::string>{"/bin/sh", "-c", "exit 37"})));
     expect(eq(luban::platform::shell_command_argv("pwsh.exe", "exit 37", false), (std::vector<std::string>{"pwsh.exe", "-NoLogo", "-NonInteractive",

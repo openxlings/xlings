@@ -5,7 +5,7 @@
 // a child that hangs is a failure, not a wait (E2E-104 and E2E-110 of
 // 2026.9.12, once doctor_cross_subos_fix_test.sh and
 // doctor_cross_subos_child_timeout_test.sh; #592).
-import xlings.test.support;
+import luban.testkit;
 import xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
@@ -14,8 +14,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;

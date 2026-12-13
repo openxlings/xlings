@@ -1,6 +1,6 @@
 // The confine registry (SubOS design part 3 §6.2): implementations, the
 // selector, and a platform matrix made of their claims.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.caps;
 import luban.subos.policy;
@@ -12,7 +12,7 @@ import xlings.confine.gates;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace sp = luban::subos::spec;
 namespace caps = luban::subos::caps;
 namespace cf = xlings::confine;
@@ -124,7 +124,7 @@ UTest Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWith
 // A root's userland has its own glibc's locales, not the host's: a host's
 // LC_ALL named one it lacks, and bash said so on every start.
 UTest Confine__ARootSpeaksCUtf8WhateverTheHostsLocale{"Confine.ARootSpeaksCUtf8WhateverTheHostsLocale", tag{"area:subos"}, clause{"ROOT-LOCALE"}, [] {
-    auto home = xlings::test::Home::isolated("confine-locale");
+    auto home = luban::testkit::Home::isolated("confine-locale");
     const auto root = home.dir() / "subos" / "box" / "rootfs";
     std::filesystem::create_directories(root / "etc");
     sp::Request r;
@@ -150,7 +150,7 @@ UTest Confine__ARootSpeaksCUtf8WhateverTheHostsLocale{"Confine.ARootSpeaksCUtf8W
 // still held to the policy's env_pass (an agent workspace said
 // "! env not in effect: --env LUBAN_KIND" on every command).
 UTest Confine__ASystemsOwnSessionFactsPassWhateverThePolicy{"Confine.ASystemsOwnSessionFactsPassWhateverThePolicy", tag{"area:subos"}, clause{"SUBOS-SYSTEM-ENV"}, [] {
-    auto home = xlings::test::Home::isolated("confine-system-env");
+    auto home = luban::testkit::Home::isolated("confine-system-env");
     const auto root = home.dir() / "subos" / "box" / "rootfs";
     std::filesystem::create_directories(root / "etc");
     sp::Request r;
@@ -178,7 +178,7 @@ UTest Confine__ASystemsOwnSessionFactsPassWhateverThePolicy{"Confine.ASystemsOwn
 // through bwrap's memory overlay, so a session leaves nothing behind; /home
 // stays only with `home`; a backend without a mount namespace refuses.
 UTest Confine__PersistPutsTheRootsStateBehindAMemoryOverlay{"Confine.PersistPutsTheRootsStateBehindAMemoryOverlay", tag{"area:subos"}, clause{"LUBAN-PERSIST"}, [] {
-    auto home = xlings::test::Home::isolated("confine-persist");
+    auto home = luban::testkit::Home::isolated("confine-persist");
     const auto root = home.dir() / "subos" / "box" / "rootfs";
     for (const auto* d : {"etc", "var", "root", "home"}) std::filesystem::create_directories(root / d);
     sp::Request r;

@@ -2,15 +2,15 @@
 // pkg-config files and libtool archives name no path of the machine it was
 // built on; this home, the payload, the system's directories and variables
 // are fine.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xim.build_paths;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace bp = xlings::xim::build_paths;
 

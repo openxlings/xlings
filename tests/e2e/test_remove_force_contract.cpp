@@ -4,7 +4,7 @@
 // (E2E-102 of 2026.9.12, once remove_force_contract_test.sh; #592). Every
 // scenario ends with expect_gone: the versions database, every subos's
 // workspace and shim, and the payload.
-import xlings.test.support;
+import luban.testkit;
 import xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
@@ -13,8 +13,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;

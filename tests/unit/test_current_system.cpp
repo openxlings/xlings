@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.subos.door;
@@ -7,8 +7,8 @@ import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 // Inside a Luban system "this subos" is the system itself (design 2026-10-16
 // L §9). A machine's shim read its home's activeSubos -- `default`, the

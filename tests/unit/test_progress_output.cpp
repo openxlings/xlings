@@ -6,10 +6,10 @@ import luban.platform;
 import xlings.core.xim.downloader;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 // What the frontend resolves to and whether it may redraw, asked the way the
@@ -80,9 +80,9 @@ UTest ProgressOutput__RedirectedRenderingHasNoControlBytes{"ProgressOutput.Redir
         .downloadedBytes = 50,
         .started = true,
     }};
-    xlings::test::capture_stdout();
+    luban::testkit::capture_stdout();
     xlings::ui::render_download_progress(entries, 20, 1.0, true, 0);
-    const auto output = xlings::test::captured_stdout();
+    const auto output = luban::testkit::captured_stdout();
     expect(eq(output.find('\033'), std::string::npos));
     expect(eq(output.find('\0'), std::string::npos));
     expect(eq(output.find('\r'), std::string::npos));
@@ -137,10 +137,10 @@ UTest ProgressOutput__MilestonesArePlainLines{"ProgressOutput.MilestonesArePlain
         .name = "fixture", .totalBytes = 2048, .downloadedBytes = 2048,
         .started = true, .finished = true, .success = true,
     };
-    xlings::test::capture_stdout();
+    luban::testkit::capture_stdout();
     xlings::ui::print_download_milestone(done, /*finished=*/false, 0.0);
     xlings::ui::print_download_milestone(done, /*finished=*/true, 1.25);
-    const auto output = xlings::test::captured_stdout();
+    const auto output = luban::testkit::captured_stdout();
     expect(eq(output.find('\033'), std::string::npos));
     expect(eq(output.find('\r'), std::string::npos));
     expect(eq(std::ranges::count(output, '\n'), 2));

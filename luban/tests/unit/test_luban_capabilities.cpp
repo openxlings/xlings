@@ -2,7 +2,7 @@
 // report for Linux, a Mac and a PC is computed here on any platform, so each
 // platform's answers -- ready, why not, the next step -- are checked where
 // the CI has none of them.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import openhal;
@@ -11,7 +11,7 @@ import luban.service;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace svc = luban::service;
 using Json = nlohmann::json;
 
@@ -128,8 +128,8 @@ UTest LubanCapabilities__WhatCouldNotBeAskedIsSaidAndTheJsonCarriesItAll{"LubanC
 // `xlings install luban-os` puts the app among the home's programs (its active
 // SubOS), not beside luban: the report and `--display window` find it there.
 UTest LubanCapabilities__TheInstalledAppIsFoundWhereXlingsPutsIt{"LubanCapabilities.TheInstalledAppIsFoundWhereXlingsPutsIt", tag{"luban"}, tag{"area:luban"}, clause{"PLATFORM-CAPS"}, [] {
-    auto home = xlings::test::Home::isolated("caps-app");
-    const auto name = xlings::test::is_windows ? "luban-os.exe" : "luban-os";
+    auto home = luban::testkit::Home::isolated("caps-app");
+    const auto name = luban::testkit::is_windows ? "luban-os.exe" : "luban-os";
     expect(static_cast<bool>(svc::luban_os_app(home.dir()).empty()));
     const auto bin = home.dir() / "subos" / "current" / "bin";
     std::filesystem::create_directories(bin);

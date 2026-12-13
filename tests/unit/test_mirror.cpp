@@ -8,10 +8,10 @@ import std;
 import xlings.core.mirror;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using namespace xlings::mirror;
 namespace fs = std::filesystem;
 
@@ -24,7 +24,7 @@ public:
             / std::format("xlings-mirror-test-{}",
                 std::chrono::steady_clock::now().time_since_epoch().count());
         fs::create_directories(home_);
-        xlings::test::set_env("XLINGS_HOME", home_.string());
+        luban::testkit::set_env("XLINGS_HOME", home_.string());
     }
 
     void TearDown() {
@@ -36,7 +36,7 @@ private:
     fs::path home_;
 };
 
-xlings::test::global_environment<MirrorTestEnvironment> mirror_test_environment_;
+luban::testkit::global_environment<MirrorTestEnvironment> mirror_test_environment_;
 
 // Helper: any item in the list whose URL starts with the given prefix.
 bool any_starts_with(const std::vector<std::string>& urls, std::string_view prefix) {

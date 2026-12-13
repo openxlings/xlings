@@ -2,7 +2,7 @@
 // `ref` that is no version -- `lts` -- installs the version it names, followed
 // through a chain; the request is remembered, and `update` moves the package
 // along its alias, not along `latest`. A version asked for afterwards ends it.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -10,8 +10,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

@@ -1,7 +1,7 @@
 // The vz carrier's lifecycle (SubOS design part 3 §5.4) against a stand-in for
 // its helper (tests/fixtures/carrier/fake-vz-helper.sh): the same contract the
 // real xlings-vm answers on a Mac, run here on any POSIX CI host.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.carrier;
@@ -10,8 +10,8 @@ import luban.subos.carrier.vz;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {
@@ -63,7 +63,7 @@ E2E CarrierVz__AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelp
 
     // A grant through the helper: the path inside is what it answers.
     const auto* vz = luban::subos::carrier::find("vz");
-    for (const auto& [k, v] : env) xlings::test::set_env(k, v);
+    for (const auto& [k, v] : env) luban::testkit::set_env(k, v);
     auto at = vz->ensure({home.dir()});
     expect(fatal(static_cast<bool>(at))) << at.error();
     auto granted = vz->grant(*at, home.root() / "project", true, "project");

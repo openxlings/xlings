@@ -1,15 +1,15 @@
 // `self doctor --isolation` (C21) and the backend lookup order (#640 F10).
 // The root repair itself runs on a CI runner of its own
 // (tests/e2e/isolation_doctor_fix_test.sh): it installs files as root.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 E2E IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationDoctor.ReportsEveryBackendItFoundAndWhatTheProbeSaid", tag{"area:subos"}, tag{"medium"}, clause{"DOC-ISOLATION"}, clause{"F10"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {

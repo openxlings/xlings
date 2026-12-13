@@ -1,7 +1,7 @@
 // One progress for making a system (design 2026-10-20 G22, G23): stages with
 // their shares, a stage's progress filling its share, a machine starting a
 // stage of its own, and the whole never going back.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.service;
@@ -9,7 +9,7 @@ import luban.service;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace svc = luban::service;
 
 namespace {

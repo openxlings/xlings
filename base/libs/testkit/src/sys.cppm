@@ -1,4 +1,4 @@
-// xlings.test.support.sys -- the system interfaces the tests reach below mcpplibs.os: the process
+// luban.testkit.sys -- the system interfaces the tests reach below mcpplibs.os: the process
 // environment written, a program run on a pseudo-terminal or as a job of one, descriptors,
 // sockets that carry descriptors, and Linux's seccomp (design 2026-12-11, principle 20, D25, §16.1).
 //
@@ -10,11 +10,11 @@
 // interface reads no header; the implementation units are the only files of the test tree that do.
 // The names keep POSIX's in lower case (`posix::o_rdwr`, `posix::exited(status)`): the upper-case
 // ones are the C headers' macros.
-export module xlings.test.support.sys;
+export module luban.testkit.sys;
 
 import std;
 
-export namespace xlings::test::sys {
+export namespace luban::testkit::sys {
 
 // ── Every system ─────────────────────────────────────────────────────
 
@@ -173,4 +173,4 @@ int landlock_abi();
 
 }  // namespace linux
 
-}  // namespace xlings::test::sys
+}  // namespace luban::testkit::sys

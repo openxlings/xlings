@@ -1,7 +1,7 @@
 // The command line as an agent meets it (design 2026-11-27 §22): one declared
 // tree is the parser's, every visible command states its effect and scope,
 // and the sheets `--agent-skill-doc` prints agree with the binary.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import mcpplibs.cmdline;
 import mcpplibs.cmdline.agent_skills;
@@ -12,7 +12,7 @@ import xlings.skills;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace cl = mcpplibs::cmdline;
 namespace spec = xlings::cli::spec;
 

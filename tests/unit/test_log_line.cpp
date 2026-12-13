@@ -12,10 +12,10 @@ import std;
 import xlings.core.log;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 // What the code under test writes to the real stdout or stderr while `body` runs: the support's
@@ -26,9 +26,9 @@ enum class Stream { out, err };
 std::string capture(Stream stream, const std::function<void()>& body) {
     const auto level = xlings::log::get_level();
     xlings::log::set_level(xlings::log::Level::Info);
-    if (stream == Stream::out) xlings::test::capture_stdout(); else xlings::test::capture_stderr();
+    if (stream == Stream::out) luban::testkit::capture_stdout(); else luban::testkit::capture_stderr();
     body();
-    auto out = stream == Stream::out ? xlings::test::captured_stdout() : xlings::test::captured_stderr();
+    auto out = stream == Stream::out ? luban::testkit::captured_stdout() : luban::testkit::captured_stderr();
     xlings::log::set_level(level);
     return out;
 }

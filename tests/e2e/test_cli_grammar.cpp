@@ -2,13 +2,13 @@
 // the same as written apart, and a word that starts with `-` and names no option is a usage
 // error -- not an argument the command quietly takes (`list -av` filtered by "-av", E0 GLAV).
 
-import xlings.test.support;
+import luban.testkit;
 import std;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 
 E2E CliGrammar__ShortOptionsTogetherAreTheSameAsApartAndAnUnknownOneIsAUsageError{"CliGrammar.ShortOptionsTogetherAreTheSameAsApartAndAnUnknownOneIsAUsageError", tag{"area:cli"}, clause{"CLI-SHORT-CLUSTER"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("cli-grammar");

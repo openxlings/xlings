@@ -52,11 +52,11 @@ import mcpplibs.cmdline;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -510,7 +510,7 @@ struct XimIndexTest {
 
 struct XimIndexTest__BuildIndex : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__BuildIndex_case{"XimIndexTest.BuildIndex", [] { XimIndexTest__BuildIndex f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__BuildIndex_case{"XimIndexTest.BuildIndex", [] { XimIndexTest__BuildIndex f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__BuildIndex::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
@@ -522,7 +522,7 @@ void XimIndexTest__BuildIndex::body_() {
 
 struct XimIndexTest__SearchPackage : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__SearchPackage_case{"XimIndexTest.SearchPackage", [] { XimIndexTest__SearchPackage f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__SearchPackage_case{"XimIndexTest.SearchPackage", [] { XimIndexTest__SearchPackage f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__SearchPackage::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
@@ -544,7 +544,7 @@ void XimIndexTest__SearchPackage::body_() {
 
 struct XimIndexTest__MatchVersion : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__MatchVersion_case{"XimIndexTest.MatchVersion", [] { XimIndexTest__MatchVersion f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__MatchVersion_case{"XimIndexTest.MatchVersion", [] { XimIndexTest__MatchVersion f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__MatchVersion::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
@@ -560,7 +560,7 @@ void XimIndexTest__MatchVersion::body_() {
 
 struct XimIndexTest__FindEntry : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__FindEntry_case{"XimIndexTest.FindEntry", [] { XimIndexTest__FindEntry f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__FindEntry_case{"XimIndexTest.FindEntry", [] { XimIndexTest__FindEntry f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__FindEntry::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
@@ -577,7 +577,7 @@ void XimIndexTest__FindEntry::body_() {
 
 struct XimIndexTest__LoadPackage : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__LoadPackage_case{"XimIndexTest.LoadPackage", [] { XimIndexTest__LoadPackage f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__LoadPackage_case{"XimIndexTest.LoadPackage", [] { XimIndexTest__LoadPackage f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__LoadPackage::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
@@ -594,7 +594,7 @@ void XimIndexTest__LoadPackage::body_() {
 
 struct XimIndexTest__AllNames : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__AllNames_case{"XimIndexTest.AllNames", [] { XimIndexTest__AllNames f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__AllNames_case{"XimIndexTest.AllNames", [] { XimIndexTest__AllNames f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__AllNames::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
@@ -609,7 +609,7 @@ void XimIndexTest__AllNames::body_() {
 
 struct XimIndexTest__MarkInstalled : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__MarkInstalled_case{"XimIndexTest.MarkInstalled", [] { XimIndexTest__MarkInstalled f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__MarkInstalled_case{"XimIndexTest.MarkInstalled", [] { XimIndexTest__MarkInstalled f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__MarkInstalled::body_() {
     xlings::xim::IndexManager mgr(repoDir_);
@@ -631,7 +631,7 @@ void XimIndexTest__MarkInstalled::body_() {
 
 struct XimIndexTest__EmptyRepoDirFails : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__EmptyRepoDirFails_case{"XimIndexTest.EmptyRepoDirFails", [] { XimIndexTest__EmptyRepoDirFails f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__EmptyRepoDirFails_case{"XimIndexTest.EmptyRepoDirFails", [] { XimIndexTest__EmptyRepoDirFails f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__EmptyRepoDirFails::body_() {
     xlings::xim::IndexManager mgr;
@@ -641,7 +641,7 @@ void XimIndexTest__EmptyRepoDirFails::body_() {
 
 struct XimIndexTest__NonexistentRepoDirFails : XimIndexTest { void body_(); };
 
-UTest XimIndexTest__NonexistentRepoDirFails_case{"XimIndexTest.NonexistentRepoDirFails", [] { XimIndexTest__NonexistentRepoDirFails f; xlings::test::run_fixture(f); }};
+UTest XimIndexTest__NonexistentRepoDirFails_case{"XimIndexTest.NonexistentRepoDirFails", [] { XimIndexTest__NonexistentRepoDirFails f; luban::testkit::run_fixture(f); }};
 
 void XimIndexTest__NonexistentRepoDirFails::body_() {
     xlings::xim::IndexManager mgr("/tmp/nonexistent_xim_repo_dir_xyz");

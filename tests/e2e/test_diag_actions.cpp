@@ -3,7 +3,7 @@
 // (`XLINGS_TRACE=diag`), checks it against its row of the code table, and runs every way as written
 // -- a way whose label puts it elsewhere is checked against the command tree instead. At its end a
 // scenario has taken every way of every row that names it as its proof.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.diag.codes;
@@ -12,8 +12,8 @@ import luban.diag;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace dc = xlings::diag::codes;
 using Json = nlohmann::json;

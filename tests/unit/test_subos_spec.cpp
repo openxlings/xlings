@@ -3,7 +3,7 @@
 // sandbox. The Legacy goldens are the argv the sandbox code produced before
 // the compiler existed, byte for byte: introducing the compiler changes no
 // behaviour, and every later change to a default shows up as a diff here.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.home_view;
@@ -18,7 +18,7 @@ import luban.subos.session;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace sp = luban::subos::spec;
 namespace pv = xlings::confine::provider;
 namespace pol = luban::subos::policy;

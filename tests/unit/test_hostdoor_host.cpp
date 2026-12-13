@@ -6,13 +6,13 @@ import luban.hostdoor;
 import luban.hostdoor.host;
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace hostdoor = luban::hostdoor;
 namespace os = mcpplibs::os;
-namespace tk = xlings::test;
-namespace cap = xlings::test::cap;
+namespace tk = luban::testkit;
+namespace cap = luban::testkit::cap;
 
 namespace {
 

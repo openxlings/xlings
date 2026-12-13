@@ -1,7 +1,7 @@
 // xdesk under the Luban OS window (Luban OS design 2026-10-19 §17): its
 // arrangements, its pointer and keys, its menus and drags, its settings,
 // driven headless through the app as test_luban_os.cpp drives the app.
-import xlings.test.support;
+import luban.testkit;
 import luban.test.support.xdesk;
 import luban.test.support.os;
 import std;
@@ -13,8 +13,8 @@ import luban.xbus.node;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;

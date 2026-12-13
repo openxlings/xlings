@@ -1,7 +1,7 @@
 // The luban command against a real xlings (Luban design §B3): where it is,
 // the environments, a new one from a template, and what a person and an
 // agent are each told.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -10,8 +10,8 @@ import openhal.audio;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

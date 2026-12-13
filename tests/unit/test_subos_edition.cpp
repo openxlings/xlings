@@ -1,7 +1,7 @@
 // An environment's edition layer and the plan that moves it to a newer
 // edition (Luban OS design part 2 §3.2, §3.3); a policy an upgrade applies
 // only when it allows nothing more.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.edition;
@@ -10,7 +10,7 @@ import luban.subos.policy;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace ed = luban::subos::edition;
 namespace policy = luban::subos::policy;
 

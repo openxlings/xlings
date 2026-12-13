@@ -11,10 +11,10 @@ import nlohmann.json;
 import xlings.subos.userdata;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace m = luban::subos::manifest;
 namespace fs = std::filesystem;
 

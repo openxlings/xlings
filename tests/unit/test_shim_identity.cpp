@@ -23,10 +23,10 @@ import xlings.core.entry_binary;
 import luban.platform;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xvm = xlings::xvm;
 namespace fs = std::filesystem;
 

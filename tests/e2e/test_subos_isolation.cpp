@@ -5,14 +5,14 @@
 // These are the only tests that may cover an isolation requirement
 // (`proves = "isolation"`): the spec goldens show what was asked for; these
 // show the kernel did it.
-import xlings.test.support;
+import luban.testkit;
 import std;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

@@ -1,14 +1,14 @@
 // The specification of the xpkg format xlings publishes (docs/specs/xpkg.md)
 // is the one of the libxpkg it builds with, byte for byte (design 2026-11-27
 // §9.9): the text is changed in libxpkg and brought here with the version.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import mcpplibs.xpkg.conformance;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
 
 UTest XpkgFormatDoc__TheSitesCopyIsTheSpecificationOfTheLibxpkgBuiltWith{"XpkgFormatDoc.TheSitesCopyIsTheSpecificationOfTheLibxpkgBuiltWith", tag{"area:xim"}, clause{"XPKG-API-MANIFEST"}, [] {

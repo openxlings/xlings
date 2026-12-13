@@ -6,8 +6,8 @@
 // whose recipe states no sha256. Their URLs name a loopback server: the one
 // test that downloads starts it, every other test runs offline
 // (XLINGS_NET_UNREACHABLE) against a port nothing listens on.
-import xlings.test.support;
-import xlings.test.support.fixture;
+import luban.testkit;
+import luban.testkit.fixture;
 import std;
 import nlohmann.json;
 import luban.sha.sha256;
@@ -17,8 +17,8 @@ import xlings.core.xim.archives;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace ar = xlings::xim::archives;
 

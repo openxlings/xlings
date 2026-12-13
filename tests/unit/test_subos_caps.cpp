@@ -1,12 +1,12 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.caps;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 UTest SubosCaps__ProbeRequestsUserNamespaceAndPreservesBackendFailure{"SubosCaps.ProbeRequestsUserNamespaceAndPreservesBackendFailure", tag{"area:subos"}, except{mcpplibs::mtest::platform::windows}, [] {

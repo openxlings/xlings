@@ -1,7 +1,7 @@
 // A recipe declares what only an administrator may do; xlings settles it
 // (Luban OS part 3 §8.2): asked once at a terminal, through the one door, or
 // -- when nobody can answer -- kept, said, and taken by `self doctor --fix`.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -9,8 +9,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 E2E AdminSteps__AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot{"AdminSteps.AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot", tag{"area:xim"}, clause{"RECIPE-ADMIN-STEP"}, clause{"ELEVATION-NOBODY-TO-ASK"}, cap::xlings_bin, except{mcpplibs::mtest::platform::windows}, [] {

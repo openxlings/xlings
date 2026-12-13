@@ -1,14 +1,14 @@
 import std;
 import luban.platform;
 import luban.subos.worker;
-import xlings.test.support;
+import luban.testkit;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace worker = luban::subos::worker;
 
 UTest PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformWorker.RecipeCaptureIncludesBothStreamsAndExecChildren", [] {

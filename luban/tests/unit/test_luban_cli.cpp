@@ -1,6 +1,6 @@
 // luban (Luban OS architecture design §6): the command line, edition names,
 // image formats, machine settings, the archive and the version.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.cli;
 import luban.service;
@@ -10,10 +10,10 @@ import nlohmann.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace cli = luban::cli;
 namespace svc = luban::service;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 using V = std::vector<std::string>;
 
 UTest LubanCli__ACommandLineIsItsWordsItsOptionsAndWhatFollowsTheDoubleDash{"LubanCli.ACommandLineIsItsWordsItsOptionsAndWhatFollowsTheDoubleDash", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-CLI-MAP"}, [] {

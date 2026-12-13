@@ -1,14 +1,14 @@
 // The home's format (design §4): which client understands which layout, what
 // a switch to an older one is told, and steps that each stay their own
 // failure domain.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.home.format;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fmt = xlings::home::format;
 namespace fs = std::filesystem;
 
@@ -36,7 +36,7 @@ UTest HomeFormat__AnOlderClientIsToldWhatItWillNotSee{"HomeFormat.AnOlderClientI
 }};
 
 UTest HomeFormat__AFailingStepStopsNoOther{"HomeFormat.AFailingStepStopsNoOther", tag{"area:self"}, clause{"HOME-FORMAT-STEPS"}, [] {
-    auto home = xlings::test::Home::isolated("home-format-steps");
+    auto home = luban::testkit::Home::isolated("home-format-steps");
     int ran = 0;
     const std::array<fmt::Step, 4> steps{{
         {"throws", nullptr, [](const fs::path&) -> std::expected<std::string, std::string> {

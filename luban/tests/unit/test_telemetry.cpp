@@ -5,15 +5,15 @@
 // file's level left out; spans feed histograms and, while profiling, a
 // trace; a dump gathers everything and names a provider that failed;
 // `control` is the whole interface.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.telemetry;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = luban::telemetry::Json;
 

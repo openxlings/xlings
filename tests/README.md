@@ -13,7 +13,7 @@ and which requirement it covers; `mcpp test` builds and runs the programs, and t
 | `tests/e2e/test_*.cpp` | end-to-end cases in C++: they drive the built binary through `tests/support` | `mcpp test e2e/...` |
 | `tests/e2e/*_test.sh`, `*.ps1` | the shell suite of the release, one program per script (`tests/e2e/run_one.sh`) | `mtest run --set shell` (with `XLINGS_TARBALL`) |
 | `luban/tests/{unit,e2e}/` | Luban's cases, the same kinds; its requirements in `luban/tests/ledgers/` | `mcpp test` |
-| `tests/support/` | the support of the cases (`xlings.test.support`): the binary under test, isolated homes, runs, capabilities | linked by the tests |
+| `tests/support/` | the support of the cases (`luban.testkit`): the binary under test, isolated homes, runs, capabilities | linked by the tests |
 | `tests/unit/scripts/` | contract scripts (Python) over the repository's files and tools | `mtest.toml` programs |
 | `tests/unit/data/` | what unit cases read (the version-resolution vectors) | |
 | `tests/ledgers/` | the requirement ledgers (`[ledger.*]` of `mtest.toml`): each line is met by a passing case's `clause{"ID"}` or waived with its reason | `mtest gate --set full` |
@@ -27,12 +27,12 @@ and which requirement it covers; `mcpp test` builds and runs the programs, and t
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace tk = xlings::test;
-namespace cap = xlings::test::cap;
+namespace tk = luban::testkit;
+namespace cap = luban::testkit::cap;
 
 Suite SubosExec__ExitCodeIsTheCommands{"SubosExec.ExitCodeIsTheCommands",
     tag{"area:subos"}, clause{"EXIT-CMD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin,
@@ -47,13 +47,13 @@ Suite SubosExec__ExitCodeIsTheCommands{"SubosExec.ExitCodeIsTheCommands",
   (`Home::env()` plus what it adds) — nothing is inherited. `Home::isolated(name, true)` uses the
   real mirror (a case that states `cap::network`).
 - Places are `only{mcpplibs::mtest::platform::...}` and `except{...}`; what a case needs of the
-  machine beyond its place is a capability of `xlings::test::cap` (`xlings_bin`, `sandbox`, `bwrap`,
+  machine beyond its place is a capability of `luban::testkit::cap` (`xlings_bin`, `sandbox`, `bwrap`,
   `pty`, `network`, ...). Missing: the case is skipped and says why. A CI job that must run a
   capability's cases promises it (`tools/ci/tests.py run --caps`), so it cannot skip them.
 - No preprocessor and no header (design principles 20, 21; `tools/lint_test_tree.sh`): a branch on
   the platform is `if constexpr` over mcpplibs.os' constants (`os::is_windows`, `os::ARCH`), and a
   name only one system has is called inside such a branch. The system calls a test makes below
-  mcpplibs.os come from `xlings.test.support.sys` (`sys::posix`, `sys::linux`, and what every system
+  mcpplibs.os come from `luban.testkit.sys` (`sys::posix`, `sys::linux`, and what every system
   has: the environment written, a program run on a pseudo-terminal), declared on every system and
   defined per target by the manifest; the C library's macros come from `mcpplibs.mwrap.libc`
   (`libc::errno()`). A file that only one system's tests have is left out of the others by the

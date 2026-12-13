@@ -13,15 +13,15 @@
 import std;
 import nlohmann.json;
 
-import xlings.test.support.sys;
+import luban.testkit.sys;
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace sys = xlings::test::sys;
-namespace cap = xlings::test::cap;
+namespace sys = luban::testkit::sys;
+namespace cap = luban::testkit::cap;
 namespace {
 
 // Resolve once on first call and cache the absolute path. mcpp places binaries
@@ -80,17 +80,17 @@ std::pair<std::string, int> run_xlings_(
     if (bin.empty()) return std::pair<std::string, int>{"", -1};
 
     if (!xlings_home.empty()) {
-        xlings::test::set_env("XLINGS_HOME", xlings_home);
+        luban::testkit::set_env("XLINGS_HOME", xlings_home);
         // XLINGS_PROJECT_DIR is auto-set by xlings whenever it loads a
         // project config (config.cppm). It can leak in from the user's
         // shell (e.g., running xlings in the repo before the test) and
         // would override the `cd <neutral_cwd>` isolation below by
         // forcing the spawned binary to use the leaked project root.
-        xlings::test::unset_env("XLINGS_PROJECT_DIR");
+        luban::testkit::unset_env("XLINGS_PROJECT_DIR");
         // Same leak, one level down: a shell inside a subos exports which
         // subos it is in, and the spawned binary obeys it over the test
         // home's own choice.
-        xlings::test::unset_env("XLINGS_ACTIVE_SUBOS");
+        luban::testkit::unset_env("XLINGS_ACTIVE_SUBOS");
     }
 
     if constexpr (os::is_windows) {

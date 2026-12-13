@@ -51,11 +51,11 @@ import mcpplibs.cmdline;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace {
 
 struct ScopedEnvVar {
@@ -143,7 +143,7 @@ struct XimInstallerTest {
 
 struct XimInstallerTest__InstallerConstruction : XimInstallerTest { void body_(); };
 
-UTest XimInstallerTest__InstallerConstruction_case{"XimInstallerTest.InstallerConstruction", [] { XimInstallerTest__InstallerConstruction f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__InstallerConstruction_case{"XimInstallerTest.InstallerConstruction", [] { XimInstallerTest__InstallerConstruction f; luban::testkit::run_fixture(f); }};
 
 void XimInstallerTest__InstallerConstruction::body_() {
     xlings::xim::Installer installer(mgr_);
@@ -153,7 +153,7 @@ void XimInstallerTest__InstallerConstruction::body_() {
 
 struct XimInstallerTest__ExecuteEmptyPlan : XimInstallerTest { void body_(); };
 
-UTest XimInstallerTest__ExecuteEmptyPlan_case{"XimInstallerTest.ExecuteEmptyPlan", [] { XimInstallerTest__ExecuteEmptyPlan f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__ExecuteEmptyPlan_case{"XimInstallerTest.ExecuteEmptyPlan", [] { XimInstallerTest__ExecuteEmptyPlan f; luban::testkit::run_fixture(f); }};
 
 void XimInstallerTest__ExecuteEmptyPlan::body_() {
     xlings::xim::Installer installer(mgr_);
@@ -166,7 +166,7 @@ void XimInstallerTest__ExecuteEmptyPlan::body_() {
 
 struct XimInstallerTest__ExecutePlanWithErrors : XimInstallerTest { void body_(); };
 
-UTest XimInstallerTest__ExecutePlanWithErrors_case{"XimInstallerTest.ExecutePlanWithErrors", [] { XimInstallerTest__ExecutePlanWithErrors f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__ExecutePlanWithErrors_case{"XimInstallerTest.ExecutePlanWithErrors", [] { XimInstallerTest__ExecutePlanWithErrors f; luban::testkit::run_fixture(f); }};
 
 void XimInstallerTest__ExecutePlanWithErrors::body_() {
     xlings::xim::Installer installer(mgr_);
@@ -180,7 +180,7 @@ void XimInstallerTest__ExecutePlanWithErrors::body_() {
 
 struct XimInstallerTest__UninstallNonexistent : XimInstallerTest { void body_(); };
 
-UTest XimInstallerTest__UninstallNonexistent_case{"XimInstallerTest.UninstallNonexistent", [] { XimInstallerTest__UninstallNonexistent f; xlings::test::run_fixture(f); }};
+UTest XimInstallerTest__UninstallNonexistent_case{"XimInstallerTest.UninstallNonexistent", [] { XimInstallerTest__UninstallNonexistent f; luban::testkit::run_fixture(f); }};
 
 void XimInstallerTest__UninstallNonexistent::body_() {
     xlings::xim::Installer installer(mgr_);

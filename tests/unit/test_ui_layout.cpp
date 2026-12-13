@@ -12,10 +12,10 @@ import ftxui;
 import xlings.ui;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using namespace xlings::ui;
 
 namespace {
@@ -23,8 +23,8 @@ namespace {
 // XLINGS_TERM_WIDTH is read on every call, so a test can set the width it
 // wants without a pty. 0 means "not a terminal" — no clamping, no padding.
 struct TermWidth {
-    explicit TermWidth(const char* v) { xlings::test::set_env("XLINGS_TERM_WIDTH", v); }
-    ~TermWidth() { xlings::test::unset_env("XLINGS_TERM_WIDTH"); }
+    explicit TermWidth(const char* v) { luban::testkit::set_env("XLINGS_TERM_WIDTH", v); }
+    ~TermWidth() { luban::testkit::unset_env("XLINGS_TERM_WIDTH"); }
 };
 
 const std::string kHan = "\xe4\xb8\xad\xe6\x96\x87";      // 中文 — 6 bytes, 4 columns

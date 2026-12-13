@@ -4,7 +4,7 @@
 // text after `&` ran as a command. The program behind the shim here is this
 // test binary itself, which, started with XTEST_ARGV_PROBE set, only writes
 // the arguments it received (split by the system's own rules) and exits.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -12,8 +12,8 @@ import luban.platform;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

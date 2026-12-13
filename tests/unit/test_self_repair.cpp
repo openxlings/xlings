@@ -6,7 +6,7 @@
 // Every case below asserts BOTH the verdict and the exact commands run: a
 // rung that quietly skipped its work and returned "healed" would otherwise
 // pass, which is this codebase's recurring failure shape.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xself.repair;
 import xlings.core.xself.update;
@@ -14,7 +14,7 @@ import xlings.core.xself.update;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using xlings::xself::Dependent;
 using xlings::xself::RepairKind;
 using xlings::xself::RepairPolicy;

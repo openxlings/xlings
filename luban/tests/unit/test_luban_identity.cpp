@@ -1,6 +1,6 @@
 // Who a Luban system is and who logs in (part 3 §6, §7): its users from its
 // passwd, its host name, the prompt's mark, the welcome's shape.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.root_etc;
 import luban.service;
@@ -8,8 +8,8 @@ import luban.service;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace etc = luban::subos::root_etc;
 

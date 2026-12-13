@@ -2,7 +2,7 @@
 // the Luban OS window, driven through its control -- input given as the
 // window gives it, where to point read from its state -- and what it did
 // read back from the state. Each test is one session and several scenes.
-import xlings.test.support;
+import luban.testkit;
 import luban.test.support.xdesk;
 import luban.test.support.os;
 import std;
@@ -12,8 +12,8 @@ import luban.platform;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace luban_os_e2e;

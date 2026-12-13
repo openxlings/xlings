@@ -1,6 +1,6 @@
 // The shared i18n mechanism and the domains that use it (design 2026-10-19
 // §7): each registers its words; English is whole; no key without English.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.i18n;
 import luban.service;
@@ -8,7 +8,7 @@ import luban.service;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 UTest I18nDomains__EachDomainsWordsAreWholeInEnglish{"I18nDomains.EachDomainsWordsAreWholeInEnglish", tag{"area:core"}, clause{"I18N-DOMAINS"}, [] {
     using xlings::i18n::Entry;
     luban::service::register_words();

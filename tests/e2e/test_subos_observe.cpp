@@ -1,15 +1,15 @@
 // Observability (C22, design §22): what happened in an instance, recorded by
 // the supervisor outside it, read back through log / report / the interface,
 // and never carrying a secret's value.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

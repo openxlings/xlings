@@ -6,15 +6,15 @@
 // is said once, with its command; an older client says how to go back. And a
 // broken piece of state is one failure domain: every command still runs, the
 // broken piece is named with its fix, and nothing else is lost.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

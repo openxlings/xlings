@@ -24,11 +24,11 @@ import xlings.core.xim.installer;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 // These fixtures store absolute payload paths, so there is no `${XLINGS_HOME}`
 // to expand and the home is genuinely irrelevant here. Named rather than
 // written as `{}` at 50 call sites so that "no home" reads as a decision.
@@ -55,7 +55,7 @@ public:
                           std::chrono::steady_clock::now()
                               .time_since_epoch().count());
         fs::create_directories(home_);
-        xlings::test::set_env("XLINGS_HOME", home_.string());
+        luban::testkit::set_env("XLINGS_HOME", home_.string());
     }
 
     void TearDown() {
@@ -67,7 +67,7 @@ private:
     fs::path home_;
 };
 
-xlings::test::global_environment<SysrootAssetEnvironment> sysroot_asset_environment_;
+luban::testkit::global_environment<SysrootAssetEnvironment> sysroot_asset_environment_;
 
 fs::path scratch_(std::string_view label) {
     auto dir = fs::temp_directory_path()

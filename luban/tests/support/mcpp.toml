@@ -11,6 +11,6 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-test-support = { path = "../../../tests/support" }
+luban.testkit = { path = "../../../base/libs/testkit" }
 luban.platform = { path = "../../../base/platform" }
 mcpplibs.mtest = "0.11.6"

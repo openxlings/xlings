@@ -9,6 +9,7 @@
 #                                              manifest selects (luban.hostdoor.host)
 #   base/platform/src/                         the platform module: system headers and calls
 #   base/subos/src/host/                       the SubOS' units for one target (the confined worker's start)
+#   base/libs/testkit/src/sys/                 the test kit's system binding (luban.testkit.sys)
 #                                              (tools/lint_platform_branches.sh, lint_platform_headers.sh)
 #   luban/xdesk/*/src/native/                  xdesk.native.wayland / .text (xkbcommon,
 #                                              pixman, FreeType, HarfBuzz, wlroots' missing two)
@@ -25,7 +26,7 @@ cd "$(dirname "$0")/.."
 hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|import)' base luban apps --include='*.cpp' --include='*.cppm' --include='*.mm' \
         | grep -v '/tests/' \
         | grep -vE '^base/(subos|hostdoor|libs)/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
-        | grep -v '^base/platform/src/' | grep -v '^base/subos/src/host/' \
+        | grep -v '^base/platform/src/' | grep -v '^base/subos/src/host/' | grep -v '^base/libs/testkit/src/sys/' \
         | grep -vE '^luban/(hal|adapters|libs)/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
         | grep -vE '^luban/xdesk/[^/]+/src/native/' \
         | grep -v '^luban/os/window/src/' \

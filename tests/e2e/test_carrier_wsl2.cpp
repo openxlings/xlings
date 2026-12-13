@@ -4,7 +4,7 @@
 // xlings, extracted by tar -- and the guest is a real xlings, self-contained
 // at <distro>/xlings. What the stand-in cannot be is a WSL2 kernel: interop,
 // drvfs grants and namespaces inside need a Windows host with WSL2.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.carrier;
@@ -15,8 +15,8 @@ import luban.platform.target;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace w2 = luban::subos::carrier::wsl2;
 

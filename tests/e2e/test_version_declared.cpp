@@ -3,7 +3,7 @@
 // version the request resolved to and keeps the request beside it; a home an
 // older client left declaring a version the store lacks, while its view
 // serves another, is brought to what is served once, recorded.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -12,8 +12,8 @@ import luban.subos.manifest;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

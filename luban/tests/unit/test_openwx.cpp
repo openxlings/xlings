@@ -1,14 +1,14 @@
 // openwx (luban/xdesk/openwx/SPEC.md): WuXian's model -- the camera's
 // transforms, the order of hits, numbers, where a new window goes -- and its
 // state, wuxian.json version 1, read, written and checked.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import openwx;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace wx = openwx;
 
 UTest Openwx__AWorkspaceIsItsContentTimesItsScaleAndTheCameraMapsBothWays{"Openwx.AWorkspaceIsItsContentTimesItsScaleAndTheCameraMapsBothWays", tag{"luban"}, tag{"area:luban"}, clause{"WUXIAN-MODEL"}, [] {

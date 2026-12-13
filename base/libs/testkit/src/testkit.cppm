@@ -1,4 +1,4 @@
-export module xlings.test.support;
+export module luban.testkit;
 
 import std;
 import mcpplibs.mtest;
@@ -19,11 +19,11 @@ import nlohmann.json;
 //                     developer's shell decide which subos a unit test saw.
 //   why it did not run a case states what it needs as mtest attributes:
 //                     `only{platform::linux}` for a place, a capability of
-//                     `xlings::test::cap` for the rest (X1, design 2026-12-11
+//                     `luban::testkit::cap` for the rest (X1, design 2026-12-11
 //                     §16.1). The program answers it and lists the reason of a
 //                     skip; a CI job that must run a capability's cases states
 //                     it in mtest's host requirements, so it cannot skip them.
-export namespace xlings::test {
+export namespace luban::testkit {
 
 namespace fs = std::filesystem;
 
@@ -259,4 +259,4 @@ std::string captured_stdout();
 void capture_stderr();
 std::string captured_stderr();
 
-}  // namespace xlings::test
+}  // namespace luban::testkit

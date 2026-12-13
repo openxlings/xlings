@@ -4,7 +4,7 @@
 // two routers linked over a pipe see each other's endpoints; a node finds
 // its router again after a restart; the router says what it carries;
 // every node and the router answer their process's telemetry.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import openbus;
@@ -19,8 +19,8 @@ import luban.telemetry;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace std::chrono_literals;

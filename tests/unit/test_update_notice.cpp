@@ -1,13 +1,13 @@
 // The newer-xlings notice (#425, design 2026-11-27 §9.2): what the index sync
 // offers is kept for the end of the command, the last offer winning.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.update_notice;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 UTest UpdateNotice__TheLastOfferIsWhatTheCommandSays{"UpdateNotice.TheLastOfferIsWhatTheCommandSays", tag{"area:xself"}, clause{"UPDATE-NOTICE"}, [] {
     namespace un = xlings::update_notice;
     expect(!static_cast<bool>(un::pending().has_value()));

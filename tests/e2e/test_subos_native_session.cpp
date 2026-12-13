@@ -3,7 +3,7 @@
 // supervisor -- start, join, stop, --timeout, the exit-code table; on Windows
 // its command runs in a Job Object -- the whole tree ends at --timeout (124)
 // and the exit code is the command's.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.caps;
 import luban.subos.home_view;
@@ -14,8 +14,8 @@ import xlings.confine;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

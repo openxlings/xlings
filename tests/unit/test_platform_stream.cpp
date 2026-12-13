@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.platform.stream;
@@ -9,8 +9,8 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace libc = mcpplibs::mwrap::libc::macros;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace ps = luban::platform::stream;
 
 namespace {

@@ -7,10 +7,10 @@ import luban.journal;
 import nlohmann.json;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace g = luban::guard;
 namespace o = luban::journal;
 namespace fs = std::filesystem;

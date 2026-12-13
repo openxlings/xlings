@@ -3,7 +3,7 @@
 // it. A command that only reads makes nothing and says nothing; the first
 // write makes the view -- its own settings, the system's index read in place
 // -- and asks nothing: making it installs nothing.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.subos.door;
@@ -12,8 +12,8 @@ import nlohmann.json;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

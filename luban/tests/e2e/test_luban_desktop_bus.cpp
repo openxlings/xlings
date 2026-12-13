@@ -5,7 +5,7 @@
 // under the system's path. Here the desktop is xdesk as built, run in this
 // host's environment (`--here`): what the bus and the displays do, without a
 // system to install.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -19,8 +19,8 @@ import openbus;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 using namespace std::chrono_literals;

@@ -4,7 +4,7 @@
 // 157 byte-identical to what the synced index shipped -- each a bare name
 // resolving ambiguously, with no command to list, attribute or clear them.
 import std;
-import xlings.test.support;
+import luban.testkit;
 import xlings.test.support.home_contract;
 import nlohmann.json;
 import xlings.core.config;
@@ -12,8 +12,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;

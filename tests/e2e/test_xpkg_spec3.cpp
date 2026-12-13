@@ -3,8 +3,8 @@
 // install() starts; install() only adjusts it, or is absent; `fs.extract` is
 // the client's extractor; a recipe of spec "2" with the same archive keeps the
 // old path. The archives are served by a loopback server.
-import xlings.test.support;
-import xlings.test.support.fixture;
+import luban.testkit;
+import luban.testkit.fixture;
 import std;
 import nlohmann.json;
 import luban.sha.sha256;
@@ -14,8 +14,8 @@ import xlings.core.xim.extract;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 

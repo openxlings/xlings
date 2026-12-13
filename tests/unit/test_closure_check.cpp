@@ -8,10 +8,10 @@ import std;
 import xlings.core.closure_check;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace cc = xlings::closurecheck;
 namespace fs = std::filesystem;
 
@@ -46,7 +46,7 @@ struct ClosureCheckStore {
 
     void SetUp() {
         root = fs::temp_directory_path()
-             / ("xlings-closure-test-" + xlings::test::case_slug());
+             / ("xlings-closure-test-" + luban::testkit::case_slug());
         fs::remove_all(root);
         fs::create_directories(root);
     }
@@ -60,7 +60,7 @@ struct ClosureCheckStore {
 
 struct ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot : ClosureCheckStore { void body_(); };
 
-UTest ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot_case{"ClosureCheckStore.SymlinksCountAndThePayloadUnderTestDoesNot", [] { ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot f; xlings::test::run_fixture(f); }};
+UTest ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot_case{"ClosureCheckStore.SymlinksCountAndThePayloadUnderTestDoesNot", [] { ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot f; luban::testkit::run_fixture(f); }};
 
 void ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot::body_() {
     const auto xpkgs = root / "xpkgs";
@@ -81,7 +81,7 @@ void ClosureCheckStore__SymlinksCountAndThePayloadUnderTestDoesNot::body_() {
 
 struct ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders : ClosureCheckStore { void body_(); };
 
-UTest ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders_case{"ClosureCheckStore.HostLinkStyleSymlinkPayloadsAreProviders", [] { ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders f; xlings::test::run_fixture(f); }};
+UTest ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders_case{"ClosureCheckStore.HostLinkStyleSymlinkPayloadsAreProviders", [] { ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders f; luban::testkit::run_fixture(f); }};
 
 void ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders::body_() {
     // *-host-link packages install symlinks pointing at host libraries. The
@@ -100,7 +100,7 @@ void ClosureCheckStore__HostLinkStyleSymlinkPayloadsAreProviders::body_() {
 
 struct ClosureCheckStore__PayloadSonamesSeesItsOwnOffering : ClosureCheckStore { void body_(); };
 
-UTest ClosureCheckStore__PayloadSonamesSeesItsOwnOffering_case{"ClosureCheckStore.PayloadSonamesSeesItsOwnOffering", [] { ClosureCheckStore__PayloadSonamesSeesItsOwnOffering f; xlings::test::run_fixture(f); }};
+UTest ClosureCheckStore__PayloadSonamesSeesItsOwnOffering_case{"ClosureCheckStore.PayloadSonamesSeesItsOwnOffering", [] { ClosureCheckStore__PayloadSonamesSeesItsOwnOffering f; luban::testkit::run_fixture(f); }};
 
 void ClosureCheckStore__PayloadSonamesSeesItsOwnOffering::body_() {
     const auto payload = root / "payload";

@@ -1,7 +1,7 @@
 // cursorkit (luban/libs/cursor): the Luban pointer theme's text, the shapes
 // drawn at any size, Xcursor files, and the shake that says someone is
 // looking for the pointer (design 2026-10-20 WuXian §8).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import cursorkit;
 import opensal;
@@ -9,9 +9,9 @@ import opensal;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace ck = cursorkit;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

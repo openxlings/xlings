@@ -1,15 +1,15 @@
 // `xlings index check` (design 2026-11-27 §9.9): the format's checker over a
 // recipe or an index -- each finding with its line, exit 1 on an error and 2
 // on a path that is neither, notes with -v, every finding with --json.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

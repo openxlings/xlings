@@ -1,6 +1,6 @@
 // A project's declaration, xlings.toml (design 2026-12-11 §5.3, docs/specs/xlings-toml.md): what it
 // reads, what it refuses with its line, and the file written from a person's .xlings.json.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.view.declaration;
@@ -8,7 +8,7 @@ import xlings.core.view.declaration;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace view = xlings::view;
 using Json = nlohmann::json;

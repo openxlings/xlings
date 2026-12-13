@@ -1,6 +1,6 @@
 // Every external program the SubOS code runs comes from one table
 // (luban.subos.tools), and a tarball is written in-process (part 3 §6.4).
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.home_view;
 import luban.subos.ports;
@@ -11,8 +11,8 @@ import luban.platform;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace tools = luban::subos::tools;
 using luban::subos::HomeView;

@@ -1,4 +1,4 @@
-// xlings.test.support.sys on Linux and macOS: the POSIX calls, and what every system has written
+// luban.testkit.sys on Linux and macOS: the POSIX calls, and what every system has written
 // with them (the manifest selects this unit for both; src/sys.cppm says why).
 module;
 
@@ -22,11 +22,11 @@ module;
 #include <termios.h>
 #include <unistd.h>
 
-module xlings.test.support.sys;
+module luban.testkit.sys;
 
 import std;
 
-namespace xlings::test::sys {
+namespace luban::testkit::sys {
 
 namespace posix {
 
@@ -443,4 +443,4 @@ run_reply run(const run_request& o) {
     return r;
 }
 
-}  // namespace xlings::test::sys
+}  // namespace luban::testkit::sys

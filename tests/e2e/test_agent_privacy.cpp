@@ -1,15 +1,15 @@
 // A private environment, probed from inside (Luban design §C5, §C8): what the
 // host plants as a sentinel must not be there; the persona is the same each
 // time and another instance's is not; the zone is the proxy's exit.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

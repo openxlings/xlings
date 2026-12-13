@@ -1,6 +1,6 @@
 // Release budgets from Part 1 §21.1 and Part 2 §15. Candidate and baseline
 // use the same blocking fork/exec/wait runner; testkit's polling is not timed.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.platform;
@@ -16,8 +16,8 @@ import luban.subos.home_view;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace p = luban::platform;
 namespace subos = luban::subos;

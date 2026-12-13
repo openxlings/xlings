@@ -6,7 +6,7 @@
 //
 // The archives are written byte by byte (ustar, and a zip of stored members),
 // so the fixtures exist on every host without tar or zip installed.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xim.extract;
 import xlings.core.xim.installer;
@@ -14,9 +14,9 @@ import xlings.core.xim.installer;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace xim = xlings::xim;
 
 namespace {

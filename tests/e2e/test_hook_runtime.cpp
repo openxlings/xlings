@@ -6,7 +6,7 @@
 // in it: with the root's own link, which the guest makes at its probe (a),
 // and without it, in the worker that gives the hook the environment's
 // runtime (b). What only the host machine had is in every PR's Linux CI.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.carrier.wsl2;
 import luban.platform.target;
@@ -14,8 +14,8 @@ import luban.platform.target;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

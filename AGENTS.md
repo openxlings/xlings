@@ -24,7 +24,7 @@ luban/     hal/ (openhal's providers; openhal and openas are openlifa's), adapte
            ledgers), tools/ (Luban's release scripts)
 apps/      xlings' programs on the host (gui)
 src/       the xlings frontend and core still being moved into modules/
-tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings.test.support), e2e/*.sh, ledgers/
+tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (luban.testkit), e2e/*.sh, ledgers/
 ```
 
 Imports go downward only (`tools/lint_layer_deps.sh`): `luban/` -> `modules/`;
@@ -52,7 +52,7 @@ an isolated home and never touch the user's. Release builds: `tools/{linux,macos
 `tools/windows_release.ps1`. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
 `mtest run --set cxx --shard i/n` runs what one CI machine runs (`tests/README.md`). The test tree has
 no preprocessor and no header (`tools/lint_test_tree.sh`): platforms are `if constexpr` over
-mcpplibs.os' constants or mtest's `only{}`, system calls come from `xlings.test.support.sys`.
+mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testkit.sys`.
 
 ## Rules the code is checked against
 

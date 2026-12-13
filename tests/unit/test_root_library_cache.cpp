@@ -1,4 +1,4 @@
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.subos.library_cache;
 import luban.subos.caps;
@@ -8,8 +8,8 @@ import luban.elfread;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace lc = luban::subos::library_cache;
 namespace fs = std::filesystem;
 

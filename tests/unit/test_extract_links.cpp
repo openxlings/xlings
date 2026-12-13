@@ -8,7 +8,7 @@
 // holds the link BEFORE the directory it names. On a system with one kind of
 // link these pass as they always did; the Windows lane is where they prove
 // something.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xlings.core.xim.extract;
 import luban.platform;
@@ -16,9 +16,9 @@ import luban.platform;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 
 namespace {
 

@@ -2,7 +2,7 @@
 // #739): the index has 2.44, 2.44.2 and 2.44.3, and a request for 2.44 is not
 // answered by an active or planned 2.44.x. A range is still met by what is
 // active.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -10,8 +10,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

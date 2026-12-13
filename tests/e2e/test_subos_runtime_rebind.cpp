@@ -4,7 +4,7 @@
 // used to be refused ("nothing was changed") -- the activation was judged
 // against the old declaration -- and the new declaration was written anyway,
 // with exit code 0 and the view on the old version.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -13,8 +13,8 @@ import luban.subos.manifest;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

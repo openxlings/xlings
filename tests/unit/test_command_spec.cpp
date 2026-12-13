@@ -2,10 +2,10 @@ import std;
 import xlings.cli.spec;
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using namespace xlings::cli::spec;
 
 UTest CommandSpec__ResolvesNestedCommandsAndAliases{"CommandSpec.ResolvesNestedCommandsAndAliases", [] {

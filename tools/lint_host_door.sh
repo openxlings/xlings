@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # (getuid names a per-user directory, a convention of the runtime directory, not an identity question.)
 pattern='\b(geteuid|getpwnam|getpwuid|SUDO_UID|SUDO_GID|SUDO_USER|ShellExecuteExW|TokenElevation)\b'
-allowed='^(base/hostdoor/host/|base/platform/src/os/host/(process_posix|isolation_linux)\.cpp)'
+allowed='^(base/hostdoor/host/|base/platform/src/os/host/(process_posix|isolation_linux)\.cpp|base/libs/testkit/src/sys/)'
 bad=$(grep -rnE "$pattern" --include='*.cpp' --include='*.cppm' src modules luban apps base 2>/dev/null \
       | grep -vE '^[^:]+:[0-9]+:\s*//' | grep -vE "$allowed" || true)
 if [ -n "$bad" ]; then

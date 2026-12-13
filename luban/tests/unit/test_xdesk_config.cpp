@@ -1,13 +1,13 @@
 // xdesk.config (Luban OS desktop part 2 §2.4, D6): a profile's settings and
 // a person's own over them, key by key; what a file gets wrong said, not fatal.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import xdesk.config;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace config = xdesk::config;
 namespace fs = std::filesystem;
 

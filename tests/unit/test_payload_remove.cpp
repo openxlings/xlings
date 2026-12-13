@@ -32,10 +32,10 @@ import luban.subos.door;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace xim = xlings::xim;
 namespace fs = std::filesystem;
 

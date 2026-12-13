@@ -1,6 +1,6 @@
 // luban's verbs in openas (openlifa.openas, whose own suite tests the specification): they pass
 // its conformance check, and their JSON arguments become the command line they stand for.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import openas;
@@ -10,7 +10,7 @@ import luban.cli;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 using Json = nlohmann::json;
 
 UTest OpenAs__LubansVerbsConformAndTheirArgumentsBecomeItsCommandLine{"OpenAs.LubansVerbsConformAndTheirArgumentsBecomeItsCommandLine", tag{"luban"}, tag{"area:luban"}, clause{"CONTROL-DESCRIBE"}, [] {

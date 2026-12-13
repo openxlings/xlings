@@ -1,10 +1,10 @@
-module xlings.test.support.index_fixture;
+module luban.testkit.index_fixture;
 import std;
-import xlings.test.support.fixture;
+import luban.testkit.fixture;
 import nlohmann.json;
 import luban.sha.sha256;
 
-namespace xlings::test::index_fixture {
+namespace luban::testkit::index_fixture {
 namespace {
 namespace fs = std::filesystem;
 void write(const fs::path& file, std::string_view data) {

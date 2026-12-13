@@ -1,14 +1,14 @@
 // The test library's own tests (T1). Everything else trusts these four
 // answers -- which binary, which home, which environment, why it did not run
 // -- so they are checked first.
-import xlings.test.support;
+import luban.testkit;
 import std;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 UTest Testkit__RunReportsExitCodeAndBothStreams{"Testkit.RunReportsExitCodeAndBothStreams", tag{"area:testkit"}, clause{"TK-RUN"}, except{mcpplibs::mtest::platform::windows}, [] {

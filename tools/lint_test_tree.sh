@@ -5,8 +5,8 @@
 #   - No file of tests/ or luban/tests/ reads a header, branches with #if / #ifdef or defines a
 #     macro. A test branches on the platform with `if constexpr` over mcpplibs.os' constants or
 #     states it as mtest's `only{}` / `except{}`; it imports what it uses.
-#   - The system calls a test makes below mcpplibs.os come from xlings.test.support.sys, whose
-#     implementation units (tests/support/src/sys/<system>.cpp, chosen by the manifest per target)
+#   - The system calls a test makes below mcpplibs.os come from luban.testkit.sys, whose
+#     implementation units (base/libs/testkit/src/sys/<system>.cpp, chosen by the manifest per target)
 #     are the only files here that read a system header.
 #
 # Not C++ of the tests: the fixtures (tests/fixtures, tests/e2e/fixtures) and the programs the
@@ -15,9 +15,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|if|ifdef|ifndef|elif|else|endif|define|undef|pragma)\b' \
-          tests luban/tests --include='*.cpp' --include='*.cppm' \
+          tests luban/tests base/libs/testkit --include='*.cpp' --include='*.cppm' \
         | grep -v '^tests/fixtures/' | grep -v '^tests/e2e/fixtures/' | grep -v '^tests/e2e/runtime/' \
-        | grep -vE '^tests/support/src/sys/[a-z]+\.cpp:' || true)"
+        | grep -vE '^base/libs/testkit/src/sys/[a-z]+\.cpp:' || true)"
 bad=0
 while IFS= read -r hit; do
     [[ -n "$hit" ]] || continue
@@ -29,4 +29,4 @@ if [[ "$bad" -gt 0 ]]; then
     echo "test tree lint: FAIL ($bad line(s))"
     exit 1
 fi
-echo "test tree lint: PASS (modules, no preprocessor; system headers only in xlings.test.support.sys)"
+echo "test tree lint: PASS (modules, no preprocessor; system headers only in luban.testkit.sys)"

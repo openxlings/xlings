@@ -4,7 +4,7 @@
 // console port, the console, NAT) without starting it; a binary without the
 // virtualization entitlement (this test) is told exactly that, and nothing
 // else may be wrong. Elsewhere it says it is a Mac's.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import luban.platform;
 import luban.vm.native.vz;
@@ -13,8 +13,8 @@ import mcpplibs.os;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace vz = luban::vm::vz;
 

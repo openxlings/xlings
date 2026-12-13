@@ -3,7 +3,7 @@
 // frame in its picture and says each was shown, takes the consumer's size,
 // role and clipboard -- hands its picture out as PNG, and turns input steps
 // into the events a window gives. openhal.display's names and modes.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import opensal;
 import opensal.wire;
@@ -13,7 +13,7 @@ import openhal.emu;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace emu = openhal::emu;
 namespace hd = openhal::display;
 namespace wire = opensal::wire;

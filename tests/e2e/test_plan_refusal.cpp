@@ -2,7 +2,7 @@
 // architectures, none of them this machine's, refuse the request before
 // anything is downloaded -- every such node of the closure in one report, the
 // names by default, each chain with -v, the list as data for a client.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import xlings.core.config;
@@ -11,8 +11,8 @@ import luban.platform.target;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
 namespace {

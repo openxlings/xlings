@@ -2,8 +2,8 @@
 // directory of its own. Two flat archives (no wrapper directory) installed one
 // after the other used to merge into one shared tree, and a recipe moving
 // `lib/` from beside its archive took the other package's `lib/` with it.
-import xlings.test.support;
-import xlings.test.support.fixture;
+import luban.testkit;
+import luban.testkit.fixture;
 import std;
 import nlohmann.json;
 import luban.sha.sha256;
@@ -13,8 +13,8 @@ import xlings.core.xim.extract;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 

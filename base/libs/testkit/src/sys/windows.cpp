@@ -1,4 +1,4 @@
-// xlings.test.support.sys on Windows: what every system has, written with Win32 and the C
+// luban.testkit.sys on Windows: what every system has, written with Win32 and the C
 // runtime (the manifest selects this unit for Windows only; src/sys.cppm says why).
 module;
 
@@ -6,11 +6,11 @@ module;
 #include <cstdio>
 #include <cstdlib>
 
-module xlings.test.support.sys;
+module luban.testkit.sys;
 
 import std;
 
-namespace xlings::test::sys {
+namespace luban::testkit::sys {
 
 namespace {
 
@@ -191,4 +191,4 @@ run_reply run(const run_request& o) {
     return r;
 }
 
-}  // namespace xlings::test::sys
+}  // namespace luban::testkit::sys

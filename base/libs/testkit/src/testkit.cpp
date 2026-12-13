@@ -1,16 +1,16 @@
-module xlings.test.support;
+module luban.testkit;
 
 import std;
-import xlings.test.support.sys;
+import luban.testkit.sys;
 import mcpplibs.os;
 import mcpplibs.mtest;
 import nlohmann.json;
-import xlings.test.support.index_fixture;
+import luban.testkit.index_fixture;
 
-namespace sys = xlings::test::sys;
+namespace sys = luban::testkit::sys;
 namespace os = mcpplibs::os;
 
-namespace xlings::test {
+namespace luban::testkit {
 
 namespace {
 
@@ -156,7 +156,7 @@ std::optional<std::string> probe_uncached(std::string_view cap) {
         return "network is opt-in (XLINGS_TEST_NETWORK=1); runs are hermetic by default";
     }
     // What is POSIX's to answer: a branch Windows discards, so the POSIX names it uses are not
-    // Windows' to define (xlings.test.support.sys).
+    // Windows' to define (luban.testkit.sys).
     if constexpr (is_windows) {
         return "not available on Windows";
     } else {
@@ -696,9 +696,9 @@ std::string captured_stdout() { return end_capture(1); }
 void capture_stderr() { begin_capture(2); }
 std::string captured_stderr() { return end_capture(2); }
 
-}  // namespace xlings::test
+}  // namespace luban::testkit
 
-namespace xlings::test {
+namespace luban::testkit {
 
 void set_env(const std::string& name, const std::string& value) { sys::set_env(name, value); }
 
@@ -706,4 +706,4 @@ void unset_env(const std::string& name) { sys::unset_env(name); }
 
 int system_exit_code(int raw) { return sys::system_exit_code(raw); }
 
-}  // namespace xlings::test
+}  // namespace luban::testkit

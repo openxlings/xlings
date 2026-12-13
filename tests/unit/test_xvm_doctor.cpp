@@ -51,10 +51,10 @@ import mcpplibs.cmdline;
 
 
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 // These fixtures store absolute payload paths, so there is no `${XLINGS_HOME}`
 // to expand and the home is genuinely irrelevant here. Named rather than
 // written as `{}` at 50 call sites so that "no home" reads as a decision.

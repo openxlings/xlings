@@ -3,7 +3,7 @@
 
 
 import std;
-import xlings.test.support;
+import luban.testkit;
 import nlohmann.json;
 import xlings.core.clipboard;
 import luban.subos.broker;
@@ -16,9 +16,9 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace pol = luban::subos::policy;
 
 UTest Clipboard__ThroughTheTerminalIsOsc52WithBase64{"Clipboard.ThroughTheTerminalIsOsc52WithBase64", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
@@ -62,11 +62,11 @@ UTest Clipboard__TheGrantsAreTheirOwnNeverImpliedAndAPolicyHoldingOneSaysWhichCl
 UTest Clipboard__TheBridgeIsTheToolsNamesInAGrantedSandboxNeverAShim{"Clipboard.TheBridgeIsTheToolsNamesInAGrantedSandboxNeverAShim", tag{"area:subos"}, clause{"SUBOS-CLIPBOARD"}, [] {
     if constexpr (os::is_windows) skip("the bridge lives in a Linux sandbox");
     using xlings::clipboard::bridge_tool;
-    xlings::test::set_env("XLINGS_CLIPBOARD_BRIDGE", "/run/xlings/bin");
+    luban::testkit::set_env("XLINGS_CLIPBOARD_BRIDGE", "/run/xlings/bin");
     expect(eq(bridge_tool("wl-copy"), std::optional<std::string>("wl-copy"))) << "started by name from PATH";
     expect(eq(bridge_tool("/run/xlings/bin/xclip"), std::optional<std::string>("xclip")));
     expect(!static_cast<bool>(bridge_tool("/home/u/.xlings/subos/box/bin/xclip"))) << "a package's shim of the same name";
     expect(!static_cast<bool>(bridge_tool("xlings")));
-    xlings::test::unset_env("XLINGS_CLIPBOARD_BRIDGE");
+    luban::testkit::unset_env("XLINGS_CLIPBOARD_BRIDGE");
     expect(!static_cast<bool>(bridge_tool("wl-copy"))) << "not granted: no bridge";
 }};

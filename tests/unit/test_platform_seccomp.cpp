@@ -5,18 +5,18 @@
 import std;
 import luban.platform;
 
-import xlings.test.support.sys;
+import luban.testkit.sys;
 import mcpplibs.mwrap.libc;
 import mcpplibs.os;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
-namespace px = xlings::test::sys::posix;
-namespace lx = xlings::test::sys::linux;
+namespace px = luban::testkit::sys::posix;
+namespace lx = luban::testkit::sys::linux;
 namespace libc = mcpplibs::mwrap::libc::macros;
-namespace cap = xlings::test::cap;
+namespace cap = luban::testkit::cap;
 
 // Linux only: the filter is a Linux mechanism, and elsewhere there is none; it is written for
 // x86_64 and aarch64.

@@ -8,9 +8,9 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import mcpplibs.mtest;
-import xlings.test.support;
+import luban.testkit;
 using namespace mcpplibs::mtest;
-namespace tk = xlings::test;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 

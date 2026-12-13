@@ -1,6 +1,6 @@
 // A neutral identity's persona (Luban design §C4): made once, then the same;
 // never remade from a file it cannot read.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.subos.home_view;
@@ -10,8 +10,8 @@ import luban.subos.policy;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace persona = luban::subos::persona;
 namespace pol = luban::subos::policy;

@@ -5,7 +5,7 @@
 //
 // XLINGS_INTENT_GOLDEN_WRITE=1 rewrites the golden; a change to it is a
 // change to what a sandbox IS and is reviewed as one.
-import xlings.test.support;
+import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.sha.sha256;
@@ -19,8 +19,8 @@ import xlings.confine;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace pol = luban::subos::policy;
 namespace sp = luban::subos::spec;

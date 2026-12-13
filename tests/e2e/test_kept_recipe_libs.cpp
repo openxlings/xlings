@@ -4,7 +4,7 @@
 // payload an older client kept as `.xpkg.lua` alone is brought forward the
 // first time it is read for a removal; a lib that is nowhere fails the hook
 // that calls it, by name, instead of doing nothing.
-import xlings.test.support;
+import luban.testkit;
 import xlings.test.support.home_contract;
 import std;
 import nlohmann.json;
@@ -13,8 +13,8 @@ import xlings.core.config;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
-namespace cap = xlings::test::cap;
-namespace tk = xlings::test;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace hc = home_contract;
