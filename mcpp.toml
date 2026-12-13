@@ -149,19 +149,19 @@ linkage = "static"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
-luban.elfread = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
-luban.http = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
-luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
+luban.elfread = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
 home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
 ui       = { path = "modules/ui" }
-luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
-luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }      # asking before what cannot be undone
-luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }    # one event model, one journal
-luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
-luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }       # one problem, one object: its text and record
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }      # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }    # one event model, one journal
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }       # one problem, one object: its text and record
 xlings.subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
 # Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
@@ -175,7 +175,7 @@ mcpplibs.cmdline = { version = "0.5.0", features = ["agent-skills"] }
 mcpplibs.mwrap.libarchive = "3.8.7.1"
 # The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
 mcpplibs.mwrap.libc = "17.0.0.1"
-mcpplibs.xpkg = "0.0.70"   # P1-P3: runs, presents, program formats; a declarative recipe is elfpatched
+mcpplibs.xpkg = "0.0.71"   # runs, presents, program formats (0.0.70); fs.chmod on a volume without a mode word (0.0.71)
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1, X1).
@@ -184,9 +184,11 @@ mcpplibs.mtest = "0.11.6"
 # take the C standard library's macros (stdout, errno) from mcpplibs.mwrap.libc (a dependency above);
 # the system calls below mcpplibs.os come from the support's binding module (luban.testkit.sys, D25).
 mcpplibs.os = "0.4.14"
-luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
+luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
 test-support = { path = "tests/support" }
-luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "e331486f8d80ee89e004a78f43ee8ed750f97d10" }
+luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "c89595759fc8648e52226e0bac42d305a2609b69" }
+# The handshake's words (CAPS-HANDSHAKE): openlifa's opencaps, by a commit of its main (D76).
+openlifa.opencaps = { git = "https://github.com/openlifa/opencaps.git", rev = "a2792010b09e4c82aa9f3866f3add26b433ac118" }
 
 # Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the
 # instrumented build is several times slower and only the unit suite runs

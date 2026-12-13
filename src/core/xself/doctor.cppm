@@ -641,6 +641,54 @@ export struct PendingStep {
 };
 export std::vector<PendingStep> upgrade_check();
 
+// ── the parts of doctor.cpp by responsibility (not exported) ─────────
+
+// doctor.cpp: the state, the helpers every part reads.
+std::string join_names_(const std::vector<std::string>& names, std::size_t limit);
+std::string shim_filename_(const std::string& name);
+DoctorState load_state_();
+std::string recoverable_here_(const DoctorState& st, std::string_view recorded);
+bool payload_has_any_executable_(const fs::path& dir);
+bool umbrella_registration_(std::string_view name, const fs::path& payload);
+std::string alias_program_(const std::string& aliasCmd, const std::string& homeStr);
+fs::path audit_payload_dir_(const xim::PackageMatch& match);
+std::optional<xvm::InstallCoordinate> owning_coordinate_(const xvm::VersionDB& db, const std::string& target,
+                                                         const std::string& version, const CoordinateProbe& probe);
+std::string activation_conflict_(const DoctorState& st, const std::string& rootTarget, const std::string& rootVersion);
+std::vector<Finding> detect_subos_manifest_(const xvm::VersionDB& db, const xvm::Workspace& workspace,
+                                            const fs::path& subosDir, const std::string& subosName);
+std::string dangling_payload_key_(const fs::path& target, const fs::path& payloadRoot);
+std::vector<Finding> detect_versions_sources_();
+std::vector<Finding> detect_entry_binary_(const DoctorState& st);
+// Who depends on a package, by the catalog's records (xim::direct_dependents_of as repair.cppm's
+// Dependent: that module has no catalog access by design).
+DependentsProvider dependents_in_(xim::PackageCatalog& catalog);
+// doctor_repair.cpp: the scope, the home layout, the state, the other SubOSes.
+void repair_local_(const DoctorState& st, const Scan& scan, RepairReport& out, bool dryRun = false);
+void repair_home_layout_(const Scan& scan, bool dryRun, RepairReport& out);
+void repair_state_(RepairReport& out);
+void repair_other_subos_(const DoctorState& st, RepairReport& out);
+void repair_other_subos_walk_(const Scan& scan, const std::string& client, bool dryRun, RepairReport& out,
+                              const std::function<void(std::string_view)>& onStep = {});
+// doctor_repair_payloads.cpp: payloads, registrations, host facts, a relocated home.
+void repair_payloads_(const DoctorState& st, const Scan& scan, const CoordinateProbe& probe, bool dryRun,
+                      RepairReport& out, const std::function<void(std::string_view)>& onStep = {},
+                      xim::PackageCatalog* catalogForDependents = nullptr);
+void repair_inactive_(const Scan& scan, const std::string& client, const CommandRunner& run, bool dryRun,
+                      RepairReport& out);
+void repair_host_facts_(const Scan& scan, const std::string& client, const CommandRunner& run, bool dryRun,
+                        RepairReport& out);
+void repair_incomplete_(const Scan& scan, const std::string& client, const CommandRunner& run, bool dryRun,
+                        RepairReport& out, const std::function<void(std::string_view)>& onStep = {});
+void repair_swept_(const Scan& scan, const std::string& client, const CommandRunner& run, bool dryRun,
+                   RepairReport& out, const std::function<void(std::string_view)>& onStep = {},
+                   xim::PackageCatalog* catalogForDependents = nullptr);
+void repair_relocation_(const DoctorState& st, bool dryRun, RepairReport& out);
+void prune_dead_registrations_(const DoctorState& st, const Scan& remaining, RepairReport& out);
+// doctor_render.cpp: the counts and the report.
+Counts count_(const Scan& scan);
+void render_(const Scan& scan, const RepairReport& repair, bool fix, bool dryRun, bool verbose, EventStream& stream);
+
 // ── the command ──────────────────────────────────────────────────────
 
 export int cmd_doctor(EventStream& stream, bool fix,
