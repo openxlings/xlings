@@ -76,7 +76,7 @@ E2E CarrierWsl2__TheImageTurnsInteropAndAutomountOffAndAGrantIsOnlyUnderGrant{"C
     expect(eq(w2::guest_grant(mode), 2));
 }};
 
-E2E CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{"CarrierWsl2.ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere", tag{"area:subos"}, clause{"CARRIER-WSL-LIFECYCLE"}, clause{"PLATFORM-CAPS"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{"CarrierWsl2.ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere", tag{"area:subos"}, clause{"CARRIER-WSL-LIFECYCLE"}, clause{"PLATFORM-CAPS"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("carrier-wsl2");
     const auto wsl = home.root() / "wsl";
     fs::create_directories(wsl);
@@ -215,7 +215,7 @@ E2E CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{"C
 // carrier runs there as `interface subos_command` and its events come back
 // (#724 §4.2): the guest's own error -- not "no error detail" -- a hook log
 // it names, fetched into this home, and a guest that failed without a word.
-E2E CarrierWsl2__AnInterfaceCallThereComesBackAsItsEvents{"CarrierWsl2.AnInterfaceCallThereComesBackAsItsEvents", tag{"area:subos"}, clause{"CARRIER-RELAY-EVENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E CarrierWsl2__AnInterfaceCallThereComesBackAsItsEvents{"CarrierWsl2.AnInterfaceCallThereComesBackAsItsEvents", tag{"area:subos"}, clause{"CARRIER-RELAY-EVENTS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("carrier-wsl2-relay");
     const auto wsl = home.root() / "wsl";
     fs::create_directories(wsl);

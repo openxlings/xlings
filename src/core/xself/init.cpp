@@ -1078,11 +1078,12 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
             return false;
         }
         if (luban::platform::on_posix()) {
-            const auto home_owner = luban::platform::file_ownership(root);
-            const auto entry_owner = luban::platform::file_ownership(entry);
+            // Owners and who this runs as are the host's answers: through the host door.
+            const auto home_owner = luban::subos::door::owner(root);
+            const auto entry_owner = luban::subos::door::owner(entry);
             const auto uid = luban::subos::door::user_ids().uid;
             if (!home_owner || !entry_owner ||
-                (uid != 0 && (home_owner->uid != uid || entry_owner->uid != uid))) {
+                (uid != 0 && (*home_owner != uid || *entry_owner != uid))) {
                 log::error("shared entry activation requires the home owner's authority");
                 return false;
             }

@@ -17,7 +17,7 @@ namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
-E2E SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"SystemUserHome.AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView", tag{"area:subos"}, clause{"SUBOS-READONLY-USER"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"SystemUserHome.AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView", tag{"area:subos"}, clause{"SUBOS-READONLY-USER"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     if (luban::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-home");
@@ -60,7 +60,7 @@ E2E SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"Syste
 // What the system has is every user's: a user asking for it is told so, and
 // nothing is installed into their own home (design 2026-10-19 §27.5;
 // 2026-10-20 §4.3).
-E2E SystemUserHome__WhatTheSystemHasIsNotInstalledAgainForAUser{"SystemUserHome.WhatTheSystemHasIsNotInstalledAgainForAUser", tag{"area:subos"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__WhatTheSystemHasIsNotInstalledAgainForAUser{"SystemUserHome.WhatTheSystemHasIsNotInstalledAgainForAUser", tag{"area:subos"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     if (luban::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-has");
@@ -102,7 +102,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
 // system default has (design 2026-10-20 §4.2; WuXian §13.3, H25): the
 // system's program through the system's shim, not "not installed in this
 // subos"; and self doctor finds nothing wrong with a view that only inherits.
-E2E SystemUserHome__AViewWithNothingOfItsOwnRunsTheSystemDefaults{"SystemUserHome.AViewWithNothingOfItsOwnRunsTheSystemDefaults", tag{"area:subos"}, clause{"SUBOS-USER-VIEW-INHERITS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SystemUserHome__AViewWithNothingOfItsOwnRunsTheSystemDefaults{"SystemUserHome.AViewWithNothingOfItsOwnRunsTheSystemDefaults", tag{"area:subos"}, clause{"SUBOS-USER-VIEW-INHERITS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
     if (luban::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-inherits");

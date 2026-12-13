@@ -115,7 +115,7 @@ E2E InstallFailure__ADependentOfAFailedPackageIsNotRunAndNotBlamed{"InstallFailu
 // into cannot take a new generation -- is a failed install. The rollback put
 // the registrations back; that is not success: no "installed", no hint to
 // switch to a version that is not registered, a nonzero exit (#724 §4.5).
-E2E InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APublishTheRootRefusesIsAFailedInstall", tag{"area:xim"}, clause{"INSTALL-PUBLISH-FAILURE"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
+E2E InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APublishTheRootRefusesIsAFailedInstall", tag{"area:xim"}, clause{"INSTALL-PUBLISH-FAILURE"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, cap::native_xlings, [] {
     auto home = tk::Home::isolated("install-publish-failure");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

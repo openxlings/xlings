@@ -18,7 +18,7 @@ namespace xp = mcpplibs::xpkg;
 namespace protocol = xlings::xim::lua_protocol;
 namespace transport = luban::subos::worker;
 
-E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"LuaWorker.DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects", tag{"area:xim"}, cap::xlings_bin, [] {
+E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"LuaWorker.DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects", tag{"area:xim"}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("lua-worker-protocol");
     const auto recipe = home.root() / "worker.lua";
     tk::write_file(recipe, R"LUA(
@@ -75,7 +75,7 @@ E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"Lua
 // The host door's program starts a worker for an image (session family design S2c): it holds the
 // worker's unit and hands back the exchange, over which a hook runs as over a worker this program
 // started itself.
-E2E LuaWorker__TheHostDoorStartsAWorkerAndHandsBackItsExchange{"LuaWorker.TheHostDoorStartsAWorkerAndHandsBackItsExchange", tag{"area:xim"}, clause{"HOSTDOOR-CONFINE-START"}, cap::xlings_bin, [] {
+E2E LuaWorker__TheHostDoorStartsAWorkerAndHandsBackItsExchange{"LuaWorker.TheHostDoorStartsAWorkerAndHandsBackItsExchange", tag{"area:xim"}, clause{"HOSTDOOR-CONFINE-START"}, cap::xlings_bin, cap::native_xlings, [] {
     if (!mcpplibs::os::channel::available())
         skip((std::ostringstream{} << "no channels on this system").str());
     auto home = tk::Home::isolated("lua-worker-door");

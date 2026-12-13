@@ -6,6 +6,7 @@ import std;
 import mcpplibs.mwrap.libarchive;
 import mcpplibs.mwrap.libc.macros;
 import luban.platform;
+import mcpplibs.os;
 
 using namespace mcpplibs::mwrap::libarchive::macros;
 using mcpplibs::mwrap::libc::macros::LC_CTYPE;
@@ -608,6 +609,17 @@ extract_archive_detailed(const std::filesystem::path& archive,
             auto err = detail_::write_failure_(dst, std::format("finish_entry({})", rebased));
             cleanup();
             return std::unexpected(std::move(err));
+        }
+        // Under an image's loader a mode word is not what the volume stores: libarchive's fchmod
+        // is refused there, and "executable" is the one property it keeps (openkal fs). An
+        // executable entry is made so by that property.
+        if (mcpplibs::os::is_image && entryType == AE_IFREG && hardlink.empty()
+            && (static_cast<unsigned>(::archive_entry_perm(entry)) & 0111u) != 0) {
+            if (auto made = mcpplibs::os::fs::set_executable(rebased, true); !made) {
+                cleanup();
+                return std::unexpected(ExtractError{ExtractErrorKind::LocalWriteFailure,
+                    std::format("{} could not be made executable: {}", rebased, made.error().message())});
+            }
         }
         if (entryType == AE_IFLNK)
             symlinks.push_back(entryPath);

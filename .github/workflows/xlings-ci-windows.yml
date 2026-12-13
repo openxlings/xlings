@@ -318,6 +318,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          OKB_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           bash tools/ci/okb_package.sh fetch target/okb
           bash tools/ci/okb_package.sh door target/okb/xlings-okb

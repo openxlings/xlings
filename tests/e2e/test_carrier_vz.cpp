@@ -31,7 +31,7 @@ E2E CarrierVz__WithoutItsHelperTheCarrierIsRefusedWithTheRoute{"CarrierVz.Withou
     expect(!static_cast<bool>(p.route.empty()));
 }};
 
-E2E CarrierVz__AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper{"CarrierVz.AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper", tag{"area:subos"}, clause{"CARRIER-VZ-LIFECYCLE"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E CarrierVz__AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper{"CarrierVz.AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelper", tag{"area:subos"}, clause{"CARRIER-VZ-LIFECYCLE"}, clause{"CARRIER-GUEST-CURRENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("carrier-vz");
     const auto vms = home.root() / "vz";
     fs::create_directories(vms);

@@ -52,7 +52,7 @@ struct Gate {
 };
 }
 
-E2E PlatformStream__RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks{"PlatformStream.RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks", tag{"area:interface"}, clause{"IFACE-EXEC-STREAM"}, cap::xlings_bin, [] {
+E2E PlatformStream__RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks{"PlatformStream.RealSubosInterfaceFramesEarlyStreamsAndBinaryChunks", tag{"area:interface"}, clause{"IFACE-EXEC-STREAM"}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("interface-stream");
     const auto created = home.xlings({"subos", "new", "box"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();

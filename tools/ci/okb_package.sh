@@ -8,7 +8,8 @@
 #   tools/ci/okb_package.sh door <package-dir>  build this system's xlings-door (apps/door) and place
 #                                               it at libexec/xlings/<os>-<arch>/
 #   tools/ci/okb_package.sh fetch <out-dir>     another lane: the Linux workflow's package for this
-#                                               commit (GITHUB_SHA), waiting until it is attached
+#                                               commit (OKB_COMMIT: a pull request's head, else
+#                                               GITHUB_SHA), waiting until it is attached
 #
 # The launcher `mcpp pack` writes starts the image with the runner and its arguments; xlings
 # dispatches a shim by the name it was started as, so the launcher passes that name (`okrun
@@ -60,11 +61,13 @@ door)
   echo "door: $dir/libexec/xlings/$os-$arch/$exe"
   ;;
 fetch)
-  : "${GITHUB_SHA:?fetch needs GITHUB_SHA}"
+  # A pull request's run is of its merge commit (GITHUB_SHA); the Linux workflow's runs are listed
+  # by the head they were made for.
+  commit="${OKB_COMMIT:-${GITHUB_SHA:?fetch needs OKB_COMMIT or GITHUB_SHA}}"
   mkdir -p "$dir"
   # The Linux workflow builds the package once; its run for this commit attaches it.
   for attempt in $(seq 1 60); do
-    run="$(gh run list --workflow xlings-ci-linux.yml --commit "$GITHUB_SHA" --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
+    run="$(gh run list --workflow xlings-ci-linux.yml --commit "$commit" --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
     if [[ -n "$run" ]] && gh run download "$run" -n xlings-okb -D "$dir" 2>/dev/null; then
       tar -C "$dir" -xzf "$dir/xlings-okb.tar.gz"
       echo "okb package from run $run: $dir/xlings-okb"
@@ -72,7 +75,7 @@ fetch)
     fi
     sleep 30
   done
-  echo "okb_package: the Linux workflow attached no package for $GITHUB_SHA within 30 minutes" >&2
+  echo "okb_package: the Linux workflow attached no package for $commit within 30 minutes" >&2
   exit 1
   ;;
 *) echo "usage: okb_package.sh image|door|fetch <dir>" >&2; exit 2 ;;

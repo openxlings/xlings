@@ -12,7 +12,7 @@ namespace cap = luban::testkit::cap;
 namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 
-E2E IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationDoctor.ReportsEveryBackendItFoundAndWhatTheProbeSaid", tag{"area:subos"}, tag{"medium"}, clause{"DOC-ISOLATION"}, clause{"F10"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationDoctor.ReportsEveryBackendItFoundAndWhatTheProbeSaid", tag{"area:subos"}, tag{"medium"}, clause{"DOC-ISOLATION"}, clause{"F10"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("doctor-iso");
     home.seed_sandbox_backend();
     auto r = home.xlings({"self", "doctor", "--isolation", "--json"});
@@ -58,7 +58,7 @@ E2E IsolationDoctor__ProbesAreCachedPerBootAndTraced{"IsolationDoctor.ProbesAreC
     expect(static_cast<bool>(fs::exists(home.dir() / "state" / "isolation-caps.json")));
 }};
 
-E2E IsolationDoctor__APlatformWithoutTheIsolationSaysSoInOneFormat{"IsolationDoctor.APlatformWithoutTheIsolationSaysSoInOneFormat", tag{"area:subos"}, tag{"medium"}, clause{"PLAT-HINT"}, cap::xlings_bin, [] {
+E2E IsolationDoctor__APlatformWithoutTheIsolationSaysSoInOneFormat{"IsolationDoctor.APlatformWithoutTheIsolationSaysSoInOneFormat", tag{"area:subos"}, tag{"medium"}, clause{"PLAT-HINT"}, cap::xlings_bin, cap::native_xlings, [] {
     if (tk::probe("linux")) {   // a reason it is not Linux: macOS or Windows
         auto home = tk::Home::isolated("plat-hint");
         expect(fatal(eq(home.xlings({"self", "init"}, {}, std::chrono::minutes(3)).exit_code, 0)));

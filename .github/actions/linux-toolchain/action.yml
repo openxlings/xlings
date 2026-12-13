@@ -77,9 +77,9 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.xlings/data/xpkgs
-        key: xlings-deps-${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        key: xlings-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
         restore-keys: |
-          xlings-deps-${{ runner.os }}-
+          xlings-deps-${{ runner.os }}-${{ runner.arch }}-
 
     # Saved by the job that makes what it holds, under its own prefix: jobs
     # sharing one key saved whichever finished first (the release job's, with

@@ -78,7 +78,7 @@ E2E Carrier__ALocalSubosRecordsWhereItRunsAndAForeignCarrierIsRefusedWithItsRout
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/far")));
 }};
 
-E2E Carrier__AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface{"Carrier.AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Carrier__AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface{"Carrier.AnEndpointIsReachedThroughItsLauncherWithTheNdjsonInterface", tag{"area:subos"}, clause{"CARRIER-LOCAL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     // What wsl.exe -d <distro> --exec does for the wsl2 carrier, /usr/bin/env
     // does here: a prefix that runs the command "there", with that home.
     auto home = tk::Home::isolated("carrier-launcher");

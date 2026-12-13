@@ -104,7 +104,7 @@ E2E SubosExec__CpCopiesIntoAndOutOfTheInstancesOwnTreesOnly{"SubosExec.CpCopiesI
 // What the instance planted in its own tree must not steer the owner's copy
 // (docker's CVE-2018-15664 shape): a link is replaced or copied as a link,
 // never written or read through.
-E2E SubosExec__CpNeverFollowsALinkTheInstancePlanted{"SubosExec.CpNeverFollowsALinkTheInstancePlanted", tag{"area:subos"}, tag{"medium"}, clause{"SES-CP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, tag{"proves:isolation"}, clause{"isolation:SES-CP"}, [] {
+E2E SubosExec__CpNeverFollowsALinkTheInstancePlanted{"SubosExec.CpNeverFollowsALinkTheInstancePlanted", tag{"area:subos"}, tag{"medium"}, clause{"SES-CP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, tag{"proves:isolation"}, clause{"isolation:SES-CP"}, cap::native_xlings, [] {
     Box box;
     const auto tmp = box.home.dir() / "subos" / "box" / "tmp";
     const auto victim = box.home.root() / "owner-bashrc";

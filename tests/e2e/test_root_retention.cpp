@@ -25,7 +25,7 @@ fs::path tool_payload(const tk::Home& home) {
 
 }  // namespace
 
-E2E RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt{"RootRetention.RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt{"RootRetention.RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("root-retention");
     auto created = home.xlings({"subos", "new", "box", "--rootfs"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
@@ -58,7 +58,7 @@ E2E RootRetention__RemoveKeepsWhatAnOlderGenerationLinksIntoAndRollbackFindsIt{"
     expect(static_cast<bool>(fs::exists(box / "root/usr/bin/fixture-tool"))) << rolled.transcript();
 }};
 
-E2E RootRetention__PruningTheLastHolderReleasesTheRetainedPayload{"RootRetention.PruningTheLastHolderReleasesTheRetainedPayload", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-GEN-RETAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E RootRetention__PruningTheLastHolderReleasesTheRetainedPayload{"RootRetention.PruningTheLastHolderReleasesTheRetainedPayload", tag{"area:subos"}, clause{"ROOT-GC-ROOT"}, clause{"ROOT-GEN-RETAIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("root-release");
     expect(fatal(eq(home.xlings({"subos", "new", "box", "--rootfs"}).exit_code, 0)));
     const auto box = home.dir() / "subos/box";
@@ -99,7 +99,7 @@ E2E RootRetention__ARootPointerThatNamesNoGenerationPrunesNothing{"RootRetention
     expect(eq(rf::generations(box), before));
 }};
 
-E2E RootGeneration__ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem{"RootGeneration.ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem", tag{"area:subos"}, clause{"ROOT-GEN-DURABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E RootGeneration__ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem{"RootGeneration.ACommitFlushesItsRecordsAndDirectoriesBeforePublishingThem", tag{"area:subos"}, clause{"ROOT-GEN-DURABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("root-durable");
     expect(fatal(eq(home.xlings({"subos", "new", "box", "--rootfs"}).exit_code, 0)));
     auto env = kBox;

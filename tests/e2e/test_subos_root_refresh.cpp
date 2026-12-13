@@ -35,7 +35,7 @@ E2E SubosRootRefresh__MachineLayoutFailureRestoresThePreviousProjection{"SubosRo
     expect(eq(tk::read_file(box / "rootfs/var"), "user data obstructing machine directories"));
 }};
 
-E2E SubosRootRefresh__UseReportsProjectionFailureAndRetryRepairsIt{"SubosRootRefresh.UseReportsProjectionFailureAndRetryRepairsIt", tag{"area:subos"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E SubosRootRefresh__UseReportsProjectionFailureAndRetryRepairsIt{"SubosRootRefresh.UseReportsProjectionFailureAndRetryRepairsIt", tag{"area:subos"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     auto home = tk::Home::isolated("root-refresh");
     auto created = home.xlings({"subos", "new", "box", "--rootfs"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();

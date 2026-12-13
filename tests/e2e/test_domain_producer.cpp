@@ -617,7 +617,7 @@ E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSy
 // -- not the tools judged. Where bwrap makes namespaces the domain's home is
 // initialised (the client's own `self init` runs there, static or not);
 // elsewhere an error says why.
-E2E DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"DomainProducer.ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts", tag{"area:subos"}, tag{"medium"}, clause{"DOM-CHECK-TRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"DomainProducer.ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts", tag{"area:subos"}, tag{"medium"}, clause{"DOM-CHECK-TRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
     auto home = tk::Home::isolated("domain-check");
     const auto primary = home.root() / "primary";

@@ -15,7 +15,7 @@ namespace cap = luban::testkit::cap;
 
 // The door program an image starts (D4): the same answers over the channel at its input as in
 // this process, the SubOS environment's tool verb with them.
-E2E HostDoorHost__TheDoorProgramAnswersOverAChannel{"HostDoorHost.TheDoorProgramAnswersOverAChannel", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, cap::xlings_bin, [] {
+E2E HostDoorHost__TheDoorProgramAnswersOverAChannel{"HostDoorHost.TheDoorProgramAnswersOverAChannel", tag{"area:hostdoor"}, clause{"HOSTDOOR-TRANSPORTS-AGREE"}, cap::xlings_bin, cap::native_xlings, [] {
     if (!os::channel::available()) {
         skip("no channels on this system");
         return;
