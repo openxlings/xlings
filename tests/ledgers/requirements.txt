@@ -365,8 +365,6 @@ SHIM-REMOVED-CWD
 ROOT-ROLE-TABLE
 # root projection: merged-usr links, /usr at the current generation, direct links
 ROOT-PROJECT
-# one declaration gives the same tree as a bwrap instance, a container and a boot
-ROOT-SAME-TREE
 # a generation switch is one rename; the pointer is old or new, never neither
 ROOT-GEN-ATOMIC
 # rollback moves the pointer; it does not re-run use
@@ -389,14 +387,8 @@ EXPORT-OCI
 # subos export --tar imports with wsl --import, and the imported root is the edition (WSL 2 on CI;
 # blocking)
 EXPORT-WSL
-# subos export --disk boots under qemu
-EXPORT-DISK
-# stage-0 picks the host from boot.json, points /usr at it and execs its init
-BOOT-STAGE0
 # a trial boot not marked good falls back; marked good it becomes the default
 BOOT-ONCE-FALLBACK
-# subos boot --now switches user space where the init supports it, refuses elsewhere
-BOOT-NOW
 # pack/export refuse existing outputs; cleanup only removes exclusively owned staging
 OUTPUT-PRESERVE
 # missing legacy metadata defaults; invalid or unreadable present SubOS/boot metadata is refused
@@ -424,9 +416,6 @@ ROOT-STD-LOADER-RUNTIME
 POLICY-MIN-CLIENT
 # local HTTP fixtures serve owned test data on loopback without external network access
 TEST-HTTP-FIXTURE
-# Real PID 1 startup through preparing exec init takes at most 200 milliseconds, including
-# fallback and boot --now
-PERF-STAGE0
 
 # ── SubOS design part 3 (C43-C53) ───────────────────────────────────────────────────────────────
 

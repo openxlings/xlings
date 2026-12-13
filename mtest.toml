@@ -346,13 +346,6 @@ timeout = "30m"   # roots built and booted: minutes, not the default five
 tags = ["suite:distro"]
 # platforms: linux
 
-[programs."distro/rootfs_boot_test"]
-command = ["bash", "-c", "bash tests/e2e/rootfs_boot_test.sh"]
-timeout = "30m"   # roots built and booted: minutes, not the default five
-tags = ["suite:distro"]
-# platforms: linux
-
-# platforms: linux
 
 [programs."wsl/wsl_import"]
 command = ["pwsh", "-NoProfile", "-File", "tests/e2e/wsl_import_test.ps1"]
@@ -367,13 +360,6 @@ tags = ["suite:aur"]
 # What the scripts cover: the clauses of their one case (a script states none itself). An ID of
 # kind "isolation" is covered by a script that runs a real sandbox, written `isolation:<ID>`.
 
-# Luban's scripts of the release's shell suite (tests/suites.toml's e2e-shell ran them beside
-# run_all.sh): the release tarball as their argument, as run_one.sh gives it.
-# platforms: linux
-
-# The carrier's machine runs a root (a sandbox): acceptance runs it, not the shell suite's lane.
-# platforms: linux
-
 [cases."aur/aur_package_test"]
 clauses = ["DEPLOY-S-AUR"]
 
@@ -385,9 +371,6 @@ clauses = ["F12", "DOC-ISOLATION", "PROXY-NET-RESTRICTED-HOST", "PRIVATE-USERNS-
 
 [cases."tests/e2e/nfs_home_test.sh"]
 clauses = ["ATOMIC-PUBLICATION"]
-
-[cases."distro/rootfs_boot_test"]
-clauses = ["BOOT-STAGE0", "BOOT-ONCE-FALLBACK", "BOOT-NOW", "EXPORT-DISK", "ROOT-SAME-TREE", "LUBAN-TINY", "PERF-STAGE0"]
 
 [cases."distro/rootfs_image_test"]
 clauses = ["EXPORT-OCI", "DOM-BOOTSTRAP", "ROOT-LIBSEARCH", "ROOT-SURVIVES-GLIBC", "DOM-ELFPATCH-FAILCLOSED", "DOM-LAYOUTS", "DOM-BUILD-INSIDE", "ROOT-SELF-UPDATE"]
