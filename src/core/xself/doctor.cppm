@@ -450,7 +450,7 @@ struct DoctorState {
     std::optional<xvm::HomeRelocation> relocation;
 };
 
-constexpr std::string_view shim_ext_ = luban::platform::is_windows ? ".exe" : "";
+inline std::string_view shim_ext_() { return luban::platform::exe_suffix(); }
 
 
 // ── detection ────────────────────────────────────────────────────────

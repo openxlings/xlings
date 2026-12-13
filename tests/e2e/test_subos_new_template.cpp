@@ -72,7 +72,7 @@ end
                                     {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+    tk::place_entry(home.dir() / "bin/xlings");
     auto initialized = home.xlings({"self", "init"});
     expect(eq(initialized.exit_code, 0)) << initialized.transcript();
     return home;

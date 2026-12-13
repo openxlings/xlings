@@ -51,7 +51,7 @@ bool ensure_local_repo_link_(const std::filesystem::path& localDir,
         return false;
     }
 
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_windows()) {
         if (!luban::platform::create_directory_link(localDir, sourceDir)) {
             log::error("failed to create directory link: {} -> {}",
                        localDir.string(), sourceDir.string());

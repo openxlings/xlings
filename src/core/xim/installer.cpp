@@ -919,7 +919,7 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus,
                                 const std::string& name) {
     ExtractOptions options;
-    options.copyFileSymlinksWhenUnavailable = luban::platform::is_windows;
+    options.copyFileSymlinksWhenUnavailable = luban::platform::on_windows();
     if (onStatus) {
         options.onProgress = [&onStatus, name](const ExtractProgress& p) {
             const auto fraction = static_cast<float>(p.consumed) / static_cast<float>(p.total);
@@ -1424,7 +1424,7 @@ bool is_archive_(const std::filesystem::path& path) {
 }
 
 std::string detect_arch_() {
-    return std::string(luban::platform::build_arch());
+    return std::string(luban::platform::build().arch);
 }
 
 std::string default_res_server_() {
@@ -2606,7 +2606,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
 // failure is the node's, E_FOREIGN_MACHINE; nothing is registered.
 std::optional<std::string> foreign_machine_(const PlanNode& node, const std::filesystem::path& dataDir,
                                             mcpplibs::xpkg::PackageExecutor& executor, bool useAfterInstall) {
-    if constexpr (!luban::platform::is_linux) return std::nullopt;
+    if (!luban::platform::on_linux()) return std::nullopt;
     const auto payload = node_payload_path(node, dataDir);
     auto registration = normalize_xpkg_registration_plan(
         node, executor.xvm_operations(),
@@ -3305,7 +3305,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // them. A home whose links cannot be made binds by path, as before.
         std::optional<std::string> scopeFamily;
         bool scopeBinding = false;
-        if constexpr (luban::platform::is_linux) {
+        if (luban::platform::on_linux()) {
             if (std::ranges::any_of(node.runtime_deps, [&](const std::string& spec) {
                     const auto* d = detail_::dep_node_for_(plan, node, spec);
                     return d && abi::is_runtime(d->name);
@@ -3392,7 +3392,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     const auto family = provider ? abi::family_of(*provider) : std::nullopt;
                     const auto tag = family ? family->tag
                                    : scopeFamily ? *scopeFamily
-                                   : std::format("linux-{}-glibc", luban::platform::build_arch());
+                                   : std::format("linux-{}-glibc", luban::platform::build().arch);
                     const auto via = abi::dir(Config::paths().homeDir, tag);
                     if (provider && (family || abi::is_cxx_runtime(depNode.name))) {
                         r.libdirs = {via.string()};
@@ -3451,7 +3451,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                         const auto provider = abi::provider_at(dep.name, dep.version, dep.install_dir);
                         const auto family = provider ? abi::family_of(*provider) : std::nullopt;
                         const auto tag = family ? family->tag
-                                       : std::format("linux-{}-glibc", luban::platform::build_arch());
+                                       : std::format("linux-{}-glibc", luban::platform::build().arch);
                         const auto via = abi::dir(Config::paths().homeDir, tag);
                         dep.source = "scope";
                         dep.libdirs = {via.string()};
@@ -4513,7 +4513,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // A toolchain bound through them starts, whether or not anything
         // installed after it had a runtime dep. Inside a root they are its
         // generation's, never switched from here.
-        if constexpr (luban::platform::is_linux) {
+        if (luban::platform::on_linux()) {
             const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
             if (abi::is_runtime(node.name) && !(rootInstance && *rootInstance))
                 if (auto refreshed = abi::refresh(Config::paths().homeDir, std::format("install {}", node.name)))
@@ -5204,7 +5204,7 @@ namespace xlings::xim {
 
 bool patchelf_reachable() {
     namespace fs = std::filesystem;
-    if constexpr (!luban::platform::is_linux) return true;
+    if (!luban::platform::on_linux()) return true;
     std::error_code ec;
     if (fs::exists(Config::paths().binDir / "patchelf", ec)) return true;
     const char* path = std::getenv("PATH");

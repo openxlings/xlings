@@ -440,7 +440,7 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
             std::string cmd = luban::platform::shell_quote(luban::platform::get_executable_path().string());
             for (const auto* a : {"subos", "exec", name.c_str(), "--sandbox", "--"})
                 cmd += " " + luban::platform::shell_quote(a);
-            cmd += luban::platform::is_windows ? " cmd /c exit 0" : " true";
+            cmd += luban::platform::on_windows() ? " cmd /c exit 0" : " true";
             auto [status, output] = luban::platform::run_command_capture(cmd + " 2>&1");
             if (status != 0) {
                 while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();

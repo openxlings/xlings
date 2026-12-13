@@ -150,7 +150,7 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
     // xlings there sends what changes it to the broker instead.
     // Not on Windows: there the holder opens the file without sharing it, so
     // "cannot open" is exactly what a held lock looks like.
-    if constexpr (luban::platform::is_posix) {
+    if (luban::platform::on_posix()) {
         std::ofstream probe(path, std::ios::app);
         if (!probe) {
             const bool inside = utils::get_env_or_default("XLINGS_SUBOS_MODE") == "sandbox";

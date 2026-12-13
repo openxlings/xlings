@@ -162,7 +162,7 @@ bool refers_(const fs::path& path, const fs::path& source, const fs::path& origi
     const auto target = luban::platform::read_symlink(path, ec);
     if (!ec) {
         if (normal_(target.is_absolute() ? target : original.parent_path() / target) == normal_(source)) return true;
-        if constexpr (!luban::platform::is_windows) return false;
+        if (!luban::platform::on_windows()) return false;
     }
     if (normal_(source) == original) return false;
     ec.clear();
@@ -218,7 +218,7 @@ std::expected<std::vector<fs::path>, std::string> entries_(const fs::path& path)
 std::expected<bool, std::string> link_(const fs::path& source, const fs::path& destination) {
     std::error_code ec;
     if (fs::is_directory(source, ec)) {
-        if constexpr (luban::platform::is_windows) {
+        if (luban::platform::on_windows()) {
             if (!luban::platform::create_directory_link(destination.string(), source.string()))
                 return std::unexpected("cannot create directory link " + destination.string());
         } else fs::create_symlink(source, destination, ec);
@@ -229,7 +229,7 @@ std::expected<bool, std::string> link_(const fs::path& source, const fs::path& d
     if (!placed)
         return std::unexpected(std::format("{}: cannot place {}: {}", destination.string(), source.string(), placed.error()));
     if (placed->copied) log::debug("[xvm] copied {} ({})", source.string(), placed->why);
-    return placed->copied || luban::platform::is_windows;
+    return placed->copied || luban::platform::on_windows();
 }
 std::expected<fs::path, std::string> scratch_(const fs::path& directory) {
     std::random_device random;

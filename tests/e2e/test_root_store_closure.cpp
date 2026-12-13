@@ -114,8 +114,7 @@ struct RunningView {
                           {{"name", "fixture"}, {"url", fixture.string()}, {"source", "git"}}})}};
         tk::write_file(home.dir() / ".xlings.json", config.dump());
         fs::create_directories(home.dir() / "bin");
-        fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings",
-                      fs::copy_options::overwrite_existing);
+        tk::place_entry(home.dir() / "bin/xlings");
         const auto initialized = home.xlings({"self", "init"});
         if (initialized.exit_code != 0)
             throw std::runtime_error(initialized.transcript());

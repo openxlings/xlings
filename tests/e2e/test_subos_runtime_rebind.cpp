@@ -79,7 +79,7 @@ E2E SubosRuntimeRebind__TheDeclarationAndTheActiveVersionMoveTogether{"SubosRunt
             {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // The store holds both; the SubOS declares and runs 2.44.3.

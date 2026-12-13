@@ -55,7 +55,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
                                     {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+    tk::place_entry(home.dir() / "bin/xlings");
     auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     const auto before = tk::read_file(home.dir() / ".xlings.json");
@@ -465,7 +465,7 @@ E2E DomainProducer__AHostCountsItsSystemsAndASystemDoesNotListItsSiblings{"Domai
                                     {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+    tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     for (const auto* name : {"sys-a", "sys-b"}) {
         auto made = home.xlings({"subos", "new", name, "--rootfs", "--domain", "/xlings", "--from", "fixture:domain-base@1.0.0"});
@@ -582,7 +582,7 @@ E2E DomainProducer__TwoSystemsOnTwoRuntimesShareOnePayload{"DomainProducer.TwoSy
                                     {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+    tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     for (const auto* v : {"1", "2"}) {
         auto made = home.xlings({"subos", "new", std::format("sys-{}", v), "--rootfs", "--domain", "/xlings",
@@ -627,7 +627,7 @@ E2E DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"Dom
         {"index_repos", Json::array({{{"name", "xim"}, {"url", primary.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+    tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     expect(eq(home.xlings({"subos", "__domain-check"}).exit_code, 2)) << "which domain";
 

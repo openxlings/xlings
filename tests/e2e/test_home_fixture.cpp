@@ -21,7 +21,7 @@ E2E HttpFixture__DefaultHomeInitializesAndInstallsThroughItsOwnedLoopbackMirror{
     expect(eq(config["index_repos"][0]["source"], "git"));
     const auto entry = home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings");
     fs::create_directories(entry.parent_path());
-    fs::copy_file(tk::xlings_binary(), entry);
+    tk::place_entry(entry);
     const auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     const auto installed = home.xlings({"install", "xim:fixture-data@1.0.0", "-y"});

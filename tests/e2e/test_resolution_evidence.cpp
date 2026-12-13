@@ -45,8 +45,7 @@ E2E ResolutionEvidence__FreshLeafAndExplicitMigrationAreCheckedBeforeSuccess{"Re
     )LUA");
     tk::write_file(home.dir() / ".xlings.json", local_indexes(repo).dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(),
-                  home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     const auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     const auto installed = home.xlings({"install", "fixture:resolution-leaf@1.0.0", "-y"});
@@ -102,7 +101,7 @@ E2E EntryActivationE2E__ARecipeCannotClaimTheSharedEntryInAFreshHome{"EntryActiv
     tk::write_file(home.dir() / ".xlings.json", local_indexes(repo).dump());
     const auto entry = home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings");
     fs::create_directories(entry.parent_path());
-    fs::copy_file(tk::xlings_binary(), entry);
+    tk::place_entry(entry);
     const auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     const auto before = luban::sha256::hex_file(entry);
@@ -167,7 +166,7 @@ E2E HomeLayerInstall__BorrowedPayloadUsesTheCurrentScopeAndAReadonlyWorker{"Home
         local_indexes(repo).dump());
     const auto entry = user.dir() / "bin/xlings";
     fs::create_directories(entry.parent_path());
-    fs::copy_file(tk::xlings_binary(), entry);
+    tk::place_entry(entry);
     const std::map<std::string, std::string> layer_environment = {
         {"XLINGS_SYSTEM_LAYER", system.generic_string()}};
     expect(fatal(!static_cast<bool>(fs::exists(forbidden))));
@@ -218,7 +217,7 @@ E2E InstallerMaterialization__AUserFileRefusesTheWholeRegistrationBeforeMetadata
         local_indexes(repo).dump());
     const auto entry = home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings");
     fs::create_directories(entry.parent_path());
-    fs::copy_file(tk::xlings_binary(), entry);
+    tk::place_entry(entry);
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto sentinel = home.dir() / "subos/default/usr/share/collision";
     tk::write_file(sentinel, "user-owned content");

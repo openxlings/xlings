@@ -51,7 +51,7 @@ std::expected<fs::path, std::string> download_linux_build(const fs::path& home) 
     auto pkg = catalog.load_package(*match);
     if (!pkg) return std::unexpected(pkg.error());
     // A Mac's arm64 is Linux's aarch64.
-    const auto arch = std::string(luban::platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build_arch());
+    const auto arch = std::string(luban::platform::build().arch) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build().arch);
     auto resource = xim::detail_::resolve_download_resource_(pkg->xpm, "xlings", match->version, "linux", arch,
                                                              Config::mirror());
     if (!resource) return std::unexpected("xim:xlings@" + match->version + " linux/" + arch + ": " + resource.error());
@@ -91,7 +91,7 @@ std::expected<fs::path, std::string> linux_kernel(const fs::path& home) {
     if (auto found = find()) return *found;
     auto pkg = catalog.load_package(*match);
     if (!pkg) return std::unexpected(pkg.error());
-    const auto arch = std::string(luban::platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build_arch());
+    const auto arch = std::string(luban::platform::build().arch) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build().arch);
     auto resource = xim::detail_::resolve_download_resource_(pkg->xpm, "linux-kernel-virt", match->version, "linux", arch,
                                                              Config::mirror());
     if (!resource) return std::unexpected("xim:linux-kernel-virt@" + match->version + " linux/" + arch + ": " + resource.error());
@@ -127,7 +127,7 @@ std::expected<fs::path, std::string> guest_program_(const fs::path& home, const 
     if (auto found = find()) return *found;
     auto pkg = catalog.load_package(*match);
     if (!pkg) return std::unexpected(pkg.error());
-    const auto arch = std::string(luban::platform::build_arch()) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build_arch());
+    const auto arch = std::string(luban::platform::build().arch) == "arm64" ? std::string("aarch64") : std::string(luban::platform::build().arch);
     auto resource = xim::detail_::resolve_download_resource_(pkg->xpm, package, match->version, "linux", arch,
                                                              Config::mirror());
     if (!resource) return std::unexpected("xim:" + package + "@" + match->version + " linux/" + arch + ": " + resource.error());

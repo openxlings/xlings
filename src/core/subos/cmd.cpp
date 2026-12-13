@@ -588,7 +588,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
         // Ctrl-C reaches only its own program (each has a terminal of the
         // session's). The session ends a moment after its last terminal.
         bool started = false;
-        if (!luban::platform::is_windows && cmd.empty() && luban::platform::stdin_is_terminal() && !luban::subos::session::find(home_view(), name)) {
+        if (!luban::platform::on_windows() && cmd.empty() && luban::platform::stdin_is_terminal() && !luban::subos::session::find(home_view(), name)) {
             auto rc = sandbox::enter(name, stream, sandbox::EnterOptions{
                 .backend = sandbox_backend, .gpu = gpu, .env = declared_env_(name), .ttl = luban::subos::session::kPeerIdleSeconds,
                 .detached = true, .announce = false, .preset = preset, .overrides = overrides, .persist = persisted});
@@ -812,7 +812,7 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
         // live mount and erase the image's contents before EBUSY surfaces.
         // Detect and umount first.
         auto mountpoint = dir / ".mountpoint";
-        if (luban::platform::is_linux && fs::exists(mountpoint)
+        if (luban::platform::on_linux() && fs::exists(mountpoint)
             && sandbox::is_mounted_(mountpoint))
         {
             if (sandbox::unmount_image_(mountpoint) != 0) {
@@ -1701,7 +1701,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // later command would.
         // Wherever there is a session host (Linux, macOS); on Windows --keep /
         // --ttl change nothing and the shell below is the whole entry.
-        if (!luban::platform::is_windows && sandbox && !no_keep && (keep_forever || ttl_sec > 0)
+        if (!luban::platform::on_windows() && sandbox && !no_keep && (keep_forever || ttl_sec > 0)
             && !luban::subos::session::find(home_view(), name)) {
             if (auto rc = use_detail_::prepare_entry_(name, stream); rc != 0) return rc;
             use_detail_::apply_subos_env_(name);

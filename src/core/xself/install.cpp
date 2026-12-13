@@ -161,11 +161,11 @@ bool is_under_temp_dir(const fs::path& p) {
     if (s.find("xlings-install") != std::string::npos) return true;
     if (s.find("/tmp/") == 0 || s.find("/tmp") == 0) return true;
     // macOS: /var/folders/... is system temp; canonical paths may use /private/var
-    if (luban::platform::is_macos && (s.find("/var/folders/") != std::string::npos ||
+    if (luban::platform::on_macos() && (s.find("/var/folders/") != std::string::npos ||
                                s.find("/private/var/folders/") != std::string::npos))
         return true;
     // Windows: match path segments /Temp/ or /Tmp/ (GetTempPath uses these)
-    if (luban::platform::is_windows && (s.find("/Temp/") != std::string::npos || s.find("/Tmp/") != std::string::npos ||
+    if (luban::platform::on_windows() && (s.find("/Temp/") != std::string::npos || s.find("/Tmp/") != std::string::npos ||
                                  s.find("/temp/") != std::string::npos || s.find("/tmp/") != std::string::npos))
         return true;
     for (const char* env : {"TMPDIR", "TEMP", "TMP", "RUNNER_TEMP"}) {
@@ -176,7 +176,7 @@ bool is_under_temp_dir(const fs::path& p) {
             if (prefixSlash.back() != '/') prefixSlash += '/';
             if (s.starts_with(prefixSlash) || s == prefix) return true;
             // macOS: /var resolves to /private/var; canonical paths may have /private prefix
-            if (luban::platform::is_macos && prefix.starts_with("/var/") && s.starts_with("/private" + prefixSlash))
+            if (luban::platform::on_macos() && prefix.starts_with("/var/") && s.starts_with("/private" + prefixSlash))
                 return true;
         }
     }
@@ -221,7 +221,7 @@ fs::path detect_existing_home() {
         return absolute.lexically_normal();
     }
     auto [rc, out] = luban::platform::run_command_capture(
-        luban::platform::is_windows ? "where xlings 2>nul" : "command -v xlings 2>/dev/null");
+        luban::platform::on_windows() ? "where xlings 2>nul" : "command -v xlings 2>/dev/null");
     (void)rc;
     // "where"/"command -v" may return multiple lines; use first valid path
     auto lines = utils::split_string(out, '\n');
@@ -279,7 +279,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
     fs::path rcHome(luban::subos::door::target_home());
 
     std::vector<fs::path> profiles;
-    if constexpr (luban::platform::is_macos) {
+    if (luban::platform::on_macos()) {
         profiles = {
             rcHome / ".zshrc",
             rcHome / ".bashrc",
@@ -443,7 +443,7 @@ void setup_windows_profiles_(const fs::path& homeDir) {
 }
 
 void setup_shell_profiles(const fs::path& homeDir) {
-    if constexpr (luban::platform::is_windows) setup_windows_profiles_(homeDir);
+    if (luban::platform::on_windows()) setup_windows_profiles_(homeDir);
     else setup_posix_profiles_(homeDir);
 }
 
@@ -966,7 +966,7 @@ int cmd_install(EventStream& stream) {
             log::warn("[xlings:self] verification failed");
     }
 
-    if (luban::platform::is_linux && fs::exists(verifyBin)) {
+    if (luban::platform::on_linux() && fs::exists(verifyBin)) {
         luban::platform::set_env_variable("XLINGS_HOME", targetHome.string());
         auto binDir = (luban::subos::HomeView{targetHome}.instance("current") / "bin").string();
         auto existingPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
@@ -989,7 +989,7 @@ int cmd_install(EventStream& stream) {
     std::println("\n[xlings:self] install: {} ({}) - ok", targetHome.string(), pkgVersion);
     std::println("");
     std::println("  run 'xlings -h' to get started");
-    if constexpr (luban::platform::is_posix) std::println("  restart shell or: source ~/.bashrc");
+    if (luban::platform::on_posix()) std::println("  restart shell or: source ~/.bashrc");
     else std::println("  restart terminal to refresh PATH");
     std::println("");
     return 0;

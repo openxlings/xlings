@@ -6,6 +6,7 @@ import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
 import luban.platform;
+import mcpplibs.os;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.errors;
@@ -29,7 +30,7 @@ namespace xlings::xvm {
 
 std::expected<std::string, std::string> root_compiler_alias(std::string alias,
     const VData& data, const std::filesystem::path& scope, const std::filesystem::path& root) {
-    if constexpr (!luban::platform::is_linux) return alias;
+    if (!luban::platform::on_linux()) return alias;
     if (!data.bindingGroup || data.bindingGroup->provider != "xim:gcc"
         || data.bindingGroup->rootTarget != "xim-gnu-gcc") return alias;
     const auto end = alias.find_first_of(" \t");
@@ -327,7 +328,7 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
 std::span<const std::string_view> executable_extensions_() {
     static constexpr std::string_view kWin[]   = {"", ".exe", ".bat", ".cmd"};
     static constexpr std::string_view kPosix[] = {""};
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_windows()) {
         return std::span<const std::string_view>{kWin};
     } else {
         return std::span<const std::string_view>{kPosix};
@@ -394,7 +395,7 @@ std::filesystem::path resolve_executable(const std::string& program_name,
     auto candidate2 = base / "bin" / program_name;
     if (fs::exists(candidate2)) return candidate2;
 
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_windows()) {
         // Windows: try .exe / .bat / .cmd (bare name already tried above)
         constexpr std::string_view win_exts[] = {".exe", ".bat", ".cmd"};
         for (auto ext : win_exts) {
@@ -723,15 +724,23 @@ int run_windows_(std::vector<std::string> args) {
     return luban::platform::run_argv(args);   // a script's arguments are held to cmd's rule there
 }
 
+// The shim becomes the program it routes to, keeping its process (POSIX). An image cannot replace
+// itself with another program: it runs the program and passes its status on, as Windows does.
+int become_or_run_(const std::vector<std::string>& args, std::string_view shown, int failed) {
+    if constexpr (mcpplibs::os::is_image) return luban::platform::run_argv(args);
+    (void)luban::platform::become(args);
+    // Returned: the exec failed.
+    log::error("xlings: failed to exec '{}'", shown);
+    return failed;
+}
+
 int exec_host_program_(const std::filesystem::path& host,
                        int argc, char* argv[]) {
     auto hostStr = host.string();
     std::vector<std::string> args{hostStr};
     for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-    if constexpr (luban::platform::is_posix) {
-        (void)luban::platform::become(args);
-        log::error("xlings: failed to exec '{}'", hostStr);
-        return 127;
+    if (luban::platform::on_posix()) {
+        return become_or_run_(args, hostStr, 127);
     } else {
         return run_windows_(args);
     }
@@ -1385,7 +1394,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // shell (design part 2 §2.4 G2, SHIM-NO-SHELL). Anything the shell
         // would interpret -- a variable, a quote, a pipe -- still goes
         // through it, as before.
-        if constexpr (luban::platform::is_posix) {
+        if (luban::platform::on_posix()) {
             if (alias_cmd.find_first_of("$`'\"\\|;&<>()*?[]{}~#\n") == std::string::npos) {
                 std::vector<std::string> words;
                 std::istringstream in(alias_cmd);
@@ -1396,9 +1405,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                         std::vector<std::string> args{exe.string()};
                         args.insert(args.end(), words.begin() + 1, words.end());
                         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-                        (void)luban::platform::become(args);
-                        log::error("xlings: failed to exec '{}'", exe.string());
-                        return 127;
+                        return become_or_run_(args, exe.string(), 127);
                     }
                 }
             }
@@ -1407,18 +1414,16 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // An alias that is plain words runs as argv, replacing this process --
         // no shell, which a Luban root may not have (Luban design §A4). Shell
         // syntax in it (the recipe asked for a shell) goes through one.
-        if constexpr (luban::platform::is_posix) {
+        if (luban::platform::on_posix()) {
             if (auto words = luban::platform::split_plain_words(alias_cmd)) {
                 for (int i = 1; i < argc; ++i) words->emplace_back(argv[i]);
-                (void)luban::platform::become(*words);
-                log::error("xlings: failed to exec '{}'", words->front());
-                return 127;
+                return become_or_run_(*words, words->front(), 127);
             }
         }
         // Windows: an alias without cmd.exe syntax whose first word is this
         // payload's program runs directly, as on POSIX above. White space
         // separates its words; a backslash is a path's, not an escape.
-        if constexpr (luban::platform::is_windows) {
+        if (luban::platform::on_windows()) {
             if (alias_cmd.find_first_of("\"%^&|<>()!\r\n") == std::string::npos) {
                 std::vector<std::string> words;
                 std::istringstream in(alias_cmd);
@@ -1438,7 +1443,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // arguments appended to it pass through that shell's parser; on
         // Windows one it would read as syntax is refused, not rewritten.
         std::vector<std::string> appended(argv + 1, argv + argc);
-        if constexpr (luban::platform::is_windows) {
+        if (luban::platform::on_windows()) {
             if (auto problem = luban::platform::command_interpreter_problem(appended); !problem.empty()) {
                 log::error("xlings: {}; the alias of '{}' runs through cmd.exe", problem, program_name);
                 return 126;
@@ -1464,7 +1469,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     //
     // ELF and PT_INTERP are a Linux concern; macOS has no `ldd` and Windows
     // has no loader to hand the file to.
-    if constexpr (luban::platform::is_linux) {
+    if (luban::platform::on_linux()) {
         if (program_name == "ldd") {
             if (auto d = ldd_delegation_(argc, argv)) {
                 for (const auto& [name, value] : d->env) {
@@ -1510,14 +1515,10 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // Increment shim depth before exec so child processes see it
     luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 
-    if constexpr (luban::platform::is_posix) {
+    if (luban::platform::on_posix()) {
         std::vector<std::string> args{exe_path.string()};
         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-        (void)luban::platform::become(args);
-        // Returned: the exec failed.
-        log::error("xlings: failed to exec '{}'",
-                   Config::display_path(exe_path));
-        return 1;
+        return become_or_run_(args, Config::display_path(exe_path), 1);
     } else {
         std::vector<std::string> args{exe_path.string()};
         for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);

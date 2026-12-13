@@ -70,8 +70,7 @@ tk::Home seeded_home(std::string_view name, const std::function<void(const fs::p
     recipes(repo);
     tk::write_file(home.dir() / ".xlings.json", fixture_indexes(repo).dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(),
-                  home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     expect(eq(home.xlings({"self", "init"}).exit_code, 0));
     return home;
 }

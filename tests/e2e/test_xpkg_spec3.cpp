@@ -137,8 +137,7 @@ void init_home_(const tk::Home& home, const Fixture& f) {
             {{"name", "fixture"}, {"url", f.index.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"),
-                  fs::copy_options::overwrite_existing);
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     const auto init = home.xlings({"self", "init"});
     expect(fatal(eq(init.exit_code, 0))) << init.transcript();
 }

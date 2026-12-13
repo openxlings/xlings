@@ -80,8 +80,8 @@ bool home_dir_safe_to_remove_(const fs::path& home) {
 // the directory we're about to delete. Returns the path it moved to.
 fs::path chdir_to_safe_() {
     std::error_code ec;
-    fs::path safe = luban::platform::is_windows ? "C:\\" : "/";
-    if (auto* tmp = std::getenv(luban::platform::is_windows ? "TEMP" : "TMPDIR")) safe = tmp;
+    fs::path safe = luban::platform::on_windows() ? "C:\\" : "/";
+    if (auto* tmp = std::getenv(luban::platform::on_windows() ? "TEMP" : "TMPDIR")) safe = tmp;
     fs::current_path(safe, ec);
     return safe;
 }
@@ -192,7 +192,7 @@ std::vector<fs::path> hooked_startup_files_(const fs::path& userHome) {
     // Not a fixed path under the home: each PowerShell host reports its own
     // $PROFILE, and OneDrive folder redirection can move both. Same probe
     // install used to find them.
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_windows()) {
         for (const auto& p : shell_profile::probe_hosts(
                  shell_profile::kPowerShellHosts,
                  [](const std::string& cmd) {
@@ -293,7 +293,7 @@ int cmd_uninstall(UninstallOpts opts) {
     log::debug("self uninstall: chdir → {}", safe.string());
 
     // Displace the running xlings.exe before bulk-removing the home tree.
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_windows()) {
         auto xlingsExe = home / "bin" / "xlings.exe";
         if (!windows_self_displace_(xlingsExe)) {
             log::error("self uninstall: failed to displace running xlings.exe; aborting");
@@ -374,7 +374,7 @@ int cmd_uninstall(UninstallOpts opts) {
     } else {
         log::println("xlings uninstalled. {} removed.", home.string());
     }
-    if constexpr (luban::platform::is_windows)
+    if (luban::platform::on_windows())
         log::println("the launcher binary will be cleaned up on next system restart.");
     return 0;
 }

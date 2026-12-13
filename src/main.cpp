@@ -17,12 +17,32 @@ import luban.subos.carrier.wsl2;
 import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
+import mcpplibs.os;
+import luban.subos.door;
 // Cross-version compat shims (alias migrations, profile auto-upgrade).
 // See compact/xself.cppm — each compat lives in its own version sub-namespace.
 import xlings.core.xself.compat;
 
 
+namespace {
+// An image's host door is the native program its package carries for the system the image runs
+// on: <package>/libexec/xlings/<system>-<arch>/xlings-door (convergence D79). The image is at
+// <package>/lib/<arch>/xlings.oke. A native build answers in this process and names none.
+void name_the_door() {
+    namespace os = mcpplibs::os;
+    if constexpr (os::is_image) {
+        auto image = os::env::image();
+        if (!image) return;
+        const auto package = image->parent_path().parent_path().parent_path();
+        luban::subos::door::use_program(
+            package / "libexec" / "xlings" / std::format("{}-{}", os::name(os::host()), os::name(os::ARCH))
+            / std::format("xlings-door{}", os::conventions().exe_suffix));
+    }
+}
+}  // namespace
+
 int main(int argc, char* argv[]) {
+    name_the_door();
     // net=nat's namespace holder: first, while this program has one thread (session.cppm).
     if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
         std::vector<std::string> args(argv + 2, argv + argc);

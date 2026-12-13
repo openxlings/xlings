@@ -59,7 +59,7 @@ Mode infer_mode(const fs::path& home, Source source) {
     if (home.lexically_normal() == user_default.lexically_normal()) return Mode::User;
     // Where distributions install shared software. A home there that this
     // user cannot write is a system install whatever it was called.
-    if constexpr (luban::platform::is_posix) {
+    if (luban::platform::on_posix()) {
         for (auto prefix : {"/usr", "/opt", "/var/lib"}) {
             if (path_is_under(home, prefix)) return Mode::System;
         }
@@ -76,7 +76,7 @@ Entry describe_entry(const fs::path& exe, const fs::path& home) {
     // Root's file where packages install, outside the home, is a package's
     // whoever runs it: its package manager replaces it, and nothing else
     // should. Both conditions: root's own build in a work tree is not one.
-    if constexpr (luban::platform::is_posix) {
+    if (luban::platform::on_posix()) {
         const bool packaged = std::ranges::any_of(
             std::array{"/usr", "/opt", "/bin", "/sbin", "/snap"},
             [&](const char* prefix) { return path_is_under(exe, prefix); });
@@ -102,7 +102,7 @@ fs::path program_data() {
 
 fs::path system_config_path() {
     if (auto v = env_or_empty("XLINGS_SYSTEM_CONFIG"); !v.empty()) return v;
-    if constexpr (luban::platform::is_windows) return program_data() / "xlings" / "config.json";
+    if (luban::platform::on_windows()) return program_data() / "xlings" / "config.json";
     else return "/etc/xlings/config.json";
 }
 
@@ -182,7 +182,7 @@ std::expected<std::optional<fs::path>, std::string> read_system_layer() {
         if (const auto record = luban::subos::situation::root_record(); record && fs::equivalent(record->home, layer, ec))
             return std::optional<fs::path>{fs::canonical(layer, ec)};
     if (layer.empty()) {
-        if constexpr (luban::platform::is_windows) layer = program_data() / "xlings" / "home";
+        if (luban::platform::on_windows()) layer = program_data() / "xlings" / "home";
         else layer = "/xlings";
     }
     auto shared = shares_store(layer);

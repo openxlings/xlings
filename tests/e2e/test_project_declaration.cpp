@@ -48,7 +48,7 @@ tk::Home home_(std::string_view name) {
     config["index_repos"] = Json::array({{{"name", "xim"}, {"url", index.generic_string()}, {"source", "git"}}});
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings", fs::copy_options::overwrite_existing);
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     return home;
 }

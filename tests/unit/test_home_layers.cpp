@@ -247,7 +247,7 @@ UTest HomeLayers__UseMaterializesTheFullBorrowedClosureWithoutCopyingConfiguredS
     Layer layer(isolated.root() / "system");
     const auto sourceConfig = tk::read_file(layer.home / ".xlings.json");
     fs::create_directories(isolated.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), isolated.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    tk::place_entry(isolated.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     const auto primary = isolated.root() / "empty-index";
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     fs::create_directories(primary / "pkgs");

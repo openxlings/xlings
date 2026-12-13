@@ -72,7 +72,7 @@ tk::Home fixture_home(std::string_view name, std::vector<std::string> packages, 
             {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     if (init) expect(eq(home.xlings({"self", "init"}).exit_code, 0));
     return home;
 }

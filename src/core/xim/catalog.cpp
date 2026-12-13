@@ -396,7 +396,7 @@ resolve_local_coordinate(const PackageCatalog& catalog,
                          std::string_view coordinate) {
     if (!catalog.is_loaded() || coordinate.empty()) return std::nullopt;
     auto resolved = catalog.resolve_target(
-        std::string(coordinate), std::string(luban::platform::build_os()));
+        std::string(coordinate), std::string(luban::platform::build().os));
     if (!resolved) return std::nullopt;
     return std::move(*resolved);
 }

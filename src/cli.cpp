@@ -1,6 +1,7 @@
 module xlings.cli;
 
 import xlings.core.xim.lua_boundary;
+import luban.subos.door.worker;
 import xlings.core.xim.hook_context;
 import std;
 import ftxui;
@@ -2015,7 +2016,7 @@ int dispatch_(int argc, char* argv[]) {
             EventStream stream;
             auto provider = luban::hostdoor::host::provider();
             luban::subos::door::add_environment_verbs(provider, subos::make_ports(stream));
-            xim::lua_boundary::add_door_verbs(provider);
+            luban::subos::door::worker::add_door_verbs(provider);
             provider.serve(*channel);
             return 0;
         }
@@ -3103,9 +3104,9 @@ int run_guarded_(int argc, char* argv[]) {
         // defect (design mcpp 2026-10-16 §14 X6): on Windows without
         // LongPathsEnabled every path is limited to 259 characters.
         const auto longest = std::max(e.path1().native().size(), e.path2().native().size());
-        if (e.code() == std::errc::filename_too_long || (luban::platform::is_windows && longest >= 260)) {
+        if (e.code() == std::errc::filename_too_long || (luban::platform::on_windows() && longest >= 260)) {
             log::error("  the path is too long ({} characters) for this system", longest);
-            log::error("  hint: {}", luban::platform::is_windows
+            log::error("  hint: {}", luban::platform::on_windows()
                 ? "enable long paths (HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem LongPathsEnabled = 1), "
                   "or use a shorter XLINGS_HOME"
                 : "use a shorter XLINGS_HOME");

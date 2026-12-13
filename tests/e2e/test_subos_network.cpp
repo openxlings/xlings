@@ -215,7 +215,7 @@ E2E SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.NatAs
         // name. Outside the home's bin, which is the home's own entry.
         const auto bin = box.home.root() / "under-test" / "xlings";
         fs::create_directories(bin.parent_path());
-        fs::copy_file(tk::xlings_binary(), bin, fs::copy_options::overwrite_existing);
+        tk::place_entry(bin);
         const auto sudo = [&](std::vector<std::string> argv) {
             tk::RunOptions o;
             o.argv = {"sudo", "-n"};

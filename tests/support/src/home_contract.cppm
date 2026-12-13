@@ -87,7 +87,7 @@ tk::Home seeded(std::string_view name, const std::map<std::string, std::string>&
     config["index_repos"] = Json::array({repo});
     tk::write_file(home.dir() / ".xlings.json", config.dump(2));
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     const auto init = home.xlings({"self", "init"});
     expect(eq(init.exit_code, 0)) << init.transcript();
     tk::write_file(home.dir() / "data" / "xim-index-repos" / "xim-indexrepos.json", "{}\n");

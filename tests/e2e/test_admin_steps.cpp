@@ -45,7 +45,7 @@ E2E AdminSteps__AnInstallNobodyCanAnswerFinishesAndKeepsWhatNeedsRoot{"AdminStep
                                                 {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+    tk::place_entry(home.dir() / "bin/xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // Nobody to ask (agent mode): installed, nothing run, the step kept and said.

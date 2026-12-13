@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# xlings as an ok package (convergence design D78-D80): the images of both architectures, built once
+# on Linux, and each system's host door beside them. A lane runs the e2e cases with the package's
+# launcher as the program under test and the runner okrun on PATH.
+#
+#   tools/ci/okb_package.sh image <out-dir>     build the images (x86_64, aarch64) and pack them:
+#                                               <out-dir>/xlings-okb.tar.gz, the package's directory
+#   tools/ci/okb_package.sh door <package-dir>  build this system's xlings-door (apps/door) and place
+#                                               it at libexec/xlings/<os>-<arch>/
+#   tools/ci/okb_package.sh fetch <out-dir>     another lane: the Linux workflow's package for this
+#                                               commit (GITHUB_SHA), waiting until it is attached
+#
+# The launcher `mcpp pack` writes starts the image with the runner and its arguments; xlings
+# dispatches a shim by the name it was started as, so the launcher passes that name (`okrun
+# --argv0`). mcpp's launcher does not yet (an issue of mcpp's, xlings#741); this adds it.
+set -euo pipefail
+cmd="${1:?usage: okb_package.sh image|door|fetch <dir>}"
+dir="${2:?usage: okb_package.sh image|door|fetch <dir>}"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+
+case "$cmd" in
+image)
+  mkdir -p "$dir"
+  log="$(mktemp)"
+  stamp="$(mktemp)"
+  if ! mcpp pack --target x86_64-openkal --target aarch64-openkal --pkg-format okb -o "$dir/" >"$log" 2>&1; then
+    cat "$log"; exit 1
+  fi
+  tail -n 5 "$log"
+  pkg="$(find "$root/target/dist" -maxdepth 1 -type d -name 'xlings-*-openkal' -newer "$stamp" | head -1)"
+  [[ -n "$pkg" && -f "$pkg/mcpp-package.json" ]] || { echo "okb_package: no package directory under target/dist" >&2; exit 1; }
+  launcher="$pkg/bin/xlings"
+  grep -q 'exec "$runner" "$image" "$@"' "$launcher" \
+    || { echo "okb_package: the launcher's start line is not the one this script knows" >&2; exit 1; }
+  sed -i 's|exec "$runner" "$image" "$@"|exec "$runner" --argv0="$0" "$image" "$@"|' "$launcher"
+  for arch in x86_64 aarch64; do
+    [[ -f "$pkg/lib/$arch/xlings.oke" ]] || { echo "okb_package: no $arch image in $pkg" >&2; exit 1; }
+  done
+  rm -rf "$dir/xlings-okb"
+  cp -a "$pkg" "$dir/xlings-okb"
+  tar -C "$dir" -czf "$dir/xlings-okb.tar.gz" xlings-okb
+  echo "okb package: $dir/xlings-okb ($(du -sh "$dir/xlings-okb" | cut -f1))"
+  ;;
+door)
+  [[ -f "$dir/mcpp-package.json" ]] || { echo "okb_package: $dir is not an ok package" >&2; exit 1; }
+  case "$(uname -s)" in
+    Linux) os=linux ;; Darwin) os=macos ;; MINGW*|MSYS*|CYGWIN*) os=windows ;; *) os="$(uname -s | tr '[:upper:]' '[:lower:]')" ;;
+  esac
+  case "$(uname -m)" in x86_64|amd64|AMD64) arch=x86_64 ;; aarch64|arm64|ARM64) arch=aarch64 ;; *) arch="$(uname -m)" ;; esac
+  args=(--release)
+  # Linux: one static program, as the release's xlings is.
+  [[ "$os" == linux ]] && args+=(--target "$arch-linux-musl")
+  ( cd "$root/apps/door" && mcpp build "${args[@]}" )
+  exe=xlings-door; [[ "$os" == windows ]] && exe=xlings-door.exe
+  built="$(find "$root/apps/door/target" -type f -name "$exe" -path '*/bin/*' -newer "$root/apps/door/mcpp.toml" | xargs ls -t | head -1)"
+  [[ -n "$built" ]] || { echo "okb_package: apps/door built no $exe" >&2; exit 1; }
+  mkdir -p "$dir/libexec/xlings/$os-$arch"
+  cp "$built" "$dir/libexec/xlings/$os-$arch/$exe"
+  chmod +x "$dir/libexec/xlings/$os-$arch/$exe"
+  echo "door: $dir/libexec/xlings/$os-$arch/$exe"
+  ;;
+fetch)
+  : "${GITHUB_SHA:?fetch needs GITHUB_SHA}"
+  mkdir -p "$dir"
+  # The Linux workflow builds the package once; its run for this commit attaches it.
+  for attempt in $(seq 1 60); do
+    run="$(gh run list --workflow xlings-ci-linux.yml --commit "$GITHUB_SHA" --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
+    if [[ -n "$run" ]] && gh run download "$run" -n xlings-okb -D "$dir" 2>/dev/null; then
+      tar -C "$dir" -xzf "$dir/xlings-okb.tar.gz"
+      echo "okb package from run $run: $dir/xlings-okb"
+      exit 0
+    fi
+    sleep 30
+  done
+  echo "okb_package: the Linux workflow attached no package for $GITHUB_SHA within 30 minutes" >&2
+  exit 1
+  ;;
+*) echo "usage: okb_package.sh image|door|fetch <dir>" >&2; exit 2 ;;
+esac

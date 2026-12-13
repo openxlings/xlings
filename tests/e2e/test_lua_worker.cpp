@@ -236,7 +236,7 @@ void expect_payloadless_config_removal(bool sandbox) {
               {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+    tk::place_entry(home.dir() / "bin/xlings");
     const auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -325,7 +325,7 @@ E2E LuaWorker__RuntimeInterpreterAliasUnderPrivateTmpRemainsExecutableAndReadonl
                             std::string(runtime->interpreter.size() - replacement.size(), '\0'));
     const auto entry = home.root() / "entry" / "xlings";
     fs::create_directories(entry.parent_path());
-    fs::copy_file(tk::xlings_binary(), entry);
+    tk::place_entry(entry);
     tk::write_file(entry, entry_bytes);
     const auto patched = luban::elfread::read(entry);
     expect(fatal(static_cast<bool>(patched)));
@@ -457,7 +457,7 @@ E2E LuaWorker__HostEffectsRejectHostSourcesTraversalAndSymlinksButAcceptOwnedPay
             {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     const auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -542,7 +542,7 @@ E2E LuaWorker__ALibraryIsItsOwnFileNotTheLinksBesideIt{"LuaWorker.ALibraryIsItsO
             {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     const auto initialized = home.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));

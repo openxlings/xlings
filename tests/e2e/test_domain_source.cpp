@@ -143,7 +143,7 @@ E2E RootExport__OwnsBorrowedClosureAndOmitsOtherScopeVersions{"RootExport.OwnsBo
     if (!executable || !executable->interpreter.empty()) skip((std::ostringstream{} << "image export requires the static release binary").str());
     auto owner = tk::Home::isolated("mixed-source-export");
     fs::create_directories(owner.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), owner.dir() / "bin/xlings");
+    tk::place_entry(owner.dir() / "bin/xlings");
     auto initialized = owner.xlings({"self", "init"});
     expect(fatal(eq(initialized.exit_code, 0))) << initialized.transcript();
     auto created = owner.xlings({"subos", "new", "mixed-root", "--rootfs"});

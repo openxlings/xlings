@@ -583,7 +583,7 @@ std::string normalize_subos_paths(const std::string& text,
     };
     auto path_equal = [](std::string_view a, std::string_view b) {
         // Windows compares paths case-insensitively and treats / and \ alike.
-        if constexpr (luban::platform::is_windows) {
+        if (luban::platform::on_windows()) {
             if (a.size() != b.size()) return false;
             auto fold = [](char c) -> char {
                 if (c == '\\') return '/';

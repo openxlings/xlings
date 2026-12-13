@@ -51,7 +51,7 @@ E2E PolicyCompatibility__ANewerPolicyRefusesEntryAndDoctorExplainsTheUpgrade{"Po
     std::error_code ec;
     fs::remove(entry, ec);
     ec.clear();
-    fs::copy_file(tk::xlings_binary(), entry, fs::copy_options::none, ec);
+    tk::place_entry(entry);
     expect(fatal(!static_cast<bool>(ec))) << ec.message();
     auto doctor = home.xlings({"self", "doctor"});
     expect(ne(doctor.exit_code, 0)) << doctor.transcript();

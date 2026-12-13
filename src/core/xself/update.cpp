@@ -16,7 +16,7 @@ namespace {
 // installs over the home and keeps what is in it (`self install`'s normal
 // path), on every platform.
 std::string reinstall_command_() {
-    if constexpr (luban::platform::is_windows)
+    if (luban::platform::on_windows())
         return "irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex";
     return "curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash";
 }

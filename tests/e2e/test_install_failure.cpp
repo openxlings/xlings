@@ -88,8 +88,7 @@ E2E InstallFailure__ADependentOfAFailedPackageIsNotRunAndNotBlamed{"InstallFailu
     write_pair(repo, "basegood", false);
     tk::write_file(home.dir() / ".xlings.json", fixture_indexes(repo).dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(),
-                  home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     // The control: the same pair with a base that installs. The dependent's
@@ -123,7 +122,7 @@ E2E InstallFailure__APublishTheRootRefusesIsAFailedInstall{"InstallFailure.APubl
     write_pair(repo, "basegood", false);
     tk::write_file(home.dir() / ".xlings.json", fixture_indexes(repo).dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto created = home.xlings({"subos", "new", "box", "--rootfs"});
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();

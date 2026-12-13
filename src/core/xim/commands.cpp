@@ -313,7 +313,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
 }
 
 std::string detect_platform() {
-    return std::string(luban::platform::build_os());
+    return std::string(luban::platform::build().os);
 }
 
 bool index_refresh_cooldown_elapsed() {
@@ -798,7 +798,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // container -- used to get every such payload installed UNPATCHED and
     // reported as installed (design part 2 §2.4 G1b). The static upstream
     // build comes first instead.
-    if constexpr (luban::platform::is_linux) {
+    if (luban::platform::on_linux()) {
         const auto asked = std::ranges::find_if(targetVec, [](const std::string& t) {
             return t == "patchelf" || t.ends_with(":patchelf") || t.starts_with("patchelf@")
                 || t.find(":patchelf@") != std::string::npos;

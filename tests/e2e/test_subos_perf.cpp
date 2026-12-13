@@ -37,7 +37,7 @@ struct Box {
         const auto created = home.xlings({"subos", "new", "box"});
         if (created.exit_code != 0) throw std::runtime_error(created.transcript());
         fs::create_directories(home.dir() / "bin");
-        fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+        tk::place_entry(home.dir() / "bin/xlings");
     }
     ~Box() { (void)home.xlings({"subos", "stop", "box"}); }
     bool running() const { return fs::exists(home.dir() / "run/subos/box/session.json"); }
@@ -239,7 +239,7 @@ E2E SubosPerf__RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMillisecon
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto payload = box.home.dir() / "data/xpkgs/fixture-x-xlings/1.0.0";
     fs::create_directories(payload / "bin");
-    fs::copy_file(tk::xlings_binary(), payload / "bin/xlings");
+    tk::place_entry(payload / "bin/xlings");
     tk::write_file(payload / ".xlings-resolution.json", R"({"package":"fixture:xlings@1.0.0","deps":[]})");
     auto primary = Json::parse(tk::read_file(box.home.dir() / ".xlings.json"));
     primary["versions"]["xlings"] = {{"type", "program"},

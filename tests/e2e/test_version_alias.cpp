@@ -64,7 +64,7 @@ E2E VersionAlias__AnAliasInstallsIsRememberedAndUpdateFollowsIt{"VersionAlias.An
             {{"name", "fixture"}, {"url", index.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     const auto payload = [&](std::string_view v) {
         return home.dir() / "data" / "xpkgs" / "fixture-x-tool" / std::string(v);

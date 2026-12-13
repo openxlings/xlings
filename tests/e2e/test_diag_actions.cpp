@@ -347,7 +347,7 @@ E2E DiagActions__AgentSession{"DiagActions.AgentSession", tag{"area:subos"}, cla
     expect(fatal(home.seed_sandbox_backend()));
     // The xlings a SubOS runs is the home's.
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings", fs::copy_options::overwrite_existing);
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     Scenario s("DiagActions.AgentSession", home);
     const auto r = s.run({"--agent", "subos", "use", "box"});
@@ -371,7 +371,7 @@ tk::Home versions_home_(std::string_view name) {
     tk::write_file(index / "pkgs" / "d" / "demo3.lua", program_recipe_("demo3", {"1.0.0"}));
     with_index_(home, index);
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings", fs::copy_options::overwrite_existing);
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     return home;
 }
@@ -743,7 +743,7 @@ end
     with_index_(home, index);
     // The entry an installed xlings replaces: the home's own.
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings", fs::copy_options::overwrite_existing);
+    tk::place_entry(home.dir() / "bin" / "xlings");
     const auto r = home.xlings({"install", std::format("xlings@{}", version), "-y"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
 }
@@ -807,7 +807,7 @@ E2E DiagActions__SelfInstall{"DiagActions.SelfInstall", tag{"area:self"}, tag{"m
     const auto package = [&](std::string_view version) {
         const auto dir = home.root() / std::format("xlings-{}", version);
         fs::create_directories(dir / "bin");
-        fs::copy_file(tk::xlings_binary(), dir / "bin" / "xlings", fs::copy_options::overwrite_existing);
+        tk::place_entry(dir / "bin" / "xlings");
         tk::write_file(dir / ".xlings.json", Json{{"version", version}}.dump());
         return dir / "bin" / "xlings";
     };

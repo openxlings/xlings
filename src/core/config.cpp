@@ -727,7 +727,7 @@ Config::Config() {
         auto hasRootBin = !exePath.empty() && fs::exists(candidate / kBinName);
 
         bool isSelfContained = hasRootConfig && hasRootBin;
-        if constexpr (luban::platform::is_windows) {
+        if (luban::platform::on_windows()) {
             // Windows: shims are hardlinks/copies (not symlinks), so
             // get_executable_path() returns the shim path inside a subos
             // dir (e.g. ~/.xlings/subos/current/bin/xlings.exe). That
@@ -1405,7 +1405,7 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     if (value.rfind("file://", 0) == 0) {
         value.erase(0, 7);
         // file:///C:/path → /C:/path after erase; strip leading '/' before drive letter
-        if constexpr (luban::platform::is_windows) {
+        if (luban::platform::on_windows()) {
             if (value.size() >= 3 && value[0] == '/' && std::isalpha(static_cast<unsigned char>(value[1])) && value[2] == ':') {
                 value.erase(0, 1);
             }

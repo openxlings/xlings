@@ -127,7 +127,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     // Its entry, which the shims are of.
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // The system (box) has it, as a system's own subos does.
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -193,7 +193,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
                       {"index_repos", Json::array({{{"name", "xim"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
     const auto installed = home.xlings({"install", "hello@1.0.0", "-y"}, {{"XLINGS_ACTIVE_SUBOS", "box"}});

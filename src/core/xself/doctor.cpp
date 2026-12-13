@@ -73,7 +73,7 @@ std::string join_names_(const std::vector<std::string>& names,
 
 std::string shim_filename_(const std::string& name) {
     std::string fn = name;
-    if (!shim_ext_.empty() && !fn.ends_with(shim_ext_)) fn += shim_ext_;
+    if (!shim_ext_().empty() && !fn.ends_with(shim_ext_())) fn += shim_ext_();
     return fn;
 }
 
@@ -106,7 +106,7 @@ DoctorState load_state_() {
         st.otherSnapshots.push_back(std::move(snapshot));
     }
 
-    st.xlingsBin = p.homeDir / "bin" / (luban::platform::is_windows ? "xlings.exe" : "xlings");
+    st.xlingsBin = p.homeDir / "bin" / (luban::platform::on_windows() ? "xlings.exe" : "xlings");
     if (!fs::exists(st.xlingsBin)) st.xlingsBin = p.homeDir / "xlings";
 
     // Was this database written for another root?
@@ -162,7 +162,7 @@ bool payload_has_any_executable_(const fs::path& dir) {
         for (auto& e : luban::platform::dir_entries(d)) {
             std::error_code fec;
             if (!e.is_regular_file(fec) && !e.is_symlink(fec)) continue;
-            if constexpr (luban::platform::is_windows) {
+            if (luban::platform::on_windows()) {
                 auto ext = e.path().extension().string();
                 if (ext == ".exe" || ext == ".bat" || ext == ".cmd") return true;
             } else {
@@ -1095,8 +1095,8 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         std::vector<std::string> staleOrphan, staleAnchor, staleUnknown;
         for (const auto& fname : diff.toRemove) {
             auto base = fname;
-            if (!shim_ext_.empty() && base.ends_with(shim_ext_)) {
-                base = base.substr(0, base.size() - shim_ext_.size());
+            if (!shim_ext_().empty() && base.ends_with(shim_ext_())) {
+                base = base.substr(0, base.size() - shim_ext_().size());
             }
             const auto* vi = xvm::get_vinfo(st.db, base);
             if (vi == nullptr || !xvm::has_program_kind(st.db, base)) {
@@ -1495,8 +1495,8 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             if (!entry.is_regular_file(ec) && !entry.is_symlink(ec)) continue;
             auto fname = entry.path().filename().string();
             std::string base = fname;
-            if (!shim_ext_.empty() && base.ends_with(shim_ext_)) {
-                base = base.substr(0, base.size() - shim_ext_.size());
+            if (!shim_ext_().empty() && base.ends_with(shim_ext_())) {
+                base = base.substr(0, base.size() - shim_ext_().size());
             }
             if (xvm::is_xlings_binary(base)) continue;
             if (!xvm::has_program_kind(st.db, base)) continue;
@@ -2349,7 +2349,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         // Notice, not Error, when it works: this is the cell that is supposed
         // to be boring. When it fails it is an Error, because a home whose
         // packages resolve no users is broken in a way nothing else reports.
-        if constexpr (luban::platform::is_linux) {
+        if (luban::platform::on_linux()) {
             for (const auto& root : payloadAuditRoots) {
                 const auto& storeName = root.storeName;
                 // `<ns>-x-glibc`, any namespace.
@@ -5792,8 +5792,8 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             if (!caps.rename_no_replace)
                 differs.push_back(caps.hard_links ? "no atomic rename flags: entries are published as hard links"
                                                   : "no atomic rename flags and no hard links: entries are renamed onto free names");
-            if (!caps.symlinks && !luban::platform::is_windows) differs.push_back("no symbolic links");
-            if (!caps.case_sensitive && luban::platform::is_linux) differs.push_back("names are not case-sensitive");
+            if (!caps.symlinks && !luban::platform::on_windows()) differs.push_back("no symbolic links");
+            if (!caps.case_sensitive && luban::platform::on_linux()) differs.push_back("names are not case-sensitive");
             if (!differs.empty()) {
                 std::string what;
                 for (const auto& d : differs) what += (what.empty() ? "" : "; ") + d;
@@ -5929,7 +5929,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             localCatalog.reset();
         } else if (scope) {
             auto resolved = localCatalog->resolve_target(
-                *scope, std::string(luban::platform::build_os()));
+                *scope, std::string(luban::platform::build().os));
             if (!resolved) {
                 stream.emit(ErrorEvent{
                     .code = ErrorCode::InvalidInput,

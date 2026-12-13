@@ -78,9 +78,9 @@ Surface of_database_entry(const xvm::VInfo& info, const xvm::VData& data,
 }
 
 std::vector<Foreign> foreign(const Surface& surface) {
-    if constexpr (!luban::platform::is_linux) return {};
+    if (!luban::platform::on_linux()) return {};
     // A build of an architecture the table lacks: nothing to compare with.
-    return foreign(surface, luban::platform::build_arch());
+    return foreign(surface, luban::platform::build().arch);
 }
 
 Surface of_payload(const fs::path& payload) {
@@ -125,8 +125,8 @@ std::vector<Foreign> foreign(const Surface& surface, std::string_view machine) {
 }
 
 std::string host_machine() {
-    if (const auto* host = mcpplibs::xpkg::find_arch(luban::platform::build_arch())) return std::string(host->name);
-    return std::string(luban::platform::build_arch());
+    if (const auto* host = mcpplibs::xpkg::find_arch(luban::platform::build().arch)) return std::string(host->name);
+    return std::string(luban::platform::build().arch);
 }
 
 std::string describe(std::string_view package, const std::vector<Foreign>& files) {

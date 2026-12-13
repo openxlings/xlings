@@ -8,7 +8,7 @@ import luban.platform.target;
 namespace xlings::xim {
 
 std::string host_architecture() {
-    return std::string(luban::platform::build_arch());
+    return std::string(luban::platform::build().arch);
 }
 
 const mcpplibs::xpkg::PlatformResource* find_entry(

@@ -52,7 +52,7 @@ end
              {"url", primary.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     const auto init = home.xlings({"self", "init"});
     expect(eq(init.exit_code, 0)) << init.transcript();
     return home;

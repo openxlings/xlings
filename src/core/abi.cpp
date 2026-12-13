@@ -164,7 +164,7 @@ std::vector<std::pair<fs::path, fs::path>> links(const std::vector<Family>& fami
 
 std::expected<Switched, std::string> refresh(const fs::path& reached, std::string_view reason) {
     Switched result;
-    if constexpr (!luban::platform::is_linux) return result;
+    if (!luban::platform::on_linux()) return result;
     // The links of a generation outlive this run: they name the home as it
     // names itself, not as this run reached it (home_identity::own_name).
     const fs::path home = home_identity::own_name(reached);

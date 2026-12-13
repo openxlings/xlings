@@ -85,7 +85,7 @@ std::optional<std::string> declared_latest(const fs::path& recipeFile) {
             return std::nullopt;
         return latestIt->second.ref;
     };
-    if (auto v = fromPlatform(std::string(luban::platform::build_os()))) return v;
+    if (auto v = fromPlatform(std::string(luban::platform::build().os))) return v;
     for (auto& [plat, versions] : pkg.xpm.entries) {
         auto latestIt = versions.find("latest");
         if (latestIt != versions.end() && !latestIt->second.ref.empty())

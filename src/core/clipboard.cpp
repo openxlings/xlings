@@ -29,12 +29,12 @@ std::optional<std::filesystem::path> tool_(std::string_view name) {
 
 // The machine's clipboard command for copy (stdin) or paste (stdout).
 std::optional<std::vector<std::string>> host_argv_(bool copy) {
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_windows()) {
         if (copy) { if (auto t = tool_("clip")) return std::vector<std::string>{t->string()}; }
         else if (auto t = tool_("powershell"))
             return std::vector<std::string>{t->string(), "-NoProfile", "-Command", "Get-Clipboard"};
         return std::nullopt;
-    } else if constexpr (luban::platform::is_macos) {
+    } else if (luban::platform::on_macos()) {
         if (auto t = tool_(copy ? "pbcopy" : "pbpaste")) return std::vector<std::string>{t->string()};
         return std::nullopt;
     } else {
@@ -71,7 +71,7 @@ std::optional<std::string> read_stdin_() {
 // stdout when that is one.
 bool to_terminal_(std::string_view data) {
     const auto seq = osc52(data);
-    if constexpr (luban::platform::is_posix) {
+    if (luban::platform::on_posix()) {
         std::ofstream tty("/dev/tty", std::ios::binary);
         if (tty && (tty << seq).flush()) return true;
     }

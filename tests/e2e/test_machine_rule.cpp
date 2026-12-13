@@ -114,7 +114,7 @@ end
             {{"name", "fixture"}, {"url", index.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     const auto refused = home.xlings({"install", "fixture:foreign@1.0.0", "-y"});

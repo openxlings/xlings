@@ -31,7 +31,9 @@ import xlings.confine.provider;
 import xlings.confine;
 import luban.subos.network;
 import luban.subos.session;
+import luban.subos.door.worker;
 namespace xlings::xim::lua_boundary {
+using luban::subos::door::worker::worker_watch;
 namespace xpkg = mcpplibs::xpkg;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
@@ -109,12 +111,7 @@ std::expected<bool, std::string> needs_layer_boundary(const std::string& provide
     }
     return false;
 }
-struct AuditState {
-    fs::path path;
-    bool required{false};
-    std::atomic<bool> warning{false};
-    std::atomic<bool> failed{false};
-};
+using luban::subos::door::worker::AuditState;
 struct Worker {
     fs::path scratch;
     fs::path payload;
@@ -124,7 +121,11 @@ struct Worker {
     bool readonly_payload{false};
     std::set<fs::path> hook_logs;
     Json effects = Json::object();
-    std::shared_ptr<AuditState> audit_state = std::make_shared<AuditState>();
+    std::shared_ptr<AuditState> audit_state = [] {
+        auto state = std::make_shared<AuditState>();
+        state->warn = [](std::string_view message) { log::warn("{}", message); };
+        return state;
+    }();
     bool audit(Json event) {
         if (luban::journal::append_checked(audit_state->path,
                                     {.kind = luban::journal::Kind::Ops, .fields = std::move(event)}))
@@ -160,7 +161,7 @@ struct Worker {
             // A link to a library of the operating system's own (T0: a host
             // link sentinel's -- the NVIDIA driver's userspace).
             auto system_library = [&](const fs::path& link) {
-                if constexpr (!luban::platform::is_linux) return false;
+                if (!luban::platform::on_linux()) return false;
                 std::error_code ec;
                 if (!fs::is_symlink(fs::symlink_status(link, ec))) return false;
                 const auto target = fs::canonical(link, ec);
@@ -512,8 +513,8 @@ struct HookRuntime_ {
 HookRuntime_ hook_runtime_() {
     namespace sl = luban::subos::std_loader;
     HookRuntime_ r;
-    if constexpr (!luban::platform::is_linux) return r;
-    r.standard = sl::of_arch(luban::platform::build_arch());
+    if (!luban::platform::on_linux()) return r;
+    r.standard = sl::of_arch(luban::platform::build().arch);
     if (!r.standard) return r;
     const auto family = Config::paths().homeDir / "abi" / std::string(r.standard->family);
     std::error_code ec;
@@ -553,87 +554,6 @@ std::string hook_runtime_note_(const HookRuntime_& r, std::string unavailable) {
                                                  .envGlibc = r.envGlibc});
 }
 
-// What a hook worker's network and trace are (its proxy relay, its exec and network audits into
-// `state_ptr`'s file): for its start here, and for the host door's start for an image (S2c).
-std::expected<std::pair<luban::subos::worker::Network, luban::subos::worker::Trace>, std::string>
-worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::string> pasta,
-             const std::string& proxy_url, bool full_trace) {
-    luban::subos::worker::Network network;
-    network.pasta = std::move(pasta);
-    if (!proxy_url.empty()) {
-        auto resolved = luban::subos::network::resolve_proxy(proxy_url);
-        if (!resolved)
-            return std::unexpected(resolved.error());
-        auto relay = std::make_shared<luban::subos::network::Relay>(std::move(*resolved));
-        network.proxy = true;
-        network.accept_client = [relay](int client) { return relay->add(client); };
-        network.relay_fds = [relay] { return relay->fds(); };
-        network.relay_tick = [relay, state = state_ptr] {
-            relay->tick([state](const luban::subos::network::Event& event) {
-                bool stored = luban::journal::append_checked(
-                    state->path, {.kind = luban::journal::Kind::Net,
-                                  .fields = {{"event", event.event},
-                                             {"worker", "lua"},
-                                             {"connection", event.connection},
-                                             {"target", event.target},
-                                             {"port", event.port},
-                                             {"remote_dns", event.remote_dns},
-                                             {"reason", event.reason}}});
-                if (!stored && state->required) {
-                    state->failed.store(true);
-                    return false;
-                }
-                if (!stored && !state->warning.exchange(true))
-                    log::warn("Lua proxy audit could not be persisted: {}",
-                              state->path.string());
-                return true;
-            });
-        };
-    }
-    luban::subos::worker::Trace trace;
-    trace.enabled = full_trace;
-    trace.audit = [state = state_ptr](int pid, std::string_view path) {
-        const bool stored =
-            luban::journal::append_checked(state->path, {.kind = luban::journal::Kind::Exec,
-                                                  .fields = {{"event", "exec"},
-                                                             {"worker", "lua"},
-                                                             {"pid", pid},
-                                                             {"path", std::string(path)}}});
-        if (stored)
-            return true;
-        if (state->required) {
-            state->failed.store(true);
-            return false;
-        }
-        if (!state->warning.exchange(true))
-            log::warn("Lua worker exec audit could not be persisted: {}", state->path.string());
-        return true;
-    };
-    trace.net_audit = [state =
-                           state_ptr](const luban::platform::net_notify::Notice& notification) {
-        const bool stored = luban::journal::append_checked(
-            state->path, {.kind = luban::journal::Kind::Net,
-                          .fields = {{"event", "net-attempt"},
-                                     {"worker", "lua"},
-                                     {"pid", notification.pid},
-                                     {"syscall", notification.syscall},
-                                     {"address", notification.address},
-                                     {"port", notification.port},
-                                     {"address_readable", notification.address_readable},
-                                     {"result", "unknown"}}});
-        if (stored)
-            return true;
-        if (state->required) {
-            state->failed.store(true);
-            return false;
-        }
-        if (!state->warning.exchange(true))
-            log::warn("Lua worker network audit could not be persisted: {}",
-                      state->path.string());
-        return true;
-    };
-    return std::pair{std::move(network), std::move(trace)};
-}
 
 std::expected<std::shared_ptr<Worker>, std::string>
 launch(const luban::subos::policy::Policy& declared, const fs::path& package,
@@ -697,7 +617,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 executable = door;
         std::vector<std::string> command{executable.string(), "__xpkg-worker"};
         const bool full_trace =
-            luban::platform::is_linux && declared.observe == luban::subos::policy::Observe::Full;
+            luban::platform::on_linux() && declared.observe == luban::subos::policy::Observe::Full;
         if (full_trace)
             command.push_back(std::string(luban::subos::worker::kTraceFlag));
         auto capabilities = luban::subos::caps::probe(home, {});
@@ -736,7 +656,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         // already separates the worker from the host's processes. On a host
         // bwrap remains the only way, and a policy the user declared keeps
         // what it declared.
-        const bool fence = luban::platform::is_linux && layer_only && Config::inside_root() &&
+        const bool fence = luban::platform::on_linux() && layer_only && Config::inside_root() &&
                            !(capabilities.bwrap && capabilities.bwrap->usable) &&
                            capabilities.landlock_abi >= 1;
         if (fence) {
@@ -755,7 +675,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             for (const auto& log : hook_logs)
                 if (!log.empty()) p.mounts.push_back({.src = log.parent_path().string(), .dst = {}, .rw = true, .mode_given = true});
         }
-        if (luban::platform::is_linux)
+        if (luban::platform::on_linux())
             request.preferred = fence ? luban::subos::spec::Backend::Landlock : luban::subos::spec::Backend::Bwrap;
         auto compiled = xlings::confine::compile(p, home, capabilities, request);
         if (!compiled) {
@@ -1236,43 +1156,6 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
             }
         },
         target);
-}
-void add_door_verbs(luban::hostdoor::Provider& provider) {
-    // The workers this door started, held until their unit has ended.
-    static std::mutex held_lock;
-    static std::vector<luban::subos::worker::Process> held;
-    provider.offer("confine_start", [](luban::hostdoor::Request& r) {
-        using luban::hostdoor::Answer;
-        if (!r.args.contains("argv") || !r.args["argv"].is_array() || r.args["argv"].empty())
-            return Answer::failed("nothing to start");
-        auto argv = r.args["argv"].get<std::vector<std::string>>();
-        std::map<std::string, std::string> env;
-        if (r.args.contains("env") && r.args["env"].is_object())
-            env = r.args["env"].get<std::map<std::string, std::string>>();
-        std::vector<std::string> pasta;
-        if (r.args.contains("pasta") && r.args["pasta"].is_array())
-            pasta = r.args["pasta"].get<std::vector<std::string>>();
-        auto state = std::make_shared<AuditState>();
-        state->path = r.args.value("audit_log", std::string());
-        state->required = r.args.value("audit_required", false);
-        auto watch = worker_watch(state, std::move(pasta), r.args.value("proxy_url", std::string()),
-                                  r.args.value("trace", false));
-        if (!watch)
-            return Answer::failed(watch.error());
-        // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
-        if (!watch->first.pasta.empty()) argv = luban::subos::session::in_private_network(argv);
-        auto child = luban::subos::worker::Process::launch(argv, env, watch->first, watch->second);
-        if (!child)
-            return Answer::failed(child.error());
-        auto [requests, answers] = child->release_exchange();
-        auto answer = Answer::ok();
-        answer.streams.push_back(std::move(requests));
-        answer.streams.push_back(std::move(answers));
-        std::lock_guard guard(held_lock);
-        std::erase_if(held, [](auto& p) { return p.ended(); });
-        held.push_back(std::move(*child));
-        return answer;
-    });
 }
 
 int worker_main(int argc, char* argv[]) {

@@ -255,7 +255,7 @@ copy_entry_data_(struct archive* src, struct archive* dst) {
 void ensure_archive_locale_() {
     static std::once_flag once;
     std::call_once(once, [] {
-        if constexpr (luban::platform::is_windows) {
+        if (luban::platform::on_windows()) {
             if (!std::setlocale(LC_CTYPE, ".UTF-8")) {
                 std::setlocale(LC_CTYPE, "");
             }

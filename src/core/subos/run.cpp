@@ -273,9 +273,9 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec"}, {"instance", name}, {"mode", "shell"},
                        {"program", command[0]}, {"argc", command.size()}}});
-        if (timeout && luban::platform::is_windows)
+        if (timeout && luban::platform::on_windows())
             log::warn("--timeout needs --sandbox on Windows; running without it");
-        rc = timeout && luban::platform::is_posix ? luban::platform::run_argv_with_timeout(command, *timeout)
+        rc = timeout && luban::platform::on_posix() ? luban::platform::run_argv_with_timeout(command, *timeout)
                                            : luban::platform::run_argv(command);
         luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
             .kind = luban::journal::Kind::Ops,
@@ -410,7 +410,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
     const auto instance = *scope ? (**scope).producerInstance : Config::subos_dir(resolved.selected);
     const auto instanceHome = *scope ? (**scope).domain.physicalHome : Config::paths().homeDir;
     const auto logicalHome = *scope ? (**scope).domain.logicalHome : Config::paths().homeDir;
-    auto user = utils::get_env_or_default(luban::platform::is_windows ? "USERNAME" : "USER");
+    auto user = utils::get_env_or_default(luban::platform::on_windows() ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
     if (!role_allows_at_(instanceHome, luban::subos::roles::Op::Copy, resolved.selected, stream)) return 1;
     // A rootfs instance's own tree is everything but what the projection and

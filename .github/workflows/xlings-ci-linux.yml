@@ -181,9 +181,9 @@ jobs:
         if: failure()
         run: bash tools/ci/diagnose_mcpp.sh
 
-  # The image line (design 2026-12-11 §8, §9.2, X0; session family S6): xlings
-  # built as an openkal image, packed (okld check) and run on the platform's
-  # runner. Required: its summary says what stopped it when it fails.
+  # xlings as an ok package (convergence design D78-D80): the images of both architectures built
+  # once, here, and packed with Linux's host door; every okb lane (this workflow's, aarch64's,
+  # macOS' and Windows') takes this package for its commit.
   image:
     needs: plan
     runs-on: ubuntu-24.04
@@ -200,8 +200,114 @@ jobs:
           # of refuses the sysroot update ("unobserved entry preserved").
           mcpp-cache: mcpp-v4-ci-image-
 
-      - name: Build, pack and run the image (x86_64-openkal)
-        run: bash tools/ci/image_trial.sh x86_64-openkal
+      - name: The ok package (x86_64 and aarch64 images)
+        run: bash tools/ci/okb_package.sh image target/okb
+
+      - name: Attach the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb/xlings-okb.tar.gz
+          if-no-files-found: error
+
+  # The e2e cases with the ok package as the program under test on Linux x86_64 (D80): its image
+  # run by okrun 0.8.0, which this machine installs through xlings, and Linux's host door.
+  okb:
+    needs: [plan, build, image]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          save: 'false'
+
+      - name: The round's development build
+        uses: ./.github/actions/linux-build
+        with:
+          state: consume
+
+      - name: The ok package
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb
+
+      - name: Linux's host door in the package
+        run: |
+          tar -C target/okb -xzf target/okb/xlings-okb.tar.gz
+          bash tools/ci/okb_package.sh door target/okb/xlings-okb
+
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
+
+      - name: Prepare fixture index repo
+        run: bash tests/e2e/prepare_fixture_index.sh
+
+      - name: E2E with the ok package
+        run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS"
+
+      - name: Attach the run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtest-linux-okb
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  # The same on Linux aarch64: the package's aarch64 image, this machine's door and okrun. The test
+  # programs are built here (the round's build state is x86_64's).
+  okb-aarch64:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          save: 'false'
+          mcpp-cache: mcpp-v4-ci-okb-aarch64-
+
+      - name: The test programs
+        run: bash tools/ci/dev_build.sh dev
+
+      - name: The ok package
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb
+
+      - name: Linux aarch64's host door in the package
+        run: |
+          tar -C target/okb -xzf target/okb/xlings-okb.tar.gz
+          bash tools/ci/okb_package.sh door target/okb/xlings-okb
+
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
+
+      - name: Prepare fixture index repo
+        run: bash tests/e2e/prepare_fixture_index.sh
+
+      - name: E2E with the ok package
+        run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb-aarch64 linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS"
+
+      - name: Attach the run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtest-linux-okb-aarch64
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   # The same for the instrumented build, where the asan lane runs.
   build-asan:
@@ -867,7 +973,7 @@ jobs:
 
   # One report for the Linux lanes, in the step summary.
   report:
-    needs: [release, build, unit, acceptance, asan, e2e, isolation-fix, filesystems, arch-package, distro, wsl-import]
+    needs: [release, build, unit, acceptance, asan, e2e, okb, okb-aarch64, isolation-fix, filesystems, arch-package, distro, wsl-import]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
