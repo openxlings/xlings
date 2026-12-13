@@ -606,11 +606,26 @@ jobs:
           sudo mount -o loop,uid="$(id -u)",gid="$(id -g)" "$RUNNER_TEMP/fat.img" /mnt/fat
           grep -E " /mnt/(nfs|fat) " /proc/mounts
 
-      - name: "NFSv3: install, place, remove"
-        run: bash tests/e2e/nfs_home_test.sh build/release.tar.gz /mnt/nfs
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
 
-      - name: "FAT: refused at its making"
-        run: bash tests/e2e/fat_home_test.sh build/release.tar.gz /mnt/fat
+      # NFSv3 (install, place, remove) and FAT (refused at its making), as mtest programs: their
+      # clause (ATOMIC-PUBLICATION) is evidence of this CI group.
+      - name: A home on NFSv3 and on FAT
+        run: |
+          python3 tools/ci/tests.py run --no-host --out target/mtest/linux-filesystems \
+            -- --tag suite:filesystems --jobs 1
+
+      - name: Attach the run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtest-linux-filesystems
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   # Deployment S as a distribution ships it (design part 2 §5): the AUR
   # recipe built from THIS build's release artifact, installed with pacman,
@@ -832,7 +847,7 @@ jobs:
 
   # One report for the Linux lanes, in the step summary.
   report:
-    needs: [release, build, unit, acceptance, asan, e2e, isolation-fix, arch-package, distro, wsl-import]
+    needs: [release, build, unit, acceptance, asan, e2e, isolation-fix, filesystems, arch-package, distro, wsl-import]
     if: always()
     runs-on: ubuntu-24.04
     permissions:

@@ -357,19 +357,31 @@ command = ["bash", "-c", "bash tests/e2e/aur_package_test.sh ${XLINGS_TARBALL}"]
 tags = ["suite:aur"]
 # platforms: linux
 
+# A home on the filesystems people put one on (xlings-ci-linux.yml's filesystems job mounts them):
+# NFSv3 without renameat2's flags, FAT without symbolic links.
+[programs."filesystems/nfs_home_test"]
+command = ["bash", "-c", "bash tests/e2e/nfs_home_test.sh \"${XLINGS_TARBALL:-build/release.tar.gz}\" \"${HM_NFS:-/mnt/nfs}\""]
+tags = ["suite:filesystems"]
+# platforms: linux
+
+[programs."filesystems/fat_home_test"]
+command = ["bash", "-c", "bash tests/e2e/fat_home_test.sh \"${XLINGS_TARBALL:-build/release.tar.gz}\" \"${HM_FAT:-/mnt/fat}\""]
+tags = ["suite:filesystems"]
+# platforms: linux
+
 # What the scripts cover: the clauses of their one case (a script states none itself). An ID of
 # kind "isolation" is covered by a script that runs a real sandbox, written `isolation:<ID>`.
 
 [cases."aur/aur_package_test"]
 clauses = ["DEPLOY-S-AUR"]
 
-[cases."tests/e2e/fat_home_test.sh"]
+[cases."filesystems/fat_home_test"]
 clauses = ["ATOMIC-PUBLICATION"]
 
 [cases."isolation-fix/isolation_doctor_fix_test"]
 clauses = ["F12", "DOC-ISOLATION", "PROXY-NET-RESTRICTED-HOST", "PRIVATE-USERNS-RESTRICTED-HOST", "UX-AGENT-NO-PROMPT"]
 
-[cases."tests/e2e/nfs_home_test.sh"]
+[cases."filesystems/nfs_home_test"]
 clauses = ["ATOMIC-PUBLICATION"]
 
 [cases."distro/rootfs_image_test"]
