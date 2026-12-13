@@ -116,7 +116,7 @@ TK-META 与 F13 是测试系统的需求，证据不需要 mtest 的新功能：
 | D86 | **G2 拆为两个闸**：G2-x（xlings 达到合入标准，§9）与 G2-L（Luban：L2–L5、K1/K2、J7、DM7 与它的 14 条豁免）。G2-x 不等 G2-L。写进主方案补充四与 W6 的综合汇报 | 保持一个 G2：xlings 等桌面与设备模型 | 已定 |
 | D87 | **dirun 不改动**（§2.4）：自带运行器，0.27 不影响它；仓库不迁移；出现 §2.4 的发布条件时再发布 | 随一族重建发布：没有使用方需要 | 已定 |
 | D88 | **libxpkg 按 A 类**：xlings 的合入标准要求 mcpp-index 的库按版本，libxpkg#58 经综合 review 合入，发布 0.0.70 进 mcpp-index，xlings 改依赖 `mcpplibs.xpkg = "0.0.70"` | xlings 按 libxpkg 的 git 提交：违反"main 上的库按发布的版本"的约定 | 已定 |
-| D89 | **D82 的细化：域与载体的机制留在 xlings**。实施 XC5 时读清：产生域的 home（入口的镜像、索引与配置的同步、shim）与把实例的操作送到它所在的 home 或载体，都是 xlings 对自己 home 格式的管理；luban 决定系统建在哪里，经接口 A 传 `--domain`、`--carrier`。移到 luban 的是根的种类与呈现、回滚、导出、自检与启动、根的会话、载体的镜像（§5.4） | 照 D82 的字面移走 `domain`、`carriers`：luban 要改写 xlings 的 home 格式，违反 D68 | 实施中细化，待汇报 |
+| D89 | **D82 的细化：域与载体的机制留在 xlings**。实施 XC5 时读清：产生域的 home（入口的镜像、索引与配置的同步、shim）与把实例的操作送到它所在的 home 或载体，都是 xlings 对自己 home 格式的管理；luban 决定系统建在哪里，经接口 A 传 `--domain`、`--carrier`。移到 luban 的是根的种类与呈现、回滚、导出、自检与启动、根的会话（§5.4）。载体的镜像同理留在 xlings：它是载体那台机器里的 xlings home（`/xlings` 的入口与用户空间），由 xlings 写成并随 xlings 的版本更新；luban 的程序在那台机器里是那个 home 的一个包 | 照 D82 的字面移走 `domain`、`carriers`：luban 要改写 xlings 的 home 格式，违反 D68 | 实施中细化，待汇报 |
 
 ## 5. 设计要点
 
@@ -224,7 +224,7 @@ xlings 拒绝变更它并说出文件与键；luban 在它下一次运行时为�
 打成 subos 种类的包）与 `subos runtime`（作用域的运行时绑定）只对 `overlay` 作用域。
 
 **次序。** ① 内容表的三部分与根的呈现（xlings 写表、luban 的 `__present`）；② `luban new` 经接口 A 与
-`--owner`、`rollback` 与 `scope_restore`、`export`、`check`、`boot`，xlings 的提示；③ 载体的镜像；④ BC3 的 kit 与根的视图；
+`--owner`、`rollback` 与 `scope_restore`、`export`、`check`、`boot`，xlings 的提示；③ 载体的镜像留在 xlings（D89）；④ BC3 的 kit 与根的视图；
 ⑤ luban 的根会话与 xlings 的声明隔离（XC6）；⑥ xlings 删去 `src/core/subos` 里根、域、载体与会话的组装，测试与
 文档随之移到 luban（主方案 A22 的三章）。每一步 xlings 与 luban 各一个提交，两边的 CI 对彼此的候选通过。
 

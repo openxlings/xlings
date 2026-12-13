@@ -444,7 +444,9 @@ target exists already (`fs.move`, `fs.copy`) is an error unless it is given
 directory, `fs.remove` of a path that is not there) is done. `fs.chmod` on a
 volume that stores whether a file starts rather than a mode word (an ok image
 under its loader) sets the request's execute part, where the file is readable,
-and holds when it returns (libxpkg 0.0.71).
+and holds when it returns (libxpkg 0.0.71); on a volume that records neither (an
+ok image on Windows) it has nothing to change and holds, as on Windows (libxpkg
+0.0.72).
 
 ### 6.2 spec `"3"` (libxpkg 0.0.68)
 
