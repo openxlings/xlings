@@ -146,6 +146,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
     // Rule M over what is installed: header reads of the registered files.
     for (auto&& f : detect_foreign_machine_(st)) add(std::move(f));
     for (auto&& f : detect_runners_(st)) add(std::move(f));
+    for (auto&& f : detect_follows_(st)) add(std::move(f));
 
     // The PATH an aliased command would inherit. Read once, and read from
     // THIS process: doctor is normally started from the user's shell, so this

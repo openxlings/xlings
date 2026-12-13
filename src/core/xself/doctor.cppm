@@ -181,6 +181,10 @@ enum class FindingKind {
     // program or the scope names. Reported with the install that answers it; resolution happens at
     // each start, so there is no derived record for `--fix` to rebuild.
     RunnerUnresolved,
+    // A version that follows a program (`bind = "follow"`) is reachable here while the program is
+    // active at a version outside the range it requires (design 2026-12-14, E5): a `use --force`,
+    // or a removal, left it. Reported with the use that answers it; the version itself is not repaired.
+    FollowOutsideRange,
     BindingState,
     OtherSubos,
     // The subos does not describe itself: no `subos_info` block, or one that
@@ -514,6 +518,7 @@ struct AuditSelection {
 std::vector<Finding> detect_policy_clients_(const fs::path& homeDir, std::string_view entryVersion);
 std::vector<Finding> detect_foreign_machine_(const DoctorState& st);
 std::vector<Finding> detect_runners_(const DoctorState& st);
+std::vector<Finding> detect_follows_(const DoctorState& st);
 
 Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
              const AuditSelection& audit);

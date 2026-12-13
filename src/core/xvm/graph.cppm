@@ -85,6 +85,12 @@ struct Verdict {
 // versions, and the versions their `bound` edges resolved to, repeated.
 Verdict check_use(const Graph& graph, std::span<const Node> active, std::span<const Move> moves);
 
+// The `follow` edges of the reachable versions whose package is active at a version outside the
+// range: what `use --force`, or an install that moved a version, left behind. `installed` names the
+// versions of each package this scope has (what a repair offers).
+std::vector<Breaks> outside(const Graph& graph, std::span<const Node> active,
+                            const std::map<std::string, std::vector<std::string>>& installed);
+
 // The package a registration belongs to, by its recorded provider or the store path of its payload
 // ("" when neither names one).
 std::string package_of(const VData& data);

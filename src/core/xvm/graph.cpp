@@ -77,8 +77,10 @@ Graph read(const std::filesystem::path& store) {
     return graph;
 }
 
-Verdict check_use(const Graph& graph, std::span<const Node> active, std::span<const Move> moves) {
-    // The reachable set: the active versions and what their `bound` edges resolved to, repeated.
+namespace {
+
+// The reachable set: the active versions and what their `bound` edges resolved to, repeated.
+std::set<std::pair<std::string, std::string>> reachable_of(const Graph& graph, std::span<const Node> active) {
     std::set<std::pair<std::string, std::string>> reachable;
     std::vector<std::pair<std::string, std::string>> frontier;
     for (const auto& node : active)
@@ -91,6 +93,33 @@ Verdict check_use(const Graph& graph, std::span<const Node> active, std::span<co
             if (reachable.insert({edge.to, edge.resolved}).second) frontier.push_back({edge.to, edge.resolved});
         }
     }
+    return reachable;
+}
+
+}  // namespace
+
+std::vector<Breaks> outside(const Graph& graph, std::span<const Node> active,
+                            const std::map<std::string, std::vector<std::string>>& installed) {
+    const auto reachable = reachable_of(graph, active);
+    std::vector<Breaks> out;
+    for (const auto& edge : graph.edges) {
+        if (edge.kind != Kind::follow) continue;
+        const auto [package, version] = split_identity(edge.from);
+        if (!reachable.contains({package, version})) continue;
+        const auto now = std::ranges::find(active, edge.to, &Node::package);
+        if (now == active.end() || within(now->version, edge.range)) continue;
+        std::vector<std::string> allowed;
+        if (const auto have = installed.find(edge.to); have != installed.end())
+            for (const auto& candidate : have->second)
+                if (within(candidate, edge.range)) allowed.push_back(candidate);
+        std::ranges::sort(allowed, [](const std::string& a, const std::string& b) { return semver::compare(a, b) > 0; });
+        out.push_back({{package, version}, edge.to, edge.range, std::move(allowed)});
+    }
+    return out;
+}
+
+Verdict check_use(const Graph& graph, std::span<const Node> active, std::span<const Move> moves) {
+    const auto reachable = reachable_of(graph, active);
 
     Verdict verdict;
     for (const auto& move : moves) {

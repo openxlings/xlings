@@ -111,7 +111,7 @@ E2E VersionGraph__AnEntrysDepsChooseTheDependencyOfThatVersion{"VersionGraph.AnE
     expect(eq(record.find("\"version\": \"1.0.0\""), std::string::npos)) << record;
 }};
 
-E2E VersionGraph__ASwitchLeavingAFollowingVersionOutsideItsRangeIsRefused{"VersionGraph.ASwitchLeavingAFollowingVersionOutsideItsRangeIsRefused", tag{"area:xvm"}, clause{"XVGRAPH-USE-FOLLOW"}, cap::xlings_bin, [] {
+E2E VersionGraph__ASwitchLeavingAFollowingVersionOutsideItsRangeIsRefused{"VersionGraph.ASwitchLeavingAFollowingVersionOutsideItsRangeIsRefused", tag{"area:xvm"}, clause{"XVGRAPH-USE-FOLLOW"}, clause{"XVGRAPH-DOCTOR"}, cap::xlings_bin, [] {
     auto s = serve_("graph-follow");
     install_(*s, "fixture:dep@2.0.0");
     install_(*s, "fixture:dep@4.0.0");
@@ -130,8 +130,18 @@ E2E VersionGraph__ASwitchLeavingAFollowingVersionOutsideItsRangeIsRefused{"Versi
     const auto still = s->home.xlings({"use", "dep"});
     expect(ne(still.transcript().find("2.0.0"), std::string::npos)) << still.transcript();
 
+    // `info` says which dependency follows.
+    const auto info = s->home.xlings({"info", "fixture:follower"});
+    expect(ne(info.transcript().find("dep@>=1 <4 (follow)"), std::string::npos)) << info.transcript();
+
     const auto forced = s->home.xlings({"use", "dep", "4.0.0", "--force"});
     expect(eq(forced.exit_code, 0)) << forced.transcript();
+    // What was forced is what the doctor reports, with the use that answers it.
+    const auto doctor = s->home.xlings({"self", "doctor"});
+    const auto said = doctor.transcript();
+    expect(ne(said.find("follower 1.0.0 follows dep and requires `>=1 <4`, and dep is active at 4.0.0"), std::string::npos)) << said;
+    expect(ne(said.find("xlings use dep 2.0.0"), std::string::npos)) << "with the use that answers it\n" << said;
+    expect(ne(doctor.exit_code, 0)) << said;
 }};
 
 E2E VersionGraph__ASwitchLeavingABoundVersionOutsideItsRangeIsToldOnce{"VersionGraph.ASwitchLeavingABoundVersionOutsideItsRangeIsToldOnce", tag{"area:xvm"}, clause{"XVGRAPH-USE-BOUND"}, cap::xlings_bin, [] {

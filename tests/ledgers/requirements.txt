@@ -1114,3 +1114,6 @@ XVM-CONSTRAINT-GRAMMAR
 
 # a version's entry may state its own dependencies, which replace its platform's by field and are the ones its install resolves
 XPKG-ENTRY-DEPS
+
+# the doctor reports a version that follows a program while the program is active outside the range it requires, with the use that answers it
+XVGRAPH-DOCTOR

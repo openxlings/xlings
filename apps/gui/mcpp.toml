@@ -26,5 +26,5 @@ kind = "lib"
 # it now would be an unused edge in the graph, and unused edges are how the
 # whitelist that keeps `ui/*` off core's data modules stops meaning anything.
 [dependencies]
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "c8917877cab54db24e7208970200d01cacd987c9" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "9add3fab0b51ecba7a465821b90bd229c4326bda" }
 mcpplibs.imgui = "0.0.6"

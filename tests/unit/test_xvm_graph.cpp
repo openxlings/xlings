@@ -145,3 +145,21 @@ UTest XvmGraph__TheRunnersConditionReadsTheGrammarOfDeps{"XvmGraph.TheRunnersCon
     expect(!static_cast<bool>(r::parse_condition("@1.0.0")));
     expect(!static_cast<bool>(r::parse_condition("okrun@>=x.y")));
 }};
+
+// What a forced switch left: a follower reachable and its program active outside the range.
+UTest XvmGraph__WhatIsLeftOutsideItsRangeIsFoundWithTheVersionsThatFit{"XvmGraph.WhatIsLeftOutsideItsRangeIsFoundWithTheVersionsThatFit", tag{"area:xvm"}, clause{"XVGRAPH-DOCTOR"}, [] {
+    const auto graph = graph_of({
+        record("app@1.0.0", {dep("zlib@>=1 <4", "3.1.0", "follow")}),
+        record("bound@1.0.0", {dep("zlib@>=1 <4", "3.1.0")}),                // bound: never outside
+        record("idle@1.0.0", {dep("zlib@<2", "1.0.0", "follow")})});          // not reachable
+    const std::map<std::string, std::vector<std::string>> installed{{"zlib", {"2.9.0", "3.1.0", "4.0.0"}}};
+    const std::vector<g::Node> forced{{"app", "1.0.0"}, {"bound", "1.0.0"}, {"zlib", "4.0.0"}};
+    const auto left = g::outside(graph, forced, installed);
+    expect(fatal(eq(left.size(), 1u)));
+    expect(eq(left[0].dependent.package, "app"));
+    expect(eq(left[0].allowed, (std::vector<std::string>{"3.1.0", "2.9.0"})));
+    const std::vector<g::Node> fine{{"app", "1.0.0"}, {"zlib", "3.1.0"}};
+    expect(static_cast<bool>(g::outside(graph, fine, installed).empty()));
+    // A program not active here is not outside anything.
+    expect(static_cast<bool>(g::outside(graph, std::vector<g::Node>{{"app", "1.0.0"}}, installed).empty()));
+}};
