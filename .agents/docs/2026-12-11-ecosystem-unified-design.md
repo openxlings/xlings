@@ -1673,6 +1673,8 @@ base 的公开接口在一次 xlings 发布与一次 luban 发布之间没有不
 | D28 | 内核 ABI 的三项进 openkal（建议） | 没有控制终端的会话、单元持有终端的前台、启动时按名字授予的流，按 openkal 的准入规则进 openkal，一份子设计、一个次版本；伪终端是 openhal 的终端设备（子设计 §4.1、§4.2） | 伪终端作为宿主之门的动词或进 openkal；xlings 里保留 POSIX 与 Windows 两份实现 |
 | D29 | 运行中的句柄传递暂留宿主之门（建议） | 调用方先改为启动时授予；剩下的需要再按 SPEC 7.11 议（子设计 §4.1） | 立即在 openkal 定义一般的句柄传递（三个系统的自然形状不同） |
 | D30 | GPU 的三件事（建议） | 描述与授予的语义在 openhal，环境的能力在 opencaps，执行在宿主之门；机器与 ok 镜像经同一种命令流（virtio-gpu 的 virgl、venus）由原生渲染者执行；镜像里不加载驱动（子设计 §4.2） | 产品里的 bwrap 设备绑定作为唯一做法；让镜像加载原生 GPU 驱动 |
+| D67 | 下载按内容命名（#769） | 一次下载落在 `<runtimedir>/downloads/<sha256>/<文件名>`（描述没有 sha256 时用 URL 的哈希代替），先写临时名、校验后改名，落定的文件不再被替换；安装用这次下载交回的路径解包。同一个 URL、同一份内容仍命中缓存；两个归档同名、内容不同的包各有各的文件。旧的 `<runtimedir>/<文件名>` 是派生状态，不再读，`self clean` 可删 | 按 URL 最后一段命名、锁只在下载期间持有（现状：同一事务里同名归档的包会解出别的包的源码，且没有任何报错）；锁持有到解包结束（同名的安装被串行化，问题仍在缓存的替换上） | 采纳 |
+| D68 | 先把依赖理成单向，再导出 Luban | 依赖只朝一个方向：openkal 与 `mcpplibs.os` ← base ← xlings ← Luban；xdesk 只依赖 base。Luban 对 xlings 只经接口 A（`Port`：装包、`store_query`、`scope_vars`、策略、会话；接口的类型在 base），不 import xlings 的模块。按归属搬家：`platform` 的余下给 `mcpplibs.os`（缺口记上游）；宿主之门的客户端（`subos.door`）与外部程序表（`subos.tools`）给 base 的 kit；系统的根（`rootfs`、`root_etc`、`root_check`、`boot`、`edition`、`library_cache`、`located`）、机器镜像（`image`）、载体（`carrier`）与 `src/core/subos` 里根、域、载体的编排给 Luban（X3b、X3e）；`xlings subos` 的隔离命令改为一行提示（X3f）。xlings 自己留下包管理（xim、xvm）、home 与它的格式、作用域与内容表、钩子沙箱（经 `luban.confine`）。xlings 的 GC 与 shim 需要知道的根的引用，改为根登记的引用记录（派生状态），不读根的布局。之后 `luban/DEPENDENCIES.toml` 的 `shared` 层为空，lint 拒绝 Luban import `xlings.*` | 先导出，Luban 按 git 依赖 xlings 的内部模块（边界固化在错误的地方：xlings 改内部会打断 Luban，xlings 也背着环境的实现出 openkal 版本） | 采纳 |
 
 ### 20.5 D22 到 D24：机器（建议）
 
@@ -2238,6 +2240,8 @@ S1 到 S3、P1 到 P3）；这里给出它们必须说清的东西。
 | I1–I3 | 主索引的 PR：`runs`、子索引的声明与移出、ok 包的新写法 | P1–P3、U1、N1 | 索引的 CI 通过；V11 有结论 |
 | X6 | 分两步，各在一个导出点：X6a 删除 `base/`，按分支依赖 base；X6b 删除 `luban/`，归档里不再有 Luban 的程序，迁移步骤（§15） | X6a：B0；X6b：L0 | 用上一个发布做出的 home（带一个 Luban 系统）用候选产物升级的 e2e 通过 |
 | X7 | 发布流程（一个打包 job、入口按系统构建、签名、okb）、CI 的最终形态、文档、三个仓库的 `AGENTS.md` | X6 | candidate-install 在三个系统上通过 |
+| X8 | 下载按内容命名（#769，D67）：`downloader` 的目标路径、临时名与改名、`installer` 用下载交回的路径；镜像（GLOBAL、CN）与同 URL 的缓存命中不变 | — | 用例：一个事务里装两个归档同名、内容不同的包，各自解出自己的源码；同一个包装第二次命中缓存；带旧缓存的 home 升级后照常安装 |
+| X9 | 依赖理成单向（D68），分五步各一次 CI：Y1 接口 A 的类型进 base，Luban 的 `store`、`session`、`policy`、`policy_store`、`home_view`、`ports` 改经 `Port`；Y2 Luban 的 `platform` 改用 `mcpplibs.os`；Y3 根、镜像、载体及其编排移进 `luban/env`、Luban 的机器（并入 X3b、X3e），`xlings subos` 隔离命令改提示（X3f）；Y4 `door`、`tools` 进 base 的 kit；Y5 Luban 的测试只用自己的支持库。完成后导出 Luban、xdesk、hal（导出点二，X6b、J8） | X3d | `luban/DEPENDENCIES.toml` 的 `shared` 为空，`tools/lint_layer_deps.sh` 拒绝 Luban import `xlings.*`；xlings 的全量与镜像线通过；现有 Luban 用例不变 |
 
 **仓库与桌面（补充一 §11，D45 到 D51）**
 

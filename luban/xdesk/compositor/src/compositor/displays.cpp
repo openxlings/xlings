@@ -39,23 +39,16 @@ Link& Server::add_link(Wire wire) {
     while (std::ranges::any_of(links, [&](const Link& o) { return &o != &l && o.number == n; })) ++n;
     l.number = n;
     l.server = this;
-    // What it says is read by a thread of its own and handed to the loop (D63). The standard input
-    // cannot be woken: its reader is left to end with the program, and it only posts to the inbox,
-    // which drops what comes after the desktop ended.
-    const auto conn = l.wire.conn;
-    auto reader = [this, id = l.id, conn, box = inbox] {
-        auto in = os::channel::stream::standard(0);
-        for (;;) {
-            auto got = conn ? conn->read() : in.read();
-            if (!got || got->empty()) {
-                post_to(box, [this, id] { if (auto* k = link_by(id)) { k->gone = true; drop_gone(); } });
-                return;
-            }
-            post_to(box, [this, id, bytes = std::move(*got)] { if (auto* k = link_by(id); k && !k->gone) provider(*k, bytes); });
-        }
+    // What it says is read through the readers' queue and handed to the loop (D63); the standard
+    // input's read ends with the queue, and the inbox drops what comes after the desktop ended.
+    auto chunk = [this, id = l.id, box = inbox](std::string bytes) {
+        post_to(box, [this, id, bytes = std::move(bytes)] { if (auto* k = link_by(id); k && !k->gone) provider(*k, bytes); });
     };
-    if (conn) l.wire.reader = std::make_shared<std::thread>(reader);
-    else std::thread(reader).detach();
+    auto end = [this, id = l.id, box = inbox] {
+        post_to(box, [this, id] { if (auto* k = link_by(id)) { k->gone = true; drop_gone(); } });
+    };
+    if (l.wire.conn) read_through(l.wire.conn, chunk, end);
+    else read_through(std::make_shared<os::channel::stream>(os::channel::stream::standard(0)), chunk, end);
     return l;
 }
 
@@ -73,9 +66,10 @@ void Server::drop_gone() {
         if (!it->gone) { ++it; continue; }
         log(std::format("display {} left", it->number));
         if (it->extend) extend_remove(*it);
-        // A connection ended both ways wakes its reader with the end; it is joined before the link goes.
+        // A connection ended both ways ends its read. The window on the standard streams is told
+        // as a connection is: its stream ends (opensal 6.7), and the desktop goes on for the others.
         if (it->wire.conn) it->wire.conn->shutdown();
-        if (it->wire.reader && it->wire.reader->joinable()) it->wire.reader->join();
+        else (void)os::stdio::end(os::stdio::stream::output);
         it = links.erase(it);
     }
     if (links.empty()) {

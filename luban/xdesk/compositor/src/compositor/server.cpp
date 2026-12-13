@@ -319,33 +319,19 @@ bool Server::start_() {
     socket = name;
     log("listening on " + socket);
     inbox_start();
+    if (!readers_start()) return false;
     control_start();
     bus_start();
 
-    // The first window, on the standard streams; the others at the displays socket, accepted on a
-    // thread of their own and handed to the loop (D63).
+    // The first window, on the standard streams; the others at the displays socket, accepted
+    // through the readers' queue and handed to the loop (D63).
     add_link(Wire{});
     if (!o.displays.empty()) {
         auto l = os::ipc::listener::listen(o.displays.parent_path(), o.displays.filename().string());
         if (!l) log(std::format("no displays socket at {} (one window only): {}", o.displays.string(), l.error().message()));
         else {
             displays_listener = std::make_shared<os::ipc::listener>(std::move(*l));
-            displays_acceptor = std::thread([this, listener = displays_listener, box = inbox] {
-                while (!readers_stop) {
-                    auto c = listener->accept_for(std::chrono::milliseconds(200));
-                    if (!c) return;
-                    if (!*c) continue;
-                    auto conn = std::make_shared<os::ipc::connection>(std::move(**c));
-                    post_to(box, [this, conn] {
-                        if (links.empty()) return;
-                        auto& k = add_link(Wire{.conn = conn});
-                        log(std::format("display {} joined (a mirror of display {})", k.number, links.front().number));
-                        if (!k.wire.write(hello())) { k.gone = true; drop_gone(); return; }
-                        // The pointer as the others have it (said to every window again).
-                        pointer_mode();
-                    });
-                }
-            });
+            displays_accept();
         }
     }
     tick = wl_event_loop_add_timer(loop, [](void* data) -> int { static_cast<Server*>(data)->step(); return 0; }, this);
@@ -480,23 +466,64 @@ int Server::run_() {
     return 0;
 }
 
-Server::~Server() {
-    // Every thread that posts ends first: the acceptors see the flag within their bound wait, a
-    // control's and a display's reader wake with their connection's end, a program's reader with
-    // its output's (the programs are ended below); then the bus, then the inbox.
+// The readers' thread: it runs the queue until the desktop ends (readers_end).
+bool Server::readers_start() {
+    auto q = os::event::queue::open();
+    if (!q) { log(std::format("no queue to read the windows and programs through: {}", q.error().message())); return false; }
+    readers.emplace(std::move(*q));
+    readers_thread = std::thread([this] {
+        while (!readers_stop)
+            if (!readers->run_for(std::chrono::milliseconds(200))) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    });
+    return true;
+}
+
+// After what posts to the loop has ended: the thread stops, and the queue with what is still
+// submitted upon it (this program's standard input).
+void Server::readers_end() {
+    if (!readers) return;
     readers_stop = true;
-    if (control_acceptor.joinable()) control_acceptor.join();
-    if (displays_acceptor.joinable()) displays_acceptor.join();
-    for (auto& c : controls) {
-        c.conn->shutdown();
-        if (c.reader.joinable()) c.reader.join();
+    readers->post([] {});
+    if (readers_thread.joinable()) readers_thread.join();
+    readers.reset();
+}
+
+void Server::displays_accept() {
+    if (!readers || !displays_listener) return;
+    (void)readers->accept(*displays_listener, [this, box = inbox](os::result<os::ipc::connection> c) {
+        if (!c) return;   // the listener closed
+        auto conn = std::make_shared<os::ipc::connection>(std::move(*c));
+        post_to(box, [this, conn] {
+            if (links.empty()) return;
+            auto& k = add_link(Wire{.conn = conn});
+            log(std::format("display {} joined (a mirror of display {})", k.number, links.front().number));
+            if (!k.wire.write(hello())) { k.gone = true; drop_gone(); return; }
+            // The pointer as the others have it (said to every window again).
+            pointer_mode();
+        });
+        displays_accept();
+    });
+}
+
+Server::~Server() {
+    // What posts to the loop ends first: the listeners close (their accepts end), a control's and
+    // a display's connection ends both ways (its read ends), and the programs it started are asked
+    // to end, then ended, their ends still waited for through the readers' queue; then the
+    // readers' thread and its queue go, then the bus, then the inbox.
+    if (control_listener) {
+        control_listener.reset();
+        std::error_code ec;
+        fs::remove(control_path, ec);
     }
+    if (displays_listener) {
+        displays_listener.reset();
+        std::error_code ec;
+        fs::remove(o.displays, ec);
+    }
+    for (auto& c : controls) c.conn->shutdown();
     controls.clear();
-    for (auto& l : links) {
+    for (auto& l : links)
         if (l.wire.conn) l.wire.conn->shutdown();
-        if (l.wire.reader && l.wire.reader->joinable()) l.wire.reader->join();
-    }
-    // The programs it started are asked to end, then ended, so that their readers end.
     const auto all_ended = [this] {
         std::lock_guard g(apps_m);
         return std::ranges::all_of(app_runs, [](const AppRun& a) { return a.ended; });
@@ -512,20 +539,10 @@ Server::~Server() {
         for (auto& a : app_runs)
             if (a.process && !a.ended) a.process->kill();
     }
-    for (auto& a : app_runs)
-        if (a.reader.joinable()) a.reader.join();
+    for (int i = 0; i < 20 && !all_ended(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    readers_end();
     bus_stop();
     inbox_stop();
-    if (control_listener) {
-        control_listener.reset();
-        std::error_code ec;
-        fs::remove(control_path, ec);
-    }
-    if (displays_listener) {
-        displays_listener.reset();
-        std::error_code ec;
-        fs::remove(o.displays, ec);
-    }
     if (tick) wl_event_source_remove(tick);
     if (clock) wl_event_source_remove(clock);
     if (pace_timer) wl_event_source_remove(pace_timer);

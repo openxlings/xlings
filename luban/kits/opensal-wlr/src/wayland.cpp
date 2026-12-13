@@ -90,61 +90,57 @@ std::expected<std::optional<Event>, std::string> Decoder::next() {
     return std::optional<Event>{std::move(e)};
 }
 
-// What the reading thread brings: the bytes and files read, until the end.
+// What the receives bring: the bytes and files read, until the end. Shared with the queue's
+// function, which holds it while a receive is outstanding.
 struct Connection::Reading {
     os::ipc::connection conn;
-    std::mutex m;
-    std::condition_variable cv;
+    std::vector<char> buffer = std::vector<char>(65536);
     std::string bytes;
     std::deque<os::file> files;
     bool ended { false };
-    std::function<void()> wake;
-    std::thread reader;
-
-    void read() {
-        for (;;) {
-            auto got = conn.read_with();
-            std::function<void()> w;
-            {
-                std::lock_guard g(m);
-                if (!got || (got->bytes.empty() && got->files.empty())) ended = true;
-                else {
-                    bytes.append(got->bytes);
-                    for (auto& f : got->files) files.push_back(std::move(f));
-                }
-                w = wake;
-            }
-            cv.notify_all();
-            if (w) w();
-            if (!got || (got->bytes.empty() && got->files.empty())) return;
-        }
-    }
+    std::optional<os::event::ticket> pending;
 };
 
 std::expected<Connection, std::string> Connection::connect(const fs::path& socket) {
     auto c = os::ipc::connection::connect(socket.parent_path(), socket.filename().string(), os::ipc::carrying::handles);
     if (!c) return std::unexpected(std::format("nothing listens at {} ({})", socket.string(), c.error().message()));
-    auto r = std::make_unique<Reading>();
+    auto r = std::make_shared<Reading>();
     r->conn = std::move(*c);
-    r->reader = std::thread([p = r.get()] { p->read(); });
     return Connection(std::move(r));
 }
 
-Connection::Connection(std::unique_ptr<Reading> r) : r_(std::move(r)) {}
+Connection::Connection(std::shared_ptr<Reading> r) : r_(std::move(r)) {}
 
 Connection::Connection(Connection&& o) noexcept
-    : r_(std::move(o.r_)), next_id_(o.next_id_), free_(std::move(o.free_)), decoder_(std::move(o.decoder_)),
-      files_(std::move(o.files_)) {}
+    : r_(std::move(o.r_)), q_(std::exchange(o.q_, nullptr)), next_id_(o.next_id_), free_(std::move(o.free_)),
+      decoder_(std::move(o.decoder_)), files_(std::move(o.files_)) {}
 
 Connection::~Connection() {
     if (!r_) return;
+    if (q_ && r_->pending) q_->cancel(*r_->pending);
     r_->conn.shutdown();
-    if (r_->reader.joinable()) r_->reader.join();
 }
 
-void Connection::on_arrival(std::function<void()> wake) {
-    std::lock_guard g(r_->m);
-    r_->wake = std::move(wake);
+void Connection::attach(os::event::queue& q) {
+    q_ = &q;
+    receive_();
+}
+
+// One receive, submitted again from its function until the end.
+void receive_on(const std::shared_ptr<Connection::Reading>& r, os::event::queue* q);
+
+void Connection::receive_() { receive_on(r_, q_); }
+
+void receive_on(const std::shared_ptr<Connection::Reading>& r, os::event::queue* q) {
+    auto t = q->receive(r->conn, r->buffer, [r, q](os::result<os::event::taken> got) {
+        r->pending.reset();
+        if (!got || (got->bytes == 0 && got->files.empty())) { r->ended = true; return; }
+        r->bytes.append(r->buffer.data(), got->bytes);
+        for (auto& f : got->files) r->files.push_back(std::move(f));
+        receive_on(r, q);
+    });
+    if (!t) { r->ended = true; return; }
+    r->pending = *t;
 }
 
 std::optional<os::file> Connection::take_file() {
@@ -171,17 +167,16 @@ bool Connection::send(std::uint32_t object, std::uint16_t opcode, const Args& a)
 }
 
 std::optional<std::vector<Event>> Connection::poll(int timeout_ms) {
-    std::string bytes;
-    bool ended = false;
-    {
-        std::unique_lock g(r_->m);
-        r_->cv.wait_for(g, std::chrono::milliseconds(std::max(0, timeout_ms)),
-                        [&] { return r_->ended || !r_->bytes.empty() || !r_->files.empty(); });
-        bytes = std::exchange(r_->bytes, {});
-        for (auto& f : r_->files) files_.push_back(std::move(f));
-        r_->files.clear();
-        ended = r_->ended;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(0, timeout_ms));
+    while (q_ && r_->bytes.empty() && r_->files.empty() && !r_->ended) {
+        const auto left = until - std::chrono::steady_clock::now();
+        if (left <= std::chrono::nanoseconds::zero()) break;
+        if (!q_->run_for(left)) break;
     }
+    std::string bytes = std::exchange(r_->bytes, {});
+    for (auto& f : r_->files) files_.push_back(std::move(f));
+    r_->files.clear();
+    const bool ended = r_->ended;
     std::vector<Event> out;
     decoder_.feed(bytes);
     for (;;) {

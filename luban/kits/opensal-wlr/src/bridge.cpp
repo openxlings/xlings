@@ -102,11 +102,11 @@ struct Mirror {
     opensal::Size own;              // its size, from its hello and its resizes
 };
 
-// What the readers bring the loop (design 2026-12-12 §4.7, D63): the provider's
-// bytes, a mirror's, a window joining, the desktop's selection as it is read --
-// each read by a thread of its own and handed over here, where the loop waits
-// with its deadline. The compositor's events wait in its connection, which
-// rings here too. An empty `bytes` is the end of what it came from.
+// What the sources bring the loop (design 2026-12-12 §4.7, D63; openkal 0.27.1's openkal.event):
+// the provider's bytes, a mirror's, a window joining, the desktop's selection as it is read --
+// each an operation of the loop's one queue (mcpplibs.os.event), whose function puts what it
+// brought here for the loop to take in order. The compositor's events arrive through the same
+// queue (wl::Connection::attach). An empty `bytes` is the end of what it came from.
 struct Arrival {
     enum class From { provider, mirror, joined, selection } from;
     std::uint64_t id { 0 };                       // a mirror's, or a selection read's
@@ -114,30 +114,9 @@ struct Arrival {
     std::shared_ptr<os::ipc::connection> joined;
 };
 
-class Feed {
-public:
-    void post(Arrival a) {
-        { std::lock_guard g(m_); q_.push_back(std::move(a)); }
-        cv_.notify_one();
-    }
-    void ring() {
-        { std::lock_guard g(m_); rung_ = true; }
-        cv_.notify_one();
-    }
-    // What came, waiting up to `most` for anything.
-    std::deque<Arrival> wait(std::chrono::milliseconds most) {
-        std::unique_lock g(m_);
-        cv_.wait_for(g, most, [&] { return rung_ || !q_.empty(); });
-        rung_ = false;
-        return std::exchange(q_, {});
-    }
-    std::atomic<bool> stopping { false };
-
-private:
-    std::mutex m_;
-    std::condition_variable cv_;
-    std::deque<Arrival> q_;
-    bool rung_ { false };
+// A source read through the queue until its end: its buffer, the queue's while a read is out.
+struct Reading {
+    std::vector<char> buffer = std::vector<char>(65536);
 };
 
 // Memory with no name, mapped here and handed to the compositor.
@@ -153,32 +132,39 @@ struct Shm {
     }
 };
 
-// Reads a stream until its end, each chunk posted as `from`.
-template <class Source>
-void read_into_(std::shared_ptr<Feed> feed, std::shared_ptr<Source> source, Arrival::From from, std::uint64_t id) {
-    std::thread([feed, source, from, id] {
-        for (;;) {
-            auto b = source->read();
-            const bool end = !b || b->empty();
-            feed->post({.from = from, .id = id, .bytes = end ? std::string{} : std::move(*b)});
-            if (end) return;
-        }
-    }).detach();
-}
-
 class Bridge {
 public:
-    Bridge(const Options& o, wl::Connection c)
-        : o_(o), c_(std::move(c)), start_(std::chrono::steady_clock::now()),
+    Bridge(const Options& o, os::event::queue q, wl::Connection c)
+        : o_(o), q_(std::move(q)), c_(std::move(c)), start_(std::chrono::steady_clock::now()),
           in_(o.in ? o.in : std::make_shared<os::channel::stream>(os::channel::stream::standard(0))),
           out_(o.out ? o.out : std::make_shared<os::channel::stream>(os::channel::stream::standard(1))) {
-        c_.on_arrival([f = feed_] { f->ring(); });
+        c_.attach(q_);
     }
     ~Bridge();
     int run();
 
 private:
     void log_(std::string_view s) { if (o_.log) o_.log(s); }
+    // Reads `source` through the queue until its end, each chunk an arrival `from`.
+    template <class Source>
+    void read_source_(std::shared_ptr<Source> source, Arrival::From from, std::uint64_t id,
+               std::shared_ptr<Reading> r = std::make_shared<Reading>()) {
+        auto t = q_.read(*source, r->buffer, [this, source, r, from, id](os::result<std::size_t> n) {
+            const bool end = !n || *n == 0;
+            arrivals_.push_back({.from = from, .id = id, .bytes = end ? std::string{} : std::string(r->buffer.data(), *n)});
+            if (!end) read_source_(source, from, id, r);
+        });
+        if (!t) arrivals_.push_back({.from = from, .id = id});
+    }
+    // The next window at the displays socket, through the queue.
+    void accept_() {
+        auto t = q_.accept(*displays_, [this](os::result<os::ipc::connection> c) {
+            if (!c) return;   // the listener closed
+            arrivals_.push_back({.from = Arrival::From::joined, .joined = std::make_shared<os::ipc::connection>(std::move(*c))});
+            accept_();
+        });
+        if (!t) log_(std::format("windows can no longer join ({})", t.error().message()));
+    }
     std::uint32_t now_ms_() const {
         return static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start_).count());
@@ -224,7 +210,9 @@ private:
     }
 
     const Options& o_;
-    std::shared_ptr<Feed> feed_ { std::make_shared<Feed>() };
+    // The queue is declared first and goes last: what reads through it is released before it.
+    os::event::queue q_;
+    std::deque<Arrival> arrivals_;
     wl::Connection c_;
     std::chrono::steady_clock::time_point start_;
     std::shared_ptr<os::channel::stream> in_, out_;
@@ -304,10 +292,8 @@ private:
     void selection_(std::uint32_t offer);
     void set_selection_(const std::string& text);
 
-    // The other windows (displays), at o_.displays: accepted by a thread of
-    // their own, each read by one.
+    // The other windows (displays), at o_.displays: accepted and read through the queue.
     std::shared_ptr<os::ipc::listener> displays_;
-    std::thread acceptor_;
     std::uint64_t next_id_ { 0 };
     std::list<Mirror> mirrors_;
     opensal::Size provider_own_;    // the first window's size: the output's again when a primary that came goes
@@ -814,7 +800,7 @@ void Bridge::selection_(std::uint32_t offer) {
     // ends the same way, and what it brings is dropped.
     reading_ = ++next_id_;
     read_.clear();
-    read_into_(feed_, std::make_shared<os::channel::stream>(std::move(ends->first)), Arrival::From::selection, reading_);
+    read_source_(std::make_shared<os::channel::stream>(std::move(ends->first)), Arrival::From::selection, reading_);
 }
 
 // The window's clipboard, the desktop's selection (offered as text).
@@ -837,7 +823,7 @@ void Bridge::accept_mirror_(std::shared_ptr<os::ipc::connection> conn) {
     m.id = ++next_id_;
     m.conn = std::move(conn);
     m.number = n;
-    read_into_(feed_, m.conn, Arrival::From::mirror, m.id);
+    read_source_(m.conn, Arrival::From::mirror, m.id);
     log_(std::format("display {} joined (a mirror of display 1)", n));
     using I = opensal::Interface;
     opensal::Interfaces wanted = I::Surface | I::Mode;
@@ -1041,25 +1027,23 @@ int Bridge::run() {
     if (!o_.displays.empty()) {
         if (auto l = os::ipc::listener::listen(o_.displays.parent_path(), o_.displays.filename().string())) {
             displays_ = std::make_shared<os::ipc::listener>(std::move(*l));
-            acceptor_ = std::thread([feed = feed_, l = displays_] {
-                while (!feed->stopping) {
-                    auto c = l->accept_for(std::chrono::milliseconds(200));
-                    if (!c) return;
-                    if (*c) feed->post({.from = Arrival::From::joined, .joined = std::make_shared<os::ipc::connection>(std::move(**c))});
-                }
-            });
+            accept_();
         } else {
             log_(std::format("no displays socket at {} ({}): one window only", o_.displays.string(), l.error().message()));
         }
     }
-    read_into_(feed_, in_, Arrival::From::provider, 0);
+    read_source_(in_, Arrival::From::provider, 0);
     while (!provider_gone_) {
         if (o_.alive && !o_.alive()) { log_("the compositor ended"); return 1; }
         const auto now = std::chrono::steady_clock::now();
         if (!capturing_ && now >= last_frame_ + period && now >= retry_at_) capture_();
         const auto wait = capturing_ ? 500 : static_cast<int>(std::max<std::int64_t>(1,
             std::chrono::duration_cast<std::chrono::milliseconds>(last_frame_ + period - now).count()));
-        for (auto& a : feed_->wait(std::chrono::milliseconds(std::min(wait, 500)))) {
+        if (arrivals_.empty() && !q_.run_for(std::chrono::milliseconds(std::min(wait, 500)))) {
+            log_("the loop's queue failed");
+            return 1;
+        }
+        for (auto& a : std::exchange(arrivals_, {})) {
             switch (a.from) {
             case Arrival::From::provider:
                 if (a.bytes.empty() || !provider_(a.bytes)) return 0;
@@ -1091,7 +1075,7 @@ int Bridge::run() {
         for (auto it = mirrors_.begin(); it != mirrors_.end();)
             if (it->gone) {
                 log_(std::format("display {} left", it->number));
-                it->conn->shutdown();   // its reader ends
+                it->conn->shutdown();   // its read ends
                 it = mirrors_.erase(it);
                 left = true;
             } else {
@@ -1116,12 +1100,10 @@ int Bridge::run() {
     return 0;
 }
 
-// The readers left behind end with what they read (a mirror's connection shut
-// down here, the provider's input at the program's end); a program the shell
-// started is the session's and goes on.
+// What is still read through the queue ends with it (the queue goes last, and a source
+// released before it completes its operation unrun); a program the shell started is the
+// session's and goes on.
 Bridge::~Bridge() {
-    feed_->stopping = true;
-    if (acceptor_.joinable()) acceptor_.join();
     displays_.reset();   // the name removed
     for (auto& m : mirrors_) m.conn->shutdown();
     for (auto& p : launched_) p.detach();
@@ -1133,9 +1115,11 @@ int bridge(const Options& o) {
     // A peer that has gone (the window, the compositor) is a write that fails,
     // not a signal that ends this process before it stops its compositor:
     // openkal, beneath mcpplibs.os, ignores broken pipes from the program's start.
+    auto q = os::event::queue::open();
+    if (!q) { if (o.log) o.log(std::format("no event queue ({})", q.error().message())); return 2; }
     auto c = wl::Connection::connect(o.socket);
     if (!c) { if (o.log) o.log(c.error()); return 2; }
-    Bridge b(o, std::move(*c));
+    Bridge b(o, std::move(*q), std::move(*c));
     return b.run();
 }
 

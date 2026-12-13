@@ -68,32 +68,30 @@ void Server::control_start() {
     auto l = os::ipc::listener::listen(dir, name);
     if (!l) { log(std::format("no control socket at {}: {}", control_path.string(), l.error().message())); return; }
     control_listener = std::make_shared<os::ipc::listener>(std::move(*l));
-    // Accepted on a thread of its own and handed to the loop (D63): the control is the desktop's
-    // own protocol, never a descriptor in wlroots' loop. The bound wait lets it see the end.
-    control_acceptor = std::thread([this, listener = control_listener, box = inbox] {
-        while (!readers_stop) {
-            auto c = listener->accept_for(std::chrono::milliseconds(200));
-            if (!c) return;
-            if (!*c) continue;
-            auto conn = std::make_shared<os::ipc::connection>(std::move(**c));
-            post_to(box, [this, conn] { control_add(conn); });
-        }
+    // Accepted through the readers' queue and handed to the loop (D63): the control is the
+    // desktop's own protocol, never a descriptor in wlroots' loop.
+    control_accept();
+}
+
+void Server::control_accept() {
+    if (!readers || !control_listener) return;
+    (void)readers->accept(*control_listener, [this, box = inbox](os::result<os::ipc::connection> c) {
+        if (!c) return;   // the listener closed
+        auto conn = std::make_shared<os::ipc::connection>(std::move(*c));
+        post_to(box, [this, conn] { control_add(conn); });
+        control_accept();
     });
 }
 
-// A control connected: its lines are read by a thread of its own and answered on the loop.
+// A control connected: its lines are read through the readers' queue and answered on the loop.
 void Server::control_add(std::shared_ptr<os::ipc::connection> conn) {
     auto& c = controls.emplace_back();
     c.server = this;
     c.id = next_reader_id++;
     c.conn = conn;
-    c.reader = std::thread([this, id = c.id, conn, box = inbox] {
-        for (;;) {
-            auto got = conn->read(4096);
-            if (!got || got->empty()) { post_to(box, [this, id] { control_gone(id); }); return; }
-            post_to(box, [this, id, bytes = std::move(*got)]() mutable { control_read(id, std::move(bytes)); });
-        }
-    });
+    read_through(conn,
+        [this, id = c.id, box = inbox](std::string bytes) { post_to(box, [this, id, bytes = std::move(bytes)]() mutable { control_read(id, std::move(bytes)); }); },
+        [this, id = c.id, box = inbox] { post_to(box, [this, id] { control_gone(id); }); });
 }
 
 void Server::control_read(std::uint64_t id, std::string bytes) {
@@ -113,12 +111,11 @@ void Server::control_read(std::uint64_t id, std::string bytes) {
     if (c->gone) control_gone(id);
 }
 
-// Gone: its connection ended both ways (its reader wakes with the end) and its reader joined.
+// Gone: its connection ended both ways, which ends its read.
 void Server::control_gone(std::uint64_t id) {
     auto it = std::ranges::find(controls, id, &Control::id);
     if (it == controls.end()) return;
-    it->conn->shutdown();
-    if (it->reader.joinable()) it->reader.join();
+    it->conn->shutdown();   // its read ends with it
     controls.erase(it);
 }
 

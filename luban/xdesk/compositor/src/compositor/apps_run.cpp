@@ -40,46 +40,52 @@ std::string last_lines_(std::string_view text, int n) {
 }  // namespace
 
 // On the program's own thread: what it says, within its budget, until its output ends; then its end.
+// Its output through the readers' queue (the record stays until its end is reported, apps_reap).
 void Server::apps_read(AppRun& a) {
-    const auto process = a.process;
-    const auto log_file = a.log_file;
-    for (;;) {
-        auto chunk = process->read_output();
-        if (!chunk || chunk->empty()) break;
-        const auto now = std::chrono::steady_clock::now();
-        std::lock_guard l(apps_m);
-        // The budget, refilled with the time that passed.
-        a.budget = std::min(kBudget, a.budget + kBudget * std::chrono::duration<double>(now - a.refilled).count());
-        a.refilled = now;
-        std::string_view got(*chunk);
-        if (got.size() > a.budget) {
-            a.dropped += got.size() - static_cast<std::size_t>(a.budget);
-            got = got.substr(0, static_cast<std::size_t>(a.budget));
-        }
-        a.budget -= static_cast<double>(got.size());
-        if (got.empty()) continue;
-        if (log_file && a.logged < kLogLimit) {
-            const auto room = std::min<std::uint64_t>(got.size(), kLogLimit - a.logged);
-            (void)log_file->write(got.substr(0, room));
-            a.logged += room;
-            if (a.logged >= kLogLimit) (void)log_file->write("\n[xdesk: its log stops at 8 MiB]\n");
-        }
-        a.tail.append(got);
-        if (a.tail.size() > kTail) a.tail.erase(0, a.tail.size() - kTail);
-        std::erase_if(a.followers, [&](luban::xbus::Stream& f) { return !f.write(got, std::chrono::milliseconds(200)); });
+    auto out = std::make_shared<os::channel::stream>(a.process->output_view());
+    if (!*out) { apps_output_ended(a); return; }
+    read_through(out, [this, &a](std::string chunk) { apps_chunk(a, chunk); }, [this, &a] { apps_output_ended(a); });
+}
+
+void Server::apps_chunk(AppRun& a, std::string_view got) {
+    const auto now = std::chrono::steady_clock::now();
+    std::lock_guard l(apps_m);
+    // The budget, refilled with the time that passed.
+    a.budget = std::min(kBudget, a.budget + kBudget * std::chrono::duration<double>(now - a.refilled).count());
+    a.refilled = now;
+    if (got.size() > a.budget) {
+        a.dropped += got.size() - static_cast<std::size_t>(a.budget);
+        got = got.substr(0, static_cast<std::size_t>(a.budget));
     }
+    a.budget -= static_cast<double>(got.size());
+    if (got.empty()) return;
+    if (a.log_file && a.logged < kLogLimit) {
+        const auto room = std::min<std::uint64_t>(got.size(), kLogLimit - a.logged);
+        (void)a.log_file->write(got.substr(0, room));
+        a.logged += room;
+        if (a.logged >= kLogLimit) (void)a.log_file->write("\n[xdesk: its log stops at 8 MiB]\n");
+    }
+    a.tail.append(got);
+    if (a.tail.size() > kTail) a.tail.erase(0, a.tail.size() - kTail);
+    std::erase_if(a.followers, [&](luban::xbus::Stream& f) { return !f.write(got, std::chrono::milliseconds(200)); });
+}
+
+// Its output ended: the program is waited for through the queue, and its end is the loop's to say.
+void Server::apps_output_ended(AppRun& a) {
     {
         std::lock_guard l(apps_m);
         a.reading = false;
-        if (a.dropped && log_file)
-            (void)log_file->write(std::format("\n[xdesk: {} bytes it said past 1 MiB a second were dropped]\n", a.dropped));
+        if (a.dropped && a.log_file)
+            (void)a.log_file->write(std::format("\n[xdesk: {} bytes it said past 1 MiB a second were dropped]\n", a.dropped));
         for (auto& f : a.followers) f.close();
         a.followers.clear();
     }
-    const auto st = process->wait();
-    std::lock_guard l(apps_m);
-    a.code = st ? st->shell_code() : 255;
-    a.ended = true;   // the last this thread does with `a`: the loop may reap it from here on
+    auto ended = [this, &a](os::result<os::process::exit_status> st) {
+        std::lock_guard l(apps_m);
+        a.code = st ? st->shell_code() : 255;
+        a.ended = true;   // the loop may reap it from here on
+    };
+    if (!readers || !readers->wait(*a.process, ended)) ended(std::unexpected(os::error{os::errc::closed, "no queue"}));
 }
 
 bool Server::running(std::uint64_t pid) {
@@ -101,7 +107,6 @@ void Server::apps_reap() {
         for (auto& a : app_runs)
             if (a.ended && !a.reported) {
                 a.reported = true;
-                if (a.reader.joinable()) a.reader.join();
                 a.log_file.reset();
                 ended.push_back(AppRun{.pid = a.pid, .id = a.id, .name = a.name, .log = a.log, .started = a.started,
                                        .tail = a.tail, .code = a.code});

@@ -87,32 +87,33 @@ public:
     Connection& operator=(Connection&&) = delete;
     ~Connection();
 
+    // The queue the server's events arrive through (mcpplibs.os.event): the connection reads
+    // while it is attached, its receive one of the queue's operations, and nothing else of the
+    // program waits on it. The queue outlives the connection.
+    void attach(mcpplibs::os::event::queue& q);
     std::uint32_t new_id();
     bool send(std::uint32_t object, std::uint16_t opcode, const Args& a);
-    // The events that arrived, waiting up to `timeout_ms` for the first
-    // (wl_display.delete_id taken here); nullopt once the server is gone or
-    // sent what is not Wayland.
+    // The events that arrived (wl_display.delete_id taken here), running the queue up to
+    // `timeout_ms` for the first when none has (0: what has arrived); nullopt once the server is
+    // gone or sent what is not Wayland. Another source's function may run in that time.
     std::optional<std::vector<Event>> poll(int timeout_ms);
-    // Called on the reading thread when something arrived (or the end): the
-    // caller's loop is woken there, and polls.
-    void on_arrival(std::function<void()> wake);
     // A file the server sent beside its events, in order (an event with an fd
     // argument -- a data source asked to send -- takes the next); none when
     // none came.
     std::optional<mcpplibs::os::file> take_file();
 
-private:
     struct Reading;
-    explicit Connection(std::unique_ptr<Reading> r);
-    std::unique_ptr<Reading> r_;
+private:
+    explicit Connection(std::shared_ptr<Reading> r);
+    void receive_();
+    std::shared_ptr<Reading> r_;
+    mcpplibs::os::event::queue* q_ { nullptr };
     std::uint32_t next_id_ { 2 };
     std::vector<std::uint32_t> free_;
     Decoder decoder_;
     std::deque<mcpplibs::os::file> files_;
 };
 
-// The socket a client connects to: $WAYLAND_DISPLAY under `runtime_dir`
-// (absolute when it is one), else the first wayland-N socket there.
 std::optional<std::filesystem::path> find_socket(const std::filesystem::path& runtime_dir, std::string_view display = {});
 
 }  // namespace opensal::wlr::wayland

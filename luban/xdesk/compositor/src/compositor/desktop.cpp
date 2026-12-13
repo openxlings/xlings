@@ -269,11 +269,12 @@ std::uint64_t Server::launch(const std::vector<std::string>& argv, std::string i
         r.log_file = std::make_shared<os::file>(std::move(*f));
     r.started = r.refilled = std::chrono::steady_clock::now();
     r.reading = true;
+    AppRun* kept = nullptr;
     {
         std::lock_guard l(apps_m);
-        auto& kept = app_runs.emplace_back(std::move(r));
-        kept.reader = std::thread([this, &kept] { apps_read(kept); });
+        kept = &app_runs.emplace_back(std::move(r));
     }
+    apps_read(*kept);
     publish("app-start", {{"id", id}, {"pid", std::to_string(pid)}, {"log", (dir / std::format("{}-{}.log", id, pid)).string()}});
     // Its log as a stream on the bus: the last mebibyte, then what it says.
     if (bus) {

@@ -202,11 +202,10 @@ inline std::map<std::string, std::string> environment() {
 inline std::filesystem::path executable() { return os::env::image().value_or(std::filesystem::path{}); }
 
 // One display's two directions (design 2026-12-12 D63): this program's standard streams (the
-// window that started it) or a connection at the displays' name. What it says is read by a thread
-// of its own and posted to the loop; the loop writes.
+// window that started it) or a connection at the displays' name. What it says is read through the
+// readers' queue and posted to the loop; the loop writes.
 struct Wire {
     std::shared_ptr<os::ipc::connection> conn;     // a display that connected; none: the standard streams
-    std::shared_ptr<std::thread> reader;
     bool write(std::string_view bytes) {
         if (conn) return conn->write(bytes).has_value();
         static auto out = os::channel::stream::standard(1);
@@ -259,18 +258,17 @@ struct Extend {
 };
 
 // A program the desktop started (design 2026-10-24 §6.1): what it says is
-// read by a thread of its own (never the loop), within a budget, into its log
+// read through the readers' queue (never the loop), within a budget, into its log
 // and its last mebibyte; its end is an event, an unexpected one is said.
 struct AppRun {
     std::uint64_t pid { 0 };
-    std::shared_ptr<os::process::process> process;          // read by its reader, waited by it, ended by the loop
+    std::shared_ptr<os::process::process> process;          // read and waited through the readers' queue, ended by the loop
     std::string id, name;
     std::filesystem::path log;
     std::shared_ptr<os::file> log_file;
-    std::thread reader;                            // reads it, then waits for its end
     std::uint64_t logged { 0 };                    // bytes in its log (a log stops at 8 MiB)
     std::chrono::steady_clock::time_point started;
-    bool reading { false };                        // its standard output and error, read by its reader
+    bool reading { false };                        // its standard output and error, being read
     std::string tail;                              // the last 1 MiB it said
     std::uint64_t dropped { 0 };                   // past its budget: 1 MiB a second
     double budget { 1 << 20 };
@@ -439,10 +437,10 @@ struct Server {
     // The programs it started, their output and their ends (apps_run.cpp).
     std::mutex apps_m;
     std::list<AppRun> app_runs;
-    // Each program's reader is a plain thread (AppRun::reader): a jthread's stop_token waits on an
-    // atomic, which only GCC 16's libstdc++ carries -- newer than the runtime a Luban system binds
-    // (xbus node.cpp says the same). It reads until the output ends, then waits for the program.
+    // Its output read through the readers' queue until it ends, then the program waited for there.
     void apps_read(AppRun& a);
+    void apps_chunk(AppRun& a, std::string_view got);
+    void apps_output_ended(AppRun& a);
     void apps_reap();
     bool running(std::uint64_t pid);
     void end_program(std::uint64_t pid);
@@ -463,7 +461,7 @@ struct Server {
     std::map<std::string, int> extend_shown;     // the workspace each extending display showed, by its name
     int arranged_current { 0 };                  // the current workspace at the last arrangement
     std::shared_ptr<os::ipc::listener> displays_listener;
-    std::thread displays_acceptor;
+    void displays_accept();
     Hook new_toplevel, new_popup, new_decoration, frame, request_cursor, request_selection;
     wl_event_source* tick { nullptr };
     wl_event_source* clock { nullptr };
@@ -574,12 +572,11 @@ struct Server {
     // The control socket (design 2026-10-20 §12.3): `xdesk msg`, scripts, agents.
     fs::path control_path;
     std::shared_ptr<os::ipc::listener> control_listener;
-    std::thread control_acceptor;
+    void control_accept();
     struct Control {
         Server* server { nullptr };
         std::uint64_t id { 0 };
         std::shared_ptr<os::ipc::connection> conn;
-        std::thread reader;
         std::string buffer;
         bool gone { false };
         bool subscribed { false };   // told what happens, a line each (`xdesk msg subscribe`)
@@ -605,7 +602,18 @@ struct Server {
     };
     std::shared_ptr<Inbox> inbox { std::make_shared<Inbox>() };
     wl_event_source* inbox_source { nullptr };
-    std::atomic<bool> readers_stop { false };    // the acceptors and the readers end
+    // THE READERS (design 2026-12-13 openkal.event, V8): the control and the displays accepted, each
+    // control's and display's connection, this program's standard input and each started program's
+    // output read, and each program's end waited for, as operations of one queue that one thread
+    // runs; what they bring is posted to the loop. The queue goes with the readers' thread.
+    std::optional<os::event::queue> readers;
+    std::thread readers_thread;
+    bool readers_start();
+    void readers_end();
+    // Reads `source` through the readers' queue until its end: `chunk` with each piece, then `end`.
+    template <class Source>
+    void read_through(std::shared_ptr<Source> source, std::function<void(std::string)> chunk, std::function<void()> end);
+    std::atomic<bool> readers_stop { false };    // the readers' thread ends
     std::uint64_t next_reader_id { 1 };
     std::thread::id loop_thread;
     void post(std::function<void()> f);
@@ -1039,5 +1047,31 @@ struct Server {
 
     ~Server();
 };
+
+// A source read until its end through the readers' queue, its buffer the queue's while a read is out.
+struct Through {
+    std::vector<char> buffer = std::vector<char>(65536);
+    std::function<void(std::string)> chunk;
+    std::function<void()> end;
+};
+
+template <class Source>
+void through_(os::event::queue& q, std::shared_ptr<Source> source, std::shared_ptr<Through> t) {
+    auto r = q.read(*source, t->buffer, [&q, source, t](os::result<std::size_t> n) {
+        if (!n || *n == 0) { t->end(); return; }
+        t->chunk(std::string(t->buffer.data(), *n));
+        through_(q, source, t);
+    });
+    if (!r) t->end();
+}
+
+template <class Source>
+void Server::read_through(std::shared_ptr<Source> source, std::function<void(std::string)> chunk, std::function<void()> end) {
+    if (!readers) { end(); return; }
+    auto t = std::make_shared<Through>();
+    t->chunk = std::move(chunk);
+    t->end = std::move(end);
+    through_(*readers, std::move(source), std::move(t));
+}
 
 }  // namespace xdesk::compositor
