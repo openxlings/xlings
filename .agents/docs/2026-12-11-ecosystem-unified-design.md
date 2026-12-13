@@ -1,6 +1,6 @@
 # 生态级统一设计：mcpp × openkal × xlings × Luban OS —— 职责划分、作用域与命令的事实、轻量环境、程序格式与运行器、仓库拆分、openkal 格式分发
 
-- 日期：2026-12-11。状态：**实施中**（各仓库的拆分分支 `eco/split`，§26）。
+- 日期：2026-12-11。状态：**实施中**（各仓库的拆分分支 `eco/split`，§26）。补充四（`2026-12-13-ecosystem-convergence-design.md`）给出自下而上的收敛与实施路线，取代 §26.6 的"主线"。
 - 决定见 §20：R1 到 R10、D1 到 D21、D25、D26 已定；D22 到 D24 是随本文评审的建议；D27 到 D30（分层与责任归属：
   进程、终端、设备与 GPU）在子设计 `2026-12-11-openkal-layered-architecture-design.md`；各层之间的连接方式（被授予的
   端点与有版本的协议、携带句柄的通道、openkal 不命名环境的种类、全程序的停止字、沉淀到 `mcpplibs.os` 的通用能力，以及按
@@ -2915,3 +2915,30 @@ openbus 上，用 C++ 的 concept 与四种手写的编码定义契约。
 
 **仍然不变的。** 规范归 openlifa（D41、D70）；包名是模块的根（D69）；Luban OS 的发布暂停（§3.6），恢复时由
 `luban-os/luban` 发布。
+
+## 补充四：自下而上的收敛、xlings 的 ok 形态经 e2e 可用、豁免清零（2026-12-13）
+
+全文：`2026-12-13-ecosystem-convergence-design.md`（D76 到 D88 已定；V34 到 V39）。这里写它
+改变了本文的什么。
+
+**为什么补充。** 补充三之后，各仓库的 PR 都通过 CI，但没有一层收敛：openkal 0.27 的运行器（openkal-image 0.8.0 的
+`okrun`）没有发布的二进制，索引里的 `okrun` 0.7.5 运行不了 0.27 的镜像；xlings 对 base 按分支依赖 28 处，base、hal、
+xdesk、luban、openhal 都没有合入；xlings 的镜像能编译，但 e2e 的被测程序永远是原生构建——okb 不是一个文件，启动器
+不传调用名，镜像里 `handoff_exec` 不实现，镜像没有门——所以 ok 形态的可用性没有被测试；xlings 的台账有 30 条豁免，
+其中 7 条是用户可见的缺陷。
+
+**改变了什么。**
+
+| 本文 | 补充四 |
+|---|---|
+| §26.6 的"主线" | 由补充四 §8 的波次取代：W0 工具（mcpp 只提 issue）→ W1 okrun 0.8.0 的发布与索引 → W2 规范（opensubos、opencaps 迁到 openlifa；openhal 合入）→ W3 base 合入、libxpkg 0.0.70 → W4 xlings 的 XC0 到 XC9 → W5 Luban 合入 → W6 综合汇报（D77） |
+| §26.5：合入不在本轮之内 | 合入按仓库的类别（D76、D85）：openkal-org 一族（含 okrun）、mtest、libxpkg 在 CI 通过与一次综合 review 后合入并发布进索引；luban-os（base、hal、xdesk、luban）与 openlifa 的规范在 CI 通过与一次综合 review 后合入 main，使用方按 `git` 加提交依赖，不进 mcpp-index（D84）；**xlings 的 PR 不合入**，达到合入标准：四条线全绿（原生与 okb 同一必过名单）、依赖只有版本与 `git` 提交、台账没有 planned 豁免、综合 review 无未处理的发现、PR 说明写明合入的前提 |
+| §8、X5a：xlings 自己的入口与装载器 | xlings 的 ok 形态是 okb，由 okrun 运行；本次用于开发与测试（okrun 来自 xim-pkgindex）；面向用户的分发经 xlings 自己的渠道，`xim:xlings` 的 ok 包声明运行器 okrun，由格式与运行器表（X4a）装好，在本次之后（D78）。门是一个小的原生程序 `xlings-door`，门的位置作为参数，base 不再读 `XLINGS_DOOR`（D79） |
+| X5c：镜像按三个系统通过 | 四个系统各加一条 okb 线，以 okb 加 okrun 为被测程序运行同一套 e2e；原生线是发布形态，保留（D80） |
+| X3b、X3e、X3f | 在拆分后的形状里落地：根与机器档位的编排移到 luban，`xlings subos` 给出提示；xlings 合入时 luban 须可安装（D82） |
+| D70：opencaps 等规范稳定后再迁 | opensubos、opencaps 本次迁到 openlifa（xlings 与 Luban 之间的接口），按 `git` 依赖；openbus、opensal 留 base 到 J6（D83） |
+| 豁免 | xlings 的 30 条在本次全部处理：清除 26（TK-META 由列表模式的自检、F13 由 `tests.py --caps` 证明，不需要 mtest 的新功能）、随代码移出 3（ROOT-CHECK、ROOT-BOOT-JSON 到 base，VIEW-KERNEL-EQ 随载体到 luban）、删除重名 1。**Luban 的 14 条（K1a–K1d 的机器模型 10 条、桌面与包的形态 4 条）不在本次收敛之内**，留在 G2-L 并写明 luban 自己的检查点：它们是新功能，纳入会让 xlings 等 Luban 的机器与桌面（D81）。这一取舍在综合汇报中再说明 |
+| §25.4：G2 | 拆为 G2-x（xlings 达到合入标准）与 G2-L（Luban：L2–L5、K1/K2、J7、DM7 与 14 条豁免），G2-x 不等 G2-L（D86） |
+| dirun | 不改动：它的包自带运行器与镜像，0.27 不影响它，使用者只有 openkal-platform 的机器行；有新需要时再发布，仓库不迁移（D87） |
+
+**不变的。** 分层与依赖方向；规范归 openlifa；okb 与 okrun 是 openkal 格式的产物，原生线是当前的发布形态而不是后备。

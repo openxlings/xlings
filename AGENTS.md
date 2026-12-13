@@ -16,13 +16,13 @@ src/       the xlings frontend and core still being moved into modules/
 tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings' home contract), e2e/*.sh, ledgers/
 ```
 
-What xlings and Luban OS both use is **base's** (`luban-os/base`, by git and its branch until it is
-released): the platform layer (`luban.platform`), the SubOS subsystem (`luban.subos.*`: an instance's
+What xlings and Luban OS both use is **base's** (`luban-os/base`, by git and a commit of its
+main, D84): the platform layer (`luban.platform`), the SubOS subsystem (`luban.subos.*`: an instance's
 model, a root's format, the sandbox, sessions, images, carriers), the host door (`luban.hostdoor`), and
 the libraries (`luban.sha`, `.elfread`, `.http`, `.runtime`, `.journal`, `.guard`, `.climodel`,
-`.diag`, `.i18n`, `.testkit`). A change there is a commit on base's branch, then this repository's
-lock. Imports go downward only (`tools/lint_layer_deps.sh`): `modules/` never imports `src/`; nothing
-imports Luban OS's system, desktop or devices. A package's name is its modules' root (`luban.subos`,
+`.diag`, `.i18n`, `.testkit`). A change there is a pull request merged into base's main, then this
+repository's `rev`. Imports go downward only (`tools/lint_layer_deps.sh`): `modules/` never imports
+`src/`; nothing imports Luban OS's system, desktop or devices. A package's name is its modules' root (`luban.subos`,
 `xlings.subos`), declared by full identity in a manifest; `xlings.i18n` is xlings' words over
 `luban.i18n`; nlohmann.json comes from mcpp-index, one copy.
 
