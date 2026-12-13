@@ -4,7 +4,7 @@ import nlohmann.json;
 import xlings.core.home.evidence;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 
 import mcpplibs.mtest;
 
@@ -15,7 +15,7 @@ namespace fs = std::filesystem;
 namespace closure = xlings::subos_root::store_closure;
 namespace view = xlings::subos_root::root_view;
 namespace evidence = xlings::home::evidence;
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 using Json = nlohmann::json;
 
 UTest RootStoreClosure__PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata{"RootStoreClosure.PrivateSkeletonExposesOnlyOptedInPayloadsAndMetadata", tag{"area:subos"}, clause{"ROOT-STORE-CLOSURE"}, clause{"LUBAN-TOOL-SHIPPED"}, [] {

@@ -5,9 +5,9 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import luban.elfread;
-import xlings.subos.caps;
+import luban.subos.caps;
 import luban.subos.ports;
-import xlings.subos.spec;
+import luban.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 import luban.subos.policy;
@@ -20,7 +20,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace p = luban::platform;
-namespace subos = xlings::subos;
+namespace subos = luban::subos;
 using Json = nlohmann::json;
 
 namespace {
@@ -137,13 +137,13 @@ struct DirectBackend {
 DirectBackend direct_backend(const Box& box, const std::vector<std::string>& command) {
     const luban::subos::HomeView home{box.home.dir()};
     const auto environment = box.home.env();
-    const auto caps = subos::caps::probe(home, luban::subos::Ports{});
-    subos::spec::Request request{
+    const auto caps = luban::subos::caps::probe(home, luban::subos::Ports{});
+    luban::subos::spec::Request request{
         .instance = "box", .instance_dir = home.instance("box"), .user = environment.at("USER"),
-        .argv = command, .preferred = subos::spec::Backend::Bwrap, .host_env = environment};
+        .argv = command, .preferred = luban::subos::spec::Backend::Bwrap, .host_env = environment};
     const auto compiled = xlings::confine::compile(luban::subos::policy::legacy(), home, caps, request);
     if (!compiled) throw std::runtime_error("direct-provider baseline did not compile");
-    if (compiled->backend != subos::spec::Backend::Bwrap || compiled->mounts.empty() || !compiled->unshare_pid)
+    if (compiled->backend != luban::subos::spec::Backend::Bwrap || compiled->mounts.empty() || !compiled->unshare_pid)
         throw std::runtime_error("direct-provider baseline omitted the sandbox");
     return {xlings::confine::provider::bwrap_argv(*compiled), xlings::confine::provider::process_env(*compiled, environment)};
 }

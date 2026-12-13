@@ -6,18 +6,18 @@ import luban.compat;
 import nlohmann.json;
 import luban.opencaps;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.journal;
 import luban.subos.home_view;
-import xlings.subos.located;
-import xlings.carrier;
+import luban.subos.located;
+import luban.subos.carrier;
 import luban.platform.stream;
-import xlings.subos.edition;
+import luban.subos.edition;
 import luban.subos.policy;
 import luban.subos.policy_store;
-import xlings.subos.root_etc;
+import luban.subos.root_etc;
 import luban.sha.sha512;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import xlings.subos.session;
 import luban.service.archive;
 import xlings.store;
@@ -41,7 +41,7 @@ Json read_json_(const fs::path& file) {
 // the system's own paths (/xlings in a domain), which this host need not
 // have. Merged /usr: /bin and /sbin are its bin.
 bool root_has_(const Context& c, std::string_view name, const fs::path& path) {
-    const auto usr = xlings::subos::rootfs::usr_of(xlings::subos::locate(HomeView{c.home}, name).home.instance(name));
+    const auto usr = luban::subos::rootfs::usr_of(luban::subos::locate(HomeView{c.home}, name).home.instance(name));
     std::error_code ec;
     return fs::symlink_status(usr / "bin" / path.filename(), ec).type() != fs::file_type::not_found
         || fs::symlink_status(usr / "sbin" / path.filename(), ec).type() != fs::file_type::not_found;
@@ -180,7 +180,7 @@ void apply_guest_(Environment& e, const nlohmann::json& j) {
 
 // `/xlings/bin/luban <args> --json` in the carrier's machine: its JSON lines.
 std::vector<nlohmann::json> ask_guest_luban_(const Context& c, std::string_view carrier_name, std::vector<std::string> args) {
-    const auto* carrier = xlings::carrier::find(carrier_name);
+    const auto* carrier = luban::subos::carrier::find(carrier_name);
     if (!carrier) return {};
     auto at = carrier->ensure(HomeView{c.home});
     if (!at || at->launcher.empty()) return {};
@@ -222,7 +222,7 @@ namespace {
 // tree); `asked` when they are only in a carrier's machine (a PC's WSL).
 std::expected<Environment, std::string> describe_(const Context& c, std::string_view name, bool& asked) {
     if (!exists_(c, name)) return std::unexpected(std::format("there is no environment '{}'", name));
-    const auto at = xlings::subos::locate(HomeView{c.home}, name);
+    const auto at = luban::subos::locate(HomeView{c.home}, name);
     const HomeView view = at.home;
     Environment e;
     e.name = std::string(name);
@@ -232,12 +232,12 @@ std::expected<Environment, std::string> describe_(const Context& c, std::string_
     e.carrier = record.value("carrier", "local");
     asked = e.carrier != "local" && !at.domain;
     std::set<std::string> packages;
-    if (auto record = xlings::subos::edition::read(instance)) {
+    if (auto record = luban::subos::edition::read(instance)) {
         e.edition = record->ref;
         e.chain = record->chain;
         e.edition_index = record->index;
         e.chain_index = record->chain_index;
-        for (const auto& [pkg, _] : record->packages) packages.insert(xlings::subos::edition::split(pkg).first);
+        for (const auto& [pkg, _] : record->packages) packages.insert(luban::subos::edition::split(pkg).first);
     }
     const auto workspace = read_json_(view.instance(name) / ".xlings.json");
     e.manifest = workspace;
@@ -245,13 +245,13 @@ std::expected<Environment, std::string> describe_(const Context& c, std::string_
     // register (a glibc alone registers dozens).
     if (auto declared = workspace.find("packages"); declared != workspace.end() && declared->is_array())
         for (const auto& spec : *declared)
-            if (spec.is_string()) packages.insert(xlings::subos::edition::split(spec.get<std::string>()).first);
+            if (spec.is_string()) packages.insert(luban::subos::edition::split(spec.get<std::string>()).first);
     e.packages = packages.size();
     if (e.kind == "root") {
-        e.generation = xlings::subos::rootfs::current(view.instance(name));
+        e.generation = luban::subos::rootfs::current(view.instance(name));
         if (auto root = root_of(c.home, name)) {
             // Its login shell, when the root has one (nano has none).
-            e.shell = xlings::subos::root_etc::login_shell(*root);
+            e.shell = luban::subos::root_etc::login_shell(*root);
             if (!root_has_(c, name, e.shell)) e.shell.clear();
         }
     }
@@ -260,7 +260,7 @@ std::expected<Environment, std::string> describe_(const Context& c, std::string_
         std::error_code ec;
         for (const auto& dir : {*usr / "local" / "share" / "wayland-sessions", *usr / "share" / "wayland-sessions"}) {
             std::vector<fs::path> entries;
-            for (fs::directory_iterator it(xlings::subos::physical(at, dir), ec), end; !ec && it != end; it.increment(ec))
+            for (fs::directory_iterator it(luban::subos::physical(at, dir), ec), end; !ec && it != end; it.increment(ec))
                 entries.push_back(it->path());
             ec.clear();
             std::ranges::sort(entries);
@@ -285,7 +285,7 @@ std::expected<Environment, std::string> describe_(const Context& c, std::string_
         }
     }
     if (e.kind == "root")
-        if (auto root = root_of(c.home, name)) e.layout = xlings::subos::rootfs::layout_of(*root);
+        if (auto root = root_of(c.home, name)) e.layout = luban::subos::rootfs::layout_of(*root);
     if (auto luban = workspace.find("luban"); luban != workspace.end() && luban->is_object())
         for (const auto& need : luban->value("requires", nlohmann::json::array()))
             if (need.is_string()) e.needs.push_back(need.get<std::string>());
@@ -341,31 +341,31 @@ void preset_login_shell_(const Context& c, std::string_view name, std::string sh
     const auto root = root_of(c.home, name);
     if (!usr || !root) return;
     if (shell.empty()) {
-        const auto at = xlings::subos::locate(luban::subos::HomeView{c.home}, name);
-        const auto file = xlings::subos::physical(at, *usr / "share" / "luban" / "settings.json");
+        const auto at = luban::subos::locate(luban::subos::HomeView{c.home}, name);
+        const auto file = luban::subos::physical(at, *usr / "share" / "luban" / "settings.json");
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) return;
         const auto d = nlohmann::json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
         if (!d.is_object() || !d.contains("login_shell") || !d["login_shell"].is_string()) return;
         shell = d["login_shell"].get<std::string>();
     }
-    if (shell == xlings::subos::root_etc::login_shell(*root)) return;
+    if (shell == luban::subos::root_etc::login_shell(*root)) return;
     if (!root_has_(c, name, shell)) {
         if (c.sink) c.sink(notice(std::format("its edition names {} as the login shell, which {} does not have",
                                               shell, name),
                                   std::format("xlings install {} --subos {}", fs::path(shell).filename().string(), name)));
         return;
     }
-    if (auto set = xlings::subos::root_etc::set_login_shell(*root / "etc", "root", shell); !set && c.sink)
+    if (auto set = luban::subos::root_etc::set_login_shell(*root / "etc", "root", shell); !set && c.sink)
         c.sink(notice(set.error()));
 }
 
 }  // namespace
 
 opencaps::Provides luban_provides() {
-    opencaps::Provides provides{{"root-layout", xlings::subos::rootfs::kLayout}, {"luban-manifest", 1}};
+    opencaps::Provides provides{{"root-layout", luban::subos::rootfs::kLayout}, {"luban-manifest", 1}};
     // The host's GPU, where the host door gives it (H2): a GPU-less machine does not provide it.
-    if (const auto devices = xlings::subos::door::devices("gpu"); devices && !devices->nodes.empty())
+    if (const auto devices = luban::subos::door::devices("gpu"); devices && !devices->nodes.empty())
         provides["gpu"] = 1;
     return provides;
 }
@@ -665,24 +665,24 @@ Outcome create(const Context& given_context, const NewOptions& o, const NewPrevi
             if (c.sink) c.sink(error(std::format("{} has no root to give a user", o.name)));
             return {.code = 1};
         }
-        const auto rootUser = xlings::subos::root_etc::find_user(*root / "etc", "root");
+        const auto rootUser = luban::subos::root_etc::find_user(*root / "etc", "root");
         // No password given and none chosen: the default one, said.
         const bool defaulted = o.password_hash.empty() && !o.no_password;
         const auto hash = defaulted ? luban::sha512::crypt(std::string(kDefaultPassword), luban::sha512::random_salt())
                                     : o.password_hash;
-        auto made = xlings::subos::root_etc::add_user(*root, user, rootUser ? rootUser->shell : std::string("/bin/sh"),
-                                                      hash, xlings::subos::door::user_ids().uid);
+        auto made = luban::subos::root_etc::add_user(*root, user, rootUser ? rootUser->shell : std::string("/bin/sh"),
+                                                      hash, luban::subos::door::user_ids().uid);
         if (!made) {
             if (c.sink) c.sink(error(made.error()));
             return {.code = 1};
         }
-        if (auto login = xlings::subos::root_etc::set_login_user(*root / "etc", user); !login) {
+        if (auto login = luban::subos::root_etc::set_login_user(*root / "etc", user); !login) {
             if (c.sink) c.sink(error(login.error()));
             return {.code = 1};
         }
         // Its sudo: with the user's password, or asking nothing for one who
         // chose no password (design 2026-10-20 §4.5).
-        if (auto sudoers = xlings::subos::root_etc::ensure_sudoers(*root / "etc", o.no_password ? std::string_view(user) : std::string_view{});
+        if (auto sudoers = luban::subos::root_etc::ensure_sudoers(*root / "etc", o.no_password ? std::string_view(user) : std::string_view{});
             !sudoers) {
             if (c.sink) c.sink(error(sudoers.error()));
             return {.code = 1};
@@ -732,7 +732,7 @@ Outcome create(const Context& given_context, const NewOptions& o, const NewPrevi
 bool gpu_granted(const fs::path& home, std::string_view name) { return granted(home, name, "gpu"); }
 
 bool granted(const fs::path& home, std::string_view name, std::string_view grant) {
-    const auto at = xlings::subos::locate(HomeView{home}, name);
+    const auto at = luban::subos::locate(HomeView{home}, name);
     auto p = luban::subos::policy_store::read(at.home, name);
     return p && *p && (*p)->grants.contains(grant);
 }
@@ -763,7 +763,7 @@ Outcome configure(const Context& c, std::string_view name, const std::vector<std
                                          std::format("xlings install {} --subos {}", fs::path(shell).filename().string(), name)));
                 return {.code = 1};
             }
-            if (auto set = xlings::subos::root_etc::set_login_shell(*root / "etc", "root", shell); !set) {
+            if (auto set = luban::subos::root_etc::set_login_shell(*root / "etc", "root", shell); !set) {
                 if (c.sink) c.sink(error(set.error()));
                 return {.code = 1};
             }
@@ -778,7 +778,7 @@ Outcome configure(const Context& c, std::string_view name, const std::vector<std
                 if (c.sink) c.sink(error(std::format("'{}' is a view of this host: you are you", name)));
                 return {.code = 2};
             }
-            if (auto set = xlings::subos::root_etc::set_login_user(*root / "etc", value); !set) {
+            if (auto set = luban::subos::root_etc::set_login_user(*root / "etc", value); !set) {
                 if (c.sink) c.sink(error(set.error(), std::format("luban config {} --login root", name)));
                 return {.code = 1};
             }
@@ -842,7 +842,7 @@ bool old_layout_(const Context& c, std::string_view name) {
     if (fs::exists(stays_here_(c, name), ec)) return false;
     const auto e = describe(c, name);
     return e && e->kind == "root" && e->carrier == "local" && !e->edition.empty()
-        && !xlings::subos::locate(HomeView{c.home}, name).domain;
+        && !luban::subos::locate(HomeView{c.home}, name).domain;
 }
 
 Outcome remove_(const Context& c, std::string_view name, bool with_archive);
@@ -894,7 +894,7 @@ int relayout_(const Context& c, std::string_view name) {
     // Kept: what it was before the move, its way back (luban rollback <name>
     // --to relayout), until the system itself is removed.
     if (c.sink) c.sink(notice(std::format("what {} was before the move is kept: luban rollback {} --to relayout", name, name)));
-    if (!xlings::subos::locate(HomeView{c.home}, name).domain) {
+    if (!luban::subos::locate(HomeView{c.home}, name).domain) {
         // Made again in this home's prefix: this host cannot build the domain.
         std::ofstream(stays_here_(c, name)) << "this host could not build the system domain\n";
         if (c.sink) c.sink(notice(std::format("{} stays in this home's prefix: this host cannot build it its own "
@@ -1150,7 +1150,7 @@ namespace {
 // (design 2026-10-19 §9.3): every payload its generation links into and the
 // editions it was made from, as <package dir>/<version> of the store -- and
 // the index snapshot of the home it lives in.
-std::vector<archive::Tree> carried_(const xlings::subos::Located& at, std::string_view name, const Json& instance) {
+std::vector<archive::Tree> carried_(const luban::subos::Located& at, std::string_view name, const Json& instance) {
     std::map<std::string, fs::path> payloads;
     const auto add = [&](const fs::path& root) {
         std::error_code ec;
@@ -1158,19 +1158,19 @@ std::vector<archive::Tree> carried_(const xlings::subos::Located& at, std::strin
         payloads.emplace((root.parent_path().filename() / root.filename()).generic_string(), root);
     };
     std::error_code ec;
-    const auto usr = xlings::subos::rootfs::usr_of(at.home.instance(name));
+    const auto usr = luban::subos::rootfs::usr_of(at.home.instance(name));
     for (fs::recursive_directory_iterator it(usr, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end;
          it.increment(ec)) {
         if (!it->is_symlink(ec)) continue;
         auto target = fs::read_symlink(it->path(), ec);
         if (ec) { ec.clear(); continue; }
         if (target.is_relative()) target = (it->path().parent_path() / target).lexically_normal();
-        if (auto root = xlings::store::payload_root(xlings::subos::physical(at, target))) add(*root);
+        if (auto root = xlings::store::payload_root(luban::subos::physical(at, target))) add(*root);
     }
     // The editions it was made from, and the packages its templates declared
     // (a package with no program or library has no link in the generation).
     std::vector<std::string> refs;
-    if (auto record = xlings::subos::edition::read(instance)) {
+    if (auto record = luban::subos::edition::read(instance)) {
         refs = record->chain;
         refs.push_back(record->ref);
     }
@@ -1238,12 +1238,12 @@ Outcome export_environment(const Context& c, const ExportOptions& o) {
             return {.code = 2};
         }
         if (c.sink) c.sink(phase("archive", "begin", std::format("writing {}", o.file.string())));
-        const auto at = xlings::subos::locate(HomeView{c.home}, o.name);
+        const auto at = luban::subos::locate(HomeView{c.home}, o.name);
         const HomeView& view = at.home;
         const auto instance = read_json_(view.instance_file(o.name));
         Json manifest{{"format", std::string(archive::kFormat)}, {"version", archive::kVersion},
                       {"name", o.name}, {"kind", "root"}};
-        if (auto record = xlings::subos::edition::read(instance)) manifest["edition"] = xlings::subos::edition::to_json(*record);
+        if (auto record = luban::subos::edition::read(instance)) manifest["edition"] = luban::subos::edition::to_json(*record);
         const auto workspace = read_json_(view.instance(o.name) / ".xlings.json");
         manifest["packages"] = workspace.contains("workspace") ? workspace["workspace"] : Json::object();
         // Which package each of its programs' versions is (the home's version
@@ -1358,7 +1358,7 @@ Outcome import_environment(const Context& c, const fs::path& file, std::string n
         fs::remove_all(carried, ec);
     }
     if (made != 0) return {.code = made};
-    const HomeView view = xlings::subos::locate(HomeView{c.home}, name).home;
+    const HomeView view = luban::subos::locate(HomeView{c.home}, name).home;
     if (wanted) {
         auto now = luban::subos::policy_store::read(view, name);
         const auto base = now && now->has_value() ? **now : luban::subos::policy::legacy();
@@ -1564,8 +1564,8 @@ int enter_sandbox(const Context& c, std::string_view name, bool temp, std::strin
             facts.network = network_line(host, host);
         }
         if (const auto root = root_of(c.home, name)) {
-            const auto who = user.empty() ? xlings::subos::root_etc::login_user(*root / "etc") : std::string(user);
-            if (const auto u = xlings::subos::root_etc::find_user(*root / "etc", who)) {
+            const auto who = user.empty() ? luban::subos::root_etc::login_user(*root / "etc") : std::string(user);
+            if (const auto u = luban::subos::root_etc::find_user(*root / "etc", who)) {
                 facts.user = u->name;
                 facts.user_home = u->home;
             }

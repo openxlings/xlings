@@ -2,7 +2,7 @@
 // passwd, its host name, the prompt's mark, the welcome's shape.
 import xlings.test.support;
 import std;
-import xlings.subos.root_etc;
+import luban.subos.root_etc;
 import luban.service;
 
 import mcpplibs.mtest;
@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace etc = xlings::subos::root_etc;
+namespace etc = luban::subos::root_etc;
 
 UTest LubanIdentity__AUserIsMadeInTheSystemsOwnEtc{"LubanIdentity.AUserIsMadeInTheSystemsOwnEtc", tag{"luban"}, tag{"area:luban"}, clause{"USER-LOGIN"}, clause{"USER-PASSWORD"}, [] {
     auto home = tk::Home::isolated("luban-user");

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lint: every tool in the table (modules/subos/src/sandbox/tools.cpp) is a
+# Lint: every tool in the table (base/subos/src/sandbox/tools.cpp) is a
 # package of the index -- present, and for every architecture xlings is
 # released for on its platform -- unless the operating system itself is the
 # tool and the entry says why (the aarch64 design §2.1, TOOLS-PROVENANCE).
@@ -21,7 +21,7 @@ python3 - "$index" <<'PY'
 import os, re, sys
 
 index = sys.argv[1]
-src = open("modules/subos/src/sandbox/tools.cpp", encoding="utf-8").read()
+src = open("base/subos/src/sandbox/tools.cpp", encoding="utf-8").read()
 table = src[src.index("const std::vector<Entry>& table()"):src.index("const Entry* entry(")]
 # {{"name", "package"[, "os"|{}][, "platform"][, "planned"]}, "xim-x-dir", ...
 rows = re.findall(r'\{\{("[^"]*"(?:,\s*(?:"[^"]*"|\{\}))*)\},\s*"([^"]*)"', table)

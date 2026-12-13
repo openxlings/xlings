@@ -7,7 +7,7 @@ import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.core.home.domain_producer_source;
 import xlings.core.xvm.db;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.home_view;
 
 namespace xlings::subos_root::root_view {
@@ -475,7 +475,7 @@ class PrivateView final : public View {
             if (auto rel = under(guestInstance, target)) return *rel == "." ? inputs.instance : inputs.instance / *rel;
             return target;
         };
-        for (const auto& [rel, target] : subos::rootfs::mounts_of(closure.generationUsr.parent_path()))
+        for (const auto& [rel, target] : luban::subos::rootfs::mounts_of(closure.generationUsr.parent_path()))
             root_bind(physical(target), fs::path("/") / rel);
         if (inputs.scope != "default")
             fs::create_directory_symlink(inputs.scope, luban::subos::HomeView{skeletons_.at(guestHome)}.instance("default"));

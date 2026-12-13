@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.subos.caps;
+import luban.subos.caps;
 
 import mcpplibs.mtest;
 
@@ -20,13 +20,13 @@ if [ "$#" != 6 ] || [ "$1" != --unshare-user ] || [ "$2" != --ro-bind ] ||
 fi
 )SH");
     fs::permissions(backend, fs::perms::owner_exec, fs::perm_options::add);
-    xlings::subos::caps::Backend candidate{.name = "bwrap", .bin = backend, .source = "fixture"};
-    xlings::subos::caps::probe_bwrap(candidate);
+    luban::subos::caps::Backend candidate{.name = "bwrap", .bin = backend, .source = "fixture"};
+    luban::subos::caps::probe_bwrap(candidate);
     expect(fatal(static_cast<bool>(candidate.usable))) << candidate.probe_output;
     expect(static_cast<bool>(candidate.probe_output.empty()));
 
     tk::write_file(backend, "#!/bin/sh\nprintf 'namespace denied by fixture\\n' >&2\nexit 1\n");
-    xlings::subos::caps::probe_bwrap(candidate);
+    luban::subos::caps::probe_bwrap(candidate);
     expect(!static_cast<bool>(candidate.usable));
     expect(ne(candidate.probe_output.find("namespace denied by fixture"), std::string::npos));
 }};

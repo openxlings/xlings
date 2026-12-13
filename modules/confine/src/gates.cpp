@@ -3,7 +3,7 @@ module xlings.confine.gates;
 import std;
 import xlings.confine;
 import xlings.confine.implementation;
-import xlings.subos.caps;
+import luban.subos.caps;
 
 namespace xlings::confine::gates {
 
@@ -27,14 +27,14 @@ int strength(const GateClaim& c) {
 
 // What is not an implementation's: the session host (supervisor, fork,
 // a socket that carries descriptors) -- Linux has one today.
-std::vector<GateClaim> session_claims(const subos::caps::Caps& c) {
+std::vector<GateClaim> session_claims(const luban::subos::caps::Caps& c) {
     if (c.platform != "linux") return {};
     return {{"SessionHost", true, Enforced::Kernel, "supervisor + session-init, fork + unix socket + SCM_RIGHTS", ""}};
 }
 
 // What the matrix says when nothing here claims an interface: why, and the
 // route that would bring it.
-GateClaim missing(std::string_view gate, const subos::caps::Caps& c) {
+GateClaim missing(std::string_view gate, const luban::subos::caps::Caps& c) {
     const std::string g(gate);
     if (c.platform == "linux") {
         if (gate == "FsGate") return {g, false, Enforced::None, "no usable sandbox backend", "xlings self doctor --isolation"};
@@ -56,7 +56,7 @@ GateClaim missing(std::string_view gate, const subos::caps::Caps& c) {
 
 }  // namespace
 
-std::vector<Status> probe(const subos::caps::Caps& c) {
+std::vector<Status> probe(const luban::subos::caps::Caps& c) {
     std::vector<GateClaim> claims;
     for (const auto& impl : implementations())
         if (impl.gates) for (auto& claim : impl.gates(c)) claims.push_back(std::move(claim));

@@ -1,7 +1,7 @@
 import xlings.test.support;
 import std;
-import xlings.subos.library_cache;
-import xlings.subos.caps;
+import luban.subos.library_cache;
+import luban.subos.caps;
 import luban.platform.root_mount;
 import luban.elfread;
 
@@ -10,7 +10,7 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
-namespace lc = xlings::subos::library_cache;
+namespace lc = luban::subos::library_cache;
 namespace fs = std::filesystem;
 
 UTest RootLibraryCache__GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging{"RootLibraryCache.GeneratorSeesTheRootReadOnlyAndWritesOnlyOwnedStaging", tag{"area:subos"}, clause{"ROOT-LDCACHE"}, [] {
@@ -99,7 +99,7 @@ UTest RootLibraryCache__ActualGeneratorUsesPrivateRunAndPreservesMachineState{"R
     expect(!static_cast<bool>(fs::exists(root / "run/xlings-ldcache")));
     expect(!static_cast<bool>(fs::exists(root / "run/xlings-cache-authority")));
     expect(eq(tk::read_file(authority / "libc.so.6"), sourceBefore));
-    const auto backend = xlings::subos::caps::probe({home.dir()}, {});
+    const auto backend = luban::subos::caps::probe({home.dir()}, {});
     expect(fatal(static_cast<bool>(backend.bwrap && backend.bwrap->usable)));
     const auto scratch = home.root() / "forbidden-output-staging";
     expect(fatal(static_cast<bool>(fs::create_directory(scratch))));

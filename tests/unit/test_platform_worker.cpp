@@ -1,6 +1,6 @@
 import std;
 import luban.platform;
-import luban.platform.worker;
+import luban.subos.worker;
 import xlings.test.support;
 
 import mcpplibs.mtest;
@@ -9,7 +9,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
-namespace worker = luban::platform::worker;
+namespace worker = luban::subos::worker;
 
 UTest PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformWorker.RecipeCaptureIncludesBothStreamsAndExecChildren", [] {
     if constexpr (!tk::is_posix)
@@ -18,7 +18,7 @@ UTest PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformW
     const auto log = home.root() / "recipe.log";
     int code = -1;
     {
-        worker::OutputCapture capture(log);
+        luban::subos::worker::OutputCapture capture(log);
         std::cout << "recipe stdout\n";
         std::cerr << "recipe stderr\n";
         const auto pid = luban::platform::fork_process();
@@ -38,7 +38,7 @@ UTest PlatformWorker__RecipeCaptureIncludesBothStreamsAndExecChildren{"PlatformW
     expect(ne(text.find("child_stderr"), std::string::npos));
     const auto next = home.root() / "next.log";
     {
-        worker::OutputCapture capture(next);
+        luban::subos::worker::OutputCapture capture(next);
         std::cout << "restored and recaptured\n";
     }
     expect(eq(tk::read_file(log), text));
@@ -49,12 +49,12 @@ UTest PlatformWorker__RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure
     auto home = tk::Home::isolated("worker-log-type");
     const auto directory = home.root() / "directory";
     fs::create_directory(directory);
-    expect(!static_cast<bool>(worker::prepare_log(directory)));
-    expect(throws<std::runtime_error>([&] { worker::OutputCapture{directory}; }));
+    expect(!static_cast<bool>(luban::subos::worker::prepare_log(directory)));
+    expect(throws<std::runtime_error>([&] { luban::subos::worker::OutputCapture{directory}; }));
     const auto regular = home.root() / "regular.log";
-    expect(static_cast<bool>(worker::prepare_log(regular)));
+    expect(static_cast<bool>(luban::subos::worker::prepare_log(regular)));
     {
-        worker::OutputCapture capture(regular);
+        luban::subos::worker::OutputCapture capture(regular);
         std::cerr << "stderr still works\n";
     }
     expect(eq(tk::read_file(regular), "stderr still works\n"));
@@ -63,12 +63,12 @@ UTest PlatformWorker__RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure
         tk::write_file(sentinel, "never truncate");
         const auto link = home.root() / "link.log";
         fs::create_symlink(sentinel, link);
-        expect(!static_cast<bool>(worker::prepare_log(link)));
-        expect(!static_cast<bool>(worker::read_log(home.root(), "link.log")));
+        expect(!static_cast<bool>(luban::subos::worker::prepare_log(link)));
+        expect(!static_cast<bool>(luban::subos::worker::read_log(home.root(), "link.log")));
         expect(eq(tk::read_file(sentinel), "never truncate"));
         fs::remove(link);
         fs::create_symlink(home.root() / "missing-user-file", link);
-        expect(!static_cast<bool>(worker::prepare_log(link)));
+        expect(!static_cast<bool>(luban::subos::worker::prepare_log(link)));
         expect(!static_cast<bool>(fs::exists(home.root() / "missing-user-file")));
     }
 }};
@@ -76,11 +76,11 @@ UTest PlatformWorker__RefusesNonRegularLogsAndRestoresStreamsAfterCaptureFailure
 UTest PlatformWorker__OwnedLogReadsRefuseTraversalAndNonRegularFiles{"PlatformWorker.OwnedLogReadsRefuseTraversalAndNonRegularFiles", [] {
     auto home = tk::Home::isolated("worker-log-read");
     tk::write_file(home.root() / "output.log", "diagnostic output");
-    const auto text = worker::read_log(home.root(), "output.log");
+    const auto text = luban::subos::worker::read_log(home.root(), "output.log");
     expect(fatal(static_cast<bool>(text))) << text.error();
     expect(eq(*text, "diagnostic output"));
-    expect(!static_cast<bool>(worker::read_log(home.root(), "../output.log")));
-    expect(!static_cast<bool>(worker::read_log(home.root(), "nested/output.log")));
+    expect(!static_cast<bool>(luban::subos::worker::read_log(home.root(), "../output.log")));
+    expect(!static_cast<bool>(luban::subos::worker::read_log(home.root(), "nested/output.log")));
     fs::create_directory(home.root() / "directory.log");
-    expect(!static_cast<bool>(worker::read_log(home.root(), "directory.log")));
+    expect(!static_cast<bool>(luban::subos::worker::read_log(home.root(), "directory.log")));
 }};

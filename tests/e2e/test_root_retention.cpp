@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.store;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 
 import mcpplibs.mtest;
 
@@ -13,7 +13,7 @@ namespace cap = xlings::test::cap;
 
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 
 namespace {
 

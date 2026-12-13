@@ -19,6 +19,7 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
+luban.subos = { path = "../../base/subos" }
 luban.platform = { path = "../../base/platform" }
 luban.runtime  = { path = "../../base/libs/runtime" }
 xlings.subos    = { path = "../subos" }

@@ -17,7 +17,7 @@ import luban.platform.root_mount;
 import luban.subos.home_view;
 import luban.subos.policy;
 import xlings.subos.broker;
-import xlings.subos.network;
+import luban.subos.network;
 import xlings.subos.session.wire;
 
 namespace xlings::subos::session {
@@ -232,10 +232,10 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
         return kExitSetup;
     }
 
-    std::optional<network::Relay> proxyRelay;
+    std::optional<luban::subos::network::Relay> proxyRelay;
     std::optional<std::array<int, 2>> proxyBridge;
     if (!L.proxy_url.empty()) {
-        const auto resolved = network::resolve_proxy(L.proxy_url);
+        const auto resolved = luban::subos::network::resolve_proxy(L.proxy_url);
         if (!resolved || !(proxyBridge = luban::platform::unix_pair())) {
             report(resolved ? "cannot create the private proxy bridge" : resolved.error());
             (void)audit({{"event", "session-setup-failed"}, {"session", info.id}, {"reason", "proxy"}});
@@ -363,7 +363,7 @@ int supervise(const luban::subos::HomeView& home, Launch& L, Info& info, const s
         relayer = std::jthread([&, bridge = (*proxyBridge)[0]](std::stop_token stop) {
             int open_bridge = bridge;
             while (!stop.stop_requested()) {
-                proxyRelay->tick([&](const network::Event& event) {
+                proxyRelay->tick([&](const luban::subos::network::Event& event) {
                     return audit({{"event", event.event}, {"session", info.id}, {"connection", event.connection},
                         {"target", event.target}, {"port", event.port}, {"remote_dns", event.remote_dns},
                         {"reason", event.reason}, {"mode", "proxy"}}, luban::journal::Kind::Net);

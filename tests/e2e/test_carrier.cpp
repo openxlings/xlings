@@ -3,7 +3,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.carrier;
+import luban.subos.carrier;
 
 import mcpplibs.mtest;
 
@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace cr = xlings::carrier;
+namespace cr = luban::subos::carrier;
 
 namespace {
 

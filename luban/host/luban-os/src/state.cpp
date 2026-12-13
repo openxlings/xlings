@@ -15,10 +15,10 @@ import luban.term;
 import opensal;
 import opensal.wire;
 import luban.subos.home_view;
-import xlings.subos.located;
+import luban.subos.located;
 import luban.subos.policy_store;
 import luban.subos.policy;
-import xlings.subos.root_etc;
+import luban.subos.root_etc;
 import luban.service.archive;
 import luban.sha.sha512;
 import luban.journal;
@@ -238,7 +238,7 @@ fs::path App::luban_binary(const std::string& name) const {
         const auto doc = nlohmann::json::parse(in, nullptr, false);
         if (doc.is_object() && doc.value("carrier", std::string("local")) != "local") return fs::path("/xlings/bin/luban");
     }
-    if (const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name); at.domain)
+    if (const auto at = luban::subos::locate(luban::subos::HomeView{home}, name); at.domain)
         return fs::is_regular_file(at.home.home / "bin" / "luban", ec) ? at.logical / "bin" / "luban" : fs::path{};
     for (const auto& p : {luban::platform::get_executable_path().parent_path() / "luban", home / "bin" / "luban"})
         if (fs::is_regular_file(p, ec)) return p;

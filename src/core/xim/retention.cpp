@@ -2,7 +2,7 @@ module xlings.core.xim.retention;
 
 import std;
 import xlings.store;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xim.payload;
@@ -12,7 +12,7 @@ import luban.subos.home_view;
 
 namespace xlings::xim::retention {
 
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 
 namespace {
 

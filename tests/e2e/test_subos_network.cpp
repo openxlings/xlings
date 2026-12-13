@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 
 import mcpplibs.mtest;
 
@@ -208,7 +208,7 @@ E2E SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.NatAs
     const auto args = std::vector<std::string>{"subos", "exec", "box", "--sandbox=private", "--",
                                                "/bin/sh", "-c", "tail -n +3 /proc/net/dev"};
     tk::RunResult run;
-    if (xlings::subos::door::is_admin()) {
+    if (luban::subos::door::is_admin()) {
         run = box.home.xlings(args);
     } else {
         // Named `xlings`: a binary of another name runs as the shim of that
@@ -224,7 +224,7 @@ E2E SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.NatAs
             o.cwd = "/";
             return tk::run(o);
         };
-        const auto owner = std::format("{}:{}", xlings::subos::door::user_ids().uid, xlings::subos::door::user_ids().gid);
+        const auto owner = std::format("{}:{}", luban::subos::door::user_ids().uid, luban::subos::door::user_ids().gid);
         expect(fatal(eq(sudo({"chown", "-R", "0:0", box.home.root().string()}).exit_code, 0)));
         std::vector<std::string> argv{"env"};
         for (const auto& [key, value] : box.home.env()) argv.push_back(key + "=" + value);

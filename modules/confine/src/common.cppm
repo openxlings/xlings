@@ -3,13 +3,13 @@ export module xlings.confine.common;
 import std;
 import luban.subos.home_view;
 import xlings.subos.intent;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 // The pieces of a POSIX view more than one implementation shares.
 export namespace xlings::confine::common {
 
 namespace fs = std::filesystem;
-namespace sp = xlings::subos::spec;
+namespace sp = luban::subos::spec;
 namespace in = xlings::subos::intent;
 using luban::subos::HomeView;
 

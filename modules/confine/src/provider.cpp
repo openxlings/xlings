@@ -2,17 +2,17 @@ module xlings.confine.provider;
 
 import std;
 import luban.platform;
-import xlings.subos.spec;
+import luban.subos.spec;
 import xlings.subos.session;
 
 namespace xlings::confine::provider {
 
-namespace spec = xlings::subos::spec;
+namespace spec = luban::subos::spec;
 namespace session = xlings::subos::session;
 
-using spec::MountKind;
+using luban::subos::spec::MountKind;
 
-std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s) {
+std::vector<std::string> bwrap_argv(const luban::subos::spec::SandboxSpec& s) {
     std::vector<std::string> a{ s.backend_bin.generic_string() };
     if (s.unshare_user) a.push_back("--unshare-user");
     if (s.uid) a.insert(a.end(), {"--uid", std::to_string(*s.uid)});
@@ -47,7 +47,7 @@ std::vector<std::string> bwrap_argv(const spec::SandboxSpec& s) {
     return a;
 }
 
-std::vector<std::string> proot_argv(const spec::SandboxSpec& s) {
+std::vector<std::string> proot_argv(const luban::subos::spec::SandboxSpec& s) {
     std::vector<std::string> a{ s.backend_bin.generic_string(), "-r", s.proot_root.generic_string() };
     for (const auto& m : s.mounts) {
         if (m.kind == MountKind::RoBind || m.kind == MountKind::Bind || m.kind == MountKind::DevBind)
@@ -58,18 +58,18 @@ std::vector<std::string> proot_argv(const spec::SandboxSpec& s) {
     return a;
 }
 
-std::map<std::string, std::string> process_env(const spec::SandboxSpec& s,
+std::map<std::string, std::string> process_env(const luban::subos::spec::SandboxSpec& s,
                                                const std::map<std::string, std::string>& inherited) {
     std::map<std::string, std::string> env;
     if (!s.clear_env) env = inherited;
     for (const auto& [k, v] : s.env) env[k] = v;
-    if (s.backend == spec::Backend::Landlock) {
+    if (s.backend == luban::subos::spec::Backend::Landlock) {
         std::string rw;
         for (const auto& p : s.landlock_rw) rw += p.generic_string() + "\n";
         env[std::string(session::kLandlockRwEnv)] = rw;
     }
     // session-init puts the terminal-injection filter up itself (it was bwrap's `--seccomp <fd>`).
-    if (s.backend == spec::Backend::Bwrap && s.block_tiocsti) env[std::string(session::kBlockInjectionEnv)] = "1";
+    if (s.backend == luban::subos::spec::Backend::Bwrap && s.block_tiocsti) env[std::string(session::kBlockInjectionEnv)] = "1";
     return env;
 }
 
@@ -79,7 +79,7 @@ namespace xlings::confine::provider {
 
 
 
-std::vector<std::string> pasta_args(const spec::SandboxSpec& s,
+std::vector<std::string> pasta_args(const luban::subos::spec::SandboxSpec& s,
                                     const luban::platform::UserIds& supervisor) {
     std::vector<std::string> a{ s.pasta_bin.string(), "--config-net", "--quiet" };
     if (supervisor.euid == 0)

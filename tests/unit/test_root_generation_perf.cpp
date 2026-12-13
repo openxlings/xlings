@@ -1,6 +1,6 @@
 import xlings.test.support;
 import std;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 
 import mcpplibs.mtest;
 
@@ -20,7 +20,7 @@ bool instrumented() {
 
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 
 UTest RootGenerationPerf__ThreeHundredPayloadsMeetBuildAndSwitchBudgets{"RootGenerationPerf.ThreeHundredPayloadsMeetBuildAndSwitchBudgets", tag{"area:subos"}, tag{"medium"}, clause{"PERF-GEN-BUILD"}, clause{"PERF-GEN-SWITCH"}, clause{"ROOT-SWITCH-SCALE"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("generation-perf");

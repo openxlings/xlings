@@ -3,7 +3,7 @@
 import xlings.test.support;
 import std;
 import luban.platform;
-import xlings.subos.root_check;
+import luban.subos.root_check;
 
 import mcpplibs.mtest;
 
@@ -11,7 +11,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace rc = xlings::subos::root_check;
+namespace rc = luban::subos::root_check;
 
 namespace {
 void exe(const fs::path& p) {

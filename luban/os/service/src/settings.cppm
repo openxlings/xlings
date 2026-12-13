@@ -3,7 +3,7 @@
 // closing its window does. `<home>/config/subos/<name>/machine.json`, Luban's
 // own file beside xlings's instance.json -- xlings never reads it, and a key
 // this luban does not know survives a write. The login shell is not here: the
-// environment's passwd answers that (xlings.subos.root_etc).
+// environment's passwd answers that (luban.subos.root_etc).
 export module luban.service.settings;
 
 import std;

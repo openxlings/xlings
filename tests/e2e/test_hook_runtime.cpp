@@ -8,7 +8,7 @@
 // runtime (b). What only the host machine had is in every PR's Linux CI.
 import xlings.test.support;
 import std;
-import xlings.carrier.wsl2;
+import luban.subos.carrier.wsl2;
 import luban.platform.target;
 
 import mcpplibs.mtest;
@@ -89,7 +89,7 @@ E2E HookRuntime__AHostMachineLikeRootRunsAHooksDownloadedProgram{"HookRuntime.AH
     };
     auto made = home.xlings({"subos", "new", "box", "--carrier", "wsl2"}, env, std::chrono::minutes(5));
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
-    const auto root = wsl / "distros" / xlings::carrier::wsl2::distro_name(home.dir());
+    const auto root = wsl / "distros" / luban::subos::carrier::wsl2::distro_name(home.dir());
     // (a) Its probe linked the standard directory to the home's runtime, and
     // busybox's applets in the root (not in the root of the process that ran
     // the probe, which here is this host's).

@@ -8,7 +8,7 @@
 
 import std;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.hostdoor.host;
 
 import mcpplibs.os;
@@ -48,16 +48,16 @@ UTest Identity__NonRootIsNotRoot{"Identity.NonRootIsNotRoot", except{mcpplibs::m
     // CI / dev runs unprivileged. If this ever fails, the test runner is
     // root and the rest of the suite's assumptions don't hold. Windows' hosted
     // runners run elevated: there the door answers that rights are held.
-    expect(!xlings::subos::door::is_admin());
+    expect(!luban::subos::door::is_admin());
 }};
 
 UTest Identity__ElevationIsRequiredExactlyWhenNotRoot{"Identity.ElevationIsRequiredExactlyWhenNotRoot", [] {
     // Privileged steps run through the host door's elevate, which runs them directly when this
     // process already has the rights (sudo is often absent in minimal root containers) and asks
     // otherwise; the door says who the program runs as.
-    auto id = xlings::subos::door::identity();
+    auto id = luban::subos::door::identity();
     expect(fatal(id.has_value()));
-    if (id->admin) expect(xlings::subos::door::rights_without_question());
+    if (id->admin) expect(luban::subos::door::rights_without_question());
 }};
 
 UTest Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {
@@ -67,7 +67,7 @@ UTest Identity__SudoInvokerGatedOnRoot{"Identity.SudoInvokerGatedOnRoot", [] {
     env.set("SUDO_UID", "1000");
     env.set("SUDO_GID", "1000");
     env.set("SUDO_USER", "alice");
-    auto id = xlings::subos::door::identity();
+    auto id = luban::subos::door::identity();
     expect(fatal(id.has_value()));
     if (!id->admin) expect(!id->invoker.has_value());
 }};
@@ -80,7 +80,7 @@ UTest Identity__ChownToInvokerIsNoOpWhenNonRoot{"Identity.ChownToInvokerIsNoOpWh
     std::filesystem::create_directories(dir);
     auto f = dir / "file.txt";
     std::ofstream(f) << "x";
-    expect(nothrow([&] { xlings::subos::door::give_to_invoker(dir); }));
+    expect(nothrow([&] { luban::subos::door::give_to_invoker(dir); }));
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }};
@@ -119,7 +119,7 @@ UTest Identity__TargetHomeIsHomeWhenNonSudo{"Identity.TargetHomeIsHomeWhenNonSud
     // file placement is unchanged for the common case.
     const char* home = std::getenv("HOME");
     if (!home) skip((std::ostringstream{} << "HOME unset in this environment").str());
-    expect(eq(xlings::subos::door::target_home(), std::filesystem::path(home)));
+    expect(eq(luban::subos::door::target_home(), std::filesystem::path(home)));
 }};
 
 } // namespace

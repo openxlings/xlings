@@ -3,7 +3,7 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.image;
+import luban.subos.image;
 import luban.vm;
 import luban.service;
 import luban.vm.protocol;
@@ -47,17 +47,17 @@ UTest LubanVm__FramesSurviveAnyCutOfTheStream{"LubanVm.FramesSurviveAnyCutOfTheS
 UTest LubanVm__AnInitramfsIsNewcWithItsTrailer{"LubanVm.AnInitramfsIsNewcWithItsTrailer", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {
     auto home = tk::Home::isolated("luban-cpio");
     const auto out = home.root() / "initramfs.cpio";
-    const std::vector<xlings::image::CpioEntry> entries{
-        {.path = "dev", .kind = xlings::image::CpioEntry::Kind::Dir, .mode = 0755},
-        {.path = "init", .kind = xlings::image::CpioEntry::Kind::File, .data = "#!/bin/sh\n", .mode = 0755}};
-    expect(fatal(static_cast<bool>(xlings::image::write_cpio(out, entries))));
+    const std::vector<luban::subos::image::CpioEntry> entries{
+        {.path = "dev", .kind = luban::subos::image::CpioEntry::Kind::Dir, .mode = 0755},
+        {.path = "init", .kind = luban::subos::image::CpioEntry::Kind::File, .data = "#!/bin/sh\n", .mode = 0755}};
+    expect(fatal(static_cast<bool>(luban::subos::image::write_cpio(out, entries))));
     const auto bytes = tk::read_file(out);
     expect(static_cast<bool>(bytes.starts_with("070701")));
     expect(ne(bytes.find("init"), std::string::npos));
     expect(ne(bytes.find("TRAILER!!!"), std::string::npos));
     expect(eq(bytes.size() % 4, 0u)) << "every record is padded to four bytes";
-    const std::vector<xlings::image::CpioEntry> absolute{{.path = "/init"}};
-    expect(!static_cast<bool>(xlings::image::write_cpio(home.root() / "bad.cpio", absolute)));
+    const std::vector<luban::subos::image::CpioEntry> absolute{{.path = "/init"}};
+    expect(!static_cast<bool>(luban::subos::image::write_cpio(home.root() / "bad.cpio", absolute)));
 }};
 
 UTest LubanVm__OnlyAStaticBinaryCanBeAMachinesFirstProcess{"LubanVm.OnlyAStaticBinaryCanBeAMachinesFirstProcess", tag{"luban"}, tag{"area:luban"}, clause{"LUBAN-MACHINE"}, [] {

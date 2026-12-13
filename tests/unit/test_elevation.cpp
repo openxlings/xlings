@@ -2,7 +2,7 @@
 import xlings.test.support;
 import std;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import xlings.core.xself.repair;
 
 import mcpplibs.os;
@@ -10,13 +10,13 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace door = xlings::subos::door;
+namespace door = luban::subos::door;
 
 UTest Elevation__AgentModeAsksNobody{"Elevation.AgentModeAsksNobody", tag{"area:subos"}, clause{"ELEVATION-NOBODY-TO-ASK"}, [] {
     luban::platform::set_env_variable("XLINGS_AGENT_MODE", "1");
-    expect(!static_cast<bool>(door::can_ask()));
+    expect(!static_cast<bool>(luban::subos::door::can_ask()));
     luban::platform::unset_env_variable("XLINGS_AGENT_MODE");
-    const auto line = door::nobody_to_ask("mounting the home image of 'box'", "xlings subos use box");
+    const auto line = luban::subos::door::nobody_to_ask("mounting the home image of 'box'", "xlings subos use box");
     expect(ne(line.find("xlings subos use box"), std::string::npos)) << line;
 }};
 

@@ -2,7 +2,7 @@ module xlings.subos.situation;
 
 import std;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 
 namespace xlings::subos::situation {
 
@@ -83,7 +83,7 @@ Situation measure(const fs::path& home) {
     f.record = root_record();
     if (f.mode != "sandbox" && !f.root_instance && !f.record) return from(f, home);   // a host: nothing more to ask
     f.machine = f.mode != "sandbox" && in_machine();
-    f.root = door::is_admin();
+    f.root = luban::subos::door::is_admin();
     std::error_code ec;
     // Written as the lock is: a home this process cannot add to is not its
     // to write (a Landlock fence says so only when tried).

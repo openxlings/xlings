@@ -4,10 +4,10 @@ import std;
 import xlings.confine.implementation;
 import xlings.confine.common;
 import luban.subos.home_view;
-import xlings.subos.caps;
+import luban.subos.caps;
 import xlings.subos.intent;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 namespace xlings::confine::backends {
 
@@ -25,15 +25,15 @@ Implementation linux_landlock() {
         // never stands in for bwrap on its own.
         if (i.persist != sp::Persist::All)
             return sp::Unmet{"persist", "keeping nothing of a session needs bwrap's memory overlay",
-                             "xlings install bwrap", policy::Need::Must};
+                             "xlings install bwrap", luban::subos::policy::Need::Must};
         if (caps.landlock_abi < 1)
             return sp::Unmet{"backend", "Landlock is not available on this kernel "
                                         "(5.13 or later, with landlock in the LSM list)",
-                             "xlings self doctor --isolation", policy::Need::Must};
+                             "xlings self doctor --isolation", luban::subos::policy::Need::Must};
         if (i.storage != sp::Storage::Shared)
             return sp::Unmet{"storage", std::string(sp::to_string(i.storage))
                                             + " storage needs a mount namespace (bwrap)",
-                             "--sandbox bwrap", policy::Need::Must};
+                             "--sandbox bwrap", luban::subos::policy::Need::Must};
         return std::nullopt;
     };
     impl.view = [](const in::Intent& i, const HomeView&, sp::SandboxSpec& s) -> std::optional<sp::Unmet> {
@@ -46,14 +46,14 @@ Implementation linux_landlock() {
     };
     impl.processes = [](const in::Intent&, sp::SandboxSpec& s) {
         s.degraded.push_back({"fs", "Landlock restricts writes; the host's files stay visible",
-                              "--sandbox bwrap", policy::Need::Should});
+                              "--sandbox bwrap", luban::subos::policy::Need::Should});
         // Not a boundary for untrusted code: a session bus or an agent socket
         // runs things on the host for whoever connects.
         s.degraded.push_back({"sockets", "the host's unix sockets (D-Bus, agents, other sessions) "
                                          "stay reachable -- a write fence, not a boundary for untrusted code",
-                              "--sandbox bwrap", policy::Need::Should});
+                              "--sandbox bwrap", luban::subos::policy::Need::Should});
         for (auto dim : {"pid", "ipc", "terminal"})
-            s.degraded.push_back({dim, "Landlock has no namespaces", "--sandbox bwrap", policy::Need::Should});
+            s.degraded.push_back({dim, "Landlock has no namespaces", "--sandbox bwrap", luban::subos::policy::Need::Should});
     };
     impl.finish = [](const in::Intent& i, const HomeView& home, const Caps&,
                      const std::map<std::string, std::string>& grant_env, sp::SandboxSpec& s) {

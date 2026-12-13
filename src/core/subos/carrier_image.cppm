@@ -3,13 +3,13 @@ export module xlings.core.subos.carrier_image;
 import std;
 
 // The guest image a carrier imports (SubOS design part 3 §5.3), made by the
-// xlings core for xlings.carrier: the Linux build of this release, and the
+// xlings core for luban.subos.carrier: the Linux build of this release, and the
 // files the carrier declares, written as one root-owned tarball.
 export namespace xlings::subos_carrier {
 
 namespace fs = std::filesystem;
 
-// Hand xlings.carrier the ports only the core can fill (the image source).
+// Hand luban.subos.carrier the ports only the core can fill (the image source).
 void install();
 
 // The Linux build of this release, as a file on this machine:

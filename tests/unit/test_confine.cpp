@@ -2,9 +2,9 @@
 // selector, and a platform matrix made of their claims.
 import xlings.test.support;
 import std;
-import xlings.subos.caps;
+import luban.subos.caps;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 import luban.subos.home_view;
 import xlings.confine;
 import xlings.confine.gates;
@@ -13,18 +13,18 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace sp = xlings::subos::spec;
-namespace caps = xlings::subos::caps;
+namespace sp = luban::subos::spec;
+namespace caps = luban::subos::caps;
 namespace cf = xlings::confine;
 namespace gates = xlings::confine::gates;
 
 namespace {
 
-caps::Caps linux_host(bool bwrap, bool proot, int landlock) {
-    caps::Caps c;
+luban::subos::caps::Caps linux_host(bool bwrap, bool proot, int landlock) {
+    luban::subos::caps::Caps c;
     c.platform = "linux";
-    if (bwrap) c.bwrap = caps::Backend{.name = "bwrap", .bin = "/opt/bwrap", .source = "payload", .usable = true};
-    if (proot) c.proot = caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
+    if (bwrap) c.bwrap = luban::subos::caps::Backend{.name = "bwrap", .bin = "/opt/bwrap", .source = "payload", .usable = true};
+    if (proot) c.proot = luban::subos::caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
     c.landlock_abi = landlock;
     c.seccomp = true;
     return c;
@@ -45,7 +45,7 @@ UTest Confine__EveryBackendHasOneImplementationAndEveryClaimNamesAnInterface{"Co
     }
     const std::set<std::string> known{"FsGate", "ProcessScope", "NetGate", "DeviceGate",
                                       "IdentityShim", "ExecTracer", "SessionHost", "RootfsRuntime"};
-    caps::Caps mac, win;
+    luban::subos::caps::Caps mac, win;
     mac.platform = "macos";
     win.platform = "windows";
     for (const auto& host : {linux_host(true, true, 3), linux_host(false, true, 0), mac, win}) {
@@ -103,7 +103,7 @@ UTest Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWith
     r.argv = {"make"};
     r.host_exists = [](std::string_view) { return true; };
     const luban::subos::HomeView home{"/h"};
-    auto locked = policy::preset(policy::Preset::Locked);
+    auto locked = luban::subos::policy::preset(luban::subos::policy::Preset::Locked);
     locked.no_degrade = true;
     expect(fatal(static_cast<bool>(locked.disable_userns)));
     auto able = cf::compile(locked, home, linux_host(true, false, 0), r);
@@ -118,7 +118,7 @@ UTest Confine__APolicyThatForbidsNestedUserNamespacesRefusesABwrapThatCannotWith
     expect(ne(why.reason.find("setuid mode"), std::string::npos)) << why.reason;
     expect(ne(why.fix.find("self doctor --isolation --fix"), std::string::npos)) << why.fix;
     // A policy that does not forbid them is not affected.
-    expect(static_cast<bool>(cf::compile(policy::legacy(), home, setuid, r)));
+    expect(static_cast<bool>(cf::compile(luban::subos::policy::legacy(), home, setuid, r)));
 }};
 
 // A root's userland has its own glibc's locales, not the host's: a host's
@@ -298,7 +298,7 @@ UTest Confine__AMountedDeviceNodeIsBoundWithItsDevicesUsable{"Confine.AMountedDe
     r.host_exists = [](std::string_view) { return true; };
     r.host_device = [](std::string_view p) { return p == "/dev/kvm"; };
     const luban::subos::HomeView home{"/h"};
-    auto p = policy::legacy();
+    auto p = luban::subos::policy::legacy();
     p.mounts = {{.src = "/dev/kvm"}, {.src = "/data"}, {.src = "/ro", .rw = false}};
     auto s = cf::compile(p, home, linux_host(true, false, 0), r);
     expect(fatal(static_cast<bool>(s)));

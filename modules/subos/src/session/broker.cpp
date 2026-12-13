@@ -7,7 +7,7 @@ import luban.subos.home_view;
 import luban.subos.policy;
 import mcpplibs.os;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import xlings.subos.session.wire;
 
 namespace xlings::subos::broker {
@@ -256,7 +256,7 @@ int forward(std::span<const std::string> argv, std::span<const ch::stream* const
     const bool tty = given.size() != 3 && mcpplibs::os::terminal::interactive(mcpplibs::os::terminal::stream::in);
     // Who asked, for the record: the person behind sudo, else this user (the host door's identity).
     std::string actor;
-    if (auto id = door::identity())
+    if (auto id = luban::subos::door::identity())
         actor = id->invoker && !id->invoker->user.empty() ? id->invoker->user : id->user;
     nlohmann::json req{{"op", "run"}, {"argv", std::vector<std::string>(argv.begin(), argv.end())}, {"tty", tty},
                        {"actor", actor}};

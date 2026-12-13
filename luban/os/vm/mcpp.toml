@@ -17,8 +17,6 @@ luban.runtime  = { path = "../../../base/libs/runtime" }
 luban.journal = { path = "../../../base/libs/journal" }
 xlings.subos    = { path = "../../../modules/subos" }
 luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)
-image    = { path = "../../../modules/image" }
-carrier  = { path = "../../../modules/carrier" }
 luban-service = { path = "../service" }
 opensal-wlr = { path = "../../adapters/opensal-wlr" }
 opensal   = { path = "../../../base/specs/opensal" }

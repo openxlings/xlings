@@ -21,7 +21,7 @@ import luban.subos.roles;
 // Leaf module (std + json only). Same source for "is this a global option"
 // that the CLI validator uses, so the two cannot disagree about `--yes`.
 import xlings.cli.spec;
-import xlings.carrier;
+import luban.subos.carrier;
 
 // What the root commands' files share (root/root_shared.cppm).
 export import :root_shared;
@@ -589,7 +589,7 @@ struct CarrierBinding_ {
 };
 std::expected<CarrierBinding_, std::string> carrier_of_(const std::string& name);
 std::expected<void, std::string> record_carrier_(const std::string& name, const CarrierBinding_& b);
-carrier::Probe probe_carrier_(std::string_view name);
+luban::subos::carrier::Probe probe_carrier_(std::string_view name);
 int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args, EventStream& stream);
 int run_list_(EventStream& stream, bool listAll = false);
 nlohmann::json graphics_fields_(const fs::path& subosDir);

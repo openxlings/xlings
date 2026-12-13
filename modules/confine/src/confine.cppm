@@ -3,9 +3,9 @@ export module xlings.confine;
 import std;
 export import xlings.confine.implementation;
 import luban.subos.home_view;
-import xlings.subos.caps;
+import luban.subos.caps;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 // Policy + host capabilities -> a sandbox (SubOS design part 3 §6.1-6.2).
 //

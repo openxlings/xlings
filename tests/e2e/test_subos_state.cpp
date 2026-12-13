@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.home_view;
 import nlohmann.json;
 
@@ -23,14 +23,14 @@ E2E SubosStateE2E__PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserDa
     const auto instance = producer.instance("box");
     tk::write_file(instance / ".xlings.json", R"({"workspace":{}})");
     tk::write_file(producer.instance_file("box"), R"({"kind":"rootfs"})");
-    fs::create_directories(instance / std::string(xlings::subos::rootfs::kTree) / "tmp");
-    expect(fatal(static_cast<bool>(xlings::subos::rootfs::commit(instance, {}, "domain adapter fixture"))));
+    fs::create_directories(instance / std::string(luban::subos::rootfs::kTree) / "tmp");
+    expect(fatal(static_cast<bool>(luban::subos::rootfs::commit(instance, {}, "domain adapter fixture"))));
     expect(fatal(static_cast<bool>(xlings::home::domain_producer::publish_scope(*domain, "box"))));
     const auto source = home.root() / "source.txt";
     tk::write_file(source, "user content");
     const auto copied = home.xlings({"subos", "cp", source.string(), "box:/tmp/copied.txt"});
     expect(fatal(eq(copied.exit_code, 0))) << copied.transcript();
-    const auto target = instance / std::string(xlings::subos::rootfs::kTree) / "tmp/copied.txt";
+    const auto target = instance / std::string(luban::subos::rootfs::kTree) / "tmp/copied.txt";
     expect(eq(tk::read_file(target), "user content"));
     auto unconfirmed = home.xlings({"subos", "remove", "box"});
     expect(eq(unconfirmed.exit_code, 2)) << unconfirmed.transcript();

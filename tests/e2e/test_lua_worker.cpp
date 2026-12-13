@@ -1,7 +1,7 @@
 import xlings.test.support;
 import std;
 import mcpplibs.xpkg.executor;
-import luban.platform.worker;
+import luban.subos.worker;
 import xlings.core.xim.lua_protocol;
 import luban.elfread;
 import nlohmann.json;
@@ -16,7 +16,7 @@ namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xp = mcpplibs::xpkg;
 namespace protocol = xlings::xim::lua_protocol;
-namespace transport = luban::platform::worker;
+namespace transport = luban::subos::worker;
 
 E2E LuaWorker__DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects{"LuaWorker.DedicatedControlPipesPreserveOneLuaStateAndCumulativeEffects", tag{"area:xim"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("lua-worker-protocol");

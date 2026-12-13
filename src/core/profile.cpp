@@ -13,7 +13,7 @@ import xlings.core.utils;
 import xlings.core.xvm.db;
 import xlings.core.xvm.types;
 import xlings.store;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.home_view;
 
 namespace xlings::profile {
@@ -344,7 +344,7 @@ void add_link_target_(const fs::path& target, std::set<std::string>& referenced)
 // Part 2: the views.
 std::expected<void, std::string>
 add_view_links_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
-    namespace rf = xlings::subos::rootfs;
+    namespace rf = luban::subos::rootfs;
     std::vector<std::string> unreadable;
     auto add_walk = [&](const fs::path& dir) {
         auto walk = store::walk_links(dir);

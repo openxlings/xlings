@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 
 pattern='#[[:space:]]*include[[:space:]]*<(unistd|fcntl|poll|sched|signal|csignal|cerrno|cstring|cstddef|dirent|pwd|grp|termios|pty|spawn|crt_externs|io|windows|winsock2|ws2tcpip|sys/[^>]+|linux/[^>]+|mach/[^>]+)(\.h)?>|#[[:space:]]*include[[:space:]]*<time\.h>'
 # base/ and luban/ too; a base library's unit for one target (base/{subos,hostdoor,libs}/*/src/{posix,linux,macos,windows}.cpp:
-# luban.hostdoor.host) is the library's,
+# luban.hostdoor.host; base/subos/src/host/: the confined worker's start) is the library's,
 # since base is used without luban.platform, and so is a library's binding to
 # its platform (luban/{hal,adapters,libs}/*/src/native/, a service's base/services/*/src/backend/), a hypervisor's binding
 # (luban/os/vm/src/native/) and the desktop's Wayland binding (luban/xdesk/*/src/native/: the descriptors
@@ -21,6 +21,7 @@ pattern='#[[:space:]]*include[[:space:]]*<(unistd|fcntl|poll|sched|signal|csigna
 hits="$(grep -rnE "$pattern" src modules apps base luban --include='*.cpp' --include='*.cppm' \
         | grep -v '^base/platform/' | grep -v '^luban/tests/' \
         | grep -vE '^base/(subos|hostdoor|libs)/[^/]+/src/(posix|linux|macos|windows)\.cpp:' \
+        | grep -v '^base/subos/src/host/' \
         | grep -vE '^luban/(hal|adapters|libs)/[^/]+/src/native/' | grep -vE '^base/services/[^/]+/src/backend/' \
         | grep -vE '^luban/xdesk/[^/]+/src/native/' \
         | grep -v '^luban/os/vm/src/native/' || true)"

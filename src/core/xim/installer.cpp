@@ -49,7 +49,7 @@ import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.errors;
 import xlings.core.xvm.inspect;
 import luban.subos.manifest;
-import xlings.subos.tools;
+import luban.subos.tools;
 import xlings.core.profile;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.shim;
@@ -4233,7 +4233,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     onStatus({ .name = node.name, .phase = InstallPhase::Failed, .progress = 0.0f,
                                .message = why,
                                .hint = ep.tool_missing.empty() ? std::string{}
-                                                               : ::xlings::subos::tools::how_to_get(ep.tool_missing),
+                                                               : ::luban::subos::tools::how_to_get(ep.tool_missing),
                                .notices = nodeNotices, .hookLogs = nodeHookLogs });
                 }
                 continue;

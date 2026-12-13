@@ -3,7 +3,7 @@ export module xlings.subos.intent;
 import std;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 // What a sandbox is asked to be, before anything decides how
 // (SubOS design part 3 §6.1).
@@ -54,14 +54,14 @@ struct Environment {
 };
 
 struct Intent {
-    spec::Persist persist { spec::Persist::All };
+    luban::subos::spec::Persist persist { luban::subos::spec::Persist::All };
     std::string instance;
     fs::path instance_dir;
     Identity id;
-    spec::Storage storage { spec::Storage::Shared };
+    luban::subos::spec::Storage storage { luban::subos::spec::Storage::Shared };
     fs::path image_mountpoint;
     fs::path root;                                // a rootfs instance's tree; empty = a view
-    std::vector<spec::MountOp> root_mounts;
+    std::vector<luban::subos::spec::MountOp> root_mounts;
     std::vector<Grant> mounts;                    // in the policy's order
     std::set<std::string, std::less<>> grants;    // named grants: policy's and this call's
     bool gpu { false };
@@ -75,7 +75,7 @@ struct Intent {
     std::string shell;
     std::vector<std::string> argv;
     std::string cwd;
-    spec::Request::RootLogin root_login;
+    luban::subos::spec::Request::RootLogin root_login;
     std::map<std::string, std::string> host_env;
     std::map<std::string, std::string> explicit_env;
     std::map<std::string, std::string> system_env;   // Request::system_env
@@ -97,6 +97,6 @@ struct Intent {
     [[nodiscard]] bool device(std::string_view path) const;
 };
 
-Intent lower(const luban::subos::policy::Policy& policy, const luban::subos::HomeView& home, const spec::Request& request);
+Intent lower(const luban::subos::policy::Policy& policy, const luban::subos::HomeView& home, const luban::subos::spec::Request& request);
 
 }  // namespace xlings::subos::intent

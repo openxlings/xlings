@@ -21,24 +21,24 @@ import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
 import luban.subos.policy;
-import xlings.subos.rootfs;
-import xlings.subos.root_etc;
-import xlings.subos.root_check;
-import xlings.subos.library_cache;
+import luban.subos.rootfs;
+import luban.subos.root_etc;
+import luban.subos.root_check;
+import luban.subos.library_cache;
 import luban.subos.roles;
-import xlings.subos.boot;
+import luban.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.xself;
 import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
-import xlings.image;
+import luban.subos.image;
 import luban.platform.target;
-import xlings.subos.tools;
-import xlings.subos.door;
-import xlings.subos.caps;
-import xlings.subos.edition;
+import luban.subos.tools;
+import luban.subos.door;
+import luban.subos.caps;
+import luban.subos.edition;
 import xlings.core.version_order;
 import xlings.core.confirm;
 import :root_shared;
@@ -48,8 +48,8 @@ namespace xlings::subos {
 using namespace rootcmd_;
 
 namespace {
-namespace rf = xlings::subos::rootfs;
-namespace bt = xlings::subos::boot;
+namespace rf = luban::subos::rootfs;
+namespace bt = luban::subos::boot;
 }  // namespace
 
 // ── export ───────────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ fs::path in_stage_(const fs::path& stage, const fs::path& inside) {
 std::optional<fs::path> limine_data_(const fs::path& home, EventStream& stream) {
     std::vector<fs::path> candidates;
     auto ports = subos::make_ports(stream);
-    if (auto found = subos::door::first_tool("limine", home_view(), ports))
+    if (auto found = luban::subos::door::first_tool("limine", home_view(), ports))
         candidates.push_back(found->bin.parent_path().parent_path() / "share" / "limine");
     std::error_code ec;
     for (fs::directory_iterator it(home / "data" / "xpkgs" / "xim-x-limine", ec), end; !ec && it != end; it.increment(ec))
@@ -131,7 +131,7 @@ std::optional<fs::path> limine_data_(const fs::path& home, EventStream& stream) 
     candidates.insert(candidates.end(), {"/usr/share/limine", "/usr/local/share/limine"});
     // What this machine boots with: limine's UEFI loader and CD image, and
     // its BIOS stages where the machine has a BIOS.
-    const auto& machine = xlings::image::native_arch();
+    const auto& machine = luban::subos::image::native_arch();
     for (const auto& d : candidates) {
         bool all = fs::is_regular_file(d / machine.efi_loader, ec) && fs::is_regular_file(d / "limine-uefi-cd.bin", ec);
         if (machine.bios) all = all && fs::is_regular_file(d / "limine-bios-cd.bin", ec) && fs::is_regular_file(d / "limine-bios.sys", ec);
@@ -254,7 +254,7 @@ std::uint64_t size_bytes_(std::string_view size) {
 // system partition with limine (UEFI, and BIOS when limine's tool is here),
 // the kernel and limine.conf, and an ext4 root the kernel mounts by its
 // PARTUUID -- a drive that boots on a machine as on qemu, and keeps what it
-// writes. The GPT and the FAT are written in-process (xlings.image).
+// writes. The GPT and the FAT are written in-process (luban.subos.image).
 std::expected<void, std::pair<std::string, std::string>> write_drive_(
     const fs::path& stage, const fs::path& home, const fs::path& kernel_file, const std::string& size,
     const fs::path& scratch, const fs::path& output, const nlohmann::json& boot, std::string_view name,
@@ -264,23 +264,23 @@ std::expected<void, std::pair<std::string, std::string>> write_drive_(
     auto limine = limine_data_(home, stream);
     std::error_code ec;
     if (!limine)
-        return std::unexpected(std::pair{std::string("limine's boot files are not here"), subos::tools::install_hint("limine")});
-    const auto& machine = xlings::image::native_arch();
+        return std::unexpected(std::pair{std::string("limine's boot files are not here"), luban::subos::tools::install_hint("limine")});
+    const auto& machine = luban::subos::image::native_arch();
     const std::uint64_t esp_bytes = 64ull << 20;
     const std::uint64_t root_bytes = size_bytes_(size);
     if (root_bytes < (64ull << 20)) return std::unexpected(std::pair{"--size " + size + ": too small for a root", std::string{}});
-    const auto root_uuid = xlings::image::random_guid();
+    const auto root_uuid = luban::subos::image::random_guid();
     // BIOS boot (limine's second stage) where the machine has a BIOS, the
     // system partition, the root.
     const std::uint64_t bios_bytes = 1ull << 20;
     std::vector<std::uint64_t> sizes;
     if (machine.bios) sizes.push_back(bios_bytes);
     sizes.insert(sizes.end(), {esp_bytes, root_bytes});
-    const auto starts = xlings::image::layout(sizes);
+    const auto starts = luban::subos::image::layout(sizes);
     const auto esp_start = starts[machine.bios ? 1 : 0];
     // The root filesystem, as --disk makes it.
     auto mkfs = tool_("mkfs.ext4", stream);
-    if (!mkfs) return std::unexpected(std::pair{std::string("mkfs.ext4 is not available"), subos::tools::install_hint("mkfs.ext4")});
+    if (!mkfs) return std::unexpected(std::pair{std::string("mkfs.ext4 is not available"), luban::subos::tools::install_hint("mkfs.ext4")});
     const auto rootfs = scratch / "root.ext4";
     auto argv = as_root_({*mkfs, "-q", "-F", "-L", "luban", "-d", stage.string(), rootfs.string(), size}, stream);
     if (!argv) return std::unexpected(std::pair{std::string("cannot write the root filesystem"), std::string{}});
@@ -298,35 +298,35 @@ std::expected<void, std::pair<std::string, std::string>> write_drive_(
         "# A Luban drive (luban export <name> <file>.img)\ntimeout: 3\n\n/Luban\n    protocol: linux\n"
         "    path: boot():/boot/vmlinuz\n"
         "    cmdline: root=PARTUUID={} rw rootwait {} init={}/boot/{}\n",
-        xlings::image::to_string(root_uuid), kernel_args_(boot), home.generic_string(), init);
-    std::vector<xlings::image::File> files{
+        luban::subos::image::to_string(root_uuid), kernel_args_(boot), home.generic_string(), init);
+    std::vector<luban::subos::image::File> files{
         {.path = "EFI/BOOT/" + std::string(machine.efi_loader), .from = *limine / machine.efi_loader},
         {.path = "boot/vmlinuz", .from = *kernel},
         {.path = "boot/limine/limine.conf", .content = conf},
     };
     if (machine.bios) files.push_back({.path = "boot/limine/limine-bios.sys", .from = *limine / "limine-bios.sys"});
     const auto esp = scratch / "esp.fat";
-    if (auto w = xlings::image::write_fat(esp, esp_bytes, files, static_cast<std::uint32_t>(esp_start), "LUBANESP"); !w)
+    if (auto w = luban::subos::image::write_fat(esp, esp_bytes, files, static_cast<std::uint32_t>(esp_start), "LUBANESP"); !w)
         return std::unexpected(std::pair{"the system partition: " + w.error(), std::string{}});
-    std::vector<xlings::image::Partition> parts;
+    std::vector<luban::subos::image::Partition> parts;
     if (machine.bios)
-        parts.push_back({.name = "BIOS boot", .type = xlings::image::kBiosBootType,
-                         .uuid = xlings::image::random_guid(), .content = {}, .bytes = bios_bytes});
-    parts.push_back({.name = "EFI system", .type = xlings::image::kEspType,
-                     .uuid = xlings::image::random_guid(), .content = esp, .bytes = esp_bytes});
-    parts.push_back({.name = "luban", .type = xlings::image::kLinuxType, .uuid = root_uuid,
+        parts.push_back({.name = "BIOS boot", .type = luban::subos::image::kBiosBootType,
+                         .uuid = luban::subos::image::random_guid(), .content = {}, .bytes = bios_bytes});
+    parts.push_back({.name = "EFI system", .type = luban::subos::image::kEspType,
+                     .uuid = luban::subos::image::random_guid(), .content = esp, .bytes = esp_bytes});
+    parts.push_back({.name = "luban", .type = luban::subos::image::kLinuxType, .uuid = root_uuid,
                      .content = rootfs, .bytes = root_bytes});
-    if (auto w = xlings::image::write_gpt_disk(output, parts); !w)
+    if (auto w = luban::subos::image::write_gpt_disk(output, parts); !w)
         return std::unexpected(std::pair{"the drive: " + w.error(), std::string{}});
     fs::remove(esp, ec);
     fs::remove(rootfs, ec);
     if (!machine.bios) return {};
     auto ports = subos::make_ports(stream);
-    if (auto tool = subos::door::first_tool("limine", home_view(), ports)) {
+    if (auto tool = luban::subos::door::first_tool("limine", home_view(), ports)) {
         if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot on BIOS too") != 0)
             log::warn("the drive boots with UEFI; BIOS boot needs `limine bios-install` to work here");
     } else {
-        log::info("  boots with UEFI; on BIOS too with limine's tool ({})", subos::tools::install_hint("limine"));
+        log::info("  boots with UEFI; on BIOS too with limine's tool ({})", luban::subos::tools::install_hint("limine"));
     }
     return {};
 }
@@ -348,8 +348,8 @@ std::expected<void, std::pair<std::string, std::string>> write_live_iso_(
     auto limine = limine_data_(home, stream);
     if (!limine)
         return std::unexpected(std::pair{std::string("limine's boot files are not here"),
-                                         subos::tools::install_hint("limine")});
-    const auto& machine = xlings::image::native_arch();
+                                         luban::subos::tools::install_hint("limine")});
+    const auto& machine = luban::subos::image::native_arch();
     const auto iso = scratch / "iso";
     for (const auto* d : {"boot/limine", "EFI/BOOT"}) fs::create_directories(iso / d, ec);
     fs::copy_file(kernel, iso / "boot" / "vmlinuz", ec);
@@ -386,18 +386,18 @@ std::expected<void, std::pair<std::string, std::string>> write_live_iso_(
                                            : xim::ArchiveOptions{.boot = "boot/limine/limine-uefi-cd.bin", .boot_info_table = false};
     if (auto written = xim::write_archive(iso, output, xim::ArchiveFormat::Iso9660, default_boot); !written)
         return std::unexpected(std::pair{"writing the ISO: " + written.error(), std::string{}});
-    auto efi = xlings::image::iso_find(output, "boot/limine/limine-uefi-cd.bin");
+    auto efi = luban::subos::image::iso_find(output, "boot/limine/limine-uefi-cd.bin");
     if (!efi) return std::unexpected(std::pair{"the ISO: " + efi.error(), std::string{}});
-    if (auto hybrid = xlings::image::make_iso_hybrid(output, *efi, machine.bios); !hybrid)
+    if (auto hybrid = luban::subos::image::make_iso_hybrid(output, *efi, machine.bios); !hybrid)
         return std::unexpected(std::pair{"making the ISO boot on UEFI: " + hybrid.error(), std::string{}});
     if (!machine.bios) return {};
     auto ports = subos::make_ports(stream);
-    if (auto tool = subos::door::first_tool("limine", home_view(), ports)) {
+    if (auto tool = luban::subos::door::first_tool("limine", home_view(), ports)) {
         if (run_tool_({tool->bin.string(), "bios-install", output.string()}, stream, "making it boot from a drive on BIOS") != 0)
             log::warn("the ISO boots on UEFI and from a CD; from a drive on BIOS it needs `limine bios-install` to work here");
     } else {
         log::info("  boots on UEFI and from a CD; from a drive on BIOS too with limine's tool ({})",
-                  subos::tools::install_hint("limine"));
+                  luban::subos::tools::install_hint("limine"));
     }
     return {};
 }
@@ -518,7 +518,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
         error_(stream, entry.string() + " is not a static build; an image's xlings must run with no "
                                         "host libraries",
                std::format("use the release build of xlings (xlings install xlings), or `mcpp build --target {}`",
-                           xlings::image::native_arch().triple));
+                           luban::subos::image::native_arch().triple));
         return 1;
     }
     auto ws = workspace_of_(name);
@@ -850,7 +850,7 @@ int run_export_(int argc, char* argv[], EventStream& stream, const UsageError& u
             return 1;
         }
         if (!qcow2.empty()) {
-            if (auto q = xlings::image::write_qcow2(raw, scratch->path() / "output"); !q) {
+            if (auto q = luban::subos::image::write_qcow2(raw, scratch->path() / "output"); !q) {
                 error_(stream, "writing the qcow2: " + q.error(), {});
                 return 1;
             }

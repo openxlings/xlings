@@ -13,8 +13,8 @@ import nlohmann.json;
 import luban.platform;
 import luban.platform.root_mount;
 import luban.subos.policy;
-import xlings.subos.network;
-import xlings.subos.root_check;
+import luban.subos.network;
+import luban.subos.root_check;
 import xlings.subos.session.wire;
 
 namespace xlings::subos::session {
@@ -277,13 +277,13 @@ int session_init(std::span<const std::string> args) {
             return kExitSetup;
         }
         (void)luban::platform::network::enable_loopback();
-        const auto listener = luban::platform::network::listen_loopback(network::GATEWAY_PORT);
+        const auto listener = luban::platform::network::listen_loopback(luban::subos::network::GATEWAY_PORT);
         if (!listener) {
             (void)wire::send(control, {{"op", "proxy-gateway"}, {"error", listener.error()}});
             return kExitSetup;
         }
         auto bridge = std::make_shared<ch::stream>(std::move(arrived->streams[wire::kCarriedBridge]));
-        std::thread([bridge, fd = *listener] { (void)network::gateway_run(luban::platform::descriptor_of(*bridge), fd); }).detach();
+        std::thread([bridge, fd = *listener] { (void)luban::subos::network::gateway_run(luban::platform::descriptor_of(*bridge), fd); }).detach();
     }
 
     // The clipboard grants: the tools' names, linked to this binary (the session's xlings), where
@@ -373,7 +373,7 @@ int session_init(std::span<const std::string> args) {
     // failure is said with the way back and nothing starts; a terminal it has no description of
     // is replaced by one it has.
     if (rootView) {
-        const auto report = root_check::check("/", root_check::Depth::Fast, {.term = env_value("TERM"), .run = false});
+        const auto report = luban::subos::root_check::check("/", luban::subos::root_check::Depth::Fast, {.term = env_value("TERM"), .run = false});
         if (!report.ok()) {
             for (const auto& item : report.items)
                 if (item.critical && !item.ok) std::println(std::cerr, "luban: {}: no -- {}", item.what, item.detail);
@@ -381,10 +381,10 @@ int session_init(std::span<const std::string> args) {
                          env_value("XLINGS_ROOT_INSTANCE"));
             return kExitSetup;
         }
-        const auto terminfo = std::ranges::find(report.items, std::string("terminfo"), &root_check::Item::id);
+        const auto terminfo = std::ranges::find(report.items, std::string("terminfo"), &luban::subos::root_check::Item::id);
         if (terminfo != report.items.end() && !terminfo->ok) {
-            const auto fallback = root_check::check("/", root_check::Depth::Fast, {.term = "xterm-256color", .run = false});
-            const auto there = std::ranges::find(fallback.items, std::string("terminfo"), &root_check::Item::id);
+            const auto fallback = luban::subos::root_check::check("/", luban::subos::root_check::Depth::Fast, {.term = "xterm-256color", .run = false});
+            const auto there = std::ranges::find(fallback.items, std::string("terminfo"), &luban::subos::root_check::Item::id);
             if (there != fallback.items.end() && there->ok) {
                 std::println(std::cerr, "luban: no description of the terminal {} here; using xterm-256color", env_value("TERM"));
                 luban::platform::set_env_variable("TERM", "xterm-256color");

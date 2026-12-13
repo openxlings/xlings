@@ -4,8 +4,8 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.carrier;
-import xlings.carrier.vz;
+import luban.subos.carrier;
+import luban.subos.carrier.vz;
 
 import mcpplibs.mtest;
 
@@ -23,7 +23,7 @@ std::string read_or_empty(const fs::path& p) {
 }  // namespace
 
 E2E CarrierVz__WithoutItsHelperTheCarrierIsRefusedWithTheRoute{"CarrierVz.WithoutItsHelperTheCarrierIsRefusedWithTheRoute", tag{"area:subos"}, clause{"CARRIER-UNAVAILABLE"}, [] {
-    const auto* vz = xlings::carrier::find("vz");
+    const auto* vz = luban::subos::carrier::find("vz");
     expect(fatal(ne(vz, nullptr)));
     auto home = tk::Home::isolated("carrier-vz-none");
     const auto p = vz->probe({home.dir()});
@@ -42,7 +42,7 @@ E2E CarrierVz__AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelp
     tk::write_file(home.root() / "vmlinuz", "a machine kernel");
     auto made = home.xlings({"subos", "new", "box", "--carrier", "vz"}, env);
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
-    const auto vm = vms / "vms" / xlings::carrier::vz::vm_name(home.dir());
+    const auto vm = vms / "vms" / luban::subos::carrier::vz::vm_name(home.dir());
     expect(static_cast<bool>(fs::is_directory(vm / "xlings/subos/box"))) << made.transcript();
     expect(!static_cast<bool>(fs::exists(vm / "etc/wsl.conf"))) << "a VM is not a WSL distribution";
     // What Virtualization.framework boots is in its tree: the machine kernel.
@@ -62,7 +62,7 @@ E2E CarrierVz__AVmPerHomeIsCreatedOnceStartedWhenStoppedAndReachedThroughTheHelp
     expect(eq(starts, 2u)) << calls;
 
     // A grant through the helper: the path inside is what it answers.
-    const auto* vz = xlings::carrier::find("vz");
+    const auto* vz = luban::subos::carrier::find("vz");
     for (const auto& [k, v] : env) xlings::test::set_env(k, v);
     auto at = vz->ensure({home.dir()});
     expect(fatal(static_cast<bool>(at))) << at.error();

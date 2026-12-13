@@ -2,7 +2,7 @@ module luban.os;
 
 import std;
 import luban.subos.home_view;
-import xlings.subos.located;
+import luban.subos.located;
 import nlohmann.json;
 import luban.platform;
 import opensal;

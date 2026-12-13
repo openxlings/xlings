@@ -9,16 +9,16 @@ import xlings.confine.home_redirect;
 import xlings.confine.provider;
 import xlings.confine.common;
 import luban.subos.home_view;
-import xlings.subos.caps;
+import luban.subos.caps;
 import xlings.subos.intent;
-import xlings.subos.network;
+import luban.subos.network;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 namespace xlings::confine {
 
 namespace policy = luban::subos::policy;
-namespace network = xlings::subos::network;
+namespace network = luban::subos::network;
 using sp::MountKind;
 using common::posix;
 
@@ -38,7 +38,7 @@ const Implementation* find(sp::Backend backend) {
 namespace {
 
 std::unexpected<sp::Refusal> refuse(sp::Unmet u) {
-    u.need = policy::Need::Must;
+    u.need = luban::subos::policy::Need::Must;
     return std::unexpected(sp::Refusal{.missing = {std::move(u)}});
 }
 
@@ -60,12 +60,12 @@ select(const in::Intent& intent, const Caps& caps, std::optional<sp::Backend> pr
     if (caps.bwrap && caps.bwrap->usable) return take(sp::Backend::Bwrap);
     if (caps.proot) return take(sp::Backend::Proot);
     return refuse({"backend", "no sandbox backend available", "xlings install bwrap (or: xlings install proot)",
-                   policy::Need::Must});
+                   luban::subos::policy::Need::Must});
 }
 
 }  // namespace
 
-std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, const HomeView& home,
+std::expected<sp::SandboxSpec, sp::Refusal> compile(const luban::subos::policy::Policy& pol, const HomeView& home,
                                                     const Caps& caps, const sp::Request& r) {
     const auto i = subos::intent::lower(pol, home, r);
     auto selected = select(i, caps, r.preferred);
@@ -87,13 +87,13 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
             return refuse({"root", "a rootfs SubOS needs bwrap, and bwrap cannot make a sandbox here"
                                        + (why.empty() ? std::string{} : ": " + why),
                            "xlings self doctor --isolation --fix  (one sudo: a root-owned bwrap with a narrow "
-                           "AppArmor profile)", policy::Need::Must});
+                           "AppArmor profile)", luban::subos::policy::Need::Must});
         }
         if (caps.platform == "linux" && !r.preferred && !caps.bwrap)
             return refuse({"root", "a rootfs SubOS needs bwrap, and this host has none",
-                           "xlings install bwrap", policy::Need::Must});
+                           "xlings install bwrap", luban::subos::policy::Need::Must});
         return refuse({"root", std::string(sp::to_string(s.backend)) + " cannot present a root: a rootfs SubOS needs bwrap",
-                       "xlings self doctor --isolation", policy::Need::Must});
+                       "xlings self doctor --isolation", luban::subos::policy::Need::Must});
     }
     if (auto refused = impl.view(i, home, s)) return refuse(*refused);
 
@@ -106,12 +106,12 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
     std::vector<sp::Unmet> unmet;
     const bool kernel = impl.kernel;
     const auto backend_name = std::string(sp::to_string(s.backend));
-    if (i.net.mode == policy::Net::None) {
+    if (i.net.mode == luban::subos::policy::Net::None) {
         if (kernel) s.unshare_net = true;
         else unmet.push_back({"net", backend_name + " cannot isolate the network",
                               "xlings self doctor --isolation", i.need("net")});
-    } else if (i.net.mode == policy::Net::Nat || i.net.mode == policy::Net::Proxy) {
-        if (kernel && i.net.mode == policy::Net::Nat && caps.pasta) {
+    } else if (i.net.mode == luban::subos::policy::Net::Nat || i.net.mode == luban::subos::policy::Net::Proxy) {
+        if (kernel && i.net.mode == luban::subos::policy::Net::Nat && caps.pasta) {
             s.unshare_net = true;
             s.net_nat = true;
             s.pasta_bin = *caps.pasta;
@@ -120,19 +120,19 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
         } else if (!kernel) {
             unmet.push_back({"net", backend_name + " cannot isolate the network",
                              "xlings self doctor --isolation",
-                             i.net.mode == policy::Net::Proxy ? policy::Need::Must : i.need("net")});
-        } else if (i.net.mode == policy::Net::Nat) {
+                             i.net.mode == luban::subos::policy::Net::Proxy ? luban::subos::policy::Need::Must : i.need("net")});
+        } else if (i.net.mode == luban::subos::policy::Net::Nat) {
             unmet.push_back({"net", "net=nat needs pasta: " + (caps.pasta_missing.empty()
                                  ? std::string("pasta (passt) is not installed") : caps.pasta_missing),
                              "install passt (e.g. apt install passt), or --net none for no network",
                              i.need("net")});
         } else if (caps.platform != "linux") {
             unmet.push_back({"net", "net=proxy requires a Linux network namespace", "--net none",
-                             policy::Need::Must});
-        } else if (const auto proxy = network::parse_proxy(i.net.proxy); !proxy) {
+                             luban::subos::policy::Need::Must});
+        } else if (const auto proxy = luban::subos::network::parse_proxy(i.net.proxy); !proxy) {
             unmet.push_back({"net", proxy.error(),
                              std::format("xlings subos config {} --proxy socks5h://HOST:PORT", i.instance),
-                             policy::Need::Must});
+                             luban::subos::policy::Need::Must});
         } else {
             s.unshare_net = true;
             s.net_proxy = true;
@@ -178,7 +178,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
     // ── mounts (design §11) and named grants (§21.2) ─────────────────
     for (const auto& m : i.mounts) {
         if (m.refused) {
-            unmet.push_back({"mount", *m.refused, "", policy::Need::Must});
+            unmet.push_back({"mount", *m.refused, "", luban::subos::policy::Need::Must});
             continue;
         }
         if (impl.mounts == Implementation::Mounts::Fence) {
@@ -187,7 +187,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
             if (posix(m.inside) != posix(m.source)) {
                 unmet.push_back({"mount", m.source + ": Landlock cannot map a path elsewhere (" + m.inside + ")",
                                  "--mount " + m.source + " (the same path inside), or --sandbox bwrap",
-                                 policy::Need::Must});
+                                 luban::subos::policy::Need::Must});
                 continue;
             }
             if (m.writable) s.landlock_rw.push_back(m.source);
@@ -231,7 +231,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
                 used_runtime = true;
                 any = true;
             }
-            if (!any) unmet.push_back({"display", "no X11 or Wayland display on this host", "", policy::Need::Should});
+            if (!any) unmet.push_back({"display", "no X11 or Wayland display on this host", "", luban::subos::policy::Need::Should});
         }
         if (grants.contains("audio")) {
             bool any = false;
@@ -245,7 +245,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
                 bind_socket(xdg + "/pipewire-0", runtime + "/pipewire-0");
                 used_runtime = any = true;
             }
-            if (!any) unmet.push_back({"audio", "no PulseAudio or PipeWire socket on this host", "", policy::Need::Should});
+            if (!any) unmet.push_back({"audio", "no PulseAudio or PipeWire socket on this host", "", luban::subos::policy::Need::Should});
         }
         if (grants.contains("camera")) {
             bool any = false;
@@ -253,7 +253,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
                 auto dev = std::format("/dev/video{}", k);
                 if (i.exists(dev)) { s.mounts.push_back({MountKind::DevBind, dev, dev}); any = true; }
             }
-            if (!any) unmet.push_back({"camera", "no /dev/video* on this host", "", policy::Need::Should});
+            if (!any) unmet.push_back({"camera", "no /dev/video* on this host", "", luban::subos::policy::Need::Should});
         }
         if (grants.contains("ssh-agent")) {
             if (auto sock = host_env("SSH_AUTH_SOCK"); !sock.empty() && i.exists(sock)) {
@@ -261,7 +261,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
                 grant_env["SSH_AUTH_SOCK"] = "/tmp/.xlings-ssh-agent";
             } else {
                 unmet.push_back({"ssh-agent", "SSH_AUTH_SOCK is not set to a socket on this host", "",
-                                 policy::Need::Should});
+                                 luban::subos::policy::Need::Should});
             }
         }
         if (grants.contains("dbus")) {
@@ -273,7 +273,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
             } else {
                 unmet.push_back({"dbus", addr.empty() ? "no session bus on this host"
                                                       : "the session bus is not a socket file (abstract address)",
-                                 "", policy::Need::Should});
+                                 "", luban::subos::policy::Need::Should});
             }
         }
         if (used_runtime) grant_env["XDG_RUNTIME_DIR"] = runtime;
@@ -301,7 +301,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
     }
     sp::Refusal refusal;
     for (auto& u : unmet) {
-        if (u.need == policy::Need::Must) refusal.missing.push_back(u);
+        if (u.need == luban::subos::policy::Need::Must) refusal.missing.push_back(u);
         else s.degraded.push_back(u);
     }
     if (!refusal.missing.empty()) return std::unexpected(std::move(refusal));
@@ -310,7 +310,7 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
     s.clear_env = i.env.clear;
     if (s.clear_env) {
         for (auto& [k, v] : i.host_env)
-            if (policy::env_name_matches(k, i.env.pass)) s.env[k] = v;
+            if (luban::subos::policy::env_name_matches(k, i.env.pass)) s.env[k] = v;
     }
     s.env["XLINGS_ACTIVE_SUBOS"] = i.instance;
     s.env["XLINGS_SUBOS_MODE"] = "sandbox";
@@ -322,8 +322,8 @@ std::expected<sp::SandboxSpec, sp::Refusal> compile(const policy::Policy& pol, c
     // on PATH, linked by session-init to the session's xlings, which reaches
     // the host's clipboard through the broker. Not the display.
     if (s.backend == sp::Backend::Bwrap && (i.grants.contains("clipboard") || i.grants.contains("clipboard-paste"))) {
-        s.env["XLINGS_CLIPBOARD_BRIDGE"] = std::string(policy::kClipboardBridgeDir);
-        s.env["PATH"] = std::string(policy::kClipboardBridgeDir) + ":" + s.env["PATH"];
+        s.env["XLINGS_CLIPBOARD_BRIDGE"] = std::string(luban::subos::policy::kClipboardBridgeDir);
+        s.env["PATH"] = std::string(luban::subos::policy::kClipboardBridgeDir) + ":" + s.env["PATH"];
     }
     return s;
 }

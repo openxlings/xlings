@@ -20,7 +20,7 @@ import xlings.core.xvm.shim_table;
 import xlings.core.xvm.shim_view;
 import xlings.core.home_config;
 import xlings.core.home_identity;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.platform.target;
 import xlings.core.home.layers;
 import xlings.core.home;
@@ -36,7 +36,7 @@ std::expected<std::string, std::string> root_compiler_alias(std::string alias,
     const auto driver = std::filesystem::path(alias.substr(0, end)).filename().string();
     const bool compiler = driver == "gcc" || driver == "g++" || driver == "cc" || driver == "c++"
         || driver.ends_with("-gcc") || driver.ends_with("-g++") || driver.ends_with("-c++");
-    if (!compiler || !subos::rootfs::running_projection(root, scope)) return alias;
+    if (!compiler || !luban::subos::rootfs::running_projection(root, scope)) return alias;
     const auto flag = "--sysroot=" + scope.string();
     const auto found = alias.find(flag);
     if (found == alias.npos || (found > 0 && alias[found - 1] != ' ' && alias[found - 1] != '\t')

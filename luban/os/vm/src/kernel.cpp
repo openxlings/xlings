@@ -8,8 +8,8 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.home_view;
-import xlings.subos.located;
-import xlings.subos.root_etc;
+import luban.subos.located;
+import luban.subos.root_etc;
 import luban.service;
 
 namespace luban::vm {
@@ -74,7 +74,7 @@ std::expected<MachineKernel, std::string> machine_kernel(const fs::path& home, s
     } else {
         // Its version's own manifest (what luban upgrade rewrites), else what
         // its edition's chain declared when it was made (instance.json).
-        const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name);
+        const auto at = luban::subos::locate(luban::subos::HomeView{home}, name);
         for (const auto& file : {at.home.instance(name) / ".xlings.json", at.home.instance_file(name)}) {
             const auto boot = read_json_(file).value("boot", Json::object());
             if (const auto ref = boot.is_object() ? boot.value("virt", std::string{}) : std::string{}; !ref.empty()) {
@@ -136,7 +136,7 @@ std::vector<std::string> nine_p_args(const std::vector<Share>& shares) {
 }
 
 bool users_of_their_own(const fs::path& etc) {
-    const auto own = xlings::subos::root_etc::login_user(etc);
+    const auto own = luban::subos::root_etc::login_user(etc);
     std::ifstream in(etc / "passwd");
     for (std::string line; std::getline(in, line);) {
         std::vector<std::string> f;

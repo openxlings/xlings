@@ -2,9 +2,9 @@ export module xlings.confine.implementation;
 
 import std;
 import luban.subos.home_view;
-import xlings.subos.caps;
+import luban.subos.caps;
 import xlings.subos.intent;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 // One way to make a sandbox (SubOS design part 3 §6.2).
 //
@@ -17,10 +17,10 @@ import xlings.subos.spec;
 export namespace xlings::confine {
 
 namespace fs = std::filesystem;
-namespace sp = xlings::subos::spec;
+namespace sp = luban::subos::spec;
 namespace in = xlings::subos::intent;
 using luban::subos::HomeView;
-using xlings::subos::caps::Caps;
+using luban::subos::caps::Caps;
 
 // What an implementation provides for one interface of the platform matrix
 // (FsGate, ProcessScope, ...) on this host (design part 1 §17).

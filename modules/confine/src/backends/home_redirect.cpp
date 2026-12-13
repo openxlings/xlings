@@ -4,10 +4,10 @@ import std;
 import xlings.confine.implementation;
 import xlings.confine.common;
 import luban.subos.home_view;
-import xlings.subos.caps;
+import luban.subos.caps;
 import xlings.subos.intent;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 namespace xlings::confine::backends {
 

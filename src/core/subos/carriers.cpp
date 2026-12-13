@@ -9,7 +9,7 @@ import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
-import xlings.subos.tools;
+import luban.subos.tools;
 import luban.subos.ports;
 import xlings.runtime;
 import xlings.core.utils;
@@ -26,10 +26,10 @@ import xlings.i18n;
 import xlings.core.confirm;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
-import xlings.carrier;
-import xlings.carrier.wsl2;
+import luban.subos.carrier;
+import luban.subos.carrier.wsl2;
 import xlings.core.subos.carrier_image;
-import xlings.subos.caps;
+import luban.subos.caps;
 import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
@@ -91,9 +91,9 @@ std::expected<void, std::string> record_carrier_(const std::string& name, const 
     return {};
 }
 
-carrier::Probe probe_carrier_(std::string_view name) {
-    if (const auto* c = carrier::find(name)) return c->probe(home_view());
-    return carrier::Probe{.supported = false,
+luban::subos::carrier::Probe probe_carrier_(std::string_view name) {
+    if (const auto* c = luban::subos::carrier::find(name)) return c->probe(home_view());
+    return luban::subos::carrier::Probe{.supported = false,
                           .reason = std::format("the {} carrier is not in this build", name),
                           .route = "xlings self update"};
 }
@@ -104,7 +104,7 @@ namespace {
 // into this home: the user never enters the host machine, so the file an
 // error points at is on this computer (#724 §4.2). Only under the guest
 // home's logs/. Its local path, or nothing when it could not be read.
-std::optional<fs::path> fetch_guest_log_(const carrier::Endpoint& at, std::string_view guestPath) {
+std::optional<fs::path> fetch_guest_log_(const luban::subos::carrier::Endpoint& at, std::string_view guestPath) {
     const fs::path guest(guestPath);
     const auto guestLogs = fs::path(at.xlings).parent_path().parent_path() / "logs";
     const auto relative = guest.lexically_normal().lexically_relative(guestLogs);
@@ -129,7 +129,7 @@ std::optional<fs::path> fetch_guest_log_(const carrier::Endpoint& at, std::strin
 
 // What the guest said, as said here: each "full log: <guest path>" names the
 // fetched copy, or says where the file is when it could not be fetched.
-void localize_guest_paths_(const carrier::Endpoint& at, std::string& text) {
+void localize_guest_paths_(const luban::subos::carrier::Endpoint& at, std::string& text) {
     static constexpr std::string_view kFullLog = "full log: ";
     for (std::size_t at_ = text.find(kFullLog); at_ != std::string::npos; at_ = text.find(kFullLog, at_)) {
         const auto start = at_ + kFullLog.size();
@@ -152,7 +152,7 @@ void localize_guest_paths_(const carrier::Endpoint& at, std::string& text) {
 // subos_command` with its events relayed -- the private domain's rule, so a
 // failure there reaches the caller with what the guest said (#724 §4.2).
 int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args, EventStream& stream) {
-    const auto* c = carrier::find(b.carrier);
+    const auto* c = luban::subos::carrier::find(b.carrier);
     const auto probed = probe_carrier_(b.carrier);
     if (!c || !probed.supported) {
         stream.emit(ErrorEvent{.code = ErrorCode::NotFound,
@@ -173,7 +173,7 @@ int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args,
     // exceptions, root_cmd.cpp).
     static const std::set<std::string_view> kTerminal{"exec", "use", "start", "log", "boot", "__boot", "__broker-serve"};
     if (!stream.structured() || args.size() < 2 || args[0] != "subos" || kTerminal.contains(args[1]))
-        return carrier::terminal(*at, args, env);
+        return luban::subos::carrier::terminal(*at, args, env);
     nlohmann::json words = nlohmann::json::array();
     bool yes = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
@@ -185,7 +185,7 @@ int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args,
     int answered = -1;
     bool said = false;
     std::string diagnostics;
-    const int rc = carrier::relay(*at, "subos_command", call, env,
+    const int rc = luban::subos::carrier::relay(*at, "subos_command", call, env,
         [&](std::string_view line) {
             relay_line_(line, stream, answered, nullptr, [&](ErrorEvent& e) {
                 said = true;

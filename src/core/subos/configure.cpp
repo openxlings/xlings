@@ -3,7 +3,7 @@
 module xlings.core.subos;
 
 import luban.subos.roles;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import xlings.core.subos.root;
 import std;
 import xlings.core.config;
@@ -31,7 +31,7 @@ import xlings.core.subos.ports;
 import xlings.subos.session;
 import luban.subos.policy;
 import luban.subos.persona;
-import xlings.subos.network;
+import luban.subos.network;
 import luban.subos.policy_store;
 import xlings.subos.broker;
 import luban.journal;
@@ -172,7 +172,7 @@ int run_config_(int argc, char* argv[], EventStream& stream,
             changed = true;
         }
         else if ((v = value_of(i, a, "--proxy"))) {
-            const auto endpoint = network::parse_proxy(*v);
+            const auto endpoint = luban::subos::network::parse_proxy(*v);
             if (!endpoint) { usageError(endpoint.error()); return 1; }
             proxy = *v;
             net = luban::subos::policy::Net::Proxy;
@@ -578,16 +578,16 @@ int run_status_(int argc, char* argv[], EventStream& stream,
                             {"boot_entry", role.boot_entry}};
         if (kind == luban::subos::roles::Kind::Rootfs) {
             const auto dir = home.instance(name);
-            if (auto g = rootfs::current(dir)) {
+            if (auto g = luban::subos::rootfs::current(dir)) {
                 root["generation"] = *g;
-                if (auto info = rootfs::info(dir, *g)) {
+                if (auto info = luban::subos::rootfs::info(dir, *g)) {
                     root["links"] = info->links;
                     root["conflicts"] = nlohmann::json::array();
                     for (auto& c : info->conflicts)
                         root["conflicts"].push_back({{"path", c.rel}, {"kept", c.kept}, {"dropped", c.dropped}});
                 }
             }
-            root["generations"] = rootfs::generations(dir);
+            root["generations"] = luban::subos::rootfs::generations(dir);
             root["tree"] = subos_root::tree_of(home.home, name).string();
         }
         out["root"] = std::move(root);

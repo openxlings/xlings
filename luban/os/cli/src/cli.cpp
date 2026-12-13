@@ -3,7 +3,7 @@ module luban.cli;
 import std;
 import mcpplibs.os;
 import luban.compat;
-import xlings.subos.root_etc;
+import luban.subos.root_etc;
 import luban.sha.sha512;
 import luban.climodel;
 import nlohmann.json;
@@ -12,7 +12,7 @@ import luban.journal;
 import luban.platform;
 import luban.platform.stream;
 import luban.subos.home_view;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.service;
 import luban.vm;
 import opensal.wlr;
@@ -20,7 +20,7 @@ import opensal;
 import openhal;
 import openhal.audio;
 import openas;
-import xlings.carrier;
+import luban.subos.carrier;
 import openbus;
 import luban.xbus.node;
 import openhal.display;
@@ -255,7 +255,7 @@ int write_cmd_(const svc::Context& c, std::span<const std::string> rest, const G
     }
     // Not this user's to write: the one door, recorded.
     const auto self = luban::platform::get_executable_path();
-    return xlings::subos::door::elevate(luban::subos::HomeView{home_dir_()},
+    return luban::subos::door::elevate(luban::subos::HomeView{home_dir_()},
                                          {self.string(), "__write", image->string(), drive.dev.string()},
                                          "luban write: a boot drive");
 }
@@ -631,7 +631,7 @@ int cmd_new(const svc::Context& c, const Parsed& p, const Globals& g, Renderer& 
             o.user = answer.empty() ? std::string(svc::kDefaultUser) : answer;
         }
     }
-    if (!o.user.empty() && !xlings::subos::root_etc::valid_user_name(o.user))
+    if (!o.user.empty() && !luban::subos::root_etc::valid_user_name(o.user))
         return usage(std::format("'{}' is not a user name (a-z, 0-9, _ and -, a letter first)", o.user), g);
     if (!o.user.empty()) {
         std::string password;
@@ -857,7 +857,7 @@ int cmd_status(const svc::Context& c, const Parsed& p, const Globals& g, Rendere
     auto notes = svc::notes(c, *e);
     // Its user still on the default password, said until changed (design 2026-10-20 §4.5).
     if (const auto root = svc::root_of(c.home, e->name)) {
-        const auto user = xlings::subos::root_etc::login_user(*root / "etc");
+        const auto user = luban::subos::root_etc::login_user(*root / "etc");
         if (user != "root" && svc::default_password_in_use(*root, user))
             notes.push_back(svc::Note{std::format("{}'s password is still the default ({})", user, svc::kDefaultPassword),
                                       {std::format("luban run {} --user {} -- passwd", e->name, user)}});
@@ -1763,7 +1763,7 @@ int run(int argc, char* argv[]) {
     }
     if (const char* mode = std::getenv("XLINGS_AGENT_MODE"); mode && std::string_view(mode) == "1") g.agent = true;
     // A carrier's guest is brought to this release (luban and xlings are released together).
-    xlings::carrier::set_client_version(std::string(kVersion));
+    luban::subos::carrier::set_client_version(std::string(kVersion));
 
     // Tab completion (design 2026-10-20 §4.8, G17): the words before the
     // cursor in, the candidates from the command tree out -- the systems'

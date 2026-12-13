@@ -21,24 +21,24 @@ import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
 import luban.subos.policy;
-import xlings.subos.rootfs;
-import xlings.subos.root_etc;
-import xlings.subos.root_check;
-import xlings.subos.door;
-import xlings.subos.library_cache;
+import luban.subos.rootfs;
+import luban.subos.root_etc;
+import luban.subos.root_check;
+import luban.subos.door;
+import luban.subos.library_cache;
 import luban.subos.roles;
-import xlings.subos.boot;
+import luban.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.xself;
 import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
-import xlings.image;
+import luban.subos.image;
 import luban.platform.target;
-import xlings.subos.tools;
-import xlings.subos.caps;
-import xlings.subos.edition;
+import luban.subos.tools;
+import luban.subos.caps;
+import luban.subos.edition;
 import xlings.core.version_order;
 import xlings.core.confirm;
 import :root_shared;
@@ -48,8 +48,8 @@ namespace xlings::subos {
 using namespace rootcmd_;
 
 namespace {
-namespace rf = xlings::subos::rootfs;
-namespace bt = xlings::subos::boot;
+namespace rf = luban::subos::rootfs;
+namespace bt = luban::subos::boot;
 }  // namespace
 
 // ── upgrade ──────────────────────────────────────────────────────────
@@ -156,7 +156,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     const auto home = home_dir_();
     const auto file = luban::subos::HomeView{home}.instance_file(name);
     auto instance = read_json_(file);
-    const auto now = subos::edition::read(instance);
+    const auto now = luban::subos::edition::read(instance);
     if (!now) {
         error_(stream, std::format("'{}' has no edition to upgrade from: it was not made from one, or was made "
                                    "before xlings recorded it (2026.10.11.1)", name),
@@ -164,7 +164,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
                            "edition has the newest of everything", name));
         return 1;
     }
-    const auto [key, version] = subos::edition::split(now->ref);
+    const auto [key, version] = luban::subos::edition::split(now->ref);
     // The newest of the edition, or the version asked for -- or another
     // package that replaces it (`--to ns:name[@version]`; design 2026-10-18
     // §15.1). The index is whatever this home has: `xlings update` refreshes it.
@@ -173,7 +173,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     const auto chain = chain_of_(target, stream);
     if (!chain) return 1;
     const auto& top = chain->templates.front();
-    if (successor && subos::edition::split(to).first != key) {
+    if (successor && luban::subos::edition::split(to).first != key) {
         // Only a package that says it replaces this one, in the same index: a
         // package elsewhere cannot take another's systems over.
         const auto manifest = read_json_(top.second / ".xlings.json");
@@ -222,14 +222,14 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     if (!record.brought) {
         record.brought.emplace();
         for (const auto& c : configured_keys_(home, name)) {
-            const auto [ck, cv] = subos::edition::split(c);
+            const auto [ck, cv] = luban::subos::edition::split(c);
             const auto r = record.packages.find(ck);
             if (r != record.packages.end() && !r->second.empty() && !cv.empty()
                 && version_order::compare(cv, r->second) < 0)
                 (*record.brought)[ck].push_back(cv);
         }
     }
-    const auto plan = subos::edition::plan(record, declared, configured_keys_(home, name));
+    const auto plan = luban::subos::edition::plan(record, declared, configured_keys_(home, name));
 
     // The policy: applied when it allows nothing more than the one in force.
     std::vector<std::string> loosened;
@@ -253,7 +253,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
         auto& rows = data["upgrade"] = nlohmann::json::array();
         for (const auto& s : plan.upgrade)
             rows.push_back({{"key", s.key}, {"from", s.from},
-                            {"to", subos::edition::split(s.to).second.empty() ? "newest" : subos::edition::split(s.to).second}});
+                            {"to", luban::subos::edition::split(s.to).second.empty() ? "newest" : luban::subos::edition::split(s.to).second}});
         auto& added = data["add"] = nlohmann::json::array();
         for (const auto& s : plan.add) added.push_back(s.to);
         auto& kept = data["keep"] = nlohmann::json::array();
@@ -323,7 +323,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
         if (auto r = run_config_(static_cast<int>(words.size()), args.data(), stream, usageError); r != 0) return r;
     }
     // The record: what the edition brought now, as installed.
-    subos::edition::Record next{.ref = top.first, .chain = {}, .packages = {},
+    luban::subos::edition::Record next{.ref = top.first, .chain = {}, .packages = {},
                                 .policy = apply_policy || now->policy.empty() ? chain->policy : now->policy,
                                 .brought = record.brought};
     // What it moved on from stays installed: the edition's, not the user's.
@@ -338,10 +338,10 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     next.index = xim::index_repo_of(top.first).value_or(now->index);
     const auto configured = configured_keys_(home, name);
     for (const auto& spec : chain->packages) {
-        const auto k = subos::edition::split(spec).first;
+        const auto k = luban::subos::edition::split(spec).first;
         std::string installed;
         for (const auto& c : configured) {
-            auto [ck, cv] = subos::edition::split(c);
+            auto [ck, cv] = luban::subos::edition::split(c);
             if (ck == k && (installed.empty() || version_order::compare(cv, installed) > 0)) installed = cv;
         }
         // The user's version of a package they moved is theirs: the record
@@ -351,7 +351,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
         next.packages[k] = installed;
     }
     instance = read_json_(file);
-    instance["edition"] = subos::edition::to_json(next);
+    instance["edition"] = luban::subos::edition::to_json(next);
     if (auto w = write_json_(file, instance); !w) { error_(stream, w.error(), {}, ErrorCode::Internal); return 1; }
     auto r = subos_root::refresh(home, name, "subos upgrade");
     if (r && !*r) {
@@ -463,7 +463,7 @@ int run_check_(int argc, char* argv[], EventStream& stream, const UsageError& us
                                .recoverable = false, .hint = "from the host: luban status <name> --check"});
         return 2;
     }
-    namespace rc = xlings::subos::root_check;
+    namespace rc = luban::subos::root_check;
     auto report = rc::check("/", fast ? rc::Depth::Fast : rc::Depth::Full, {.term = env("TERM")});
     // Its users read the system's package index (design 2026-10-20 §4): the
     // catalog loaded -- built and kept here by root when it is not -- so a
@@ -549,7 +549,7 @@ int run_boot_(int argc, char* argv[], EventStream& stream, const UsageError& usa
         if (auto s = bt::save(file, *cfg); !s) { error_(stream, s.error()); return 1; }
         log::info("switching user space to '{}' now", name);
         std::cout.flush();
-        if (auto why = subos::door::restart_user_space()) {
+        if (auto why = luban::subos::door::restart_user_space()) {
             error_(stream, *why);
             return 1;
         }

@@ -57,7 +57,7 @@ struct Environment {
     // The desktop sessions its root declares (share/wayland-sessions/<id>.desktop),
     // read where the root's links lead -- or from the luban of its carrier's machine.
     std::vector<std::string> desktops;
-    // Its root's layout (xlings.subos.rootfs::layout_of; 0: not a root here),
+    // Its root's layout (luban.subos.rootfs::layout_of; 0: not a root here),
     // and what its manifest's `luban.requires` names (opencaps needs).
     int layout { 0 };
     std::vector<std::string> needs;

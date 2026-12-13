@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import xlings.store;
 import xlings.core.profile;
 
@@ -88,7 +88,7 @@ UTest StoreGc__AViewLinkADependencyClosureAndARootEachKeepTheirPayload{"StoreGc.
 
 UTest StoreGc__RootsThatCannotBeReadRefuseTheCollection{"StoreGc.RootsThatCannotBeReadRefuseTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "permissions are POSIX's").str());
-    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root reads a directory whatever its mode").str());
+    if (luban::subos::door::is_admin()) skip((std::ostringstream{} << "root reads a directory whatever its mode").str());
     Store s("store-gc-unreadable-roots");
     const auto rooted = s.payload("xim-x-gcc", "16.1.0");
     (void)s.root("mcpp", "xim-x-gcc", "16.1.0");

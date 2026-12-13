@@ -9,7 +9,7 @@ import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
-import xlings.subos.tools;
+import luban.subos.tools;
 import luban.subos.ports;
 import xlings.runtime;
 import xlings.core.utils;
@@ -19,7 +19,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.commands;
 import xlings.core.xim.commands;
 import xlings.subos.gpu;
-import xlings.subos.door;
+import luban.subos.door;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
 import luban.subos.manifest;
@@ -28,10 +28,10 @@ import xlings.i18n;
 import xlings.core.confirm;
 import xlings.core.destructive_log;
 import xlings.subos.userdata;
-import xlings.carrier;
-import xlings.carrier.wsl2;
+import luban.subos.carrier;
+import luban.subos.carrier.wsl2;
 import xlings.core.subos.carrier_image;
-import xlings.subos.caps;
+import luban.subos.caps;
 import luban.subos.model;
 import xlings.core.subos.ports;
 import xlings.subos.session;
@@ -392,7 +392,7 @@ void warn_sandbox_without_gpu_(const std::string& name, bool gpu,
     if (gpu) return;
     auto w = xlings::subos::graphics::read_graphics_wiring(Config::subos_dir(name));
     if (!w.has_dispatch()) return;
-    const auto devices = xlings::subos::door::devices("gpu");
+    const auto devices = luban::subos::door::devices("gpu");
     if (!devices || devices->nodes.empty()) return;
     stream.emit(DataEvent{"tip", nlohmann::json{
         {"message",
@@ -1359,11 +1359,11 @@ int run(int argc, char* argv[], EventStream& stream) {
             return plan_from_(fromSpec, stream);
         }
         if (abi != "native" && abi != "linux") { usageError("--abi expects native or linux"); return 1; }
-        const auto platformName = std::string(caps::platform_name());
+        const auto platformName = std::string(luban::subos::caps::platform_name());
         if (abi == "linux" && platformName == "linux") abi = "native";
-        auto choice = carrier::choose(platformName,
-            carrier::Want{.requested = requestedCarrier, .abi = abi, .root = rootfs}, probe_carrier_);
-        if (!choice && platformName == "windows" && choice.error().route.starts_with(carrier::wsl2::kSetupCommand)) {
+        auto choice = luban::subos::carrier::choose(platformName,
+            luban::subos::carrier::Want{.requested = requestedCarrier, .abi = abi, .root = rootfs}, probe_carrier_);
+        if (!choice && platformName == "windows" && choice.error().route.starts_with(luban::subos::carrier::wsl2::kSetupCommand)) {
             // A Linux SubOS on Windows: the carrier's one-time setup, asked
             // here rather than handed back as a command to type.
             const int ready = sandbox::prepare_carrier_host(yesGiven, stream);
@@ -1372,8 +1372,8 @@ int run(int argc, char* argv[], EventStream& stream) {
                 return 3;
             }
             if (ready != 0) return ready;
-            choice = carrier::choose(platformName,
-                carrier::Want{.requested = requestedCarrier, .abi = abi, .root = rootfs}, probe_carrier_);
+            choice = luban::subos::carrier::choose(platformName,
+                luban::subos::carrier::Want{.requested = requestedCarrier, .abi = abi, .root = rootfs}, probe_carrier_);
         }
         if (!choice) {
             stream.emit(ErrorEvent{.code = ErrorCode::NotFound, .message = choice.error().reason,

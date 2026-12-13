@@ -2,7 +2,7 @@ export module xlings.core.subos.root;
 
 import std;
 import xlings.core.xvm.types;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.roles;
 
 // The adapter between a SubOS's workspace and its root projection (design
@@ -39,7 +39,7 @@ std::expected<rl::Role, std::string> read_role(const fs::path& home, std::string
 // Where a SubOS's root tree is: `/` for the running host, else <subos>/rootfs.
 fs::path tree_of(const fs::path& home, std::string_view name);
 
-subos::rootfs::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
+luban::subos::rootfs::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
                              const xvm::Workspace& workspace, const xvm::VersionDB& db);
 
 std::expected<bool, std::string> refresh_cache(const fs::path& home, std::string_view name);

@@ -29,5 +29,5 @@ cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 sources = ["src/none.cpp"]
 
 [dependencies]
-hostdoor = { path = "../client" }
+luban.hostdoor = { path = "../client" }
 mcpplibs.os = "0.4.14"

@@ -28,7 +28,7 @@
 import std;
 import xlings.core.xim.payload;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -117,7 +117,7 @@ void thaw_(const fs::path& dir) {
 
 // Windows has no equivalent of "this directory refuses to give up entries",
 // so the rollback tests skip there rather than assert something else.
-bool running_as_root() { return mcpplibs::os::is_windows || xlings::subos::door::is_admin(); }
+bool running_as_root() { return mcpplibs::os::is_windows || luban::subos::door::is_admin(); }
 
 }  // namespace
 

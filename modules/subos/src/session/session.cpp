@@ -8,7 +8,7 @@ import mcpplibs.os;
 import nlohmann.json;
 import luban.journal;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.subos.home_view;
 import luban.subos.policy;
 import xlings.subos.session.wire;
@@ -303,7 +303,7 @@ ExecResult join(const luban::subos::HomeView& home, std::string_view instance, c
 }
 
 std::vector<std::string> in_private_network(const std::vector<std::string>& argv) {
-    const auto ids = door::user_ids();
+    const auto ids = luban::subos::door::user_ids();
     std::vector<std::string> out{luban::platform::get_executable_path().string(), "__netns", std::to_string(ids.uid),
                                  std::to_string(ids.gid), "--"};
     out.insert(out.end(), argv.begin(), argv.end());
@@ -330,7 +330,7 @@ bool stop(const luban::subos::HomeView& home, std::string_view instance) {
     for (int i = 0; i < 100 && find(home, instance); ++i) std::this_thread::sleep_for(50ms);
     // Its sandbox ended outright, through the host door, when the supervisor did not end it.
     if (find(home, instance)) {
-        (void)door::end_program(static_cast<std::uint64_t>(info->sandbox_pid), std::chrono::milliseconds(0));
+        (void)luban::subos::door::end_program(static_cast<std::uint64_t>(info->sandbox_pid), std::chrono::milliseconds(0));
         for (int i = 0; i < 40 && find(home, instance); ++i) std::this_thread::sleep_for(50ms);
     }
     return !find(home, instance);

@@ -9,7 +9,7 @@ import xlings.core.xvm.owner;
 import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
 import luban.elfread;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.home_view;
 
 namespace xlings::subos_root::store_closure {
@@ -330,12 +330,12 @@ std::expected<Closure, std::string> collect(const Inputs& inputs) {
                 result.metadata.push_back(policy);
             }
         }
-        if (auto generation = subos::rootfs::current(inputs.instance)) {
-            if (auto valid = subos::rootfs::validate_generation(inputs.instance, *generation);
+        if (auto generation = luban::subos::rootfs::current(inputs.instance)) {
+            if (auto valid = luban::subos::rootfs::validate_generation(inputs.instance, *generation);
                 !valid)
                 return std::unexpected(valid.error());
             result.generation = *generation;
-            const auto path = inputs.instance / std::string(subos::rootfs::kGenerations) /
+            const auto path = inputs.instance / std::string(luban::subos::rootfs::kGenerations) /
                               std::to_string(*generation) / "usr";
             result.generationUsr = fs::canonical(path, ec);
             if (ec)

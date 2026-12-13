@@ -1,5 +1,5 @@
 // The Luban host machine on a Mac (part 4 §6.2): `luban __vm <verb>`, the
-// vz carrier's helper -- the contract modules/carrier/src/vz.cppm names:
+// vz carrier's helper -- the contract base/subos/src/carrier/vz.cppm names:
 //
 //   probe                                   0: this Mac can run it (stdout: what)
 //   status --name N                         0 running, 3 stopped, 4 absent
@@ -25,11 +25,11 @@ import nlohmann.json;
 import luban.platform;
 import luban.platform.stream;
 import luban.journal;
-import xlings.image;
+import luban.subos.image;
 import luban.subos.home_view;
 import luban.subos.ports;
-import xlings.subos.tools;
-import xlings.subos.door;
+import luban.subos.tools;
+import luban.subos.door;
 import luban.service;
 import luban.vm.protocol;
 import luban.vm.native.vz;
@@ -73,7 +73,7 @@ fs::path volume_(const fs::path& home) { return carrier_dir_(home) / "root.spars
 
 // A tool of the operating system (T0), from the one table.
 std::optional<fs::path> os_tool_(const fs::path& home, std::string_view name) {
-    if (auto found = xlings::subos::door::first_tool(std::string(name), luban::subos::HomeView{home}, luban::subos::Ports{}))
+    if (auto found = luban::subos::door::first_tool(std::string(name), luban::subos::HomeView{home}, luban::subos::Ports{}))
         return found->bin;
     return std::nullopt;
 }
@@ -180,13 +180,13 @@ int start_(const fs::path& home, const Args& a) {
     fs::create_directories(dir, ec);
     fs::create_directories(log_dir(home, a.name), ec);
     // The initramfs: the tree's Linux luban as /init.
-    std::vector<xlings::image::CpioEntry> entries;
+    std::vector<luban::subos::image::CpioEntry> entries;
     for (const auto* d : {"dev", "proc", "sys", "newroot"})
-        entries.push_back({.path = d, .kind = xlings::image::CpioEntry::Kind::Dir, .mode = 0755});
+        entries.push_back({.path = d, .kind = luban::subos::image::CpioEntry::Kind::Dir, .mode = 0755});
     std::ifstream in(guest_luban, std::ios::binary);
     std::string bytes((std::istreambuf_iterator<char>(in)), {});
-    entries.push_back({.path = "init", .kind = xlings::image::CpioEntry::Kind::File, .data = std::move(bytes), .mode = 0755});
-    if (auto w = xlings::image::write_cpio(dir / "initramfs.cpio", entries); !w) {
+    entries.push_back({.path = "init", .kind = luban::subos::image::CpioEntry::Kind::File, .data = std::move(bytes), .mode = 0755});
+    if (auto w = luban::subos::image::write_cpio(dir / "initramfs.cpio", entries); !w) {
         std::println(std::cerr, "luban __vm: {}", w.error());
         return 1;
     }

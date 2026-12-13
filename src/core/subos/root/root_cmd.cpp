@@ -23,12 +23,12 @@ import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
 import luban.subos.policy;
-import xlings.subos.rootfs;
-import xlings.subos.root_etc;
-import xlings.subos.root_check;
-import xlings.subos.library_cache;
+import luban.subos.rootfs;
+import luban.subos.root_etc;
+import luban.subos.root_check;
+import luban.subos.library_cache;
 import luban.subos.roles;
-import xlings.subos.boot;
+import luban.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.subos.sandbox;
@@ -36,11 +36,11 @@ import xlings.core.xself;
 import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
-import xlings.image;
+import luban.subos.image;
 import luban.platform.target;
-import xlings.subos.tools;
-import xlings.subos.caps;
-import xlings.subos.edition;
+import luban.subos.tools;
+import luban.subos.caps;
+import luban.subos.edition;
 import xlings.core.version_order;
 import xlings.core.confirm;
 
@@ -51,8 +51,8 @@ namespace xlings::subos {
 using namespace rootcmd_;
 
 namespace {
-namespace rf = xlings::subos::rootfs;
-namespace bt = xlings::subos::boot;
+namespace rf = luban::subos::rootfs;
+namespace bt = luban::subos::boot;
 }  // namespace
 
 
@@ -588,9 +588,9 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
     // packages, from a /usr with only /bin/sh. A shell someone chose since
     // (anything but /bin/sh) stays.
     if (const auto tree = subos_root::tree_of(home, name); tree != "/") {
-        const auto best = xlings::subos::root_etc::best_shell(usr);
-        if (best != "/bin/sh" && xlings::subos::root_etc::login_shell(tree) == "/bin/sh") {
-            if (auto set = xlings::subos::root_etc::set_login_shell(tree / "etc", "root", best); !set)
+        const auto best = luban::subos::root_etc::best_shell(usr);
+        if (best != "/bin/sh" && luban::subos::root_etc::login_shell(tree) == "/bin/sh") {
+            if (auto set = luban::subos::root_etc::set_login_shell(tree / "etc", "root", best); !set)
                 log::warn("'{}' keeps /bin/sh as its login shell: {}", name, set.error());
         }
     }

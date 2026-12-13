@@ -12,10 +12,10 @@ import luban.term;
 import opensal;
 import opensal.wire;
 import luban.subos.home_view;
-import xlings.subos.located;
+import luban.subos.located;
 import luban.subos.policy_store;
 import luban.subos.policy;
-import xlings.subos.root_etc;
+import luban.subos.root_etc;
 import luban.service.archive;
 import luban.sha.sha512;
 import luban.journal;
@@ -181,8 +181,8 @@ void tray_take_(App& a) {
 std::string drop_into_(App& a, const fs::path& file) {
     const auto root = service::root_of(a.home, a.current);   // env-read-ok: a write into its home, a directory here (not its /usr)
     if (!root) return std::string(tr("luban.os.app.system_has_no_tree_own"));
-    const auto user = xlings::subos::root_etc::login_user(*root / "etc");
-    const auto who = xlings::subos::root_etc::find_user(*root / "etc", user);
+    const auto user = luban::subos::root_etc::login_user(*root / "etc");
+    const auto who = luban::subos::root_etc::find_user(*root / "etc", user);
     const fs::path inside = who && !who->home.empty() ? fs::path(who->home) : fs::path("/root");
     const auto dir = *root / inside.relative_path() / "Downloads";
     std::error_code ec;

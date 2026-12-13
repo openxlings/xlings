@@ -4,20 +4,20 @@ module luban.stage0;
 import std;
 import nlohmann.json;
 import luban.platform;
-import xlings.subos.boot;
-import xlings.subos.root_etc;
-import xlings.subos.rootfs;
-import xlings.subos.library_cache;
+import luban.subos.boot;
+import luban.subos.root_etc;
+import luban.subos.rootfs;
+import luban.subos.library_cache;
 import luban.subos.home_view;
-import xlings.subos.root_check;
+import luban.subos.root_check;
 
 namespace luban::stage0 {
 
 namespace platform = luban::platform;
-namespace rootfs = xlings::subos::rootfs;
-namespace library_cache = xlings::subos::library_cache;
-namespace boot = xlings::subos::boot;
-namespace root_etc = xlings::subos::root_etc;
+namespace rootfs = luban::subos::rootfs;
+namespace library_cache = luban::subos::library_cache;
+namespace boot = luban::subos::boot;
+namespace root_etc = luban::subos::root_etc;
 using luban::subos::HomeView;
 
 namespace {
@@ -65,7 +65,7 @@ std::expected<bool, std::string> is_root_subos(const HomeView& home, std::string
     if (!kind->is_string() || (*kind != "rootfs" && *kind != "view"))
         return std::unexpected(file.string() + ": unknown or invalid SubOS kind");
     if (*kind == "view") return false;
-    return rootfs::current(home.instance(name)).has_value();
+    return luban::subos::rootfs::current(home.instance(name)).has_value();
 }
 
 void log_event(const HomeView& home, const nlohmann::json& event) {
@@ -113,7 +113,7 @@ std::expected<fs::path, std::string> read_home_anchor(const fs::path& anchor) {
 
 std::expected<std::optional<fs::path>, std::string> init_of(const HomeView& home,
                                                          std::string_view name) {
-    const auto usr = rootfs::usr_of(home.instance(name));
+    const auto usr = luban::subos::rootfs::usr_of(home.instance(name));
     const auto file = home.instance_file(name);
     const auto document = read_json(file);
     if (!document) return std::unexpected(document.error());
@@ -181,7 +181,7 @@ int run(int argc, char* argv[]) {
     const auto anchor = read_home_anchor(std::string(kAnchor));
     if (!anchor) recover(anchor.error());
     const HomeView home{*anchor};
-    auto config = boot::load(home.boot_file());
+    auto config = luban::subos::boot::load(home.boot_file());
     if (!config) recover(config.error());
 
     std::map<std::string, bool> bootable;
@@ -194,12 +194,12 @@ int run(int argc, char* argv[]) {
     if (config->once && !bootable[*config->once]) {
         auto next = *config;
         next.once.reset();
-        if (auto saved = boot::save(home.boot_file(), next); !saved) recover(saved.error());
+        if (auto saved = luban::subos::boot::save(home.boot_file(), next); !saved) recover(saved.error());
         say(std::format("the trial '{}' is not a bootable SubOS; dropped", *config->once));
         config = next;
     }
     mark("select");
-    const auto candidates = boot::candidates(*config, [&](std::string_view name) {
+    const auto candidates = luban::subos::boot::candidates(*config, [&](std::string_view name) {
         return bootable[std::string(name)];
     });
     for (const auto& candidate : candidates) {
@@ -211,28 +211,28 @@ int run(int argc, char* argv[]) {
             if (candidate.via == "once") {
                 auto next = *config;
                 next.once.reset();
-                if (auto saved = boot::save(home.boot_file(), next); !saved) recover(saved.error());
+                if (auto saved = luban::subos::boot::save(home.boot_file(), next); !saved) recover(saved.error());
                 config = next;
             }
             continue;
         }
         mark("init");
         const auto dir = home.instance(candidate.subos);
-        if (auto laid = rootfs::lay_out("/", rootfs::usr_of(dir), home.home); !laid) {
+        if (auto laid = luban::subos::rootfs::lay_out("/", luban::subos::rootfs::usr_of(dir), home.home); !laid) {
             say(laid.error());
             continue;
         }
-        if (auto mounted = rootfs::mount_usr("/", dir); !mounted) {
+        if (auto mounted = luban::subos::rootfs::mount_usr("/", dir); !mounted) {
             say(mounted.error());
             continue;
         }
         mark("lay_out");
-        if (auto etc = xlings::subos::root_etc::fill_machine_etc("/etc", dir); !etc) recover("machine /etc: " + etc.error());
-        if (auto users = xlings::subos::root_etc::apply_sysusers("/etc", rootfs::usr_of(dir)); !users) recover("machine /etc: " + users.error());
+        if (auto etc = luban::subos::root_etc::fill_machine_etc("/etc", dir); !etc) recover("machine /etc: " + etc.error());
+        if (auto users = luban::subos::root_etc::apply_sysusers("/etc", luban::subos::rootfs::usr_of(dir)); !users) recover("machine /etc: " + users.error());
         mark("machine_etc");
         // The fast self-check (design 2026-10-16 L §11): a generation that is
         // not usable is not booted; the next entry is tried.
-        if (const auto report = xlings::subos::root_check::check("/", xlings::subos::root_check::Depth::Fast, {.run = false});
+        if (const auto report = luban::subos::root_check::check("/", luban::subos::root_check::Depth::Fast, {.run = false});
             !report.ok()) {
             std::string why;
             for (const auto& item : report.items)
@@ -242,18 +242,18 @@ int run(int argc, char* argv[]) {
             continue;
         }
         mark("check");
-        if (auto cache = library_cache::refresh("/", home, candidate.subos); !cache) recover(cache.error());
+        if (auto cache = luban::subos::library_cache::refresh("/", home, candidate.subos); !cache) recover(cache.error());
         mark("library_cache");
-        const auto next = boot::record_boot(*config, candidate);
-        if (auto saved = boot::save(home.boot_file(), next); !saved) recover(saved.error());
+        const auto next = luban::subos::boot::record_boot(*config, candidate);
+        if (auto saved = luban::subos::boot::save(home.boot_file(), next); !saved) recover(saved.error());
         mark("record");
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - started).count();
         log_event(home, {{"event", "boot"}, {"subos", candidate.subos}, {"via", candidate.via},
-                         {"generation", rootfs::current(dir).value_or(0)}, {"init", (*init)->string()},
+                         {"generation", luban::subos::rootfs::current(dir).value_or(0)}, {"init", (*init)->string()},
                          {"stage0_elapsed_us", elapsed}, {"stage0_phases_us", phases}});
         say(std::format("booting '{}' ({}), generation {}", candidate.subos, candidate.via,
-                        rootfs::current(dir).value_or(0)));
+                        luban::subos::rootfs::current(dir).value_or(0)));
         const std::map<std::string, std::string> env{
             {"PATH", "/usr/local/sbin:/usr/local/bin:/usr/bin:/bin"}, {"HOME", "/root"},
             {"TERM", "linux"}, {"XLINGS_HOME", home.home.string()},

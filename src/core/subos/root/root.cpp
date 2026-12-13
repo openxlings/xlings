@@ -3,7 +3,7 @@ module xlings.core.subos.root;
 import std;
 import xlings.core.abi;
 import xlings.core.version_order;
-import xlings.subos.root_etc;
+import luban.subos.root_etc;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.profile;
@@ -11,11 +11,11 @@ import xlings.core.config;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.roles;
-import xlings.subos.boot;
+import luban.subos.boot;
 import luban.subos.home_view;
-import xlings.subos.library_cache;
+import luban.subos.library_cache;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
 import xlings.store;
@@ -23,7 +23,7 @@ import xlings.core.xim.retention;
 
 namespace xlings::subos_root {
 
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 
 namespace {
 
@@ -114,7 +114,7 @@ std::expected<rl::Role, std::string> read_role(const fs::path& home, std::string
     auto host = read_running_host(home);
     if (!host) return std::unexpected(host.error());
     r.host = *host == std::string(name);
-    auto c = xlings::subos::boot::load(luban::subos::HomeView{home}.boot_file());
+    auto c = luban::subos::boot::load(luban::subos::HomeView{home}.boot_file());
     if (!c) return std::unexpected(c.error());
     {
         std::error_code ec;
@@ -215,7 +215,7 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
 std::expected<bool, std::string> refresh_cache(const fs::path& home, std::string_view name) {
     const auto tree = tree_of(home, name);
     if (tree == "/")
-        return subos::library_cache::refresh(tree, {home}, name);
+        return luban::subos::library_cache::refresh(tree, {home}, name);
     std::error_code ec;
     if (!fs::exists(rf::presented_usr(tree) / "bin/ldconfig", ec)) {
         if (ec)
@@ -228,7 +228,7 @@ std::expected<bool, std::string> refresh_cache(const fs::path& home, std::string
     auto view = root_view::prepare(*scope);
     if (!view)
         return std::unexpected(view.error());
-    const auto result = subos::library_cache::refresh(tree, {home}, name, (*view)->bindings());
+    const auto result = luban::subos::library_cache::refresh(tree, {home}, name, (*view)->bindings());
     (*view)->close();
     return result;
 }
@@ -281,22 +281,22 @@ refresh(const fs::path& home, std::string_view name, const fs::path& subos_dir,
                 return failed("its /usr: " + mounted.error());
         }
         const auto usr = rf::usr_of(subos_dir);
-        auto etc = xlings::subos::root_etc::fill_machine_etc(tree / "etc", subos_dir);
+        auto etc = luban::subos::root_etc::fill_machine_etc(tree / "etc", subos_dir);
         if (!etc) return failed("machine /etc " + (tree / "etc").string() + ": " + etc.error());
         out.etc_added = std::move(*etc);
-        auto users = xlings::subos::root_etc::apply_sysusers(tree / "etc", usr);
+        auto users = luban::subos::root_etc::apply_sysusers(tree / "etc", usr);
         if (!users) return failed("machine /etc " + (tree / "etc").string() + ": " + users.error());
         out.users_added = std::move(*users);
-        if (auto written = xlings::subos::root_etc::ensure_prompt_script(tree / "etc"); !written)
+        if (auto written = luban::subos::root_etc::ensure_prompt_script(tree / "etc"); !written)
             return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
         else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
-        if (auto written = xlings::subos::root_etc::ensure_user_layer_scripts(tree / "etc"); !written)
+        if (auto written = luban::subos::root_etc::ensure_user_layer_scripts(tree / "etc"); !written)
             return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
         else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
-        if (auto written = xlings::subos::root_etc::ensure_sudoers(tree / "etc"); !written)
+        if (auto written = luban::subos::root_etc::ensure_sudoers(tree / "etc"); !written)
             return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
         else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
-        if (auto written = xlings::subos::root_etc::ensure_machine_id(tree / "etc"); !written)
+        if (auto written = luban::subos::root_etc::ensure_machine_id(tree / "etc"); !written)
             return failed("machine /etc " + (tree / "etc").string() + ": " + written.error());
         else out.etc_added.insert(out.etc_added.end(), written->begin(), written->end());
         if (auto cache = refresh_cache(home, name); !cache)

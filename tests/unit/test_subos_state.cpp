@@ -2,10 +2,10 @@ import xlings.test.support;
 import std;
 import nlohmann.json;
 import xlings.core.subos.root;
-import xlings.subos.boot;
+import luban.subos.boot;
 import luban.stage0;
 import luban.subos.home_view;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.roles;
 
 import mcpplibs.mtest;
@@ -15,9 +15,9 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace sr = xlings::subos_root;
-namespace bt = xlings::subos::boot;
+namespace bt = luban::subos::boot;
 namespace st = luban::stage0;
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 namespace rl = luban::subos::roles;
 using luban::subos::HomeView;
 

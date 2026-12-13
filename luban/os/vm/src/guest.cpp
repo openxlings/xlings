@@ -3,10 +3,10 @@ module luban.vm;
 import std;
 import nlohmann.json;
 import luban.platform;
-import xlings.subos.door;
-import xlings.subos.root_etc;
-import xlings.subos.rootfs;
-import xlings.subos.root_check;
+import luban.subos.door;
+import luban.subos.root_etc;
+import luban.subos.rootfs;
+import luban.subos.root_check;
 import luban.vm.protocol;
 import luban.xbus.router;
 import luban.telemetry;
@@ -79,22 +79,22 @@ void close_session_(Session& s) {
 
 // Who a session logs in as (part 3 §6.1): the --user it was opened with,
 // else the root's etc/luban/login, else root; its passwd says the rest.
-xlings::subos::root_etc::User login_(const Json& open) {
+luban::subos::root_etc::User login_(const Json& open) {
     auto name = open.value("user", std::string{});
-    if (name.empty()) name = xlings::subos::root_etc::login_user("/etc");
-    if (auto u = xlings::subos::root_etc::find_user("/etc", name)) return *u;
-    return {"root", 0, 0, "/root", xlings::subos::root_etc::login_shell("/")};
+    if (name.empty()) name = luban::subos::root_etc::login_user("/etc");
+    if (auto u = luban::subos::root_etc::find_user("/etc", name)) return *u;
+    return {"root", 0, 0, "/root", luban::subos::root_etc::login_shell("/")};
 }
 
 // In a session's child, before its program: that user, at its home.
-void as_login_(const xlings::subos::root_etc::User& u) {
+void as_login_(const luban::subos::root_etc::User& u) {
     if (u.uid != 0 && !luban::platform::become_user(u.uid, u.gid)) luban::platform::exit_now(126);
     std::error_code ec;
     fs::current_path(u.home, ec);
 }
 
 std::map<std::string, std::string> session_env_(const Json& open, const std::string& shell,
-                                                const xlings::subos::root_etc::User& u) {
+                                                const luban::subos::root_etc::User& u) {
     std::map<std::string, std::string> env{
         {"HOME", u.home}, {"USER", u.name}, {"LOGNAME", u.name}, {"SHELL", shell},
         {"PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
@@ -138,7 +138,7 @@ std::optional<Session> piped_(const Json& open, const std::vector<int>& inherite
     auto in = luban::platform::make_pipe(), out = luban::platform::make_pipe(), err = luban::platform::make_pipe();
     if (!in || !out || !err) return std::nullopt;
     const auto who = login_(open);
-    const auto shell = xlings::subos::root_etc::login_shell("/", who.name);
+    const auto shell = luban::subos::root_etc::login_shell("/", who.name);
     // A desktop it may start (luban __desktop) writes its frames in the region: its user's.
     if (const auto region = frames_region_(); region && who.uid != 0) (void)luban::platform::give_to(region->first, who.uid, who.gid);
     std::vector<std::string> argv;
@@ -195,7 +195,7 @@ std::optional<Session> piped_(const Json& open, const std::vector<int>& inherite
 // A desktop for the Luban OS window: the session `display.session` names
 // (or the first one declared), headless, bridged on two pipes (opensal-wlr).
 std::expected<Session, std::string> desktop_(const Json& display, std::map<std::string, std::string> env,
-                                         std::vector<int> inherited, const xlings::subos::root_etc::User& who) {
+                                         std::vector<int> inherited, const luban::subos::root_etc::User& who) {
     namespace wlr = opensal::wlr;
     const auto dirs = wlr::session_dirs(env);
     const auto id = display.value("session", std::string{});
@@ -341,11 +341,11 @@ void follow_generation_() {
     if (!params.contains("luban.home") || !params.contains("luban.name")) return;
     const auto subos = luban::subos::HomeView{fs::path(params.at("luban.home"))}.instance(params.at("luban.name"));
     std::error_code ec;
-    const auto now = fs::canonical(xlings::subos::rootfs::usr_of(subos), ec);
+    const auto now = fs::canonical(luban::subos::rootfs::usr_of(subos), ec);
     if (ec) return;
     if (!mounted) mounted = now;   // the one booted with
     if (now == *mounted) return;
-    if (auto done = xlings::subos::rootfs::mount_usr("/", subos); !done) console_("its /usr: " + done.error());
+    if (auto done = luban::subos::rootfs::mount_usr("/", subos); !done) console_("its /usr: " + done.error());
     else mounted = now;
 }
 
@@ -467,7 +467,7 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                     if (!open.is_object()) open = Json::object();
                     // A user asked for by name is that user or nobody: never root instead.
                     if (const auto asked = open.value("user", std::string{});
-                        !asked.empty() && !xlings::subos::root_etc::find_user("/etc", asked)) {
+                        !asked.empty() && !luban::subos::root_etc::find_user("/etc", asked)) {
                         (void)luban::platform::write_all(out, proto::encode_json('X', frame.channel,
                             Json{{"code", 126}, {"error", std::format("there is no user '{}' in this system", asked)}}));
                         continue;
@@ -480,7 +480,7 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                         }
                         // Its terminals open the root's login shell, as a session's does.
                         const auto who = login_(open);
-                        auto s = desktop_(*display, session_env_(open, xlings::subos::root_etc::login_shell("/", who.name), who),
+                        auto s = desktop_(*display, session_env_(open, luban::subos::root_etc::login_shell("/", who.name), who),
                                           std::move(inherited), who);
                         if (!s) {
                             (void)luban::platform::write_all(out, proto::encode_json('X', frame.channel, Json{{"code", 127}, {"error", s.error()}}));
@@ -508,7 +508,7 @@ Json hello_() { return Json{{"agent", 1}, {"provides", Json{{"agent-display", 1}
                     }
                     luban::platform::set_terminal_size((*pty)[0], open.value("rows", 24), open.value("cols", 80));
                     const auto who = login_(open);
-                    const auto shell = xlings::subos::root_etc::login_shell("/", who.name);
+                    const auto shell = luban::subos::root_etc::login_shell("/", who.name);
                     const int pid = luban::platform::fork_process();
                     if (pid == 0) {
                         luban::platform::new_session();
@@ -734,8 +734,8 @@ void homes_to_their_users_() {
             || std::from_chars(f[2].data(), f[2].data() + f[2].size(), uid).ec != std::errc{}
             || std::from_chars(f[3].data(), f[3].data() + f[3].size(), gid).ec != std::errc{} || uid < 1000 || uid >= 65534)
             continue;
-        const auto owner = xlings::subos::door::owner(f[5]);
-        if (owner && *owner != uid && !xlings::subos::door::own(f[5], uid, gid, true))
+        const auto owner = luban::subos::door::owner(f[5]);
+        if (owner && *owner != uid && !luban::subos::door::own(f[5], uid, gid, true))
             console_(std::format("{}'s home could not be given to them", f[0]));
     }
 }
@@ -820,9 +820,9 @@ int guest_init(int, char*[]) {
     // 2026-10-16 L §6.2): a root from before is laid out so once, here.
     if (!home.empty() && params.contains("luban.name")) {
         const auto subos = luban::subos::HomeView{home}.instance(params.at("luban.name"));
-        if (auto laid = xlings::subos::rootfs::lay_out("/", xlings::subos::rootfs::usr_of(subos), home); !laid)
+        if (auto laid = luban::subos::rootfs::lay_out("/", luban::subos::rootfs::usr_of(subos), home); !laid)
             console_("its /usr: " + laid.error());
-        else if (auto mounted = xlings::subos::rootfs::mount_usr("/", subos); !mounted)
+        else if (auto mounted = luban::subos::rootfs::mount_usr("/", subos); !mounted)
             console_("its /usr: " + mounted.error());
     }
     // Its own default runtime is the home's runtime indirection here (part 3
@@ -832,7 +832,7 @@ int guest_init(int, char*[]) {
         console_("cannot place its runtime at " + (home / "abi").string());
     // The fast self-check (design 2026-10-16 L §11), said on the console: the
     // host chose this system, so it starts, and what is wrong is in the log.
-    for (const auto& item : xlings::subos::root_check::check("/", xlings::subos::root_check::Depth::Fast, {.run = false}).items)
+    for (const auto& item : luban::subos::root_check::check("/", luban::subos::root_check::Depth::Fast, {.run = false}).items)
         if (item.critical && !item.ok) console_(std::format("not usable: {}: {}", item.what, item.detail));
     // The agent's sessions are ptys before the environment's own start mounts
     // anything (its rcS mounting devpts again is harmless: already mounted).
@@ -865,7 +865,7 @@ int guest_init(int, char*[]) {
     resolv_from_lease_();
     // The prompt's mark for every login shell, for a system made before a
     // shell's script existed (written when missing; design 2026-10-19 F26).
-    (void)xlings::subos::root_etc::ensure_prompt_script("/etc");
+    (void)luban::subos::root_etc::ensure_prompt_script("/etc");
 
     // Its name: the machine's own /etc/hostname, else the environment's.
     {

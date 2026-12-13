@@ -6,8 +6,8 @@ import mcpplibs.xpkg.executor;
 import nlohmann.json;
 import mcpplibs.os;
 import luban.platform;
-import xlings.subos.door;
-import luban.platform.worker;
+import luban.subos.door;
+import luban.subos.worker;
 import luban.platform.target;
 import xlings.core.config;
 import xlings.core.home;
@@ -23,13 +23,13 @@ import xlings.core.xvm.owner;
 import luban.subos.home_view;
 import luban.subos.policy;
 import luban.subos.policy_store;
-import xlings.subos.caps;
+import luban.subos.caps;
 import luban.subos.ports;
-import xlings.subos.spec;
-import xlings.subos.std_loader;
+import luban.subos.spec;
+import luban.subos.std_loader;
 import xlings.confine.provider;
 import xlings.confine;
-import xlings.subos.network;
+import luban.subos.network;
 import xlings.subos.session;
 namespace xlings::xim::lua_boundary {
 namespace xpkg = mcpplibs::xpkg;
@@ -171,7 +171,7 @@ struct Worker {
                 const auto own = luban::platform::file_ownership(target);
                 // Not this user's (root's; nobody's in a user namespace, which
                 // is root outside it) and not writable by others.
-                return in_system && own && own->uid != subos::door::user_ids().euid && !(own->mode & 022);
+                return in_system && own && own->uid != luban::subos::door::user_ids().euid && !(own->mode & 022);
             };
             // `walk`: a directory source is every file under it, checked; a
             // registration's directory is only where its one file is (below).
@@ -400,7 +400,7 @@ struct Worker {
         }
     }
 
-    std::optional<luban::platform::worker::Process> process;
+    std::optional<luban::subos::worker::Process> process;
     std::optional<std::string> failure;
     ~Worker() {
         process.reset();
@@ -453,7 +453,7 @@ struct Worker {
                 throw std::runtime_error("Lua worker protocol mismatch");
             if (capture) {
                 const auto source = fs::path(request.at("capture_log").get<std::string>());
-                auto captured = luban::platform::worker::read_log(scratch, source.filename().string());
+                auto captured = luban::subos::worker::read_log(scratch, source.filename().string());
                 if (captured) {
                     const auto& contents = *captured;
                     const auto published = recipe_logs / (scratch.filename().string() + "." +
@@ -504,13 +504,13 @@ struct Worker {
 // this process's root, so a host, the host as a private domain shows it and
 // a worker over it get one answer. `mounts`: what a worker adds to give it.
 struct HookRuntime_ {
-    const subos::std_loader::Standard* standard {};
-    subos::std_loader::Need need { subos::std_loader::Need::Present };
-    std::vector<subos::spec::MountOp> mounts;
+    const luban::subos::std_loader::Standard* standard {};
+    luban::subos::std_loader::Need need { luban::subos::std_loader::Need::Present };
+    std::vector<luban::subos::spec::MountOp> mounts;
     std::string envGlibc;
 };
 HookRuntime_ hook_runtime_() {
-    namespace sl = subos::std_loader;
+    namespace sl = luban::subos::std_loader;
     HookRuntime_ r;
     if constexpr (!luban::platform::is_linux) return r;
     r.standard = sl::of_arch(luban::platform::build_arch());
@@ -547,7 +547,7 @@ HookRuntime_ hook_runtime_() {
 
 std::string hook_runtime_note_(const HookRuntime_& r, std::string unavailable) {
     if (!r.standard) return {};
-    return subos::std_loader::note(*r.standard, {.need = r.need,
+    return luban::subos::std_loader::note(*r.standard, {.need = r.need,
                                                  .unavailable = std::move(unavailable),
                                                  .rootGlibc = luban::platform::host_glibc_version(),
                                                  .envGlibc = r.envGlibc});
@@ -555,21 +555,21 @@ std::string hook_runtime_note_(const HookRuntime_& r, std::string unavailable) {
 
 // What a hook worker's network and trace are (its proxy relay, its exec and network audits into
 // `state_ptr`'s file): for its start here, and for the host door's start for an image (S2c).
-std::expected<std::pair<luban::platform::worker::Network, luban::platform::worker::Trace>, std::string>
+std::expected<std::pair<luban::subos::worker::Network, luban::subos::worker::Trace>, std::string>
 worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::string> pasta,
              const std::string& proxy_url, bool full_trace) {
-    luban::platform::worker::Network network;
+    luban::subos::worker::Network network;
     network.pasta = std::move(pasta);
     if (!proxy_url.empty()) {
-        auto resolved = subos::network::resolve_proxy(proxy_url);
+        auto resolved = luban::subos::network::resolve_proxy(proxy_url);
         if (!resolved)
             return std::unexpected(resolved.error());
-        auto relay = std::make_shared<subos::network::Relay>(std::move(*resolved));
+        auto relay = std::make_shared<luban::subos::network::Relay>(std::move(*resolved));
         network.proxy = true;
         network.accept_client = [relay](int client) { return relay->add(client); };
         network.relay_fds = [relay] { return relay->fds(); };
         network.relay_tick = [relay, state = state_ptr] {
-            relay->tick([state](const subos::network::Event& event) {
+            relay->tick([state](const luban::subos::network::Event& event) {
                 bool stored = luban::journal::append_checked(
                     state->path, {.kind = luban::journal::Kind::Net,
                                   .fields = {{"event", event.event},
@@ -590,7 +590,7 @@ worker_watch(const std::shared_ptr<AuditState>& state_ptr, std::vector<std::stri
             });
         };
     }
-    luban::platform::worker::Trace trace;
+    luban::subos::worker::Trace trace;
     trace.enabled = full_trace;
     trace.audit = [state = state_ptr](int pid, std::string_view path) {
         const bool stored =
@@ -639,7 +639,7 @@ std::expected<std::shared_ptr<Worker>, std::string>
 launch(const luban::subos::policy::Policy& declared, const fs::path& package,
        const xpkg::ExecutionContext& context, bool build = false,
        const std::vector<fs::path>& hook_logs = {}, bool readonly_payload = false,
-       bool layer_only = false, const std::vector<subos::spec::MountOp>& runtime_mounts = {}) {
+       bool layer_only = false, const std::vector<luban::subos::spec::MountOp>& runtime_mounts = {}) {
     try {
         const auto& paths = Config::paths();
         luban::subos::HomeView home{paths.homeDir};
@@ -699,12 +699,12 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         const bool full_trace =
             luban::platform::is_linux && declared.observe == luban::subos::policy::Observe::Full;
         if (full_trace)
-            command.push_back(std::string(luban::platform::worker::kTraceFlag));
-        auto capabilities = subos::caps::probe(home, {});
+            command.push_back(std::string(luban::subos::worker::kTraceFlag));
+        auto capabilities = luban::subos::caps::probe(home, {});
         // Identity files belong to this worker, rather than changing user instance data.
         const auto identity = w->scratch / "etc";
         fs::create_directory(identity);
-        const auto ids = subos::door::user_ids();
+        const auto ids = luban::subos::door::user_ids();
         const auto login = std::string("user");
         luban::platform::write_string_to_file(
             (identity / "passwd").string(),
@@ -722,7 +722,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         p.grants_allowed.clear();
         p.mounts.clear();
         auto inherited = luban::platform::environment();
-        subos::spec::Request request{.instance = paths.activeSubos,
+        luban::subos::spec::Request request{.instance = paths.activeSubos,
                                      .instance_dir = home.instance(paths.activeSubos),
                                      .user = "user",
                                      .argv = command,
@@ -756,7 +756,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 if (!log.empty()) p.mounts.push_back({.src = log.parent_path().string(), .dst = {}, .rw = true, .mode_given = true});
         }
         if (luban::platform::is_linux)
-            request.preferred = fence ? subos::spec::Backend::Landlock : subos::spec::Backend::Bwrap;
+            request.preferred = fence ? luban::subos::spec::Backend::Landlock : luban::subos::spec::Backend::Bwrap;
         auto compiled = xlings::confine::compile(p, home, capabilities, request);
         if (!compiled) {
             std::string reason = "Lua worker isolation unavailable";
@@ -765,8 +765,8 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             return std::unexpected(reason);
         }
         auto sandbox = std::move(*compiled);
-        if (sandbox.backend != subos::spec::Backend::Bwrap &&
-            sandbox.backend != subos::spec::Backend::Landlock)
+        if (sandbox.backend != luban::subos::spec::Backend::Bwrap &&
+            sandbox.backend != luban::subos::spec::Backend::Landlock)
             for (const auto& path : hook_logs)
                 if (!path.empty())
                     w->hook_logs.insert(path.lexically_normal());
@@ -779,7 +779,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             fs::create_directories(log_directory);
             if (fs::canonical(log_directory) != fs::canonical(home.home) / "logs" / "hooks")
                 return std::unexpected("hook log directory traverses a symlink");
-            if (!luban::platform::worker::prepare_log(path))
+            if (!luban::subos::worker::prepare_log(path))
                 return std::unexpected("hook log is not a writable regular file: " + path.string());
             w->hook_logs.insert(path.lexically_normal());
             return {};
@@ -790,7 +790,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         // writable as it is for this user -- and nothing else changed but
         // that path: the root's own userland, plus the runtime.
         const bool transparent = !runtime_mounts.empty() && layer_only && !readonly_payload && !build;
-        if (transparent && sandbox.backend != subos::spec::Backend::Bwrap)
+        if (transparent && sandbox.backend != luban::subos::spec::Backend::Bwrap)
             return std::unexpected("no bwrap to give the hook the runtime at its standard path");
         if (transparent) {
             sandbox.mounts.clear();
@@ -801,24 +801,24 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 std::error_code rec;
                 const auto real = fs::canonical(it->path(), rec);
                 if (rec) continue;   // a link to nowhere: nothing to show
-                sandbox.mounts.push_back({subos::spec::MountKind::Bind, real.generic_string(), "/" + name});
+                sandbox.mounts.push_back({luban::subos::spec::MountKind::Bind, real.generic_string(), "/" + name});
             }
-            sandbox.mounts.push_back({subos::spec::MountKind::DevBind, "/dev", "/dev"});
-            sandbox.mounts.push_back({subos::spec::MountKind::Proc, "", "/proc"});
-            sandbox.mounts.push_back({subos::spec::MountKind::RoBind, "/sys", "/sys"});
+            sandbox.mounts.push_back({luban::subos::spec::MountKind::DevBind, "/dev", "/dev"});
+            sandbox.mounts.push_back({luban::subos::spec::MountKind::Proc, "", "/proc"});
+            sandbox.mounts.push_back({luban::subos::spec::MountKind::RoBind, "/sys", "/sys"});
         }
-        if (sandbox.backend == subos::spec::Backend::Bwrap) {
+        if (sandbox.backend == luban::subos::spec::Backend::Bwrap) {
             // No compiled instance mount is writable by default for a recipe.
-            for (auto& mount : transparent ? std::span<subos::spec::MountOp>{} : std::span(sandbox.mounts)) {
-                if (mount.kind == subos::spec::MountKind::Bind)
-                    mount.kind = subos::spec::MountKind::RoBind;
+            for (auto& mount : transparent ? std::span<luban::subos::spec::MountOp>{} : std::span(sandbox.mounts)) {
+                if (mount.kind == luban::subos::spec::MountKind::Bind)
+                    mount.kind = luban::subos::spec::MountKind::RoBind;
                 for (const auto file : {"passwd", "group", "hosts", "nsswitch.conf"})
                     if (mount.dst == std::string("/etc/") + file)
                         mount.src = (identity / file).generic_string();
                 if (mount.dst == "/home" || mount.dst == "/tmp") {
                     auto private_dir = w->scratch / (mount.dst == "/home" ? "home" : "tmp");
                     fs::create_directories(private_dir);
-                    mount.kind = subos::spec::MountKind::Bind;
+                    mount.kind = luban::subos::spec::MountKind::Bind;
                     mount.src = private_dir.generic_string();
                 }
             }
@@ -832,7 +832,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 // their exact canonical targets visible in private /tmp/home;
                 // binding again through the alias cannot create a destination
                 // beneath that read-only symlink.
-                sandbox.mounts.push_back({subos::spec::MountKind::RoBind, source.generic_string(),
+                sandbox.mounts.push_back({luban::subos::spec::MountKind::RoBind, source.generic_string(),
                                           source.generic_string()});
             };
             auto rw = [&](const fs::path& path) {
@@ -840,7 +840,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                     return;
                 fs::create_directories(path);
                 auto canonical = fs::canonical(path);
-                sandbox.mounts.push_back({subos::spec::MountKind::Bind, canonical.generic_string(),
+                sandbox.mounts.push_back({luban::subos::spec::MountKind::Bind, canonical.generic_string(),
                                           canonical.generic_string()});
             };
             auto runtime_ro = [&](const fs::path& path) {
@@ -856,15 +856,15 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                     const auto relative = destination.lexically_relative(fs::path(mount.dst));
                     if (relative.empty() || relative.is_absolute() || *relative.begin() == "..")
                         continue;
-                    if (mount.kind == subos::spec::MountKind::RoBind ||
-                        mount.kind == subos::spec::MountKind::Bind) {
+                    if (mount.kind == luban::subos::spec::MountKind::RoBind ||
+                        mount.kind == luban::subos::spec::MountKind::Bind) {
                         std::error_code error;
                         if (fs::equivalent(fs::path(mount.src) / relative, source, error))
                             return;
                     }
                     break;
                 }
-                sandbox.mounts.push_back({subos::spec::MountKind::RoBind, source.generic_string(),
+                sandbox.mounts.push_back({luban::subos::spec::MountKind::RoBind, source.generic_string(),
                                           destination.generic_string()});
             };
             ro(executable);
@@ -941,7 +941,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 auto refreshed = w->refresh_payload();
                 if (!refreshed)
                     return std::unexpected(refreshed.error());
-                sandbox.mounts.push_back({subos::spec::MountKind::Bind,
+                sandbox.mounts.push_back({luban::subos::spec::MountKind::Bind,
                                           w->shadow_parent.generic_string(),
                                           w->payload.parent_path().generic_string()});
             }
@@ -951,7 +951,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 if (auto owned = own_log(path); !owned)
                     return std::unexpected(owned.error());
                 sandbox.mounts.push_back(
-                    {subos::spec::MountKind::Bind, path.generic_string(), path.generic_string()});
+                    {luban::subos::spec::MountKind::Bind, path.generic_string(), path.generic_string()});
             }
             // After every compiled mount, for this hook only (as the
             // worker's own runtime above): the standard loader path's
@@ -959,7 +959,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             for (const auto& mount : runtime_mounts)
                 sandbox.mounts.push_back(mount);
             command = xlings::confine::provider::bwrap_argv(sandbox);
-        } else if (sandbox.backend == subos::spec::Backend::Landlock) {
+        } else if (sandbox.backend == luban::subos::spec::Backend::Landlock) {
             // The fence the worker puts up before it reads anything
             // (worker_main): it writes its scratch, the devices, its hook
             // logs and what it builds -- an index being built, or this
@@ -1000,19 +1000,19 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         auto env = xlings::confine::provider::process_env(sandbox, inherited);
         env.erase("XLINGS_BROKER_SOCKET");
         env.erase("XLINGS_SUBOS_MODE");
-        auto pasta = sandbox.net_nat ? xlings::confine::provider::pasta_args(sandbox, subos::door::user_ids())
+        auto pasta = sandbox.net_nat ? xlings::confine::provider::pasta_args(sandbox, luban::subos::door::user_ids())
                                      : std::vector<std::string>{};
         const auto proxy_url = sandbox.net_proxy ? sandbox.proxy_url : std::string{};
         if constexpr (mcpplibs::os::is_openkal) {
             // An image asks the host door's program to start it; the door holds its unit, its
             // relay and its audits, and hands back the exchange (S2c).
-            auto handed = subos::door::confine_start({.argv = command, .env = env, .pasta = std::move(pasta),
+            auto handed = luban::subos::door::confine_start({.argv = command, .env = env, .pasta = std::move(pasta),
                                                       .proxy_url = proxy_url, .trace = full_trace,
                                                       .audit_log = w->audit_state->path,
                                                       .audit_required = w->audit_state->required});
             if (!handed)
                 return std::unexpected(handed.error());
-            w->process.emplace(luban::platform::worker::Process::adopt(std::move(handed->first), std::move(handed->second)));
+            w->process.emplace(luban::subos::worker::Process::adopt(std::move(handed->first), std::move(handed->second)));
             return w;
         } else {
             auto watch = worker_watch(w->audit_state, std::move(pasta), proxy_url, full_trace);
@@ -1021,7 +1021,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             auto& [network, trace] = *watch;
             // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
             if (!network.pasta.empty()) command = subos::session::in_private_network(command);
-            auto child = luban::platform::worker::Process::launch(command, env, network, trace);
+            auto child = luban::subos::worker::Process::launch(command, env, network, trace);
             if (!child)
                 return std::unexpected(child.error());
             w->process.emplace(std::move(*child));
@@ -1240,7 +1240,7 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
 void add_door_verbs(luban::hostdoor::Provider& provider) {
     // The workers this door started, held until their unit has ended.
     static std::mutex held_lock;
-    static std::vector<luban::platform::worker::Process> held;
+    static std::vector<luban::subos::worker::Process> held;
     provider.offer("confine_start", [](luban::hostdoor::Request& r) {
         using luban::hostdoor::Answer;
         if (!r.args.contains("argv") || !r.args["argv"].is_array() || r.args["argv"].empty())
@@ -1261,7 +1261,7 @@ void add_door_verbs(luban::hostdoor::Provider& provider) {
             return Answer::failed(watch.error());
         // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
         if (!watch->first.pasta.empty()) argv = subos::session::in_private_network(argv);
-        auto child = luban::platform::worker::Process::launch(argv, env, watch->first, watch->second);
+        auto child = luban::subos::worker::Process::launch(argv, env, watch->first, watch->second);
         if (!child)
             return Answer::failed(child.error());
         auto [requests, answers] = child->release_exchange();
@@ -1276,11 +1276,11 @@ void add_door_verbs(luban::hostdoor::Provider& provider) {
 }
 
 int worker_main(int argc, char* argv[]) {
-    const bool trace = argc == 3 && std::string_view(argv[2]) == luban::platform::worker::kTraceFlag;
+    const bool trace = argc == 3 && std::string_view(argv[2]) == luban::subos::worker::kTraceFlag;
     if (argc != 2 && !trace)
         return 125;
     // Its starter (luban.subos.confine) lets it go on and hands it its exchange.
-    auto arrived = luban::platform::worker::arrive();
+    auto arrived = luban::subos::worker::arrive();
     if (!arrived)
         return 125;
     auto& channel = *arrived;
@@ -1290,11 +1290,11 @@ int worker_main(int argc, char* argv[]) {
     if constexpr (luban::platform::is_linux) {
         if (channel.bridge) {
             (void)luban::platform::network::enable_loopback();
-            const auto listener = luban::platform::network::listen_loopback(subos::network::GATEWAY_PORT);
+            const auto listener = luban::platform::network::listen_loopback(luban::subos::network::GATEWAY_PORT);
             if (!listener)
                 return 125;
             std::thread([bridge = static_cast<int>(channel.bridge->handle()), fd = *listener] {
-                (void)subos::network::gateway_run(bridge, fd);
+                (void)luban::subos::network::gateway_run(bridge, fd);
             }).detach();
         }
     }
@@ -1312,16 +1312,16 @@ int worker_main(int argc, char* argv[]) {
         if (!luban::platform::landlock::restrict_writes(paths, true))
             return 125;
     }
-    if (trace && !luban::platform::worker::install_trace(channel.channel))
+    if (trace && !luban::subos::worker::install_trace(channel.channel))
         return 125;
     xpkg::HookWorker worker;
     worker.set_host_ports(host_ports());
     while (true) {
-        auto input = luban::platform::worker::receive(channel);
+        auto input = luban::subos::worker::receive(channel);
         if (!input)
             break;
         Json answer = {{"protocol", xpkg::kHookBoundaryProtocol}, {"ok", false}};
-        std::optional<luban::platform::worker::OutputCapture> capture;
+        std::optional<luban::subos::worker::OutputCapture> capture;
         try {
             auto request = Json::parse(*input);
             if (request.at("protocol").get<int>() != xpkg::kHookBoundaryProtocol)
@@ -1368,7 +1368,7 @@ int worker_main(int argc, char* argv[]) {
             answer["error"] = e.what();
         }
         capture.reset();
-        if (!luban::platform::worker::send(channel, answer.dump()))
+        if (!luban::subos::worker::send(channel, answer.dump()))
             break;
     }
     return 0;

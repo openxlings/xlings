@@ -7,7 +7,7 @@ import nlohmann.json;
 //
 // Four layers produce one Policy -- a preset (dev / private / locked), the
 // overrides a user sets, ordered rules, and policy packages -- and the
-// compiler (xlings.subos.spec) turns it, with the host's capabilities, into
+// compiler (luban.subos.spec) turns it, with the host's capabilities, into
 // the sandbox that actually runs. This module holds the TYPES and the values
 // every layer starts from; reading policy.json, merging and decide() build on
 // them.

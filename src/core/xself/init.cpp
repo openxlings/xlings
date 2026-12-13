@@ -9,7 +9,7 @@ import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import xlings.core.xself.compat;
 import xlings.core.xself.profile_resources;
 import luban.subos.manifest;
@@ -1036,7 +1036,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
         if constexpr (luban::platform::is_posix) {
             const auto home_owner = luban::platform::file_ownership(root);
             const auto entry_owner = luban::platform::file_ownership(entry);
-            const auto uid = subos::door::user_ids().uid;
+            const auto uid = luban::subos::door::user_ids().uid;
             if (!home_owner || !entry_owner ||
                 (uid != 0 && (home_owner->uid != uid || entry_owner->uid != uid))) {
                 log::error("shared entry activation requires the home owner's authority");

@@ -2,7 +2,7 @@ import xlings.test.support;
 import std;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.types;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.platform.target;
 
 import mcpplibs.mtest;
@@ -12,7 +12,7 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace xvm = xlings::xvm;
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 
 UTest RootCompiler__LogicalLoaderIsSelectedOnlyForARegisteredDriverInsideItsOwnProjection{"RootCompiler.LogicalLoaderIsSelectedOnlyForARegisteredDriverInsideItsOwnProjection", tag{"area:subos"}, clause{"ROOT-LIBSEARCH"}, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "logical ELF loader is a Linux capability").str());

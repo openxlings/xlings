@@ -11,8 +11,8 @@ import nlohmann.json;
 import luban.sha.sha256;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.caps;
-import xlings.subos.spec;
+import luban.subos.caps;
+import luban.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 
@@ -23,8 +23,8 @@ namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
 namespace pol = luban::subos::policy;
-namespace sp = xlings::subos::spec;
-namespace caps = xlings::subos::caps;
+namespace sp = luban::subos::spec;
+namespace caps = luban::subos::caps;
 namespace pv = xlings::confine::provider;
 using luban::subos::HomeView;
 
@@ -34,23 +34,23 @@ fs::path golden_path() {
     return fs::path(std::source_location::current().file_name()).parent_path().parent_path() / "fixtures/intent-eq/golden.tsv";
 }
 
-caps::Caps host(int which) {
-    caps::Caps c;
+luban::subos::caps::Caps host(int which) {
+    luban::subos::caps::Caps c;
     c.platform = "linux";
     c.kernel = "6.8.0";
     switch (which) {
     case 0:   // everything
-        c.bwrap = caps::Backend{.name = "bwrap", .bin = "/opt/bwrap", .source = "root-owned", .usable = true};
-        c.proot = caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
+        c.bwrap = luban::subos::caps::Backend{.name = "bwrap", .bin = "/opt/bwrap", .source = "root-owned", .usable = true};
+        c.proot = luban::subos::caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
         c.userns = true;
         c.pasta = fs::path("/opt/pasta");
         c.seccomp = true;
         c.landlock_abi = 3;
         break;
     case 1:   // bwrap found but cannot make a namespace; proot is there
-        c.bwrap = caps::Backend{.name = "bwrap", .bin = "/usr/bin/bwrap", .source = "system", .usable = false,
+        c.bwrap = luban::subos::caps::Backend{.name = "bwrap", .bin = "/usr/bin/bwrap", .source = "system", .usable = false,
                                 .probe_output = "bwrap: setting up uid map: Permission denied\n"};
-        c.proot = caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
+        c.proot = luban::subos::caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
         c.pasta_missing = "pasta (passt) is not installed";
         break;
     case 2:   // nothing
@@ -118,7 +118,7 @@ sp::Request request_of(int storage, bool interactive, int grants, bool root, std
     return r;
 }
 
-nlohmann::json outcome(const pol::Policy& p, const caps::Caps& c, const sp::Request& r) {
+nlohmann::json outcome(const pol::Policy& p, const luban::subos::caps::Caps& c, const sp::Request& r) {
     const HomeView home{"/h/.xlings"};
     auto compiled = xlings::confine::compile(p, home, c, r);
     if (!compiled) {

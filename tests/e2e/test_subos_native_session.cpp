@@ -5,10 +5,10 @@
 // and the exit code is the command's.
 import xlings.test.support;
 import std;
-import xlings.subos.caps;
+import luban.subos.caps;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 import xlings.confine;
 
 import mcpplibs.mtest;
@@ -39,8 +39,8 @@ E2E NativeSession__TheHomeRedirectLaunchesAsTheSupervisorsSessionInit{"NativeSes
     // The mechanism the macOS supervisor stands on, on any host: a home
     // redirect is started as this binary's __session-init with its command
     // after it -- the same entry a Linux sandbox's supervisor starts.
-    namespace sp = xlings::subos::spec;
-    xlings::subos::caps::Caps mac;
+    namespace sp = luban::subos::spec;
+    luban::subos::caps::Caps mac;
     mac.platform = "macos";
     sp::Request r;
     r.instance = "box";

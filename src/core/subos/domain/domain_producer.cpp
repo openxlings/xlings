@@ -12,10 +12,10 @@ import luban.platform.stream;
 import luban.runtime.cancellation;
 import luban.journal;
 import luban.subos.home_view;
-import xlings.subos.rootfs;
-import xlings.subos.caps;
+import luban.subos.rootfs;
+import luban.subos.caps;
 import xlings.subos.gpu;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.subos.ports;
 
 namespace xlings::home::domain_producer {
@@ -81,9 +81,9 @@ std::expected<void, std::string> committed_(const fs::path& instance) {
     if (!workspace) return std::unexpected(workspace.error());
     if (!workspace->contains("workspace") || !(*workspace)["workspace"].is_object())
         return std::unexpected(file.string() + ": producer workspace is missing or invalid");
-    auto generation = subos::rootfs::current(instance);
+    auto generation = luban::subos::rootfs::current(instance);
     if (!generation) return std::unexpected(instance.string() + ": producer has no committed root generation");
-    return subos::rootfs::validate_generation(instance, *generation);
+    return luban::subos::rootfs::validate_generation(instance, *generation);
 }
 }
 
@@ -373,11 +373,11 @@ std::expected<std::vector<std::string>, std::string> command(const Domain& domai
     fs::path bwrap;
     std::error_code ec;
     if (const auto* explicitBackend = std::getenv("XDEV_BWRAP"); explicitBackend && *explicitBackend) {
-        subos::caps::Backend selected{.name = "bwrap", .bin = explicitBackend, .source = "explicit"};
-        subos::caps::probe_bwrap(selected);
+        luban::subos::caps::Backend selected{.name = "bwrap", .bin = explicitBackend, .source = "explicit"};
+        luban::subos::caps::probe_bwrap(selected);
         if (!selected.usable) return std::unexpected("explicit domain backend failed: " + selected.probe_output);
         bwrap = selected.bin;
-    } else if (auto selected = subos::caps::locate_bwrap(luban::subos::HomeView{domain.ownerHome}, luban::subos::Ports{})) {
+    } else if (auto selected = luban::subos::caps::locate_bwrap(luban::subos::HomeView{domain.ownerHome}, luban::subos::Ports{})) {
         if (!selected->usable) return std::unexpected("domain backend probe failed: " + selected->probe_output);
         bwrap = selected->bin;
     }
@@ -433,7 +433,7 @@ std::expected<std::vector<std::string>, std::string> command(const Domain& domai
     // composed in software, the domain's /dev having no render node). Only
     // the device nodes; /sys is bound read-only above.
     if (arguments.size() >= 2 && arguments[0] == "subos" && (arguments[1] == "use" || arguments[1] == "exec" || arguments[1] == "start")) {
-        if (const auto devices = subos::door::devices("gpu")) {
+        if (const auto devices = luban::subos::door::devices("gpu")) {
             const auto gpu = subos::gpu::passthrough_args(devices->nodes, {});
             argv.insert(argv.end(), gpu.begin(), gpu.end());
         }

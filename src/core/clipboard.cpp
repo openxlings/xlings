@@ -4,8 +4,8 @@ import std;
 import mcpplibs.os;
 import luban.platform;
 import xlings.subos.broker;
-import xlings.subos.tools;
-import xlings.subos.door;
+import luban.subos.tools;
+import luban.subos.door;
 import luban.subos.home_view;
 import luban.subos.ports;
 import luban.subos.policy;
@@ -23,7 +23,7 @@ std::string env_(const char* name) {
 
 std::optional<std::filesystem::path> tool_(std::string_view name) {
     const luban::subos::HomeView home{env_("XLINGS_HOME")};
-    if (auto f = subos::door::first_tool(name, home, luban::subos::Ports{})) return f->bin;
+    if (auto f = luban::subos::door::first_tool(name, home, luban::subos::Ports{})) return f->bin;
     return std::nullopt;
 }
 

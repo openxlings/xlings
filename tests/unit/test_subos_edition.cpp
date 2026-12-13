@@ -4,14 +4,14 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.subos.edition;
+import luban.subos.edition;
 import luban.subos.policy;
 
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace ed = xlings::subos::edition;
+namespace ed = luban::subos::edition;
 namespace policy = luban::subos::policy;
 
 namespace {
@@ -96,17 +96,17 @@ UTest SubosEdition__WhatTheEditionBroughtBeforeIsNotTheUsers{"SubosEdition.WhatT
 }};
 
 UTest SubosEdition__APolicyThatAllowsMoreIsLooserAndOneThatAllowsLessIsNot{"SubosEdition.APolicyThatAllowsMoreIsLooserAndOneThatAllowsLessIsNot", tag{"area:luban"}, clause{"LUBAN-UPGRADE-NEVER-LOOSENS"}, [] {
-    const auto locked = policy::preset(policy::Preset::Locked);
-    const auto priv = policy::preset(policy::Preset::Private);
-    expect(static_cast<bool>(policy::loosened(priv, priv).empty()));
-    expect(static_cast<bool>(policy::loosened(priv, locked).empty())) << "locked allows nothing private does not";
-    const auto looser = policy::loosened(locked, priv);
+    const auto locked = luban::subos::policy::preset(luban::subos::policy::Preset::Locked);
+    const auto priv = luban::subos::policy::preset(luban::subos::policy::Preset::Private);
+    expect(static_cast<bool>(luban::subos::policy::loosened(priv, priv).empty()));
+    expect(static_cast<bool>(luban::subos::policy::loosened(priv, locked).empty())) << "locked allows nothing private does not";
+    const auto looser = luban::subos::policy::loosened(locked, priv);
     expect(!static_cast<bool>(looser.empty()));
     expect(static_cast<bool>(std::ranges::any_of(looser, [](const std::string& l) { return l.starts_with("net "); })));
     auto granted = priv;
     granted.grants.insert("gpu");
-    expect(eq(policy::loosened(priv, granted), std::vector<std::string>{"grant + gpu"}));
+    expect(eq(luban::subos::policy::loosened(priv, granted), std::vector<std::string>{"grant + gpu"}));
     auto nested = locked;
     nested.disable_userns = false;
-    expect(eq(policy::loosened(locked, nested), std::vector<std::string>{"nested user namespaces allowed"}));
+    expect(eq(luban::subos::policy::loosened(locked, nested), std::vector<std::string>{"nested user namespaces allowed"}));
 }};

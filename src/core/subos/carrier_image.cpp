@@ -1,7 +1,7 @@
 module xlings.core.subos.carrier_image;
 
 import std;
-import xlings.carrier;
+import luban.subos.carrier;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xim.catalog;
@@ -149,7 +149,7 @@ std::expected<fs::path, std::string> guest_program_(const fs::path& home, const 
     return std::unexpected("xim:" + package + "@" + match->version + " holds no " + program);
 }
 
-std::expected<fs::path, std::string> image(const luban::subos::HomeView& home, std::span<const carrier::ImageFile> files) {
+std::expected<fs::path, std::string> image(const luban::subos::HomeView& home, std::span<const luban::subos::carrier::ImageFile> files) {
     auto guest = linux_xlings(home.home);
     if (!guest) return std::unexpected(guest.error());
     std::vector<xim::TarEntry> entries;
@@ -207,7 +207,7 @@ std::expected<fs::path, std::string> linux_xlings(const fs::path& home) {
 
 // What the guest is brought to (carrier::bring_guest): the same build an
 // image gets, the directory holding it, and the release it is.
-std::expected<carrier::GuestBuild, std::string> guest_build(const luban::subos::HomeView& home) {
+std::expected<luban::subos::carrier::GuestBuild, std::string> guest_build(const luban::subos::HomeView& home) {
     auto guest = linux_xlings(home.home);
     if (!guest) return std::unexpected(guest.error());
     std::string version(Info::VERSION);
@@ -219,13 +219,13 @@ std::expected<carrier::GuestBuild, std::string> guest_build(const luban::subos::
         }
         dir = dir.parent_path();
     }
-    return carrier::GuestBuild{guest->parent_path(), version};
+    return luban::subos::carrier::GuestBuild{guest->parent_path(), version};
 }
 
 void install() {
-    carrier::set_image_source(image);
-    carrier::set_guest_build_source(guest_build);
-    carrier::set_client_version(std::string(Info::VERSION));
+    luban::subos::carrier::set_image_source(image);
+    luban::subos::carrier::set_guest_build_source(guest_build);
+    luban::subos::carrier::set_client_version(std::string(Info::VERSION));
 }
 
 }  // namespace xlings::subos_carrier

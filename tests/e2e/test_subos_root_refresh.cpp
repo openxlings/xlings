@@ -3,7 +3,7 @@ import std;
 import nlohmann.json;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.roles;
 import xlings.core.subos.root;
 
@@ -19,7 +19,7 @@ E2E SubosRootRefresh__MachineLayoutFailureRestoresThePreviousProjection{"SubosRo
     auto home = tk::Home::isolated("root-layout-rollback");
     const auto box = home.dir() / "subos/box";
     expect(fatal(static_cast<bool>(xlings::subos_root::declare_kind(home.dir(), "box", luban::subos::roles::Kind::Rootfs))));
-    const auto before = xlings::subos::rootfs::commit(box, {}, "prior empty projection");
+    const auto before = luban::subos::rootfs::commit(box, {}, "prior empty projection");
     expect(fatal(static_cast<bool>(before))) << before.error();
     tk::write_file(box / "rootfs/var", "user data obstructing machine directories");
     const auto payload = home.dir() / "data/xpkgs/demo-x-probe/1/bin";
@@ -30,7 +30,7 @@ E2E SubosRootRefresh__MachineLayoutFailureRestoresThePreviousProjection{"SubosRo
         xvm::Workspace{{"probe", "1"}}, db, "failing machine layout");
     expect(fatal(static_cast<bool>(failed.has_value())));
     expect(fatal(!static_cast<bool>(failed->has_value())));
-    expect(eq(xlings::subos::rootfs::current(box), *before));
+    expect(eq(luban::subos::rootfs::current(box), *before));
     expect(!static_cast<bool>(fs::exists(box / "root/usr/bin/probe")));
     expect(eq(tk::read_file(box / "rootfs/var"), "user data obstructing machine directories"));
 }};
@@ -53,20 +53,20 @@ E2E SubosRootRefresh__UseReportsProjectionFailureAndRetryRepairsIt{"SubosRootRef
     auto scope_config = nlohmann::json::parse(tk::read_file(box / ".xlings.json"));
     scope_config["workspace"] = xvm::subos_workspace_to_json(scope);
     tk::write_file(box / ".xlings.json", scope_config.dump(2));
-    fs::rename(box / xlings::subos::rootfs::kGenerations, box / "saved-generations");
-    tk::write_file(box / xlings::subos::rootfs::kGenerations, "foreign file obstructing generation storage");
+    fs::rename(box / luban::subos::rootfs::kGenerations, box / "saved-generations");
+    tk::write_file(box / luban::subos::rootfs::kGenerations, "foreign file obstructing generation storage");
     const std::map<std::string, std::string> env{{"XLINGS_ACTIVE_SUBOS", "box"}};
     auto failed = home.xlings({"use", "probe@1"}, env);
     expect(ne(failed.exit_code, 0)) << failed.transcript();
     expect(ne(failed.transcript().find("was not updated"), std::string::npos)) << failed.transcript();
-    expect(eq(tk::read_file(box / xlings::subos::rootfs::kGenerations), "foreign file obstructing generation storage"));
+    expect(eq(tk::read_file(box / luban::subos::rootfs::kGenerations), "foreign file obstructing generation storage"));
     expect(!static_cast<bool>(fs::exists(box / "root/usr/bin/probe")));
     const auto after = nlohmann::json::parse(tk::read_file(box / ".xlings.json"));
     expect(eq(after.at("workspace"), scope_config.at("workspace")));
     expect(eq(nlohmann::json::parse(tk::read_file(home.dir() / ".xlings.json")).at("versions"), config.at("versions")));
 
-    fs::remove(box / xlings::subos::rootfs::kGenerations);
-    fs::rename(box / "saved-generations", box / xlings::subos::rootfs::kGenerations);
+    fs::remove(box / luban::subos::rootfs::kGenerations);
+    fs::rename(box / "saved-generations", box / luban::subos::rootfs::kGenerations);
     auto repaired = home.xlings({"use", "probe@1"}, env);
     expect(fatal(eq(repaired.exit_code, 0))) << repaired.transcript();
     expect(static_cast<bool>(fs::equivalent(box / "root/usr/bin/probe", payload / "probe")));

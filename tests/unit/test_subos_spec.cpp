@@ -8,8 +8,8 @@ import std;
 import nlohmann.json;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.caps;
-import xlings.subos.spec;
+import luban.subos.caps;
+import luban.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 import xlings.confine.gates;
@@ -19,10 +19,10 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
-namespace sp = xlings::subos::spec;
+namespace sp = luban::subos::spec;
 namespace pv = xlings::confine::provider;
 namespace pol = luban::subos::policy;
-namespace caps = xlings::subos::caps;
+namespace caps = luban::subos::caps;
 namespace gates = xlings::confine::gates;
 using luban::subos::HomeView;
 using V = std::vector<std::string>;
@@ -31,13 +31,13 @@ namespace {
 
 const HomeView kHome{ .home = "/h" };
 
-caps::Caps linux_caps(bool bwrap_ok = true, bool proot = true) {
-    caps::Caps c;
+luban::subos::caps::Caps linux_caps(bool bwrap_ok = true, bool proot = true) {
+    luban::subos::caps::Caps c;
     c.platform = "linux";
-    c.bwrap = caps::Backend{ .name = "bwrap", .bin = "/h/data/xpkgs/xim-x-bwrap/0.11.2/bin/bwrap",
+    c.bwrap = luban::subos::caps::Backend{ .name = "bwrap", .bin = "/h/data/xpkgs/xim-x-bwrap/0.11.2/bin/bwrap",
                              .source = "payload", .usable = bwrap_ok,
                              .probe_output = bwrap_ok ? "" : "setting up uid map: Permission denied" };
-    if (proot) c.proot = caps::Backend{ .name = "proot", .bin = "/h/data/xpkgs/xim-x-proot/5.4.0/bin/proot",
+    if (proot) c.proot = luban::subos::caps::Backend{ .name = "proot", .bin = "/h/data/xpkgs/xim-x-proot/5.4.0/bin/proot",
                                         .source = "payload", .usable = true };
     c.userns = bwrap_ok;
     return c;
@@ -182,7 +182,7 @@ UTest SubosSpec__LegacyProotArgvIsUnchanged{"SubosSpec.LegacyProotArgvIsUnchange
 }};
 
 UTest SubosSpec__BackendRefusalsSayWhatIsMissingAndHowToFixIt{"SubosSpec.BackendRefusalsSayWhatIsMissingAndHowToFixIt", tag{"area:subos"}, clause{"ISO-MUST-SHOULD"}, [] {
-    caps::Caps none;
+    luban::subos::caps::Caps none;
     none.platform = "linux";
     auto r = xlings::confine::compile(pol::legacy(), kHome, none, request());
     expect(fatal(!static_cast<bool>(r.has_value())));
@@ -216,7 +216,7 @@ UTest SubosSpec__GpuGrantBindsOnlyTheDevicesTheHostDoorGives{"SubosSpec.GpuGrant
 }};
 
 UTest SubosSpec__HomeRedirectOnMacosAndWindows{"SubosSpec.HomeRedirectOnMacosAndWindows", tag{"area:subos"}, clause{"PLAT-HINT"}, [] {
-    caps::Caps mac;
+    luban::subos::caps::Caps mac;
     mac.platform = "macos";
     auto m = xlings::confine::compile(pol::legacy(), kHome, mac, request());
     expect(fatal(static_cast<bool>(m.has_value())));
@@ -224,7 +224,7 @@ UTest SubosSpec__HomeRedirectOnMacosAndWindows{"SubosSpec.HomeRedirectOnMacosAnd
     expect(eq(m->env.at("HOME"), "/h/subos/box/home/u"));
     expect(eq(m->env.at("TMPDIR"), "/h/subos/box/tmp"));
 
-    caps::Caps win;
+    luban::subos::caps::Caps win;
     win.platform = "windows";
     auto w = xlings::confine::compile(pol::legacy(), kHome, win, request());
     expect(fatal(static_cast<bool>(w.has_value())));
@@ -253,7 +253,7 @@ UTest SubosSpec__ThePlatformMatrixIsMeasured{"SubosSpec.ThePlatformMatrixIsMeasu
     expect(eq(find(ok, "FsGate").enforced, gates::Enforced::Kernel));
     auto proot_only = gates::probe(linux_caps(/*bwrap_ok=*/false));
     expect(eq(find(proot_only, "FsGate").enforced, gates::Enforced::Advisory));
-    caps::Caps mac;
+    luban::subos::caps::Caps mac;
     mac.platform = "macos";
     auto m = gates::probe(mac);
     expect(eq(m.size(), 8u));

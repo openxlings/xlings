@@ -6,8 +6,8 @@ import nlohmann.json;
 import luban.subos.home_view;
 import luban.subos.policy;
 import luban.subos.policy_store;
-import xlings.subos.caps;
-import xlings.subos.spec;
+import luban.subos.caps;
+import luban.subos.spec;
 import xlings.confine.provider;
 import xlings.confine;
 
@@ -16,16 +16,16 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace pol = luban::subos::policy;
-namespace sp = xlings::subos::spec;
-namespace caps = xlings::subos::caps;
+namespace sp = luban::subos::spec;
+namespace caps = luban::subos::caps;
 using luban::subos::HomeView;
 
 namespace {
 
-caps::Caps bwrap_host(bool pasta = false) {
-    caps::Caps c;
+luban::subos::caps::Caps bwrap_host(bool pasta = false) {
+    luban::subos::caps::Caps c;
     c.platform = "linux";
-    c.bwrap = caps::Backend{ .name = "bwrap", .bin = "/b/bwrap", .source = "payload", .usable = true };
+    c.bwrap = luban::subos::caps::Backend{ .name = "bwrap", .bin = "/b/bwrap", .source = "payload", .usable = true };
     if (pasta) c.pasta = "/usr/bin/pasta";
     return c;
 }
@@ -152,9 +152,9 @@ UTest SubosPolicy__AMustThisHostCannotMeetRefusesAndAShouldDegrades{"SubosPolicy
     expect(static_cast<bool>(xlings::confine::compile(pol::preset(pol::Preset::Private), HomeView{"/h"}, bwrap_host(true), req())));
 
     // proot under dev: entered, degraded, and says what.
-    caps::Caps proot;
+    luban::subos::caps::Caps proot;
     proot.platform = "linux";
-    proot.proot = caps::Backend{ .name = "proot", .bin = "/p", .source = "payload", .usable = true };
+    proot.proot = luban::subos::caps::Backend{ .name = "proot", .bin = "/p", .source = "payload", .usable = true };
     auto dev = xlings::confine::compile(pol::preset(pol::Preset::Dev), HomeView{"/h"}, proot, req());
     expect(fatal(static_cast<bool>(dev.has_value())));
     expect(!static_cast<bool>(dev->degraded.empty()));

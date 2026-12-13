@@ -4,11 +4,11 @@ import std;
 import xlings.confine.implementation;
 import xlings.confine.common;
 import luban.subos.home_view;
-import xlings.subos.caps;
+import luban.subos.caps;
 import xlings.subos.intent;
 import luban.subos.policy;
-import xlings.subos.spec;
-import xlings.subos.root_etc;
+import luban.subos.spec;
+import luban.subos.root_etc;
 
 namespace xlings::confine::backends {
 
@@ -33,7 +33,7 @@ std::optional<sp::Unmet> namespaces_view(const in::Intent& i, const HomeView& ho
                 return mount.kind != MountKind::RoBind;
             }))
             return sp::Unmet{"root", "a root needs an owner-checked read-only store closure",
-                             "run owner `xlings install --reconfig` and retry", policy::Need::Must};
+                             "run owner `xlings install --reconfig` and retry", luban::subos::policy::Need::Must};
         // persist home / none: the root's own state seen through a memory
         // overlay, so what the session writes is gone when it ends, and a /tmp
         // of its own. All of it BEFORE the store's binds: those land under the
@@ -50,7 +50,7 @@ std::optional<sp::Unmet> namespaces_view(const in::Intent& i, const HomeView& ho
             s.mounts.push_back({MountKind::Tmpfs, "", "/tmp"});
         }
         s.mounts.insert(s.mounts.end(), i.root_mounts.begin(), i.root_mounts.end());
-        if (i.net.mode != policy::Net::None && i.exists("/etc/resolv.conf"))
+        if (i.net.mode != luban::subos::policy::Net::None && i.exists("/etc/resolv.conf"))
             s.mounts.push_back({MountKind::RoBind, "/etc/resolv.conf", "/etc/resolv.conf"});
         s.unshare_user = true;
         s.uid = i.root_login.uid;
@@ -108,7 +108,7 @@ void root_finish(const in::Intent& i, const HomeView& home, const std::map<std::
     s.env["USER"] = i.root_login.name;
     s.env["LOGNAME"] = i.root_login.name;
     // The root's own login shell (design §7): its passwd says, not the host.
-    const auto shell = xlings::subos::root_etc::login_shell(i.root, i.root_login.name);
+    const auto shell = luban::subos::root_etc::login_shell(i.root, i.root_login.name);
     s.env["SHELL"] = shell;
     s.env["XLINGS_HOME"] = posix(home.home);
     s.env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/bin:/bin:/run/xlings";
@@ -144,10 +144,10 @@ Implementation namespaces(sp::Backend backend, std::string_view name) {
 Implementation linux_bwrap() {
     auto impl = namespaces(sp::Backend::Bwrap, "linux-bwrap");
     impl.available = [](const Caps& caps, const in::Intent&, fs::path& chosen) -> std::optional<sp::Unmet> {
-        if (!caps.bwrap) return sp::Unmet{"backend", "bwrap not installed", "xlings install bwrap", policy::Need::Must};
+        if (!caps.bwrap) return sp::Unmet{"backend", "bwrap not installed", "xlings install bwrap", luban::subos::policy::Need::Must};
         if (!caps.bwrap->usable)
             return sp::Unmet{"backend", "bwrap probe failed: " + caps.bwrap->probe_output,
-                             "xlings self doctor --isolation", policy::Need::Must};
+                             "xlings self doctor --isolation", luban::subos::policy::Need::Must};
         chosen = caps.bwrap->bin;
         return std::nullopt;
     };

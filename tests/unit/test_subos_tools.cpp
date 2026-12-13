@@ -1,10 +1,10 @@
 // Every external program the SubOS code runs comes from one table
-// (xlings.subos.tools), and a tarball is written in-process (part 3 §6.4).
+// (luban.subos.tools), and a tarball is written in-process (part 3 §6.4).
 import xlings.test.support;
 import std;
 import luban.subos.home_view;
 import luban.subos.ports;
-import xlings.subos.tools;
+import luban.subos.tools;
 import xlings.core.xim.extract;
 import luban.platform;
 
@@ -14,86 +14,86 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace tools = xlings::subos::tools;
+namespace tools = luban::subos::tools;
 using luban::subos::HomeView;
 using luban::subos::Ports;
 
 UTest SubosTools__APayloadComesFromTheHomeAndAnUnknownNameFromNowhere{"SubosTools.APayloadComesFromTheHomeAndAnUnknownNameFromNowhere", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, except{mcpplibs::mtest::platform::windows}, [] {
     auto home = tk::Home::isolated("tools-payload");
     const HomeView view{home.dir()};
-    expect(static_cast<bool>(tools::candidates("no-such-tool", view, Ports{}).empty()));
-    expect(eq(tools::install_hint("pasta"), "xlings install passt"));
+    expect(static_cast<bool>(luban::subos::tools::candidates("no-such-tool", view, Ports{}).empty()));
+    expect(eq(luban::subos::tools::install_hint("pasta"), "xlings install passt"));
 
     const auto pasta = home.dir() / "data/xpkgs/xim-x-passt/2025.01/bin/pasta";
     tk::write_file(pasta, "#!/bin/sh\n");
-    auto found = tools::first("pasta", view, Ports{});
+    auto found = luban::subos::tools::first("pasta", view, Ports{});
     expect(fatal(static_cast<bool>(found)));
     expect(eq(found->bin, pasta));
-    expect(eq(found->source, tools::Source::Payload)) << "the home's payload before the machine's";
-    expect(eq(tools::to_string(found->source), "payload"));
+    expect(eq(found->source, luban::subos::tools::Source::Payload)) << "the home's payload before the machine's";
+    expect(eq(luban::subos::tools::to_string(found->source), "payload"));
 
     // mkfs.ext4 lives in sbin in e2fsprogs.
     const auto mkfs = home.dir() / "data/xpkgs/xim-x-e2fsprogs/1.47/sbin/mkfs.ext4";
     tk::write_file(mkfs, "#!/bin/sh\n");
-    auto fs_tool = tools::first("mkfs.ext4", view, Ports{});
+    auto fs_tool = luban::subos::tools::first("mkfs.ext4", view, Ports{});
     expect(fatal(static_cast<bool>(fs_tool)));
     expect(eq(fs_tool->bin, mkfs));
 
     // A tool whose program has another name in its payload: the GL qemu is
     // qemu-system-x86_64 in xim:qemu-system-gl, and only the package's.
-    expect(static_cast<bool>(tools::candidates("qemu-system-gl", view, Ports{}).empty()));
+    expect(static_cast<bool>(luban::subos::tools::candidates("qemu-system-gl", view, Ports{}).empty()));
     const auto gl = home.dir() / "data/xpkgs/xim-x-qemu-system-gl/9.2.4/bin/qemu-system-x86_64";
     tk::write_file(gl, "#!/bin/sh\n");
-    auto gl_tool = tools::first("qemu-system-gl", view, Ports{});
+    auto gl_tool = luban::subos::tools::first("qemu-system-gl", view, Ports{});
     expect(fatal(static_cast<bool>(gl_tool)));
     expect(eq(gl_tool->bin, gl));
-    expect(eq(gl_tool->source, tools::Source::Payload));
+    expect(eq(gl_tool->source, luban::subos::tools::Source::Payload));
 }};
 
 UTest SubosTools__AMachineBinaryThatIsAnotherHomesShimIsNotATool{"SubosTools.AMachineBinaryThatIsAnotherHomesShimIsNotATool", tag{"area:subos"}, clause{"TOOL-RESOLVE"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("tools-shim");
     const HomeView view{home.dir()};
-    auto machine = tools::candidates("curl", view, Ports{});
+    auto machine = luban::subos::tools::candidates("curl", view, Ports{});
     if (machine.empty()) skip((std::ostringstream{} << "no /usr/bin/curl on this machine").str());
-    expect(eq(machine.front().source, tools::Source::Host));
-    expect(eq(tools::to_string(machine.front().source), "system"));
+    expect(eq(machine.front().source, luban::subos::tools::Source::Host));
+    expect(eq(luban::subos::tools::to_string(machine.front().source), "system"));
     Ports shims;
     shims.shim_owner = [](const fs::path&) -> std::optional<fs::path> { return fs::path("/elsewhere"); };
-    expect(static_cast<bool>(tools::candidates("curl", view, shims).empty()));
+    expect(static_cast<bool>(luban::subos::tools::candidates("curl", view, shims).empty()));
 }};
 
 // The three layers (the aarch64 design §2.1): every tool is a package of the
 // index unless the operating system itself is the tool, and then it says
 // why; no hint ever names a machine's package manager.
 UTest SubosTools__EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich{"SubosTools.EveryToolIsAPackageOrTheOperatingSystemAndSaysWhich", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, [] {
-    for (const auto& tool : tools::known()) {
+    for (const auto& tool : luban::subos::tools::known()) {
         if (tool.package.empty()) {
             expect(!static_cast<bool>(tool.os.empty())) << tool.name << ": no package and no reason the OS provides it";
-            expect(static_cast<bool>(tools::install_hint(tool.name).empty())) << tool.name;
+            expect(static_cast<bool>(luban::subos::tools::install_hint(tool.name).empty())) << tool.name;
         } else {
             expect(static_cast<bool>(tool.os.empty())) << tool.name << ": a package and the OS's at once";
-            expect(eq(tools::install_hint(tool.name), "xlings install " + std::string(tool.package))) << tool.name;
+            expect(eq(luban::subos::tools::install_hint(tool.name), "xlings install " + std::string(tool.package))) << tool.name;
         }
         expect(static_cast<bool>(tool.platform.empty() || tool.platform == "linux" || tool.platform == "linux-x86_64" ||
                     tool.platform == "macos" || tool.platform == "windows")) << tool.name;
     }
     for (const auto gone : {"cp", "xorriso", "qemu-img", "mksquashfs", "xclip"})
-        expect(static_cast<bool>(std::ranges::none_of(tools::known(), [&](const auto& t) { return t.name == gone; })))
+        expect(static_cast<bool>(std::ranges::none_of(luban::subos::tools::known(), [&](const auto& t) { return t.name == gone; })))
             << gone << " is written in process, or another tool covers it";
-    expect(eq(tools::install_hint("qemu-system-x86_64"), "xlings install qemu-system"));
-    expect(eq(tools::install_hint("qemu-system-aarch64"), "xlings install qemu-system"));
-    expect(eq(tools::install_hint("wl-copy"), "xlings install wl-clipboard"));
-    expect(eq(tools::install_hint("qemu-system-gl"), "xlings install qemu-system-gl"));
+    expect(eq(luban::subos::tools::install_hint("qemu-system-x86_64"), "xlings install qemu-system"));
+    expect(eq(luban::subos::tools::install_hint("qemu-system-aarch64"), "xlings install qemu-system"));
+    expect(eq(luban::subos::tools::install_hint("wl-copy"), "xlings install wl-clipboard"));
+    expect(eq(luban::subos::tools::install_hint("qemu-system-gl"), "xlings install qemu-system-gl"));
 }};
 
 // What a failed relocation says (design 2026-11-27 §9.3): how to get the tool
 // elfpatch names, from this table -- a package, or what macOS provides.
 UTest SubosTools__TheRelocationToolsSayHowToGetThem{"SubosTools.TheRelocationToolsSayHowToGetThem", tag{"area:subos"}, clause{"ELFPATCH-OUTCOME"}, [] {
-    expect(eq(tools::how_to_get("patchelf"), "xlings install patchelf"));
-    const auto mac = tools::how_to_get("install_name_tool");
+    expect(eq(luban::subos::tools::how_to_get("patchelf"), "xlings install patchelf"));
+    const auto mac = luban::subos::tools::how_to_get("install_name_tool");
     expect(ne(mac.find("the operating system's"), std::string::npos)) << mac;
     expect(ne(mac.find("xcode-select --install"), std::string::npos)) << mac;
-    expect(static_cast<bool>(tools::how_to_get("no-such-tool").empty()));
+    expect(static_cast<bool>(luban::subos::tools::how_to_get("no-such-tool").empty()));
 }};
 
 UTest SubosTools__ATreeIsCopiedInProcessWithLinksModesAndTimes{"SubosTools.ATreeIsCopiedInProcessWithLinksModesAndTimes", tag{"area:subos"}, clause{"TOOLS-PROVENANCE"}, except{mcpplibs::mtest::platform::windows}, [] {

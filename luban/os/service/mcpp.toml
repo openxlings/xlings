@@ -21,8 +21,6 @@ luban.runtime  = { path = "../../../base/libs/runtime" }
 luban.journal = { path = "../../../base/libs/journal" }
 xlings.subos    = { path = "../../../modules/subos" }
 luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)
-image    = { path = "../../../modules/image" }
-carrier  = { path = "../../../modules/carrier" }
 openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "851fe546bd1c526c3c1fea299f35e7a78c41d144" }   # 0.5.0, until it is indexed (D70)
 luban.opencaps = { path = "../../../base/specs/opencaps" }
 openhal-host = { path = "../../hal/openhal-host" }

@@ -7,8 +7,8 @@
 import xlings.test.support;
 import std;
 import nlohmann.json;
-import xlings.carrier;
-import xlings.carrier.wsl2;
+import luban.subos.carrier;
+import luban.subos.carrier.wsl2;
 import luban.platform;
 import luban.platform.target;
 
@@ -18,7 +18,7 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace w2 = xlings::carrier::wsl2;
+namespace w2 = luban::subos::carrier::wsl2;
 
 namespace {
 
@@ -141,8 +141,8 @@ E2E CarrierWsl2__ASubosOnTheCarrierIsCreatedThereOnceUsedThereAndRemovedThere{"C
         expect(fatal(static_cast<bool>(fs::is_symlink(std_dir)))) << read_or_empty(wsl / "calls.log");
         expect(eq(fs::read_symlink(std_dir), fs::path(arm ? "/xlings/abi/linux-aarch64-glibc" : "/xlings/abi/linux-x86_64-glibc")));
         const auto userland = nlohmann::json::parse(read_or_empty(distro / "xlings/state/carrier-userland.json"), nullptr, false);
-        expect(eq(userland.value("revision", 0), xlings::carrier::kUserlandRevision)) << userland.dump();
-        expect(eq(probe.value("userland", 0), xlings::carrier::kUserlandRevision)) << probe.dump();
+        expect(eq(userland.value("revision", 0), luban::subos::carrier::kUserlandRevision)) << userland.dump();
+        expect(eq(probe.value("userland", 0), luban::subos::carrier::kUserlandRevision)) << probe.dump();
     }
 
     // An upgrade reaches the guest (part 4 §9, #724 §4.4): a machine that

@@ -30,13 +30,13 @@ import luban.subos.home_view;
 import luban.subos.policy;
 import luban.subos.policy_store;
 import xlings.subos.broker;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.journal;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import luban.sha.sha256;
 import xlings.core.subos.root;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.roles;
 import xlings.core.version_order;
 
@@ -371,7 +371,7 @@ void stop_legacy_keeper_(const std::string& name) {
     int pid = 0;
     std::ifstream(pid_file) >> pid;
     // Not a program this one started: the host door ends it (asked first, then by force).
-    if (pid > 0 && luban::platform::is_process_alive(pid)) (void)subos::door::end_program(static_cast<std::uint64_t>(pid));
+    if (pid > 0 && luban::platform::is_process_alive(pid)) (void)luban::subos::door::end_program(static_cast<std::uint64_t>(pid));
     fs::remove(pid_file, ec);
     fs::remove(pid_file.parent_path() / ".keeper.lastused", ec);
 }
@@ -423,7 +423,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
     }
     const bool rootfs = *kind == luban::subos::roles::Kind::Rootfs;
     auto mapped = rootfs
-        ? luban::subos::model::inside_to_root(instance / std::string(rootfs::kTree),
+        ? luban::subos::model::inside_to_root(instance / std::string(luban::subos::rootfs::kTree),
                                 inst.second, logicalHome)
         : luban::subos::model::inside_to_host(instance, user, inst.second);
     if (!mapped) {
@@ -436,7 +436,7 @@ int run_cp_(int argc, char* argv[], EventStream& stream,
     }
     // Paths inside are resolved beneath the instance's root and never
     // through a link it made (platform::copy_into_beneath).
-    const auto root = rootfs ? instance / std::string(rootfs::kTree)
+    const auto root = rootfs ? instance / std::string(luban::subos::rootfs::kTree)
                              : instance;
     const auto rel = mapped->lexically_relative(root);
     std::expected<void, std::string> done;

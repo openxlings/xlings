@@ -7,7 +7,7 @@ import xlings.core.config;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
 import xlings.core.subos.root_view;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.roles;
 import xlings.subos.session;
 import luban.subos.home_view;
@@ -24,7 +24,7 @@ namespace p = luban::platform;
 namespace session = xlings::subos::session;
 namespace closure = xlings::subos_root::store_closure;
 namespace view = xlings::subos_root::root_view;
-namespace rf = xlings::subos::rootfs;
+namespace rf = luban::subos::rootfs;
 using Json = nlohmann::json;
 
 namespace {

@@ -4,8 +4,8 @@
 // directory made here.
 import xlings.test.support;
 import std;
-import xlings.subos.spec;
-import xlings.subos.std_loader;
+import luban.subos.spec;
+import luban.subos.std_loader;
 
 import mcpplibs.mtest;
 
@@ -13,8 +13,8 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace tk = xlings::test;
 namespace fs = std::filesystem;
-namespace sl = xlings::subos::std_loader;
-namespace spec = xlings::subos::spec;
+namespace sl = luban::subos::std_loader;
+namespace spec = luban::subos::spec;
 
 namespace {
 const sl::Standard& x64() { return *sl::of_family("linux-x86_64-glibc"); }
@@ -65,8 +65,8 @@ UTest StdLoader__AWorkersMountsAreFixedForLinkAndMerge{"StdLoader.AWorkersMounts
         {"libc.so.6", "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/libc.so.6"},
         {"libz.so.1", "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/libz.so.1"},
     };
-    using K = spec::MountKind;
-    const std::vector<spec::MountOp> link{
+    using K = luban::subos::spec::MountKind;
+    const std::vector<luban::subos::spec::MountOp> link{
         {K::Dir, "", "/lib"},
         {K::RoBind, "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/ld-linux-aarch64.so.1", "/lib/ld-linux-aarch64.so.1"},
         {K::RoBind, "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/libc.so.6", "/lib/libc.so.6"},
@@ -74,7 +74,7 @@ UTest StdLoader__AWorkersMountsAreFixedForLinkAndMerge{"StdLoader.AWorkersMounts
     };
     expect(eq(sl::mounts(sl::Need::Link, "/lib", family, {}), link));
     // The root's own entries win a name; the overlay keeps the hook's writes in memory.
-    const std::vector<spec::MountOp> merge{
+    const std::vector<luban::subos::spec::MountOp> merge{
         {K::TmpOverlay, "/lib", "/lib"},
         {K::RoBind, "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/ld-linux-aarch64.so.1", "/lib/ld-linux-aarch64.so.1"},
         {K::RoBind, "/h/data/xpkgs/xim-x-glibc/2.44.3/lib/libc.so.6", "/lib/libc.so.6"},

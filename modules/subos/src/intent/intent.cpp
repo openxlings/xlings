@@ -3,7 +3,7 @@ module xlings.subos.intent;
 import std;
 import luban.subos.home_view;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 namespace xlings::subos::intent {
 
@@ -59,7 +59,7 @@ std::string Intent::resolve(std::string_view path) const {
     return ec ? std::string(path) : resolved.generic_string();
 }
 
-Intent lower(const luban::subos::policy::Policy& policy, const luban::subos::HomeView& home, const spec::Request& r) {
+Intent lower(const luban::subos::policy::Policy& policy, const luban::subos::HomeView& home, const luban::subos::spec::Request& r) {
     Intent in;
     in.instance = r.instance;
     in.instance_dir = r.instance_dir;

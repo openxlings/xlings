@@ -6,7 +6,7 @@
 import xlings.test.support;
 import std;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import nlohmann.json;
 
 import mcpplibs.mtest;
@@ -19,7 +19,7 @@ using Json = nlohmann::json;
 
 E2E SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"SystemUserHome.AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView", tag{"area:subos"}, clause{"SUBOS-READONLY-USER"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
-    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
+    if (luban::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-home");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     // The system's index snapshot and where it gets packages from.
@@ -62,7 +62,7 @@ E2E SystemUserHome__AReadOnlyCommandMakesNothingTheFirstWriteMakesTheView{"Syste
 // 2026-10-20 §4.3).
 E2E SystemUserHome__WhatTheSystemHasIsNotInstalledAgainForAUser{"SystemUserHome.WhatTheSystemHasIsNotInstalledAgainForAUser", tag{"area:subos"}, clause{"SUBOS-USER-HOME-SEED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
-    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
+    if (luban::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-has");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -104,7 +104,7 @@ function config() xvm.add('hello', { bindir = path.join(pkginfo.install_dir(), '
 // subos"; and self doctor finds nothing wrong with a view that only inherits.
 E2E SystemUserHome__AViewWithNothingOfItsOwnRunsTheSystemDefaults{"SystemUserHome.AViewWithNothingOfItsOwnRunsTheSystemDefaults", tag{"area:subos"}, clause{"SUBOS-USER-VIEW-INHERITS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     if constexpr (!tk::is_linux) skip((std::ostringstream{} << "a Luban system is Linux").str());
-    if (xlings::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
+    if (luban::subos::door::is_admin()) skip((std::ostringstream{} << "root writes the system's home itself").str());
     auto home = tk::Home::isolated("system-user-inherits");
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");

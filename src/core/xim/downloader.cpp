@@ -6,7 +6,7 @@ import xlings.core.log;
 import xlings.core.palette;
 import xlings.core.compact;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.platform.loopback_http;
 import xlings.core.config;
 import luban.http;
@@ -107,8 +107,8 @@ std::expected<void, PlaceFailure_> place_verified_(const std::filesystem::path& 
     // after they were verified. Linked only when the file is this process's
     // owner's -- the destination's -- and never elevated (a user's file under
     // install --system); copied otherwise.
-    const auto owner = subos::door::owner(source);
-    const bool mayLink = !subos::door::is_admin() && owner && owner == subos::door::owner(destination.parent_path());
+    const auto owner = luban::subos::door::owner(source);
+    const bool mayLink = !luban::subos::door::is_admin() && owner && owner == luban::subos::door::owner(destination.parent_path());
     if (mayLink) fs::create_hard_link(source, staging, ec);
     if (!mayLink || ec) {
         ec.clear();

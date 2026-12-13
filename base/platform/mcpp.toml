@@ -43,8 +43,6 @@ luban.runtime = { path = "../libs/runtime" }   # cancellation
 # as written in raw mode, the terminal's modes kept, the standard streams to hand on; S5); 0.4.13
 # (a program started on streams handed over, a wait that leaves ending to another thread; S4).
 mcpplibs.os = "0.4.14"
-# One start into a sandbox (session family design C1): the hook worker is started through it.
-luban.subos = { path = "../subos" }   # the SubOS subsystem: its model and the one start into a sandbox (luban.subos.confine)
 
 # Every unit but the per-target ones below (design 2026-12-11, principle 20, D26: a target's own
 # code is chosen here, never by the preprocessor).
@@ -60,7 +58,7 @@ sources = ["src/os/host/posix.cpp", "src/os/host/linux.cpp", "src/os/host/fs_lin
            "src/os/host/machine_etc_posix.cpp",
            "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
            "src/os/host/isolation_linux.cpp", "src/os/host/net_notify_linux.cpp", "src/os/host/root_mount_linux.cpp",
-           "src/os/host/process_posix.cpp", "src/os/host/worker_posix.cpp"]
+           "src/os/host/process_posix.cpp"]
 
 [target.macos.build]
 sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_macos.cpp",
@@ -68,7 +66,7 @@ sources = ["src/os/host/posix.cpp", "src/os/host/macos.cpp", "src/os/host/fs_mac
            "src/os/host/machine_etc_posix.cpp",
            "src/os/host/tcp_posix.cpp", "src/os/host/local_socket_posix.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
-           "src/os/host/process_posix.cpp", "src/os/host/worker_posix.cpp"]
+           "src/os/host/process_posix.cpp"]
 
 # Loopback TCP fixtures use Winsock on Windows (administrator rights are the host door's: base/hostdoor/host).
 # bcrypt was named by a `#pragma comment` in a unit; the libraries a target links are named here.
@@ -77,7 +75,7 @@ sources = ["src/os/host/windows.cpp", "src/os/host/fs_windows.cpp",
            "src/os/host/network_none.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/tcp_windows.cpp", "src/os/host/local_socket_windows.cpp",
            "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
-           "src/os/host/process_windows.cpp", "src/os/host/worker_windows.cpp"]
+           "src/os/host/process_windows.cpp"]
 ldflags = ["-lws2_32", "-lbcrypt"]
 # Windows' headers as the units read them: no min/max macros, the lean set.
 cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
@@ -86,5 +84,4 @@ cxxflags = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX"]
 sources = ["src/os/host/openkal.cpp", "src/os/host/fs_openkal.cpp",
            "src/os/host/network_none.cpp",
            "src/os/host/machine_etc_none.cpp", "src/os/host/sockets_openkal.cpp",
-           "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp",
-           "src/os/host/worker_openkal.cpp"]
+           "src/os/host/isolation_none.cpp", "src/os/host/net_notify_none.cpp", "src/os/host/root_mount_none.cpp"]

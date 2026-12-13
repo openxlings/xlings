@@ -4,10 +4,10 @@
 // is the scenarios' (tests/e2e/rootfs_*.sh).
 import xlings.test.support;
 import std;
-import xlings.subos.root_etc;
+import luban.subos.root_etc;
 import luban.platform;
-import xlings.subos.rootfs;
-import xlings.subos.boot;
+import luban.subos.rootfs;
+import luban.subos.boot;
 import luban.subos.roles;
 
 import mcpplibs.mtest;
@@ -16,8 +16,8 @@ using namespace mcpplibs::mtest;
 namespace cap = xlings::test::cap;
 namespace fs = std::filesystem;
 namespace tk = xlings::test;
-namespace rf = xlings::subos::rootfs;
-namespace bt = xlings::subos::boot;
+namespace rf = luban::subos::rootfs;
+namespace bt = luban::subos::boot;
 namespace rl = luban::subos::roles;
 
 namespace {
@@ -236,12 +236,12 @@ UTest SubosRootfs__MachineStateIsFilledNeverOverwritten{"SubosRootfs.MachineStat
     const auto factory = t.dir / "factory";
     tk::write_file(factory / "hostname", "luban\n");
     tk::write_file(factory / "ssl" / "certs" / "ca-certificates.crt", "pem");
-    auto added = xlings::subos::root_etc::fill_etc(root / "etc", factory);
+    auto added = luban::subos::root_etc::fill_etc(root / "etc", factory);
     expect(fatal(static_cast<bool>(added.has_value()))) << added.error();
     expect(eq(*added, std::vector<std::string>{"ssl/certs/ca-certificates.crt"}));
     expect(eq(tk::read_file(root / "etc" / "hostname"), "mine\n")) << "the machine's file stays";
     expect(static_cast<bool>(fs::is_symlink(root / "etc" / "ssl" / "certs" / "ca-certificates.crt")));
-    auto again = xlings::subos::root_etc::fill_etc(root / "etc", factory);
+    auto again = luban::subos::root_etc::fill_etc(root / "etc", factory);
     expect(fatal(static_cast<bool>(again.has_value()))) << again.error();
     expect(static_cast<bool>(again->empty())) << "a second fill adds nothing";
 
@@ -250,14 +250,14 @@ UTest SubosRootfs__MachineStateIsFilledNeverOverwritten{"SubosRootfs.MachineStat
     tk::write_file(usr / "lib" / "sysusers.d" / "sshd.conf",
                    "# comment\ng ssh 74\nu sshd 74 \"SSH daemon\" /var/empty /usr/bin/nologin\n");
     tk::write_file(root / "etc" / "passwd", "alice:x:1000:1000::/home/alice:/bin/sh\n");
-    auto users = xlings::subos::root_etc::apply_sysusers(root / "etc", usr);
+    auto users = luban::subos::root_etc::apply_sysusers(root / "etc", usr);
     expect(fatal(static_cast<bool>(users.has_value()))) << users.error();
     expect(ne(std::ranges::find(*users, "user root"), users->end()));
     expect(ne(std::ranges::find(*users, "user sshd"), users->end()));
     const auto passwd = tk::read_file(root / "etc" / "passwd");
     expect(static_cast<bool>(passwd.starts_with("alice:x:1000"))) << passwd;
     expect(ne(passwd.find("sshd:x:74:74:SSH daemon:/var/empty:/usr/bin/nologin"), std::string::npos)) << passwd;
-    auto usersAgain = xlings::subos::root_etc::apply_sysusers(root / "etc", usr);
+    auto usersAgain = luban::subos::root_etc::apply_sysusers(root / "etc", usr);
     expect(fatal(static_cast<bool>(usersAgain.has_value()))) << usersAgain.error();
     expect(static_cast<bool>(usersAgain->empty())) << "nothing twice";
 }};
@@ -286,9 +286,9 @@ UTest SubosRootfs__MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData{"Su
     tk::write_file(factory / "new-file", "factory bytes");
     fs::create_directories(root);
     fs::create_directory_symlink(outside, root / "etc");
-    expect(!static_cast<bool>(xlings::subos::root_etc::fill_etc(root / "etc", factory).has_value()));
-    expect(!static_cast<bool>(xlings::subos::root_etc::fill_machine_etc(root / "etc", t.dir / "scope").has_value()));
-    expect(!static_cast<bool>(xlings::subos::root_etc::apply_sysusers(root / "etc", t.dir / "usr").has_value()));
+    expect(!static_cast<bool>(luban::subos::root_etc::fill_etc(root / "etc", factory).has_value()));
+    expect(!static_cast<bool>(luban::subos::root_etc::fill_machine_etc(root / "etc", t.dir / "scope").has_value()));
+    expect(!static_cast<bool>(luban::subos::root_etc::apply_sysusers(root / "etc", t.dir / "usr").has_value()));
     expect(!static_cast<bool>(rf::lay_out(root, "/xlings/subos/box/root/usr", "/xlings").has_value()));
     expect(eq(tk::read_file(outside / "sentinel"), "external user bytes"));
     expect(!static_cast<bool>(fs::exists(outside / "new-file")));
@@ -299,7 +299,7 @@ UTest SubosRootfs__MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData{"Su
     fs::create_directories(root / "etc");
     tk::write_file(factory / "ssl" / "certs" / "new-certificate", "pem");
     fs::create_directory_symlink(outside, root / "etc" / "ssl");
-    expect(!static_cast<bool>(xlings::subos::root_etc::fill_etc(root / "etc", factory).has_value()));
+    expect(!static_cast<bool>(luban::subos::root_etc::fill_etc(root / "etc", factory).has_value()));
     expect(!static_cast<bool>(fs::exists(outside / "certs")));
     expect(eq(tk::read_file(outside / "sentinel"), "external user bytes"));
 
@@ -311,7 +311,7 @@ UTest SubosRootfs__MachineEtcRefusesSymlinkAncestorsAndPreservesExternalData{"Su
     // The tree's parent is also part of the authority, not canonicalized
     // away as if an arbitrary user alias were a trusted filesystem root.
     fs::create_directory_symlink(outside, t.dir / "alias");
-    expect(!static_cast<bool>(xlings::subos::root_etc::fill_etc(t.dir / "alias" / "root" / "etc", factory).has_value()));
+    expect(!static_cast<bool>(luban::subos::root_etc::fill_etc(t.dir / "alias" / "root" / "etc", factory).has_value()));
     expect(!static_cast<bool>(fs::exists(outside / "root")));
 }};
 
@@ -326,14 +326,14 @@ UTest SubosRootfs__FactoryProjectionLeavesUseLexicalDestinationsAndPrivateAccoun
     tk::write_file(payload / "passwd", "alice:x:1000:1000::/home/alice:/bin/sh\n");
     fs::create_symlink(payload / "hostname", factory / "hostname");
     fs::create_symlink(payload / "passwd", factory / "passwd");
-    auto filled = xlings::subos::root_etc::fill_etc(root / "etc", factory);
+    auto filled = luban::subos::root_etc::fill_etc(root / "etc", factory);
     expect(fatal(static_cast<bool>(filled.has_value()))) << filled.error();
     expect(static_cast<bool>(fs::is_symlink(root / "etc" / "hostname")));
     expect(eq(fs::read_symlink(root / "etc" / "hostname"), factory / "hostname"));
     expect(!static_cast<bool>(fs::exists(root / "payload"))) << "source resolution must not manufacture ../ destinations";
     expect(!static_cast<bool>(fs::is_symlink(root / "etc" / "passwd")));
     expect(eq(tk::read_file(root / "etc" / "passwd"), tk::read_file(payload / "passwd")));
-    auto users = xlings::subos::root_etc::apply_sysusers(root / "etc", t.dir / "usr");
+    auto users = luban::subos::root_etc::apply_sysusers(root / "etc", t.dir / "usr");
     expect(fatal(static_cast<bool>(users.has_value()))) << users.error();
     expect(ne(tk::read_file(root / "etc" / "passwd").find("root:x:0:0:"), std::string::npos));
     expect(eq(tk::read_file(payload / "passwd"), "alice:x:1000:1000::/home/alice:/bin/sh\n"));
@@ -341,7 +341,7 @@ UTest SubosRootfs__FactoryProjectionLeavesUseLexicalDestinationsAndPrivateAccoun
     const auto machine_passwd = tk::read_file(root / "etc" / "passwd");
     fs::remove(factory / "passwd");
     fs::create_symlink(payload / "missing-default", factory / "passwd");
-    auto reused = xlings::subos::root_etc::fill_etc(root / "etc", factory);
+    auto reused = luban::subos::root_etc::fill_etc(root / "etc", factory);
     expect(fatal(static_cast<bool>(reused.has_value()))) << reused.error();
     expect(static_cast<bool>(reused->empty())) << "an existing account database does not read its factory default";
     expect(eq(tk::read_file(root / "etc" / "passwd"), machine_passwd));
@@ -355,13 +355,13 @@ UTest SubosRootfs__SysusersRefusesUnknownLinksAndSharedFilesWithoutChangingTheir
     tk::write_file(external, "external:x:900:900::/:/bin/sh\n");
     fs::create_directories(etc);
     fs::create_symlink(external, etc / "passwd");
-    expect(!static_cast<bool>(xlings::subos::root_etc::apply_sysusers(etc, t.dir / "usr").has_value()));
+    expect(!static_cast<bool>(luban::subos::root_etc::apply_sysusers(etc, t.dir / "usr").has_value()));
     expect(static_cast<bool>(fs::is_symlink(etc / "passwd")));
     expect(!static_cast<bool>(fs::exists(etc / "group")));
     expect(eq(tk::read_file(external), "external:x:900:900::/:/bin/sh\n"));
     fs::remove(etc / "passwd");
     fs::create_hard_link(external, etc / "passwd");
-    expect(!static_cast<bool>(xlings::subos::root_etc::apply_sysusers(etc, t.dir / "usr").has_value()));
+    expect(!static_cast<bool>(luban::subos::root_etc::apply_sysusers(etc, t.dir / "usr").has_value()));
     expect(eq(tk::read_file(external), "external:x:900:900::/:/bin/sh\n"));
     expect(!static_cast<bool>(fs::exists(etc / "group")));
 }};
@@ -664,7 +664,7 @@ UTest SubosRootfs__ARootsLayoutIsWhatItsTreeIs{"SubosRootfs.ARootsLayoutIsWhatIt
 UTest SubosRootfs__ASystemHasAMachineIdAndThisComputersZoneUnlessItSetItsOwn{"SubosRootfs.ASystemHasAMachineIdAndThisComputersZoneUnlessItSetItsOwn", tag{"area:subos"}, clause{"ROOT-ETC-FACTORY"}, [] {
     // Part 2 J43: no machine-id, and a machine ran on UTC.
     if constexpr (!tk::is_posix) skip((std::ostringstream{} << "root trees are Linux").str());
-    namespace re = xlings::subos::root_etc;
+    namespace re = luban::subos::root_etc;
     Tmp t("identity");
     const auto etc = t.dir / "etc";
     fs::create_directories(etc);

@@ -11,7 +11,7 @@ import xlings.core.glyph;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import xlings.core.utils;
 import xlings.runtime;
 import xlings.core.elf_same_source;
@@ -2365,7 +2365,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                 const auto cmd = std::format(
                     "\"{}\" --library-path \"{}\" \"{}\" passwd {} 2>/dev/null",
                     loader.string(), lib64.string(), getent.string(),
-                    subos::door::user_ids().euid);
+                    luban::subos::door::user_ids().euid);
                 auto [rc, out] = luban::platform::run_command_capture(cmd);
 
                 if (rc == 0 && !out.empty()) {
@@ -2377,7 +2377,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                         .detail  = std::format(
                             "glibc {}: resolves the current user "
                             "(getent passwd {} under our loader)",
-                            version, subos::door::user_ids().euid),
+                            version, luban::subos::door::user_ids().euid),
                     });
                     continue;
                 }

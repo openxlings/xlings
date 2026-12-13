@@ -22,24 +22,24 @@ import xlings.core.subos.root;
 import luban.subos.home_view;
 import luban.subos.policy_store;
 import luban.subos.policy;
-import xlings.subos.rootfs;
-import xlings.subos.root_etc;
-import xlings.subos.root_check;
-import xlings.subos.library_cache;
+import luban.subos.rootfs;
+import luban.subos.root_etc;
+import luban.subos.root_check;
+import luban.subos.library_cache;
 import luban.subos.roles;
-import xlings.subos.boot;
+import luban.subos.boot;
 import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.xself;
 import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
-import xlings.image;
+import luban.subos.image;
 import luban.platform.target;
-import xlings.subos.tools;
-import xlings.subos.door;
-import xlings.subos.caps;
-import xlings.subos.edition;
+import luban.subos.tools;
+import luban.subos.door;
+import luban.subos.caps;
+import luban.subos.edition;
 import xlings.core.version_order;
 import xlings.core.confirm;
 
@@ -55,8 +55,8 @@ import xlings.cli.spec;
 namespace xlings::subos::rootcmd_ {
 
 namespace fs = std::filesystem;
-namespace rf = xlings::subos::rootfs;
-namespace bt = xlings::subos::boot;
+namespace rf = luban::subos::rootfs;
+namespace bt = luban::subos::boot;
 
 fs::path home_dir_() { return Config::paths().homeDir; }
 
@@ -194,13 +194,13 @@ int run_tool_(const std::vector<std::string>& argv, EventStream& stream, std::st
     return rc;
 }
 
-// A tool from the one table (xlings.subos.tools): the home's payload first,
+// A tool from the one table (luban.subos.tools): the home's payload first,
 // then the machine's at the paths the table names. Missing is an error that
 // names the package bringing it.
 std::optional<std::string> tool_(std::string_view name, EventStream& stream) {
     auto ports = subos::make_ports(stream);
-    if (auto found = subos::door::first_tool(name, home_view(), ports)) return found->bin.string();
-    const auto hint = subos::tools::install_hint(name);
+    if (auto found = luban::subos::door::first_tool(name, home_view(), ports)) return found->bin.string();
+    const auto hint = luban::subos::tools::install_hint(name);
     error_(stream, std::format("{} is not available", name), hint, ErrorCode::NotFound);
     return std::nullopt;
 }
@@ -209,7 +209,7 @@ std::optional<std::string> tool_(std::string_view name, EventStream& stream) {
 // files they record are root's, as on any distribution's image.
 std::optional<std::vector<std::string>> as_root_(std::vector<std::string> argv, EventStream& stream) {
     auto ports = subos::make_ports(stream);
-    auto bwrap = subos::caps::locate_bwrap(home_view(), ports);
+    auto bwrap = luban::subos::caps::locate_bwrap(home_view(), ports);
     if (!bwrap || !bwrap->usable) {
         error_(stream, "writing a root image needs a user namespace and bwrap cannot make one here",
                "xlings self doctor --isolation", ErrorCode::NotFound);

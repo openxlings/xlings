@@ -4,7 +4,7 @@ import xlings.core.home.prefix_domain;
 import xlings.core.home;
 import xlings.core.home.domain_producer;
 import nlohmann.json;
-import xlings.subos.rootfs;
+import luban.subos.rootfs;
 import luban.subos.home_view;
 
 import mcpplibs.mtest;
@@ -103,7 +103,7 @@ UTest PrefixDomain__ProducerCannotPublishAnUncommittedOrForeignControlScope{"Pre
     tk::write_file(luban::subos::HomeView{domain->physicalHome}.instance_file("demo"), R"({"kind":"rootfs"})");
     expect(!static_cast<bool>(producer::publish_scope(*domain, "demo")));
     expect(!static_cast<bool>(fs::exists(home.dir() / "subos/demo")));
-    auto committed = xlings::subos::rootfs::commit(actual, {}, "domain unit fixture");
+    auto committed = luban::subos::rootfs::commit(actual, {}, "domain unit fixture");
     expect(fatal(static_cast<bool>(committed))) << committed.error();
     expect(fatal(static_cast<bool>(producer::publish_scope(*domain, "demo"))));
     auto scope = producer::read_scope(home.dir(), "demo");

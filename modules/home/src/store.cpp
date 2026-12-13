@@ -42,17 +42,6 @@ std::expected<void, std::string> write_ledger(const fs::path& ledger,
 
 }  // namespace
 
-std::optional<fs::path> payload_root(const fs::path& p) {
-    fs::path root;
-    int after = -1;
-    for (const auto& part : p) {
-        root /= part;
-        if (after >= 0 && ++after == 2) return root;
-        if (after < 0 && part == "xpkgs") after = 0;
-    }
-    return std::nullopt;
-}
-
 Pins pins(const fs::path& payload, std::span<const RootSet> roots,
           std::span<const std::string> unreadable) {
     Pins out;

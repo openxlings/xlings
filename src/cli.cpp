@@ -28,7 +28,7 @@ import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
 import luban.platform;
-import xlings.subos.door;
+import luban.subos.door;
 import luban.hostdoor;
 import luban.hostdoor.host;
 import mcpplibs.os;
@@ -919,7 +919,7 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
         log::error("install --system needs the packages to install");
         return 2;
     }
-    if (!subos::door::is_admin()) {
+    if (!luban::subos::door::is_admin()) {
         log::error("the system layer {} is root's: sudo xlings install --system ...", layer.string());
         return 13;
     }
@@ -2014,7 +2014,7 @@ int dispatch_(int argc, char* argv[]) {
             }
             EventStream stream;
             auto provider = luban::hostdoor::host::provider();
-            subos::door::add_environment_verbs(provider, subos::make_ports(stream));
+            luban::subos::door::add_environment_verbs(provider, subos::make_ports(stream));
             xim::lua_boundary::add_door_verbs(provider);
             provider.serve(*channel);
             return 0;

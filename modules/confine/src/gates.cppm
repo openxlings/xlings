@@ -2,7 +2,7 @@ export module xlings.confine.gates;
 
 import std;
 import xlings.confine.implementation;
-import xlings.subos.caps;
+import luban.subos.caps;
 
 // The platform matrix (design part 1 §17): for each interface, whether this
 // host supports it, whether the kernel enforces it or it is advisory, and --
@@ -25,6 +25,6 @@ struct Status {
 
 std::string_view to_string(Enforced e);
 
-std::vector<Status> probe(const xlings::subos::caps::Caps& caps);
+std::vector<Status> probe(const luban::subos::caps::Caps& caps);
 
 }  // namespace xlings::confine::gates

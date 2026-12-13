@@ -4,10 +4,10 @@ import std;
 import xlings.confine.implementation;
 import xlings.confine.common;
 import luban.subos.home_view;
-import xlings.subos.caps;
+import luban.subos.caps;
 import xlings.subos.intent;
 import luban.subos.policy;
-import xlings.subos.spec;
+import luban.subos.spec;
 
 namespace xlings::confine::backends {
 
@@ -19,17 +19,17 @@ Implementation linux_proot() {
     impl.backend = sp::Backend::Proot;
     impl.name = "linux-proot";
     impl.available = [](const Caps& caps, const in::Intent& i, fs::path& chosen) -> std::optional<sp::Unmet> {
-        if (!caps.proot) return sp::Unmet{"backend", "proot not installed", "xlings install proot", policy::Need::Must};
+        if (!caps.proot) return sp::Unmet{"backend", "proot not installed", "xlings install proot", luban::subos::policy::Need::Must};
         if (i.persist != sp::Persist::All)
             return sp::Unmet{"persist", "keeping nothing of a session needs bwrap's memory overlay",
-                             "xlings install bwrap", policy::Need::Must};
+                             "xlings install bwrap", luban::subos::policy::Need::Must};
         if (i.storage != sp::Storage::Shared) {
             std::string hint = "xlings install bwrap";
             if (caps.bwrap && !caps.bwrap->usable) hint = "xlings self doctor --isolation";
             return sp::Unmet{"storage",
                              std::string(sp::to_string(i.storage))
                                  + " storage requires bwrap (proot does not support mount namespace)",
-                             hint, policy::Need::Must};
+                             hint, luban::subos::policy::Need::Must};
         }
         chosen = caps.proot->bin;
         return std::nullopt;
@@ -50,7 +50,7 @@ Implementation linux_proot() {
             s.degraded.push_back({dim, std::string(dim) == "fs"
                                            ? "proot has no namespaces: the home, other SubOS included, stays writable"
                                            : "proot has no namespaces",
-                                  "xlings self doctor --isolation", policy::Need::Should});
+                                  "xlings self doctor --isolation", luban::subos::policy::Need::Should});
     };
     impl.finish = [](const in::Intent& i, const HomeView& home, const Caps&,
                      const std::map<std::string, std::string>& grant_env, sp::SandboxSpec& s) {

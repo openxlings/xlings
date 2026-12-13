@@ -41,8 +41,6 @@ members = [
     "modules/ui",
     "modules/subos",
     "modules/confine",
-    "modules/carrier",
-    "modules/image",
     "luban/os/system",
     "luban/os/compat",
     "luban/os/service",
@@ -221,8 +219,6 @@ luban.subos    = { path = "base/subos" }      # the SubOS subsystem: an instance
 luban.diag     = { path = "base/libs/diag" }       # one problem, one object: its text and record
 xlings.subos    = { path = "modules/subos" }
 confine  = { path = "modules/confine" }
-carrier  = { path = "modules/carrier" }
-image    = { path = "modules/image" }
 # Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
 compat.ftxui = { version = "7.0.3", features = ["modules"] }
 compat.libarchive = "3.8.7"
@@ -265,8 +261,8 @@ tray       = { path = "luban/libs/tray" }
 cursorkit  = { path = "luban/libs/cursor" }
 luban.telemetry  = { path = "base/libs/telemetry" }
 luban.i18n = { path = "base/libs/i18n" }
-hostdoor   = { path = "base/hostdoor/client" }
-hostdoor-host = { path = "base/hostdoor/host" }
+luban.hostdoor   = { path = "base/hostdoor/client" }
+luban.hostdoor-host = { path = "base/hostdoor/host" }
 luban.term = { path = "base/libs/term" }
 luban.xbus       = { path = "base/services/xbus" }
 

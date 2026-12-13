@@ -4,8 +4,8 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.home_view;
-import xlings.subos.located;
-import xlings.subos.rootfs;
+import luban.subos.located;
+import luban.subos.rootfs;
 
 namespace luban::service {
 
@@ -52,7 +52,7 @@ std::expected<Settings, std::string> read_settings(const fs::path& home, std::st
     // Lowest: what its system package's manifest declares (luban.settings,
     // design 2026-10-18 §4.3) -- a community system's preset.
     {
-        const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name);
+        const auto at = luban::subos::locate(luban::subos::HomeView{home}, name);
         const auto manifest = at.home.instance(name) / ".xlings.json";
         std::error_code mec;
         if (fs::is_regular_file(manifest, mec)) {
@@ -66,8 +66,8 @@ std::expected<Settings, std::string> read_settings(const fs::path& home, std::st
     if (const auto usr = usr_of(home, name)) {
         // Read where it is: a system in a prefix domain links its files by
         // their paths there (/xlings/...), which this host does not have.
-        const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name);
-        const auto defaults = xlings::subos::physical(at, *usr / "share" / "luban" / "settings.json");
+        const auto at = luban::subos::locate(luban::subos::HomeView{home}, name);
+        const auto defaults = luban::subos::physical(at, *usr / "share" / "luban" / "settings.json");
         std::error_code dec;
         if (fs::is_regular_file(defaults, dec)) {
             take(nlohmann::json::parse(luban::platform::read_file_to_string(defaults.string()), nullptr, false));
@@ -124,12 +124,12 @@ std::expected<Settings, std::string> set_setting(const fs::path& home, std::stri
 std::optional<fs::path> usr_of(const fs::path& home, std::string_view name) {
     const auto root = root_of(home, name);
     if (!root) return std::nullopt;
-    return xlings::subos::rootfs::presented_usr(*root);
+    return luban::subos::rootfs::presented_usr(*root);
 }
 
 std::optional<fs::path> root_of(const fs::path& home, std::string_view name) {
-    const auto at = xlings::subos::locate(luban::subos::HomeView{home}, name);
-    const auto tree = at.home.instance(name) / std::string(xlings::subos::rootfs::kTree);
+    const auto at = luban::subos::locate(luban::subos::HomeView{home}, name);
+    const auto tree = at.home.instance(name) / std::string(luban::subos::rootfs::kTree);
     std::error_code ec;
     if (fs::is_directory(tree / "etc", ec)) return tree;
     return std::nullopt;
