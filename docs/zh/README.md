@@ -87,7 +87,7 @@
 | `install`、`use`、`remove`、`list`、`search` | [03](03-packages-and-versions.md) | `update`、`index` | [05](05-indexes-and-mirrors.md) |
 | `self update`、`self doctor`、`self clean` | [06](06-self-management.md) | `config` | [05](05-indexes-and-mirrors.md)、[06](06-self-management.md) |
 | `subos new / use / exec / start / cp / remove` | [10](10-subos.md) | `subos config / status / log / report` | [11](11-sandbox-and-policy.md) |
-| `subos rollback / export / boot / pack` | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
+| `subos diff / pack`、根 | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
 | 全部命令与参数 | [生成的参考](../generated/command-reference.md) | `luban …` | [luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md)、[生成的参考](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md) |
 
 **文件与字段**

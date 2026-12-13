@@ -43,7 +43,7 @@ luban 的在[它自己的参考](https://github.com/luban-os/luban/blob/main/doc
 |---|---|
 | 创建一个 | `xlings subos new work` |
 | 创建一个沙箱 | `xlings subos new work --sandbox=private` |
-| 创建一个根（一个 Linux 系统） | `xlings subos new box --rootfs --from subos:luban-core` |
+| 创建一个根（一个 Linux 系统） | `luban new box --edition core` |
 | 进入 | `xlings subos use work` |
 | 在里面运行一条命令 | `xlings subos exec work -- make -j8` |
 | 让它保持运行 | `xlings subos start work --ttl 30m` |
@@ -52,7 +52,7 @@ luban 的在[它自己的参考](https://github.com/luban-os/luban/blob/main/doc
 | 看它要求了什么、得到了什么 | `xlings subos status work` |
 | 看里面发生过什么 | `xlings subos log work`、`xlings subos report work` |
 | 升到它的 edition 的最新版 | `xlings subos upgrade work` |
-| 根回滚 | `xlings subos rollback box` |
+| 根回滚 | `luban rollback box` |
 | 做成镜像 | `luban export box box.iso` |
 | 删除 | `xlings subos remove work` |
 

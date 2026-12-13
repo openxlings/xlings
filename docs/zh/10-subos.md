@@ -145,5 +145,5 @@ xlings subos doctor            # every instance: its policy, a real entry, its p
 | `subos config / status / doctor` | 策略、生效状态、健康检查（[11](11-sandbox-and-policy.md)） |
 | `subos log / report` | 审计（[11](11-sandbox-and-policy.md)） |
 | `subos upgrade <name>` | 升到 edition 的最新版（[Luban](https://github.com/luban-os/luban/blob/main/docs/zh/03-environments.md)） |
-| `subos rollback / export / boot / diff / pack` | 根（[12](12-roots-and-generations.md)） |
+| `subos diff / pack` | 根（[12](12-roots-and-generations.md)）；根的回滚、导出与启动属于 luban |
 | `subos list / info / remove` | 列出、详情、删除 |

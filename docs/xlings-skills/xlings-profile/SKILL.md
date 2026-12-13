@@ -21,4 +21,4 @@ xlings profile rollback 3
 
 ## Related
 
-`use`, `list`, `subos rollback` (a root SubOS's generations).
+`use`, `list`, `luban rollback` (a root's generations, its presenter's).

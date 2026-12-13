@@ -46,7 +46,7 @@ commands is the `xlings subos` command it names ([Luban](https://github.com/luba
 |---|---|
 | make one | `xlings subos new work` |
 | make one that is a sandbox | `xlings subos new work --sandbox=private` |
-| make a root (a Linux system) | `xlings subos new box --rootfs --from subos:luban-core` |
+| make a root (a Linux system) | `luban new box --edition core` |
 | enter it | `xlings subos use work` |
 | run one command in it | `xlings subos exec work -- make -j8` |
 | keep it running | `xlings subos start work --ttl 30m` |
@@ -55,7 +55,7 @@ commands is the `xlings subos` command it names ([Luban](https://github.com/luba
 | see what it asks and gets | `xlings subos status work` |
 | see what happened in it | `xlings subos log work`, `xlings subos report work` |
 | move it to its edition's newest | `xlings subos upgrade work` |
-| roll a root back | `xlings subos rollback box` |
+| roll a root back | `luban rollback box` |
 | make an image of it | `luban export box box.iso` |
 | remove it | `xlings subos remove work` |
 

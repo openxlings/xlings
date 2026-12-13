@@ -90,7 +90,7 @@ The first digit is the part; within a part the order is a reading order.
 | `install`, `use`, `remove`, `list`, `search` | [03](03-packages-and-versions.md) | `update`, `index` | [05](05-indexes-and-mirrors.md) |
 | `self update`, `self doctor`, `self clean` | [06](06-self-management.md) | `config` | [05](05-indexes-and-mirrors.md), [06](06-self-management.md) |
 | `subos new / use / exec / start / cp / remove` | [10](10-subos.md) | `subos config / status / log / report` | [11](11-sandbox-and-policy.md) |
-| `subos rollback / export / boot / pack` | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
+| `subos diff / pack`, roots | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
 | every command and option | [generated](generated/command-reference.md) | `luban …` | [luban](https://github.com/luban-os/luban/blob/main/docs/README.md), [generated](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md) |
 
 **Files and keys**

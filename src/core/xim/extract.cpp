@@ -353,6 +353,13 @@ extract_archive_detailed(const std::filesystem::path& archive,
     // links and leaves not-yet-created tail components alone.
     auto canonicalDest = fs::weakly_canonical(destDir, ec);
     if (ec) canonicalDest = destDir;  // fall back if canonicalization fails
+    // Under an image's loader, whether the destination's volume records that a file starts: on
+    // one that records nothing of it (NTFS under okrun), there is nothing to mark.
+    bool marksExecutable = false;
+    if constexpr (mcpplibs::os::is_image) {
+        const auto caps = mcpplibs::os::fs::caps(destDir);
+        marksExecutable = caps && caps->executable;
+    }
 
     bool copyFileSymlinks = false;
     if (options.copyFileSymlinksWhenUnavailable) {
@@ -611,9 +618,9 @@ extract_archive_detailed(const std::filesystem::path& archive,
             return std::unexpected(std::move(err));
         }
         // Under an image's loader a mode word is not what the volume stores: libarchive's fchmod
-        // is refused there, and "executable" is the one property it keeps (openkal fs). An
-        // executable entry is made so by that property.
-        if (mcpplibs::os::is_image && entryType == AE_IFREG && hardlink.empty()
+        // is refused there, and "executable" is the one property it keeps (openkal fs), where it
+        // keeps it. An executable entry is made so by that property.
+        if (marksExecutable && entryType == AE_IFREG && hardlink.empty()
             && (static_cast<unsigned>(::archive_entry_perm(entry)) & 0111u) != 0) {
             if (auto made = mcpplibs::os::fs::set_executable(rebased, true); !made) {
                 cleanup();

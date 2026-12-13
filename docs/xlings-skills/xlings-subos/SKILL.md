@@ -27,8 +27,11 @@ xlings subos remove work -y
 ## Reads, writes, network
 
 - `subos list --json`: the record `subos_list` on stdout, one JSON document.
-- `new`, `config`, `upgrade`, `rollback` write the home; `remove` deletes the
+- `new`, `config`, `upgrade` write the home; `remove` deletes the
   SubOS and its home directory (the user's files).
+- A root (`--rootfs`) is its owner's: `new --rootfs` needs `--owner <json>` naming
+  its presenter; making, rollback, export and boot of a Luban root are
+  `luban new|rollback|export|boot` (`subos.luban_tier` names the command).
 - `exec`, `use` and `start` run programs inside it; `--sandbox` isolates them
   (bwrap on Linux).
 
