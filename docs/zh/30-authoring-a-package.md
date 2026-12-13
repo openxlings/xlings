@@ -80,7 +80,11 @@ xlings config --remove-xpkg hello
   载荷里的每个文件被链接到对应 shell 查找的位置，随 `xlings use` 切换、随版本卸载；xlings 的 profile 加载它们。
   程序能自己打印补全的，在 `install()` 里生成这些文件。hook 从不修改 shell 的 rc 文件或 xlings 的 profile。
 - **`log.warn` 是给用户看的**：显示在命令的总结之后。进度用 `log.info`（`-v` 时显示）。
-- **依赖**按平台声明（`deps = { runtime = {…}, build = {…} }`）。不带命名空间的名字指同一索引里的同名包。
+- **依赖**按平台声明（`deps = { runtime = {…}, build = {…} }`）。不带命名空间的名字指同一索引里的同名包；`name@<约束>`
+  限定版本（`x@>=1 <4`、`x@^2`、`x@1.2.*`、`x@2.15.0.1`）。一个版本可以写自己的 `deps`，按字段整体替换平台的（不合并）。
+  运行时依赖可以写成 `{ "x@>=1 <4", bind = "follow" }`：这个包运行在作用域的活动版本上，限于该范围，让它越界的 `use`
+  被拒绝；字符串写法是 `bound`，即安装时解析到的版本。用到其中任一种的版本，须写 `min_client = "2026.12.14.1"` 或更新
+  （检查器的 `deps-min-client`）。
 - 版本上的 **`revision`**：已发布版本的 payload 或 `config()` 的效果变了就提升它——这是安装该版本时（在任何一个 scope）唯一会响应的信号。
 - **重装登记的是这次 `config()` 注册的全部。** 一个 revision 的 `config()` 不再注册某个程序、库或补全，重装的机器上它连同 shim 与放置的文件一起被撤回；新注册的会加进当前激活的版本。xlings 2026.12.5.3 起如此；更早的客户端遇到前一种会拒绝（`xvm-owned-group-incomplete`），所以在索引的 `requires.xlings.min` 到 2026.12.5.3 之前，revision 只增不减。
 - **`installed()`** 回答安装前机器上有什么：返回非空的版本字符串表示已有，xlings 不执行 `install()`；其他返回（`nil`、`false`、`true`、`""`）都表示没有，`install()` 照常执行。返回版本，而不是 `true`。

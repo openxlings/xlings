@@ -40,6 +40,26 @@ you left, and `use` says so:
 
 `--strict` refuses such a switch and changes nothing.
 
+### What depends on the version you leave
+
+A package that needs another program runs on the version it resolved to when it was installed
+(`bound`, the default): switching the program afterwards does not move it, and when the new version
+is outside the range the package requires, `use` says once which version it keeps running on. A
+package whose recipe says `bind = "follow"` runs on whichever version the scope has active, within
+its range; a switch that would leave it outside the range is refused, naming it, its range and
+the installed versions every such package allows, and changes nothing:
+
+```text
+[error] zlib 4.0.0 would leave app 1.0.0 outside the range it requires
+        app 1.0.0 follows zlib: requires `>=1 <4`
+        use a version every dependent allows: xlings use zlib 3.1.0
+        or switch anyway:                     xlings use zlib 4.0.0 --force
+```
+
+`--force` switches anyway; `xlings subos new <name> --from <current>` switches in an environment
+of its own. Only the packages that are active, and the versions their `bound` dependencies resolved
+to, are asked: what depends on those is not moved by the switch.
+
 ### Without a version: done when certain, listed when not
 
 `xlings use <name>` without a version never opens an interactive picker:

@@ -84,7 +84,7 @@ Switch tool version
 
 Effect: `reversible`; scope: `subos`
 
-Options: `-a, --all` — Show every subos; `--strict` — Require a coherent release; `-g, --global` — Switch in the shell's SubOS, not the project's
+Options: `-a, --all` — Show every subos; `--strict` — Require a coherent release; `--force` — Switch although a version that follows this tool would be left outside its range; `-g, --global` — Switch in the shell's SubOS, not the project's
 
 ## `xlings config`
 

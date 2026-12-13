@@ -1100,3 +1100,17 @@ LUBAN-SESSION-PEERS
 # xlings links nothing of Luban OS (its system, desktop or devices): what both use is base's
 # (luban-os/base), and Luban runs xlings (design 2026-12-11 supplement three, D72)
 LUBAN-ARCH-DEPS
+
+# the edges of a home's version graph are the dependencies its installs recorded, to packages, with the range each wrote and how it is bound
+XVGRAPH-EDGES
+# a `follow` edge refuses a switch outside its range, offering the installed versions every follow range allows
+XVGRAPH-USE-FOLLOW
+# a `bound` edge is told once when a switch leaves its range, and never refuses
+XVGRAPH-USE-BOUND
+# the check reaches the active versions and what their bound edges resolved to, one step out
+XVGRAPH-REACHABLE
+# a runner's condition and a dependency read one constraint grammar
+XVM-CONSTRAINT-GRAMMAR
+
+# a version's entry may state its own dependencies, which replace its platform's by field and are the ones its install resolves
+XPKG-ENTRY-DEPS

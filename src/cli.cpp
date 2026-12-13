@@ -1736,6 +1736,7 @@ int dispatch_(int argc, char* argv[]) {
         }
         bool show_all = args.is_flag_set("all");
         bool strict = args.is_flag_set("strict");
+        bool force = args.is_flag_set("force");
         auto first = std::string(args.positional(0));
         // Activation is a use site of the package's configuration:
         // one derived from host facts that changed is made again
@@ -1748,10 +1749,10 @@ int dispatch_(int argc, char* argv[]) {
             auto at = first.find('@');
             if (at == std::string::npos)
                 return activated(first, xvm::cmd_use_by_name(first, stream, show_all,
-                                                             strict));
+                                                             strict, force));
             return activated(first.substr(0, at),
                              xvm::cmd_use_in_scope(first.substr(0, at),
-                                                   first.substr(at + 1), stream, strict));
+                                                   first.substr(at + 1), stream, strict, force));
         }
         // n == 2: must be `<name> <version>`
         if (first.find('@') != std::string::npos) {
@@ -1765,7 +1766,7 @@ int dispatch_(int argc, char* argv[]) {
             return 1;
         }
         return activated(first, xvm::cmd_use_in_scope(first, std::string(args.positional(1)),
-                                                      stream, strict));
+                                                      stream, strict, force));
     };
     // config
     actions["config"] = [&stream](const cmdline::ParsedArgs& args) -> int {

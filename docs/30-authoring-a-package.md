@@ -107,7 +107,13 @@ xlings config --remove-xpkg hello
 - **`log.warn` is for the user**: it is shown after the command's summary.
   Progress is `log.info` (shown with `-v`).
 - **Dependencies** are declared per platform (`deps = { runtime = {…}, build = {…} }`).
-  A bare name means the package of that name in the same index.
+  A bare name means the package of that name in the same index; `name@<constraint>` limits
+  the version (`x@>=1 <4`, `x@^2`, `x@1.2.*`, `x@2.15.0.1`). A version may state `deps` of its
+  own, which replace the platform's by field (nothing is merged). A runtime dependency may be
+  written `{ "x@>=1 <4", bind = "follow" }`: the package then runs on the version the scope has
+  active, within the range, and a `use` that leaves it is refused; a string is `bound`, the version
+  it resolved to at install. A version that uses either states `min_client = "2026.12.14.1"` or later
+  (the checker's `deps-min-client`).
 - **`revision`** on a version: raise it when the payload or what `config()` does
   changes for a published version — it is the one signal an install of that version
   acts on, here and in every other scope.

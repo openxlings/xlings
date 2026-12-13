@@ -84,6 +84,9 @@ bool native(std::string_view format, const std::map<std::string, std::string>& c
     return it != configured.end() && it->second == "native";
 }
 
+// One grammar for a package and its constraint, the one `deps` uses (spec §4.8): `name`,
+// `name@<constraint>` -- an exact version (three parts or more), a prefix, `^`, `~`, comparisons
+// joined by a space -- and, as before the `@` was required, `name<op><version>`.
 std::optional<Condition> parse_condition(std::string_view runner) {
     while (!runner.empty() && runner.front() == ' ') runner.remove_prefix(1);
     while (!runner.empty() && runner.back() == ' ') runner.remove_suffix(1);
@@ -91,8 +94,16 @@ std::optional<Condition> parse_condition(std::string_view runner) {
     if (runner.empty()) return c;
     if (const auto at = runner.find('@'); at != std::string_view::npos) {
         c.package = std::string(runner.substr(0, at));
-        c.exact = std::string(runner.substr(at + 1));
-        if (c.package.empty() || c.exact.empty() || !semver::parse(c.exact)) return std::nullopt;
+        const auto constraint = runner.substr(at + 1);
+        if (c.package.empty() || constraint.empty() || c.package.find_first_of(" \t") != std::string::npos) return std::nullopt;
+        const auto version = semver::parse(constraint);
+        const bool plain = constraint.find_first_of("<>=^~* ") == std::string_view::npos;
+        if (plain && version && version->components >= 3) {
+            c.exact = std::string(constraint);
+        } else {
+            c.range = std::string(constraint);
+            if (!semver::parse_range(c.range)) return std::nullopt;
+        }
         return c;
     }
     const auto op = runner.find_first_of("<>=^~");

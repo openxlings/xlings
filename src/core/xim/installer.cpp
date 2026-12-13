@@ -1320,12 +1320,18 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
         std::ranges::sort(specs);
         for (const auto& spec : specs) {
             const auto& dep = ctx.resolved_deps.at(spec);
+            const auto edge = std::ranges::find_if(node.depEdges, [&](const auto& e) {
+                return e.spec == spec && e.kind == DepKind::Runtime;
+            });
             record["deps"].push_back({{"spec", dep.spec},
                                       {"name", dep.name},
                                       {"version", dep.version},
                                       {"install_dir", dep.install_dir},
                                       {"libdirs", dep.libdirs},
-                                      {"source", dep.source}});
+                                      {"source", dep.source},
+                                      // How the dependent is bound to it (libxpkg 0.0.73): the
+                                      // graph of the home is read from these records.
+                                      {"bind", edge != node.depEdges.end() && !edge->bind.empty() ? edge->bind : "bound"}});
         }
         luban::platform::write_file_atomic(path.string(), record.dump(2) + "\n");
         return {};

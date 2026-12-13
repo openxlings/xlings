@@ -2,6 +2,7 @@ module xlings.core.xim.resolver;
 
 import std;
 import mcpplibs.xpkg;
+import mcpplibs.xpkg.compat;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.index;
 import xlings.core.xim.catalog;
@@ -470,12 +471,14 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             }
             node.pkgType = static_cast<int>(pkg->type);
 
-            auto rtIt = pkg->xpm.runtime_deps.find(platform);
-            if (rtIt != pkg->xpm.runtime_deps.end()) node.runtime_deps = rtIt->second;
-            auto bdIt = pkg->xpm.build_deps.find(platform);
-            if (bdIt != pkg->xpm.build_deps.end()) node.build_deps = bdIt->second;
-            auto depsIt = pkg->xpm.deps.find(platform);
-            if (depsIt != pkg->xpm.deps.end()) node.deps = depsIt->second;
+            // The version's dependencies: its entry's `deps` where it states them, by field,
+            // else its platform's (libxpkg 0.0.73, spec §4.8).
+            const auto declared = mcpplibs::xpkg::resolve_deps(pkg->xpm, platform, node.version);
+            node.runtime_deps = declared.runtime;
+            node.build_deps = declared.build;
+            node.deps = declared.runtime;
+            for (const auto& dep : declared.build)
+                if (std::ranges::find(node.deps, dep) == node.deps.end()) node.deps.push_back(dep);
 
             // Pull the package's own exports for this platform (parsed from
             // xpm.<platform>.exports.runtime by the libxpkg loader). An empty
@@ -504,8 +507,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             for (auto& dep : node.runtime_deps) {
                 std::string depKey;
                 if (expand(dep, path, rt_kind, &self, &depKey)) {
+                    const auto bind = declared.binds.find(dep);
                     node.depEdges.push_back({ .spec = dep, .kind = rt_kind,
-                                              .nodeKey = std::move(depKey) });
+                                              .nodeKey = std::move(depKey),
+                                              .bind = bind == declared.binds.end() ? "bound" : bind->second });
                 }
             }
             for (auto& dep : node.build_deps) {

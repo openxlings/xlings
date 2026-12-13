@@ -33,6 +33,22 @@ xlings use gcc@14.2.0     # the same
 
 `--strict` 拒绝这种切换，不做任何改动。
 
+### 依赖你要离开的版本的包
+
+依赖另一个程序的包，运行在它安装时解析到的版本上（`bound`，默认）：之后切换这个程序不会移动它；新版本超出该包
+所要求的范围时，`use` 提示一次它仍运行在哪个版本上。配方写了 `bind = "follow"` 的包，运行在作用域的活动版本上，
+范围之内；会让它落到范围之外的切换被拒绝，说出它、它的范围，以及这类包都允许的已安装版本，不做任何改动：
+
+```text
+[error] zlib 4.0.0 would leave app 1.0.0 outside the range it requires
+        app 1.0.0 follows zlib: requires `>=1 <4`
+        use a version every dependent allows: xlings use zlib 3.1.0
+        or switch anyway:                     xlings use zlib 4.0.0 --force
+```
+
+`--force` 仍然切换；`xlings subos new <name> --from <当前>` 在一个独立的环境里切换。被询问的只有处于活动状态的包，
+以及它们的 `bound` 依赖所解析到的版本：依赖这些的包不受这次切换的移动。
+
 ### 省略版本号：确定就执行，有歧义就列出
 
 `xlings use <name>` 不带版本时从不弹出交互选择框：

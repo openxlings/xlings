@@ -177,14 +177,17 @@ bool runtime_activation_refused_(const VersionDB& db,
 
 // xlings use <target> <version>
 // Updates the active subos workspace and creates/updates bin/ hardlinks
+//
+// A version a dependent that follows the program does not allow is refused, with the installed
+// versions that every such dependent allows; `force` switches anyway (design 2026-12-14, E5).
 int cmd_use(const std::string& target, const std::string& version,
-            EventStream& stream, bool strict = false);
+            EventStream& stream, bool strict = false, bool force = false);
 
 // `xlings use <target> <version>` as a command that writes the scope: cmd_use, then its
 // postcondition (design 2026-12-11 §5.6): the version serves the program here, said as
 // `scope_change`; the exit code is that answer.
 int cmd_use_in_scope(const std::string& target, const std::string& version,
-                     EventStream& stream, bool strict = false);
+                     EventStream& stream, bool strict = false, bool force = false);
 
 // The versions `xlings use <target>` / the listing panel may choose from.
 //
@@ -258,7 +261,7 @@ int cmd_list_versions(const std::string& target, EventStream& stream, bool all =
 // door; once the default path is deterministic, it is one more path to
 // maintain, test and document for a problem that no longer exists.
 int cmd_use_by_name(const std::string& target, EventStream& stream,
-                    bool all = false, bool strict = false);
+                    bool all = false, bool strict = false, bool force = false);
 
 // Register a version in the global database (called after xim install)
 void register_version(const std::string& target,

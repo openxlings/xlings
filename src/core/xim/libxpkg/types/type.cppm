@@ -115,6 +115,10 @@ struct DepEdge {
     std::string spec;      // as written in the recipe: "ncurses", "xim:glibc@>=2.38"
     DepKind kind { DepKind::Runtime };
     std::string nodeKey;   // key of the chosen node: "<canonicalName>@<version>"
+    // How a runtime dependency is bound (libxpkg 0.0.73): "bound", the default (the dependent
+    // runs on the version it resolved to), or "follow" (on the scope's active version, within
+    // the range). Empty for a build dependency.
+    std::string bind;
 };
 
 // A node in the dependency-resolved install plan

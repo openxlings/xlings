@@ -26,6 +26,7 @@ import xlings.core.xvm.inspect;
 import xlings.core.xvm.errors;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.switch_plan;
+import xlings.core.xvm.graph;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.materialize;
 import xlings.i18n;
@@ -268,8 +269,8 @@ bool runtime_activation_refused_(const VersionDB& db,
     return true;
 }
 
-int cmd_use_in_scope(const std::string& target, const std::string& version, EventStream& stream, bool strict) {
-    const int rc = cmd_use(target, version, stream, strict);
+int cmd_use_in_scope(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force) {
+    const int rc = cmd_use(target, version, stream, strict, force);
     if (rc != 0 || version.empty()) return rc;
     // The version asked for as the key it is registered under; a request that names no key exactly
     // (`latest`, a prefix, an alias) is whichever key the use resolved it to.
@@ -287,7 +288,76 @@ int cmd_use_in_scope(const std::string& target, const std::string& version, Even
     return view::transaction::settle(view::transaction::check(wants), stream);
 }
 
-int cmd_use(const std::string& target, const std::string& version, EventStream& stream, bool strict) {
+namespace {
+
+// The packages a switch moves, with the versions installed of each.
+std::vector<graph::Move> moves_of_(const VersionDB& db, const UseSwitchPlan& plan) {
+    std::vector<graph::Move> moves;
+    for (const auto& member : plan.switches) {
+        const auto info = db.find(member.target);
+        if (info == db.end()) continue;
+        const auto data = info->second.versions.find(member.version);
+        if (data == info->second.versions.end()) continue;
+        const auto package = graph::package_of(data->second);
+        if (package.empty() || std::ranges::any_of(moves, [&](const auto& m) { return m.package == package; })) continue;
+        graph::Move move{package, strip_namespace(member.version), {}};
+        for (const auto& [name, target] : db)
+            for (const auto& [key, registered] : target.versions)
+                if (graph::package_of(registered) == package) {
+                    const auto version = strip_namespace(key);
+                    if (std::ranges::find(move.installed, version) == move.installed.end()) move.installed.push_back(version);
+                }
+        moves.push_back(std::move(move));
+    }
+    return moves;
+}
+
+// Whether the switch leaves every version that follows what it moves inside the range it
+// requires. A refusal is said whole -- the dependent, its range, the installed versions every
+// dependent allows, and three ways on -- and changes nothing. What a bound version is left with
+// is said once, and the switch goes on.
+bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, const UseSwitchPlan& plan,
+                           EventStream&) {
+    const auto moves = moves_of_(db, plan);
+    if (moves.empty()) return true;
+    graph::Graph graph;
+    for (const auto& store : Config::stores()) {
+        auto part = graph::read(store);
+        graph.edges.insert(graph.edges.end(), part.edges.begin(), part.edges.end());
+    }
+    if (graph.edges.empty()) return true;
+    const auto plane = graph::plane_of(db, workspace);
+    const auto verdict = graph::check_use(graph, plane, moves);
+    for (const auto& notice : verdict.notices)
+        log::info("{} is now {}; {} {} still runs on {}, which it requires as `{}`", notice.package, notice.now,
+                  notice.dependent.package, notice.dependent.version, notice.boundTo, notice.range);
+    if (verdict.refusals.empty()) return true;
+    const auto& first = verdict.refusals.front();
+    const auto& move = *std::ranges::find(moves, first.package, &graph::Move::package);
+    std::vector<diag::Fact> facts;
+    for (const auto& b : verdict.refusals)
+        facts.push_back({ std::format("{} {} follows {}", b.dependent.package, b.dependent.version, b.package),
+                          std::format("requires `{}`", b.range) });
+    std::vector<diag::Action> ways;
+    if (!first.allowed.empty())
+        ways.push_back({ "use a version every dependent allows", std::format("xlings use {} {}", first.package, first.allowed.front()) });
+    ways.push_back({ "or switch anyway", std::format("xlings use {} {} --force", first.package, move.to) });
+    ways.push_back({ "or switch in a new environment made from this one",
+                     std::format("xlings subos new <name> --from {}", Config::subos_scope().name) });
+    diag::emit({
+        .code    = "xvm.use_breaks_dependent",
+        .summary = std::format("{} {} would leave {} {} outside the range it requires", first.package, move.to,
+                               first.dependent.package, first.dependent.version),
+        .facts   = std::move(facts),
+        .actions = std::move(ways),
+        .nothingChanged = true,
+    });
+    return false;
+}
+
+}  // namespace
+
+int cmd_use(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force) {
     // Serialize against any other xlings mutating this home, then re-read
     // state under the lock: Config loaded it at process start, outside the
     // lock, so acting on that snapshot is how two commands lose each other's
@@ -544,6 +614,11 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         log::error("  hint: drop --strict, or move each one first");
         return 1;
     }
+
+    // Who depends on what this switch moves (design 2026-12-14, E5): a version that follows the
+    // program is refused when the move leaves it outside the range it requires; one bound to
+    // another version is told once.
+    if (!force && !use_keeps_dependents_(db, workspace, *plan, stream)) return 1;
 
     // Prepare the entire new projection before changing either authority.
     const auto previousDb = Config::versions_mut();
@@ -977,7 +1052,7 @@ int cmd_list_versions(const std::string& target, EventStream& stream, bool all) 
     return 0;
 }
 
-int cmd_use_by_name(const std::string& target, EventStream& stream, bool all, bool strict) {
+int cmd_use_by_name(const std::string& target, EventStream& stream, bool all, bool strict, bool force) {
     auto candidates = collect_version_candidates_(target, all);
     if (!candidates) return candidates.error();
 
@@ -1029,7 +1104,7 @@ int cmd_use_by_name(const std::string& target, EventStream& stream, bool all, bo
         std::optional<int> done;
         std::visit(EventStream::on{
             [&](EventStream::Chosen&& c) {
-                done = cmd_use(target, c.value, stream, strict);
+                done = cmd_use(target, c.value, stream, strict, force);
             },
             [&](EventStream::Cancelled&&) {
                 log::println("cancelled");
