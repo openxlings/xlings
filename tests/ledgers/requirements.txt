@@ -95,7 +95,7 @@ UX-ONE-PLAN
 # a root a host cannot run is refused (or its one-time setup asked) before the packages it
 # declares are fetched
 UX-PREFLIGHT
-# XTEST metadata is registered before tests run
+# a case's metadata (clauses, tags, capabilities) is stated by its program before any case runs
 TK-META
 
 # ── findings (design §1) ────────────────────────────────────────────────────────────────────────
@@ -106,7 +106,7 @@ F10
 F11
 # a failed probe reports the raw error and least-privilege fixes, never a global sysctl
 F12
-# a lane that declares a capability fails when it is missing
+# a lane that declares a capability fails when a case is skipped for lacking it (tools/ci/tests.py --caps)
 F13
 # a system install's shared config is not world-writable
 F14
@@ -454,8 +454,6 @@ CARRIER-WSL-INTEROP-OFF
 CARRIER-WSL-GRANT
 # without a usable carrier a Must refuses with the route and a native SubOS is unaffected
 CARRIER-UNAVAILABLE
-# one content declaration yields the same root view on every carrier
-VIEW-CARRIER-EQ
 # a vz carrier VM is created per home on first need through its helper's contract, started when
 # stopped, reached through it, and grants are the helper's virtiofs shares
 CARRIER-VZ-LIFECYCLE
@@ -1052,12 +1050,8 @@ BROKER-SAME-DECIDE
 ENV-LAYER-ONLY
 # an environment's format table decides which formats it starts natively
 FORMAT-NATIVE-REGISTER
-# the same content declaration gives the same root view on every kernel (renames VIEW-CARRIER-EQ)
+# the same content declaration gives the same root view on every kernel
 VIEW-KERNEL-EQ
-# a root's /etc files are written by one set of rules and checked by one function
-ROOT-CHECK
-# boot.json names the default, fallback and trial entries and carries a schema
-ROOT-BOOT-JSON
 # only a confirmed deletion of an instance removes its user data; derived state may be rebuilt by
 # any flow
 SUBOS-USERDATA-DELETE

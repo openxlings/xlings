@@ -51,125 +51,90 @@ evidence = "clauses"
 hosts    = ["windows"]
 
 # Requirements designed and not met yet: what each waits for.
-[[ledger.requirements.waiver]]
-item   = "TK-META"
-reason = "deferred: X1: a case's attributes are mtest's (the program lists them with --list); no registry of xlings' own remains"
-
-[[ledger.requirements.waiver]]
-item   = "F13"
-reason = "deferred: X1: mtest's host requirements (mtest.toml [ci.coverage] hosts) fail a CI job that skips the cases it must run"
-
-[[ledger.requirements.waiver]]
-item   = "VIEW-CARRIER-EQ"
-reason = "deferred: needs a real guest kernel (WSL2 or a VZ VM): hosted runners have no nested virtualization, and the stand-in wsl.exe runs on the host kernel -- it proves routing, not the guest root; tests/e2e/windows_carrier_wsl2_test.ps1 runs it wherever WSL2 exists"
 
 [[ledger.requirements.waiver]]
 item   = "OPENKAL-COEXIST"
-reason = "deferred: evidence, not a product behaviour: the xlings-ci-linux step 'openkal coexistence' builds and runs tools/openkal-coexistence for both targets on every PR; nothing of xlings links openkal yet (part 3 §19, C53)"
+reason = "planned: lands at checkpoint XC8 -- the okb lane runs xlings through openkal beside the native packages it starts"
 
 [[ledger.requirements.waiver]]
 item   = "SCOPE-FOREIGN-RECORD"
-reason = "planned: lands at checkpoint X4a"
+reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
 item   = "SCOPE-TXN-POSTCONDITION"
-reason = "planned: lands at checkpoint X3g"
+reason = "planned: lands at checkpoint XC3"
 
 [[ledger.requirements.waiver]]
 item   = "SCOPE-STORE-HIT-REGISTERS"
-reason = "planned: lands at checkpoint X3g"
+reason = "planned: lands at checkpoint XC3"
 
 [[ledger.requirements.waiver]]
 item   = "SCOPE-VARS"
-reason = "planned: lands at checkpoint X3h"
+reason = "planned: lands at checkpoint XC4"
 
 [[ledger.requirements.waiver]]
 item   = "SCOPE-VARS-PROJECT-INSTALL"
-reason = "planned: lands at checkpoint X3h"
+reason = "planned: lands at checkpoint XC4"
 
 [[ledger.requirements.waiver]]
 item   = "RECORD-IDENTITY-MIGRATION"
-reason = "planned: lands at checkpoint X4a"
+reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
 item   = "LIST-RECORDS"
-reason = "planned: lands at checkpoint X3c"
+reason = "planned: lands at checkpoint XC2"
 
 [[ledger.requirements.waiver]]
 item   = "CAPABILITY-RECORD-CONTRACT"
-reason = "planned: lands at checkpoint X3c"
+reason = "planned: lands at checkpoint XC2"
 
 [[ledger.requirements.waiver]]
 item   = "DOCTOR-SCOPE-REACH"
-reason = "planned: lands at checkpoint X3g"
+reason = "planned: lands at checkpoint XC3"
 
 [[ledger.requirements.waiver]]
 item   = "ENV-SANDBOX-DECLARED"
-reason = "planned: lands at checkpoint X3i"
+reason = "planned: lands at checkpoint XC6"
 
 [[ledger.requirements.waiver]]
 item   = "ENV-SANDBOX-UNAVAILABLE"
-reason = "planned: lands at checkpoint X3i"
+reason = "planned: lands at checkpoint XC6"
 
 [[ledger.requirements.waiver]]
 item   = "RUNNER-SCOPE-CONFIG"
-reason = "planned: lands at checkpoint X4a"
+reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
 item   = "RUNNER-RESOLVE"
-reason = "planned: lands at checkpoint X4a"
+reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
 item   = "FORMAT-FULL-NAME"
-reason = "planned: lands at checkpoint X4a"
-
-[[ledger.requirements.waiver]]
-item   = "PRESENTER-BY-NAME"
-reason = "planned: lands at checkpoint X3a"
-
-[[ledger.requirements.waiver]]
-item   = "PRESENT-KEEPS-PREVIOUS"
-reason = "planned: lands at checkpoint X3a"
-
-[[ledger.requirements.waiver]]
-item   = "DERIVED-REBUILD"
-reason = "planned: lands at checkpoint X3a"
+reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
 item   = "SHARED-FORMAT-SCHEMA"
-reason = "planned: lands at checkpoint X3c"
+reason = "planned: lands at checkpoint XC2"
 
 [[ledger.requirements.waiver]]
 item   = "CAPS-HANDSHAKE"
-reason = "planned: lands at checkpoint X3c"
+reason = "planned: lands at checkpoint XC2"
 
 [[ledger.requirements.waiver]]
 item   = "BROKER-SAME-DECIDE"
-reason = "planned: lands at checkpoint X3b"
+reason = "planned: lands at checkpoint XC5"
 
 [[ledger.requirements.waiver]]
 item   = "ENV-LAYER-ONLY"
-reason = "planned: lands at checkpoint X3d"
+reason = "planned: lands at checkpoint XC6"
 
 [[ledger.requirements.waiver]]
 item   = "FORMAT-NATIVE-REGISTER"
-reason = "planned: lands at checkpoint L2"
+reason = "planned: lands at checkpoint XC7"
 
 [[ledger.requirements.waiver]]
 item   = "VIEW-KERNEL-EQ"
-reason = "planned: lands at checkpoint X3e"
-
-[[ledger.requirements.waiver]]
-item   = "ROOT-CHECK"
-reason = "planned: lands at checkpoint X3b"
-
-[[ledger.requirements.waiver]]
-item   = "ROOT-BOOT-JSON"
-reason = "planned: lands at checkpoint X3b"
-
-[[ledger.requirements.waiver]]
-item   = "SUBOS-USERDATA-DELETE"
-reason = "planned: lands at checkpoint X3b"
+reason = "planned: lands at checkpoint XC5 -- the carriers move to luban with the root tiers (convergence D82), and the requirement with them; its evidence is a guest kernel (WSL 2), which hosted runners do not have"
 
 # The sets CI runs (tests/README.md).
 # The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
@@ -346,7 +311,6 @@ timeout = "30m"   # roots built and booted: minutes, not the default five
 tags = ["suite:distro"]
 # platforms: linux
 
-
 [programs."wsl/wsl_import"]
 command = ["pwsh", "-NoProfile", "-File", "tests/e2e/wsl_import_test.ps1"]
 tags = ["suite:wsl"]
@@ -406,7 +370,7 @@ clauses = ["HOST-DEPS-T0"]
 clauses = ["TOOL-RESOLVE"]
 
 [cases."contract-scripts/test_ci_tests"]
-clauses = ["CI-GATE-GROUP"]
+clauses = ["CI-GATE-GROUP", "F13"]
 
 [cases."wsl/wsl_import"]
 clauses = ["EXPORT-WSL"]

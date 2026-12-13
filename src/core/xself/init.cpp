@@ -2,6 +2,7 @@ module xlings.core.xself.init;
 
 
 import std;
+import xlings.core.view.present;
 import luban.journal;
 import xlings.core.config;
 import xlings.core.view.scope;
@@ -66,7 +67,7 @@ fs::path xlings_binary_in_home(const fs::path& home_dir) {
 bool ensure_system_entry_link(const fs::path& home_dir) {
     if (home_dir.empty()) return false;
     if (!xlings_binary_in_home(home_dir).empty()) return true;
-    if constexpr (!luban::platform::is_posix) return false;
+    if (!luban::platform::on_posix()) return false;
     const auto exe = luban::platform::get_executable_path();
     if (!home::describe_entry(exe, home_dir).system) return false;
     std::error_code ec;
@@ -105,7 +106,7 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
     }
     ec.clear();
 
-    if constexpr (luban::platform::is_posix) {
+    if (luban::platform::on_posix()) {
         // Unix: prefer relative symlink
         auto rel = fs::relative(source, target.parent_path(), ec);
         if (!ec && !rel.empty()) {
@@ -410,7 +411,7 @@ bool ensure_home_layout(const fs::path& home_dir) {
     // SubOS's links): a filesystem without them (FAT, exFAT) is named with
     // what to do, before anything half-works there. Windows' homes use
     // junctions and copies instead.
-    if constexpr (!luban::platform::is_windows) {
+    if (!luban::platform::on_windows()) {
         if (const auto caps = luban::platform::fs_caps(home_dir); caps.measured && !caps.symlinks) {
             log::error("[xlings:self]: {} is on a filesystem without symbolic links ({}); a home needs them -- "
                        "set XLINGS_HOME to a directory on another filesystem",
@@ -696,6 +697,49 @@ ShimSyncSummary sync_shim_tables() {
         xlings_binary_in_home(home).empty() && ensure_system_entry_link(home)) {
         ensure_home_layout(home);
         Config::reload_state();
+    }
+    // Interface B (opensubos §6.2, §6.3): an instance whose owner names a presenter gets each
+    // change as a numbered generation of its content table, presented by the command an installed
+    // package declares for that name. A presenter that fails leaves the previous generation in
+    // effect, and the change fails. A project's scope is always overlay (its directory is not an
+    // instance of the home).
+    if (const auto dir = Config::xvm_artifact_subos_dir();
+        (dir != Config::global_subos_dir() || Config::global_workspace_observed())
+        && dir.parent_path() == luban::subos::HomeView{Config::paths().homeDir}.subos_root()) {
+        const auto home = Config::paths().homeDir;
+        const auto name = dir.filename().string();
+        auto presenter = view::present::presenter_of(home, name);
+        if (!presenter) {
+            summary.root_error = std::format("subos '{}' was not presented: {}", name, presenter.error());
+            log::error("{}", summary.root_error);
+            return summary;
+        }
+        if (*presenter != view::present::kOverlay) {
+            auto command = view::present::command_of(home, *presenter, dir);
+            if (!command) {
+                summary.root_error = std::format("subos '{}' was not presented by '{}': {}", name, *presenter,
+                                                 command.error());
+                log::error("{}", summary.root_error);
+                return summary;
+            }
+            nlohmann::json table = {{"scope", "home:" + name}, {"presenter", *presenter},
+                                    {"programs", nlohmann::json::object()}};
+            const auto db = Config::versions();
+            for (const auto& [target, version] : Config::workspace()) {
+                nlohmann::json entry = {{"version", version}};
+                if (auto info = db.find(target); info != db.end())
+                    if (auto v = info->second.versions.find(version); v != info->second.versions.end())
+                        entry["path"] = v->second.path;
+                table["programs"][target] = std::move(entry);
+            }
+            auto generation = view::present::present(dir, table, *command);
+            if (!generation) {
+                summary.root_error = generation.error();
+                log::error("{}", summary.root_error);
+                return summary;
+            }
+            log::debug("subos '{}': generation {} presented by {}", name, *generation, command->package);
+        }
     }
     // A rootfs SubOS's /usr is derived from the same workspace (design part 2
     // §6): every workspace change gives it a new generation. Before the entry
@@ -1033,7 +1077,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
             log::error("shared entry activation refused: this home's layout is read-only");
             return false;
         }
-        if constexpr (luban::platform::is_posix) {
+        if (luban::platform::on_posix()) {
             const auto home_owner = luban::platform::file_ownership(root);
             const auto entry_owner = luban::platform::file_ownership(entry);
             const auto uid = luban::subos::door::user_ids().uid;
@@ -1071,7 +1115,7 @@ std::string entry_command(const fs::path& home, std::string_view args) {
     if (entry.empty()) entry = home / "bin" / (luban::platform::os_name() == "windows"
                                                    ? "xlings.exe" : "xlings");
     const auto quoted = luban::platform::shell_quote(entry.string());
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_windows()) {
         return std::format("& {} {}", quoted, args);
     } else {
         return std::format("{} {}", quoted, args);
