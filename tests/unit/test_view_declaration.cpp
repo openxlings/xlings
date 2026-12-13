@@ -66,7 +66,7 @@ UTest ViewDeclaration__WhatItCannotReadIsNamedWithItsLine{"ViewDeclaration.WhatI
     refused("[workspace]\nmcpp = \n", "xlings.toml:2");          // not TOML: its line
     refused("\n\ncolour = \"red\"\n", ":3: 'colour' is not a key");  // an unknown key, never ignored
     refused("[isolation]\nnetwork = false\n", "[isolation] is not applied by this xlings");
-    refused("[vars]\nA = \"1\"\n", "[vars] is not applied");
+    refused("[vars]\nA = 1\n", "A is a value, or { prepend = ");
     refused("[workspace]\nnode = { solaris = \"1\" }\n", "node's value is a version, or a table");
     refused("base = 3\n", "base is a home environment's name");
 }};
@@ -120,5 +120,5 @@ UTest ViewDeclaration__EachLayerReadsItsOwnKeys{"ViewDeclaration.EachLayerReadsI
     refused("base = \"none\"\n", Declares::Environment, "base is a project's key");
     refused("[workspace]\nmcpp = \"1\"\n", Declares::Home, "declared per environment, in subos/<name>/xlings.toml");
     refused("project = false\n", Declares::Home, "project is a project's key");
-    refused("[vars]\nA = \"1\"\n", Declares::Environment, "[vars] is not applied");
+    refused("[vars]\nA = \"1\"\n", Declares::Environment, "set with `xlings config --var`; [vars] is a project's");
 }};
