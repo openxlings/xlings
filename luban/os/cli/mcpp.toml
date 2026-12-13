@@ -16,7 +16,6 @@ luban.sha = { path = "../../../base/libs/sha" }
 luban.platform = { path = "../../../base/platform" }
 luban.runtime  = { path = "../../../base/libs/runtime" }
 luban.journal = { path = "../../../base/libs/journal" }
-xlings.subos    = { path = "../../../modules/subos" }
 luban.subos = { path = "../../../base/subos" }   # the SubOS model (D68)
 luban.climodel = { path = "../../../base/libs/climodel" }
 luban.i18n     = { path = "../../../base/libs/i18n" }
