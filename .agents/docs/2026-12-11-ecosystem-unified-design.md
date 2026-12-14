@@ -1,6 +1,6 @@
 # 生态级统一设计：mcpp × openkal × xlings × Luban OS —— 职责划分、作用域与命令的事实、轻量环境、程序格式与运行器、仓库拆分、openkal 格式分发
 
-- 日期：2026-12-11。状态：**实施中**（各仓库的拆分分支 `eco/split`，§26）。补充四（`2026-12-13-ecosystem-convergence-design.md`）给出自下而上的收敛与实施路线，取代 §26.6 的"主线"。
+- 日期：2026-12-11。状态：**实施中**（各仓库的拆分分支 `eco/split`，§26）。补充四（`2026-12-13-ecosystem-convergence-design.md`）给出自下而上的收敛与实施路线，取代 §26.6 的"主线"。补充五（`2026-12-14-version-graph-and-native-entry-design.md`）给出版本拓扑与原生入口；补充六（`2026-12-14-subos-service-and-layering-design.md`）给出 SubOS 服务、术语与分层，并修订补充四的 D82。
 - 决定见 §20：R1 到 R10、D1 到 D21、D25、D26 已定；D22 到 D24 是随本文评审的建议；D27 到 D30（分层与责任归属：
   进程、终端、设备与 GPU）在子设计 `2026-12-11-openkal-layered-architecture-design.md`；各层之间的连接方式（被授予的
   端点与有版本的协议、携带句柄的通道、openkal 不命名环境的种类、全程序的停止字、沉淀到 `mcpplibs.os` 的通用能力，以及按
