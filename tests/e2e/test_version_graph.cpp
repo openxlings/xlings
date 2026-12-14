@@ -233,8 +233,10 @@ E2E VersionGraph__AProgramRunsOnTheVersionItIsBoundToWhateverPathTheCallerHas{"V
     const auto inherited = run(s->home.dir().string() + "/subos/default/bin:" + std::string(std::getenv("PATH") ? std::getenv("PATH") : "/usr/bin:/bin"));
     expect(eq(inherited.exit_code, 0)) << inherited.transcript();
     expect(eq(inherited.out, "dep 2.0.0\n")) << inherited.transcript();
-    // A PATH reset to the system's finds the same version: it is not the caller's to decide.
-    const auto reset = run("/usr/bin:/bin");
+    // A PATH reset to the system's finds the same version: it is not the caller's to decide. (A
+    // program started through an ok package needs its runner to be found, which is the lane's.)
+    const auto* runner = std::getenv("XLINGS_TEST_RUNNER_DIR");
+    const auto reset = run(std::string("/usr/bin:/bin") + (runner && *runner ? std::string(":") + runner : std::string()));
     expect(eq(reset.out, "dep 2.0.0\n")) << reset.transcript();
     // And the scope itself has 4.0.0.
     const auto direct = s->home.xlings({"use", "dep"});
