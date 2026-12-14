@@ -382,8 +382,8 @@ XC8 并行；D1 在 libxpkg 发布之后独立进行。
 | G1 | 部分 | 图由各载荷的 `.xlings-resolution.json`（现记录每条边的 `bind`）按需扫描读出（`xlings.core.xvm.graph`）；不持久化索引，也没有格式步骤 `version-graph`（没有需要迁移的状态：旧记录读作 `bound`）。持久化索引在 V40 的测量说明需要时加入 |
 | G2 | 部分 | `use` 的检查（E5）、提示码 `xvm.use_breaks_dependent`、`--force`、`info` 的 `(follow)` 标注、版本自带 `deps` 的解析（resolver）、`self doctor` 的检查（`FollowOutsideRange`：一个跟随程序的版本，在程序于范围之外活动时报告，并给出回答它的 `use`）已完成；绑定视图、`[bindings]` 翻转、store GC 的根尚未实现 |
 | N1、N2、N3 | 未实现 | shim 记录、原生入口（libokrun）与单文件（`.incbin`）依赖 V42 到 V45 的结论与原生入口的新程序，留给下一轮；E8、E9 的决定不变 |
-| R1 | 部分 | 版本 `2026.12.14.1`；发布物增加一个所有系统共用的压缩包 `xlings-<版本>-okb.tar.gz`（ok 包：两种架构的镜像，加四个系统的宿主之门），由 okrun 运行；`release.yml` 的 `channel`（release、prerelease、draft）使候选在草稿发布上验证，只有 release 才发布索引与镜像 |
-| XC8 | 进行中 | Windows 上的 ok 包通道（okrun 运行映像，整套 e2e）逐层暴露映像侧的缺口：openkal-llvm-runtime 0.22.1（`\` 在卷名之下是分隔符）与 0.22.2（规范形的根目录写作 `/`）、解包（E16）、shell 与引用随运行所在的系统而非构建（base `luban.platform`）；通道现在通过，仅排除三个用例：`gap:okb-windows-shim`（两个；Windows 上的 shim 是启动器的副本）等原生入口（N2），`gap:okb-windows-cmdline`（一个；映像以参数向量启动程序，到不了 `cmd.exe /s /c "…"` 的单行命令）等 kal 的启动接口接受一整行命令 |
+| R1 | 完成（发布待合入） | 版本 `2026.12.14.1`；发布物增加一个所有系统共用的压缩包 `xlings-<版本>-okb.tar.gz`（ok 包：两种架构的镜像，加四个系统的宿主之门），由 okrun 运行；`release.yml` 的 `channel`（release、prerelease、draft）使候选在草稿发布上验证，只有 release 才发布索引与镜像；在本 PR 的头上以 `channel=draft` 运行 `release.yml`：四个系统的候选与 ok 包的冒烟全部通过，草稿发布 v2026.12.14.1 含五个归档与校验和，索引与镜像两个任务按设计跳过 |
+| XC8 | 完成（除所标的三个用例） | Windows 上的 ok 包通道（okrun 运行映像，整套 e2e）逐层暴露映像侧的缺口：openkal-llvm-runtime 0.22.1（`\` 在卷名之下是分隔符）与 0.22.2（规范形的根目录写作 `/`）、解包（E16）、shell 与引用随运行所在的系统而非构建（base `luban.platform`）；通道现在通过，仅排除三个用例：`gap:okb-windows-shim`（两个；Windows 上的 shim 是启动器的副本）等原生入口（N2），`gap:okb-windows-cmdline`（一个；映像以参数向量启动程序，到不了 `cmd.exe /s /c "…"` 的单行命令）等 kal 的启动接口接受一整行命令 |
 | D1 | 部分 | xim-pkgindex 的配方指南（英文与中文）已写入约束文法、版本自己的 `deps`、`bind`、`elf` 模块与调用 patchelf 的配方的处理（xim-pkgindex#2114）；索引 CI 启用新的检查规则、各配方改用 `elf.edit` 等索引的客户端下限升到 2026.12.14.1 之后进行 |
 | L1 | 未实现 | 依赖 R1 之后的合入：xlings 侧删除根会话的组装；补丁保存在评审记录中 |
 
