@@ -412,10 +412,10 @@ extract_archive_detailed(const std::filesystem::path& archive,
     ::archive_read_support_filter_all(src);
     ::archive_read_support_format_all(src);
     ::archive_read_set_format_option(src, "zip", "hdrcharset", "UTF-8");
-    // Under an image, a destination that begins with a volume is walked by xlings: libarchive's own
-    // walk would look `C:` up as a name and stop (design 2026-12-14, E16).
-    bool ownLinkWalk = options.linkWalk == ExtractOptions::LinkWalk::Own;
-    if constexpr (mcpplibs::os::is_image) ownLinkWalk = ownLinkWalk || canonicalDest.has_root_name();
+    // A destination that begins with a volume is walked by xlings (design 2026-12-14, E16): under an
+    // image libarchive's walk would look `C:` up as a name and stop, and its writer for Windows
+    // writes a member through a link it made, whatever the flag says.
+    const bool ownLinkWalk = options.linkWalk == ExtractOptions::LinkWalk::Own || canonicalDest.has_root_name();
     ::archive_write_disk_set_options(dst, ownLinkWalk ? (detail_::kWriteFlags & ~ARCHIVE_EXTRACT_SECURE_SYMLINKS)
                                                       : detail_::kWriteFlags);
 

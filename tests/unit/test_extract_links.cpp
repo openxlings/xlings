@@ -129,8 +129,9 @@ UTest ExtractLinks__FileLinkCopiesRequireAnArchivedRegularFile{"ExtractLinks.Fil
 }};
 
 // The walk of the links above a member: libarchive's, and xlings' where the destination begins with
-// a volume (an image on Windows, where libarchive would look `C:` up as a name). Both are asked for
-// here on one system, and both must leave the same tree and refuse the same member.
+// a volume (Windows: under an image libarchive would look `C:` up as a name, and its writer for
+// Windows writes through a link whatever the flag says). Both are asked for here on one system, and
+// both must leave the same tree and refuse the same member.
 UTest ExtractLinks__NoMemberIsWrittenThroughALinkWhoeverWalksThePath{"ExtractLinks.NoMemberIsWrittenThroughALinkWhoeverWalksThePath", tag{"area:xim"}, clause{"EXTRACT-NO-THROUGH-LINK"}, [] {
     using Walk = xlings::xim::ExtractOptions::LinkWalk;
     for (const auto walk : {Walk::Auto, Walk::Own}) {

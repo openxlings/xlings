@@ -40,8 +40,9 @@ struct ExtractOptions {
     HardLinks hardLinks { HardLinks::Auto };
     // Who sees to it that no directory above a member is a link. Auto: libarchive, whose writer
     // looks each name of a member's path up in turn -- except where the destination begins with a
-    // volume (an image on Windows), where its first name would be `C:`, which that system cannot
-    // hold, and the walk down from the destination is xlings'. Own asks for xlings' walk anywhere.
+    // volume (Windows, native or an image): an image's first name would be `C:`, which that system
+    // cannot hold, and the writer for Windows writes through a link whatever the flag says. There
+    // the walk down from the destination is xlings'. Own asks for it anywhere.
     enum class LinkWalk { Auto, Own };
     LinkWalk linkWalk { LinkWalk::Auto };
     // Package installation may copy regular-file targets when the destination
