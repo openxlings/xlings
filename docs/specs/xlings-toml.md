@@ -11,15 +11,16 @@
 
 ## Overview
 
-One file describes one environment. Two files, two authors, the same at every layer:
+One file describes one environment. Three files, three authors, the same at every layer:
 
 | File | Written by | Where |
 |---|---|---|
 | `xlings.toml` | a person, an agent drafting for one, and `xlings install` and `remove` for the `[dependencies]` they change | a project's root (its presence makes the directory a project); the home's file `$XLINGS_HOME/xlings.toml` and a home environment `$XLINGS_HOME/subos/<n>/xlings.toml` (both optional) |
+| [`xlings.lock`](xlings-lock.md) | commands | beside the declaration: what it resolved to on each platform |
 | `.xlings.json` | commands | each environment's state directory: selections and records ([`.xlings.json`](xlings-json.md)) |
 
-The declaration is the intent and the state the result. `xlings.toml` goes into version control with the
-project; `.xlings/` does not.
+The declaration is the intent, the lock the resolution and the state the result. `xlings.toml` and `xlings.lock`
+go into version control with the project; `.xlings/` does not.
 
 ## The vocabulary
 
@@ -171,6 +172,15 @@ goes, so a setting never travels with a repository.
 | `tui` | `tui` | the tui front end's settings |
 | `resource_servers` | `XLINGS_RES` | resource servers, same forms |
 | `default_index` | `xim` | where the default index comes from |
+
+### Commands write `[dependencies]`
+
+| Clause | Text | Case |
+|---|---|---|
+| XT-36 | `install <package>[@<constraint>]` adds an entry to `[dependencies]` of the environment it acts on and `remove <package>` deletes it: a project's `xlings.toml`; with `-g`, the shell's home environment's; with `--subos <n>`, that environment's; outside a project, the shell's home environment's. The file is made, holding only `[dependencies]`, when it is absent. A constraint typed after `@` is written as typed; with none, the exact version the install resolved to. A package already declared and named again without a version is installed as its declaration says and its entry is left as it is. A package named twice in one command is declared as the first version named. Only the packages the command names are written, never their dependencies (those are in the lock) | `SCOPE-DECLARATION-EDIT` |
+| XT-37 | The write keeps every other byte of the file: comments, order, quoting, blank lines and line ending. It reads the result again, and writes nothing unless that says what the file said before with exactly that entry changed. An entry declared by platform (`node = { linux = … }`) is not replaced by a command: `scope.declaration_not_writable` says the line to write by hand. The writer is checked before anything is installed: a file or directory that cannot be written stops the command with the way `--no-declare` | `SCOPE-DECLARATION-EDIT` |
+| XT-38 | `--no-declare` installs or removes without writing the declaration or the lock. `remove` of one version, or of one package from every environment, leaves the declaration as it is; `remove` of a whole package from its environment takes the entry out | `SCOPE-DECLARATION-EDIT` |
+| XT-39 | The words a command says about where it acted come from the scope it acted on and are said only when they tell a person something he did not type: `in project <name>`; `in home environment <n>, not in this project` for `-g` in a project; `in home environment <n>` for `--subos`; `in the system layer` for `--system`; nothing outside a project when no option names the scope. One line says the file written (`declared in xlings.toml`), and with `-v` the lock (`locked in xlings.lock +4`). The words never include "global" or a statement that there is no project. An agent's text and the interface carry the scope, the declared entries and the lock as fields, always | `SCOPE-DECLARATION-EDIT` |
 
 ### Programs the declaration does not name
 

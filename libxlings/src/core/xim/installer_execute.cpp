@@ -239,6 +239,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     log::debug("installer: {} node(s) in plan, dataDir={}", plan.nodes.size(), dataDir.string());
     std::vector<DownloadTask> dlTasks;
     std::unordered_set<std::string> plannedDownloads;
+    // The checksum each downloaded archive was checked against (the recipe's), kept in the payload's install record.
+    std::unordered_map<std::string, std::string> archiveSha256;
     // Nodes a gate below refused. Phase 2 walks plan.nodes again and is
     // otherwise unaware of anything decided here, so `continue` alone
     // only skips the download -- the package still runs install() and
@@ -338,6 +340,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             continue;
         }
         plannedDownloads.insert((*archive)->name);
+        archiveSha256[(*archive)->name] = (*archive)->sha256;
         if (const auto spec = mcpplibs::xpkg::spec_number(pkg->spec); spec && *spec >= 3) {
             const auto resolved = mcpplibs::xpkg::resolve_resource(pkg->xpm, {
                 .name = node.name, .version = node.version,
@@ -1520,7 +1523,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
 
         if (!readOnlyPayload && node.pkgType != 3 /* Config */
             && (!payloadInstalled || reconfig || node.migrateRecord)) {
-            if (auto evidence = detail_::save_resolution_(node, ctx); !evidence) {
+            const auto sha = archiveSha256.find(detail_::plan_key_(node));
+            if (auto evidence = detail_::save_resolution_(node, ctx, sha == archiveSha256.end() ? std::string() : sha->second); !evidence) {
                 log::error("failed to record resolution for {}: {}", node.name, evidence.error());
                 write_payload_failure_marker(ctx.install_dir, node.version, evidence.error());
                 if (onStatus) {

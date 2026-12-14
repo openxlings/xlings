@@ -18,7 +18,7 @@ environment sees. [03](03-packages-and-versions.md)
 
 ```toml
 # xlings.toml
-[workspace]
+[dependencies]
 xmake = "3.0.7"
 gcc   = { linux = "16.1.0" }
 llvm  = { macosx = "20.1.7" }

@@ -134,7 +134,7 @@ restore_scenario() {
   local scenario_dir="$1"
   local home_dir="$2"
   local backup_file="$3"
-  rm -rf "$home_dir" "$scenario_dir/.xlings" "$scenario_dir/xlings.toml"
+  rm -rf "$home_dir" "$scenario_dir/.xlings" "$scenario_dir/xlings.toml" "$scenario_dir/xlings.lock"
   if [[ -f "$backup_file" ]]; then
     cp "$backup_file" "$scenario_dir/.xlings.json"
     rm -f "$backup_file"

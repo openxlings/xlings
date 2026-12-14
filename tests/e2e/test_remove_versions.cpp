@@ -140,7 +140,7 @@ E2E RemoveVersions__OlderThanRemovesWhatNothingUsesAndSaysWhatStays{"RemoveVersi
         write_pkg(repo, "tool", {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}, false);
     });
     for (const auto* v : {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}) {
-        auto r = home.xlings({"install", std::format("fixture:tool@{}", v), "-y"});
+        auto r = home.xlings({"install", std::format("fixture:tool@{}", v), "-y", "--no-declare"});
         expect(fatal(eq(r.exit_code, 0))) << v << "\n" << r.transcript();
     }
     expect(fatal(eq(home.xlings({"use", "tool", "1.1.0"}).exit_code, 0)));
@@ -181,7 +181,7 @@ E2E RemoveVersions__UnusedRemovesEveryVersionNothingUses{"RemoveVersions.UnusedR
         write_pkg(repo, "tool", {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}, false);
     });
     for (const auto* v : {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}) {
-        auto r = home.xlings({"install", std::format("fixture:tool@{}", v), "-y"});
+        auto r = home.xlings({"install", std::format("fixture:tool@{}", v), "-y", "--no-declare"});
         expect(fatal(eq(r.exit_code, 0))) << v << "\n" << r.transcript();
     }
     expect(fatal(eq(home.xlings({"use", "tool", "1.1.0"}).exit_code, 0)));
@@ -229,7 +229,7 @@ E2E RemoveVersions__OlderThanForgetsAGoneProjectAndStopsOnAnUnreadableOne{"Remov
         write_pkg(repo, "tool", {"1.0.0", "2.0.0"}, false);
     });
     for (const auto* v : {"1.0.0", "2.0.0"}) {
-        auto r = home.xlings({"install", std::format("fixture:tool@{}", v), "-y"});
+        auto r = home.xlings({"install", std::format("fixture:tool@{}", v), "-y", "--no-declare"});
         expect(fatal(eq(r.exit_code, 0))) << v << "\n" << r.transcript();
     }
     expect(fatal(eq(home.xlings({"use", "tool", "2.0.0"}).exit_code, 0)));

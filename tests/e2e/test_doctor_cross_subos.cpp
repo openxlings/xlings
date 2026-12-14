@@ -88,7 +88,7 @@ E2E DoctorCrossSubos__AFindingOfAnotherSubosIsRepairedThere{"DoctorCrossSubos.AF
 // (no `--subos -bad`), reported as not run, the fix fails, verifiedBy is not written.
 E2E DoctorCrossSubos__ASubosNamedNoSafeTokenIsNeverRun{"DoctorCrossSubos.ASubosNamedNoSafeTokenIsNeverRun", tag{"area:self"}, clause{"DOCTOR-CROSS-SUBOS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("doctor-cross-subos-unsafe", {{"xsf-plain", hc::recipe(xsf())}});
-    expect(fatal(eq(hc::in(home, "default", {"install", "xsf-plain@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(hc::in(home, "default", {"install", "xsf-plain@1.0.0", "-y", "--no-declare"}).exit_code, 0)));
     hc::edit_workspace(home, "default", [](Json& ws) { ws.erase("xsf-plain"); });
     fs::remove_all(payload(home, "1.0.0"));
     tk::write_file(home.dir() / "subos" / "-bad" / ".xlings.json", R"({ "workspace": { "xsf-plain": "1.0.0" } })");

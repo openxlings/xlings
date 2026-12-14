@@ -11,11 +11,15 @@ import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
 import luban.platform;
+import luban.platform.target;
+import luban.journal;
+import luban.sha.sha256;
 import xlings.core.subos.root;
 import luban.subos.roles;
 import luban.subos.home_view;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
+import xlings.ui;
 
 namespace xlings::cli {
 
@@ -201,6 +205,535 @@ void bring_project_forward_() {
         .source  = Config::display_path(toml),
         .facts   = { { ".xlings.json", "no longer read; delete it once nobody on the project uses an older xlings" } },
     });
+}
+
+}  // namespace xlings::cli
+
+// ─── What install and remove write into the declaration and the lock ──────────────────────────
+// (design 2026-12-15 D117, D118, D119: the environment's file is the intent a command adds to and takes
+// from; the lock beside it is the resolution; the words that say where the command acted are said once.)
+
+namespace xlings::cli {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// `fixture:tool@^1` as its parts; the constraint empty when none was typed.
+struct Spelled {
+    std::string ns;
+    std::string name;
+    std::string constraint;
+};
+
+Spelled spelled_(std::string_view request) {
+    Spelled s;
+    const auto at = request.find('@');
+    if (at != std::string_view::npos) {
+        s.constraint = std::string(request.substr(at + 1));
+        request = request.substr(0, at);
+    }
+    const auto colon = request.find(':');
+    if (colon != std::string_view::npos) {
+        s.ns = std::string(request.substr(0, colon));
+        request = request.substr(colon + 1);
+    }
+    s.name = std::string(request);
+    return s;
+}
+
+// The key of `[dependencies]` for a package, and the other spelling of the same one.
+struct Key {
+    std::string spelling;
+    std::vector<std::string> aliases;
+};
+
+Key key_of_(std::string_view ns, std::string_view name) {
+    const bool plain = ns.empty() || ns == view::lock::kDefaultIndex;
+    if (plain) return {std::string(name), {std::format("{}:{}", view::lock::kDefaultIndex, name)}};
+    return {std::format("{}:{}", ns, name), {}};
+}
+
+std::string read_text_(const fs::path& file) {
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec)) return {};
+    try {
+        return luban::platform::read_file_to_string(file.string());
+    } catch (...) {
+        return {};
+    }
+}
+
+// The file as a person reads it in a line: a project's relative to its root, an environment's to the home.
+std::string shown_(const Declaring& d) {
+    if (d.project) return d.file.filename().string();
+    std::error_code ec;
+    const auto rel = d.file.lexically_normal().lexically_relative(Config::paths().homeDir.lexically_normal());
+    return rel.empty() || *rel.begin() == ".." ? d.file.string() : rel.generic_string();
+}
+
+nlohmann::json scope_json_(const Declaring& d) {
+    return {{"kind", d.project ? "project" : "subos"}, {"name", d.name}, {"label", d.label}};
+}
+
+// The install record of a payload: `ns:name@version`, its checksum and the payloads it needs.
+std::optional<nlohmann::json> record_of_(const fs::path& payload) {
+    try {
+        auto j = nlohmann::json::parse(luban::platform::read_file_to_string((payload / ".xlings-resolution.json").string()), nullptr, false);
+        if (j.is_object() && j.contains("package") && j["package"].is_string()) return j;
+    } catch (...) {
+    }
+    return std::nullopt;
+}
+
+std::pair<std::string, std::string> id_and_version_(const std::string& identity) {
+    const auto at = identity.rfind('@');
+    return at == std::string::npos ? std::pair{identity, std::string()} : std::pair{identity.substr(0, at), identity.substr(at + 1)};
+}
+
+// The nodes a declared package's install reached, from the records the installs wrote: itself first, then each
+// payload it needs, to the end.
+std::vector<view::lock::Node> closure_of_(const fs::path& payload, const IndexOf& index_of) {
+    std::vector<view::lock::Node> out;
+    std::set<fs::path> seen;
+    std::deque<fs::path> queue{payload};
+    while (!queue.empty()) {
+        const auto dir = queue.front();
+        queue.pop_front();
+        std::error_code ec;
+        if (!seen.insert(fs::weakly_canonical(dir, ec)).second) continue;
+        const auto record = record_of_(dir);
+        if (!record) continue;
+        auto [id, version] = id_and_version_((*record)["package"].get<std::string>());
+        view::lock::Node node{.id = id, .version = version, .sha256 = record->value("sha256", std::string())};
+        const auto colon = id.find(':');
+        node.index = index_of(colon == std::string::npos ? std::string(view::lock::kDefaultIndex) : id.substr(0, colon));
+        if (const auto deps = record->find("deps"); deps != record->end() && deps->is_array())
+            for (const auto& dep : *deps) {
+                if (!dep.is_object()) continue;
+                const fs::path at = dep.value("install_dir", std::string());
+                std::string depId = dep.value("name", std::string());
+                if (const auto r = record_of_(at)) depId = id_and_version_((*r)["package"].get<std::string>()).first;
+                if (!depId.empty()) node.deps.push_back(depId);
+                if (!at.empty()) queue.push_back(at);
+            }
+        out.push_back(std::move(node));
+    }
+    return out;
+}
+
+// The packages a declaration names, for the lock: their keys, and their constraints on this platform.
+std::vector<view::lock::Declared> declared_of_(const nlohmann::json& workspace, const std::string& platform) {
+    std::vector<view::lock::Declared> out;
+    if (!workspace.is_object()) return out;
+    const auto os = platform.substr(0, platform.find('-'));
+    for (auto it = workspace.begin(); it != workspace.end(); ++it) {
+        std::string constraint;
+        if (it->is_string()) constraint = it->get<std::string>();
+        else if (it->is_object()) {
+            if (const auto p = it->find(os); p != it->end() && p->is_string()) constraint = p->get<std::string>();
+            else if (const auto d = it->find("default"); d != it->end() && d->is_string()) constraint = d->get<std::string>();
+            else continue;   // no constraint on this platform: not declared here
+        }
+        out.push_back({it.key(), constraint});
+    }
+    return out;
+}
+
+std::vector<std::string> ids_of_(std::span<const view::lock::Declared> declared) {
+    std::vector<std::string> out;
+    for (const auto& d : declared) out.push_back(d.key);
+    return out;
+}
+
+// The declared packages of a file as its text says now.
+std::vector<view::lock::Declared> declared_in_(const Declaring& d, const std::string& platform) {
+    std::error_code ec;
+    if (!fs::is_regular_file(d.file, ec)) return {};
+    auto read = view::read(d.file, d.project ? view::Declares::Project : view::Declares::Environment);
+    if (!read) return {};
+    return declared_of_(read->settings.value("workspace", nlohmann::json::object()), platform);
+}
+
+int refuse_write_(const Declaring& d, std::string why, std::vector<diag::Action> ways, bool installed) {
+    diag::emit({
+        .code    = "scope.declaration_not_writable",
+        .summary = installed ? std::format("{} was not written, though the packages are installed", shown_(d))
+                             : std::format("{} cannot be written, so nothing was installed", shown_(d)),
+        .source  = Config::display_path(d.file),
+        .facts   = { { "why", std::move(why) } },
+        .actions = std::move(ways),
+        .nothingChanged = !installed,
+    });
+    return 1;
+}
+
+// Rows of `declared` that the lock must hold: the closure of each, from its payload.
+void record_closures_(view::lock::Lock& lock, const Declaring& d, std::span<const InstalledTarget> installed,
+                      const IndexOf& index_of, std::span<const std::string> declared) {
+    for (const auto& t : installed) {
+        if (t.status == "failed" || t.payload.empty()) continue;
+        const auto nodes = closure_of_(t.payload, index_of);
+        if (nodes.empty()) continue;
+        view::lock::record(lock, d.platform, nodes, declared);
+    }
+}
+
+}  // namespace
+
+Declaring declaring_(bool global, const std::string& subos, bool no_declare, bool system) {
+    Declaring d;
+    d.platform = luban::platform::host().str();
+    if (system) {
+        d.label = "the system layer";
+        d.phrase = "in the system layer";
+        return d;
+    }
+    const bool project_here = Config::has_project_config();
+    const bool in_project = project_here && !global && (subos.empty() || Config::names_project_subos(subos));
+    if (in_project) {
+        d.project = true;
+        const auto& stated = Config::project_name();
+        d.name = stated.empty() ? Config::project_dir().filename().string() : stated;
+        d.file = view::ProjectPlace{Config::project_dir()}.declaration();
+        d.label = "project " + d.name;
+        d.phrase = "in project " + d.name;
+    } else {
+        const auto dir = !subos.empty() ? luban::subos::HomeView{Config::paths().homeDir}.instance(subos) : Config::global_subos_dir();
+        d.name = dir.filename().string();
+        d.file = view::environment_declaration(dir);
+        d.label = "home environment " + d.name;
+        if (!subos.empty()) d.phrase = "in home environment " + d.name;
+        else if (global) d.phrase = "in home environment " + d.name + (project_here ? ", not in this project" : "");
+    }
+    d.lock = d.file.parent_path() / "xlings.lock";
+    d.active = !no_declare;
+    if (no_declare && !d.phrase.empty()) d.phrase += " (not declared)";
+    else if (no_declare) d.phrase = "(not declared)";
+    return d;
+}
+
+Declaring declaring_project_(const std::filesystem::path& root, bool no_declare) {
+    Declaring d;
+    d.platform = luban::platform::host().str();
+    d.project = true;
+    d.name = root.filename().string();
+    if (Config::has_project_config() && Config::project_dir() == root && !Config::project_name().empty()) d.name = Config::project_name();
+    d.file = view::ProjectPlace{root}.declaration();
+    d.lock = d.file.parent_path() / "xlings.lock";
+    d.label = "project " + d.name;
+    d.phrase = "in project " + d.name;
+    d.active = !no_declare;
+    if (no_declare) d.phrase += " (not declared)";
+    return d;
+}
+
+int declaration_writable_(const Declaring& d, std::span<const std::string> targets) {
+    if (!d.active) return -1;
+    std::error_code ec;
+    // An environment that is not there is the install's to refuse (xim.subos_absent), not this check's.
+    if (!fs::is_directory(d.file.parent_path(), ec)) return -1;
+    std::string joined;
+    for (const auto& t : targets) joined += (joined.empty() ? "" : " ") + t;
+    const std::vector<diag::Action> ways{{ "install it without declaring it", "xlings install --no-declare " + joined }};
+    if (fs::exists(d.file, ec)) {
+        std::ofstream probe(d.file, std::ios::app);
+        if (!probe) return refuse_write_(d, "the file is read-only", ways, false);
+        return -1;
+    }
+    // A file to be made: its directory takes a new one.
+    const auto dir = d.file.parent_path();
+    const auto probe = dir / ".xlings-write-probe";
+    {
+        std::ofstream out(probe);
+        if (!out) return refuse_write_(d, std::format("{} is not writable", Config::display_path(dir)), ways, false);
+    }
+    fs::remove(probe, ec);
+    return -1;
+}
+
+std::map<std::string, std::string> lock_pins_(const Declaring& d, std::string_view unpin) {
+    if (!d.active) return {};
+    auto lock = view::lock::read(d.lock);
+    if (!lock) return {};
+    // An update moves a package and what only it needs: those versions are not kept.
+    if (!unpin.empty()) {
+        const auto gone = view::lock::normalize(unpin);
+        std::erase_if(lock->rows, [&](const view::lock::Row& r) {
+            return view::lock::normalize(r.id) == gone
+                || (r.dependency_of.size() == 1 && view::lock::normalize(r.dependency_of.front()) == gone);
+        });
+    }
+    return view::lock::pins(*lock, d.platform);
+}
+
+std::optional<std::string> declared_constraint_(const Declaring& d, std::string_view package) {
+    const auto spelled = spelled_(package);
+    const auto want = view::lock::normalize(key_of_(spelled.ns, spelled.name).spelling);
+    for (const auto& declared : declared_in_(d, d.platform))
+        if (view::lock::normalize(declared.key) == want && !declared.constraint.empty()) return declared.constraint;
+    return std::nullopt;
+}
+
+nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> installed, const IndexOf& index_of,
+                        bool verbose, bool edit_declaration, int* rc) {
+    *rc = 0;
+    nlohmann::json record{{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}};
+    if (!d.active) return record;
+    // A legacy project is brought forward first: the file this writes is the one it converted.
+    std::string text = read_text_(d.file);
+    const bool existed = fs::exists(d.file);
+    auto entries = nlohmann::json::array();
+    bool changed = false;
+    std::set<std::string> written;
+    for (const auto& t : installed) {
+        if (t.status == "failed" || !edit_declaration) continue;
+        const auto spelled = spelled_(t.request);
+        const auto key = key_of_(spelled.ns.empty() ? t.ns : spelled.ns, t.name.empty() ? spelled.name : t.name);
+        if (!written.insert(key.spelling).second) continue;   // named twice: the first version named stands
+        // What the person typed is what is written: a constraint as typed, else the exact version resolved.
+        const auto typed = !spelled.constraint.empty() && view::valid_constraint(spelled.constraint);
+        const auto value = typed ? spelled.constraint : t.version;
+        auto edited = view::edit::apply(text, {.kind = view::edit::Change::Kind::Set, .key = key.spelling, .aliases = key.aliases, .value = value});
+        if (!edited) {
+            *rc = refuse_write_(d, edited.error(), {}, true);
+            return nullptr;
+        }
+        const auto kind = edited->outcome.kind;
+        if (kind != view::edit::Outcome::Kind::Unchanged) changed = true;
+        text = std::move(edited->text);
+        entries.push_back({{"file", shown_(d)}, {"key", key.spelling}, {"value", value},
+                           {"change", kind == view::edit::Outcome::Kind::Added      ? "add"
+                                      : kind == view::edit::Outcome::Kind::Replaced ? "set"
+                                                                                    : "none"},
+                           {"before", edited->outcome.before}});
+    }
+    if (changed) {
+        std::error_code ec;
+        const auto was = read_text_(d.file);
+        fs::create_directories(d.file.parent_path(), ec);
+        try {
+            luban::platform::write_file_atomic(d.file.string(), text);
+        } catch (const std::exception& e) {
+            *rc = refuse_write_(d, e.what(), {}, true);
+            return nullptr;
+        }
+        // The file a command wrote is an operation's line: what changed, from what, to what (design 2026-12-15 D129).
+        for (const auto& e : entries)
+            if (e.value("change", "") != "none")
+                luban::journal::ops::event("declaration", {{"file", Config::display_path(d.file)}, {"scope", d.label},
+                                                           {"change", e.value("change", "")}, {"key", e.value("key", "")},
+                                                           {"before", e.value("before", "")}, {"after", e.value("value", "")},
+                                                           {"sha256_before", luban::sha256::hex(was)}, {"sha256_after", luban::sha256::hex(text)}});
+    }
+    // What was resolved, for each package the command named (design 2026-12-15 D129).
+    for (const auto& t : installed) {
+        if (t.status == "failed") continue;
+        const auto spelled = spelled_(t.request);
+        luban::journal::ops::event("resolution", {{"package", (t.ns.empty() ? "" : t.ns + ":") + t.name}, {"constraint", spelled.constraint},
+                                                  {"version", t.version}, {"index", index_of(t.ns.empty() ? std::string(view::lock::kDefaultIndex) : t.ns)},
+                                                  {"status", t.status}});
+    }
+    record["declared"] = entries;   // empty: the declaration was not touched (the packages were already declared)
+
+    // The lock: the closure of each declared package, on this platform.
+    const bool lockExisted = fs::exists(d.lock);
+    auto lock = view::lock::read(d.lock);
+    if (!lock) {
+        // warn-ok: the lock is derived; it is said, and the command's own work stands
+        log::warn("{}", lock.error());
+        return record;
+    }
+    const auto before = *lock;
+    const auto declared = declared_in_(d, d.platform);
+    auto ids = ids_of_(declared);
+    record_closures_(*lock, d, installed, index_of, ids);
+    const auto delta = view::lock::diff(before, *lock);
+    const auto wrote = view::lock::write(d.lock, *lock);
+    if (!wrote) {
+        // warn-ok: the lock is derived; it is said, and the command's own work stands
+        log::warn("{}", wrote.error());
+        return record;
+    }
+    if (*wrote) {
+        record["lock"] = {{"file", d.lock.filename().string()}, {"added", delta.added}, {"removed", delta.removed}, {"changed", delta.changed}};
+        luban::journal::ops::event("lock", {{"file", Config::display_path(d.lock)}, {"added", delta.added}, {"removed", delta.removed},
+                                            {"changed", delta.changed}, {"reason", edit_declaration ? "install" : "install-from-declaration"}});
+        // The lock is made once, and the file is to be committed with the declaration (Diagnostics: a Note).
+        if (!lockExisted && d.project)
+            diag::emit({
+                .level   = diag::Level::Note,
+                .code    = "scope.lock_created",
+                .summary = std::format("{} is written: commit it with {}", d.lock.filename().string(), shown_(d)),
+                .source  = Config::display_path(d.lock),
+            });
+    }
+    // The lines a person reads: the file written, and with -v the lock.
+    const bool wroteDeclaration = std::ranges::any_of(entries, [](const nlohmann::json& e) { return e.value("change", "") != "none"; });
+    if (wroteDeclaration) ui::print_note("declared in " + shown_(d));
+    if (verbose && record["lock"].is_object())
+        ui::print_note(std::format("locked in {}{}{}{}", d.lock.filename().string(),
+                             delta.added ? std::format(" +{}", delta.added) : "",
+                             delta.removed ? std::format(" -{}", delta.removed) : "",
+                             delta.changed ? std::format(" ~{}", delta.changed) : ""));
+    return record;
+}
+
+
+nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool verbose, int* rc) {
+    *rc = 0;
+    nlohmann::json record{{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}};
+    if (!d.active) return record;
+    const auto spelled = spelled_(package);
+    const auto key = key_of_(spelled.ns, spelled.name);
+    const auto text = read_text_(d.file);
+    if (text.empty()) return record;
+    auto edited = view::edit::apply(text, {.kind = view::edit::Change::Kind::Remove, .key = key.spelling, .aliases = key.aliases});
+    if (!edited) {
+        *rc = refuse_write_(d, edited.error(), {}, true);
+        return nullptr;
+    }
+    if (edited->text == text) return record;   // it declared nothing of this package
+    try {
+        luban::platform::write_file_atomic(d.file.string(), edited->text);
+    } catch (const std::exception& e) {
+        *rc = refuse_write_(d, e.what(), {}, true);
+        return nullptr;
+    }
+    luban::journal::ops::event("declaration", {{"file", Config::display_path(d.file)}, {"scope", d.label}, {"change", "remove"},
+                                               {"key", key.spelling}, {"before", edited->outcome.before}, {"after", ""},
+                                               {"sha256_before", luban::sha256::hex(text)}, {"sha256_after", luban::sha256::hex(edited->text)}});
+    record["declared"] = nlohmann::json::array({{{"file", shown_(d)}, {"key", key.spelling}, {"value", edited->outcome.before},
+                                                 {"change", "remove"}}});
+    ui::print_note("removed from " + shown_(d));
+    auto lock = view::lock::read(d.lock);
+    if (!lock || lock->rows.empty()) return record;
+    const auto before = *lock;
+    view::lock::forget(*lock, d.platform, key.spelling, ids_of_(declared_in_(d, d.platform)));
+    const auto delta = view::lock::diff(before, *lock);
+    if (const auto wrote = view::lock::write(d.lock, *lock); wrote && *wrote) {
+        record["lock"] = {{"file", d.lock.filename().string()}, {"added", delta.added}, {"removed", delta.removed}, {"changed", delta.changed}};
+        luban::journal::ops::event("lock", {{"file", Config::display_path(d.lock)}, {"added", delta.added}, {"removed", delta.removed},
+                                            {"changed", delta.changed}, {"reason", "remove"}});
+        if (verbose) ui::print_note(std::format("locked in {} -{}", d.lock.filename().string(), delta.removed));
+    }
+    return record;
+}
+
+int lock_refusal_(const Declaring& d, const nlohmann::json& workspace) {
+    const auto lock = view::lock::read(d.lock);
+    if (!lock) {
+        diag::emit({
+            .code    = "scope.lock_stale",
+            .summary = "xlings.lock cannot be read, so --locked has nothing to install from",
+            .source  = Config::display_path(d.lock),
+            .facts   = { { "why", lock.error() } },
+            .actions = { { "write the lock again", "xlings install" } },
+            .nothingChanged = true,
+        });
+        return 1;
+    }
+    const auto declared = declared_of_(workspace, d.platform);
+    const auto problems = view::lock::check(*lock, d.platform, declared);
+    if (problems.empty()) return -1;
+    std::string why = problems.front().why;
+    if (problems.size() > 1) why += std::format(" (and {} more)", problems.size() - 1);
+    diag::emit({
+        .code    = "scope.lock_stale",
+        .summary = std::format("{} does not satisfy {}, and --locked does not resolve again", d.lock.filename().string(), shown_(d)),
+        .source  = Config::display_path(d.lock),
+        .facts   = { { "reason", why } },
+        .actions = { { "resolve again and write the lock", "xlings install" } },
+        .nothingChanged = true,
+    });
+    return 1;
+}
+
+int lock_verified_(const Declaring& d, std::span<const InstalledTarget> installed, const IndexOf& index_of) {
+    const auto lock = view::lock::read(d.lock);
+    if (!lock) return -1;
+    for (const auto& t : installed) {
+        if (t.status == "failed" || t.payload.empty()) continue;
+        for (const auto& node : closure_of_(t.payload, index_of)) {
+            const auto* row = view::lock::find(*lock, node.id, d.platform);
+            if (!row || row->sha256.empty() || node.sha256.empty() || row->sha256 == node.sha256) continue;
+            diag::emit({
+                .code    = "scope.lock_unreproducible",
+                .summary = std::format("{} is not the archive {} locked: the recipe now names another checksum", node.id, d.lock.filename().string()),
+                .source  = Config::display_path(d.lock),
+                .facts   = { { "package", std::format("{}@{}", node.id, node.version) },
+                             { "locked sha256", row->sha256 },
+                             { "index sha256", node.sha256 },
+                             { "locked snapshot", row->index.empty() ? "unknown" : row->index },
+                             { "current snapshot", node.index.empty() ? "unknown" : node.index } },
+                .actions = { { "take the current archive and write the lock again", "xlings update " + std::string(node.id.substr(node.id.find(':') + 1)) } },
+                .nothingChanged = true,
+            });
+            return 1;
+        }
+    }
+    return -1;
+}
+
+
+int install_declaring_(const Declaring& d, std::span<const std::string> targets, bool edit_declaration, bool locked,
+                       const nlohmann::json* workspace, const RunInstall& run, const SetContext& set_context,
+                       const IndexOf& index_of, const EmitRecord& emit, bool verbose, std::string_view unpin) {
+    if (locked && workspace)
+        if (const int refused = lock_refusal_(d, *workspace); refused >= 0) return refused;
+    if (edit_declaration)
+        if (const int refused = declaration_writable_(d, targets); refused >= 0) return refused;
+    // A package the declaration already constrains, named without a version, is installed as the declaration says.
+    std::vector<std::string> asked(targets.begin(), targets.end());
+    if (d.active && edit_declaration)
+        for (auto& t : asked)
+            if (spelled_(t).constraint.empty())
+                if (const auto declared = declared_constraint_(d, t)) t += "@" + *declared;
+    set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, unpin) : std::map<std::string, std::string>{});
+    if (d.active && edit_declaration) {
+        // What each package will be declared as: a constraint typed after `@`; else whatever the install resolves.
+        std::map<std::string, std::string> pending;
+        // A package named twice is declared as the first version named: that is the one a version-less scope serves.
+        for (const auto& t : asked) {
+            const auto spelled = spelled_(t);
+            pending.try_emplace(spelled.name, view::valid_constraint(spelled.constraint) ? spelled.constraint : std::string());
+        }
+        Config::set_declaring(std::move(pending));
+    }
+    std::vector<InstalledTarget> installed;
+    const int rc = run(asked, installed);
+    set_context({}, false, {});
+    Config::set_declaring({});
+    // The conclusion leaves its closing blank row to the declaration line that follows it.
+    const bool concluded = std::ranges::any_of(installed, [](const InstalledTarget& t) { return t.status == "installed"; });
+    const bool follows = d.active && edit_declaration;
+    if (rc != 0) {
+        if (concluded && follows) log::println("");
+        return rc;
+    }
+    if (!d.active) {
+        // Said to an agent too: where it landed, and that nothing was declared.
+        emit({{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}});
+        return 0;
+    }
+    if (locked)
+        if (const int refused = lock_verified_(d, installed, index_of); refused >= 0) return refused;
+    bring_project_forward_();
+    int wrote = 0;
+    const auto record = declare_(d, installed, index_of, verbose, edit_declaration, &wrote);
+    if (concluded && follows) log::println("");
+    if (!record.is_null()) emit(record);
+    return wrote;
+}
+
+int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const std::function<int()>& run,
+                      const EmitRecord& emit, bool verbose) {
+    const int rc = run();
+    if (rc != 0 || !d.active || !whole_package) return rc;
+    int wrote = 0;
+    const auto record = undeclare_(d, package, verbose, &wrote);
+    if (!record.is_null()) emit(record);
+    return wrote;
 }
 
 }  // namespace xlings::cli

@@ -54,16 +54,18 @@ An environment may declare its tools in its own `xlings.toml`
 (`~/.xlings/subos/<name>/xlings.toml`, optional), as a project does:
 
 ```toml
-[workspace]
+[dependencies]
 python = "3.12.8"
 ninja  = "1.12.1"
 ```
 
 In that environment, outside a project, `xlings install` with no package sets up
-what it declares, and a declared version is the one that runs: `xlings use` of
-another is refused with the file named (`xvm.pinned_by_declaration`). The file
-holds only `[workspace]`; a key of the home or of a project is refused with where
-it goes. See the [`xlings.toml` specification](specs/xlings-toml.md).
+what it declares, and `xlings install <package>` adds a line to it (with `--subos <name>`
+from anywhere, or `-g` from a project) and records the resolution in `xlings.lock`
+beside it. A declared version is the one that runs: `xlings use` of another is refused with
+the file named (`xvm.pinned_by_declaration`; `xlings install <package>@<version>` changes it).
+The file holds `[subos]`, `[dependencies]`, `[policy]`, `[runners]` and `[bindings]`; a table of
+the home or of a project (`[xlings]`, `[envs]`) is refused with where it goes. See the [`xlings.toml` specification](specs/xlings-toml.md).
 
 ## Sessions: one instance, many commands
 

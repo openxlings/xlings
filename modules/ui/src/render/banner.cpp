@@ -200,6 +200,15 @@ void print_tip(std::string_view message) {
     layout::print_rows(std::move(rows), width);
 }
 
+void print_note(std::string_view message) {
+    using namespace ftxui;
+    int width = layout::fit_width(layout::display_width(message) + 4);
+    Elements rows;
+    for (const auto& line : layout::wrap_to_width(message, std::max(1, width - 2)))
+        rows.push_back(hbox({text("  "), text(line) | color(theme::muted())}));
+    layout::print_rows(std::move(rows), width);
+}
+
 void print_usage(std::string_view usage) {
     using namespace ftxui;
     constexpr std::string_view kPrefix = "  Usage: ";

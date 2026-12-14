@@ -67,7 +67,7 @@ UTest SelfRepairLadder__ReRegisterAloneIsEnoughWhenInstallSucceeds{"SelfRepairLa
     expect(static_cast<bool>(r.healed));
     expect(eq(r.rung, "re-register"));
     expect(fatal(eq(f.ran.size(), 1u)));
-    expect(eq(f.ran[0], "xlings install linux-headers@5.11.1 --reconfig -y"));
+    expect(eq(f.ran[0], "xlings install linux-headers@5.11.1 --reconfig -y --no-declare"));
     expect(!static_cast<bool>(f.overran));
 }};
 
@@ -90,7 +90,7 @@ UTest SelfRepairLadder__SweptPayloadSkipsReRegisterAndGoesStraightToRemoveAndIns
     expect(eq(r.rung, "reinstall"));
     expect(fatal(eq(f.ran.size(), 2u))) << "R2 must not run for a swept payload";
     expect(eq(f.ran[0], "xlings remove linux-headers@5.11.1 --force -y"));
-    expect(eq(f.ran[1], "xlings install linux-headers@5.11.1 -y"));
+    expect(eq(f.ran[1], "xlings install linux-headers@5.11.1 -y --no-declare"));
 }};
 
 // A BrokenPayload task is unaffected: R2 still runs and can still heal on
@@ -115,7 +115,7 @@ UTest SelfRepairLadder__AReRegisterThatLeavesTheFindingFallsThroughToReinstall{"
     expect(static_cast<bool>(r.healed));
     expect(eq(r.rung, "reinstall"));
     expect(fatal(eq(f.ran.size(), 3u)));
-    expect(eq(f.ran[0], "xlings install linux-headers@5.11.1 --reconfig -y"));
+    expect(eq(f.ran[0], "xlings install linux-headers@5.11.1 --reconfig -y --no-declare"));
 }};
 
 UTest SelfRepairLadder__AFindingThatOutlivesAReinstallBlamesTheCheck{"SelfRepairLadder.AFindingThatOutlivesAReinstallBlamesTheCheck", tag{"area:self"}, clause{"DOCTOR-LADDER"}, [] {
@@ -135,9 +135,9 @@ UTest SelfRepairLadder__FallsBackToRemoveThenInstall{"SelfRepairLadder.FallsBack
     expect(static_cast<bool>(r.healed));
     expect(eq(r.rung, "reinstall"));
     expect(fatal(eq(f.ran.size(), 3u)));
-    expect(eq(f.ran[0], "xlings install linux-headers@5.11.1 --reconfig -y"));
+    expect(eq(f.ran[0], "xlings install linux-headers@5.11.1 --reconfig -y --no-declare"));
     expect(eq(f.ran[1], "xlings remove linux-headers@5.11.1 --force -y"));
-    expect(eq(f.ran[2], "xlings install linux-headers@5.11.1 -y"));
+    expect(eq(f.ran[2], "xlings install linux-headers@5.11.1 -y --no-declare"));
 }};
 
 // The outcome that leaves the user worse off than before the repair. It must
@@ -171,7 +171,7 @@ UTest SelfRepairLadder__RunsInstallEvenWhenRemoveExitsNonZeroAndReportsByVerifie
     expect(eq(r.rung, "reinstall"));
     expect(fatal(eq(f.ran.size(), 3u)))
         << "a non-zero exit from remove must not skip the reinstall";
-    expect(eq(f.ran[2], "xlings install linux-headers@5.11.1 -y"));
+    expect(eq(f.ran[2], "xlings install linux-headers@5.11.1 -y --no-declare"));
 }};
 
 // Same non-zero exit from remove, but the verifier says the record is still
@@ -260,7 +260,7 @@ UTest SelfRepairLadder__ReinstallsEvenWhenTheRecordSurvivedRemoval{"SelfRepairLa
 
     expect(fatal(eq(f.ran.size(), 3u))) << "the package was removed and left out";
     expect(eq(f.ran[1], "xlings remove linux-headers@5.11.1 --force -y"));
-    expect(eq(f.ran[2], "xlings install linux-headers@5.11.1 -y"));
+    expect(eq(f.ran[2], "xlings install linux-headers@5.11.1 -y --no-declare"));
     expect(eq(r.rung, "reinstall"));
 }};
 

@@ -17,10 +17,12 @@ namespace {
 
 // The release a program's active version belongs to (a member of a release carries its own version
 // string: node's `npm` is at `node-24.15.0`).
-std::string in_effect_(const xvm::Workspace& ws, const std::string& program) {
+// The version in effect for a program: what the scope's workspace names, which a declaration's constraint
+// (`^16`) names as the highest installed version it admits (design 2026-12-15 D116).
+std::string in_effect_(const xvm::VersionDB& db, const xvm::Workspace& ws, const std::string& program) {
     const auto it = ws.find(program);
     if (it == ws.end()) return {};
-    return it->second;
+    return xvm::match_version(db, program, it->second);
 }
 
 bool serves_(const xvm::VersionDB& db, const std::string& active, const std::string& program,
@@ -78,7 +80,7 @@ std::vector<std::pair<std::string, std::string>> programs_of(const fs::path& pay
 
 bool in_effect(const std::string& program, const std::string& version) {
     Config::reload_state();
-    return serves_(Config::versions(), in_effect_(Config::effective_workspace(), program), program, version);
+    return serves_(Config::versions(), in_effect_(Config::versions(), Config::effective_workspace(), program), program, version);
 }
 
 Outcome check(std::span<const Want> wants) {
@@ -119,13 +121,14 @@ Outcome check(std::span<const Want> wants) {
             // The version the payload registered the program at, else the one asked for.
             std::string version = want.version;
             for (const auto& [p, v] : programs) if (p == program) version = v;
-            const auto now = in_effect_(ws, program);
+            const auto now = in_effect_(db, ws, program);
             active[program] = {{"to", version}, {"in_effect", now}};
             if (serves_(db, now, program, version)) continue;
             Unmet u{want.package, want.version,
                     now.empty() ? std::format("{} has no version in effect", program)
                                 : std::format("{} is {} in effect, not {}", program, now, version)};
-            if (const auto declared = Config::declared_version(program); declared && *declared != version) {
+            if (const auto declared = Config::declared_version(program);
+                declared && !xvm::declaration_selects(Config::versions(), program, *declared, version)) {
                 u.pinned = *declared;
                 u.program = program;
             }
@@ -143,7 +146,7 @@ int settle(const Outcome& outcome, EventStream& stream) {
     for (const auto& u : outcome.unmet) {
         if (!u.pinned.empty()) {
             const auto origin = Config::version_origin(u.program);
-            std::vector<diag::Action> ways{{"after changing the declaration", "xlings install"}};
+            std::vector<diag::Action> ways{{"change the declaration and install it", std::format("xlings install {}@{}", u.program, u.version)}};
             if (Config::has_project_config() && origin.declarer == "this project")
                 ways.push_back({"or in the shell's SubOS instead", std::format("xlings use {} {} -g", u.program, u.version)});
             diag::emit({
@@ -151,7 +154,7 @@ int settle(const Outcome& outcome, EventStream& stream) {
                 .summary = std::format("{} is {} in {}'s declaration, so {} does not run here", u.program, u.pinned,
                                        origin.declarer.empty() ? "this scope" : origin.declarer, u.version),
                 .source  = origin.source,
-                .facts   = {{"to switch", "change the version there, then install it"}},
+                .facts   = {{"to switch", "xlings install writes the new version into the declaration"}},
                 .actions = std::move(ways),
             });
             continue;

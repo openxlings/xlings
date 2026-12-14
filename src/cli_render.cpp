@@ -155,6 +155,9 @@ bool kind_is_interface_only_(std::string_view kind) {
         // What a write did to its scope (protocol 1.21): the terminal says the steps and the
         // summary; what is not in effect is said as its error.
         "scope_change",
+        // What a command wrote into the declaration and the lock (protocol 1.21): the terminal says it in its
+        // own lines; an agent's text and the interface carry the record.
+        "declaration",
     };
     return std::ranges::contains(kCapabilityOnly, kind)
         || std::ranges::contains(kWireDuplicate, kind);
@@ -357,7 +360,8 @@ void dispatch_data_event(const DataEvent& e) {
         ui::print_install_plan(packages);
     }
     else if (e.kind == "install_summary") {
-        ui::print_install_summary(json.value("success", 0), json.value("failed", 0), json.value("refused", 0));
+        ui::print_install_summary(json.value("success", 0), json.value("failed", 0), json.value("refused", 0),
+                                  json.value("scope_phrase", std::string()), json.value("declaration_follows", false));
     }
     else if (e.kind == "remove_plan") {
         ui::print_remove_plan(

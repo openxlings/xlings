@@ -193,7 +193,7 @@ E2E ProjectDeclaration__TheDeclarationComesBeforeItsLayersSelections{"ProjectDec
     const auto project = home.root() / "project";
     tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
-    expect(fatal(eq(in_(home, project, {"install", "demo@2.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(in_(home, project, {"install", "--no-declare", "demo@2.0.0", "-y"}).exit_code, 0)));
     // A selection the declaration overrides is refused, and what runs is the declared version.
     const auto use = in_(home, project, {"use", "demo", "2.0.0"});
     expect(eq(use.exit_code, 1)) << use.transcript();
@@ -227,7 +227,7 @@ E2E ProjectDeclaration__AnEnvironmentAndTheHomeDeclareTheirOwn{"ProjectDeclarati
     const auto outside = home.root();
     auto r = in_(home, outside, {"install", "-y"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
-    expect(fatal(eq(home.xlings({"install", "tool@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"install", "--no-declare", "tool@1.0.0", "-y"}).exit_code, 0)));
     r = program_(home, outside, "tool");
     expect(eq(r.exit_code, 0)) << r.transcript();
     expect(ne(r.out.find("tool 2.0.0"), std::string::npos)) << r.transcript();
@@ -301,7 +301,7 @@ E2E ScopeTransaction__TheExitCodeIsWhatTheScopeIsAfterTheCommand{"ScopeTransacti
     const auto project = home.root() / "project";
     tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
-    auto pinned = in_(home, project, {"install", "demo@2.0.0", "-u", "-y"});
+    auto pinned = in_(home, project, {"install", "--no-declare", "demo@2.0.0", "-u", "-y"});
     expect(ne(pinned.exit_code, 0)) << pinned.transcript();
     expect(ne(pinned.transcript().find("demo is 1.0.0 in this project's declaration"), std::string::npos)) << pinned.transcript();
     expect(ne(program_(home, project, "demo").out.find("demo 1.0.0"), std::string::npos));

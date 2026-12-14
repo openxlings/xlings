@@ -3,6 +3,7 @@ export module xlings.cli;
 import std;
 import ftxui;
 
+import nlohmann.json;
 import mcpplibs.cmdline;
 import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
@@ -31,6 +32,49 @@ int project_refusal_(const std::vector<std::string>& words);
 int environment_refusal_(const std::vector<std::string>& words);
 // After a command wrote a project declared by a person's .xlings.json (XT-27 to XT-29).
 void bring_project_forward_();
+
+// What `install` and `remove` write into the declaration and the lock (design 2026-12-15 D117, D118):
+// the environment they act on, its files, and the words that say where. cli_scope.cpp.
+struct Declaring {
+    bool active { false };               // false: nothing is written (--no-declare, --system)
+    bool project { false };
+    std::filesystem::path file;          // the xlings.toml
+    std::filesystem::path lock;          // the xlings.lock beside it
+    std::string name;                    // the project's name, or the environment's
+    std::string label;                   // `project app`, `home environment dev`
+    std::string phrase;                  // the conclusion line's scope words; empty when the scope needs none
+    std::string platform;                // `linux-x86_64`
+};
+// What an install reported for one requested package.
+struct InstalledTarget {
+    std::string request;
+    std::string ns;
+    std::string name;
+    std::string version;
+    std::string status;
+    std::filesystem::path payload;
+};
+using IndexOf = std::function<std::string(std::string_view)>;
+Declaring declaring_(bool global, const std::string& subos, bool no_declare, bool system);
+Declaring declaring_project_(const std::filesystem::path& root, bool no_declare);
+// Whether the declaration can be written: -1 go on, else the exit code, said as a diagnostic.
+int declaration_writable_(const Declaring& d, std::span<const std::string> targets);
+// An install that declares what it installs (`edit_declaration`: the packages were named on the command line;
+// false for the bare `install` of a declaration that is already written) and keeps the lock; with --locked, it
+// installs what the lock says or refuses before anything is installed. `run` does the install and reports each
+// requested package; `set_context` tells the install the words for its conclusion and the versions to keep;
+// `emit` sends the `declaration` record. -1: not applicable; else the exit code.
+using RunInstall = std::function<int(std::span<const std::string> targets, std::vector<InstalledTarget>&)>;
+using SetContext = std::function<void(const std::string& scope, bool declaration_follows, std::map<std::string, std::string> pins)>;
+using EmitRecord = std::function<void(const nlohmann::json&)>;
+int install_declaring_(const Declaring& d, std::span<const std::string> targets, bool edit_declaration, bool locked,
+                       const nlohmann::json* workspace, const RunInstall& run, const SetContext& set_context,
+                       const IndexOf& index_of, const EmitRecord& emit, bool verbose, std::string_view unpin = {});
+// The constraint a declaration gives a package on this platform (`update` moves within it).
+std::optional<std::string> declared_constraint_(const Declaring& d, std::string_view package);
+// A package removed, and taken out of the declaration and the lock when the whole package went.
+int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const std::function<int()>& run,
+                      const EmitRecord& emit, bool verbose);
 
 // The parts of the command line by responsibility, for cli.cpp; not exported.
 // cli_render.cpp: data events to the terminal, questions, the notices told once.

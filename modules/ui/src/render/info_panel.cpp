@@ -397,7 +397,7 @@ void print_subos_nesting(const std::string& from, const std::string& to) {
                  bold(), from, reset(), amber(), reset());
 }
 
-void print_install_summary(int success, int failed, int refused) {
+void print_install_summary(int success, int failed, int refused, const std::string& scope, bool declaration_follows) {
     using namespace ftxui;
 
     Elements rows;
@@ -405,7 +405,7 @@ void print_install_summary(int success, int failed, int refused) {
     rows.push_back(text(""));
 
     if (success > 0) {
-        auto msg = std::to_string(success) + " package(s) installed";
+        auto msg = std::to_string(success) + " package(s) installed" + (scope.empty() ? std::string() : " " + scope);
         measured.push_back(msg);
         rows.push_back(hbox({
             text("  " + std::string(theme::icon::done) + " ") | color(theme::success()),
@@ -428,7 +428,8 @@ void print_install_summary(int success, int failed, int refused) {
             text(msg) | color(theme::error()) | bold,
         }));
     }
-    rows.push_back(text(""));
+    // A line about the declaration follows the conclusion, close under it.
+    if (!declaration_follows) rows.push_back(text(""));
 
     layout::print_rows(std::move(rows), message_width_(measured));
 }

@@ -171,7 +171,7 @@ inline int message_width_(std::span<const std::string> lines) {
 }
 
 // Print install summary with success/fail counts
-void print_install_summary(int success, int failed, int refused = 0);
+void print_install_summary(int success, int failed, int refused = 0, const std::string& scope = {}, bool declaration_follows = false);
 
 // Format "<name>[@<version>]" for display. Centralized so the plan and
 // summary lines stay aligned when version is absent.

@@ -22,7 +22,7 @@ Install packages
 
 Effect: `reversible`; scope: `subos`
 
-Options: `-g, --global` — Use global scope; `-u, --use` — Activate installed version; `--reconfig` — Run the configuration step again, even where it already ran; `--subos <NAME>` — Install into this subos instead of the current one; `--system` — Install into the system layer (/xlings): every user of this machine gets it; `--from <DIR>` — Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)
+Options: `-g, --global` — Install into the shell's home environment, not into this project; `-u, --use` — Activate installed version; `--locked` — Install what xlings.lock says and refuse when it does not satisfy xlings.toml, resolving nothing again; `--no-declare` — Install without writing xlings.toml or xlings.lock; `--reconfig` — Run the configuration step again, even where it already ran; `--subos <NAME>` — Install into this subos instead of the current one; `--system` — Install into the system layer (/xlings): every user of this machine gets it; `--from <DIR>` — Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)
 
 ## `xlings download [packages]...` (more)
 
@@ -38,7 +38,7 @@ Remove a package
 
 Effect: `irreversible`; scope: `subos`
 
-Options: `-g, --global` — Use global scope; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this subos only, instead of the current one; `--unused` — Remove every installed version that no SubOS or project uses; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --unused or --older-than: list what would be removed, and change nothing
+Options: `-g, --global` — Act on the shell's home environment, not on this project; `--no-declare` — Remove it without taking it out of xlings.toml and xlings.lock; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this subos only, instead of the current one; `--unused` — Remove every installed version that no SubOS or project uses; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --unused or --older-than: list what would be removed, and change nothing
 
 ## `xlings update [package] [version]`
 

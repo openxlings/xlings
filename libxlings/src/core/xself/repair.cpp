@@ -82,9 +82,11 @@ RepairResult repair_one(const RepairTask& task, const RepairPolicy& policy, cons
                                "are disabled for this pass"};
     }
 
-    const auto install = std::format("{} install {} -y",
+    // A repair restores what is installed and never what is declared: `--no-declare` keeps the environment's
+    // xlings.toml and xlings.lock as the person left them (design 2026-12-15 D118).
+    const auto install = std::format("{} install {} -y --no-declare",
                                      policy.client, coordinate);
-    const auto reregister = std::format("{} install {} --reconfig -y",
+    const auto reregister = std::format("{} install {} --reconfig -y --no-declare",
                                         policy.client, coordinate);
     const auto cleared = [&] { return !stillFound || !stillFound(); };
     // --force: this remove is a MEANS to a reinstall, not the user's own

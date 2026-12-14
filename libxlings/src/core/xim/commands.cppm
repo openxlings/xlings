@@ -196,11 +196,30 @@ int cmd_why(const std::string& target, const std::string& dep,
 // including those already configured in this scope at their current revision.
 // Without it such a node is left alone, and an install whose whole closure is
 // in that state does nothing beyond activation (#632).
+struct InstallTargetReport_;
+//
+// report: when non-null, set to each requested target's outcome (the `install_targets` record).
 int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps,
                 EventStream& stream, bool forceGlobal = false,
                 luban::runtime::CancellationToken* cancel = nullptr, bool dryRun = false,
                 bool useAfterInstall = false, bool* allInStore = nullptr,
-                bool reconfig = false);
+                bool reconfig = false, std::vector<InstallTargetReport_>* report = nullptr);
+
+// What the command line knows of where an install lands and what the environment keeps (design
+// 2026-12-15 D117, D119): said on the conclusion line, and the versions a lock keeps, which the
+// resolution takes before anything else. The library's operations set none.
+struct InstallContext {
+    std::string scope;                        // `in project app`, or empty when the scope needs no saying
+    bool declaration_follows { false };       // a declaration line comes after the conclusion
+    std::map<std::string, std::string> pins;  // bare package name -> the locked version
+};
+void set_install_context(InstallContext context);
+const InstallContext& install_context();
+
+// What `update` of a declared package installs: the newest version of the package the index has within the
+// constraint, or the name itself when the constraint is a version the index keys by name (`lts`: it moves with
+// the index and is remembered as it); empty, with the diagnostic said, when none is.
+std::string newest_within(const std::string& package, const std::string& constraint, EventStream& stream);
 
 // An install that is one step of another command (`subos new`): in this
 // process, into `subos` when one is named (the current scope otherwise), with
@@ -428,7 +447,9 @@ int cmd_clear_xpkg(const std::string& what);
 // keeping the previous install lets the user `xlings use <pkg> <oldver>` if
 // the upgrade misbehaves. We surface a hint at the end pointing at how to
 // remove old versions.
-int cmd_update(const std::string& target, bool yes, EventStream& stream);
+// `indexOnly`: the index step of a package's update, said as that update says it, and nothing moved: the caller
+// moves the package (a declared one, within its constraint).
+int cmd_update(const std::string& target, bool yes, EventStream& stream, bool indexOnly = false);
 
 // What the commands' implementation units share (commands, commands_install, commands_remove,
 // commands_query).

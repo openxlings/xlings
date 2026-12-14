@@ -89,8 +89,11 @@ E2E VersionAlias__AnAliasInstallsIsRememberedAndUpdateFollowsIt{"VersionAlias.An
     expect(fatal(eq(stable.exit_code, 0))) << stable.transcript();
     expect(eq(alias_(home), "stable"));
 
-    // A version asked for ends the alias: `update` follows `latest` again.
-    expect(fatal(eq(home.xlings({"install", "fixture:tool@1.0.0", "-y"}).exit_code, 0)));
+    // A version asked for ends the alias: `update` follows `latest` again. (The environment declares the alias
+    // so far; a package it does not declare is the one `update` takes along `latest`.)
+    tk::write_file(home.dir() / "subos" / "default" / "xlings.toml", "");
+    fs::remove(home.dir() / "subos" / "default" / "xlings.lock");
+    expect(fatal(eq(home.xlings({"install", "fixture:tool@1.0.0", "-y", "--no-declare"}).exit_code, 0)));
     expect(eq(alias_(home), ""));
     const auto latest = home.xlings({"update", "fixture:tool", "-y"});
     expect(fatal(eq(latest.exit_code, 0))) << latest.transcript();

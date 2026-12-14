@@ -77,6 +77,63 @@ namespace xlings::xim {
 
 namespace subosmf = luban::subos::manifest;
 
+namespace {
+
+// A constraint no version of an existing package meets (design 2026-12-15 D128): the newest ones there are,
+// the index they are of, and the two ways on. False when the target is no constraint on a package of the index.
+// The versions of a package of the index for a platform, newest first; empty when it has none or is not there.
+std::vector<std::string> index_versions_(PackageCatalog& catalog, const std::string& name, const std::string& platform,
+                                         std::optional<PackageMatch>* found = nullptr) {
+    std::vector<std::string> versions;
+    const auto any = catalog.resolve_target(name, platform);
+    if (!any) return versions;
+    if (found) *found = *any;
+    const auto pkg = catalog.load_package(*any);
+    if (!pkg) return versions;
+    if (const auto entries = pkg->xpm.entries.find(platform); entries != pkg->xpm.entries.end())
+        for (const auto& [version, resource] : entries->second)
+            if (!version_order::is_internal_key(version) && resource.ref.empty()) versions.push_back(version);
+    version_order::sort_desc(versions);
+    return versions;
+}
+
+bool constraint_unsatisfied_(PackageCatalog& catalog, const std::string& target, const std::string& platform) {
+    const auto at = target.find('@');
+    if (at == std::string::npos) return false;
+    const auto name = target.substr(0, at);
+    const auto constraint = target.substr(at + 1);
+    if (!semver::parse_range(constraint)) return false;
+    std::optional<PackageMatch> any;
+    const auto versions = index_versions_(catalog, name, platform, &any);
+    if (versions.empty() || !any) return false;
+    const auto newest = versions.front();
+    diag::emit({
+        .code    = "xvm.constraint_unsatisfied",
+        .summary = std::format("no version of {} satisfies \"{}\"", name, constraint),
+        .facts   = { diag::candidates("newest", versions, 2), { "index", any->repoName.empty() ? "xim" : any->repoName } },
+        .actions = { { "refresh the index", "xlings update" },
+                     { "take the newest", std::format("xlings install {}@{}", name, newest) } },
+        .nothingChanged = true,
+    });
+    return true;
+}
+
+}  // namespace
+
+std::string newest_within(const std::string& package, const std::string& constraint, EventStream& stream) {
+    auto* loaded = ensure_catalog(stream, CatalogNeed::Synced);
+    if (!loaded) return {};
+    const auto platform = detect_platform();
+    if (!semver::parse_range(constraint)) {
+        if (const auto named = loaded->resolve_target(package + "@" + constraint, platform); named && !named->version.empty())
+            return constraint;
+    }
+    for (const auto& version : index_versions_(*loaded, package, platform))
+        if (semver::satisfies_expr(version, constraint)) return version;
+    constraint_unsatisfied_(*loaded, package + "@" + constraint, platform);
+    return {};
+}
+
 int install_(std::span<const std::string> targets, bool yes, bool noDeps,
              EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel,
              bool dryRun, bool useAfterInstall, bool reconfig,
@@ -232,6 +289,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // `@1.1` match an active `1.10` and left every dependency resolving to the
     // index's newest version.
     auto subos_version_of_ = [&](const std::string& name) -> std::string {
+        // What the environment's lock keeps comes first: an install resolves a locked package to the
+        // locked version while the declaration still admits it (design 2026-12-15 D117).
+        if (const auto& pins = install_context().pins; !pins.empty())
+            if (const auto it = pins.find(name); it != pins.end()) return it->second;
         const auto active =
             xvm::get_active_version(Config::effective_workspace(), name);
 
@@ -303,6 +364,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             }
         }
         if (!match) {
+            // The package is there and nothing in it meets the constraint: the newest versions, and the way on.
+            if (constraint_unsatisfied_(catalog, target, platform)) return 1;
             // A recipe there and not readable: why, and where to look -- never
             // a guess among other names (design 2026-10-20 WuXian §13.2, H26).
             if (match.error().contains("could not be read")) {
@@ -757,6 +820,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             }
 
             auto active = xvm::get_active_version(Config::effective_workspace(), match.name);
+            // A declaration's constraint (`^16`) is served by the highest installed version it admits.
+            if (!active.empty() && !xvm::has_version(db, match.name, active)) active = xvm::match_version(db, match.name, active);
             const bool servedThen = servedBefore.contains(match.name);
             // Only switch when nothing is active yet for this program OR the
             // user passed --use to force activation. Otherwise preserve the
@@ -765,7 +830,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // A version a declaration keeps out is not selected here: the postcondition says so,
             // once, with the declaration's way out (design 2026-12-11 §5.4, §5.6).
             const auto declared = Config::declared_version(match.name);
-            const bool keptOut = declared && !xvm::version_key_matches(match.version, *declared);
+            const bool keptOut = declared && !xvm::version_key_matches(match.version, *declared)
+                                 && !xvm::declaration_selects(db, match.name, *declared, match.version);
             // The key the version is registered under: another index's package keeps its
             // namespace in it (`fixture:2.0.0`), the primary index's does not.
             std::string key = match.version;
@@ -812,6 +878,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
 
     auto pending = plan.pending_count();
     auto allAlreadyInstalled = (pending == 0);
+    // Where it is, when that tells the person something (design 2026-12-15 D119).
+    const std::string scope_said = install_context().scope.empty() ? std::string() : " " + install_context().scope;
     if (allAlreadyInstalled) {
         // With `--use` (and from `update`) the payload being present is the
         // first half of what happens: activation follows. "is already
@@ -819,9 +887,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // both were true, so the store is named for what it is.
         for (auto& m : requestedMatches) {
             if (useAfterInstall)
-                log::println("{}@{} is in the store", m.canonicalName, m.version);
+                log::println("{}@{} is in the store{}", m.canonicalName, m.version, scope_said);
             else
-                log::println("{}@{} is already installed", m.canonicalName, m.version);
+                log::println("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
         }
     }
 
@@ -1149,6 +1217,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         summaryPayload["failed"] = static_cast<int>(failed_count());
         summaryPayload["refused"] = static_cast<int>(refused_count());   // 1.20
         summaryPayload["findings"] = findings;                           // 1.20
+        if (!install_context().scope.empty()) summaryPayload["scope_phrase"] = install_context().scope;
+        if (install_context().declaration_follows) summaryPayload["declaration_follows"] = true;
         stream.emit(DataEvent{"install_summary", summaryPayload.dump()});
         // One line, after the summary: the details are -v and the log.
         if (findings > 0)

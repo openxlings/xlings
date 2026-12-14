@@ -389,7 +389,7 @@ end
     fs::permissions(bwrap, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
 
-    auto installed = home.xlings({"install", "fixture:tool@1.0.0", "-y"}, env);
+    auto installed = home.xlings({"install", "fixture:tool@1.0.0", "-y", "--no-declare"}, env);
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     const auto payload = home.dir() / "data/xpkgs/fixture-x-tool/1.0.0";
     expect(fatal(static_cast<bool>(fs::exists(payload / ".xlings-resolution.json"))));
@@ -452,7 +452,7 @@ end
     fs::permissions(bwrap, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     const std::map<std::string, std::string> env{{"XLINGS_TOOLS_SEARCH", "home"}};
     for (const auto* t : {"fixture:libr@1.0.0", "fixture:libr@2.0.0", "fixture:zz@1.0.0"}) {
-        auto r = home.xlings({"install", t, "-y"}, env);
+        auto r = home.xlings({"install", t, "-y", "--no-declare"}, env);
         expect(fatal(eq(r.exit_code, 0))) << t << "\n" << r.transcript();
     }
     const auto store = home.dir() / "data/xpkgs";

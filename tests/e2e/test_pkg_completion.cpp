@@ -82,11 +82,11 @@ E2E PkgCompletion__DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheReleas
     auto home = hc::seeded("pkg-completion", {{"probe", std::string(kRecipe)}});
     const auto subos = home.dir() / "subos" / "default";
 
-    expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"install", "probe@1.0.0", "-y", "--no-declare"}).exit_code, 0)));
     for (const auto& dst : kDestinations)
         expect(ne(read_or_none(subos / dst).find("v1.0.0"), std::string::npos)) << dst;
     // Another version installed beside it leaves the active one active.
-    const auto second = home.xlings({"install", "probe@2.0.0", "-y"});
+    const auto second = home.xlings({"install", "probe@2.0.0", "-y", "--no-declare"});
     expect(fatal(eq(second.exit_code, 0))) << second.transcript();
 
     // `use` moves the program and its completion together, either way.

@@ -3,16 +3,16 @@
 **English** | [简体中文](zh/04-projects.md)
 
 A project gets an environment of its own: the toolchain it declares, installed
-into the project's own layer, on top of what it says it stacks on.
+into the project's own layer. What the project does not declare is what the shell's
+environment gives, marked as such.
 
 ## The idea
 
 ```mermaid
 graph TD
-    A[the shell's SubOS] -->|base not written| B[project A]
-    C[SubOS develop] -->|base = develop| D[project B]
+    A[the shell's SubOS] -.->|programs the file does not name| B[project A]
     B --> E[gcc 16.1.0 + xmake 3.0.7]
-    D --> F[llvm 20.1.7 + xmake 3.0.5]
+    G[xlings.toml + xlings.lock] --> B
 ```
 
 A directory with an `xlings.toml` is a project root. In it (or below it), xlings
@@ -21,93 +21,102 @@ uses the project's environment; outside, the shell's.
 ## `xlings.toml`
 
 ```toml
-# The tools this project uses
-base = "develop"        # not written: the SubOS the shell is in; "none": only this file
-
-[workspace]
+[dependencies]
 xmake = "3.0.7"
-gcc   = { linux = "16.1.0" }
+gcc   = "^16"
 llvm  = { macosx = "20.1.7", windows = "19.1.0" }
 ```
 
-| Key | Meaning |
+Most projects have only `[dependencies]`. A package is a bare name (`gcc`), or
+`"index:name"` in quotes for a package of another index; its value is a version, a
+range (`"16"`, `"^16.1"`, `">=16 <17"`), or a table of those per platform (`linux`,
+`macosx`, `windows`, `default`; other platforms skip it).
+
+| Table | Meaning |
 |---|---|
-| `[workspace]` | the packages the project uses, and their versions |
-| `pkg = "ver"` | the same version on every platform |
-| `pkg = { linux = "ver", … }` | a version per platform (`linux`, `macosx`, `windows`, and `default`); other platforms skip it |
-| `base` (optional) | what the project stacks on: not written, the shell's SubOS; `"none"`, nothing; `"<name>"`, that SubOS of the home |
+| `[subos]` | the project's name (and, for a published environment, its version and description) |
+| `[dependencies]` | the packages the project uses, and their versions |
+| `[envs]` | variables every program of the project gets |
+| `[policy]` | the project's boundary: network, mounts, grants (below) |
+| `[runners]`, `[bindings]` | how a program format starts, and how a version is bound to what it depends on |
+| `[[index]]` | the project's own recipe sources |
 
-The file is a person's: it goes into version control, and commands never write it.
-What commands write (the selections, the install records) is in `.xlings/`. Every
-key is in the [`xlings.toml` specification](specs/xlings-toml.md). A key or section
-this xlings does not know stops the commands that act on the project, with the line
-named: it is never ignored.
+Every table and key is in the [`xlings.toml` specification](specs/xlings-toml.md). A
+table or key this xlings does not know stops the commands that act on the project,
+with the line and the nearest name: it is never ignored. A person's settings
+(`mirror`, `lang`, `theme`) are not a project's: they are `[xlings]` in the home's file.
 
-## What a project stacks on
-
-| `base` | Below the project | Use |
-|---|---|---|
-| not written | the SubOS the shell is in | the common case: the project's tools on top of yours |
-| `"none"` | nothing | only what the project declares |
-| `"<name>"` | the home's SubOS `<name>`, whichever the shell is in | a toolchain several projects share |
-
-What the project declares is what runs in it: `xlings use` of another version there
-is refused (`xvm.pinned_by_declaration`: change `xlings.toml`, then `xlings install`;
-or `-g` for the shell's SubOS), and a declared version not installed yet runs
-nothing in its place (`xlings install` sets it up).
-
-A base is only read: an install inside the project goes to the project's own layer,
-and two projects on one base do not affect each other. To install into a SubOS of the
-home, use `--subos <name>` or `-g`.
-
-## Workflow
-
-Write `xlings.toml` in the project's root:
-
-```toml
-[workspace]
-xmake = "3.0.7"
-gcc   = { linux = "16.1.0" }
-```
-
-then:
+## `install` adds, `xlings.lock` records
 
 ```bash
-xlings install      # installs what the project declares
-xmake build         # the project's toolchain is on PATH here
+xlings install gcc          # installs gcc and writes  gcc = "16.1.0"  into xlings.toml
+xlings install cmake@^4     # writes  cmake = "^4"
+xlings remove cmake         # takes the entry out of xlings.toml
 ```
 
-## Isolation
+`install` declares the packages it is given, in the environment it acts on: in a
+project, the project's file; with `-g`, the shell's home environment's; with
+`--subos <name>`, that one's. Only the packages named are written: the packages they
+need are in `xlings.lock`, written beside the file, which holds the exact versions,
+the index and the archive checksum of everything the project resolved to. Commit both.
+The rest of the file stays as you wrote it, comments and order included.
+`--no-declare` installs without writing either.
 
-A project that writes `[isolation]` starts every program it runs confined (Linux):
+```bash
+xlings install              # installs what xlings.toml declares, the versions xlings.lock keeps
+xlings install --locked     # CI: refuses if the lock does not satisfy the file; resolves nothing again
+xlings update gcc           # moves gcc to the newest version its constraint admits, and rewrites the lock
+```
+
+What a command did is said once at its end: `✓ 1 package(s) installed in project app`,
+then `declared in xlings.toml`. An agent gets the same as fields: `scope:`, `declared:`, `locked:`.
+
+## What a project resolves
+
+What the file declares comes from the project, whatever the shell's environment has. A
+program it does not declare resolves from the shell's environment, then the home's default,
+and `xlings info <program>` says so (`ambient`). That keeps your editor and `git` working
+in every project. The fall-through is closed when the file declares `[policy]`, in an
+environment you entered, and with `XLINGS_CLOSED=1` (for CI): a program the project does
+not declare is then `scope.not_in_environment`, with the two ways to declare it.
+
+What the project declares is what runs in it: `xlings use` of another version there
+is refused (`xvm.pinned_by_declaration`: `xlings install <package>@<version>` changes the
+declaration; or `-g` for the shell's SubOS), and a declared version not installed yet runs
+nothing in its place (`xlings install` sets it up).
+
+## Boundary
+
+A project that writes `[policy]` starts every program it runs confined (Linux):
 
 ```toml
-[isolation]
-network = false          # default true
-write   = ["."]          # default: the project's directory
-read    = ["${home}/Android/Sdk"]
+[policy]
+extends = "private"                 # a preset: dev, private, locked
+net     = "none"                    # host, nat, none, proxy
+mounts  = [".:rw", "${home}/Android/Sdk:ro"]
+grants  = ["gpu"]                   # within what the preset allows
 ```
 
 Its programs see the system's programs and the xlings home read-only, a `/home` and `/tmp` of
-their own, and only the paths named; the project's `.xlings/` stays read-only to them. Like
-`[vars]`, it takes effect at `xlings install`. Where nothing can enforce it (no usable bwrap, or
-macOS and Windows) the program does not start (`env.isolation_unavailable`); it never runs
-unconfined. A home environment's `subos/<name>/xlings.toml` declares it the same way.
+their own, and only the paths named; the project's `.xlings/` stays read-only to them. A
+grant the preset does not allow is refused (`env.grant_not_allowed`). Like `[envs]`, it takes
+effect at `xlings install`. Where nothing can enforce it (no usable bwrap, or macOS and
+Windows) the program does not start (`env.isolation_unavailable`); it never runs unconfined. A
+home environment's `subos/<name>/xlings.toml` declares it the same way.
 
 ## A project with a `.xlings.json`
 
 A project written for an older xlings has a `.xlings.json` that a person wrote. It
-works as before (its `"subos": "<n>"` reads as `base = "none"`). The first command
-that writes the project (`install`, `use`, `remove`) writes `xlings.toml` from it,
-says so in one line, and moves the project's state to its place in `.xlings/`.
-From then on `.xlings.json` is not read; delete it once nobody on the project uses
-an older xlings (an older xlings does not know `xlings.toml`). A key that
-`xlings.toml` has no place for converts nothing and is named.
+works as before. The first command that writes the project (`install`, `use`, `remove`)
+writes `xlings.toml` from it, says so in one line, and moves the project's state to its
+place in `.xlings/`. From then on `.xlings.json` is not read; delete it once nobody on the
+project uses an older xlings (an older xlings does not know `xlings.toml`). A key that
+`xlings.toml` has no place for (a person's setting, `projectScope`) converts nothing and
+is named.
 
 ## Typical uses
 
 - **Two projects, two compilers** — one on gcc 14, one on gcc 16, side by side.
-- **A team** — `xlings.toml` in version control; a clone plus `xlings install`
-  gives everyone the same versions.
-- **CI** — the same file drives the pipeline, so it builds with what developers
-  build with.
+- **A team** — `xlings.toml` and `xlings.lock` in version control; a clone plus
+  `xlings install` gives everyone the same versions.
+- **CI** — `xlings install --locked` builds with exactly what developers built with.

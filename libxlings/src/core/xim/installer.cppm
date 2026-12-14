@@ -270,7 +270,7 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(const
                                                                            const std::filesystem::path& dataDir);
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus, const std::string& name);
 const PlanNode* dep_node_for_(const InstallPlan& plan, const PlanNode& consumer, std::string_view spec);
-std::expected<void, std::string> save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& ctx);
+std::expected<void, std::string> save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& ctx, std::string sha256 = {});
 std::optional<xvm::SubosWorkspace> load_workspace_file_checked_(const std::filesystem::path& path);
 void detach_selection_(const xvm::VersionDB& db, xvm::Workspace& active, xvm::WorkspaceInstalled& installed,
                        const std::string& target, const std::string& version);

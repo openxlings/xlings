@@ -3,6 +3,8 @@ export module xlings.core.view.declaration;
 import std;
 import nlohmann.json;
 import xlings.core.diag;
+export import :edit;   // the writer of `[dependencies]` (D118)
+export import :lock;   // `xlings.lock` (D117)
 
 // A scope's declaration: the `xlings.toml` a person writes (design 2026-12-15, the specification
 // docs/specs/xlings-toml.md). One file describes one environment; every top-level key is a table of

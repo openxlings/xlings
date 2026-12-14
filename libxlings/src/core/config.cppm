@@ -331,6 +331,7 @@ private:
     view::Base projectBase_;
     nlohmann::json projectDeclaredEnvs_ = nlohmann::json::object();
     std::string projectName_;                 // `[subos].name` of the project's declaration
+    std::map<std::string, std::string> declaring_;   // packages the running command is about to declare, with the value (empty: any)
     std::map<std::string, std::string> projectDeclaredRunners_;
     std::map<std::string, std::string> projectDeclaredBindings_;
     view::ReadError projectFailure_;
@@ -923,6 +924,9 @@ public:
     // The project declaration's [envs] as written (design 2026-12-11 §5.7): what `xlings install`
     // takes; a program runs with what the last install took.
     [[nodiscard]] static const nlohmann::json& project_declared_envs();
+    // The packages the running command writes into the declaration: until it has, their old declared
+    // value does not stand over the version it installs (design 2026-12-15 D118).
+    static void set_declaring(std::map<std::string, std::string> pending);
     // The project's `[subos].name`; empty when its declaration has none.
     [[nodiscard]] static const std::string& project_name();
     // The format table the scope configures (`[runners]` of xlings.toml, design 2026-12-11 §7.4): a

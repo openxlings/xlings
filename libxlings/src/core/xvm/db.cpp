@@ -5,6 +5,7 @@ import xlings.core.xvm.types;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.home_identity;
+import xlings.core.semver;
 
 namespace xlings::xvm {
 
@@ -427,6 +428,20 @@ std::string match_version(const VersionDB& db,
 
     auto [input_ns, input_ver] = parse_ns_version(prefix);
 
+    // A constraint (design 2026-12-15 D116: `^16`, `~16.1`, `>=16 <17`, `1.2.*`): the highest version that
+    // meets it, by the grammar a recipe's `deps` and `install <package>@<constraint>` use.
+    if (input_ver.find_first_of("^~<>* ") != std::string::npos) {
+        std::vector<std::string> bare;
+        std::map<std::string, std::string> keyOf;
+        for (auto& [ver, _] : versions) {
+            auto [ver_ns, bare_ver] = parse_ns_version(ver);
+            if (!input_ns.empty() && ver_ns != input_ns && !ver_ns.empty()) continue;
+            if (keyOf.try_emplace(bare_ver, ver).second) bare.push_back(bare_ver);
+        }
+        const auto best = semver::select_best(bare, input_ver);
+        return best.empty() ? std::string{} : representative_version_key(db, target, keyOf[best]);
+    }
+
     auto split = [](const std::string& s) -> std::vector<std::string> {
         std::vector<std::string> parts;
         std::istringstream iss(s);
@@ -503,6 +518,17 @@ std::string match_version(const VersionDB& db,
         return representative_version_key(db, target, ns_candidates[0]);
     }
     return {};
+}
+
+bool names_a_version(const std::string& declared) {
+    const auto bare = strip_namespace(declared);
+    return !bare.empty() && !semver::parse_range(bare);
+}
+
+bool declaration_selects(const VersionDB& db, const std::string& target, const std::string& declared, const std::string& version) {
+    if (declared == version || names_a_version(declared)) return true;
+    const auto chosen = match_version(db, target, declared);
+    return !chosen.empty() && (chosen == version || strip_namespace(chosen) == strip_namespace(version));
 }
 
 std::string get_active_version(const Workspace& workspace,
@@ -1375,9 +1401,16 @@ Workspace workspace_from_json(const nlohmann::json& j) {
     Workspace ws;
     if (!j.is_object()) return ws;
     for (auto it = j.begin(); it != j.end(); ++it) {
-        if (auto resolved = resolve_platform_workspace_value_(it.value())) {
-            ws[it.key()] = *resolved;
+        auto resolved = resolve_platform_workspace_value_(it.value());
+        if (!resolved) continue;
+        // A package of another index is declared as "index:name"; the workspace names the program, and its
+        // version names the index (`fixture:1.0.0`, as the registration is kept) -- design 2026-12-15 D115.
+        const auto colon = it.key().find(':');
+        if (colon == std::string::npos || resolved->empty()) {
+            ws[colon == std::string::npos ? it.key() : it.key().substr(colon + 1)] = *resolved;
+            continue;
         }
+        ws[it.key().substr(colon + 1)] = it.key().substr(0, colon + 1) + *resolved;
     }
     return ws;
 }

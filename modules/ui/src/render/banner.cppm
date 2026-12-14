@@ -54,6 +54,8 @@ void print_help(std::string_view version, std::span<const HelpOpt> commands,
 
 // Print a styled tip message
 void print_tip(std::string_view message);
+// A line of what a command did besides its conclusion (the file it wrote): two spaces in, in the muted role.
+void print_note(std::string_view message);
 
 // Print a styled usage message
 void print_usage(std::string_view usage);

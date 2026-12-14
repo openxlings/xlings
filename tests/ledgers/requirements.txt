@@ -964,6 +964,8 @@ SCOPE-ENVS
 # a project's [vars] reach programs only after xlings install; after the file changes the last
 # install's values are used and the dispatch says so once
 SCOPE-ENVS-PROJECT-INSTALL
+SCOPE-DECLARATION-EDIT
+SCOPE-LOCK
 # a registration records an identity and paths relative to the payload root; an older record's
 # path is read as an identity once, home records by the migration step and project records at
 # their first write; what cannot be read is named with its fix

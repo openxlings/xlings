@@ -99,7 +99,7 @@ std::unique_ptr<Served> serve_(std::string_view name) {
 }
 
 void install_(const Served& s, std::string_view spec) {
-    const auto done = s.home.xlings({"install", std::string(spec), "-y"});
+    const auto done = s.home.xlings({"install", std::string(spec), "-y", "--no-declare"});
     expect(fatal(eq(done.exit_code, 0))) << done.transcript();
 }
 

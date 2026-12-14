@@ -82,6 +82,32 @@ void render_data_event(const DataEvent& e) {
         if (refused > 0) line += std::format(", {} refused", refused);
         std::println("{}", line);
     }
+    // Where a command landed, what it wrote into the declaration and the lock: always said to an agent
+    // (design 2026-12-15 D119), a field a line, with the labels as fixed words.
+    else if (e.kind == "declaration") {
+        if (const auto scope = json.find("scope"); scope != json.end() && scope->is_object())
+            std::println("scope: {}", scope->value("label", std::string()));
+        if (const auto d = json.find("declared"); d != json.end() && d->is_array() && !d->empty()) {
+            for (const auto& entry : *d) {
+                const auto change = entry.value("change", std::string());
+                const auto key = entry.value("key", std::string());
+                const auto value = entry.value("value", std::string());
+                const auto before = entry.value("before", std::string());
+                if (change == "remove")
+                    std::println("declared: {}  {} removed (was \"{}\")", entry.value("file", std::string()), key, value);
+                else
+                    std::println("declared: {}  {} = \"{}\"{}", entry.value("file", std::string()), key, value,
+                                 change == "none" ? "  (unchanged)" : change == "set" ? std::format("  (was \"{}\")", before) : std::string());
+            }
+        } else if (const auto d2 = json.find("declared"); d2 != json.end() && d2->is_array()) {
+            std::println("declared: unchanged");
+        } else {
+            std::println("declared: no");
+        }
+        if (const auto l = json.find("lock"); l != json.end() && l->is_object())
+            std::println("locked: {}  +{} -{} ~{}", l->value("file", std::string()), l->value("added", 0),
+                         l->value("removed", 0), l->value("changed", 0));
+    }
     else if (e.kind == "remove_plan") {
         std::println("Remove: {} {} (subos: {})",
             json.value("name", ""), json.value("version", ""), json.value("subos", ""));

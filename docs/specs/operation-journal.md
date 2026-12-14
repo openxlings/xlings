@@ -32,6 +32,9 @@ Every line is a JSON object with `ts` (UTC, second resolution), `trace`, `proc`
 | `span` | when a phase begins and ends | `span`, `at` (`begin` / `end`), on `end` `ms` and, when it failed, `failed` |
 | `end` | when a process exits | `exit` |
 | `diagnostic` | each diagnostic the command showed | its record: `level`, `code`, `summary`, `source`, `facts`, `actions`, `nothingChanged` ([Diagnostics](diagnostics.md) §11) |
+| `declaration` | when a command writes an environment's `xlings.toml` | `file`, `scope`, `change` (`add`, `set`, `remove`), `key`, `before`, `after`, `sha256_before`, `sha256_after` |
+| `lock` | when a command writes an environment's `xlings.lock` | `file`, `added`, `removed`, `changed`, `reason` |
+| `resolution` | for each package an install named | `package`, `constraint`, `version`, `index`, `status` |
 | other | an event a step records | its own fields |
 
 `principal` is who runs it, in openas's form (`openlifa.openas`:

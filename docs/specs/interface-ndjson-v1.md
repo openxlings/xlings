@@ -344,6 +344,19 @@ installed.
 | failed | integer | nodes that failed |
 | refused | integer | (1.20) nodes a gate refused; nothing was changed for them |
 | findings | integer | (1.20) what the checks found about the installed payloads (the closure rules, `arch-unstated`, `hook-call-failed`); each is in `<home>/logs/findings.ndjson` |
+| scope_phrase | string | (1.21) where the packages landed, when that says something (`project app`, `home environment work`); absent in the home's own default environment |
+| declaration_follows | boolean | (1.21) the command also declares them: a `declaration` data event follows |
+
+**`declaration`** (1.21): what `install`, `remove` and `update` did to the environment's `xlings.toml`
+and `xlings.lock`, once at the end of the command; absent with `--no-declare` (`declared` and `lock` are
+`null`). `scope` is the environment (`{kind: "project" | "subos", name, label}`); `declared` is the entries the command wrote
+(`{file, key, value, change: "add" | "set" | "remove" | "none", before?}`), empty when the packages were
+already declared; `lock` is `{file, added, removed, changed}` when the lock changed. A client shows
+these instead of reading the files.
+
+```json
+{"kind":"data","dataKind":"declaration","payload":{"scope":{"kind":"project","name":"app","label":"project app"},"declared":[{"file":"xlings.toml","key":"gcc","value":"16.1.0","change":"add"}],"lock":{"file":"xlings.lock","added":3,"removed":0,"changed":0}}}
+```
 
 **`install_notices`** (1.20): what the packages' hooks said to the user
 (`log.warn`, `log.error`), by package, in the order the nodes finished; the

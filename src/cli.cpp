@@ -415,7 +415,37 @@ int take_isolation_(const nlohmann::json& settings, const std::filesystem::path&
     return 0;
 }
 
-int install_from_project_config_(EventStream& stream, bool reconfig) {
+// One install as the command line runs it, reporting each requested package (design 2026-12-15 D118).
+int run_install_(EventStream& stream, std::span<const std::string> targets, bool yes, bool global, bool use_after, bool reconfig,
+                 std::vector<InstalledTarget>& out) {
+    std::vector<xim::InstallTargetReport_> report;
+    const int rc = xim::cmd_install(targets, yes, false, stream, global, nullptr, false, use_after, nullptr, reconfig, &report);
+    for (const auto& t : report) out.push_back({t.request, t.namespaceName, t.name, t.version, t.status, t.payloadDir});
+    return rc;
+}
+
+void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins) {
+    xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins)});
+}
+
+// The index a package came from, with the snapshot this home has of it (what the lock records).
+std::string index_label_(std::string_view ns) {
+    static const auto sources = xim::collect_index_sources();
+    for (const auto& s : sources)
+        if (s.name == ns) {
+            const auto& snapshot = s.installed.empty() ? s.current : s.installed;
+            return snapshot.empty() ? s.name : s.name + "@" + snapshot;
+        }
+    return std::string(ns);
+}
+
+void emit_declaration_(EventStream& stream, const nlohmann::json& record) {
+    stream.emit(DataEvent{"declaration", record.dump()});
+}
+
+bool verbose_() { return log::get_level() == log::Level::Debug; }
+
+int install_from_project_config_(EventStream& stream, bool reconfig, bool locked, bool no_declare) {
     namespace fs = std::filesystem;
     std::error_code ec;
     auto cwd = fs::current_path(ec);
@@ -449,13 +479,11 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
             if (targets.empty())
                 log::println("{} declares no tools ([dependencies] is empty)", toml.string());
             else
-                rc = xim::cmd_install(targets, true, false, stream,
-                                      /*forceGlobal=*/false,
-                                      /*cancel=*/nullptr,
-                                      /*dryRun=*/false,
-                                      /*useAfterInstall=*/true,
-                                      /*allInStore=*/nullptr,
-                                      reconfig);
+                rc = install_declaring_(declaring_project_(cur, no_declare), targets, /*edit_declaration=*/false, locked,
+                                        &declared->settings["workspace"],
+                                        [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
+                                        set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                        verbose_());
             // The declaration changes how programs run only through `install` (design 2026-12-11
             // §5.7, D3): its [envs] are taken now, and named (with -v, their values).
             if (rc == 0) {
@@ -541,13 +569,11 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
         auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
         int rc = 0;
         if (auto targets = Config::workspace_install_targets(workspace); !targets.empty())
-            rc = xim::cmd_install(targets, true, false, stream,
-                                  /*forceGlobal=*/false,
-                                  /*cancel=*/nullptr,
-                                  /*dryRun=*/false,
-                                  /*useAfterInstall=*/true,
-                                  /*allInStore=*/nullptr,
-                                  reconfig);
+            rc = install_declaring_(declaring_(false, "", no_declare, false), targets, /*edit_declaration=*/false, locked,
+                                    &declared->settings["workspace"],
+                                    [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
+                                    set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                    verbose_());
         else
             log::println("{} declares no tools ([dependencies] is empty)", toml.string());
         if (rc == 0) {
@@ -1582,15 +1608,22 @@ int dispatch_(int argc, char* argv[]) {
                 return 1;
             }
         }
-        if (targets.empty()) return install_from_project_config_(stream, reconfig);
+        const bool locked = args.is_flag_set("locked");
+        const bool noDeclare = args.is_flag_set("no-declare");
+        if (locked && !targets.empty())
+            return usage_error_({.message = "--locked installs what xlings.lock says, so it takes no package: "
+                                            "`xlings install --locked`, or `xlings install <package>` to add one",
+                                 .command = "xlings install"});
+        if (targets.empty()) return install_from_project_config_(stream, reconfig, locked, noDeclare);
 
         bool yes = args.is_flag_set("yes");
         bool global = args.is_flag_set("global");
         bool useAfter = args.is_flag_set("use");
-        return xim::cmd_install(targets, yes, false, stream, global,
-                                /*cancel=*/nullptr, /*dryRun=*/false,
-                                useAfter, /*allInStore=*/nullptr,
-                                reconfig);
+        const std::string subos(args.value("subos").value_or(""));
+        return install_declaring_(declaring_(global, subos, noDeclare, false), targets, /*edit_declaration=*/true, false, nullptr,
+                                  [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, global, useAfter, reconfig, out); },
+                                  set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                  verbose_());
     };
     // download -- what an install needs, into a directory a machine
     // without a network installs from (install --from)
@@ -1676,7 +1709,13 @@ int dispatch_(int argc, char* argv[]) {
         } else if (args.is_flag_set("all-subos")) {
             subosScope = "*";
         }
-        return xim::cmd_remove(target, yes, stream, force, all, subosScope);
+        // A whole package taken out of the scope is taken out of its declaration (design 2026-12-15 D118);
+        // one version, or a removal that is not of this scope alone, leaves the declaration as it is.
+        const bool whole = target.find('@') == std::string::npos && !args.is_flag_set("all-subos");
+        const std::string subosName(args.value("subos").value_or(""));
+        return remove_declaring_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false), target, whole,
+                                 [&] { return xim::cmd_remove(target, yes, stream, force, all, subosScope); },
+                                 [&](const nlohmann::json& r) { emit_declaration_(stream, r); }, verbose_());
     };
     // update
     actions["update"] = [&stream](const cmdline::ParsedArgs& args) -> int {
@@ -1686,6 +1725,22 @@ int dispatch_(int argc, char* argv[]) {
             if (!parse_target_spec_(args, target)) return 1;
         }
         bool yes = args.is_flag_set("yes");
+        // A declared package moves to the newest version its constraint admits, and the lock follows (design
+        // 2026-12-15 D117); one the declaration does not name is updated as before.
+        if (!target.empty() && target.find('@') == std::string::npos) {
+            const auto d = declaring_(args.is_flag_set("global"), std::string(args.value("subos").value_or("")), false, false);
+            if (const auto constraint = d.active ? declared_constraint_(d, target) : std::nullopt) {
+                // The index is asked first, as a bare `update` asks it, and its answer is said once.
+                if (const int synced = xim::cmd_update(target, yes, stream, /*indexOnly=*/true); synced != 0) return synced;
+                const auto best = xim::newest_within(target, *constraint, stream);
+                if (best.empty()) return 1;
+                const std::vector<std::string> moved{target + "@" + best};
+                return install_declaring_(d, moved, /*edit_declaration=*/false, false, nullptr,
+                                          [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, false, true, false, out); },
+                                          set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                          verbose_(), target);
+            }
+        }
         return xim::cmd_update(target, yes, stream);
     };
     // search

@@ -5,8 +5,10 @@ description: Use when installing packages into the active scope (a project's, a 
 
 # xlings install
 
-Installs packages and what they need. A version becomes active where nothing
-else of that package is active; `-u` (`--use`) makes it active anyway.
+Installs packages and what they need, and declares the packages it is given in the
+environment it acts on (`xlings.toml`, with the exact resolution in `xlings.lock`
+beside it). A version becomes active where nothing else of that package is active;
+`-u` (`--use`) makes it active anyway.
 
 ## Examples
 
@@ -14,6 +16,8 @@ else of that package is active; `-u` (`--use`) makes it active anyway.
 xlings install gcc@16 cmake -y
 xlings install node@22 -u -y
 xlings install
+xlings install --locked
+xlings install gcc --no-declare -y
 xlings install jq -g -y
 xlings install jq --subos work -y
 xlings install local:mytool -y
@@ -21,12 +25,26 @@ xlings install gcc --reconfig -y
 xlings install --from ./bundle gcc -y
 ```
 
-A package is `name`, `name@version`, `ns:name` (from the index named ns) or
+A package is `name`, `name@version` (a version, or a constraint such as `^16`), `ns:name` (from the index named ns) or
 `local:name` (a recipe added with `xlings config --add-xpkg`). `xlings install`
 alone installs what the project's `xlings.toml` declares (`[dependencies]`); outside a
 project, what the environment's `~/.xlings/subos/<name>/xlings.toml` declares. It also takes the
 declaration's `[envs]` and `[policy]`: with `[policy]` every program of the scope then starts
 confined (Linux), or not at all (`env.isolation_unavailable`).
+
+## Declares
+
+- The environment is the project's inside a project, else the current SubOS's; `-g` the shell's
+  home environment, `--subos <name>` that one. Only the packages named are written, as typed
+  (`cmake@^4` writes `cmake = "^4"`), else the exact version resolved; the rest of the file stays
+  as it was. `--no-declare` installs and writes neither file.
+- `xlings install` alone installs what the file declares, at the versions `xlings.lock` keeps.
+  `--locked` (CI) refuses before installing anything when the lock does not satisfy the file
+  (`scope.lock_stale`) or an archive's checksum changed (`scope.lock_unreproducible`); it takes no
+  package and resolves nothing again.
+- A file that cannot be written stops the install before it starts (`scope.declaration_not_writable`).
+- Output: `scope:`, `declared:` (file, key, value, change) and `locked:` fields; the `declaration`
+  data event says the same to an interface client.
 
 ## Reads, writes, network
 
@@ -45,6 +63,10 @@ confined (Linux), or not at all (`env.isolation_unavailable`).
   fails with the declaration's way out; `interface install_packages` says it as `scope_change`.
 - Not in the index: the error lists the closest names and how old the
   index snapshot is; `xlings update` syncs it.
+- `xvm.constraint_unsatisfied`: no version of the package meets the constraint; the newest there are
+  and the two ways on are listed.
+- `scope.declaration_unreadable`: the environment's `xlings.toml` is named with its line; nothing is
+  installed into a file that cannot be read.
 - `xim.ambiguous_target`: several indexes have the name; use `ns:name`.
 - `xim.subos_absent`: `--subos` names no SubOS (`xlings subos list`).
 - `cli.needs_confirmation`: agent mode without `-y`; exit 2.

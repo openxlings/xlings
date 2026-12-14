@@ -668,7 +668,7 @@ DownloadProgressSink download_progress_sink(EventStream& stream, std::string str
     };
 }
 
-int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel, bool dryRun, bool useAfterInstall, bool* allInStore, bool reconfig) {
+int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel, bool dryRun, bool useAfterInstall, bool* allInStore, bool reconfig, std::vector<InstallTargetReport_>* reportOut) {
     // What served each program before: an install makes its version serve a program nothing served,
     // and with --use every program it registered (design 2026-11-27 §6.2).
     const auto before = Config::effective_workspace();
@@ -730,8 +730,17 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
     if (allInStore)
         *allInStore = !report.empty() && std::ranges::all_of(report,
             [](const InstallTargetReport_& t) { return t.status == "already_present"; });
+    if (reportOut) *reportOut = report;
     return rc;
 }
+
+namespace {
+InstallContext gInstallContext;
+}
+
+void set_install_context(InstallContext context) { gInstallContext = std::move(context); }
+
+const InstallContext& install_context() { return gInstallContext; }
 
 
 namespace {
@@ -1135,10 +1144,10 @@ nlohmann::json index_report_json_(const SyncReport& report, bool fresh, long lon
 
 }  // namespace
 
-int cmd_update(const std::string& target, bool yes, EventStream& stream) {
+int cmd_update(const std::string& target, bool yes, EventStream& stream, bool indexOnly) {
     // A package named and not installed needs no index: it is said before the network is asked, from
     // what the index here knows of it (design 2026-12-14 D101).
-    if (!target.empty()) {
+    if (!target.empty() && !indexOnly) {
         auto& local = get_catalog();
         if (local.is_loaded()) {
             if (auto match = local.resolve_target(target, detect_platform())) {
@@ -1266,7 +1275,7 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream) {
         stream.emit(DataEvent{"update_available",
                               nlohmann::json{{"version", *newer}, {"current", std::string(Info::VERSION)}}.dump()});
 
-    if (target.empty()) return 0;
+    if (target.empty() || indexOnly) return 0;
 
     auto match = catalog.resolve_target(target, detect_platform());
     if (!match) {

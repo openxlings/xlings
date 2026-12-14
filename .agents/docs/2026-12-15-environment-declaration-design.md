@@ -154,6 +154,8 @@ settings = { desktop = "lxqt" }
 
 - 表的键集互斥：平台的键与 `path` 同时出现是文件读不出来（XT-24），点名那一行。
 - 约束只有一个解析器（`libxlings::parse_package_ref` 与 `xim` 的约束），`xlings.toml` 的值、`install` 的 `@` 之后、`runner`、配方的 `deps` 同源。
+- 其他索引的包在工作区里以程序名为键、版本带索引名（`"fixture:swept" = "1.0.0"` 读作程序 `swept`、版本 `fixture:1.0.0`，与注册的版本键同形）；`xlings install` 无参数时按同一对应还原成 `fixture:swept@1.0.0`。
+- 约束是索引按名字存的版本（`lts`、`latest`）时，它不单独选择任何版本：生效的是安装激活的那个；`update` 沿着该名字随索引移动，并保留它。
 - XT-15 对锁里的版本成立：锁里的版本没有装，是 `xvm.pinned_version_missing`，路径是 `xlings install`；约束没有任何已知版本满足，是 `xvm.constraint_unsatisfied`，facts 写约束与索引里最近的版本。
 
 ### 5.3 `xlings.lock`
@@ -499,7 +501,8 @@ DC2、DC7、DC8、DC11 ─► DC12 ─► RV        DE3 ─► RV
 | VB1 | 完成 | 三处清单与代码、`docs/specs/libxlings.md` 与两份补充六以前的设计文档里的发布版本已改；`test_version_consistency` 通过；配方检查的下限不动 |
 | DC0 | 进行中 | `docs/specs/xlings-toml.md` 与 opensubos 的声明一章已改写（阶段 A）；`xlings-lock.md`、`diagnostics.md`、`interface-ndjson-v1.md`、`operation-journal.md` 随各自的任务 |
 | DC1、DC2、DC3 | 完成（阶段 A） | 读取器、`env` 一个词、`[policy]` 并入；base 的 kit 增 `net`、`mounts`、`preset`、`grants`、`no_degrade`（base PR #4）；`env.grant_not_allowed`；`scope.base_not_overlay` 退役 |
-| DC4 到 DC12 | 未开始 | |
+| DC4、DC5、DC6 | 完成（阶段 B） | 约束与 `xlings.lock`；保留格式的写入器；`install`、`remove` 写声明与 `--no-declare`、`--locked`；`update <包>` 在约束内移动；作用域句式与 `declared`、`lock` 字段。与设计的差异：`doctor` 修复的子进程安装带 `--no-declare`（修复不改意图）；二进制 `install` 之外的库 `install::apply` 不写声明（XL-8）；`inspect_binding_state` 的 INV-1 按约束解析声明的值 |
+| DC7 到 DC12 | 未开始 | |
 | DE1 到 DE3 | 未开始 | 第二阶段 |
 | RV | 未开始 | |
 

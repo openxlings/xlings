@@ -49,14 +49,15 @@ xlings subos new rust-env --from subos:rust-env@1.80   # from a SubOS package
 一个环境可以像项目一样，在自己的 `xlings.toml`（`~/.xlings/subos/<name>/xlings.toml`，可选）里声明它的工具：
 
 ```toml
-[workspace]
+[dependencies]
 python = "3.12.8"
 ninja  = "1.12.1"
 ```
 
-在这个环境里、项目之外，不带包名的 `xlings install` 装好它声明的，运行的就是声明的版本：`xlings use` 另一个版本会被
-拒绝，并指出那个文件（`xvm.pinned_by_declaration`）。这个文件只有 `[workspace]`；属于 home 或项目的键会被拒绝，并
-说明它该写在哪里。见 [`xlings.toml` 规范](../specs/xlings-toml.md)。
+在这个环境里、项目之外，不带包名的 `xlings install` 装好它声明的；`xlings install <包>` 往它里面加一行（在任何地方加
+`--subos <name>`，在项目里加 `-g`），解析记在旁边的 `xlings.lock` 里。运行的就是声明的版本：`xlings use` 另一个版本会被
+拒绝，并指出那个文件（`xvm.pinned_by_declaration`；`xlings install <包>@<版本>` 改它）。这个文件有 `[subos]`、`[dependencies]`、
+`[policy]`、`[runners]`、`[bindings]`；属于 home 或项目的表（`[xlings]`、`[envs]`）会被拒绝，并说明它该写在哪里。见 [`xlings.toml` 规范](../specs/xlings-toml.md)。
 
 ## 会话：一个实例，多条命令
 

@@ -498,6 +498,8 @@ void Config::load_project_config_() {
 
 [[nodiscard]] const view::Base& Config::project_base() { return instance_().projectBase_; }
 
+void Config::set_declaring(std::map<std::string, std::string> pending) { instance_().declaring_ = std::move(pending); }
+
 [[nodiscard]] const nlohmann::json& Config::project_declared_envs() { return instance_().projectDeclaredEnvs_; }
 
 [[nodiscard]] const std::string& Config::project_name() { return instance_().projectName_; }
@@ -510,6 +512,8 @@ void Config::load_project_config_() {
     } else if (const auto env = self.environment_layer_()) {
         declared = &self.environment_declaration_(env->dir).workspace;
     }
+    if (const auto pending = self.declaring_.find(std::string(target)); pending != self.declaring_.end())
+        return pending->second.empty() ? std::nullopt : std::optional<std::string>(pending->second);
     if (!declared) return std::nullopt;
     const auto it = declared->find(std::string(target));
     if (it == declared->end() || it->second.empty()) return std::nullopt;

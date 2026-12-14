@@ -544,6 +544,8 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
         if (name.empty()) continue;
         if (version.empty()) {
             targets.push_back(name);
+        } else if (const auto [ns, bare] = xvm::parse_ns_version(version); !ns.empty()) {
+            targets.push_back(ns + ":" + name + "@" + bare);   // a package of another index (`fixture:1.0.0`)
         } else {
             targets.push_back(name + "@" + version);
         }
@@ -1066,16 +1068,25 @@ void Config::reload_state_() {
                                                          ProjectSubosMode mode) {
     // Within the project's layer the declaration comes before its selections (design 2026-12-11
     // §5.4, XT-5): what the project declares is what runs, a `use` there notwithstanding.
+    // What this command is about to declare is not yet what the file says: its old value does not stand
+    // over the version the command installs (design 2026-12-15 D118).
+    auto declared = projectWorkspace;
+    for (const auto& [name, value] : instance_().declaring_) {
+        if (value.empty()) declared.erase(name);
+        else declared[name] = value;
+    }
+    // A version the index keys by name (`lts`) selects nothing by itself: what the install activated serves.
+    std::erase_if(declared, [](const auto& entry) { return xvm::names_a_version(entry.second); });
     if (mode == ProjectSubosMode::Named) {
         auto ws = projectSubosWorkspace;
-        merge_workspace_into_(ws, projectWorkspace);
+        merge_workspace_into_(ws, declared);
         return ws;
     }
 
     if (mode == ProjectSubosMode::Anonymous) {
         auto ws = globalWorkspace;
         merge_workspace_into_(ws, projectSubosWorkspace);
-        merge_workspace_into_(ws, projectWorkspace);
+        merge_workspace_into_(ws, declared);
         return ws;
     }
 

@@ -102,8 +102,10 @@ std::vector<BindingFinding> inspect_binding_state(
 
     // ── INV-1: the workspace points at something that exists ─────────
     for (const auto& [target, version] : workspace) {
+        // A declaration's constraint (`^16`, or `1.0.0` for a record kept as `fixture:1.0.0`) names a registered
+        // version when one meets it (design 2026-12-15 D116).
         auto infoIt = db.find(target);
-        if (infoIt != db.end() && infoIt->second.versions.contains(version)) {
+        if (infoIt != db.end() && (infoIt->second.versions.contains(version) || !match_version(db, target, version).empty())) {
             continue;
         }
         findings.push_back({

@@ -396,6 +396,10 @@ void workspace_(const tk::Home& home, std::string_view target, Json entry) {
     if (entry.is_null()) j["workspace"].erase(std::string(target));
     else j["workspace"][std::string(target)] = std::move(entry);
     tk::write_file(file, j.dump());
+    // A state edited by hand has no declaration over it: what an earlier install declared is dropped.
+    std::error_code ec;
+    fs::remove(home.dir() / "subos" / "default" / "xlings.toml", ec);
+    fs::remove(home.dir() / "subos" / "default" / "xlings.lock", ec);
 }
 
 }  // namespace
@@ -420,7 +424,7 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
     s.cwd.clear();
     s.take(s.raised(s.program(bin / "demo2", home.root()), "xvm.not_in_subos"));
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
-    expect(fatal(eq(home.xlings({"install", "demo2@1.0.0", "--subos", "other", "-y"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"install", "--no-declare", "demo2@1.0.0", "--subos", "other", "-y"}).exit_code, 0)));
     s.take(s.raised(s.program(bin / "demo2", home.root()), "xvm.not_in_subos"));
     runs("demo2", home.root(), "1.0.0");
 
@@ -506,7 +510,7 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
     tk::write_file(graph.root() / "index" / "pkgs" / "f" / "follower.lua", follower_recipe_("follower", "demo", ">=1 <3"));
     s.use(graph);
     for (const auto* spec : {"demo@3.0.0", "follower@1.0.0"}) {
-        const auto installed = graph.xlings({"install", spec, "-y"});
+        const auto installed = graph.xlings({"install", "--no-declare", spec, "-y"});
         expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     }
     expect(fatal(eq(graph.xlings({"use", "demo", "2.0.0"}).exit_code, 0)));
@@ -527,7 +531,7 @@ E2E DiagActions__Remove{"DiagActions.Remove", tag{"area:xim"}, tag{"medium"}, cl
             && !j["workspace"][std::string(target)].value("installed", Json::array()).empty();
     };
     const auto install = [&](std::vector<std::string> args) {
-        args.insert(args.begin(), "install");
+        args.insert(args.begin(), {"install", "--no-declare"});
         args.push_back("-y");
         const auto r = home.xlings(args);
         expect(fatal(eq(r.exit_code, 0))) << r.transcript();
@@ -895,5 +899,32 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
            [&](std::string_view label, const tk::RunResult& r) {
                expect(ne(r.transcript().find("bwrap"), std::string::npos)) << label << "\n" << r.transcript();
            });
+
+    // What an install writes (design 2026-12-15): the lock made once; a constraint nothing meets; a file that
+    // cannot be written; a lock the declaration has outgrown; an archive that is not the locked one.
+    const auto declared = home.root() / "declared";
+    s.cwd = declared;
+    s.env.erase("XLINGS_TOOLS_SEARCH");
+    tk::write_file(declared / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");
+    s.take(s.raised(s.run({"install"}), "scope.lock_created"));
+    s.take(s.raised(s.run({"install", "demo@^9"}), "xvm.constraint_unsatisfied"));
+    fs::permissions(declared / "xlings.toml", fs::perms::owner_read, fs::perm_options::replace);
+    s.take(s.raised(s.run({"install", "demo@2.0.0"}), "scope.declaration_not_writable"));
+    fs::permissions(declared / "xlings.toml", fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace);
+    tk::write_file(declared / "xlings.toml", "[dependencies]\ndemo = \"2\"\n");
+    s.take(s.raised(s.run({"install", "--locked"}), "scope.lock_stale"));
+    // The lock now says 2.0.0 with a checksum the payload's record does not carry.
+    for (auto it = fs::recursive_directory_iterator(home.dir() / "data"); it != fs::recursive_directory_iterator(); ++it)
+        if (it->path().filename() == ".xlings-resolution.json" && tk::read_file(it->path()).find("demo@2.0.0") != std::string::npos) {
+            auto record = Json::parse(tk::read_file(it->path()));
+            record["sha256"] = std::string(64, 'a');
+            tk::write_file(it->path(), record.dump(2));
+        }
+    auto lock = tk::read_file(declared / "xlings.lock");
+    const auto row = lock.find("version = \"2.0.0\"");
+    expect(fatal(row != std::string::npos)) << lock;
+    lock.insert(lock.find('\n', lock.find("platform", row)) + 1, "sha256 = \"" + std::string(64, 'b') + "\"\n");
+    tk::write_file(declared / "xlings.lock", lock);
+    s.take(s.raised(s.run({"install", "--locked"}), "scope.lock_unreproducible"));
     s.done();
 }};

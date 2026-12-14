@@ -199,6 +199,14 @@ std::string match_version(const VersionDB& db,
                           const std::string& target,
                           const std::string& prefix);
 
+// A declaration's value that is a version the index keys by name (`lts`, `latest`), not a version or a constraint:
+// it moves with the index and selects nothing by itself (design 2026-12-15 D115). `fixture:lts` names it as well.
+bool names_a_version(const std::string& declared);
+
+// Whether a version a command would select is what a declaration's value already selects: that version, or the
+// highest installed one a constraint (`^16`) admits (design 2026-12-15 D116); a name the index keys selects any.
+bool declaration_selects(const VersionDB& db, const std::string& target, const std::string& declared, const std::string& version);
+
 // Get the active version for a target from a workspace
 std::string get_active_version(const Workspace& workspace,
                                const std::string& target);

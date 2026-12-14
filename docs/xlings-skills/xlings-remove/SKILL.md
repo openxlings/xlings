@@ -6,7 +6,9 @@ description: Use when removing a package, one version or every version, from the
 # xlings remove
 
 Removes a package from the scope. A payload another scope still uses stays
-in the store and the output names who keeps it.
+in the store and the output names who keeps it. Removing the whole package also takes its
+entry out of the environment's `xlings.toml`, and its rows out of `xlings.lock`, when nothing
+else declared needs them; `--no-declare` removes and writes neither.
 
 ## Examples
 
@@ -15,6 +17,7 @@ xlings remove ninja -y
 xlings remove gcc@11 -y
 xlings remove gcc --all -y
 xlings remove jq -g -y
+xlings remove ninja --no-declare -y
 xlings remove jq --subos work -y
 xlings remove jq --all-subos -y
 xlings remove gcc --unused --dry-run

@@ -84,7 +84,7 @@ E2E SubosRuntimeRebind__TheDeclarationAndTheActiveVersionMoveTogether{"SubosRunt
 
     // The store holds both; the SubOS declares and runs 2.44.3.
     for (const auto* v : {"fixture:glibc@2.44.2", "fixture:glibc@2.44.3"}) {
-        const auto r = home.xlings({"install", v, "-y"});
+        const auto r = home.xlings({"install", v, "-y", "--no-declare"});
         expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     }
     const auto first = home.xlings({"subos", "runtime", "glibc@2.44.3", "default"});

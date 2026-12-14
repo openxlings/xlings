@@ -1285,7 +1285,7 @@ std::filesystem::path runtime_dir_(const PlanNode& node,
 }
 
 std::expected<void, std::string>
-save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& ctx) {
+save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& ctx, std::string sha256) {
     namespace fs = std::filesystem;
     try {
         for (const auto& spec : node.runtime_deps) {
@@ -1312,6 +1312,8 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
                                   ? configured_identity(node.namespaceName, node.name, node.version)
                                   : std::format("{}@{}", node.canonicalName, node.version);
         record["package"] = identity;
+        // What the archive was checked against: the lock's proof that the same bytes come again.
+        if (!sha256.empty()) record["sha256"] = sha256;
         record["deps"] = nlohmann::json::array();
         std::vector<std::string> specs;
         for (const auto& [spec, dep] : ctx.resolved_deps) {

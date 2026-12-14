@@ -101,7 +101,7 @@ tk::RunResult in_(const tk::Home& home, const fs::path& dir, std::vector<std::st
 }
 
 void installs_(const tk::Home& home, std::vector<std::string> targets) {
-    std::vector<std::string> argv{"install"};
+    std::vector<std::string> argv{"install", "--no-declare"};   // these tests are about what is installed, not what is declared
     argv.insert(argv.end(), targets.begin(), targets.end());
     argv.push_back("-y");
     auto r = home.xlings(argv);

@@ -47,10 +47,11 @@ cmp -s "$CONFIG_BACKUP" "$SCENARIO_DIR/.xlings.json" \
 
 (
   cd "$SCENARIO_DIR" &&
-  run_xlings "$HOME_DIR" "$SCENARIO_DIR" use node 20.19.0 >/dev/null
+  run_xlings "$HOME_DIR" "$SCENARIO_DIR" -y install projectrepo:node@20.19.0 >/dev/null
 )
-grep -q '"workspace"' "$SCENARIO_DIR/.xlings/.xlings.json" \
-  || fail "project runtime state file missing workspace after use"
+# The project declares what runs in it: switching is writing the declaration (`use` of another version is refused).
+grep -Eq "projectrepo:node['\"] = \"20.19.0\"" "$SCENARIO_DIR/xlings.toml" \
+  || fail "xlings.toml should declare node 20.19.0 after the install"
 NODE_VER_20="$(
   cd "$SCENARIO_DIR" &&
   env XLINGS_HOME="$HOME_DIR" "$SCENARIO_DIR/.xlings/subos/_/bin/node" --version
@@ -59,7 +60,7 @@ NODE_VER_20="$(
 
 (
   cd "$SCENARIO_DIR" &&
-  run_xlings "$HOME_DIR" "$SCENARIO_DIR" use node 22.17.1 >/dev/null
+  run_xlings "$HOME_DIR" "$SCENARIO_DIR" -y install projectrepo:node@22.17.1 >/dev/null
 )
 NODE_VER_22="$(
   cd "$SCENARIO_DIR" &&
