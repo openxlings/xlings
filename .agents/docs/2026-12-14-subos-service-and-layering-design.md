@@ -1,6 +1,6 @@
 # SubOS 服务与分层：Luban OS 的地基、xlings 与 luban 命令的边界，以及本轮的其余项（补充六）
 
-- 日期：2026-12-14；D103 起补于 2026-12-15。状态：D90 到 D92、D103、D104 已定；D93 到 D102、D105 到 D110 待 review；验证项 V50 到 V63 见 §6，实施计划与任务依赖在 §7。
+- 日期：2026-12-14；D103 起补于 2026-12-15。状态：D90 到 D92、D103、D104 已定；D93 到 D102、D105 到 D111 待 review；验证项 V50 到 V63 见 §6，实施计划与任务依赖在 §7。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充六**。修订收敛方案 `2026-12-13-ecosystem-convergence-design.md`
   的 D82（环境的边界）并细化 D89；修订 opensubos 规范 §6.2 的接口 B；把补充五 `2026-12-14-version-graph-and-native-entry-design.md`
   的 N1 到 N3 由"延后"改为本轮实施（D100）。其余章节不变。
@@ -97,6 +97,7 @@
 | D108 | **通用部分与前端的归属。** 事件机制 `runtime` → `modules/runtime`；终端原语与渲染（`palette`、`glyph`、`console`、`uimode`、`ui`、agent 文本渲染）→ `modules/ui`；`cli`（分发、渲染、作用域、设置）、`interface`、`capabilities`、`main`、sheet 表 → `apps/xlings`；命令树声明 `cli/spec`、核心、`compat` 留在 libxlings。`owner_commands` 留在核心，补救行以数据交给渲染（§5.15） | `ui` 留在 libxlings：渲染进入库面；`owner_commands` 下沉到 `modules/ui`：功能文案进入渲染层 | 待 review |
 | D109 | **工作流与路径随之改变，一次说明。** 开发构建用 `mcpp build --workspace`（或 `-p xlings`）；二进制在 `bin/xlings/xlings`；测试按所属包分开：核心的单元测试在 libxlings，渲染与前端的随各自的包，e2e 只驱动二进制；`tools`、工作流、`AGENTS.md`、xlings-build 的 skill 同步（§5.15） | 过渡期两条路径并存：两份文档、两份 CI 配置 | 待 review |
 | D110 | **libxlings 的版本与发布。** 公开面带 `api_level`（整数，不兼容变更时递增）与 `features`（编译期可探测）；与二进制同一次发布；进 mcpp-index 在第一个稳定的 `api_level` 之后，不在本轮 | 本轮即发布：公开面第一组尚未经第二个使用者验证 | 待 review |
+| D111 | **头文件用 mwrap 的模块替代。** libxlings、`apps/xlings` 与 `modules/` 不含 `#include`（`lint_c_headers`、`lint_platform_headers` 已守）；需要 C 库时用 `mcpplibs.mwrap` 的模块。base 里 30 个文件含 `#include`，其中 ISO C 的约 65 行（`<cerrno>` 18、`<cstring>` 13、`<cstdio>` 8、`<cstdlib>` 7、`<cstddef>` 6、`<csignal>`、`<time.h>` 各 4 等）换成 `import std;` 与 `mcpplibs.mwrap.libc`（宏如 `errno` 取自 `.macros`）；POSIX 与 Windows 的系统头（`unistd.h`、`fcntl.h`、`sys/*`、`windows.h` 等）仍在 `luban.platform` 的绑定模块里，直到 mwrap 或 `mcpplibs.os` 有对应的模块——那是通用能力，按规则在上游做子设计与 PR，不在本轮 | 本轮把 base 的头文件全部换掉：23 个文件同时含 ISO C 与系统头，只换一半不能去掉全局模块片段，收益小而要多一轮 base、xlings、luban 的钉版；在 xlings 里再写一份系统头的包装：重复 | 待 review |
 
 ## 5. 设计要点
 
@@ -480,6 +481,7 @@ e2e 与脚本只驱动二进制，不动，要求先 `mcpp build --workspace`。
 | UP1 | `update`：条件拉取、检查时间与 `SyncReport`（V54） | xlings | — |
 | UP2 | `update` 的输出收敛、`self update` 的合并、TTL（V57）、测试 | xlings | UP1 |
 | SK1 | `mcpplibs.cmdline` 的 `agent_skills::check` 选项检查（上游）；xlings 的允许清单与 sheet 缺口 | cmdline、xlings | UP2、SV6（sheet 内容） |
+| HD1 | base：ISO C 的 `#include` 换成 `import std;` 与 `mcpplibs.mwrap.libc`（D111 的第一段）；系统头的 mwrap 或 `mcpplibs.os` 模块的上游子设计 | base、mwrap | — |
 | RM1 | 删除类命令认 bound 边（D103）：`removal_check` 读版本图、规划与应用两段、旧用例的契约改写、台账 `XVGRAPH-REMOVE-BOUND`、`HomePerf` 预算 | xlings | — |
 | LX1 | `src/runtime` → `modules/runtime`（模块名不变），对应单元测试随之 | xlings | — |
 | LX2 | 终端原语与渲染 → `modules/ui`（`palette`、`glyph`、`console`、`uimode`、`ui`、agent 文本渲染） | xlings | LX1 |
@@ -538,7 +540,9 @@ RM1 与 LX 系列并行，在 LX6 汇合（`remove::plan`）。LX4 改动每一�
 | UP1、UP2 | 完成 | 先问发布者的指针，快照不是这里的才下载；`SyncReport`；一行一个索引的总结；`--index-ttl`；`index_synced` 事件；测试与台账 `UPDATE-QUIET-DEFAULT`、`INDEX-CONDITIONAL`、`INDEX-TTL` |
 | SK1 | 完成 | sheet 补全（`[bindings]`、`doctor` 两项检查、`(follow)`、`subos new/use/config/start` 各自一张、其余选项），cmdline 0.6.0 的 `options_named`（mcpplibs/cmdline#23，已发布并进 mcpp-index）；xlings 已固定 0.6.0 并启用，允许清单为空；base 的 `climodel` 随之固定 0.6.0 |
 | RM1 | 未开始 | D103 已定；探针已做（§2），实现随下一次推送 |
-| LX1 到 LX8 | 未开始 | D104 已定；D105 到 D110 待 review；LX4 之前不改任何路径 |
+| LX1 到 LX3 | 完成 | `modules/runtime`；`palette`、`glyph`、`console`、`uimode`（模块名 `xlings.ui.*`）、渲染与 agent 文本渲染在 `modules/ui`；`info_panel` 的提示取参数；单元与 e2e 全部通过 |
+| LX4 到 LX8 | 进行中 | D104 已定；D105 到 D111 待 review |
+| HD1 | 未开始 | D111；ISO C 的 65 行在 base 的 23 个文件里，每个文件同时含系统头 |
 | RV | 进行中 | 综合 review 与 PR 说明 |
 
 ## 附录 A：多角度检查
