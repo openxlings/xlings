@@ -158,8 +158,8 @@ echo "$OUT_S3" | grep -q "already the latest" \
 # ── Scenario 4: bare `update` refreshes index, exits 0 ──────────────
 log "Scenario 4: bare update (no target) refreshes index"
 OUT_S4="$(RUN update 2>&1)" || fail "S4: command exited non-zero"
-echo "$OUT_S4" | grep -q "index updated" \
-  || fail "S4: expected 'index updated'; got:\n$OUT_S4"
+echo "$OUT_S4" | grep -Eq "index +(updated|up to date)" \
+  || fail "S4: expected the index updated or up to date; got:\n$OUT_S4"
 
 # ── Scenario 5: the target is already in the store ──────────────────
 # 2.0.0 stays in the store after S2; switching back to 1.0.0 makes `update`

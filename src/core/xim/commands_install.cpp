@@ -291,8 +291,11 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 && index_refresh_cooldown_elapsed()) {
             refreshedForMissing = true;
             log::info("'{}' not in current index; refreshing index...", target);
-            if (sync_all_repos(true)) {
-                catalog.rebuild(true);
+            // The pointer is read and an index that is current is not fetched again, so this costs a
+            // request when nothing was published (design 2026-12-14 D101).
+            SyncReport synced;
+            if (sync_all_repos(true, nullptr, nullptr, &synced)) {
+                catalog.rebuild(synced.needs_rebuild());
                 match = catalog.resolve_target(pinned, platform);
                 if (!match && pinned != target) {
                     match = catalog.resolve_target(target, platform);

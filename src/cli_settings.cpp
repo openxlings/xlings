@@ -434,6 +434,24 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         log::println("updateNotice = {}", value);
     }
 
+    // --index-ttl <SECONDS>: how long after an index check `update <package>` and an install's
+    // refresh take the index as current (design 2026-12-14 D101). 600 by default; 0 checks every time.
+    if (auto ttl = args.value("index-ttl")) {
+        const std::string value(*ttl);
+        int seconds = -1;
+        const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), seconds);
+        if (value.empty() || ec != std::errc{} || end != value.data() + value.size() || seconds < 0) {
+            diag::emit({
+                .code    = "cli.bad_index_ttl",
+                .summary = std::format("'{}' is not a number of seconds", value),
+                .actions = { { "set one", "xlings config --index-ttl 600" } },
+            });
+            return 2;
+        }
+        edits.push_back([seconds](nlohmann::json& j) { j["indexRefreshTtl"] = seconds; });
+        log::println("indexRefreshTtl = {}", seconds);
+    }
+
     // --runtime <glibc@VERSION|glibc@latest>: the home's default runtime
     // (part 3 §4.6). A pin stays until changed; latest follows the newest
     // installed. The links switch after the edit lands.

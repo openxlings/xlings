@@ -144,7 +144,7 @@ bool kind_is_interface_only_(std::string_view kind) {
         // What the hooks said, and a newer xlings (protocol 1.20): the
         // terminal prints the notes after the summary, and the newer
         // release once a day at the end of the command.
-        "install_notices", "update_available",
+        "install_notices", "update_available", "index_synced",
         // The nodes with no artifact for this machine: the terminal says it
         // per request, and -v each chain (protocol 1.20).
         "install_unsupported",

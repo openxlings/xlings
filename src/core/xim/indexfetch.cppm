@@ -203,12 +203,24 @@ using BytesProgress = std::function<void(std::string_view label,
 // and destIndexDir is left untouched (caller may fall back to git).
 // #377: `custom` fetches from a per-repo artifact source (pointer key =
 // custom->key with sole-entry fallback) instead of the official pointer.
+// What a fetch found and did, for the summary of an `update`: the snapshot the index was on, the one
+// it is on, and whether anything was downloaded (design 2026-12-14 D101).
+struct IndexFetchFacts {
+    bool        unchanged { false };   // the snapshot this client is routed to is the one already here
+    std::string from;                  // the version marker before ("" when none)
+    std::string to;                    // the snapshot the index is on now
+    double      bytes { 0 };           // the artifact's size when it was downloaded
+};
+
+// The pointer is fetched every time (a few kilobytes); the artifact only when the snapshot this
+// client would take is not the one already here, and the tree here is whole.
 bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
                           std::string& err,
                           std::string_view subName = {},
                           const ArtifactSource* custom = nullptr,
                           std::string_view pin = {},
-                          BytesProgress onProgress = nullptr);
+                          BytesProgress onProgress = nullptr,
+                          IndexFetchFacts* facts = nullptr);
 
 // Reconcile leftover index temp dirs from crashed / SIGKILL'd runs: restore an
 // index dir orphaned by an interrupted swap (`<base>.old.<deadpid>` holding
@@ -311,7 +323,8 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
                           std::string_view subName,
                           const ArtifactSource* custom,
                           std::string_view pin,
-                          BytesProgress onProgress);
+                          BytesProgress onProgress,
+                          IndexFetchFacts* facts);
 
 // Reconcile leftover index temp dirs from crashed / SIGKILL'd runs. Two jobs:
 //   1) RECOVER: if a live index dir is missing or empty but a sibling

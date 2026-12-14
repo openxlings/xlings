@@ -10,6 +10,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 
 | Code | Level | Meaning | Ways out |
 |---|---|---|---|
+| `cli.bad_index_ttl` | error | the value given to --index-ttl is not a number of seconds | set one: `xlings config --index-ttl 600` |
 | `cli.bad_interactive` | error | the value given to --interactive is not true or false | set one: `xlings config --interactive false` |
 | `cli.bad_theme` | error | the theme named is neither a theme of this home nor a file | see them: `xlings config --theme list` |
 | `cli.bad_ui_mode` | error | the value given to --ui-mode is not a UI mode | set one: `xlings config --ui-mode tui`<br>for one command: `xlings --ui-mode tui list` |

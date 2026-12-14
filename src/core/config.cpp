@@ -1131,6 +1131,9 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
     }
     if (json.contains("updateNotice") && json["updateNotice"].is_boolean())
         updateNotice_ = json["updateNotice"].get<bool>();
+    if (json.contains("indexRefreshTtl") && json["indexRefreshTtl"].is_number_integer()
+        && json["indexRefreshTtl"].get<int>() >= 0)
+        indexRefreshTtl_ = json["indexRefreshTtl"].get<int>();
 }
 
 [[nodiscard]] const std::string& Config::lang() { return instance_().lang_; }
@@ -1751,6 +1754,7 @@ Config::record_verified_version(const std::string& version) {
 }
 
 bool Config::update_notice() { return instance_().updateNotice_.value_or(true); }
+int Config::index_refresh_ttl() { return instance_().indexRefreshTtl_.value_or(600); }
 
 std::string Config::update_notice_said() {
     namespace fs = std::filesystem;

@@ -30,6 +30,8 @@ const std::vector<Row>& rows_() {
                {"or choose from a list", "xlings config --interactive true"}}, "DiagActions.Settings" },
             { "cli.bad_update_notice", {Error}, "the value given to --update-notice is not true or false",
               {{"set one", "xlings config --update-notice false"}}, "DiagActions.Settings" },
+            { "cli.bad_index_ttl", {Error}, "the value given to --index-ttl is not a number of seconds",
+              {{"set one", "xlings config --index-ttl 600"}}, "DiagActions.Settings" },
             { "cli.needs_confirmation", {Error}, "a command that needs a yes was run where nobody can answer; nothing changed",
               {{"to proceed", "xlings remove {package} --subos {subos} -y"},
                {"to proceed", "xlings remove {package} --subos {subos} --force -y"},

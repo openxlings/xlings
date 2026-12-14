@@ -259,6 +259,7 @@ private:
     std::string theme_;         // path reference, or a shipped theme's name
     std::optional<bool> tuiInteractive_;
     std::optional<bool> updateNotice_;
+    std::optional<int>  indexRefreshTtl_;
     std::string globalActiveSubos_ = "default";
     // The system this runs in (a user's view keeps it after it lets go of
     // XLINGS_ROOT_INSTANCE): what system_instance() answers.
@@ -666,6 +667,9 @@ public:
     // --update-notice false`). `update_notice_said` is the one key it was
     // last said under (version and day); one slot, not one entry per day.
     [[nodiscard]] static bool update_notice();
+    // How long after an index check `update <package>` and an install's refresh take it as current,
+    // in seconds (`xlings config --index-ttl`; 0: always check). 600 when not set.
+    [[nodiscard]] static int index_refresh_ttl();
     [[nodiscard]] static std::string update_notice_said();
     static void mark_update_notice_said(std::string_view key);
 

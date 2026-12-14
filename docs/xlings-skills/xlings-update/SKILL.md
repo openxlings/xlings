@@ -5,10 +5,10 @@ description: Use when the package index is stale or a package should move to its
 
 # xlings update
 
-Without a package: syncs every configured index. With an installed package:
-installs its newest version (along the version it was installed by, as
-`gcc@16`) and makes it active. A package that is not installed is not
-installed by update: the output names the install command.
+Without a package: asks every configured index's publisher and says in one line what each did
+(updated, up to date, kept). With an installed package: installs its newest version (along the version
+it was installed by, as `gcc@16`) and makes it active. A package that is not installed is not
+installed by update: the output names the install command, and the network is not asked.
 
 ## Examples
 
@@ -16,20 +16,25 @@ installed by update: the output names the install command.
 xlings update
 xlings update cmake -y
 xlings update gcc@16 -y
+xlings update -v              # each index's step
 ```
 
 ## Reads, writes, network
 
-- Downloads index snapshots (and the package's archives); writes the home's
-  index and, for a package, the scope as install does.
+- Reads each index's pointer (a few KB) every time; downloads a snapshot only when it is not the one
+  already here. Writes the home's index and, for a package, the scope as install does.
+- `xlings update <package>` takes a check made within `index-ttl` seconds (600 by default;
+  `xlings config --index-ttl 0` asks every time) as current and says `up to date (checked N s ago)`;
+  `xlings update` alone always asks.
+- `interface update_packages` events: `index_synced` carries each index's state (`updated`, `unchanged`,
+  `skipped`, `failed`) and `fresh`.
 
 ## Refusals
 
-- An index that cannot be reached keeps its last snapshot and says so; the
-  other indexes still update.
-- A mirror's snapshot can lag the publisher: the update log says since when
-  the mirror holds it.
+- An index that cannot be reached keeps its last snapshot and the line says so (`not refreshed`,
+  `kept`); the other indexes still update.
+- A mirror's snapshot can lag the publisher: the update log says since when the mirror holds it.
 
 ## Related
 
-`index list` and `index use` (snapshots and pins), `install`, `use`, `self update` (xlings itself).
+`index list` and `index use` (snapshots and pins), `install`, `use`, `config` (`--index-ttl`), `self update` (xlings itself).

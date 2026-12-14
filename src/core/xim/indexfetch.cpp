@@ -677,7 +677,8 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
                           std::string_view subName,
                           const ArtifactSource* custom,
                           std::string_view pin,
-                          BytesProgress onProgress) {
+                          BytesProgress onProgress,
+                          IndexFetchFacts* facts) {
     namespace fs = std::filesystem;
     auto mirrorKey = Config::mirror();
     std::string key = custom ? custom->key
@@ -686,8 +687,8 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
     // Every repo is fetched under its own name now, so there is no "the index"
     // versus "a sub-index" to distinguish -- there is only which one. Saying
     // "sub-index 'xim'" would be worse than saying nothing.
-    log::info("[index] fetching index '{}' (mirror={})...",
-              key, mirrorKey.empty() ? "GLOBAL" : mirrorKey);
+    log::debug("[index] fetching index '{}' (mirror={})...",
+               key, mirrorKey.empty() ? "GLOBAL" : mirrorKey);
 
     auto& pointers = load_index_pointers(mirrorKey, custom);
     const IndexManifest* pm = select_manifest(pointers, key, custom != nullptr);
@@ -714,6 +715,45 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
     const auto choice = choose_snapshot(manifest, Info::VERSION, effectivePin);
     if (!choice) { err = choice.error(); return false; }
     const IndexSnapshot& snapshot = choice->snapshot;
+
+    // The snapshot this client would take is the one already here, and the tree is whole: nothing is
+    // downloaded, unpacked or swapped (design 2026-12-14 D101). The marker is compared with the
+    // snapshot CHOSEN for this client and pin, never with the pointer's head: routing (#476) makes
+    // them differ, and a client kept on an older snapshot would otherwise fetch it on every run.
+    std::string localVersion;
+    {
+        std::error_code mec;
+        if (auto text = luban::platform::read_file(destIndexDir / ".xlings-index-version"); text) {
+            localVersion = *text;
+            while (!localVersion.empty() && (localVersion.back() == '\n' || localVersion.back() == '\r'
+                                             || localVersion.back() == ' '))
+                localVersion.pop_back();
+        }
+        const char* refetch = std::getenv("XLINGS_INDEX_REFETCH");
+        if (!localVersion.empty() && localVersion == snapshot.index_version
+            && fs::is_directory(destIndexDir / "pkgs", mec)
+            && fs::is_regular_file(destIndexDir / ".xlings-index-snapshot.json", mec)
+            && !(refetch && *refetch)) {
+            // What the pointer says of this snapshot now (the mirror it came through, whether the
+            // regional pointer is held back) is kept current; the tree itself is not touched.
+            nlohmann::json current = {
+                {"index_version", snapshot.index_version},
+                {"generated_at", snapshot.generated_at},
+                {"mirror", mirrorKey.empty() ? std::string("GLOBAL") : std::string(mirrorKey)},
+                {"newest", manifest.index_version},
+            };
+            if (!manifest.frozen_since.empty()) current["frozen_since"] = manifest.frozen_since;
+            try {
+                luban::platform::write_file_atomic((destIndexDir / ".xlings-index-snapshot.json").string(),
+                                                   current.dump(2) + "\n");
+            } catch (const std::exception&) {
+                // Kept as it was: the facts file is a courtesy, and the tree is current.
+            }
+            log::debug("[index] '{}' is current ({})", key, snapshot.index_version);
+            if (facts) { facts->unchanged = true; facts->from = facts->to = snapshot.index_version; }
+            return true;
+        }
+    }
 
     // Say it when we step back. A client that silently sits on an older index
     // looks to its user exactly like one on the newest, right up until a
@@ -763,6 +803,12 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
                     relabelled); !e.empty()) {
         err = std::format("fetch index artifact failed: {}", e);
         return false;
+    }
+    if (facts) {
+        std::error_code sizeEc;
+        facts->from = localVersion;
+        facts->to = snapshot.index_version;
+        facts->bytes = static_cast<double>(std::filesystem::file_size(artifactFile, sizeEc));
     }
     // The fetch is complete, and the progress stream says so once. Every
     // chunk's report is conditional on the transfer knowing its size, and a
@@ -824,11 +870,11 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
         if (luban::platform::atomic_swap_paths(destIndexDir, stage)) {
             // After the exchange, `stage` now holds the OLD tree — drop it.
             fs::remove_all(stage, ec);
-            log::info("[index] updated from artifact {} ({}){}",
-                      snapshot.artifact_name,
-                      snapshot.index_version.empty() ? "?" : snapshot.index_version,
-                      manifest.frozen_since.empty() ? std::string{}
-                          : std::format("; this mirror has held it since {}", manifest.frozen_since));
+            log::debug("[index] updated from artifact {} ({}){}",
+                       snapshot.artifact_name,
+                       snapshot.index_version.empty() ? "?" : snapshot.index_version,
+                       manifest.frozen_since.empty() ? std::string{}
+                           : std::format("; this mirror has held it since {}", manifest.frozen_since));
             return true;
         }
         // Fallback (non-Linux / kernel without renameat2): manual move-aside.
@@ -853,11 +899,11 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
     // "using old0001 instead of new0003" -- and this line is what the release
     // verification runbook greps to decide which artifact a run actually used
     // (reference_index_publish_lag).
-    log::info("[index] updated from artifact {} ({}){}",
-              snapshot.artifact_name,
-              snapshot.index_version.empty() ? "?" : snapshot.index_version,
-              manifest.frozen_since.empty() ? std::string{}
-                  : std::format("; this mirror has held it since {}", manifest.frozen_since));
+    log::debug("[index] updated from artifact {} ({}){}",
+               snapshot.artifact_name,
+               snapshot.index_version.empty() ? "?" : snapshot.index_version,
+               manifest.frozen_since.empty() ? std::string{}
+                   : std::format("; this mirror has held it since {}", manifest.frozen_since));
     return true;
 }
 

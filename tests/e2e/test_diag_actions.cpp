@@ -297,6 +297,7 @@ E2E DiagActions__Settings{"DiagActions.Settings", tag{"area:cli"}, clause{"DIAG-
     };
     setting({"config", "--interactive", "maybe"}, "cli.bad_interactive");
     setting({"config", "--update-notice", "maybe"}, "cli.bad_update_notice");
+    setting({"config", "--index-ttl", "soon"}, "cli.bad_index_ttl");
     setting({"config", "--ui-mode", "nonsense"}, "cli.bad_ui_mode");
     setting({"config", "--theme", "no-such-theme"}, "cli.bad_theme");
     setting({"config", "--lang"}, "cli.setting_needs_value");

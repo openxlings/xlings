@@ -143,6 +143,9 @@ command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_diagnostic_c
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
+[cases."tests/e2e/index_artifact_update_test.sh"]
+clauses = ["INDEX-CONDITIONAL"]
+
 [cases."contract-scripts/test_generated_diagnostic_codes"]
 clauses = ["DIAG-CODE-TABLE"]
 

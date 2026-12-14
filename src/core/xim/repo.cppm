@@ -94,6 +94,37 @@ std::string declared_sub_index_url(std::string_view name);
 // every official SUB-index URL too, because they all carry it as a prefix.
 bool artifact_is_declared_for(const IndexRepo& repo, bool projectScope);
 
+// What one index did in a sync (design 2026-12-14 D101): the core returns it, the front end renders it.
+struct RepoOutcome {
+    enum class State { Updated, Unchanged, Skipped, Failed };
+    std::string name;
+    State       state { State::Unchanged };
+    std::string from;      // the snapshot or revision before
+    std::string to;        // the one now
+    double      bytes { 0 };
+    std::string reason;    // why Skipped or Failed
+    bool        keyed { false };   // its identity is a snapshot or a revision: a cache keyed by it is valid
+};
+
+struct SyncReport {
+    std::vector<RepoOutcome> repos;
+    // Some index changed: the catalog is built again only then.
+    [[nodiscard]] bool any_updated() const {
+        return std::ranges::any_of(repos, [](const RepoOutcome& r) { return r.state == RepoOutcome::State::Updated; });
+    }
+    // The catalog is built again: an index changed, or one has no identity a cache could be keyed by
+    // (a local source edited in place).
+    [[nodiscard]] bool needs_rebuild() const {
+        return std::ranges::any_of(repos, [](const RepoOutcome& r) {
+            return r.state == RepoOutcome::State::Updated
+                || (r.state != RepoOutcome::State::Skipped && !r.keyed);
+        });
+    }
+    [[nodiscard]] bool any_failed() const {
+        return std::ranges::any_of(repos, [](const RepoOutcome& r) { return r.state == RepoOutcome::State::Failed; });
+    }
+};
+
 // Sync ONE index repo into `repoDir`: artifact when one is declared for it and
 // a pointer describes it, else git/local. This is the whole peer model — the
 // directory, the namespace and the pointer key all come from `repo.name`, so a
@@ -114,7 +145,8 @@ bool sync_one_repo(const IndexRepo& repo,
                    bool projectScope,
                    bool force,
                    bool linkLocalSource,
-                   BytesProgress onBytesProgress = nullptr);
+                   BytesProgress onBytesProgress = nullptr,
+                   RepoOutcome* outcome = nullptr);
 
 // A local repo source (file:// URL or a filesystem path) has no network host,
 // so the TCP reachability probe below always reports it "unreachable" and would
@@ -217,7 +249,15 @@ using RepoSyncProgress = std::function<void(std::string_view repoName, int index
 // repo is being fetched as an artifact; a git clone or a local-source link has
 // no byte-granular progress to report and never calls it.
 bool sync_all_repos(bool force = false, RepoSyncProgress onProgress = nullptr,
-                    BytesProgress onBytesProgress = nullptr);
+                    BytesProgress onBytesProgress = nullptr, SyncReport* report = nullptr);
+
+// When the indexes were last checked against their publisher, in seconds ago; -1 when never or
+// unreadable. A check is any sync that reached the pointer, whether or not anything changed
+// (`index-checked.json` in the home's data directory; derived state an older client ignores).
+long long index_checked_age_seconds();
+
+// Records a check now.
+void record_index_check();
 
 // Read the git HEAD hash for a repo directory.
 // Returns empty string for non-git repos or on any error.

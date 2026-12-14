@@ -1134,3 +1134,16 @@ XVGRAPH-VIEW
 # a root is presented in process by the program that changed its content, from the content table's
 # generation; its owner file names no presenter and no program of another product is started
 PRESENT-IN-PROCESS
+
+# `update` says what each index did in one line and keeps the steps for -v; a failure or a kept index
+# is in that line, not hidden
+UPDATE-QUIET-DEFAULT
+
+# an index whose snapshot is the one already here is not downloaded, unpacked or swapped, and the
+# catalog is built again only when an index changed or one has no identity a cache could be keyed by
+INDEX-CONDITIONAL
+
+# a package's update takes a check of the index made within `index-ttl` seconds as current (600 by
+# default; 0 checks every time); `update` alone always asks; a package that is not installed is said
+# so before the network is asked
+INDEX-TTL

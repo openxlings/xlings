@@ -16,6 +16,7 @@ import std;
 import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
+import xlings.core.glyph;
 import xlings.core.owner_commands;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
@@ -1074,92 +1075,191 @@ int cmd_clear_xpkg(const std::string& what) {
     return 0;
 }
 
-int cmd_update(const std::string& target, bool yes, EventStream& stream) {
-    // Sync repos. Reported per repository so an interface client can show
-    // progress for a step that otherwise runs silently until it either
-    // finishes or times out (#599's XLINGS_UPDATE_TIMEOUT budget) -- there
-    // used to be nothing on the wire for this at all, only the heartbeat.
-    auto onRepoSync = [&stream](std::string_view repoName, int index, int total) {
-        stream.emit(ProgressEvent{
-            .phase = "index_sync",
-            .percent = total > 0
-                ? static_cast<float>(index) / static_cast<float>(total) : 0.0f,
-            .message = std::format("syncing index repo {}/{}: {}",
-                                   index, total, repoName),
-        });
-    };
-    // Bytes-level progress for whichever repo is fetched as an artifact
-    // (a git clone or a local-source link never calls this). Shaped exactly
-    // like install_packages' own `download_progress` (see DownloadProgressSink
-    // in the downloader) so a client renders an index download the same way
-    // it already renders a package download, rather than needing a second
-    // code path for one more `files[]` shape.
-    //
-    // One stream per index, `index:<name>`, and the same bound as a package
-    // download (protocol 1.3): this callback runs for every received chunk,
-    // and each call used to become an event -- and, in the CLI, a frame.
-    const auto downloadStart = std::chrono::steady_clock::now();
-    std::map<std::string, ProgressCoalescer, std::less<>> indexStreams;
-    auto onIndexBytes = [&stream, &indexStreams, downloadStart](std::string_view label,
-                                                 double total, double downloaded) {
-        const bool sizesReady = total > 0.0;
-        const bool finished = sizesReady && downloaded >= total;
-        auto it = indexStreams.find(label);
-        if (it == indexStreams.end())
-            it = indexStreams.emplace(std::string(label), ProgressCoalescer{}).first;
-        if (!it->second.admit(finished)) return;
-        nlohmann::json files = nlohmann::json::array();
-        files.push_back({
-            {"name", std::string(label)},
-            {"totalBytes", total},
-            {"downloadedBytes", downloaded},
-            {"started", true},
-            {"finished", finished},
-            {"success", finished}
-        });
-        nlohmann::json payload;
-        payload["stream"] = std::format("index:{}", label);
-        payload["files"] = std::move(files);
-        payload["nameWidth"] = static_cast<int>(label.size());
-        payload["elapsedSec"] = std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - downloadStart).count();
-        payload["sizesReady"] = sizesReady;
-        payload["prevLines"] = 0;   // deprecated in 1.3, see the install sink
-        stream.emit(DataEvent{"download_progress", payload.dump()});
-    };
-    if (!sync_all_repos(true, onRepoSync, onIndexBytes)) {
-        log::error("failed to sync repositories");
-        return 1;
-    }
+namespace {
 
-    // One forced rebuild, which writes the fresh cache. The catalog is taken
-    // without its implicit first build: that build ran every index's
-    // pkgindex-build.lua, and the forced one below ran them all again.
-    auto& catalog = get_catalog(CatalogAccess::CallerBuilds);
-    auto rebuildResult = catalog.rebuild(true);
-    if (!rebuildResult) {
-        log::error("failed to rebuild catalog: {}", rebuildResult.error());
-        return 1;
-    }
+std::string humanize_seconds_(long long seconds) {
+    if (seconds < 90) return std::format("{} s", seconds);
+    if (seconds < 90 * 60) return std::format("{} min", (seconds + 30) / 60);
+    return std::format("{} h", (seconds + 1800) / 3600);
+}
 
-    // The synced index moves; the local overlay does not move with it. A
-    // recipe added by hand can quietly become a byte-identical shadow of
-    // what the index now ships -- see cmd_add_xpkg's refusal for the same
-    // check at add time. `update` is the moment to notice it's happened
-    // since, and clean it up rather than let it accumulate.
-    auto gone = overlay::gc_identical(overlay::dir());
-    if (!gone.empty()) {
-        std::string joined;
-        for (auto& name : gone) {
-            if (!joined.empty()) joined += ", ";
-            joined += name;
+// The index line of an `update`, from what each index did: updated ones first, then the ones that were
+// current, then what could not be refreshed (design 2026-12-14 D101).
+std::string index_summary_(const SyncReport& report) {
+    std::vector<std::string> updated, current, trouble;
+    for (const auto& r : report.repos) {
+        switch (r.state) {
+        case RepoOutcome::State::Updated:
+            updated.push_back(r.from.empty() ? std::format("{} {}", r.name, r.to)
+                                             : std::format("{} {} -> {}", r.name, r.from, r.to));
+            if (r.bytes > 0)
+                updated.back() += r.bytes >= 1048576.0 ? std::format(" ({:.1f} MB)", r.bytes / 1048576.0)
+                                                        : std::format(" ({:.0f} KB)", r.bytes / 1024.0);
+            break;
+        case RepoOutcome::State::Unchanged:
+            current.push_back(r.to.empty() ? r.name : std::format("{} {}", r.name, r.to));
+            break;
+        case RepoOutcome::State::Skipped:
+            trouble.push_back(std::format("{} kept ({})", r.name, r.reason));
+            break;
+        case RepoOutcome::State::Failed:
+            trouble.push_back(std::format("{} not refreshed ({})", r.name, r.reason));
+            break;
         }
-        log::println("{} local recipe(s) identical to the synced index were "
-                     "removed: {}", gone.size(), joined);
-        catalog.rebuild(true);
+    }
+    const auto join = [](const std::vector<std::string>& v, std::string_view sep) {
+        std::string out;
+        for (const auto& item : v) out += (out.empty() ? "" : std::string(sep)) + item;
+        return out;
+    };
+    std::string line;
+    if (!updated.empty()) line += "updated " + join(updated, ", ");
+    if (!current.empty()) line += std::string(line.empty() ? "up to date: " : "; current: ") + join(current, ", ");
+    if (!trouble.empty()) line += std::string(line.empty() ? "" : "; ") + join(trouble, "; ");
+    return line.empty() ? "no index is configured" : line;
+}
+
+nlohmann::json index_report_json_(const SyncReport& report, bool fresh, long long ageSeconds) {
+    nlohmann::json repos = nlohmann::json::array();
+    for (const auto& r : report.repos) {
+        const char* state = r.state == RepoOutcome::State::Updated ? "updated"
+                          : r.state == RepoOutcome::State::Unchanged ? "unchanged"
+                          : r.state == RepoOutcome::State::Skipped ? "skipped" : "failed";
+        nlohmann::json row = {{"name", r.name}, {"state", state}, {"from", r.from}, {"to", r.to}};
+        if (r.bytes > 0) row["bytes"] = r.bytes;
+        if (!r.reason.empty()) row["reason"] = r.reason;
+        repos.push_back(std::move(row));
+    }
+    return {{"repos", std::move(repos)}, {"fresh", fresh}, {"checked_seconds_ago", ageSeconds}};
+}
+
+}  // namespace
+
+int cmd_update(const std::string& target, bool yes, EventStream& stream) {
+    // A package named and not installed needs no index: it is said before the network is asked, from
+    // what the index here knows of it (design 2026-12-14 D101).
+    if (!target.empty()) {
+        auto& local = get_catalog();
+        if (local.is_loaded()) {
+            if (auto match = local.resolve_target(target, detect_platform())) {
+                if (xvm::get_active_version(Config::effective_workspace(), match->name).empty()) {
+                    nlohmann::json plan;
+                    plan["name"] = match->canonicalName;
+                    plan["current"] = "";
+                    plan["latest"] = match->version;
+                    stream.emit(DataEvent{"update_plan", plan.dump()});
+                    log::warn("{} is not installed — run: xlings install {}", match->canonicalName, match->canonicalName);
+                    return 0;
+                }
+            }
+        }
     }
 
-    log::println("index updated");
+    // Whether the publisher was asked a moment ago. A package's update takes that answer for
+    // `index.refresh_ttl` seconds; `update` alone always asks, and asking is a pointer unless an index
+    // moved.
+    const auto ttl = Config::index_refresh_ttl();
+    const auto checkedAge = index_checked_age_seconds();
+    const bool fresh = !target.empty() && ttl > 0 && checkedAge >= 0 && checkedAge < ttl && get_catalog().is_loaded();
+
+    SyncReport report;
+    if (!fresh) {
+        // Sync repos. Reported per repository so an interface client can show
+        // progress for a step that otherwise runs silently until it either
+        // finishes or times out (#599's XLINGS_UPDATE_TIMEOUT budget) -- there
+        // used to be nothing on the wire for this at all, only the heartbeat.
+        auto onRepoSync = [&stream](std::string_view repoName, int index, int total) {
+            stream.emit(ProgressEvent{
+                .phase = "index_sync",
+                .percent = total > 0
+                    ? static_cast<float>(index) / static_cast<float>(total) : 0.0f,
+                .message = std::format("syncing index repo {}/{}: {}",
+                                       index, total, repoName),
+            });
+        };
+        // Bytes-level progress for whichever repo is fetched as an artifact
+        // (a git clone, a local-source link or an index already current never calls this). Shaped
+        // exactly like install_packages' own `download_progress` (see DownloadProgressSink
+        // in the downloader) so a client renders an index download the same way
+        // it already renders a package download, rather than needing a second
+        // code path for one more `files[]` shape.
+        //
+        // One stream per index, `index:<name>`, and the same bound as a package
+        // download (protocol 1.3): this callback runs for every received chunk,
+        // and each call used to become an event -- and, in the CLI, a frame.
+        const auto downloadStart = std::chrono::steady_clock::now();
+        std::map<std::string, ProgressCoalescer, std::less<>> indexStreams;
+        auto onIndexBytes = [&stream, &indexStreams, downloadStart](std::string_view label,
+                                                     double total, double downloaded) {
+            const bool sizesReady = total > 0.0;
+            const bool finished = sizesReady && downloaded >= total;
+            auto it = indexStreams.find(label);
+            if (it == indexStreams.end())
+                it = indexStreams.emplace(std::string(label), ProgressCoalescer{}).first;
+            if (!it->second.admit(finished)) return;
+            nlohmann::json files = nlohmann::json::array();
+            files.push_back({
+                {"name", std::string(label)},
+                {"totalBytes", total},
+                {"downloadedBytes", downloaded},
+                {"started", true},
+                {"finished", finished},
+                {"success", finished}
+            });
+            nlohmann::json payload;
+            payload["stream"] = std::format("index:{}", label);
+            payload["files"] = std::move(files);
+            payload["nameWidth"] = static_cast<int>(label.size());
+            payload["elapsedSec"] = std::chrono::duration<double>(
+                std::chrono::steady_clock::now() - downloadStart).count();
+            payload["sizesReady"] = sizesReady;
+            payload["prevLines"] = 0;   // deprecated in 1.3, see the install sink
+            stream.emit(DataEvent{"download_progress", payload.dump()});
+        };
+        if (!sync_all_repos(true, onRepoSync, onIndexBytes, &report)) {
+            log::error("failed to sync repositories");
+            return 1;
+        }
+    }
+
+    // The catalog is built again when an index changed; one that did not leaves the cache that is
+    // keyed by the index's own revision. The catalog is taken without its implicit first build.
+    auto& catalog = get_catalog(CatalogAccess::CallerBuilds);
+    if (!fresh) {
+        auto rebuildResult = catalog.rebuild(report.needs_rebuild());
+        if (!rebuildResult) {
+            log::error("failed to rebuild catalog: {}", rebuildResult.error());
+            return 1;
+        }
+
+        // The synced index moves; the local overlay does not move with it. A
+        // recipe added by hand can quietly become a byte-identical shadow of
+        // what the index now ships -- see cmd_add_xpkg's refusal for the same
+        // check at add time. `update` is the moment to notice it's happened
+        // since, and clean it up rather than let it accumulate.
+        auto gone = overlay::gc_identical(overlay::dir());
+        if (!gone.empty()) {
+            std::string joined;
+            for (auto& name : gone) {
+                if (!joined.empty()) joined += ", ";
+                joined += name;
+            }
+            log::println("{} local recipe(s) identical to the synced index were "
+                         "removed: {}", gone.size(), joined);
+            catalog.rebuild(true);
+        }
+    }
+
+    // What the indexes did, once: the conclusion of the step, and the data an interface client reads.
+    stream.emit(DataEvent{"index_synced", index_report_json_(report, fresh, fresh ? checkedAge : 0).dump()});
+    if (fresh)
+        log::println("{}", glyph::mark(glyph::done, std::format("index   up to date (checked {} ago)",
+                                                                 humanize_seconds_(checkedAge))));
+    else
+        log::println("{}", glyph::mark(report.any_failed() || std::ranges::any_of(report.repos, [](const RepoOutcome& r) {
+                                           return r.state == RepoOutcome::State::Skipped; })
+                                       ? glyph::warn : glyph::done,
+                                       "index   " + index_summary_(report)));
     // A newer xlings, as an event for whoever reads them (1.20); a person's
     // terminal gets the line at the end of the command (#425).
     if (const auto newer = update_notice::pending())

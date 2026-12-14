@@ -107,6 +107,26 @@ xlings index list xim          # the published snapshots
 xlings index use xim 2026.10.11.1
 ```
 
+## Updating
+
+`xlings update` asks every index's publisher and says what each did in one line:
+
+```text
+✓ index   up to date: xim 9ba5231d, awesome 2026.12.5.3
+✓ index   updated xim 4f1a09c2 -> 9ba5231d (3.8 MB); current: awesome 2026.12.5.3
+```
+
+The pointer of a published index is a few kilobytes and is read every time; the artifact is downloaded,
+unpacked and swapped in only when the snapshot this client takes is not the one already in the
+index's directory. The catalog is built again only when an index changed, or when one is read in place
+from a source (a local path) that nothing can key a cache by. `-v` lists each step.
+
+`xlings update <package>` names a package: one that is not installed is said so without asking the
+network, and one that is takes the answer of a check made within the last `--index-ttl` seconds
+(`xlings config --index-ttl`; 600 by default, 0 asks every time). `xlings update` alone always asks,
+and so do `xlings self update` and an install that misses a package. The time of the last check is
+`data/index-checked.json` in the home, derived state an older client ignores.
+
 ## Mirrors
 
 ```bash

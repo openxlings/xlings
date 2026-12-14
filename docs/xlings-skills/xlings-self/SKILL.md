@@ -25,7 +25,8 @@ xlings self config
 - `self config --json`: the record `home_config` on stdout, one JSON document.
 - `doctor` reads; `doctor --fix` repairs derived state (shims, records,
   registrations), never a SubOS's home directory.
-- `update` downloads and installs the newest xlings.
+- `update` downloads and installs the newest xlings; it says the index and xlings in one line each, and
+  shows its steps under `-v` or when one fails.
 - `clean` deletes caches; `uninstall` removes xlings and, without
   `--keep-data`, its home.
 - `log` reads the journal of operations under `<home>/logs/`.

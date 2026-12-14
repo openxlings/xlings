@@ -99,6 +99,22 @@ xlings index list xim          # the published snapshots
 xlings index use xim 2026.10.11.1
 ```
 
+## 更新
+
+`xlings update` 向每个索引的发布方询问，并用一行说明每个索引做了什么：
+
+```text
+✓ index   up to date: xim 9ba5231d, awesome 2026.12.5.3
+✓ index   updated xim 4f1a09c2 -> 9ba5231d (3.8 MB); current: awesome 2026.12.5.3
+```
+
+发布索引的指针只有几 KB，每次都读取；只有当本客户端会取的快照不是索引目录里已有的那一个时，才下载、解包并换入
+制品。只有某个索引变了，或某个索引直接从来源（本地路径）读取、没有可作缓存键的标识时，才重建目录。`-v` 列出每一步。
+
+`xlings update <包>` 指名一个包：未安装的包直接说明，不询问网络；已安装的包采用 `--index-ttl` 秒内的检查结果
+（`xlings config --index-ttl`；默认 600，0 表示每次都询问）。单独的 `xlings update`、`xlings self update`
+以及缺包时的安装总是询问。上次检查的时间在 home 的 `data/index-checked.json`，是派生状态，旧客户端会忽略。
+
 ## 镜像
 
 ```bash

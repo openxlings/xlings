@@ -18,6 +18,7 @@ xlings config --add-xpkg ./mytool.lua
 xlings config --list-xpkg
 xlings config --clear-xpkg stale
 xlings config --add-archives /mnt/archives
+xlings config --index-ttl 0                     # `update <pkg>` always asks the index (default 600 seconds)
 xlings config --var GREETING=hello              # every program run in this environment sees it
 xlings config --prepend-var PATH=/opt/tools/bin
 xlings config --unset-var GREETING

@@ -7,6 +7,7 @@ import xlings.core.entry_binary;
 import xlings.core.xself.init;
 import xlings.core.xvm.db;
 import xlings.core.log;
+import xlings.core.glyph;
 import luban.platform;
 
 namespace xlings::xself {
@@ -20,6 +21,33 @@ std::string reinstall_command_() {
         return "irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex";
     return "curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash";
 }
+
+// A step run as a child process: its own output is kept for a failure and shown live under -v, and
+// what the step shows by default is the one line that says what it did (design 2026-12-14 D101).
+struct Step {
+    int rc{0};
+    std::string out;
+};
+
+Step run_step_(const std::string& command) {
+    if (log::get_level() == log::Level::Debug) return {luban::platform::exec(command), {}};
+    auto [rc, out] = luban::platform::run_command_capture(command + " 2>&1");
+    return {rc, std::move(out)};
+}
+
+// The last line of `out` that begins with a done or warning mark: what the child concluded.
+std::string conclusion_(const std::string& out) {
+    std::string last;
+    std::istringstream in(out);
+    for (std::string line; std::getline(in, line);)
+        if (line.starts_with(glyph::done) || line.starts_with(glyph::warn)) last = line;
+    return last;
+}
+
+void show_failure_(const Step& step) {
+    if (!step.out.empty()) std::println(std::cerr, "{}", step.out);
+}
+
 }  // namespace
 
 namespace fs = std::filesystem;
@@ -73,11 +101,15 @@ int cmd_update(bool user) {
     // by the next step's log, left the two glued together, and the downloads
     // here (index artifacts, the xlings payload) each still say when they
     // start and finish.
-    log::info("updating package index...");
     luban::platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
-    int rc = luban::platform::exec("xlings --ui-mode cli update");
+    const auto indexStep = run_step_("xlings --ui-mode cli update");
+    int rc = indexStep.rc;
     luban::platform::set_env_variable("XLINGS_INDEX_PIN", "");
+    if (rc == 0) {
+        if (const auto line = conclusion_(indexStep.out); !line.empty()) std::println("{}", line);
+    }
     if (rc != 0) {
+        show_failure_(indexStep);
         log::error("failed to update package index -- nothing was changed, you are still on {}",
                    Info::VERSION);
         log::error("  the other mirror:  xlings config --mirror {} && xlings self update",
@@ -102,7 +134,6 @@ int cmd_update(bool user) {
     // What was active before, so a no-op update can say so (below).
     const auto activeBefore =
         xvm::get_active_version(Config::effective_workspace(), "xlings");
-    log::info("installing xlings@latest...");
     luban::platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
     // `--use`, because this command is not DECLINING to switch -- it is the
     // switch. Without it the install subprocess printed "xlings@<new>
@@ -115,9 +146,11 @@ int cmd_update(bool user) {
     // the child it owns the activation is what makes its statement true --
     // suppressing the message instead would leave two processes both deciding
     // whether to activate, which is the shape this whole change removes.
-    rc = luban::platform::exec("xlings --ui-mode cli install xlings@latest -y --use");
+    const auto installStep = run_step_("xlings --ui-mode cli install xlings@latest -y --use");
+    rc = installStep.rc;
     luban::platform::set_env_variable("XLINGS_INDEX_PIN", "");
     if (rc != 0) {
+        show_failure_(installStep);
         // This used to warn and return 0. A failed upgrade then looked
         // exactly like a successful one: the install error scrolled past
         // under the progress bar, `self update` exited 0, and the user went
@@ -203,8 +236,12 @@ int cmd_update(bool user) {
     // "is in the store" and leave the reader to infer the rest.
     if (const auto active =
             xvm::get_active_version(Config::effective_workspace(), "xlings");
-        !active.empty() && active == activeBefore) {
-        log::info("xlings is already at {} (latest)", active);
+        !active.empty()) {
+        if (active == activeBefore)
+            std::println("{}", glyph::mark(glyph::done, std::format("xlings  {} is the latest", active)));
+        else
+            std::println("{}", glyph::mark(glyph::done, std::format("xlings  {} -> {}",
+                                                                     activeBefore.empty() ? "none" : activeBefore, active)));
     }
 
     // Did the SHIMS land on it too? (#615)
