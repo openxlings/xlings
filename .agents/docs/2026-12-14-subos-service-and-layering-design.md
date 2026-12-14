@@ -89,7 +89,7 @@
 | D100 | **N1 到 N3 本轮实施。** 先做 V42 到 V45 的可行性验证；顺序 N1 → N2 → N3，各自一个检查点；入口只链接 base 的平台层、libokrun 与一个读记录的模块，单文件只带 xlings（§5.10） | 继续延后：okb 发布物保持目录形态，Windows 的 ok 线保留三个排除用例 | 建议 |
 | D101 | **`xlings update`：条件拉取、持久的检查时间与输出收敛。** 取指针后比较本客户端会选的快照与本地标记，一致则不下载、不重建；`update <pkg>` 在 TTL（默认 10 分钟，可配置）内不重复同步；默认输出是节点行加总结，步骤归 `-v`（§5.11） | 只改输出：每次仍整包下载；对全部命令加 TTL：裸 `update` 失去"现在就检查"的含义 | 建议 |
 | D102 | **skill sheet 的覆盖有测试。** 通用的检查（每个选项出现在所属 sheet，或在带理由的允许清单里）作为 `mcpplibs.cmdline` 的 `agent_skills::check` 的选项做在上游；xlings 的允许清单初始装入现有缺口，之后新增的选项必须入 sheet；补齐本轮的缺口（§5.12） | 在 xlings 里自写一份检查：通用能力的第二份实现 | 建议 |
-| D103 | **删除类命令认 bound 边。** `remove`、`--older-than`、`--unused` 共用一条规则：候选版本 V 是某条 `bound` 边的解析结果、且该边的依赖方在某个 SubOS 或项目里装着时，V 在用，保留并写原因（`bound by <依赖方>@<版本>`）。只看直接边；边的类型先套用作用域的 `[bindings]`；孤儿依赖方的边不算；记录读不出来则停下并点名；任一作用域在用则在所有作用域保留；`--force` 仍可强删，payload 作为 GC 根保留到依赖方卸掉；profile 的历史代不算"在用"，汇总里提示（§5.13） | 只让 `--unused`、`--older-than` 严格、普通 `remove` 保持：两条路径语义不同，显式 `remove` 仍会弄坏依赖方；逐 SubOS 的部分保留：规则更细、输出更复杂，可以后加 | 已定 |
+| D103 | **删除类命令认 bound 边。** `remove`、`--older-than`、`--unused` 共用一条规则：候选版本 V 是某条 `bound` 边的解析结果、且该边的依赖方在某个 SubOS 或项目里装着时，V 在用，保留并写原因（`bound by <依赖方>@<版本>`）。只看直接边；边的类型先套用作用域的 `[bindings]`；孤儿依赖方的边不算；记录读不出来则停下并点名；任一作用域在用则在所有作用域保留；`--force` 仍可强删，之后由 `self doctor` 报告依赖方；profile 的历史代不算"在用"，汇总里提示（§5.13） | 只让 `--unused`、`--older-than` 严格、普通 `remove` 保持：两条路径语义不同，显式 `remove` 仍会弄坏依赖方；逐 SubOS 的部分保留：规则更细、输出更复杂，可以后加 | 已定 |
 | D104 | **两个包，同一仓库：libxlings 与 xlings。** 根 `mcpp.toml` 同时是 workspace 与包 `libxlings`（lib，`src/`）；`apps/xlings` 是二进制包（目标 `xlings`），依赖根包；`modules/` 在 libxlings 之下，`apps/` 在其上。接口 A 的 `capabilities` 与 `interface` 是二进制的第二个前端，随二进制 | 只搬目录、仍编进一个包：分层只靠 lint，`src` 会重新长出对前端的引用；根成为纯 workspace：`mcpp build` 什么也不构建；根保留构建二进制的目标：根依赖 `apps/xlings`、`apps/xlings` 依赖根，成环 | 已定 |
 | D105 | **公开面：`libxlings.*` 是契约，`xlings.*` 是内部。** 公开模块在 `src/libxlings/`，由 `[modules] exports` 声明；`apps/xlings` 只 import 公开模块；尚未迁移的命令列在一份只减不增的清单里，每一项有名字，由 `tools/lint_public_api.sh` 检查（§5.14） | 公开全部内部模块：契约等于 25 万行里的所有细节；本轮一次改完所有命令：无法同时保证 21 个命令族的行为不变 | 待 review |
 | D106 | **库面的形态：值、`Problem`、观察者、取消、规划与应用、显式作用域。** 错误是 base 的 `luban.diag::Diagnostic`（code、summary、facts、actions 的一个对象），不再有退出码；事件词汇与接口 A 相同，NDJSON 是一个观察者；改动操作分为纯的 `plan` 与 `apply`；每个操作取显式的 `Scope`（§5.14） | 每个操作自带回调参数：组合困难；把 NDJSON 作为库的唯一面：每次调用经序列化 | 待 review |
@@ -329,8 +329,8 @@ $ xlings update cmake
 | 依赖方的 payload 还在 store 里，但没有任何作用域装着它 | 不钉：孤儿的边不算 |
 | 依赖方的依赖方 | 不钉：只看直接边，与 `use` 的"向外一步"一致 |
 | 依赖方是否链接（`libdirs`、脚本写了 payload 路径） | 与现状一致，阻止 |
-| 依赖方是旧客户端装的、没有解析记录 | 取配方声明的类型（缺省 bound）与它解析到的版本 |
-| 解析记录读不出来或不是对象 | 停下并点名文件："读不出来"不是"没有"，与 SubOS 状态读不出来同一规则 |
+| 依赖方是旧客户端装的、没有解析记录 | 解析到的版本不可知，保持现状：链接则阻止，只运行程序则看是否有别的版本满足范围 |
+| 解析记录读不出来或不是对象，而配方声明依赖该包 | 阻止并点名文件："读不出来"不是"没有"；依赖方不在该包的依赖里则不相干 |
 | 任一作用域（SubOS、已知项目）里 V 在用 | 在所有作用域保留，与现在的"激活"判定一致 |
 
 规则放在 `removal_check`，一处修复同时作用于 `remove`、`--older-than`、`--unused`；图的读取留在 xvm（`graph::read`、`apply_bindings`）。
@@ -338,11 +338,11 @@ $ xlings update cmake
 确认一次、再应用；接口 A 的 `remove_plan` 事件就是这个规划。选择器是：一个版本、全部、`unused`、`older_than`。
 
 对既有契约的影响：`XIM-REMOVE-GUARD-VERSION` 里"只运行程序、还有别的版本的依赖方被允许，并告知保留哪个版本"是 PATH 时代的语义；绑定视图下依赖方
-运行在解析版本上。改为：绑定到被删版本的依赖方，拒绝并点名（退出码 2）；`follow` 的依赖方保持原语义；`--force` 强删，payload 作为 GC 根保留到依赖方卸掉。
+运行在解析版本上。改为：绑定到被删版本的依赖方，拒绝并点名（退出码 2）；`follow` 的依赖方保持原语义；`--force` 强删，之后由 `self doctor` 报告依赖方（现状不变）。
 profile 的历史代引用的版本不算"在用"（否则 `--unused` 几乎无物可删）；汇总在有此类引用时说一句：回滚到那些代会缺这些版本。
 
 测试：探针升为用例，台账 `XVGRAPH-REMOVE-BOUND`——范围内另有版本激活时被绑定的版本保留并写原因；`[bindings]` 改为 `follow` 后可删；孤儿依赖方不钉；
-普通 `remove` 拒绝；`--force` 后 payload 仍在、`self clean` 不收；`remove --unused` 在 1 000 个载荷的 home 上留在 `HomePerf` 的预算内。
+普通 `remove` 拒绝；读不出来的记录保留它可能运行的版本并点名；`remove --unused` 在 1 000 个载荷的 home 上留在 `HomePerf` 的预算内（V58）。已知项目里装的依赖方由该项目自己的作用域判定，跨作用域的 `--unused` 对项目只读激活版本，其 bound 边的钉住是后续项。
 
 ### 5.14 libxlings 的公开面（D104 到 D107、D110）
 
@@ -557,7 +557,7 @@ RM1 与 LX 系列并行，在 LX6 汇合（`remove::plan`）。LX4 改动每一�
 | 测试覆盖 | 每条决定有需求与用例：`SUBOS-SERVICE-ONE-IMPL`、`DEP-DOWNWARD`、`PRESENT-IN-PROCESS`、`INSTANCE-LOCK`、`PORT-CONTENT-EQ`、`INDEX-CONDITIONAL`、`INDEX-TTL`、`UPDATE-QUIET-DEFAULT`、`SKILL-OPTIONS-NAMED` | 成立 |
 | 发布 | luban 先于 xlings 合入与发布；R1 的版本号发布前再核对；`channel=draft` 重跑 | 成立 |
 | 库面（D104 到 D110） | 公开面小、由导出清单声明、有 lint；二进制没有私有通路；规划与应用分开，库不打印不提问不退出；错误复用 base 的一个对象；两个使用者各有一个真实的测试 | 成立，待 V59 到 V63 |
-| 删除（D103） | 一条规则在 `removal_check`，三条命令共用；"读不出来"停下；`--force` 保留 GC 根 | 成立，待 V58 |
+| 删除（D103） | 一条规则在 `removal_check`，三条命令共用；"读不出来"停下；`--force` 之后由 `self doctor` 报告依赖方 | 成立，待 V58 |
 
 ### 自检发现与处理
 

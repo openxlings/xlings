@@ -57,6 +57,7 @@ import luban.platform;
 import luban.platform.target;
 import luban.http;
 import xlings.core.xvm.db;
+import xlings.core.xvm.graph;
 import xlings.core.xvm.runner;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.lock;
@@ -289,6 +290,17 @@ RemovalCheck removal_check(PackageCatalog& catalog,
         }
     };
 
+    // The edges the installs recorded, with this scope's `[bindings]` over the recipes' kinds (design
+    // 2026-12-14 D103): a dependent bound to exactly this version runs on it whatever else is active.
+    auto graph = xvm::graph::read(Config::stores());
+    xvm::graph::apply_bindings(graph, Config::bindings());
+    const auto bound_to_target = [&](const std::string& dependent, const std::string& dependentVersion) {
+        const auto from = bare_of(dependent) + "@" + dependentVersion;
+        for (const auto* edge : graph.into(targetBare))
+            if (edge->from == from && edge->kind == xvm::graph::Kind::bound && edge->resolved == version) return true;
+        return false;
+    };
+
     for (const auto& rec : collect_inventory(catalog, /*allSubos=*/false)) {
         if (bare_of(rec.canonicalName) == targetBare) continue;
         auto depMatch = catalog.resolve_target(rec.canonicalName + "@" + rec.version, platform);
@@ -299,9 +311,11 @@ RemovalCheck removal_check(PackageCatalog& catalog,
         // What its install resolved, when it recorded it.
         std::error_code rec_ec;
         const auto record = consumerDir / ".xlings-resolution.json";
+        bool unreadableRecord = false;
         if (fs::is_regular_file(record, rec_ec)) {
             auto doc = nlohmann::json::parse(
                 luban::platform::read_file_to_string(record.string()), nullptr, false);
+            unreadableRecord = doc.is_discarded() || !doc.is_object();
             if (!doc.is_discarded() && doc.contains("deps") && doc["deps"].is_array()) {
                 for (const auto& d : doc["deps"]) {
                     if (!d.is_object()) continue;
@@ -326,6 +340,9 @@ RemovalCheck removal_check(PackageCatalog& catalog,
                                                 libdirs.front().get<std::string>()});
                     } else if (auto script = script_naming_(consumerDir, installDir); !script.empty()) {
                         out.blockers.push_back({rec.canonicalName, rec.version, "linked", script});
+                    } else if (bound_to_target(rec.canonicalName, rec.version)) {
+                        out.blockers.push_back({rec.canonicalName, rec.version, "bound",
+                                                constraint_of(d.value("spec", std::string{}))});
                     } else {
                         program_only(rec.canonicalName, rec.version,
                                      constraint_of(d.value("spec", std::string{})));
@@ -352,6 +369,12 @@ RemovalCheck removal_check(PackageCatalog& catalog,
             if (bare_of(dep) != targetBare) continue;
             const auto constraint = constraint_of(dep);
             if (!constraint.empty() && !semver::satisfies_expr(version, constraint)) break;
+            // A record that cannot be read does not say which version it resolved: "could not read"
+            // is never "none", so it blocks, naming the file.
+            if (unreadableRecord) {
+                out.blockers.push_back({rec.canonicalName, rec.version, "unreadable", record.string()});
+                break;
+            }
             // Which version it linked against is not on record: a payload with
             // libraries may be the one, so it blocks.
             if (has_libraries_(installDir)) {
@@ -563,6 +586,12 @@ int cmd_remove_resolved_(const std::string& target,
                                  d.name, d.version, d.detail);
                 } else if (d.reason == "unsatisfied") {
                     log::println("    {}@{}  runs it, and no other installed version meets {}",
+                                 d.name, d.version, d.detail);
+                } else if (d.reason == "bound") {
+                    log::println("    {}@{}  is bound to it: it runs on exactly this version",
+                                 d.name, d.version);
+                } else if (d.reason == "unreadable") {
+                    log::println("    {}@{}  has a record that cannot be read ({}), so what it runs on is unknown",
                                  d.name, d.version, d.detail);
                 } else if (!d.detail.empty()) {
                     log::println("    {}@{}  links it ({})", d.name, d.version, d.detail);
@@ -1233,6 +1262,10 @@ int cmd_remove_unused(const std::string& name, const std::string& threshold,
                 const auto& b = check.blockers.front();
                 keep.push_back({g.version, b.reason == "linked"
                     ? std::format("linked by {}@{}", b.name, b.version)
+                    : b.reason == "bound"
+                    ? std::format("bound by {}@{}", b.name, b.version)
+                    : b.reason == "unreadable"
+                    ? std::format("the record of {}@{} cannot be read ({})", b.name, b.version, b.detail)
                     : std::format("{}@{} needs {}", b.name, b.version, b.detail)});
                 std::erase(goingVersions, g.version);
                 return true;

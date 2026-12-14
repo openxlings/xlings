@@ -40,7 +40,9 @@ xlings remove broken --force -y
 - `xim.remove_absent`: not installed in this scope; the error names the
   scope that has it and the command (`--subos <name>`).
 - Other packages depend on it, or programs of a format it runs that no other
-  installed runner would start: they are listed; `--force` removes it anyway.
+  installed runner would start: they are listed; `--force` removes it anyway. A package bound to the
+  version (the default: it runs on exactly the version its install resolved) is named as `bound`; one
+  that follows the scope's version blocks only when no other version meets its range.
 - `xim.uninstall_hook_failed`, `xim.uninstall_recipe_unavailable`: the hook
   failed or its recipe is gone; `--force` removes without it.
 - `cli.needs_confirmation`: agent mode without `-y`; exit 2.

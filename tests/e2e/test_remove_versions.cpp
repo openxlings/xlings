@@ -82,9 +82,10 @@ fs::path payload(const tk::Home& home, std::string_view name, std::string_view v
 }  // namespace
 
 // The remove guard asks about the VERSION being removed. A dependent that
-// resolved another version is not affected; one that only runs the target's
-// program is satisfied by another installed version; only one that links the
-// payload (or would be left with nothing) blocks.
+// resolved another version is not affected; one that is bound to this version
+// (the default) runs on exactly it and blocks (design 2026-12-14 D103); one that
+// follows the scope's version is satisfied by another installed version in its
+// range; one that links the payload blocks.
 E2E RemoveVersions__OnlyARemovalThatBreaksADependentIsRefused{"RemoveVersions.OnlyARemovalThatBreaksADependentIsRefused", tag{"area:xim"}, clause{"XIM-REMOVE-GUARD-VERSION"}, cap::xlings_bin, [] {
     auto home = seeded_home("remove-guard-version", [](const fs::path& repo) {
         write_pkg(repo, "tool", {"1.0.0", "2.0.0"}, false);
@@ -98,22 +99,28 @@ E2E RemoveVersions__OnlyARemovalThatBreaksADependentIsRefused{"RemoveVersions.On
         expect(fatal(eq(r.exit_code, 0))) << t << "\n" << r.transcript();
     }
 
-    // runner runs `tool` from PATH; the other version stays: allowed, and said.
+    // runner resolved one version of `tool`; the other is not its business.
     const auto ranOn = nlohmann::json::parse(
         tk::read_file(payload(home, "runner", "1.0.0") / ".xlings-resolution.json"));
     const auto recorded = ranOn["deps"][0]["version"].get<std::string>();
     const auto other = recorded == "1.0.0" ? "2.0.0" : "1.0.0";
-    auto ok = home.xlings({"remove", std::format("fixture:tool@{}", recorded), "-y"});
+    auto ok = home.xlings({"remove", std::format("fixture:tool@{}", other), "-y"});
     expect(eq(ok.exit_code, 0)) << ok.transcript();
-    expect(ne(ok.transcript().find(std::format("{} remains", other)), std::string::npos))
-        << ok.transcript();
-    expect(!static_cast<bool>(fs::exists(payload(home, "tool", recorded)))) << ok.transcript();
+    expect(!static_cast<bool>(fs::exists(payload(home, "tool", other)))) << ok.transcript();
 
-    // The last version: runner would have none. Refused, and why.
-    auto last = home.xlings({"remove", std::format("fixture:tool@{}", other), "-y"});
+    // The one it is bound to: refused, and by whom.
+    auto bound = home.xlings({"remove", std::format("fixture:tool@{}", recorded), "-y"});
+    expect(eq(bound.exit_code, 2)) << bound.transcript();
+    expect(ne(bound.transcript().find("is bound to it"), std::string::npos)) << bound.transcript();
+    expect(static_cast<bool>(fs::exists(payload(home, "tool", recorded)))) << bound.transcript();
+
+    // The scope says runner follows: the last version leaves it with none, refused, and why.
+    tk::write_file(home.dir() / "xlings.toml", "[bindings]\n\"runner.tool\" = \"follow\"\n");
+    auto last = home.xlings({"remove", std::format("fixture:tool@{}", recorded), "-y"});
     expect(eq(last.exit_code, 2)) << last.transcript();
     expect(ne(last.transcript().find("no other installed version"), std::string::npos))
         << last.transcript();
+    tk::write_file(home.dir() / "xlings.toml", "");
 
     // linker links libz 1.0.0: removing 2.0.0 is not its business ...
     auto unrelated = home.xlings({"remove", "fixture:libz@2.0.0", "-y"});

@@ -211,6 +211,82 @@ E2E VersionGraph__AVersionADependentIsBoundToSurvivesRemovalAndTheCollection{"Ve
     expect(static_cast<bool>(fs::exists(payload))) << "the payload binder runs on was collected\n" << removed.transcript() << cleaned.transcript();
 }};
 
+// A version a dependent is bound to is in use (design 2026-12-14 D103): `binder` runs on `dep` 2.0.0, which its
+// range `>=1 <4` shares with the active 1.0.0, and `remove` keeps 2.0.0 -- the other version in range is no reason
+// to take away the one it runs on. 4.0.0 is outside every range and goes.
+std::unique_ptr<Served> bound_scope_(std::string_view name) {
+    auto s = serve_(name);
+    install_(*s, "fixture:dep@2.0.0");
+    install_(*s, "fixture:binder@1.0.0");
+    install_(*s, "fixture:dep@1.0.0");
+    install_(*s, "fixture:dep@4.0.0");
+    expect(fatal(eq(s->home.xlings({"use", "dep", "1.0.0"}).exit_code, 0)));
+    return s;
+}
+
+E2E VersionGraph__RemovalKeepsTheVersionADependentIsBoundTo{"VersionGraph.RemovalKeepsTheVersionADependentIsBoundTo", tag{"area:xvm"}, clause{"XVGRAPH-REMOVE-BOUND"}, cap::xlings_bin, [] {
+    auto s = bound_scope_("graph-remove-bound");
+    const auto payload = [&](std::string_view v) { return s->home.dir() / "data" / "xpkgs" / "fixture-x-dep" / std::string(v); };
+
+    const auto dry = s->home.xlings({"remove", "dep", "--unused", "--dry-run"});
+    expect(eq(dry.exit_code, 0)) << dry.transcript();
+    expect(ne(dry.transcript().find("remove  4.0.0"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.transcript().find("keep    2.0.0"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.transcript().find("bound by fixture:binder@1.0.0"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.transcript().find("active in subos 'default'"), std::string::npos)) << dry.transcript();
+
+    const auto older = s->home.xlings({"remove", "dep", "--older-than", "3.0.0", "--dry-run"});
+    expect(ne(older.transcript().find("bound by fixture:binder@1.0.0"), std::string::npos)) << older.transcript();
+
+    // An explicit removal of the bound version is refused, and says who it is bound by.
+    const auto refused = s->home.xlings({"remove", "fixture:dep@2.0.0", "-y"});
+    expect(eq(refused.exit_code, 2)) << refused.transcript();
+    expect(ne(refused.transcript().find("is bound to it"), std::string::npos)) << refused.transcript();
+    expect(static_cast<bool>(fs::exists(payload("2.0.0")))) << refused.transcript();
+
+    const auto done = s->home.xlings({"remove", "dep", "--unused", "-y"});
+    expect(eq(done.exit_code, 0)) << done.transcript();
+    expect(!static_cast<bool>(fs::exists(payload("4.0.0")))) << done.transcript();
+    expect(static_cast<bool>(fs::exists(payload("2.0.0")))) << done.transcript();
+    expect(static_cast<bool>(fs::exists(payload("1.0.0")))) << done.transcript();
+}};
+
+// The scope's `[bindings]` over the recipe's kind (XT-30): a dependent that follows pins nothing but the active version, so
+// the 2.0.0 it was resolved to may go; and a dependent that is gone pins nothing either.
+E2E VersionGraph__AFollowedVersionAndAGoneDependentPinNothing{"VersionGraph.AFollowedVersionAndAGoneDependentPinNothing", tag{"area:xvm"}, clause{"XVGRAPH-REMOVE-BOUND"}, cap::xlings_bin, [] {
+    auto s = bound_scope_("graph-remove-follow");
+    const auto payload = [&](std::string_view v) { return s->home.dir() / "data" / "xpkgs" / "fixture-x-dep" / std::string(v); };
+
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"follow\"\n");
+    const auto follow = s->home.xlings({"remove", "dep", "--unused", "--dry-run"});
+    expect(ne(follow.transcript().find("remove  2.0.0"), std::string::npos)) << follow.transcript();
+    expect(eq(follow.transcript().find("bound by"), std::string::npos)) << follow.transcript();
+
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"bound\"\n");
+    const auto bound = s->home.xlings({"remove", "dep", "--unused", "--dry-run"});
+    expect(ne(bound.transcript().find("bound by fixture:binder@1.0.0"), std::string::npos)) << bound.transcript();
+
+    expect(fatal(eq(s->home.xlings({"remove", "binder", "-y"}).exit_code, 0)));
+    const auto gone = s->home.xlings({"remove", "dep", "--unused", "-y"});
+    expect(eq(gone.exit_code, 0)) << gone.transcript();
+    expect(!static_cast<bool>(fs::exists(payload("2.0.0")))) << gone.transcript();
+    expect(static_cast<bool>(fs::exists(payload("1.0.0")))) << gone.transcript();
+}};
+
+// "Could not read" is never "none": a dependent whose record cannot be read may be bound to anything it could have
+// resolved, so the version it could run on stays, and the record is named.
+E2E VersionGraph__ARecordThatCannotBeReadKeepsWhatItMayRunOn{"VersionGraph.ARecordThatCannotBeReadKeepsWhatItMayRunOn", tag{"area:xvm"}, clause{"XVGRAPH-REMOVE-BOUND"}, cap::xlings_bin, [] {
+    auto s = bound_scope_("graph-remove-unreadable");
+    const auto record = s->home.dir() / "data" / "xpkgs" / "fixture-x-binder" / "1.0.0" / ".xlings-resolution.json";
+    expect(fatal(static_cast<bool>(fs::exists(record))));
+    tk::write_file(record, "{ not json");
+    const auto dry = s->home.xlings({"remove", "dep", "--unused", "--dry-run"});
+    expect(eq(dry.exit_code, 0)) << dry.transcript();
+    expect(ne(dry.transcript().find("keep    2.0.0"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.transcript().find("cannot be read"), std::string::npos)) << dry.transcript();
+    expect(ne(dry.transcript().find(".xlings-resolution.json"), std::string::npos)) << dry.transcript();
+}};
+
 // The version a program is bound to is on its PATH, in front of what the caller had and whatever the
 // caller reset (design 2026-12-14, E4): `caller` runs `dep`, which is 4.0.0 for the scope and 2.0.0 for it.
 E2E VersionGraph__AProgramRunsOnTheVersionItIsBoundToWhateverPathTheCallerHas{"VersionGraph.AProgramRunsOnTheVersionItIsBoundToWhateverPathTheCallerHas", tag{"area:xvm"}, clause{"XVGRAPH-VIEW"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {

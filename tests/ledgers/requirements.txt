@@ -468,14 +468,17 @@ XVM-PROJECTION-DELTA
 
 # ── remove: versions (2026.10.12.2) ─────────────────────────────────────────────────────────────
 
-# removing a version is refused only when it breaks a dependent: one that links that payload, or
-# runs its programs and has no other installed version meeting its constraint
+# removing a version is refused only when it breaks a dependent: one that links that payload, is bound to that
+# version, or follows the scope's version and has no other installed version meeting its range
 XIM-REMOVE-GUARD-VERSION
 # remove <name> --older-than V removes every older version nothing uses, keeps (and says why) what
 # is active in a subos or project or linked, asks first, and --dry-run changes nothing
 XIM-REMOVE-OLDER-THAN
 # remove <name> --unused is the same without the bound: every version nothing uses, whatever its age
 XIM-REMOVE-UNUSED
+# a version a dependent is bound to is in use: remove, --older-than and --unused keep it and say who it is bound by,
+# a follow edge or a gone dependent pins nothing, and a record that cannot be read keeps what it may run on
+XVGRAPH-REMOVE-BOUND
 # a configured theme that cannot be used is reported once per setting and cause, and never inside
 # a SubOS view or a Luban root, where the default is used silently
 UX-THEME-ONCE

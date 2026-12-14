@@ -271,8 +271,9 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
 struct RemovalBlocker {
     std::string name;
     std::string version;
-    std::string reason;     // "linked" | "unsatisfied" | "runner"
-    std::string detail;     // the script that names the payload, the constraint, or the format it runs
+    std::string reason;     // "linked" | "bound" | "unsatisfied" | "runner" | "unreadable"
+    std::string detail;     // the script that names the payload, the range it was bound with, the constraint,
+                            // the format it runs, or the record that could not be read
 };
 struct RemovalAllowance {
     std::string name;
