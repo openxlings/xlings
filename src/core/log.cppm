@@ -21,6 +21,12 @@ extern Level gLevel_;
 extern std::string gContext_;
 // Terminal output is suppressed when platform::is_tui_mode() is true
 
+// Where the lines go instead of the terminal (a program that uses xlings as a library: libxlings): each
+// log line and each status line, with its level, the text as the call wrote it. An empty sink puts the
+// terminal back. The log file, when one is set, is written either way.
+export using Sink = std::function<void(Level, std::string_view)>;
+export void set_sink(Sink sink);
+
 export void set_level(Level level);
 
 export void set_level(const std::string& level);

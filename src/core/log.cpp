@@ -21,6 +21,10 @@ bool gColor_{ true };
 
 bool gStdoutReserved_{ false };
 
+Sink gSink_;
+
+void set_sink(Sink sink) { gSink_ = std::move(sink); }
+
 void reserve_stdout(bool on) { gStdoutReserved_ = on; }
 
 std::FILE* out_() { return gStdoutReserved_ ? stderr() : stdout(); }
@@ -136,6 +140,12 @@ void write_to_file_(std::string_view prefix, std::string_view msg) {
 // its byte length would push continuations a dozen characters too far right.
 void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color,
                 bool bold, std::string_view msg) {
+    if (gSink_) {
+        const auto level = tag == "[debug]" ? Level::Debug : tag == "[warn]" ? Level::Warn
+                         : tag == "[error]" ? Level::Error : Level::Info;
+        gSink_(level, msg);
+        return;
+    }
     const bool toErr = (stream == stderr());
     const bool colored = gColor_
         && (toErr ? palette::colors_enabled_err() : palette::colors_enabled());
@@ -189,6 +199,7 @@ void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color,
 }
 
 void emit_raw_(std::FILE* stream, std::string_view text, bool newline) {
+    if (gSink_) { gSink_(Level::Info, text); return; }
     std::lock_guard guard(console::output_mutex());
     std::fwrite(text.data(), 1, text.size(), stream);
     if (newline) std::fputc('\n', stream);

@@ -1,0 +1,30 @@
+// What a program using libxlings asks before it relies on anything else: which contract it is
+// linked against and what that contract has. Constants, so the question is answered at compile
+// time and by `if constexpr`; no handshake is needed.
+export module libxlings.version;
+
+import std;
+
+export namespace libxlings {
+
+// The contract's level. It rises only for a change an existing caller could notice (a removed or
+// reshaped name, another meaning); a new name does not raise it, it is listed in `features`.
+inline constexpr int api_level = 1;
+
+// What this level offers beyond the names every level has: one word per capability a caller may
+// need to test for, stable once published.
+inline constexpr std::array<std::string_view, 12> features{
+    "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find",
+    "payload_status", "install_plan", "versions", "remove_plan", "installed_list",
+};
+
+[[nodiscard]] constexpr bool has_feature(std::string_view name) {
+    for (const auto feature : features)
+        if (feature == name) return true;
+    return false;
+}
+
+// The xlings release this library is part of (`YYYY.M.D.N`).
+[[nodiscard]] std::string_view release();
+
+}  // namespace libxlings

@@ -24,6 +24,7 @@ Specifications are in English only.
 | [Operation journal](operation-journal.md) | what a command did: one file per operation, its lines, the trace its processes share, what is never written |
 | [Upgrade and compatibility](upgrade-and-compatibility.md) | failure domains, the upgrade a new client runs by itself, what an older client does with newer state, releases |
 | [Derived state](derived-state.md) | state derived from a fact carries it and is checked where it is used: removal and repair, host facts, the recipe a payload keeps, the shell profile |
+| [libxlings](libxlings.md) | xlings as a library: the two views of the project, the rules of the interface, the public modules, errors and compatibility |
 | [Store roots](store-roots.md) | what the store's collection counts as a reference, and the roots another program registers |
 
 The command reference is generated from the command tree:
@@ -31,7 +32,8 @@ The command reference is generated from the command tree:
 [luban](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md). The hook interface's
 reference is generated from libxpkg's interface manifest:
 [xpkg hook API](../generated/xpkg-hook-api.md). The diagnostic codes are generated from the code
-table: [diagnostic codes](../generated/diagnostic-codes.md).
+table: [diagnostic codes](../generated/diagnostic-codes.md). The inventory of what libxlings exports is generated
+from its module interface units: [libxlings interface](../generated/libxlings-interface.md).
 
 "xpkg manifest v1" ([xpkg-manifest-v1.md](xpkg-manifest-v1.md)) is replaced by
 [the xpkg format](xpkg.md); the old address points there.

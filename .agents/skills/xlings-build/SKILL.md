@@ -120,6 +120,12 @@ mcpp build
 
 ### 3) Build
 
+The repository is a workspace of packages: the root package `xlings` (the binary; its sources are
+`apps/xlings`) depends on the package `src/` (libxlings) and on `modules/*`. `mcpp build` builds the binary
+and what it needs; `mcpp build --workspace` builds every member. The library's public modules
+(`libxlings.*`) are exercised by the program `tests/libxlings` (`mcpp test libxlings`); after changing an
+exported name, regenerate the inventory: `python3 tools/gen_libxlings_interface.py --write`.
+
 Quick local build:
 
 ```bash

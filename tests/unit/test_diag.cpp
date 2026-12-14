@@ -267,6 +267,10 @@ UTest Diag__TheTableIsEveryCodeTheProductEmits{"Diag.TheTableIsEveryCodeTheProdu
     }
     // Codes of other shapes than a Diagnostic's: an event's kind (`gui.*`) and xvm's errors.
     std::erase_if(emitted, [](const std::string& c) { return c.starts_with("gui."); });
+    // The library's own codes (`libxlings.*`) are its contract, listed in docs/specs/libxlings.md and the
+    // generated inventory and checked there (tests/unit/scripts/test_libxlings_docs.py); an operation that
+    // fails in the core returns the core's problem, whose code is a row of this table.
+    std::erase_if(emitted, [](const std::string& c) { return c.starts_with("libxlings."); });
     std::set<std::string> rows;
     for (const auto& r : xlings::diag::codes::table()) rows.insert(std::string(r.code));
     for (const auto& c : emitted) expect(static_cast<bool>(rows.contains(c))) << c << " is emitted and has no row";

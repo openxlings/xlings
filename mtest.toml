@@ -59,7 +59,7 @@ reason = "planned: lands at checkpoint XC8 -- the okb lane runs xlings through o
 # The sets CI runs (tests/README.md).
 # The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
 [sets.cxx]
-programs = ["tests/unit", "tests/e2e"]
+programs = ["tests/unit", "tests/e2e", "tests/libxlings"]
 
 [sets.unit]
 kinds = ["unit"]
@@ -110,6 +110,11 @@ tags = ["suite:contract-scripts"]
 
 [programs."contract-scripts/test_bump_index"]
 command = ["bash", "-c", "python3 tests/unit/scripts/test_bump_index.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_libxlings_docs"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_libxlings_docs.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 

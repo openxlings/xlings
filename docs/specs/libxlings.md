@@ -1,0 +1,182 @@
+# libxlings
+
+**Status:** in force since 2026.12.14.1; implemented in `src/libxlings` (modules `libxlings.*`),
+tested by `tests/libxlings`. The inventory of every exported name is generated:
+[libxlings interface inventory](../generated/libxlings-interface.md).
+
+libxlings is xlings as a library: the operations of the package manager over a home, as values and
+events. A program — a build tool, an editor, a service — may link it instead of starting the `xlings`
+binary and reading the machine interface. The binary and the library are two views of one set of
+operations; the binary is written over the event-streaming functions of the core that the library's
+operations are also written over, and neither shapes the contract of the other.
+
+## 1. Two views of one project
+
+The project has two faces. They do the same things and are designed for different readers.
+
+| | `xlings` binary (a person at a command line) | libxlings (a program) |
+|---|---|---|
+| Input | words and options; the scope is inferred from the directory and the environment | values: a `Scope`, a `PackageRef`, an options struct; nothing is inferred |
+| Output | one conclusion and the next step, colour, progress lines, an exit code | a return value, events, a `Problem`; nothing is printed, nothing exits |
+| Questions | asked at the terminal, or `--yes`; agent mode fails naming the flag that answers | never asked: a plan is returned and the caller decides |
+| State | the process's `Config` | an explicit `Home` and `Scope` |
+| Stability | the command tree, exit codes, the machine interface | the public modules, `api_level` and `features` |
+| Grain | one command does the whole thing a person wants | one operation does one small thing; composition is the caller's |
+
+What is **not** in libxlings: a command line, a renderer, the framing of the machine interface, any
+prompt. The package `src/` imports none of them, and the build refuses a library that imports its
+consumer (`tools/lint_layer_deps.sh`).
+
+## 2. Rules of the interface
+
+1. **One operation, one thing.** A name is a verb and a noun (`install::plan`, `versions::activate`).
+   No boolean switch changes the type an operation returns.
+2. **Plan, then apply.** An operation that changes state has a pure `plan` that returns a value and an
+   `apply` that takes only that value. A plan can be shown, stored, compared or sent; applying it asks
+   nothing, because the caller decided.
+3. **The scope is explicit.** Every operation takes a `Scope` (a home and one of its environments).
+   The process's environment variables and working directory never choose it: an empty environment
+   means the one the home itself records as current.
+4. **No printing, no questions, no exit.** The answer is a `Result<T>`: a value, or a `Problem`.
+5. **A failure is one `Problem`**: a stable `code`, one line, facts, and the actions that fix it
+   (`luban::diag::Diagnostic`, the object the command line prints and the machine interface carries).
+6. **Events are the machine interface's vocabulary.** What an operation says while it runs
+   (progress, log lines, data records, the error that ended it) is reported to the `Observer` of the
+   `Call`. The NDJSON stream of `xlings interface` is one such observer.
+7. **Stopping is a parameter.** `Call::cancel` is asked between steps; an operation that stops
+   returns `libxlings.cancelled`.
+8. **The contract is versioned.** The exported modules follow semantic versioning;
+   `libxlings::api_level` rises only for a change an existing caller could notice, and a new
+   capability is a word in `libxlings::features`, so a caller tests with `if constexpr`, not by
+   asking a process.
+
+## 3. The modules
+
+Every module is imported alone or all at once as `libxlings`. The inventory has each name, its
+declaration and its first comment sentence; this table says what each is for.
+
+| Module | For | Changes state |
+|---|---|---|
+| `libxlings.version` | `api_level`, `features`, `has_feature`, `release` | no |
+| `libxlings.events` | `Problem`, `Result`, `Event`, `Observer`, `Cancel`, `Call` | no |
+| `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
+| `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
+| `libxlings.home` | `Home::open`, `Layout`, `Scope`, `Change` | claims the process |
+| `libxlings.index` | `find`, `describe`, `sync`, `stage` | `sync`, `stage` |
+| `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
+| `libxlings.install` | `plan`, `apply` | `apply` |
+| `libxlings.installed` | `list`: what a scope has opted into | no |
+| `libxlings.versions` | `list`, `activate` | `activate` |
+| `libxlings.remove` | `plan`, `apply`, `version` | `apply`, `version` |
+
+Not in `api_level` 1 and reserved by name: `store` (collection, bundles, de-duplication),
+`environment` (variables, runtime information, shims), `network` (the connectivity check), project
+scopes, and the creation of an environment. They are not offered by a lesser form; an operation is
+added when its plan/apply shape is designed.
+
+## 4. A home and a scope
+
+```cpp
+import libxlings;
+
+auto home = libxlings::Home::open("/path/to/home");        // Result<Home>
+if (!home) return report(home.error());                     // a Problem: code, summary, actions
+auto scope = home->scope();                                 // the home's current environment
+const libxlings::PackageRef gcc{.ns = "xim", .name = "gcc", .version = "16.1.0"};
+
+auto plan = libxlings::install::plan(*scope, std::span(&gcc, 1));     // changes nothing
+if (plan && !plan->empty())
+    auto done = libxlings::install::apply(*scope, *plan, {.observer = show});
+```
+
+**A process holds one home.** The core keeps its paths and its version database per process.
+`Home::open` of the same home again is the same home; another path is `libxlings.home_busy`,
+never a silent mix. A path that is no home is `libxlings.no_home`, with the action that makes one
+(`xlings self init --home <path>`).
+
+**One operation at a time.** Operations in one process are serialized by the library; a caller that
+wants two homes at once starts two processes. Removing the process-wide state is an internal
+refactor and changes nothing here.
+
+**The observer** is called on the calling thread, in order. It hears `ProgressEvent`,
+`LogEvent`, `DataEvent` (a record of the machine interface, as JSON text, by kind),
+`ErrorEvent` and `CompletedEvent`. It never hears a `PromptEvent` that expects an answer.
+
+## 5. Errors
+
+A failed operation returns a `Problem`. Its `code` is the one stable thing:
+
+- the codes of the library itself are `libxlings.*` ([inventory](../generated/libxlings-interface.md#problem-codes));
+- an operation that fails inside the core returns the core's problem, with its own code
+  ([diagnostic codes](../generated/diagnostic-codes.md));
+- an operation that ended with an error and raised no problem returns `libxlings.<kind>` for the
+  error's kind (`not_found`, `network`, `permission`, `disk_full`, `cancelled`, `unsupported`,
+  `needs_administrator`, `foreign_machine`, `invalid_input`, `internal`); one that failed saying
+  nothing returns `libxlings.failed`.
+
+| Code | Meaning |
+|---|---|
+| `libxlings.no_home` | the path is no xlings home; the action makes one |
+| `libxlings.home_busy` | another home is open in this process |
+| `libxlings.home_not_open` | the scope's home is not the one open in this process |
+| `libxlings.home_locator` | the home's locator (`home.json`) names nothing usable |
+| `libxlings.no_environment` | the home has no environment of that name |
+| `libxlings.invalid_ref` | the text is not `[namespace:]name[@version]` |
+| `libxlings.invalid_input` | an operation was given nothing to do, or an argument it cannot use |
+| `libxlings.not_found` | the index or the store has no such package |
+| `libxlings.unreadable` | state of the home could not be read; nothing was decided from it |
+| `libxlings.cancelled`, `.network`, `.permission`, `.disk_full`, `.needs_administrator`, `.unsupported`, `.foreign_machine`, `.internal` | the kinds of error the operation ended with |
+| `libxlings.failed` | the operation failed and said nothing more |
+
+"Could not read" is never "empty": a record that is damaged stops the operation that needs it and is
+named, as in the command line (`upgrade-and-compatibility.md`).
+
+## 6. What an operation does and does not
+
+- `index::find`, `describe`, `resolve::payloads`, `installed::list`, `versions::list`,
+  `install::plan`, `remove::plan` read; they fetch nothing and change nothing. (`install::plan`
+  resolves from the index copy on disk.)
+- `index::sync` brings every configured index up to date, as `xlings update` does; a failed index is
+  in the report and the call still returns it. `index::stage` fetches one index into a directory the
+  caller owns and leaves the home's copy alone.
+- `install::apply` resolves the plan's requests again as it runs: an index that moved in between is the
+  index's answer. It installs the packages and their dependencies and registers them in the scope.
+  Making a version the active one is `Options::activate` or `versions::activate`.
+- `remove::plan` decides what goes and what stays, each with its reason: a version active in an
+  environment or a known project, the running program, or bound by a dependent stays
+  (design 2026-12-14 D103). It forgets no project; `Plan::missing_projects` lists those whose directory
+  is gone. `remove::apply` removes what the plan names in every environment each version is installed
+  in; `remove::version` removes one named version under the same check, and `force` breaks it.
+- `layout` functions read no home: given a path or a name they answer from the store's layout.
+
+## 7. Compatibility
+
+- **Names.** A name exported at `api_level` N keeps its meaning at every later level; a change an
+  existing caller could notice (a removed or reshaped name, another meaning) raises `api_level`, and the
+  inventory's diff shows it. The inventory is checked in CI: a change to an exported name that is not
+  in the generated file fails.
+- **Records.** Operations read the machine interface's records; a field an older or newer xlings does
+  not write reads as its default. The records themselves are
+  [interface-ndjson-v1](interface-ndjson-v1.md).
+- **Homes.** A home is read as the binary reads it: the format moves forward
+  ([upgrade and compatibility](upgrade-and-compatibility.md)); a program using libxlings writes
+  the same files the binary does, in the same layout.
+- **Internal modules.** Everything else (`xlings.*` of `src/`) is internal and may change in any
+  release. The `xlings` binary reaches the core directly today, below the typed surface;
+  `tools/lint_public_api.allow` names each such import and `tools/lint_public_api.sh` allows no new
+  one and no stale entry, so the list only shrinks as the binary's command families move onto the
+  public operations.
+
+## 8. Delivery
+
+The library is the package `src/` (`src/mcpp.toml`, name `libxlings`, the target `libxlings`),
+versioned with xlings: `Info::VERSION`, the root `mcpp.toml` and `src/mcpp.toml` carry the same
+release and `tests/unit/scripts/test_version_consistency.py` checks it. A program depends on it as
+a library package; `[modules] exports` in the manifest is an assertion of the public list, and the
+build fails when a public module is missing from it.
+
+The consumers named by this design are the `xlings` binary and mcpp. The first group of mcpp's
+`Provider` and `Layout` ports (resolving, installing, listing, switching, removing, the store's layout)
+is covered by the operations above; the rest (the store's collection and bundles, environment variables,
+the network check) is the reserved names of section 3. The matrix is design 2026-12-14 §5.16; mcpp's own
+policy stays in mcpp.

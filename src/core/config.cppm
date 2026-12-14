@@ -995,6 +995,11 @@ public:
 
     [[nodiscard]] static std::filesystem::path global_subos_dir();
 
+    // The subos the home itself records as current (`.xlings.json` `activeSubos`), not the one the
+    // shell's environment, a project or an override would pick. What a caller that acts on a home
+    // without a shell (libxlings) means by "the current environment".
+    [[nodiscard]] static std::string recorded_active_subos();
+
     [[nodiscard]] static std::filesystem::path global_subos_bin_dir();
 
     // Kept as a name because ~40 call sites read it, but it is no longer a

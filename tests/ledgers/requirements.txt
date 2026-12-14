@@ -1152,3 +1152,18 @@ INDEX-CONDITIONAL
 # default; 0 checks every time); `update` alone always asks; a package that is not installed is said
 # so before the network is asked
 INDEX-TTL
+
+# ── libxlings (design 2026-12-14 D104 to D107) ──────────────────────────────────────────────────
+
+# the contract names its level and what it offers as constants; a package reference is read and written
+# by one grammar; a payload's place in a store and the owner of a payload directory are pure functions
+LIBXLINGS-CONTRACT
+
+# a path that is no home is refused with the command that makes one; a home is opened once and a
+# second, different one in the same process is refused (`libxlings.home_busy`), never mixed
+LIBXLINGS-HOME
+
+# a program that imports only the public modules installs, lists, switches and removes: the flow of
+# a consumer (open, index, resolve, plan, apply, list, activate, plan a removal, apply it), each
+# operation returning a value or a problem and printing nothing
+LIBXLINGS-FLOW

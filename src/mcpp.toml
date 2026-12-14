@@ -20,6 +20,18 @@ repo      = "https://github.com/openxlings/xlings"
 [targets.libxlings]
 kind = "lib"
 
+# The interface root: the public modules are what it re-exports (docs/specs/libxlings.md).
+[lib]
+path = "libxlings/libxlings.cppm"
+
+[modules]
+exports = [
+    "libxlings", "libxlings.version", "libxlings.events", "libxlings.package", "libxlings.home",
+    "libxlings.layout", "libxlings.index", "libxlings.resolve", "libxlings.install",
+    "libxlings.versions", "libxlings.installed", "libxlings.remove",
+]
+strict = true
+
 [build]
 macos_deployment_target = "14.0"
 cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]

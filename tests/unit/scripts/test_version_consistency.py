@@ -39,6 +39,17 @@ def test_manifest_version_tracks_the_released_version():
     )
 
 
+def test_the_library_manifest_tracks_the_released_version():
+    """libxlings is released with xlings: its manifest carries the same release (design D109)."""
+    text = (ROOT / "src/mcpp.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    assert match, "no version in src/mcpp.toml"
+    assert match.group(1) == _config_version(), (
+        f"src/mcpp.toml says {match.group(1)} but src/core/config.cppm says {_config_version()}. "
+        f"The library is released with xlings: bump mcpp.toml, src/mcpp.toml and config.cppm together."
+    )
+
+
 def test_version_has_four_components_starting_at_one():
     """YYYY.M.D.N, N starting at 1 -- .0 is reserved for milestone releases."""
     version = _config_version()

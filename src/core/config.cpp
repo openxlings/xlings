@@ -1457,6 +1457,8 @@ std::filesystem::path Config::subos_dir(const std::string& name) {
     return luban::subos::HomeView{instance_().paths_.homeDir}.instance(name);
 }
 
+[[nodiscard]] std::string Config::recorded_active_subos() { return instance_().globalActiveSubos_; }
+
 [[nodiscard]] std::filesystem::path Config::global_subos_dir() {
     return instance_().global_subos_dir_();
 }
