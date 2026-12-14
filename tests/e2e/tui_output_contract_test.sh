@@ -18,7 +18,7 @@
 #   S4. NO_COLOR silences color even on a terminal.
 #   S5. The active version is marked by a glyph, not by color alone, and the
 #       command says what to do next.
-#   S6. Glyphs come from the single table in src/core/glyph.cppm.
+#   S6. Glyphs come from the single table in modules/ui/src/terminal/glyph.cppm.
 #
 # Widths are measured in display columns, never bytes — measuring in bytes is
 # the bug, so a test that measured in bytes would pass over it.
@@ -373,7 +373,7 @@ msg="$(printf '%s\n' "$out" | python3 "$BIN_DIR/check_active_marker.py")" \
 $out"
 
 # ── S6: one glyph table ─────────────────────────────────────────────
-log "S6: glyphs come only from src/core/glyph.cppm"
+log "S6: glyphs come only from modules/ui/src/terminal/glyph.cppm"
 # Two glyphs stand for the rule, in both spellings (literal and \x-escaped):
 #
 #   U+24D8 ⓘ — the coverage bet the table explicitly refuses, and what
@@ -385,11 +385,13 @@ log "S6: glyphs come only from src/core/glyph.cppm"
 # regression rather than a comment. The other marks (→, ·) are left out on
 # purpose: they are common in comments and checking them is all noise.
 GOVERNED='ⓘ|\\xe2\\x93\\x98|⚠|\\xe2\\x9a\\xa0'
-if grep -rnE "$GOVERNED" "$ROOT_DIR/src" --include='*.cppm' --include='*.cpp' \
-     | grep -v 'src/core/glyph.cppm' | grep -q .; then
-  grep -rnE "$GOVERNED" "$ROOT_DIR/src" --include='*.cppm' --include='*.cpp' \
-    | grep -v 'src/core/glyph.cppm'
-  fail "S6: a governed glyph was spelled outside src/core/glyph.cppm"
+GLYPH_TABLE='modules/ui/src/terminal/glyph.cppm'
+SOURCES=("$ROOT_DIR/src" "$ROOT_DIR/libxlings" "$ROOT_DIR/modules" "$ROOT_DIR/apps")
+if grep -rnE "$GOVERNED" "${SOURCES[@]}" --include='*.cppm' --include='*.cpp' 2>/dev/null \
+     | grep -v "$GLYPH_TABLE" | grep -q .; then
+  grep -rnE "$GOVERNED" "${SOURCES[@]}" --include='*.cppm' --include='*.cpp' 2>/dev/null \
+    | grep -v "$GLYPH_TABLE"
+  fail "S6: a governed glyph was spelled outside $GLYPH_TABLE"
 fi
 
 log "PASS: terminal output contract holds"

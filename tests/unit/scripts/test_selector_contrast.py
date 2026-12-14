@@ -37,7 +37,7 @@ def contrast(fg, bg):
 # The default dark theme's surface, from modules/ui/src/theme.cppm. Read rather than
 # hardcoded so a theme change moves this test with it.
 def dark_slot(name):
-    src = (ROOT / "src" / "core" / "palette.cppm").read_text()
+    src = (ROOT / "modules" / "ui" / "src" / "terminal" / "palette.cppm").read_text()
     dark = src.split("light_")[0]
     m = re.search(rf"{name}\s*\{{\s*(\d+),\s*(\d+),\s*(\d+)\s*\}}", dark)
     if not m:
@@ -66,7 +66,7 @@ for role, colour in (("muted", "dim"), ("text", "text"), ("accent", "cyan")):
 # still using it -- an assertion that a file does not CONTAIN a string is
 # almost always too coarse, and here it would forbid recording the reason.
 sel_lines = [
-    l for l in (ROOT / "src" / "ui" / "selector.cpp").read_text().splitlines()
+    l for l in (ROOT / "modules" / "ui" / "src" / "render" / "selector.cpp").read_text().splitlines()
     if not l.lstrip().startswith("//")
 ]
 if any("theme::border()" in l for l in sel_lines):
@@ -93,7 +93,7 @@ for name, want in expected.items():
 
 # And the three styles must all be reachable from the code, or a theme could
 # name one that silently falls through to the default.
-sel_src = (ROOT / "src" / "ui" / "selector.cpp").read_text()
+sel_src = (ROOT / "modules" / "ui" / "src" / "render" / "selector.cpp").read_text()
 for style in ("Plain", "Framed", "Inline"):
     if f"SelectorStyle::{style}" not in sel_src:
         failures.append(f"selector.cpp does not render SelectorStyle::{style}")

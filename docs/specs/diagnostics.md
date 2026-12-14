@@ -4,7 +4,7 @@
 > §11 added with the code table).
 > Implemented in base's `libs/diag` (`luban.diag`, luban-os/base: the shape, its text, its record, the code table's
 > row and check), `src/core/diag.cppm`, `src/core/diag_codes.cpp` (xlings' code table),
-> `src/core/uimode.cppm`, `modules/ui/src/theme.cppm`; asserted by `tests/unit/test_diag.cpp` and
+> `modules/ui/src/terminal/uimode.cppm`, `modules/ui/src/theme.cppm`; asserted by `tests/unit/test_diag.cpp` and
 > `tests/e2e/test_diag_actions.cpp`.
 
 ## 1. One problem, one severity marker
