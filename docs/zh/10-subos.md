@@ -2,7 +2,7 @@
 
 [English](../10-subos.md) | **简体中文**
 
-SubOS 是一个有名字的环境：自己的工具版本、自己的 home、自己的策略。它可以只是一次 PATH 切换，
+SubOS 是 xlings 里环境与隔离的唯一概念：一个名字，对应自己的工具版本、自己的 home、自己的策略。它可以只是一次 PATH 切换，
 也可以是带私有网络的无 root 沙箱，或者一整个 Linux 根。它由三件事构成：
 
 | | 是什么 | 章节 |
@@ -24,7 +24,7 @@ xlings subos remove work                       # delete it (with its home; asks 
 
 **隔离程度属于实例，只声明一次**：创建时（`--sandbox=dev|private|locked`），或之后用 `subos config`。
 无论 `use`、`exec`、`start` 还是接口，进入的都是那个沙箱。单次调用上的参数（`--net none`、`--sandbox=locked`）
-只能收紧。没有声明的实例就是普通环境：只有给了 `--sandbox` 才进沙箱。`--from` 派生的实例继承源实例的声明。
+只能收紧。没有声明的实例就是普通 SubOS：只有给了 `--sandbox` 才进沙箱。`--from` 派生的实例继承源实例的声明。
 
 ## 与宿主分开的工具链
 
@@ -39,14 +39,14 @@ xlings install ninja --subos py312         # install without entering
 xlings subos use py312 --cmd "python -V"   # one command inside
 ```
 
-`--from` 从已有环境派生，几乎不占额外空间（payload 共享）：
+`--from` 从已有 SubOS 派生，几乎不占额外空间（payload 共享）：
 
 ```bash
 xlings subos new py312-exp --from py312
 xlings subos new rust-env --from subos:rust-env@1.80   # from a SubOS package
 ```
 
-一个环境可以像项目一样，在自己的 `xlings.toml`（`~/.xlings/subos/<name>/xlings.toml`，可选）里声明它的工具：
+一个 SubOS 可以像项目一样，在自己的 `xlings.toml`（`~/.xlings/subos/<name>/xlings.toml`，可选）里声明它的工具：
 
 ```toml
 [dependencies]
@@ -54,12 +54,12 @@ python = "3.12.8"
 ninja  = "1.12.1"
 ```
 
-在这个环境里、项目之外，不带包名的 `xlings install` 装好它声明的；`xlings install <包>` 往它里面加一行（在任何地方加
+在这个 SubOS 里、项目之外，不带包名的 `xlings install` 装好它声明的；`xlings install <包>` 往它里面加一行（在任何地方加
 `--subos <name>`，在项目里加 `-g`），解析记在旁边的 `xlings.lock` 里。运行的就是声明的版本：`xlings use` 另一个版本会被
 拒绝，并指出那个文件（`xvm.pinned_by_declaration`；`xlings install <包>@<版本>` 改它）。这个文件有 `[subos]`、`[dependencies]`、
 `[policy]`、`[runners]`、`[bindings]`；属于 home 或项目的表（`[xlings]`、`[envs]`）会被拒绝，并说明它该写在哪里。见 [`xlings.toml` 规范](../specs/xlings-toml.md)。
 
-用 `subos use` 进入的 shell 在提示符前标出环境，括号的形状说明它的视图：`(py312)` 是看得到宿主文件的环境，`[work]` 是有自己文件视图的沙箱。
+用 `subos use` 进入的 shell 在提示符前标出 SubOS，括号的形状说明它的视图：`(py312)` 是看得到宿主文件的 SubOS，`[work]` 是有自己文件视图的沙箱。
 这个标识由 shell 的 profile 提供（`xlings self init`），`NO_COLOR` 下也一样。
 
 ## 会话：一个实例，多条命令

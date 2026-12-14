@@ -39,7 +39,8 @@ struct Declaring {
     bool active { false };               // false: nothing is written (--no-declare, --system)
     bool project { false };
     std::filesystem::path file;          // the xlings.toml
-    std::filesystem::path lock;          // the xlings.lock beside it
+    std::filesystem::path lock;          // the xlings.lock beside it (`xlings.<name>.lock` for a variant)
+    std::vector<std::filesystem::path> bases;        // the declarations it is built on, nearest first: their locks are where its versions start (D124)
     std::string name;                    // the project's name, or the environment's
     std::string label;                   // `project app`, `home environment dev`
     std::string phrase;                  // the conclusion line's scope words; empty when the scope needs none

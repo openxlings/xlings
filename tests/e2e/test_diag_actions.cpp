@@ -890,6 +890,14 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     expect(eq(overreach.exit_code, 13)) << overreach.transcript();
     expect(ne(overreach.transcript().find("(extends, line 2)"), std::string::npos)) << overreach.transcript();
     s.take(s.raised(overreach, "env.grant_not_allowed"));
+    // Two files of a project that cannot both hold (a SubOS beside the default, built on it): the one stops, both files named.
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");
+    tk::write_file(project / "xlings.ci.toml", "[dependencies]\ndemo = \"2.0.0\"\n");
+    const auto conflict = s.run({"install", "--subos", "ci"});
+    expect(ne(conflict.exit_code, 0)) << conflict.transcript();
+    expect(ne(conflict.transcript().find("xlings.toml:2"), std::string::npos)) << conflict.transcript();
+    s.take(s.raised(conflict, "env.dependency_conflict"));
+    fs::remove(project / "xlings.ci.toml");
     // A declared isolation nothing here can hold (only the home's tools are looked for, and it has
     // no bwrap): the program does not start; the way says what this machine can enforce.
     tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n\n[policy]\nnet = \"none\"\n");
@@ -931,7 +939,7 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     const auto closed = home.root() / "closed";
     tk::write_file(closed / "xlings.toml", "[dependencies]\n");
     s.env["XLINGS_CLOSED"] = "1";
-    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", closed), "scope.not_in_environment"));
+    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", closed), "scope.not_in_subos"));
     s.env.erase("XLINGS_CLOSED");
     s.done();
 }};

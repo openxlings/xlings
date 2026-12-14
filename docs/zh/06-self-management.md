@@ -198,4 +198,4 @@ xlings self doctor --fix             # repair
 xlings self doctor                   # exit 0: clean
 ```
 
-还有剩余问题时，报告逐条说明原因。属于其他 SubOS 的 payload 问题不在这里修——那会把包拉进当前环境——报告会指出是哪个 SubOS。
+还有剩余问题时，报告逐条说明原因。属于其他 SubOS 的 payload 问题不在这里修——那会把包拉进当前 SubOS——报告会指出是哪个 SubOS。

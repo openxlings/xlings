@@ -1,11 +1,11 @@
 ---
 name: xlings-subos
-description: Use when creating, entering, running commands in, inspecting or removing SubOS environments, isolated or sandboxed.
+description: Use when creating, entering, running commands in, inspecting or removing SubOSes, isolated or sandboxed.
 ---
 
 # xlings subos
 
-A SubOS is an environment over the home: its own active versions, shims and
+A SubOS is a named set over the home: its own active versions, shims and
 home directory, optionally a sandbox with a declared policy.
 
 ## Examples
@@ -32,6 +32,8 @@ xlings subos remove work -y
 - A root (`--rootfs`) is its owner's: `new --rootfs` needs `--owner <json>`, the owner file its
   owner wrote; making, rollback, export and boot of a Luban root are
   `luban new|rollback|export|boot` (`subos.luban_tier` names the command).
+- In a project, `list` also names the project's own SubOSes (`xlings.<name>.toml`, built on `xlings.toml`),
+  `info <name>` says which files one is built on, and `remove <name>` refuses it: the file is the project's.
 - `list --all` lists the Luban systems too; `doctor --fix` reinstalls a policy package whose payload is missing.
 - `report --session <id>` and `log --session <id>` narrow to one session; `log --kind <kind>` (`ops`,
   `lifecycle`, `perm`, `exec`, `net`, `fs`; repeatable), `-n`/`--lines <n>` and `-f`/`--follow` read the

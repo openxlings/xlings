@@ -31,7 +31,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 7> kSettings
     {"default_index", "xim"},
 }};
 
-constexpr std::array<std::string_view, 7> kSubosKeys{"name", "version", "description", "authors", "license", "kind", "from"};
+constexpr std::array<std::string_view, 8> kSubosKeys{"name", "version", "description", "authors", "license", "kind", "from", "standalone"};
 constexpr std::array<std::string_view, 6> kPolicyKeys{"extends", "grants", "net", "proxy", "mounts", "no_degrade"};
 constexpr std::array<std::string_view, 4> kPlatforms{"linux", "macosx", "windows", "default"};
 
@@ -111,7 +111,7 @@ bool all_strings_(const toml::array& array) {
 // `[subos]`: the identity (D114).
 std::expected<Identity, ReadError> subos_(const Reader& r, const toml::node& node) {
     const auto* table = node.as_table();
-    if (!table) return std::unexpected(r.fail(node, "subos", "[subos] is a table: name, version, description, authors, license, kind, from"));
+    if (!table) return std::unexpected(r.fail(node, "subos", "[subos] is a table: name, version, description, authors, license, kind, from, standalone"));
     Identity id;
     for (auto&& [key, value] : *table) {
         const auto k = std::string(key.str());
@@ -130,6 +130,10 @@ std::expected<Identity, ReadError> subos_(const Reader& r, const toml::node& nod
         else if (k == "description") f = text(id.description);
         else if (k == "license") f = text(id.license);
         else if (k == "from") f = text(id.from);
+        else if (k == "standalone") {
+            if (!value.is_boolean()) f = r.fail(value, "subos.standalone", "standalone is true or false: a variant built on nothing, not even xlings.toml");
+            else id.standalone = *value.value<bool>();
+        }
         else if (k == "kind") {
             f = text(id.kind);
             if (!f && id.kind != "view" && id.kind != "rootfs") f = r.fail(value, "subos.kind", "kind is `view` or `rootfs`");
@@ -139,7 +143,7 @@ std::expected<Identity, ReadError> subos_(const Reader& r, const toml::node& nod
             else for (auto&& a : *array) id.authors.push_back(*a.value<std::string>());
         } else {
             f = r.fail(value, "subos." + k, std::format("'{}' is not a key of [subos] ({})", k,
-                       "name, version, description, authors, license, kind, from"), nearest(k, kSubosKeys));
+                       "name, version, description, authors, license, kind, from, standalone"), nearest(k, kSubosKeys));
         }
         if (f) return std::unexpected(*f);
     }
@@ -149,7 +153,7 @@ std::expected<Identity, ReadError> subos_(const Reader& r, const toml::node& nod
 }
 
 // `[dependencies]`: a package to a constraint, or to a table of constraints by platform (D115).
-std::expected<Json, ReadError> dependencies_(const Reader& r, const toml::node& node) {
+std::expected<Json, ReadError> dependencies_(const Reader& r, const toml::node& node, std::vector<Basis>& bases) {
     const auto* table = node.as_table();
     if (!table) return std::unexpected(r.fail(node, "dependencies", "[dependencies] is a table of packages"));
     Json out = Json::object();
@@ -170,9 +174,21 @@ std::expected<Json, ReadError> dependencies_(const Reader& r, const toml::node& 
         if (!inner)
             return std::unexpected(r.fail(value, name, std::format(
                 "{}'s value is a constraint, or a table of constraints by platform (linux, macosx, windows, default)", name)));
-        if (inner->contains("path"))
-            return std::unexpected(r.fail(value, name, std::format(
-                "{} names an environment by path; environments as dependencies are not read by this xlings yet", name)));
+        if (inner->contains("path")) {
+            // A SubOS this one is built on (D123): a file beside this one, and nothing else in the table.
+            const auto path = (*inner)["path"].value<std::string>();
+            if (inner->size() != 1 || !(*inner)["path"].is_string() || !path)
+                return std::unexpected(r.fail(value, name, std::format(
+                    "{} names a SubOS by {{ path = \"xlings.toml\" }}, and nothing else", name)));
+            const auto file_name = fs::path(*path).filename().string();
+            if (*path != file_name || (file_name != "xlings.toml" && !variant_of(file_name)))
+                return std::unexpected(r.fail(value, name, std::format(
+                    "{}'s path \"{}\" is a file beside this one: xlings.toml or xlings.<name>.toml", name, *path)));
+            if (file_name == r.file.filename().string())
+                return std::unexpected(r.fail(value, name, std::format("{} names the file it is in", name)));
+            bases.push_back({.key = name, .file = file_name, .line = r.line(value)});
+            continue;
+        }
         Json byPlatform = Json::object();
         for (auto&& [platform, constraint] : *inner) {
             const auto p = std::string(platform.str());
@@ -412,7 +428,7 @@ diag::Diagnostic unreadable(const ReadError& error, std::string summary, std::st
     // A grant over the preset's limit is the policy's refusal, and its way is to read what the preset allows.
     if (error.code != d.code) {
         d.code = error.code;
-        d.actions = {{"see the environments and their levels", "xlings subos list"}};
+        d.actions = {{error.code == "env.dependency_conflict" ? "see the project's SubOSes" : "see the SubOSes and their levels", "xlings subos list"}};
     }
     return d;
 }
@@ -441,6 +457,28 @@ bool valid_dependency_key(std::string_view key) {
     const auto colon = key.find(':');
     if (colon == std::string_view::npos) return plain(key);
     return plain(key.substr(0, colon)) && plain(key.substr(colon + 1));
+}
+
+std::filesystem::path declaration_file(const fs::path& root, std::string_view variant) {
+    return root / (variant.empty() ? std::string("xlings.toml") : std::format("xlings.{}.toml", variant));
+}
+
+std::filesystem::path lock_file(const fs::path& declaration) {
+    auto lock = declaration;
+    return lock.replace_extension(".lock");
+}
+
+bool valid_variant_name(std::string_view name) {
+    return !name.empty() && std::isalnum(static_cast<unsigned char>(name.front()))
+           && std::ranges::all_of(name, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-'; });
+}
+
+std::optional<std::string> variant_of(std::string_view file_name) {
+    constexpr std::string_view head = "xlings.", tail = ".toml";
+    if (file_name.size() <= head.size() + tail.size() || !file_name.starts_with(head) || !file_name.ends_with(tail)) return std::nullopt;
+    const auto name = file_name.substr(head.size(), file_name.size() - head.size() - tail.size());
+    if (!valid_variant_name(name)) return std::nullopt;
+    return std::string(name);
 }
 
 bool valid_constraint(std::string_view text) {
@@ -513,7 +551,7 @@ std::expected<Declaration, ReadError> read(const fs::path& file, Declares of) {
             d.extensions = to_json_(value);
             continue;
         }
-        if (k == "dependencies") { table = dependencies_(r, value); if (table) d.settings["workspace"] = *table; }
+        if (k == "dependencies") { table = dependencies_(r, value, d.bases); if (table) d.settings["workspace"] = *table; }
         else if (k == "envs") { table = envs_(r, value); if (table) d.settings["envs"] = *table; }
         else if (k == "runners") { table = runners_(r, value); if (table) d.settings["runners"] = *table; }
         else if (k == "bindings") { table = bindings_(r, value); if (table) d.settings["bindings"] = *table; }
@@ -526,6 +564,13 @@ std::expected<Declaration, ReadError> read(const fs::path& file, Declares of) {
         if (!table) return std::unexpected(table.error());
     }
     if (!d.settings.contains("workspace")) d.settings["workspace"] = Json::object();
+    if (of != Declares::Project && !d.bases.empty()) {
+        const auto& b = d.bases.front();
+        return std::unexpected(ReadError{
+            .message = std::format("{}:{}: {} names a SubOS by path; only a project's files do (xlings.toml, xlings.<name>.toml)", file.string(), b.line, b.key),
+            .text = std::format("{} names a SubOS by path; only a project's files do (xlings.toml, xlings.<name>.toml)", b.key),
+            .file = file.string(), .line = b.line, .key = b.key});
+    }
     return d;
 }
 

@@ -1075,7 +1075,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // or the project's base.
     if (const auto broken = Config::environment_declaration_error()) {
         diag::emit(view::unreadable(broken->failure,
-            std::format("this environment's xlings.toml cannot be used, so {} does not run here", program_name),
+            std::format("this SubOS's xlings.toml cannot be used, so {} does not run here", program_name),
             Config::display_path(broken->file)));
         return view::refusal_exit_code(broken->failure);
     }
@@ -1173,12 +1173,12 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                         if (coordinate.starts_with("xim:")) coordinate.erase(0, 4);   // the default index is not spelled
                     }
                     diag::emit({
-                        .code    = "scope.not_in_environment",
-                        .summary = std::format("{} is not declared by this environment, and it takes nothing from the shell's", program_name),
+                        .code    = "scope.not_in_subos",
+                        .summary = std::format("{} is not declared by this SubOS, and it takes nothing from the shell's", program_name),
                         .source  = Config::display_path(Config::project_manifest_path()),
                         .facts   = { diag::candidates("found in the home", elsewhere, 2) },
-                        .actions = { { "declare it in this environment", std::format("xlings install {}", coordinate) },
-                                     { "or in the shell's home environment", std::format("xlings install -g {}", coordinate) } },
+                        .actions = { { "declare it in this SubOS", std::format("xlings install {}", coordinate) },
+                                     { "or in the shell's home SubOS", std::format("xlings install -g {}", coordinate) } },
                     });
                     return 1;
                 }
@@ -1336,7 +1336,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             // hand instead would make the user do what the project file
             // already says, and get it wrong when there is more than one
             // declared dependency.
-            d.actions.push_back({ origin.declarer == "this project" ? "set this project up" : "set this environment up",
+            d.actions.push_back({ origin.declarer == "this project" ? "set this project up" : "set this SubOS up",
                                   "xlings install" });
         } else {
             // `program_name` is a PROGRAM. When some version of it is

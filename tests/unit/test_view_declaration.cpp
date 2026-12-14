@@ -109,7 +109,7 @@ UTest ViewDeclaration__WhatItCannotReadIsNamedWithItsLine{"ViewDeclaration.WhatI
     using view::Declares;
     refused_("[dependencies]\nmcpp = \n", Declares::Project, "xlings.toml:2");               // not TOML: its line
     refused_("[dependencies]\nnode = { solaris = \"1\" }\n", Declares::Project, "platform 'solaris' is not linux, macosx, windows or default");
-    refused_("[dependencies]\nnode = { linux = \"1\", path = \"x\" }\n", Declares::Project, "names an environment by path");
+    refused_("[dependencies]\nnode = { linux = \"1\", path = \"x\" }\n", Declares::Project, "names a SubOS by");
     refused_("[dependencies]\ngcc = \">=\"\n", Declares::Project, "is not a version or a constraint");
     refused_("[dependencies]\n\"a:b:c\" = \"1\"\n", Declares::Project, "is not a package");
     refused_("[envs]\nA = 1\n", Declares::Project, "A is a value, or { prepend = ");

@@ -27,12 +27,13 @@ using detail_::aliases_from_json_;
 using detail_::configured_from_json_;
 
 [[nodiscard]] bool Config::acts_on_project_() const {
-    return hasProjectConfig_ && !forceGlobalScope_ && activeSubosOverride_.empty();
+    return hasProjectConfig_ && !forceGlobalScope_ && (activeSubosOverride_.empty() || activeSubosOverride_ == projectVariant_);
 }
 
 [[nodiscard]] bool Config::names_project_subos(std::string_view name) {
     const auto& self = instance_();
     if (!self.hasProjectConfig_ || self.forceGlobalScope_ || name.empty()) return false;
+    if (!self.projectVariant_.empty() && name == self.projectVariant_) return true;
     if (self.projectSubosMode_ == ProjectSubosMode::Named) return name == self.projectSubosName_;
     if (self.projectSubosMode_ == ProjectSubosMode::Anonymous) return name == "_";
     return false;
@@ -75,6 +76,7 @@ using detail_::configured_from_json_;
             .declares = projectDeclaration_,
             .base = projectBase_,
             .local = projectSubosName_.empty() ? std::string("_") : projectSubosName_,
+            .variant = projectVariant_,
         };
     return ask;
 }
@@ -93,9 +95,15 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     // then not read as one (XT-25). Else the .xlings.json a person wrote (XT-26).
     nlohmann::json json;
     std::error_code tec;
-    if (const auto toml = view::ProjectPlace{dir}.declaration(); fs::is_regular_file(toml, tec)) {
+    // A SubOS of the project beside its default, selected by --subos or by the shell that entered it (D123).
+    std::string variant;
+    if (const auto wanted = !activeSubosOverride_.empty() ? activeSubosOverride_ : utils::get_env_or_default("XLINGS_PROJECT_SUBOS");
+        view::valid_variant_name(wanted) && fs::is_regular_file(view::declaration_file(dir, wanted), tec))
+        variant = wanted;
+    projectVariant_ = variant;
+    if (const auto toml = view::declaration_file(dir, variant); fs::is_regular_file(toml, tec)) {
         log::debug("config: loading project declaration from {}", toml.string());
-        auto declared = view::read(toml);
+        auto declared = view::compose(toml);
         if (!declared) {
             // Never read as empty (XT-24): the project is this directory, and what acts on it
             // stops with why.
@@ -108,11 +116,18 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             return;
         }
         json = std::move(declared->settings);
+        projectFiles_ = std::move(declared->files);
         // A program the declaration does not name resolves from the shell's environment, marked ambient;
         // a declared policy or XLINGS_CLOSED=1 closes that (D121).
         projectBase_ = json.contains("policy") || utils::get_env_or_default("XLINGS_CLOSED") == "1"
                            ? view::Base{.kind = view::Base::Kind::None} : view::Base{};
-        projectName_ = declared->subos ? declared->subos->name : std::string{};
+        projectName_ = declared->declaration.subos ? declared->declaration.subos->name : std::string{};
+        // A variant that names no SubOS of its own is `<project>-<variant>` (D123: app-ci), the project named as its file says.
+        if (!variant.empty() && projectName_.empty()) {
+            auto project = dir.filename().string();
+            if (const auto stated = view::read(view::declaration_file(dir)); stated && stated->subos && !stated->subos->name.empty()) project = stated->subos->name;
+            projectName_ = project + "-" + variant;
+        }
         projectDeclaredEnvs_ = json.value("envs", nlohmann::json::object());
         projectDeclaredRunners_.clear();
         if (const auto r = json.find("runners"); r != json.end() && r->is_object())
@@ -234,6 +249,8 @@ void Config::load_project_config_() {
     projectFailure_ = {};
     projectBase_ = {};
     projectName_.clear();
+    projectVariant_.clear();
+    projectFiles_.clear();
     projectDeclaredEnvs_ = nlohmann::json::object();
     projectSubosName_.clear();
     projectSubosMode_ = ProjectSubosMode::None;
@@ -345,6 +362,26 @@ void Config::load_project_config_() {
     return instance_().projectDir_;
 }
 
+bool Config::select_project_variant(std::string_view name) {
+    auto& self = instance_();
+    if (!self.hasProjectConfig_ || self.forceGlobalScope_ || !view::valid_variant_name(name)) return false;
+    if (self.projectVariant_ == name) return true;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(view::declaration_file(self.projectDir_, name), ec)) return false;
+    // Children (a recipe that runs xlings) act on the same SubOS of the project.
+    luban::platform::set_env_variable("XLINGS_PROJECT_SUBOS", std::string(name));
+    (void)set_active_subos_override(std::string(name));
+    return self.projectVariant_ == name;
+}
+
+[[nodiscard]] const std::string& Config::project_variant() {
+    return instance_().projectVariant_;
+}
+
+[[nodiscard]] const std::vector<std::filesystem::path>& Config::project_files() {
+    return instance_().projectFiles_;
+}
+
 [[nodiscard]] ProjectSubosMode Config::project_subos_mode() {
     return instance_().projectSubosMode_;
 }
@@ -445,7 +482,7 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
     } else if (const auto env = self.environment_layer_()) {
         // The environment's declaration: a bare `xlings install` outside a project installs it.
         if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
-            return { display_path(d.file) + "  ->  [dependencies] " + target, true, "this environment" };
+            return { display_path(d.file) + "  ->  [dependencies] " + target, true, "this SubOS" };
     }
     if (claims(self.globalWorkspace_)) {
         // The global workspace lives in the ACTIVE SUBOS's file, not in

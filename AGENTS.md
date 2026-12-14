@@ -11,10 +11,11 @@ C++23 modules, Linux / macOS / Windows. Design records live in `.agents/docs/`; 
 | **Luban OS** | the ecosystem and the system concept: environments, systems, machines, images, the desktop (`luban-os/`) |
 | **luban** | the command of Luban OS that manages systems: `luban new`, `enter`, `run`, `rollback`, `export`, `boot` (`luban-os/luban`) |
 | **base** | Luban OS's foundation (`luban-os/base`, modules `luban.*`): the SubOS subsystem with its service, the platform layer, the host door, the shared libraries. It stands alone |
+| **SubOS** | xlings' one concept of environment and isolation: a named set of packages, versions, variables and policy, from a PATH overlay to a rootless sandbox or a root. A project (a directory with an `xlings.toml`) is a SubOS of its own, and so is each home entry under `subos/<name>/` |
 | **xlings** | the general multi-version package manager, and `xlings subos`, a front end of base's SubOS service for views. Luban OS's package manager; it keeps no Luban code, test or CI |
-| **content** | an environment's packages, versions and variables, with their generations. Owned by xlings |
+| **content** | a SubOS's packages, versions and variables, with their generations. Owned by xlings |
 | **view** | how content appears to a process: `overlay`, or a root. Its format and executors are base's |
-| **system** | an environment of kind `rootfs`, its lifecycle and policy. Owned by luban |
+| **system** | a SubOS of kind `rootfs`, its lifecycle and policy. Owned by luban |
 
 Dependencies point down: luban runs xlings (interface A) and links base; xlings links base; base links
 neither. xlings' functional code never names a program of luban (`tools/lint_no_owner_names.sh`).
@@ -25,7 +26,7 @@ neither. xlings' functional code never names a program of luban (`tools/lint_no_
 ```
 src/       the xlings binary (the root package): the command line, the machine interface, the entry
 libxlings/ libxlings: the package manager as a library (its own package; sources `libxlings/src`; public surface `libxlings.*`)
-modules/   xlings' own libraries (home, i18n, runtime, ui, subos: the environment, confine: the hook sandbox)
+modules/   xlings' own libraries (home, i18n, runtime, ui, subos: the SubOS, confine: the hook sandbox)
 apps/      the host door an xlings image starts
 tests/     unit/, e2e/ and libxlings/ (C++, mcpplibs.mtest; libxlings/ uses only the public modules, a program of its own), support/ (xlings' home contract), e2e/*.sh, ledgers/
 ```
@@ -49,7 +50,7 @@ binary's imports of internal modules are listed in `tools/lint_public_api.allow`
 ## Build and test
 
 ```bash
-xlings install                 # tools from .xlings.json (mcpp)
+xlings install                 # the tools of .xlings.json (mcpp, mtest)
 mcpp build                     # xlings; `mcpp build --workspace` for every package
 XLINGS_TEST_MIRROR=CN mcpp test [pattern]   # set the mirror when testing from China
 ```
@@ -80,7 +81,7 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
   `luban.hostdoor`, base; design `2026-12-12-host-door-design.md`): who the program runs as,
   owners, and administrator rights (logged in `logs/elevation.ndjson`; never asked where nobody
   can answer, never in agent mode). External programs come from one table (`luban.subos.tools`,
-  the SubOS environment's `tool` verb). A host dependency is T0 (the OS), T1 (a package in the
+  the SubOS's `tool` verb). A host dependency is T0 (the OS), T1 (a package in the
   index: hint `xlings install <pkg>`) or T2 (done in-process). Never a host package manager.
 - **base is Luban OS's** (`luban-os/base`): placed and named by its layer and role, modules
   `luban.*`; xlings uses part of it. Tests follow mtest's standard layout (`tests/{unit,e2e,cts,bench}`,
@@ -113,10 +114,10 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
   once after the install through the one door, or keeps it for `self doctor --fix`. A child
   run for nobody (a repair, a JSON call) has no terminal (`platform::run_shell_unattended`,
   `platform::stream::run`).
-- **The runtime is the environment's**: a package's libc and C++ runtime are bound through
+- **The runtime is the SubOS's**: a package's libc and C++ runtime are bound through
   `<home>/abi/<family>` (`xlings.core.abi`), never rewritten per consumer; a Luban system
   carries its own in its generation. The root a hook runs in has a runtime at the standard
-  loader path -- the root's own, else the environment's (`xlings.subos.std_loader`; design
+  loader path -- the root's own, else the SubOS's (`xlings.subos.std_loader`; design
   `2026-11-21-issue-724-hook-runtime-and-carrier-errors-design.md`).
 - **The sandbox a policy compiles to is a golden** (`tests/fixtures/intent-eq`);
   regenerate with `XLINGS_INTENT_GOLDEN_WRITE=1` only on purpose.
@@ -152,5 +153,11 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
 - **Privacy**: nothing in the repository identifies a person — no personal paths
   (`~/.xlings`, `/home/user` instead), names, emails or attributions
   (`tools/lint_privacy.sh`; `privacy-ok: <why>` for a line that must).
-- Skills in `.agents/skills/`: xlings-usage, xlings-contributing, xlings-build,
-  xlings-docs-writing, system-design, mcpp-style-ref.
+- **With an agent**: the rules are the same. Point it at `.agents/skills/xlings-contributing/SKILL.md` and the
+  files this one names; it runs `xlings --agent-skill-doc` for the commands, installs tools with xlings, runs the
+  lints (`for l in tools/lint_*.sh`) and the tests it touched before it pushes, and says what it did not run.
+  A prompt that starts one: *Read AGENTS.md and `.agents/skills/xlings-contributing/SKILL.md` of
+  https://github.com/openxlings/xlings, then help me submit a contribution: find the module, change it with its tests and docs, run the lints.*
+- Skills in `.agents/skills/`: xlings-usage and xlings-quickstart (using xlings), xlings-contributing and
+  xlings-build (changing it), xlings-docs-writing, system-design, mcpp-style-ref, ui-ux-pro-max (the terminal's
+  look).

@@ -7,6 +7,7 @@ import std;
 import xlings.core.owner_commands;
 import xlings.core.view.envs;
 import xlings.core.view.scope;
+import xlings.core.view.declaration;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -705,8 +706,9 @@ std::optional<SubosInfo> info(const std::string& name) {
                      counts.commands, counts.packages};
 }
 
-// A project's declaration, begun: the directory is a project once the file is there (design 2026-12-15 O1).
-int new_project_(std::string_view where) {
+// A project's declaration, begun: the directory is a project once the file is there (design 2026-12-15 O1);
+// with a name, a SubOS of the project beside its default: `xlings.<name>.toml`, built on `xlings.toml` (D123).
+int new_project_(std::string_view where, std::string_view variant = {}) {
     std::error_code ec;
     const auto dir = fs::absolute(fs::path(where), ec).lexically_normal();
     if (!fs::is_directory(dir, ec)) {
@@ -714,6 +716,36 @@ int new_project_(std::string_view where) {
         return 1;
     }
     const auto place = view::ProjectPlace{dir};
+    if (!variant.empty()) {
+        if (!view::valid_variant_name(variant)) {
+            log::error("'{}' is not a name for a project's SubOS: letters, digits, '_' and '-'", variant);
+            return 1;
+        }
+        const auto file = view::declaration_file(dir, variant);
+        if (!fs::exists(place.declaration(), ec)) {
+            log::error("{} is not a project yet: `xlings subos new --project` begins it, then `xlings subos new {} --project`", dir.string(), variant);
+            return 1;
+        }
+        if (fs::exists(file, ec)) {
+            log::error("{} is there already: `xlings install --subos {} <package>` adds to it", file.filename().string(), variant);
+            return 1;
+        }
+        // Named for the project: the name its file gives, else its directory's.
+        auto project = (dir.filename().empty() ? dir.parent_path().filename() : dir.filename()).string();
+        if (const auto stated = view::read(place.declaration()); stated && stated->subos && !stated->subos->name.empty()) project = stated->subos->name;
+        const auto name = std::format("{}-{}", project, variant);
+        const bool fit = std::isalnum(static_cast<unsigned char>(name.front()))
+                         && std::ranges::all_of(name, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-'; });
+        try {
+            luban::platform::write_file_atomic(file.string(), fit ? std::format("[subos]\nname = \"{}\"\n\n[dependencies]\n", name) : std::string("[dependencies]\n"));
+        } catch (const std::exception& e) {
+            log::error("{} cannot be written: {}", file.string(), e.what());
+            return 1;
+        }
+        log::info("SubOS created: {} (built on xlings.toml)", file.filename().string());
+        log::info("  `xlings install --subos {} <package>` adds a package to it; `xlings subos use {}` enters it", variant, variant);
+        return 0;
+    }
     if (fs::exists(place.declaration(), ec) || fs::exists(place.legacy_declaration(), ec)) {
         log::error("{} is a project already: `xlings install <package>` adds to it", dir.string());
         return 1;
@@ -735,6 +767,15 @@ int new_project_(std::string_view where) {
 
 // A shell in the project's environment (design 2026-12-15 §5.8): its programs first on PATH, nothing taken from the
 // shell's environment, and the prompt says so. It applies in the project's directory, where commands resolve it.
+// A project's SubOS beside its default that `name` names (D123): selected for the rest of this process.
+bool select_variant_(std::string_view name) {
+    if (!Config::has_project_config() || !view::valid_variant_name(name)) return false;
+    std::error_code ec;
+    if (!fs::is_regular_file(view::declaration_file(Config::project_dir(), name), ec)) return false;
+    (void)Config::set_active_subos_override(std::string(name));
+    return Config::project_variant() == name;
+}
+
 int use_enter_project_(const std::string& cmd, EventStream& stream) {
     const auto scope = Config::subos_scope();
     const auto name = Config::project_name().empty() ? Config::project_dir().filename().string() : Config::project_name();
@@ -742,6 +783,7 @@ int use_enter_project_(const std::string& cmd, EventStream& stream) {
     const auto new_path = use_detail_::rebuild_path_for_subos_(utils::get_env_or_default("PATH"), Config::paths().homeDir, bin_dir);
     luban::platform::set_env_variable("XLINGS_ENTERED", name);
     luban::platform::set_env_variable("XLINGS_ENTERED_DIR", scope.root.string());
+    luban::platform::set_env_variable("XLINGS_PROJECT_SUBOS", Config::project_variant());
     luban::platform::set_env_variable("XLINGS_CLOSED", "1");
     luban::platform::set_env_variable("XLINGS_BIN", bin_dir.string());
     luban::platform::set_env_variable("XLINGS_SUBOS_LIB", (scope.root / "lib").string());
@@ -778,9 +820,15 @@ int run_info_(const std::string& name, EventStream& stream) {
     // Where the commands of this directory act: the project's environment when there is one (design 2026-12-15 D130).
     if (name.empty() && Config::has_project_config()) {
         const auto project = Config::project_name().empty() ? Config::project_dir().filename().string() : Config::project_name();
-        fieldsJson.push_back({{"label", "environment"},
-                              {"value", std::format("project {} ({})", project, Config::project_declaration_legacy() ? ".xlings.json" : "xlings.toml")},
+        fieldsJson.push_back({{"label", "SubOS"},
+                              {"value", std::format("project {} ({})", project, Config::project_declaration().filename().string())},
                               {"highlight", true}});
+        // The files this SubOS is built on (D123): the default's, or the ones its file names.
+        if (const auto& files = Config::project_files(); files.size() > 1) {
+            std::string on;
+            for (const auto& file : files | std::views::drop(1)) on += (on.empty() ? "" : ", ") + file.filename().string();
+            fieldsJson.push_back({{"label", "built on"}, {"value", on}, {"highlight", false}});
+        }
     }
     fieldsJson.push_back({{"label", "active"}, {"value", si->isActive ? "yes" : "no"}, {"highlight", si->isActive}});
     fieldsJson.push_back({{"label", "dir"}, {"value", si->dir.string()}, {"highlight", false}});
@@ -1105,9 +1153,10 @@ int run(int argc, char* argv[], EventStream& stream) {
     if (sub == "new") {
         if (argc < 4) { usageError("missing <name> for: xlings subos new"); return 1; }
         // `--project [DIR]`: the directory becomes a project (an xlings.toml makes it one, XT-1).
+        // `new <name> --project [DIR]` is a SubOS of the project beside its default (D123).
         for (int i = 3; i < argc; ++i)
             if (std::string_view(argv[i]) == "--project")
-                return new_project_(i + 1 < argc && argv[i + 1][0] != '-' ? argv[i + 1] : ".");
+                return new_project_(i + 1 < argc && argv[i + 1][0] != '-' ? argv[i + 1] : ".", argv[3][0] != '-' ? argv[3] : "");
         // Parse: xlings subos new <name> [--storage <mode>] [--image-size <size>] [--from <spec>]
         std::string name;
         sandbox::StorageMode storage = sandbox::StorageMode::Shared;
@@ -1569,6 +1618,15 @@ int run(int argc, char* argv[], EventStream& stream) {
         if (name.empty() && mode == "spawn" && !sandbox && !gpu && !no_keep && !keep_forever && ttl_sec == 0
             && Config::has_project_config())
             return use_enter_project_(cmd, stream);
+        // A name that is one of this project's SubOSes (xlings.<name>.toml) is entered the same way; the project's
+        // names come before a home SubOS's of the same name (D123).
+        if (!name.empty() && select_variant_(name)) {
+            if (mode != "spawn" || sandbox || gpu || no_keep || keep_forever || ttl_sec != 0) {
+                usageError("a project's SubOS is entered as it is declared: put [policy] in xlings." + name + ".toml, not a flag here");
+                return 1;
+            }
+            return use_enter_project_(cmd, stream);
+        }
         const bool discoveryOnly = mode == "spawn" && cmd.empty()
             && !sandbox && !gpu && !no_keep && !keep_forever && ttl_sec == 0;
         if (name.empty() && !discoveryOnly) {
@@ -1638,9 +1696,19 @@ int run(int argc, char* argv[], EventStream& stream) {
             target = pick_subos_or_fail_("remove|rm", stream, usageError, &rc);
             if (target.empty()) return rc;
         }
+        if (Config::has_project_config() && view::valid_variant_name(target)
+            && fs::is_regular_file(view::declaration_file(Config::project_dir(), target))) {
+            log::error("'{}' is a SubOS of this project ({}): `xlings subos remove` removes home SubOSes; delete the file when the project no longer needs it",
+                       target, view::declaration_file(Config::project_dir(), target).filename().string());
+            return 1;
+        }
         return remove(target, yesGiven, "-y", stream);
     }
-    if (sub == "info")   return run_info_(argc > 3 ? argv[3] : "", stream);
+    if (sub == "info") {
+        std::string named = argc > 3 ? argv[3] : "";
+        if (!named.empty() && select_variant_(named)) named.clear();   // the project's own SubOS: this directory's commands act on it
+        return run_info_(named, stream);
+    }
     if (sub == "stop") {
         // Ends the instance's session (design §12.1). Safe when none runs.
         // The pre-session keeper's files are cleared too, for homes that

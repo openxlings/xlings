@@ -19,6 +19,8 @@ concurrency:
 
 env:
   GIT_TERMINAL_PROMPT: 0
+  # The oldest macOS the shipped binary runs on (its minos), not the runner's: GitHub no longer offers macos-14,
+  # and macos-15 (arm64) is the oldest runner it does; an SDK of 15 builds for 14.0.
   MACOSX_DEPLOYMENT_TARGET: "14.0"
   # CI runs on github.com; force GLOBAL mirror so xim doesn't try gitee
   # endpoints (which need auth and aren't reachable in CI).
@@ -37,6 +39,8 @@ env:
 
 jobs:
   build-and-test:
+    # A run that ends "The job was not acquired by Runner of type hosted even after multiple attempts" with no
+    # step is GitHub's macOS arm64 capacity, not this workflow: rerun the failed job.
     runs-on: macos-15
     # actions: read -- the ok package lane fetches the Linux workflow's package for this commit.
     permissions:

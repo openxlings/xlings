@@ -6,6 +6,7 @@ import xlings.core.subos.root;
 import std;
 import xlings.core.owner_commands;
 import xlings.core.config;
+import xlings.core.view.declaration;
 import xlings.core.home_config;
 import nlohmann.json;
 import xlings.core.log;
@@ -265,6 +266,17 @@ int run_list_(EventStream& stream, bool listAll) {
     // system that is not the one you are in is luban's, said in one line
     // unless --all. Every entry stays in the data.
     payload["all"] = listAll;
+    // The SubOSes of the project this directory is in: its default and the variants beside it (D123).
+    if (Config::has_project_config()) {
+        nlohmann::json variants = nlohmann::json::array();
+        for (const auto& name : view::variants(Config::project_dir()))
+            variants.push_back({{"name", name}, {"file", view::declaration_file(Config::project_dir(), name).filename().string()},
+                                {"active", Config::project_variant() == name}});
+        const auto stated = Config::project_name();
+        payload["project"] = {{"name", Config::project_variant().empty() && !stated.empty() ? stated : Config::project_dir().filename().string()},
+                              {"default", view::declaration_file(Config::project_dir()).filename().string()},
+                              {"default_active", Config::project_variant().empty()}, {"variants", std::move(variants)}};
+    }
     stream.emit(DataEvent{"subos_list", payload.dump()});
     return 0;
 }

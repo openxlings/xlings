@@ -32,8 +32,8 @@ Every line is a JSON object with `ts` (UTC, second resolution), `trace`, `proc`
 | `span` | when a phase begins and ends | `span`, `at` (`begin` / `end`), on `end` `ms` and, when it failed, `failed` |
 | `end` | when a process exits | `exit` |
 | `diagnostic` | each diagnostic the command showed | its record: `level`, `code`, `summary`, `source`, `facts`, `actions`, `nothingChanged` ([Diagnostics](diagnostics.md) §11) |
-| `declaration` | when a command writes an environment's `xlings.toml` | `file`, `scope`, `change` (`add`, `set`, `remove`), `key`, `before`, `after`, `sha256_before`, `sha256_after` |
-| `lock` | when a command writes an environment's `xlings.lock` | `file`, `added`, `removed`, `changed`, `reason` |
+| `declaration` | when a command writes a SubOS's `xlings.toml` | `file`, `scope`, `change` (`add`, `set`, `remove`), `key`, `before`, `after`, `sha256_before`, `sha256_after` |
+| `lock` | when a command writes a SubOS's `xlings.lock` | `file`, `added`, `removed`, `changed`, `reason` |
 | `resolution` | for each package an install named | `package`, `constraint`, `version`, `index`, `status` |
 | other | an event a step records | its own fields |
 
@@ -64,7 +64,7 @@ does not know.
   xlings behaves: `XLINGS_*`, `LUBAN_*`, locale, terminal, shell, display, proxies);
 - credentials in a command line: `user:password@` in a URL becomes `***@`; the
   value of an option whose name looks secret (token, password, key, auth) is `***`;
-  an environment assignment (`--env NAME=value`, or `NAME=value` whose name looks
+  a SubOS assignment (`--env NAME=value`, or `NAME=value` whose name looks
   secret) keeps its name and loses its value.
 
 `xlings self log <trace> --bundle` writes the operation and its side files into one

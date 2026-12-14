@@ -1,4 +1,4 @@
-// A command that installs or removes writes the environment's declaration and lock (design 2026-12-15 D117,
+// A command that installs or removes writes the SubOS's declaration and lock (design 2026-12-15 D117,
 // D118, D119, docs/specs/xlings-toml.md, docs/specs/xlings-lock.md): the entry it adds is the package and
 // the version, or the constraint typed; every other byte of the file stays; the words that say where it
 // landed are said once; --no-declare, --locked and the refusals.
@@ -153,14 +153,14 @@ E2E DeclarationWrite__TheScopeIsTheEnvironmentTheCommandActedOn{"DeclarationWrit
     const auto project = home.root() / "project";
     tk::write_file(project / "xlings.toml", "[dependencies]\n");
     const auto env_file = home.dir() / "subos" / "default" / "xlings.toml";
-    // -g installs into the shell's home environment and declares it there, not in the project.
+    // -g installs into the shell's home SubOS and declares it there, not in the project.
     const auto global = in_(home, project, {"install", "-g", "tool@1.0.0"});
     expect(fatal(eq(global.exit_code, 0))) << global.transcript();
-    expect(has_(global.out, "in home environment default, not in this project")) << global.transcript();
+    expect(has_(global.out, "in home SubOS default, not in this project")) << global.transcript();
     expect(has_(global.out, "declared in subos/default/xlings.toml")) << global.transcript();
     expect(has_(tk::read_file(env_file), "tool = \"1.0.0\"")) << tk::read_file(env_file);
     expect(eq(tk::read_file(project / "xlings.toml"), std::string("[dependencies]\n")));
-    // Outside any project the target is the shell's environment, and the line says nothing of a project.
+    // Outside any project the target is the shell's SubOS, and the line says nothing of a project.
     const auto free = home.root() / "free";
     fs::create_directories(free);
     const auto plain = in_(home, free, {"install", "demo@1.0.0"});
@@ -170,11 +170,11 @@ E2E DeclarationWrite__TheScopeIsTheEnvironmentTheCommandActedOn{"DeclarationWrit
     expect(!has_(plain.transcript(), "no project")) << plain.transcript();
     expect(has_(plain.out, "declared in subos/default/xlings.toml")) << plain.transcript();
     expect(has_(tk::read_file(env_file), "demo = \"1.0.0\"")) << tk::read_file(env_file);
-    // --subos names the environment, in a project or not.
+    // --subos names the SubOS, in a project or not.
     expect(fatal(eq(home.xlings({"subos", "new", "work"}).exit_code, 0)));
     const auto named = in_(home, project, {"install", "--subos", "work", "tool@2.0.0"});
     expect(fatal(eq(named.exit_code, 0))) << named.transcript();
-    expect(has_(named.out, "in home environment work")) << named.transcript();
+    expect(has_(named.out, "in home SubOS work")) << named.transcript();
     expect(has_(tk::read_file(home.dir() / "subos" / "work" / "xlings.toml"), "tool = \"2.0.0\"")) << tk::read_file(home.dir() / "subos" / "work" / "xlings.toml");
 }};
 
@@ -290,7 +290,7 @@ E2E DeclarationWrite__SubosInfoSaysWhereTheCommandsOfTheDirectoryAct{"Declaratio
     expect(has_(inside.out, "project app (xlings.toml)")) << inside.transcript();
     const auto outside = in_(home, home.root(), {"subos", "info"});
     expect(eq(outside.exit_code, 0)) << outside.transcript();
-    expect(!has_(outside.out, "environment")) << outside.transcript();
+    expect(!has_(outside.out, "(xlings.toml)")) << outside.transcript();
 }};
 
 E2E DeclarationWrite__AProgramTheProjectDoesNotDeclareIsTheShellsAndSaysSo{"DeclarationWrite.AProgramTheProjectDoesNotDeclareIsTheShellsAndSaysSo", tag{"area:scope"}, clause{"SCOPE-ENVS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
@@ -298,7 +298,7 @@ E2E DeclarationWrite__AProgramTheProjectDoesNotDeclareIsTheShellsAndSaysSo{"Decl
     const auto project = home.root() / "project";
     tk::write_file(project / "xlings.toml", "[dependencies]\ntool = \"1.0.0\"\n");
     expect(fatal(eq(in_(home, home.root(), {"install", "demo@1.0.0"}).exit_code, 0)));
-    // The project's environment is the project's; what it does not name comes from the shell's, and `info` says so.
+    // The project's SubOS is the project's; what it does not name comes from the shell's, and `info` says so.
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
     const auto ran = program_(home, project, "demo");
     expect(has_(ran.out, "demo 1.0.0")) << ran.transcript();
@@ -311,7 +311,7 @@ E2E DeclarationWrite__AProgramTheProjectDoesNotDeclareIsTheShellsAndSaysSo{"Decl
     // Closed (CI): the same program is not given, and the refusal names the two ways to declare it.
     const auto closed = program_(home, project, "demo", {{"XLINGS_CLOSED", "1"}});
     expect(eq(closed.exit_code, 1)) << closed.transcript();
-    expect(has_(closed.transcript(), "is not declared by this environment")) << closed.transcript();
+    expect(has_(closed.transcript(), "is not declared by this SubOS")) << closed.transcript();
     expect(has_(closed.transcript(), "xlings install -g demo")) << closed.transcript();
 }};
 
@@ -341,7 +341,7 @@ E2E DeclarationWrite__SubosUseWithoutANameEntersTheProjectsEnvironment{"Declarat
     const auto project = home.root() / "project";
     tk::write_file(project / "xlings.toml", kHand);
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
-    // Entered: the environment's programs lead PATH, nothing is taken from the shell's, and the shell is named.
+    // Entered: the SubOS's programs lead PATH, nothing is taken from the shell's, and the shell is named.
     const auto entered = in_(home, project, {"subos", "use", "--cmd", "printf '%s|%s|%s' \"$XLINGS_ENTERED\" \"$XLINGS_CLOSED\" \"$PATH\""});
     expect(eq(entered.exit_code, 0)) << entered.transcript();
     expect(has_(entered.out, "app|1|")) << entered.transcript();

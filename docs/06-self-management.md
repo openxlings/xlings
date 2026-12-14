@@ -237,4 +237,4 @@ xlings self doctor                   # exit 0: clean
 
 If something remains, the report says why for each item. A payload problem that
 belongs to another SubOS is not repaired from here — that would pull the
-package into this environment — and the report names the SubOS.
+package into this SubOS — and the report names the SubOS.

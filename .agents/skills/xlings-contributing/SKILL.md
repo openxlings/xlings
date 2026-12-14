@@ -9,6 +9,17 @@ description: xlings 项目贡献规范流程 — 从 issue 到 PR 合入的完�
 
 This skill defines the standard contribution flow for AI agents working on the xlings codebase. Follow this process for any code change — feature, bugfix, or refactoring.
 
+A person starts an agent on it with this prompt:
+
+```text
+Read AGENTS.md and .agents/skills/xlings-contributing/SKILL.md of the
+https://github.com/openxlings/xlings repository,
+then follow the guide to help me submit a contribution to xlings.
+```
+
+The agent's first reads are `AGENTS.md` (terms, layers, the rules the code is checked against) and `xlings --agent-skill-doc`
+(the commands); the SubOS is the one concept of environment and isolation in the code, the docs and the output.
+
 ## Prerequisites
 
 ### 1. Build environment setup
@@ -18,7 +29,7 @@ This skill defines the standard contribution flow for AI agents working on the x
 curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash
 
 # From repo root — install build dependencies
-xlings install           # reads .xlings.json → installs mcpp
+xlings install           # reads .xlings.json → installs mcpp, mtest
 
 # Switch to the correct dev toolchain
 xlings use gcc@16.1.0   # Linux dev build (avoids musl/glibc link conflicts)
@@ -116,7 +127,7 @@ cleanup
 
 mkdir -p "$HOME_DIR/subos/default/bin"
 cp "$(find_xlings_bin)" "$HOME_DIR/xlings"
-# ... write .xlings.json, set up index, etc.
+# ... write xlings.toml, set up index, etc. (an install in a test does not declare: pass --no-declare)
 
 # Test
 log "Testing <feature>..."

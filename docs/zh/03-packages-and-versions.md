@@ -2,7 +2,7 @@
 
 [English](../03-packages-and-versions.md) | **简体中文**
 
-同一工具的任意多个版本并存；每个环境（SubOS）各自选择活跃版本，payload 只存一份并共享。
+同一工具的任意多个版本并存；每个 SubOS 各自选择活跃版本，payload 只存一份并共享。
 
 ## 安装指定版本
 
@@ -14,6 +14,9 @@ xlings install gcc@16.1.0
 多个版本并行安装，互不冲突。payload 位于 `~/.xlings/data/xpkgs/<namespace>-x-<package>/<version>/`，
 例如 `xim-x-gcc/16.1.0/`。命名空间是包所属的索引（官方索引为 `xim`），它同时出现在目录名和命令行坐标里。
 
+安装会把给出的包声明到它作用的 SubOS 里（`xlings.toml` 与 `xlings.lock`，见[项目](04-projects.md)）：上面两条命令之后，
+SubOS 声明 `gcc = "16.1.0"`，运行的就是这个版本。只想让一个版本与其他版本并存而不声明，用 `xlings install gcc@14.2.0 --no-declare`。
+
 ## 切换活跃版本
 
 ```bash
@@ -21,7 +24,10 @@ xlings use gcc 14.2.0
 xlings use gcc@14.2.0     # the same
 ```
 
-切换后，这个环境里的 `gcc` 就是 14.2.0。属于一个发布组的包（gcc 提供 `gcc`、`g++`、`cpp` 等）整组一起切换。
+SubOS 声明了这个包时，`xlings use` 另一个版本会被拒绝（`xvm.pinned_by_declaration`），并说出改它的命令：
+`xlings install gcc@14.2.0` 把新版本写进声明。没有被声明点名的包，照常用 `use` 切换。
+
+切换后，这个 SubOS 里的 `gcc` 就是 14.2.0。属于一个发布组的包（gcc 提供 `gcc`、`g++`、`cpp` 等）整组一起切换。
 
 **新版本没有的程序会被点名。** 如果旧 release 注册了 `gcc-ar` 而新的没有，它继续指向你离开的那个 release，`use` 会说出来：
 
@@ -46,7 +52,7 @@ xlings use gcc@14.2.0     # the same
         or switch anyway:                     xlings use zlib 4.0.0 --force
 ```
 
-`--force` 仍然切换；`xlings subos new <name> --from <当前>` 在一个独立的环境里切换。被询问的只有处于活动状态的包，
+`--force` 仍然切换；`xlings subos new <name> --from <当前>` 在一个独立的 SubOS 里切换。被询问的只有处于活动状态的包，
 以及它们的 `bound` 依赖所解析到的版本：依赖这些的包不受这次切换的移动。
 
 ### 省略版本号：确定就执行，有歧义就列出
@@ -110,7 +116,7 @@ SubOS 的 `bin/` 里每个程序一个链接，指向 xlings 二进制本身。�
 
 ### 重复安装与 `--reconfig`
 
-store 里的 payload 在每个环境里配置一次：注册命令、建立 sysroot 链接、记录环境声明。每个环境的 `.xlings.json`
+store 里的 payload 在每个 SubOS 里配置一次：注册命令、建立 sysroot 链接、记录 SubOS 声明。每个 SubOS 的 `.xlings.json`
 记下哪些包已按哪个配方 revision 配置过：
 
 ```bash
@@ -119,8 +125,8 @@ xlings install chatgpt          # installed and configured here: nothing runs ag
 xlings install chatgpt --reconfig   # configure the whole closure again
 ```
 
-以下情况会自动重新配置：在另一个 SubOS 里第一次安装；配方提升了 `revision`；在本环境 `remove` 后再装回来。
-环境被弄坏时用 `--reconfig` 或 `xlings self doctor --fix` 修复。
+以下情况会自动重新配置：在另一个 SubOS 里第一次安装；配方提升了 `revision`；在本 SubOS `remove` 后再装回来。
+SubOS 被弄坏时用 `--reconfig` 或 `xlings self doctor --fix` 修复。
 
 ### 同一版本的新打包
 
@@ -129,7 +135,7 @@ xlings install chatgpt --reconfig   # configure the whole closure again
 payload_status`、mcpp 的构建）在载荷*可用*时继续用它。可用指载荷完整，且修订号不低于版本项的 `floor`；只有新修订
 修复了所有已装载荷都有的缺陷时，配方才提高 `floor`。
 
-每次安装都从引用全部可解析的环境开始：注册已不存在的 active 版本或 `installed[]` 条目（手工编辑或中断的删除留下）
+每次安装都从引用全部可解析的 SubOS 开始：注册已不存在的 active 版本或 `installed[]` 条目（手工编辑或中断的删除留下）
 会被移除，安装会说明这一点。以前它会让之后每一个注册同名命令的包的安装都失败。
 
 ### 示意图
@@ -214,7 +220,7 @@ xlings remove mcpp --unused --dry-run
 xlings remove mcpp --older-than 2026.10.1 --dry-run
 ```
 
-仍被其他环境使用的 payload 会保留。`--unused` 与 `--older-than` 先列出要删除的版本（及大小）和保留的版本及原因——
+仍被其他 SubOS 使用的 payload 会保留。`--unused` 与 `--older-than` 先列出要删除的版本（及大小）和保留的版本及原因——
 在某个 SubOS 或项目中处于激活状态、正在运行的 xlings、被其他包链接——然后只确认一次。
 
 只有删除会弄坏依赖它的包时才拒绝：依赖方链接着这个 payload，依赖方绑定（bound，缺省）在这个版本上（它运行在安装时解析到的

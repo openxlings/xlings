@@ -467,8 +467,10 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
 
         // The declaration a person writes (design 2026-12-11 §5.3): xlings.toml first; a
         // .xlings.json beside it is not read as one (XT-25).
-        if (const auto toml = view::ProjectPlace{cur}.declaration(); fs::is_regular_file(toml, ec)) {
-            auto declared = view::read(toml);
+        // Of the project's SubOS this command acts on (D123): the default's, or a variant's.
+        const auto variant = Config::has_project_config() && Config::project_dir() == cur ? Config::project_variant() : std::string{};
+        if (const auto toml = view::declaration_file(cur, variant); fs::is_regular_file(toml, ec)) {
+            auto declared = view::compose(toml);
             if (!declared) {
                 log::error("{}", declared.error().message);
                 return 1;
@@ -1382,6 +1384,11 @@ int dispatch_(int argc, char* argv[]) {
             std::vector<std::string> words;
             for (int i = 1; i < fargc; ++i) words.emplace_back(fargv[i]);
             if (const int rc = route_(words, argc, argv); rc >= 0) return rc;
+            // A SubOS of the project named by --subos is the project's own (D123): selected before anything reads the project.
+            for (std::size_t i = 0; i < words.size(); ++i) {
+                if (words[i] == "--subos" && i + 1 < words.size()) (void)Config::select_project_variant(words[i + 1]);
+                else if (words[i].starts_with("--subos=")) (void)Config::select_project_variant(std::string_view(words[i]).substr(8));
+            }
             std::vector<std::string> bare;
             for (const auto& w : words)
                 if (!w.starts_with("-") || !bare.empty()) bare.push_back(w);

@@ -342,7 +342,7 @@ bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, cons
     // The environment is named for the switch it is for: a name is made of letters, digits and dashes.
     auto environment = std::format("{}-{}", first.package, move.to);
     std::ranges::replace(environment, '.', '-');
-    ways.push_back({ "or switch in a new environment made from this one",
+    ways.push_back({ "or switch in a new SubOS made from this one",
                      std::format("xlings subos new {} --from {}", environment, Config::subos_scope().name) });
     diag::emit({
         .code    = "xvm.use_breaks_dependent",

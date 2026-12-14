@@ -1,6 +1,7 @@
 # 环境的声明：`xlings.toml` 的第二版、锁、`install` 写声明、标识与多环境（补充七）
 
 - 日期：2026-12-15。状态：D126 已定（两个阶段都在 #768 里本地实现并推送）；D113 到 D125、D127 到 D130 待 review；验证项 V64 到 V77 见 §6；实施计划与任务依赖在 §7。
+- 术语：SubOS 是 xlings 里环境与隔离的唯一概念；本文的「环境」指一个 SubOS（项目的或 home 的），实现与文档一律写 SubOS，诊断码为 `scope.not_in_subos`。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充七**。修订该方案的 S2（`xlings.toml`）与 §5.8（`[isolation]`），修订 `docs/specs/xlings-toml.md`
   的 XT-1 到 XT-30，细化补充六 `2026-12-14-subos-service-and-layering-design.md` 的 D94（拥有者文件）与 §5.14（libxlings 的公开面）；opensubos 规范里
   `xlings.toml` 一节随之改写。其余章节不变。
@@ -77,7 +78,7 @@
 | D118 | **`install` 与 `remove` 写声明。** 项目里 `install <包>[@约束]` 写到项目的 `xlings.toml` 的 `[dependencies]`；`-g` 写到 home 里 shell 所在环境的 `xlings.toml`；不在任何项目里时与现在一样作用于 shell 所在的环境并写它的声明；`--subos <名>` 写那个环境的。只写用户给出的包；没给版本写解析出的精确版本，给了约束就写约束原文。`remove` 删这一行。`--no-declare` 只装不写声明（今天的行为）。`use` 对声明钉住的目标仍然失败（XT-7），改版本的路径变成 `xlings install <包>@<版本>`。写入器保留文件里其他内容的字节。libxlings 的 `install::apply` 不写声明；写声明是另一个操作，由二进制组合（§5.4） | 不带版本时写推导的兼容范围：索引里的版本不都是 semver（有日历版本），推导出的"兼容"没有依据；`use` 改写声明：两个命令都能改同一处，XT-7 的"选择不压过声明"失去意义；`install` 内部写声明：库的"一个操作做一件事"被破坏，mcpp 经 libxlings 装进它的环境时会改它不拥有的文件 | 待 review |
 | D119 | **输出点名环境，只在它告诉用户一件他没有输入的事时。** 项目里、`-g`、`--subos`、`--system` 的结论行带作用域的句式（`in project app`、`in home environment dev, not in this project`）；声明单占一行（`declared in xlings.toml`）；没有项目、没有选项时不写作用域（目标只可能是 shell 的环境，提示符已标出），也没有"没有项目"之类的说明。输出里不出现"global"；`-g` 的说明改为"装到 shell 所在的 home 环境，不装到本项目"。agent 的文本与机器接口恒带作用域、声明与锁的字段（`scope`、`declared`、`lock`，沿用 `installed_packages` 的形状）；`list`、`info`、`remove`、`use` 用同一个函数渲染作用域（§5.5） | 总是写作用域：在没有项目的目录里装包也多出一句已知的话；只在 `-g` 时加说明：不带 `-g` 的人在项目里同样不知道落在哪里；在渲染里重新推算环境：重现"两个权威" | 待 review |
 | D120 | **`[policy]` 并入 `[isolation]` 与授权。** 键与实例策略同名：`extends`（预设，同时给出 `grants_allowed` 的上限）、`grants`（每次进入请求的授权，必须在上限内）、`net`、`proxy`、`mounts`（`--mount` 的写法）、`no_degrade`，以及 base 策略的其余字段按 base 的名字。写入 `[policy]` 即选择 `sandbox` 层，约束环境启动的每个程序（XT-20 保持）；沙箱本身不降级，授权缺失时降级并说明，除非 `no_degrade`；"需求"与"授权"是同一个 `grants`。命令行 `--allow` 只作单次追加，不写进文件 | 保留 `[isolation]` 与另设 `[host]`：同一件事三个词；`grants` 不受 `grants_allowed` 约束：声明能越过预设的上限 | 待 review |
-| D121 | **项目环境的解析：声明的程序只来自环境，其余是"环境之外"，被标注、可关闭。** 解析顺序：环境声明的包（及其依赖的环境）；否则 shell 的环境、home 的默认环境、内置默认，每个命中带来源 `ambient` 与层名（XT-6 已记录来源）。进入的环境、声明了 `[policy]` 的环境、`XLINGS_CLOSED=1` 下，后一步关闭：未声明的程序报 `scope.not_in_environment`，facts 里写它在环境之外的哪里能找到，actions 是 `xlings install <包>` 与 `-g`。派发路径不写日志，来源由 `info` 与 `list` 按需回答（§5.7） | 默认全封闭：每个 home 里装的程序都是 shim，用户自己的编辑器、git 在每个项目目录里都失效；每次命中写日志：派发是热路径；保留 `base` 键：归属回到裸键，且默认仍然叠加 | 待 review |
+| D121 | **项目环境的解析：声明的程序只来自环境，其余是"环境之外"，被标注、可关闭。** 解析顺序：环境声明的包（及其依赖的环境）；否则 shell 的环境、home 的默认环境、内置默认，每个命中带来源 `ambient` 与层名（XT-6 已记录来源）。进入的环境、声明了 `[policy]` 的环境、`XLINGS_CLOSED=1` 下，后一步关闭：未声明的程序报 `scope.not_in_subos`，facts 里写它在环境之外的哪里能找到，actions 是 `xlings install <包>` 与 `-g`。派发路径不写日志，来源由 `info` 与 `list` 按需回答（§5.7） | 默认全封闭：每个 home 里装的程序都是 shim，用户自己的编辑器、git 在每个项目目录里都失效；每次命中写日志：派发是热路径；保留 `base` 键：归属回到裸键，且默认仍然叠加 | 待 review |
 | D122 | **一套标识语法，括号形状表示隔离层次。** `(名)` 概览（宿主的视图，不隔离）、`[名]` 沙箱或 root（自己的文件系统视图，共用宿主内核）、`<名>` 整机（自己的内核）；后缀 `:temp`、`:home` 表示状态保留得比全部少（沿用 luban）。只回答"我在哪、隔离到什么程度"，授权什么由 `xlings subos info` 回答。xlings 的 profile 由 `[xsubos:名]`、`<xsubos:名>` 改为 `(名)`、`[名]`；luban 不变（它的文档已是这一套）。在项目里 `xlings subos use` 不带名字进入项目环境，名字取 `[subos].name`（§5.8） | 保留 `xsubos:` 前缀：与 luban 的括号含义相反；为在项目目录里的每个提示符都显示环境：每次提示符要起一个进程 | 待 review |
 | D123 | **多个环境：并列文件，一个文件一个环境，第二阶段。** 默认环境是 `xlings.toml`；其他环境是同目录的 `xlings.<名>.toml`，用 `{ path = "xlings.toml" }` 引用基础环境，方向是变体依赖基础，基础不认识变体；状态在 `.xlings/subos/<名>/`（沿用旧布局，XT-26）；一个目录一份 `xlings.lock`，每行带 `environment`；项目里的名字先于 home 的，同名时 `subos list` 标出，进入 home 的那个在项目目录之外进行。不做文件内的多环境，也不做目录里自动合并的 `xlings.d/`。第一阶段只保留命名：遇到 `xlings.<名>.toml` 与 `path` 依赖时报"尚未支持"并说明替代做法（§5.9） | 文件内多表：`install` 写哪张表成为每条命令的参数，编辑的局部性没了；自动合并的目录：隐式，agent 无法确定性地读；子目录放 `xlings.toml`：按"最近优先"遮住根项目（XT-1） | 待 review |
 | D124 | **环境作依赖的合并规则（第二阶段）。** 依赖环境贡献它的 `[dependencies]`、`[envs]`、`[runners]`、`[bindings]` 与 `[[index]]`；不贡献 `[subos]`、`[policy]`、`[xlings]`：边界是使用方的决定。同名的包，各处的约束必须同时成立，取满足它们的最高版本；没有这样的版本是 `env.dependency_conflict`，指出每个来源的文件与行。依赖方解析时，依赖环境锁里已有的行是起点：只要依赖方自己的约束不排除它，就沿用同一个版本，所以一个目录里的几个环境对共有的包不会各取各的版本。同名的变量，使用方自己的压过依赖的，两个依赖之间冲突则报错。`ns:name@版本` 引用已发布的环境（`type = "subos"` 的 xpkg）与 `path` 是同一个机制的两种来源 | 后写者覆盖：来源顺序成了隐含的优先级；依赖环境的策略继承：被引用的环境能放宽使用方的边界 | 待 review |
@@ -264,7 +265,7 @@ base 的策略的其余字段（`fetch`、`observe`、`identity` 等）是实例
 1. 环境声明的包，及其依赖的环境：只来自环境。项目声明的 `gcc` 压过 shell 环境里的 `gcc`，无论版本。
 2. 环境没有声明的名字：沿 shell 的环境、home 的默认环境、内置默认查找；命中带来源 `ambient` 与层名，`info <程序>` 与 `list` 显示。
 
-第二步在这三种情况下关闭：进入的环境（它的 PATH 只有环境自己的）、声明了 `[policy]` 的环境（沙箱看到的只有环境的视图）、`XLINGS_CLOSED=1`（CI）。关闭后未声明的程序是 `scope.not_in_environment`：facts 说明它在环境之外的哪个层，actions 是 `xlings install {package}` 与 `xlings install -g {package}`。
+第二步在这三种情况下关闭：进入的环境（它的 PATH 只有环境自己的）、声明了 `[policy]` 的环境（沙箱看到的只有环境的视图）、`XLINGS_CLOSED=1`（CI）。关闭后未声明的程序是 `scope.not_in_subos`：facts 说明它在环境之外的哪个层，actions 是 `xlings install {package}` 与 `xlings install -g {package}`。
 
 派发路径不写日志，来源按需由 `info` 回答：每次命中写一行是热路径上的写盘。
 
@@ -361,7 +362,7 @@ pytest = "8"
 | `scope.lock_stale`（新） | Error，`nothingChanged` | `--locked` 下锁不满足声明，或缺当前平台的行 | `lock`、`reason`（`declaration changed: gcc`、`no rows for macosx-arm64`） | `xlings install` | 1 |
 | `scope.lock_unreproducible`（新） | Error，`nothingChanged` | 配方现在给的校验和与锁里的不同 | `package`、`locked sha256`、`index sha256`、`locked snapshot`、`current snapshot` | `xlings update {package}` | 1 |
 | `scope.lock_created`（新） | Note | 锁第一次被创建 | `file` | 无（提示：与 `xlings.toml` 一起提交） | 0 |
-| `scope.not_in_environment`（新） | Error，`nothingChanged` | 关闭环境之外的解析时，程序没有声明 | `declared`（环境的文件）、`found elsewhere`（层与版本） | `xlings install {package}`、`xlings install -g {package}` | 1 |
+| `scope.not_in_subos`（新） | Error，`nothingChanged` | 关闭环境之外的解析时，程序没有声明 | `declared`（环境的文件）、`found elsewhere`（层与版本） | `xlings install {package}`、`xlings install -g {package}` | 1 |
 | `env.grant_not_allowed`（新） | Error，`nothingChanged` | `grants` 超出预设的 `grants_allowed` | `grant`、`preset`（来源的文件与行）、`allowed` | `xlings subos info` | 13 |
 | `env.isolation_unavailable`（已有） | Error | 声明了 `[policy]` 而本机没有后端能强制 | 沿用 | 沿用 | 1 |
 | `env.dependency_conflict`（新，第二阶段） | Error，`nothingChanged` | 各处约束没有同时满足的版本 | `package`，每个来源一行：文件、行、约束 | `xlings info {package}` | 1 |
@@ -435,7 +436,7 @@ pytest = "8"
 | V67 | 五类作用域的输出：项目、`-g`、`--subos`、不在项目、系统层；句式与 `list`、`info` 一致；机器接口的 `scope` 与它一致 | e2e 与单元；文本与 JSON 各一份 | 句式由一个函数渲染，不在调用处拼 |
 | V68 | 标识：三个层次、两种颜色模式、`NO_COLOR`、重复 source 的幂等、旧形式；bash、zsh、fish 与 PowerShell 的覆盖情况 | `subos_shell_level_test.sh` 的改写；各 shell 的提示符断言 | 没有提示符钩子的 shell 写入文档，不显示标识 |
 | V69 | `xlings subos use` 在项目里不带名字进入项目环境：`PATH`、`XLINGS_ACTIVE_SUBOS`、策略、退出后的恢复 | 隔离 home 里的 e2e | 进入只限 home 的环境，项目的写成"目录里的环境" |
-| V70 | `ambient` 的标注与关闭：未声明的程序在默认、进入、`[policy]`、`XLINGS_CLOSED=1` 四种下的结果；`scope.not_in_environment` 的 facts 与 actions | e2e | 关闭的条件收窄到明确的两种 |
+| V70 | `ambient` 的标注与关闭：未声明的程序在默认、进入、`[policy]`、`XLINGS_CLOSED=1` 四种下的结果；`scope.not_in_subos` 的 facts 与 actions | e2e | 关闭的条件收窄到明确的两种 |
 | V71 | 并入 `[policy]` 后沙箱的 golden 不变；`[policy]` 的改动在未 `install` 时的说明；`grants` 超出预设上限的拒绝信息指出两处来源 | `tests/fixtures/intent-eq`、`test_env_isolation` 的迁移 | 以 golden 为准修迁移 |
 | V72 | 一个目录里的变体与基础环境对共有的包取同一个版本；两个约束互斥时 `env.dependency_conflict` 点名每个来源 | 先装基础环境，让索引前移，再装变体；互斥约束的夹具 | 变体的锁逐行与基础环境的锁比对，不符则拒绝写入 |
 | V73 | 新增的行满足输出契约：宽度、包名不截断、管道无 ANSI、`NO_COLOR`、字形出自一张表；写了文件的命令点名文件；输出里没有"global" | 扩充 `tui_output_contract_test.sh`（S7、S8）；cli 与 tui 两个模式的结论块逐字比较 | 以契约为准修渲染 |
@@ -461,7 +462,7 @@ pytest = "8"
 | DC7 | 诊断的系统化：§5.13 每个码的行、事实、出路、zh 与 en 文字；`test_diag_actions` 逐个触发；golden 的人与 agent 两份文本（V74） | DC3、DC4、DC5、DC6 |
 | DC8 | 记录与历史：`declaration`、`lock`、`resolution` 行；`self log` 的列表与明细；`list`、`info` 的来源；`subos info` 的有效环境一行（V75） | DC5 |
 | DC9 | 标识：profile 版本 15；`(名)`、`[名]`；旧形式的幂等；fish 与 PowerShell 按核对的结果；`subos_shell_level_test.sh` 与 fresh-install 的断言（V68） | — |
-| DC10 | 解析：`ambient` 来源与层名；`XLINGS_CLOSED`；沙箱与进入的关闭；`scope.not_in_environment`（V70） | DC1、DC8 |
+| DC10 | 解析：`ambient` 来源与层名；`XLINGS_CLOSED`；沙箱与进入的关闭；`scope.not_in_subos`（V70） | DC1、DC8 |
 | DC11 | 进入项目环境：`subos use` 不带名字（V69）；`subos info` 的新行 | DC9、DC10 |
 | DC12 | agent 的面与文档：根 sheet 的新节与文档地址、其余 sheet、`docs/`（en、zh）的 02、04、05、09、10、11、50 章、`docs/generated/`、台账（V76） | DC2 到 DC11 |
 | DE1 | 环境作依赖：`path` 与已发布的环境；合并规则；变体沿用基础环境的锁行；`subos pack` 从 `xlings.toml` 生成（V72） | DC5 |
@@ -505,10 +506,13 @@ DC2、DC7、DC8、DC11 ─► DC12 ─► RV        DE3 ─► RV
 | DC7 | 完成（阶段 C） | §5.13 的码都有码表行、触发它们的场景与每条出路的运行（`test_diag_actions`）；`scope.declaration_pending` 沿用 `[envs]`、`[policy]` 的判断，`[dependencies]` 的改动由 `xvm.pinned_version_missing` 说出（版本没有装）。`not_in_environment` 随 DC10 |
 | DC8 | 完成（阶段 C） | `declaration`、`lock`、`resolution` 三行（路径取展示的形式；`resolution` 不带 `candidates`，约束不满足时由 `xvm.constraint_unsatisfied` 给候选）；`self log` 的列表标出写过声明的操作、`--json` 带 `declared`，`self log <trace>` 逐行显示；`list` 的 `declared`、`info` 的 `from` 对约束值同样成立（有效工作区把约束解析为已安装的版本）；`subos info` 在项目里增一行 `environment` |
 | DC9 | 完成（阶段 C） | profile 升到版本 15：`(名)` 是看得到宿主文件的环境，`[名]` 是沙箱，标签 `xsubos:` 取消；旧形式仍算已标识；bash、fish、PowerShell 同改；`subos_shell_level_test.sh` 加沙箱与旧形式的断言。`[luban]`、`<luban>` 由 luban 提供，不在本仓库 |
-| DC10 | 完成（阶段 D） | `info` 的 `from` 对环境之外给出的程序标 `(ambient)`；`XLINGS_CLOSED=1`、声明了 `[policy]`、进入的项目环境关闭回退，未声明而 home 有的程序是 `scope.not_in_environment`（facts 写 home 里的版本，两条出路 `xlings install <包>`、`xlings install -g <包>`），码表行与出路由 `test_diag_actions` 运行 |
+| DC10 | 完成（阶段 D） | `info` 的 `from` 对环境之外给出的程序标 `(ambient)`；`XLINGS_CLOSED=1`、声明了 `[policy]`、进入的项目环境关闭回退，未声明而 home 有的程序是 `scope.not_in_subos`（facts 写 home 里的版本，两条出路 `xlings install <包>`、`xlings install -g <包>`），码表行与出路由 `test_diag_actions` 运行 |
 | DC11 | 完成（阶段 D） | 在项目里 `subos use` 不带名字进入项目环境：PATH 以项目的 `bin` 为先、`XLINGS_CLOSED=1`、`XLINGS_ENTERED` 与 `XLINGS_ENTERED_DIR` 给 profile 标识与 `XLINGS_BIN`（该机制已核对，V69）；`subos info` 在项目里一行 `environment`，空项目也成立；`subos new --project [目录]` 写出 `xlings.toml`（O1 的答案：不新增顶层命令，已是项目的目录拒绝） |
 | DC12 | 完成（阶段 D） | 根 sheet 增"环境与 `xlings.toml`"一节（100 行）与最后的文档地址；install、remove、update、info、list、self、subos use、subos new 的 sheet；`docs/04-projects.md`、`10-subos.md`（en、zh）；`docs/generated/` 重新生成；台账 `PROFILE-PROMPT-MARK`。与设计的差异：命令里 `install` 的参数是 `xlings subos new --project`，不是另起命令 |
-| DE1 到 DE3 | 未做 | 第二阶段（环境作依赖、并列文件、`subos pack`）未实现；`[dependencies]` 里的 `path` 仍被读出并说明"尚未读取" |
+| DE1 | 完成（阶段 E，本地路径形式） | `[dependencies]` 里的 `name = { path = "<同目录文件>" }` 读成 `Declaration.bases`；`compose` 把它所建立其上的文件按写的顺序读入并合并：`[dependencies]`、`[envs]`、`[runners]`、`[bindings]`、`[[index]]` 被贡献，`[subos]`、`[policy]`、`[extensions]` 不被（D124）；同一个包的约束合成同时成立的比较符（精确版本满足其余则取它；按平台，`default` 对没有自己一行的平台生效），无解是 `env.dependency_conflict`，点名每个文件与行；环、缺失的文件、越出同目录的路径被拒绝。**隐式默认与显式指定**（回答 6）：不写基础的变体隐式建立在 `xlings.toml` 上，写了 `path` 就是显式的、取代默认，`[subos] standalone = true` 不建立在任何东西上（新键，XT-42）。与设计的差异：已发布的环境（`"ns:name" = "1.2.0"` 的 `type = "subos"` 包）作依赖仍是普通包的安装，没有按同一规则合并；`subos pack` 沿用现有的从 home SubOS 生成，没有改为从 `xlings.toml` 生成 |
+| DE2 | 完成（阶段 E） | `xlings.<名>.toml` 靠命名发现（`subos list` 列出，不在主文件登记）；`--subos <名>` 在项目里先于 home 的同名 SubOS，`subos use <名>` 进入（`XLINGS_PROJECT_SUBOS`），`subos new <名> --project` 写出变体文件，`subos info [名]` 说出它建立在哪些文件上，`subos remove <名>` 拒绝（文件是项目的）。与设计的差异：**状态共用**——变体与默认共用项目的 `.xlings/`（存储与记录），不另设 `.xlings/subos/<名>/`，因为 GC 的根、取得的 `[envs]` 与 `[policy]` 的记录都按项目的状态文件读，分开会让一个变体独占的载荷被当作无人使用；每个 SubOS 运行的是它声明的，没有声明的程序按 XT-34；**锁各自一份**——`xlings.<名>.lock`，而不是一份带 `environment` 列的 `xlings.lock`：一个文件一个 SubOS，提交时的差异也只在自己的文件里，变体的锁从它所建立其上者的锁里的行出发 |
+| DE3 | 完成（阶段 E） | `env.dependency_conflict` 有码表行、场景与出路的运行（`test_diag_actions`）；`remove` 一个只由它所建立其上的文件声明的包是 `scope.declaration_not_writable`，什么都不改；sheet（根、install、subos、subos new、subos use）、`docs/04-projects.md`（en、zh）、`docs/specs/xlings-toml.md` XT-40 到 XT-47、`xlings-lock.md`；单元 `test_view_compose`，e2e `test_project_variants`；台账 `SCOPE-VARIANT` |
+| 仓库根的 `.xlings.json` | 保留 | 它声明 xlings 自己的构建工具，目录不是项目（`projectScope: false`，XT-28：没有 toml 形式）。试过换成根的 `xlings.toml`：仓库根成了项目，所有以它为工作目录的测试（`mtest` 的程序与脚本）的 `install` 都改写仓库自己的声明与锁（实测：fixture 包写进了 `xlings.toml`、生成了 `xlings.lock`），CI 的引导 xlings 也读不到它。换掉它要先有两件事：测试的工作目录离开仓库根，或"只声明、不是项目"的写法；两者都不在本设计内 |
 | RV | 未开始 | |
 
 ## 附录 A：多角度检查

@@ -40,9 +40,12 @@ int project_refusal_(const std::vector<std::string>& words) {
         std::vector<diag::Action> ways;
         // -g: the home's environment, which the project is not (install, remove, use take it).
         if ((words.front() == "install" || words.front() == "remove" || words.front() == "use") && words.size() > 1)
-            ways.push_back({ "act on the home's environment instead", line + " -g" });
+            ways.push_back({ "act on the home's SubOS instead", line + " -g" });
         ways.push_back(outside);
-        diag::emit(view::unreadable(failure, "this project's xlings.toml cannot be used, so nothing acts on the project",
+        const auto file = Config::project_declaration().filename().string();
+        diag::emit(view::unreadable(failure, failure.code == "env.dependency_conflict"
+                                                 ? std::format("{} is built on files that cannot both hold, so nothing acts on it", file)
+                                                 : std::format("this project's {} cannot be used, so nothing acts on the project", file),
                                     Config::display_path(Config::project_declaration()), std::move(ways)));
         return view::refusal_exit_code(failure);
     }
@@ -64,7 +67,7 @@ int environment_refusal_(const std::vector<std::string>& words) {
     }
     const auto broken = Config::environment_declaration_error(environment);
     if (!broken) return -1;
-    diag::emit(view::unreadable(broken->failure, "this environment's xlings.toml cannot be used, so nothing acts on it",
+    diag::emit(view::unreadable(broken->failure, "this SubOS's xlings.toml cannot be used, so nothing acts on it",
                                 Config::display_path(broken->file)));
     return view::refusal_exit_code(broken->failure);
 }
@@ -130,7 +133,7 @@ void bring_project_forward_() {
         const auto& key = text.error();
         std::vector<diag::Fact> facts;
         if (key == "projectScope")
-            facts.push_back({ "instead", "a list of tools that is not a project is a home environment's file: <home>/subos/<name>/xlings.toml" });
+            facts.push_back({ "instead", "a list of tools that is not a project is a home SubOS's file: <home>/subos/<name>/xlings.toml" });
         else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "tui", "XLINGS_RES", "xim"}.contains(key))
             facts.push_back({ "instead", "a person's setting: `xlings config`, or [xlings] in the home's xlings.toml" });
         diag::emit({
@@ -352,10 +355,17 @@ std::vector<std::string> ids_of_(std::span<const view::lock::Declared> declared)
 std::vector<view::lock::Declared> declared_in_(const Declaring& d, const std::string& platform) {
     std::error_code ec;
     if (!fs::is_regular_file(d.file, ec)) return {};
-    auto read = view::read(d.file, d.project ? view::Declares::Project : view::Declares::Environment);
+    // A project's SubOS is what it and the SubOSes it is built on declare (D124).
+    if (d.project) {
+        const auto composed = view::compose(d.file);
+        if (!composed) return {};
+        return declared_of_(composed->settings.value("workspace", nlohmann::json::object()), platform);
+    }
+    auto read = view::read(d.file, view::Declares::Environment);
     if (!read) return {};
     return declared_of_(read->settings.value("workspace", nlohmann::json::object()), platform);
 }
+
 
 int refuse_write_(const Declaring& d, std::string why, std::vector<diag::Action> ways, bool installed) {
     diag::emit({
@@ -397,18 +407,19 @@ Declaring declaring_(bool global, const std::string& subos, bool no_declare, boo
         d.project = true;
         const auto& stated = Config::project_name();
         d.name = stated.empty() ? Config::project_dir().filename().string() : stated;
-        d.file = view::ProjectPlace{Config::project_dir()}.declaration();
+        d.file = view::declaration_file(Config::project_dir(), Config::project_variant());
+        for (const auto& base : Config::project_files() | std::views::drop(1)) d.bases.push_back(base);
         d.label = "project " + d.name;
         d.phrase = "in project " + d.name;
     } else {
         const auto dir = !subos.empty() ? luban::subos::HomeView{Config::paths().homeDir}.instance(subos) : Config::global_subos_dir();
         d.name = dir.filename().string();
         d.file = view::environment_declaration(dir);
-        d.label = "home environment " + d.name;
-        if (!subos.empty()) d.phrase = "in home environment " + d.name;
-        else if (global) d.phrase = "in home environment " + d.name + (project_here ? ", not in this project" : "");
+        d.label = "home SubOS " + d.name;
+        if (!subos.empty()) d.phrase = "in home SubOS " + d.name;
+        else if (global) d.phrase = "in home SubOS " + d.name + (project_here ? ", not in this project" : "");
     }
-    d.lock = d.file.parent_path() / "xlings.lock";
+    d.lock = view::lock_file(d.file);
     d.active = !no_declare;
     if (no_declare && !d.phrase.empty()) d.phrase += " (not declared)";
     else if (no_declare) d.phrase = "(not declared)";
@@ -421,8 +432,10 @@ Declaring declaring_project_(const std::filesystem::path& root, bool no_declare)
     d.project = true;
     d.name = root.filename().string();
     if (Config::has_project_config() && Config::project_dir() == root && !Config::project_name().empty()) d.name = Config::project_name();
-    d.file = view::ProjectPlace{root}.declaration();
-    d.lock = d.file.parent_path() / "xlings.lock";
+    const auto variant = Config::has_project_config() && Config::project_dir() == root ? Config::project_variant() : std::string{};
+    d.file = view::declaration_file(root, variant);
+    if (!variant.empty()) for (const auto& base : Config::project_files() | std::views::drop(1)) d.bases.push_back(base);
+    d.lock = view::lock_file(d.file);
     d.label = "project " + d.name;
     d.phrase = "in project " + d.name;
     d.active = !no_declare;
@@ -458,16 +471,23 @@ int declaration_writable_(const Declaring& d, std::span<const std::string> targe
 // of its own, moves it and what only it needs.
 std::map<std::string, std::string> lock_pins_(const Declaring& d, std::span<const std::string> moving) {
     if (!d.active) return {};
-    auto lock = view::lock::read(d.lock);
-    if (!lock) return {};
-    for (const auto& name : moving) {
-        const auto gone = view::lock::normalize(name);
-        std::erase_if(lock->rows, [&](const view::lock::Row& r) {
-            return view::lock::normalize(r.id) == gone
-                || (r.dependency_of.size() == 1 && view::lock::normalize(r.dependency_of.front()) == gone);
-        });
-    }
-    return view::lock::pins(*lock, d.platform);
+    const auto kept = [&](const fs::path& file) -> std::map<std::string, std::string> {
+        auto lock = view::lock::read(file);
+        if (!lock) return {};
+        for (const auto& name : moving) {
+            const auto gone = view::lock::normalize(name);
+            std::erase_if(lock->rows, [&](const view::lock::Row& r) {
+                return view::lock::normalize(r.id) == gone
+                    || (r.dependency_of.size() == 1 && view::lock::normalize(r.dependency_of.front()) == gone);
+            });
+        }
+        return view::lock::pins(*lock, d.platform);
+    };
+    // A SubOS built on others starts from the versions they keep (D124): its own lock's rows over theirs.
+    std::map<std::string, std::string> pins;
+    for (const auto& base : d.bases | std::views::reverse) for (const auto& [id, version] : kept(view::lock_file(base))) pins[id] = version;
+    for (const auto& [id, version] : kept(d.lock)) pins[id] = version;
+    return pins;
 }
 
 // The key a package is declared under when it is named without its index: the one entry of that name, of
@@ -561,6 +581,12 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
         return record;
     }
     const auto before = *lock;
+    // A SubOS built on others starts from what they locked (D124): the rows they hold on this platform that this lock lacks.
+    for (const auto& base : d.bases)
+        if (const auto held = view::lock::read(view::lock_file(base)))
+            for (const auto& row : held->rows)
+                if (row.platform == d.platform && !view::lock::find(*lock, row.id, row.platform)) lock->rows.push_back(row);
+    std::ranges::sort(lock->rows, [](const view::lock::Row& a, const view::lock::Row& b) { return std::tie(a.id, a.platform) < std::tie(b.id, b.platform); });
     const auto declared = declared_in_(d, d.platform);
     auto ids = ids_of_(declared);
     record_closures_(*lock, d, installed, index_of, ids);
@@ -750,8 +776,41 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
     return wrote;
 }
 
+namespace {
+
+// The file a package is declared in when a SubOS this one is built on declares it and this one's own file does not: its
+// removal is that file's to make (D124).
+std::optional<std::string> declared_below_(const Declaring& d, std::string_view package) {
+    if (!d.project || d.bases.empty()) return std::nullopt;
+    const auto key = declared_key_(d, spelled_(package));
+    const auto has = [&](const fs::path& file) {
+        const auto read = view::read(file);
+        if (!read) return false;
+        const auto workspace = read->settings.value("workspace", nlohmann::json::object());
+        return workspace.contains(key.spelling) || std::ranges::any_of(key.aliases, [&](const std::string& a) { return workspace.contains(a); });
+    };
+    if (has(d.file)) return std::nullopt;
+    for (const auto& base : d.bases)
+        if (has(base)) return base.filename().string();
+    return std::nullopt;
+}
+
+}  // namespace
+
 int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const std::function<int()>& run,
                       const EmitRecord& emit, bool verbose) {
+    if (d.active && whole_package)
+        if (const auto below = declared_below_(d, package)) {
+            diag::emit({
+                .code    = "scope.declaration_not_writable",
+                .summary = std::format("{} is declared by {}, which {} is built on, so it is not removed from here", package, *below, d.name),
+                .source  = Config::display_path(d.file),
+                .facts   = { { "why", std::format("a SubOS runs what the files it is built on declare; take {} out of {} (or remove it from the SubOS that declares it)", package, *below) } },
+                .actions = {{ "remove it without touching a declaration", std::format("xlings remove --no-declare {}", package) }},
+                .nothingChanged = true,
+            });
+            return 1;
+        }
     const int rc = run();
     if (rc != 0 || !d.active || !whole_package) return rc;
     int wrote = 0;

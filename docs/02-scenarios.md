@@ -12,9 +12,9 @@ xlings use gcc@11        # switch back any time; both stay installed
 ```
 
 Every version lives once in the home's store; switching changes which one the
-environment sees. [03](03-packages-and-versions.md)
+SubOS sees. [03](03-packages-and-versions.md)
 
-## One environment for a whole team
+## One SubOS for a whole team
 
 ```toml
 # xlings.toml
@@ -54,7 +54,7 @@ Private from the moment it exists: its only network is the proxy, it has an
 identity of its own, it sees nothing of your home. [Luban: agent
 workspace](https://github.com/luban-os/luban/blob/main/docs/04-agent-workspace.md)
 
-## A Linux environment, an image, a machine
+## A Linux SubOS, an image, a machine
 
 ```bash
 luban new box --edition tiny                  # a small Linux userland of its own

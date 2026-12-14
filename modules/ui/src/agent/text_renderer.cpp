@@ -196,6 +196,10 @@ void render_data_event(const DataEvent& e) {
                 }
             }
         }
+        if (const auto project = json.find("project"); project != json.end() && project->is_object())
+            for (const auto& v : (*project)["variants"])
+                std::println("  {}{} (SubOS of project {}, {})", v.value("name", ""), v.value("active", false) ? " (active)" : "",
+                             project->value("name", ""), v.value("file", ""));
     }
     else if (e.kind == "subos_created") {
         std::println("{} subos: {} ({})",

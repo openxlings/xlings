@@ -14,7 +14,7 @@ modules/            linked into xlings, one per responsibility
   runtime/          the event model of a running operation: events, streams, capabilities, tasks
   ui/               the terminal's primitives, the renderers, the theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the environment over base's SubOS subsystem: user data, graphics
+  subos/            the SubOS over base's SubOS subsystem: user data, graphics
 libxlings/          libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
                     and its public modules (libxlings/src/libxlings/: what a program importing the library may use)
 src/                the xlings binary's sources: the command line, the machine interface (interface A), the entry
@@ -24,7 +24,7 @@ apps/door/          the host door an xlings image starts
 What xlings and Luban OS both use is [base](https://github.com/luban-os/base) (modules `luban.*`,
 by git): the platform layer (`luban.platform`: every system header and call), the SubOS subsystem
 (`luban.subos.*`: an instance's model, a root's format, the sandbox's description and tools, the
-light environment's kit -- intent, backends, selector, one start -- sessions, images, carriers -- local,
+light SubOS's kit -- intent, backends, selector, one start -- sessions, images, carriers -- local,
 wsl2, vz), the host door, and the libraries (sha, okelf, http, runtime,
 guard, journal, climodel, i18n, diag, testkit). [Luban OS](https://github.com/luban-os/luban) runs
 xlings and is not linked into it.
@@ -46,9 +46,9 @@ internal. [libxlings](specs/libxlings.md) explains the interface, and the
 | base | Luban OS's foundation: the SubOS subsystem and its service, the platform layer, the host door, the shared libraries |
 | xlings | the general multi-version package manager, and `xlings subos`: a front end of base's SubOS service for views |
 
-A SubOS is an environment of three parts, each with one owner: its **content** (packages, versions,
+A SubOS has three parts, each with one owner: its **content** (packages, versions,
 variables and their generations) is xlings'; its **view** (how the content appears to a process: the
-`overlay` of shims, or a root) is base's; a **system** (an environment of kind `rootfs`, its lifecycle
+`overlay` of shims, or a root) is base's; a **system** (a SubOS of kind `rootfs`, its lifecycle
 and policy) is luban's.
 
 ```text
@@ -153,7 +153,7 @@ export.
 ## Principles
 
 1. **One binary** — no runtime dependency; the Linux release is static.
-2. **Version views over one store** — N environments, one copy of each payload.
+2. **Version views over one store** — N SubOSes, one copy of each payload.
 3. **One writer per derived table** — the shim table, generations, the store's roots.
 4. **Could not read is never empty** — an unreadable file stops a deletion instead of meaning "nothing".
 5. **User data is deleted only by the user** — a SubOS's home, asked and confirmed, recorded.

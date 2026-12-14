@@ -13,6 +13,7 @@ current only with `subos use`.
 ```
 xlings subos new work
 xlings subos new --project
+xlings subos new ci --project
 xlings subos new box --sandbox=private
 xlings subos new fork --from work
 xlings subos new fork --from work --dry-run
@@ -25,7 +26,9 @@ xlings subos new site --offline-from ./bundle
 ## Options
 
 - `--project [dir]` makes the directory (or `dir`) a project: it writes an `xlings.toml` with the project's name
-  and an empty `[dependencies]`, and refuses a directory that is a project already.
+  and an empty `[dependencies]`, and refuses a directory that is a project already. With a name
+  (`new ci --project`) it writes `xlings.ci.toml`, a SubOS of the project beside its default, built on `xlings.toml`
+  (which must be there); `install --subos ci` fills it and `subos use ci` enters it.
 - `--sandbox [preset]` declares its isolation once: `dev` (the default), `private` or `locked`.
 - `--storage <mode>` is `shared`, `tmpfs` or `image`; `--image-size <size>` sizes an image.
 - `--from <source>` forks a SubOS or a template; `--dry-run` with it says what it would be made of (each

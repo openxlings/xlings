@@ -1026,7 +1026,7 @@ auto ScopeEnvs::spec() const -> CapabilitySpec {
     return {
         .name = "scope_envs",
         .description = "A scope's variables (its envs), a person's and its packages' (each with its source): with `set` "
-                       "(NAME: value, or NAME: {prepend: value}) and `unset` (names), a home environment's are "
+                       "(NAME: value, or NAME: {prepend: value}) and `unset` (names), a home SubOS's are "
                        "written first. A project's are its xlings.toml's [envs], taken by xlings install",
         .inputSchema = R"JSON({"type":"object","properties":{"subos":{"type":"string","description":"This SubOS; default: the scope this runs in"},"set":{"type":"object"},"unset":{"type":"array","items":{"type":"string"}}}})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",

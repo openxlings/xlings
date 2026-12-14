@@ -435,6 +435,14 @@ void dispatch_data_event(const DataEvent& e) {
             }
         }
         ui::print_subos_list(entries);
+        // A project's own SubOSes: `xlings.toml`, and `xlings.<name>.toml` beside it (D123).
+        if (const auto project = json.find("project"); project != json.end() && !(*project)["variants"].empty()) {
+            std::string names;
+            for (const auto& v : (*project)["variants"])
+                names += std::format("{}{}{}", names.empty() ? "" : ", ", v.value("name", ""), v.value("active", false) ? " (this one)" : "");
+            ui::print_tip(std::format("this project's SubOSes: {} and {} (xlings subos use <name>)",
+                                      project->value("default_active", false) ? "the default (this one)" : "the default", names));
+        }
         if (systems > 0)
             ui::print_tip(std::format("{} Luban system{}: luban ls (or xlings subos list --all)",
                                       systems, systems == 1 ? "" : "s"));

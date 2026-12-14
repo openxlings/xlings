@@ -47,7 +47,7 @@ cmp -s "$CONFIG_BACKUP" "$SCENARIO_DIR/.xlings.json" \
 
 (
   cd "$SCENARIO_DIR" &&
-  run_xlings "$HOME_DIR" "$SCENARIO_DIR" -y install projectrepo:node@20.19.0 >/dev/null
+  XLINGS_TEST_DECLARE=1 run_xlings "$HOME_DIR" "$SCENARIO_DIR" -y install projectrepo:node@20.19.0 >/dev/null
 )
 # The project declares what runs in it: switching is writing the declaration (`use` of another version is refused).
 grep -Eq "projectrepo:node['\"] = \"20.19.0\"" "$SCENARIO_DIR/xlings.toml" \
@@ -60,7 +60,7 @@ NODE_VER_20="$(
 
 (
   cd "$SCENARIO_DIR" &&
-  run_xlings "$HOME_DIR" "$SCENARIO_DIR" -y install projectrepo:node@22.17.1 >/dev/null
+  XLINGS_TEST_DECLARE=1 run_xlings "$HOME_DIR" "$SCENARIO_DIR" -y install projectrepo:node@22.17.1 >/dev/null
 )
 NODE_VER_22="$(
   cd "$SCENARIO_DIR" &&

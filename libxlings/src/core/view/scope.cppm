@@ -38,6 +38,7 @@ struct FoundProject {
     std::filesystem::path declares;   // xlings.toml, or a person's .xlings.json
     Base base;
     std::string local { "_" };        // the local environment (a person's .xlings.json may name it)
+    std::string variant;              // the project's SubOS selected beside its default (`xlings.<variant>.toml`, D123); empty: the default
 };
 
 // What `resolve` reads.
@@ -59,6 +60,7 @@ struct Scope {
     std::filesystem::path project;     // Project: the root
     std::filesystem::path declares;    // its declaration (a home environment's need not exist)
     Base base;                         // Project: what it stacks on
+    std::string variant;               // Project: the variant it is (D123); empty for the default
     std::string presenter { "overlay" };
 
     bool is_project() const { return kind == Kind::Project; }

@@ -331,6 +331,9 @@ private:
     view::Base projectBase_;
     nlohmann::json projectDeclaredEnvs_ = nlohmann::json::object();
     std::string projectName_;                 // `[subos].name` of the project's declaration
+    // The project's SubOS a command or a shell selected (D123): `xlings.<name>.toml` beside xlings.toml; empty for the default.
+    std::string projectVariant_;
+    std::vector<std::filesystem::path> projectFiles_;   // the declaration and what it is built on, nearest first
     std::map<std::string, std::string> declaring_;   // packages the running command is about to declare, with the value (empty: any)
     std::map<std::string, std::string> projectDeclaredRunners_;
     std::map<std::string, std::string> projectDeclaredBindings_;
@@ -932,6 +935,13 @@ public:
     static void set_declaring(std::map<std::string, std::string> pending);
     // The project's `[subos].name`; empty when its declaration has none.
     [[nodiscard]] static const std::string& project_name();
+    // The project's variant this command acts on (`ci` for xlings.ci.toml); empty for the default xlings.toml (D123).
+    [[nodiscard]] static const std::string& project_variant();
+    // `--subos <name>` naming one of this project's SubOSes (`xlings.<name>.toml`): selected, and the project read again
+    // as it (D123). True when the name is the project's.
+    static bool select_project_variant(std::string_view name);
+    // The files the declaration is built on (itself first): what `xlings.toml` or `xlings.<name>.toml` names as bases.
+    [[nodiscard]] static const std::vector<std::filesystem::path>& project_files();
     // The format table the scope configures (`[runners]` of xlings.toml, design 2026-12-11 §7.4): a
     // format to `native` or to its runner's package and version; the project's over its
     // environment's over the home's.

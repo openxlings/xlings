@@ -967,6 +967,11 @@ SCOPE-ENVS
 SCOPE-ENVS-PROJECT-INSTALL
 SCOPE-DECLARATION-EDIT
 SCOPE-LOCK
+# a project's SubOSes beside one another: xlings.<name>.toml is built on xlings.toml unless it names a base
+# by { path }, what it is built on contributes its packages, variables, runners, bindings and indexes, every
+# constraint holds at once, a conflict or a cycle stops with the files named; the variant has its own lock
+# and is selected by --subos or the shell that entered it (design 2026-12-15 D123, D124)
+SCOPE-VARIANT
 # a registration records an identity and paths relative to the payload root; an older record's
 # path is read as an identity once, home records by the migration step and project records at
 # their first write; what cannot be read is named with its fix

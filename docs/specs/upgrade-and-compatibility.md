@@ -86,6 +86,8 @@ work.
 | the runtime indirection (2026.10.15) | `<home>/abi` -> `abi.gen/<n>`, `abi.json`, the record's `source: "scope"` | a payload bound through it runs on any client (its loader is an ordinary path); an older client rebinds such a package by path when it reinstalls it, which is still correct for that home |
 | a Luban system in the system domain (2026.10.15) | its control record's `prefix_domain` | an older `luban` lists it without its edition; `xlings subos` routes it through the domain as before |
 | administrator steps (2026.10.15) | `state/admin-steps.json` | ignored: the steps stay until a client that knows them runs `self doctor --fix` |
+| a SubOS's declaration (2026.12.15) | `xlings.toml` of a project or of `subos/<name>/`, a closed vocabulary of tables ([`xlings.toml`](xlings-toml.md)) | does not read it: a project's `.xlings.json` is read as before; a table this client does not know stops the commands that act on the SubOS and names the version that reads it (XT-23) |
+| a SubOS's lock (2026.12.15) | `xlings.lock` beside the declaration ([`xlings.lock`](xlings-lock.md)), `version = 1` | ignored; a lock of a version this client does not know is named and not read as empty |
 
 Rules:
 
@@ -152,6 +154,10 @@ as it is. The home's records are brought forward once (the home step
 read is kept as written and named by `xlings self doctor`
 (`payload-identity-unreadable`) with its fix: reinstall the package, or discard
 the record with `--reset-metadata`.
+
+A home that an older client set up has no declaration and none is written for it: the first `install` of a newer client
+declares the packages it is given, in the SubOS it acts on, and a package it does not name stays as it was selected
+(`xlings use` is refused only for a package a declaration names). `--no-declare` keeps a script from writing either file.
 
 What moves forward on its own: a SubOS whose declaration an older client left
 naming a version its store lacks, while its view serves another, is brought to

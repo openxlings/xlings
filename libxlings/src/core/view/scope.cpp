@@ -17,7 +17,8 @@ std::string Scope::id() const {
 }
 
 std::string shell_environment(const Ask& ask) {
-    if (!ask.subos.empty()) return ask.subos;
+    // A project's variant named by --subos is the project's, not the shell's (D123).
+    if (!ask.subos.empty() && !(ask.project && ask.project->variant == ask.subos)) return ask.subos;
     if (!ask.active_env.empty()) return ask.active_env;
     // Inside a Luban system "this environment" is the system itself, in a sandbox and a machine
     // alike: the home's activeSubos is its owner's choice on the host.
@@ -28,7 +29,7 @@ std::string shell_environment(const Ask& ask) {
 Scope resolve(const Ask& ask) {
     // --subos wins over everything, a project included: a command that must act on an environment
     // it just made (`subos new --runtime`) says it this way.
-    if (ask.subos.empty() && !ask.global && ask.project) {
+    if (!ask.global && ask.project && (ask.subos.empty() || ask.subos == ask.project->variant)) {
         const ProjectPlace place{ask.project->root};
         return {
             .kind = Scope::Kind::Project,
@@ -37,6 +38,7 @@ Scope resolve(const Ask& ask) {
             .project = ask.project->root,
             .declares = ask.project->declares,
             .base = ask.project->base,
+            .variant = ask.project->variant,
         };
     }
     const auto name = shell_environment(ask);

@@ -160,7 +160,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
     if (!now) {
         error_(stream, std::format("'{}' has no edition to upgrade from: it was not made from one, or was made "
                                    "before xlings recorded it (2026.10.11.1)", name),
-               std::format("xlings install <package> --subos {} updates a package; a new environment from the "
+               std::format("xlings install <package> --subos {} updates a package; a new SubOS from the "
                            "edition has the newest of everything", name));
         return 1;
     }

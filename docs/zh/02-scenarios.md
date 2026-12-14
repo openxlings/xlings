@@ -11,9 +11,9 @@ xlings install gcc@16 gcc@11 node@24
 xlings use gcc@11        # switch back any time; both stay installed
 ```
 
-每个版本在 home 的 store 里只存一份；切换改变的是环境看到哪一个。[03](03-packages-and-versions.md)
+每个版本在 home 的 store 里只存一份；切换改变的是 SubOS 看到哪一个。[03](03-packages-and-versions.md)
 
-## 整个团队同一个环境
+## 整个团队同一个 SubOS
 
 ```toml
 # xlings.toml

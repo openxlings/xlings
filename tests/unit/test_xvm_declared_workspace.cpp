@@ -39,7 +39,9 @@ UTest XvmDeclaredWorkspace__APackageOfAnotherIndexIsAProgramWhoseVersionNamesThe
 
 UTest XvmDeclaredWorkspace__ANameTheIndexKeysSelectsNothingByItself{"XvmDeclaredWorkspace.ANameTheIndexKeysSelectsNothingByItself", tag{"area:xvm"}, clause{"SCOPE-ENVS"}, [] {
     for (const auto* name : {"lts", "latest", "fixture:lts", "stable-2"}) expect(static_cast<bool>(xvm::names_a_version(name))) << name;
-    for (const auto* version : {"1.0.0", "^16", "~16.1", ">=1 <2", "16", "fixture:1.0.0", "2.*"}) expect(!static_cast<bool>(xvm::names_a_version(version))) << version;
+    for (const auto* version : {"1.0.0", "^16", "~16.1", ">=1 <2", "16", "fixture:1.0.0", "2.*", "2026.12.15.1", "16.1.0-musl",
+                                "1.0.0-rc1", "3.0.0-alpha.2", "0.0.1.3", "1.0", "v1.2.3", "1.2.3+build5"})
+        expect(!static_cast<bool>(xvm::names_a_version(version))) << version << " is a version";
     const auto db = db_with_fixture_swept();
     expect(static_cast<bool>(xvm::declaration_selects(db, "swept", "lts", "1.0.0")));
     expect(!static_cast<bool>(xvm::declaration_selects(db, "swept", "2.0.0", "1.0.0")));

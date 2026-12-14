@@ -10,15 +10,6 @@
 store = ".mtest"
 jobs  = 0
 
-[host]
-kind = "mcpp"
-
-# The shell suite of the release: one program per script, run against the release tarball
-# ($XLINGS_TARBALL) by tests/e2e/run_one.sh, which gives a script the tarball when its row in
-# run_all.sh asks for it and answers 77 (a skip) for a script that is not in the suite. The scripts
-# share the fixture index (tests/fixtures/xim-pkgindex), which some of them change while they run
-# (a sub-index, its cache), so they hold it one at a time, as run_all.sh ran them; other programs run
-# beside them.
 [discover.e2e-shell]
 globs     = ["tests/e2e/*_test.sh"]
 command   = ["bash", "tests/e2e/run_one.sh", "{name}"]

@@ -15,7 +15,7 @@ noun is under it; options are the cheapest addition and the most numerous.
 |---|---|
 | `install`, `remove`, `update`, `use`, `list`, `search`, `info`, `why`, `download` | packages and versions |
 | `config`, `index` | where packages come from, and how xlings behaves |
-| `subos …` | environments |
+| `subos …` | SubOSes |
 | `self …` | xlings itself |
 | `interface`, `agent` | programs that drive xlings |
 | `profile`, `script` | the profile's history; xlings scripts |
@@ -40,7 +40,7 @@ commands is the `xlings subos` command it names ([Luban](https://github.com/luba
 | install there | `xlings install --from ./bundle gcc` |
 | take archives from a directory first | `xlings config --add-archives /mnt/archives` |
 
-## Environments
+## SubOSes
 
 | I want to | Command |
 |---|---|

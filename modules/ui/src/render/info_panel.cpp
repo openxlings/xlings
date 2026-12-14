@@ -300,7 +300,7 @@ void print_subos_list(
     auto P = layout::plan_two_column(kMarkerW, kGap, nameMax, detailMax);
 
     Elements rows;
-    rows.push_back(text("  " + std::string(i18n::tr("Sub-OS environments:"))) | bold | color(theme::text()));
+    rows.push_back(text("  " + std::string(i18n::tr("SubOSes:"))) | bold | color(theme::text()));
     rows.push_back(text(""));
 
     for (auto& [name, dir, commands, packages, active] : entries) {

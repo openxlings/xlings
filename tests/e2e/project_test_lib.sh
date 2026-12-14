@@ -176,8 +176,10 @@ EOF
 
 # These scripts check what a command does to the installed state; an install in them leaves the environment's
 # xlings.toml and xlings.lock alone (what an install declares is tests/e2e/test_declaration_write.cpp's).
+# A script that checks the declaration sets XLINGS_TEST_DECLARE=1 for the call.
 xlings_args_() {
   XLINGS_ARGS=("$@")
+  [[ "${XLINGS_TEST_DECLARE:-}" == 1 ]] && return
   local word
   for word in "$@"; do
     case "$word" in

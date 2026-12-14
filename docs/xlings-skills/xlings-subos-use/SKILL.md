@@ -6,7 +6,9 @@ description: Use when entering a SubOS: persisting it as active, opening its she
 # xlings subos use
 
 Enters a SubOS: a shell in it, or one command. Without a name, in a project, it enters the project's
-environment: its programs first on PATH, nothing taken from the shell's environment, the prompt `(name)`.
+SubOS: its programs first on PATH, nothing taken from the shell's SubOS, the prompt `(name)`. In a project,
+`subos use ci` enters the project's own `xlings.ci.toml` the same way (it takes no isolation flag: its file's
+`[policy]` holds).
 
 ## Examples
 

@@ -1,6 +1,6 @@
 ---
 name: xlings
-description: Use xlings, the package manager with isolated SubOS environments - install and switch tools, declare a project's or a SubOS's toolchain in xlings.toml, diagnose and report what goes wrong, add a package, or develop xlings.
+description: Use xlings, the package manager with isolated SubOSes - install and switch tools, declare a project's or a SubOS's toolchain in xlings.toml, diagnose and report what goes wrong, add a package, or develop xlings.
 ---
 
 # xlings
@@ -22,12 +22,12 @@ only for what the task needs:
   (a recipe of your own). An index is a git repository of recipes.
 - home: every payload, the indexes, the configuration. The active version of a package is the one
   its shim runs; others stay installed (`use`).
-- environment: where install, use and remove act: a project's (a directory with an
+- SubOS: where install, use and remove act: a project's (a directory with an
   `xlings.toml`), else the shell's SubOS; `-g` that one, `--subos <name>` another.
 
-## Environments and xlings.toml
+## SubOSes and xlings.toml
 
-One `xlings.toml` describes one environment: a project's (beside the code) or a
+One `xlings.toml` describes one SubOS: a project's (beside the code) or a
 SubOS's (`~/.xlings/subos/<name>/xlings.toml`). Most files hold only:
 
     [dependencies]
@@ -41,13 +41,13 @@ SubOS's (`~/.xlings/subos/<name>/xlings.toml`). Most files hold only:
   `update <package>` moves within the constraint. `--no-declare` writes neither file.
 - What the file declares is what runs there: `use` of another version is refused
   (`xvm.pinned_by_declaration`; `install <package>@<version>` changes it). A program it does not
-  declare comes from the shell's environment, marked `ambient`, unless `[policy]`,
-  `XLINGS_CLOSED=1` or an entered environment closes that (`scope.not_in_environment`).
+  declare comes from the shell's SubOS, marked `ambient`, unless `[policy]`,
+  `XLINGS_CLOSED=1` or an entered SubOS closes that (`scope.not_in_subos`).
 - Other tables: `[subos]` (name), `[envs]`, `[policy]` (net, mounts, grants; Linux), `[runners]`,
   `[bindings]`, `[[index]]`. An unknown table or key stops the command and names the nearest valid one.
-- `subos new --project` starts a project; in one, `subos use` enters its environment (prompt
-  `(name)`, `[name]` for a sandbox) and `subos info` says where commands act.
-- Output names the environment once (`declared in xlings.toml`); `--agent` prints `scope:`, `declared:`, `locked:`.
+- `subos new --project` starts a project, `subos new ci --project` adds `xlings.ci.toml` built on `xlings.toml`
+  (`--subos ci` acts on it); `subos use [ci]` enters one (prompt `(name)`, `[name]` for a sandbox), `subos info` says where commands act.
+- Output names the SubOS once (`declared in xlings.toml`); `--agent` prints `scope:`, `declared:`, `locked:`.
 
 ## Scenarios
 

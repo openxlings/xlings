@@ -12,7 +12,7 @@ modules/            linked into xlings, one per responsibility
   runtime/          the event model of a running operation: events, streams, capabilities, tasks
   ui/               the terminal's primitives, the renderers, the theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the environment over base's SubOS subsystem: user data, graphics
+  subos/            the SubOS over base's SubOS subsystem: user data, graphics
 libxlings/          libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
                     and its public modules (libxlings/src/libxlings/: what a program importing the library may use)
 src/                the xlings binary's sources: the command line, the machine interface (interface A), the entry
@@ -39,8 +39,8 @@ diag、testkit）。[Luban OS](https://github.com/luban-os/luban) 运行 xlings�
 | base | Luban OS 的地基：SubOS 子系统及其服务、平台层、宿主门、公共库 |
 | xlings | 通用多版本包管理器，以及 `xlings subos`：base 的 SubOS 服务在视图上的前端 |
 
-一个 SubOS 是由三部分构成的环境，每部分只有一个拥有者：**内容**（包、版本、变量及其世代）属于 xlings；
-**视图**（内容如何出现在进程眼前：shim 的 `overlay`，或一个根）属于 base；**系统**（种类为 `rootfs` 的环境，
+一个 SubOS 由三部分构成，每部分只有一个拥有者：**内容**（包、版本、变量及其世代）属于 xlings；
+**视图**（内容如何出现在进程眼前：shim 的 `overlay`，或一个根）属于 base；**系统**（种类为 `rootfs` 的 SubOS，
 及其生命周期与策略）属于 luban。
 
 ```text
@@ -136,7 +136,7 @@ sequenceDiagram
 ## 原则
 
 1. **一个二进制**——没有运行时依赖；Linux 发布版是静态的。
-2. **同一个 store 上的版本视图**——N 个环境，每个 payload 一份。
+2. **同一个 store 上的版本视图**——N 个 SubOS，每个 payload 一份。
 3. **派生表只有一个写入者**——shim 表、代、store 的根。
 4. **读不出不等于空**——读不出的文件会阻止删除，而不是被当成"什么都没有"。
 5. **用户数据只由用户删除**——SubOS 的 home，经询问和确认，并有记录。

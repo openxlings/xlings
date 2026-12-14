@@ -1,5 +1,5 @@
-// The prompt of a shell that entered an environment says so, and the shape is the information: `(name)` for
-// an environment that shows the host's files, `[name]` for a sandbox with a view of its own (design 2026-12-15
+// The prompt of a shell that entered a SubOS says so, and the shape is the information: `(name)` for
+// a SubOS that shows the host's files, `[name]` for a sandbox with a view of its own (design 2026-12-15
 // §5.8). Sourcing the profile again does not add a second mark, and a prompt an older profile marked keeps it.
 import luban.testkit;
 import xlings.test.support.home_contract;
@@ -36,10 +36,10 @@ E2E PromptMarks__TheShapeSaysWhichViewTheShellHasAndOnceIsEnough{"PromptMarks.Th
     expect(eq(prompt_(home, "orig> ", {{"XLINGS_SUBOS_MODE", "sandbox"}}), "[web] orig> "));
     expect(eq(prompt_(home, "orig> ", {}, 3), "(web) orig> ")) << "sourced three times, marked once";
     expect(eq(prompt_(home, "[xsubos:web] orig> ", {}), "[xsubos:web] orig> ")) << "an older profile's mark stands";
-    expect(eq(prompt_(home, "orig> ", {{"XLINGS_ACTIVE_SUBOS", ""}}), "orig> ")) << "no environment entered, no mark";
+    expect(eq(prompt_(home, "orig> ", {{"XLINGS_ACTIVE_SUBOS", ""}}), "orig> ")) << "no SubOS entered, no mark";
 }};
 
-// A project's environment entered with `subos use`: marked by its name, and its bin is the shell's XLINGS_BIN.
+// A project's SubOS entered with `subos use`: marked by its name, and its bin is the shell's XLINGS_BIN.
 E2E PromptMarks__AProjectsEnvironmentIsMarkedAndItsDirectoryIsTheBin{"PromptMarks.AProjectsEnvironmentIsMarkedAndItsDirectoryIsTheBin", tag{"area:xself"}, clause{"PROFILE-PROMPT-MARK"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = hc::seeded("prompt-marks-project", {});
     const auto dir = (home.root() / "app" / ".xlings" / "subos" / "_").string();

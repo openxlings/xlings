@@ -13,7 +13,7 @@ luban 的在[它自己的参考](https://github.com/luban-os/luban/blob/main/doc
 |---|---|
 | `install`、`remove`、`update`、`use`、`list`、`search`、`info`、`why`、`download` | 包与版本 |
 | `config`、`index` | 包从哪里来，以及 xlings 的行为 |
-| `subos …` | 环境 |
+| `subos …` | SubOS |
 | `self …` | xlings 本身 |
 | `interface`、`agent` | 驱动 xlings 的程序 |
 | `profile`、`script` | profile 的历史；xlings 脚本 |
@@ -37,7 +37,7 @@ luban 的在[它自己的参考](https://github.com/luban-os/luban/blob/main/doc
 | 在那台机器上安装 | `xlings install --from ./bundle gcc` |
 | 先从一个目录取归档 | `xlings config --add-archives /mnt/archives` |
 
-## 环境
+## SubOS
 
 | 想要 | 命令 |
 |---|---|

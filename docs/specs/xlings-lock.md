@@ -12,8 +12,10 @@ not.
 
 ## The file
 
-`xlings.lock` is TOML beside the `xlings.toml` of the environment it belongs to: a project's, or a home
-environment's (`<home>/subos/<n>/xlings.lock`). One file describes one environment, as the declaration does.
+`xlings.lock` is TOML beside the `xlings.toml` of the SubOS it belongs to: a project's, or a home
+SubOS's (`<home>/subos/<n>/xlings.lock`). One file describes one SubOS, as the declaration does: a SubOS of a
+project beside its default (`xlings.<name>.toml`, XT-40) has `xlings.<name>.lock`, the closure of the whole SubOS, the
+files it is built on included; it starts from the rows their locks hold (XT-46).
 
 ```toml
 # Written by xlings; commit it with xlings.toml and do not edit it.
@@ -55,10 +57,10 @@ dependency_of = ["xim:gcc"]
 | XL-5 | `install --locked` refuses before it installs anything, with `scope.lock_stale`, when a declared package has no row on this platform, a row's version does not meet the declaration's constraint, or there are rows for other platforms only; it resolves nothing again and writes nothing. It takes no package | `SCOPE-LOCK` |
 | XL-6 | `install --locked` refuses with `scope.lock_unreproducible` when an archive's checksum, as the recipe now gives it, is not the checksum the lock recorded for that package; the lock is left as it is. A lock row or a recipe without a checksum is not compared: reproducibility is judged by the checksum, not by the snapshot's name | `SCOPE-LOCK` |
 | XL-7 | The lock is written after the install it records, with the declaration; a lock that cannot be read is said and the command's own work stands. The first time a project's lock is written, `scope.lock_created` says to commit it | `SCOPE-LOCK` |
-| XL-8 | The lock is not part of the library's operations: `libxlings` installs and removes without declaring or locking, so a program that installs into an environment it does not own changes none of that environment's files | `SCOPE-LOCK` |
+| XL-8 | The lock is not part of the library's operations: `libxlings` installs and removes without declaring or locking, so a program that installs into a SubOS it does not own changes none of that SubOS's files | `SCOPE-LOCK` |
 
 ## What is not here
 
 A lock for several platforms written from one machine needs a way to resolve for another platform, which the command
-line does not have; each platform writes its own rows (XL-2). A lock does not hold the closure of an environment
+line does not have; each platform writes its own rows (XL-2). A lock does not hold the closure of a SubOS
 used as a dependency (a later phase of the design).

@@ -2,9 +2,9 @@
 
 **English** | [简体中文](zh/04-projects.md)
 
-A project gets an environment of its own: the toolchain it declares, installed
+A project gets a SubOS of its own: the toolchain it declares, installed
 into the project's own layer. What the project does not declare is what the shell's
-environment gives, marked as such.
+SubOS gives, marked as such.
 
 ## The idea
 
@@ -16,7 +16,7 @@ graph TD
 ```
 
 A directory with an `xlings.toml` is a project root. In it (or below it), xlings
-uses the project's environment; outside, the shell's.
+uses the project's SubOS; outside, the shell's.
 
 ## `xlings.toml`
 
@@ -34,7 +34,7 @@ range (`"16"`, `"^16.1"`, `">=16 <17"`), or a table of those per platform (`linu
 
 | Table | Meaning |
 |---|---|
-| `[subos]` | the project's name (and, for a published environment, its version and description) |
+| `[subos]` | the project's name (and, for a published SubOS, its version and description) |
 | `[dependencies]` | the packages the project uses, and their versions |
 | `[envs]` | variables every program of the project gets |
 | `[policy]` | the project's boundary: network, mounts, grants (below) |
@@ -54,8 +54,8 @@ xlings install cmake@^4     # writes  cmake = "^4"
 xlings remove cmake         # takes the entry out of xlings.toml
 ```
 
-`install` declares the packages it is given, in the environment it acts on: in a
-project, the project's file; with `-g`, the shell's home environment's; with
+`install` declares the packages it is given, in the SubOS it acts on: in a
+project, the project's file; with `-g`, the shell's home SubOS's; with
 `--subos <name>`, that one's. Only the packages named are written: the packages they
 need are in `xlings.lock`, written beside the file, which holds the exact versions,
 the index and the archive checksum of everything the project resolved to. Commit both.
@@ -73,12 +73,12 @@ then `declared in xlings.toml`. An agent gets the same as fields: `scope:`, `dec
 
 ## What a project resolves
 
-What the file declares comes from the project, whatever the shell's environment has. A
-program it does not declare resolves from the shell's environment, then the home's default,
+What the file declares comes from the project, whatever the shell's SubOS has. A
+program it does not declare resolves from the shell's SubOS, then the home's default,
 and `xlings info <program>` says so (`ambient`). That keeps your editor and `git` working
-in every project. The fall-through is closed when the file declares `[policy]`, in an
-environment you entered, and with `XLINGS_CLOSED=1` (for CI): a program the project does
-not declare is then `scope.not_in_environment`, with the two ways to declare it.
+in every project. The fall-through is closed when the file declares `[policy]`, in a
+SubOS you entered, and with `XLINGS_CLOSED=1` (for CI): a program the project does
+not declare is then `scope.not_in_subos`, with the two ways to declare it.
 
 What the project declares is what runs in it: `xlings use` of another version there
 is refused (`xvm.pinned_by_declaration`: `xlings install <package>@<version>` changes the
@@ -89,12 +89,42 @@ nothing in its place (`xlings install` sets it up).
 
 ```bash
 xlings subos new --project   # writes xlings.toml here; `xlings install <package>` fills it
-xlings subos use             # a shell in the project's environment: (app) before the prompt
+xlings subos use             # a shell in the project's SubOS: (app) before the prompt
 ```
 
 `subos new --project [dir]` makes a directory a project and leaves an existing one as it is. `subos use` without a
 name, inside a project, starts a shell whose PATH leads with the project's programs and which takes nothing from the shell's
-environment; `[app]` instead of `(app)` is a sandbox. `xlings subos info` says which environment the commands of a directory act on.
+SubOS; `[app]` instead of `(app)` is a sandbox. `xlings subos info` says which SubOS the commands of a directory act on.
+
+## SubOSes beside one another
+
+A project can have more than one SubOS: `xlings.toml` is its default and `xlings.<name>.toml` another, in the
+same directory. A variant is built on the default, so it holds only what differs:
+
+```toml
+# xlings.ci.toml: everything xlings.toml declares, and the test tools
+[subos]
+name = "app-ci"
+
+[dependencies]
+pytest = "8"
+gcc    = ">=16.1"        # held together with xlings.toml's "^16": ">=16.1 <17"
+```
+
+```bash
+xlings subos new ci --project        # writes xlings.ci.toml, built on xlings.toml
+xlings install --subos ci pytest     # into xlings.ci.toml and xlings.ci.lock
+xlings subos use ci                  # a shell in it: (app-ci) before the prompt
+```
+
+A file names what it is built on with `name = { path = "<file>" }` under `[dependencies]` (a file beside it): that
+replaces the default, and `[subos] standalone = true` is built on nothing. What it is built on gives its packages,
+variables, runners, bindings and indexes; the identity and the `[policy]` are the file's own. Every constraint on a
+package must hold at once, and when none can (`demo` is `"1.0.0"` in one file and `"2.0.0"` in the other) the SubOS
+stops with both lines named (`env.dependency_conflict`); the default and the other variants go on. A SubOS's lock is
+its own file, `xlings.ci.lock`, which starts from the versions the locks of what it is built on hold. The SubOSes of a
+project share its store, so a package is on disk once; `subos list` lists them, and `subos info ci` says which file
+it is built on. [Clauses XT-40 to XT-47](specs/xlings-toml.md).
 
 ## Boundary
 
@@ -113,7 +143,7 @@ their own, and only the paths named; the project's `.xlings/` stays read-only to
 grant the preset does not allow is refused (`env.grant_not_allowed`). Like `[envs]`, it takes
 effect at `xlings install`. Where nothing can enforce it (no usable bwrap, or macOS and
 Windows) the program does not start (`env.isolation_unavailable`); it never runs unconfined. A
-home environment's `subos/<name>/xlings.toml` declares it the same way.
+home SubOS's `subos/<name>/xlings.toml` declares it the same way.
 
 ## A project with a `.xlings.json`
 

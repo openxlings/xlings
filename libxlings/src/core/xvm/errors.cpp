@@ -285,7 +285,7 @@ diag::Diagnostic not_in_subos(const NotInSubos& what) {
                 "installed", what.versionsElsewhere, 2,
                 std::format("xlings list {}", what.target)));
         }
-        d.actions.push_back({ what.declarer == "this environment" ? "set this environment up" : "set this project up",
+        d.actions.push_back({ what.declarer == "this SubOS" ? "set this SubOS up" : "set this project up",
                               "xlings install" });
         return d;
     }

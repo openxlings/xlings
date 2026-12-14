@@ -78,7 +78,7 @@ for name in ("new", "use", "list", "remove", "info", "stop"):
 en = run(["subos", "-h"], "en_US.UTF-8")
 if HAN.search(en):
     failures.append("English help contains Chinese")
-if "Manage SubOS environments" not in en:
+if "Manage SubOSes" not in en:
     failures.append("English help lost its own description")
 
 # ── Coverage floor ────────────────────────────────────────
