@@ -126,9 +126,12 @@ fresh_home() {
   echo "$home"
 }
 
+# `self init` leaves the index of the fixture in the home, and an `update` that finds the snapshot it
+# would take already there downloads nothing (design 2026-12-14 D101): XLINGS_INDEX_REFETCH makes the
+# legs that watch the download download it again.
 run_in() {  # $1=home, rest=command; stdout+stderr to the caller
   local home="$1"; shift
-  XLINGS_HOME="$home" XLINGS_INDEX_BASE_URL="$BASE" XLINGS_NON_INTERACTIVE=1 \
+  XLINGS_HOME="$home" XLINGS_INDEX_BASE_URL="$BASE" XLINGS_NON_INTERACTIVE=1 XLINGS_INDEX_REFETCH=1 \
     "$XLINGS_BIN" "$@"
 }
 
@@ -145,6 +148,11 @@ count_milestones() {  # $1=file $2=item name, as an extended regular expression
 # ── P1: off a terminal, two lines per download ──────────────────────
 log "P1: update and install off a terminal print one start and one finish line"
 H="$(fresh_home p1)"
+# The snapshot the home has is the one the publisher names: nothing is downloaded, and the line says so.
+XLINGS_HOME="$H" XLINGS_INDEX_BASE_URL="$BASE" XLINGS_NON_INTERACTIVE=1 "$XLINGS_BIN" update > "$WORK/p1-current.log" 2>&1 \
+  || { cat "$WORK/p1-current.log"; fail "P1: update failed (current)"; }
+grep -q 'up to date' "$WORK/p1-current.log" && [[ "$(count_milestones "$WORK/p1-current.log" xim)" -eq 0 ]] \
+  || { cat "$WORK/p1-current.log"; fail "P1: an update of the snapshot already here must say 'up to date' and download nothing"; }
 run_in "$H" update > "$WORK/p1-update.log" 2>&1 || { cat "$WORK/p1-update.log"; fail "P1: update failed"; }
 n="$(count_milestones "$WORK/p1-update.log" xim)"
 [[ "$n" -eq 2 ]] || { cat "$WORK/p1-update.log"; fail "P1: the index download printed $n progress lines off a terminal, expected 2"; }
@@ -185,7 +193,7 @@ if ! command -v script >/dev/null 2>&1; then
 fi
 H="$(fresh_home p2)"
 t0="$(now_ms)"
-in_pty "$WORK/p2-update.log" env XLINGS_HOME="$H" XLINGS_INDEX_BASE_URL="$BASE" \
+in_pty "$WORK/p2-update.log" env XLINGS_HOME="$H" XLINGS_INDEX_BASE_URL="$BASE" XLINGS_INDEX_REFETCH=1 \
   XLINGS_NON_INTERACTIVE=1 TERM=xterm-256color "$XLINGS_BIN" update \
   || { cat "$WORK/p2-update.log"; fail "P2: update failed on a pseudo-terminal"; }
 t1="$(now_ms)"
