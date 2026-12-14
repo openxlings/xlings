@@ -1111,34 +1111,34 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
     return rc;
 }
 
-int cmd_remove_unused(const std::string& name, const std::string& threshold,
-                      bool yes, bool dryRun, EventStream& stream) {
+std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std::string& threshold,
+                                             bool dryRun, EventStream& stream) {
     namespace fs = std::filesystem;
     // An empty threshold is `--unused`: every installed version that nothing uses. With one it is
     // `--older-than`: those among them older than it.
     const bool bounded = !threshold.empty();
-    const std::string flag = bounded ? "--older-than " + threshold : "--unused";
     if (name.find('@') != std::string::npos) {
         log::error("{} takes a package name, not a version: {}", bounded ? "--older-than" : "--unused", name);
-        return 1;
+        return std::unexpected(1);
     }
     if (bounded && !semver::parse(threshold)) {
         log::error("--older-than needs a version, got '{}'", threshold);
-        return 1;
+        return std::unexpected(1);
     }
-    // Held while deciding; each removal below takes it again (cmd_remove),
-    // and a lock is not re-entrant.
+    // Held while deciding only; a removal takes it again (cmd_remove), and a lock is not re-entrant.
     std::optional<xvm::StateLock> stateLock;
     if (auto lock = xvm::acquire_state_lock(Config::paths().homeDir); lock) {
         stateLock.emplace(std::move(*lock));
     } else {
         log::error("{}", lock.error());
-        return 1;
+        return std::unexpected(1);
     }
     Config::reload_state();
     auto* loaded = ensure_catalog(stream, CatalogNeed::Local);
-    if (!loaded) return 1;
+    if (!loaded) return std::unexpected(1);
     auto& catalog = *loaded;
+    RemovalPlan result;
+    result.threshold = threshold;
     const auto bareName = name.substr(name.rfind(':') + 1);
 
     // The candidates: every registered version (strictly older than the bound, when there is one).
@@ -1166,10 +1166,10 @@ int cmd_remove_unused(const std::string& name, const std::string& threshold,
             }
         }
     }
+    result.name = bareName;
     if (candidates.empty()) {
-        if (bounded) log::println("{}: nothing installed is older than {}", bareName, threshold);
-        else log::println("{}: no version is installed", bareName);
-        return 0;
+        result.nothing_installed = true;
+        return result;
     }
     version_order::sort_desc(candidates);
 
@@ -1212,25 +1212,20 @@ int cmd_remove_unused(const std::string& name, const std::string& threshold,
                 .hint = std::format("repair {} (or delete the project's .xlings directory), then run this again",
                                     statePath.string()),
             });
-            return 1;
+            return std::unexpected(1);
         }
         if (!state.contains("workspace")) continue;
         auto active = xvm::strip_namespace(xvm::get_active_version(
             xvm::subos_workspace_from_json(state["workspace"]).active, bareName));
         if (!active.empty()) inUse.try_emplace(active, std::format("used by project {}", root.string()));
     }
-    if (!gone.empty()) {
-        log::println("{} known project(s) no longer exist{}: {}", gone.size(),
-                     dryRun ? " (they would be forgotten)" : " and were forgotten",
-                     gone.size() <= 3 ? [&] { std::string l; for (const auto& g : gone) l += (l.empty() ? "" : ", ") + g; return l; }()
-                                      : std::format("{}, and {} more", gone.front(), gone.size() - 1));
-    }
+    result.forgotten = gone;
+    result.forgot = !dryRun;
     if (xvm::is_xlings_binary(bareName)) {
         inUse.try_emplace(std::string(Info::VERSION), "the running xlings");
     }
 
-    struct Going { std::string version; fs::path dir; destructive_log::Size size; };
-    std::vector<Going> going;
+    std::vector<RemovalPlan::Going> going;
     for (const auto& v : candidates) {
         if (!unreadable.empty()) {
             keep.push_back({v, std::format("subos '{}' is unreadable", unreadable.front())});
@@ -1244,14 +1239,16 @@ int cmd_remove_unused(const std::string& name, const std::string& threshold,
                     ? Config::paths().dataDir / "xpkgs" : match->storeRoot;
                 dir = store / package_store_name(match->namespaceName, match->name) / v;
             }
-            going.push_back({v, dir, dir.empty() ? destructive_log::Size{} : destructive_log::measure(dir)});
+            const auto size = dir.empty() ? destructive_log::Size{} : destructive_log::measure(dir);
+            going.push_back({.version = v, .dir = dir, .bytes = size.bytes, .files = size.files,
+                             .target = target_of(v), .where = installedIn[v]});
         }
     }
     // A dependent that links one of them keeps it -- asked in every subos it is
     // installed in, with the whole batch counted as gone.
     std::vector<std::string> goingVersions;
     for (const auto& g : going) goingVersions.push_back(g.version);
-    std::erase_if(going, [&](const Going& g) {
+    std::erase_if(going, [&](const RemovalPlan::Going& g) {
         if (g.dir.empty()) return false;
         auto where = installedIn[g.version];
         if (where.empty()) where.push_back(std::string{});
@@ -1275,66 +1272,93 @@ int cmd_remove_unused(const std::string& name, const std::string& threshold,
     });
 
     std::uintmax_t total = 0;
-    for (const auto& g : going) total += g.size.bytes;
-    version_order::sort_desc(goingVersions);
+    for (const auto& g : going) total += g.bytes;
+    result.remove = std::move(going);
+    result.keep = std::move(keep);
+    result.bytes = total;
+    return result;
+}
 
-    nlohmann::json plan;
-    plan["name"] = bareName;
-    if (bounded) plan["older_than"] = threshold;
-    else plan["unused"] = true;
-    plan["dry_run"] = dryRun;
-    plan["bytes"] = total;
-    plan["remove"] = nlohmann::json::array();
-    for (const auto& g : going) plan["remove"].push_back({{"version", g.version}, {"bytes", g.size.bytes}});
-    plan["keep"] = nlohmann::json::array();
-    for (const auto& [v, why] : keep) plan["keep"].push_back({{"version", v}, {"reason", why}});
-    stream.emit(DataEvent{"remove_plan", plan.dump()});
-
-    if (bounded) {
-        log::println("{}: {} version(s) older than {} ({})", bareName, going.size(), threshold,
-                     destructive_log::human_bytes(total));
-    } else {
-        log::println("{}: {} version(s) nothing uses ({})", bareName, going.size(),
-                     destructive_log::human_bytes(total));
-    }
-    for (const auto& g : going) {
-        log::println("  remove  {:<20} {}", g.version, destructive_log::human_bytes(g.size.bytes));
-    }
-    for (const auto& [v, why] : keep) log::println("  keep    {:<20} {}", v, why);
-    if (going.empty() || dryRun) return 0;
-
-    if (!yes) {
-        int rc = 0;
-        if (!confirmed_or_refused_(stream, "confirm_remove",
-                std::format("Remove {} version(s) of {} ({})?", going.size(), bareName,
-                            destructive_log::human_bytes(total)),
-                "n",
-                bounded ? std::format("remove {} version(s) of {} older than {}", going.size(), bareName, threshold)
-                        : std::format("remove {} unused version(s) of {}", going.size(), bareName),
-                WhenNobodyCanAnswer::Refuse, &rc,
-                std::format("xlings remove {} {} -y", bareName, flag))) {
-            return rc;
-        }
-    }
-
+int apply_removal(const RemovalPlan& plan, bool yes, EventStream& stream) {
+    const std::string flag = plan.threshold.empty() ? "--unused" : "--older-than " + plan.threshold;
     int rc = 0;
-    stateLock.reset();
-    for (const auto& g : going) {
-        auto where = installedIn[g.version];
+    for (const auto& g : plan.remove) {
+        auto where = g.where;
         if (where.empty()) where.push_back(std::string{});
         int one = 0;
         for (const auto& subosName : where) {
-            one = cmd_remove(target_of(g.version), /*yes=*/true, stream,
+            one = cmd_remove(g.target, /*yes=*/true, stream,
                              /*force=*/false, /*all=*/false, subosName);
             if (one != 0) break;
         }
         if (one != 0) { rc = one; continue; }
         destructive_log::record({.op = "package-remove", .path = g.dir,
-                                 .bytes = g.size.bytes, .files = g.size.files,
+                                 .bytes = g.bytes, .files = g.files,
                                  .confirmedBy = yes ? "-y" : "terminal",
                                  .detail = flag});
     }
     return rc;
+}
+
+int cmd_remove_unused(const std::string& name, const std::string& threshold,
+                      bool yes, bool dryRun, EventStream& stream) {
+    const bool bounded = !threshold.empty();
+    const std::string flag = bounded ? "--older-than " + threshold : "--unused";
+    auto planned = plan_removal(name, threshold, dryRun, stream);
+    if (!planned) return planned.error();
+    const auto& plan = *planned;
+    if (plan.nothing_installed) {
+        if (bounded) log::println("{}: nothing installed is older than {}", plan.name, threshold);
+        else log::println("{}: no version is installed", plan.name);
+        return 0;
+    }
+    if (!plan.forgotten.empty()) {
+        const auto& gone = plan.forgotten;
+        log::println("{} known project(s) no longer exist{}: {}", gone.size(),
+                     plan.forgot ? " and were forgotten" : " (they would be forgotten)",
+                     gone.size() <= 3 ? [&] { std::string l; for (const auto& g : gone) l += (l.empty() ? "" : ", ") + g; return l; }()
+                                      : std::format("{}, and {} more", gone.front(), gone.size() - 1));
+    }
+
+    nlohmann::json json;
+    json["name"] = plan.name;
+    if (bounded) json["older_than"] = threshold;
+    else json["unused"] = true;
+    json["dry_run"] = dryRun;
+    json["bytes"] = plan.bytes;
+    json["remove"] = nlohmann::json::array();
+    for (const auto& g : plan.remove) json["remove"].push_back({{"version", g.version}, {"bytes", g.bytes}});
+    json["keep"] = nlohmann::json::array();
+    for (const auto& [v, why] : plan.keep) json["keep"].push_back({{"version", v}, {"reason", why}});
+    stream.emit(DataEvent{"remove_plan", json.dump()});
+
+    if (bounded) {
+        log::println("{}: {} version(s) older than {} ({})", plan.name, plan.remove.size(), threshold,
+                     destructive_log::human_bytes(plan.bytes));
+    } else {
+        log::println("{}: {} version(s) nothing uses ({})", plan.name, plan.remove.size(),
+                     destructive_log::human_bytes(plan.bytes));
+    }
+    for (const auto& g : plan.remove) {
+        log::println("  remove  {:<20} {}", g.version, destructive_log::human_bytes(g.bytes));
+    }
+    for (const auto& [v, why] : plan.keep) log::println("  keep    {:<20} {}", v, why);
+    if (plan.remove.empty() || dryRun) return 0;
+
+    if (!yes) {
+        int rc = 0;
+        if (!confirmed_or_refused_(stream, "confirm_remove",
+                std::format("Remove {} version(s) of {} ({})?", plan.remove.size(), plan.name,
+                            destructive_log::human_bytes(plan.bytes)),
+                "n",
+                bounded ? std::format("remove {} version(s) of {} older than {}", plan.remove.size(), plan.name, threshold)
+                        : std::format("remove {} unused version(s) of {}", plan.remove.size(), plan.name),
+                WhenNobodyCanAnswer::Refuse, &rc,
+                std::format("xlings remove {} {} -y", plan.name, flag))) {
+            return rc;
+        }
+    }
+    return apply_removal(plan, yes, stream);
 }
 
 int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,

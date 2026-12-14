@@ -132,6 +132,35 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
 int cmd_remove_unused(const std::string& name, const std::string& threshold,
                       bool yes, bool dryRun, EventStream& stream);
 
+// The same removal as a value (design 2026-12-14 D103, §5.14): what goes and what stays, each with its
+// reason, decided and nothing changed -- a known project that no longer exists is forgotten unless
+// `dryRun`. `apply_removal` removes what the plan says, in every subos each version is installed in.
+// The command line renders the plan, asks once and applies it; a program using libxlings does what it
+// chooses between the two.
+struct RemovalPlan {
+    struct Going {
+        std::string version;
+        std::filesystem::path dir;
+        std::uintmax_t bytes{};
+        std::uintmax_t files{};
+        std::string target;                 // the coordinate removed: ns:name@version
+        std::vector<std::string> where;     // the subos it is installed in
+    };
+    std::string name;                       // the package, without its index
+    std::string threshold;                  // empty: every version nothing uses; else those older than it
+    std::vector<Going> remove;
+    std::vector<std::pair<std::string, std::string>> keep;   // version, why it stays
+    std::vector<std::string> forgotten;     // known projects whose directory is gone
+    bool forgot{false};                     // they were forgotten (not a dry run)
+    bool nothing_installed{false};          // no version of the package is installed (or none older)
+    std::uintmax_t bytes{};
+};
+// The error is the exit code of a refusal already told on `stream` (a name that is not a package, a
+// state that cannot be read).
+std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std::string& threshold,
+                                             bool dryRun, EventStream& stream);
+int apply_removal(const RemovalPlan& plan, bool yes, EventStream& stream);
+
 // Debounce on-demand index refreshes triggered by install misses (C2 / #366
 // UX): returns true at most once per cooldown window so a tight loop of
 // `install <genuinely-absent-pkg>` can't spin repeated full resyncs. Combined
