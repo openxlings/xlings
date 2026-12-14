@@ -24,6 +24,31 @@ diag、testkit）。[Luban OS](https://github.com/luban-os/luban) 运行 xlings�
 各层只向下依赖：`modules/` 从不使用前端；任何代码都不 import Luban OS。平台用 `if constexpr` 选择，所以每次构建都会编译每个
 分支。这些是构建规则（`tools/lint_*.sh`），不是约定。
 
+## 术语与分层
+
+| 术语 | 含义 |
+|---|---|
+| Luban OS | 生态与系统概念：环境、系统、机器、镜像、桌面 |
+| luban | Luban OS 中管理系统的命令（`luban new`、`enter`、`run`、`rollback`、`export`、`boot`） |
+| base | Luban OS 的地基：SubOS 子系统及其服务、平台层、宿主门、公共库 |
+| xlings | 通用多版本包管理器，以及 `xlings subos`：base 的 SubOS 服务在视图上的前端 |
+
+一个 SubOS 是由三部分构成的环境，每部分只有一个拥有者：**内容**（包、版本、变量及其世代）属于 xlings；
+**视图**（内容如何出现在进程眼前：shim 的 `overlay`，或一个根）属于 base；**系统**（种类为 `rootfs` 的环境，
+及其生命周期与策略）属于 luban。
+
+```text
+luban ----- package operations: interface A, a program it runs -----> xlings
+  |                                                                    |
+  +------------------------ links ------> base <------ links ----------+
+         SubOS service, kit, sessions, roots, carriers, platform, libraries
+```
+
+SubOS 服务是子系统的动词（`luban.subos.service`）：`xlings subos` 与 `luban` 是它的两个前端，因此
+同一个实例无论由谁创建，行为一致。服务需要包管理器做的事（安装、移除、选择版本、恢复某一代）只经
+一个端口 `ContentPort`：xlings 在进程内实现，luban 经接口 A 实现。根由改动其内容的程序在进程内呈现；
+拥有者文件指名了呈现者的实例（接口 B）是为 base 不认识的视图留下的扩展点。写同一个实例的程序先取它的锁。
+
 ## 数据布局
 
 ```mermaid

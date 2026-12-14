@@ -98,6 +98,14 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// The content port's `restore` (opensubos §6.1; design 2026-12-14 D93): a scope's packages as a
+// content generation, or a root generation's record, made the scope's again.
+class ScopeRestore : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 class SystemStatus : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;

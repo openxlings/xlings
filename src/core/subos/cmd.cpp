@@ -4,6 +4,7 @@ import luban.subos.roles;
 import xlings.core.subos.root;
 import xlings.core.home.prefix_domain;
 import std;
+import xlings.core.owner_commands;
 import xlings.core.view.vars;
 import xlings.core.config;
 import xlings.core.home_config;
@@ -1189,7 +1190,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // A root is its owner's to declare: --owner says so, --rootfs alone does not.
         if (rootfs && (!owner.is_object() || owner.value("kind", std::string{}) != "rootfs"))
             return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
-                               std::format("luban new {}{}", name, fromSpec.empty() ? std::string{} : " --edition " + fromSpec));
+                               owner::command("new", name, fromSpec.empty() ? std::string{} : " --edition " + fromSpec));
         if (abi != "native" && abi != "linux") { usageError("--abi expects native or linux"); return 1; }
         const auto platformName = std::string(luban::subos::caps::platform_name());
         if (abi == "linux" && platformName == "linux") abi = "native";

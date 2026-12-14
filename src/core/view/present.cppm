@@ -3,15 +3,16 @@ export module xlings.core.view.present;
 import std;
 import nlohmann.json;
 
-// Interface B (opensubos §6.2, §6.3): the content owner writes and numbers a generation of a
-// scope's content table, then runs the scope's presenter and waits. On success the generation is
-// what the scope is; when the presenter fails, the previous generation stays in effect and the
-// change is a failure.
+// The content owner writes and numbers a generation of a scope's content table, then has it made
+// what the scope is. On success the generation is what the scope is; when that fails, the previous
+// generation stays in effect and the change is a failure.
 //
-// A scope's presenter is `overlay` (built in: this program writes the scope's routes) or the name
-// an instance's owner gave it; a project's scope is always `overlay`. The command of a named
-// presenter comes only from an installed package's `presents` declaration -- a scope names a
-// presenter, it never brings a command.
+// A view's scope is presented by this program (`overlay`: it writes the scope's routes). A root's
+// is presented in process by the subsystem's own presenter (luban.subos.service.present): no
+// program of another product is started for it (design 2026-12-14 D94). Interface B (opensubos
+// §6.2, §6.3) is the extension point left: an instance whose owner file names a presenter other
+// than `overlay` is presented by the command an installed package declares for that name; a scope
+// names a presenter, it never brings a command.
 //
 // Layout, in the scope's directory: content/next.json while the presenter runs, then
 // content/<N>.json, and content/current naming N. A presenter reads content/next.json.
@@ -43,5 +44,8 @@ int current(const fs::path& scope_dir);
 // still current).
 std::expected<int, std::string> present(const fs::path& scope_dir, const nlohmann::json& table,
                                         const Command& command);
+
+// The same change of a root, presented in process by the subsystem's presenter.
+std::expected<int, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table);
 
 }  // namespace xlings::view::present

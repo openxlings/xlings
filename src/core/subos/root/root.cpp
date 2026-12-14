@@ -20,6 +20,7 @@ import xlings.core.subos.store_closure;
 import luban.subos.root_view;
 import xlings.store;
 import xlings.core.xim.retention;
+import xlings.compat.companions;
 
 namespace xlings::subos_root {
 
@@ -177,21 +178,15 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
         }
     }
     if (!have_xlings) in.programs.push_back({"xlings", entry_of(home)});
-    // Stage-0 at a fixed path in every root (part 2 §8.2): what an init's
-    // restart hands / to, for `subos boot <n> --now`.
-    // Stage-0 is luban-init; `xlings-init` is its older name, kept for an
-    // init whose `::restart:` names it.
-    if (std::error_code ec; fs::exists(home / "bin" / "luban-init", ec)) {
-        in.programs.push_back({"luban-init", home / "bin" / "luban-init"});
-        in.programs.push_back({"xlings-init", home / "bin" / "luban-init"});
-    } else {
-        in.programs.push_back({"xlings-init", entry_of(home)});
-    }
-    // The Luban tool, in every root: `luban` inside a root says where it is
-    // and manages it, as it does on the host (Luban design §A1).
-    if (std::error_code ec; std::ranges::none_of(in.programs, [](const auto& p) { return p.name == "luban"; })
-                            && fs::exists(home / "bin" / "luban", ec))
-        in.programs.push_back({"luban", home / "bin" / "luban"});
+    // The programs an older archive placed beside the entry travel with it into every root (`luban`
+    // inside a root says where it is and manages it, as it does on the host), and stage-0 stands at a
+    // fixed path in every root (part 2 §8.2): what an init's restart hands / to.
+    for (const auto& name : compat::companions::v2026_12::beside_the_entry(home / "bin"))
+        if (std::ranges::none_of(in.programs, [&](const auto& p) { return p.name == name; }))
+            in.programs.push_back({name, home / "bin" / name});
+    for (auto& [name, target] : compat::companions::v2026_12::stage0_programs(home, entry_of(home)))
+        if (std::ranges::none_of(in.programs, [&](const auto& p) { return p.name == name; }))
+            in.programs.push_back({std::move(name), std::move(target)});
     // Its default runtime: each libc it has (the newest, when it has two),
     // and the C++ runtime beside glibc.
     std::vector<abi::Family> families;

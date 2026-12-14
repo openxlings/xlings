@@ -84,6 +84,32 @@ E2E Presenter__AnInstancesChangeIsAGenerationItsNamedPresenterMakesCurrent{"Pres
     expect(ne(refused.transcript().find("no installed package presents 'nobody'"), std::string::npos)) << refused.transcript();
 }};
 
+E2E Presenter__ARootIsPresentedInProcessAndNoProgramIsStartedForIt{"Presenter.ARootIsPresentedInProcessAndNoProgramIsStartedForIt", tag{"area:subos"}, tag{"medium"}, clause{"PRESENT-IN-PROCESS"}, only{mcpplibs::mtest::platform::linux}, [] {
+    auto home = tk::Home::isolated("presenter-root");
+    tk::place_entry(home.dir() / "bin" / "xlings");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
+    const auto box = home.dir() / "subos/box";
+    // The owner declares a root and names no presenter, and no package presents anything: the root is
+    // made by the program that changes it.
+    tk::write_file(home.dir() / "config/subos/box/instance.json", R"({"schema": 1, "kind": "rootfs", "owner": "demo"})");
+
+    auto installed = home.xlings({"install", "xim:fixture-tool@1.0.0", "--subos", "box", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(eq(tk::read_file(box / "content/current"), "1\n"));
+    expect(static_cast<bool>(fs::is_symlink(box / "root"))) << installed.transcript();
+    expect(static_cast<bool>(fs::is_directory(box / "rootfs/usr")));
+    expect(static_cast<bool>(fs::exists(box / "generations/1.content.json")));
+
+    // A change the root cannot be laid out for fails, and generation 1 stays in effect.
+    fs::remove_all(box / "rootfs/usr");
+    tk::write_file(box / "rootfs/usr", "user data obstructing the root's /usr");
+    auto removed = home.xlings({"remove", "xim:fixture-tool", "--subos", "box", "-y"});
+    expect(ne(removed.exit_code, 0)) << removed.transcript();
+    expect(ne(removed.transcript().find("stays in effect"), std::string::npos)) << removed.transcript();
+    expect(eq(tk::read_file(box / "content/current"), "1\n"));
+}};
+
 E2E Presenter__AnOwnerFileOfANewerSchemaIsRefusedNamingTheUpgrade{"Presenter.AnOwnerFileOfANewerSchemaIsRefusedNamingTheUpgrade", tag{"area:subos"}, tag{"medium"}, clause{"SHARED-FORMAT-SCHEMA"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("presenter-schema");
     tk::place_entry(home.dir() / "bin" / "xlings");

@@ -11,11 +11,12 @@ chapter is the xlings side.
 ## A root and its owner
 
 A root is its owner's. xlings owns its content -- which packages it has, at
-which versions, installed and configured -- and the owner that presents it
-(Luban) owns the tree: its generations of `/usr`, its `/etc`, its rollback, its
-images and its boot. The owner file (`instance.json`: `kind`, `presenter`,
-`owner`) is written when the root is made and names the presenter; a package
-that declares `presents = { <name> = ... }` is that presenter's program.
+which versions, installed and configured. Its owner (Luban) decides what the
+root is and runs its life: its rollback, its images and its boot. The tree of the
+root -- its generations of `/usr`, its `/etc` -- is made by the program that
+changes the content, in process, with the root format of base's SubOS service
+(`luban.subos.service`). The owner file (`instance.json`: `kind`, `owner`) is
+written when the root is made; it names no program to run.
 
 ```bash
 luban new box --edition core                 # a root; luban hands xlings its owner file
@@ -25,8 +26,8 @@ xlings subos exec box -- xlings install -y nginx   # installed inside: in its /u
 xlings subos status box                       # the generation, the history, name conflicts
 ```
 
-`xlings subos new <name> --rootfs` requires `--owner <json>` naming a presenter;
-without it the command refuses (`subos.luban_tier`) and names `luban new`.
+`xlings subos new <name> --rootfs` requires `--owner <json>` declaring `"kind":"rootfs"`;
+without it the command refuses (`subos.luban_tier`) and names the owner's command.
 
 | Part | What |
 |---|---|
@@ -37,16 +38,19 @@ without it the command refuses (`subos.luban_tier`) and names `luban new`.
 ## Presenting
 
 Every change to a root's workspace (`install`, `use`, `remove`) is presented:
-xlings writes the content table `content/next.json` (programs, links, the
-view of this home the root sees, the workspace) and runs the presenter's command
-on the instance directory. The presenter commits a new generation of `/usr`
+xlings writes the next generation of the content table (programs, links, the
+view of this home the root sees, the workspace) and the root's presenter makes
+it the root. The presenter commits a new generation of `/usr`
 (`<subos>/root` points at `root.gen/<k>`; a switch is one rename; a placed
 generation is never edited), lays the tree out and fills `/etc`. A presentation
 that fails leaves the root at the generation it had; the change is reported
 and the workspace is restored.
 
-A root whose presenter is not installed yet is presented when its package is
-installed: an edition lists its presenter first.
+A root is presented in process: no program of another product is started. An
+owner file that names a presenter (`presenter` in `instance.json`) is the
+extension point for views the subsystem does not know: the command a package
+declares with `presents = { <name> = ... }` runs on the instance directory
+instead, and a presenter no installed package declares is refused.
 
 ## Rollback, export and boot
 

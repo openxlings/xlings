@@ -41,6 +41,7 @@ import luban.subos.caps;
 import luban.subos.edition;
 import xlings.core.version_order;
 import xlings.core.confirm;
+import xlings.compat.companions;
 import :root_shared;
 
 namespace xlings::subos {
@@ -292,15 +293,18 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
                     | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec,
                     fs::perm_options::replace, ec);
     if (!check_io()) return 1;
-    // Stage-0's own binary and the Luban tool travel with the client they
-    // belong to (part 3 §8; Luban design §A1).
-    for (const auto* companion : {"luban", "luban-init"}) {
+    // The programs an older archive placed beside the entry travel with the client they belong to
+    // (part 3 §8; Luban design §A1). A binary that is another's byte for byte is a link to it in an
+    // image: a live one is held in memory, and the second name costs nothing.
+    std::vector<std::string> placed;
+    for (const auto& companion : compat::companions::v2026_12::beside_the_entry(entry.parent_path())) {
         const auto from = entry.parent_path() / companion;
         if (!fs::is_regular_file(from, ec)) { ec.clear(); continue; }
-        // One binary under two names (Luban design §A1.1): in an image --
-        // a live one is held in memory -- the second name is a link.
-        if (std::string_view(companion) == "luban-init" && same_bytes_(from, entry.parent_path() / "luban")) {
-            fs::create_symlink("luban", image_home / "bin" / companion, ec);
+        const auto twin = std::ranges::find_if(placed, [&](const std::string& other) {
+            return same_bytes_(from, entry.parent_path() / other);
+        });
+        if (twin != placed.end()) {
+            fs::create_symlink(*twin, image_home / "bin" / companion, ec);
             if (!check_io()) return 1;
             continue;
         }
@@ -310,19 +314,15 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
                         | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec,
                         fs::perm_options::replace, ec);
         if (!check_io()) return 1;
+        placed.push_back(companion);
     }
     ec.clear();
     fs::create_directories(image_home / "boot", ec);
     if (!check_io()) return 1;
-    {
-        const bool luban_init = fs::exists(image_home / "bin" / "luban-init");
-        if (!luban_init)
-            stream.emit(LogEvent{LogLevel::warn, std::format("no luban-init beside {}: this root runs its tools, "
-                                                             "but a machine cannot boot it (xlings self update)",
-                                                             entry.string())});
-        fs::create_symlink(luban_init ? "../bin/luban-init" : "../bin/xlings", image_home / "boot" / "xlings-init", ec);
-        if (!ec && luban_init) fs::create_symlink("../bin/luban-init", image_home / "boot" / "luban-init", ec);
-    }
+    if (!compat::companions::v2026_12::place_boot_links(image_home, ec))
+        stream.emit(LogEvent{LogLevel::warn, std::format("no {} beside {}: this root runs its tools, "
+                                                         "but a machine cannot boot it (xlings self update)",
+                                                         compat::companions::v2026_12::stage0, entry.string())});
     if (!check_io()) return 1;
     {
         // The home config: this instance's packages, nothing of the builder's.

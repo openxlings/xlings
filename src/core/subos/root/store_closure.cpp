@@ -12,6 +12,7 @@ import luban.okelf;
 import luban.subos.rootfs;
 import luban.subos.home_view;
 import nlohmann.json;
+import xlings.compat.companions;
 
 namespace xlings::subos_root::store_closure {
 namespace ev = home::evidence;
@@ -535,9 +536,11 @@ std::expected<json, std::string> view_plan(const Inputs& inputs) {
             if (status.type() == fs::file_type::not_found) continue;
             steps.push_back(bind_(guestHome, source, guestInstance / name));
         }
-        // The entry, and luban beside it (projected into every root as /usr/bin/luban): what the
-        // root's links name.
-        for (const auto* program : {"xlings", "luban", "luban-init"}) {
+        // The entry, and the programs an older archive placed beside it (projected into every root):
+        // what the root's links name.
+        auto beside = compat::companions::v2026_12::beside_the_entry(physicalHome / "bin");
+        beside.insert(beside.begin(), "xlings");
+        for (const auto& program : beside) {
             const auto entry = physicalHome / "bin" / program;
             const auto entryStatus = fs::symlink_status(entry, ec);
             if (entryStatus.type() != fs::file_type::not_found)

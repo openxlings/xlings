@@ -12,6 +12,7 @@ import xlings.core.xim.installer;
 import xlings.core.xim.libxpkg.types.type;
 import luban.platform;
 import luban.platform.target;
+import xlings.compat.companions;
 import luban.subos.home_view;
 
 namespace xlings::subos_carrier {
@@ -181,11 +182,12 @@ std::expected<fs::path, std::string> image(const luban::subos::HomeView& home, s
     } else {
         log::warn("the carrier's machine gets no bwrap ({}): a Luban system cannot be made there", bwrap.error());
     }
-    // luban beside it (the Linux release carries both): what runs a machine
-    // there (part 4 §8.2). A guest without it still serves every SubOS.
+    // What an older archive placed beside it (the Linux release carried them with it): what runs a
+    // machine there (part 4 §8.2). A guest without them still serves every SubOS.
     std::error_code lec;
-    if (const auto luban = guest->parent_path() / "luban"; fs::is_regular_file(luban, lec))
-        entries.push_back({.path = "xlings/bin/luban", .from = luban, .mode = 0755});
+    for (const auto& companion : compat::companions::v2026_12::beside_the_entry(guest->parent_path()))
+        if (const auto from = guest->parent_path() / companion; fs::is_regular_file(from, lec))
+            entries.push_back({.path = "xlings/bin/" + companion, .from = from, .mode = 0755});
     const auto out = home.home / "carriers" / "image.tar.gz";
     std::error_code ec;
     fs::create_directories(out.parent_path(), ec);

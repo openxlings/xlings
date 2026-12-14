@@ -5,6 +5,7 @@ module xlings.cli;
 // after a write. The rest of the command line is cli.cpp.
 
 import std;
+import xlings.core.owner_commands;
 import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
@@ -66,7 +67,7 @@ int project_refusal_(const std::vector<std::string>& words) {
             .code    = "scope.base_not_overlay",
             .summary = std::format("'{}' is a Luban system; a project stacks only on an overlay environment", base.name),
             .source  = Config::display_path(Config::project_declaration()),
-            .actions = { { "work in the system with luban", std::format("luban enter {}", base.name) } },
+            .actions = { { "work in the system with luban", owner::command("enter", base.name) } },
             .nothingChanged = true,
         });
         return 1;

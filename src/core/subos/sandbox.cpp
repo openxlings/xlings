@@ -1,6 +1,7 @@
 module xlings.core.subos.sandbox;
 
 import std;
+import xlings.core.owner_commands;
 import xlings.core.config;
 import nlohmann.json;
 import xlings.core.log;
@@ -775,7 +776,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             if (!user) {
                 stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
                     .message = std::format("'{}' has no user '{}'", name, who), .recoverable = true,
-                    .hint = std::format("luban enter {} --user root", name)});
+                    .hint = owner::command("enter", name, " --user root")});
                 return kFail;
             }
             request.root_login = {user->name, user->uid, user->gid, user->home};

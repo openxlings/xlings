@@ -64,8 +64,8 @@
 | D94 | **视图种类与呈现。** 实例在拥有者文件里声明 `kind`；`overlay` 与 `rootfs` 的呈现器是服务的一部分，由改动内容的那个前端进程内调用；失败保留上一代。接口 B 退为扩展点，只为 base 不认识的种类；`luban __present` 退役；拥有者文件加 `requires`（§5.4） | 保持 xlings 运行 luban 的呈现者：两个二进制之间一份格式契约与一次往返；拉取模型（xlings 只标记、luban 稍后呈现）：根里的 `xlings install` 要等下一次协调才生效，且无法因呈现失败而失败 | 建议 |
 | D95 | **动词的划分由"操作 × 种类 × 角色"表决定**（opensubos §1.4，已在 base 的 `roles`）：同一份服务，`xlings subos` 对 `view` 种类提供全部动词，对 `rootfs` 种类只提供读类动词并给出 luban 的命令；`luban` 对 `rootfs` 种类提供全部动词（§5.5） | 两个前端各自判断：表会分叉 | 建议 |
 | D96 | **实例级的单写者锁在 base**：两个前端、两个进程都可能写同一个实例，写动词先取锁，读动词不取（§5.8） | 靠调用约定避免并发：无法检查 | 建议 |
-| D97 | **域、载体与"在实例所在处运行"。** 载体的机制已在 base（`carrier/`），服务按操作 × 种类 × 角色选择；产生域的 home 与写载体里的 home 是 xlings 对自己 home 格式的知识，经 `ContentPort` 由 xlings 实现；`__owner-run` 的角色由服务的 `run_where_it_lives` 承担（§5.6）。细化 D89：D89 的结论不变，只是调用者从 luban 命令变成服务 | 把域的生产移进 base：base 要认识 xlings 的 home 格式 | 建议 |
-| D98 | **名字耦合归零。** xlings 的功能代码不出现 luban 程序名，提示文字取自拥有者文件的 `tool` 键与一张集中表；为旧机器保留的 `xlings-init` 交接与 `boot-stage0` 迁入 `src/compat` 并标记；`tools/lint_no_owner_names.sh` 检查，允许名单只有诊断码表与 `compat/`（§5.7） | 只改功能代码、保留提示里的名字：下一次改名又要全仓库查找 | 建议 |
+| D97 | **域、载体与"在实例所在处运行"。** 载体的机制已在 base（`carrier/`），服务按操作 × 种类 × 角色选择；产生域的 home 与写载体里的 home 是 xlings 对自己 home 格式的知识，经 `ContentPort` 由 xlings 实现；`__owner-run` 的角色由服务的 `run_where_it_lives` 承担，进入域的命名空间经 `ContentPort.run_in_domain`（§5.6）。细化 D89：D89 的结论不变，只是调用者从 luban 命令变成服务 | 把域的生产移进 base：base 要认识 xlings 的 home 格式 | 建议 |
+| D98 | **名字耦合归零。** xlings 的功能代码不出现 luban 程序名，提示文字取自拥有者文件的 `owner` 键与一张集中表；为旧机器保留的 `xlings-init` 交接与 `boot-stage0` 迁入 `src/compat` 并标记；`tools/lint_no_owner_names.sh` 检查，允许名单只有诊断码表与 `compat/`（§5.7） | 只改功能代码、保留提示里的名字：下一次改名又要全仓库查找 | 建议 |
 | D99 | **旧 luban 与新 xlings。** 为旧 luban 不保留任何动词的兼容实现。旧 luban 调到被移走的动词时，xlings 按操作表拒绝，动作行写出可直接运行的更新命令；luban 先发布，xlings 随后发布（§5.9） | 为旧 luban 保留 `--rootfs`、`rollback`、`export`：把这一轮删掉的根逻辑搬回 xlings，与 D91 相反 | 建议 |
 | D100 | **N1 到 N3 本轮实施。** 先做 V42 到 V45 的可行性验证；顺序 N1 → N2 → N3，各自一个检查点；入口只链接 base 的平台层、libokrun 与一个读记录的模块，单文件只带 xlings（§5.10） | 继续延后：okb 发布物保持目录形态，Windows 的 ok 线保留三个排除用例 | 建议 |
 | D101 | **`xlings update`：条件拉取、持久的检查时间与输出收敛。** 取指针后比较本客户端会选的快照与本地标记，一致则不下载、不重建；`update <pkg>` 与安装缺包的刷新在 TTL（默认 10 分钟，可配置）内不重复同步；默认输出是节点行加总结，步骤归 `-v`（§5.11） | 只改输出：每次仍整包下载；对全部命令加 TTL：裸 `update` 失去"现在就检查"的含义 | 建议 |
@@ -152,6 +152,7 @@ xlings 今天的文件到服务的去向（实施时在各任务内逐文件核�
 | `content_table(scope)` | 呈现、导出、回滚 | 新增 |
 | `restore(scope, generation)` | `service.root` 的回滚 | 新增（取代 `subos __restore`） |
 | `template_plan(spec)` | `create --dry-run`、`upgrade`、`diff` | 新增（取代 `subos new --dry-run` 的透传） |
+| `run_in_domain(scope, argv)` | `service.run_where_it_lives`（根的回滚、会话在实例所在处运行） | 新增（取代 `subos __owner-run`） |
 | `produce_domain(prefix, …)`、`domain_check` | `create --domain` | 新增（取代 `subos new --domain` 与 `__domain-check` 的透传） |
 | `write_carrier_home(…)` | `create --carrier` | 新增（取代 `__export-home` 的透传） |
 
@@ -171,8 +172,7 @@ xlings 今天的文件到服务的去向（实施时在各任务内逐文件核�
 | `rootfs` | base 的 `service.present` | 规划并提交 `/usr` 的一代、铺开根树、`/etc` 与用户、库缓存、修剪世代；`tree == "/"` 时挂载这一代 |
 | 其他名字 | 外部呈现者 | 接口 B 的现有机制：已安装包的 `presents` 声明；规范称它为扩展点；没有实现时服务拒绝并说出拥有者文件与键 |
 
-拥有者文件（`config/subos/<n>/instance.json`）的键：`schema`、`kind`、`role`、`tree`、`carrier`、`domain`、`tool`
-（创建它的命令，仅用于提示文字）、`requires`（本实例要求的呈现器与格式的版本，opencaps 的写法）、`presenter`
+拥有者文件（`config/subos/<n>/instance.json`）的键：`schema`、`kind`、`role`、`tree`、`carrier`、`domain`、`owner`（创建它的命令，仅用于提示文字）、`requires`（本实例要求的呈现器与格式的版本，opencaps 的写法）、`presenter`
 （仅扩展点）。读者遇到比自己新的 `requires` 或 `schema` 时拒绝，并说出要升级的程序（`INSTANCE-SCHEMA` 的现有规则）。
 内容表保留，作为世代的记录与回滚的依据；它不再是两个二进制之间的契约。
 
@@ -195,8 +195,9 @@ agent 与 GUI，实现改为调用服务；退役前核对 `apps/gui` 与 agent 
 - **载体：** 选择由服务按操作 × 种类 × 角色决定，机制在 base 的 `carrier/`。
 - **域：** 产生域的 home（入口的镜像、索引与配置的同步、shim）是 xlings 对自己 home 格式的管理，经
   `ContentPort.produce_domain` 实现；`domain_producer_source`（把域当作层来读）是 xlings 的 home 分层，不动。
-- **在实例所在处运行：** 一个系统的实例可能在域的命名空间里。`service.run_where_it_lives` 取代 `subos __owner-run`，
-  由服务进入实例所在的命名空间后运行服务自己的动词；不再是"xlings 进去运行 luban 的某个子命令"。
+- **在实例所在处运行：** 一个系统的实例可能在域的命名空间里，进入域的命名空间是 xlings 对自己 home 的知识。
+  `service.run_where_it_lives` 取代 `subos __owner-run`：服务调用 `ContentPort.run_in_domain`，让域里的 xlings 运行服务的动词；
+  不再是"xlings 进去运行 luban 的某个子命令"。
 
 ### 5.7 名字耦合的清理（D98）
 
@@ -206,7 +207,7 @@ agent 与 GUI，实现改为调用服务；退役前核对 `apps/gui` 与 agent 
 | `carrier_image.cpp` | 载体里 home 的内容由 `ContentPort.write_carrier_home` 的参数给出；luban 在调用时把要带的程序传入 |
 | `main.cpp` 的 `xlings-init` → `luban-init` | 迁入 `src/compat`，保留 `COMPAT(2026.10.13 -> drop in 2027.4)`；旧机器的 `init=<home>/boot/xlings-init` 在到期前仍能启动 |
 | `xself/upgrade.cpp` 的 `boot-stage0` | 迁入 `src/compat`，补标记，到期同上 |
-| 17 处提示文字 | 提示的命令取自拥有者文件的 `tool` 键与 `diag_codes` 里的一张集中表；功能代码里没有 `"luban …"` 字面量 |
+| 17 处提示文字 | 提示的命令取自拥有者文件的 `owner` 键与 `diag_codes` 里的一张集中表；功能代码里没有 `"luban …"` 字面量 |
 | `tools/lint_no_owner_names.sh` | 在 xlings 的 `src`、`modules`、`apps` 里查找 luban 的程序名；允许名单：`diag_codes.cpp` 的提示表、`src/compat` |
 
 ### 5.8 并发与实例锁（D96）

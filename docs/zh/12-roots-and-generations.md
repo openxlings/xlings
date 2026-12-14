@@ -8,9 +8,9 @@ SubOS 可以**作为 `/`** 呈现：它的 `/usr` 是包 payload 的视图，`/e
 
 ## 根与它的所有者
 
-根属于它的所有者。xlings 拥有它的内容——有哪些包、什么版本、安装与配置——呈现它的所有者（Luban）拥有目录树：
-`/usr` 的各代、`/etc`、回滚、镜像与启动。所有者文件（`instance.json`：`kind`、`presenter`、`owner`）在根创建时写入并指明呈现者；
-声明了 `presents = { <名字> = ... }` 的包就是该呈现者的程序。
+根属于它的所有者。xlings 拥有它的内容——有哪些包、什么版本、安装与配置。所有者（Luban）决定根是什么并管理它的生命周期：
+回滚、镜像与启动。根的目录树——`/usr` 的各代、`/etc`——由改动内容的程序在进程内用 base 的 SubOS 服务
+（`luban.subos.service`）的根格式生成。所有者文件（`instance.json`：`kind`、`owner`）在根创建时写入，不指明任何要运行的程序。
 
 ```bash
 luban new box --edition core                 # a root; luban hands xlings its owner file
@@ -20,7 +20,7 @@ xlings subos exec box -- xlings install -y nginx   # installed inside: in its /u
 xlings subos status box                       # the generation, the history, name conflicts
 ```
 
-`xlings subos new <name> --rootfs` 需要指明呈现者的 `--owner <json>`；缺少时命令拒绝执行（`subos.luban_tier`）并给出 `luban new`。
+`xlings subos new <name> --rootfs` 需要声明 `"kind":"rootfs"` 的 `--owner <json>`；缺少时命令拒绝执行（`subos.luban_tier`）并给出所有者的命令。
 
 | 部分 | 内容 |
 |---|---|
@@ -30,12 +30,12 @@ xlings subos status box                       # the generation, the history, nam
 
 ## 呈现
 
-根的 workspace 每变动一次（`install`、`use`、`remove`）就呈现一次：xlings 写出内容表 `content/next.json`
-（程序、链接、根看到的本 home 视图、workspace），并对实例目录运行呈现者的命令。呈现者提交 `/usr` 的新一代
-（`<subos>/root` 指向 `root.gen/<k>`，切换是一次 rename，放置好的代从不修改）、布置目录树并填充 `/etc`。
-呈现失败时根停在原来的代；这次变动被报告，workspace 被恢复。
+根的 workspace 每变动一次（`install`、`use`、`remove`）就呈现一次：xlings 写出内容表的下一代（程序、链接、根看到的本 home 视图、
+workspace），由根的呈现者把它变成根。呈现者提交 `/usr` 的新一代（`<subos>/root` 指向 `root.gen/<k>`，切换是一次 rename，
+放置好的代从不修改）、布置目录树并填充 `/etc`。呈现失败时根停在原来的代；这次变动被报告，workspace 被恢复。
 
-呈现者尚未安装的根在其包装好时呈现：edition 把呈现者列在第一个。
+根在进程内呈现，不启动任何其他产品的程序。所有者文件指名了呈现者（`instance.json` 的 `presenter`）时，是为子系统不认识的视图
+留下的扩展点：改为对实例目录运行包用 `presents = { <名字> = ... }` 声明的命令；没有已安装的包声明的呈现者被拒绝。
 
 ## 回滚、导出与启动
 

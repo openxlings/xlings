@@ -479,6 +479,10 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
 // the scope's again and N its current generation -- without presenting: its owner has already put
 // the presentation back (a root's rollback, convergence design §5.4).
 int run_restore_(int argc, char* argv[], EventStream& stream, const std::function<void(std::string_view)>& usageError);
+// The same by name: what the content port's `restore` asks (interface A, `scope_restore`).
+// Exactly one of `content` and `record` is given.
+export int restore_scope(const std::string& name, std::optional<int> content, std::optional<int> record,
+                         EventStream& stream);
 // `subos __owner-run <name> -- <program> [args...]`: a program of this home's bin/ run where the
 // instance lives (its domain's namespace, when it has one): what its owner does to it there.
 int run_owner_run_(int argc, char* argv[], EventStream& stream, const std::function<void(std::string_view)>& usageError);

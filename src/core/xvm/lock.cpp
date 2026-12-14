@@ -5,6 +5,7 @@ import luban.platform;
 import xlings.core.log;
 import xlings.core.utils;
 import luban.subos.situation;
+import xlings.core.owner_commands;
 
 namespace xlings::xvm {
 
@@ -157,9 +158,10 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
             // A Luban machine whose host has no broker (an older luban there,
             // design 2026-10-21 §3.3): one line, and what works.
             if (!inside && luban::subos::situation::in_machine())
-                return std::unexpected(std::string(
+                return std::unexpected(std::format(
                     "the shared store is this computer's, read-only in the machine: changing it for everyone "
-                    "needs a newer luban on the host (luban upgrade there); for yourself, run it without sudo"));
+                    "needs a newer {} on the host ({} there); for yourself, run it without sudo",
+                    owner::program(), owner::command("upgrade")));
             return std::unexpected(std::format(
                 "{} cannot be written{}", path.string(),
                 inside ? " -- inside a SubOS sandbox the xlings home is read-only; run this "

@@ -80,6 +80,7 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<NetworkEndpoints>());
     reg.register_capability(std::make_unique<ProbeUrl>());
     reg.register_capability(std::make_unique<UseVersion>());
+    reg.register_capability(std::make_unique<ScopeRestore>());
     reg.register_capability(std::make_unique<SystemStatus>());
     reg.register_capability(std::make_unique<ListIndexVersions>());
     // sub-OS + env (added 2026-04-26 per interface-api-v1-eval)
@@ -454,6 +455,31 @@ auto UseVersion::execute(Params params, EventStream& stream) -> Result {
     // Activation is a use site of the package's configuration (xpkg host_facts).
     if (rc == 0) xim::reconcile_host_facts({}, target, stream);
     return exit_result(rc);
+}
+
+auto ScopeRestore::spec() const -> CapabilitySpec {
+    return {
+        .name = "scope_restore",
+        .description = "Restore a SubOS's packages as a content generation, or a root generation's record, recorded them; its presentation is its owner's",
+        .inputSchema = R"JSON({"type":"object","properties":{"name":{"type":"string","description":"The SubOS"},"source":{"type":"string","enum":["content","record"]},"generation":{"type":"integer","minimum":1}},"required":["name","source","generation"]})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true,
+    };
+}
+
+auto ScopeRestore::execute(Params params, EventStream& stream) -> Result {
+    auto json = nlohmann::json::parse(params, nullptr, false);
+    const auto source = json.value("source", "");
+    const int generation = json.value("generation", 0);
+    if (!json.is_object() || (source != "content" && source != "record") || generation < 1) {
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+                               .message = "scope_restore takes a name, a source (content or record) and a generation of 1 or more",
+                               .recoverable = false});
+        return exit_result(2);
+    }
+    const auto name = json.value("name", "");
+    return exit_result(subos::restore_scope(name, source == "content" ? std::optional<int>{generation} : std::nullopt,
+                                            source == "record" ? std::optional<int>{generation} : std::nullopt, stream));
 }
 
 auto SystemStatus::spec() const -> CapabilitySpec {

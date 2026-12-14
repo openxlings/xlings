@@ -30,6 +30,35 @@ Layers import downward only: `modules/` never uses the frontend; nothing imports
 is chosen with `if constexpr`, so every build compiles every branch. These are build rules
 (`tools/lint_*.sh`), not conventions.
 
+## Terms and layers
+
+| Term | Meaning |
+|---|---|
+| Luban OS | the ecosystem and the system concept: environments, systems, machines, images, the desktop |
+| luban | the command of Luban OS that manages systems (`luban new`, `enter`, `run`, `rollback`, `export`, `boot`) |
+| base | Luban OS's foundation: the SubOS subsystem and its service, the platform layer, the host door, the shared libraries |
+| xlings | the general multi-version package manager, and `xlings subos`: a front end of base's SubOS service for views |
+
+A SubOS is an environment of three parts, each with one owner: its **content** (packages, versions,
+variables and their generations) is xlings'; its **view** (how the content appears to a process: the
+`overlay` of shims, or a root) is base's; a **system** (an environment of kind `rootfs`, its lifecycle
+and policy) is luban's.
+
+```text
+luban ----- package operations: interface A, a program it runs -----> xlings
+  |                                                                    |
+  +------------------------ links ------> base <------ links ----------+
+         SubOS service, kit, sessions, roots, carriers, platform, libraries
+```
+
+The SubOS service is the verbs of the subsystem (`luban.subos.service`): `xlings subos` and `luban`
+are two front ends of it, so an instance behaves the same whichever made it. The service asks the
+package manager for what only it can do (install, remove, select a version, restore a generation)
+through one port, `ContentPort`: xlings implements it in process, luban through interface A. A root is
+presented in process by the program that changed its content; an instance whose owner names a
+presenter (interface B) is the extension point left for views base does not know. Writers of one
+instance take its lock first.
+
 ## Data layout
 
 ```mermaid

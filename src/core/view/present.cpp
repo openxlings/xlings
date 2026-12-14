@@ -6,6 +6,7 @@ import mcpplibs.xpkg;
 import luban.platform;
 import luban.subos.home_view;
 import luban.subos.instance;
+import luban.subos.service.present;
 import xlings.core.xim.payload;
 import xlings.core.xim.index;
 import xlings.core.semver;
@@ -96,8 +97,13 @@ int current(const fs::path& scope_dir) {
     try { return std::stoi(*text); } catch (...) { return 0; }
 }
 
-std::expected<int, std::string> present(const fs::path& scope_dir, const nlohmann::json& table,
-                                        const Command& command) {
+namespace {
+
+// One generation: numbered, written, made what the scope is by `realize`, then kept and current.
+// `who` names the presenter in the failure.
+std::expected<int, std::string> commit_(const fs::path& scope_dir, const nlohmann::json& table,
+                                        const std::string& who,
+                                        const std::function<std::expected<void, std::string>(const nlohmann::json&)>& realize) {
     const auto dir = content_dir_(scope_dir);
     std::error_code ec;
     fs::create_directories(dir, ec);
@@ -112,11 +118,10 @@ std::expected<int, std::string> present(const fs::path& scope_dir, const nlohman
     } catch (const std::exception& e) {
         return std::unexpected(std::format("generation {} could not be written: {}", number, e.what()));
     }
-    const int rc = luban::platform::run_argv(command.argv);
-    if (rc != 0) {
+    if (auto realized = realize(generation); !realized) {
         fs::remove(next, ec);
-        return std::unexpected(std::format("the presenter of {} ({}) failed (exit {}); generation {} stays in effect",
-                                           scope_dir.string(), command.package, rc, number - 1));
+        return std::unexpected(std::format("the presenter of {} ({}) failed ({}); generation {} stays in effect",
+                                           scope_dir.string(), who, realized.error(), number - 1));
     }
     fs::rename(next, dir / std::format("{}.json", number), ec);
     if (ec) return std::unexpected(std::format("generation {} could not be kept: {}", number, ec.message()));
@@ -126,6 +131,25 @@ std::expected<int, std::string> present(const fs::path& scope_dir, const nlohman
         return std::unexpected(std::format("generation {} could not be made current: {}", number, e.what()));
     }
     return number;
+}
+
+}  // namespace
+
+std::expected<int, std::string> present(const fs::path& scope_dir, const nlohmann::json& table,
+                                        const Command& command) {
+    return commit_(scope_dir, table, command.package, [&](const nlohmann::json&) -> std::expected<void, std::string> {
+        const int rc = luban::platform::run_argv(command.argv);
+        if (rc != 0) return std::unexpected(std::format("exit {}", rc));
+        return {};
+    });
+}
+
+std::expected<int, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table) {
+    return commit_(scope_dir, table, "luban.subos.service", [&](const nlohmann::json& generation) -> std::expected<void, std::string> {
+        auto presented = luban::subos::service::present_root(scope_dir, generation);
+        if (!presented) return std::unexpected(presented.error());
+        return {};
+    });
 }
 
 }  // namespace xlings::view::present

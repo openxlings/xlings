@@ -4,6 +4,7 @@ module xlings.core.subos;
 import luban.subos.roles;
 import xlings.core.subos.root;
 import std;
+import xlings.core.owner_commands;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -209,7 +210,7 @@ int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args,
                                .message = std::format("the {} host machine failed (exit {}) without saying why",
                                                       b.carrier, answered),
                                .recoverable = true,
-                               .hint = diagnostics.empty() ? std::string("luban status")
+                               .hint = diagnostics.empty() ? owner::command("status")
                                                            : std::format("its output: {}", log.string())});
     }
     if (answered >= 0) return answered;
@@ -219,7 +220,7 @@ int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args,
         stream.emit(ErrorEvent{.code = ErrorCode::Internal,
                                .message = std::format("the {} host machine answered no result (exit {}){}{}", b.carrier,
                                                       rc, tail.empty() ? "" : ": ", tail),
-                               .recoverable = true, .hint = "luban status"});
+                               .recoverable = true, .hint = owner::command("status")});
     }
     return rc == 0 ? 1 : rc;
 }

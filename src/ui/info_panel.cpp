@@ -7,6 +7,7 @@
 module xlings.ui;
 
 import std;
+import xlings.core.owner_commands;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import xlings.core.palette;
@@ -375,7 +376,7 @@ void print_subos_entering(const std::string& name, const std::string& edition) {
     using namespace subos_ansi_;
     // An environment made from an edition says which, and where to look.
     const auto from = edition.empty() ? std::string{}
-                                      : std::format(" · {} · luban status {}", edition, name);
+                                      : std::format(" · {} · {}", edition, owner::command("status", name));
     std::println(stdout(), "{}  {} entering subos {}{}{}{}{}{}  (exit to leave){}",
                  magenta(), theme::icon::arrow, green(), bold(), name, reset(), magenta(), from, reset());
 }

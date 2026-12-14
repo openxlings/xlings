@@ -16,6 +16,7 @@ import std;
 import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
+import xlings.core.owner_commands;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.xpkg;
@@ -284,7 +285,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
             .message = std::format("the package index could not be fetched: no network ({})", down),
             .recoverable = true,
             .hint = system && *system
-                ? std::format("on the host: luban status {} --check (its network and proxy)", system)
+                ? std::format("on the host: {} (its network and proxy)", owner::command("status", system, " --check"))
                 : "check the network or the proxy (HTTPS_PROXY), or another mirror: xlings config --mirror CN",
         });
         return nullptr;

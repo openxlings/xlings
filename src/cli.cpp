@@ -4,6 +4,7 @@ import xlings.core.xim.lua_boundary;
 import luban.subos.door.worker;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.owner_commands;
 import xlings.core.view.vars;
 import xlings.core.view.isolation;
 import ftxui;
@@ -657,7 +658,7 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
             diag::emit({
                 .code    = "subos.no_broker",
                 .summary = "this computer's store is read-only here, and the host's luban has no broker for it",
-                .actions = { { "on the host, a newer luban", "luban upgrade" },
+                .actions = { { "on the host, a newer luban", owner::command("upgrade") },
                              { "for yourself, without sudo", "xlings" + line } },
                 .nothingChanged = true,
             });
@@ -865,11 +866,11 @@ int dispatch_(int argc, char* argv[]) {
         if (sub == "boot" || sub == "rollback" || sub == "export") {
             std::string rest;
             for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
-            std::vector<diag::Action> ways{{"with luban", sub == "boot" ? "luban boot" + rest
-                                                        : sub == "rollback" ? "luban rollback" + rest
-                                                        : std::string("luban export <name> <file> (.tar, .iso, .img, .qcow2, a directory)")}};
-            if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / "luban", ec))
-                ways.push_back({"install luban first", "xlings install luban"});
+            std::vector<diag::Action> ways{{"with luban", sub == "export"
+                                                ? owner::command("export", "<name> <file>", " (.tar, .iso, .img, .qcow2, a directory)")
+                                                : owner::command(sub, {}, rest)}};
+            if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / std::string(owner::program()), ec))
+                ways.push_back({"install luban first", "xlings install " + std::string(owner::program())});
             diag::emit({.code = "subos.luban_tier",
                         .summary = sub == "boot" ? "a machine's boot entries are Luban's"
                                    : sub == "rollback" ? "a root's generations are Luban's: it rolls a root back"

@@ -11,6 +11,7 @@ import xlings.core.xself.init;
 import xlings.core.xself.doctor;
 import luban.journal;
 import luban.platform;
+import xlings.compat.companions;
 import xlings.home.format;
 import xlings.core.home;
 import xlings.core.home_identity;
@@ -93,26 +94,14 @@ std::span<const home::format::Step> format_steps() {
              if (!ensure_home_layout(h)) return std::unexpected("the home's directories could not be made");
              return std::string("the home's directories and marker are this layout's");
          }},
-        // Stage-0 is luban-init (it was xlings itself under the name
-        // xlings-init): a machine booting `init=<home>/boot/xlings-init` boots
-        // the luban-init beside it from now on. xlings still hands the old
-        // name over (main.cpp), so this is the fast path, not the only one.
+        // Stage-0 is the program `luban-init` (it was xlings itself under the name xlings-init): a
+        // machine booting `init=<home>/boot/xlings-init` boots the stage-0 beside it from now on.
+        // xlings still hands the old name over, so this is the fast path, not the only one.
+        // The names and the date this step ends are src/compat/companions'.
         {"boot-stage0",
-         [](const fs::path& h) {
-             std::error_code ec;
-             const auto link = h / "boot" / "xlings-init";
-             if (!fs::is_symlink(link, ec) || !fs::exists(h / "bin" / "luban-init", ec)) return false;
-             return fs::read_symlink(link, ec).filename() != "luban-init";
-         },
+         [](const fs::path& h) { return compat::companions::v2026_12::boot_link_stale(h); },
          [](const fs::path& h) -> std::expected<std::string, std::string> {
-             std::error_code ec;
-             const auto link = h / "boot" / "xlings-init";
-             const auto staged = h / "boot" / ".xlings-init.new";
-             fs::remove(staged, ec);
-             fs::create_symlink("../bin/luban-init", staged, ec);
-             if (!ec) fs::rename(staged, link, ec);
-             if (ec) return std::unexpected("boot/xlings-init could not be pointed at luban-init: " + ec.message());
-             return std::string("boot/xlings-init is luban-init");
+             return compat::companions::v2026_12::repoint_boot_link(h);
          }},
         // A declaration names the version installed and active (§7.2); one
         // that names a version the store lacks while the view serves another

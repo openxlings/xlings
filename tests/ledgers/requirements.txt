@@ -1130,3 +1130,7 @@ XVGRAPH-GC-ROOT
 
 # a program starts with the versions it is bound to first on its PATH, whatever PATH its caller had or reset; a dependency that has libraries (linked) or that the scope has follow is not in it
 XVGRAPH-VIEW
+
+# a root is presented in process by the program that changed its content, from the content table's
+# generation; its owner file names no presenter and no program of another product is started
+PRESENT-IN-PROCESS

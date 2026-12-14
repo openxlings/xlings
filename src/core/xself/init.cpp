@@ -701,11 +701,12 @@ ShimSyncSummary sync_shim_tables() {
         ensure_home_layout(home);
         Config::reload_state();
     }
-    // Interface B (opensubos §6.2, §6.3): an instance whose owner names a presenter gets each
-    // change as a numbered generation of its content table, presented by the command an installed
-    // package declares for that name. A presenter that fails leaves the previous generation in
-    // effect, and the change fails. A project's scope is always overlay (its directory is not an
-    // instance of the home).
+    // An instance of the home gets each change as a numbered generation of its content table. A
+    // root's is presented in process by the subsystem's presenter (opensubos §6.2; design
+    // 2026-12-14 D94); an instance whose owner names a presenter (interface B, the extension point)
+    // by the command an installed package declares for that name. A presenter that fails leaves the
+    // previous generation in effect, and the change fails. A project's scope is always overlay (its
+    // directory is not an instance of the home), and so is a view's.
     if (const auto dir = Config::xvm_artifact_subos_dir();
         (dir != Config::global_subos_dir() || Config::global_workspace_observed())
         && dir.parent_path() == luban::subos::HomeView{Config::paths().homeDir}.subos_root()) {
@@ -717,48 +718,50 @@ ShimSyncSummary sync_shim_tables() {
             log::error("{}", summary.root_error);
             return summary;
         }
-        // A root is presented by its owner: one that names no presenter is not changed here.
         auto kind = subos_root::read_kind(home, name);
         if (!kind) {
             summary.root_error = std::format("subos '{}' was not presented: {}", name, kind.error());
             log::error("{}", summary.root_error);
             return summary;
         }
-        if (*presenter == view::present::kOverlay && *kind == luban::subos::roles::Kind::Rootfs) {
-            summary.root_error = std::format(
-                "subos '{}' is a root and names no presenter: its owner names one as `presenter` in {}",
-                name, luban::subos::HomeView{home}.instance_file(name).string());
-            log::error("{}", summary.root_error);
-            return summary;
-        }
-        if (*presenter != view::present::kOverlay) {
+        const bool inProcess = *presenter == view::present::kOverlay && *kind == luban::subos::roles::Kind::Rootfs;
+        if (inProcess || *presenter != view::present::kOverlay) {
             luban::journal::Timed presentTimed("present " + name, std::format("presenting '{}'", name));
-            auto command = view::present::command_of(home, *presenter, dir);
-            if (!command && view::present::current(dir) == 0) {
-                // Never presented, and its presenter not installed yet: an edition that brings its
-                // presenter among its packages is presented once that package is in (the making's
-                // last step presents it, and says so when it still cannot).
-                log::debug("subos '{}': not presented yet ({})", name, command.error());
-            } else {
-                if (!command) {
+            std::optional<view::present::Command> command;
+            bool due = true;
+            if (!inProcess) {
+                auto named = view::present::command_of(home, *presenter, dir);
+                if (!named && view::present::current(dir) == 0) {
+                    // Never presented, and its presenter not installed yet: an instance that brings its
+                    // presenter among its packages is presented once that package is in (the making's
+                    // last step presents it, and says so when it still cannot).
+                    log::debug("subos '{}': not presented yet ({})", name, named.error());
+                    due = false;
+                } else if (!named) {
                     summary.root_error = std::format("subos '{}' was not presented by '{}': {}", name, *presenter,
-                                                     command.error());
+                                                     named.error());
                     log::error("{}", summary.root_error);
                     return summary;
+                } else {
+                    command = std::move(*named);
                 }
-                auto table = view::content::table(home, name, dir, *presenter);
+            }
+            if (due) {
+                auto table = view::content::table(home, name, dir, inProcess ? std::string("rootfs") : *presenter);
                 if (!table) {
                     summary.root_error = std::format("subos '{}' was not presented: {}", name, table.error());
                     log::error("{}", summary.root_error);
                     return summary;
                 }
-                auto generation = view::present::present(dir, *table, *command);
+                auto generation = inProcess ? view::present::present_root(dir, *table)
+                                            : view::present::present(dir, *table, *command);
                 if (!generation) {
                     summary.root_error = generation.error();
                     log::error("{}", summary.root_error);
                     return summary;
                 }
-                log::debug("subos '{}': generation {} presented by {}", name, *generation, command->package);
+                log::debug("subos '{}': generation {} presented by {}", name, *generation,
+                           command ? command->package : std::string("the subsystem"));
                 // The presenter keeps the newest generations; what only the pruned ones held is
                 // released now (design part 3 §7.1).
                 (void)xim::retention::release();

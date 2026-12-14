@@ -1,11 +1,24 @@
 # AGENTS.md
 
 `xlings` is a package manager with OS-like SubOS isolation: one static binary,
-C++23 modules, Linux / macOS / Windows. **Luban OS** (environments, machines, images; the `luban` CLI,
-the Luban OS app, the xdesk desktop) runs on it and lives in its own repositories under `luban-os/`
-(luban, base, hal, xdesk): xlings keeps no Luban code, test or CI (design
-`2026-12-11-ecosystem-unified-design.md`, supplement three).
-Design records live in `.agents/docs/`; user docs in `docs/` (en, mirror in `docs/zh/`).
+C++23 modules, Linux / macOS / Windows. Design records live in `.agents/docs/`; user docs in `docs/`
+(en, mirror in `docs/zh/`).
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| **Luban OS** | the ecosystem and the system concept: environments, systems, machines, images, the desktop (`luban-os/`) |
+| **luban** | the command of Luban OS that manages systems: `luban new`, `enter`, `run`, `rollback`, `export`, `boot` (`luban-os/luban`) |
+| **base** | Luban OS's foundation (`luban-os/base`, modules `luban.*`): the SubOS subsystem with its service, the platform layer, the host door, the shared libraries. It stands alone |
+| **xlings** | the general multi-version package manager, and `xlings subos`, a front end of base's SubOS service for views. Luban OS's package manager; it keeps no Luban code, test or CI |
+| **content** | an environment's packages, versions and variables, with their generations. Owned by xlings |
+| **view** | how content appears to a process: `overlay`, or a root. Its format and executors are base's |
+| **system** | an environment of kind `rootfs`, its lifecycle and policy. Owned by luban |
+
+Dependencies point down: luban runs xlings (interface A) and links base; xlings links base; base links
+neither. xlings' functional code never names a program of luban (`tools/lint_no_owner_names.sh`).
+(Design `2026-12-14-subos-service-and-layering-design.md`.)
 
 ## Layout and layers
 

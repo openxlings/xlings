@@ -4,6 +4,7 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.owner_commands;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home.prefix_domain;
@@ -461,8 +462,9 @@ std::optional<int> run_domain_operation_(const std::string& name,
 int luban_tier_(EventStream&, std::string what, std::string command) {
     std::vector<diag::Action> ways{{"with luban", command}};
     std::error_code ec;
-    if (!fs::exists(home_dir_() / "bin" / "luban", ec) && !Config::versions().contains("luban"))
-        ways.push_back({"install luban first", "xlings install luban"});
+    const std::string program(owner::program());
+    if (!fs::exists(home_dir_() / "bin" / program, ec) && !Config::versions().contains(program))
+        ways.push_back({"install luban first", "xlings install " + program});
     diag::emit({.code = "subos.luban_tier", .summary = std::move(what), .actions = std::move(ways)});
     return 1;
 }
@@ -500,7 +502,16 @@ int run_restore_(int argc, char* argv[], EventStream& stream, const std::functio
         usageError("usage: xlings subos __restore <name> --content <generation> | --record <generation>");
         return 2;
     }
-    std::vector<std::string> routed(argv + 1, argv + argc);
+    return restore_scope(name, content, record, stream);
+}
+
+int restore_scope(const std::string& name, std::optional<int> content, std::optional<int> record, EventStream& stream) {
+    if (content.has_value() == record.has_value()) {
+        error_(stream, "restore_scope takes a content generation or a root generation's record, one of them");
+        return 2;
+    }
+    const std::vector<std::string> routed{"subos", "__restore", name, content ? "--content" : "--record",
+                                          std::to_string(content ? *content : *record)};
     if (auto result = run_domain_operation_(name, routed, stream)) return *result;
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
     const auto dir = luban::subos::HomeView{home_dir_()}.instance(name);
@@ -590,13 +601,12 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
         rootfs = rootfs || declared->rootfs;
     }
     if (!rootfs) return 0;
-    // A root is its owner's: its owner file says it is one and names who presents it
-    // (convergence design §5.4). Without that, this is not a root xlings can make.
+    // A root is its owner's: its owner file says it is one (convergence design §5.4). Without that,
+    // this is not a root xlings can make.
     const auto kind = luban::subos::root::read_kind(home, name);
-    auto presenter = view::present::presenter_of(home, name);
-    if (!kind || !presenter || *kind != luban::subos::roles::Kind::Rootfs || *presenter == view::present::kOverlay)
+    if (!kind || *kind != luban::subos::roles::Kind::Rootfs)
         return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
-                           std::format("luban new {}{}", name, from.empty() ? std::string{} : " --edition " + from));
+                           owner::command("new", name, from.empty() ? std::string{} : " --edition " + from));
     if (declared && (!declared->init.empty() || !declared->abi.empty() || !declared->boot.empty())) {
         const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto j = read_json_(file);
