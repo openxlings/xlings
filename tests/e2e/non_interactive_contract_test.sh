@@ -48,9 +48,10 @@ XLINGS_BIN="$(find_xlings_bin)"
 # stdin is closed for every run: a command that reads it here is a command
 # that would have hung.
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && timeout 30 env -i HOME="$HOME" PATH=/usr/bin:/bin \
       XLINGS_HOME="$HOME_DIR" XLINGS_ACTIVE_SUBOS=default \
-      "$XLINGS_BIN" "$@" </dev/null )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" </dev/null )
 }
 
 # The same, wrapped in a pseudo-terminal. This is the case the old TTY gate

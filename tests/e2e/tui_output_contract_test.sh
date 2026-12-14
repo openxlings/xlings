@@ -57,9 +57,10 @@ PKG="widthfixture-with-a-deliberately-long-name"
 
 RUN() {
   local width="$1"; shift
+  xlings_args_ "$@"
   ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
       XLINGS_HOME="$HOME_DIR" XLINGS_TERM_WIDTH="$width" \
-      "$XLINGS_BIN" "$@" )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 mkdir -p "$BIN_DIR"

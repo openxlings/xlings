@@ -1161,6 +1161,28 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         }
 
         if (here.empty()) {
+            // A closed environment takes nothing from the shell's: a name the home has and this environment does
+            // not declare is told with the two ways to declare it (design 2026-12-15 D121).
+            if (Config::has_project_config() && Config::project_base().kind == view::Base::Kind::None) {
+                auto elsewhere = get_all_versions(db, program_name);
+                if (!elsewhere.empty()) {
+                    version_order::sort_desc(elsewhere);
+                    std::string coordinate = program_name;
+                    if (auto owner = recorded_owner(db, program_name, elsewhere.front())) {
+                        coordinate = owner->canonical().substr(0, owner->canonical().rfind('@'));
+                        if (coordinate.starts_with("xim:")) coordinate.erase(0, 4);   // the default index is not spelled
+                    }
+                    diag::emit({
+                        .code    = "scope.not_in_environment",
+                        .summary = std::format("{} is not declared by this environment, and it takes nothing from the shell's", program_name),
+                        .source  = Config::display_path(Config::project_manifest_path()),
+                        .facts   = { diag::candidates("found in the home", elsewhere, 2) },
+                        .actions = { { "declare it in this environment", std::format("xlings install {}", coordinate) },
+                                     { "or in the shell's home environment", std::format("xlings install -g {}", coordinate) } },
+                    });
+                    return 1;
+                }
+            }
             // Nothing in this scope claims this name -- not active, not even
             // opted into `installed[]`. So the file on PATH is here for some
             // OTHER scope's sake: a project declared it, and a project's own

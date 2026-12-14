@@ -43,9 +43,10 @@ XLINGS_BIN="$(find_xlings_bin)"
 # a case that silently landed in another subos would pass for the wrong reason.
 RUN() {
   local subos="$1"; shift
+  xlings_args_ "$@"
   ( cd /tmp && timeout 120 env -i HOME="$HOME" PATH=/usr/bin:/bin \
       XLINGS_HOME="$HOME_DIR" XLINGS_ACTIVE_SUBOS="$subos" \
-      "$XLINGS_BIN" "$@" </dev/null )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" </dev/null )
 }
 
 rc_of() {

@@ -89,7 +89,7 @@ select_policy_package_(const std::string& ref, bool upgrade) {
     if (!dir || upgrade) {
         log::info("installing the policy package {}...", ref);
         const auto rc = luban::platform::run_argv({luban::platform::get_executable_path().string(),
-                                            "install", ref, "-y"});
+                                            "install", ref, "-y", "--no-declare"});   // a policy payload is no one's declaration
         if (rc != 0)
             return std::unexpected(std::pair{rc, std::format("could not install {} (exit {})", ref, rc)});
         dir = newest();
@@ -469,7 +469,7 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
                 / (from.substr(0, colon) + "-x-" + from.substr(colon + 1, at - colon - 1)) / from.substr(at + 1);
             auto sha = luban::sha256::hex_file(dir / "policy.json");
             if (!sha && fix) {
-                (void)luban::platform::run_argv({luban::platform::get_executable_path().string(), "install", from, "-y"});
+                (void)luban::platform::run_argv({luban::platform::get_executable_path().string(), "install", from, "-y", "--no-declare"});
                 sha = luban::sha256::hex_file(dir / "policy.json");
             }
             if (!sha)

@@ -100,17 +100,17 @@ Manage SubOS environments
 
 Effect: `irreversible`; scope: `home`
 
-## `xlings subos new <name>`
+## `xlings subos new [name]`
 
-Create a SubOS
+Create a SubOS, or with --project a project's xlings.toml
 
 Effect: `reversible`; scope: `home`
 
-Options: `--sandbox [PRESET]` — Declare its isolation once: dev (default), private or locked; `--storage <MODE>` — shared, tmpfs or image; `--image-size <SIZE>` — Image size; `--from <SOURCE>` — Fork source; `--runtime <SPEC>` — Runtime binding, e.g. glibc@2.44; `--rootfs` — A root, with --owner: its owner declares it; `--owner <JSON>` — The instance's owner file, as its owner wrote it; placed where the instance lives before its template's packages; `--proxy <URL>` — Its network goes only through this SOCKS5h proxy, from the first entry; `--domain <HOME>` — Build a rootfs at this logical home prefix in an owned namespace; `--domain-if-possible <HOME>` — As --domain where this host can build in a private namespace; otherwise in this home's prefix, said once; `--carrier <NAME>` — Where it runs: local, wsl2 (Windows) or vz (macOS); default chosen by what it is; `--abi <ABI>` — native (this machine's programs) or linux; `--dry-run` — With --from: what it would be made of (each layer, its index, its manifest), nothing made; `--offline-from <DIR>` — Payloads and an index to make it from first (DIR/payloads, DIR/index): no network for what they hold
+Options: `--project [DIR]` — Make this directory (or DIR) a project: write its xlings.toml; `--sandbox [PRESET]` — Declare its isolation once: dev (default), private or locked; `--storage <MODE>` — shared, tmpfs or image; `--image-size <SIZE>` — Image size; `--from <SOURCE>` — Fork source; `--runtime <SPEC>` — Runtime binding, e.g. glibc@2.44; `--rootfs` — A root, with --owner: its owner declares it; `--owner <JSON>` — The instance's owner file, as its owner wrote it; placed where the instance lives before its template's packages; `--proxy <URL>` — Its network goes only through this SOCKS5h proxy, from the first entry; `--domain <HOME>` — Build a rootfs at this logical home prefix in an owned namespace; `--domain-if-possible <HOME>` — As --domain where this host can build in a private namespace; otherwise in this home's prefix, said once; `--carrier <NAME>` — Where it runs: local, wsl2 (Windows) or vz (macOS); default chosen by what it is; `--abi <ABI>` — native (this machine's programs) or linux; `--dry-run` — With --from: what it would be made of (each layer, its index, its manifest), nothing made; `--offline-from <DIR>` — Payloads and an index to make it from first (DIR/payloads, DIR/index): no network for what they hold
 
 ## `xlings subos use [name]`
 
-Enter a SubOS
+Enter a SubOS, or in a project its environment
 
 Effect: `external`; scope: `subos`
 

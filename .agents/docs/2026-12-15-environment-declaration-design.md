@@ -502,8 +502,13 @@ DC2、DC7、DC8、DC11 ─► DC12 ─► RV        DE3 ─► RV
 | DC0 | 进行中 | `docs/specs/xlings-toml.md` 与 opensubos 的声明一章已改写（阶段 A）；`xlings-lock.md`、`diagnostics.md`、`interface-ndjson-v1.md`、`operation-journal.md` 随各自的任务 |
 | DC1、DC2、DC3 | 完成（阶段 A） | 读取器、`env` 一个词、`[policy]` 并入；base 的 kit 增 `net`、`mounts`、`preset`、`grants`、`no_degrade`（base PR #4）；`env.grant_not_allowed`；`scope.base_not_overlay` 退役 |
 | DC4、DC5、DC6 | 完成（阶段 B） | 约束与 `xlings.lock`；保留格式的写入器；`install`、`remove` 写声明与 `--no-declare`、`--locked`；`update <包>` 在约束内移动；作用域句式与 `declared`、`lock` 字段。与设计的差异：`doctor` 修复的子进程安装带 `--no-declare`（修复不改意图）；二进制 `install` 之外的库 `install::apply` 不写声明（XL-8）；`inspect_binding_state` 的 INV-1 按约束解析声明的值 |
-| DC7 到 DC12 | 未开始 | |
-| DE1 到 DE3 | 未开始 | 第二阶段 |
+| DC7 | 完成（阶段 C） | §5.13 的码都有码表行、触发它们的场景与每条出路的运行（`test_diag_actions`）；`scope.declaration_pending` 沿用 `[envs]`、`[policy]` 的判断，`[dependencies]` 的改动由 `xvm.pinned_version_missing` 说出（版本没有装）。`not_in_environment` 随 DC10 |
+| DC8 | 完成（阶段 C） | `declaration`、`lock`、`resolution` 三行（路径取展示的形式；`resolution` 不带 `candidates`，约束不满足时由 `xvm.constraint_unsatisfied` 给候选）；`self log` 的列表标出写过声明的操作、`--json` 带 `declared`，`self log <trace>` 逐行显示；`list` 的 `declared`、`info` 的 `from` 对约束值同样成立（有效工作区把约束解析为已安装的版本）；`subos info` 在项目里增一行 `environment` |
+| DC9 | 完成（阶段 C） | profile 升到版本 15：`(名)` 是看得到宿主文件的环境，`[名]` 是沙箱，标签 `xsubos:` 取消；旧形式仍算已标识；bash、fish、PowerShell 同改；`subos_shell_level_test.sh` 加沙箱与旧形式的断言。`[luban]`、`<luban>` 由 luban 提供，不在本仓库 |
+| DC10 | 完成（阶段 D） | `info` 的 `from` 对环境之外给出的程序标 `(ambient)`；`XLINGS_CLOSED=1`、声明了 `[policy]`、进入的项目环境关闭回退，未声明而 home 有的程序是 `scope.not_in_environment`（facts 写 home 里的版本，两条出路 `xlings install <包>`、`xlings install -g <包>`），码表行与出路由 `test_diag_actions` 运行 |
+| DC11 | 完成（阶段 D） | 在项目里 `subos use` 不带名字进入项目环境：PATH 以项目的 `bin` 为先、`XLINGS_CLOSED=1`、`XLINGS_ENTERED` 与 `XLINGS_ENTERED_DIR` 给 profile 标识与 `XLINGS_BIN`（该机制已核对，V69）；`subos info` 在项目里一行 `environment`，空项目也成立；`subos new --project [目录]` 写出 `xlings.toml`（O1 的答案：不新增顶层命令，已是项目的目录拒绝） |
+| DC12 | 完成（阶段 D） | 根 sheet 增"环境与 `xlings.toml`"一节（100 行）与最后的文档地址；install、remove、update、info、list、self、subos use、subos new 的 sheet；`docs/04-projects.md`、`10-subos.md`（en、zh）；`docs/generated/` 重新生成；台账 `PROFILE-PROMPT-MARK`。与设计的差异：命令里 `install` 的参数是 `xlings subos new --project`，不是另起命令 |
+| DE1 到 DE3 | 未做 | 第二阶段（环境作依赖、并列文件、`subos pack`）未实现；`[dependencies]` 里的 `path` 仍被读出并说明"尚未读取" |
 | RV | 未开始 | |
 
 ## 附录 A：多角度检查

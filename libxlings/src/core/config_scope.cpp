@@ -353,6 +353,24 @@ void Config::load_project_config_() {
     return instance_().projectSubosName_;
 }
 
+namespace {
+
+// A declaration's value names the version it selects: `^16` is the highest installed version that meets it,
+// `1.0.0` is the record kept as `fixture:1.0.0` (design 2026-12-15 D116). What nothing installed meets stays as
+// written, so a declared version that is not installed is told as that.
+xvm::Workspace selecting_(xvm::Workspace ws) {
+    std::optional<xvm::VersionDB> db;
+    for (auto& [program, value] : ws) {
+        if (value.empty()) continue;
+        if (const auto info = Config::find_vinfo(program); !info || info->versions.contains(value)) continue;
+        if (!db) db = Config::versions();
+        if (const auto chosen = xvm::match_version(*db, program, value); !chosen.empty()) value = chosen;
+    }
+    return ws;
+}
+
+}  // namespace
+
 [[nodiscard]] xvm::Workspace Config::effective_workspace() {
     auto& self = instance_();
     self.ensure_global_workspace_();
@@ -367,13 +385,13 @@ void Config::load_project_config_() {
         // The environment's selections, its declaration over them (XT-3, XT-5).
         const auto env = self.environment_layer_();
         if (!env) return self.globalWorkspace_;
-        return merged_workspace(self.globalWorkspace_, self.environment_declaration_(env->dir).workspace, {},
-                                ProjectSubosMode::Anonymous);
+        return selecting_(merged_workspace(self.globalWorkspace_, self.environment_declaration_(env->dir).workspace, {},
+                                           ProjectSubosMode::Anonymous));
     }
-    return merged_workspace(self.project_base_layer_(),
-                            self.projectWorkspace_,
-                            self.projectSubosWorkspace_,
-                            self.projectSubosMode_);
+    return selecting_(merged_workspace(self.project_base_layer_(),
+                                       self.projectWorkspace_,
+                                       self.projectSubosWorkspace_,
+                                       self.projectSubosMode_));
 }
 
 [[nodiscard]] Config::VersionOrigin Config::version_origin(const std::string& target) {
@@ -419,10 +437,10 @@ void Config::load_project_config_() {
         // install` here installs the project's, not the base's.
         if (const auto env = self.environment_layer_()) {
             if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
-                return { display_path(d.file) + "  ->  [dependencies] " + target, false };
+                return { display_path(d.file) + "  ->  [dependencies] " + target, false, {}, true };
         }
         if (claims(self.project_base_layer_()))
-            return { display_path(self.environment_layer_()->dir / ".xlings.json"), false };
+            return { display_path(self.environment_layer_()->dir / ".xlings.json"), false, {}, true };
         return {};
     } else if (const auto env = self.environment_layer_()) {
         // The environment's declaration: a bare `xlings install` outside a project installs it.
@@ -437,7 +455,7 @@ void Config::load_project_config_() {
         // Reachable WITH a project config present: the project may declare
         // other packages and say nothing about this one. That is why the flag
         // below cannot be `hasProjectConfig_`.
-        return { display_path(self.paths_.subosDir / ".xlings.json"), false };
+        return { display_path(self.paths_.subosDir / ".xlings.json"), false, {}, self.acts_on_project_() };
     }
     return {};
 }

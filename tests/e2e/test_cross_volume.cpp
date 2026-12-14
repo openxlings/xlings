@@ -88,7 +88,7 @@ E2E CrossVolume__AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage{"CrossVol
     };
 
     // #755: this install stopped with "cannot create derived link".
-    const auto install = in_project({"install", "probe@1.0.0", "-y"});
+    const auto install = in_project({"install", "probe@1.0.0", "-y", "--no-declare"});
     expect(fatal(eq(install.exit_code, 0))) << install.transcript();
     const auto record = hc::read_json(subos / ".placed-files.json");
     for (const auto& dst : placed) {
@@ -102,7 +102,7 @@ E2E CrossVolume__AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage{"CrossVol
     expect(!static_cast<bool>(hc::has(doctor.transcript(), "not the link xlings placed"))) << doctor.transcript();
 
     // Another version, then `use` both ways: the copies follow.
-    const auto second = in_project({"install", "probe@2.0.0", "-y"});
+    const auto second = in_project({"install", "probe@2.0.0", "-y", "--no-declare"});
     expect(fatal(eq(second.exit_code, 0))) << second.transcript();
     for (const auto* version : {"2.0.0", "1.0.0"}) {
         const auto use = in_project({"use", "probe", version});

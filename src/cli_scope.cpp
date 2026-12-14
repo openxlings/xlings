@@ -265,12 +265,14 @@ std::string read_text_(const fs::path& file) {
 }
 
 // The file as a person reads it in a line: a project's relative to its root, an environment's to the home.
-std::string shown_(const Declaring& d) {
-    if (d.project) return d.file.filename().string();
-    std::error_code ec;
-    const auto rel = d.file.lexically_normal().lexically_relative(Config::paths().homeDir.lexically_normal());
-    return rel.empty() || *rel.begin() == ".." ? d.file.string() : rel.generic_string();
+// A file of the environment as a person is told it: a project's by its name, a home environment's under the home.
+std::string shown_file_(const Declaring& d, const fs::path& file) {
+    if (d.project) return file.filename().string();
+    const auto rel = file.lexically_normal().lexically_relative(Config::paths().homeDir.lexically_normal());
+    return rel.empty() || *rel.begin() == ".." ? file.string() : rel.generic_string();
 }
+
+std::string shown_(const Declaring& d) { return shown_file_(d, d.file); }
 
 nlohmann::json scope_json_(const Declaring& d) {
     return {{"kind", d.project ? "project" : "subos"}, {"name", d.name}, {"label", d.label}};
@@ -452,13 +454,14 @@ int declaration_writable_(const Declaring& d, std::span<const std::string> targe
     return -1;
 }
 
-std::map<std::string, std::string> lock_pins_(const Declaring& d, std::string_view unpin) {
+// The versions the lock keeps, but for the packages in `moving`: an update, or a package named with a constraint
+// of its own, moves it and what only it needs.
+std::map<std::string, std::string> lock_pins_(const Declaring& d, std::span<const std::string> moving) {
     if (!d.active) return {};
     auto lock = view::lock::read(d.lock);
     if (!lock) return {};
-    // An update moves a package and what only it needs: those versions are not kept.
-    if (!unpin.empty()) {
-        const auto gone = view::lock::normalize(unpin);
+    for (const auto& name : moving) {
+        const auto gone = view::lock::normalize(name);
         std::erase_if(lock->rows, [&](const view::lock::Row& r) {
             return view::lock::normalize(r.id) == gone
                 || (r.dependency_of.size() == 1 && view::lock::normalize(r.dependency_of.front()) == gone);
@@ -467,9 +470,22 @@ std::map<std::string, std::string> lock_pins_(const Declaring& d, std::string_vi
     return view::lock::pins(*lock, d.platform);
 }
 
+// The key a package is declared under when it is named without its index: the one entry of that name, of
+// whichever index; none or several leave the default index's key.
+Key declared_key_(const Declaring& d, const Spelled& spelled) {
+    const auto plain = key_of_(spelled.ns, spelled.name);
+    if (!spelled.ns.empty()) return plain;
+    std::vector<std::string> keys;
+    for (const auto& declared : declared_in_(d, d.platform)) {
+        const auto colon = declared.key.find(':');
+        if ((colon == std::string::npos ? declared.key : declared.key.substr(colon + 1)) == spelled.name) keys.push_back(declared.key);
+    }
+    return keys.size() == 1 ? Key{keys.front(), {}} : plain;
+}
+
 std::optional<std::string> declared_constraint_(const Declaring& d, std::string_view package) {
     const auto spelled = spelled_(package);
-    const auto want = view::lock::normalize(key_of_(spelled.ns, spelled.name).spelling);
+    const auto want = view::lock::normalize(declared_key_(d, spelled).spelling);
     for (const auto& declared : declared_in_(d, d.platform))
         if (view::lock::normalize(declared.key) == want && !declared.constraint.empty()) return declared.constraint;
     return std::nullopt;
@@ -521,7 +537,7 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
         // The file a command wrote is an operation's line: what changed, from what, to what (design 2026-12-15 D129).
         for (const auto& e : entries)
             if (e.value("change", "") != "none")
-                luban::journal::ops::event("declaration", {{"file", Config::display_path(d.file)}, {"scope", d.label},
+                luban::journal::ops::event("declaration", {{"file", shown_(d)}, {"scope", d.label},
                                                            {"change", e.value("change", "")}, {"key", e.value("key", "")},
                                                            {"before", e.value("before", "")}, {"after", e.value("value", "")},
                                                            {"sha256_before", luban::sha256::hex(was)}, {"sha256_after", luban::sha256::hex(text)}});
@@ -557,7 +573,7 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
     }
     if (*wrote) {
         record["lock"] = {{"file", d.lock.filename().string()}, {"added", delta.added}, {"removed", delta.removed}, {"changed", delta.changed}};
-        luban::journal::ops::event("lock", {{"file", Config::display_path(d.lock)}, {"added", delta.added}, {"removed", delta.removed},
+        luban::journal::ops::event("lock", {{"file", shown_file_(d, d.lock)}, {"added", delta.added}, {"removed", delta.removed},
                                             {"changed", delta.changed}, {"reason", edit_declaration ? "install" : "install-from-declaration"}});
         // The lock is made once, and the file is to be committed with the declaration (Diagnostics: a Note).
         if (!lockExisted && d.project)
@@ -585,7 +601,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
     nlohmann::json record{{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}};
     if (!d.active) return record;
     const auto spelled = spelled_(package);
-    const auto key = key_of_(spelled.ns, spelled.name);
+    const auto key = declared_key_(d, spelled);
     const auto text = read_text_(d.file);
     if (text.empty()) return record;
     auto edited = view::edit::apply(text, {.kind = view::edit::Change::Kind::Remove, .key = key.spelling, .aliases = key.aliases});
@@ -600,7 +616,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
         *rc = refuse_write_(d, e.what(), {}, true);
         return nullptr;
     }
-    luban::journal::ops::event("declaration", {{"file", Config::display_path(d.file)}, {"scope", d.label}, {"change", "remove"},
+    luban::journal::ops::event("declaration", {{"file", shown_(d)}, {"scope", d.label}, {"change", "remove"},
                                                {"key", key.spelling}, {"before", edited->outcome.before}, {"after", ""},
                                                {"sha256_before", luban::sha256::hex(text)}, {"sha256_after", luban::sha256::hex(edited->text)}});
     record["declared"] = nlohmann::json::array({{{"file", shown_(d)}, {"key", key.spelling}, {"value", edited->outcome.before},
@@ -613,7 +629,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
     const auto delta = view::lock::diff(before, *lock);
     if (const auto wrote = view::lock::write(d.lock, *lock); wrote && *wrote) {
         record["lock"] = {{"file", d.lock.filename().string()}, {"added", delta.added}, {"removed", delta.removed}, {"changed", delta.changed}};
-        luban::journal::ops::event("lock", {{"file", Config::display_path(d.lock)}, {"added", delta.added}, {"removed", delta.removed},
+        luban::journal::ops::event("lock", {{"file", shown_file_(d, d.lock)}, {"added", delta.added}, {"removed", delta.removed},
                                             {"changed", delta.changed}, {"reason", "remove"}});
         if (verbose) ui::print_note(std::format("locked in {} -{}", d.lock.filename().string(), delta.removed));
     }
@@ -689,7 +705,15 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         for (auto& t : asked)
             if (spelled_(t).constraint.empty())
                 if (const auto declared = declared_constraint_(d, t)) t += "@" + *declared;
-    set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, unpin) : std::map<std::string, std::string>{});
+    // A package named with a constraint is asked for afresh: the lock does not keep it where it is.
+    std::vector<std::string> moving;
+    if (!unpin.empty()) moving.emplace_back(unpin);
+    for (const auto& t : targets) {
+        const auto spelled = spelled_(t);
+        if (edit_declaration && view::valid_constraint(spelled.constraint))
+            moving.push_back(spelled.ns.empty() ? spelled.name : spelled.ns + ":" + spelled.name);
+    }
+    set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, moving) : std::map<std::string, std::string>{});
     if (d.active && edit_declaration) {
         // What each package will be declared as: a constraint typed after `@`; else whatever the install resolves.
         std::map<std::string, std::string> pending;

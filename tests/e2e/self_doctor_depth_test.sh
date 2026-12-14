@@ -91,12 +91,13 @@ audited_payloads() {
 
 RUN() {
   local doctor_home="${DOCTOR_HOME_OVERRIDE:-$HOME_DIR}"
+  xlings_args_ "$@"
   ( cd /tmp && exec env -i HOME="$HOME" \
       PATH="$RECORDER_DIR:/usr/bin:/bin" \
       XLINGS_HOME="$doctor_home" \
       DOCTOR_GETENT_TRACE="$GETENT_TRACE" \
       DOCTOR_OUTPUT_FILE="$OUT_FILE" \
-      "$XLINGS_BIN" "$@" )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 # Observe real descendants through /proc. The old coordinate probe launches

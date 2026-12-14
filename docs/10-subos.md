@@ -67,6 +67,10 @@ the file named (`xvm.pinned_by_declaration`; `xlings install <package>@<version>
 The file holds `[subos]`, `[dependencies]`, `[policy]`, `[runners]` and `[bindings]`; a table of
 the home or of a project (`[xlings]`, `[envs]`) is refused with where it goes. See the [`xlings.toml` specification](specs/xlings-toml.md).
 
+A shell entered with `subos use` says so before its prompt, and the shape says which view it has: `(py312)` for an
+environment that shows the host's files, `[work]` for a sandbox with a view of its own. The mark needs the shell profile
+(`xlings self init`), and it is the same with `NO_COLOR`.
+
 ## Sessions: one instance, many commands
 
 Every `exec` starts the sandbox anew. To let several commands share one `/tmp`

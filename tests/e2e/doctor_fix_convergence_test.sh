@@ -40,7 +40,8 @@ cleanup
 XLINGS_BIN="$(find_xlings_bin)"
 
 RUN() {
-  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" )
+  xlings_args_ "$@"
+  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 issue_count() { RUN self doctor 2>&1 | grep -c '✗' || true; }

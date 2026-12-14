@@ -33,6 +33,8 @@ xlings self config
 - `init --home <dir>` initializes a directory and selects it as the user's home; `--force` replaces a home
   already selected and moves nothing.
 - `update --user` installs into this home even when xlings is a system package's.
+- `log` marks an operation that wrote an environment's `xlings.toml` or `xlings.lock` (`[declared xlings.toml]`,
+  `declared` in `--json`); `log <trace>` shows each entry written, the lock change and what was resolved.
 - `log --bundle [file]` writes an operation and its side files in one file, the home's paths and the user's
   name taken out; `log --subos <name>` selects the latest operation on that SubOS.
 - `update` downloads and installs the newest xlings; it says the index and xlings in one line each, and

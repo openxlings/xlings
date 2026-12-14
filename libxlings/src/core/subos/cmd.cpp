@@ -6,6 +6,7 @@ import xlings.core.home.prefix_domain;
 import std;
 import xlings.core.owner_commands;
 import xlings.core.view.envs;
+import xlings.core.view.scope;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -300,7 +301,7 @@ void update_current_symlink_(EventStream& stream,
 // via proot fs-isolation, with sandbox-private $HOME / /tmp / /etc and
 // host-shared ~/.xlings / /usr / /lib*. Real user identity (no fake
 // root). Shell is whatever $SHELL is. Prompt switches from
-// `[xsubos:<name>]` to `<xsubos:<name>>` to signal sandbox mode.
+// `(<name>)` to `[<name>]` to signal sandbox mode.
 //
 // Helpers here:
 //   - sandbox::init_sandbox_dirs_ — lazy-init the per-subos
@@ -704,6 +705,57 @@ std::optional<SubosInfo> info(const std::string& name) {
                      counts.commands, counts.packages};
 }
 
+// A project's declaration, begun: the directory is a project once the file is there (design 2026-12-15 O1).
+int new_project_(std::string_view where) {
+    std::error_code ec;
+    const auto dir = fs::absolute(fs::path(where), ec).lexically_normal();
+    if (!fs::is_directory(dir, ec)) {
+        log::error("{} is not a directory", dir.string());
+        return 1;
+    }
+    const auto place = view::ProjectPlace{dir};
+    if (fs::exists(place.declaration(), ec) || fs::exists(place.legacy_declaration(), ec)) {
+        log::error("{} is a project already: `xlings install <package>` adds to it", dir.string());
+        return 1;
+    }
+    std::string name = (dir.filename().empty() ? dir.parent_path().filename() : dir.filename()).string();
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-'; };
+    const bool fit = !name.empty() && std::isalnum(static_cast<unsigned char>(name.front())) && std::ranges::all_of(name, word);
+    std::string text = fit ? std::format("[subos]\nname = \"{}\"\n\n[dependencies]\n", name) : std::string("[dependencies]\n");
+    try {
+        luban::platform::write_file_atomic(place.declaration().string(), text);
+    } catch (const std::exception& e) {
+        log::error("{} cannot be written: {}", place.declaration().string(), e.what());
+        return 1;
+    }
+    log::info("project created: {}", place.declaration().filename().string());
+    log::info("  `xlings install <package>` adds a package to it and records the versions in xlings.lock");
+    return 0;
+}
+
+// A shell in the project's environment (design 2026-12-15 §5.8): its programs first on PATH, nothing taken from the
+// shell's environment, and the prompt says so. It applies in the project's directory, where commands resolve it.
+int use_enter_project_(const std::string& cmd, EventStream& stream) {
+    const auto scope = Config::subos_scope();
+    const auto name = Config::project_name().empty() ? Config::project_dir().filename().string() : Config::project_name();
+    const auto bin_dir = scope.root / "bin";
+    const auto new_path = use_detail_::rebuild_path_for_subos_(utils::get_env_or_default("PATH"), Config::paths().homeDir, bin_dir);
+    luban::platform::set_env_variable("XLINGS_ENTERED", name);
+    luban::platform::set_env_variable("XLINGS_ENTERED_DIR", scope.root.string());
+    luban::platform::set_env_variable("XLINGS_CLOSED", "1");
+    luban::platform::set_env_variable("XLINGS_BIN", bin_dir.string());
+    luban::platform::set_env_variable("XLINGS_SUBOS_LIB", (scope.root / "lib").string());
+    luban::platform::set_env_variable("PATH", new_path);
+    nlohmann::json payload;
+    payload["name"] = name;
+    payload["mode"] = "spawn";
+    payload["project"] = true;
+    stream.emit(DataEvent{"subos_entering", payload.dump()});
+    std::cout.flush();
+    std::cerr.flush();
+    return luban::platform::run_shell(cmd, cmd.empty());
+}
+
 int run_info_(const std::string& name, EventStream& stream) {
     auto& p = Config::paths();
     auto target = name.empty() ? p.activeSubos : name;
@@ -712,6 +764,8 @@ int run_info_(const std::string& name, EventStream& stream) {
         if (auto result = run_domain_operation_(name, domainArgs, stream)) return *result;
     }
     auto si = info(target);
+    // A project that has installed nothing has no state yet: its environment is still the one the commands act on.
+    if (!si && name.empty() && Config::has_project_config()) si = SubosInfo{target, Config::subos_dir(target), true, 0, 0};
     if (!si) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::NotFound,
@@ -721,6 +775,13 @@ int run_info_(const std::string& name, EventStream& stream) {
         return 1;
     }
     nlohmann::json fieldsJson = nlohmann::json::array();
+    // Where the commands of this directory act: the project's environment when there is one (design 2026-12-15 D130).
+    if (name.empty() && Config::has_project_config()) {
+        const auto project = Config::project_name().empty() ? Config::project_dir().filename().string() : Config::project_name();
+        fieldsJson.push_back({{"label", "environment"},
+                              {"value", std::format("project {} ({})", project, Config::project_declaration_legacy() ? ".xlings.json" : "xlings.toml")},
+                              {"highlight", true}});
+    }
     fieldsJson.push_back({{"label", "active"}, {"value", si->isActive ? "yes" : "no"}, {"highlight", si->isActive}});
     fieldsJson.push_back({{"label", "dir"}, {"value", si->dir.string()}, {"highlight", false}});
     fieldsJson.push_back({{"label", "commands"}, {"value", std::to_string(si->commandCount)}, {"highlight", false}});
@@ -1043,6 +1104,10 @@ int run(int argc, char* argv[], EventStream& stream) {
 
     if (sub == "new") {
         if (argc < 4) { usageError("missing <name> for: xlings subos new"); return 1; }
+        // `--project [DIR]`: the directory becomes a project (an xlings.toml makes it one, XT-1).
+        for (int i = 3; i < argc; ++i)
+            if (std::string_view(argv[i]) == "--project")
+                return new_project_(i + 1 < argc && argv[i + 1][0] != '-' ? argv[i + 1] : ".");
         // Parse: xlings subos new <name> [--storage <mode>] [--image-size <size>] [--from <spec>]
         std::string name;
         sandbox::StorageMode storage = sandbox::StorageMode::Shared;
@@ -1374,8 +1439,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         //                    /tmp, /etc/passwd are sandbox-private; ~/.xlings,
         //                    /usr, /lib*, /etc/{resolv.conf,ld.so.cache} are
         //                    bound from host. Same shell (`$SHELL`) as outside.
-        //                    Prompt switches from `[xsubos:<name>]` to
-        //                    `<xsubos:<name>>` so the user can tell at a glance.
+        //                    Prompt switches from `(<name>)` to
+        //                    `[<name>]` so the user can tell at a glance.
         //   (no flag)        spawn a fresh interactive shell with
         //                    XLINGS_ACTIVE_SUBOS=<name> in env. Per-shell.
         std::string name;
@@ -1500,6 +1565,10 @@ int run(int argc, char* argv[], EventStream& stream) {
         // The acceptance path for this whole release is
         // `subos use <name> --sandbox --cmd ...`; a typo there has to fail, not
         // print a list and return 0.
+        // In a project, no name is the project's environment.
+        if (name.empty() && mode == "spawn" && !sandbox && !gpu && !no_keep && !keep_forever && ttl_sec == 0
+            && Config::has_project_config())
+            return use_enter_project_(cmd, stream);
         const bool discoveryOnly = mode == "spawn" && cmd.empty()
             && !sandbox && !gpu && !no_keep && !keep_forever && ttl_sec == 0;
         if (name.empty() && !discoveryOnly) {

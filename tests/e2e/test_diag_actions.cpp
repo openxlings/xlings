@@ -926,5 +926,12 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     lock.insert(lock.find('\n', lock.find("platform", row)) + 1, "sha256 = \"" + std::string(64, 'b') + "\"\n");
     tk::write_file(declared / "xlings.lock", lock);
     s.take(s.raised(s.run({"install", "--locked"}), "scope.lock_unreproducible"));
+
+    // A closed environment takes nothing from the shell's: a program the home has and it does not declare.
+    const auto closed = home.root() / "closed";
+    tk::write_file(closed / "xlings.toml", "[dependencies]\n");
+    s.env["XLINGS_CLOSED"] = "1";
+    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", closed), "scope.not_in_environment"));
+    s.env.erase("XLINGS_CLOSED");
     s.done();
 }};

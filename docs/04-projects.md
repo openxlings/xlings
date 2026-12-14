@@ -85,6 +85,17 @@ is refused (`xvm.pinned_by_declaration`: `xlings install <package>@<version>` ch
 declaration; or `-g` for the shell's SubOS), and a declared version not installed yet runs
 nothing in its place (`xlings install` sets it up).
 
+## Begin and enter a project
+
+```bash
+xlings subos new --project   # writes xlings.toml here; `xlings install <package>` fills it
+xlings subos use             # a shell in the project's environment: (app) before the prompt
+```
+
+`subos new --project [dir]` makes a directory a project and leaves an existing one as it is. `subos use` without a
+name, inside a project, starts a shell whose PATH leads with the project's programs and which takes nothing from the shell's
+environment; `[app]` instead of `(app)` is a sandbox. `xlings subos info` says which environment the commands of a directory act on.
+
 ## Boundary
 
 A project that writes `[policy]` starts every program it runs confined (Linux):

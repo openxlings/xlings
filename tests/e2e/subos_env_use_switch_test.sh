@@ -126,9 +126,9 @@ injected() {
 }
 
 # ── install both versions ───────────────────────────────────────────────
-x install envswitch@1.0.0 -y >/dev/null 2>&1 \
+x install --no-declare envswitch@1.0.0 -y >/dev/null 2>&1 \
   || fail "install envswitch@1.0.0 failed"
-x install envswitch@2.0.0 -y >/dev/null 2>&1 \
+x install --no-declare envswitch@2.0.0 -y >/dev/null 2>&1 \
   || fail "install envswitch@2.0.0 failed"
 log "  ✓ both versions installed"
 

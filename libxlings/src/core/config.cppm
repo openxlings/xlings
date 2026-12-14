@@ -857,6 +857,9 @@ public:
         bool fromDeclaration { false };
         // Who declared it: "this project" or "this environment" (empty unless fromDeclaration).
         std::string declarer;
+        // The shell's environment gives it, not what the project declares (design 2026-12-15 D121): marked
+        // `ambient` where it is told.
+        bool ambient { false };
     };
     [[nodiscard]] static VersionOrigin version_origin(const std::string& target);
 

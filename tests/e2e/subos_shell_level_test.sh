@@ -115,7 +115,7 @@ b=$( eval "$(run_xlings subos use infra --shell sh)"; printf '%s' "$XLINGS_ACTIV
 # ── 6b. Workspace writes scope to env-resolved subos, not the persistent ─
 # default. Regression: 0.4.17-pre had env priority in update_effective_paths_
 # but save_workspace still wrote to subos/<globalActiveSubos_>/.xlings.json,
-# so `xvm use` inside a spawned [xsubos:foo] shell silently corrupted the
+# so `xvm use` inside a spawned (foo) shell silently corrupted the
 # default subos's workspace.
 log "Scenario 6b: 'xvm use' under env=ALT writes to subos/ALT, not default"
 # Pre-seed two distinct workspaces so we can tell them apart by content.
@@ -198,8 +198,8 @@ ps1_after=$(
 [[ "$ps1_after" == "orig> " ]] \
     || fail "S9: expected PS1='orig> ' (unchanged), got '$ps1_after'"
 
-# ── 10. Prompt marker — env set + NO_COLOR → plain [xsubos:<name>] ────
-log "Scenario 10: profile prepends [xsubos:<name>] (NO_COLOR → plain text)"
+# ── 10. Prompt marker — env set + NO_COLOR → plain (<name>) ────────────
+log "Scenario 10: profile prepends (<name>) (NO_COLOR → plain text)"
 ps1_after=$(
     export XLINGS_HOME="$HOME_DIR"
     export XLINGS_ACTIVE_SUBOS=web
@@ -208,8 +208,21 @@ ps1_after=$(
     . "$HOME_DIR/config/shell/xlings-profile.sh"
     printf '%s' "$PS1"
 )
-[[ "$ps1_after" == "[xsubos:web] orig> " ]] \
-    || fail "S10: expected plain PS1='[xsubos:web] orig> ', got '$ps1_after'"
+[[ "$ps1_after" == "(web) orig> " ]] \
+    || fail "S10: expected plain PS1='(web) orig> ', got '$ps1_after'"
+
+# A sandbox is [<name>]: the shape says which view the shell has, without color.
+ps1_after=$(
+    export XLINGS_HOME="$HOME_DIR"
+    export XLINGS_ACTIVE_SUBOS=web
+    export XLINGS_SUBOS_MODE=sandbox
+    export NO_COLOR=1
+    PS1="orig> "
+    . "$HOME_DIR/config/shell/xlings-profile.sh"
+    printf '%s' "$PS1"
+)
+[[ "$ps1_after" == "[web] orig> " ]] \
+    || fail "S10b: expected plain PS1='[web] orig> ' in a sandbox, got '$ps1_after'"
 
 # ── 11. Prompt marker — re-sourcing is idempotent (no doubling) ────────
 log "Scenario 11: re-sourcing the profile does not stack prompt markers"
@@ -223,9 +236,21 @@ ps1_after=$(
     . "$HOME_DIR/config/shell/xlings-profile.sh"
     printf '%s' "$PS1"
 )
-count=$(printf '%s' "$ps1_after" | grep -oE '\[xsubos:web\]' | wc -l)
+count=$(printf '%s' "$ps1_after" | grep -oE '\(web\)' | wc -l)
 [[ "$count" -eq 1 ]] \
-    || fail "S11: expected exactly 1 '[xsubos:web]', got $count (PS1=$ps1_after)"
+    || fail "S11: expected exactly 1 '(web)', got $count (PS1=$ps1_after)"
+
+# A prompt an older profile marked keeps its mark: no second one is added.
+ps1_after=$(
+    export XLINGS_HOME="$HOME_DIR"
+    export XLINGS_ACTIVE_SUBOS=web
+    export NO_COLOR=1
+    PS1="[xsubos:web] orig> "
+    . "$HOME_DIR/config/shell/xlings-profile.sh"
+    printf '%s' "$PS1"
+)
+[[ "$ps1_after" == "[xsubos:web] orig> " ]] \
+    || fail "S11a: a prompt with an older mark must stay as it is, got '$ps1_after'"
 
 # ── 11b. Prompt marker — color path emits ANSI escape ─────────────────
 log "Scenario 11b: profile emits ANSI when terminal advertises color"
@@ -241,8 +266,8 @@ ps1_after=$(
 # Color path must include at least one ESC[ sequence + the literal marker.
 printf '%s' "$ps1_after" | grep -q $'\x1b\\[' \
     || fail "S11b: expected ANSI escape in colored PS1, got: $(printf '%q' "$ps1_after")"
-printf '%s' "$ps1_after" | grep -q '\[xsubos:' \
-    || fail "S11b: expected literal [xsubos: marker in colored PS1, got: $(printf '%q' "$ps1_after")"
+printf '%s' "$ps1_after" | grep -q 'web' \
+    || fail "S11b: expected the environment's name in colored PS1, got: $(printf '%q' "$ps1_after")"
 
 # Helper that forwards XLINGS_ACTIVE_SUBOS through the env -i sandbox so
 # nesting-detection scenarios can simulate "already in a subos".

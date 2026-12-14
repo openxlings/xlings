@@ -59,6 +59,9 @@ ninja  = "1.12.1"
 拒绝，并指出那个文件（`xvm.pinned_by_declaration`；`xlings install <包>@<版本>` 改它）。这个文件有 `[subos]`、`[dependencies]`、
 `[policy]`、`[runners]`、`[bindings]`；属于 home 或项目的表（`[xlings]`、`[envs]`）会被拒绝，并说明它该写在哪里。见 [`xlings.toml` 规范](../specs/xlings-toml.md)。
 
+用 `subos use` 进入的 shell 在提示符前标出环境，括号的形状说明它的视图：`(py312)` 是看得到宿主文件的环境，`[work]` 是有自己文件视图的沙箱。
+这个标识由 shell 的 profile 提供（`xlings self init`），`NO_COLOR` 下也一样。
+
 ## 会话：一个实例，多条命令
 
 每次 `exec` 都重新启动沙箱。要让多条命令共享同一个 `/tmp` 和同一组进程（服务加它的测试），就启动一个会话：

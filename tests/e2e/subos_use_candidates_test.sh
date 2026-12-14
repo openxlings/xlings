@@ -19,9 +19,10 @@ XLINGS_BIN="$(find_xlings_bin)"
 XLINGS_BIN="$(cd "$(dirname "$XLINGS_BIN")" && pwd)/$(basename "$XLINGS_BIN")"
 
 RUN() {
+  xlings_args_ "$@"
   ( cd "$RUNTIME_DIR" && env -i HOME="$HOME_DIR" USER=xlings-ci \
       SHELL=/bin/sh PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" \
-      "$XLINGS_BIN" "$@" )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 RUN_LEGACY() {

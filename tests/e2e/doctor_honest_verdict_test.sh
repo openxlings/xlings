@@ -41,8 +41,9 @@ XLINGS_BIN="$(find_xlings_bin)"
 # failed.
 RUN() {
   local home="$1"; shift
+  xlings_args_ "$@"
   ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
-      XLINGS_HOME="$home" XLINGS_LOCK_TIMEOUT=30 "$XLINGS_BIN" "$@" )
+      XLINGS_HOME="$home" XLINGS_LOCK_TIMEOUT=30 "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 # A home with one registration and nothing else. `payload` decides whether the

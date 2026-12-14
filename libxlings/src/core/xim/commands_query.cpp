@@ -676,7 +676,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
             addField(extraJson, "active", activeVer, true);
             // Which layer's file and key it comes from: a declaration, or a selection (XT-8).
             if (const auto origin = Config::version_origin(target); !origin.source.empty())
-                addField(extraJson, "from", origin.source);
+                addField(extraJson, "from", origin.ambient ? origin.source + "  (ambient)" : origin.source);
         }
 
         auto allVers = xvm::get_all_versions(db, target);

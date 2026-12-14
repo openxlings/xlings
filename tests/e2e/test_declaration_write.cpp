@@ -62,10 +62,11 @@ tk::RunResult in_(const tk::Home& home, const fs::path& dir, std::vector<std::st
 }
 
 // A program of the home, run by name from `dir` (its shim), as a shell there would.
-tk::RunResult program_(const tk::Home& home, const fs::path& dir, std::string_view name) {
+tk::RunResult program_(const tk::Home& home, const fs::path& dir, std::string_view name, std::map<std::string, std::string> extra = {}) {
     tk::RunOptions o;
     o.argv = {(home.dir() / "subos" / "default" / "bin" / name).string()};
     o.env = home.env();
+    for (auto& [k, v] : extra) o.env[k] = v;
     o.cwd = dir;
     return tk::run(o);
 }
@@ -124,6 +125,13 @@ E2E DeclarationWrite__AConstraintIsWrittenAsTypedAndServedByTheHighestInstalled{
     expect(has_(tk::read_file(project / "xlings.toml"), "demo = \"^1\"\n")) << tk::read_file(project / "xlings.toml");
     const auto ran = program_(home, project, "demo");
     expect(has_(ran.out, "demo 1.0.0")) << ran.transcript();
+    // What `list` and `info` say is active is that version, and where it comes from is the declaration.
+    const auto listed = in_(home, project, {"--agent", "list"});
+    expect(eq(listed.exit_code, 0)) << listed.transcript();
+    expect(!has_(listed.transcript(), "inactive")) << listed.transcript();
+    const auto info = in_(home, project, {"info", "demo"});
+    expect(has_(info.out, "1.0.0 (active)")) << info.transcript();
+    expect(has_(info.out, "[dependencies] demo")) << info.transcript();
     // `use` of what the declaration does not select is refused, with the one command that changes it.
     const auto use = in_(home, project, {"use", "demo", "2.0.0"});
     expect(eq(use.exit_code, 1)) << use.transcript();
@@ -206,7 +214,9 @@ E2E DeclarationWrite__TheLockKeepsWhatItResolvedAndLockedRefusesWhatItDoesNotSat
     const auto project = home.root() / "project";
     // A range that admits both versions, and a lock that says 1.0.0: the install keeps what the lock says.
     tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \">=1\"\n");
-    tk::write_file(project / "xlings.lock", "version = 1\n\n[[package]]\nid = \"xim:demo\"\nversion = \"1.0.0\"\nplatform = \"linux-x86_64\"\n");
+    // The rows of both Linux machines, as a lock written on each would hold them.
+    tk::write_file(project / "xlings.lock", "version = 1\n\n[[package]]\nid = \"xim:demo\"\nversion = \"1.0.0\"\nplatform = \"linux-aarch64\"\n\n"
+                                          "[[package]]\nid = \"xim:demo\"\nversion = \"1.0.0\"\nplatform = \"linux-x86_64\"\n");
     const auto installed = in_(home, project, {"install"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     expect(has_(program_(home, project, "demo").out, "demo 1.0.0")) << program_(home, project, "demo").transcript();
@@ -244,4 +254,141 @@ E2E DeclarationWrite__AFileThatCannotBeWrittenStopsTheInstallBeforeItStarts{"Dec
     tk::write_file(project / "xlings.toml", "[dependencies]\ntool = { linux = \"1.0.0\", default = \"2.0.0\" }\n");
     const auto by_platform = in_(home, project, {"install", "tool@2.0.0"});
     expect(has_(by_platform.transcript(), "declared by platform")) << by_platform.transcript();
+}};
+
+E2E DeclarationWrite__TheJournalSaysWhatTheCommandWroteAndSelfLogShowsIt{"DeclarationWrite.TheJournalSaysWhatTheCommandWroteAndSelfLogShowsIt", tag{"area:scope"}, clause{"SCOPE-DECLARATION-EDIT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("declare-journal");
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", kHand);
+    expect(fatal(eq(in_(home, project, {"install", "tool@2.0.0"}).exit_code, 0)));
+    // The list marks the operation that wrote a file, and the one that did not stays plain.
+    const auto listed = home.xlings({"self", "log"});
+    expect(eq(listed.exit_code, 0)) << listed.transcript();
+    expect(has_(listed.out, "[declared xlings.toml]")) << listed.transcript();
+    const auto json = home.xlings({"self", "log", "--json"});
+    expect(has_(json.out, "\"declared\":[\"")) << json.transcript();
+    // The operation's lines: the entry, the lock, the resolution.
+    std::string trace;
+    std::istringstream rows(listed.out);
+    for (std::string row; std::getline(rows, row);)
+        if (has_(row, "[declared xlings.toml]")) { trace = row.substr(21, 12); break; }
+    expect(fatal(ne(trace.size(), 0u))) << listed.transcript();
+    const auto shown = home.xlings({"self", "log", trace});
+    expect(eq(shown.exit_code, 0)) << shown.transcript();
+    expect(has_(shown.out, "declared ")) << shown.transcript();
+    expect(has_(shown.out, "tool 2.0.0 (add)")) << shown.transcript();
+    expect(has_(shown.out, "locked xlings.lock")) << shown.transcript();
+    expect(has_(shown.out, "resolved ")) << shown.transcript();
+}};
+
+E2E DeclarationWrite__SubosInfoSaysWhereTheCommandsOfTheDirectoryAct{"DeclarationWrite.SubosInfoSaysWhereTheCommandsOfTheDirectoryAct", tag{"area:scope"}, clause{"SCOPE-DECLARATION-EDIT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("declare-subos-info");
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", kHand);
+    const auto inside = in_(home, project, {"subos", "info"});
+    expect(eq(inside.exit_code, 0)) << inside.transcript();
+    expect(has_(inside.out, "project app (xlings.toml)")) << inside.transcript();
+    const auto outside = in_(home, home.root(), {"subos", "info"});
+    expect(eq(outside.exit_code, 0)) << outside.transcript();
+    expect(!has_(outside.out, "environment")) << outside.transcript();
+}};
+
+E2E DeclarationWrite__AProgramTheProjectDoesNotDeclareIsTheShellsAndSaysSo{"DeclarationWrite.AProgramTheProjectDoesNotDeclareIsTheShellsAndSaysSo", tag{"area:scope"}, clause{"SCOPE-ENVS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("declare-ambient");
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[dependencies]\ntool = \"1.0.0\"\n");
+    expect(fatal(eq(in_(home, home.root(), {"install", "demo@1.0.0"}).exit_code, 0)));
+    // The project's environment is the project's; what it does not name comes from the shell's, and `info` says so.
+    expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
+    const auto ran = program_(home, project, "demo");
+    expect(has_(ran.out, "demo 1.0.0")) << ran.transcript();
+    const auto info = in_(home, project, {"info", "demo"});
+    expect(has_(info.out, "(ambient)")) << info.transcript();
+    // A declared program is the project's own, not ambient.
+    const auto own = in_(home, project, {"info", "tool"});
+    expect(!has_(own.out, "(ambient)")) << own.transcript();
+    expect(has_(own.out, "[dependencies] tool")) << own.transcript();
+    // Closed (CI): the same program is not given, and the refusal names the two ways to declare it.
+    const auto closed = program_(home, project, "demo", {{"XLINGS_CLOSED", "1"}});
+    expect(eq(closed.exit_code, 1)) << closed.transcript();
+    expect(has_(closed.transcript(), "is not declared by this environment")) << closed.transcript();
+    expect(has_(closed.transcript(), "xlings install -g demo")) << closed.transcript();
+}};
+
+E2E DeclarationWrite__SubosNewProjectMakesTheDirectoryAProjectAndOnlyOnce{"DeclarationWrite.SubosNewProjectMakesTheDirectoryAProjectAndOnlyOnce", tag{"area:scope"}, clause{"SCOPE-DECLARATION-EDIT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("declare-new-project");
+    const auto project = home.root() / "app-one";
+    fs::create_directories(project);
+    const auto made = in_(home, project, {"subos", "new", "--project"});
+    expect(eq(made.exit_code, 0)) << made.transcript();
+    expect(eq(tk::read_file(project / "xlings.toml"), "[subos]\nname = \"app-one\"\n\n[dependencies]\n")) << made.transcript();
+    // A directory that is a project already is left as it is.
+    const auto again = in_(home, project, {"subos", "new", "--project"});
+    expect(eq(again.exit_code, 1)) << again.transcript();
+    expect(has_(again.transcript(), "is a project already")) << again.transcript();
+    // The first package goes under the table the command made.
+    expect(fatal(eq(in_(home, project, {"install", "tool@2.0.0"}).exit_code, 0)));
+    expect(has_(tk::read_file(project / "xlings.toml"), "[dependencies]\ntool = \"2.0.0\"\n")) << tk::read_file(project / "xlings.toml");
+    // Another directory by name, from anywhere.
+    const auto other = home.root() / "other";
+    fs::create_directories(other);
+    expect(eq(in_(home, home.root(), {"subos", "new", "--project", other.string()}).exit_code, 0));
+    expect(fs::exists(other / "xlings.toml"));
+}};
+
+E2E DeclarationWrite__SubosUseWithoutANameEntersTheProjectsEnvironment{"DeclarationWrite.SubosUseWithoutANameEntersTheProjectsEnvironment", tag{"area:scope"}, clause{"SCOPE-ENVS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("declare-enter");
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", kHand);
+    expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
+    // Entered: the environment's programs lead PATH, nothing is taken from the shell's, and the shell is named.
+    const auto entered = in_(home, project, {"subos", "use", "--cmd", "printf '%s|%s|%s' \"$XLINGS_ENTERED\" \"$XLINGS_CLOSED\" \"$PATH\""});
+    expect(eq(entered.exit_code, 0)) << entered.transcript();
+    expect(has_(entered.out, "app|1|")) << entered.transcript();
+    expect(has_(entered.out, "|" + (project / ".xlings" / "subos").string())) << entered.transcript();
+    // A directory that is not a project still lists the candidates, as before.
+    const auto listed = in_(home, home.root(), {"subos", "use"});
+    expect(eq(listed.exit_code, 0)) << listed.transcript();
+    expect(!has_(listed.out, "app|")) << listed.transcript();
+}};
+
+E2E DeclarationWrite__ALocalRecipeIsDeclaredAndRemovedLikeAnyOther{"DeclarationWrite.ALocalRecipeIsDeclaredAndRemovedLikeAnyOther", tag{"area:scope"}, clause{"SCOPE-DECLARATION-EDIT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("declare-local");
+    const auto recipe = home.root() / "helper.lua";
+    tk::write_file(recipe, R"LUA(
+package = { spec = "1", name = "helper", description = "a local recipe", type = "script", archs = {"x86_64", "aarch64"},
+  xpm = { linux = { ["0.0.1"] = {} }, macosx = { ["0.0.1"] = {} }, windows = { ["0.0.1"] = {} } } }
+function xpkg_main() print("helper") end
+)LUA");
+    expect(fatal(eq(home.xlings({"config", "--add-xpkg", recipe.string()}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"install", "helper", "-y"}).exit_code, 0)));
+    expect(has_(home.xlings({"list"}).out, "helper@0.0.1"));
+    const auto declaration = home.dir() / "subos" / "default" / "xlings.toml";
+    expect(has_(tk::read_file(declaration), "helper")) << tk::read_file(declaration);
+    const auto removed = home.xlings({"remove", "helper", "-y"});
+    expect(eq(removed.exit_code, 0)) << removed.transcript();
+    const auto listed = home.xlings({"list"});
+    expect(!has_(listed.out, "helper@0.0.1")) << listed.transcript() << "\n" << tk::read_file(declaration);
+    expect(!has_(tk::read_file(declaration), "helper")) << tk::read_file(declaration);
+}};
+
+E2E DeclarationWrite__AConstraintTypedOnInstallIsAskedAfreshAndTheLockDoesNotHoldIt{"DeclarationWrite.AConstraintTypedOnInstallIsAskedAfreshAndTheLockDoesNotHoldIt", tag{"area:scope"}, clause{"SCOPE-LOCK"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("declare-fresh");
+    // Two checkouts of one project, each with the lock that says 1.0.0 and nothing installed yet.
+    const auto checkout = [&](std::string_view name) {
+        const auto project = home.root() / name;
+        tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \">=1\"\n");
+        tk::write_file(project / "xlings.lock", "version = 1\n\n[[package]]\nid = \"xim:demo\"\nversion = \"1.0.0\"\nplatform = \"linux-aarch64\"\n\n"
+                                              "[[package]]\nid = \"xim:demo\"\nversion = \"1.0.0\"\nplatform = \"linux-x86_64\"\n");
+        return project;
+    };
+    // Named without a constraint, the lock's version stands; with one typed, the newest it admits is asked for.
+    const auto kept = checkout("kept");
+    expect(fatal(eq(in_(home, kept, {"install", "demo"}).exit_code, 0)));
+    expect(has_(program_(home, kept, "demo").out, "demo 1.0.0")) << program_(home, kept, "demo").transcript();
+    const auto fresh = checkout("fresh");
+    const auto typed = in_(home, fresh, {"install", "demo@>=1"});
+    expect(fatal(eq(typed.exit_code, 0))) << typed.transcript();
+    expect(has_(program_(home, fresh, "demo").out, "demo 2.0.0")) << typed.transcript();
+    expect(has_(tk::read_file(fresh / "xlings.lock"), "version = \"2.0.0\"")) << tk::read_file(fresh / "xlings.lock");
 }};

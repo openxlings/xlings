@@ -20,6 +20,7 @@ struct Op {
     Json header = Json::object();
     std::optional<int> exit;
     std::string first_ts, last_ts;
+    std::vector<std::string> declared;   // the declaration files the operation wrote (design 2026-12-15 D129)
 };
 
 fs::path ops_root_() { return Config::paths().homeDir / "logs" / "ops"; }
@@ -35,6 +36,9 @@ Op read_op_(const fs::path& file) {
         op.last_ts = ts;
         if (kind == "op") op.header = l;
         if (kind == "end" && l.value("proc", "") == op.header.value("proc", "")) op.exit = l.value("exit", 0);
+        if (kind == "declaration")
+            if (const auto file = l.value("file", ""); !file.empty() && std::ranges::find(op.declared, file) == op.declared.end())
+                op.declared.push_back(file);
     }
     return op;
 }
@@ -67,6 +71,12 @@ std::optional<fs::path> find_(std::string_view prefix) {
             found = f;
         }
     return found;
+}
+
+std::string joined_(const std::vector<std::string>& words) {
+    std::string out;
+    for (const auto& w : words) out += (out.empty() ? "" : ", ") + w;
+    return out;
 }
 
 std::string display_(std::string_view text) {
@@ -131,6 +141,18 @@ int show_(const fs::path& file, bool json, int nested = 0) {
             } else {
                 std::println("{}{}  {}  ↳ in {} (no record there)", pad, ts, indent, display_(l.value("home", std::string{})));
             }
+        } else if (kind == "declaration") {
+            // What a command wrote into an environment's file: the key, from what to what.
+            const auto before = l.value("before", ""), after = l.value("after", "");
+            std::println("{}{}  {}  · declared {}  {} {}{} ({})", pad, ts, indent, l.value("file", ""), l.value("key", ""),
+                         before.empty() ? "" : before + " -> ", after.empty() ? "removed" : after, l.value("change", ""));
+        } else if (kind == "lock") {
+            std::println("{}{}  {}  · locked {}  +{} -{} ~{}", pad, ts, indent, l.value("file", ""), l.value("added", 0),
+                         l.value("removed", 0), l.value("changed", 0));
+        } else if (kind == "resolution") {
+            const auto constraint = l.value("constraint", "");
+            std::println("{}{}  {}  · resolved {}  {}{} ({})", pad, ts, indent, l.value("package", ""),
+                         constraint.empty() ? "" : constraint + " -> ", l.value("version", ""), l.value("index", ""));
         } else {
             Json rest = l;
             for (const auto* k : {"ts", "trace", "proc", "line"}) rest.erase(k);
@@ -210,9 +232,15 @@ int cmd_log(const std::vector<std::string>& args) {
         for (const auto& f : files) {
             if (++shown > 20) break;
             const auto op = read_op_(f);
-            if (json) { std::println("{}", Json{{"trace", op.trace}, {"started", op.first_ts}, {"exit", op.exit ? Json(*op.exit) : Json()}, {"command", command_of_(op.header)}}.dump()); continue; }
-            std::println("{}  {}  {:>4}  {}", op.first_ts.empty() ? "?" : op.first_ts.substr(0, 19), op.trace.substr(0, 12),
-                         op.exit ? std::to_string(*op.exit) : "...", display_(command_of_(op.header)));
+            if (json) {
+                Json row{{"trace", op.trace}, {"started", op.first_ts}, {"exit", op.exit ? Json(*op.exit) : Json()}, {"command", command_of_(op.header)}};
+                if (!op.declared.empty()) row["declared"] = op.declared;
+                std::println("{}", row.dump());
+                continue;
+            }
+            std::println("{}  {}  {:>4}  {}{}", op.first_ts.empty() ? "?" : op.first_ts.substr(0, 19), op.trace.substr(0, 12),
+                         op.exit ? std::to_string(*op.exit) : "...", display_(command_of_(op.header)),
+                         op.declared.empty() ? "" : "  [declared " + joined_(op.declared) + "]");
         }
         if (!json) std::println("one of them: xlings self log <trace>");
         return 0;

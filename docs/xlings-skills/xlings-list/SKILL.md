@@ -20,6 +20,8 @@ xlings list --json        # the record installed_packages: scope and packages
 ## Reads, writes, network
 
 - `--json`: stdout is the command's record, one JSON document (warnings and errors on stderr).
+- A row the environment's declaration selects is marked `declared`; one a constraint (`^16`) selects is the
+  highest installed version it admits.
 - Reads the scope's records (`--all`: every SubOS). Changes nothing, no network.
 
 ## Related

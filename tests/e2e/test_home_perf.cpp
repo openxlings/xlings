@@ -83,7 +83,7 @@ E2E HomePerf__ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds{"HomePerf.Ch
 
     // The home: every package at 1.0.0 (active) and 2.0.0, in two plans.
     for (const auto* version : {"1.0.0", "2.0.0"}) {
-        std::vector<std::string> args{"install", "-y"};
+        std::vector<std::string> args{"install", "-y", "--no-declare"};
         for (int i = 0; i < kPackages; ++i) args.push_back(std::format("fixture:{}@{}", pkg(i), version));
         auto made = home.xlings(args, {}, std::chrono::minutes(10));
         expect(fatal(eq(made.exit_code, 0))) << made.transcript();
@@ -108,7 +108,7 @@ E2E HomePerf__ChangingOnePackageCostsWhatItMovesNotWhatTheHomeHolds{"HomePerf.Ch
     struct Case { std::vector<std::string> args; long long budgetMs; };
     const std::vector<Case> cases{
         {{"use", pkg(7), "2.0.0"}, 2000},
-        {{"install", std::format("fixture:{}@2.0.0", pkg(8)), "--use", "-y"}, 3000},
+        {{"install", std::format("fixture:{}@2.0.0", pkg(8)), "--use", "-y", "--no-declare"}, 3000},
         {{"remove", std::format("fixture:{}@2.0.0", pkg(9)), "-y"}, 2000},
         {{"remove", pkg(10), "--older-than", "2.0.0", "-y"}, 3000},
         {{"list"}, 2000},

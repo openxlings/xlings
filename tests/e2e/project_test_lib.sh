@@ -174,10 +174,27 @@ write_home_config() {
 EOF
 }
 
+# These scripts check what a command does to the installed state; an install in them leaves the environment's
+# xlings.toml and xlings.lock alone (what an install declares is tests/e2e/test_declaration_write.cpp's).
+xlings_args_() {
+  XLINGS_ARGS=("$@")
+  local word
+  for word in "$@"; do
+    case "$word" in
+      --locked|--no-declare) return ;;
+      -*) ;;
+      install) XLINGS_ARGS=("$@" --no-declare); return ;;
+      *) return ;;
+    esac
+  done
+}
+
 run_xlings() {
   local home_dir="$1"
   local workdir="$2"
   shift 2
+  xlings_args_ "$@"
+  set -- "${XLINGS_ARGS[@]}"
   # Default: run from a neutral cwd outside the repo so an ancestor-
   # search for `.xlings.json` (the repo now ships its own at /.xlings.json
   # for CI self-host purposes) doesn't accidentally activate project mode

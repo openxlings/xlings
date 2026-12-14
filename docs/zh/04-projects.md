@@ -69,6 +69,17 @@ xlings update gcc           # moves gcc to the newest version its constraint adm
 项目里运行的是项目声明的版本：在项目里 `xlings use` 另一个版本会被拒绝（`xvm.pinned_by_declaration`：
 `xlings install <包>@<版本>` 改声明；或 `-g` 作用于 shell 所在的 SubOS），声明了而没装的版本不会让别的版本顶替（`xlings install` 装上它）。
 
+## 创建并进入项目
+
+```bash
+xlings subos new --project   # writes xlings.toml here; `xlings install <package>` fills it
+xlings subos use             # a shell in the project's environment: (app) before the prompt
+```
+
+`subos new --project [目录]` 把目录变成项目，已经是项目的目录保持原样。在项目里不带名字的 `subos use` 启动一个 shell：
+PATH 以项目的程序为先，不从 shell 的环境里取任何东西；提示符是 `[app]` 而不是 `(app)` 时它是沙箱。
+`xlings subos info` 说明一个目录里的命令作用于哪个环境。
+
 ## 边界
 
 项目写了 `[policy]`，它运行的每个程序都在隔离中启动（Linux）：

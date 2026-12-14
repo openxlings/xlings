@@ -77,8 +77,9 @@ XLINGS_BIN="$(find_xlings_bin)"
 # interactive users. Pinning it also means the next change to the default
 # cannot silently make CI 38 minutes slower.
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
-      XLINGS_HOME="$HOME_DIR" XLINGS_LOCK_TIMEOUT=2 "$XLINGS_BIN" "$@" )
+      XLINGS_HOME="$HOME_DIR" XLINGS_LOCK_TIMEOUT=2 "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 json_get() {  # json_get <jq-ish path expr in python>

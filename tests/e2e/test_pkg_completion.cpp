@@ -160,7 +160,7 @@ E2E PkgCompletion__DeclaredCompletionFollowsTheActiveVersionAndGoesWithTheReleas
 E2E PkgCompletion__AnUpgradeOfTheProfileKeepsWhatItReplaces{"PkgCompletion.AnUpgradeOfTheProfileKeepsWhatItReplaces", tag{"area:xim"}, clause{"PROFILE-UPGRADE-KEEPS"}, cap::xlings_bin, [] {
     auto home = hc::seeded("profile-upgrade-keeps", {});
     const auto profile = home.dir() / "config" / "shell" / "xlings-profile.sh";
-    expect(fatal(static_cast<bool>(hc::has(tk::read_file(profile), "# xlings-profile-version: 14"))));
+    expect(fatal(static_cast<bool>(hc::has(tk::read_file(profile), "# xlings-profile-version: 15"))));
 
     // An older profile with a block a package wrote into it.
     const std::string older = "# xlings-profile-version: 13\n# Xlings Shell Profile (bash/zsh)\n"
@@ -168,7 +168,7 @@ E2E PkgCompletion__AnUpgradeOfTheProfileKeepsWhatItReplaces{"PkgCompletion.AnUpg
     tk::write_file(profile, older);
     const auto init = home.xlings({"self", "init"});
     expect(fatal(eq(init.exit_code, 0))) << init.transcript();
-    expect(static_cast<bool>(hc::has(tk::read_file(profile), "# xlings-profile-version: 14")));
+    expect(static_cast<bool>(hc::has(tk::read_file(profile), "# xlings-profile-version: 15")));
     const auto kept = home.dir() / "logs" / "profile-upgrades" / "xlings-profile.sh.v13";
     expect(eq(read_or_none(kept), older));
 

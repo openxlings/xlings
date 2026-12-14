@@ -809,6 +809,7 @@ PKG-COMPLETION
 # keeps what it replaced at <home>/logs/profile-upgrades/<file>.v<old>; a profile of the current
 # version is left as it is, edits included
 PROFILE-UPGRADE-KEEPS
+PROFILE-PROMPT-MARK
 # every conformance case of libxpkg that names an install ends, installed through xlings, as it
 # says (installed, failed or refused), with the payload it states
 XPKG-CONFORMANCE

@@ -5,7 +5,8 @@ description: Use when entering a SubOS: persisting it as active, opening its she
 
 # xlings subos use
 
-Enters a SubOS: a shell in it, or one command. Without a name, the active one.
+Enters a SubOS: a shell in it, or one command. Without a name, in a project, it enters the project's
+environment: its programs first on PATH, nothing taken from the shell's environment, the prompt `(name)`.
 
 ## Examples
 
