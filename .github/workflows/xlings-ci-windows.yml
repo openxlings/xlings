@@ -322,7 +322,9 @@ jobs:
         run: |
           bash tools/ci/okb_package.sh fetch target/okb
           bash tools/ci/okb_package.sh door target/okb/xlings-okb
-          bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/windows-okb windows,xlings-bin
+          # A case tagged gap:okb-windows-shim waits for the native entry (design 2026-12-14, N2): a shim of
+          # an ok package on Windows is a copy of its launcher, which finds the images beside itself.
+          bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/windows-okb windows,xlings-bin -- --exclude-tag gap:okb-windows-shim
       - name: Stop if the build itself failed
         if: steps.unit.outcome == 'failure'
         shell: pwsh

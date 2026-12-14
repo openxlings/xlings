@@ -5,6 +5,13 @@ Every test is an mcpplibs.mtest program (design `.agents/docs/2026-12-11-ecosyst
 and which requirement it covers; `mcpp test` builds and runs the programs, and the `mtest` engine
 (`xlings install mtest`) runs, divides, stores, reports and gates them by `mtest.toml`.
 
+## Tags that name a gap
+
+A case tagged `gap:<lane>-<what>` runs everywhere but the lane the tag names, which leaves it out
+(`--exclude-tag`) until what it waits for exists; the tag is the reference, and the design says what
+closes it. `gap:okb-windows-shim`: a shim of an ok package on Windows is a copy of its launcher, which
+needs the native entry (design 2026-12-14, N2).
+
 ## Layout
 
 | Path | What | Runs with |

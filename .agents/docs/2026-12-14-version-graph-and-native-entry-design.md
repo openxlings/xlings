@@ -351,7 +351,7 @@ relocated: its names resolve through the runner"）。签名的验证与笔记�
 | K2 | libxpkg：`HostPorts.elf`、`elfpatch` 换用端口、钩子环境的 `elf` 接口与规范（随 P1 的 0.0.73） | libxpkg | K1（接口） |
 | K3 | xlings：实现端口；删去 patchelf 的自动安装与查找；文档 | xlings | K1、K2 |
 | C1 | 兼容代码集中（E15）：`src/core/compact/` 改名为 `src/compat/`，现有散落的兼容代码迁入，`tools/lint_compat.sh`；libxpkg 的兼容代码同样归入 `src/compat/`（随 P1） | xlings、libxpkg | — |
-| XC8 | Windows okb 线（openkal-llvm-runtime 0.22.1 → openkal-platform 0.33.1 → 进索引 → xlings 换版本） | openkal、mcpp-index、xlings | — |
+| XC8 | Windows okb 线（openkal-llvm-runtime 0.22.x → openkal-platform 0.33.x → 进索引 → xlings 换版本） | openkal、mcpp-index、xlings | — |
 | D1 | xim-pkgindex 的文档：配方指南中的约束文法、条目 deps、绑定种类、何时用 `follow`、`elf` 接口；直接调用 patchelf 的配方（约十个）保持不动：它们声明了 patchelf，旧客户端与新客户端都能运行；改用 `elf.edit` 要求这些版本写 `min_client` 不低于 2026.12.14.1，把旧客户端挡在这些版本之外，等索引的客户端下限升到该版本时再改；索引 CI 启用新的检查规则 | xim-pkgindex | P1、K2 |
 | L1 | luban 配合：根会话已经在 luban（`luban.service.session`）；xlings 侧删除根会话的组装（XC5 ⑥）放在 R1 之后 | xlings、luban | R1 |
 | RV | 综合 review 与汇报（XC9、RP1），交所有者审核合入 | — | 以上全部 |
@@ -383,7 +383,7 @@ XC8 并行；D1 在 libxpkg 发布之后独立进行。
 | G2 | 部分 | `use` 的检查（E5）、提示码 `xvm.use_breaks_dependent`、`--force`、`info` 的 `(follow)` 标注、版本自带 `deps` 的解析（resolver）、`self doctor` 的检查（`FollowOutsideRange`：一个跟随程序的版本，在程序于范围之外活动时报告，并给出回答它的 `use`）已完成；绑定视图、`[bindings]` 翻转、store GC 的根尚未实现 |
 | N1、N2、N3 | 未实现 | shim 记录、原生入口（libokrun）与单文件（`.incbin`）依赖 V42 到 V45 的结论与原生入口的新程序，留给下一轮；E8、E9 的决定不变 |
 | R1 | 部分 | 版本 `2026.12.14.1`；发布物增加一个所有系统共用的压缩包 `xlings-<版本>-okb.tar.gz`（ok 包：两种架构的镜像，加四个系统的宿主之门），由 okrun 运行；`release.yml` 的 `channel`（release、prerelease、draft）使候选在草稿发布上验证，只有 release 才发布索引与镜像 |
-| XC8 | 进行中 | openkal-llvm-runtime 0.22.1 已发布并同步 CN 镜像；索引与 openkal-platform 0.33.1 的 PR 在审 |
+| XC8 | 进行中 | Windows 上的 ok 包通道（okrun 运行映像，整套 e2e）逐层暴露映像侧的缺口：openkal-llvm-runtime 0.22.1（`\` 在卷名之下是分隔符）与 0.22.2（规范形的根目录写作 `/`）、解包（E16）、shell 与引用随运行所在的系统而非构建（base `luban.platform`）；两个用例（`gap:okb-windows-shim`：Windows 上的 shim 是启动器的副本）等原生入口（N2），通道排除它们；其余的结果见 PR 的 CI |
 | D1 | 部分 | xim-pkgindex 的配方指南（英文与中文）已写入约束文法、版本自己的 `deps`、`bind`、`elf` 模块与调用 patchelf 的配方的处理（xim-pkgindex#2114）；索引 CI 启用新的检查规则、各配方改用 `elf.edit` 等索引的客户端下限升到 2026.12.14.1 之后进行 |
 | L1 | 未实现 | 依赖 R1 之后的合入：xlings 侧删除根会话的组装；补丁保存在评审记录中 |
 
