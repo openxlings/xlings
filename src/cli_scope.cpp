@@ -32,45 +32,15 @@ int project_refusal_(const std::vector<std::string>& words) {
     for (const auto& w : words) line += " " + w;
     const auto project = Config::project_dir();
     const diag::Action outside{ "outside this project", "cd " + project.parent_path().string() };
-    if (const auto& why = Config::project_declaration_error(); !why.empty()) {
+    if (const auto& failure = Config::project_declaration_failure(); !failure.message.empty()) {
         std::vector<diag::Action> ways;
         // -g: the home's environment, which the project is not (install, remove, use take it).
         if ((words.front() == "install" || words.front() == "remove" || words.front() == "use") && words.size() > 1)
             ways.push_back({ "act on the home's environment instead", line + " -g" });
         ways.push_back(outside);
-        diag::emit({
-            .code    = "scope.declaration_unreadable",
-            .summary = "this project's xlings.toml cannot be used, so nothing acts on the project",
-            .source  = Config::display_path(Config::project_declaration()),
-            .facts   = { { "why", why } },
-            .actions = std::move(ways),
-            .nothingChanged = true,
-        });
-        return 1;
-    }
-    const auto& base = Config::project_base();
-    if (base.kind != view::Base::Kind::Named) return -1;
-    std::error_code ec;
-    if (!std::filesystem::is_directory(luban::subos::HomeView{Config::paths().homeDir}.instance(base.name), ec)) {
-        diag::emit({
-            .code    = "xim.subos_absent",
-            .summary = std::format("subos '{}', this project's base, does not exist", base.name),
-            .source  = Config::display_path(Config::project_declaration()),
-            .actions = { { "see the subos there are", "xlings subos list" },
-                         { "make it", std::format("xlings subos new {}", base.name) } },
-            .nothingChanged = true,
-        });
-        return 1;
-    }
-    if (::xlings::subos_root::kind_of(Config::paths().homeDir, base.name) == ::luban::subos::roles::Kind::Rootfs) {
-        diag::emit({
-            .code    = "scope.base_not_overlay",
-            .summary = std::format("'{}' is a Luban system; a project stacks only on an overlay environment", base.name),
-            .source  = Config::display_path(Config::project_declaration()),
-            .actions = { { "work in the system with luban", owner::command("enter", base.name) } },
-            .nothingChanged = true,
-        });
-        return 1;
+        diag::emit(view::unreadable(failure, "this project's xlings.toml cannot be used, so nothing acts on the project",
+                                    Config::display_path(Config::project_declaration()), std::move(ways)));
+        return view::refusal_exit_code(failure);
     }
     return -1;
 }
@@ -90,14 +60,9 @@ int environment_refusal_(const std::vector<std::string>& words) {
     }
     const auto broken = Config::environment_declaration_error(environment);
     if (!broken) return -1;
-    diag::emit({
-        .code    = "scope.declaration_unreadable",
-        .summary = "this environment's xlings.toml cannot be used, so nothing acts on it",
-        .source  = Config::display_path(broken->file),
-        .facts   = { { "why", broken->why } },
-        .nothingChanged = true,
-    });
-    return 1;
+    diag::emit(view::unreadable(broken->failure, "this environment's xlings.toml cannot be used, so nothing acts on it",
+                                Config::display_path(broken->file)));
+    return view::refusal_exit_code(broken->failure);
 }
 
 // A project whose declaration is still the .xlings.json a person wrote, after a command wrote its
@@ -158,12 +123,19 @@ void bring_project_forward_() {
         const auto id = std::format("legacy-unmapped:{}:{}", project.string(), text.error());
         if (Config::hint_seen(id)) return;
         Config::mark_hint_seen(id);
+        const auto& key = text.error();
+        std::vector<diag::Fact> facts;
+        if (key == "projectScope")
+            facts.push_back({ "instead", "a list of tools that is not a project is a home environment's file: <home>/subos/<name>/xlings.toml" });
+        else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "tui", "XLINGS_RES", "xim"}.contains(key))
+            facts.push_back({ "instead", "a person's setting: `xlings config`, or [xlings] in the home's xlings.toml" });
         diag::emit({
             .level   = diag::Level::Note,
             .code    = "scope.legacy_project_file",
             .summary = std::format("xlings.toml is not written: '{}' in .xlings.json has no place in it, so "
-                                   ".xlings.json stays this project's declaration", text.error()),
+                                   ".xlings.json stays this project's declaration", key),
             .source  = Config::display_path(legacy),
+            .facts   = std::move(facts),
         });
         return;
     }

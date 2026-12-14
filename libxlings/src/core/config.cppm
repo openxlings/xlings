@@ -13,7 +13,7 @@ import xlings.core.view.scope;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.14.1";
+    static constexpr std::string_view VERSION = "2026.12.15.1";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -329,28 +329,26 @@ private:
     // person's .xlings.json), what the project stacks on, and why it could not be read.
     std::filesystem::path projectDeclaration_;
     view::Base projectBase_;
-    nlohmann::json projectDeclaredVars_ = nlohmann::json::object();
+    nlohmann::json projectDeclaredEnvs_ = nlohmann::json::object();
+    std::string projectName_;                 // `[subos].name` of the project's declaration
     std::map<std::string, std::string> projectDeclaredRunners_;
     std::map<std::string, std::string> projectDeclaredBindings_;
-    std::string projectDeclarationError_;
+    view::ReadError projectFailure_;
     // The home's xlings.toml (XT-3): its settings in .xlings.json's shape, or why it cannot be used.
     std::filesystem::path homeDeclaration_;
     nlohmann::json homeDeclared_ = nlohmann::json::object();
-    std::string homeDeclarationError_;
-    // base = "<name>": that home environment's selections, the layer under the project.
-    xvm::Workspace baseWorkspace_;
-    bool baseWorkspaceLoaded_ = false;
+    view::ReadError homeFailure_;
     // The layer under the project: its selections, its declaration over them (XT-5).
     xvm::Workspace baseEffective_;
     [[nodiscard]] const xvm::Workspace& project_base_layer_();
     // A home environment's declaration (<env>/xlings.toml, XT-3), read once per process and
-    // environment: its [workspace], or why it cannot be used. No file declares nothing.
+    // environment: its [dependencies], or why it cannot be used. No file declares nothing.
     struct EnvironmentDeclaration {
         std::filesystem::path file;
         xvm::Workspace workspace;
         std::map<std::string, std::string> runners;
         std::map<std::string, std::string> bindings;
-        std::string error;
+        view::ReadError failure;
     };
     std::map<std::string, EnvironmentDeclaration> environmentDeclarations_;
     [[nodiscard]] const EnvironmentDeclaration& environment_declaration_(const std::filesystem::path& environment);
@@ -920,11 +918,13 @@ public:
     [[nodiscard]] static const std::filesystem::path& project_declaration();
     // The declaration is a person's .xlings.json, not xlings.toml (XT-26, XT-27).
     [[nodiscard]] static bool project_declaration_legacy();
-    // What the project stacks on (XT-9 to XT-11).
+    // What a program the project does not declare resolves from (D121): the shell's environment (ambient), or nothing.
     [[nodiscard]] static const view::Base& project_base();
-    // The project declaration's [vars] as written (design 2026-12-11 §5.7): what `xlings install`
+    // The project declaration's [envs] as written (design 2026-12-11 §5.7): what `xlings install`
     // takes; a program runs with what the last install took.
-    [[nodiscard]] static const nlohmann::json& project_declared_vars();
+    [[nodiscard]] static const nlohmann::json& project_declared_envs();
+    // The project's `[subos].name`; empty when its declaration has none.
+    [[nodiscard]] static const std::string& project_name();
     // The format table the scope configures (`[runners]` of xlings.toml, design 2026-12-11 §7.4): a
     // format to `native` or to its runner's package and version; the project's over its
     // environment's over the home's.
@@ -939,12 +939,15 @@ public:
     // Why the project's xlings.toml could not be read -- its line, the key -- or empty (XT-23,
     // XT-24). A command acting on the project stops with it.
     [[nodiscard]] static const std::string& project_declaration_error();
+    // The same, with the parts a diagnostic carries (the line, the nearest name, the code); empty message: none.
+    [[nodiscard]] static const view::ReadError& project_declaration_failure();
     // The home environment's xlings.toml this command's scope reads (the one it acts on, or the
     // project's base) when it cannot be used: the file and why (XT-3, XT-24). A command acting on
     // that scope stops with it.
     struct DeclarationError {
         std::filesystem::path file;
         std::string why;
+        view::ReadError failure;
     };
     // The home's xlings.toml when it declares the setting `key` (.xlings.json's name: mirror, lang,
     // uiMode, theme, tui, ...): `xlings config` writing it would not take effect (XT-7).

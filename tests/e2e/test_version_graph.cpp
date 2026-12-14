@@ -171,13 +171,13 @@ E2E VersionGraph__AScopeFlipsABindingAndTheSwitchIsRefusedAsForAFollower{"Versio
     install_(*s, "fixture:binder@1.0.0");
     expect(fatal(eq(s->home.xlings({"use", "dep", "2.0.0"}).exit_code, 0)));
 
-    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"follow\"\n");
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings.binder]\ndep = \"follow\"\n");
     const auto refused = s->home.xlings({"use", "dep", "4.0.0"});
     expect(ne(refused.exit_code, 0)) << refused.transcript();
     expect(ne(refused.transcript().find("would leave binder 1.0.0 outside the range it requires"), std::string::npos)) << refused.transcript();
 
     // The other way: a flip back to bound lets the switch through, once told.
-    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"bound\"\n");
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings.binder]\ndep = \"bound\"\n");
     const auto moved = s->home.xlings({"use", "dep", "4.0.0"});
     expect(eq(moved.exit_code, 0)) << moved.transcript();
 }};
@@ -186,8 +186,8 @@ E2E VersionGraph__AScopeFlipsABindingAndTheSwitchIsRefusedAsForAFollower{"Versio
 E2E VersionGraph__ABindingWrittenWronglyIsNamed{"VersionGraph.ABindingWrittenWronglyIsNamed", tag{"area:xvm"}, clause{"XVGRAPH-BINDINGS"}, cap::xlings_bin, [] {
     auto s = serve_("graph-flip-bad");
     for (const auto& [text, said] : std::vector<std::pair<std::string, std::string>>{
-             {"[bindings]\n\"binder.dep\" = \"linked\"\n", "`bound` or `follow`"},
-             {"[bindings]\nbinder = \"follow\"\n", "<package>.<dependency>"}}) {
+             {"[bindings.binder]\ndep = \"linked\"\n", "`bound` or `follow`"},
+             {"[bindings]\nbinder = \"follow\"\n", "<dependency> = \"bound\" or \"follow\""}}) {
         tk::write_file(s->home.dir() / "xlings.toml", text);
         const auto r = s->home.xlings({"use", "dep"});
         expect(ne(r.transcript().find(said), std::string::npos)) << text << "\n" << r.transcript();
@@ -257,12 +257,12 @@ E2E VersionGraph__AFollowedVersionAndAGoneDependentPinNothing{"VersionGraph.AFol
     auto s = bound_scope_("graph-remove-follow");
     const auto payload = [&](std::string_view v) { return s->home.dir() / "data" / "xpkgs" / "fixture-x-dep" / std::string(v); };
 
-    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"follow\"\n");
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings.binder]\ndep = \"follow\"\n");
     const auto follow = s->home.xlings({"remove", "dep", "--unused", "--dry-run"});
     expect(ne(follow.transcript().find("remove  2.0.0"), std::string::npos)) << follow.transcript();
     expect(eq(follow.transcript().find("bound by"), std::string::npos)) << follow.transcript();
 
-    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"bound\"\n");
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings.binder]\ndep = \"bound\"\n");
     const auto bound = s->home.xlings({"remove", "dep", "--unused", "--dry-run"});
     expect(ne(bound.transcript().find("bound by fixture:binder@1.0.0"), std::string::npos)) << bound.transcript();
 

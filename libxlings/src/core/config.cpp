@@ -878,7 +878,7 @@ Config::Config() {
                     lang_ = it->get<std::string>();
                 load_ui_prefs_from_json_(homeDeclared_);
             } else {
-                homeDeclarationError_ = d.error();
+                homeFailure_ = d.error();
             }
         }
     }

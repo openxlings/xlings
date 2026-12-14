@@ -1,33 +1,42 @@
 # `xlings.toml`
 
-> Status: in force from the release after 2026.12.5.3 for a project's file: `base`, `[workspace]`,
-> xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29);
-> for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]`,
-> `[runners]`, `[isolation]` and `[bindings]` are applied (XC4, XC7, XC6, XT-30); a declared isolation starts a program
-> through base's light environment kit (`luban.subos.kit`) on Linux and is refused elsewhere
-> (XT-22).
-> In each layer the declaration comes before its selections (XT-5, XT-7, XT-15). Of XT-8, `info`
-> names the origin of the active version (`from`) and `list` marks a declared one (`declared`); the
-> doctor's clearing comes with the scope transaction (X3g). Implemented in `libxlings/src/core/view`: the
-> file in `declaration` (toml++ from mcpp-index); where a command acts and its layers in `scope`
-> (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which XT-4's lint
-> holds every other unit to; a home environment's places are `luban.subos.home_view`'s). The
-> state files are still opened by the configuration that reads them for the scope. The sections every environment shares (`base`, `[workspace]`, `[vars]`,
-> `[runners]`, `[isolation]`) are also the "declaration" chapter of opensubos; this file adds the
-> keys that are xlings' own and the mapping from a project's `.xlings.json`.
+> Status: in force from 2026.12.15.1 (design 2026-12-15-environment-declaration). Implemented in
+> `libxlings/src/core/view`: the file in `declaration` (toml++ from mcpp-index), where a command acts and its
+> layers in `scope` (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which
+> XT-4's lint holds every other unit to; a home environment's places are `luban.subos.home_view`'s), the
+> variables in `envs`, the declared boundary in `isolation`. The state files are still opened by the
+> configuration that reads them for the scope. The tables every environment shares (`[dependencies]`, `[envs]`,
+> `[runners]`, `[policy]`, `[bindings]`) are also the "declaration" chapter of opensubos; this file adds the
+> tables that are xlings' own and the mapping from a project's `.xlings.json`.
 
 ## Overview
 
-Two files, two authors, the same at every layer:
+One file describes one environment. Two files, two authors, the same at every layer:
 
 | File | Written by | Where |
 |---|---|---|
-| `xlings.toml` | a person, or an agent drafting for one | a project's root (its presence makes the directory a project); the home's global layer `$XLINGS_HOME/xlings.toml` and a home environment `$XLINGS_HOME/subos/<n>/xlings.toml` (both optional) |
+| `xlings.toml` | a person, an agent drafting for one, and `xlings install` and `remove` for the `[dependencies]` they change | a project's root (its presence makes the directory a project); the home's file `$XLINGS_HOME/xlings.toml` and a home environment `$XLINGS_HOME/subos/<n>/xlings.toml` (both optional) |
 | `.xlings.json` | commands | each environment's state directory: selections and records ([`.xlings.json`](xlings-json.md)) |
 
-`xlings.toml` is what a person declares; it goes into version control with the project. Commands never write
-it. What commands write (`use`'s selection, the registrations, the install record) stays in `.xlings.json`, whose
-name, format and place do not change; only the person-written project file has a new name.
+The declaration is the intent and the state the result. `xlings.toml` goes into version control with the
+project; `.xlings/` does not.
+
+## The vocabulary
+
+Every top-level key of the file is a table of a closed vocabulary (XT-31). A person's settings are not keys of an
+environment's file: they are `[xlings]`, which only the home's file holds.
+
+| Table | For | Project | Home environment | Home |
+|---|---|:-:|:-:|:-:|
+| `[subos]` | the environment's identity | yes | yes | |
+| `[dependencies]` | what the environment has | yes | yes | |
+| `[envs]` | variables the environment gives its programs | yes | | |
+| `[policy]` | the environment's boundary | yes | yes | |
+| `[runners]` | the program format's runner | yes | yes | yes |
+| `[bindings.<package>]` | how a version is bound to what it depends on | yes | yes | yes |
+| `[[index]]` | recipe sources | yes | | yes |
+| `[xlings]` | a person's settings | | | yes |
+| `[extensions.<owner>]` | an owner's keys, kept and never interpreted | yes | yes | yes |
 
 ## Clauses
 
@@ -39,59 +48,58 @@ clause is named beside it; the IDs are the requirements of `tests/ledgers/`.
 | Clause | Text | Case |
 |---|---|---|
 | XT-1 | A directory is a project when it holds `xlings.toml`, or (compatibility, XT-26) a `.xlings.json` that does not say `projectScope = false`. The search walks from the working directory to the root and stops at the first project; a directory that holds `.xlings.json` and `subos/` is a home and ends the search | `SCOPE-BASE` |
-| XT-2 | A project's state directory is `<project>/.xlings/`. A project has no name | `SCOPE-BASE` |
-| XT-3 | The home's `xlings.toml` and an environment's `xlings.toml` are optional. Without them every value of that layer is a selection, as before this file existed. An environment's declares `[workspace]` (a bare `xlings install` outside a project installs it); the home's, the settings (xlings' own keys other than `[workspace]`). A key of another layer is refused, naming where it goes. An environment's directory is never a project root | `SCOPE-BASE` |
+| XT-2 | A project's state directory is `<project>/.xlings/`. A project's name is `[subos].name`, else its directory's name | `SCOPE-BASE` |
+| XT-3 | The home's `xlings.toml` and an environment's `xlings.toml` are optional. Without them every value of that layer is a selection. A table of another file's vocabulary is refused, naming where it goes. An environment's directory is never a project root | `SCOPE-BASE` |
 | XT-4 | Only the scope module opens these files; no other code joins their paths (`tools/lint_scope_paths.sh`) | lint |
 
 ### The layers and their order
 
 | Clause | Text | Case |
 |---|---|---|
-| XT-5 | A scope's chain is, top down: the project (when there is one), its base, the home's global layer, the built-in defaults. Within a layer a declaration (`xlings.toml`) comes before a selection (`.xlings.json`) | `SCOPE-PIN-PRECEDENCE` |
+| XT-5 | A scope's chain is, top down: the project (when there is one), the shell's environment (ambient, XT-34), the home's file, the built-in defaults. Within a layer a declaration (`xlings.toml`) comes before a selection (`.xlings.json`) | `SCOPE-PIN-PRECEDENCE` |
 | XT-6 | Every value in the composed content table carries its origin: the layer, the file and the key | `SCOPE-PIN-PRECEDENCE` |
-| XT-7 | A command must not make a selection take effect over a declaration of the same layer or a higher one. `use` of a target the declaration pins fails with `xvm.pinned_by_declaration`, naming the file and key, and gives the two ways out (edit the declaration then `xlings install`; or `-g`) | `SCOPE-PIN-PRECEDENCE` |
+| XT-7 | A command must not make a selection take effect over a declaration of the same layer or a higher one. `use` of a target the declaration pins fails with `xvm.pinned_by_declaration`, naming the file and key, and gives the two ways out (`xlings install <package>@<version>`, which changes the declaration; `use <package> <version> -g`, which switches the shell's home environment) | `SCOPE-PIN-PRECEDENCE` |
 | XT-8 | A selection a declaration overrides is not an error: `info` and `list` report the origin of the version in effect; `self doctor --fix` clears the overridden selection | `SCOPE-PIN-PRECEDENCE` |
 
-### `base`
+### Vocabulary and identity
+
+| Clause | Text | Case |
+|---|---|---|
+| XT-31 | The tables are those of the vocabulary above and no others. A table not in it, a key not in a table's list, or a table the file's kind does not hold stops the commands that act on the scope; the message names the line, says what to write, and gives the vocabulary's nearest name when one is within two edits. A name an earlier xlings used (`[workspace]`, `[vars]`, `[isolation]`, `base`, `project`, a person's setting as a top-level key) is answered with what it became | `SCOPE-LEGACY-FILE` |
+| XT-32 | `[subos]` holds `name`, `version`, `description`, `authors`, `license`, `kind` (`view`, the default, or `rootfs`) and `from` (the base of a `rootfs`, only with it). `name` is letters, digits, `.`, `_` and `-`, starting with a letter or a digit | `SCOPE-BASE` |
+
+### `[dependencies]`
 
 ```toml
-base = "develop"   # not written: the home environment the shell is in; "none": only this file
+[dependencies]
+gcc   = "16.1.0"                                   # exact
+cmake = "^4"                                       # a range
+node  = { linux = "24.21.0", default = "22.11.0" } # by platform
+"myteam:cpp-tools" = "1.2"                         # a package of another index
 ```
 
 | Clause | Text | Case |
 |---|---|---|
-| XT-9 | Not written: the project stacks on the home environment the shell is in (`XLINGS_ACTIVE_SUBOS`, else the home's `activeSubos`) | `SCOPE-BASE` |
-| XT-10 | `base = "none"`: the chain is the project and the built-in defaults; the home's global layer is not in it | `SCOPE-BASE` |
-| XT-11 | `base = "<name>"`: the home environment `<name>`, whatever environment the shell is in | `SCOPE-BASE` |
-| XT-12 | A base is only read. Writes from a project go to the project's own layer; two projects on one base do not affect each other. Writing into a home environment is `--subos <n>` or `-g` | `SCOPE-BASE` |
-| XT-13 | A base must be an overlay environment of this home. Absent: `xim.subos_absent`. A Luban system: refused with the corresponding `luban` command (a project's scope is only `overlay`) | `SCOPE-BASE` |
-
-### `[workspace]`
-
-```toml
-[workspace]
-mcpp = "2026.12.7.2"
-node = { linux = "24.21.0", default = "22.11.0" }
-```
-
-| Clause | Text | Case |
-|---|---|---|
-| XT-14 | A key is a target name; a value is a version, or a table keyed by platform (`linux`, `macosx`, `windows`) with an optional `default`, resolved for the current platform | `SCOPE-BASE` |
+| XT-14 | A key is a package: a bare name is a package of the default index, `"index:name"` (quoted: `:` is not a bare key's character) one of another. A value is a constraint, or a table of constraints keyed by platform (`linux`, `macosx`, `windows`) with an optional `default`, resolved for the current platform; a table without the current platform and without `default` declares nothing on it | `SCOPE-BASE` |
+| XT-33 | A constraint is the xpkg grammar and has one parser (`xlings.core.semver`, the one `install <package>@<constraint>`, `runner` and a recipe's `deps` use): an exact version (three fields or more), a prefix (`16`, `1.2.*`), `^`, `~`, comparisons joined by spaces (`>=16 <17`), or a version the index keys by name (`latest`). Text that is none of these is a file that cannot be used, with the value named | `SCOPE-BASE` |
 | XT-15 | A declared version that is not installed in the scope is `xvm.pinned_version_missing`, whose way out is `xlings install`. The dispatch must not run another version in its place | `SCOPE-PIN-PRECEDENCE` |
 
-### `[vars]`
+### `[envs]`
 
 ```toml
-[vars]
+[envs]
 ANDROID_HOME = "${home}/Android/Sdk"
 PATH = { prepend = "${projectdir}/tools" }
 ```
 
+"Environment" is the whole SubOS; `env` is its variables, and the word is the same in the table, in
+`xlings config --env`, `--envs`, `--prepend-env`, `--unset-env`, in `subos use --env` and in a package's `envs`.
+
 | Clause | Text | Case |
 |---|---|---|
-| XT-16 | A value is a string (an assignment) or `{ prepend = "<string>" }`. Placeholders: `${home}`, `${subosdir}`, `${xlings_home}`; in a project also `${projectdir}`. Any name a package's `envs` may set may be set here | `SCOPE-VARS` |
-| XT-17 | Precedence for one name: `vars` (upper layer before its base) > the value already in the process > a package's `set` (fills only an unset name); `prepend` is joined in front, as for packages | `SCOPE-VARS` |
-| XT-18 | A project's `[vars]` reach a program only through `xlings install`: until the project has been installed, they are in no program's environment; after the file changes, the dispatch uses the values of the last install and says so once (`scope.declaration_pending`) | `SCOPE-VARS-PROJECT-INSTALL` |
+| XT-16 | A value is a string (an assignment) or `{ prepend = "<string>" }`. Placeholders: `${home}`, `${subosdir}`, `${xlings_home}`; in a project also `${projectdir}`. Any name a package's `envs` may set may be set here. `[envs]` is a project's table; a home environment's variables are set with `xlings config --env` | `SCOPE-ENVS` |
+| XT-17 | Precedence for one name: `envs` (upper layer before its lower) > the value already in the process > a package's `set` (fills only an unset name); `prepend` is joined in front, as for packages | `SCOPE-ENVS` |
+| XT-18 | A project's `[envs]` reach a program only through `xlings install`: until the project has been installed, they are in no program's environment; after the file changes, the dispatch uses the values of the last install and says so once (`scope.declaration_pending`) | `SCOPE-ENVS-PROJECT-INSTALL` |
 
 ### `[runners]`
 
@@ -105,84 +113,97 @@ ok = "xim:okrun@0.7.3"
 | XT-19 | A key is a program format, a value a package and a version condition in the `deps` syntax. The file selects a runner; it never brings a command (commands come only from an installed package's `runs`) | `RUNNER-SCOPE-CONFIG` |
 | XT-19a | A value `native` starts that format on the environment's kernel (the format table); `native` itself is the kernel's full name `<system>-<arch>` (`linux-x86_64`). A project's table is over its environment's, an environment's over the home's | `FORMAT-NATIVE-REGISTER`, `FORMAT-FULL-NAME` |
 
-### `[isolation]`
+### `[policy]`
 
 ```toml
-[isolation]
-network = true
-write   = ["."]
-read    = ["${home}/Android/Sdk"]
+[policy]
+extends    = "private"        # a preset: dev, private, locked
+grants     = ["gpu"]          # asked for at every start, within the preset's limit
+net        = "none"           # host, nat, none, proxy
+mounts     = [".:rw", "${home}/Android/Sdk:ro"]
+no_degrade = true
 ```
+
+The keys are the words of an instance's policy (`luban.subos.policy`): the preset, the grants, the network and
+its proxy, the mounts in the `--mount` form `HOST[:INSIDE][:ro|rw]`, and `no_degrade`. The other fields of that
+policy (`fetch`, `observe`, `identity`) are set on an instance's policy and are not keys here.
 
 | Clause | Text | Case |
 |---|---|---|
-| XT-20 | Writing `[isolation]` selects the `sandbox` level for every program the environment starts. `write` defaults to the directory of the declaring file; `read` defaults to the read-only store and the system runtime; `network` defaults to `true`. Relative paths are relative to the declaring file | `ENV-SANDBOX-DECLARED` |
-| XT-20a | A program of it sees the system's programs and the home read-only, a `/home` and `/tmp` of its own, the paths of `write` writable and those of `read` read-only, and the network only when `network` is true. The scope's own state (a project's `.xlings/`, a home environment's files other than `home/` and `tmp/`) stays read-only beneath a written path. Its variables are those the dispatch gives it; `LUBAN_ENVIRONMENT` names the environment | `ENV-SANDBOX-DECLARED` |
+| XT-20 | Writing `[policy]` selects the `sandbox` level for every program the environment starts, through shim dispatch and through entering alike. `mounts` defaults to the directory of the declaring file, writable; `net` to `host`; `extends` to `dev`. A relative host path is relative to the declaring file; placeholders as XT-16 | `ENV-SANDBOX-DECLARED` |
+| XT-20a | A program of it sees the system's programs and the home read-only, a `/home` and `/tmp` of its own, the paths of `mounts` with their modes, and the network its `net` says. The scope's own state (a project's `.xlings/`, a home environment's files other than `home/` and `tmp/`) stays read-only beneath a written path. Its variables are those the dispatch gives it; `LUBAN_ENVIRONMENT` names the environment | `ENV-SANDBOX-DECLARED` |
 | XT-20b | A program started from inside an environment starts as it is: the environment adds no second layer | `ENV-LAYER-ONLY` |
+| XT-20c | `grants` are within the preset's `grants_allowed`: `locked` allows none, so `extends = "locked"` with `grants = ["gpu"]` is refused as `env.grant_not_allowed` (exit 13), naming the line of the grant and of `extends`. A granted capability the host cannot give degrades and is said, unless `no_degrade`, which refuses the start. The grant is the requirement and the authorisation in one place | `ENV-SANDBOX-DECLARED` |
 | XT-21 | It only narrows, and takes effect only through `xlings install` (as XT-18) | `ENV-SANDBOX-DECLARED` |
-| XT-22 | When no back end on this machine can enforce it, the program must not start; the diagnostic is `env.isolation_unavailable` with a runnable way out. It must not run unconfined | `ENV-SANDBOX-UNAVAILABLE` |
+| XT-22 | When no back end on this machine can enforce it, the program must not start; the diagnostic is `env.isolation_unavailable` with a runnable way out. It must not run unconfined. The boundary is enforced by a kernel back end on Linux; on macOS and Windows it is refused with that said | `ENV-SANDBOX-UNAVAILABLE` |
 
 ### `[bindings]`
 
 ```toml
-[bindings]
-"editor.git" = "follow"    # the editor runs on the git the scope has active, within the range it asks
-"app.openssl" = "bound"    # the app keeps the openssl it was installed with
+[bindings.editor]
+git = "follow"    # the editor runs on the git the scope has active, within the range it asks
+
+[bindings."llama.cpp"]
+ggml = "bound"    # llama.cpp keeps the ggml it was installed with
 ```
 
 A version that depends on another program is `bound` to the version its install resolved, or `follow`s the
 version the scope has active (design 2026-12-14, E2); the recipe writes which, and the scope may write the
-other.
+other. A package's table names the package, so a package name with a dot needs no escape.
 
 | Clause | Text | Case |
 |---|---|---|
-| XT-30 | A key is `<package>.<dependency>`, the package that depends and the one it depends on, each as the index names it without its index; a value is `bound` or `follow`. The scope's table is over the recipes' kinds for the edges it names, and the project's over its environment's over the home's | `XVGRAPH-BINDINGS` |
-| XT-30a | A key that does not name a dependency, or a value other than the two, is a file that cannot be used (XT-23), with the key named | `XVGRAPH-BINDINGS` |
+| XT-30 | `[bindings."<package>"]` holds `<dependency> = "bound"` or `"follow"`, each name as the index names it without its index. The scope's table is over the recipes' kinds for the edges it names, and the project's over its environment's over the home's | `XVGRAPH-BINDINGS` |
+| XT-30a | A package entry that is not a table, or a value other than the two, is a file that cannot be used (XT-23), with the key named. The dotted form (`"editor.git" = "follow"`) is answered with the nested form to write | `XVGRAPH-BINDINGS` |
 
-### xlings' own keys
+### `[[index]]` and `[xlings]`
 
-These keep the meaning they have in `.xlings.json`; a project's value overrides the home's.
+`[[index]]` is the recipe sources of the file's scope, in the fields of `index_repos` (`name`, `url`, `source`). `[xlings]`
+is a person's settings and only the home's file holds it; a project's file that holds it is refused with where it
+goes, so a setting never travels with a repository.
 
-| `xlings.toml` | `.xlings.json` | Meaning |
+| `[xlings]` key | `.xlings.json` | Meaning |
 |---|---|---|
 | `mirror` | `mirror` | `GLOBAL`, `CN` |
 | `lang` | `lang` | `auto`, `zh`, `en` |
 | `ui_mode` | `uiMode` | `auto`, `cli`, `tui` |
 | `theme` | `theme` | a path reference or a shipped theme's name; relative to the declaring file |
-| `[tui]` | `tui` | the tui front end's settings |
-| `[[index_repos]]` | `index_repos` | the index repositories, same fields |
-| `[resource_servers]` | `XLINGS_RES` | resource servers, same forms |
-| `[default_index]` | `xim` | where the default index comes from |
-| `project = false` | `projectScope: false` | the file lists dependencies for `xlings install`; its directory is not a project root |
+| `tui` | `tui` | the tui front end's settings |
+| `resource_servers` | `XLINGS_RES` | resource servers, same forms |
+| `default_index` | `xim` | where the default index comes from |
+
+### Programs the declaration does not name
+
+| Clause | Text | Case |
+|---|---|---|
+| XT-34 | A program the environment declares comes from the environment only. A program it does not declare resolves from the shell's environment, then the home's default environment, then the built-in defaults, and the answer carries the origin `ambient` with the layer's name; `info <program>` and `list` show it. The dispatch writes no line for it | `SCOPE-BASE` |
+| XT-34a | The fall-through is closed when `XLINGS_CLOSED=1`, when the file declares `[policy]`, and for an entered environment. A program the closed scope does not declare is `scope.not_in_environment`, naming the layer it exists in and the two ways out (`xlings install <package>`, `xlings install -g <package>`) | `SCOPE-BASE` |
+| XT-35 | A project stacks on nothing it names: no key of the file selects another environment, and a command writes only the project's own layer. The shell's environment is read, never written by a project's command | `SCOPE-BASE` |
 
 ### Unknown keys and versions
 
 | Clause | Text | Case |
 |---|---|---|
-| XT-23 | A key or section this client does not know stops the commands that act on that scope, with the key named and the client version that reads it; it is never ignored (an ignored `[isolation]` would run programs unconfined) | `SCOPE-LEGACY-FILE` |
-| XT-24 | A malformed file is "could not read", named with its line and fix; it is never read as empty | `SCOPE-LEGACY-FILE` |
+| XT-23 | A table or key this client does not know stops the commands that act on that scope, with the key named and the nearest known name; it is never ignored (an ignored `[policy]` would run programs unconfined). An older client reads a table this one added as unknown and stops there, which is the file's version gate | `SCOPE-LEGACY-FILE` |
+| XT-24 | A malformed file is "could not read", named with its line and fix; it is never read as empty. A table whose keys cannot be told apart (a platform key beside `path`) is malformed, the line named | `SCOPE-LEGACY-FILE` |
 
 ### A project with only `.xlings.json`
 
 | Clause | Text | Case |
 |---|---|---|
 | XT-25 | With `xlings.toml` present, a person-written `.xlings.json` in the same directory is not read as a declaration | `SCOPE-LEGACY-FILE` |
-| XT-26 | With only `.xlings.json`, the project works as before: the keys of the table below are read; `"subos": "<n>"` (or `projectSubos`) reads as `base = "none"`, its state from `<project>/.xlings/subos/<n>/` | `SCOPE-LEGACY-FILE` |
-| XT-27 | The first command that writes the scope (`install`, `use`, `remove`, `config --var`) generates `xlings.toml` from `.xlings.json`, says so in one line, and brings the state to `<project>/.xlings/` once (idempotent, recorded in the state's `schema`). Read-only commands and the dispatch never write the project directory. `self doctor --fix` does the same | `SCOPE-LEGACY-FILE` |
-| XT-28 | A key that the table below does not map is not converted: no file is generated and the key is named (nothing is lost) | `SCOPE-LEGACY-FILE` |
+| XT-26 | With only `.xlings.json`, the project works as before: the keys of the table below are read; `"subos": "<n>"` (or `projectSubos`) is the project's own environment, which resolves nothing from the shell's, its state from `<project>/.xlings/subos/<n>/` | `SCOPE-LEGACY-FILE` |
+| XT-27 | The first command that writes the scope (`install`, `use`, `remove`, `config --env`) generates `xlings.toml` from `.xlings.json`, says so in one line, and brings the state to `<project>/.xlings/` once (idempotent, recorded in the state's `schema`). Read-only commands and the dispatch never write the project directory. `self doctor --fix` does the same. The generated project resolves ambiently (XT-34); `XLINGS_CLOSED=1` closes it as the legacy file's own environment was | `SCOPE-LEGACY-FILE` |
+| XT-28 | A key that the table below does not map is not converted: no file is generated and the key is named (nothing is lost). A person's setting (`mirror`, `lang`, `uiMode`, `theme`, `tui`, `XLINGS_RES`, `xim`) and `projectScope` are such keys: the first belong in the home's file or `xlings config`, the second has no table, since a file that lists dependencies without being a project root is a home environment's file | `SCOPE-LEGACY-FILE` |
 | XT-29 | With both files present, writing commands say once that `.xlings.json` is no longer read and can be deleted when nobody on the team uses an older xlings; when the two `workspace`s differ the note names the difference. xlings does not write or synchronise `.xlings.json`. doctor's finding is `legacy_project_file` | `SCOPE-LEGACY-FILE` |
 
 Mapping of a project's `.xlings.json`:
 
 | `.xlings.json` | `xlings.toml` |
 |---|---|
-| `workspace` | `[workspace]` (same values) |
-| `subos`, `projectSubos` | `base = "none"`; state moves from `.xlings/subos/<n>/` to `.xlings/` |
-| `projectScope: false` | `project = false` |
-| `mirror`, `lang`, `uiMode`, `theme`, `tui` | `mirror`, `lang`, `ui_mode`, `theme`, `[tui]` |
-| `index_repos` | `[[index_repos]]` |
-| `XLINGS_RES` | `[resource_servers]` |
-| `xim` | `[default_index]` |
+| `workspace` | `[dependencies]` (same values) |
+| `subos`, `projectSubos` | `[subos] name`; state moves from `.xlings/subos/<n>/` to `.xlings/` |
+| `index_repos` | `[[index]]` |
 | `versions` | not a declaration: an older client's state, carried to `.xlings/.xlings.json` |
 
 An older client does not know `xlings.toml`: a directory with only that file is not a project to it, and its
@@ -192,19 +213,20 @@ commands act on the home environment. Hence the note says "after everyone has up
 
 ```toml
 # The tools this project uses
-base = "develop"
+[subos]
+name = "app"
 
-[workspace]
+[dependencies]
 mcpp = "2026.12.7.2"
 node = { linux = "24.21.0", default = "22.11.0" }
 
-[vars]
+[envs]
 ANDROID_HOME = "${home}/Android/Sdk"
 
 [runners]
 ok = "xim:okrun@0.7.3"
 
-[isolation]
-network = true
-write   = ["."]
+[policy]
+net    = "none"
+mounts = [".:rw"]
 ```

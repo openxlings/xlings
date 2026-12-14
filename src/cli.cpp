@@ -5,7 +5,7 @@ import luban.subos.door.worker;
 import xlings.core.xim.hook_context;
 import std;
 import xlings.core.owner_commands;
-import xlings.core.view.vars;
+import xlings.core.view.envs;
 import xlings.core.view.isolation;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
@@ -394,19 +394,24 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
     return rc;
 }
 
-// The declaration's [isolation] is taken by `install` (XT-21): its programs start confined from now
+// The declaration's [policy] is taken by `install` (XT-21): its programs start confined from now
 // on, through the light environment's kit; a declaration without one takes none.
 int take_isolation_(const nlohmann::json& settings, const std::filesystem::path& dir,
                     const std::filesystem::path& subosDir, const std::filesystem::path& projectRoot) {
-    const auto resolved = view::isolation::resolve(settings.value("isolation", nlohmann::json()), dir, subosDir,
+    const auto resolved = view::isolation::resolve(settings.value("policy", nlohmann::json()), dir, subosDir,
                                                    projectRoot);
     if (auto taken = view::isolation::take(view::isolation::state_file(projectRoot, subosDir), resolved); !taken) {
         log::error("{}", taken.error());
         return 1;
     }
-    if (resolved.is_object())
-        log::println("its programs start confined: they write {}{}", resolved["write"].dump(),
-                     resolved.value("network", true) ? "" : ", with no network");
+    if (resolved.is_object()) {
+        std::string writes;
+        for (const auto& m : resolved["mounts"])
+            if (m.value("rw", true)) writes += (writes.empty() ? "" : ", ") + m.value("src", std::string());
+        const auto net = resolved.value("net", std::string("host"));
+        log::println("its programs start confined: they write {}{}", writes.empty() ? std::string("nothing") : writes,
+                     net == "host" ? std::string() : std::format(", with net {}", net));
+    }
     return 0;
 }
 
@@ -435,14 +440,14 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
         if (const auto toml = view::ProjectPlace{cur}.declaration(); fs::is_regular_file(toml, ec)) {
             auto declared = view::read(toml);
             if (!declared) {
-                log::error("{}", declared.error());
+                log::error("{}", declared.error().message);
                 return 1;
             }
             auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
             auto targets = Config::workspace_install_targets(workspace);
             int rc = 0;
             if (targets.empty())
-                log::println("{} declares no tools ([workspace] is empty)", toml.string());
+                log::println("{} declares no tools ([dependencies] is empty)", toml.string());
             else
                 rc = xim::cmd_install(targets, true, false, stream,
                                       /*forceGlobal=*/false,
@@ -452,10 +457,10 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
                                       /*allInStore=*/nullptr,
                                       reconfig);
             // The declaration changes how programs run only through `install` (design 2026-12-11
-            // §5.7, D3): its [vars] are taken now, and named (with -v, their values).
+            // §5.7, D3): its [envs] are taken now, and named (with -v, their values).
             if (rc == 0) {
-                const auto vars = declared->settings.value("vars", nlohmann::json::object());
-                if (auto taken = view::vars::take_project_vars(cur, vars); !taken) {
+                const auto vars = declared->settings.value("envs", nlohmann::json::object());
+                if (auto taken = view::envs::take_project_envs(cur, vars); !taken) {
                     log::error("{}", taken.error());
                     return 1;
                 }
@@ -530,7 +535,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
     if (const auto toml = view::environment_declaration(Config::global_subos_dir()); fs::is_regular_file(toml, ec)) {
         auto declared = view::read(toml, view::Declares::Environment);
         if (!declared) {
-            log::error("{}", declared.error());
+            log::error("{}", declared.error().message);
             return 1;
         }
         auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
@@ -544,7 +549,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
                                   /*allInStore=*/nullptr,
                                   reconfig);
         else
-            log::println("{} declares no tools ([workspace] is empty)", toml.string());
+            log::println("{} declares no tools ([dependencies] is empty)", toml.string());
         if (rc == 0) {
             const auto dir = Config::global_subos_dir();
             rc = take_isolation_(declared->settings, dir, dir, {});
@@ -552,7 +557,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig) {
         return rc;
     }
 
-    ui::print_tip("write the project's tools in <project>/xlings.toml ([workspace]), or run `xlings install <package>`");
+    ui::print_tip("write the project's tools in <project>/xlings.toml ([dependencies]), or run `xlings install <package>`");
     return 0;
 }
 

@@ -4,6 +4,8 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.kit;
+import luban.subos.policy;
+import luban.subos.door;
 import luban.okelf;
 import xlings.core.config;
 import xlings.core.view.scope;
@@ -27,37 +29,36 @@ std::string expand_(std::string value, const fs::path& subosDir, const fs::path&
     return value;
 }
 
-nlohmann::json paths_(const nlohmann::json& declared, const fs::path& dir, const fs::path& subosDir,
-                      const fs::path& projectRoot) {
-    auto out = nlohmann::json::array();
-    if (!declared.is_array()) return out;
-    for (const auto& entry : declared) {
-        if (!entry.is_string()) continue;
-        fs::path path = expand_(entry.get<std::string>(), subosDir, projectRoot);
-        if (path.is_relative()) path = dir / path;
-        out.push_back(path.lexically_normal().generic_string());
-    }
-    return out;
-}
-
-std::vector<fs::path> list_(const nlohmann::json& j, std::string_view key) {
-    std::vector<fs::path> out;
-    if (const auto it = j.find(std::string(key)); it != j.end() && it->is_array())
-        for (const auto& entry : *it)
-            if (entry.is_string()) out.emplace_back(entry.get<std::string>());
-    return out;
-}
-
 }  // namespace
 
 nlohmann::json resolve(const nlohmann::json& declared, const fs::path& dir, const fs::path& subosDir,
                        const fs::path& projectRoot) {
     if (!declared.is_object()) return nullptr;
     nlohmann::json out = nlohmann::json::object();
-    out["network"] = declared.value("network", true);
-    out["write"] = declared.contains("write") ? paths_(declared["write"], dir, subosDir, projectRoot)
-                                              : nlohmann::json::array({dir.lexically_normal().generic_string()});
-    out["read"] = paths_(declared.value("read", nlohmann::json::array()), dir, subosDir, projectRoot);
+    out["extends"] = declared.value("extends", std::string("dev"));
+    out["net"] = declared.value("net", std::string("host"));
+    out["proxy"] = declared.value("proxy", std::string());
+    out["no_degrade"] = declared.value("no_degrade", false);
+    std::set<std::string> grants;
+    if (const auto it = declared.find("grants"); it != declared.end() && it->is_array())
+        for (const auto& g : *it)
+            if (g.is_string()) grants.insert(g.get<std::string>());
+    out["grants"] = grants;
+    // The mounts, in the declaration's order, each as `--mount` reads it; none declared: the
+    // declaring directory, writable (XT-20).
+    auto mounts = nlohmann::json::array();
+    const auto home = luban::platform::get_home_dir();
+    if (const auto it = declared.find("mounts"); it != declared.end() && it->is_array()) {
+        for (const auto& entry : *it) {
+            if (!entry.is_string()) continue;
+            const auto text = expand_(entry.get<std::string>(), subosDir, projectRoot);
+            if (auto m = luban::subos::policy::parse_mount(text, home, dir.generic_string()))
+                mounts.push_back({{"src", m->src}, {"dst", m->dst}, {"rw", m->rw}, {"mode_given", m->mode_given}});
+        }
+    } else {
+        mounts.push_back({{"src", dir.lexically_normal().generic_string()}, {"dst", ""}, {"rw", true}, {"mode_given", true}});
+    }
+    out["mounts"] = std::move(mounts);
     return out;
 }
 
@@ -74,9 +75,9 @@ std::expected<void, std::string> take(const fs::path& stateFile, const nlohmann:
         j = nlohmann::json::parse(*text, nullptr, false);
         if (!j.is_object()) return std::unexpected(std::format("{} is not a JSON object", stateFile.string()));
     }
-    if (j.value("isolation", nlohmann::json()) == resolved) return {};
-    if (resolved.is_null()) j.erase("isolation");
-    else j["isolation"] = resolved;
+    if (j.value("policy", nlohmann::json()) == resolved) return {};
+    if (resolved.is_null()) j.erase("policy");
+    else j["policy"] = resolved;
     fs::create_directories(stateFile.parent_path(), ec);
     try {
         luban::platform::write_file_atomic(stateFile.string(), j.dump(2) + "\n");
@@ -95,10 +96,12 @@ std::expected<std::optional<luban::subos::kit::Environment>, std::string> taken(
     if (!text) return std::unexpected(std::format("{} could not be read: {}", file.string(), text.error().message()));
     const auto j = nlohmann::json::parse(*text, nullptr, false);
     if (!j.is_object()) return std::unexpected(std::format("{} is not a JSON object", file.string()));
-    const auto it = j.find("isolation");
+    const auto it = j.find("policy");
     if (it == j.end() || it->is_null()) return std::optional<luban::subos::kit::Environment>{};
-    if (!it->is_object()) return std::unexpected(std::format("{}: isolation is not a table", file.string()));
+    if (!it->is_object()) return std::unexpected(std::format("{}: policy is not a table", file.string()));
     luban::subos::kit::Environment environment;
+    namespace policy = luban::subos::policy;
+    auto& intent = environment.intent;
     if (scope.project.empty()) {
         environment.name = scope.name;
         environment.state = scope.root / "isolation";
@@ -106,17 +109,37 @@ std::expected<std::optional<luban::subos::kit::Environment>, std::string> taken(
         // shims, its content file, its generations): read-only even where it writes the directory.
         for (const auto& entry : luban::platform::dir_entries(scope.root)) {
             const auto name = entry.path().filename().string();
-            if (name != "home" && name != "tmp" && name != "isolation") environment.intent.keep.push_back(entry.path());
+            if (name != "home" && name != "tmp" && name != "isolation") intent.keep.push_back(entry.path());
         }
     } else {
         const view::ProjectPlace place{scope.project};
         environment.name = scope.project.generic_string();
         environment.state = place.state() / "isolation";
-        environment.intent.keep = {place.state()};
+        intent.keep = {place.state()};
     }
-    environment.intent.network = it->value("network", true);
-    environment.intent.write = list_(*it, "write");
-    environment.intent.read = list_(*it, "read");
+    const auto net = policy::net_from_string(it->value("net", std::string("host")));
+    const auto preset = policy::preset_from_string(it->value("extends", std::string("dev")));
+    if (!net || !preset) return std::unexpected(std::format("{}: policy names a net or a preset this xlings does not know", file.string()));
+    intent.net = *net;
+    intent.proxy = it->value("proxy", std::string());
+    intent.preset = *preset;
+    intent.no_degrade = it->value("no_degrade", false);
+    if (const auto g = it->find("grants"); g != it->end() && g->is_array())
+        for (const auto& grant : *g)
+            if (grant.is_string()) intent.grants.insert(grant.get<std::string>());
+    if (const auto m = it->find("mounts"); m != it->end() && m->is_array())
+        for (const auto& mount : *m)
+            intent.mounts.push_back({.src = mount.value("src", std::string()), .dst = mount.value("dst", std::string()),
+                                     .rw = mount.value("rw", true), .mode_given = mount.value("mode_given", false)});
+    // The host's GPU, as the host door gives it (H2): asked only when it is granted.
+    if (intent.grants.contains("gpu")) {
+        if (auto devices = luban::subos::door::devices("gpu")) {
+            intent.gpu_nodes = std::move(devices->nodes);
+            intent.gpu_views = std::move(devices->views);
+        } else {
+            intent.gpu_absent = devices.error();
+        }
+    }
     // What its shims run, this program, starts inside too: its loader and libraries where they lie
     // outside the home and the system's directories (a build that is not static).
     if (const auto self = luban::okelf::read(luban::platform::get_executable_path())) {
@@ -130,7 +153,7 @@ std::expected<std::optional<luban::subos::kit::Environment>, std::string> taken(
             const bool system = std::ranges::any_of(std::array{"/usr/", "/lib", "/bin/", "/sbin/", "/etc/"},
                                                     [&](std::string_view top) { return d.starts_with(top); });
             if (!dir.is_absolute() || system || (d + "/").starts_with(home) || !fs::is_directory(dir, ec)) continue;
-            environment.intent.read.push_back(dir);
+            intent.mounts.push_back({.src = dir.generic_string(), .dst = {}, .rw = false, .mode_given = true});
         }
     }
     return std::optional(std::move(environment));

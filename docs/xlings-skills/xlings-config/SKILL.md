@@ -19,10 +19,10 @@ xlings config --list-xpkg
 xlings config --clear-xpkg stale
 xlings config --add-archives /mnt/archives
 xlings config --index-ttl 0                     # `update <pkg>` always asks the index (default 600 seconds)
-xlings config --var GREETING=hello              # every program run in this environment sees it
-xlings config --prepend-var PATH=/opt/tools/bin
-xlings config --unset-var GREETING
-xlings config --vars                            # its own and its packages', with where each comes from
+xlings config --env GREETING=hello              # every program run in this environment sees it
+xlings config --prepend-env PATH=/opt/tools/bin
+xlings config --unset-env GREETING
+xlings config --envs                            # its own and its packages', with where each comes from
 ```
 
 ## Reads, writes, network
@@ -34,7 +34,7 @@ xlings config --vars                            # its own and its packages', wit
 - `--runtime <libc@version>` pins the home's default runtime (`glibc@latest` follows the newest installed).
 - `--ui-mode cli|tui|auto`, `--theme <name|path|list>`, `--interactive <bool>` (inline prompts in `tui`) and
   `--update-notice <bool>` (say when a newer xlings is published) are display settings.
-- `--var`, `--prepend-var`, `--unset-var` write the environment's variables (`--subos <n>`, `-g`/`--global`):
+- `--env`, `--prepend-env`, `--unset-env` write the environment's variables (`--subos <n>`, `-g`/`--global`):
   a value set here wins over the shell's, a package's only fills what is unset, a prepend goes in
   front. Applied by the shim and by `subos use`.
 
@@ -45,9 +45,9 @@ xlings config --vars                            # its own and its packages', wit
 - `xim.overlay_identical`: the synced index already has the same recipe;
   nothing is added.
 - `cli.setting_declared`: the home's `~/.xlings/xlings.toml` declares the
-  setting; change it there (`xlings config` shows the file). Nothing is written.
+  setting (in `[xlings]`); change it there (`xlings config` shows the file). Nothing is written.
 
-- In a project the variables are its `xlings.toml`'s `[vars]`, taken by `xlings install`: the
+- In a project the variables are its `xlings.toml`'s `[envs]`, taken by `xlings install`: the
   command refuses to write them (`-g` writes the shell's environment instead).
 
 ## Related

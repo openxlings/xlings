@@ -1,7 +1,7 @@
 module xlings.capabilities;
 
 import std;
-import xlings.core.view.vars;
+import xlings.core.view.envs;
 import xlings.core.view.transaction;
 import luban.platform;
 import luban.platform.stream;
@@ -95,7 +95,7 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<SubosStop>());
     reg.register_capability(std::make_unique<SubosEvents>());
     reg.register_capability(std::make_unique<SubosEnv>());
-    reg.register_capability(std::make_unique<ScopeVars>());
+    reg.register_capability(std::make_unique<ScopeEnvs>());
     reg.register_capability(std::make_unique<Env>());
     // Index repo management (added 2026-04-26 per interface-api-v1-eval P1)
     reg.register_capability(std::make_unique<ListRepos>());
@@ -1014,7 +1014,7 @@ auto SubosEnv::execute(Params params, EventStream& stream) -> Result {
     auto vars = nlohmann::json::array();
     // The environment's table (design 2026-12-11 §5.7): a person's vars and its packages', each with
     // its source.
-    for (const auto& v : xlings::view::vars::table_of_env(Config::subos_dir(name))) {
+    for (const auto& v : xlings::view::envs::table_of_env(Config::subos_dir(name))) {
         if (v.unresolved) continue;
         vars.push_back({{"var", v.name}, {"op", v.op}, {"value", v.value}, {"source", v.source}});
     }
@@ -1022,19 +1022,19 @@ auto SubosEnv::execute(Params params, EventStream& stream) -> Result {
     return exit_result(0);
 }
 
-auto ScopeVars::spec() const -> CapabilitySpec {
+auto ScopeEnvs::spec() const -> CapabilitySpec {
     return {
-        .name = "scope_vars",
-        .description = "A scope's variables, a person's and its packages' (each with its source): with `set` "
+        .name = "scope_envs",
+        .description = "A scope's variables (its envs), a person's and its packages' (each with its source): with `set` "
                        "(NAME: value, or NAME: {prepend: value}) and `unset` (names), a home environment's are "
-                       "written first. A project's are its xlings.toml's [vars], taken by xlings install",
+                       "written first. A project's are its xlings.toml's [envs], taken by xlings install",
         .inputSchema = R"JSON({"type":"object","properties":{"subos":{"type":"string","description":"This SubOS; default: the scope this runs in"},"set":{"type":"object"},"unset":{"type":"array","items":{"type":"string"}}}})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false, .records = {"scope_vars"},
+        .destructive = false, .records = {"scope_envs"},
     };
 }
 
-auto ScopeVars::execute(Params params, EventStream& stream) -> Result {
+auto ScopeEnvs::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     if (!json.is_object()) json = nlohmann::json::object();
     const auto named = json.value("subos", std::string{});
@@ -1042,31 +1042,31 @@ auto ScopeVars::execute(Params params, EventStream& stream) -> Result {
     const bool project = named.empty() && Config::has_project_config();
     if (project && writes) {
         stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
-                               .message = "a project's variables are declared in its xlings.toml ([vars])",
-                               .recoverable = false, .hint = "edit [vars] there, then xlings install"});
+                               .message = "a project's variables are declared in its xlings.toml ([envs])",
+                               .recoverable = false, .hint = "edit [envs] there, then xlings install"});
         return exit_result(1);
     }
     const auto dir = named.empty() ? Config::subos_scope().root : Config::subos_dir(named);
     if (const auto set = json.find("set"); set != json.end() && set->is_object())
         for (auto it = set->begin(); it != set->end(); ++it)
-            if (auto done = xlings::view::vars::write_env(dir, it.key(), *it); !done) {
+            if (auto done = xlings::view::envs::write_env(dir, it.key(), *it); !done) {
                 stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = done.error(), .recoverable = false});
                 return exit_result(1);
             }
     if (const auto unset = json.find("unset"); unset != json.end() && unset->is_array())
         for (const auto& name : *unset)
             if (name.is_string())
-                if (auto done = xlings::view::vars::write_env(dir, name.get<std::string>(), nullptr); !done) {
+                if (auto done = xlings::view::envs::write_env(dir, name.get<std::string>(), nullptr); !done) {
                     stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = done.error(), .recoverable = false});
                     return exit_result(1);
                 }
-    nlohmann::json vars = nlohmann::json::array();
-    for (const auto& v : project ? xlings::view::vars::table() : xlings::view::vars::table_of_env(dir))
-        vars.push_back({{"var", v.name}, {"op", v.op}, {"value", v.value}, {"source", v.source}});
+    nlohmann::json envs = nlohmann::json::array();
+    for (const auto& v : project ? xlings::view::envs::table() : xlings::view::envs::table_of_env(dir))
+        envs.push_back({{"var", v.name}, {"op", v.op}, {"value", v.value}, {"source", v.source}});
     const auto scope = named.empty() ? xlings::view::transaction::scope_record()
                                      : nlohmann::json{{"kind", "subos"}, {"name", named}};
-    stream.emit(DataEvent{"scope_vars", nlohmann::json{{"scope", scope},
-                                                        {"vars", std::move(vars)}}.dump()});
+    stream.emit(DataEvent{"scope_envs", nlohmann::json{{"scope", scope},
+                                                        {"envs", std::move(envs)}}.dump()});
     return exit_result(0);
 }
 

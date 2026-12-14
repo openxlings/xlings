@@ -119,7 +119,7 @@ E2E RecordIdentity__ARecordNamesItsPayloadAndAnOlderOneIsBroughtForwardOnce{"Rec
     // A project's record from before (an older client wrote the project's own registrations) is
     // brought forward at its first write.
     const auto project = home.root() / "project";
-    tk::write_file(project / "xlings.toml", "[workspace]\ntool = '1.0.0'\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\ntool = '1.0.0'\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
     const auto state = project / ".xlings" / ".xlings.json";
     auto projectDoc = read_(state);
@@ -138,7 +138,7 @@ E2E RecordIdentity__AnotherHomesRecordResolvesHereOrNeedsInstall{"RecordIdentity
     auto home = home_("record-foreign");
     // A project carried from another machine: its records name that machine's home.
     const auto project = home.root() / "project";
-    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = '1.0.0'\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = '1.0.0'\n");
     Json foreign{{"versions", {{"demo", {{"type", "program"}, {"filename", "demo"},
         {"versions", {{"1.0.0", {{"path", "/elsewhere/.xlings/data/xpkgs/xim-x-demo/1.0.0/bin"}}}}}}}}}};
     tk::write_file(project / ".xlings" / ".xlings.json", foreign.dump());

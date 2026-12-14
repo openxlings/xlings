@@ -6,7 +6,7 @@ import xlings.core.xim.lua_boundary;
 import luban.subos.door.worker;
 import xlings.core.xim.hook_context;
 import std;
-import xlings.core.view.vars;
+import xlings.core.view.envs;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
@@ -162,18 +162,18 @@ std::optional<std::string> choose_setting_value_(EventStream& stream,
 }
 
 // config subcommand handler
-// `config --var/--prepend-var/--unset-var/--vars` (design 2026-12-11 §5.7, D4): a home environment's
+// `config --env/--prepend-env/--unset-env/--envs` (design 2026-12-11 §5.7, D4): a home environment's
 // variables, kept in its content file and applied by its presenter; -1 when none of them is asked.
-int config_vars_(const mcpplibs::cmdline::ParsedArgs& args) {
-    const auto set = args.value("var"), prepend = args.value("prepend-var"), unset = args.value("unset-var");
-    const bool list = args.is_flag_set("vars");
+int config_envs_(const mcpplibs::cmdline::ParsedArgs& args) {
+    const auto set = args.value("env"), prepend = args.value("prepend-env"), unset = args.value("unset-env");
+    const bool list = args.is_flag_set("envs");
     if (!set && !prepend && !unset && !list) return -1;
     // The environment: named, else the shell's (-g, or outside a project). A project's variables
     // are its declaration's, which a command does not write (D3).
     const bool inProject = Config::has_project_config() && !args.value("subos") && !args.is_flag_set("global");
     if (inProject && (set || prepend || unset)) {
-        log::error("a project's variables are declared in its xlings.toml ([vars]); this command does not write it");
-        log::error("  hint: edit [vars] there, then `xlings install`; or -g for the SubOS the shell is in");
+        log::error("a project's variables are declared in its xlings.toml ([envs]); this command does not write it");
+        log::error("  hint: edit [envs] there, then `xlings install`; or -g for the SubOS the shell is in");
         return 1;
     }
     const auto dir = args.value("subos") ? Config::subos_dir(std::string(*args.value("subos")))
@@ -188,7 +188,7 @@ int config_vars_(const mcpplibs::cmdline::ParsedArgs& args) {
         }
         const std::string name(spec.substr(0, eq)), value(spec.substr(eq + 1));
         const nlohmann::json v = front ? nlohmann::json{{"prepend", value}} : nlohmann::json(value);
-        if (auto done = view::vars::write_env(dir, name, v); !done) {
+        if (auto done = view::envs::write_env(dir, name, v); !done) {
             log::error("{}", done.error());
             return 1;
         }
@@ -198,14 +198,14 @@ int config_vars_(const mcpplibs::cmdline::ParsedArgs& args) {
     if (set) if (const int rc = write(*set, false); rc != 0) return rc;
     if (prepend) if (const int rc = write(*prepend, true); rc != 0) return rc;
     if (unset) {
-        if (auto done = view::vars::write_env(dir, *unset, nullptr); !done) {
+        if (auto done = view::envs::write_env(dir, *unset, nullptr); !done) {
             log::error("{}", done.error());
             return 1;
         }
         log::println("unset {} in subos {}", *unset, subos);
     }
     if (list) {
-        const auto table = inProject ? view::vars::table() : view::vars::table_of_env(dir);
+        const auto table = inProject ? view::envs::table() : view::envs::table_of_env(dir);
         if (table.empty()) log::println("subos {} sets no variables", subos);
         for (const auto& v : table) {
             const auto from = v.source == "user" ? std::string("set here")
@@ -217,7 +217,7 @@ int config_vars_(const mcpplibs::cmdline::ParsedArgs& args) {
 }
 
 int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) {
-    if (const int rc = config_vars_(args); rc >= 0) return rc;
+    if (const int rc = config_envs_(args); rc >= 0) return rc;
     // Edits are collected rather than applied, then replayed against the
     // document `update_home_config` re-reads under the state lock. Applying
     // them to a copy read here instead would write back every *other* key as

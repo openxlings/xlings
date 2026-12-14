@@ -1,4 +1,4 @@
-module xlings.core.view.vars;
+module xlings.core.view.envs;
 
 import std;
 import nlohmann.json;
@@ -7,7 +7,7 @@ import luban.subos.manifest;
 import xlings.core.config;
 import xlings.core.view.scope;
 
-namespace xlings::view::vars {
+namespace xlings::view::envs {
 
 namespace {
 
@@ -96,8 +96,8 @@ bool is_loader_coupled_soname_(std::string_view file) {
 // directories on it are usually the point of the declaration, and a package
 // that gathers dependencies into one directory has no way to ask for "all of
 // these except the libc" today.
-void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& vars) {
-    for (auto& v : vars) {
+void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& envs) {
+    for (auto& v : envs) {
         const bool is_preload = v.var == "LD_PRELOAD"
                              || v.var == "DYLD_INSERT_LIBRARIES";
         if (v.var != "LD_LIBRARY_PATH" && v.var != "DYLD_LIBRARY_PATH"
@@ -147,7 +147,7 @@ void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& va
                 v.providers.empty() ? std::string{"?"} : v.providers.front());
         }
     }
-    std::erase_if(vars, [](const luban::subos::manifest::Resolved& v) {
+    std::erase_if(envs, [](const luban::subos::manifest::Resolved& v) {
         return v.value.empty() && !v.unresolved;
     });
 }
@@ -158,7 +158,7 @@ void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& va
 // makes one -- so both call sites below stay silent in the common case.
 }  // namespace
 
-std::vector<luban::subos::manifest::Resolved> package_vars(const fs::path& dir) {
+std::vector<luban::subos::manifest::Resolved> package_envs(const fs::path& dir) {
     auto doc = luban::subos::manifest::read_document(dir);
     if (!doc) return {};
     // C2: only the providers that can take effect. A package installed at two
@@ -168,9 +168,9 @@ std::vector<luban::subos::manifest::Resolved> package_vars(const fs::path& dir) 
     // re-derives it. See manifest::select_effective.
     auto info = luban::subos::manifest::select_effective(luban::subos::manifest::parse(*doc),
                                            luban::subos::manifest::active_versions(*doc));
-    auto vars = luban::subos::manifest::resolve(info, placeholders_for_(dir));
-    drop_loader_coupled_dirs_(vars);
-    return vars;
+    auto envs = luban::subos::manifest::resolve(info, placeholders_for_(dir));
+    drop_loader_coupled_dirs_(envs);
+    return envs;
 }
 
 namespace {
@@ -213,9 +213,9 @@ std::expected<void, std::string> write_object_(const fs::path& file, const nlohm
     return {};
 }
 
-std::vector<Var> user_(const nlohmann::json& vars, std::string_view where, const fs::path& subosDir,
+std::vector<Env> user_(const nlohmann::json& envs, std::string_view where, const fs::path& subosDir,
                        const fs::path& projectRoot) {
-    auto parsed = parse(vars, where);
+    auto parsed = parse(envs, where);
     if (!parsed) {
         std::println(std::cerr, "[xlings] {}", parsed.error());
         return {};
@@ -224,8 +224,8 @@ std::vector<Var> user_(const nlohmann::json& vars, std::string_view where, const
     return std::move(*parsed);
 }
 
-void append_packages_(std::vector<Var>& out, const fs::path& subosDir) {
-    for (auto& r : package_vars(subosDir))
+void append_packages_(std::vector<Env>& out, const fs::path& subosDir) {
+    for (auto& r : package_envs(subosDir))
         out.push_back({r.var, r.op == luban::subos::manifest::OP_PREPEND ? "prepend" : "set", r.value, "package",
                        r.providers, r.unresolved, r.conflicted});
 }
@@ -234,11 +234,11 @@ fs::path project_state_(const fs::path& projectRoot) { return view::ProjectPlace
 
 }  // namespace
 
-std::expected<std::vector<Var>, std::string> parse(const nlohmann::json& vars, std::string_view where) {
-    std::vector<Var> out;
-    if (vars.is_null()) return out;
-    if (!vars.is_object()) return std::unexpected(std::format("{}: vars is not a table of names", where));
-    for (auto it = vars.begin(); it != vars.end(); ++it) {
+std::expected<std::vector<Env>, std::string> parse(const nlohmann::json& envs, std::string_view where) {
+    std::vector<Env> out;
+    if (envs.is_null()) return out;
+    if (!envs.is_object()) return std::unexpected(std::format("{}: envs is not a table of names", where));
+    for (auto it = envs.begin(); it != envs.end(); ++it) {
         if (it.key().empty()) return std::unexpected(std::format("{}: a variable has no name", where));
         if (it->is_string()) {
             out.push_back({it.key(), "set", it->get<std::string>(), "user"});
@@ -254,48 +254,48 @@ std::expected<std::vector<Var>, std::string> parse(const nlohmann::json& vars, s
 std::expected<nlohmann::json, std::string> read_env(const fs::path& subosDir) {
     auto j = read_object_(content_file_(subosDir));
     if (!j) return std::unexpected(j.error());
-    return j->value("vars", nlohmann::json::object());
+    return j->value("envs", nlohmann::json::object());
 }
 
 std::expected<void, std::string> write_env(const fs::path& subosDir, std::string_view name, const nlohmann::json& value) {
     const auto file = content_file_(subosDir);
     auto j = read_object_(file);
     if (!j) return std::unexpected(j.error());
-    auto& vars = (*j)["vars"];
-    if (!vars.is_object()) vars = nlohmann::json::object();
-    if (value.is_null()) vars.erase(std::string(name));
-    else vars[std::string(name)] = value;
-    if (auto checked = parse(vars, file.string()); !checked) return std::unexpected(checked.error());
+    auto& envs = (*j)["envs"];
+    if (!envs.is_object()) envs = nlohmann::json::object();
+    if (value.is_null()) envs.erase(std::string(name));
+    else envs[std::string(name)] = value;
+    if (auto checked = parse(envs, file.string()); !checked) return std::unexpected(checked.error());
     return write_object_(file, *j);
 }
 
-std::vector<Var> table_of_env(const fs::path& subosDir) {
-    std::vector<Var> out;
-    if (auto vars = read_env(subosDir)) out = user_(*vars, content_file_(subosDir).string(), subosDir, {});
-    else std::println(std::cerr, "[xlings] {}", vars.error());
+std::vector<Env> table_of_env(const fs::path& subosDir) {
+    std::vector<Env> out;
+    if (auto envs = read_env(subosDir)) out = user_(*envs, content_file_(subosDir).string(), subosDir, {});
+    else std::println(std::cerr, "[xlings] {}", envs.error());
     append_packages_(out, subosDir);
     return out;
 }
 
-std::vector<Var> table() {
+std::vector<Env> table() {
     const auto scope = Config::subos_scope();
     if (scope.project.empty()) return table_of_env(scope.root);
-    std::vector<Var> out;
-    // What the last install took, before its base environment's (a project's vars come first).
+    std::vector<Env> out;
+    // What the last install took, before its base environment's (a project's envs come first).
     if (auto state = read_object_(project_state_(scope.project)))
-        out = user_(state->value("vars", nlohmann::json::object()), project_state_(scope.project).string(),
+        out = user_(state->value("envs", nlohmann::json::object()), project_state_(scope.project).string(),
                     scope.root, scope.project);
     if (scope.base != "none" && !scope.base.empty()) {
         const auto base = Config::subos_dir(scope.base);
-        if (auto vars = read_env(base))
-            for (auto& v : user_(*vars, content_file_(base).string(), base, {}))
-                if (std::ranges::none_of(out, [&](const Var& o) { return o.name == v.name; })) out.push_back(std::move(v));
+        if (auto envs = read_env(base))
+            for (auto& v : user_(*envs, content_file_(base).string(), base, {}))
+                if (std::ranges::none_of(out, [&](const Env& o) { return o.name == v.name; })) out.push_back(std::move(v));
     }
     append_packages_(out, scope.root);
     return out;
 }
 
-void apply(const std::vector<Var>& table) {
+void apply(const std::vector<Env>& table) {
     // A package's first: its `set` fills only what nobody set; then a person's, which win over the
     // process's value; a prepend joins in front either way.
     for (const auto* source : {"package", "user"})
@@ -312,31 +312,31 @@ void apply(const std::vector<Var>& table) {
         }
 }
 
-std::expected<void, std::string> take_project_vars(const fs::path& projectRoot, const nlohmann::json& declared) {
+std::expected<void, std::string> take_project_envs(const fs::path& projectRoot, const nlohmann::json& declared) {
     const auto file = project_state_(projectRoot);
-    if (auto checked = parse(declared, "xlings.toml [vars]"); !checked) return std::unexpected(checked.error());
+    if (auto checked = parse(declared, "xlings.toml [envs]"); !checked) return std::unexpected(checked.error());
     auto j = read_object_(file);
     if (!j) return std::unexpected(j.error());
-    const auto vars = declared.is_object() ? declared : nlohmann::json::object();
-    if (j->value("vars", nlohmann::json::object()) == vars && !j->contains("vars_moved_on")) return {};
-    (*j)["vars"] = vars;
-    j->erase("vars_moved_on");
+    const auto envs = declared.is_object() ? declared : nlohmann::json::object();
+    if (j->value("envs", nlohmann::json::object()) == envs && !j->contains("envs_moved_on")) return {};
+    (*j)["envs"] = envs;
+    j->erase("envs_moved_on");
     return write_object_(file, *j);
 }
 
-std::string project_vars_moved_on(const fs::path& projectRoot, const nlohmann::json& declared) {
+std::string project_envs_moved_on(const fs::path& projectRoot, const nlohmann::json& declared) {
     const auto file = project_state_(projectRoot);
     auto j = read_object_(file);
     if (!j) return {};
-    const auto taken = j->value("vars", nlohmann::json::object());
+    const auto taken = j->value("envs", nlohmann::json::object());
     const auto now = declared.is_object() ? declared : nlohmann::json::object();
     if (taken == now) return {};
     // Said once per change of the declaration.
-    if (j->value("vars_moved_on", nlohmann::json()) == now) return {};
-    (*j)["vars_moved_on"] = now;
+    if (j->value("envs_moved_on", nlohmann::json()) == now) return {};
+    (*j)["envs_moved_on"] = now;
     (void)write_object_(file, *j);
-    return "this project's [vars] changed since its last install; its programs run with that install's values "
+    return "this project's [envs] changed since its last install; its programs run with that install's values "
            "until the next one";
 }
 
-}  // namespace xlings::view::vars
+}  // namespace xlings::view::envs

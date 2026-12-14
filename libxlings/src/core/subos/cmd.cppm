@@ -1,7 +1,7 @@
 export module xlings.core.subos;
 
 import std;
-import xlings.core.view.vars;
+import xlings.core.view.envs;
 
 import xlings.core.config;
 import nlohmann.json;
@@ -249,7 +249,7 @@ inline std::string rebuild_path_for_subos_(const std::string& orig_path,
 // The variables a subos exports, resolved and ready to apply: its packages' (view::vars, the one
 // table a shim's dispatch reads too).
 inline std::vector<luban::subos::manifest::Resolved> subos_env_for_(const std::string& name) {
-    return xlings::view::vars::package_vars(Config::subos_dir(name));
+    return xlings::view::envs::package_envs(Config::subos_dir(name));
 }
 
 // UC-2: say what was injected.
@@ -300,7 +300,7 @@ inline void apply_subos_env_(const std::string& name) {
     const auto envVars = subos_env_for_(name);
     report_injected_env_(name, envVars, log::get_level() == log::Level::Debug);
     // The environment's table: its person's vars over the process's, its packages' filling the rest.
-    xlings::view::vars::apply(xlings::view::vars::table_of_env(Config::subos_dir(name)));
+    xlings::view::envs::apply(xlings::view::envs::table_of_env(Config::subos_dir(name)));
 }
 
 }

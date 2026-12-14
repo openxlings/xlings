@@ -115,7 +115,7 @@ E2E RemoveVersions__OnlyARemovalThatBreaksADependentIsRefused{"RemoveVersions.On
     expect(static_cast<bool>(fs::exists(payload(home, "tool", recorded)))) << bound.transcript();
 
     // The scope says runner follows: the last version leaves it with none, refused, and why.
-    tk::write_file(home.dir() / "xlings.toml", "[bindings]\n\"runner.tool\" = \"follow\"\n");
+    tk::write_file(home.dir() / "xlings.toml", "[bindings.runner]\ntool = \"follow\"\n");
     auto last = home.xlings({"remove", std::format("fixture:tool@{}", recorded), "-y"});
     expect(eq(last.exit_code, 2)) << last.transcript();
     expect(ne(last.transcript().find("no other installed version"), std::string::npos))

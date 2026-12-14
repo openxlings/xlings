@@ -5,7 +5,7 @@ import xlings.core.subos.root;
 import xlings.core.home.prefix_domain;
 import std;
 import xlings.core.owner_commands;
-import xlings.core.view.vars;
+import xlings.core.view.envs;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -443,7 +443,7 @@ int use_emit_shell(const std::string& name,
     use_detail_::report_injected_env_(name, use_detail_::subos_env_for_(name));
     // The environment's table (view::vars): its packages' first, a person's vars after them -- a
     // person's value is set outright, a package's only where nothing is.
-    auto envVars = xlings::view::vars::table_of_env(Config::subos_dir(name));
+    auto envVars = xlings::view::envs::table_of_env(Config::subos_dir(name));
     std::ranges::stable_partition(envVars, [](const auto& v) { return v.source == "package"; });
 
     if (is_fish) {
@@ -533,7 +533,7 @@ int use_emit_shell(const std::string& name,
 // is the instance's, not the host's: it enters by name.
 std::map<std::string, std::string> declared_env_(const std::string& name) {
     std::map<std::string, std::string> env;
-    for (const auto& v : xlings::view::vars::table_of_env(Config::subos_dir(name))) {
+    for (const auto& v : xlings::view::envs::table_of_env(Config::subos_dir(name))) {
         if (v.unresolved) continue;
         if (auto value = utils::get_env_or_default(v.name); !value.empty()) env[v.name] = value;
     }

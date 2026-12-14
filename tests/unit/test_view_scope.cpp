@@ -75,17 +75,10 @@ UTest ViewScope__AProjectStacksOnWhatItsBaseSays{"ViewScope.AProjectStacksOnWhat
     expect(eq(c[1].dir, fs::path("/h/subos/work")));
     expect(!c[1].written);   // a base is read (XT-12)
 
-    // "none": the project alone.
+    // Closed: the project alone (D121).
     c = layers({.kind = view::Base::Kind::None});
     expect(fatal(eq(c.size(), std::size_t{1})));
     expect(eq(role_(c[0]), static_cast<int>(view::Layer::Role::Project)));
-
-    // "<n>": that home environment, whichever the shell is in.
-    c = layers({.kind = view::Base::Kind::Named, .name = "develop"});
-    expect(fatal(eq(c.size(), std::size_t{2})));
-    expect(eq(c[1].name, std::string("develop")));
-    expect(eq(c[1].dir, fs::path("/h/subos/develop")));
-    expect(!c[1].written);
 
     // A home environment is one layer, written.
     ask.project.reset();

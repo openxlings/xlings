@@ -329,13 +329,13 @@ log "S7: a second project keeps the payload alive"
 PROJ_A="$RUNTIME_DIR/proj-a"
 PROJ_B="$RUNTIME_DIR/proj-b"
 mkdir -p "$PROJ_A" "$PROJ_B"
-# Each stacks on nothing: its own layer is all it has (xlings.toml, base = "none").
-printf 'base = "none"\n' > "$PROJ_A/xlings.toml"
-printf 'base = "none"\n' > "$PROJ_B/xlings.toml"
+# Each resolves nothing from the shell's environment: its own layer is all it has (XLINGS_CLOSED=1).
+: > "$PROJ_A/xlings.toml"
+: > "$PROJ_B/xlings.toml"
 RUN_PROJ() {
   local dir="$1"; shift
   ( cd "$dir" && env -i HOME="$HOME" PATH=/usr/bin:/bin \
-      XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" )
+      XLINGS_HOME="$HOME_DIR" XLINGS_CLOSED=1 "$XLINGS_BIN" "$@" )
 }
 
 RUN_PROJ "$PROJ_A" install ms-proj@1.0.0 -y >/dev/null 2>&1 \

@@ -1,6 +1,6 @@
 # libxlings
 
-**Status:** in force since 2026.12.14.1; implemented in `libxlings/src/libxlings` (modules `libxlings.*`),
+**Status:** in force since 2026.12.15.1; implemented in `libxlings/src/libxlings` (modules `libxlings.*`),
 tested by `tests/libxlings`. The inventory of every exported name is generated:
 [libxlings interface inventory](../generated/libxlings-interface.md).
 

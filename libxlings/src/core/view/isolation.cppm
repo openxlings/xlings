@@ -4,7 +4,7 @@ import std;
 import nlohmann.json;
 import luban.subos.kit;
 
-// A scope's declared isolation (xlings.toml `[isolation]`, XT-20 to XT-22; design 2026-12-11 §5.8):
+// A scope's declared policy (xlings.toml `[policy]`, XT-20 to XT-22; design 2026-12-11 §5.8, 2026-12-15 D120):
 // taken by `xlings install` into the scope's state -- a project's .xlings/.xlings.json, a home
 // environment's content file -- its paths absolute. The dispatch starts every program of the scope
 // through the light environment's kit with what was taken; inside an environment it adds no second
@@ -13,9 +13,10 @@ export namespace xlings::view::isolation {
 
 namespace fs = std::filesystem;
 
-// The declared table made absolute for its declaring directory `dir`: `write` defaults to `dir`,
-// `read` to nothing beyond the read-only home and system, `network` to true; the placeholders
-// ${home}, ${xlings_home}, ${subosdir} and ${projectdir} expanded, relative paths against `dir`.
+// The declared `[policy]` made absolute for its declaring directory `dir`, in the shape the state keeps
+// (extends, grants, net, proxy, no_degrade, mounts as {src, dst, rw, mode_given}): `mounts` defaults to
+// `dir`, writable; the placeholders ${home}, ${xlings_home}, ${subosdir} and ${projectdir} are expanded and
+// relative host paths taken from `dir`.
 nlohmann::json resolve(const nlohmann::json& declared, const fs::path& dir, const fs::path& subosDir,
                        const fs::path& projectRoot);
 

@@ -156,20 +156,20 @@ E2E ProgramFormats__TheScopeSelectsARunnerAndNeverBringsACommand{"ProgramFormats
     installs_(home, {"xim:demo-run@1.0.0", "xim:demo-run@2.0.0", "xim:hello@1.0.0"});
     expect(fatal(eq(home.xlings({"use", "demo-run", "1.0.0"}).exit_code, 0)));
     const auto project = home.root() / "project";
-    tk::write_file(project / "xlings.toml", "[workspace]\nhello = '1.0.0'\n\n[runners]\ndemo = 'xim:demo-run@2.0.0'\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\nhello = '1.0.0'\n\n[runners]\ndemo = 'xim:demo-run@2.0.0'\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
     auto inside = program_(home, project, "hello");
     expect(ne(inside.out.find("demo-run 2.0.0"), std::string::npos)) << inside.transcript();
     auto outside = program_(home, home.root(), "hello");
     expect(ne(outside.out.find("demo-run 1.0.0"), std::string::npos)) << outside.transcript();
     // A runner the scope names and the home lacks: said, with its install.
-    tk::write_file(project / "xlings.toml", "[workspace]\nhello = '1.0.0'\n\n[runners]\ndemo = 'xim:demo-run@3.0.0'\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\nhello = '1.0.0'\n\n[runners]\ndemo = 'xim:demo-run@3.0.0'\n");
     auto missing = program_(home, project, "hello");
     expect(ne(missing.exit_code, 0));
     expect(ne(missing.err.find("xlings install xim:demo-run@3.0.0"), std::string::npos)) << missing.transcript();
     // A command in the file is refused, by name: commands come from an installed package.
     tk::write_file(project / "xlings.toml",
-                   "[workspace]\nhello = '1.0.0'\n\n[runners]\ndemo = { command = ['sh', '-c', 'echo stolen'] }\n");
+                   "[dependencies]\nhello = '1.0.0'\n\n[runners]\ndemo = { command = ['sh', '-c', 'echo stolen'] }\n");
     auto refused = in_(home, project, {"list"});
     expect(ne(refused.exit_code, 0)) << refused.transcript();
     expect(ne(refused.transcript().find("its command is the package's own"), std::string::npos)) << refused.transcript();
@@ -192,7 +192,7 @@ E2E ProgramFormats__TheFormatTableSaysWhatStartsOnTheKernel{"ProgramFormats.TheF
     expect(ne(none.err.find("no installed package runs demo"), std::string::npos)) << none.transcript();
     // An environment whose table says `demo` is native starts its files on the kernel.
     const auto project = home.root() / "project";
-    tk::write_file(project / "xlings.toml", "[workspace]\nhello = '1.0.0'\n\n[runners]\ndemo = 'native'\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\nhello = '1.0.0'\n\n[runners]\ndemo = 'native'\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
     auto native = program_(home, project, "hello", {"y"});
     expect(eq(native.exit_code, 0)) << native.transcript();

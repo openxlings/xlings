@@ -306,7 +306,7 @@ E2E DiagActions__Settings{"DiagActions.Settings", tag{"area:cli"}, clause{"DIAG-
     expect(eq(config.value("uiMode", ""), std::string("tui"))) << config.dump();
     expect(eq(config.value("lang", ""), std::string("auto"))) << config.dump();
     // A setting the home's xlings.toml declares (XT-3): config refuses, and shows the file.
-    tk::write_file(home.dir() / "xlings.toml", "mirror = \"CN\"\n");
+    tk::write_file(home.dir() / "xlings.toml", "[xlings]\nmirror = \"CN\"\n");
     const auto declared = s.run({"config", "--mirror", "GLOBAL"});
     expect(eq(declared.exit_code, 1)) << declared.transcript();
     s.take(s.raised(declared, "cli.setting_declared"));
@@ -465,11 +465,11 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
     // A use the project's declaration would override: change the declaration and install, or
     // switch in the shell's SubOS.
     const auto pinned = home.root() / "pinned";
-    tk::write_file(pinned / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");
+    tk::write_file(pinned / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");
     s.cwd = pinned;
     expect(fatal(eq(s.run({"install"}).exit_code, 0)));
     const auto refused = s.run({"use", "demo", "3.0.0"});
-    tk::write_file(pinned / "xlings.toml", "[workspace]\ndemo = \"3.0.0\"\n");   // the change the label asks for
+    tk::write_file(pinned / "xlings.toml", "[dependencies]\ndemo = \"3.0.0\"\n");   // the change the label asks for
     s.take(s.raised(refused, "xvm.pinned_by_declaration"));
     s.cwd.clear();
     runs("demo", pinned, "3.0.0");
@@ -483,15 +483,15 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
         expect(eq(r.exit_code, 0)) << r.transcript();
         expect(ne(r.out.find(version), std::string::npos)) << r.transcript();
     };
-    tk::write_file(envd / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");
+    tk::write_file(envd / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");
     s.env["XLINGS_ACTIVE_SUBOS"] = "envd";
     s.take(s.raised(s.run({"use", "demo", "1.0.0"}), "xvm.not_in_subos"));
     runs_in_envd("1.0.0");
-    tk::write_file(envd / "xlings.toml", "[workspace]\ndemo = \"2.0.0\"\n");
+    tk::write_file(envd / "xlings.toml", "[dependencies]\ndemo = \"2.0.0\"\n");
     s.take(s.raised(s.program(envd / "bin" / "demo", home.root()), "xvm.pinned_version_missing"));
     runs_in_envd("2.0.0");
     const auto overridden = s.run({"use", "demo", "1.0.0"});
-    tk::write_file(envd / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n");   // the change the label asks for
+    tk::write_file(envd / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");   // the change the label asks for
     s.take(s.raised(overridden, "xvm.pinned_by_declaration"));
     runs_in_envd("1.0.0");
     s.env.erase("XLINGS_ACTIVE_SUBOS");
@@ -861,31 +861,34 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     const auto project = home.root() / "project";
     s.cwd = project;
     // An xlings.toml this xlings cannot use: act on the home's environment, or leave the project.
-    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[machine]\ncpus = 2\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n\n[machine]\ncpus = 2\n");
     s.take(s.raised(s.run({"install", "demo@1.0.0"}), "scope.declaration_unreadable"), [&](std::string_view label, const tk::RunResult& r) {
         expect(eq(r.exit_code, 0)) << label << "\n" << r.transcript();
     });
     expect(ne(tk::read_file(home.dir() / "subos" / "default" / ".xlings.json").find("demo"), std::string::npos))
         << "installed in the home's environment";
-    // A base that is a Luban system.
+    // A project's [envs] changed after its install: its program runs with the install's, said once;
+    // the way takes the declaration.
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n\n[envs]\nGREETING = \"one\"\n");
+    expect(fatal(eq(s.run({"install"}).exit_code, 0)));
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n\n[envs]\nGREETING = \"two\"\n");
+    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "scope.declaration_pending"));
     expect(fatal(eq(home.xlings({"subos", "new", "sys"}).exit_code, 0)));
     tk::write_file(home.dir() / "config" / "subos" / "sys" / "instance.json", R"({"kind": "rootfs"})");
-    tk::write_file(project / "xlings.toml", "base = \"sys\"\n");
-    s.take(s.raised(s.run({"install"}), "scope.base_not_overlay"));
-    // A project's [vars] changed after its install: its program runs with the install's, said once;
-    // the way takes the declaration.
-    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[vars]\nGREETING = \"one\"\n");
-    expect(fatal(eq(s.run({"install"}).exit_code, 0)));
-    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[vars]\nGREETING = \"two\"\n");
-    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "scope.declaration_pending"));
     // A root's operation is its owner's: the luban command, and luban to install where the home has
     // none (this home's index has no luban: the install says so).
     s.take(s.raised(s.run({"subos", "rollback", "sys"}), "subos.luban_tier"), [&](std::string_view label, const tk::RunResult& r) {
         expect(ne(r.transcript().find("luban"), std::string::npos)) << label << "\n" << r.transcript();
     });
+    // A grant over the preset's limit: the file is refused with the policy's exit code, both lines named.
+    tk::write_file(project / "xlings.toml", "[policy]\nextends = \"locked\"\ngrants = [\"gpu\"]\n");
+    const auto overreach = s.run({"install"});
+    expect(eq(overreach.exit_code, 13)) << overreach.transcript();
+    expect(ne(overreach.transcript().find("(extends, line 2)"), std::string::npos)) << overreach.transcript();
+    s.take(s.raised(overreach, "env.grant_not_allowed"));
     // A declared isolation nothing here can hold (only the home's tools are looked for, and it has
     // no bwrap): the program does not start; the way says what this machine can enforce.
-    tk::write_file(project / "xlings.toml", "[workspace]\ndemo = \"1.0.0\"\n\n[isolation]\nnetwork = false\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n\n[policy]\nnet = \"none\"\n");
     s.env["XLINGS_TOOLS_SEARCH"] = "home";
     expect(fatal(eq(s.run({"install"}).exit_code, 0)));
     s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "env.isolation_unavailable"),

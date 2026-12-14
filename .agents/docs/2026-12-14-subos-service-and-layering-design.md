@@ -298,7 +298,7 @@ agent，实现改为调用服务；退役前核对接口 A 的使用方与 agent
 ```
 $ xlings update
   ✓ index   4 sources · xim 9ba5231d unchanged · 1,028 packages        0.4 s
-  ✓ xlings  2026.12.14.1 is the latest
+  ✓ xlings  2026.12.15.1 is the latest
 
 $ xlings update cmake
   ✓ index   up to date (checked 3 min ago)

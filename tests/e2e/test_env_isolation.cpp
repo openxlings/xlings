@@ -1,4 +1,4 @@
-// A declared isolation (xlings.toml `[isolation]`, XT-20 to XT-22; design 2026-12-11 §5.8): taken by
+// A declared isolation (xlings.toml `[policy]`, XT-20 to XT-22; design 2026-12-11 §5.8): taken by
 // `xlings install`, every program of the environment then starts through the light environment's
 // kit -- writing only what it declares, without the network it does not declare -- for a project as
 // for a home environment; inside it no second layer; and where nothing can hold it the program does
@@ -107,10 +107,10 @@ E2E EnvIsolation__ADeclaredIsolationStartsEveryProgramConfined{"EnvIsolation.ADe
     const auto bin = home.dir() / "subos" / "default" / "bin";
 
     // Before the install takes the declaration, the program runs as it always has.
-    tk::write_file(project / "xlings.toml", "[workspace]\nprobe = '1.0.0'\ninner = '1.0.0'\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\nprobe = '1.0.0'\ninner = '1.0.0'\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
     tk::write_file(project / "xlings.toml",
-                   "[workspace]\nprobe = '1.0.0'\ninner = '1.0.0'\n\n[isolation]\nnetwork = false\n");
+                   "[dependencies]\nprobe = '1.0.0'\ninner = '1.0.0'\n\n[policy]\nnet = 'none'\n");
     auto before = program_(home, project, bin / "probe", {project.string(), outside.string()});
     expect(eq(before.exit_code, 0)) << before.transcript();
     expect(eq(line_(before.out, "probe write-out="), "yes")) << before.transcript();
@@ -139,7 +139,7 @@ E2E EnvIsolation__ADeclaredIsolationStartsEveryProgramConfined{"EnvIsolation.ADe
     // A home environment's declaration, the same way: its directory written by default.
     expect(fatal(eq(home.xlings({"subos", "new", "iso"}).exit_code, 0)));
     const auto iso = home.dir() / "subos" / "iso";
-    tk::write_file(iso / "xlings.toml", "[workspace]\nprobe = '1.0.0'\n\n[isolation]\n");
+    tk::write_file(iso / "xlings.toml", "[dependencies]\nprobe = '1.0.0'\n\n[policy]\n");
     auto env = kHomeTools;
     env["XLINGS_ACTIVE_SUBOS"] = "iso";
     expect(fatal(eq(in_(home, home.root(), {"install"}, env).exit_code, 0)));
@@ -149,8 +149,8 @@ E2E EnvIsolation__ADeclaredIsolationStartsEveryProgramConfined{"EnvIsolation.ADe
     expect(eq(line_(inEnv.out, "probe write-in="), "yes")) << inEnv.transcript();
     expect(eq(line_(inEnv.out, "probe write-out="), "no")) << inEnv.transcript();
     expect(ne(line_(inEnv.out, "probe nets="), "lo ")) << "the network, declared by default";
-    // A declaration that drops [isolation] takes effect through install alone.
-    tk::write_file(project / "xlings.toml", "[workspace]\nprobe = '1.0.0'\ninner = '1.0.0'\n");
+    // A declaration that drops [policy] takes effect through install alone.
+    tk::write_file(project / "xlings.toml", "[dependencies]\nprobe = '1.0.0'\ninner = '1.0.0'\n");
     auto still = program_(home, project, bin / "probe", {});
     expect(eq(line_(still.out, "probe env="), project.generic_string())) << still.transcript();
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
@@ -161,7 +161,7 @@ E2E EnvIsolation__ADeclaredIsolationStartsEveryProgramConfined{"EnvIsolation.ADe
 E2E EnvIsolation__NothingHereCanHoldItAndTheProgramDoesNotStart{"EnvIsolation.NothingHereCanHoldItAndTheProgramDoesNotStart", tag{"area:scope"}, tag{"medium"}, clause{"ENV-SANDBOX-UNAVAILABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = home_("env-isolation-none");
     const auto project = home.root() / "project";
-    tk::write_file(project / "xlings.toml", "[workspace]\nprobe = '1.0.0'\n\n[isolation]\nwrite = ['.']\n");
+    tk::write_file(project / "xlings.toml", "[dependencies]\nprobe = '1.0.0'\n\n[policy]\nmounts = ['.:rw']\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
     // No sandbox backend in reach: the program does not start, and the way out is said.
     auto refused = program_(home, project, home.dir() / "subos" / "default" / "bin" / "probe", {project.string()});

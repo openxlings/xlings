@@ -21,7 +21,7 @@ src/capabilities.cpp xlings.core.subos
 src/capabilities.cpp xlings.core.subos.ports
 src/capabilities.cpp xlings.core.subos.sandbox
 src/capabilities.cpp xlings.core.view.transaction
-src/capabilities.cpp xlings.core.view.vars
+src/capabilities.cpp xlings.core.view.envs
 src/capabilities.cpp xlings.core.xim.commands
 src/capabilities.cpp xlings.core.xim.index_cmd
 src/capabilities.cpp xlings.core.xim.indexfetch
@@ -58,7 +58,7 @@ src/cli.cpp xlings.core.update_notice
 src/cli.cpp xlings.core.view.declaration
 src/cli.cpp xlings.core.view.isolation
 src/cli.cpp xlings.core.view.scope
-src/cli.cpp xlings.core.view.vars
+src/cli.cpp xlings.core.view.envs
 src/cli.cpp xlings.core.xim.bundle
 src/cli.cpp xlings.core.xim.commands
 src/cli.cpp xlings.core.xim.hook_context
@@ -133,7 +133,7 @@ src/cli_settings.cpp xlings.core.subos.sandbox
 src/cli_settings.cpp xlings.core.update_notice
 src/cli_settings.cpp xlings.core.view.declaration
 src/cli_settings.cpp xlings.core.view.scope
-src/cli_settings.cpp xlings.core.view.vars
+src/cli_settings.cpp xlings.core.view.envs
 src/cli_settings.cpp xlings.core.xim.bundle
 src/cli_settings.cpp xlings.core.xim.commands
 src/cli_settings.cpp xlings.core.xim.hook_context

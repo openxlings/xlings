@@ -960,10 +960,10 @@ SCOPE-STORE-HIT-REGISTERS
 # a scope's vars and its packages' envs are one content table applied by the presenter: vars > the
 # process's value > a package's set; prepend joins in front; through a shim as through subos use
 # (#763)
-SCOPE-VARS
+SCOPE-ENVS
 # a project's [vars] reach programs only after xlings install; after the file changes the last
 # install's values are used and the dispatch says so once
-SCOPE-VARS-PROJECT-INSTALL
+SCOPE-ENVS-PROJECT-INSTALL
 # a registration records an identity and paths relative to the payload root; an older record's
 # path is read as an identity once, home records by the migration step and project records at
 # their first write; what cannot be read is named with its fix

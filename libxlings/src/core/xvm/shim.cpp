@@ -1,8 +1,9 @@
 module xlings.core.xvm.shim;
 
 import std;
-import xlings.core.view.vars;
+import xlings.core.view.envs;
 import xlings.core.view.isolation;
+import xlings.core.view.declaration;
 import luban.subos.kit;
 import luban.subos.caps;
 import luban.subos.ports;
@@ -569,7 +570,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
     // The scope's variables (design 2026-12-11 §5.7): a person's and its packages', the table
     // `subos use` applies too. A project's are what its last install took.
     if (const auto scope = Config::subos_scope(); !scope.project.empty())
-        if (const auto said = view::vars::project_vars_moved_on(scope.project, Config::project_declared_vars());
+        if (const auto said = view::envs::project_envs_moved_on(scope.project, Config::project_declared_envs());
             !said.empty())
             diag::emit({
                 .level   = diag::Level::Warn,
@@ -578,7 +579,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
                 .source  = Config::display_path(view::ProjectPlace{scope.project}.declaration()),
                 .actions = {{"take the declaration", "xlings install"}},
             });
-    view::vars::apply(view::vars::table());
+    view::envs::apply(view::envs::table());
     gIsolation_ = view::isolation::taken();
     return std::nullopt;
 }
@@ -1062,29 +1063,21 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     }
 
     // A project whose xlings.toml cannot be used runs nothing in its place: not the home's
-    // version, and never a program its [isolation] would have confined (XT-23, XT-24).
-    if (const auto& why = Config::project_declaration_error(); !why.empty()) {
-        diag::emit({
-            .code    = "scope.declaration_unreadable",
-            .summary = std::format("this project's xlings.toml cannot be used, so {} does not run here", program_name),
-            .source  = Config::display_path(Config::project_declaration()),
-            .facts   = { { "why", why } },
-            .actions = { { "outside this project", "cd " + Config::project_dir().parent_path().string() } },
-            .nothingChanged = true,
-        });
-        return 1;
+    // version, and never a program its [policy] would have confined (XT-23, XT-24).
+    if (const auto& failure = Config::project_declaration_failure(); !failure.message.empty()) {
+        diag::emit(view::unreadable(failure,
+            std::format("this project's xlings.toml cannot be used, so {} does not run here", program_name),
+            Config::display_path(Config::project_declaration()),
+            {{ "outside this project", "cd " + Config::project_dir().parent_path().string() }}));
+        return view::refusal_exit_code(failure);
     }
     // The same for the environment's xlings.toml this scope reads (XT-3): the one the shell is in,
     // or the project's base.
     if (const auto broken = Config::environment_declaration_error()) {
-        diag::emit({
-            .code    = "scope.declaration_unreadable",
-            .summary = std::format("this environment's xlings.toml cannot be used, so {} does not run here", program_name),
-            .source  = Config::display_path(broken->file),
-            .facts   = { { "why", broken->why } },
-            .nothingChanged = true,
-        });
-        return 1;
+        diag::emit(view::unreadable(broken->failure,
+            std::format("this environment's xlings.toml cannot be used, so {} does not run here", program_name),
+            Config::display_path(broken->file)));
+        return view::refusal_exit_code(broken->failure);
     }
 
     std::optional<xvm::ShimView> view = xvm::load_shim_view(

@@ -56,9 +56,6 @@ std::vector<Layer> chain(const Scope& scope, const Ask& ask) {
     switch (scope.base.kind) {
     case Base::Kind::None:
         break;
-    case Base::Kind::Named:
-        base(scope.base.name);
-        break;
     case Base::Kind::Shell: {
         auto shell = ask;
         shell.project.reset();

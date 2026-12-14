@@ -6,7 +6,7 @@ import luban.subos.roles;
 import xlings.core.subos.root;
 import xlings.core.home.prefix_domain;
 import std;
-import xlings.core.view.vars;
+import xlings.core.view.envs;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
