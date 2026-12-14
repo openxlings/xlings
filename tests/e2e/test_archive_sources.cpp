@@ -115,6 +115,16 @@ std::string host_file_(std::string_view name) {
     return std::format(tk::is_windows ? "{}-1.0.0-windows.bin" : "{}-1.0.0.bin", name);
 }
 
+// A path as a transcript names it, whichever separator the program that wrote it used: a program
+// run through an ok package on Windows writes `/`, a native one `\`.
+std::string slashed_(std::string text) {
+    std::ranges::replace(text, '\\', '/');
+    return text;
+}
+bool mentions_(const std::string& transcript, const fs::path& path) {
+    return slashed_(transcript).find(slashed_(path.string())) != std::string::npos;
+}
+
 std::size_t count_(std::string_view text, std::string_view what) {
     std::size_t n = 0;
     for (auto at = text.find(what); at != std::string_view::npos; at = text.find(what, at + what.size())) ++n;
@@ -273,13 +283,13 @@ E2E ArchiveSources__DirectoriesAnswerInOrderAndOnlyByContent{"ArchiveSources.Dir
     expect(eq(payload_(home, "beta"), f.files[host_file_("beta")])) << install.transcript();
     // XLINGS_ARCHIVES before `archives`: alpha came from the first directory,
     // beta from the relative `archives` entry.
-    expect(ne(install.transcript().find((first / "x" / "copy one").string()), std::string::npos))
+    expect(mentions_(install.transcript(), first / "x" / "copy one"))
         << install.transcript();
-    expect(eq(install.transcript().find((second / "y" / "copy two").string()), std::string::npos))
+    expect(!mentions_(install.transcript(), second / "y" / "copy two"))
         << install.transcript();
-    expect(ne(install.transcript().find((second / "deep" / "er" / "unrelated.name").string()), std::string::npos))
+    expect(mentions_(install.transcript(), second / "deep" / "er" / "unrelated.name"))
         << install.transcript();
-    expect(eq(count_(install.transcript(), absent.string() + " is not a directory here"), 1u)) << install.transcript();
+    expect(eq(count_(slashed_(install.transcript()), slashed_(absent.string()) + " is not a directory here"), 1u)) << install.transcript();
 }};
 
 // The configuration of `archives`.
@@ -294,7 +304,7 @@ E2E ArchiveSources__ConfigAddsAndRemovesArchiveDirectories{"ArchiveSources.Confi
     expect(fatal(eq(config["archives"].size(), 1u)));
     expect(static_cast<bool>(fs::equivalent(fs::path(config["archives"][0].get<std::string>()), dir)));
     const auto shown = home.xlings({"config"});
-    expect(ne(shown.transcript().find(dir.string()), std::string::npos)) << shown.transcript();
+    expect(mentions_(shown.transcript(), dir)) << shown.transcript();
     expect(ne(home.xlings({"config", "--add-archives", (home.root() / "absent").string()}).exit_code, 0));
 
     auto removed = home.xlings({"config", "--rm-archives", dir.string()});
@@ -321,8 +331,8 @@ E2E ArchiveSources__TheCacheThenFromThenTheEnvironment{"ArchiveSources.TheCacheT
     expect(fatal(eq(install.exit_code, 0))) << out;
     expect(eq(payload_(home, "beta"), f.files[host_file_("beta")]));
     expect(eq(out.find("[archives] fixture:beta@1.0.0 from"), std::string::npos)) << "the cache answers first\n" << out;
-    expect(ne(out.find((from / "alpha copy").string()), std::string::npos)) << out;
-    expect(eq(out.find((env / "alpha copy").string()), std::string::npos)) << out;
+    expect(mentions_(out, from / "alpha copy")) << out;
+    expect(!mentions_(out, env / "alpha copy")) << out;
 }};
 
 // A memo that claims a digest its file no longer has (same size and mtime,
@@ -504,7 +514,7 @@ E2E ArchiveSources__ArchivesNoSourceHasAreListedTogether{"ArchiveSources.Archive
         expect(ne(out.find(std::format("fixture:{}@1.0.0", name)), std::string::npos)) << out;
     }
     expect(ne(out.find("xlings download fixture:beta@1.0.0 fixture:alpha@1.0.0 --to"), std::string::npos)) << out;
-    expect(ne(out.find(empty.string()), std::string::npos)) << "the directories asked are named\n" << out;
+    expect(mentions_(out, empty)) << "the directories asked are named\n" << out;
 }};
 
 // A download the network was asked for and failed is reported once, by its

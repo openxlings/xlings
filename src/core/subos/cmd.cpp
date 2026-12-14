@@ -975,7 +975,10 @@ int run(int argc, char* argv[], EventStream& stream) {
         for (int i = 3; i < argc; ++i) {
             const std::string a = argv[i];
             if (a == "--") break;
-            if (a.empty() || a[0] == '-' || !fs::exists(Config::subos_dir(a))) continue;
+            // An argument is any text, a path inside an instance among it (`box:/tmp/x`): a name a
+            // system cannot give a file is no instance, and asking about it is no error.
+            std::error_code known;
+            if (a.empty() || a[0] == '-' || !fs::exists(Config::subos_dir(a), known)) continue;
             const auto read = carrier_of_(a);
             if (!read) {
                 stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = read.error(), .recoverable = true,

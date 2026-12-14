@@ -10,7 +10,9 @@ and which requirement it covers; `mcpp test` builds and runs the programs, and t
 A case tagged `gap:<lane>-<what>` runs everywhere but the lane the tag names, which leaves it out
 (`--exclude-tag`) until what it waits for exists; the tag is the reference, and the design says what
 closes it. `gap:okb-windows-shim`: a shim of an ok package on Windows is a copy of its launcher, which
-needs the native entry (design 2026-12-14, N2).
+needs the native entry (design 2026-12-14, N2). `gap:okb-windows-cmdline`: a program started on
+Windows is given one command line, and an image starts programs with an argument vector, so the
+`cmd.exe /s /c "..."` line of a case that states cmd.exe's own quoting is not the one that arrives.
 
 ## Layout
 
