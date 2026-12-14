@@ -1,11 +1,12 @@
 # SubOS 服务与分层：Luban OS 的地基、xlings 与 luban 命令的边界，以及本轮的其余项（补充六）
 
-- 日期：2026-12-14。状态：D90 到 D92 已定；D93 到 D102 待 review；验证项 V50 到 V56 见 §6，实施计划与任务依赖在 §7。
+- 日期：2026-12-14；D103 起补于 2026-12-15。状态：D90 到 D92、D103、D104 已定；D93 到 D102、D105 到 D110 待 review；验证项 V50 到 V63 见 §6，实施计划与任务依赖在 §7。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充六**。修订收敛方案 `2026-12-13-ecosystem-convergence-design.md`
   的 D82（环境的边界）并细化 D89；修订 opensubos 规范 §6.2 的接口 B；把补充五 `2026-12-14-version-graph-and-native-entry-design.md`
   的 N1 到 N3 由"延后"改为本轮实施（D100）。其余章节不变。
 - 范围：base 的 SubOS 子系统（新增服务层）、xlings 的 `subos` 命令与接口 A、luban 命令对 xlings 的使用、opensubos 规范、
-  `xlings update` 的触发与输出、`--agent-skill-doc` 的覆盖。不含 hal、xdesk 与桌面。
+  `xlings update` 的触发与输出、`--agent-skill-doc` 的覆盖；删除类命令对 bound 边的判定（§5.13）；xlings 的库面 libxlings 与二进制的两个视角，
+  以及前端与通用部分的归属（§5.14 到 §5.16）。不含 hal、xdesk 与桌面。
 - 依据：xlings eco/split 在 790001db 的代码（`src/core/subos`、`src/core/view`、`src/cli/spec.cpp`、`src/interface.cppm`）；
   luban eco/split 的 `os/service`（`port`、`root`、`session`、`service`）；base 的 `subos`（`instance`、`root`、`kit`、
   `session`、`sandbox`、`carrier`）；opensubos 规范 §1、§2、§6、§13；对开发构建的 `xlings update` 的实测。
@@ -24,6 +25,13 @@
 5. **两个入口的语义要一致。** 用户从 `xlings subos` 和 `luban` 得到的同一类实例，行为不能因入口而异。
 6. **本轮的其余项**：N1 到 N3 的延后理由是风险叠加，现在改为本轮实施（§5.10）；`xlings update` 每次都整包重取索引，
    默认输出逐行打印步骤（§5.11）；`--agent-skill-doc` 只检查结构，不检查新功能是否写进 sheet（§5.12）。
+7. **删除类命令不认 bound 边。** `remove`、`remove --older-than` 与 `remove --unused` 共用 `removal_check`，它只看依赖方对 payload 的链接，
+   以及"只运行程序、且还有别的版本满足范围"。依赖方绑定（bound）到某个版本、范围内另有版本激活时，被绑定的版本被判为可删：探针里
+   `binder` 绑定 `dep@2.0.0`、`dep@1.0.0` 激活，`remove dep --unused` 删掉了 2.0.0 的 payload，提示仍是"从 PATH 运行，1.0.0 保留"，
+   而按绑定视图 binder 运行在 2.0.0 上。补充五的 `XVGRAPH-GC-ROOT` 用例没有发现它：夹具里另一个版本恰在范围之外，删除因此被拒绝。
+8. **xlings 只有一个面。** 核心函数为命令行而写：打印、提问、返回退出码、读进程级的 `Config`；使用者只有 `cli.cpp` 与接口 A。mcpp 作为第二个使用者，
+   经 NDJSON 启动二进制，并按 xlings 的磁盘布局自己实现了一份 `Layout`（store 命名、索引目录、roots、环境描述）：xlings 的布局知识有两份。
+9. **`src` 混着前端与功能。** 前端、渲染与事件机制在同一个包里，分层只靠 lint；核心只依赖它们的两样东西（§2）。
 
 ## 2. 事实
 
@@ -42,6 +50,13 @@
 | 名字耦合的位置 | 功能性：`root/root.cpp`、`root/store_closure.cpp`、`root/root_export.cpp`、`carrier_image.cpp`、`root/root_cmd.cpp`、`main.cpp`（`xlings-init` 交给 `luban-init`，已标 `COMPAT … 2027.4`）、`xself/upgrade.cpp`（`boot-stage0`，无标记）；提示文字：`cli.cpp`、`cli_scope.cpp`、`sandbox.cpp`、`carriers.cpp`、`commands.cpp`、`info_panel.cpp`、`diag_codes.cpp` |
 | `xlings update` | 每次取指针后整包下载并解压索引，再强制重建目录；`.xlings-index-version` 只写不比较；开发构建连续三次耗时 11.6、8.6、7.4 s，每次重取同一个 3.8 MB 的快照；默认输出 13 行；`update <pkg>` 对未安装的包也先同步 |
 | skill sheet | 结构检查：每个可见命令有 sheet，≤100 行，纯 ASCII，示例可解析，带 effect 与 scope，`Related` 存在；不检查选项或诊断码是否入 sheet。字面粗测：168 个选项中 92 个未出现在所属 sheet 里；`[bindings]`、绑定视图、`doctor` 的 `FollowOutsideRange` 与 `RunnerUnresolved` 在任何 sheet 里都没有 |
+| `removal_check` 的判定 | 读依赖方的解析记录（`.xlings-resolution.json`）：`libdirs` 或脚本写了 payload 路径为"链接"，阻止；只运行程序者，仅在没有别的已装版本满足范围时阻止。不读 `bound`/`follow`。`xvm.graph` 已有 `Edge{from, to, range, resolved, kind}` 与 `apply_bindings` |
+| 探针 | `binder`（`dep@>=1 <4`，默认 bound）装在 `dep@2.0.0` 上，再装 `dep@1.0.0`、`dep@4.0.0`，`use dep 1.0.0`：`remove dep --unused` 计划删除 2.0.0 与 4.0.0，执行后 2.0.0 的 payload 不存在。`1.0.0` 不装时，2.0.0 因"没有别的版本满足范围"被保留 |
+| `src` 的组成 | 核心 80.8k 行；前端 `cli*` 3.7k、`interface` 0.7k、`capabilities` 1.5k、`main` 0.4k；渲染 `ui` 2.5k、`agent` 0.2k；事件机制 `runtime` 0.7k；`compat` 0.8k；命令树 `cli/spec`、`completion` 0.4k |
+| 核心对前端的反向依赖 | 只有 `xlings.runtime`（44 处）与 `xlings.cli.spec`（10 处）；`ui` 依赖核心的叶子模块 `palette`、`glyph`、`console`、`uimode`、`owner_commands`，前端没有被核心引用 |
+| 工作区的形态 | 根 `mcpp.toml` 既是 workspace 又是包。试验：根为 lib、成员 `apps/app` 以 `path = "../.."` 依赖根，不成环；`mcpp build` 在根只构建根包，`--workspace` 或 `-p` 构建成员；成员的二进制在 `bin/<包>/<目标>` |
+| mcpp 对 xlings 的使用 | `mcpp.provider` 端口：`Provider` 47 个操作、`Layout` 36 个布局查询；经 NDJSON 调用的能力：`install_packages`、`payload_status`、`update_packages`、`sync_index`、`system_status`、`add_repo`、`remove_repo`、`list_repos`、`probe_url`、`network_endpoints`、`search_packages`、`plan_install` |
+| 测试 | 104 个单元测试程序中 22 个 import 前端或渲染模块；e2e 只驱动二进制，没有一个 import 前端 |
 
 ## 3. 原则
 
@@ -52,6 +67,10 @@
 5. **包操作经端口。** 地基不认识包管理器，包管理器不认识系统；两者之间只有一个端口。
 6. **按声明，不按名字。** xlings 的功能代码不出现 luban 的程序名。
 7. **做彻底，不留过渡。** 不为旧程序保留重新实现的动词；拒绝时给出精确的下一步。
+8. **二进制与库是同一功能的两个视角。** 命令行视角（文本、选项、默认值、确认、退出码、一句结论）属于 xlings 二进制；库视角（值与类型、错误、事件、取消、可组合的小操作）属于 libxlings。二进制是 libxlings 的第一个使用者，没有私有通路。
+9. **库面由原子操作组成，组合在使用者。** 一个操作做一件事；每个改动先有一个纯的规划值，再应用；使用者可以只用规划、只用应用，或在两者之间加自己的策略。
+10. **库不打印、不提问、不退出。** 它返回值，经观察者报告事件，错误是一个对象；确认、渲染与退出码是应用的。
+11. **公开面小，内部自由。** 只有声明导出的模块是契约，按语义版本演进；内部模块可随时改名与拆分。
 
 ## 4. 决定
 
@@ -70,6 +89,14 @@
 | D100 | **N1 到 N3 本轮实施。** 先做 V42 到 V45 的可行性验证；顺序 N1 → N2 → N3，各自一个检查点；入口只链接 base 的平台层、libokrun 与一个读记录的模块，单文件只带 xlings（§5.10） | 继续延后：okb 发布物保持目录形态，Windows 的 ok 线保留三个排除用例 | 建议 |
 | D101 | **`xlings update`：条件拉取、持久的检查时间与输出收敛。** 取指针后比较本客户端会选的快照与本地标记，一致则不下载、不重建；`update <pkg>` 在 TTL（默认 10 分钟，可配置）内不重复同步；默认输出是节点行加总结，步骤归 `-v`（§5.11） | 只改输出：每次仍整包下载；对全部命令加 TTL：裸 `update` 失去"现在就检查"的含义 | 建议 |
 | D102 | **skill sheet 的覆盖有测试。** 通用的检查（每个选项出现在所属 sheet，或在带理由的允许清单里）作为 `mcpplibs.cmdline` 的 `agent_skills::check` 的选项做在上游；xlings 的允许清单初始装入现有缺口，之后新增的选项必须入 sheet；补齐本轮的缺口（§5.12） | 在 xlings 里自写一份检查：通用能力的第二份实现 | 建议 |
+| D103 | **删除类命令认 bound 边。** `remove`、`--older-than`、`--unused` 共用一条规则：候选版本 V 是某条 `bound` 边的解析结果、且该边的依赖方在某个 SubOS 或项目里装着时，V 在用，保留并写原因（`bound by <依赖方>@<版本>`）。只看直接边；边的类型先套用作用域的 `[bindings]`；孤儿依赖方的边不算；记录读不出来则停下并点名；任一作用域在用则在所有作用域保留；`--force` 仍可强删，payload 作为 GC 根保留到依赖方卸掉；profile 的历史代不算"在用"，汇总里提示（§5.13） | 只让 `--unused`、`--older-than` 严格、普通 `remove` 保持：两条路径语义不同，显式 `remove` 仍会弄坏依赖方；逐 SubOS 的部分保留：规则更细、输出更复杂，可以后加 | 已定 |
+| D104 | **两个包，同一仓库：libxlings 与 xlings。** 根 `mcpp.toml` 同时是 workspace 与包 `libxlings`（lib，`src/`）；`apps/xlings` 是二进制包（目标 `xlings`），依赖根包；`modules/` 在 libxlings 之下，`apps/` 在其上。接口 A 的 `capabilities` 与 `interface` 是二进制的第二个前端，随二进制 | 只搬目录、仍编进一个包：分层只靠 lint，`src` 会重新长出对前端的引用；根成为纯 workspace：`mcpp build` 什么也不构建；根保留构建二进制的目标：根依赖 `apps/xlings`、`apps/xlings` 依赖根，成环 | 已定 |
+| D105 | **公开面：`libxlings.*` 是契约，`xlings.*` 是内部。** 公开模块在 `src/libxlings/`，由 `[modules] exports` 声明；`apps/xlings` 只 import 公开模块；尚未迁移的命令列在一份只减不增的清单里，每一项有名字，由 `tools/lint_public_api.sh` 检查（§5.14） | 公开全部内部模块：契约等于 25 万行里的所有细节；本轮一次改完所有命令：无法同时保证 21 个命令族的行为不变 | 待 review |
+| D106 | **库面的形态：值、`Problem`、观察者、取消、规划与应用、显式作用域。** 错误是 base 的 `luban.diag::Diagnostic`（code、summary、facts、actions 的一个对象），不再有退出码；事件词汇与接口 A 相同，NDJSON 是一个观察者；改动操作分为纯的 `plan` 与 `apply`；每个操作取显式的 `Scope`（§5.14） | 每个操作自带回调参数：组合困难；把 NDJSON 作为库的唯一面：每次调用经序列化 | 待 review |
+| D107 | **两个真实使用者。** xlings 二进制与 mcpp 都是 libxlings 的使用者：公开面按原则 8 到 11 设计，不按任一使用者的需要；mcpp 的 `Provider` 与 `Layout` 端口只作充分性的检查（覆盖矩阵与一个只用公开模块的使用者测试），矩阵里 mcpp 自己的策略留在 mcpp（§5.16）。mcpp 一侧的改动由 mcpp 决定，本仓库不改 mcpp | 按 mcpp 的端口设计公开面：mcpp 的策略与布局的偶然性进入契约 | 待 review |
+| D108 | **通用部分与前端的归属。** 事件机制 `runtime` → `modules/runtime`；终端原语与渲染（`palette`、`glyph`、`console`、`uimode`、`ui`、agent 文本渲染）→ `modules/ui`；`cli`（分发、渲染、作用域、设置）、`interface`、`capabilities`、`main`、sheet 表 → `apps/xlings`；命令树声明 `cli/spec`、核心、`compat` 留在 libxlings。`owner_commands` 留在核心，补救行以数据交给渲染（§5.15） | `ui` 留在 libxlings：渲染进入库面；`owner_commands` 下沉到 `modules/ui`：功能文案进入渲染层 | 待 review |
+| D109 | **工作流与路径随之改变，一次说明。** 开发构建用 `mcpp build --workspace`（或 `-p xlings`）；二进制在 `bin/xlings/xlings`；测试按所属包分开：核心的单元测试在 libxlings，渲染与前端的随各自的包，e2e 只驱动二进制；`tools`、工作流、`AGENTS.md`、xlings-build 的 skill 同步（§5.15） | 过渡期两条路径并存：两份文档、两份 CI 配置 | 待 review |
+| D110 | **libxlings 的版本与发布。** 公开面带 `api_level`（整数，不兼容变更时递增）与 `features`（编译期可探测）；与二进制同一次发布；进 mcpp-index 在第一个稳定的 `api_level` 之后，不在本轮 | 本轮即发布：公开面第一组尚未经第二个使用者验证 | 待 review |
 
 ## 5. 设计要点
 
@@ -188,7 +215,7 @@ luban 另有 `search`、`logs`、`display`、`write`、`interface` 等动词，�
 本分支新增而未发布的选项与管道命令随之取消：`subos new --owner`、`subos __owner-run`、`subos __restore`、
 `subos __export-home`；`__domain-check` 由服务调用 `ContentPort.domain_check`；接口 A 的 `subos_command` 退役。
 接口 A 中类型化的环境能力（`create_subos`、`list_subos`、`switch_subos`、`subos_exec` 等）继续由 xlings 的前端提供给
-agent 与 GUI，实现改为调用服务；退役前核对 `apps/gui` 与 agent 的使用（V55）。
+agent，实现改为调用服务；退役前核对接口 A 的使用方与 agent 的使用（V55）。
 
 ### 5.6 域、载体与在实例所在处运行（D97）
 
@@ -290,6 +317,130 @@ $ xlings update cmake
   这是通用能力，按规则在 `mcpplibs.cmdline` 里做（子设计、PR、发布，xlings 随后固定版本）；清单是调用方的数据，只许减少，
   采用当天的缺口写进清单，补上一个就删一条，清单里已被写出的条目本身是问题。xlings 的 92 个缺口在采用前已全部补进 sheet，清单为空。
 
+### 5.13 删除与 bound 边（D103）
+
+依赖方在安装时记录它的每条依赖边：依赖的包、它写的范围、解析到的版本、绑定方式（`bound` 运行在解析版本上，`follow` 跟随作用域的激活版本）。
+删除一个版本时，这些边回答"谁在用它"。规则：
+
+| 情形 | 判定 |
+|---|---|
+| V 是某条 `bound` 边的解析结果，该边的依赖方在某个 SubOS 或项目里装着 | 在用：保留，原因 `bound by <依赖方>@<版本>` |
+| 边被作用域的 `[bindings]` 改为 `follow`（项目覆盖环境，环境覆盖 home） | 不钉：依赖方跟随激活版本，非激活的 V 不受它约束 |
+| 依赖方的 payload 还在 store 里，但没有任何作用域装着它 | 不钉：孤儿的边不算 |
+| 依赖方的依赖方 | 不钉：只看直接边，与 `use` 的"向外一步"一致 |
+| 依赖方是否链接（`libdirs`、脚本写了 payload 路径） | 与现状一致，阻止 |
+| 依赖方是旧客户端装的、没有解析记录 | 取配方声明的类型（缺省 bound）与它解析到的版本 |
+| 解析记录读不出来或不是对象 | 停下并点名文件："读不出来"不是"没有"，与 SubOS 状态读不出来同一规则 |
+| 任一作用域（SubOS、已知项目）里 V 在用 | 在所有作用域保留，与现在的"激活"判定一致 |
+
+规则放在 `removal_check`，一处修复同时作用于 `remove`、`--older-than`、`--unused`；图的读取留在 xvm（`graph::read`、`apply_bindings`）。
+删除分为规划与应用：`plan(scope, 选择器)` 返回 `RemovalPlan{ remove[{版本, 字节}], keep[{版本, 原因}] }`，`apply(plan)` 执行；命令行渲染规划、
+确认一次、再应用；接口 A 的 `remove_plan` 事件就是这个规划。选择器是：一个版本、全部、`unused`、`older_than`。
+
+对既有契约的影响：`XIM-REMOVE-GUARD-VERSION` 里"只运行程序、还有别的版本的依赖方被允许，并告知保留哪个版本"是 PATH 时代的语义；绑定视图下依赖方
+运行在解析版本上。改为：绑定到被删版本的依赖方，拒绝并点名（退出码 2）；`follow` 的依赖方保持原语义；`--force` 强删，payload 作为 GC 根保留到依赖方卸掉。
+profile 的历史代引用的版本不算"在用"（否则 `--unused` 几乎无物可删）；汇总在有此类引用时说一句：回滚到那些代会缺这些版本。
+
+测试：探针升为用例，台账 `XVGRAPH-REMOVE-BOUND`——范围内另有版本激活时被绑定的版本保留并写原因；`[bindings]` 改为 `follow` 后可删；孤儿依赖方不钉；
+普通 `remove` 拒绝；`--force` 后 payload 仍在、`self clean` 不收；`remove --unused` 在 1 000 个载荷的 home 上留在 `HomePerf` 的预算内。
+
+### 5.14 libxlings 的公开面（D104 到 D107、D110）
+
+**两个视角。** 同一个项目的两个面，功能一样，设计的倾向不同：
+
+| | xlings 二进制（命令行视角） | libxlings（库视角） |
+|---|---|---|
+| 输入 | 词与选项、默认值；由当前目录与环境推断作用域 | 值：`Scope`、`PackageRef`、选项结构体；不读环境、不推断 |
+| 输出 | 一句结论与下一步、颜色、进度行、退出码 | 返回值、事件、`Problem`；不打印、不退出 |
+| 询问 | 终端或 `--yes`；agent 模式失败并给出回答它的选项 | 不问；规划值带 `destructive` 与需要确认的原因，由应用决定 |
+| 状态 | 进程级的 `Config` | 显式的 `Home`、`Scope` |
+| 稳定性 | 命令树、退出码、接口 A 的协议 | 公开模块的语义版本与 `api_level` |
+| 倾向 | 一个命令做一个人要做的整件事 | 一个操作做一件小事，组合在使用者 |
+
+**公开模块与第一组操作。** 名字是名词，操作是动词；"纯"表示不改任何状态。
+
+| 模块 | 内容 | 性质 |
+|---|---|---|
+| `libxlings.home` | `Home`（打开、初始化）、`Scope`（home 内的 SubOS、项目、系统层）；home 的布局事实：`store`、`stores`、`index_dirs`、`state_dir`、`config_file`、`bin_dir` | 读；初始化 |
+| `libxlings.layout` | 路径与身份的纯函数：`store_of(path)`、`entries(store)`、`entry_of(path)`、`kind_of(path)`、`payload_dir(命名空间, 名, 版本)`、`roots_of(store, 拥有者)` | 纯 |
+| `libxlings.index` | `list`、`status`、`search`、`info`、`sync`（返回 `SyncReport`）、`seed`、`adopt`、镜像与上游的读写 | 读；同步 |
+| `libxlings.resolve` | `resolve(scope, refs)` → 目标、依赖闭包与每项的动作（`download`、`skip`、`link`、url、sha256）；`payload_status(scope, refs)` → `complete`、`usable`、`current` | 纯 |
+| `libxlings.install` | `plan(scope, refs, 选项)` → `InstallPlan`；可分步调用的幂等步骤 `fetch`、`place`、`finish`（钩子、配置、shim）；`apply(plan, 观察者, 取消)` 是它们的组合 | 改 |
+| `libxlings.versions` | `list(scope, 名)`、`activate(scope, 名, 版本, 选项)`、`switch_plan`；版本图：`graph::read`、`into` | 读；改 |
+| `libxlings.remove` | `plan(scope, 选择器)` → `RemovalPlan`；`apply(plan, 观察者)`（§5.13） | 读；改 |
+| `libxlings.store` | `collect(store, dry_run)`、`bundle::write` 与 `bundle::read`（`download_to`、`install_from`）、`dedupe`、`upstreams` | 改 |
+| `libxlings.environment` | `vars(scope)`、`runtime_info(环境)`、`sysroot`、`shims` | 读 |
+| `libxlings.network` | `check(预算)`、`endpoints` | 读 |
+| `libxlings.events` | `Event`（进度、日志、数据、问题、结果）、`Observer`、`Cancel`、`Problem`（即 `luban.diag::Diagnostic`） | 类型 |
+| `libxlings.version` | `api_level`、`features`：编译期的探测，取代握手 | 常量 |
+
+**形态规则。**
+
+1. 一个操作做一件事，名字是动词加名词；没有改变返回类型的布尔开关。
+2. 改动先规划后应用：`plan` 是纯的，返回一个值；`apply` 只需要这个值。规划可序列化为 JSON，接口 A 的 `plan_install`、`remove_plan` 事件就是它。
+3. 作用域显式：每个操作取 `Scope`（含 home）。
+4. 不打印、不提问、不退出：返回值与事件；确认、渲染与退出码是应用的。
+5. 错误是一个 `Problem`：稳定的 code、一行 summary、facts、actions。actions 带可运行的命令文本（给终端）；`Action` 另加一个可选的结构化形式（操作名与参数），库的使用者不必解析命令行——这是 base 的 `luban.diag` 的通用增补，在 base 里做。
+6. 事件词汇与接口 A 相同；接口 A 的 NDJSON 适配器是一个 `Observer`，本身不含逻辑。
+7. 取消与期限是参数（`Cancel`、`deadline`），不是全局。
+8. 兼容：导出的模块遵守语义版本，不兼容变更递增 `api_level`；新增能力进 `features`；内部模块随意。
+
+**一进程一个活动 home。** 内部状态仍是进程级的（`Config`：路径、版本库、工作区；`override_home`、`reload_state`）。公开的 `Home::open` 在同一进程再开不同路径的 home 时返回
+`Problem`（`libxlings.home_busy`），不静默串台；去掉单例是后续的内部重构，对公开面不是变化。
+
+**本轮交付与迁移。** 第一组（`events`、`home`、`layout`、`index`、`resolve`、`install`、`remove`、`store`、`network`、`version`）经公开面实现，二进制的对应命令改走公开面，
+`apps/xlings` 对这些命令不再 import `xlings.core.*`。其余命令族（`subos` 家族、`doctor`、`config`、`profile`、`self`）暂经内部路径，列在 `lint_public_api` 的清单里，
+只减不增，随 D91 的动词移入 base 逐步迁出；这是迁移的方式，不是第二套面。
+
+### 5.15 前端与通用部分的归属（D108、D109）
+
+依赖只向下：`modules/{runtime, ui, home, i18n, subos}` → `libxlings`（`src/`）→ `apps/{xlings, door}`。
+
+| 现在 | 去向 | 行数 | 理由 |
+|---|---|---|---|
+| `src/runtime`（事件、事件流、capability、任务） | `modules/runtime` | 0.7k | 只依赖自己；核心引用 44 次，应在核心之下 |
+| `src/core` 的 `palette`、`glyph`、`console`、`uimode` | `modules/ui` | 0.2k | 终端原语，无功能依赖；`palette` 依赖 `luban.platform` 与 `xlings.theme` |
+| `src/ui`、`src/agent` | `modules/ui` | 2.8k | 渲染事件与记录，不决定做什么 |
+| `src/cli.cpp`、`cli_render`、`cli_scope`、`cli_settings` | `apps/xlings` | 3.7k | 命令行视角：分发、选项、渲染 |
+| `src/interface*`、`capabilities*` | `apps/xlings` | 2.2k | 接口 A：第二个前端，把 JSON 映射到公开面 |
+| `src/main.cpp`、`build.mcpp` 的 sheet 表 | `apps/xlings` | 0.4k | 入口复用器；sheet 是前端的文档 |
+| `src/cli/spec`、`completion` | libxlings | 0.4k | 命令树是功能的声明；核心用它判断全局选项 |
+| `src/core`、`src/compat` | libxlings | 81.6k | 功能 |
+
+**`owner_commands` 是什么。** `src/core/owner_commands` 是一张表，把"让一个实例的拥有者去做某事"变成一条命令行：拥有者程序名（取拥有者文件的 `owner`）与动词（新建、回滚、导出……）。
+它是 D98 的产物：xlings 的功能代码不拼拥有者的命令，提示与拒绝都取这张表，`lint_no_owner_names` 只允许它、`diag_codes` 与 `compat/` 出现拥有者的名字。
+三处使用它：`diag_codes` 的补救行、`luban_tier_` 的拒绝、`ui/info_panel` 的提示。拆包时的问题是 `ui` 搬进 `modules/ui` 之后在 libxlings 之下，不能 import 核心的这张表。
+处理：补救行是核心产生的数据（`Problem.actions`），渲染只渲染收到的数据；`info_panel` 要的提示由调用方作为参数传入，不再自己查表。库的使用者得到同一份结构化的补救。
+
+**路径与工作流（D109）。** `mcpp build` 在根只构建 libxlings；二进制由 `mcpp build --workspace` 或 `-p xlings` 构建，落在 `bin/xlings/xlings`，不再是 `bin/xlings`。
+要同步的：`tools/*.sh`（约 32 处引用二进制路径）、各系统的工作流、`tests/support` 找二进制的函数、`AGENTS.md` 的布局与构建节、xlings-build 的 skill、`docs/90-build-from-source`。
+版本号：`Info::VERSION`、根与 `apps/xlings` 的 `mcpp.toml` 三处同步，`test_version_consistency` 覆盖。`lint_layer_deps` 加上这一层；`lint_public_api` 新增（§5.14）。
+
+**测试的划分。** 104 个单元测试程序中 22 个 import 前端或渲染：属于 `ui`、`runtime`、agent 的随各自的模块，属于 `cli`、`interface`、`capabilities` 的随 `apps/xlings`，其余留在 libxlings；
+e2e 与脚本只驱动二进制，不动，要求先 `mcpp build --workspace`。用例数不降（V59）。
+
+### 5.16 mcpp 作为使用者（D107）
+
+充分性的检查，不是设计的来源。左列是 mcpp 的端口，右列是 libxlings 里回答它的地方：
+
+| mcpp 的 `Provider`、`Layout` | libxlings |
+|---|---|
+| `payload`、`pinned`、`versions`、`status`（`PayloadStatus`） | `resolve::payload_status`、`versions::list` |
+| `install_with_progress`、`install_direct`、`call("install_packages")`、`call("plan_install")` | `install::plan`、`install::apply` 与观察者 |
+| `download_to`、`install_from`、`adopt_index_snapshot` | `store::bundle`、`index::adopt` |
+| `collect_store`、`duplicates`、`link_to_upstream`、`set_upstreams` | `store::collect`、`store::dedupe`、`store::upstreams` |
+| `seed`、`own_indices`、`set_mirror`、`mirror`、`default_index_status`、`official_index_status`、`index_roots`、`call("sync_index")` | `index`、`home` |
+| `check_network`、`call("probe_url")`、`call("network_endpoints")` | `network` |
+| `runtime_info`、`sysroot`、`bin_dir`、`environment`、`description` | `environment` |
+| `Layout` 的 `store_of`、`entries`、`entry_of`、`kind_of`、`roots_of`、`stores_of`、`index_roots_of`、`indices_of`、`revision_of`、`index_revision`、`is_store`、`store_of_home`、`home_of_store`、`project_home`、`is_default_environment`、`declared_system_root`、`system_home` | `layout`（纯函数） |
+| `ProviderInfo`（握手） | `version`（编译期的 `api_level` 与 `features`） |
+| `call("search_packages")`、`call("update_packages")`、`call("add_repo")`、`call("remove_repo")`、`call("list_repos")`、`call("system_status")` | `index`、`install::plan`、`home` |
+| 留在 mcpp：`remember`、`beside`、`beside_tool`、`beside_binary`、`declared_dependency`、`environment_of`、`legacy_install_dir`、`home_store`、`own_store`、`in_home_store`、`upstream_of`、`ensure_ninja`、`ensure_patchelf`、`usable_nasm`、`placed_nasm` | 工具链语义与 mcpp 自己的 home 的组合，不是 xlings 的功能 |
+| `kStateTurn`（使用者自己的状态锁） | libxlings 的改动操作自己取状态锁，使用者不必再串行（V62） |
+
+两条路径并存：mcpp 今天经二进制的 NDJSON，将来经 libxlings；本仓库不改 mcpp，在上游缺陷登记里记一条"mcpp 使用 libxlings"。验证是一个只 import 公开模块的使用者测试，
+按 mcpp 的流程走一遍：`seed` → `sync` → `payload_status` → `plan` → `apply` → `payload_status` → `remove` → `collect`（V62）。
+
 ## 6. 验证项
 
 | 编号 | 要回答的问题 | 方法 | 不成立时 |
@@ -299,9 +450,15 @@ $ xlings update cmake
 | V52 | 旧 luban（2026.12.5.2）对新 xlings 的拒绝能被用户读懂；安装新 luban 包后，旧 `bin/luban` 被取代 | 在已发布版建的 home 上换新 xlings，运行旧 luban 的 `new`、`rollback`、`export`，再 `xlings install luban` | 拒绝信息改写成单独成立；取代步骤放进 luban 包的钩子 |
 | V53 | 两个前端同时写同一个实例时锁的行为 | 并发的 `use` 与 `restore`、两个同名 `create` | 缩小锁的范围；仍无法排除时，写动词串行化 |
 | V54 | 条件拉取的比较键在路由、pin、镜像切换下不误判 | 切换 `index use`、镜像、固定旧快照后各跑 `update`；对比下载量 | 把误判的因素加入比较键 |
-| V55 | 退役 `subos_command` 不影响 `apps/gui` 与 agent | 核对接口 A 的使用方与 agent sheet | 保留 `subos_command` 作为类型化能力的别名，给出移除版本 |
+| V55 | 退役 `subos_command` 不影响接口 A 的使用方与 agent | 核对接口 A 的使用方与 agent sheet | 保留 `subos_command` 作为类型化能力的别名，给出移除版本 |
 | V56 | skill 的选项检查在带 `-g` 简写与别名的选项上没有误报 | 对现有 168 个选项运行，复核每个误报 | 检查改按选项的全部写法匹配 |
 | V57 | `update` 的 TTL 默认值 | 观察 `update <pkg>` 的实际间隔分布；刚发布的版本在 10 分钟内的可见性 | 默认值改为 5 分钟或 60 分钟 |
+| V58 | bound 边的判定在 `follow` 覆盖、孤儿依赖方、旧记录与读不出来的记录下正确 | `XVGRAPH-REMOVE-BOUND` 的夹具；含探针的两种布局 | 判定改按作用域逐个计算 |
+| V59 | 拆包前后构建与测试等价：三个系统与 aarch64 的 `mcpp build --workspace`、单元与 e2e 的用例数不降 | 拆前后各记一次用例数与台账；`mtest gate` | 回退到只搬目录（一个包），记下原因 |
+| V60 | 成员依赖根包的拓扑下，`-p`、`--workspace` 与根的构建互不使对方的缓存失效；二进制的路径与包名稳定 | 连续构建的计时与缓存命中；`tools`、工作流里的路径逐处核对 | 以 `--workspace` 为唯一入口，向 mcpp 提 issue |
+| V61 | 公开模块只依赖公开模块；`apps/xlings` 只 import 公开模块与清单里的内部模块 | `lint_public_api` 对导出清单与 import 图的检查；清单只减不增 | 清单里的项补上名字与期限 |
+| V62 | 一个只用公开模块的使用者完成 mcpp 的流程，并在两个线程并发改动时状态不坏 | 隔离 home 上的使用者测试；并发的 `apply` 与 `activate` | 缩小公开面的并发承诺，写进文档 |
+| V63 | 一进程一个活动 home 的约束被明确拒绝而不是串台 | 同进程先后 `Home::open` 两个路径 | 在公开面加显式的 `Home::close` |
 
 ## 7. 实施计划与任务依赖
 
@@ -323,6 +480,15 @@ $ xlings update cmake
 | UP1 | `update`：条件拉取、检查时间与 `SyncReport`（V54） | xlings | — |
 | UP2 | `update` 的输出收敛、`self update` 的合并、TTL（V57）、测试 | xlings | UP1 |
 | SK1 | `mcpplibs.cmdline` 的 `agent_skills::check` 选项检查（上游）；xlings 的允许清单与 sheet 缺口 | cmdline、xlings | UP2、SV6（sheet 内容） |
+| RM1 | 删除类命令认 bound 边（D103）：`removal_check` 读版本图、规划与应用两段、旧用例的契约改写、台账 `XVGRAPH-REMOVE-BOUND`、`HomePerf` 预算 | xlings | — |
+| LX1 | `src/runtime` → `modules/runtime`（模块名不变），对应单元测试随之 | xlings | — |
+| LX2 | 终端原语与渲染 → `modules/ui`（`palette`、`glyph`、`console`、`uimode`、`ui`、agent 文本渲染） | xlings | LX1 |
+| LX3 | `owner_commands` 的补救行以数据交给渲染；`info_panel` 取参数 | xlings | LX2 |
+| LX4 | 拆包：根成为 `libxlings`，`apps/xlings` 成为二进制包；`cli`、`interface`、`capabilities`、`main`、sheet 表搬入；测试按包分开；`tools`、工作流、`tests/support`、文档、lint 同步（D109） | xlings | LX3 |
+| LX5 | 公开面第一部分：`events`（含 `Problem`、`Observer`、`Cancel`）、`version`、`home`、`layout`、`index`、`resolve`；`lint_public_api` 与清单 | xlings、base（`Action` 的结构化形式） | LX4 |
+| LX6 | 公开面第二部分：`install`、`remove`、`versions`、`store`、`network`、`environment` 的规划与应用；二进制对应命令改走公开面；RM1 的规划即 `remove::plan` | xlings | LX5、RM1 |
+| LX7 | 使用者测试（只 import 公开模块，走 mcpp 的流程）与 §5.16 的覆盖矩阵；并发与 `home_busy` 的用例（V62、V63） | xlings | LX6 |
+| LX8 | 文档：`docs/` 的架构章（en、zh）、`AGENTS.md`、xlings-build 的 skill、公开面的参考（由导出清单生成）；上游缺陷登记里记"mcpp 使用 libxlings" | xlings | LX7 |
 | RV | 综合 review 与 PR 说明更新（XC9、RP1），交所有者审核合入 | — | 以上全部 |
 
 ### 依赖与关键路径
@@ -337,10 +503,18 @@ UP1 ─► UP2 ─► SK1 ──────────────────
 关键路径是 SV0 → SV1 → SV2 → SV3/SV4 → SV5 → SV6 → SV7 → SV8；N 系列与 UP 系列与它并行，只在 SV6 与 N2、UP2 同时改动
 `src/cli.cpp` 与 `apps/door` 附近时按检查点顺序合并。
 
+```
+RM1 ──────────────────────────────────────┐
+LX1 ─► LX2 ─► LX3 ─► LX4 ─► LX5 ─► LX6 ─► LX7 ─► LX8 ─► RV
+```
+
+RM1 与 LX 系列并行，在 LX6 汇合（`remove::plan`）。LX4 改动每一个二进制路径，所以它单独一次 CI，且不与 N2 的入口改动同一个检查点；N2 在 LX4 之后重做 `apps/xlings` 的入口，
+`apps/xlings` 与 `apps/door` 的分工（door 做 shim、okrun 与宿主门，`apps/xlings` 是完整命令行）到那时才定型。
+
 ### 检查点与合入
 
 - 每个检查点一次 CI，在阶段末推送：阶段一 SV0 到 SV2；阶段二 SV3、SV4；阶段三 SV5 到 SV7（base、xlings、luban 三个仓库互相对候选通过）；
-  阶段四 N0 到 N3（N1、N2、N3 各一次）；阶段五 UP1、UP2、SK1。
+  阶段四 N0 到 N3（N1、N2、N3 各一次）；阶段五 UP1、UP2、SK1；阶段六 RM1；阶段七 LX1 到 LX3（模块名不变的搬移）；阶段八 LX4（拆包，单独一次）；阶段九 LX5、LX6；阶段十 LX7、LX8。
 - 合入规则不变：base、openlifa、luban 为 B 类（CI 通过、一次综合 review、合入 main，使用方按 `git` 加 `rev` 依赖）；xlings #768 不合入，
   达到合入标准（D85）：本补充的 D91 到 D99 完成、台账无 planned 豁免、综合 review 无未处理的发现、PR 说明写明合入时的前提（luban 已可安装）。
 - 每个任务完成时，本节的"状态"表更新；开始实施前所有任务为"未开始"。
@@ -362,7 +536,9 @@ UP1 ─► UP2 ─► SK1 ──────────────────
 | N0 | 部分 | V42 在 Linux 通过（`.incbin` 在 mcpp 的 `.s` 单元里可用）；macOS 与 Windows 只能在 CI 里验证。V45：发布的原生入口 `--version` 1.78 ms，经 okrun 进入 okb 镜像 6.96 ms，okrun 自身 6.4 ms。V43、V44、V47 未测 |
 | N1、N2、N3 | 未做 | 入口的拆分与单文件分发改变安装与升级的形态，`shim_dispatch` 约 690 行要逐项等价，需要四个系统的候选安装冒烟，且依赖 V43、V44、V47 的结果；此轮的 release 仍是各系统的归档加 okb 包，`channel=draft` 已验证 |
 | UP1、UP2 | 完成 | 先问发布者的指针，快照不是这里的才下载；`SyncReport`；一行一个索引的总结；`--index-ttl`；`index_synced` 事件；测试与台账 `UPDATE-QUIET-DEFAULT`、`INDEX-CONDITIONAL`、`INDEX-TTL` |
-| SK1 | 完成 | sheet 补全（`[bindings]`、`doctor` 两项检查、`(follow)`、`subos new/use/config/start` 各自一张、其余选项），cmdline 0.6.0 的 `options_named`（mcpplibs/cmdline#23）；xlings 在 0.6.0 发布后固定版本并启用，允许清单为空 |
+| SK1 | 完成 | sheet 补全（`[bindings]`、`doctor` 两项检查、`(follow)`、`subos new/use/config/start` 各自一张、其余选项），cmdline 0.6.0 的 `options_named`（mcpplibs/cmdline#23，已发布并进 mcpp-index）；xlings 已固定 0.6.0 并启用，允许清单为空；base 的 `climodel` 随之固定 0.6.0 |
+| RM1 | 未开始 | D103 已定；探针已做（§2），实现随下一次推送 |
+| LX1 到 LX8 | 未开始 | D104 已定；D105 到 D110 待 review；LX4 之前不改任何路径 |
 | RV | 进行中 | 综合 review 与 PR 说明 |
 
 ## 附录 A：多角度检查
@@ -380,6 +556,8 @@ UP1 ─► UP2 ─► SK1 ──────────────────
 | 无感升级 | 新 luban 对旧 xlings 给出升级命令；旧 luban 对新 xlings 给出更新命令；发布顺序固定 | 成立，待 V52 |
 | 测试覆盖 | 每条决定有需求与用例：`SUBOS-SERVICE-ONE-IMPL`、`DEP-DOWNWARD`、`PRESENT-IN-PROCESS`、`INSTANCE-LOCK`、`PORT-CONTENT-EQ`、`INDEX-CONDITIONAL`、`INDEX-TTL`、`UPDATE-QUIET-DEFAULT`、`SKILL-OPTIONS-NAMED` | 成立 |
 | 发布 | luban 先于 xlings 合入与发布；R1 的版本号发布前再核对；`channel=draft` 重跑 | 成立 |
+| 库面（D104 到 D110） | 公开面小、由导出清单声明、有 lint；二进制没有私有通路；规划与应用分开，库不打印不提问不退出；错误复用 base 的一个对象；两个使用者各有一个真实的测试 | 成立，待 V59 到 V63 |
+| 删除（D103） | 一条规则在 `removal_check`，三条命令共用；"读不出来"停下；`--force` 保留 GC 根 | 成立，待 V58 |
 
 ### 自检发现与处理
 
@@ -391,3 +569,10 @@ UP1 ─► UP2 ─► SK1 ──────────────────
 | `__domain-check` 在 main 上已发布 | 由服务调用 `ContentPort.domain_check` 取代；发布说明里列出，不保留兼容实现（D99） |
 | 术语表可能与已发布文档的措辞冲突 | SV0 同时更新 `docs/` 与 `docs/zh/` 的架构章，`tools/lint_privacy.sh` 与现有 lint 复核 |
 | 本轮范围大，PR #768 更难评审 | 每个检查点单独推送、单独 CI；PR 说明按检查点列出台账与测试的变化 |
+| 按 mcpp 的端口设计公开面，会把 mcpp 的策略与布局的偶然性写进契约 | 公开面按原则 8 到 11 设计；端口只作覆盖矩阵，矩阵里 mcpp 自己的策略列为"留在 mcpp"（§5.16） |
+| 核心有进程级单例，而公开面声称显式作用域 | 公开面写明"一进程一个活动 home"，第二个不同路径的 home 被拒绝（V63）；去掉单例是内部重构，不改公开面 |
+| `ui` 搬到 `modules/ui` 后不能 import 核心的 `owner_commands` | 补救行是核心产生的数据，渲染只渲染收到的数据（§5.15） |
+| 普通 `remove` 变严改变既有契约 `XIM-REMOVE-GUARD-VERSION` | D103 记录该变化，用例与台账同步改写；`--force` 保留强删 |
+| 拆包后 `mcpp build` 不再产出二进制 | D109 写明新入口与路径，`tools`、工作流、文档同步；保留构建二进制的根目标会成环，已列为不取的做法 |
+| 公开面第一组之外的命令仍经内部路径 | 列在只减不增的清单里（D105），随 D91 的动词移入 base 迁出；清单里的每一项有名字 |
+| bound 边判定要读 store 里所有载荷的记录 | 版本图的读取是小文件的扫描；`remove --unused` 纳入 `HomePerf` 的预算（§5.13） |
