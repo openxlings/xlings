@@ -9,11 +9,13 @@ xlings 是一个用 C++23 模块写成的静态二进制。本章是它的地图
 ```text
 modules/            linked into xlings, one per responsibility
   i18n/             xlings' words over base's i18n
-  ui/               theme, xlings' catalogues
+  runtime/          the event model of a running operation: events, streams, capabilities, tasks
+  ui/               the terminal's primitives, the renderers, the theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
   subos/            the environment over base's SubOS subsystem: user data, graphics
-apps/               programs on the host: gui
-src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
+src/                libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat
+apps/xlings/        the xlings binary's sources: the command line, the machine interface (interface A), the entry
+apps/door/          the host door an xlings image starts
 ```
 
 xlings 与 Luban OS 都用的是 [base](https://github.com/luban-os/base)（模块 `luban.*`，按 git 依赖）：平台层
@@ -21,7 +23,7 @@ xlings 与 Luban OS 都用的是 [base](https://github.com/luban-os/base)（模�
 轻量环境的 kit——意图、后端、选择器、唯一的启动——会话、镜像、载体——local、wsl2、vz）、宿主之门，以及各库（sha、okelf、http、runtime、guard、journal、climodel、i18n、
 diag、testkit）。[Luban OS](https://github.com/luban-os/luban) 运行 xlings，不链接进它。
 
-各层只向下依赖：`modules/` 从不使用前端；任何代码都不 import Luban OS。平台用 `if constexpr` 选择，所以每次构建都会编译每个
+各层只向下依赖：`modules/` 从不使用 libxlings，libxlings 从不使用二进制的模块；任何代码都不 import Luban OS。平台用 `if constexpr` 选择，所以每次构建都会编译每个
 分支。这些是构建规则（`tools/lint_*.sh`），不是约定。
 
 ## 术语与分层

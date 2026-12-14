@@ -7,6 +7,7 @@
 #   i18n      xlings' words over base's luban.i18n
 #   runtime   the event model of a running operation: events, streams, capabilities, tasks
 #   ui        theme and catalogues
+#   src       libxlings: the package manager as a library; the binary's sources are apps/xlings
 #   subos     -> home: the environment over base's SubOS subsystem (its sandbox implementations,
 #             their selector and the light environment's kit are base's luban.subos)
 #
@@ -22,6 +23,7 @@ members = [
     "modules/runtime",
     "modules/ui",
     "modules/subos",
+    "src",
     "tests/support",
 ]
 
@@ -38,6 +40,9 @@ repo = "https://github.com/openxlings/xlings"
 # second line of assurance and covers older bootstrap mcpp versions).
 macos_deployment_target = "14.0"
 cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
+# The binary's own sources: the command line, the machine interface, the renderers' wiring. The
+# library is the member package `src` (libxlings); it is a dependency, not a part of this package.
+sources  = ["apps/xlings/src/**/*.cppm", "apps/xlings/src/**/*.cpp"]
 
 # A UTF-8 activeCodePage application manifest (Windows 10 1903+; mcpp.toml
 # reference: docs/04-mcpp-toml.md §2.15 in the mcpp repository). Only PE
@@ -78,7 +83,7 @@ discover = ["!tests/unit/test_process_terminal.cpp", "!tests/unit/test_terminal_
 
 [targets.xlings]
 kind = "bin"
-main = "src/main.cpp"
+main = "apps/xlings/main.cpp"
 
 [toolchain]
 default = "gcc@16.1.0"
@@ -134,6 +139,7 @@ luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "689fa479
 luban.http = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 luban.platform = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
+libxlings = { path = "src" }   # the library; the binary is its first consumer
 home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
 xlings.runtime  = { path = "modules/runtime" }

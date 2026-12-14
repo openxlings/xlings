@@ -1,0 +1,58 @@
+# libxlings: the package manager as a library (design 2026-12-14 D104).
+#
+# The same project seen from the library's side. The `xlings` binary (this repository's root
+# package, its sources under apps/xlings) is one consumer of it; another program may link it instead
+# of starting the binary. What it holds is what xlings does: indexes, packages, versions, scopes,
+# SubOS environments, the store and the home. What it does not hold is how a person or a program
+# is spoken to: no command line, no renderer, no machine-interface framing -- those are the
+# binary's, and nothing here imports them (the build refuses it: a package cannot import its
+# dependents).
+#
+# The public surface is the `libxlings.*` modules (src/libxlings); every other module is internal.
+[package]
+namespace = "xlings"
+name      = "libxlings"
+version   = "2026.12.14.1"
+description = "The package manager of xlings as a library"
+license   = "Apache-2.0"
+repo      = "https://github.com/openxlings/xlings"
+
+[targets.libxlings]
+kind = "lib"
+
+[build]
+macos_deployment_target = "14.0"
+cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
+sources  = ["**/*.cppm", "**/*.cpp"]
+
+[dependencies]
+nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
+home     = { path = "../modules/home" }
+xlings.i18n     = { path = "../modules/i18n" }
+xlings.runtime  = { path = "../modules/runtime" }
+ui       = { path = "../modules/ui" }
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }      # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }    # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }    # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }       # one problem, one object: its text and record
+xlings.subos    = { path = "../modules/subos" }
+# Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
+compat.ftxui = { version = "7.0.3", features = ["modules"] }
+compat.libarchive = "3.8.7"
+# xlings.toml, the declaration a person writes (design 2026-12-11 §5.3, V20): read and written by toml++.
+marzer.tomlplusplus = "3.4.0"
+mcpplibs.capi.lua = "0.0.3"
+mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
+# libarchive as modules, its constants as C++ constants (D25).
+mcpplibs.mwrap.libarchive = "3.8.7.1"
+# The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
+mcpplibs.mwrap.libc = "17.0.0.1"
+mcpplibs.xpkg = "0.0.73"   # a version's own deps and dependencies bound as tables (0.0.73), the host's ELF writer; runs, presents, program formats (0.0.70); fs.chmod on a volume without a mode word (0.0.71) or without an execute property (0.0.72)
+

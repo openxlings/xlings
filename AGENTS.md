@@ -23,9 +23,9 @@ neither. xlings' functional code never names a program of luban (`tools/lint_no_
 ## Layout and layers
 
 ```
-modules/   xlings' own libraries (home, i18n, ui, subos: the environment, confine: the hook sandbox)
-apps/      xlings' programs on the host (the host door)
-src/       the xlings frontend and core still being moved into modules/
+modules/   xlings' own libraries (home, i18n, runtime, ui, subos: the environment, confine: the hook sandbox)
+src/       libxlings: the package manager as a library (the package `src/mcpp.toml`; public surface `libxlings.*`)
+apps/      xlings' programs on the host: xlings (the binary's sources: command line, machine interface) and the host door
 tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings' home contract), e2e/*.sh, ledgers/
 ```
 
@@ -35,7 +35,7 @@ model, a root's format, the sandbox, sessions, images, carriers), the host door 
 the libraries (`luban.sha`, `.okelf`, `.http`, `.runtime`, `.journal`, `.guard`, `.climodel`,
 `.diag`, `.i18n`, `.testkit`). A change there is a pull request merged into base's main, then this
 repository's `rev`. Imports go downward only (`tools/lint_layer_deps.sh`): `modules/` never imports
-`src/`; nothing imports Luban OS's system, desktop or devices. A package's name is its modules' root (`luban.subos`,
+libxlings (`src/`), and `src/` never imports the binary's modules (`apps/xlings`); nothing imports Luban OS's system, desktop or devices. A package's name is its modules' root (`luban.subos`,
 `xlings.subos`), declared by full identity in a manifest; `xlings.i18n` is xlings' words over
 `luban.i18n`; nlohmann.json comes from mcpp-index, one copy.
 
@@ -127,7 +127,7 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
 ## Versions and releases
 
 - Releases are `YYYY.M.D.N`; **N starts at 1**, `.0` is reserved for a deliberate
-  formal release. Bump `mcpp.toml` and `src/core/config.cppm` together.
+  formal release. Bump `mcpp.toml`, `src/mcpp.toml` and `src/core/config.cppm` together.
 - After `release.yml` is green: push the assets to the CN mirror from a CN machine
   (`tools/mirror-latest.sh xlings`; verify with GET), then write the release into an xim-pkgindex
   checkout with `tools/bump_index.py <version> <index>` (xlings, every platform block and `latest`)

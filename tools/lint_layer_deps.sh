@@ -2,8 +2,9 @@
 # Lint: xlings' layers import downward only (SubOS design part 3 §8; design 2026-12-11 supplement
 # three D71-D75).
 #
-#   modules/   xlings' libraries        may import base (luban.*, the specifications), never src/
-#   src/       the xlings frontend      may import modules/ and base
+#   modules/        xlings' libraries    may import base (luban.*, the specifications), never src/
+#   src/            libxlings            may import modules/ and base, never apps/xlings
+#   apps/xlings/    the binary           may import libxlings, modules/ and base
 #
 # Luban OS is its own repositories (luban-os/luban, xdesk, hal): xlings links none of it. What xlings
 # and Luban both use is base's (luban-os/base, by git): the platform layer, the SubOS subsystem, the
@@ -23,13 +24,15 @@ imports() {
     | sed -E 's/^([^:]+):([0-9]+):[[:space:]]*(export[[:space:]]+)?import[[:space:]]+([A-Za-z0-9_.:]+).*/\1:\2 \4/' || true
 }
 
-# The frontend's module roots: everything src/ exports.
+# libxlings' module roots: everything src/ exports. The binary's: everything apps/xlings/src exports.
 frontend_roots=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' src 2>/dev/null | awk '{print $3}' | sort -u)
 is_frontend() {
   local m="$1"
   case "$m" in xlings.core|xlings.core.*) return 0 ;; esac
   grep -qxF "$m" <<<"$frontend_roots"
 }
+app_roots=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' apps/xlings/src 2>/dev/null | awk '{print $3}' | sort -u)
+is_app() { grep -qxF "$1" <<<"$app_roots"; }
 # Luban OS's own modules: its system, its programs, its desktop, its devices.
 is_luban_os() {
   case "$1" in
@@ -44,9 +47,16 @@ is_luban_os() {
 while read -r where module; do
   [ -n "${module:-}" ] || continue
   if is_frontend "$module"; then
-    report "${where%%:*}" "modules/ imports the frontend module $module ($where): pass what is needed through Ports"
+    report "${where%%:*}" "modules/ imports the libxlings module $module ($where): pass what is needed through Ports"
   fi
 done < <(imports modules)
+
+while read -r where module; do
+  [ -n "${module:-}" ] || continue
+  if is_app "$module"; then
+    report "${where%%:*}" "libxlings imports the binary's module $module ($where): the library knows no command line and no renderer"
+  fi
+done < <(imports src)
 
 while read -r where module; do
   [ -n "${module:-}" ] || continue

@@ -11,11 +11,13 @@ a SubOS work inside.
 ```text
 modules/            linked into xlings, one per responsibility
   i18n/             xlings' words over base's i18n
-  ui/               theme, xlings' catalogues
+  runtime/          the event model of a running operation: events, streams, capabilities, tasks
+  ui/               the terminal's primitives, the renderers, the theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
   subos/            the environment over base's SubOS subsystem: user data, graphics
-apps/               programs on the host: gui
-src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
+src/                libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat
+apps/xlings/        the xlings binary's sources: the command line, the machine interface (interface A), the entry
+apps/door/          the host door an xlings image starts
 ```
 
 What xlings and Luban OS both use is [base](https://github.com/luban-os/base) (modules `luban.*`,
@@ -26,7 +28,7 @@ wsl2, vz), the host door, and the libraries (sha, okelf, http, runtime,
 guard, journal, climodel, i18n, diag, testkit). [Luban OS](https://github.com/luban-os/luban) runs
 xlings and is not linked into it.
 
-Layers import downward only: `modules/` never uses the frontend; nothing imports Luban OS. A platform
+Layers import downward only: `modules/` never uses libxlings, libxlings never uses the binary's modules; nothing imports Luban OS. A platform
 is chosen with `if constexpr`, so every build compiles every branch. These are build rules
 (`tools/lint_*.sh`), not conventions.
 
