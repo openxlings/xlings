@@ -215,9 +215,9 @@ Taking packages out of a scope. What goes is decided first, as a value with its 
 | `remove::Plan::empty` | function | `[[nodiscard]] bool empty() const` |  |
 | `remove::plan` | function | `[[nodiscard]] Result<Plan> plan(const Scope& scope, const Selection& selection, const Call& call = {})` | What `selection` would remove and what it keeps. |
 | `remove::apply` | function | `[[nodiscard]] Result<void> apply(const Scope& scope, const Plan& plan, const Call& call = {})` | Removes what the plan names, in every environment each version is installed in. |
-| `remove::VersionOptions` | struct | `struct VersionOptions` |  |
-| `remove::VersionOptions::force` | member | `bool force{false}` | remove although a dependent is bound to it |
-| `remove::version` | function | `[[nodiscard]] Result<Change> version(const Scope& scope, const PackageRef& package, const VersionOptions& options = {}, const Call& call = {})` | One named version, in this scope. |
+| `remove::ExactOptions` | struct | `struct ExactOptions` |  |
+| `remove::ExactOptions::force` | member | `bool force{false}` | remove although a dependent is bound to it |
+| `remove::exact` | function | `[[nodiscard]] Result<Change> exact(const Scope& scope, const PackageRef& package, const ExactOptions& options = {}, const Call& call = {})` | One named version, in this scope. |
 
 ## `libxlings.resolve`
 

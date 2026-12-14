@@ -240,6 +240,14 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
     expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
 
+    // One named version: it goes, and the scope says it is no longer there.
+    auto gone = libxlings::remove::exact(*scope, second, {}, call);
+    expect(fatal(static_cast<bool>(gone))) << (gone ? "" : gone.error().summary);
+    expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
+    auto empty = libxlings::installed::list(*scope, "demo", call);
+    expect(fatal(static_cast<bool>(empty)));
+    expect(empty->packages.empty());
+
     // A refusal is a problem with a code, not an exit.
     auto none = libxlings::install::plan(*scope, std::span<const libxlings::PackageRef>{}, {}, call);
     expect(!static_cast<bool>(none));

@@ -50,12 +50,12 @@ struct Plan {
 // plan names that became in use since is not removed again: a refusal is the `Problem`.
 [[nodiscard]] Result<void> apply(const Scope& scope, const Plan& plan, const Call& call = {});
 
-struct VersionOptions {
+struct ExactOptions {
     bool force{false};      // remove although a dependent is bound to it
 };
 
 // One named version, in this scope. The removal check of the plan applies; `force` breaks it.
-[[nodiscard]] Result<Change> version(const Scope& scope, const PackageRef& package, const VersionOptions& options = {},
-                                     const Call& call = {});
+[[nodiscard]] Result<Change> exact(const Scope& scope, const PackageRef& package, const ExactOptions& options = {},
+                                   const Call& call = {});
 
 }  // namespace libxlings::remove

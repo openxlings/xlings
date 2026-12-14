@@ -43,8 +43,9 @@ consumer (`tools/lint_layer_deps.sh`).
 6. **Events are the machine interface's vocabulary.** What an operation says while it runs
    (progress, log lines, data records, the error that ended it) is reported to the `Observer` of the
    `Call`. The NDJSON stream of `xlings interface` is one such observer.
-7. **Stopping is a parameter.** `Call::cancel` is asked between steps; an operation that stops
-   returns `libxlings.cancelled`.
+7. **Stopping is a parameter.** `Call::cancel` is asked between the steps of an operation that has
+   steps (`install::plan` and `install::apply` today); one that stops returns `libxlings.cancelled`.
+   An operation that is a single read ignores it.
 8. **The contract is versioned.** The exported modules follow semantic versioning;
    `libxlings::api_level` rises only for a change an existing caller could notice, and a new
    capability is a word in `libxlings::features`, so a caller tests with `if constexpr`, not by
@@ -67,7 +68,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.install` | `plan`, `apply` | `apply` |
 | `libxlings.installed` | `list`: what a scope has opted into | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
-| `libxlings.remove` | `plan`, `apply`, `version` | `apply`, `version` |
+| `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
 
 Not in `api_level` 1 and reserved by name: `store` (collection, bundles, de-duplication),
 `environment` (variables, runtime information, shims), `network` (the connectivity check), project
@@ -93,6 +94,10 @@ if (plan && !plan->empty())
 `Home::open` of the same home again is the same home; another path is `libxlings.home_busy`,
 never a silent mix. A path that is no home is `libxlings.no_home`, with the action that makes one
 (`xlings self init --home <path>`).
+
+**What opening a home does to the process.** `Home::open` names the home to the core
+(`XLINGS_HOME` for this process, and so for the programs it starts) and reads it once. It creates
+nothing: a path that holds no home is refused, `xlings self init` makes one.
 
 **One operation at a time.** Operations in one process are serialized by the library; a caller that
 wants two homes at once starts two processes. Removing the process-wide state is an internal
@@ -146,7 +151,7 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   environment or a known project, the running program, or bound by a dependent stays
   (design 2026-12-14 D103). It forgets no project; `Plan::missing_projects` lists those whose directory
   is gone. `remove::apply` removes what the plan names in every environment each version is installed
-  in; `remove::version` removes one named version under the same check, and `force` breaks it.
+  in; `remove::exact` removes one named version under the same check, and `force` breaks it.
 - `layout` functions read no home: given a path or a name they answer from the store's layout.
 
 ## 7. Compatibility

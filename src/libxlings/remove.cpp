@@ -61,7 +61,7 @@ Result<void> apply(const Scope& scope, const Plan& plan, const Call& call) {
     return {};
 }
 
-Result<Change> version(const Scope& scope, const PackageRef& package, const VersionOptions& options, const Call& call) {
+Result<Change> exact(const Scope& scope, const PackageRef& package, const ExactOptions& options, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     if (package.name.empty() || package.version.empty())
         return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input", "a removal of one version names the package and the version"));

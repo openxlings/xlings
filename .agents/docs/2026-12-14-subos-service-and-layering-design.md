@@ -373,7 +373,7 @@ profile 的历史代引用的版本不算"在用"（否则 `--unused` 几乎无�
 | `libxlings.install` | `plan(scope, refs, 选项)` → `Plan`；`apply(scope, plan)` → `Change` | 读；改 |
 | `libxlings.installed` | `list(scope, filter)`：作用域已选入的包 | 读 |
 | `libxlings.versions` | `list(scope, 程序)`；`activate(scope, 程序, 版本, 选项)` → `Change` | 读；改 |
-| `libxlings.remove` | `plan(scope, 选择)` → `Plan`（RM1 的规划）；`apply(scope, plan)`；`version(scope, ref, 选项)` | 读；改 |
+| `libxlings.remove` | `plan(scope, 选择)` → `Plan`（RM1 的规划）；`apply(scope, plan)`；`exact(scope, ref, 选项)`（只删一个指定的版本） | 读；改 |
 | `libxlings` | 门面：转出以上全部 | — |
 
 **保留的名字（不在 `api_level` 1）。** `store`（`collect`、`bundle`、`dedupe`、`upstreams`）、`environment`（`vars`、`runtime_info`、
