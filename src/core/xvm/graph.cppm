@@ -50,6 +50,9 @@ void add_record(Graph& graph, const nlohmann::json& record);
 // `<payload>/<version>/.xlings-resolution.json`.
 Graph read(const std::filesystem::path& store);
 
+// The graph of every store a scope reads.
+Graph read(std::span<const std::filesystem::path> stores);
+
 // A package moved to a version, with the versions installed of it (what a refusal offers).
 struct Move {
     std::string package;

@@ -293,8 +293,11 @@ jobs:
       - name: Prepare fixture index repo
         run: bash tests/e2e/prepare_fixture_index.sh
 
+      # A group of its own: the group's coverage asks every case that ran on a host to pass there, and
+      # this host runs the set for the images alone -- the cases that need a sandbox or the native
+      # program skip here, and pass on x86_64. The lane is judged by this job.
       - name: E2E with the ok package
-        run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb-aarch64 linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS"
+        run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb-aarch64 linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS" --group "okb-aarch64-$GITHUB_RUN_ID"
 
       - name: Attach the run
         uses: actions/upload-artifact@v4

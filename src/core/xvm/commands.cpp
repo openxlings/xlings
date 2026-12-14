@@ -320,11 +320,7 @@ bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, cons
                            EventStream&) {
     const auto moves = moves_of_(db, plan);
     if (moves.empty()) return true;
-    graph::Graph graph;
-    for (const auto& store : Config::stores()) {
-        auto part = graph::read(store);
-        graph.edges.insert(graph.edges.end(), part.edges.begin(), part.edges.end());
-    }
+    const auto graph = graph::read(Config::stores());
     if (graph.edges.empty()) return true;
     const auto plane = graph::plane_of(db, workspace);
     const auto verdict = graph::check_use(graph, plane, moves);

@@ -77,6 +77,16 @@ Graph read(const std::filesystem::path& store) {
     return graph;
 }
 
+Graph read(std::span<const std::filesystem::path> stores) {
+    Graph graph;
+    for (const auto& store : stores) {
+        auto part = read(store);
+        graph.edges.insert(graph.edges.end(), std::make_move_iterator(part.edges.begin()),
+                           std::make_move_iterator(part.edges.end()));
+    }
+    return graph;
+}
+
 namespace {
 
 // The reachable set: the active versions and what their `bound` edges resolved to, repeated.

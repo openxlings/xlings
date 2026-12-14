@@ -11,11 +11,7 @@ namespace xlings::xself {
 
 std::vector<Finding> detect_follows_(const DoctorState& st) {
     std::vector<Finding> out;
-    xvm::graph::Graph graph;
-    for (const auto& store : Config::stores()) {
-        auto part = xvm::graph::read(store);
-        graph.edges.insert(graph.edges.end(), part.edges.begin(), part.edges.end());
-    }
+    const auto graph = xvm::graph::read(Config::stores());
     if (graph.edges.empty()) return out;
     const auto plane = xvm::graph::plane_of(st.db, st.ws);
     std::map<std::string, std::vector<std::string>> installed;
