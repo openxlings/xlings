@@ -298,6 +298,10 @@ EXTRACT-DIR-LINKS
 # when a package is unpacked where symbolic links cannot be created, a relative file link can be
 # copied from a regular file written by that extraction, regardless of entry order
 EXTRACT-FILE-LINK-COPY
+# no member of an archive is written through a link: libarchive refuses it where its writer can walk
+# the path, and xlings' own walk from the destination down does where it cannot (a destination that
+# begins with a volume, under an image on Windows); both leave the tree an archive makes the same
+EXTRACT-NO-THROUGH-LINK
 # a home reached by another name (a symbolic link to it) is the home it was created as while that
 # path still names it: the links of a runtime generation, a payload's interpreter and search path,
 # and every path the run writes for later name the home's own path, so removing the other name

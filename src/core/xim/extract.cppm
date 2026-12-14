@@ -38,6 +38,12 @@ struct ExtractOptions {
     //   Copy  always copy -- what Auto falls back to.
     enum class HardLinks { Auto, Copy };
     HardLinks hardLinks { HardLinks::Auto };
+    // Who sees to it that no directory above a member is a link. Auto: libarchive, whose writer
+    // looks each name of a member's path up in turn -- except where the destination begins with a
+    // volume (an image on Windows), where its first name would be `C:`, which that system cannot
+    // hold, and the walk down from the destination is xlings'. Own asks for xlings' walk anywhere.
+    enum class LinkWalk { Auto, Own };
+    LinkWalk linkWalk { LinkWalk::Auto };
     // Package installation may copy regular-file targets when the destination
     // cannot create symbolic links. General extraction preserves links.
     bool copyFileSymlinksWhenUnavailable { false };

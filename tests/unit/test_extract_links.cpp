@@ -127,3 +127,61 @@ UTest ExtractLinks__FileLinkCopiesRequireAnArchivedRegularFile{"ExtractLinks.Fil
     };
     }
 }};
+
+// The walk of the links above a member: libarchive's, and xlings' where the destination begins with
+// a volume (an image on Windows, where libarchive would look `C:` up as a name). Both are asked for
+// here on one system, and both must leave the same tree and refuse the same member.
+UTest ExtractLinks__NoMemberIsWrittenThroughALinkWhoeverWalksThePath{"ExtractLinks.NoMemberIsWrittenThroughALinkWhoeverWalksThePath", tag{"area:xim"}, clause{"EXTRACT-NO-THROUGH-LINK"}, [] {
+    using Walk = xlings::xim::ExtractOptions::LinkWalk;
+    for (const auto walk : {Walk::Auto, Walk::Own}) {
+        mcpplibs::mtest::test(walk == Walk::Own ? "own" : "libarchive") = [&] {
+            auto home = tk::Home::isolated(walk == Walk::Own ? "extract-through-link-own" : "extract-through-link-lib");
+            const auto outside = home.root() / "outside";
+            fs::create_directories(outside);
+            const auto archive = home.root() / "through.tar";
+            {
+                std::ofstream out(archive, std::ios::binary);
+                out << ustar_entry("door", '2', outside.string(), "")
+                    << ustar_entry("door/escaped.txt", '0', "", "written outside\n")
+                    << std::string(1024, '\0');
+            }
+            xlings::xim::ExtractOptions options;
+            options.linkWalk = walk;
+            auto r = xlings::xim::extract_archive_detailed(archive, home.root() / "out", options);
+            expect(!static_cast<bool>(r.has_value())) << "a member was written through a link";
+            expect(!static_cast<bool>(fs::exists(outside / "escaped.txt"))) << "the file is outside the destination";
+            if (!r.has_value() && walk == Walk::Own)
+                expect(ne(r.error().message.find("through the link"), std::string::npos)) << r.error().message;
+        };
+    }
+}};
+
+UTest ExtractLinks__TheTwoWalksMakeTheSameTreeOfAnArchiveWithoutDirectoryMembers{"ExtractLinks.TheTwoWalksMakeTheSameTreeOfAnArchiveWithoutDirectoryMembers", tag{"area:xim"}, clause{"EXTRACT-NO-THROUGH-LINK"}, [] {
+    using Walk = xlings::xim::ExtractOptions::LinkWalk;
+    std::map<std::string, std::string> trees[2];
+    int at = 0;
+    for (const auto walk : {Walk::Auto, Walk::Own}) {
+        auto home = tk::Home::isolated(walk == Walk::Own ? "extract-same-tree-own" : "extract-same-tree-lib");
+        const auto archive = home.root() / "plain.tar";
+        {
+            std::ofstream out(archive, std::ios::binary);
+            out << ustar_entry("deep/er/still/file.txt", '0', "", "no directory member made its directories\n")
+                << ustar_entry("bin/", '5', "", "")
+                << ustar_entry("bin/tool", '0', "", "#!/bin/sh\n")
+                << ustar_entry("bin/alias", '2', "tool", "")
+                << std::string(1024, '\0');
+        }
+        xlings::xim::ExtractOptions options;
+        options.linkWalk = walk;
+        auto r = xlings::xim::extract_archive_detailed(archive, home.root() / "out", options);
+        expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
+        for (const auto& entry : fs::recursive_directory_iterator(*r)) {
+            const auto rel = entry.path().lexically_relative(*r).generic_string();
+            trees[at][rel] = entry.is_symlink() ? "-> " + fs::read_symlink(entry.path()).string()
+                           : entry.is_regular_file() ? tk::read_file(entry.path()) : "dir";
+        }
+        ++at;
+    }
+    expect(fatal(ne(trees[0].size(), std::size_t{0})));
+    expect(trees[0] == trees[1]) << "libarchive's walk and xlings' walk made different trees";
+}};

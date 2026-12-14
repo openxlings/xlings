@@ -29,6 +29,25 @@ constexpr int kWriteFlags =
     | ARCHIVE_EXTRACT_SECURE_SYMLINKS;     // refuse following symlinks during extraction
 
 
+// The first link among the directories from `root` down to where `entry` is written, or nothing:
+// what ARCHIVE_EXTRACT_SECURE_SYMLINKS makes libarchive refuse, for a destination whose path its
+// writer cannot walk (see ExtractOptions::LinkWalk).
+std::filesystem::path link_above_(const std::filesystem::path& root, std::filesystem::path entry) {
+    namespace fs = std::filesystem;
+    if (!entry.has_filename()) entry = entry.parent_path();
+    const auto above = entry.parent_path().lexically_relative(root);
+    fs::path at = root;
+    std::error_code ec;
+    for (const auto& part : above) {
+        if (part == "." || part.empty()) continue;
+        if (part == "..") return {};
+        at /= part;
+        const auto status = fs::symlink_status(at, ec);
+        if (!ec && fs::is_symlink(status)) return at;
+    }
+    return {};
+}
+
 std::expected<std::string, std::string>
 check_safe_pathname_(const char* raw) {
     if (!raw || !*raw) return std::unexpected("empty pathname");
@@ -393,7 +412,12 @@ extract_archive_detailed(const std::filesystem::path& archive,
     ::archive_read_support_filter_all(src);
     ::archive_read_support_format_all(src);
     ::archive_read_set_format_option(src, "zip", "hdrcharset", "UTF-8");
-    ::archive_write_disk_set_options(dst, detail_::kWriteFlags);
+    // Under an image, a destination that begins with a volume is walked by xlings: libarchive's own
+    // walk would look `C:` up as a name and stop (design 2026-12-14, E16).
+    bool ownLinkWalk = options.linkWalk == ExtractOptions::LinkWalk::Own;
+    if constexpr (mcpplibs::os::is_image) ownLinkWalk = ownLinkWalk || canonicalDest.has_root_name();
+    ::archive_write_disk_set_options(dst, ownLinkWalk ? (detail_::kWriteFlags & ~ARCHIVE_EXTRACT_SECURE_SYMLINKS)
+                                                      : detail_::kWriteFlags);
 
     // Custom user/group lookup that always returns 0 (root). xim-pkgindex
     // tarballs are packed root:root by convention, and even when they
@@ -520,6 +544,14 @@ extract_archive_detailed(const std::filesystem::path& archive,
             }
         }
         auto rebased = entryPath.string();
+        if (ownLinkWalk) {
+            if (const auto through = detail_::link_above_(canonicalDest, entryPath); !through.empty()) {
+                cleanup();
+                return std::unexpected(ExtractError{
+                    ExtractErrorKind::InvalidInputArchive,
+                    std::format("cannot extract {} through the link {}", rebased, through.string())});
+            }
+        }
         ::archive_entry_set_pathname(entry, rebased.c_str());
 
         // Hardlinks may carry inner paths that point to other archive

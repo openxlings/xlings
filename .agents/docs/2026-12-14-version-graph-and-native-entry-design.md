@@ -74,6 +74,7 @@
 | E13 | **自有的 ELF 读写模块 `luban.okelf`，取代 patchelf**：base 的目录 `libs/okelf`，包与模块 `luban.okelf`（取代 `luban.elfread`，使用方本轮一并迁移），在进程内读写 ELF，并以同一个核心读取 ok 镜像（ok 镜像是带 openkal 笔记的 ELF 共享对象）。写操作按 xlings 与 libxpkg 用到的集合：解释器、RPATH/RUNPATH（设置、追加、删除、收缩、强制为 DT_RPATH）、soname、DT_NEEDED（添加、删除、替换）；读操作是这些字段与 ok 镜像的笔记。ok 镜像只读不改（签名覆盖它的字节，它的名字由运行器解析）。每次写入先写临时文件，重新读取并校验结构与字段之后才原子替换，失败时原文件不变。规模 3,000 行以内。libxpkg 经宿主端口（`HostPorts`）使用它，`elfpatch` 不再查找 patchelf；xpkg 的钩子环境增加 `elf` 接口，配方不必再直接调用 patchelf。xlings 不再自动安装 `xim:patchelf`；它仍是索引里的普通包，声明了它的配方照常可用 | 继续调用外部的 patchelf：一个启动依赖、逐文件的进程，以及已知的损坏；由生态构建 patchelf（openkal-patchelf）：依赖与损坏仍在，只换了来源；把 patchelf 装入进程：GPL-3.0，且上游没有 C 接口 | 已采纳 |
 | E14 | **PR #768 带发布版本号，以发布为目标推进**：R1 开始时把版本定为当天的 `YYYY.M.D.1`（`mcpp.toml` 与 `src/core/config.cppm` 一起改；先查 `gh release list`，避免版本已被占用）。达到发布标准（§7 的 R1 门槛）后，由所有者 review 并合入；合入之后的发布、CN 镜像、索引按 AGENTS.md 的流程进行 | 合入之后再定版本：PR 的 CI 验证不到发布物；用 `.0`：`.0` 保留给专门的正式发布，可以由所有者改定 | 已采纳 |
 | E15 | **兼容代码集中在 compat 目录**：只为旧版本存在的代码（读旧布局、旧记录、旧配方写法、旧客户端的协议）放在各包的 `compat/` 目录（xlings：`src/core/compact/` 改名为 `src/compat/`，模块 `xlings.compat`；`modules/<m>/src/compat/`；libxpkg 已有的 `xpkg-compat` 归入 `src/compat/`）。每一项在 `vYYYY_M` 命名空间里，带 `COMPAT(<起始版本> → <移除版本或 permanent>)` 标记；调用点只经 `compat::vYYYY_M::` 调用。新增检查 `tools/lint_compat.sh`：`COMPAT(` 标记只出现在 compat 目录内。本轮新增的兼容（`version-graph` 格式步骤、没有边种类的旧登记按 `bound` 读、`runner` 中省略 `@` 的旧写法）一律写在那里；现有的散落兼容代码（`main.cpp`、`shim_identity`、`doctor_detect`、`init`、`xvm/commands`、home 的旧布局读取）本轮迁入。上游移植的适配不属于这里：它在移植仓库的 `port/`（E13） | 就地标注、不集中：移除时要全仓搜索，遗漏会长期留存；按主题分散在各模块的 legacy 文件里：同一版本的兼容散在多处，无法一次删除 | 待 review |
+| E16 | **映像在 Windows 上的解包**：目的目录以卷名开头（`C:/…`）时，libarchive 的符号链接检查逐段 `lstat`，第一段是 `C:`，映像的 C 库对这个名字应答 `EINVAL`（不是 `ENOENT`），libarchive 视为致命，每个归档因此都解不开。此时由 xlings 沿目的目录向下检查每一层不是链接（`ExtractOptions::LinkWalk`，条件是映像且目的目录有卷名），并关闭 libarchive 的 `SECURE_SYMLINKS`；其余情形不变，两种检查对同一归档得到同一棵树、拒绝同一个成员（`EXTRACT-NO-THROUGH-LINK`）。C 库对系统不能容纳的名字应答 `EINVAL` 是上游的缺陷，登记在 xlings#741 | 解包前改变进程的工作目录再用相对路径：进程内全局状态，与其他线程相争；去掉检查：归档里的链接可以把其后的成员带出目的目录；等待 C 库修正：在此之前 Windows 映像无法安装任何带归档的包 | 已采纳 |
 
 ## 5. 设计要点
 
@@ -379,11 +380,12 @@ XC8 并行；D1 在 libxpkg 发布之后独立进行。
 | K2 | 完成 | `HostPorts.elf`、钩子模块 `elf`、`elfpatch` 经端口写入 |
 | K3 | 完成 | xlings 实现端口；三处自动安装 patchelf 与 `patchelf_reachable` 删除；`closure_check`、`elf_same_source` 在进程内读取 |
 | G1 | 部分 | 图由各载荷的 `.xlings-resolution.json`（现记录每条边的 `bind`）按需扫描读出（`xlings.core.xvm.graph`）；不持久化索引，也没有格式步骤 `version-graph`（没有需要迁移的状态：旧记录读作 `bound`）。持久化索引在 V40 的测量说明需要时加入 |
-| G2 | 部分 | `use` 的检查（E5）、提示码 `xvm.use_breaks_dependent`、`--force`、`info` 的 `(follow)` 标注、版本自带 `deps` 的解析（resolver）已完成；绑定视图、`[bindings]` 翻转、store GC 的根、`self doctor` 的图检查尚未实现 |
+| G2 | 部分 | `use` 的检查（E5）、提示码 `xvm.use_breaks_dependent`、`--force`、`info` 的 `(follow)` 标注、版本自带 `deps` 的解析（resolver）、`self doctor` 的检查（`FollowOutsideRange`：一个跟随程序的版本，在程序于范围之外活动时报告，并给出回答它的 `use`）已完成；绑定视图、`[bindings]` 翻转、store GC 的根尚未实现 |
 | N1、N2、N3 | 未实现 | shim 记录、原生入口（libokrun）与单文件（`.incbin`）依赖 V42 到 V45 的结论与原生入口的新程序，留给下一轮；E8、E9 的决定不变 |
 | R1 | 部分 | 版本 `2026.12.14.1`；发布物增加一个所有系统共用的压缩包 `xlings-<版本>-okb.tar.gz`（ok 包：两种架构的镜像，加四个系统的宿主之门），由 okrun 运行；`release.yml` 的 `channel`（release、prerelease、draft）使候选在草稿发布上验证，只有 release 才发布索引与镜像 |
 | XC8 | 进行中 | openkal-llvm-runtime 0.22.1 已发布并同步 CN 镜像；索引与 openkal-platform 0.33.1 的 PR 在审 |
-| D1、L1 | 未实现 | 依赖 libxpkg 0.0.73 的发布（D1）与 R1 之后的合入（L1） |
+| D1 | 部分 | xim-pkgindex 的配方指南（英文与中文）已写入约束文法、版本自己的 `deps`、`bind`、`elf` 模块与调用 patchelf 的配方的处理（xim-pkgindex#2114）；索引 CI 启用新的检查规则、各配方改用 `elf.edit` 等索引的客户端下限升到 2026.12.14.1 之后进行 |
+| L1 | 未实现 | 依赖 R1 之后的合入：xlings 侧删除根会话的组装；补丁保存在评审记录中 |
 
 ## 附录 A：多角度检查
 
