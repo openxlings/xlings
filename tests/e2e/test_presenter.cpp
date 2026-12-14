@@ -84,7 +84,7 @@ E2E Presenter__AnInstancesChangeIsAGenerationItsNamedPresenterMakesCurrent{"Pres
     expect(ne(refused.transcript().find("no installed package presents 'nobody'"), std::string::npos)) << refused.transcript();
 }};
 
-E2E Presenter__ARootIsPresentedInProcessAndNoProgramIsStartedForIt{"Presenter.ARootIsPresentedInProcessAndNoProgramIsStartedForIt", tag{"area:subos"}, tag{"medium"}, clause{"PRESENT-IN-PROCESS"}, only{mcpplibs::mtest::platform::linux}, [] {
+E2E Presenter__ARootIsPresentedInProcessAndNoProgramIsStartedForIt{"Presenter.ARootIsPresentedInProcessAndNoProgramIsStartedForIt", tag{"area:subos"}, tag{"medium"}, tag{"gap:okb-machine-etc"}, clause{"PRESENT-IN-PROCESS"}, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = tk::Home::isolated("presenter-root");
     tk::place_entry(home.dir() / "bin" / "xlings");
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));

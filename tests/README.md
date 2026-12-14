@@ -13,6 +13,9 @@ closes it. `gap:okb-windows-shim`: a shim of an ok package on Windows is a copy 
 needs the native entry (design 2026-12-14, N2). `gap:okb-windows-cmdline`: a program started on
 Windows is given one command line, and an image starts programs with an argument vector, so the
 `cmd.exe /s /c "..."` line of a case that states cmd.exe's own quoting is not the one that arrives.
+`gap:okb-machine-etc`: a root is presented in the process that changed it, and laying out a root's `/etc`
+writes through directory descriptors anchored at the root (`luban.platform:machine_etc`); an ok image has
+no such descriptors yet, so it refuses with that reason and the native xlings presents the root.
 
 ## Layout
 

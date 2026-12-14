@@ -287,8 +287,8 @@ $ xlings update cmake
   `info` 的 `(follow)` 标注（`xlings-info`）、`xlings-update` 的 TTL 与新输出，以及本轮新增的 `service` 相关提示码；场景级内容放在根 sheet，
   受 100 行限制，超出的写进 `docs/` 并在 sheet 里给出路径。
 - **检查：** `agent_skills::check` 增加 `options_named`：命令的每个选项必须出现在它的 sheet 里，或在一份带理由的允许清单里。
-  这是通用能力，按规则在 `mcpplibs.cmdline` 里做（子设计、PR、发布，xlings 随后固定版本）；允许清单是 xlings 的数据，
-  初始装入现有的 92 个缺口，之后只许减少，新增的选项不进清单。
+  这是通用能力，按规则在 `mcpplibs.cmdline` 里做（子设计、PR、发布，xlings 随后固定版本）；清单是调用方的数据，只许减少，
+  采用当天的缺口写进清单，补上一个就删一条，清单里已被写出的条目本身是问题。xlings 的 92 个缺口在采用前已全部补进 sheet，清单为空。
 
 ## 6. 验证项
 
@@ -347,9 +347,23 @@ UP1 ─► UP2 ─► SK1 ──────────────────
 
 ### 任务的状态
 
+状态在 2026-12-14 记录；"完成"指代码、测试与文档都在分支上且本地与 CI 的相应用例通过，"部分"列出已做与未做。
+
 | 编号 | 状态 | 说明 |
 |---|---|---|
-| SV0 到 SV8、N0 到 N3、UP1、UP2、SK1、RV | 未开始 | 等待 review |
+| SV0 | 完成 | 术语表在 `AGENTS.md`、`docs/91-architecture`（en、zh）；`tools/lint_no_owner_names.sh` 通过，功能代码不出现 luban 的程序名 |
+| SV1 | 完成 | opensubos 规范：术语、接口 B 为扩展点、`ContentPort` 与 `scope_restore` 能力（openlifa PR） |
+| SV2 | 部分 | base 已有 `luban.subos.service.{content,lock,present,root}`：`Scope`、`ContentPort{restore}`、实例锁（`.instance.lock`、持有者 `.instance.holder`）、进程内呈现、代与回滚、启动、自检；5 个用例。未做：`ContentPort` 的其余操作（安装、移除、选择、列出、内容表、模板计划、域的生产与检查、载体 home 的写入），两个实现的一致性套件 |
+| SV3、SV4 | 未做 | 动词仍在 xlings 的 `src/core/subos`（约 13 000 行，依赖 xim 与 xvm 的内部）。移入服务要先有 `ContentPort` 的其余操作，再按生命周期、策略、运行三组各搬一次，每次一轮三个系统的 CI；一次搬完的回退范围不可控 |
+| SV5 | 部分 | `overlay` 呈现器在进程内（`present_root`），`rootfs` 种类的回滚、启动、自检在 base；导出、历史、`requires` 仍随 SV3 的动词。ok 映像里 `luban.platform:machine_etc` 没有锚定的描述符（`machine_etc_none`），进程内呈现 `rootfs` 在映像中拒绝并说明原因，由原生 xlings 呈现；用例标 `gap:okb-machine-etc`，待 openkal 的目录句柄上实现锚定写入 |
+| SV6 | 部分 | 已做：能力 `scope_restore`、进程内呈现、名字耦合清理（拥有者命令一张表、旧归档与 stage-0 的名字在 `compat/companions`）、`lint_no_owner_names` 启用、`update` 与 sheet。未做：退役 `subos_command` 与四个管道命令（`__owner-run`、`__restore`、`__export-home`、`__domain-check`）、取消 `subos new --owner` |
+| SV7 | 部分 | luban 已用 base 的根服务与 `XlingsContent`（经接口 A 的 `scope_restore`），删除 `luban __present`，台账与测试迁移。未做：`Port` 改为服务加完整的 `ContentPort`（随 SV3） |
+| SV8 | 部分 | 本地与 CI 已验证：呈现、实例锁、拥有者文件、`Layering`、`Root*`、`Presenter` 用例；未验证：V50、V51、V53、V55（依赖 SV3 到 SV5 的未做部分）；V52 的决定是新 xlings 对旧 luban 的 `new --rootfs`、`rollback`、`export` 拒绝并写出命令，先发布 luban |
+| N0 | 部分 | V42 在 Linux 通过（`.incbin` 在 mcpp 的 `.s` 单元里可用）；macOS 与 Windows 只能在 CI 里验证。V45：发布的原生入口 `--version` 1.78 ms，经 okrun 进入 okb 镜像 6.96 ms，okrun 自身 6.4 ms。V43、V44、V47 未测 |
+| N1、N2、N3 | 未做 | 入口的拆分与单文件分发改变安装与升级的形态，`shim_dispatch` 约 690 行要逐项等价，需要四个系统的候选安装冒烟，且依赖 V43、V44、V47 的结果；此轮的 release 仍是各系统的归档加 okb 包，`channel=draft` 已验证 |
+| UP1、UP2 | 完成 | 先问发布者的指针，快照不是这里的才下载；`SyncReport`；一行一个索引的总结；`--index-ttl`；`index_synced` 事件；测试与台账 `UPDATE-QUIET-DEFAULT`、`INDEX-CONDITIONAL`、`INDEX-TTL` |
+| SK1 | 完成 | sheet 补全（`[bindings]`、`doctor` 两项检查、`(follow)`、`subos new/use/config/start` 各自一张、其余选项），cmdline 0.6.0 的 `options_named`（mcpplibs/cmdline#23）；xlings 在 0.6.0 发布后固定版本并启用，允许清单为空 |
+| RV | 进行中 | 综合 review 与 PR 说明 |
 
 ## 附录 A：多角度检查
 
