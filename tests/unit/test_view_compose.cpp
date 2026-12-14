@@ -33,10 +33,10 @@ std::string names_(const std::vector<fs::path>& files) {
 }  // namespace
 
 UTest ViewCompose__ANameIsAFileAndAFileIsAName{"ViewCompose.ANameIsAFileAndAFileIsAName", tag{"area:scope"}, clause{"SCOPE-VARIANT"}, [] {
-    expect(eq(view::declaration_file("/p").string(), std::string("/p/xlings.toml")));
-    expect(eq(view::declaration_file("/p", "ci").string(), std::string("/p/xlings.ci.toml")));
-    expect(eq(view::lock_file("/p/xlings.toml").string(), std::string("/p/xlings.lock")));
-    expect(eq(view::lock_file("/p/xlings.ci.toml").string(), std::string("/p/xlings.ci.lock")));
+    expect(eq(view::declaration_file("/p").generic_string(), std::string("/p/xlings.toml")));
+    expect(eq(view::declaration_file("/p", "ci").generic_string(), std::string("/p/xlings.ci.toml")));
+    expect(eq(view::lock_file("/p/xlings.toml").generic_string(), std::string("/p/xlings.lock")));
+    expect(eq(view::lock_file("/p/xlings.ci.toml").generic_string(), std::string("/p/xlings.ci.lock")));
     expect(eq(view::variant_of("xlings.ci.toml").value_or("-"), std::string("ci")));
     expect(eq(view::variant_of("xlings.dev-2.toml").value_or("-"), std::string("dev-2")));
     for (const auto* not_one : {"xlings.toml", "xlings..toml", "xlings.a.b.toml", "xlings.-x.toml", "xlings.ci.json", "other.ci.toml"})
