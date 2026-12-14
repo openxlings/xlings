@@ -64,12 +64,17 @@ std::string Outcome::first(std::string_view kind) const {
 Outcome run(std::string_view environment, const std::function<void(const Event&)>& observer, const Body& body) {
     std::lock_guard one(gOne_);
     Outcome out;
+    std::recursive_mutex heard;   // events, lines and problems may come from the threads an operation starts; the observer is called one at a time
 
     // Lines the operation writes go to the observer, not the terminal.
     log::set_sink([&](log::Level level, std::string_view text) {
+        std::lock_guard lock(heard);
         if (observer) observer(Event{LogEvent{level_of_(level), std::string(text)}});
     });
-    diag::set_observer([&](const diag::Diagnostic& d) { out.problems.push_back(d); });
+    diag::set_observer([&](const diag::Diagnostic& d) {
+        std::lock_guard lock(heard);
+        out.problems.push_back(d);
+    });
 
     // The scope is the one asked: an environment named, else the home's own current one. Never the
     // process's environment variable or working directory (those are the command line's inference).
@@ -80,6 +85,7 @@ Outcome run(std::string_view environment, const std::function<void(const Event&)
     stream.set_interactive(false);
     stream.set_can_confirm(false);
     stream.on_event([&](const Event& event) {
+        std::lock_guard lock(heard);
         if (const auto* data = std::get_if<DataEvent>(&event)) out.data.push_back(*data);
         else if (const auto* error = std::get_if<ErrorEvent>(&event)) out.error = *error;
         if (observer) observer(event);

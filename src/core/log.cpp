@@ -21,9 +21,19 @@ bool gColor_{ true };
 
 bool gStdoutReserved_{ false };
 
+// Read by every thread that logs, set by the one call that runs an operation as a library.
+std::mutex gSinkMutex_;
 Sink gSink_;
 
-void set_sink(Sink sink) { gSink_ = std::move(sink); }
+Sink current_sink_() {
+    std::lock_guard guard(gSinkMutex_);
+    return gSink_;
+}
+
+void set_sink(Sink sink) {
+    std::lock_guard guard(gSinkMutex_);
+    gSink_ = std::move(sink);
+}
 
 void reserve_stdout(bool on) { gStdoutReserved_ = on; }
 
@@ -140,10 +150,10 @@ void write_to_file_(std::string_view prefix, std::string_view msg) {
 // its byte length would push continuations a dozen characters too far right.
 void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color,
                 bool bold, std::string_view msg) {
-    if (gSink_) {
+    if (const auto sink = current_sink_()) {
         const auto level = tag == "[debug]" ? Level::Debug : tag == "[warn]" ? Level::Warn
                          : tag == "[error]" ? Level::Error : Level::Info;
-        gSink_(level, msg);
+        sink(level, msg);
         return;
     }
     const bool toErr = (stream == stderr());
@@ -199,7 +209,7 @@ void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color,
 }
 
 void emit_raw_(std::FILE* stream, std::string_view text, bool newline) {
-    if (gSink_) { gSink_(Level::Info, text); return; }
+    if (const auto sink = current_sink_()) { sink(Level::Info, text); return; }
     std::lock_guard guard(console::output_mutex());
     std::fwrite(text.data(), 1, text.size(), stream);
     if (newline) std::fputc('\n', stream);
