@@ -2,7 +2,7 @@
 // command family.
 //
 // All actual command implementations live in partition files under
-// src/core/xself/. This file's only job is to (a) re-export the public
+// libxlings/src/core/xself/. This file's only job is to (a) re-export the public
 // surface from those partitions and (b) route subcommand names to them.
 //
 // Layout:

@@ -1,6 +1,6 @@
 // Single source of truth for xlings shell profile payloads.
 //
-// `xlings self init` (src/core/xself/init.cppm) writes these byte streams
+// `xlings self init` (libxlings/src/core/xself/init.cppm) writes these byte streams
 // to $XLINGS_HOME/config/shell/xlings-profile.{sh,fish,ps1} on first run,
 // and on every subsequent init when the user's profile is older than
 // `kVersion`. Edit the raw-string contents below to ship new profile

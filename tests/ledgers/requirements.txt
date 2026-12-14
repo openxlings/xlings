@@ -890,7 +890,7 @@ INDEX-SNAPSHOT-AGE
 # version) in the home that reads it; when that home lacks it, the error names the other home and
 # the install command (#749)
 PROJECT-OTHER-HOME
-# the command tree is declared once (src/cli/spec.cpp) and the parser's is made from it: a usage
+# the command tree is declared once (libxlings/src/cli/spec.cpp) and the parser's is made from it: a usage
 # error is said by the parser with the closest name or another manager's verb's command and the
 # help to read, exit 2, before the home is read; a command group named alone lists its commands,
 # exit 2; `help <command>` is its --help; what follows `--` or a trailing argument's word (`script

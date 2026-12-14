@@ -1,6 +1,6 @@
 """The version lives in two files and only one of them is ever read.
 
-`src/core/config.cppm` is what the release workflow reads and what the binary
+`libxlings/src/core/config.cppm` is what the release workflow reads and what the binary
 reports; `mcpp.toml` is the build manifest. Nothing forces them to agree, so a
 bump touches the first and quietly leaves the second behind -- which is how
 2026.8.4.2 shipped with a manifest still saying 2026.8.4.1.
@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def _config_version() -> str:
-    text = (ROOT / "src/core/config.cppm").read_text(encoding="utf-8")
+    text = (ROOT / "libxlings/src/core/config.cppm").read_text(encoding="utf-8")
     match = re.search(r'VERSION\s*=\s*"([^"]+)"', text)
-    assert match, "no VERSION in src/core/config.cppm"
+    assert match, "no VERSION in libxlings/src/core/config.cppm"
     return match.group(1)
 
 
@@ -33,7 +33,7 @@ def _manifest_version() -> str:
 def test_manifest_version_tracks_the_released_version():
     config, manifest = _config_version(), _manifest_version()
     assert config == manifest, (
-        f"mcpp.toml says {manifest} but src/core/config.cppm says {config}. "
+        f"mcpp.toml says {manifest} but libxlings/src/core/config.cppm says {config}. "
         f"The release reads config.cppm, so this drift does not break a build "
         f"-- it just makes the manifest lie about which tree this is. Bump both."
     )
@@ -41,12 +41,12 @@ def test_manifest_version_tracks_the_released_version():
 
 def test_the_library_manifest_tracks_the_released_version():
     """libxlings is released with xlings: its manifest carries the same release (design D109)."""
-    text = (ROOT / "src/mcpp.toml").read_text(encoding="utf-8")
+    text = (ROOT / "libxlings/mcpp.toml").read_text(encoding="utf-8")
     match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
-    assert match, "no version in src/mcpp.toml"
+    assert match, "no version in libxlings/mcpp.toml"
     assert match.group(1) == _config_version(), (
-        f"src/mcpp.toml says {match.group(1)} but src/core/config.cppm says {_config_version()}. "
-        f"The library is released with xlings: bump mcpp.toml, src/mcpp.toml and config.cppm together."
+        f"libxlings/mcpp.toml says {match.group(1)} but libxlings/src/core/config.cppm says {_config_version()}. "
+        f"The library is released with xlings: bump mcpp.toml, libxlings/mcpp.toml and config.cppm together."
     )
 
 

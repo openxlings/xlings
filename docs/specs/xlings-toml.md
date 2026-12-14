@@ -8,7 +8,7 @@
 > (XT-22).
 > In each layer the declaration comes before its selections (XT-5, XT-7, XT-15). Of XT-8, `info`
 > names the origin of the active version (`from`) and `list` marks a declared one (`declared`); the
-> doctor's clearing comes with the scope transaction (X3g). Implemented in `src/core/view`: the
+> doctor's clearing comes with the scope transaction (X3g). Implemented in `libxlings/src/core/view`: the
 > file in `declaration` (toml++ from mcpp-index); where a command acts and its layers in `scope`
 > (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which XT-4's lint
 > holds every other unit to; a home environment's places are `luban.subos.home_view`'s). The

@@ -97,7 +97,7 @@ std::span<const home::format::Step> format_steps() {
         // Stage-0 is the program `luban-init` (it was xlings itself under the name xlings-init): a
         // machine booting `init=<home>/boot/xlings-init` boots the stage-0 beside it from now on.
         // xlings still hands the old name over, so this is the fast path, not the only one.
-        // The names and the date this step ends are src/compat/companions'.
+        // The names and the date this step ends are libxlings/src/compat/companions'.
         {"boot-stage0",
          [](const fs::path& h) { return compat::companions::v2026_12::boot_link_stale(h); },
          [](const fs::path& h) -> std::expected<std::string, std::string> {

@@ -884,8 +884,8 @@ jobs:
           if [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)
-            [[ -n "$VER" ]] || { echo "Failed to read VERSION from src/core/config.cppm." >&2; exit 1; }
+            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
+            [[ -n "$VER" ]] || { echo "Failed to read VERSION from libxlings/src/core/config.cppm." >&2; exit 1; }
             echo "version=$VER" >> "$GITHUB_OUTPUT"
           fi
 
@@ -1024,9 +1024,9 @@ jobs:
           if [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)
+            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
             if [[ -z "$VER" ]]; then
-              echo "Failed to read VERSION from src/core/config.cppm." >&2
+              echo "Failed to read VERSION from libxlings/src/core/config.cppm." >&2
               echo "Either fix the source path or pass an explicit version via workflow_dispatch input." >&2
               exit 1
             fi
@@ -1081,7 +1081,7 @@ jobs:
           if [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)
+            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
             echo "version=$VER" >> "$GITHUB_OUTPUT"
           fi
 
@@ -1174,7 +1174,7 @@ jobs:
           if [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)" >> "$GITHUB_OUTPUT"
+            echo "version=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)" >> "$GITHUB_OUTPUT"
           fi
       # continue-on-error rather than `|| echo`: on 2026.7.27.0 this step
       # created the GitCode release, uploaded no assets, and reported

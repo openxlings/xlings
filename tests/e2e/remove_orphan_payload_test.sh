@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E2E: `remove` must not report success and leave the payload behind (#511).
 #
-# The gate at src/core/xim/commands.cppm decided "is this installed?" from two
+# The gate at libxlings/src/core/xim/commands.cppm decided "is this installed?" from two
 # workspace tables. A package can be absent from both while its payload sits in
 # data/xpkgs/ -- `install` put it there. Answering "not installed" then exits 0
 # having removed nothing and having skipped the recipe's uninstall() hook.

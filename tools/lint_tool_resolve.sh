@@ -3,7 +3,7 @@
 # (xlings.subos.tools) and administrator rights through one door
 # (the host door's elevate, xlings.subos.door) -- SubOS design part 3 §6.4, design 2026-12-12-host-door-design.md.
 #
-# In modules/subos, base/subos, src/core/subos, src/core/home and luban/ (its tests, in
+# In modules/subos, base/subos, libxlings/src/core/subos, libxlings/src/core/home and luban/ (its tests, in
 # luban/tests, as tests/ are not):
 #   1. no std::system( -- a shell line quotes a path wrong the day it has a
 #      quote in it, and names a tool by whatever PATH says;
@@ -19,7 +19,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-dirs=(modules/subos src/core/subos src/core/home)
+dirs=(modules/subos libxlings/src/core/subos libxlings/src/core/home)
 bad=0
 flag() { echo "::error::$1: $2"; bad=$((bad + 1)); }
 

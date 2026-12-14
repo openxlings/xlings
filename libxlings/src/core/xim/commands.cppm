@@ -260,7 +260,7 @@ struct Dependent { std::string name; std::string version; };
 // Shared by two callers that ask the identical question for opposite
 // reasons. `cmd_remove`'s own reverse-dependency guard asks it BEFORE
 // removing anything, to refuse and name them. The repair ladder's R3
-// (`self doctor --fix`, src/core/xself/repair.cpp) runs `remove --force`
+// (`self doctor --fix`, libxlings/src/core/xself/repair.cpp) runs `remove --force`
 // -- deliberately bypassing that guard, the same way a human's `--force`
 // does -- and when the reinstall that was meant to follow then fails, the
 // package is gone for real and whatever named it as a dependency is now

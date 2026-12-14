@@ -219,7 +219,7 @@ jobs:
           file "$bin" | grep -q "statically linked" || { echo "NOT static"; exit 1; }
           diagnostic_dir=build/aarch64-run-diagnostics
           mkdir -p "$diagnostic_dir"
-          expected_version=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)
+          expected_version=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
           test -n "$expected_version"
           printf 'xlings %s\n' "$expected_version" > "$diagnostic_dir/expected-version.txt"
           git rev-parse HEAD > "$diagnostic_dir/candidate-commit.txt"

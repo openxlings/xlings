@@ -8,7 +8,7 @@ import luban.subos.ports;
 
 // The adapter between xlings core and the SubOS core (design §23): this home
 // as the SubOS core's HomeView, and xlings' package manager behind its Ports.
-// Everything that knows both sides lives in src/core/subos/; modules/subos
+// Everything that knows both sides lives in libxlings/src/core/subos/; modules/subos
 // knows neither Config nor xim.
 export namespace xlings::subos {
 

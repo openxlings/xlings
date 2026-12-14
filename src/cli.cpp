@@ -667,7 +667,7 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
     return -1;
 }
 
-// The parser's tree: the declared one (src/cli/spec.cpp), with the agent's
+// The parser's tree: the declared one (libxlings/src/cli/spec.cpp), with the agent's
 // sheets -- docs/xlings-skills, rendered into xlings.skills by build.mcpp --
 // answering `--agent-skill-doc` on every command (design 2026-11-27 §22.3
 // item 4). The sheet of a command without its own is its nearest parent's.
@@ -741,7 +741,7 @@ int dispatch_(int argc, char* argv[]) {
     // Tab completion. Handled before anything else so a Tab press does not pay
     // for the event stream, theme, i18n or the capability registry — its
     // consumer is a shell, not a person. The profiles that invoke it live in
-    // src/core/xself/profile_resources.cppm.
+    // libxlings/src/core/xself/profile_resources.cppm.
     //
     // Found as the first non-flag token rather than strictly argv[1]: global
     // flags may precede it (`--verbose`), and `--ui-mode`'s value is not a
@@ -1504,7 +1504,7 @@ int dispatch_(int argc, char* argv[]) {
     }
 
     // The actions of the commands the parser runs, by their path in the one
-    // declared tree (src/cli/spec.cpp, design 2026-11-27 §22.3 item 2): the
+    // declared tree (libxlings/src/cli/spec.cpp, design 2026-11-27 §22.3 item 2): the
     // options and arguments they read are the declaration's, so the parse,
     // the help, the completion and the agent's sheet cannot disagree with them.
     std::map<std::string_view, std::function<int(const cmdline::ParsedArgs&)>> actions;

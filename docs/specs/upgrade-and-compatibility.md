@@ -1,7 +1,7 @@
 # Upgrade and compatibility
 
 > Status: in force since xlings 2026.10.12.2. Implemented in
-> `src/core/xself/upgrade.cpp` (the upgrade steps), `src/core/home_health.cpp`
+> `libxlings/src/core/xself/upgrade.cpp` (the upgrade steps), `libxlings/src/core/home_health.cpp`
 > (the home config's health), `src/main.cpp` (the home layout) and the
 > specifications each surface below links to.
 
@@ -98,7 +98,7 @@ Rules:
 - **Compatibility code says when it goes and sits where it can be found**:
   `COMPAT(<since> -> drop in <YYYY.M>)`, or `COMPAT(<since> -> permanent ...)` for
   what does not expire, kept at least six months after the release that made it
-  unnecessary. The code of a shim is under a `compat/` directory (`src/compat`,
+  unnecessary. The code of a shim is under a `compat/` directory (`libxlings/src/compat`,
   `modules/<m>/src/compat`), in a namespace named for the version it dates from
   (`v2026_12`), so that removing it is deleting the namespace and following the
   build errors. What translates an upstream's interface for this client is a

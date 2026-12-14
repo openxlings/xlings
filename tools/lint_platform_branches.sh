@@ -25,7 +25,7 @@ while IFS= read -r hit; do
   [[ -n "$hit" ]] || continue
   echo "::error::a preprocessor branch or macro (if constexpr over mcpplibs.os, a unit the manifest selects, or the manifest's cxxflags): $hit"
   bad=$((bad + 1))
-done < <(grep -rnE --include='*.cpp' --include='*.cppm' "$directive" src modules apps 2>/dev/null || true)
+done < <(grep -rnE --include='*.cpp' --include='*.cppm' "$directive" libxlings src modules apps 2>/dev/null || true)
 
 
 if [ "$bad" -gt 0 ]; then

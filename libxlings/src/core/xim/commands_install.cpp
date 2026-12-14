@@ -194,7 +194,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // strongest statement in this graph -- everything installed here links
     // against it -- and until now it took no part in resolution at all.
     // Measured: `runtime_for`, the function that reads it, appears in four
-    // files and none of them is under src/core/xim/.
+    // files and none of them is under libxlings/src/core/xim/.
     //
     // What went wrong without it: on a fresh home nothing is active yet, so
     // tier 2 has nothing to say, and the first package with a `glibc@>=2.39`

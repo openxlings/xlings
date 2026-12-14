@@ -6,7 +6,7 @@ xlings 的一个版本怎样到达用户。release 工作流变绿并不代表�
 
 ## 版本号
 
-`YYYY.M.D.N`，`N` 从 1 开始；`.0` 保留给正式版本。版本号写在两处且必须一致——`mcpp.toml` 与 `src/core/config.cppm`。Luban OS（luban、luban-os、xdesk）由它自己的仓库
+`YYYY.M.D.N`，`N` 从 1 开始；`.0` 保留给正式版本。版本号写在两处且必须一致——`mcpp.toml` 与 `libxlings/src/core/config.cppm`。Luban OS（luban、luban-os、xdesk）由它自己的仓库
 （luban-os/*）发布：xlings 的包里只有 xlings。
 
 ## 步骤

@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 pattern='#[[:space:]]*include[[:space:]]*<(unistd|fcntl|poll|sched|signal|csignal|cerrno|cstring|cstddef|dirent|pwd|grp|termios|pty|spawn|crt_externs|io|windows|winsock2|ws2tcpip|sys/[^>]+|linux/[^>]+|mach/[^>]+)(\.h)?>|#[[:space:]]*include[[:space:]]*<time\.h>'
-hits="$(grep -rnE "$pattern" src modules apps --include='*.cpp' --include='*.cppm' || true)"
+hits="$(grep -rnE "$pattern" libxlings src modules apps --include='*.cpp' --include='*.cppm' || true)"
 if [[ -n "$hits" ]]; then
     echo "platform headers in xlings:"
     echo "$hits" | sed 's/^/  /'

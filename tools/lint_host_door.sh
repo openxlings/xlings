@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 # (getuid names a per-user directory, a convention of the runtime directory, not an identity question.)
 pattern='\b(geteuid|getpwnam|getpwuid|SUDO_UID|SUDO_GID|SUDO_USER|ShellExecuteExW|TokenElevation)\b'
 allowed='^$'
-bad=$(grep -rnE "$pattern" --include='*.cpp' --include='*.cppm' src modules apps 2>/dev/null \
+bad=$(grep -rnE "$pattern" --include='*.cpp' --include='*.cppm' libxlings src modules apps 2>/dev/null \
       | grep -vE '^[^:]+:[0-9]+:\s*//' | grep -vE "$allowed" || true)
 if [ -n "$bad" ]; then
   echo "host door lint: these lines ask the system who runs or for rights outside the host door:"

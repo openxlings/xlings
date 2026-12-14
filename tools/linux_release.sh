@@ -201,7 +201,7 @@ info "OK: xlings config prints correct paths"
 # Shipped example themes, copied as DATA.
 #
 # They used to be C++ raw string literals in
-# `src/core/xself/theme_resources.cppm`, written to disk by `self init` during
+# `libxlings/src/core/xself/theme_resources.cppm`, written to disk by `self init` during
 # packaging and read back at runtime -- a round trip through source code for
 # content that is a config file at both ends. `default` stays compiled in
 # (theme::builtin_default), because "the config directory is empty" must still

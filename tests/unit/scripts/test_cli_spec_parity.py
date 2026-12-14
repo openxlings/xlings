@@ -183,9 +183,9 @@ LITERAL_PATTERNS = (
 # implementation units — the guard reported a pattern regression rather than the
 # file move that caused it.
 PARSER_MODULES = (
-    "src/core/subos",
-    "src/core/xself",
-    "src/cli",
+    "libxlings/src/core/subos",
+    "libxlings/src/core/xself",
+    "libxlings/src/cli",
 )
 
 

@@ -34,27 +34,21 @@ mcpp test
 ### 3. Repository structure awareness
 
 ```
-src/
+src/                            the xlings binary (the root package)
 ├── main.cpp                    # entry point
-├─��� cli.cppm                    # CLI command dispatch
-├── core/
-│   ├── config.cppm             # 3-layer config (.xlings.json)
-│   ├── subos.cppm              # SubOS management (create/use/remove/fork)
-│   ├── subos/keeper.cppm       # Auto-keeper primitives
-│   ├── xself.cppm              # Self-install/update
-│   ├── xim/
-│   │   ├── installer.cppm      # Package install orchestration
-│   │   ├── resolver.cppm       # DAG dependency resolution
-│   │   ├── downloader.cppm     # Parallel download + SHA256
-│   │   └── libxpkg/types/      # Per-type handlers (script.cppm, subos.cppm)
-│   └── xvm/                    # Version management (shim, db, commands)
-├── interface.cppm              # NDJSON programmatic interface
-└── platform.cppm               # Cross-platform abstractions
+├── cli*.cpp, cli.cppm          # the command line: dispatch, rendering, scope, settings
+├── interface.cppm              # NDJSON machine interface
+└── capabilities*.cppm          # the interface's operations
+libxlings/src/                  the library (its own package)
+├── core/                       # config, subos, xself, xim/ (install), xvm/ (versions), view/ (scopes)
+├── cli/                        # the command tree declaration
+├── compat/                     # code kept for older homes and clients (COMPAT markers)
+└── libxlings/                  # the public modules libxlings.* (the contract)
+modules/                        home, i18n, runtime, ui, subos (one package each)
 tests/
-├── e2e/                        # End-to-end shell tests
-│   ├── project_test_lib.sh     # Shared test helpers
-│   └── fixtures/               # Test fixture packages
-└── (unit tests via `mcpp test`)
+├── unit/, e2e/                 # mtest programs
+├── libxlings/                  # a consumer using only the public modules
+└── e2e/*_test.sh               # the release's shell suite
 ```
 
 ## Standard Contribution Flow
@@ -308,7 +302,7 @@ After feature PRs merge, if a release is planned:
 
 ```bash
 # On main:
-# Edit BOTH: mcpp.toml `version` and src/core/config.cppm VERSION (Luban OS is
+# Edit BOTH: mcpp.toml `version` and libxlings/src/core/config.cppm VERSION (Luban OS is
 # released from luban-os/luban with its own version).
 # (mcpp's target fingerprint includes the package version, so a bump moves
 #  the build output to a new target/<triple>/<fp>/bin/xlings — check

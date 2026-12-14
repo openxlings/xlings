@@ -13,9 +13,9 @@ modules/            linked into xlings, one per responsibility
   ui/               the terminal's primitives, the renderers, the theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
   subos/            the environment over base's SubOS subsystem: user data, graphics
-src/                libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
-                    and its public modules (libxlings/: what a program importing the library may use)
-apps/xlings/        the xlings binary's sources: the command line, the machine interface (interface A), the entry
+libxlings/          libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
+                    and its public modules (src/libxlings/: what a program importing the library may use)
+src/                the xlings binary's sources: the command line, the machine interface (interface A), the entry
 apps/door/          the host door an xlings image starts
 ```
 
@@ -27,7 +27,7 @@ diag、testkit）。[Luban OS](https://github.com/luban-os/luban) 运行 xlings�
 各层只向下依赖：`modules/` 从不使用 libxlings，libxlings 从不使用二进制的模块；任何代码都不 import Luban OS。平台用 `if constexpr` 选择，所以每次构建都会编译每个
 分支。这些是构建规则（`tools/lint_*.sh`），不是约定。
 
-库的契约是它的公开模块 `libxlings.*`（`src/libxlings`），其余模块都是内部的。[libxlings](../specs/libxlings.md) 说明接口，
+库的契约是它的公开模块 `libxlings.*`（`libxlings/src/libxlings`），其余模块都是内部的。[libxlings](../specs/libxlings.md) 说明接口，
 [接口清单](../generated/libxlings-interface.md)列出每个导出的名字。
 
 ## 术语与分层
@@ -127,10 +127,10 @@ sequenceDiagram
 | 位置 | 内容 |
 |---|---|
 | `modules/subos/src/` | `model/`（用户数据）、`sandbox/`（graphics、gpu）——实例的其余部分是 base 的 `luban.subos`（spec、caps、工具表、network、kit 及其意图、后端与平台矩阵、根的代与库缓存、会话） |
-| `src/core/subos/` | `subos` 命令：生命周期、承载路由、exec、config、审计、`root/`（投影、rollback、boot、export、pack） |
-| `src/core/xim/` | 解析器、下载器、安装器、目录、索引 |
-| `src/core/xvm/` | 版本数据库、workspace、shim |
-| `src/core/xself/` | 自安装、升级、体检 |
+| `libxlings/src/core/subos/` | `subos` 命令：生命周期、承载路由、exec、config、审计、`root/`（投影、rollback、boot、export、pack） |
+| `libxlings/src/core/xim/` | 解析器、下载器、安装器、目录、索引 |
+| `libxlings/src/core/xvm/` | 版本数据库、workspace、shim |
+| `libxlings/src/core/xself/` | 自安装、升级、体检 |
 | `tests/ledgers/` | 每项行为的需求，一行一个（mtest 的 ledger）；用例用 `clause{"ID"}` 满足它 |
 
 ## 原则

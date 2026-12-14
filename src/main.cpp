@@ -75,7 +75,7 @@ int main(int argc, char* argv[]) {
     if (argc >= 2 && std::string_view(argv[1]) == "__xpkg-worker")
         return xlings::xim::lua_boundary::worker_main(argc, argv);
     // A machine set up before stage-0 left this archive boots `init=<home>/boot/xlings-init`, which
-    // is this binary: it is handed to the stage-0 beside it (src/compat/companions).
+    // is this binary: it is handed to the stage-0 beside it (libxlings/src/compat/companions).
     if (const auto handed = xlings::compat::companions::v2026_12::hand_to_stage0(argc, argv)) return *handed;
 
     // The first process inside a SubOS sandbox (luban.subos.session). Before

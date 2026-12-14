@@ -4,13 +4,13 @@
 # where a name is used spreads its macros and declarations into every unit
 # that includes it; a module exports just the names, macros as constants.
 #
-# In apps/ (src/ and modules/: tools/lint_platform_headers.sh) a C header is read in no unit: the
+# In the binary (src/) and apps/ (libxlings/ and modules/: tools/lint_platform_headers.sh) a C header is read in no unit: the
 # libraries' headers are their binding modules', in mcpp-index's packages and base. Tests (any
 # tests/ directory) include the test framework's headers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|import)' apps --include='*.cpp' --include='*.cppm' --include='*.mm' \
+hits="$(grep -rnE '^[[:space:]]*#[[:space:]]*(include|import)' apps src --include='*.cpp' --include='*.cppm' --include='*.mm' \
         | grep -v '/tests/' || true)"
 if [[ -n "$hits" ]]; then
     echo "C headers outside their binding modules:"
@@ -18,4 +18,4 @@ if [[ -n "$hits" ]]; then
     echo "export what is needed from the binding module (or add one) and import it"
     exit 1
 fi
-echo "C headers lint: PASS (apps/ reads no C header)"
+echo "C headers lint: PASS (src/ and apps/ read no C header)"

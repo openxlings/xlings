@@ -7,15 +7,16 @@
 #   i18n      xlings' words over base's luban.i18n
 #   runtime   the event model of a running operation: events, streams, capabilities, tasks
 #   ui        theme and catalogues
-#   src       libxlings: the package manager as a library; the binary's sources are apps/xlings
 #   subos     -> home: the environment over base's SubOS subsystem (its sandbox implementations,
 #             their selector and the light environment's kit are base's luban.subos)
 #
 # What xlings and Luban OS both use is base's (luban-os/base, by git and branch until it is
 # released): the platform layer, the SubOS subsystem, the host door and the shared libraries.
 # Luban OS itself is its own repositories (luban-os/*) and runs xlings; xlings never links it
-# (tools/lint_layer_deps.sh). `apps/` holds what becomes a binary; `modules/` holds what gets
-# linked into one, a package per responsibility. `src/` is what has not been separated yet.
+# (tools/lint_layer_deps.sh). This package is the `xlings` binary: its sources are `src/`.
+# `libxlings/` is the package manager as a library, a dependency by path (not a member: the
+# binary is its consumer, and a build of the binary builds it); `modules/` holds what gets linked
+# into both, a package per responsibility; `apps/door` is the host door an xlings image starts.
 [workspace]
 members = [
     "modules/home",
@@ -23,7 +24,6 @@ members = [
     "modules/runtime",
     "modules/ui",
     "modules/subos",
-    "src",
     "tests/support",
 ]
 
@@ -40,9 +40,8 @@ repo = "https://github.com/openxlings/xlings"
 # second line of assurance and covers older bootstrap mcpp versions).
 macos_deployment_target = "14.0"
 cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
-# The binary's own sources: the command line, the machine interface, the renderers' wiring. The
-# library is the member package `src` (libxlings); it is a dependency, not a part of this package.
-sources  = ["apps/xlings/src/**/*.cppm", "apps/xlings/src/**/*.cpp"]
+# The binary's own sources are src/: the command line, the machine interface, the renderers'
+# wiring. The library is the package libxlings, a dependency by path.
 
 # A UTF-8 activeCodePage application manifest (Windows 10 1903+; mcpp.toml
 # reference: docs/04-mcpp-toml.md §2.15 in the mcpp repository). Only PE
@@ -53,7 +52,7 @@ sources  = ["apps/xlings/src/**/*.cppm", "apps/xlings/src/**/*.cpp"]
 # during start-up when its working directory contains a character the ANSI
 # code page cannot represent (mcpp#693). The shims xlings creates on
 # Windows are hard links or file copies of xlings.exe (see create_shim in
-# src/core/xself/init.cpp) -- of the xlings.exe that was the entry when they
+# libxlings/src/core/xself/init.cpp) -- of the xlings.exe that was the entry when they
 # were made. An upgrade replaces the entry's file object, so a shim carries
 # THIS manifest only once it has been re-pointed (`replace_entry_binary`) or
 # hands off to the entry at startup (#615).
@@ -80,10 +79,6 @@ discover = ["tests*/**/*.cpp", "!tests/support/**",
 # socket pair): left out of Windows' programs by the manifest, not by a preprocessor branch.
 [target.windows.test]
 discover = ["!tests/unit/test_process_terminal.cpp", "!tests/unit/test_terminal_query.cpp"]
-
-[targets.xlings]
-kind = "bin"
-main = "apps/xlings/main.cpp"
 
 [toolchain]
 default = "gcc@16.1.0"
@@ -139,7 +134,7 @@ luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "689fa479
 luban.http = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 luban.platform = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
-libxlings = { path = "src" }   # the library; the binary is its first consumer
+libxlings = { path = "libxlings" }   # the library; the binary is its first consumer
 home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
 xlings.runtime  = { path = "modules/runtime" }

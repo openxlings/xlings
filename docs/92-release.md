@@ -8,7 +8,7 @@ release workflow is green: two steps run outside it.
 ## The version
 
 `YYYY.M.D.N`, `N` from 1; `.0` is reserved for a formal release. The version is
-in two places that must agree — `mcpp.toml` and `src/core/config.cppm`. Luban OS (luban,
+in two places that must agree — `mcpp.toml` and `libxlings/src/core/config.cppm`. Luban OS (luban,
 luban-os, xdesk) is released from its own repositories (luban-os/*): an xlings archive carries
 xlings alone.
 

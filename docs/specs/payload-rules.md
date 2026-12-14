@@ -1,9 +1,9 @@
 # Payload rules
 
 > Status: in force. Rules A, B, D and E since 2026.8; M and P since the client
-> with libxpkg 0.0.68. Implemented in xlings (`src/core/closure_check.cppm`,
-> `src/core/elf_same_source.cppm`, `src/core/xim/machine_rule.cppm`,
-> `src/core/xim/build_paths.cppm`) and, for A and B, in mcpp. Checked by
+> with libxpkg 0.0.68. Implemented in xlings (`libxlings/src/core/closure_check.cppm`,
+> `libxlings/src/core/elf_same_source.cppm`, `libxlings/src/core/xim/machine_rule.cppm`,
+> `libxlings/src/core/xim/build_paths.cppm`) and, for A and B, in mcpp. Checked by
 > `tests/e2e/test_payload_rules.cpp`.
 
 What an installed payload -- the files a package puts in its install

@@ -2,7 +2,7 @@
 
 > Status: in force since xlings 2026.11.23.1. Implemented in the module
 > `xlings.store` of the `modules/home` package (the link walk, the roots) and
-> `src/core/profile.cpp` (`collect_subos_references_`, `gc`).
+> `libxlings/src/core/profile.cpp` (`collect_subos_references_`, `gc`).
 
 `xlings self clean` deletes the payloads of a home's store
 (`<home>/data/xpkgs/<store-name>/<version>`) that nothing references. This

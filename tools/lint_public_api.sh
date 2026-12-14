@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Lint: the xlings binary reaches libxlings through its public modules (design 2026-12-14 D105).
 #
-# A module of src/ that `src/libxlings` does not export is internal. The binary's sources
-# (apps/xlings) import an internal module only where tools/lint_public_api.allow names that file and
+# A module of libxlings/ that its interface root (libxlings/src/libxlings.cppm) and the units beside it
+# (libxlings/src/libxlings/) do not export is internal. The binary's sources (src/) import an internal
+# module only where tools/lint_public_api.allow names that file and
 # that module: the command families that are not yet on the public surface. The list only shrinks --
 #
 #   - an import of an internal module that is not in it is an error (a new one needs the public
@@ -16,12 +17,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 ALLOW=tools/lint_public_api.allow
 
-# The modules src/ exports, and those of them that are public (src/libxlings/<name>.cppm, not internal/).
-all_src=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' src | awk '{print $3}' | sort -u)
-public=$(grep -hoE '^export module [A-Za-z_.]+' src/libxlings/*.cppm | awk '{print $3}' | sort -u)
+# The modules libxlings/ exports, and those of them that are public (libxlings/src/libxlings.cppm and
+# libxlings/src/libxlings/<name>.cppm, not internal/).
+all_src=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' libxlings | awk '{print $3}' | sort -u)
+public=$(grep -hoE '^export module [A-Za-z_.]+' libxlings/src/libxlings.cppm libxlings/src/libxlings/*.cppm | awk '{print $3}' | sort -u)
 internal=$(comm -23 <(printf '%s\n' "$all_src") <(printf '%s\n' "$public"))
 
-current=$(grep -rnE --include='*.cppm' --include='*.cpp' '^[[:space:]]*(export[[:space:]]+)?import[[:space:]]+[A-Za-z0-9_.:]+' apps/xlings \
+current=$(grep -rnE --include='*.cppm' --include='*.cpp' '^[[:space:]]*(export[[:space:]]+)?import[[:space:]]+[A-Za-z0-9_.:]+' src \
   | sed -E 's/^([^:]+):[0-9]+:[[:space:]]*(export[[:space:]]+)?import[[:space:]]+([A-Za-z0-9_.:]+).*/\1 \3/' \
   | sort -u \
   | while read -r file module; do

@@ -10,12 +10,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-SRC = ROOT / "src" / "libxlings"
+UMBRELLA = ROOT / "libxlings" / "src" / "libxlings.cppm"
+SRC = ROOT / "libxlings" / "src" / "libxlings"
 SPEC = (ROOT / "docs/specs/libxlings.md").read_text(encoding="utf-8")
 
 
 def _exported_modules() -> set[str]:
-    return {m.group(1) for p in SRC.glob("*.cppm")
+    return {m.group(1) for p in [UMBRELLA, *SRC.glob("*.cppm")]
             for m in [re.search(r"^export module ([\w.]+);", p.read_text(), re.MULTILINE)] if m}
 
 
@@ -26,18 +27,18 @@ def test_the_inventory_is_current():
 
 
 def test_the_manifest_asserts_every_public_module():
-    manifest = (ROOT / "src/mcpp.toml").read_text(encoding="utf-8")
+    manifest = (ROOT / "libxlings/mcpp.toml").read_text(encoding="utf-8")
     block = re.search(r"exports\s*=\s*\[(.*?)\]", manifest, re.DOTALL)
-    assert block, "src/mcpp.toml has no [modules] exports"
+    assert block, "libxlings/mcpp.toml has no [modules] exports"
     listed = set(re.findall(r'"([\w.]+)"', block.group(1)))
     assert listed == _exported_modules(), (
-        f"[modules] exports and the units in src/libxlings differ: "
+        f"[modules] exports and the units in libxlings/src/libxlings differ: "
         f"only in the manifest {sorted(listed - _exported_modules())}, "
         f"only in the units {sorted(_exported_modules() - listed)}")
 
 
 def test_the_umbrella_re_exports_every_module():
-    umbrella = (SRC / "libxlings.cppm").read_text(encoding="utf-8")
+    umbrella = UMBRELLA.read_text(encoding="utf-8")
     re_exported = set(re.findall(r"^export import ([\w.]+);", umbrella, re.MULTILINE))
     assert re_exported == _exported_modules() - {"libxlings"}
 

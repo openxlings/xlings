@@ -15,9 +15,9 @@ modules/            linked into xlings, one per responsibility
   ui/               the terminal's primitives, the renderers, the theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
   subos/            the environment over base's SubOS subsystem: user data, graphics
-src/                libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
-                    and its public modules (libxlings/: what a program importing the library may use)
-apps/xlings/        the xlings binary's sources: the command line, the machine interface (interface A), the entry
+libxlings/          libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
+                    and its public modules (src/libxlings/: what a program importing the library may use)
+src/                the xlings binary's sources: the command line, the machine interface (interface A), the entry
 apps/door/          the host door an xlings image starts
 ```
 
@@ -33,7 +33,7 @@ Layers import downward only: `modules/` never uses libxlings, libxlings never us
 is chosen with `if constexpr`, so every build compiles every branch. These are build rules
 (`tools/lint_*.sh`), not conventions.
 
-The library's contract is its public modules, `libxlings.*` (`src/libxlings`); every other module is
+The library's contract is its public modules, `libxlings.*` (`libxlings/src/libxlings`); every other module is
 internal. [libxlings](specs/libxlings.md) explains the interface, and the
 [interface inventory](generated/libxlings-interface.md) lists each exported name.
 
@@ -144,10 +144,10 @@ export.
 | Where | What |
 |---|---|
 | `modules/subos/src/` | `model/` (user data), `sandbox/` (graphics, gpu) -- the rest of an instance is base's `luban.subos` (spec, caps, the tool table, network, the kit with its intent, backends and platform matrix, a root's generations and library cache, sessions) |
-| `src/core/subos/` | the `subos` commands: lifecycle, carrier routing, exec, config, audit, `root/` (projection, rollback, boot, export, pack) |
-| `src/core/xim/` | resolver, downloader, installer, catalog, indexes |
-| `src/core/xvm/` | version database, workspace, shims |
-| `src/core/xself/` | self install, update, doctor |
+| `libxlings/src/core/subos/` | the `subos` commands: lifecycle, carrier routing, exec, config, audit, `root/` (projection, rollback, boot, export, pack) |
+| `libxlings/src/core/xim/` | resolver, downloader, installer, catalog, indexes |
+| `libxlings/src/core/xvm/` | version database, workspace, shims |
+| `libxlings/src/core/xself/` | self install, update, doctor |
 | `tests/ledgers/` | every behaviour's requirement, one a line (mtest's ledgers); a case meets one with `clause{"ID"}` |
 
 ## Principles

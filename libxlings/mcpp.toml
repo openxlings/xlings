@@ -1,14 +1,15 @@
 # libxlings: the package manager as a library (design 2026-12-14 D104).
 #
 # The same project seen from the library's side. The `xlings` binary (this repository's root
-# package, its sources under apps/xlings) is one consumer of it; another program may link it instead
+# package, its sources under src/) is one consumer of it; another program may link it instead
 # of starting the binary. What it holds is what xlings does: indexes, packages, versions, scopes,
 # SubOS environments, the store and the home. What it does not hold is how a person or a program
 # is spoken to: no command line, no renderer, no machine-interface framing -- those are the
 # binary's, and nothing here imports them (the build refuses it: a package cannot import its
 # dependents).
 #
-# The public surface is the `libxlings.*` modules (src/libxlings); every other module is internal.
+# The public surface is the `libxlings.*` modules (libxlings/src/libxlings.cppm, the interface root, and
+# libxlings/src/libxlings/); every other module is internal.
 [package]
 namespace = "xlings"
 name      = "libxlings"
@@ -20,10 +21,8 @@ repo      = "https://github.com/openxlings/xlings"
 [targets.libxlings]
 kind = "lib"
 
-# The interface root: the public modules are what it re-exports (docs/specs/libxlings.md).
-[lib]
-path = "libxlings/libxlings.cppm"
-
+# The interface root is libxlings/src/libxlings.cppm, mcpp's default: the public modules are what it
+# re-exports (docs/specs/libxlings.md).
 [modules]
 exports = [
     "libxlings", "libxlings.version", "libxlings.events", "libxlings.package", "libxlings.home",
@@ -35,7 +34,6 @@ strict = true
 [build]
 macos_deployment_target = "14.0"
 cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
-sources  = ["**/*.cppm", "**/*.cpp"]
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package

@@ -140,7 +140,7 @@ void auto_upgrade_profiles_if_stale(const fs::path& home_dir);
 //
 // The compat surface is in two places, both in the parser, NOT here:
 //
-//   1. `xvm::subos_workspace_from_json` (src/core/xvm/db.cppm) accepts
+//   1. `xvm::subos_workspace_from_json` (libxlings/src/core/xvm/db.cppm) accepts
 //      the legacy string value as form (1) and silently lifts it into
 //      a SubosWorkspace with `installed[]` empty.
 //   2. The save path in `Config::save_workspace` always emits the new

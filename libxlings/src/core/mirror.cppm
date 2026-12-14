@@ -1,7 +1,7 @@
 // xlings.core.mirror — top-level module entry for the GitHub URL mirror
 // fallback subsystem.
 //
-// All actual logic lives in partition files under src/core/mirror/.
+// All actual logic lives in partition files under libxlings/src/core/mirror/.
 // This file's only job is to re-export the public surface so callers
 // (xim/downloader.cppm, xim/repo.cppm, etc.) can `import xlings.core.mirror`
 // and reach `xlings::mirror::expand(...)` without depending on the

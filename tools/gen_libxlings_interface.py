@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The interface inventory of libxlings, read from its exported module interface units.
 
-What is public is what `src/libxlings/*.cppm` export (`src/mcpp.toml` `[modules] exports` asserts the
+What is public is what `libxlings/src/libxlings/*.cppm` export (`libxlings/mcpp.toml` `[modules] exports` asserts the
 list). This reads those units and writes docs/generated/libxlings-interface.md: the contract's level and
 features, each module's purpose, and each exported name with its declaration and the first sentence of
 its comment. Nothing is written by hand there; the explanation is docs/specs/libxlings.md.
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src" / "libxlings"
+SRC = ROOT / "libxlings" / "src" / "libxlings"
 OUT = ROOT / "docs" / "generated" / "libxlings-interface.md"
 
 
@@ -183,7 +183,7 @@ def render() -> str:
 
     out = [
         "# libxlings interface inventory", "",
-        "<!-- Generated from the exported module interface units of src/libxlings; do not edit by hand.",
+        "<!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.",
         "     Regenerate with: python3 tools/gen_libxlings_interface.py --write -->", "",
         f"`api_level` {level}. Features: " + ", ".join(f"`{f}`" for f in features) + ".", "",
         "The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). "

@@ -2,7 +2,7 @@
 
 > Status: in force since 2026.11.21.1. Written by `xlings download --to`, read by
 > `xlings install --from` and by every archive directory lookup; implemented in
-> `src/core/xim/archives.cppm` and `src/core/xim/bundle.cppm`. Additions are marked
+> `libxlings/src/core/xim/archives.cppm` and `libxlings/src/core/xim/bundle.cppm`. Additions are marked
 > with the client version that reads them.
 
 ## 1. Overview

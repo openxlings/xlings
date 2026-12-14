@@ -1,6 +1,6 @@
 # libxlings interface inventory
 
-<!-- Generated from the exported module interface units of src/libxlings; do not edit by hand.
+<!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
 `api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`.

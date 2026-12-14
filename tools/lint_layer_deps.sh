@@ -2,9 +2,9 @@
 # Lint: xlings' layers import downward only (SubOS design part 3 §8; design 2026-12-11 supplement
 # three D71-D75).
 #
-#   modules/        xlings' libraries    may import base (luban.*, the specifications), never src/
-#   src/            libxlings            may import modules/ and base, never apps/xlings
-#   apps/xlings/    the binary           may import libxlings, modules/ and base
+#   modules/        xlings' libraries    may import base (luban.*, the specifications), never libxlings/
+#   libxlings/      the library          may import modules/ and base, never the binary's src/
+#   src/            the binary           may import libxlings, modules/ and base
 #
 # Luban OS is its own repositories (luban-os/luban, xdesk, hal): xlings links none of it. What xlings
 # and Luban both use is base's (luban-os/base, by git): the platform layer, the SubOS subsystem, the
@@ -24,14 +24,14 @@ imports() {
     | sed -E 's/^([^:]+):([0-9]+):[[:space:]]*(export[[:space:]]+)?import[[:space:]]+([A-Za-z0-9_.:]+).*/\1:\2 \4/' || true
 }
 
-# libxlings' module roots: everything src/ exports. The binary's: everything apps/xlings/src exports.
-frontend_roots=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' src 2>/dev/null | awk '{print $3}' | sort -u)
+# libxlings' module roots: everything libxlings/ exports. The binary's: everything src/ exports.
+frontend_roots=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' libxlings 2>/dev/null | awk '{print $3}' | sort -u)
 is_frontend() {
   local m="$1"
   case "$m" in xlings.core|xlings.core.*) return 0 ;; esac
   grep -qxF "$m" <<<"$frontend_roots"
 }
-app_roots=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' apps/xlings/src 2>/dev/null | awk '{print $3}' | sort -u)
+app_roots=$(grep -rhoE --include='*.cppm' '^export module [A-Za-z_.]+' src 2>/dev/null | awk '{print $3}' | sort -u)
 is_app() { grep -qxF "$1" <<<"$app_roots"; }
 # Luban OS's own modules: its system, its programs, its desktop, its devices.
 is_luban_os() {
@@ -56,17 +56,17 @@ while read -r where module; do
   if is_app "$module"; then
     report "${where%%:*}" "libxlings imports the binary's module $module ($where): the library knows no command line and no renderer"
   fi
-done < <(imports src)
+done < <(imports libxlings)
 
 while read -r where module; do
   [ -n "${module:-}" ] || continue
   if is_luban_os "$module"; then
     report "${where%%:*}" "${where%%/*}/ imports $module ($where): xlings never links Luban OS; what both need is base's (luban-os/base)"
   fi
-done < <(imports src modules tests apps)
+done < <(imports libxlings src modules tests apps)
 
 if [ "$bad" -ne 0 ]; then
   echo "layer dependency lint: FAIL ($bad import(s) across a boundary)"
   exit 1
 fi
-echo "layer dependency lint: PASS (modules -/-> src; nothing of Luban OS, xdesk or hal)"
+echo "layer dependency lint: PASS (modules -/-> libxlings -/-> src; nothing of Luban OS, xdesk or hal)"

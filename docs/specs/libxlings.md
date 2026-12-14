@@ -1,6 +1,6 @@
 # libxlings
 
-**Status:** in force since 2026.12.14.1; implemented in `src/libxlings` (modules `libxlings.*`),
+**Status:** in force since 2026.12.14.1; implemented in `libxlings/src/libxlings` (modules `libxlings.*`),
 tested by `tests/libxlings`. The inventory of every exported name is generated:
 [libxlings interface inventory](../generated/libxlings-interface.md).
 
@@ -24,7 +24,7 @@ The project has two faces. They do the same things and are designed for differen
 | Grain | one command does the whole thing a person wants | one operation does one small thing; composition is the caller's |
 
 What is **not** in libxlings: a command line, a renderer, the framing of the machine interface, any
-prompt. The package `src/` imports none of them, and the build refuses a library that imports its
+prompt. The package `libxlings/` imports none of them, and the build refuses a library that imports its
 consumer (`tools/lint_layer_deps.sh`).
 
 ## 2. Rules of the interface
@@ -167,7 +167,7 @@ named, as in the command line (`upgrade-and-compatibility.md`).
 - **Homes.** A home is read as the binary reads it: the format moves forward
   ([upgrade and compatibility](upgrade-and-compatibility.md)); a program using libxlings writes
   the same files the binary does, in the same layout.
-- **Internal modules.** Everything else (`xlings.*` of `src/`) is internal and may change in any
+- **Internal modules.** Everything else (`xlings.*` of `libxlings/`) is internal and may change in any
   release. The `xlings` binary reaches the core directly today, below the typed surface;
   `tools/lint_public_api.allow` names each such import and `tools/lint_public_api.sh` allows no new
   one and no stale entry, so the list only shrinks as the binary's command families move onto the
@@ -175,8 +175,8 @@ named, as in the command line (`upgrade-and-compatibility.md`).
 
 ## 8. Delivery
 
-The library is the package `src/` (`src/mcpp.toml`, name `libxlings`, the target `libxlings`),
-versioned with xlings: `Info::VERSION`, the root `mcpp.toml` and `src/mcpp.toml` carry the same
+The library is the package `libxlings/` (`libxlings/mcpp.toml`, name `libxlings`, the target `libxlings`),
+versioned with xlings: `Info::VERSION`, the root `mcpp.toml` and `libxlings/mcpp.toml` carry the same
 release and `tests/unit/scripts/test_version_consistency.py` checks it. A program depends on it as
 a library package; `[modules] exports` in the manifest is an assertion of the public list, and the
 build fails when a public module is missing from it.

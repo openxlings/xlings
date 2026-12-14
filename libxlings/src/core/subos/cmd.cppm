@@ -365,13 +365,13 @@ export std::optional<SubosInfo> info(const std::string& name);
 
 // ── Shared by this module's implementation units ─────────────────────
 //
-// src/core/subos/cmd.cpp      lifecycle (use / list / info) and `run`
-// src/core/subos/cmd_remove.cpp remove
-// src/core/subos/create.cpp   new, new --from
-// src/core/subos/run.cpp       exec, start, cp, and the isolation flags
-// src/core/subos/configure.cpp config, status, doctor, policy packages
-// src/core/subos/audit.cpp     requests / approve / deny, report, ps, log
-// src/core/subos/root/root_cmd.cpp  new --rootfs, rollback, boot, export, diff, pack
+// libxlings/src/core/subos/cmd.cpp      lifecycle (use / list / info) and `run`
+// libxlings/src/core/subos/cmd_remove.cpp remove
+// libxlings/src/core/subos/create.cpp   new, new --from
+// libxlings/src/core/subos/run.cpp       exec, start, cp, and the isolation flags
+// libxlings/src/core/subos/configure.cpp config, status, doctor, policy packages
+// libxlings/src/core/subos/audit.cpp     requests / approve / deny, report, ps, log
+// libxlings/src/core/subos/root/root_cmd.cpp  new --rootfs, rollback, boot, export, diff, pack
 //
 // Not exported: they are the module's own.
 
@@ -508,9 +508,9 @@ int run_report_(int argc, char* argv[], EventStream& stream, const UsageError& u
 int run_broker_serve_(int argc, char* argv[], const UsageError& usageError);
 int run_ps_(int argc, char* argv[], EventStream& stream);
 int run_log_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
-// src/core/subos/root/root_cmd.cpp: the root projection's commands.
+// libxlings/src/core/subos/root/root_cmd.cpp: the root projection's commands.
 int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& usageError, bool yes);
-// src/core/subos/configure.cpp: a policy package, read and locked (installed when absent).
+// libxlings/src/core/subos/configure.cpp: a policy package, read and locked (installed when absent).
 std::expected<luban::subos::policy::Policy, std::pair<int, std::string>> select_policy_package_(const std::string& ref, bool upgrade);
 int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 // `subos __export-home <name> --into <dir> [--linked]`: the system home an image of the root

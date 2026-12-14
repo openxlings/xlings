@@ -16,7 +16,7 @@
 #
 # Not automated on a schedule on purpose: correctness does not depend on it —
 # CN clients fall back to the GitHub asset URLs (see
-# build_xlings_res_fallback_urls_ in src/core/xim/installer.cppm); the GitCode
+# build_xlings_res_fallback_urls_ in libxlings/src/core/xim/installer.cppm); the GitCode
 # copy is only a CN-acceleration convenience, needed for ~2-4 big files per
 # release. Standing infra (CN cron/VM/self-hosted runner) is an option if
 # releases ever get frequent enough to make the manual step tiresome.

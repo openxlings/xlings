@@ -3,7 +3,7 @@
 > Status: in force since 2026.8.22.1 (§2.1, §2.1b and §3 revised in 2026.8.22.2; §2.3, §10 and
 > §11 added with the code table).
 > Implemented in base's `libs/diag` (`luban.diag`, luban-os/base: the shape, its text, its record, the code table's
-> row and check), `src/core/diag.cppm`, `src/core/diag_codes.cpp` (xlings' code table),
+> row and check), `libxlings/src/core/diag.cppm`, `libxlings/src/core/diag_codes.cpp` (xlings' code table),
 > `modules/ui/src/terminal/uimode.cppm`, `modules/ui/src/theme.cppm`; asserted by `tests/unit/test_diag.cpp` and
 > `tests/e2e/test_diag_actions.cpp`.
 
@@ -241,7 +241,7 @@ See [themes](themes.md). In short:
 
 ## 10. Stable codes
 
-Every code is one row of xlings' code table (`src/core/diag_codes.cpp`): its level, what it means,
+Every code is one row of xlings' code table (`libxlings/src/core/diag_codes.cpp`): its level, what it means,
 and its ways out, each a label and the shape of its command (`xlings install {package}`). The
 reference, [Diagnostic codes](../generated/diagnostic-codes.md), is generated from it
 (`xlings --diagnostic-codes-json`). A diagnostic is checked against its row when it is emitted

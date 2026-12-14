@@ -1,7 +1,7 @@
 # Diagnostic codes
 
 <!-- Generated from `xlings --diagnostic-codes-json` (the code table,
-     src/core/diag_codes.cpp); do not edit by hand. Regenerate with:
+     libxlings/src/core/diag_codes.cpp); do not edit by hand. Regenerate with:
        python3 tests/unit/scripts/test_generated_diagnostic_codes.py \
          --xlings <path-to-xlings> --write
 -->

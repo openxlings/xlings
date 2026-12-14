@@ -2,8 +2,8 @@
 
 > Status: in force since 0.4.52 (artefacts), 0.4.54 (combined pointers),
 > 2026.9.16.1 (region chains, bounded network). Implemented in
-> `src/core/xim/indexfetch.cppm`, `src/core/xim/repo.cppm` (`sync_all_repos`),
-> `src/core/config.cppm` (resource servers); built and published by
+> `libxlings/src/core/xim/indexfetch.cppm`, `libxlings/src/core/xim/repo.cppm` (`sync_all_repos`),
+> `libxlings/src/core/config.cppm` (resource servers); built and published by
 > `tools/build_xim_index_artifact.sh` and `tools/publish_xim_index.sh`.
 
 How an index's content reaches a user's machine. What an index contains is

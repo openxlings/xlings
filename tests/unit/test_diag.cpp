@@ -252,7 +252,7 @@ UTest Diag__TheTableIsEveryCodeTheProductEmits{"Diag.TheTableIsEveryCodeTheProdu
     const auto root = fs::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path();
     const std::regex literal(R"re(\.code\s*=\s*"([a-z_]+\.[a-z_.]+)")re");
     std::set<std::string> emitted;
-    for (const auto* dir : {"src", "modules", "apps"}) {
+    for (const auto* dir : {"libxlings", "src", "modules", "apps"}) {
         for (const auto& e : fs::recursive_directory_iterator(root / dir)) {
             const auto ext = e.path().extension();
             if (!e.is_regular_file() || (ext != ".cpp" && ext != ".cppm")) continue;
