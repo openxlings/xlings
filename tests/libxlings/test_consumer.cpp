@@ -170,6 +170,18 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(!described->versions.empty());
     expect(!static_cast<bool>(libxlings::index::describe(*scope, libxlings::PackageRef{.ns = "fixture", .name = "absent"}, {}, call)));
 
+    // The indexes are brought up to date as `xlings update` does, and each says what happened.
+    auto synced = libxlings::index::sync(*scope, call);
+    expect(fatal(static_cast<bool>(synced))) << (synced ? "" : synced.error().summary);
+    expect(!synced->indexes.empty());
+    expect(synced->ok());
+
+    // One index fetched into a directory of the caller's, the home's own copy left alone.
+    const auto staged_to = root.parent_path() / "staged-index";
+    auto staged = libxlings::index::stage(*scope, "fixture", staged_to, call);
+    expect(fatal(static_cast<bool>(staged))) << (staged ? "" : staged.error().summary);
+    expect(static_cast<bool>(fs::exists(*staged / "pkgs" / "d" / "demo.lua"))) << staged->string();
+
     const libxlings::PackageRef first{.ns = "fixture", .name = "demo", .version = "1.0.0"};
     const libxlings::PackageRef second{.ns = "fixture", .name = "demo", .version = "2.0.0"};
     const std::vector<libxlings::PackageRef> both{first, second};
