@@ -28,7 +28,8 @@ using DataEvent = xlings::DataEvent;             // a fact, by kind, as JSON tex
 using ErrorEvent = xlings::ErrorEvent;           // the error that ended the operation, as the interface carries it
 using PromptEvent = xlings::PromptEvent;         // a question; never asked here: an operation takes the answer it needs as a parameter
 using CompletedEvent = xlings::CompletedEvent;
-// Called for each event as it happens, on the calling thread; an empty observer hears nothing.
+// Called for each event as it happens, one at a time (an event of work on a thread of the operation's own is
+// heard on that thread); an empty observer hears nothing.
 using Observer = std::function<void(const Event&)>;
 
 // A request to stop, asked between steps; an operation that stops returns `libxlings.cancelled`.

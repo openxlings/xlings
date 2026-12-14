@@ -49,7 +49,7 @@ The words every operation of libxlings speaks in: how it answers, what it says w
 | `ErrorEvent` | alias | `using ErrorEvent = xlings::ErrorEvent` | the error that ended the operation, as the interface carries it |
 | `PromptEvent` | alias | `using PromptEvent = xlings::PromptEvent` | a question; never asked here: an operation takes the answer it needs as a parameter |
 | `CompletedEvent` | alias | `using CompletedEvent = xlings::CompletedEvent` |  |
-| `Observer` | alias | `using Observer = std::function<void(const Event&)>` | Called for each event as it happens, on the calling thread; an empty observer hears nothing. |
+| `Observer` | alias | `using Observer = std::function<void(const Event&)>` | Called for each event as it happens, one at a time (an event of work on a thread of the operation's own is heard on that thread); an empty observer hears nothing. |
 | `Cancel` | alias | `using Cancel = luban::runtime::CancellationToken` | A request to stop, asked between steps; an operation that stops returns `libxlings.cancelled`. |
 | `Call` | struct | `struct Call` | What every operation takes last: who hears it and who may stop it. |
 | `Call::observer` | member | `Observer observer` |  |
