@@ -96,8 +96,12 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     nlohmann::json json;
     std::error_code tec;
     // A SubOS of the project beside its default, selected by --subos or by the shell that entered it (D123).
+    // The shell's choice (XLINGS_PROJECT_SUBOS) is for the project that shell entered, not for another one it walks into.
     std::string variant;
-    if (const auto wanted = !activeSubosOverride_.empty() ? activeSubosOverride_ : utils::get_env_or_default("XLINGS_PROJECT_SUBOS");
+    const auto enteredProject = utils::get_env_or_default("XLINGS_PROJECT_DIR");
+    const auto entered = !enteredProject.empty() && fs::path(enteredProject).lexically_normal() == dir.lexically_normal()
+                             ? utils::get_env_or_default("XLINGS_PROJECT_SUBOS") : std::string{};
+    if (const auto wanted = !activeSubosOverride_.empty() ? activeSubosOverride_ : entered;
         view::valid_variant_name(wanted) && fs::is_regular_file(view::declaration_file(dir, wanted), tec))
         variant = wanted;
     projectVariant_ = variant;

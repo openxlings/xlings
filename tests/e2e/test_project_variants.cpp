@@ -168,6 +168,15 @@ E2E ProjectVariants__TheProjectsSubosesAreListedInfoedEnteredAndKept{"ProjectVar
     const auto plain = in_(home, project, {"subos", "use", "--cmd", "printf '[%s]' \"$XLINGS_PROJECT_SUBOS\""});
     expect(eq(plain.exit_code, 0)) << plain.transcript();
     expect(has_(plain.out, "[]")) << plain.transcript();
+    // Commands in that shell act on it; in another project the shell walks into, the choice is not carried (its `ci` is another file).
+    const auto xlings = (home.dir() / "bin" / "xlings").string();
+    const auto inside = in_(home, project, {"subos", "use", "ci", "--cmd", xlings + " subos info"});
+    expect(has_(inside.out, "project app-ci (xlings.ci.toml)")) << inside.transcript();
+    const auto other = home.root() / "other";
+    tk::write_file(other / "xlings.toml", "[subos]\nname = \"other\"\n\n[dependencies]\n");
+    tk::write_file(other / "xlings.ci.toml", "[subos]\nname = \"other-ci\"\n\n[dependencies]\n");
+    const auto walked = in_(home, project, {"subos", "use", "ci", "--cmd", "cd '" + other.string() + "' && " + xlings + " subos info"});
+    expect(has_(walked.out, "project other (xlings.toml)")) << walked.transcript();
     const auto sandboxed = in_(home, project, {"subos", "use", "ci", "--sandbox", "--cmd", "true"});
     expect(ne(sandboxed.exit_code, 0)) << sandboxed.transcript();
     expect(has_(sandboxed.transcript(), "put [policy] in xlings.ci.toml")) << sandboxed.transcript();
