@@ -17,6 +17,7 @@ xlings remove gcc --all -y
 xlings remove jq -g -y
 xlings remove jq --subos work -y
 xlings remove jq --all-subos -y
+xlings remove gcc --unused --dry-run
 xlings remove gcc --older-than 16 --dry-run
 xlings remove broken --force -y
 ```
@@ -26,6 +27,10 @@ xlings remove broken --force -y
 - Writes the scope's records and shims; deletes payloads nothing else uses;
   runs the package's uninstall hook. No network.
 - Scope: as install (`-g`/`--global`, `--subos`, `--all-subos`).
+- `--unused` removes every installed version that nothing uses, in every SubOS: one that is not active in a
+  SubOS or a known project, not the running xlings, not linked or needed by an installed package. It lists what
+  goes and what stays with the reason, then asks once; `--dry-run` only lists. `--older-than <version>` is the
+  same for the versions older than it.
 
 ## Refusals
 

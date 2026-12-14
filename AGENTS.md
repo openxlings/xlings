@@ -24,7 +24,7 @@ neither. xlings' functional code never names a program of luban (`tools/lint_no_
 
 ```
 modules/   xlings' own libraries (home, i18n, ui, subos: the environment, confine: the hook sandbox)
-apps/      xlings' programs on the host (gui)
+apps/      xlings' programs on the host (the host door)
 src/       the xlings frontend and core still being moved into modules/
 tests/     unit/ and e2e/ (C++, mcpplibs.mtest), support/ (xlings' home contract), e2e/*.sh, ledgers/
 ```

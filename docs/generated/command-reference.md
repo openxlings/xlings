@@ -38,7 +38,7 @@ Remove a package
 
 Effect: `irreversible`; scope: `subos`
 
-Options: `-g, --global` — Use global scope; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this subos only, instead of the current one; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --older-than: list what would be removed, and change nothing
+Options: `-g, --global` — Use global scope; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this subos only, instead of the current one; `--unused` — Remove every installed version that no SubOS or project uses; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --unused or --older-than: list what would be removed, and change nothing
 
 ## `xlings update [package] [version]`
 

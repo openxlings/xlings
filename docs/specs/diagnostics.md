@@ -180,8 +180,8 @@ promise**, made by the person who will be at the keyboard.
 | `cli` | plain text: pipes, CI, `--agent` |
 | `tui` | ftxui, rendered **inline**. **Never full screen** |
 
-Two entry points are not `--ui-mode` values: `xlings interface` (NDJSON, another
-entry point) and `xlings-gui` (another binary).
+`xlings interface` (NDJSON, another entry point) is not a `--ui-mode` value; a graphical frontend
+(Luban OS's) drives xlings through it.
 
 **A downgrade is said out loud.** `tui` requested with stdout not a terminal →
 `cli`, with a `Note` saying why. A silent downgrade makes the user think the

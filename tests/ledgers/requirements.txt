@@ -474,6 +474,8 @@ XIM-REMOVE-GUARD-VERSION
 # remove <name> --older-than V removes every older version nothing uses, keeps (and says why) what
 # is active in a subos or project or linked, asks first, and --dry-run changes nothing
 XIM-REMOVE-OLDER-THAN
+# remove <name> --unused is the same without the bound: every version nothing uses, whatever its age
+XIM-REMOVE-UNUSED
 # a configured theme that cannot be used is reported once per setting and cause, and never inside
 # a SubOS view or a Luban root, where the default is used silently
 UX-THEME-ONCE

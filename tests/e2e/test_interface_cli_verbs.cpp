@@ -49,7 +49,7 @@ E2E InterfaceCliVerbs__TheCommandLinesRemoveOverlayAndDoctorVerbsAreCapabilities
     std::map<std::string, Json> schemas;
     for (const auto& c : listed["capabilities"])
         schemas[c.value("name", "")] = c.value("inputSchema", Json::object());
-    for (const auto* field : {"force", "all", "subos", "older_than", "dry_run"})
+    for (const auto* field : {"force", "all", "subos", "older_than", "unused", "dry_run"})
         expect(static_cast<bool>(schemas["remove_package"]["properties"].contains(field))) << field;
     expect(fatal(static_cast<bool>(schemas.contains("local_recipes"))));
     expect(fatal(static_cast<bool>(schemas.contains("self_doctor"))));

@@ -123,13 +123,14 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
                bool force = false, bool all = false,
                std::optional<std::string> subosScope = std::nullopt);
 
-// `remove <name> --older-than <V>`: every installed version strictly older
-// than V, across the home's subos, except what is still in use -- active in
-// a subos or a known project, the running xlings, or linked by a dependent
-// (removal_check). Lists what goes and what stays (and why), then asks once.
+// `remove <name> --unused` and `--older-than <V>`: every installed version
+// (with a threshold, strictly older than it), across the home's subos, except
+// what is still in use -- active in a subos or a known project, the running
+// xlings, or linked by a dependent (removal_check). An empty `threshold` is
+// `--unused`. Lists what goes and what stays (and why), then asks once.
 // `dryRun` lists only.
-int cmd_remove_older_than(const std::string& name, const std::string& threshold,
-                          bool yes, bool dryRun, EventStream& stream);
+int cmd_remove_unused(const std::string& name, const std::string& threshold,
+                      bool yes, bool dryRun, EventStream& stream);
 
 // Debounce on-demand index refreshes triggered by install misses (C2 / #366
 // UX): returns true at most once per cooldown window so a tight loop of

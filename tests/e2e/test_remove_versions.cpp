@@ -166,6 +166,54 @@ E2E RemoveVersions__OlderThanRemovesWhatNothingUsesAndSaysWhatStays{"RemoveVersi
     expect(ne(log.find("--older-than 2.0.0"), std::string::npos)) << log;
 }};
 
+// `remove <name> --unused` is the same without the bound: every version nothing uses, whatever its age,
+// and what is active in a subos stays with the reason said. --dry-run and an agent without -y change
+// nothing.
+E2E RemoveVersions__UnusedRemovesEveryVersionNothingUses{"RemoveVersions.UnusedRemovesEveryVersionNothingUses", tag{"area:xim"}, clause{"XIM-REMOVE-UNUSED"}, cap::xlings_bin, [] {
+    auto home = seeded_home("remove-unused", [](const fs::path& repo) {
+        write_pkg(repo, "tool", {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}, false);
+    });
+    for (const auto* v : {"1.0.0", "1.1.0", "1.2.0", "2.0.0"}) {
+        auto r = home.xlings({"install", std::format("fixture:tool@{}", v), "-y"});
+        expect(fatal(eq(r.exit_code, 0))) << v << "\n" << r.transcript();
+    }
+    expect(fatal(eq(home.xlings({"use", "tool", "1.1.0"}).exit_code, 0)));
+    auto made = home.xlings({"subos", "new", "other", "-y"});
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    auto there = home.xlings({"install", "fixture:tool@1.0.0", "--subos", "other", "-y"});
+    expect(fatal(eq(there.exit_code, 0))) << there.transcript();
+    auto usedThere = home.xlings({"use", "tool", "1.0.0"}, {{"XLINGS_ACTIVE_SUBOS", "other"}});
+    expect(fatal(eq(usedThere.exit_code, 0))) << usedThere.transcript();
+
+    auto dry = home.xlings({"remove", "tool", "--unused", "--dry-run"});
+    expect(eq(dry.exit_code, 0)) << dry.transcript();
+    const auto plan = dry.transcript();
+    expect(ne(plan.find("remove  2.0.0"), std::string::npos)) << plan;
+    expect(ne(plan.find("remove  1.2.0"), std::string::npos)) << plan;
+    expect(ne(plan.find("active in subos 'other'"), std::string::npos)) << plan;
+    expect(ne(plan.find("active in subos 'default'"), std::string::npos)) << plan;
+    expect(static_cast<bool>(fs::exists(payload(home, "tool", "2.0.0")))) << plan;
+
+    auto agent = home.xlings({"--agent", "remove", "tool", "--unused"});
+    expect(eq(agent.exit_code, 2)) << agent.transcript();
+    expect(ne(agent.transcript().find("--unused -y"), std::string::npos)) << agent.transcript();
+    expect(static_cast<bool>(fs::exists(payload(home, "tool", "2.0.0")))) << agent.transcript();
+
+    auto done = home.xlings({"remove", "tool", "--unused", "-y"});
+    expect(eq(done.exit_code, 0)) << done.transcript();
+    for (const auto* v : {"1.2.0", "2.0.0"})
+        expect(!static_cast<bool>(fs::exists(payload(home, "tool", v)))) << v << "\n" << done.transcript();
+    for (const auto* v : {"1.0.0", "1.1.0"})
+        expect(static_cast<bool>(fs::exists(payload(home, "tool", v)))) << v << "\n" << done.transcript();
+    const auto log = tk::read_file(home.dir() / "logs" / "destructive.ndjson");
+    expect(ne(log.find("--unused"), std::string::npos)) << log;
+
+    // Nothing left that nothing uses: said, and exit 0.
+    auto again = home.xlings({"remove", "tool", "--unused", "-y"});
+    expect(eq(again.exit_code, 0)) << again.transcript();
+    expect(ne(again.transcript().find("0 version(s) nothing uses"), std::string::npos)) << again.transcript();
+}};
+
 // #708: a known project whose directory is gone uses nothing -- its entry is
 // forgotten and the removal goes on; one whose state cannot be read stops the
 // command before anything is removed, naming the file (design 2026-11-27 §6.2).

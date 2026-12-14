@@ -1082,14 +1082,18 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
     return rc;
 }
 
-int cmd_remove_older_than(const std::string& name, const std::string& threshold,
-                          bool yes, bool dryRun, EventStream& stream) {
+int cmd_remove_unused(const std::string& name, const std::string& threshold,
+                      bool yes, bool dryRun, EventStream& stream) {
     namespace fs = std::filesystem;
+    // An empty threshold is `--unused`: every installed version that nothing uses. With one it is
+    // `--older-than`: those among them older than it.
+    const bool bounded = !threshold.empty();
+    const std::string flag = bounded ? "--older-than " + threshold : "--unused";
     if (name.find('@') != std::string::npos) {
-        log::error("--older-than takes a package name, not a version: {}", name);
+        log::error("{} takes a package name, not a version: {}", bounded ? "--older-than" : "--unused", name);
         return 1;
     }
-    if (!semver::parse(threshold)) {
+    if (bounded && !semver::parse(threshold)) {
         log::error("--older-than needs a version, got '{}'", threshold);
         return 1;
     }
@@ -1108,7 +1112,7 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
     auto& catalog = *loaded;
     const auto bareName = name.substr(name.rfind(':') + 1);
 
-    // The candidates: every registered version strictly older than the bound.
+    // The candidates: every registered version (strictly older than the bound, when there is one).
     std::vector<std::string> candidates;
     std::vector<std::pair<std::string, std::string>> keep;  // version, why
     std::map<std::string, std::string> coordinate;          // version -> ns:name@version
@@ -1122,8 +1126,10 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
             // Keys carry the namespace of a non-default index ("fixture:1.0.0").
             for (const auto& [key, _] : vinfo->versions) {
                 const auto v = xvm::strip_namespace(key);
-                if (!semver::parse(v)) { keep.push_back({v, "not a version"}); continue; }
-                if (semver::compare(v, threshold) >= 0) continue;
+                if (bounded) {
+                    if (!semver::parse(v)) { keep.push_back({v, "not a version"}); continue; }
+                    if (semver::compare(v, threshold) >= 0) continue;
+                }
                 candidates.push_back(v);
                 if (auto colon = key.find(':'); colon != std::string::npos) {
                     coordinate[v] = std::format("{}:{}@{}", key.substr(0, colon), bareName, v);
@@ -1132,7 +1138,8 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
         }
     }
     if (candidates.empty()) {
-        log::println("{}: nothing installed is older than {}", bareName, threshold);
+        if (bounded) log::println("{}: nothing installed is older than {}", bareName, threshold);
+        else log::println("{}: no version is installed", bareName);
         return 0;
     }
     version_order::sort_desc(candidates);
@@ -1240,7 +1247,8 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
 
     nlohmann::json plan;
     plan["name"] = bareName;
-    plan["older_than"] = threshold;
+    if (bounded) plan["older_than"] = threshold;
+    else plan["unused"] = true;
     plan["dry_run"] = dryRun;
     plan["bytes"] = total;
     plan["remove"] = nlohmann::json::array();
@@ -1249,8 +1257,13 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
     for (const auto& [v, why] : keep) plan["keep"].push_back({{"version", v}, {"reason", why}});
     stream.emit(DataEvent{"remove_plan", plan.dump()});
 
-    log::println("{}: {} version(s) older than {} ({})", bareName, going.size(), threshold,
-                 destructive_log::human_bytes(total));
+    if (bounded) {
+        log::println("{}: {} version(s) older than {} ({})", bareName, going.size(), threshold,
+                     destructive_log::human_bytes(total));
+    } else {
+        log::println("{}: {} version(s) nothing uses ({})", bareName, going.size(),
+                     destructive_log::human_bytes(total));
+    }
     for (const auto& g : going) {
         log::println("  remove  {:<20} {}", g.version, destructive_log::human_bytes(g.size.bytes));
     }
@@ -1263,10 +1276,10 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
                 std::format("Remove {} version(s) of {} ({})?", going.size(), bareName,
                             destructive_log::human_bytes(total)),
                 "n",
-                std::format("remove {} version(s) of {} older than {}", going.size(),
-                            bareName, threshold),
+                bounded ? std::format("remove {} version(s) of {} older than {}", going.size(), bareName, threshold)
+                        : std::format("remove {} unused version(s) of {}", going.size(), bareName),
                 WhenNobodyCanAnswer::Refuse, &rc,
-                std::format("xlings remove {} --older-than {} -y", bareName, threshold))) {
+                std::format("xlings remove {} {} -y", bareName, flag))) {
             return rc;
         }
     }
@@ -1286,7 +1299,7 @@ int cmd_remove_older_than(const std::string& name, const std::string& threshold,
         destructive_log::record({.op = "package-remove", .path = g.dir,
                                  .bytes = g.size.bytes, .files = g.size.files,
                                  .confirmedBy = yes ? "-y" : "terminal",
-                                 .detail = "--older-than " + threshold});
+                                 .detail = flag});
     }
     return rc;
 }

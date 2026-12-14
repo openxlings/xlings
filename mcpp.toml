@@ -8,7 +8,6 @@
 #   ui        theme and catalogues
 #   subos     -> home: the environment over base's SubOS subsystem (its sandbox implementations,
 #             their selector and the light environment's kit are base's luban.subos)
-#   apps/gui  the GUI binary's library half (apps/ is xlings' programs)
 #
 # What xlings and Luban OS both use is base's (luban-os/base, by git and branch until it is
 # released): the platform layer, the SubOS subsystem, the host door and the shared libraries.
@@ -22,7 +21,6 @@ members = [
     "modules/ui",
     "modules/subos",
     "tests/support",
-    "apps/gui",
 ]
 
 [package]
@@ -79,24 +77,6 @@ discover = ["!tests/unit/test_process_terminal.cpp", "!tests/unit/test_terminal_
 [targets.xlings]
 kind = "bin"
 main = "src/main.cpp"
-
-# The graphical frontend is its OWN binary, not another way for `xlings` to
-# draw. Measured: static musl's dlopen is a stub, and GLFW/GL find X11,
-# Wayland and the driver through dlopen -- so the release binary cannot open a
-# window whatever it is built with. `required_features` makes it a silent skip
-# there rather than a build failure, and `xlings install xlings-gui` is how a
-# Linux user gets one (the graphics stack is already closed in the index).
-[targets.xlings-gui]
-kind = "bin"
-main = "apps/gui/main.cpp"
-required_features = ["gui"]
-
-[features]
-default = []
-gui = []
-
-[feature-deps.gui]
-ui-gui = { path = "apps/gui" }
 
 [toolchain]
 default = "gcc@16.1.0"

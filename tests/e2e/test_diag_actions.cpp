@@ -543,6 +543,9 @@ E2E DiagActions__Remove{"DiagActions.Remove", tag{"area:xim"}, tag{"medium"}, cl
     install({"demo@1.0.0", "demo@2.0.0"});
     s.take(s.raised(s.run({"remove", "demo", "--older-than", "2.0.0"}), "cli.needs_confirmation"));
     expect(installed("default", "demo"));   // 2.0.0 stays
+    install({"demo@1.0.0"});
+    s.take(s.raised(s.run({"remove", "demo", "--unused"}), "cli.needs_confirmation"));
+    expect(installed("default", "demo"));   // the active one stays
 
     // Not here, there: see what is here, remove it there, everywhere.
     expect(fatal(eq(home.xlings({"remove", "demo", "--all", "-y"}).exit_code, 0)));

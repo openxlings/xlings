@@ -238,17 +238,19 @@ xlings subos exec dev-latest -- gcc --version    # 16.1.0
 - `--all` — every installed version of it
 - `--all-subos` — in every SubOS that has it
 - `--subos <NAME>` — in that SubOS
+- `--unused` — every version that no SubOS or project uses
 - `--older-than <VERSION>` — every version older than that one that nothing
   uses, in every SubOS (`--dry-run` lists them)
 
 ```bash
 xlings remove gcc --all-subos
 xlings remove gcc --subos probe
+xlings remove mcpp --unused --dry-run
 xlings remove mcpp --older-than 2026.10.1 --dry-run
 ```
 
-A payload another environment still uses is kept. `--older-than` lists what it
-removes (with sizes) and what it keeps and why — active in a SubOS or a project,
+A payload another environment still uses is kept. `--unused` and `--older-than` list what they
+remove (with sizes) and what they keep and why — active in a SubOS or a project,
 the xlings that is running, linked by another package — then asks once.
 
 A version is refused only when removing it breaks a package that depends on it:

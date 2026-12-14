@@ -243,8 +243,8 @@ auto PlanInstall::execute(Params params, EventStream& stream) -> Result {
 auto RemovePackage::spec() const -> CapabilitySpec {
     return {
         .name = "remove_package",
-        .description = "Remove one package or one specific version; with older_than, every version older than it that nothing uses",
-        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"force":{"type":"boolean","description":"Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},"all":{"type":"boolean","description":"Every installed version, not just the active one"},"subos":{"type":"string","description":"This subos only, instead of the current one; \"*\": every subos that has it"},"older_than":{"type":"string","description":"Remove every installed version of target older than this one that nothing uses (target is a name)"},"dry_run":{"type":"boolean","description":"With older_than: report the remove_plan only"}},"required":["target"]})JSON",
+        .description = "Remove one package or one specific version; with unused, every version nothing uses; with older_than, those older than it",
+        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"force":{"type":"boolean","description":"Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},"all":{"type":"boolean","description":"Every installed version, not just the active one"},"subos":{"type":"string","description":"This subos only, instead of the current one; \"*\": every subos that has it"},"older_than":{"type":"string","description":"Remove every installed version of target older than this one that nothing uses (target is a name)"},"unused":{"type":"boolean","description":"Remove every installed version of target that nothing uses: not active in any subos or project, not linked by a dependent (target is a name)"},"dry_run":{"type":"boolean","description":"With older_than or unused: report the remove_plan only"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -254,8 +254,8 @@ auto RemovePackage::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     bool yes = json.value("yes", false);
     bool force = json.value("force", false);
-    if (auto bound = json.value("older_than", std::string{}); !bound.empty()) {
-        return exit_result(xim::cmd_remove_older_than(
+    if (auto bound = json.value("older_than", std::string{}); !bound.empty() || json.value("unused", false)) {
+        return exit_result(xim::cmd_remove_unused(
             json.value("target", ""), bound, yes, json.value("dry_run", false), stream));
     }
     // `all`, `subos` (#593): what `remove --all`, `--subos <name>` and

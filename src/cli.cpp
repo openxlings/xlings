@@ -1640,11 +1640,14 @@ int dispatch_(int argc, char* argv[]) {
         if (!parse_target_spec_(args, target)) return 1;
         bool yes = args.is_flag_set("yes");
         if (auto bound = args.value("older-than")) {
-            return xim::cmd_remove_older_than(target, std::string(*bound), yes,
-                                              args.is_flag_set("dry-run"), stream);
+            return xim::cmd_remove_unused(target, std::string(*bound), yes,
+                                          args.is_flag_set("dry-run"), stream);
+        }
+        if (args.is_flag_set("unused")) {
+            return xim::cmd_remove_unused(target, {}, yes, args.is_flag_set("dry-run"), stream);
         }
         if (args.is_flag_set("dry-run")) {
-            log::error("--dry-run goes with --older-than");
+            log::error("--dry-run goes with --older-than or --unused");
             return 1;
         }
         // Separate from `yes`, deliberately. `-y` says "do not ask me",
