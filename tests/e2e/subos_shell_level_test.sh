@@ -29,7 +29,7 @@ XLINGS_BIN_PATH="$(find_xlings_bin)"
 # "the emitted profile carries the marker the source declares" -- what the
 # number happens to be today is not part of it.
 PROFILE_VERSION="$(grep -oP 'xlings-profile-version: \K[0-9]+' \
-    "$ROOT_DIR/src/core/xself/profile_resources.cppm" | head -1)"
+    "$ROOT_DIR/libxlings/src/core/xself/profile_resources.cppm" | head -1)"
 [[ -n "$PROFILE_VERSION" ]] \
     || fail "could not read the profile version from profile_resources.cppm"
 

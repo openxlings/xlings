@@ -40,7 +40,7 @@ test -d "$OUT_DIR/data/xim-pkgindex/pkgs" || {
 # git-clones it) and refreshes it via `xlings update` from xlings-res/xim-index.
 # See libxlings/src/core/xim/indexfetch.cppm + .agents/docs/2026-06-22-index-as-resource-impl-plan.md
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VER="$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' "$SCRIPT_DIR/../src/core/config.cppm" | head -1)"
+VER="$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' "$SCRIPT_DIR/../libxlings/src/core/config.cppm" | head -1)"
 rm -rf "$OUT_DIR/data/xim-pkgindex/.git"
 printf '%s' "${VER:-bundled}" > "$OUT_DIR/data/xim-pkgindex/.xlings-index-version"
 echo "[release] bundled index is artifact-managed (version ${VER:-bundled}, .git stripped)"

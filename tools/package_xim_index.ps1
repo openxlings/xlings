@@ -47,7 +47,7 @@ try {
     # Y-asset: make the bundled index artifact-managed (strip .git + version
     # marker). The runtime then refreshes it via `xlings update` from
     # xlings-res/xim-index instead of git pull. See libxlings/src/core/xim/indexfetch.cppm.
-    $configPath = Join-Path $PSScriptRoot '..\src\core\config.cppm'
+    $configPath = Join-Path $PSScriptRoot '..\libxlings\src\core\config.cppm'
     $ver = 'bundled'
     if (Test-Path $configPath) {
         $m = Select-String -Path $configPath -Pattern 'VERSION = "([^"]*)"' | Select-Object -First 1

@@ -38,9 +38,9 @@ if (-not $bin) { throw "xlings.exe not found under target\" }
 $exe = $bin.FullName
 Write-Host "xlings.exe: $exe"
 
-$VERSION = (Select-String -Path (Join-Path $env:GITHUB_WORKSPACE "src\core\config.cppm") -Pattern 'VERSION = "([^"]*)"' |
+$VERSION = (Select-String -Path (Join-Path $env:GITHUB_WORKSPACE "libxlings\src\core\config.cppm") -Pattern 'VERSION = "([^"]*)"' |
   ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -First 1)
-if (-not $VERSION) { throw "could not read the xlings version from src\core\config.cppm" }
+if (-not $VERSION) { throw "could not read the xlings version from libxlings\src\core\config.cppm" }
 Write-Host "expected version: $VERSION"
 
 # Built from code points so the script stays plain ASCII: U+6D4B U+8BD5 are

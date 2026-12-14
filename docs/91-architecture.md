@@ -16,7 +16,7 @@ modules/            linked into xlings, one per responsibility
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
   subos/            the environment over base's SubOS subsystem: user data, graphics
 libxlings/          libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
-                    and its public modules (src/libxlings/: what a program importing the library may use)
+                    and its public modules (libxlings/src/libxlings/: what a program importing the library may use)
 src/                the xlings binary's sources: the command line, the machine interface (interface A), the entry
 apps/door/          the host door an xlings image starts
 ```

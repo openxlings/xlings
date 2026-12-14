@@ -22,7 +22,7 @@ fail() { echo "[project-e2e] FAIL: $*" >&2; exit 1; }
 warn_if_stale_bin() {
   local bin="$1" want got
   want="$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' \
-            "$ROOT_DIR/src/core/config.cppm" 2>/dev/null | head -1)"
+            "$ROOT_DIR/libxlings/src/core/config.cppm" 2>/dev/null | head -1)"
   [[ -n "$want" ]] || return 0
   got="$("$bin" --version 2>/dev/null | head -1 | tr -d '\r')"
   case "$got" in
