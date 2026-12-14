@@ -21,6 +21,8 @@ xlings info cmake --json     # the record package_info
 
 - `--json`: stdout is the command's record, one JSON document (warnings and errors on stderr).
 - Reads the synced index and the home's records. Changes nothing.
+- A dependency the version follows is marked `(follow)`; one that is not marked is bound to the version it was
+  installed with.
 
 ## Refusals
 

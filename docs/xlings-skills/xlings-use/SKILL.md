@@ -43,6 +43,13 @@ xlings use node 22.11.0 -g     # in the shell's SubOS, not the project's
   environment's) `xlings.toml` pins another version, so this one would never
   run here (change it there, then `xlings install`; in a project, or `-g`).
 
+## Bindings
+
+A scope's `xlings.toml` may write `[bindings]` (`"<package>.<dependency>" = "bound" | "follow"`) over
+the recipes' kinds; the project's table is over the environment's, and that over the home's. A program
+starts with the versions it is bound to first on its `PATH`, whatever its caller had or reset. A key that
+names no dependency makes the file unusable and is named.
+
 ## Related
 
 `list`, `install` (a version not here), `profile` (record and restore a set), `subos use` (another environment).
