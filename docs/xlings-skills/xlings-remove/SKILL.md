@@ -25,7 +25,7 @@ xlings remove broken --force -y
 
 - Writes the scope's records and shims; deletes payloads nothing else uses;
   runs the package's uninstall hook. No network.
-- Scope: as install (`-g`, `--subos`, `--all-subos`).
+- Scope: as install (`-g`/`--global`, `--subos`, `--all-subos`).
 
 ## Refusals
 

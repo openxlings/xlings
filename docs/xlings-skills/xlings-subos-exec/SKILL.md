@@ -24,6 +24,10 @@ xlings subos exec work --json -- make
 - Runs the command with the SubOS's shims and home. Its policy (and the
   options, which may only tighten it) decide the network, mounts and grants.
 - `--temp` uses a throwaway SubOS removed afterwards (its audit kept).
+- For this call only, and only tightening the policy: `--proxy <url>` (for `--net proxy`),
+  `--observe <off|basic|standard|full>`, `--fetch <auto|ask|deny>`, `--allow <grant>`, `--mount
+  <host[:inside][:ro|rw]>` and `--publish <host:sandbox>` (repeatable), `--user <name>` (a root: that user);
+  `--no-degrade` refuses to run when anything asked for is missing.
 - `--json` prints the result on standard error when the command ends.
 
 ## Exit status

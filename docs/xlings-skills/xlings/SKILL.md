@@ -59,6 +59,12 @@ change the user asked for: removing a SubOS deletes the user's files.
 | 124 | `subos exec --timeout` ran out |
 | 125 | `subos exec` or `subos use` failed before entering |
 
+## Options of every command
+
+`-y`/`--yes` answers a confirmation, `--agent` selects stable plain-text output, `-v`/`--verbose` adds the
+steps, `-q`/`--quiet` leaves out what is not essential, `--ui-mode cli|tui|auto` picks the frontend for the
+run and `--home <dir>` the home for the run, as `XLINGS_HOME` does.
+
 ## When xlings misbehaves
 
 1. Read the error: its code and the commands under it are the first remedy;

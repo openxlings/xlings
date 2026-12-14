@@ -25,11 +25,19 @@ xlings self config
 - `self config --json`: the record `home_config` on stdout, one JSON document.
 - `doctor` reads; `doctor --fix` repairs derived state (shims, records,
   registrations), never a SubOS's home directory.
+- `doctor` audits payloads and runtime with `--deep`, one package with `--scope <package[@version]>`, one
+  SubOS with `--subos <name>`; `--fix` implies `--deep`, `--dry-run` previews the repairs, `--show-ok` (`--all`,
+  deprecated) lists what is not a defect, `--reset-metadata` discards unreadable metadata.
 - `doctor` reports a version that follows a tool and is left outside its range (`follows`, with the
   `xlings use` that repairs it) and a program of a format no runner can start (`runner`, with the install).
+- `init --home <dir>` initializes a directory and selects it as the user's home; `--force` replaces a home
+  already selected and moves nothing.
+- `update --user` installs into this home even when xlings is a system package's.
+- `log --bundle [file]` writes an operation and its side files in one file, the home's paths and the user's
+  name taken out; `log --subos <name>` selects the latest operation on that SubOS.
 - `update` downloads and installs the newest xlings; it says the index and xlings in one line each, and
   shows its steps under `-v` or when one fails.
-- `clean` deletes caches; `uninstall` removes xlings and, without
+- `clean` deletes caches; `uninstall` (`-y`/`--yes` skips the question) removes xlings and, without
   `--keep-data`, its home.
 - `log` reads the journal of operations under `<home>/logs/`.
 

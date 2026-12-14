@@ -6,7 +6,7 @@ description: Use when installing packages into the active scope (a project's, a 
 # xlings install
 
 Installs packages and what they need. A version becomes active where nothing
-else of that package is active; `-u` makes it active anyway.
+else of that package is active; `-u` (`--use`) makes it active anyway.
 
 ## Examples
 
@@ -35,8 +35,8 @@ confined (Linux), or not at all (`env.isolation_unavailable`).
   `--from <dir>` are read first.
 - Writes the home's store, the scope's records and shims; runs the package's
   install hooks.
-- Scope: the project's inside a project, else the current SubOS; `-g` the
-  global one, `--subos <name>` that SubOS, `--system` the system layer.
+- Scope: the project's inside a project, else the current SubOS; `-g` (`--global`) the
+  shell's SubOS, `--subos <name>` that SubOS, `--system` the system layer.
 
 ## Refusals
 

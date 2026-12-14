@@ -17,7 +17,7 @@ xlings use gcc
 xlings use gcc --all
 xlings use llvm 22 --strict
 xlings use zlib 4 --force     # although a version that follows it would be left outside its range
-xlings use node 22.11.0 -g     # in the shell's SubOS, not the project's
+xlings use node 22.11.0 -g     # in the shell's SubOS (`--global`), not the project's
 ```
 
 ## Reads, writes, network

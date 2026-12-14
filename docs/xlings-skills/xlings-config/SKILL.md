@@ -29,8 +29,12 @@ xlings config --vars                            # its own and its packages', wit
 
 - Writes the home's configuration. No network; a new index is fetched by
   `xlings update`.
-- A recipe added with `--add-xpkg` is installed as `local:<name>`.
-- `--var`, `--prepend-var`, `--unset-var` write the environment's variables (`--subos <n>`, `-g`):
+- A recipe added with `--add-xpkg` is installed as `local:<name>`; `--remove-xpkg <name>` drops one.
+- `--rm-index-repo <name>` and `--rm-archives <dir>` undo `--index-repo` and `--add-archives`.
+- `--runtime <libc@version>` pins the home's default runtime (`glibc@latest` follows the newest installed).
+- `--ui-mode cli|tui|auto`, `--theme <name|path|list>`, `--interactive <bool>` (inline prompts in `tui`) and
+  `--update-notice <bool>` (say when a newer xlings is published) are display settings.
+- `--var`, `--prepend-var`, `--unset-var` write the environment's variables (`--subos <n>`, `-g`/`--global`):
   a value set here wins over the shell's, a package's only fills what is unset, a prepend goes in
   front. Applied by the shim and by `subos use`.
 
