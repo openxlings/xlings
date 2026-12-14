@@ -1,4 +1,4 @@
-export module xlings.core.palette;
+export module xlings.ui.palette;
 
 import std;
 import luban.platform;

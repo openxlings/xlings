@@ -1,4 +1,4 @@
-export module xlings.core.uimode;
+export module xlings.ui.uimode;
 
 import std;
 

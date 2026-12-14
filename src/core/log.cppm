@@ -3,7 +3,7 @@ export module xlings.core.log;
 import std;
 import mcpplibs.mwrap.libc.macros;
 import luban.platform;
-import xlings.core.palette;
+import xlings.ui.palette;
 
 using mcpplibs::mwrap::libc::macros::stderr;
 using mcpplibs::mwrap::libc::macros::stdout;

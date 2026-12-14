@@ -7,7 +7,7 @@ import xlings.core.entry_binary;
 import xlings.core.xself.init;
 import xlings.core.xvm.db;
 import xlings.core.log;
-import xlings.core.glyph;
+import xlings.ui.glyph;
 import luban.platform;
 
 namespace xlings::xself {

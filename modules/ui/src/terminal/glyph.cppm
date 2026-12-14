@@ -1,4 +1,4 @@
-export module xlings.core.glyph;
+export module xlings.ui.glyph;
 
 import std;
 

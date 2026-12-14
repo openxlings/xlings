@@ -1,0 +1,21 @@
+# The event model of a running operation, below everything that does one.
+#
+#   event          what an operation says while it runs: progress, a log line, a fact, a
+#                  problem, a result -- values, not text for a person
+#   event_stream   one stream of them, with the consumers that listen to it and the answers a
+#                  question waits for
+#   capability     one named, typed operation: its parameters, its schema and its execution
+#                  over a stream (the machine interface's unit)
+#   task           a unit of work with a lifetime
+#
+# It imports nothing of xlings: the core, the renderers and the machine interface all stand on it.
+[package]
+namespace = "xlings"
+name      = "runtime"
+version   = "0.1.0"
+
+[targets.runtime]
+kind = "lib"
+
+[dependencies]
+luban.runtime = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }   # the cancellation token

@@ -3,8 +3,8 @@ export module xlings.ui:layout;
 import std;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
-import xlings.core.console;
-import xlings.core.palette;
+import xlings.ui.console;
+import xlings.ui.palette;
 import :theme;
 
 using mcpplibs::mwrap::libc::macros::stdout;
@@ -43,7 +43,7 @@ export namespace xlings::ui::layout {
 // ─── Output mode ───────────────────────────────────────────
 
 // One switch for every writer — ftxui here, raw SGR in `log::` and the
-// sub-OS lines. See `xlings.core.palette`.
+// sub-OS lines. See `xlings.ui.palette`.
 inline void set_plain(bool on)          { palette::set_plain(on); }
 inline auto stdout_is_terminal() -> bool { return palette::stdout_is_terminal(); }
 inline auto colors_enabled() -> bool     { return palette::colors_enabled(); }
@@ -431,7 +431,7 @@ inline auto render_to_string(ftxui::Element doc, int width,
 // Render `doc` at exactly `width` columns and write it to stdout.
 //
 // One sink and one lock, like every other terminal writer -- see
-// xlings.core.console. A panel printed with `std::cout` while a log line went
+// xlings.ui.console. A panel printed with `std::cout` while a log line went
 // out through `stdout` could arrive in the wrong order on Windows, where the
 // two are separately buffered.
 inline void print_doc(ftxui::Element doc, int width) {

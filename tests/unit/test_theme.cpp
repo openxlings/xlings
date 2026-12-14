@@ -10,7 +10,7 @@
 // refactor with no user-visible effect".
 import std;
 import xlings.theme;
-import xlings.core.palette;
+import xlings.ui.palette;
 
 import mcpplibs.mtest;
 import luban.testkit;

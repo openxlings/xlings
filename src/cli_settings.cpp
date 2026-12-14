@@ -26,7 +26,7 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.diag.codes;
-import xlings.core.uimode;
+import xlings.ui.uimode;
 import xlings.theme;
 import xlings.runtime;
 import xlings.ui;
@@ -67,7 +67,7 @@ import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
-import xlings.core.palette;
+import xlings.ui.palette;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;

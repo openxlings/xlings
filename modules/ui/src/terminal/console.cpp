@@ -1,6 +1,6 @@
 // Who is allowed to write to the terminal, and when.
 // See console.cppm for the two failures this exists to prevent.
-module xlings.core.console;
+module xlings.ui.console;
 
 import std;
 

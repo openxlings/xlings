@@ -1,7 +1,7 @@
 import std;
 import xlings.ui;
-import xlings.core.palette;
-import xlings.core.uimode;
+import xlings.ui.palette;
+import xlings.ui.uimode;
 import luban.platform;
 import xlings.core.xim.downloader;
 

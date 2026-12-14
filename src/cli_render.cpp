@@ -25,7 +25,8 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.diag.codes;
-import xlings.core.uimode;
+import xlings.ui.uimode;
+import xlings.core.owner_commands;
 import xlings.theme;
 import xlings.runtime;
 import xlings.ui;
@@ -66,7 +67,7 @@ import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
-import xlings.core.palette;
+import xlings.ui.palette;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -452,7 +453,8 @@ void dispatch_data_event(const DataEvent& e) {
         // line of ours with XLINGS_ENTER_QUIET=1.
         const char* quiet = std::getenv("XLINGS_ENTER_QUIET");
         if (!(quiet && std::string_view(quiet) == "1"))
-            ui::print_subos_entering(json.value("name", ""), json.value("edition", ""));
+            ui::print_subos_entering(json.value("name", ""), json.value("edition", ""),
+                                     owner::command("status", json.value("name", "")));
     }
     else if (e.kind == "subos_already_in") {
         ui::print_subos_already_in(json.value("name", ""));

@@ -1,4 +1,9 @@
-# What the interaction surfaces show, independent of how they draw it.
+# What the interaction surfaces show, independent of how they draw it, and the terminal under them.
+#
+#   terminal  what a terminal is: its palette and background, glyphs, the console's state, the
+#             frontend in speaking (`uimode`). Leaves; nothing of xlings' functions.
+#   render    banners, tables, selectors, progress, panels: values in, a frame out, over ftxui
+#   agent     the plain-text rendering of events for a program that reads them
 #
 #   theme   the colour scheme. Its module imports `std` and the JSON reader
 #           only, so the frontends and core/log can all depend on it without
@@ -23,3 +28,6 @@ kind = "lib"
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 luban.platform = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 xlings.i18n     = { path = "../i18n" }
+xlings.runtime  = { path = "../runtime" }   # the events the agent rendering reads
+compat.ftxui = { version = "7.0.3", features = ["modules"] }   # upstream's own named modules (D25)
+mcpplibs.mwrap.libc = "17.0.0.1"           # the C library's macros (stdout, stderr) for the frames

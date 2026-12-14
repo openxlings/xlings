@@ -2,9 +2,9 @@ export module xlings.core;
 
 export import xlings.core.log;
 export import xlings.core.diag;
-export import xlings.core.uimode;
-export import xlings.core.glyph;
-export import xlings.core.palette;
+export import xlings.ui.uimode;
+export import xlings.ui.glyph;
+export import xlings.ui.palette;
 export import xlings.core.version_order;
 export import xlings.core.utils;
 export import xlings.i18n;

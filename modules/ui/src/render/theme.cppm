@@ -2,8 +2,8 @@ export module xlings.ui:theme;
 
 import std;
 import ftxui;
-import xlings.core.glyph;
-import xlings.core.palette;
+import xlings.ui.glyph;
+import xlings.ui.palette;
 import xlings.theme;
 
 export namespace xlings::ui::theme {
@@ -11,7 +11,7 @@ export namespace xlings::ui::theme {
 using ftxui::Color;
 using ftxui::Decorator;
 
-// The palette and the background detection live in `xlings.core.palette`,
+// The palette and the background detection live in `xlings.ui.palette`,
 // because `log::`, the sub-OS status lines and the y/n prompt write SGR
 // directly and have to draw from the same table — see the rationale there.
 // This is the ftxui-facing adapter over it.
@@ -73,7 +73,7 @@ auto body()      -> Decorator;
 
 // ─── Icons ─────────────────────────────────────────────────
 //
-// The glyph table itself lives in `xlings.core.glyph`, because `self doctor`
+// The glyph table itself lives in `xlings.ui.glyph`, because `self doctor`
 // composes marked labels in core and must draw from the same table — see the
 // rationale there. This is the UI-facing name for it.
 namespace icon {

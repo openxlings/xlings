@@ -3,9 +3,9 @@ module xlings.ui;
 import std;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
-import xlings.core.console;
-import xlings.core.palette;
-import xlings.core.uimode;
+import xlings.ui.console;
+import xlings.ui.palette;
+import xlings.ui.uimode;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 

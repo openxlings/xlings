@@ -7,7 +7,7 @@ import xlings.core.xself.init;   // create_shim, LinkResult
 import xlings.compat.xself;
 
 import xlings.core.config;
-import xlings.core.glyph;
+import xlings.ui.glyph;
 import xlings.runtime;
 import xlings.core.elf_same_source;
 import xlings.core.entry_binary;

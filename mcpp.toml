@@ -5,6 +5,7 @@
 #             it, the steps that bring an older home forward -- and the store
 #             (GC roots, the retained ledger)
 #   i18n      xlings' words over base's luban.i18n
+#   runtime   the event model of a running operation: events, streams, capabilities, tasks
 #   ui        theme and catalogues
 #   subos     -> home: the environment over base's SubOS subsystem (its sandbox implementations,
 #             their selector and the light environment's kit are base's luban.subos)
@@ -18,6 +19,7 @@
 members = [
     "modules/home",
     "modules/i18n",
+    "modules/runtime",
     "modules/ui",
     "modules/subos",
     "tests/support",
@@ -134,6 +136,7 @@ luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "689fa479
 luban.platform = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
+xlings.runtime  = { path = "modules/runtime" }
 ui       = { path = "modules/ui" }
 luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }      # asking before what cannot be undone
