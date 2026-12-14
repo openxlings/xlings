@@ -21,5 +21,5 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "16a069fd8f3ec9280f697b7021fd6af83408a1ce" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "689fa47901af99dc0bac0d1fcd13382ae6407800" }
 xlings.i18n     = { path = "../i18n" }

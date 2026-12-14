@@ -37,8 +37,9 @@ std::size_t passthrough_(std::vector<std::string_view> words) {
 
 UTest CliAgent__TheSheetsAgreeWithTheTreeAndEveryCommandStatesItsEffectAndScope{"CliAgent.TheSheetsAgreeWithTheTreeAndEveryCommandStatesItsEffectAndScope", tag{"area:cli"}, clause{"CLI-AGENT-SKILLS"}, [] {
     const auto app = app_();
+    // Every option is written in its sheet: `options_unnamed` is empty and a new gap is a failure here.
     const auto problems = cl::agent_skills::check(app, xlings::skills::sheets,
-        {.ascii_only = true, .max_lines = 100, .required_annotations = {"effect", "scope"}});
+        {.ascii_only = true, .max_lines = 100, .required_annotations = {"effect", "scope"}, .options_named = true});
     for (const auto& line : problems) expect(false) << line;
 }};
 

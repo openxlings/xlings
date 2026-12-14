@@ -50,7 +50,8 @@ A root is presented in process: no program of another product is started. An
 owner file that names a presenter (`presenter` in `instance.json`) is the
 extension point for views the subsystem does not know: the command a package
 declares with `presents = { <name> = ... }` runs on the instance directory
-instead, and a presenter no installed package declares is refused.
+instead, and a presenter no installed package declares is refused. A root an older luban made names `luban`
+as its presenter; that name is read as the subsystem's own, so such a root keeps being presented.
 
 ## Rollback, export and boot
 

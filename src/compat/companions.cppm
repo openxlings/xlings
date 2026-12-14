@@ -18,6 +18,12 @@ namespace fs = std::filesystem;
 // placed with it, sorted.
 std::vector<std::string> beside_the_entry(const fs::path& bin_dir);
 
+// COMPAT(2026.12.5 -> drop in 2027.4)
+// A root an older luban made names its presenter in its owner file (`"presenter": "luban"`): the program
+// that laid the root out then was the subsystem's own, which this client calls in process. True for that
+// name; the root is presented as one without a presenter of its own.
+bool is_older_presenter(std::string_view name);
+
 // COMPAT(2026.10.13 -> drop in 2027.4)
 // Stage-0 of a machine is the companion `luban-init`; `xlings-init` is its older name, kept for an
 // init whose `::restart:` names it and for a machine that boots `<home>/boot/xlings-init`.

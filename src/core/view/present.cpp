@@ -10,6 +10,7 @@ import luban.subos.service.present;
 import xlings.core.xim.payload;
 import xlings.core.xim.index;
 import xlings.core.semver;
+import xlings.compat.companions;
 
 namespace xlings::view::present {
 
@@ -41,6 +42,8 @@ std::expected<std::string, std::string> presenter_of(const fs::path& home, std::
     if (it == j->end()) return std::string(kOverlay);
     if (!it->is_string() || it->get<std::string>().empty())
         return std::unexpected(std::format("{}: `presenter` is not a presenter's name", file.string()));
+    // A root an older luban made: its presenter was the subsystem's own (design 2026-12-14 D99).
+    if (compat::companions::v2026_12::is_older_presenter(it->get<std::string>())) return std::string(kOverlay);
     return it->get<std::string>();
 }
 

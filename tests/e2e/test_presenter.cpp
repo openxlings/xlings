@@ -110,6 +110,24 @@ E2E Presenter__ARootIsPresentedInProcessAndNoProgramIsStartedForIt{"Presenter.AR
     expect(eq(tk::read_file(box / "content/current"), "1\n"));
 }};
 
+E2E Presenter__ARootAnOlderLubanMadeIsPresentedInProcess{"Presenter.ARootAnOlderLubanMadeIsPresentedInProcess", tag{"area:subos"}, tag{"medium"}, tag{"gap:okb-machine-etc"}, clause{"PRESENT-IN-PROCESS"}, only{mcpplibs::mtest::platform::linux}, [] {
+    auto home = tk::Home::isolated("presenter-older-root");
+    tk::place_entry(home.dir() / "bin" / "xlings");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
+    const auto box = home.dir() / "subos/box";
+    // The owner file as luban up to 2026.12.5 wrote it: it names a presenter, which was the subsystem's
+    // own and which no package declares.
+    tk::write_file(home.dir() / "config/subos/box/instance.json",
+                   R"({"schema": 1, "kind": "rootfs", "presenter": "luban", "owner": "luban"})");
+
+    auto installed = home.xlings({"install", "xim:fixture-tool@1.0.0", "--subos", "box", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(eq(tk::read_file(box / "content/current"), "1\n"));
+    expect(static_cast<bool>(fs::is_symlink(box / "root"))) << installed.transcript();
+    expect(static_cast<bool>(fs::is_directory(box / "rootfs/usr")));
+}};
+
 E2E Presenter__AnOwnerFileOfANewerSchemaIsRefusedNamingTheUpgrade{"Presenter.AnOwnerFileOfANewerSchemaIsRefusedNamingTheUpgrade", tag{"area:subos"}, tag{"medium"}, clause{"SHARED-FORMAT-SCHEMA"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("presenter-schema");
     tk::place_entry(home.dir() / "bin" / "xlings");

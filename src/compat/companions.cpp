@@ -21,6 +21,8 @@ std::vector<std::string> beside_the_entry(const fs::path& bin_dir) {
     return out;
 }
 
+bool is_older_presenter(std::string_view name) { return name == "luban"; }
+
 std::vector<std::pair<std::string, fs::path>> stage0_programs(const fs::path& home, const fs::path& entry) {
     std::error_code ec;
     if (const auto init = home / "bin" / std::string(stage0); fs::exists(init, ec))
