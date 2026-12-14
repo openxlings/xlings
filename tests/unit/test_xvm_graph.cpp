@@ -163,3 +163,18 @@ UTest XvmGraph__WhatIsLeftOutsideItsRangeIsFoundWithTheVersionsThatFit{"XvmGraph
     // A program not active here is not outside anything.
     expect(static_cast<bool>(g::outside(graph, std::vector<g::Node>{{"app", "1.0.0"}}, installed).empty()));
 }};
+
+UTest XvmGraph__AScopesBindingsFlipTheKindOfTheEdgesTheyName{"XvmGraph.AScopesBindingsFlipTheKindOfTheEdgesTheyName", tag{"area:xvm"}, clause{"XVGRAPH-BINDINGS"}, [] {
+    auto graph = graph_of({record("xim:app@1.0.0", {dep("xim:zlib@>=1 <4", "3.1.0", "follow"), dep("xim:tool@>=2", "2.1.0")}),
+                           record("xim:other@2.0.0", {dep("xim:tool@>=2", "2.1.0")})});
+    g::apply_bindings(graph, {{"app.zlib", "bound"}, {"app.tool", "follow"}, {"nobody.tool", "follow"}});
+    expect(fatal(eq(graph.edges.size(), 3u)));
+    expect(eq(graph.edges[0].kind, g::Kind::bound));    // app.zlib written follow, flipped to bound
+    expect(eq(graph.edges[1].kind, g::Kind::follow));   // app.tool written bound, flipped to follow
+    expect(eq(graph.edges[2].kind, g::Kind::bound));    // other.tool: no key names it
+    // The moves then judge as the kinds say.
+    const std::vector<g::Node> active{{"app", "1.0.0"}, {"zlib", "3.1.0"}, {"tool", "2.1.0"}};
+    const std::vector<g::Move> moves{{"tool", "1.0.0", {"1.0.0", "2.1.0"}}};
+    const auto verdict = g::check_use(graph, active, moves);
+    expect(eq(verdict.refusals.size(), 1u));
+}};

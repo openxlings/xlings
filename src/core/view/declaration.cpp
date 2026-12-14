@@ -188,6 +188,25 @@ std::expected<Declaration, std::string> read(const fs::path& file, Declares of) 
             d.settings["runners"] = to_json_(value);
             continue;
         }
+        // How a version that depends on another is bound to it (XT-30): `<package>.<dependency>` to
+        // `bound` or `follow`, over what the package's recipe wrote.
+        if (k == "bindings") {
+            const auto* table = value.as_table();
+            if (!table) return std::unexpected(std::format("{}: [bindings] is a table of dependencies", where_(file, value)));
+            for (auto&& [name, v] : *table) {
+                const auto key = std::string(name.str());
+                const auto dot = key.find('.');
+                if (dot == std::string::npos || dot == 0 || dot + 1 == key.size())
+                    return std::unexpected(std::format(
+                        "{}: '{}' names a dependency as <package>.<dependency>, the package that depends and the one it depends on",
+                        where_(file, v), key));
+                const auto how = v.value<std::string>();
+                if (!v.is_string() || !how || (*how != "bound" && *how != "follow"))
+                    return std::unexpected(std::format("{}: {} is `bound` or `follow`", where_(file, v), key));
+            }
+            d.settings["bindings"] = to_json_(value);
+            continue;
+        }
         // A declared isolation (XT-20): the paths its programs write and read, and whether they have
         // the network; taken by `xlings install`, applied by the dispatch through the kit.
         if (k == "isolation") {

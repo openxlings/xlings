@@ -43,6 +43,10 @@ struct Node {
     bool operator==(const Node&) const = default;
 };
 
+// The scope's `[bindings]` over the edges the recipes wrote: `<package>.<dependency>` to `bound` or
+// `follow` (XT-30). An edge a key does not name keeps its kind.
+void apply_bindings(Graph& graph, const std::map<std::string, std::string>& bindings);
+
 // The edges one payload's resolution record states (nothing for a record that is not one).
 void add_record(Graph& graph, const nlohmann::json& record);
 

@@ -1121,3 +1121,12 @@ XPKG-ENTRY-DEPS
 
 # the doctor reports a version that follows a program while the program is active outside the range it requires, with the use that answers it
 XVGRAPH-DOCTOR
+
+# a scope's `[bindings]` (`<package>.<dependency>` to `bound` or `follow`) is over what a recipe wrote: the edges it names are judged by the kind it gives, the home's, the environment's and the project's over one another in that order; a key or value written wrongly is a file that cannot be used
+XVGRAPH-BINDINGS
+
+# a version a dependent is bound to is a root of the store's collection: removing its name and cleaning leaves the payload the dependent runs on
+XVGRAPH-GC-ROOT
+
+# a program starts with the versions it is bound to first on its PATH, whatever PATH its caller had or reset; a dependency that has libraries (linked) or that the scope has follow is not in it
+XVGRAPH-VIEW

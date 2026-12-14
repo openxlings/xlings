@@ -120,6 +120,10 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
         if (const auto r = json.find("runners"); r != json.end() && r->is_object())
             for (auto it = r->begin(); it != r->end(); ++it)
                 if (it.value().is_string()) projectDeclaredRunners_[it.key()] = it.value().get<std::string>();
+        projectDeclaredBindings_.clear();
+        if (const auto r = json.find("bindings"); r != json.end() && r->is_object())
+            for (auto it = r->begin(); it != r->end(); ++it)
+                if (it.value().is_string()) projectDeclaredBindings_[it.key()] = it.value().get<std::string>();
         projectDeclaration_ = toml;
     } else {
         auto cfg = view::ProjectPlace{dir}.legacy_declaration();
@@ -526,6 +530,22 @@ void Config::load_project_config_() {
     return out;
 }
 
+[[nodiscard]] std::map<std::string, std::string> Config::bindings() {
+    auto& self = instance_();
+    std::map<std::string, std::string> out;
+    const auto take = [&](const nlohmann::json& table) {
+        if (table.is_object())
+            for (auto it = table.begin(); it != table.end(); ++it)
+                if (it.value().is_string()) out[it.key()] = it.value().get<std::string>();
+    };
+    if (const auto r = self.homeDeclared_.find("bindings"); r != self.homeDeclared_.end()) take(*r);
+    if (const auto env = self.environment_layer_())
+        for (const auto& [key, how] : self.environment_declaration_(env->dir).bindings) out[key] = how;
+    if (self.acts_on_project_())
+        for (const auto& [key, how] : self.projectDeclaredBindings_) out[key] = how;
+    return out;
+}
+
 [[nodiscard]] const std::string& Config::project_declaration_error() { return instance_().projectDeclarationError_; }
 
 [[nodiscard]] std::optional<Config::DeclarationError> Config::environment_declaration_error(
@@ -556,6 +576,9 @@ void Config::load_project_config_() {
             if (const auto r = d->settings.find("runners"); r != d->settings.end() && r->is_object())
                 for (auto it = r->begin(); it != r->end(); ++it)
                     if (it.value().is_string()) out.runners[it.key()] = it.value().get<std::string>();
+            if (const auto b = d->settings.find("bindings"); b != d->settings.end() && b->is_object())
+                for (auto it = b->begin(); it != b->end(); ++it)
+                    if (it.value().is_string()) out.bindings[it.key()] = it.value().get<std::string>();
         }
         else
             out.error = d.error();

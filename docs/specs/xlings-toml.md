@@ -3,7 +3,7 @@
 > Status: in force from the release after 2026.12.5.3 for a project's file: `base`, `[workspace]`,
 > xlings' own keys and the `.xlings.json` compatibility (XT-1, XT-2, XT-9 to XT-14, XT-23 to XT-29);
 > for a home environment's (`[workspace]`) and the home's (its settings, XT-3). `[vars]`,
-> `[runners]` and `[isolation]` are applied (XC4, XC7, XC6); a declared isolation starts a program
+> `[runners]`, `[isolation]` and `[bindings]` are applied (XC4, XC7, XC6, XT-30); a declared isolation starts a program
 > through base's light environment kit (`luban.subos.kit`) on Linux and is refused elsewhere
 > (XT-22).
 > In each layer the declaration comes before its selections (XT-5, XT-7, XT-15). Of XT-8, `info`
@@ -121,6 +121,23 @@ read    = ["${home}/Android/Sdk"]
 | XT-20b | A program started from inside an environment starts as it is: the environment adds no second layer | `ENV-LAYER-ONLY` |
 | XT-21 | It only narrows, and takes effect only through `xlings install` (as XT-18) | `ENV-SANDBOX-DECLARED` |
 | XT-22 | When no back end on this machine can enforce it, the program must not start; the diagnostic is `env.isolation_unavailable` with a runnable way out. It must not run unconfined | `ENV-SANDBOX-UNAVAILABLE` |
+
+### `[bindings]`
+
+```toml
+[bindings]
+"editor.git" = "follow"    # the editor runs on the git the scope has active, within the range it asks
+"app.openssl" = "bound"    # the app keeps the openssl it was installed with
+```
+
+A version that depends on another program is `bound` to the version its install resolved, or `follow`s the
+version the scope has active (design 2026-12-14, E2); the recipe writes which, and the scope may write the
+other.
+
+| Clause | Text | Case |
+|---|---|---|
+| XT-30 | A key is `<package>.<dependency>`, the package that depends and the one it depends on, each as the index names it without its index; a value is `bound` or `follow`. The scope's table is over the recipes' kinds for the edges it names, and the project's over its environment's over the home's | `XVGRAPH-BINDINGS` |
+| XT-30a | A key that does not name a dependency, or a value other than the two, is a file that cannot be used (XT-23), with the key named | `XVGRAPH-BINDINGS` |
 
 ### xlings' own keys
 

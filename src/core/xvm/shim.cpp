@@ -27,6 +27,7 @@ import luban.okelf;
 import xlings.core.xself.init;
 import xlings.core.xvm.shim_table;
 import xlings.core.xvm.shim_view;
+import xlings.core.xvm.bound_view;
 import xlings.core.home_config;
 import xlings.core.home_identity;
 import luban.subos.rootfs;
@@ -1650,6 +1651,14 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
                                     active_subos_dir)) {
         report_vanishing_reference_(program_name, *vanishing);
         return 1;
+    }
+
+    // The versions this one is bound to come first on the PATH its program starts with (design
+    // 2026-12-14, E4): the caller's PATH does not decide them.
+    if (const auto view = bound_view(Config::paths().homeDir, payload_root_of_(exe_path), Config::bindings())) {
+        const auto existing = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
+        luban::platform::set_env_variable("PATH", existing.empty() ? view->string()
+                                                                   : view->string() + luban::platform::path_separator() + existing);
     }
 
     // Increment shim depth before exec so child processes see it

@@ -58,6 +58,15 @@ void add_record(Graph& graph, const nlohmann::json& record) {
     }
 }
 
+void apply_bindings(Graph& graph, const std::map<std::string, std::string>& bindings) {
+    if (bindings.empty()) return;
+    for (auto& edge : graph.edges) {
+        const auto key = split_identity(edge.from).first + "." + edge.to;
+        if (const auto it = bindings.find(key); it != bindings.end())
+            edge.kind = it->second == "follow" ? Kind::follow : Kind::bound;
+    }
+}
+
 Graph read(const std::filesystem::path& store) {
     namespace fs = std::filesystem;
     Graph graph;

@@ -31,7 +31,10 @@ std::string archive_(const fs::path& served, std::string_view name, std::string_
     const std::vector<xim::TarEntry> entries{
         {.path = top, .mode = 0755, .directory = true},
         {.path = top + "/bin", .mode = 0755, .directory = true},
-        {.path = top + "/bin/" + std::string(name), .content = std::format("#!/bin/sh\necho {} {}\n", name, version), .mode = 0755}};
+        {.path = top + "/bin/" + std::string(name),
+         // `caller` runs the program `dep` by its name, as a program that depends on another does.
+         .content = name == "caller" ? std::string("#!/bin/sh\nexec dep\n") : std::format("#!/bin/sh\necho {} {}\n", name, version),
+         .mode = 0755}};
     const auto file = served / (top + ".tar.gz");
     fs::create_directories(served);
     auto written = xim::write_tar_gz_entries(file, entries);
@@ -76,6 +79,8 @@ std::unique_ptr<Served> serve_(std::string_view name) {
             [&](const std::string&) { return std::string(", ") + client; });
     // Bound by default: a switch outside the range is said once.
     recipe_(*s, "binder", {"1.0.0"}, "deps = { runtime = { 'dep@>=1 <4' } },");
+    // Runs the program `dep` by its name: the version it is bound to, on its own PATH.
+    recipe_(*s, "caller", {"1.0.0"}, "deps = { runtime = { 'dep@>=1 <4' } },");
     // The platform says ^1, the entry of 2.0.0 says ^2: the entry's deps are the version's.
     recipe_(*s, "versioned", {"1.0.0", "2.0.0"}, "deps = { runtime = { 'dep@^1' } },",
             [&](const std::string& v) { return v == "2.0.0" ? std::string(", ") + client + ", deps = { runtime = { 'dep@^2' } }" : std::string(); });
@@ -155,4 +160,83 @@ E2E VersionGraph__ASwitchLeavingABoundVersionOutsideItsRangeIsToldOnce{"VersionG
     expect(eq(moved.exit_code, 0)) << moved.transcript();
     const auto text = moved.transcript();
     expect(ne(text.find("binder"), std::string::npos) && ne(text.find("still runs on 2.0.0"), std::string::npos)) << text;
+}};
+
+// `[bindings]` of the scope's xlings.toml over what the recipe wrote (XT-30): `binder` binds `dep` as
+// every dependency does, and the home says it follows.
+E2E VersionGraph__AScopeFlipsABindingAndTheSwitchIsRefusedAsForAFollower{"VersionGraph.AScopeFlipsABindingAndTheSwitchIsRefusedAsForAFollower", tag{"area:xvm"}, clause{"XVGRAPH-BINDINGS"}, cap::xlings_bin, [] {
+    auto s = serve_("graph-flip");
+    install_(*s, "fixture:dep@2.0.0");
+    install_(*s, "fixture:dep@4.0.0");
+    install_(*s, "fixture:binder@1.0.0");
+    expect(fatal(eq(s->home.xlings({"use", "dep", "2.0.0"}).exit_code, 0)));
+
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"follow\"\n");
+    const auto refused = s->home.xlings({"use", "dep", "4.0.0"});
+    expect(ne(refused.exit_code, 0)) << refused.transcript();
+    expect(ne(refused.transcript().find("would leave binder 1.0.0 outside the range it requires"), std::string::npos)) << refused.transcript();
+
+    // The other way: a flip back to bound lets the switch through, once told.
+    tk::write_file(s->home.dir() / "xlings.toml", "[bindings]\n\"binder.dep\" = \"bound\"\n");
+    const auto moved = s->home.xlings({"use", "dep", "4.0.0"});
+    expect(eq(moved.exit_code, 0)) << moved.transcript();
+}};
+
+// A binding the file words wrongly is a file that cannot be used, named with its fix (XT-23).
+E2E VersionGraph__ABindingWrittenWronglyIsNamed{"VersionGraph.ABindingWrittenWronglyIsNamed", tag{"area:xvm"}, clause{"XVGRAPH-BINDINGS"}, cap::xlings_bin, [] {
+    auto s = serve_("graph-flip-bad");
+    for (const auto& [text, said] : std::vector<std::pair<std::string, std::string>>{
+             {"[bindings]\n\"binder.dep\" = \"linked\"\n", "`bound` or `follow`"},
+             {"[bindings]\nbinder = \"follow\"\n", "<package>.<dependency>"}}) {
+        tk::write_file(s->home.dir() / "xlings.toml", text);
+        const auto r = s->home.xlings({"use", "dep"});
+        expect(ne(r.transcript().find(said), std::string::npos)) << text << "\n" << r.transcript();
+    }
+}};
+
+// A version a dependent is bound to is a root of the store's collection: removing its name and
+// cleaning leaves the payload the dependent runs on (design 2026-12-14, E2).
+E2E VersionGraph__AVersionADependentIsBoundToSurvivesRemovalAndTheCollection{"VersionGraph.AVersionADependentIsBoundToSurvivesRemovalAndTheCollection", tag{"area:xvm"}, clause{"XVGRAPH-GC-ROOT"}, cap::xlings_bin, [] {
+    auto s = serve_("graph-gc-root");
+    install_(*s, "fixture:dep@2.0.0");
+    install_(*s, "fixture:binder@1.0.0");
+    install_(*s, "fixture:dep@4.0.0");
+    expect(fatal(eq(s->home.xlings({"use", "dep", "4.0.0"}).exit_code, 0)));
+    const auto payload = s->home.dir() / "data" / "xpkgs" / "fixture-x-dep" / "2.0.0";
+    expect(fatal(static_cast<bool>(fs::exists(payload))));
+
+    const auto removed = s->home.xlings({"remove", "fixture:dep@2.0.0", "-y"});
+    const auto cleaned = s->home.xlings({"self", "clean"});
+    expect(eq(cleaned.exit_code, 0)) << cleaned.transcript();
+    expect(static_cast<bool>(fs::exists(payload))) << "the payload binder runs on was collected\n" << removed.transcript() << cleaned.transcript();
+}};
+
+// The version a program is bound to is on its PATH, in front of what the caller had and whatever the
+// caller reset (design 2026-12-14, E4): `caller` runs `dep`, which is 4.0.0 for the scope and 2.0.0 for it.
+E2E VersionGraph__AProgramRunsOnTheVersionItIsBoundToWhateverPathTheCallerHas{"VersionGraph.AProgramRunsOnTheVersionItIsBoundToWhateverPathTheCallerHas", tag{"area:xvm"}, clause{"XVGRAPH-VIEW"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    auto s = serve_("graph-view");
+    install_(*s, "fixture:dep@2.0.0");
+    install_(*s, "fixture:caller@1.0.0");
+    install_(*s, "fixture:dep@4.0.0");
+    expect(fatal(eq(s->home.xlings({"use", "dep", "4.0.0"}).exit_code, 0)));
+    const auto shim = s->home.dir() / "subos" / "default" / "bin" / "caller";
+    expect(fatal(static_cast<bool>(fs::exists(shim))));
+    const auto run = [&](const std::string& path) {
+        tk::RunOptions o;
+        o.argv = {shim.string()};
+        o.env = s->home.env();
+        o.env["PATH"] = path;
+        o.cwd = s->home.root();
+        return tk::run(o);
+    };
+    // The scope's dep is 4.0.0 and is first on the PATH the shim is given; the version bound is 2.0.0.
+    const auto inherited = run(s->home.dir().string() + "/subos/default/bin:" + std::string(std::getenv("PATH") ? std::getenv("PATH") : "/usr/bin:/bin"));
+    expect(eq(inherited.exit_code, 0)) << inherited.transcript();
+    expect(eq(inherited.out, "dep 2.0.0\n")) << inherited.transcript();
+    // A PATH reset to the system's finds the same version: it is not the caller's to decide.
+    const auto reset = run("/usr/bin:/bin");
+    expect(eq(reset.out, "dep 2.0.0\n")) << reset.transcript();
+    // And the scope itself has 4.0.0.
+    const auto direct = s->home.xlings({"use", "dep"});
+    expect(ne(direct.transcript().find("4.0.0"), std::string::npos)) << direct.transcript();
 }};
