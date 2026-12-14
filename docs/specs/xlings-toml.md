@@ -5,7 +5,8 @@
 > layers in `scope` (`view::resolve`, `view::chain`, a project's places in `view::ProjectPlace`, which
 > XT-4's lint holds every other unit to; a home environment's places are `luban.subos.home_view`'s), the
 > variables in `envs`, the declared boundary in `isolation`. The state files are still opened by the
-> configuration that reads them for the scope. The tables every SubOS shares (`[dependencies]`, `[envs]`,
+> configuration that reads them for the scope. A project's SubOSes beside one another (XT-40 to XT-47) are read in
+> `declaration:compose`. The tables every SubOS shares (`[dependencies]`, `[envs]`,
 > `[runners]`, `[policy]`, `[bindings]`) are also the "declaration" chapter of opensubos; this file adds the
 > tables that are xlings' own and the mapping from a project's `.xlings.json`.
 
