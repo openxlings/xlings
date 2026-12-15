@@ -176,8 +176,10 @@ std::optional<Outcome> on_first_command() {
         const auto home = Config::paths().homeDir;
         if (last.empty()) {
             // Nothing to upgrade from (a home `self init` just made): this
-            // version is where the record starts.
+            // version is where the record starts. The record is in the home
+            // config, so the shim records' basis is refreshed after it.
             (void)Config::record_upgrade({{"to", now}, {"at", now_utc()}});
+            (void)sync_shim_tables();
             return std::nullopt;
         }
         Outcome out{.from = last, .to = now, .firstRecord = firstRecord};
@@ -243,6 +245,7 @@ std::optional<Outcome> on_first_command() {
         entry["layout"] = xlings::home::format::kLayout;
         if (firstRecord) entry["first_record"] = true;
         (void)Config::record_upgrade(entry);
+        (void)sync_shim_tables();
         try {
             fs::create_directories(home / "logs");
             std::ofstream(home / "logs" / "upgrade.ndjson", std::ios::app) << entry.dump() << '\n';
