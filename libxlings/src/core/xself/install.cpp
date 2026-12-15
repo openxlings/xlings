@@ -246,17 +246,37 @@ fs::path default_home() {
     return fs::path(luban::platform::get_home_dir()) / ".xlings";
 }
 
+void copy_file_replacing_(const fs::path& from, const fs::path& to, std::error_code& ec) {
+    // copy_file(overwrite_existing) fchmods an existing destination; openkal's Windows libc
+    // has no fchmod, so replace the file instead of overwriting it in place.
+    fs::remove(to, ec);
+    ec.clear();
+    fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
+}
+
+void copy_tree_replacing_(const fs::path& src, const fs::path& dst, std::error_code& ec) {
+    fs::create_directories(dst, ec);
+    if (ec) return;
+    for (auto& entry : luban::platform::dir_entries(src)) {
+        auto target = dst / entry.path().filename();
+        if (entry.is_directory()) {
+            copy_tree_replacing_(entry.path(), target, ec);
+        } else {
+            copy_file_replacing_(entry.path(), target, ec);
+        }
+        if (ec) return;
+    }
+}
+
 void copy_directory_contents(const fs::path& src, const fs::path& dst) {
     std::error_code ec;
     fs::create_directories(dst, ec);
     for (auto& entry : luban::platform::dir_entries(src)) {
         auto target = dst / entry.path().filename();
         if (entry.is_directory()) {
-            fs::copy(entry.path(), target,
-                     fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            copy_tree_replacing_(entry.path(), target, ec);
         } else {
-            fs::copy_file(entry.path(), target,
-                          fs::copy_options::overwrite_existing, ec);
+            copy_file_replacing_(entry.path(), target, ec);
         }
         if (ec) {
             log::error("[xlings:self] copy failed: {} -> {} ({})",
@@ -629,7 +649,7 @@ int cmd_install(EventStream& stream) {
     if (!installedVersion.empty()) {
         std::println("  existing: v{} -> {}", installedVersion, existingPath.string());
     }
-    std::println("  install:  v{} -> {}", pkgVersion, targetHome.string());
+    std::println("  install:  v{} -> {}", pkgVersion, utils::native_path_string(targetHome));
 
     // An explicit XLINGS_HOME that this command is NOT going to honour.
     //
@@ -652,7 +672,7 @@ int cmd_install(EventStream& stream) {
         !envHome.empty() && !same_dir_(envHome, targetHome)) {
         log::error("[xlings:self] XLINGS_HOME and the install target disagree");
         log::error("  XLINGS_HOME: {}", envHome.string());
-        log::error("  would write: {}", targetHome.string());
+        log::error("  would write: {}", utils::native_path_string(targetHome));
         log::error("  refusing, because the rest of xlings isolates by "
                    "XLINGS_HOME and this command would not have");
         log::error("  hint: to install into XLINGS_HOME, run it from outside "
@@ -908,11 +928,12 @@ int cmd_install(EventStream& stream) {
         const auto ownStore = srcDir / "data" / "xpkgs" / "xim-x-xlings";
         if (fs::is_directory(ownStore, ec)) {
             const auto targetStore = targetHome / "data" / "xpkgs" / "xim-x-xlings";
-            const bool same = fs::equivalent(ownStore, targetStore, ec);
+            const bool same = same_dir_(ownStore, targetStore);
             ec.clear();
             if (!same) {
                 fs::create_directories(targetStore.parent_path(), ec);
-                fs::copy(ownStore, targetStore, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+                ec.clear();
+                copy_tree_replacing_(ownStore, targetStore, ec);
                 if (ec) {
                     log::error("[xlings:self] copy failed: {} -> {} ({})", ownStore.string(), targetStore.string(), ec.message());
                     ec.clear();
@@ -952,8 +973,7 @@ int cmd_install(EventStream& stream) {
         for (const auto& name : { "mono.json", "high-contrast.json" }) {
             const auto from = srcDir / "config" / "themes" / name;
             if (!fs::exists(from, tec)) continue;
-            fs::copy_file(from, targetHome / "config" / "themes" / name,
-                          fs::copy_options::overwrite_existing, tec);
+            copy_file_replacing_(from, targetHome / "config" / "themes" / name, tec);
             if (tec) {
                 log::warn("[xlings:self] could not refresh the shipped theme "
                           "{}: {}", name, tec.message());
@@ -987,7 +1007,7 @@ int cmd_install(EventStream& stream) {
     if (home::describe(targetHome, home::Source::Env).user_owned())
         luban::subos::door::give_to_invoker(targetHome);
 
-    std::println("\n[xlings:self] install: {} ({}) - ok", targetHome.string(), pkgVersion);
+    std::println("\n[xlings:self] install: {} ({}) - ok", utils::native_path_string(targetHome), pkgVersion);
     std::println("");
     std::println("  run 'xlings -h' to get started");
     if (luban::platform::on_posix()) std::println("  restart shell or: source ~/.bashrc");

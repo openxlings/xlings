@@ -2,6 +2,7 @@ export module xlings.core.xself.shell_profile;
 
 import std;
 import luban.platform;
+import xlings.core.utils;
 
 // Which shell startup files `self install` hooks, and how.
 //
@@ -165,7 +166,7 @@ inline std::string powershell_snippet(const fs::path& profileScript) {
     // this, a home under C:\Users\o'brien closes the literal early and leaves
     // a syntactically broken profile that fails on every subsequent shell.
     std::string quoted;
-    for (char c : profileScript.string()) {
+    for (char c : utils::native_path_string(profileScript)) {
         quoted += c;
         if (c == '\'') quoted += '\'';
     }

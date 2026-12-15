@@ -20,6 +20,10 @@ export namespace xlings::utils {
 // empty value while fish's `set -q` does not.
 [[nodiscard]] bool env_is_set(const std::string& name);
 
+// A path as the system shows it: Windows separates with '\' even from an image, whose
+// std::filesystem keeps '/'.
+[[nodiscard]] std::string native_path_string(const std::filesystem::path& path);
+
 [[nodiscard]] std::string strip_ansi(const std::string& str);
 
 [[nodiscard]] std::string trim_string(const std::string& str);

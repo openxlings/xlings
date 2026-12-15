@@ -40,6 +40,15 @@ std::optional<std::string> env_lookup_(std::string_view name) {
     return env_lookup_(name);
 }
 
+[[nodiscard]] std::string native_path_string(const std::filesystem::path& path) {
+    auto text = path.string();
+    if (luban::platform::on_windows()) {
+        for (char& c : text)
+            if (c == '/') c = '\\';
+    }
+    return text;
+}
+
 [[nodiscard]] std::string strip_ansi(const std::string& str) {
     std::string cleaned;
     cleaned.reserve(str.size());

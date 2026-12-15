@@ -3,6 +3,7 @@ module xlings.core.xself.config;
 import std;
 import xlings.core.config;
 import xlings.core.view.scope;
+import xlings.core.utils;
 import xlings.ui.uimode;
 import nlohmann.json;
 import xlings.runtime;
@@ -16,18 +17,21 @@ int cmd_config(EventStream& stream) {
     auto addField = [&](const std::string& label, const std::string& value, bool hl = false) {
         fieldsJson.push_back({{"label", label}, {"value", value}, {"highlight", hl}});
     };
-    addField("XLINGS_HOME", p.homeDir.string());
+    const auto shownPath = [](const std::filesystem::path& path) {
+        return utils::native_path_string(path);
+    };
+    addField("XLINGS_HOME", shownPath(p.homeDir));
     // The selection (SPEC-010): reported here and by doctor, never repeated
     // on ordinary commands. The locator path is data, so it is not translated.
     if (p.rawHomeDir != p.homeDir)
-        addField("home.json", Config::home_locator_path(p.rawHomeDir).string());
-    if (!p.previousHome.empty()) addField("previous home", p.previousHome.string());
-    addField("XLINGS_DATA", p.dataDir.string());
-    addField("XLINGS_SUBOS", p.subosDir.string());
+        addField("home.json", shownPath(Config::home_locator_path(p.rawHomeDir)));
+    if (!p.previousHome.empty()) addField("previous home", shownPath(p.previousHome));
+    addField("XLINGS_DATA", shownPath(p.dataDir));
+    addField("XLINGS_SUBOS", shownPath(p.subosDir));
     // The home's declaration (XT-3): the settings it names come before what `config` writes. A
     // file name, data like the rows above.
     if (std::error_code ec; std::filesystem::is_regular_file(view::home_declaration(p.homeDir), ec))
-        addField("xlings.toml", view::home_declaration(p.homeDir).string());
+        addField("xlings.toml", shownPath(view::home_declaration(p.homeDir)));
     // Labels go through `tr`; the values do not. A path, a version and a
     // package name are data, and translating data is how a copied command
     // stops working.
@@ -37,7 +41,7 @@ int cmd_config(EventStream& stream) {
     const auto L = [](std::string_view key) { return std::string(i18n::tr(key)); };
 
     addField(L("config.active_subos"), p.activeSubos, true);
-    addField(L("config.bin"), p.binDir.string());
+    addField(L("config.bin"), shownPath(p.binDir));
 
     // EVERY row shows the EFFECTIVE value, and says when it was not chosen.
     //
@@ -73,7 +77,7 @@ int cmd_config(EventStream& stream) {
                  ? std::string(*Config::tui_interactive() ? "true" : "false")
                  : std::format("false ({})", i18n::tr("config.default_marker")));
 
-    for (const auto& dir : Config::archives()) addField(L("config.archives"), dir.string());
+    for (const auto& dir : Config::archives()) addField(L("config.archives"), shownPath(dir));
 
     auto& repos = Config::global_index_repos();
     for (auto& repo : repos) {
@@ -81,7 +85,7 @@ int cmd_config(EventStream& stream) {
     }
 
     if (Config::has_project_config()) {
-        addField(L("config.project_data"), Config::project_data_dir().string());
+        addField(L("config.project_data"), shownPath(Config::project_data_dir()));
         auto& projectRepos = Config::project_index_repos();
         for (auto& repo : projectRepos) {
             addField(L("config.project_repo"), repo.name + " : " + repo.url);
@@ -89,18 +93,18 @@ int cmd_config(EventStream& stream) {
     }
 
     // The record (interface-ndjson-v1 §7): the same settings by key, the panel rendered beside it.
-    nlohmann::json record{{"home", p.homeDir.string()}, {"data", p.dataDir.string()},
-                          {"subos_dir", p.subosDir.string()}, {"active_subos", p.activeSubos},
-                          {"bin", p.binDir.string()}, {"mirror", mirror}, {"lang", lang},
+    nlohmann::json record{{"home", shownPath(p.homeDir)}, {"data", shownPath(p.dataDir)},
+                          {"subos_dir", shownPath(p.subosDir)}, {"active_subos", p.activeSubos},
+                          {"bin", shownPath(p.binDir)}, {"mirror", mirror}, {"lang", lang},
                           {"effective_lang", std::string(effectiveLang)},
                           {"ui_mode", std::string(ui::to_string(ui::current_mode()))},
                           {"theme", Config::theme()}, {"index_repos", nlohmann::json::array()},
                           {"archives", nlohmann::json::array()}};
     if (Config::tui_interactive()) record["interactive"] = *Config::tui_interactive();
-    for (const auto& dir : Config::archives()) record["archives"].push_back(dir.string());
+    for (const auto& dir : Config::archives()) record["archives"].push_back(shownPath(dir));
     for (const auto& repo : repos) record["index_repos"].push_back({{"name", repo.name}, {"url", repo.url}});
     if (Config::has_project_config()) {
-        record["project_data"] = Config::project_data_dir().string();
+        record["project_data"] = shownPath(Config::project_data_dir());
         record["project_index_repos"] = nlohmann::json::array();
         for (const auto& repo : Config::project_index_repos())
             record["project_index_repos"].push_back({{"name", repo.name}, {"url", repo.url}});
