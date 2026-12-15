@@ -15,6 +15,11 @@ version   = "0.1.0"
 kind = "bin"
 main = "src/main.cpp"
 
+# The UTF-8 activeCodePage and long-path manifest every Windows entry carries (mcpp#693).
+[resources]
+files = ["res/door.rc"]
+extra-inputs = ["res/door.exe.manifest"]
+
 [toolchain]
 default = "gcc@16.1.0"
 macos   = "llvm@23.1.3"

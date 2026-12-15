@@ -1,0 +1,4 @@
+// Windows resource script for xlings-door.exe: the UTF-8 activeCodePage and
+// long-path manifest the entry shares with the image (mcpp#693).
+// 1 is CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 is RT_MANIFEST.
+1 24 "door.exe.manifest"
