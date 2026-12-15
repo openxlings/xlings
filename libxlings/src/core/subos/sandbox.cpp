@@ -473,7 +473,7 @@ std::map<std::string, std::string> broker_env_(std::map<std::string, std::string
 // paths. A static release binary needs neither.
 std::vector<luban::subos::spec::MountOp> self_exe_mounts_() {
     std::vector<luban::subos::spec::MountOp> out;
-    if constexpr (!luban::platform::is_linux) return out;
+    if (!luban::platform::on_linux()) return out;
     std::error_code ec;
     auto exe = fs::read_symlink("/proc/self/exe", ec);
     if (ec) return out;
@@ -594,7 +594,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     // A session that outlives its shell needs a session host (design §16,
     // part 3 §6.3): Linux and macOS. On Windows the entry below is an
     // interactive shell, the opposite of detached, and waits for input.
-    if (luban::platform::is_windows && opts.detached) {
+    if (luban::platform::on_windows() && opts.detached) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::InvalidInput,
             .message = "a detached session (subos start) needs a session host: Linux or macOS",
@@ -619,7 +619,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     auto subos_dir = luban::subos::HomeView{p.homeDir}.instance(name);
     auto storage = read_storage_mode_(subos_dir);
 
-    auto user = utils::get_env_or_default(luban::platform::is_windows ? "USERNAME" : "USER");
+    auto user = utils::get_env_or_default(luban::platform::on_windows() ? "USERNAME" : "USER");
     if (user.empty()) user = "user";
 
     fs::path image_mountpoint;
@@ -629,9 +629,9 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         fs::create_directories(subos_dir / "home" / user);
         fs::create_directories(subos_dir / "tmp");
     }
-    if constexpr (luban::platform::is_posix)
-        if (storage == StorageMode::Shared) write_sandbox_rc_(subos_dir / "home" / user);
-    if constexpr (luban::platform::is_windows) {
+    if (luban::platform::on_posix() && storage == StorageMode::Shared)
+        write_sandbox_rc_(subos_dir / "home" / user);
+    if (luban::platform::on_windows()) {
         fs::create_directories(subos_dir / "home" / user / "AppData" / "Roaming");
         fs::create_directories(subos_dir / "home" / user / "AppData" / "Local");
     }
@@ -651,7 +651,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
     const bool rootfs = *kind == luban::subos::roles::Kind::Rootfs;
     auto preset = opts.preset;
     if (rootfs) {
-        if constexpr (!luban::platform::is_linux) {
+        if (!luban::platform::on_linux()) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::InvalidInput,
                 .message = "a rootfs SubOS is entered as a Linux root; this host is not Linux",
@@ -720,12 +720,12 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             request.gpu_absent = devices.error();
         }
     }
-    if constexpr (luban::platform::is_posix) request.interactive = luban::platform::stdin_is_terminal();
+    if (luban::platform::on_posix()) request.interactive = luban::platform::stdin_is_terminal();
     if (!cmd.empty()) request.argv = {request.shell, "-c", cmd};
     else if (!opts.argv.empty()) request.argv = opts.argv;
     request.publish = opts.publish;
     request.persist = luban::subos::spec::persist_from_string(opts.persist).value_or(luban::subos::spec::Persist::All);
-    if constexpr (luban::platform::is_linux) {
+    if (luban::platform::on_linux()) {
         // Keeping less than everything is an overlay, which bwrap has from
         // 0.10 (a distribution's may be older: Ubuntu 24.04 ships 0.9). It
         // is a package (T1): brought before the session, as making a root does.
@@ -845,7 +845,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
 
     // Under a supervisor wherever there is a session host (Linux, macOS):
     // join, --timeout, exit codes and the audit are the same (part 3 §6.3).
-    if constexpr (luban::platform::is_posix) {
+    if (luban::platform::on_posix()) {
         // image/tmpfs storage requires bwrap (mount namespace needed)
         if (storage != StorageMode::Shared && preferred_backend == "proot") {
             stream.emit(ErrorEvent{
@@ -1402,7 +1402,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     nlohmann::json report;
     report["platform"] = std::string(luban::subos::caps::platform_name());
     std::vector<luban::subos::caps::Backend> candidates;
-    if constexpr (luban::platform::is_linux) {
+    if (luban::platform::on_linux()) {
         report["sysctl"] = {
             {"kernel.apparmor_restrict_unprivileged_userns",
              read_sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")},
@@ -1524,15 +1524,15 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     if (ok || !fix) {
         if (!ok && !json)
             std::println(std::cout, "\n  fix: xlings self doctor --isolation --fix   {}",
-                         luban::platform::is_windows ? "(once, administrator: WSL from the index and the Virtual Machine Platform)"
+                         luban::platform::on_windows() ? "(once, administrator: WSL from the index and the Virtual Machine Platform)"
                                               : "(one sudo: a root-owned bwrap with a narrow AppArmor profile)");
         return ok ? 0 : 1;
     }
 
-    if constexpr (luban::platform::is_linux) {
+    if (luban::platform::on_linux()) {
         return repair_isolation_(home, ports, candidates, yes, stream,
                                  "install the root-owned bwrap and its AppArmor profile?");
-    } else if constexpr (luban::platform::is_windows) {
+    } else if (luban::platform::on_windows()) {
         return repair_wsl_(home, yes, stream);
     } else {
         (void)yes;
@@ -1544,7 +1544,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
 }
 
 int prepare_carrier_host(bool yes, EventStream& stream) {
-    if constexpr (!luban::platform::is_windows) return 1;
+    if (!luban::platform::on_windows()) return 1;
     const auto home = subos::home_view();
     const auto* wsl = luban::subos::carrier::find("wsl2");
     if (wsl && wsl->probe(home).supported) return 0;
@@ -1572,7 +1572,7 @@ std::vector<luban::subos::caps::Backend> root_candidates_(const luban::subos::Ho
 }  // namespace
 
 std::expected<void, std::string> root_host_ready(EventStream& stream) {
-    if constexpr (!luban::platform::is_linux) return std::unexpected("a root needs Linux namespaces");
+    if (!luban::platform::on_linux()) return std::unexpected("a root needs Linux namespaces");
     if (luban::subos::door::user_ids().euid == 0) return {};
     const auto candidates = root_candidates_(subos::home_view(), subos::make_ports(stream), stream);
     if (std::ranges::any_of(candidates, [](const luban::subos::caps::Backend& b) { return b.usable; })) return {};
@@ -1582,7 +1582,7 @@ std::expected<void, std::string> root_host_ready(EventStream& stream) {
 }
 
 int prepare_root_host(bool yes, EventStream& stream) {
-    if constexpr (!luban::platform::is_linux) return 0;   // a root elsewhere is refused where it is made
+    if (!luban::platform::on_linux()) return 0;   // a root elsewhere is refused where it is made
     // root is not who the restriction is for (unprivileged user namespaces).
     if (luban::subos::door::user_ids().euid == 0) return 0;
     const auto home = subos::home_view();
