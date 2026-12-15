@@ -29,6 +29,6 @@ linkage = "static"
 
 [dependencies]
 mcpplibs.os         = "0.4.14"
-luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
-luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
-luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
+luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "12e1c3139f87f8264aac73468ae2e15220317cf3" }
+luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "12e1c3139f87f8264aac73468ae2e15220317cf3" }
+luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "12e1c3139f87f8264aac73468ae2e15220317cf3" }
