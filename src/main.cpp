@@ -72,7 +72,7 @@ int main(int argc, char* argv[]) {
     // fixes the environment at start.
     std::optional<std::filesystem::path> carriedStaging;
     std::string carriedVersion;
-    if (argc >= 4 && std::string_view(argv[1]) == "__entry-home") {
+    if (argc >= 3 && std::string_view(argv[1]) == "__entry-home") {
         xlings::Config::override_home(argv[2]);
         for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
         argc -= 2;
