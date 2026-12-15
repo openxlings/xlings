@@ -87,7 +87,7 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
     if (name.empty() || into.empty()) { usageError("usage: xlings subos __export-home <name> --into <dir> [--linked]"); return 2; }
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
     if (!role_allows_(luban::subos::roles::Op::Export, name, stream)) return 1;
-    if constexpr (!luban::platform::is_linux) {
+    if (!luban::platform::on_linux()) {
         error_(stream, "exporting a root needs Linux", "export it on a Linux machine");
         return 1;
     }

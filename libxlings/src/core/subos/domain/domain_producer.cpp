@@ -343,7 +343,7 @@ std::expected<void, std::string> prepare(const Domain& domain, const fs::path& e
 std::expected<std::vector<std::string>, std::string> command(const Domain& domain,
     std::span<const std::string> arguments, std::optional<OutputBinding> output,
     const domain_producer_source::Facade* source, bool runtime) {
-    if constexpr (!luban::platform::is_linux) return std::unexpected("prefix-domain production requires Linux user namespaces");
+    if (!luban::platform::on_linux()) return std::unexpected("prefix-domain production requires Linux user namespaces");
     auto checked = prefix_domain::parse(prefix_domain::serialize(domain), domain.ownerHome);
     if (!checked) return std::unexpected(checked.error());
     if (!domain.privateHome) return std::unexpected("namespace producer requires an owner-private domain");

@@ -1,6 +1,6 @@
 # 版本拓扑与原生入口：xlings 以 ok 镜像发布的收敛方案（补充五）
 
-- 日期：2026-12-14。状态：E1 到 E7、E10 到 E12、E14 已采纳；E8、E9（改为进程内运行镜像）、E15 待 review；E13（自有的 ELF 读写模块 okelf）已采纳并已实现；验证项 V40 到 V49 见 §6。
+- 日期：2026-12-14。状态：E1 到 E15 已采纳并已实现（E8、E9 按补充六 D100 实施，N1 到 N3 与两种发布形态见 `2026-12-14-subos-service-and-layering-design.md` §5.10；E13 自有的 ELF 读写模块 okelf，E15 见 C1）；验证项 V40 到 V49 见 §6。
 - 范围：xlings 本轮以原生 ok 镜像发布，PR #768 带发布版本号，按发布标准推进（E14）；版本拓扑（XVGraph）与依赖的
   绑定；xpkg 规范与 libxpkg 的配合改动；xim-pkgindex 的文档在 libxpkg 发布之后更新。luban 本轮以配合为主
   （D89 的边界不变）。

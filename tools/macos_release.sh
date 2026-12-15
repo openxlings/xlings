@@ -289,8 +289,7 @@ else
   fi
 fi
 
-cleanup
-trap - EXIT
+[[ -n "$TEST_DATA" && -d "$TEST_DATA" ]] && rm -rf "$TEST_DATA"
 
 # ── 4g. No index cache: it records this machine's absolute paths ─
 #

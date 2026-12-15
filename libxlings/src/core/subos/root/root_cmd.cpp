@@ -209,7 +209,7 @@ std::expected<void, std::string> preflight_domain_at_creation_(std::string_view 
     std::string_view domain, std::string_view fromSpec) {
     if (domain.empty()) return {};
     if (!rootfs) return std::unexpected("--domain requires --rootfs");
-    if constexpr (!luban::platform::is_linux) return std::unexpected("prefix-domain root producers require Linux namespaces");
+    if (!luban::platform::on_linux()) return std::unexpected("prefix-domain root producers require Linux namespaces");
     auto selected = xlings::home::prefix_domain::resolve(home_dir_(), fs::path(domain));
     if (!selected) return std::unexpected(selected.error());
     if (selected->privateHome) {
@@ -299,7 +299,7 @@ int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageEr
     if (argc != 4 || std::string_view(argv[3]).starts_with("-")) {
         usageError("usage: xlings subos __domain-check <home>"); return 2;
     }
-    if constexpr (!luban::platform::is_linux) { error_(stream, "a private domain needs Linux namespaces"); return 1; }
+    if (!luban::platform::on_linux()) { error_(stream, "a private domain needs Linux namespaces"); return 1; }
     auto selected = xlings::home::prefix_domain::resolve(home_dir_(), fs::path(argv[3]));
     if (!selected) { error_(stream, selected.error()); return 1; }
     if (!selected->privateHome) {

@@ -203,7 +203,7 @@ std::expected<fs::path, std::string> linux_xlings(const fs::path& home) {
         if (!fs::is_regular_file(named, ec)) return std::unexpected(std::string(named) + " is not a file");
         return fs::path(named);
     }
-    if constexpr (luban::platform::is_linux) return luban::platform::get_executable_path();
+    if (luban::platform::on_linux()) return luban::platform::get_executable_path();
     return download_linux_build(home);
 }
 
