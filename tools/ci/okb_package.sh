@@ -42,7 +42,7 @@ s = open(p).read()
 old = 'exec "$runner" "$image" "$@"'
 new = """door="$top/libexec/xlings/$os-$arch/xlings-door"
 [ -x "$door" ] || door="$door.exe"
-if [ -x "$door" ]; then exec "$door" __entry-run "$top/bin/xlings" "$image" "$@"; fi
+if [ -x "$door" ]; then exec "$door" --argv0="$0" -- "$image" "$@"; fi
 exec "$runner" --argv0="$0" "$image" "$@" """
 new = new.rstrip(" ")
 assert old in s, "launcher line"
