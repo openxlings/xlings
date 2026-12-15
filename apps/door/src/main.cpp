@@ -403,6 +403,29 @@ int exec_loader(const std::string& self, const fs::path& home, const std::string
     }
 }
 
+// A package launcher names the program a person started and the image it runs: the image's
+// identity (loader and argv[0]) is that entry program, not this runner.
+int run_launcher_image(const char* program, const char* image, int nargs, char** args) {
+    const std::string programName = program ? program : "xlings";
+    std::error_code ec;
+    auto loaderPath = fs::canonical(programName, ec);
+    if (ec || loaderPath.empty()) loaderPath = fs::absolute(programName, ec);
+    if (ec || loaderPath.empty()) loaderPath = programName;
+    const auto loader = loaderPath.string();
+    okrun_options options{};
+    options.loader = loader.c_str();
+    std::vector<const char*> start;
+    start.reserve(1 + static_cast<std::size_t>(nargs));
+    start.push_back(programName.c_str());
+    for (int i = 0; i < nargs; ++i) start.push_back(args[i]);
+    char why[512] = {};
+    if (int rc = okrun_run_file(image, static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
+        std::println(std::cerr, "xlings: {}", why);
+        return rc;
+    }
+    return 0;
+}
+
 // The okrun role for an ok record: the program's start arguments carry the home, and the
 // environment is this process's (apply_env ran before the start).
 int run_entry_loader(const char* home, const char* argv0, const char* image, int nargs, char** args) {
@@ -475,6 +498,8 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    if (argc >= 4 && std::string_view(argv[1]) == "__entry-run")
+        return run_launcher_image(argv[2], argv[3], argc - 4, argv + 4);
     if (argc >= 5 && std::string_view(argv[1]) == "__entry-loader")
         return run_entry_loader(argv[2], argv[3], argv[4], argc - 5, argv + 5);
     const auto name = program_name_of(argc > 0 ? argv[0] : "xlings");

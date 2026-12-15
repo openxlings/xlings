@@ -33,6 +33,6 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-luban.subos = { git = "https://github.com/luban-os/base.git", rev = "9ee10824942311aa328a789f763fc110cd12329b" }
+luban.subos = { git = "https://github.com/luban-os/base.git", rev = "6df2cd4c17165f8da588b344eea2ca459425589b" }
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "9ee10824942311aa328a789f763fc110cd12329b" }   # atomic writes
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "6df2cd4c17165f8da588b344eea2ca459425589b" }   # atomic writes
