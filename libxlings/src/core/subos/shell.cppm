@@ -25,6 +25,9 @@ inline int run(const std::string& cmd) {
                     request.env.emplace_back(entry.substr(0, eq), entry.substr(eq + 1));
             }
             if (xlings::entry::exec::request_handoff(request)) return 0;
+            // No native supervisor named a handoff path: the shell is started as a child,
+            // as the image's process cannot replace itself.
+            return luban::platform::run_shell_command("", true);
         }
     }
     return luban::platform::run_shell(cmd, true);

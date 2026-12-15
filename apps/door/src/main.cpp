@@ -508,14 +508,40 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
     return run_xlings_image(home, argc, argv);
 }
 
+// Runs a package's image named by its launcher (an okrun command line) for a supervised command:
+// the same start the launcher would give, with the handoff request named beside the door.
+int run_explicit_image(std::string_view image, std::string_view argv0, int nargs, char** args,
+                       std::string_view exec_handoff) {
+    char why[512] = {};
+    okrun_options options{};
+    const auto self = luban::platform::get_executable_path().string();
+    options.loader = self.c_str();
+    const std::string handoff(exec_handoff);
+    std::vector<const char*> start;
+    start.push_back(argv0.data());
+    start.push_back("__door-program");
+    start.push_back(self.c_str());
+    if (!handoff.empty()) {
+        start.push_back("__exec-handoff");
+        start.push_back(handoff.c_str());
+    }
+    for (int i = 0; i < nargs; ++i) start.push_back(args[i] ? args[i] : "");
+    const std::string path(image);
+    if (int rc = okrun_run_file(path.c_str(), static_cast<int>(start.size()), start.data(), &options,
+                                why, sizeof why)) {
+        std::println(std::cerr, "xlings: {}", why);
+        return rc;
+    }
+    return 0;
+}
+
 // Interactive `subos use` replaces the caller's process with the shell. An image cannot replace
 // its process image, so the native entry runs this command as a child and, when the image leaves a
 // request (xlings.entry.exec), becomes the shell itself in the caller's process.
-bool wants_exec_supervision(int argc, char** argv) {
-    if (argc < 3 || std::string_view(argv[1]) != "subos" || std::string_view(argv[2]) != "use")
-        return false;
-    for (int i = 3; i < argc; ++i) {
-        const std::string_view a(argv[i] ? argv[i] : "");
+bool wants_exec_supervision(const std::vector<std::string>& words) {
+    if (words.size() < 2 || words[0] != "subos" || words[1] != "use") return false;
+    for (std::size_t i = 2; i < words.size(); ++i) {
+        const std::string_view a(words[i]);
         if (a == "--cmd" || a.starts_with("--cmd=") || a == "--shell" || a.starts_with("--shell=")
             || a == "--global" || a == "--sandbox" || a.starts_with("--sandbox=")
             || a == "-h" || a == "--help" || a == "--help-all")
@@ -524,23 +550,32 @@ bool wants_exec_supervision(int argc, char** argv) {
     return true;
 }
 
-int run_supervised_xlings(const fs::path& home, int argc, char** argv) {
+bool wants_exec_supervision(int argc, char** argv) {
+    std::vector<std::string> words;
+    for (int i = 1; i < argc; ++i) words.emplace_back(argv[i] ? argv[i] : "");
+    return wants_exec_supervision(words);
+}
+
+// The run of a supervised command: the native entry spawns a child of itself to run the image
+// with a handoff request path, waits for it, and takes the shell request it left (if any) into
+// its own process. 127 is a start failure, 126 a failed replacement; otherwise the child's code.
+int supervise_child(const fs::path& home, std::vector<std::string> child_args,
+                    std::string_view child_argv0 = {}) {
     if constexpr (mcpplibs::os::is_windows) {
-        return run_xlings_image(home, argc, argv);
+        return 127;
     } else {
-        if (!luban::platform::on_posix()) return run_xlings_image(home, argc, argv);
+        if (!luban::platform::on_posix()) return 127;
         std::error_code ec;
         const auto dir = home / "data" / "runtimedir";
         fs::create_directories(dir, ec);
         const auto request = dir / std::format("exec-{}.json", luban::platform::get_pid());
         fs::remove(request, ec);
         const auto self = luban::platform::get_executable_path();
-        const std::string orig0 = argv[0] ? argv[0] : self.string();
+        child_args.insert(child_args.begin() + 1, {request.string(), home.string()});
         mcpplibs::os::process::spawn_options o;
         o.program = self;
-        o.argv0 = orig0;
-        o.args = {"__exec-supervised", request.string(), home.string(), orig0};
-        for (int i = 1; i < argc; ++i) o.args.emplace_back(argv[i] ? argv[i] : "");
+        o.argv0 = child_argv0.empty() ? child_args.front() : std::string(child_argv0);
+        o.args = child_args;
         o.in = o.out = o.err = mcpplibs::os::process::stdio::inherit;
         luban::platform_impl::with_live_environment(o);
         auto started = mcpplibs::os::process::process::spawn(o);
@@ -577,6 +612,64 @@ int run_supervised_xlings(const fs::path& home, int argc, char** argv) {
     }
 }
 
+int run_supervised_xlings(const fs::path& home, int argc, char** argv) {
+    if constexpr (mcpplibs::os::is_windows) {
+        return run_xlings_image(home, argc, argv);
+    } else {
+        if (!luban::platform::on_posix()) return run_xlings_image(home, argc, argv);
+        const auto self = luban::platform::get_executable_path();
+        const std::string orig0 = argv[0] ? argv[0] : self.string();
+        std::vector<std::string> child{"__exec-supervised", orig0};
+        for (int i = 1; i < argc; ++i) child.emplace_back(argv[i] ? argv[i] : "");
+        return supervise_child(home, std::move(child), orig0);
+    }
+}
+
+// The package launcher's command line: `door --argv0=<name> -- <image> <arguments...>` (the
+// okb launcher takes this path through okrun's command line). A supervised interactive command
+// of xlings is handed to supervise_child, with the image path named to the child.
+struct PackageLaunch {
+    std::string argv0;
+    std::string image;
+    std::vector<std::string> args;
+};
+
+std::optional<PackageLaunch> package_launch(int argc, char** argv) {
+    std::string argv0;
+    int i = 1;
+    for (; i < argc; ++i) {
+        const std::string_view a(argv[i] ? argv[i] : "");
+        if (a == "--") { ++i; break; }
+        if (a == "--argv0" && i + 1 < argc) { argv0 = argv[++i]; continue; }
+        if (a.starts_with("--argv0=")) { argv0 = std::string(a.substr(8)); continue; }
+        if (a == "--require-signature" || a == "--debugger") continue;
+        if ((a == "--trust" && i + 1 < argc) || a.starts_with("--trust=") || a.starts_with("--prof=")) {
+            if (a == "--trust") ++i;
+            continue;
+        }
+        return std::nullopt;
+    }
+    if (i >= argc || argv0.empty()) return std::nullopt;
+    if (fs::path(argv0).stem().string() != "xlings") return std::nullopt;
+    PackageLaunch launch;
+    launch.argv0 = std::move(argv0);
+    launch.image = argv[i] ? argv[i] : "";
+    for (int j = i + 1; j < argc; ++j) launch.args.emplace_back(argv[j] ? argv[j] : "");
+    if (launch.image.empty()) return std::nullopt;
+    return launch;
+}
+
+int run_supervised_package(const PackageLaunch& launch) {
+    if constexpr (mcpplibs::os::is_windows) {
+        return 127;
+    } else {
+        if (!luban::platform::on_posix()) return 127;
+        std::vector<std::string> child{"__exec-supervised-image", launch.argv0, launch.image};
+        child.insert(child.end(), launch.args.begin(), launch.args.end());
+        return supervise_child(home_dir_of(), std::move(child), launch.argv0);
+    }
+}
+
 // The session host role (session family S3b/S4): an xlings image runs a session through the native
 // entry, whose platform has the host's process and network facilities. The supervisor reads the
 // Launch from a file in the instance's run directory.
@@ -610,6 +703,12 @@ int main(int argc, char* argv[]) {
         ra.push_back(nullptr);
         return run_xlings_image(home, static_cast<int>(ra.size()) - 1, ra.data(), request);
     }
+    if (argc >= 6 && std::string_view(argv[1]) == "__exec-supervised-image") {
+        const std::string_view request = argv[2];
+        const std::string_view argv0 = argv[4];
+        const std::string_view image = argv[5];
+        return run_explicit_image(image, argv0, argc - 6, argv + 6, request);
+    }
     if (argc >= 2 && std::string_view(argv[1]) == "__session-host") {
         if (argc < 4) return 125;
         return run_session_host(argv[2], argv[3]);
@@ -633,8 +732,16 @@ int main(int argc, char* argv[]) {
     if (argc >= 2) {
         const std::string_view a = argv[1];
         if (a == "--argv0" || a.starts_with("--argv0=") || a == "--require-signature" || a == "--trust"
-            || a == "--debugger" || a == "--" || a.starts_with("--prof=") || a == "cache")
+            || a == "--debugger" || a == "--" || a.starts_with("--prof=") || a == "cache") {
+            if constexpr (!mcpplibs::os::is_windows) {
+                if (luban::platform::on_posix()) {
+                    if (auto launch = package_launch(argc, argv);
+                        launch && wants_exec_supervision(launch->args))
+                        return run_supervised_package(*launch);
+                }
+            }
             return okrun_main(argc, argv);
+        }
     }
     if (name == "xlings") {
         // `xlings` itself runs the image; the image decides the home, the scope and the command.
