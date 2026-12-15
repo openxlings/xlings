@@ -22,8 +22,8 @@ import nlohmann.json;
 
 extern "C" int okrun_main(int argc, char** argv);
 
-extern "C" const unsigned char xlings_carried_begin[] __attribute__((weak));
-extern "C" const unsigned char xlings_carried_end[] __attribute__((weak));
+extern "C" const unsigned char xlings_carried_begin[];
+extern "C" const unsigned char xlings_carried_end[];
 
 namespace {
 

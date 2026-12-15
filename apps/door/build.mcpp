@@ -29,7 +29,9 @@ int main() {
     const std::string os = mcpp::target_os();
     const std::string out_dir = mcpp::out_dir();
     const std::string carried = env_or_empty("XLINGS_CARRIED_BIN");
-    const std::string fmt = os == "macos" ? "macho" : os == "windows" ? "coff" : "elf";
+    const bool mac = os == "macos" || os == "macosx" || os == "darwin";
+    const bool win = os == "windows" || os.rfind("win", 0) == 0;
+    const std::string fmt = mac ? "macho" : win ? "coff" : "elf";
     std::string text;
     if (fmt == "macho") {
         text += ".section __DATA,__const\n";

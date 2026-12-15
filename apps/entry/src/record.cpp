@@ -5,6 +5,18 @@ import mcpplibs.os;
 
 namespace xlings::entry::record {
 
+Basis basis_of(const fs::path& path) {
+    Basis b;
+    b.path = path.string();
+    // The kernel's own size and modification time: std::filesystem's file_clock epoch differs
+    // between the native entry's C++ library and the image's, while records cross both (N1).
+    const auto st = mcpplibs::os::fs::stamp_of(path);
+    if (!st) return b;
+    b.size = static_cast<std::int64_t>(st->size);
+    b.mtime = static_cast<std::int64_t>(st->modified_ns);
+    return b;
+}
+
 std::expected<void, std::string> write(const fs::path& file, const Record& r) {
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);

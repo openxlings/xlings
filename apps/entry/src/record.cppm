@@ -2,7 +2,6 @@ export module xlings.entry.record;
 
 import std;
 import nlohmann.json;
-import mcpplibs.os;
 
 // A scope's shim records (design 2026-12-14 E7, supplement six D100/N1): beside a scope's shim
 // directory (`<scope>/bin`), one JSON file per program name (`<scope>/shim-records/<name>.json`).
@@ -94,17 +93,7 @@ inline Record from_json(const nlohmann::json& j) {
     return r;
 }
 
-inline Basis basis_of(const fs::path& path) {
-    Basis b;
-    b.path = path.string();
-    // The kernel's own size and modification time: std::filesystem's file_clock epoch differs
-    // between the native entry's C++ library and the image's, while records cross both (N1).
-    const auto st = mcpplibs::os::fs::stamp_of(path);
-    if (!st) return b;
-    b.size = static_cast<std::int64_t>(st->size);
-    b.mtime = static_cast<std::int64_t>(st->modified_ns);
-    return b;
-}
+Basis basis_of(const fs::path& path);
 
 inline bool fresh(const Record& r) {
     for (const auto& b : r.basis) {
