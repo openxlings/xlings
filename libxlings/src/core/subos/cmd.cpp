@@ -26,6 +26,7 @@ import xlings.subos.gpu;
 import luban.subos.door;
 import xlings.subos.graphics;
 import xlings.core.subos.sandbox;
+import xlings.core.subos.shell;
 import luban.subos.manifest;
 import xlings.cli.spec;
 import xlings.i18n;
@@ -687,7 +688,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     std::cout.flush();
     std::cerr.flush();
 
-    return luban::platform::run_shell(cmd, cmd.empty());
+    return xlings::subos::shell::run(cmd);
 }
 
 int use(const std::string& name, EventStream& stream) {
@@ -795,7 +796,7 @@ int use_enter_project_(const std::string& cmd, EventStream& stream) {
     stream.emit(DataEvent{"subos_entering", payload.dump()});
     std::cout.flush();
     std::cerr.flush();
-    return luban::platform::run_shell(cmd, cmd.empty());
+    return xlings::subos::shell::run(cmd);
 }
 
 int run_info_(const std::string& name, EventStream& stream) {

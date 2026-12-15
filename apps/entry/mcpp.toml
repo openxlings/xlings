@@ -1,7 +1,7 @@
-# xlings.entry.record: the shim record a scope keeps beside its shim directory (design 2026-12-14
-# E7; supplement six D100/N1). Read by the native entry (apps/door), written by xlings'
-# `sync_shim_tables`. It links nothing of xlings' core: the standard library, JSON and the host's
-# file stamp (`mcpplibs.os.fs`).
+# xlings.entry: the shim record a scope keeps beside its shim directory (design 2026-12-14 E7;
+# supplement six D100/N1) and the interactive program an image asks its native entry to become
+# (N2). Read by the native entry (apps/door) and written by xlings; they link nothing of xlings'
+# core: the standard library, JSON and the host's file stamp (`mcpplibs.os.fs`).
 [package]
 namespace = "xlings"
 name      = "entry"

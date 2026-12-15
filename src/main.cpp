@@ -11,6 +11,7 @@ import xlings.core.home_identity;
 import xlings.core.home;
 import luban.subos.session;
 import xlings.core.subos.sandbox;
+import xlings.entry.exec;
 import xlings.core.clipboard;
 import luban.subos.carrier;
 import luban.subos.carrier.wsl2;
@@ -89,6 +90,15 @@ int main(int argc, char* argv[]) {
     // session host on the host system. It corrects the guess name_the_door made from the image path.
     if (argc >= 3 && std::string_view(argv[1]) == "__door-program") {
         if constexpr (mcpplibs::os::is_image) luban::subos::door::use_program(argv[2]);
+        for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
+        argc -= 2;
+        argv[argc] = nullptr;
+    }
+    // The native entry that supervises this image replaces its process with the program the image
+    // asks for (an interactive shell; interactive process model): the request path is a start
+    // parameter (N2).
+    if (argc >= 3 && std::string_view(argv[1]) == "__exec-handoff") {
+        xlings::entry::exec::set_handoff(argv[2]);
         for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
         argc -= 2;
         argv[argc] = nullptr;

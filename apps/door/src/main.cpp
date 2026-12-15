@@ -12,6 +12,7 @@ import std;
 import mcpplibs.os;
 import openkal.run;
 import xlings.entry.record;
+import xlings.entry.exec;
 import luban.hostdoor;
 import luban.hostdoor.host;
 import luban.platform;
@@ -262,7 +263,14 @@ fs::path find_xlings_image(const fs::path& home) {
     return {};
 }
 
-int run_xlings_image(const fs::path& home, int argc, char** argv) {
+int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_view exec_handoff = {}) {
+    const std::string handoff(exec_handoff);
+    const auto add_handoff = [&](std::vector<const char*>& args) {
+        if (!handoff.empty()) {
+            args.push_back("__exec-handoff");
+            args.push_back(handoff.c_str());
+        }
+    };
     char why[512] = {};
     okrun_options options{};
     const auto self = luban::platform::get_executable_path().string();
@@ -298,8 +306,10 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
             boot.push_back(homeText.c_str());
             boot.push_back("__door-program");
             boot.push_back(self.c_str());
+            add_handoff(boot);
             for (int i = 1; i < argc; ++i) boot.push_back(argv[i]);
-            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings", argc + 6, boot.data(), &options, why, sizeof why)) {
+            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings",
+                                         static_cast<int>(boot.size()), boot.data(), &options, why, sizeof why)) {
                 std::println(std::cerr, "xlings: {}", why);
                 return rc;
             }
@@ -316,6 +326,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
             start.push_back(homeText.c_str());
             start.push_back("__door-program");
             start.push_back(self.c_str());
+            add_handoff(start);
             for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
             if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings",
                                          static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
@@ -340,6 +351,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
     start.push_back(homeText.c_str());
     start.push_back("__door-program");
     start.push_back(self.c_str());
+    add_handoff(start);
     for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
     if (int rc = okrun_run_file(image.string().c_str(), static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
         std::println(std::cerr, "xlings: {}", why);
@@ -496,6 +508,75 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
     return run_xlings_image(home, argc, argv);
 }
 
+// Interactive `subos use` replaces the caller's process with the shell. An image cannot replace
+// its process image, so the native entry runs this command as a child and, when the image leaves a
+// request (xlings.entry.exec), becomes the shell itself in the caller's process.
+bool wants_exec_supervision(int argc, char** argv) {
+    if (argc < 3 || std::string_view(argv[1]) != "subos" || std::string_view(argv[2]) != "use")
+        return false;
+    for (int i = 3; i < argc; ++i) {
+        const std::string_view a(argv[i] ? argv[i] : "");
+        if (a == "--cmd" || a.starts_with("--cmd=") || a == "--shell" || a.starts_with("--shell=")
+            || a == "--global" || a == "--sandbox" || a.starts_with("--sandbox=")
+            || a == "-h" || a == "--help" || a == "--help-all")
+            return false;
+    }
+    return true;
+}
+
+int run_supervised_xlings(const fs::path& home, int argc, char** argv) {
+    if constexpr (mcpplibs::os::is_windows) {
+        return run_xlings_image(home, argc, argv);
+    } else {
+        if (!luban::platform::on_posix()) return run_xlings_image(home, argc, argv);
+        std::error_code ec;
+        const auto dir = home / "data" / "runtimedir";
+        fs::create_directories(dir, ec);
+        const auto request = dir / std::format("exec-{}.json", luban::platform::get_pid());
+        fs::remove(request, ec);
+        const auto self = luban::platform::get_executable_path();
+        const std::string orig0 = argv[0] ? argv[0] : self.string();
+        mcpplibs::os::process::spawn_options o;
+        o.program = self;
+        o.argv0 = orig0;
+        o.args = {"__exec-supervised", request.string(), home.string(), orig0};
+        for (int i = 1; i < argc; ++i) o.args.emplace_back(argv[i] ? argv[i] : "");
+        o.in = o.out = o.err = mcpplibs::os::process::stdio::inherit;
+        luban::platform_impl::with_live_environment(o);
+        auto started = mcpplibs::os::process::process::spawn(o);
+        if (!started) {
+            std::println(std::cerr, "xlings: cannot start the entry: {}", started.error().message());
+            return 127;
+        }
+        auto ended = started->wait();
+        const int rc = ended ? ended->shell_code() : 127;
+        if (auto requested = xlings::entry::exec::take_handoff(request); requested) {
+            const auto& r = *requested;
+            mcpplibs::os::process::spawn_options x;
+            x.argv0 = r.argv.front();
+            x.args.assign(r.argv.begin() + 1, r.argv.end());
+            x.clear_env = true;
+            for (const auto& [name, value] : r.env) x.env.emplace_back(name, value);
+            if (!r.cwd.empty()) x.cwd = r.cwd;
+            x.in = x.out = x.err = mcpplibs::os::process::stdio::inherit;
+            if (auto program = luban::platform_impl::program_on_path(x, r.argv.front()); program)
+                x.program = *program;
+            else {
+                std::println(std::cerr, "xlings: cannot start {}: not found on PATH", r.argv.front());
+                return 127;
+            }
+            if (auto replaced = mcpplibs::os::process::exec(std::move(x));
+                !replaced && replaced.error().code != mcpplibs::os::errc::not_supported) {
+                std::println(std::cerr, "xlings: cannot replace this process with {}: {}",
+                             r.argv.front(), replaced.error().message());
+                return 126;
+            }
+            return 126;
+        }
+        return rc;
+    }
+}
+
 // The session host role (session family S3b/S4): an xlings image runs a session through the native
 // entry, whose platform has the host's process and network facilities. The supervisor reads the
 // Launch from a file in the instance's run directory.
@@ -520,6 +601,15 @@ int run_session_host(const char* homeText, const char* launchPath) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    if (argc >= 5 && std::string_view(argv[1]) == "__exec-supervised") {
+        const std::string_view request = argv[2];
+        const fs::path home{argv[3]};
+        std::vector<char*> ra;
+        ra.push_back(argv[4]);
+        for (int i = 5; i < argc; ++i) ra.push_back(argv[i]);
+        ra.push_back(nullptr);
+        return run_xlings_image(home, static_cast<int>(ra.size()) - 1, ra.data(), request);
+    }
     if (argc >= 2 && std::string_view(argv[1]) == "__session-host") {
         if (argc < 4) return 125;
         return run_session_host(argv[2], argv[3]);
@@ -548,7 +638,9 @@ int main(int argc, char* argv[]) {
     }
     if (name == "xlings") {
         // `xlings` itself runs the image; the image decides the home, the scope and the command.
-        return run_xlings_image(home_dir_of(), argc, argv);
+        const auto home = home_dir_of();
+        if (wants_exec_supervision(argc, argv)) return run_supervised_xlings(home, argc, argv);
+        return run_xlings_image(home, argc, argv);
     }
     return dispatch_program(name, argc, argv);
 }

@@ -34,6 +34,7 @@ import xlings.core.subos.store_closure;
 import luban.subos.root_view;
 import luban.subos.roles;
 import luban.subos.door;
+import xlings.core.subos.shell;
 import luban.subos.root_etc;
 import luban.subos.tools;
 import luban.subos.carrier;
@@ -1192,7 +1193,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             fs::current_path(opts.cwd.empty() ? compiled->cwd : fs::path(opts.cwd), ec);
             return luban::platform::run_argv_with_timeout(opts.argv, opts.timeout.value_or(std::chrono::milliseconds::max()));
         }
-        return luban::platform::run_shell(cmd, cmd.empty());
+        return xlings::subos::shell::run(cmd);
     }
 }
 

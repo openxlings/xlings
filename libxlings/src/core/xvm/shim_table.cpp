@@ -15,6 +15,7 @@ import xlings.core.semver;
 import xlings.core.xself.init;
 import xlings.entry.record;
 import luban.platform;
+import nlohmann.json;
 
 namespace xlings::xvm {
 
@@ -279,6 +280,24 @@ void write_shim_records(const std::filesystem::path& subos_dir,
                              subos_dir / ".xlings.json"})
         basis.push_back(rec::basis_of(file));
 
+    // A scope whose state carries an isolation policy runs its programs through the image's
+    // confinement, which a native record cannot express: every record of that scope falls back.
+    bool scope_isolated = false;
+    {
+        const auto manifest = subos_dir / ".xlings.json";
+        std::error_code sec;
+        if (fs::exists(manifest, sec)) {
+            std::ifstream in(manifest, std::ios::binary);
+            const auto j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+            if (!j.is_object()) {
+                scope_isolated = true;
+            } else {
+                const auto it = j.find("policy");
+                scope_isolated = it != j.end() && !it->is_null();
+            }
+        }
+    }
+
     auto desired = compute_desired(db, active, projects);
     std::set<std::string> written;
 
@@ -318,6 +337,12 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             }
         }
         if (!data || !data->alias.empty()) {
+            write_record(r);
+            continue;
+        }
+        // `ldd` answers through its argument's own loader (shim_dispatch's PT_INTERP
+        // delegation), which the image has and a direct record start does not.
+        if (scope_isolated || (program == "ldd" && luban::platform::on_linux())) {
             write_record(r);
             continue;
         }

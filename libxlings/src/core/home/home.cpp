@@ -82,8 +82,10 @@ Entry describe_entry(const fs::path& exe, const fs::path& home) {
             std::array{"/usr", "/opt", "/bin", "/sbin", "/snap"},
             [&](const char* prefix) { return path_is_under(exe, prefix); });
         bool rootOwned = false;
-        if (const auto uid = luban::subos::door::owner(exe)) rootOwned = *uid == 0;
-        else if (const auto own = luban::platform::file_ownership(exe)) rootOwned = own->uid == 0;
+        if (packaged) {
+            if (const auto uid = luban::subos::door::owner(exe)) rootOwned = *uid == 0;
+            else if (const auto own = luban::platform::file_ownership(exe)) rootOwned = own->uid == 0;
+        }
         e.system = packaged && rootOwned;
     }
     return e;
