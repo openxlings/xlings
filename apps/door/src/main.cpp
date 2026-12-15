@@ -251,6 +251,9 @@ fs::path find_xlings_image(const fs::path& home) {
     const auto dir = exe.parent_path();
     candidates.push_back(dir.parent_path() / "lib" / arch / "xlings.oke");
     candidates.push_back(dir.parent_path() / "lib" / "xlings" / arch / "xlings.oke");
+    // A package home laid out with the images beside the entry (testkit, unpacked ok package).
+    candidates.push_back(home / "lib" / arch / "xlings.oke");
+    candidates.push_back(home / "lib" / "xlings" / arch / "xlings.oke");
     candidates.push_back(home / "lib" / "xlings" / "current" / arch / "xlings.oke");
     for (const auto& c : candidates)
         if (fs::is_regular_file(c, ec)) return c;
