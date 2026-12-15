@@ -27,8 +27,10 @@ PKG_NAME="xlings-${VERSION}-macosx-${ARCH}"
 OUT_DIR="$PROJECT_DIR/build/$PKG_NAME"
 
 TEST_DATA=""
+OKB_IMAGE_DIR=""
 cleanup() {
   [[ -n "$TEST_DATA" && -d "$TEST_DATA" ]] && rm -rf "$TEST_DATA"
+  [[ -n "$OKB_IMAGE_DIR" && -d "$OKB_IMAGE_DIR" ]] && rm -rf "$OKB_IMAGE_DIR"
 }
 trap cleanup EXIT
 
@@ -43,6 +45,12 @@ info "Building C++ binary..."
 MCPP_BIN="${MCPP_BIN:-mcpp}"
 command -v "$MCPP_BIN" >/dev/null 2>&1 || fail "mcpp not found; run xlings install first"
 
+# The prebuilt ok image a lane shares lies under target/; keep it across the clean build.
+if [[ -n "${XLINGS_SINGLE_FILE_IMAGE:-}" && -f "${XLINGS_SINGLE_FILE_IMAGE}" && "${XLINGS_SINGLE_FILE_IMAGE}" == "$PROJECT_DIR/target/"* ]]; then
+  OKB_IMAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/xlings-okb-image.XXXXXX")"
+  cp "$XLINGS_SINGLE_FILE_IMAGE" "$OKB_IMAGE_DIR/xlings.oke"
+  export XLINGS_SINGLE_FILE_IMAGE="$OKB_IMAGE_DIR/xlings.oke"
+fi
 rm -rf "$PROJECT_DIR/target"
 # --profile dist: -O3 + link-time strip. mcpp's default profile is dev
 # (-O0 -g) -- that default is what shipped 127 MB release binaries; the
