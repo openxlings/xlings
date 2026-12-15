@@ -1,0 +1,75 @@
+// The build program of the native entry (design 2026-12-14 E9, N3): writes the `carried` section
+// that a single-file xlings holds (the ok image, the initial home files and the contentless entry),
+// or an empty section for the ordinary entry and door. The format is the target's object format
+// (ELF `.rodata`, Mach-O `__DATA,__const`, COFF `.rdata`), selected by the target OS mcpp reports.
+import std;
+import mcpp;
+
+namespace {
+
+std::string env_or_empty(const char* name) {
+    const char* v = std::getenv(name);
+    return v ? std::string(v) : std::string{};
+}
+
+// A quoted assembler string for an absolute path.
+std::string quoted(const std::string& path) {
+    std::string out = "\"";
+    for (char c : path) {
+        if (c == '\\' || c == '"') out += '\\';
+        out += c;
+    }
+    out += '"';
+    return out;
+}
+
+}  // namespace
+
+int main() {
+    const std::string os = mcpp::target_os();
+    const std::string out_dir = mcpp::out_dir();
+    const std::string carried = env_or_empty("XLINGS_CARRIED_BIN");
+    const std::string fmt = os == "macos" ? "macho" : os == "windows" ? "coff" : "elf";
+    std::string text;
+    if (fmt == "macho") {
+        text += ".section __DATA,__const\n";
+        text += ".balign 65536\n";
+        text += ".globl _xlings_carried_begin\n";
+        text += ".globl _xlings_carried_end\n";
+        text += "_xlings_carried_begin:\n";
+        if (!carried.empty()) text += ".incbin " + quoted(carried) + "\n";
+        text += "_xlings_carried_end:\n";
+    } else if (fmt == "coff") {
+        text += ".section .rdata,\"dr\"\n";
+        text += ".balign 65536\n";
+        text += ".globl xlings_carried_begin\n";
+        text += ".globl xlings_carried_end\n";
+        text += "xlings_carried_begin:\n";
+        if (!carried.empty()) text += ".incbin " + quoted(carried) + "\n";
+        text += "xlings_carried_end:\n";
+    } else {
+        text += ".section .rodata\n";
+        text += ".balign 65536\n";
+        text += ".globl xlings_carried_begin\n";
+        text += ".globl xlings_carried_end\n";
+        text += ".type xlings_carried_begin, @object\n";
+        text += ".type xlings_carried_end, @object\n";
+        text += "xlings_carried_begin:\n";
+        if (!carried.empty()) text += ".incbin " + quoted(carried) + "\n";
+        text += "xlings_carried_end:\n";
+    }
+    std::filesystem::path file = std::filesystem::path(out_dir) / ("carried_" + fmt + ".s");
+    std::filesystem::create_directories(out_dir);
+    {
+        std::ifstream in(file, std::ios::binary);
+        std::string old((std::istreambuf_iterator<char>(in)), {});
+        if (old != text) {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << text;
+        }
+    }
+    mcpp::generated(file.generic_string().c_str());
+    mcpp::rerun_if_env_changed("XLINGS_CARRIED_BIN");
+    if (!carried.empty()) mcpp::rerun_if_changed(carried.c_str());
+    return 0;
+}

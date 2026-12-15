@@ -6,6 +6,9 @@
 # meets. One not met yet is waived in mtest.toml with its reason; a case that meets it takes the
 # waiver away (mtest's layout, design 2026-12-11 D43). What each promises is the comment above it.
 
+# a scope's shim records round-trip through JSON; a record is fresh while its basis files keep
+# their size and kernel modification time, and stale or absent records hand over to the image
+ENTRY-RECORD
 # ── testkit (T1) ────────────────────────────────────────────────────────────────────────────────
 
 # consumer socket caps shorten download connection and read waits without expanding smaller caller

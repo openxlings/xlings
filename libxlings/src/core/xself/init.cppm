@@ -55,6 +55,16 @@ export std::size_t ensure_subos_shims(const fs::path& target_bin_dir,
                                       const fs::path& pkg_root);
 export bool ensure_home_layout(const fs::path& home_dir);
 
+// The first run of a single-file xlings (design 2026-12-14 E9, N3): the entry has written the
+// carried image and entry under the home's staging directory and set XLINGS_CARRIED_BOOTSTRAP and
+// XLINGS_CARRIED_VERSION. Moves them into the store as `xim:xlings`' ok form, lays the home out,
+// writes the shim records and removes the staging directory. Idempotent; does nothing when the
+// variables are absent or the store already has the version.
+export void bootstrap_carried_home(const std::filesystem::path& staging, const std::string& version);
+// When a tool shim reaches the full image through a stale or absent record, rewrite the records
+// before dispatch (design 2026-12-14 E7): the next call takes the native entry's direct path.
+export void refresh_shim_record_if_stale(const std::string& program_name, const std::filesystem::path& invoked);
+
 // ─── The routing table's single writer ──────────────────────────────
 //
 // `xvm::shim_table` holds the decision (pure, unit-testable, no Config).

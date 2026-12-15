@@ -110,7 +110,7 @@ const std::vector<std::string> kHard{
 
 }  // namespace
 
-E2E ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentReachesTheProgramAsGiven", tag{"area:xvm"}, tag{"medium"}, tag{"gap:okb-windows-shim"}, clause{"SHIM-ARGV-INTACT"}, cap::xlings_bin, [] {
+E2E ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentReachesTheProgramAsGiven", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-ARGV-INTACT"}, cap::xlings_bin, [] {
     const fs::path self = luban::platform::get_executable_path();
     const auto program = self.stem().string();
     auto home = probe_home("shim-argv", program, self.parent_path());
@@ -154,7 +154,7 @@ E2E ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimS
     expect(eq(tk::read_file(out), std::string(R"(["one","two words"])"))) << r.transcript();
 }};
 
-E2E ShimArgv__ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax{"ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax", tag{"area:xvm"}, tag{"medium"}, tag{"gap:okb-windows-shim"}, clause{"SHIM-SCRIPT-ARGV"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+E2E ShimArgv__ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax{"ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-SCRIPT-ARGV"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
     const fs::path self = luban::platform::get_executable_path();
     auto home = probe_home("shim-script", self.stem().string(), self.parent_path());
     const auto installed = home.xlings({"install", "scriptprobe@1.0.0", "-y"});

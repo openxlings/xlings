@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# xlings as an ok package (convergence design D78-D80): the images of both architectures, built once
-# on Linux, and each system's host door beside them. A lane runs the e2e cases with the package's
-# launcher as the program under test and the runner okrun on PATH.
+# xlings as an ok package (convergence design D78-D80; design 2026-12-14 E8): the images of both
+# architectures, built once on Linux, and each system's native entry (xlings-door, linking libokrun
+# and serving as host door, runner and shim dispatcher) beside them. A lane runs the e2e cases with
+# the package's launcher as the program under test; the launcher uses the package's own entry.
 #
 #   tools/ci/okb_package.sh image <out-dir>     build the images (x86_64, aarch64) and pack them:
 #                                               <out-dir>/xlings-okb.tar.gz, the package's directory
@@ -34,7 +35,19 @@ image)
   launcher="$pkg/bin/xlings"
   grep -q 'exec "$runner" "$image" "$@"' "$launcher" \
     || { echo "okb_package: the launcher's start line is not the one this script knows" >&2; exit 1; }
-  sed -i 's|exec "$runner" "$image" "$@"|exec "$runner" --argv0="$0" "$image" "$@"|' "$launcher"
+  python3 - "$launcher" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = 'exec "$runner" "$image" "$@"'
+new = """door="$top/libexec/xlings/$os-$arch/xlings-door"
+[ -x "$door" ] || door="$door.exe"
+if [ -x "$door" ]; then exec "$door" --argv0="$0" -- "$image" "$@"; fi
+exec "$runner" --argv0="$0" "$image" "$@" """
+new = new.rstrip(" ")
+assert old in s, "launcher line"
+open(p, "w").write(s.replace(old, new, 1))
+PY
   for arch in x86_64 aarch64; do
     [[ -f "$pkg/lib/$arch/xlings.oke" ]] || { echo "okb_package: no $arch image in $pkg" >&2; exit 1; }
   done
@@ -51,16 +64,23 @@ door)
   case "$(uname -m)" in x86_64|amd64|AMD64) arch=x86_64 ;; aarch64|arm64|ARM64) arch=aarch64 ;; *) arch="$(uname -m)" ;; esac
   # A door cross-built for another architecture of Linux (the release builds aarch64 on x86_64).
   arch="${OKB_DOOR_ARCH:-$arch}"
-  args=(--release)
+  args=(--profile dist)
   # Linux: one static program, as the release's xlings is.
   [[ "$os" == linux ]] && args+=(--target "$arch-linux-musl")
-  ( cd "$root/apps/door" && mcpp build "${args[@]}" )
+  # A door is the contentless entry: no carried image in this build.
+  ( unset XLINGS_CARRIED_BIN; cd "$root/apps/door" && MCPP_JOBS="${MCPP_JOBS:-24}" mcpp build "${args[@]}" )
   exe=xlings-door; [[ "$os" == windows ]] && exe=xlings-door.exe
   built="$(find "$root/apps/door/target" -type f -name "$exe" -path '*/bin/*' -newer "$root/apps/door/mcpp.toml" | xargs ls -t | head -1)"
   [[ -n "$built" ]] || { echo "okb_package: apps/door built no $exe" >&2; exit 1; }
   mkdir -p "$dir/libexec/xlings/$os-$arch"
   cp "$built" "$dir/libexec/xlings/$os-$arch/$exe"
   chmod +x "$dir/libexec/xlings/$os-$arch/$exe"
+  # Windows has one architecture and one launcher: the door is also the launcher the package
+  # starts (design 2026-12-14 E8: the entry is its own runner and door).
+  if [[ "$os" == windows ]]; then
+    cp "$built" "$dir/bin/xlings.exe"
+    chmod +x "$dir/bin/xlings.exe"
+  fi
   echo "door: $dir/libexec/xlings/$os-$arch/$exe"
   ;;
 fetch)

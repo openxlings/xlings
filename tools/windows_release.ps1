@@ -189,6 +189,59 @@ if (Get-ChildItem -Path $OUT_DIR -Recurse -Force -Filter ".xlings-index-cache.js
 }
 Info "OK: no index cache in the package"
 
+# -- 4h. Single-file entry: the carried image, snapshot and entry --
+#
+# The archive's bin\xlings.exe is the native entry with this architecture's ok image, the initial
+# home files and the contentless entry in its carried section (design 2026-12-14 E9, N3). It
+# bootstraps a cold home on first run and needs no external runner.
+Info "Building single-file entry (carried ok image, snapshot and entry)..."
+$sfPy = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "python3" }
+$sfArgs = @(
+  "$PROJECT_DIR\tools\ci\build_single_file.py",
+  "--project-dir", $PROJECT_DIR,
+  "--template", $OUT_DIR,
+  "--out", "$OUT_DIR\bin\xlings.exe",
+  "--arch", $ARCH,
+  "--version", $VERSION
+)
+if ($env:MCPP_TARGET) { $sfArgs += @("--target", $env:MCPP_TARGET) }
+& $sfPy @sfArgs
+if ($LASTEXITCODE -ne 0) { Fail "single-file build failed" }
+if (-not (Test-Path "$OUT_DIR\bin\xlings.exe")) { Fail "single-file entry missing after build" }
+Info "OK: single-file entry built (carried image + snapshot + contentless entry)"
+
+if (-not $env:SKIP_RUN_VERIFY) {
+  Info "Verify: single-file first run on a cold home..."
+  $sfHome = "$PROJECT_DIR\build\.single_file_verify"
+  if (Test-Path $sfHome) { Remove-Item -Recurse -Force $sfHome }
+  New-Item -ItemType Directory -Force -Path "$sfHome\data", "$sfHome-home" | Out-Null
+  Copy-Item "$OUT_DIR\.xlings.json" "$sfHome\.xlings.json"
+  Copy-Item "$OUT_DIR\config" "$sfHome\config" -Recurse
+  Copy-Item "$OUT_DIR\data\xim-pkgindex" "$sfHome\data\xim-pkgindex" -Recurse
+  if (Test-Path "$OUT_DIR\data\xim-index-repos") {
+    Copy-Item "$OUT_DIR\data\xim-index-repos" "$sfHome\data\xim-index-repos" -Recurse
+  }
+  $oldHome = $env:XLINGS_HOME; $oldPg = $env:XLINGS_DATA; $oldSb = $env:XLINGS_SUBOS
+  $env:XLINGS_HOME = $sfHome
+  Remove-Item Env:XLINGS_DATA -ErrorAction SilentlyContinue
+  Remove-Item Env:XLINGS_SUBOS -ErrorAction SilentlyContinue
+  $sfOut = & "$OUT_DIR\bin\xlings.exe" --version 2>&1 | Out-String
+  $sfRc = $LASTEXITCODE
+  if ($sfRc -ne 0) { Fail "single-file first run failed: $sfOut" }
+  if ($sfOut -notmatch "xlings $VERSION") { Fail "single-file first run answered differently: $sfOut" }
+  if (Test-Path "$sfHome\.xlings-bootstrap") { Fail "single-file staging directory left behind" }
+  if (-not (Test-Path "$sfHome\data\xpkgs\xim-x-xlings\$VERSION\lib\x86_64\xlings.oke")) {
+    Fail "single-file first run did not install the carried image"
+  }
+  $docOut = & "$sfHome\bin\xlings.exe" self doctor 2>&1 | Out-String
+  if ($LASTEXITCODE -ne 0) { Fail "single-file home failed self doctor: $docOut" }
+  $env:XLINGS_HOME = $oldHome
+  if ($oldPg) { $env:XLINGS_DATA = $oldPg }
+  if ($oldSb) { $env:XLINGS_SUBOS = $oldSb }
+  Remove-Item -Recurse -Force $sfHome, "$sfHome-home"
+  Info "OK: single-file first run bootstrapped a cold home"
+}
+
 # -- 5. Create archive -------------------------------------------
 Info ""
 Info "All checks passed. Creating release archive..."

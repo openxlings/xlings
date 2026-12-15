@@ -1933,6 +1933,14 @@ void after_command(int argc, char* argv[]) {
 
 int run_guarded_(int argc, char* argv[]);
 
+void bootstrap_carried_home(const std::filesystem::path& staging, const std::string& version) {
+    xself::bootstrap_carried_home(staging, version);
+}
+
+void refresh_shim_record_if_stale(const std::string& program_name, const std::filesystem::path& invoked) {
+    xself::refresh_shim_record_if_stale(program_name, invoked);
+}
+
 int run(int argc, char* argv[]) {
     const int rc = run_guarded_(argc, argv);
     luban::journal::ops::end(rc);

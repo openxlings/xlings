@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The single archive of the release, as a user runs it (design 2026-12-14, R1): one archive that
 # holds the ok package -- the images of both architectures -- and the host door of every system.
-# It is checked by its sidecar, then started on this system the way a user does: the runner
-# (okrun) installed through the native candidate, the package's launcher answering --version, a
-# home made by it, and the doctor satisfied with that home.
+# It is checked by its sidecar, then started on this system the way a user does: the package's
+# launcher using its own native entry (no external okrun), answering --version, a home made by it,
+# and the doctor satisfied with that home.
 #
 #   okb-smoke.sh <xlings-<ver>-okb.tar.gz> <its .sha256> <the native candidate: .tar.gz or .zip>
 set -euo pipefail
@@ -51,36 +51,20 @@ native_root=$(find "$work/native" -mindepth 1 -maxdepth 1 -type d | head -1)
 native_bin=$(find "$native_root" -path '*/bin/xlings*' -type f \( -name xlings -o -name xlings.exe \) | head -1)
 [[ -n "$native_bin" ]] || fail "the native candidate has no bin/xlings"
 
-# The runner, installed the way a user installs it: through xlings, from its payload.
-native_home="$work/native-home"
-mkdir -p "$native_home"
-export XLINGS_NON_INTERACTIVE=1 NO_COLOR=1
-XLINGS_HOME="$native_home" HOME="$work" "$native_bin" --version
-(cd "$native_root" && XLINGS_HOME="$native_home" HOME="$work" "$native_bin" self install)
-installed="$native_home/bin/xlings"; [[ $windows == 1 ]] && installed="$native_home/bin/xlings.exe"
-[[ -e "$installed" ]] || fail "the native candidate installed no xlings"
-for attempt in 1 2 3 4 5; do
-  if XLINGS_HOME="$native_home" HOME="$work" "$installed" install okrun@0.8.0 -y -g; then break; fi
-  [[ "$attempt" == 5 ]] && fail "okrun 0.8.0 could not be installed"
-  sleep 30
-done
-exe=okrun; [[ $windows == 1 ]] && exe=okrun.exe
-runner=$(find "$native_home/data/xpkgs/xim-x-okrun/0.8.0" -type f -name "$exe" | head -1)
-[[ -n "$runner" ]] || fail "no $exe in the okrun 0.8.0 payload"
-runner_dir=$(dirname "$runner")
-
+# The package carries its native entry (the door) and the image of each architecture: it runs
+# with no external runner installed (design 2026-12-14 E8, N3).
 entry="$pkg/bin/xlings"; [[ $windows == 1 ]] && entry="$pkg/bin/xlings.exe"
 [[ -e "$entry" ]] || fail "the package has no bin/xlings"
 chmod +x "$entry" 2>/dev/null || true
-version=$(PATH="$runner_dir:$PATH" "$entry" --version 2>&1) || fail "the launcher did not run: $version"
+version=$("$entry" --version 2>&1) || fail "the launcher did not run: $version"
 echo "$version"
 grep -q '^xlings ' <<<"$version" || fail "the launcher answered --version with: $version"
 
 # A home made by the package, and a doctor satisfied with it.
 home="$work/okb-home"
 mkdir -p "$home"
-PATH="$runner_dir:$PATH" XLINGS_HOME="$home" HOME="$work" "$entry" self init \
+XLINGS_HOME="$home" HOME="$work" "$entry" self init \
   || fail "self init through the package failed"
-PATH="$runner_dir:$PATH" XLINGS_HOME="$home" HOME="$work" "$entry" self doctor \
+XLINGS_HOME="$home" HOME="$work" "$entry" self doctor \
   || fail "self doctor through the package reports a defect in the home it made"
 echo "candidate-okb: ok ($(basename "$okb"))"

@@ -323,7 +323,7 @@ jobs:
           bash tools/ci/okb_package.sh fetch target/okb
           bash tools/ci/okb_package.sh door target/okb/xlings-okb
           # The cases tagged gap:okb-windows-* wait for what the tag names (tests/README.md, design 2026-12-14).
-          bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/windows-okb windows,xlings-bin -- --exclude-tag gap:okb-windows-shim --exclude-tag gap:okb-windows-cmdline
+          bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/windows-okb windows,xlings-bin -- --exclude-tag gap:okb-windows-cmdline
       - name: Stop if the build itself failed
         if: steps.unit.outcome == 'failure'
         shell: pwsh

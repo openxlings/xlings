@@ -19,6 +19,10 @@ namespace xlings::cli {
 
 export int run(int argc, char* argv[]);
 
+// The native entry's first-run hand-off and the stale record refresh (design 2026-12-14 E7, E9).
+export void bootstrap_carried_home(const std::filesystem::path& staging, const std::string& version);
+export void refresh_shim_record_if_stale(const std::string& program_name, const std::filesystem::path& invoked);
+
 // After a command that changed the home and succeeded: the home's upgrade to
 // this client, once per version (xself::upgrade). Never after a read-only or
 // a refused command -- those leave the home exactly as it was.

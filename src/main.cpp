@@ -31,19 +31,54 @@ namespace {
 // <package>/lib/<arch>/xlings.oke. A native build answers in this process and names none.
 void name_the_door() {
     namespace os = mcpplibs::os;
+    namespace fs = std::filesystem;
     if constexpr (os::is_image) {
         auto image = os::env::image();
         if (!image) return;
+        std::error_code ec;
+        // The native entry this image runs under (design 2026-12-14 E8): a single-file entry runs
+        // the carried image in its own process, where the running program is the entry (and the
+        // door); a store image is started by the entry beside its payload (`<payload>/bin/xlings`),
+        // or by an older okb package's `libexec/xlings/<os>-<arch>/xlings-door`.
+        const auto exe = luban::platform::get_executable_path();
+        const auto program = fs::weakly_canonical(*image, ec);
+        const auto self = fs::weakly_canonical(exe, ec);
+        if (!ec && program == self) {
+            luban::subos::door::use_program(exe);
+            return;
+        }
         const auto package = image->parent_path().parent_path().parent_path();
-        luban::subos::door::use_program(
-            package / "libexec" / "xlings" / std::format("{}-{}", os::name(os::host()), os::name(os::ARCH))
-            / std::format("xlings-door{}", os::conventions().exe_suffix));
+        const auto sidecar = package / "libexec" / "xlings"
+            / std::format("{}-{}", os::name(os::host()), os::name(os::ARCH))
+            / std::format("xlings-door{}", os::conventions().exe_suffix);
+        if (fs::exists(sidecar, ec)) {
+            luban::subos::door::use_program(sidecar);
+            return;
+        }
+        const auto sibling = package / "bin" / std::format("xlings{}", os::conventions().exe_suffix);
+        if (fs::exists(sibling, ec)) {
+            luban::subos::door::use_program(sibling);
+            return;
+        }
+        if (fs::exists(*image, ec)) luban::subos::door::use_program(*image);
     }
 }
 }  // namespace
 
 int main(int argc, char* argv[]) {
     name_the_door();
+    // The single-file entry's first run hands the carried snapshot to this image as a start
+    // argument (design 2026-12-14 E9, N3): the image runs in the entry's process, where openkal
+    // fixes the environment at start.
+    std::optional<std::filesystem::path> carriedStaging;
+    std::string carriedVersion;
+    if (argc >= 4 && std::string_view(argv[1]) == "__carried-bootstrap") {
+        carriedStaging = argv[2];
+        carriedVersion = argv[3];
+        for (int i = 4; i < argc; ++i) argv[i - 3] = argv[i];
+        argc -= 3;
+        argv[argc] = nullptr;
+    }
     // net=nat's namespace holder: first, while this program has one thread (session.cppm).
     if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
         std::vector<std::string> args(argv + 2, argv + argc);
@@ -251,6 +286,8 @@ int main(int argc, char* argv[]) {
         }
 
         auto& p = xlings::Config::paths();
+        if (carriedStaging)
+            xlings::cli::bootstrap_carried_home(*carriedStaging, carriedVersion);
         // A locator that names nothing usable is refused, never stepped over
         // to another home (SPEC-010 §2). `self init --force --home` repairs it.
         if (is_cli && !p.locatorError.empty()) {
@@ -361,6 +398,7 @@ int main(int argc, char* argv[]) {
             rc = xlings::cli::run(argc, argv);
             if (rc == 0) xlings::cli::after_command(argc, argv);
         } else {
+            xlings::cli::refresh_shim_record_if_stale(program_name, argc > 0 ? std::filesystem::path(argv[0]) : std::filesystem::path{});
             rc = xlings::xvm::shim_dispatch(program_name, argc, argv);
         }
     } catch (const std::exception& e) {

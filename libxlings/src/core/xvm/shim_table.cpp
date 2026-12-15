@@ -8,7 +8,12 @@ import xlings.core.log;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim_identity;
+import xlings.core.xvm.db;
+import xlings.core.xvm.runner;
+import xlings.core.xvm.bound_view;
+import xlings.core.semver;
 import xlings.core.xself.init;
+import xlings.entry.record;
 import luban.platform;
 
 namespace xlings::xvm {
@@ -186,6 +191,216 @@ TableReport apply_table(const TableDiff& diff,
     }
 
     return report;
+}
+
+namespace {
+
+// The payload root of a registration's path: `.../data/xpkgs/<package>/<version>`.
+std::filesystem::path payload_root_of(const std::filesystem::path& path) {
+    std::filesystem::path root;
+    int after = -1;
+    for (const auto& part : path.lexically_normal()) {
+        if (after >= 2) break;
+        root /= part;
+        if (after >= 0) ++after;
+        else if (part == "xpkgs" && root.parent_path().filename() == "data") after = 0;
+    }
+    return after == 2 ? root : path;
+}
+
+std::filesystem::path program_file_of(const VData& vdata, const std::string& home,
+                                      const std::string& name) {
+    if (vdata.file.empty()) {
+        std::error_code ec;
+        const auto base = std::filesystem::path(expand_path(vdata.path, home));
+        if (std::filesystem::exists(base / name, ec)) return base / name;
+        if (std::filesystem::exists(base / "bin" / name, ec)) return base / "bin" / name;
+        if (luban::platform::on_windows()) {
+            for (auto ext : {".exe", ".bat", ".cmd"}) {
+                if (std::filesystem::exists(base / (name + ext), ec)) return base / (name + ext);
+                if (std::filesystem::exists(base / "bin" / (name + ext), ec)) return base / "bin" / (name + ext);
+            }
+        }
+        return {};
+    }
+    auto relative = vdata.file;
+    const auto host = runner::host_format();
+    const auto arch = host.substr(host.find('-') + 1);
+    for (auto at = relative.find("${arch}"); at != std::string::npos; at = relative.find("${arch}", at + arch.size()))
+        relative.replace(at, 7, arch);
+    return payload_root_of(expand_path(vdata.path, home)) / relative;
+}
+
+const VData* find_vdata(const VersionDB& db, const std::string& target, const std::string& version) {
+    if (auto* d = get_vdata(db, target, version)) return d;
+    auto it = db.find(target);
+    if (it == db.end()) return nullptr;
+    for (const auto& [key, data] : it->second.versions)
+        if (key == version || strip_namespace(key) == strip_namespace(version)) return &data;
+    return nullptr;
+}
+
+// Whether the entry's built-in libokrun (`0.8.0`) satisfies a program's runner condition.
+bool entry_okrun_meets(const std::string& condition, const std::string& entry_version) {
+    const auto parsed = runner::parse_condition(condition);
+    if (!parsed) return false;
+    const auto& c = *parsed;
+    const auto bare = [](std::string_view p) {
+        const auto colon = p.find(':');
+        return std::string(colon == std::string_view::npos ? p : p.substr(colon + 1));
+    };
+    if (!c.package.empty() && bare(c.package) != "okrun") return false;
+    if (!c.exact.empty()) return c.exact == entry_version;
+    if (c.range.empty()) return true;
+    const auto version = semver::parse(entry_version);
+    const auto range = semver::parse_range(c.range);
+    return version && range && semver::satisfies(*version, *range);
+}
+
+}  // namespace
+
+void write_shim_records(const std::filesystem::path& subos_dir,
+                        const Workspace& active,
+                        const VersionDB& db,
+                        const std::vector<ProjectContribution>& projects,
+                        const ShimRecordContext& ctx) {
+    namespace fs = std::filesystem;
+    namespace rec = xlings::entry::record;
+    if (subos_dir.empty() || ctx.home_dir.empty()) return;
+    const auto dir = rec::record_dir(subos_dir);
+    std::error_code ec;
+    const auto home = ctx.home_dir.string();
+
+    // The files a record's answer depends on: changed (size or mtime) -> the entry hands the call
+    // to the full xlings image, which resolves again and rewrites the records.
+    std::vector<rec::Basis> basis;
+    for (const auto& file : {ctx.home_dir / ".xlings.json",
+                             ctx.home_dir / "data" / "versions.json",
+                             subos_dir / ".xlings.json"})
+        basis.push_back(rec::basis_of(file));
+
+    auto desired = compute_desired(db, active, projects);
+    std::set<std::string> written;
+
+    const auto write_record = [&](const rec::Record& r) -> bool {
+        const auto path = rec::record_file(subos_dir, r.name);
+        if (auto done = rec::write(path, r); !done) {
+            log::debug("[shim-record] {}: {}", path.string(), done.error());
+            return false;
+        }
+        written.insert(path.filename().string());
+        return true;
+    };
+
+    for (const auto& name : desired) {
+        if (name.empty()) continue;
+        const auto program = fs::path(name).stem().string();
+        rec::Record r;
+        r.name = program;
+        r.format = "native";
+        r.basis = basis;
+        r.fallback = true;   // until this name's target is resolved below
+
+        const VData* data = nullptr;
+        std::string version;
+        if (const auto it = active.find(program); it != active.end() && !it->second.empty()) {
+            version = it->second;
+            data = find_vdata(db, program, version);
+        } else {
+            for (const auto& [target, v] : active) {
+                if (v.empty()) continue;
+                if (fs::path(shim_filename(target)).stem().string() != program) continue;
+                if (const auto* found = find_vdata(db, target, v)) {
+                    data = found;
+                    version = v;
+                    break;
+                }
+            }
+        }
+        if (!data || !data->alias.empty()) {
+            write_record(r);
+            continue;
+        }
+        const std::string fmt = data->format.empty() ? "native" : data->format;
+        const bool native = runner::native(fmt, ctx.runners);
+        std::string record_format;
+        bool resolvable = false;
+        if (native) {
+            record_format = "native";
+            resolvable = true;
+        } else if (fmt == "ok") {
+            const auto configured = ctx.runners.find("ok");
+            const bool configured_ok = configured == ctx.runners.end()
+                || entry_okrun_meets(configured->second, ctx.entry_okrun_version);
+            if (configured_ok && entry_okrun_meets(data->runner, ctx.entry_okrun_version)) {
+                record_format = "ok";
+                resolvable = true;
+            }
+        }
+        if (!resolvable) {
+            write_record(r);
+            continue;
+        }
+        const auto file = program_file_of(*data, home, program);
+        if (file.empty() || !fs::exists(file, ec)) {
+            write_record(r);
+            continue;
+        }
+        r.fallback = false;
+        r.format = record_format;
+        r.file = file.string();
+        r.run = record_format == "ok" ? std::vector<std::string>{"@loader"} : std::vector<std::string>{};
+
+        bool vanishing = false;
+        for (const auto& [key, raw] : data->envs) {
+            auto value = expand_subos_placeholder(
+                normalize_subos_paths(expand_path(raw, home), home, subos_dir.string()),
+                subos_dir.string());
+            if (vanishing_xlings_reference(value)) { vanishing = true; break; }
+            r.envs.push_back({key, std::move(value), "prepend", "program"});
+        }
+        if (vanishing) {
+            r.fallback = true;
+            r.file.clear();
+            r.run.clear();
+            r.envs.clear();
+            write_record(r);
+            continue;
+        }
+        r.envs.push_back({"XLINGS_SUBOS_LIB", (subos_dir / "lib").string(), "set", "program"});
+        for (const auto& e : ctx.envs)
+            r.envs.push_back({e.name, e.value, e.op, e.source});
+
+        if (const auto view = bound_view(ctx.home_dir, payload_root_of(expand_path(data->path, home)),
+                                         ctx.bindings))
+            r.path_prefix.push_back(view->string());
+        r.path_prefix.push_back(file.parent_path().string());
+        r.path_prefix.push_back((subos_dir / "bin").string());
+        write_record(r);
+    }
+
+    // Names a project brings into this table are not this scope's own: a record that falls back
+    // keeps dispatch's project and ambient rules intact.
+    for (const auto& name : desired) {
+        const auto program = fs::path(name).stem().string();
+        if (!written.contains(program + ".json")) {
+            rec::Record r;
+            r.name = program;
+            r.basis = basis;
+            r.fallback = true;
+            write_record(r);
+        }
+    }
+
+    // Records of names no longer in the table are derived state: the table's writer removes them.
+    if (fs::is_directory(dir, ec)) {
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            const auto file = it->path().filename().string();
+            if (!file.ends_with(".json") || written.contains(file)) continue;
+            std::error_code rec;
+            fs::remove(it->path(), rec);
+        }
+    }
 }
 
 } // namespace xlings::xvm

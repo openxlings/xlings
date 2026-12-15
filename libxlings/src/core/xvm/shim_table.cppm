@@ -183,4 +183,33 @@ TableReport apply_table(const TableDiff& diff,
                         const fs::path& binDir,
                         const fs::path& entryBinary);
 
+// ── Shim records (design 2026-12-14 E7; supplement six D100/N1) ─────
+//
+// Beside a scope's shim directory (`<subos>/bin`) sits `shim-records/`, one JSON file per
+// program name, written here (the one writer of derived routing state). The native entry reads
+// one record to start a program; a record marked `fallback`, or one whose basis files changed,
+// hands the call to the full xlings image.
+struct ShimEnvOp {
+    std::string name;
+    std::string value;
+    std::string op;      // "set" | "prepend"
+    std::string source;  // "program" | "package" | "user"
+};
+
+struct ShimRecordContext {
+    fs::path home_dir;
+    std::map<std::string, std::string> runners;   // the scope's [runners] table
+    std::vector<ShimEnvOp> envs;                  // the scope's env table, in apply order
+    std::map<std::string, std::string> bindings;  // the scope's [bindings]
+    std::string entry_okrun_version { "0.8.0" };  // the libokrun version the entry carries
+};
+
+// Writes (and removes stale) records for `subos_dir`, from the same inputs the shim table is
+// derived from. Called by sync_shim_tables after the table is applied.
+void write_shim_records(const fs::path& subos_dir,
+                        const Workspace& active,
+                        const VersionDB& db,
+                        const std::vector<ProjectContribution>& projects,
+                        const ShimRecordContext& ctx);
+
 } // namespace xlings::xvm

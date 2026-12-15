@@ -1,6 +1,6 @@
 # SubOS 服务与分层：Luban OS 的地基、xlings 与 luban 命令的边界，以及本轮的其余项（补充六）
 
-- 日期：2026-12-14；D103 起补于 2026-12-15。状态：D90 到 D92、D103、D104 已定；D93 到 D102、D105 到 D111 待 review；验证项 V50 到 V63 见 §6，实施计划与任务依赖在 §7。
+- 日期：2026-12-14；D103 起补于 2026-12-15。状态：D90 到 D92、D100、D103、D104 已定；D93 到 D102、D105 到 D111 待 review；验证项 V50 到 V63 见 §6，实施计划与任务依赖在 §7。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充六**。修订收敛方案 `2026-12-13-ecosystem-convergence-design.md`
   的 D82（环境的边界）并细化 D89；修订 opensubos 规范 §6.2 的接口 B；把补充五 `2026-12-14-version-graph-and-native-entry-design.md`
   的 N1 到 N3 由"延后"改为本轮实施（D100）。其余章节不变。
@@ -86,7 +86,7 @@
 | D97 | **域、载体与"在实例所在处运行"。** 载体的机制已在 base（`carrier/`），服务按操作 × 种类 × 角色选择；产生域的 home 与写载体里的 home 是 xlings 对自己 home 格式的知识，经 `ContentPort` 由 xlings 实现；`__owner-run` 的角色由服务的 `run_where_it_lives` 承担，进入域的命名空间经 `ContentPort.run_in_domain`（§5.6）。细化 D89：D89 的结论不变，只是调用者从 luban 命令变成服务 | 把域的生产移进 base：base 要认识 xlings 的 home 格式 | 建议 |
 | D98 | **名字耦合归零。** xlings 的功能代码不出现 luban 程序名，提示文字取自拥有者文件的 `owner` 键与一张集中表；为旧机器保留的 `xlings-init` 交接与 `boot-stage0` 迁入 `libxlings/src/compat` 并标记；`tools/lint_no_owner_names.sh` 检查，允许名单只有诊断码表与 `compat/`（§5.7） | 只改功能代码、保留提示里的名字：下一次改名又要全仓库查找 | 建议 |
 | D99 | **旧 luban 与新 xlings。** 为旧 luban 不保留任何动词的兼容实现。旧 luban 调到被移走的动词时，xlings 按操作表拒绝，动作行写出可直接运行的更新命令；luban 先发布，xlings 随后发布（§5.9） | 为旧 luban 保留 `--rootfs`、`rollback`、`export`：把这一轮删掉的根逻辑搬回 xlings，与 D91 相反 | 建议 |
-| D100 | **N1 到 N3 本轮实施。** 先做 V42 到 V45 的可行性验证；顺序 N1 → N2 → N3，各自一个检查点；入口只链接 base 的平台层、libokrun 与一个读记录的模块，单文件只带 xlings（§5.10） | 继续延后：okb 发布物保持目录形态，Windows 的 ok 线保留三个排除用例 | 建议 |
+| D100 | **N1 到 N3 本轮实施。** 先做 V42 到 V45 的可行性验证；顺序 N1 → N2 → N3，各自一个检查点；入口只链接 base 的平台层、libokrun 与一个读记录的模块，单文件只带 xlings（§5.10） | 继续延后：okb 发布物保持目录形态，Windows 的 ok 线保留三个排除用例 | 已定（2026-12-15），已实现 |
 | D101 | **`xlings update`：条件拉取、持久的检查时间与输出收敛。** 取指针后比较本客户端会选的快照与本地标记，一致则不下载、不重建；`update <pkg>` 在 TTL（默认 10 分钟，可配置）内不重复同步；默认输出是节点行加总结，步骤归 `-v`（§5.11） | 只改输出：每次仍整包下载；对全部命令加 TTL：裸 `update` 失去"现在就检查"的含义 | 建议 |
 | D102 | **skill sheet 的覆盖有测试。** 通用的检查（每个选项出现在所属 sheet，或在带理由的允许清单里）作为 `mcpplibs.cmdline` 的 `agent_skills::check` 的选项做在上游；xlings 的允许清单初始装入现有缺口，之后新增的选项必须入 sheet；补齐本轮的缺口（§5.12） | 在 xlings 里自写一份检查：通用能力的第二份实现 | 建议 |
 | D103 | **删除类命令认 bound 边。** `remove`、`--older-than`、`--unused` 共用一条规则：候选版本 V 是某条 `bound` 边的解析结果、且该边的依赖方在某个 SubOS 或项目里装着时，V 在用，保留并写原因（`bound by <依赖方>@<版本>`）。只看直接边；边的类型先套用作用域的 `[bindings]`；孤儿依赖方的边不算；记录读不出来则停下并点名；任一作用域在用则在所有作用域保留；`--force` 仍可强删，之后由 `self doctor` 报告依赖方；profile 的历史代不算"在用"，汇总里提示（§5.13） | 只让 `--unused`、`--older-than` 严格、普通 `remove` 保持：两条路径语义不同，显式 `remove` 仍会弄坏依赖方；逐 SubOS 的部分保留：规则更细、输出更复杂，可以后加 | 已定 |
@@ -271,6 +271,13 @@ agent，实现改为调用服务；退役前核对接口 A 的使用方与 agent
 - **N3：** 嵌入 okb 与索引快照，首次运行装好 home；单文件只带 xlings，不带 `luban`、`luban-init`、`xbus`；旧客户端的 `self update`
   取到的归档名与目录约定不变，`bin/xlings` 是新单文件（V48）。V48 失败时的出路沿用补充五：归档保留原生的完整 xlings，迁移推迟到下一次升级。
 - **门槛：** 四个系统的候选安装冒烟与 `OKB-UPGRADE`；R1 的版本号再核对一次未被占用，并重跑 `channel=draft`。
+
+**实施记录（2026-12-15）。**
+
+- **N1：** 记录模块 `xlings.entry.record`（`apps/entry`）定义 `<scope>/shim-records/<name>.json` 的读写与新鲜度；依据是 `.xlings.json`、`data/versions.json`、`<scope>/.xlings.json` 的大小与内核修改时间（`mcpplibs.os` 的 `stamp_of`，各 C++ 运行库一致）。`sync_shim_tables` 是唯一写者，写目标文件、格式、运行器、绑定视图前缀、作用域变量、依据和回退标记。入口读记录：本机格式直接 exec；ok 格式以 `@loader` 经自身 okrun 角色另起进程（openkal 在程序启动时固定环境）；记录缺失、回退或依据过期交给完整映像，映像在派发前由 `refresh_shim_record_if_stale` 重写记录。项目作用域仍由映像处理声明与变体。
+- **N2：** `apps/door` 构建为原生入口 `xlings-door`，链接 `mcpplibs.openkal-run` 0.8.0 的 libokrun 与 `xlings.entry.record`，不链接 xlings 核心。角色：`__door` 或无参数以 `xlings-door` 运行是宿主门；以 `okrun` 之名或 okrun 命令行启动是 okrun（`okrun_main`）；以 `xlings` 启动运行 store 中最高版本的 `xim:xlings` 映像（或单文件的 carried 映像）；其余名字按记录分发。宿主门经 base 的 `door::client()` 用 `__door` 启动（base `cfe87d2`）。映像的宿主门取自身可执行文件、`libexec/xlings/<os>-<arch>/xlings-door`、同包 `bin/xlings` 或映像本身。`xlings` 这一名字由入口直接进入镜像，不写记录；okb 包的启动器与 Windows 的 `bin/xlings.exe` 都使用该入口，不再需要外部 okrun。
+- **N3：** `tools/ci/build_carried.py` 生成单文件容器：64 KiB 头（`XLINGS_CARRIED1`、版本、镜像/快照/入口的偏移与大小）后接 64 KiB 对齐的本架构 ok 镜像、初始 home 快照（`.xlings.json`、`config/`、`data/xim-pkgindex/`、有则含 `data/xim-index-repos/`）与不带内容的入口。`apps/door/build.mcpp` 按目标格式（ELF `.rodata`、Mach-O `__DATA,__const`、COFF `.rdata`）生成 `.incbin` 汇编单元，`XLINGS_CARRIED_BIN` 给出容器；`tools/ci/build_single_file.py` 编排镜像打包、无内容入口、容器与单文件入口。首次运行由入口从自身段进入 xlings，把镜像与入口装进 store、释放初始 home 文件并布局 home；空 home 先写空的子索引标记供布局解析默认运行时，随后删除，首次安装再取子索引。此后入口只读 store 中的镜像，不再读单文件。
+- **发布物两种形态：** ① 各平台的单文件归档 `xlings-<ver>-<os>-<arch>.tar.gz`/`.zip`，其 `bin/xlings(.exe)` 是带本架构 ok 镜像、初始 home 快照与无内容入口的单文件，首个运行冷 home 即完成引导；② 跨平台 okb 归档 `xlings-<ver>-okb.tar.gz`，含 x86_64 与 aarch64 两种 ok 镜像和四个系统的原生入口（宿主门/okrun/分发三角色），一份归档可在支持的平台上直接运行，不依赖外部 okrun，因而不必按平台分别做 okb 打包。三个平台的发布脚本各自装配模板后调用 `build_single_file.py` 产出单文件入口，并在新 home 上验证首次运行与 `self doctor`。
 
 ### 5.11 `xlings update`（D101）
 
@@ -542,7 +549,7 @@ RM1 与 LX 系列并行，在 LX6 汇合（`remove::plan`）。LX4 搬动前端�
 | SV7 | 部分 | luban 已用 base 的根服务与 `XlingsContent`（经接口 A 的 `scope_restore`），删除 `luban __present`，台账与测试迁移。未做：`Port` 改为服务加完整的 `ContentPort`（随 SV3） |
 | SV8 | 部分 | 本地与 CI 已验证：呈现、实例锁、拥有者文件、`Layering`、`Root*`、`Presenter` 用例；未验证：V50、V51、V53、V55（依赖 SV3 到 SV5 的未做部分）；V52 的决定是新 xlings 对旧 luban 的 `new --rootfs`、`rollback`、`export` 拒绝并写出命令，先发布 luban |
 | N0 | 部分 | V42 在 Linux 通过（`.incbin` 在 mcpp 的 `.s` 单元里可用）；macOS 与 Windows 只能在 CI 里验证。V45：发布的原生入口 `--version` 1.78 ms，经 okrun 进入 okb 镜像 6.96 ms，okrun 自身 6.4 ms。V43、V44、V47 未测 |
-| N1、N2、N3 | 未做 | 入口的拆分与单文件分发改变安装与升级的形态，`shim_dispatch` 约 690 行要逐项等价，需要四个系统的候选安装冒烟，且依赖 V43、V44、V47 的结果；此轮的 release 仍是各系统的归档加 okb 包，`channel=draft` 已验证 |
+| N1、N2、N3 | 完成（Linux 本地已验证，其余系统随 CI 核对） | N1 记录模块与写者、过期回退与映像重写；N2 `apps/door` 三角色入口、宿主门 `__door`、okb 包启动器与 Windows `bin/xlings.exe` 使用包内入口；N3 carried 容器、`.incbin` 单元、`build_single_file.py`、首次运行引导 store 与 home。发布提供单文件归档与跨平台 okb 两种形态（§5.10）。单元 `test_entry_record`、台账 `ENTRY-RECORD`；Linux 本地验证记录快路径、过期回退、冷 home 首次运行（0.36 s）与无 okrun 的 okb 启动器。其余平台的单文件构建、签名段与 `OKB-UPGRADE` 待 CI 与草稿发布核对 |
 | UP1、UP2 | 完成 | 先问发布者的指针，快照不是这里的才下载；`SyncReport`；一行一个索引的总结；`--index-ttl`；`index_synced` 事件；测试与台账 `UPDATE-QUIET-DEFAULT`、`INDEX-CONDITIONAL`、`INDEX-TTL` |
 | SK1 | 完成 | sheet 补全（`[bindings]`、`doctor` 两项检查、`(follow)`、`subos new/use/config/start` 各自一张、其余选项），cmdline 0.6.0 的 `options_named`（mcpplibs/cmdline#23，已发布并进 mcpp-index）；xlings 已固定 0.6.0 并启用，允许清单为空；base 的 `climodel` 随之固定 0.6.0 |
 | RM1 | 完成 | `remove`、`--older-than`、`--unused` 认 bound 边：`removal_check` 读版本图；`plan_removal` 与 `apply_removal` 两段；`--force` 仍可越过；旧用例的契约按 D103 改写；台账 `XVGRAPH-REMOVE-BOUND`、`XIM-REMOVE-UNUSED`；e2e 312 例通过 |

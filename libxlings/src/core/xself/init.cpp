@@ -3,6 +3,7 @@ module xlings.core.xself.init;
 
 import std;
 import xlings.core.view.present;
+import xlings.core.view.envs;
 import xlings.core.view.content;
 import luban.subos.roles;
 import luban.journal;
@@ -23,6 +24,8 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.shim_table;
+import xlings.entry.record;
+import xlings.core.xvm.runner;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.lock;
 import xlings.core.entry_binary;
@@ -687,6 +690,62 @@ xvm::TableReport apply_shim_table(const fs::path& subos_dir,
     return xvm::apply_table(diff, subos_dir / "bin", entry);
 }
 
+void bootstrap_carried_home(const fs::path& staging, const std::string& version) {
+    const fs::path home = Config::paths().homeDir;
+    const std::string arch = [] {
+        const auto host = xvm::runner::host_format();
+        return host.substr(host.find('-') + 1);
+    }();
+    const auto payload = home / "data" / "xpkgs" / "xim-x-xlings" / version;
+    const auto image = payload / "lib" / arch / "xlings.oke";
+    std::error_code ec;
+    // A fresh home has the bundled index snapshot but no sub-index list yet; the marker keeps
+    // the layout's runtime lookup reading that snapshot instead of fetching sub-indexes.
+    const auto subIndexes = home / "data" / "xim-index-repos" / "xim-indexrepos.json";
+    const bool seededSubIndexes = !fs::exists(subIndexes, ec);
+    if (seededSubIndexes) {
+        fs::create_directories(subIndexes.parent_path(), ec);
+        luban::platform::write_file_atomic(subIndexes.string(), "{}\n");
+    }
+    if (!fs::exists(image, ec)) {
+        fs::create_directories(image.parent_path(), ec);
+        fs::create_directories(payload / "bin", ec);
+        if (fs::exists(staging / "xlings.oke", ec)) {
+            fs::copy_file(staging / "xlings.oke", image, fs::copy_options::overwrite_existing, ec);
+            if (ec) log::warn("[xlings:entry] cannot place {}: {}", image.string(), ec.message());
+        }
+        const auto entry_name = "xlings" + std::string(luban::platform::exe_suffix());
+        if (fs::exists(staging / "entry", ec)) {
+            const auto target = payload / "bin" / entry_name;
+            fs::copy_file(staging / "entry", target, fs::copy_options::overwrite_existing, ec);
+            if (!ec) luban::platform::make_files_executable(payload / "bin");
+        }
+    }
+    ensure_home_layout(home);
+    (void)sync_shim_tables();
+    // A home that received no sub-index snapshot fetches them on its first install, not here.
+    if (seededSubIndexes) fs::remove(subIndexes, ec);
+    fs::remove_all(staging, ec);
+}
+
+void refresh_shim_record_if_stale(const std::string& program_name, const fs::path& invoked) {
+    if (program_name.empty() || Config::has_project_config()) return;
+    const auto home = Config::paths().homeDir;
+    fs::path subos;
+    const auto bin = invoked.parent_path();
+    if (bin.filename() == "bin") {
+        const auto candidate = bin.parent_path();
+        if (candidate.parent_path() == luban::subos::HomeView{home}.subos_root()) subos = candidate;
+    }
+    if (subos.empty()) subos = Config::xvm_artifact_subos_dir();
+    if (subos.empty()) return;
+    const auto file = xlings::entry::record::record_file(subos, program_name);
+    bool needs = true;
+    if (auto loaded = xlings::entry::record::read(file); loaded)
+        needs = !xlings::entry::record::fresh(*loaded);
+    if (needs) (void)sync_shim_tables();
+}
+
 ShimSyncSummary sync_shim_tables() {
     luban::journal::Timed timed("routes and root");
     ShimSyncSummary summary;
@@ -826,18 +885,33 @@ ShimSyncSummary sync_shim_tables() {
             return;
         }
         auto diff = plan_shim_table(subosDir, active, db, projects);
-        if (diff.empty()) return;
-        auto report = apply_shim_table(subosDir, diff);
-        summary.added     += report.added.size();
-        summary.removed   += report.removed.size();
-        summary.repointed += report.repointed.size();
-        log::debug("[shim-table] {}: +{} -{} (failed {})", label,
-                   report.added.size(), report.removed.size(),
-                   report.failed.size());
-        for (const auto& [name, why] : report.failed) {
-            log::warn("could not update shim '{}' in {}: {}", name,
-                      Config::display_path(subosDir / "bin"), why);
+        if (!diff.empty()) {
+            auto report = apply_shim_table(subosDir, diff);
+            summary.added     += report.added.size();
+            summary.removed   += report.removed.size();
+            summary.repointed += report.repointed.size();
+            log::debug("[shim-table] {}: +{} -{} (failed {})", label,
+                       report.added.size(), report.removed.size(),
+                       report.failed.size());
+            for (const auto& [name, why] : report.failed) {
+                log::warn("could not update shim '{}' in {}: {}", name,
+                          Config::display_path(subosDir / "bin"), why);
+            }
         }
+        // The shim records (N1): derived beside the shim directory, for the native entry.
+        xvm::ShimRecordContext rctx;
+        rctx.home_dir = Config::paths().homeDir;
+        rctx.runners = Config::runners();
+        rctx.bindings = Config::bindings();
+        std::vector<xlings::view::envs::Env> table;
+        if (subosDir == Config::xvm_artifact_subos_dir() && Config::has_project_config())
+            table = xlings::view::envs::table();
+        else
+            table = xlings::view::envs::table_of_env(subosDir);
+        for (const auto& e : table)
+            if (!e.unresolved)
+                rctx.envs.push_back({e.name, e.value, e.op, e.source});
+        xvm::write_shim_records(subosDir, active, db, projects, rctx);
     };
 
     // The scope that was just written.

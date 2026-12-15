@@ -297,6 +297,61 @@ if [[ -n "$(find "$OUT_DIR" -name .xlings-index-cache.json -print -quit)" ]]; th
 fi
 info "OK: no index cache in the package"
 
+
+# ── 4h. Single-file entry: the carried image, snapshot and entry ──
+#
+# The archive's `bin/xlings` is the native entry with this architecture's ok image, the initial
+# home files and the contentless entry in its carried section (design 2026-12-14 E9, N3). It
+# bootstraps a cold home on first run and needs no external runner.
+info "Building single-file entry (carried ok image, snapshot and entry)..."
+python3 "$PROJECT_DIR/tools/ci/build_single_file.py" \
+  --project-dir "$PROJECT_DIR" \
+  --template "$OUT_DIR" \
+  --out "$OUT_DIR/bin/xlings" \
+  --arch "$ARCH" \
+  --target "${MCPP_TARGET:-}" \
+  --version "$VERSION" || fail "single-file build failed"
+[[ -x "$OUT_DIR/bin/xlings" ]] || fail "single-file entry missing after build"
+if command -v file &>/dev/null; then
+  FINAL_FILE="$(file "$OUT_DIR/bin/xlings")"
+  echo "$FINAL_FILE" | grep -Eqi "not stripped|with debug_info" \
+    && fail "single-file entry is not stripped: $FINAL_FILE"
+  FINAL_SIZE="$(wc -c < "$OUT_DIR/bin/xlings")"
+  (( FINAL_SIZE < 90 * 1024 * 1024 )) || fail "single-file entry is ${FINAL_SIZE} bytes (> 90 MB)"
+fi
+info "OK: single-file entry built (carried image + snapshot + contentless entry)"
+
+if [[ "$(basename "$OUT_DIR/bin/xlings")" == "xlings" && -z "${SKIP_RUN_VERIFY:-}" ]]; then
+  info "Verify: single-file first run on a cold home..."
+  SF_HOME="$PROJECT_DIR/build/.single_file_verify_$$"
+  rm -rf "$SF_HOME"
+  mkdir -p "$SF_HOME/data"
+  cp "$OUT_DIR/.xlings.json" "$SF_HOME/.xlings.json"
+  cp -a "$OUT_DIR/config" "$SF_HOME/config"
+  cp -a "$OUT_DIR/data/xim-pkgindex" "$SF_HOME/data/xim-pkgindex"
+  [[ -d "$OUT_DIR/data/xim-index-repos" ]] && cp -a "$OUT_DIR/data/xim-index-repos" "$SF_HOME/data/xim-index-repos"
+  SF_ARCH="$ARCH"
+  [[ "$SF_ARCH" == "arm64" ]] && SF_ARCH=aarch64
+  set +e
+  SF_OUT="$(env -u XLINGS_DATA -u XLINGS_SUBOS XLINGS_HOME="$SF_HOME" HOME="$SF_HOME-home" "$OUT_DIR/bin/xlings" --version 2>&1)"
+  SF_RC=$?
+  set -e
+  if [[ $SF_RC -ne 0 ]]; then
+    echo "$SF_OUT"
+    rm -rf "$SF_HOME"
+    fail "single-file first run failed"
+  fi
+  grep -q "^xlings $VERSION" <<<"$SF_OUT" || { echo "$SF_OUT"; rm -rf "$SF_HOME"; fail "single-file first run answered differently"; }
+  [[ ! -e "$SF_HOME/.xlings-bootstrap" ]] || { rm -rf "$SF_HOME"; fail "single-file staging directory left behind"; }
+  [[ -f "$SF_HOME/data/xpkgs/xim-x-xlings/$VERSION/lib/$SF_ARCH/xlings.oke" ]] \
+    || { rm -rf "$SF_HOME"; fail "single-file first run did not install the carried image"; }
+  env -u XLINGS_DATA -u XLINGS_SUBOS XLINGS_HOME="$SF_HOME" HOME="$SF_HOME-home" \
+    "$SF_HOME/bin/xlings" self doctor >/dev/null 2>&1 \
+    || { rm -rf "$SF_HOME"; fail "single-file home failed self doctor"; }
+  rm -rf "$SF_HOME"
+  info "OK: single-file first run bootstrapped a cold home"
+fi
+
 # ── 5. Create archive ───────────────────────────────────────────
 info ""
 info "All checks passed. Creating release archive..."
