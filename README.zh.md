@@ -117,16 +117,13 @@ macOS 与 Windows 上的 `--sandbox` 不构成安全边界；运行不受信任�
 
 ## 社区
 
-**项目**：[MCPP](https://github.com/mcpp-community/mcpp)（通过 xlings 分发的 C++ 工具链）· [xim-pkgindex](https://github.com/openxlings/xim-pkgindex)（官方包索引）
+[MCPP](https://github.com/mcpp-community/mcpp)（通过 xlings 分发的 C++ 工具链）· [xim-pkgindex](https://github.com/openxlings/xim-pkgindex)（官方包索引）· [论坛](https://forum.d2learn.org/category/9/xlings) · QQ 群 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues)
 
-**社区**：[论坛](https://forum.d2learn.org/category/9/xlings) · QQ 群 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues)
-
-**贡献**：[Issue 与 Bug 修复](https://xlings.d2learn.org/documents/community/contribute/issues.html) · [添加新包](https://xlings.d2learn.org/documents/community/contribute/add-xpkg.html) · [文档编写](https://xlings.d2learn.org/documents/community/contribute/documentation.html)
+在分支上参与贡献：修改模块时同时补充测试与文档，提交格式为 `<type>(<scope>): <description>`，
+并提交 Pull Request；CI 须在 Linux、macOS 与 Windows 上全部通过。
+规则见 [AGENTS.md](AGENTS.md)，贡献指南见 `.agents/skills/xlings-contributing/SKILL.md`。
 
 <details open><summary>使用 AI Agent 参与贡献</summary>
-
-在分支上修改，并同时补充测试与文档；提交 Pull Request 并通过 CI（`<type>(<scope>): <description>`）。
-规则见 [AGENTS.md](AGENTS.md)，Agent 流程见 `.agents/skills/xlings-contributing/SKILL.md`。
 
 ```text
 阅读 https://github.com/openxlings/xlings 的 AGENTS.md 与 .agents/skills/xlings-contributing/SKILL.md，

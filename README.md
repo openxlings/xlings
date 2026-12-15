@@ -118,16 +118,13 @@ not trust. `xlings subos status <name>` shows what a SubOS asks for and what thi
 
 ## Community
 
-**Projects**: [MCPP](https://github.com/mcpp-community/mcpp) (a C++ toolchain distributed through xlings) · [xim-pkgindex](https://github.com/openxlings/xim-pkgindex) (the official package index)
+[MCPP](https://github.com/mcpp-community/mcpp) (a C++ toolchain distributed through xlings) · [xim-pkgindex](https://github.com/openxlings/xim-pkgindex) (the official index) · [Forum](https://forum.d2learn.org/category/9/xlings) · QQ 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues)
 
-**Community**: [Forum](https://forum.d2learn.org/category/9/xlings) · QQ 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues)
-
-**Contributing**: [issues](https://xlings.d2learn.org/en/documents/community/contribute/issues.html) · [packages](https://xlings.d2learn.org/en/documents/community/contribute/add-xpkg.html) · [docs](https://xlings.d2learn.org/en/documents/community/contribute/documentation.html)
+Contribute on a branch: change the module with its tests and docs, commit as
+`<type>(<scope>): <description>`, and open a pull request; CI must pass on Linux, macOS and Windows.
+The rules are [AGENTS.md](AGENTS.md); the guide for contributors is `.agents/skills/xlings-contributing/SKILL.md`.
 
 <details open><summary>Contribute with an AI agent</summary>
-
-Change it on a branch with its tests and docs; open a pull request and make CI pass
-(`<type>(<scope>): <description>`). The rules are [AGENTS.md](AGENTS.md); an agent's flow is `.agents/skills/xlings-contributing/SKILL.md`.
 
 ```text
 Read AGENTS.md and .agents/skills/xlings-contributing/SKILL.md of the
