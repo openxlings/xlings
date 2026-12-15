@@ -343,6 +343,8 @@ jobs:
 
       - name: Build (windows_release)
         shell: pwsh
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb/xlings-okb/lib/x86_64/xlings.oke
         run: |
           & "$env:GITHUB_WORKSPACE\tools\windows_release.ps1"
 

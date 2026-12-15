@@ -179,7 +179,15 @@ jobs:
           xlings install mcpp -y
           mcpp --version
 
+      - name: The ok images for the single-file entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OKB_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash tools/ci/okb_package.sh fetch target/okb-images
+
       - name: Cross-build release candidate -> aarch64 static, run under qemu
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/aarch64/xlings.oke
         run: |
           # No MCPP_BIN: drive the cross-build with the mcpp this job INSTALLED,
           # not one built from source here.

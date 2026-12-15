@@ -275,7 +275,14 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
             fs::create_directories(home, ec);
             extract_snapshot(*carried, home);
             const auto entry_name = "xlings" + std::string(luban::platform::exe_suffix());
-            write_bytes(home / "bin" / entry_name, carried->entry, static_cast<std::size_t>(carried->entry_size), true);
+            const auto home_entry = home / "bin" / entry_name;
+            // A self-contained package home's entry is this single file itself: keep it so the
+            // carried image still serves another home chosen later.
+            std::error_code eqec;
+            const auto self_path = luban::platform::get_executable_path();
+            const bool same_entry = fs::exists(home_entry, eqec) && fs::equivalent(home_entry, self_path, eqec);
+            if (!same_entry)
+                write_bytes(home_entry, carried->entry, static_cast<std::size_t>(carried->entry_size), true);
             const auto staging = home / ".xlings-bootstrap";
             fs::remove_all(staging, ec);
             fs::create_directories(staging, ec);

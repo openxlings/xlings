@@ -380,6 +380,8 @@ jobs:
       # ── Phase 2: Build via Release Script ───────────────────────
 
       - name: Build (macos_release)
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb/xlings-okb/lib/aarch64/xlings.oke
         run: |
           chmod +x ./tools/macos_release.sh
           SKIP_NETWORK_VERIFY=1 ./tools/macos_release.sh

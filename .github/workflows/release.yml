@@ -42,11 +42,44 @@ env:
   XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
 
 jobs:
+  # The ok images of this release, built once for every system: the cross-platform okb archive
+  # carries them, and each platform's single-file entry embeds its own architecture's image.
+  build-okb-images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          sandbox: 'false'
+          save: 'false'
+          mcpp-cache: mcpp-v4-release-okb-
+
+      - name: The ok package (x86_64 and aarch64 images)
+        run: bash tools/ci/okb_package.sh image target/okb
+
+      - name: Upload the ok images
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb
+          if-no-files-found: error
+
   build-linux:
+    needs: build-okb-images
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: The runner's own tools (T0; nothing installed)
         run: |
@@ -292,6 +325,8 @@ jobs:
       # checks necessarily execute here and are not duplicated in the
       # workflow.
       - name: Build (linux_release)
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/x86_64/xlings.oke
         run: |
           chmod +x ./tools/linux_release.sh
           SKIP_NETWORK_VERIFY=1 ./tools/linux_release.sh
@@ -322,11 +357,18 @@ jobs:
   # functional/network verify steps are skipped (SKIP_RUN_VERIFY/SKIP_NETWORK_VERIFY)
   # — self-init runs on the user's aarch64 device via `xlings self install`.
   build-linux-aarch64:
+    needs: build-okb-images
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: The runner's own tools (T0; nothing installed)
         run: |
@@ -390,6 +432,8 @@ jobs:
       # imports 'mcpp.libs.toml', and no dependency provides it as a host
       # module"). A release artifact is built by a released tool.
       - name: Build (linux_release — aarch64 cross)
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/aarch64/xlings.oke
         run: |
           chmod +x ./tools/linux_release.sh
           MCPP_TARGET=aarch64-linux-musl \
@@ -419,10 +463,17 @@ jobs:
           if-no-files-found: error
 
   build-macos:
+    needs: build-okb-images
     runs-on: macos-15
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: Install bootstrap xlings (pinned ${{ env.BOOTSTRAP_XLINGS_VERSION }})
         env:
@@ -640,6 +691,7 @@ jobs:
           # macos_release.sh asserts minos + no system libc++ dylib when
           # this env is set.
           MACOSX_DEPLOYMENT_TARGET: '14.0'
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/aarch64/xlings.oke
         run: |
           chmod +x ./tools/macos_release.sh
           SKIP_NETWORK_VERIFY=1 ./tools/macos_release.sh
@@ -665,10 +717,17 @@ jobs:
           if-no-files-found: error
 
   build-windows:
+    needs: build-okb-images
     runs-on: windows-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: Install bootstrap xlings (pinned ${{ env.BOOTSTRAP_XLINGS_VERSION }})
         shell: pwsh
@@ -845,6 +904,8 @@ jobs:
       # not duplicated in the workflow.
       - name: Build (windows_release)
         shell: pwsh
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/x86_64/xlings.oke
         run: |
           & "$env:GITHUB_WORKSPACE\tools\windows_release.ps1"
 
@@ -872,7 +933,7 @@ jobs:
   # images of both architectures, built once, here -- with the host door each build job made for its
   # system. It is run by okrun on any of them.
   package-okb:
-    needs: [build-linux, build-linux-aarch64, build-macos, build-windows]
+    needs: [build-okb-images, build-linux, build-linux-aarch64, build-macos, build-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -889,15 +950,11 @@ jobs:
             echo "version=$VER" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Linux toolchain
-        uses: ./.github/actions/linux-toolchain
+      - name: The ok images
+        uses: actions/download-artifact@v4
         with:
-          sandbox: 'false'
-          save: 'false'
-          mcpp-cache: mcpp-v4-release-okb-
-
-      - name: The ok package (x86_64 and aarch64 images)
-        run: bash tools/ci/okb_package.sh image target/okb
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: The host doors
         uses: actions/download-artifact@v4
@@ -909,7 +966,8 @@ jobs:
       - name: One archive
         run: |
           ver="${{ steps.version.outputs.version }}"
-          tar -C target/okb -xzf target/okb/xlings-okb.tar.gz
+          mkdir -p target/okb
+          cp -a target/okb-images/xlings-okb target/okb/xlings-okb
           mkdir -p target/okb/xlings-okb/libexec
           cp -a target/okb-doors/. target/okb/xlings-okb/libexec/
           find target/okb/xlings-okb/libexec -type f | sort

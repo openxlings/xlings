@@ -50,7 +50,7 @@ def main():
     ap.add_argument("--arch", required=True)
     ap.add_argument("--target", default=os.environ.get("MCPP_TARGET", ""))
     ap.add_argument("--version", default="")
-    ap.add_argument("--image", default="")
+    ap.add_argument("--image", default=os.environ.get("XLINGS_SINGLE_FILE_IMAGE", ""))
     ap.add_argument("--entry", default="")
     ap.add_argument("--work", default="")
     a = ap.parse_args()
