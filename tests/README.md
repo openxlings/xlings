@@ -13,8 +13,9 @@ closes it. `gap:okb-windows-cmdline`: a program started on
 Windows is given one command line, and an image starts programs with an argument vector, so the
 `cmd.exe /s /c "..."` line of a case that states cmd.exe's own quoting is not the one that arrives.
 `gap:okb-machine-etc`: a root is presented in the process that changed it, and laying out a root's `/etc`
-writes through directory descriptors anchored at the root (`luban.platform:machine_etc`); an ok image has
-no such descriptors yet, so it refuses with that reason and the native xlings presents the root.
+writes through directory descriptors anchored at the root (`luban.platform:machine_etc`); an ok image asks
+its native entry for them through the host door, and an entry whose system has no anchored machine directory
+(Windows) declines, so the native xlings presents the root there.
 
 ## Layout
 

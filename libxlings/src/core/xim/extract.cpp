@@ -179,10 +179,15 @@ copy_archive_file_(const std::filesystem::path& target,
     if (ec) return failed("create_directories");
     fs::copy_file(target, path, options, ec);
     if (ec) return failed("copy_file");
-    const auto status = fs::status(target, ec);
-    if (ec) return failed("status");
-    fs::permissions(path, status.permissions(), ec);
-    if (ec) return failed("permissions");
+    if constexpr (mcpplibs::os::is_image) {
+        if (luban::platform::on_posix() && luban::platform::file_is_executable(target))
+            (void)luban::platform::set_file_executable(path, true);
+    } else {
+        const auto status = fs::status(target, ec);
+        if (ec) return failed("status");
+        fs::permissions(path, status.permissions(), ec);
+        if (ec) return failed("permissions");
+    }
     auto mtime = fs::last_write_time(target, ec);
     if (!ec) fs::last_write_time(path, mtime, ec);
     if (ec) return failed("last_write_time");
@@ -372,13 +377,10 @@ extract_archive_detailed(const std::filesystem::path& archive,
     // links and leaves not-yet-created tail components alone.
     auto canonicalDest = fs::weakly_canonical(destDir, ec);
     if (ec) canonicalDest = destDir;  // fall back if canonicalization fails
-    // Under an image's loader, whether the destination's volume records that a file starts: on
-    // one that records nothing of it (NTFS under okrun), there is nothing to mark.
+    // Under an image's loader a POSIX file's execute property is marked where the volume keeps
+    // one, or through the native entry where it does not (NFS, NTFS): set_file_executable asks both.
     bool marksExecutable = false;
-    if constexpr (mcpplibs::os::is_image) {
-        const auto caps = mcpplibs::os::fs::caps(destDir);
-        marksExecutable = caps && caps->executable;
-    }
+    if constexpr (mcpplibs::os::is_image) marksExecutable = luban::platform::on_posix();
 
     bool copyFileSymlinks = false;
     if (options.copyFileSymlinksWhenUnavailable) {
@@ -651,13 +653,14 @@ extract_archive_detailed(const std::filesystem::path& archive,
         }
         // Under an image's loader a mode word is not what the volume stores: libarchive's fchmod
         // is refused there, and "executable" is the one property it keeps (openkal fs), where it
-        // keeps it. An executable entry is made so by that property.
+        // keeps it. An executable entry is made so through the platform helper, which asks the
+        // native entry on a volume that records no executable property.
         if (marksExecutable && entryType == AE_IFREG && hardlink.empty()
             && (static_cast<unsigned>(::archive_entry_perm(entry)) & 0111u) != 0) {
-            if (auto made = mcpplibs::os::fs::set_executable(rebased, true); !made) {
+            if (!luban::platform::set_file_executable(rebased, true)) {
                 cleanup();
                 return std::unexpected(ExtractError{ExtractErrorKind::LocalWriteFailure,
-                    std::format("{} could not be made executable: {}", rebased, made.error().message())});
+                    std::format("{} could not be made executable", rebased)});
             }
         }
         if (entryType == AE_IFLNK)

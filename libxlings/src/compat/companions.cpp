@@ -34,8 +34,7 @@ std::expected<void, std::string> carry_into_domain(const fs::path& owner_bin, co
         fs::remove(staged, ec);
         if (!fs::copy_file(source, staged, ec) || ec)
             return std::unexpected(std::format("cannot place {}: {}", target.string(), ec.message()));
-        fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                                | fs::perms::others_read | fs::perms::others_exec, ec);
+        (void)luban::platform::set_file_executable(staged, true);
         fs::rename(staged, target, ec);
         if (ec) {
             fs::remove(staged, ec);

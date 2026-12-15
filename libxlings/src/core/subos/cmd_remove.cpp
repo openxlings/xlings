@@ -133,7 +133,10 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
             return 2;
         }
         const std::vector<std::string> arguments{"subos", "remove", name, "-y"};
-        auto removed = xlings::home::domain_producer::run(actual.domain, arguments, std::nullopt, true);
+        // The outer stream emits the removal once, after the control record is cleaned: the
+        // inner command's report is consumed here rather than printed beside it.
+        auto removed = xlings::home::domain_producer::run(actual.domain, arguments, std::nullopt, true,
+                                                          [](std::string_view) {});
         if (!removed) {
             stream.emit(ErrorEvent{ .code = ErrorCode::Internal, .message = removed.error(), .recoverable = true });
             return 1;

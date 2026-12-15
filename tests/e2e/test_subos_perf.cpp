@@ -35,6 +35,14 @@ struct Box {
     tk::Home home = tk::Home::isolated("perf");
     Box() {
         if (!home.seed_sandbox_backend()) throw std::runtime_error("no real sandbox backend");
+        // A single-file candidate installs its store image on a cold home's first run; an isolated
+        // home starts with a config already, so give it that installed store before timing. The
+        // budgets measure the command's dispatch, not the carried container's load.
+        const auto seedConfig = tk::read_file(home.dir() / ".xlings.json");
+        fs::remove(home.dir() / ".xlings.json");
+        const auto bootstrapped = home.xlings({"--version"});
+        if (bootstrapped.exit_code != 0) throw std::runtime_error(bootstrapped.transcript());
+        tk::write_file(home.dir() / ".xlings.json", seedConfig);
         const auto created = home.xlings({"subos", "new", "box"});
         if (created.exit_code != 0) throw std::runtime_error(created.transcript());
         fs::create_directories(home.dir() / "bin");

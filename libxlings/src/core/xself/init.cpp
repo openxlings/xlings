@@ -753,8 +753,17 @@ void refresh_shim_record_if_stale(const std::string& program_name, const fs::pat
     if (subos.empty()) return;
     const auto file = xlings::entry::record::record_file(subos, program_name);
     bool needs = true;
-    if (auto loaded = xlings::entry::record::read(file); loaded)
+    if (auto loaded = xlings::entry::record::read(file); loaded) {
         needs = !xlings::entry::record::fresh(*loaded);
+    } else {
+        // A missing record is expected for a shim placed outside the workspace (an ambient
+        // command); rebuilding the table for it would remove the shim it just dispatched.
+        const bool scope = subos == Config::xvm_artifact_subos_dir();
+        const auto& active = scope ? Config::workspace() : Config::global_workspace();
+        const auto desired = xvm::compute_desired(
+            Config::versions(), active, project_contributions());
+        needs = desired.contains(xvm::shim_filename(program_name));
+    }
     if (needs) (void)sync_shim_tables();
 }
 

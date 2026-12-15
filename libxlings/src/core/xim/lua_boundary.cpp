@@ -624,7 +624,12 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         }
         if (w->scratch.empty())
             return std::unexpected("cannot create private Lua worker directory");
-        fs::permissions(w->scratch, fs::perms::owner_all, fs::perm_options::replace);
+        std::error_code permEc;
+        fs::permissions(w->scratch, fs::perms::owner_all, fs::perm_options::replace, permEc);
+        if constexpr (!mcpplibs::os::is_image) {
+            if (permEc)
+                return std::unexpected("cannot make the Lua worker directory private: " + permEc.message());
+        }
         auto executable = luban::platform::get_executable_path();
         // In an image the worker is the native program the host door runs (it puts up the fences
         // an image cannot): the one XLINGS_DOOR names (S2c).

@@ -289,10 +289,11 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
     if (!check_io()) return 1;
     fs::copy_file(entry, image_home / "bin" / "xlings", fs::copy_options::overwrite_existing, ec);
     if (!check_io()) return 1;
-    fs::permissions(image_home / "bin" / "xlings", fs::perms::owner_all | fs::perms::group_read
-                    | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec,
-                    fs::perm_options::replace, ec);
-    if (!check_io()) return 1;
+    if (!luban::platform::set_file_executable(image_home / "bin" / "xlings", true)) {
+        error_(stream, "cannot make the exported root's entry executable: " +
+                           (image_home / "bin" / "xlings").string(), {}, ErrorCode::Internal);
+        return 1;
+    }
     // The programs an older archive placed beside the entry travel with the client they belong to
     // (part 3 §8; Luban design §A1). A binary that is another's byte for byte is a link to it in an
     // image: a live one is held in memory, and the second name costs nothing.
@@ -310,10 +311,11 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
         }
         fs::copy_file(from, image_home / "bin" / companion, fs::copy_options::overwrite_existing, ec);
         if (!check_io()) return 1;
-        fs::permissions(image_home / "bin" / companion, fs::perms::owner_all | fs::perms::group_read
-                        | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec,
-                        fs::perm_options::replace, ec);
-        if (!check_io()) return 1;
+        if (!luban::platform::set_file_executable(image_home / "bin" / companion, true)) {
+            error_(stream, "cannot make the exported root's companion executable: " +
+                               (image_home / "bin" / companion).string(), {}, ErrorCode::Internal);
+            return 1;
+        }
         placed.push_back(companion);
     }
     ec.clear();

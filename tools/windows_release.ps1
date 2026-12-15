@@ -232,7 +232,17 @@ if (-not $env:SKIP_RUN_VERIFY) {
   $env:XLINGS_HOME = $oldHome
   if ($oldPg) { $env:XLINGS_DATA = $oldPg }
   if ($oldSb) { $env:XLINGS_SUBOS = $oldSb }
-  Remove-Item -Recurse -Force $sfHome, "$sfHome-home"
+  # A newly written executable can still be held briefly (antivirus, the
+  # installer's last handle); cleanup is not the verification.
+  for ($attempt = 0; $attempt -lt 10; $attempt++) {
+    try {
+      if (Test-Path $sfHome) { Remove-Item -Recurse -Force $sfHome -ErrorAction Stop }
+      if (Test-Path "$sfHome-home") { Remove-Item -Recurse -Force "$sfHome-home" -ErrorAction Stop }
+      break
+    } catch {
+      Start-Sleep -Milliseconds 300
+    }
+  }
   Info "OK: single-file first run bootstrapped a cold home"
 }
 

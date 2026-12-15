@@ -168,6 +168,7 @@ int serve_door() {
     auto provider = luban::hostdoor::host::provider();
     luban::subos::door::add_environment_verbs(provider, luban::subos::Ports{});
     luban::subos::door::worker::add_door_verbs(provider);
+    luban::platform::offer_machine_etc_verbs(provider);
     provider.serve(*channel);
     return 0;
 }

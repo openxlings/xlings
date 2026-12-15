@@ -370,7 +370,10 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
     const auto entry = layer / "bin" / "xlings";
     if (!fs::exists(entry, ec)) {
         if (home::describe_entry(exe, layer).system) fs::create_symlink(exe, entry, ec);
-        else fs::copy_file(exe, entry, ec);
+        else {
+            fs::copy_file(exe, entry, ec);
+            if (!ec) (void)luban::platform::set_file_executable(entry, true);
+        }
         if (ec) {
             log::error("cannot place {}: {}", entry.string(), ec.message());
             return 1;
@@ -799,6 +802,7 @@ int dispatch_(int argc, char* argv[]) {
             auto provider = luban::hostdoor::host::provider();
             luban::subos::door::add_environment_verbs(provider, subos::make_ports(stream));
             luban::subos::door::worker::add_door_verbs(provider);
+            luban::platform::offer_machine_etc_verbs(provider);
             provider.serve(*channel);
             return 0;
         }

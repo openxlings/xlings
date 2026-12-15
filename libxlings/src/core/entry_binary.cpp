@@ -35,6 +35,7 @@ import std;
 import xlings.core.log;
 import xlings.core.version_order;
 import luban.platform;
+import mcpplibs.os;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.lock;
 import nlohmann.json;
@@ -283,7 +284,9 @@ std::expected<bool, std::string> refresh_mirror(const fs::path& selected, const 
     }
     if (snapshot.directory.empty()) return std::unexpected("cannot reserve dispatcher source snapshot");
     fs::permissions(snapshot.directory, fs::perms::owner_all, fs::perm_options::replace, ec);
-    if (ec) return std::unexpected("cannot protect dispatcher source snapshot: " + ec.message());
+    if (ec && !mcpplibs::os::is_image)
+        return std::unexpected("cannot protect dispatcher source snapshot: " + ec.message());
+    ec.clear();
     const auto pinned = snapshot.directory / "source";
     if (!fs::copy_file(source, pinned, fs::copy_options::none, ec) || ec)
         return std::unexpected("cannot capture selected dispatcher: " + ec.message());

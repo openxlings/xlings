@@ -37,7 +37,7 @@ mcpplibs.os         = "0.4.14"
 mcpplibs.openkal-run = "0.8.0"
 nlohmann.json       = "3.12.0"
 xlings.entry        = { path = "../entry" }
-luban.platform      = { git = "https://github.com/luban-os/base.git", rev = "ee863970822a8a8b26cb1e1ed2918df1f5a41fb2" }
-luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "ee863970822a8a8b26cb1e1ed2918df1f5a41fb2" }
-luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "ee863970822a8a8b26cb1e1ed2918df1f5a41fb2" }
-luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "ee863970822a8a8b26cb1e1ed2918df1f5a41fb2" }
+luban.platform      = { git = "https://github.com/luban-os/base.git", rev = "7c3384b9533571ca647b316ced694052f4858494" }
+luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "7c3384b9533571ca647b316ced694052f4858494" }
+luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "7c3384b9533571ca647b316ced694052f4858494" }
+luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "7c3384b9533571ca647b316ced694052f4858494" }
