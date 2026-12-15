@@ -85,6 +85,14 @@ int main(int argc, char* argv[]) {
         argc -= 4;
         argv[argc] = nullptr;
     }
+    // The native entry the image was started by (N2): the one program that is the host door and the
+    // session host on the host system. It corrects the guess name_the_door made from the image path.
+    if (argc >= 3 && std::string_view(argv[1]) == "__door-program") {
+        if constexpr (mcpplibs::os::is_image) luban::subos::door::use_program(argv[2]);
+        for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
+        argc -= 2;
+        argv[argc] = nullptr;
+    }
     // net=nat's namespace holder: first, while this program has one thread (session.cppm).
     if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
         std::vector<std::string> args(argv + 2, argv + argc);

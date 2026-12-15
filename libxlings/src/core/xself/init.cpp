@@ -721,6 +721,18 @@ void bootstrap_carried_home(const fs::path& staging, const std::string& version)
             if (!ec) luban::platform::make_files_executable(payload / "bin");
         }
     }
+    // The home's entry: a system package's binary is linked (its package manager updates it);
+    // otherwise the carried contentless entry serves the home, unless the home is the self-contained
+    // package already running this entry.
+    if (luban::platform::on_posix() && home::describe_entry(luban::platform::get_executable_path(), home).system)
+        ensure_system_entry_link(home);
+    else if (xlings_binary_in_home(home).empty() && fs::exists(staging / "entry", ec)) {
+        const auto entry_name = "xlings" + std::string(luban::platform::exe_suffix());
+        fs::create_directories(home / "bin", ec);
+        fs::copy_file(staging / "entry", home / "bin" / entry_name,
+                      fs::copy_options::overwrite_existing, ec);
+        if (!ec) luban::platform::make_files_executable(home / "bin");
+    }
     ensure_home_layout(home);
     (void)sync_shim_tables();
     // A home that received no sub-index snapshot fetches them on its first install, not here.

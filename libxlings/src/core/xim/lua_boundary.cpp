@@ -172,10 +172,23 @@ struct Worker {
                 const bool in_system = std::ranges::any_of(
                     std::array<fs::path, 4>{"/usr/lib", "/usr/lib64", "/lib", "/lib64"},
                     [&](const fs::path& dir) { return under(target, dir); });
-                const auto own = luban::platform::file_ownership(target);
+                std::optional<unsigned> ownerUid;
+                unsigned ownerMode = 0;
+                if (const auto own = luban::platform::file_ownership(target)) {
+                    ownerUid = own->uid;
+                    ownerMode = own->mode;
+                } else if (const auto uid = luban::subos::door::owner(target)) {
+                    ownerUid = *uid;
+                    std::error_code sec;
+                    const auto st = fs::status(target, sec);
+                    const auto writableByOthers =
+                        std::filesystem::perms::group_write | std::filesystem::perms::others_write;
+                    ownerMode = !sec && (st.permissions() & writableByOthers) != std::filesystem::perms::none ? 022u : 0u;
+                }
                 // Not this user's (root's; nobody's in a user namespace, which
                 // is root outside it) and not writable by others.
-                return in_system && own && own->uid != luban::subos::door::user_ids().euid && !(own->mode & 022);
+                return in_system && ownerUid && *ownerUid != luban::subos::door::user_ids().euid
+                       && (ownerMode & 022) == 0;
             };
             // `walk`: a directory source is every file under it, checked; a
             // registration's directory is only where its one file is (below).

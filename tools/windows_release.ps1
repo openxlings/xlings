@@ -214,13 +214,7 @@ if (-not $env:SKIP_RUN_VERIFY) {
   Info "Verify: single-file first run on a cold home..."
   $sfHome = "$PROJECT_DIR\build\.single_file_verify"
   if (Test-Path $sfHome) { Remove-Item -Recurse -Force $sfHome }
-  New-Item -ItemType Directory -Force -Path "$sfHome\data", "$sfHome-home" | Out-Null
-  Copy-Item "$OUT_DIR\.xlings.json" "$sfHome\.xlings.json"
-  Copy-Item "$OUT_DIR\config" "$sfHome\config" -Recurse
-  Copy-Item "$OUT_DIR\data\xim-pkgindex" "$sfHome\data\xim-pkgindex" -Recurse
-  if (Test-Path "$OUT_DIR\data\xim-index-repos") {
-    Copy-Item "$OUT_DIR\data\xim-index-repos" "$sfHome\data\xim-index-repos" -Recurse
-  }
+  New-Item -ItemType Directory -Force -Path $sfHome, "$sfHome-home" | Out-Null
   $oldHome = $env:XLINGS_HOME; $oldPg = $env:XLINGS_DATA; $oldSb = $env:XLINGS_SUBOS
   $env:XLINGS_HOME = $sfHome
   Remove-Item Env:XLINGS_DATA -ErrorAction SilentlyContinue

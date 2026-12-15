@@ -17,7 +17,9 @@ import luban.hostdoor.host;
 import luban.platform;
 import luban.subos.door;
 import luban.subos.door.worker;
+import luban.subos.home_view;
 import luban.subos.ports;
+import luban.subos.session;
 import nlohmann.json;
 
 extern "C" int okrun_main(int argc, char** argv);
@@ -269,20 +271,17 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
     if (const auto carried = carried_data(); carried) {
         const auto store_image = carried_store_image(home, *carried);
         std::error_code ec;
-        if (!fs::exists(store_image, ec)) {
+        // A home that already carries its configuration (or a SubOS) is somebody's existing home:
+        // run the image without writing into it first. `self init` on an empty directory lays out
+        // the home itself. Only a cold home's first run installs the carried files and the layout.
+        const bool existing_home = fs::exists(home / ".xlings.json", ec) || fs::exists(home / "subos", ec);
+        const bool self_init = argc >= 3 && argv[1] && argv[2]
+            && std::string_view(argv[1]) == "self" && std::string_view(argv[2]) == "init";
+        if (!fs::exists(store_image, ec) && !existing_home && !self_init) {
             // First run (or this version's first run): hand the carried files to the image, which
             // installs them into the store and lays the home out before the command runs (N3).
             fs::create_directories(home, ec);
             extract_snapshot(*carried, home);
-            const auto entry_name = "xlings" + std::string(luban::platform::exe_suffix());
-            const auto home_entry = home / "bin" / entry_name;
-            // A self-contained package home's entry is this single file itself: keep it so the
-            // carried image still serves another home chosen later.
-            std::error_code eqec;
-            const auto self_path = luban::platform::get_executable_path();
-            const bool same_entry = fs::exists(home_entry, eqec) && fs::equivalent(home_entry, self_path, eqec);
-            if (!same_entry)
-                write_bytes(home_entry, carried->entry, static_cast<std::size_t>(carried->entry_size), true);
             const auto staging = home / ".xlings-bootstrap";
             fs::remove_all(staging, ec);
             fs::create_directories(staging, ec);
@@ -297,8 +296,29 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
             boot.push_back(stagingText.c_str());
             boot.push_back(carried->version.c_str());
             boot.push_back(homeText.c_str());
+            boot.push_back("__door-program");
+            boot.push_back(self.c_str());
             for (int i = 1; i < argc; ++i) boot.push_back(argv[i]);
-            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings", argc + 4, boot.data(), &options, why, sizeof why)) {
+            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings", argc + 6, boot.data(), &options, why, sizeof why)) {
+                std::println(std::cerr, "xlings: {}", why);
+                return rc;
+            }
+            return 0;
+        }
+        if (!fs::exists(store_image, ec)) {
+            // The home is not bootstrapped from this file: run the carried image for this command
+            // alone, without extracting or writing anything into the home.
+            options.carried = 1;
+            const auto homeText = home.string();
+            std::vector<const char*> start;
+            start.push_back(argv[0] ? argv[0] : "xlings");
+            start.push_back("__entry-home");
+            start.push_back(homeText.c_str());
+            start.push_back("__door-program");
+            start.push_back(self.c_str());
+            for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
+            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings",
+                                         static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
                 std::println(std::cerr, "xlings: {}", why);
                 return rc;
             }
@@ -318,6 +338,8 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
     start.push_back(argv[0] ? argv[0] : "xlings");
     start.push_back("__entry-home");
     start.push_back(homeText.c_str());
+    start.push_back("__door-program");
+    start.push_back(self.c_str());
     for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
     if (int rc = okrun_run_file(image.string().c_str(), static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
         std::println(std::cerr, "xlings: {}", why);
@@ -411,6 +433,8 @@ int run_entry_loader(const char* home, const char* argv0, const char* image, int
     storage.push_back(argv0);
     storage.push_back("__entry-home");
     storage.push_back(home);
+    storage.push_back("__door-program");
+    storage.push_back(self.c_str());
     for (int i = 0; i < nargs; ++i) storage.push_back(args[i]);
     okrun_options options{};
     options.loader = self.c_str();
@@ -472,9 +496,44 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
     return run_xlings_image(home, argc, argv);
 }
 
+// The session host role (session family S3b/S4): an xlings image runs a session through the native
+// entry, whose platform has the host's process and network facilities. The supervisor reads the
+// Launch from a file in the instance's run directory.
+int run_session_host(const char* homeText, const char* launchPath) {
+    std::ifstream in(launchPath, std::ios::binary);
+    auto doc = nlohmann::json::parse(in, nullptr, false);
+    std::error_code ec;
+    fs::remove(launchPath, ec);
+    if (doc.is_discarded() || !doc.is_object()) {
+        std::println(std::cerr, "xlings-door: invalid session launch");
+        return 125;
+    }
+    auto launch = luban::subos::session::launch_from_json(doc);
+    if (!launch) {
+        std::println(std::cerr, "xlings-door: {}", launch.error());
+        return 125;
+    }
+    return luban::subos::session::supervise_here(
+        luban::subos::HomeView{fs::path(homeText)}, std::move(*launch), [](bool) {});
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    if (argc >= 2 && std::string_view(argv[1]) == "__session-host") {
+        if (argc < 4) return 125;
+        return run_session_host(argv[2], argv[3]);
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "__session-init") {
+        std::vector<std::string> args;
+        for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
+        return luban::subos::session::session_init(args);
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
+        std::vector<std::string> args;
+        for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
+        return luban::subos::session::network_holder(args);
+    }
     if (argc >= 5 && std::string_view(argv[1]) == "__entry-loader")
         return run_entry_loader(argv[2], argv[3], argv[4], argc - 5, argv + 5);
     const auto name = program_name_of(argc > 0 ? argv[0] : "xlings");
