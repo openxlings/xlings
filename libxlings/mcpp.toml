@@ -37,21 +37,21 @@ cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }
-luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }
-luban.http = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }
-luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
 home     = { path = "../modules/home" }
 xlings.i18n     = { path = "../modules/i18n" }
 xlings.runtime  = { path = "../modules/runtime" }
 ui       = { path = "../modules/ui" }
-luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }
-luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }      # asking before what cannot be undone
-luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }    # one event model, one journal
-luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }    # archives written in process
-luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
-luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "bdd1fed90a752bf9814104985333c2f7cd3839da" }       # one problem, one object: its text and record
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }      # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }    # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }    # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "6aa0e2e6b9c00f49823ebec2ae3da2cce761fe88" }       # one problem, one object: its text and record
 xlings.subos    = { path = "../modules/subos" }
 # Upstream's own named modules (`import ftxui;`, the `modules` feature; D25).
 compat.ftxui = { version = "7.0.3", features = ["modules"] }

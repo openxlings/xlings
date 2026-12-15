@@ -112,6 +112,9 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
     }
     if (*scope) {
         const auto& actual = **scope;
+        // The machine's boot entries and the root it runs are the owner home's record (the home a machine
+        // boots from); a record in the domain's own home counts as well.
+        if (!role_allows_at_(p.homeDir, luban::subos::roles::Op::Remove, name, stream)) return 1;
         if (!role_allows_at_(actual.domain.physicalHome, luban::subos::roles::Op::Remove, name, stream)) return 1;
         auto preflight = xlings::home::domain_producer::check_control_removal(actual, name);
         if (!preflight) {

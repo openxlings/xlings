@@ -21,6 +21,30 @@ std::vector<std::string> beside_the_entry(const fs::path& bin_dir) {
     return out;
 }
 
+std::expected<void, std::string> carry_into_domain(const fs::path& owner_bin, const fs::path& domain_bin) {
+    std::error_code ec;
+    for (const auto& name : beside_the_entry(owner_bin)) {
+        const auto source = owner_bin / name, target = domain_bin / name;
+        if (!fs::is_regular_file(source, ec)) continue;
+        if (fs::is_regular_file(target, ec) && fs::file_size(source, ec) == fs::file_size(target, ec)
+            && luban::platform::read_file_to_string(source.string()) == luban::platform::read_file_to_string(target.string()))
+            continue;
+        // Hidden while staged: a name that starts with a dot is not a program beside the entry.
+        const auto staged = domain_bin / ("." + name + ".new");
+        fs::remove(staged, ec);
+        if (!fs::copy_file(source, staged, ec) || ec)
+            return std::unexpected(std::format("cannot place {}: {}", target.string(), ec.message()));
+        fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
+                                | fs::perms::others_read | fs::perms::others_exec, ec);
+        fs::rename(staged, target, ec);
+        if (ec) {
+            fs::remove(staged, ec);
+            return std::unexpected(std::format("cannot place {}: {}", target.string(), ec.message()));
+        }
+    }
+    return {};
+}
+
 bool is_older_presenter(std::string_view name) { return name == "luban"; }
 
 std::vector<std::pair<std::string, fs::path>> stage0_programs(const fs::path& home, const fs::path& entry) {

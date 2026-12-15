@@ -19,6 +19,12 @@ namespace fs = std::filesystem;
 std::vector<std::string> beside_the_entry(const fs::path& bin_dir);
 
 // COMPAT(2026.12.5 -> drop in 2027.4)
+// The programs beside the owner's entry, carried into a domain's own bin (a system in a prefix domain
+// lays its root out from there): each replaced whole, a staged copy renamed over, only when it differs.
+// The root a domain makes then has what the owner's home has beside the client.
+std::expected<void, std::string> carry_into_domain(const fs::path& owner_bin, const fs::path& domain_bin);
+
+// COMPAT(2026.12.5 -> drop in 2027.4)
 // A root an older luban made names its presenter in its owner file (`"presenter": "luban"`): the program
 // that laid the root out then was the subsystem's own, which this client calls in process. True for that
 // name; the root is presented as one without a presenter of its own.

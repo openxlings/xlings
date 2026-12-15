@@ -180,3 +180,34 @@ UTest DomainEntry__LockRefusalCannotPublishTheEntryOrJournal{"DomainEntry.LockRe
     expect(eq(tk::read_file(entry), tk::read_file(first)));
     expect(eq(tk::read_file(lockPath / "sentinel"), "unwritable lock path remains"));
 }};
+
+UTest DomainEntry__CarriesTheProgramsAnOlderArchivePlacedBesideTheEntry{"DomainEntry.CarriesTheProgramsAnOlderArchivePlacedBesideTheEntry", tag{"area:home"}, clause{"DOM-BOOTSTRAP"}, except{mcpplibs::mtest::platform::windows}, [] {
+    if constexpr (tk::is_windows) skip((std::ostringstream{} << "private domains use POSIX namespaces").str());
+    auto home = tk::Home::isolated("domain-entry-companions");
+    auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
+    expect(fatal(static_cast<bool>(selected)));
+    const auto first = client_(home.root() / "client-one", "2026.10.7.1");
+    const auto bin = selected->physicalHome / "bin";
+    tk::write_file(home.dir() / "bin/companion-a", "a one\n");
+    tk::write_file(home.dir() / "bin/companion-b", "b one\n");
+    tk::write_file(home.dir() / "bin/.not-a-program", "hidden\n");
+    // The root a domain makes is laid out from the domain's bin: the programs are there by then.
+    expect(fatal(static_cast<bool>(producer::prepare(*selected, first))));
+    expect(eq(tk::read_file(bin / "companion-a"), "a one\n"));
+    expect(eq(tk::read_file(bin / "companion-b"), "b one\n"));
+    expect(!fs::exists(bin / ".not-a-program"));
+    // A program that differs is replaced whole, one that does not is left, and no staged name stays.
+    tk::write_file(home.dir() / "bin/companion-a", "a two\n");
+    expect(fatal(static_cast<bool>(producer::refresh_entry(*selected, first))));
+    expect(eq(tk::read_file(bin / "companion-a"), "a two\n"));
+    expect(eq(tk::read_file(bin / "companion-b"), "b one\n"));
+    expect(!fs::exists(bin / ".companion-a.new"));
+    // Without any beside the entry, nothing is placed.
+    auto bare = tk::Home::isolated("domain-entry-no-companions");
+    auto bareDomain = domain::resolve(bare.dir(), "/xlings", bare.root() / "absent-system");
+    expect(fatal(static_cast<bool>(bareDomain)));
+    expect(fatal(static_cast<bool>(producer::prepare(*bareDomain, client_(bare.root() / "client", "2026.10.7.1")))));
+    std::vector<std::string> placed;
+    for (const auto& item : fs::directory_iterator(bareDomain->physicalHome / "bin")) placed.push_back(item.path().filename().string());
+    expect(eq(placed, std::vector<std::string>{"xlings"}));
+}};

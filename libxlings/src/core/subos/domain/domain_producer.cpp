@@ -2,6 +2,7 @@ module xlings.core.home.domain_producer;
 import std;
 import xlings.core.home;
 import xlings.core.entry_binary;
+import xlings.compat.companions;
 import xlings.core.xself.init;
 import xlings.core.home_config;
 import xlings.core.home.prefix_domain;
@@ -122,7 +123,9 @@ std::expected<void, std::string> refresh_entry(const Domain& domain, const fs::p
     const auto shims = xself::repoint_stale_shims(domain.physicalHome);
     if (shims.refused || !shims.failed.empty())
         return std::unexpected("private dispatcher is current but stale shims could not be repaired; retry the owner command");
-    return {};
+    // What an older archive placed beside the entry travels with it: the domain's root is laid out
+    // from the domain's bin, so its programs are there before the first root is made.
+    return compat::companions::v2026_12::carry_into_domain(domain.ownerHome / "bin", domain.physicalHome / "bin");
 }
 
 // Where packages come from is the owner's choice, followed as it changes

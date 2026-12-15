@@ -35,6 +35,13 @@ E2E SubosStateE2E__PrivateCopyAndRemovalCheckTheProducerRoleBeforeTouchingUserDa
     auto unconfirmed = home.xlings({"subos", "remove", "box"});
     expect(eq(unconfirmed.exit_code, 2)) << unconfirmed.transcript();
     expect(eq(tk::read_file(target), "user content"));
+    // `luban boot` writes the owner home's record, the one a machine boots from.
+    tk::write_file(home.dir() / "boot.json", R"({"default":"box"})");
+    auto ownerEntry = home.xlings({"interface", "remove_subos", "--args", R"({"name":"box","yes":true})"});
+    expect(ne(ownerEntry.exit_code, 0)) << ownerEntry.transcript();
+    expect(ne(ownerEntry.transcript().find("boot entry"), std::string::npos)) << ownerEntry.transcript();
+    expect(eq(tk::read_file(target), "user content"));
+    fs::remove(home.dir() / "boot.json");
     tk::write_file(domain->physicalHome / "boot.json", R"({"default":"box"})");
     auto protectedRemoval = home.xlings({"interface", "remove_subos", "--args", R"({"name":"box","yes":true})"});
     expect(ne(protectedRemoval.exit_code, 0)) << protectedRemoval.transcript();
