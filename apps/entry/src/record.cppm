@@ -114,25 +114,7 @@ inline bool fresh(const Record& r) {
     return true;
 }
 
-inline std::expected<void, std::string> write(const fs::path& file, const Record& r) {
-    std::error_code ec;
-    fs::create_directories(file.parent_path(), ec);
-    if (ec) return std::unexpected("cannot create " + file.parent_path().string() + ": " + ec.message());
-    const auto text = to_json(r).dump(2) + "\n";
-    const auto staged = fs::path(file.string() + ".tmp");
-    {
-        std::ofstream out(staged, std::ios::binary | std::ios::trunc);
-        if (!out) return std::unexpected("cannot write " + staged.string());
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!out) return std::unexpected("cannot write " + staged.string());
-    }
-    fs::rename(staged, file, ec);
-    if (ec) {
-        fs::remove(staged, ec);
-        return std::unexpected("cannot publish " + file.string());
-    }
-    return {};
-}
+std::expected<void, std::string> write(const fs::path& file, const Record& r);
 
 inline std::expected<Record, std::string> read(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);

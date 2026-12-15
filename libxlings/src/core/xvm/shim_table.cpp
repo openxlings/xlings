@@ -346,6 +346,14 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             write_record(r);
             continue;
         }
+        if (record_format == "native" && luban::platform::on_windows()) {
+            auto ext = file.extension().string();
+            for (auto& c : ext) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            if (ext == ".bat" || ext == ".cmd") {   // cmd.exe's own quoting: the image runs it
+                write_record(r);
+                continue;
+            }
+        }
         r.fallback = false;
         r.format = record_format;
         r.file = file.string();

@@ -135,8 +135,7 @@ bool write_bytes(const fs::path& path, const unsigned char* data, std::size_t si
         fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
                                    | fs::perms::others_read | fs::perms::others_exec, ec);
     }
-    fs::rename(staged, path, ec);
-    if (ec) {
+    if (!mcpplibs::os::fs::rename(staged, path, true)) {
         fs::remove(staged, ec);
         return false;
     }
@@ -347,12 +346,17 @@ int exec_loader(const std::string& self, const std::string& argv0, const std::st
     storage.push_back("--");
     storage.push_back(image);
     for (int i = 1; i < argc; ++i) storage.emplace_back(argv[i]);
-    std::vector<char*> args;
-    for (auto& s : storage) args.push_back(s.data());
-    args.push_back(nullptr);
-    if (auto rc = luban::platform::handoff_exec(self, static_cast<int>(storage.size()), args.data()))
-        return *rc;
-    return 127;
+    if constexpr (mcpplibs::os::is_windows) {
+        // Windows starts and waits: handoff_exec passes this process's own command line.
+        return luban::platform::run_argv(storage);
+    } else {
+        std::vector<char*> args;
+        for (auto& s : storage) args.push_back(s.data());
+        args.push_back(nullptr);
+        if (auto rc = luban::platform::handoff_exec(self, static_cast<int>(storage.size()), args.data()))
+            return *rc;
+        return 127;
+    }
 }
 
 int dispatch_program(const std::string& name, int argc, char** argv) {
