@@ -32,26 +32,21 @@ irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_i
 ```
 
 ```bash
-xlings install gcc node          # install (the latest)
-xlings install node@20           # an older version, beside it
-xlings use node@20               # switch the active version
-xlings search cmake              # search packages
-xlings list                      # what is installed
+xlings install mcpp gcc node xmake cmake   # install the latest versions
+xlings install node@20                     # an older version, beside it
+xlings use node@20                         # switch the active version
+xlings search gcc                          # search packages
+xlings list                                # what is installed
 ```
 
-<details><summary>Install and learn with an AI agent</summary>
+<details open><summary>Install and learn with an AI agent</summary>
 
 xlings carries its guide for agents: `xlings --agent-skill-doc`, and each command answers the flag with its own.
 
 ```text
-Read https://github.com/openxlings/xlings README and .agents/skills/xlings-usage/SKILL.md,
-then install xlings for me, install gcc and node, and show me what is installed.
-```
-
-```text
-Read .agents/skills/xlings-usage/SKILL.md and the docs/ directory of the
-https://github.com/openxlings/xlings repository,
-then explain how to use xlings for my task, or how a mechanism works, with the exact commands.
+Read the README and .agents/skills/xlings-usage/SKILL.md of https://github.com/openxlings/xlings
+(and docs/ when a mechanism is asked), then install xlings, install mcpp, gcc, node, xmake and cmake
+for me and show what is installed — or explain how xlings serves my task, with the exact commands.
 ```
 </details>
 
@@ -80,12 +75,13 @@ xlings install gcc@11            # switch to the other, and back, any time
 # xlings.toml, next to your code
 [dependencies]
 gcc   = "^16"
-xmake = "3.0.7"
+xmake = "3.1.2"
+cmake = "4.5.1"
 ```
 
 ```bash
-xlings install gcc xmake     # installs, writes xlings.toml and xlings.lock; commit both
-xlings install               # a clone gets the same versions;  --locked in CI refuses a stale lock
+xlings install gcc xmake cmake   # installs, writes xlings.toml and xlings.lock; commit both
+xlings install                   # a clone gets the same versions; --locked in CI refuses a stale lock
 ```
 
 **Agents and untrusted code in a sandbox** — [guide](docs/10-subos.md)
@@ -122,11 +118,13 @@ not trust. `xlings subos status <name>` shows what a SubOS asks for and what thi
 
 ## Community
 
-[MCPP](https://github.com/mcpp-community/mcpp) (a C++ toolchain distributed through xlings) · [xim-pkgindex](https://github.com/openxlings/xim-pkgindex) (the official index) ·
-[Forum](https://forum.d2learn.org/category/9/xlings) · QQ 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues) ·
-Contributing: [issues](https://xlings.d2learn.org/en/documents/community/contribute/issues.html), [packages](https://xlings.d2learn.org/en/documents/community/contribute/add-xpkg.html), [docs](https://xlings.d2learn.org/en/documents/community/contribute/documentation.html)
+**Projects**: [MCPP](https://github.com/mcpp-community/mcpp) (a C++ toolchain distributed through xlings) · [xim-pkgindex](https://github.com/openxlings/xim-pkgindex) (the official package index)
 
-<details><summary>Contribute with an AI agent</summary>
+**Community**: [Forum](https://forum.d2learn.org/category/9/xlings) · QQ 167535744 / 1006282943 · [Issues](https://github.com/openxlings/xlings/issues)
+
+**Contributing**: [issues](https://xlings.d2learn.org/en/documents/community/contribute/issues.html) · [packages](https://xlings.d2learn.org/en/documents/community/contribute/add-xpkg.html) · [docs](https://xlings.d2learn.org/en/documents/community/contribute/documentation.html)
+
+<details open><summary>Contribute with an AI agent</summary>
 
 Change it on a branch with its tests and docs; open a pull request and make CI pass
 (`<type>(<scope>): <description>`). The rules are [AGENTS.md](AGENTS.md); an agent's flow is `.agents/skills/xlings-contributing/SKILL.md`.
