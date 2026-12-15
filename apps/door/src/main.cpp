@@ -170,14 +170,39 @@ int serve_door() {
 }
 
 fs::path home_dir_of() {
-    if (auto h = env_or("XLINGS_HOME"); !h.empty()) return fs::path(h);
     std::error_code ec;
-    auto exe = luban::platform::get_executable_path();
-    for (auto dir = exe.parent_path(); !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) {
-        if (fs::exists(dir / ".xlings-home", ec) || fs::exists(dir / ".xlings.json", ec)) return dir;
-        if (dir.parent_path() == dir) break;
+    auto raw = [&]() -> fs::path {
+        if (auto h = env_or("XLINGS_HOME"); !h.empty()) return fs::path(h);
+        auto exe = luban::platform::get_executable_path();
+        // The home that holds this entry: its marker above `<home>/bin/xlings`.
+        for (auto dir = exe.parent_path(); !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) {
+            if (fs::exists(dir / ".xlings-home", ec)) return dir;
+            if (dir.parent_path() == dir) break;
+        }
+        // A release package's own root (`bin/xlings` beside `.xlings.json`) is a self-contained
+        // home, as xlings' Config resolves it; a standalone single file uses the default home.
+        const auto candidate = exe.parent_path().parent_path();
+        const auto cfg = candidate / ".xlings.json";
+        const auto bin = candidate / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+        if (fs::exists(cfg, ec) && fs::exists(bin, ec)) {
+            std::ifstream in(cfg, std::ios::binary);
+            const auto j = nlohmann::json::parse(in, nullptr, false);
+            if (j.is_object() && j.contains("version") && j.contains("activeSubos")) return candidate;
+        }
+        return fs::path(luban::platform::get_home_dir()) / ".xlings";
+    }();
+    // The home's locator (`<raw>/home.json`), as Config follows it: one hop to the selected home.
+    const auto locator = raw / "home.json";
+    if (fs::exists(locator, ec)) {
+        std::ifstream in(locator, std::ios::binary);
+        const auto j = nlohmann::json::parse(in, nullptr, false);
+        if (j.is_object() && j.contains("home") && j["home"].is_string()) {
+            const fs::path target(j["home"].get<std::string>());
+            if (target.is_absolute() && fs::is_directory(target, ec))
+                return target.lexically_normal();
+        }
     }
-    return fs::path(luban::platform::get_home_dir()) / ".xlings";
+    return raw;
 }
 
 std::string active_subos_of(const fs::path& home) {
@@ -258,10 +283,12 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
             std::vector<const char*> boot;
             boot.push_back(argv[0]);
             boot.push_back("__carried-bootstrap");
+            const auto homeText = home.string();
             boot.push_back(stagingText.c_str());
             boot.push_back(carried->version.c_str());
+            boot.push_back(homeText.c_str());
             for (int i = 1; i < argc; ++i) boot.push_back(argv[i]);
-            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings", argc + 3, boot.data(), &options, why, sizeof why)) {
+            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings", argc + 4, boot.data(), &options, why, sizeof why)) {
                 std::println(std::cerr, "xlings: {}", why);
                 return rc;
             }
@@ -276,7 +303,13 @@ int run_xlings_image(const fs::path& home, int argc, char** argv) {
                      home.string());
         return 127;
     }
-    if (int rc = okrun_run_file(image.string().c_str(), argc, args, &options, why, sizeof why)) {
+    const auto homeText = home.string();
+    std::vector<const char*> start;
+    start.push_back(argv[0] ? argv[0] : "xlings");
+    start.push_back("__entry-home");
+    start.push_back(homeText.c_str());
+    for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
+    if (int rc = okrun_run_file(image.string().c_str(), static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
         std::println(std::cerr, "xlings: {}", why);
         return rc;
     }
@@ -338,12 +371,13 @@ int exec_target(const std::string& file, int argc, char** argv) {
 
 // Runs an ok image as a fresh process of this entry in its okrun role: the start's environment is
 // the one `apply_env` made, which openkal fixes when a program starts (N1, E7).
-int exec_loader(const std::string& self, const std::string& argv0, const std::string& image,
-                int argc, char** argv) {
+int exec_loader(const std::string& self, const fs::path& home, const std::string& argv0,
+                const std::string& image, int argc, char** argv) {
     std::vector<std::string> storage;
     storage.push_back(self);
-    storage.push_back("--argv0=" + argv0);
-    storage.push_back("--");
+    storage.push_back("__entry-loader");
+    storage.push_back(home.string());
+    storage.push_back(argv0);
     storage.push_back(image);
     for (int i = 1; i < argc; ++i) storage.emplace_back(argv[i]);
     if constexpr (mcpplibs::os::is_windows) {
@@ -357,6 +391,25 @@ int exec_loader(const std::string& self, const std::string& argv0, const std::st
             return *rc;
         return 127;
     }
+}
+
+// The okrun role for an ok record: the program's start arguments carry the home, and the
+// environment is this process's (apply_env ran before the start).
+int run_entry_loader(const char* home, const char* argv0, const char* image, int nargs, char** args) {
+    const auto self = luban::platform::get_executable_path().string();
+    std::vector<const char*> storage;
+    storage.push_back(argv0);
+    storage.push_back("__entry-home");
+    storage.push_back(home);
+    for (int i = 0; i < nargs; ++i) storage.push_back(args[i]);
+    okrun_options options{};
+    options.loader = self.c_str();
+    char why[512] = {};
+    if (int rc = okrun_run_file(image, static_cast<int>(storage.size()), storage.data(), &options, why, sizeof why)) {
+        std::println(std::cerr, "xlings: {}", why);
+        return rc;
+    }
+    return 0;
 }
 
 int dispatch_program(const std::string& name, int argc, char** argv) {
@@ -391,7 +444,7 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
                 apply_env(*loaded);
                 if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
                     const auto self = luban::platform::get_executable_path().string();
-                    return exec_loader(self, argv[0] ? std::string(argv[0]) : name, loaded->file, argc, argv);
+                    return exec_loader(self, home, argv[0] ? std::string(argv[0]) : name, loaded->file, argc, argv);
                 }
                 if (loaded->run.empty()) return exec_target(loaded->file, argc, argv);
                 std::vector<std::string> words;
@@ -412,6 +465,8 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    if (argc >= 5 && std::string_view(argv[1]) == "__entry-loader")
+        return run_entry_loader(argv[2], argv[3], argv[4], argc - 5, argv + 5);
     const auto name = program_name_of(argc > 0 ? argv[0] : "xlings");
     if (argc >= 2 && std::string_view(argv[1]) == "__door") return serve_door();
     if (name == "xlings-door" && argc == 1) return serve_door();

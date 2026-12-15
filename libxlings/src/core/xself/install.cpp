@@ -901,6 +901,26 @@ int cmd_install(EventStream& stream) {
     }
     configure_install_mirror_(targetHome, existingMirror, overwriteDataSubos);
 
+    // The single-file release's first run installs its ok image and contentless entry into the
+    // package's own store (design 2026-12-14 E9, N3). An install from that package hands the same
+    // payload to the target home, which already has data from an older install.
+    {
+        const auto ownStore = srcDir / "data" / "xpkgs" / "xim-x-xlings";
+        if (fs::is_directory(ownStore, ec)) {
+            const auto targetStore = targetHome / "data" / "xpkgs" / "xim-x-xlings";
+            const bool same = fs::equivalent(ownStore, targetStore, ec);
+            ec.clear();
+            if (!same) {
+                fs::create_directories(targetStore.parent_path(), ec);
+                fs::copy(ownStore, targetStore, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+                if (ec) {
+                    log::error("[xlings:self] copy failed: {} -> {} ({})", ownStore.string(), targetStore.string(), ec.message());
+                    ec.clear();
+                }
+            }
+        }
+    }
+
     // 3. First install: preserve extra trees if the source package still ships them.
     if (!fs::exists(targetHome / "data") && fs::exists(srcDir / "data")) {
         copy_directory_contents(srcDir / "data", targetHome / "data");

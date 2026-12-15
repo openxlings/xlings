@@ -72,11 +72,17 @@ int main(int argc, char* argv[]) {
     // fixes the environment at start.
     std::optional<std::filesystem::path> carriedStaging;
     std::string carriedVersion;
-    if (argc >= 4 && std::string_view(argv[1]) == "__carried-bootstrap") {
+    if (argc >= 4 && std::string_view(argv[1]) == "__entry-home") {
+        xlings::Config::override_home(argv[2]);
+        for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
+        argc -= 2;
+        argv[argc] = nullptr;
+    } else if (argc >= 5 && std::string_view(argv[1]) == "__carried-bootstrap") {
         carriedStaging = argv[2];
         carriedVersion = argv[3];
-        for (int i = 4; i < argc; ++i) argv[i - 3] = argv[i];
-        argc -= 3;
+        xlings::Config::override_home(argv[4]);
+        for (int i = 5; i < argc; ++i) argv[i - 4] = argv[i];
+        argc -= 4;
         argv[argc] = nullptr;
     }
     // net=nat's namespace holder: first, while this program has one thread (session.cppm).
