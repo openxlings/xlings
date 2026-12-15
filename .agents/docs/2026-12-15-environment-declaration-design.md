@@ -500,7 +500,7 @@ DC2、DC7、DC8、DC11 ─► DC12 ─► RV        DE3 ─► RV
 | 编号 | 状态 | 说明 |
 |---|---|---|
 | VB1 | 完成 | 三处清单与代码、`docs/specs/libxlings.md` 与两份补充六以前的设计文档里的发布版本已改；`test_version_consistency` 通过；配方检查的下限不动 |
-| DC0 | 进行中 | `docs/specs/xlings-toml.md` 与 opensubos 的声明一章已改写（阶段 A）；`xlings-lock.md`、`diagnostics.md`、`interface-ndjson-v1.md`、`operation-journal.md` 随各自的任务 |
+| DC0 | 完成 | `docs/specs/xlings-toml.md` 与 opensubos 的声明一章已改写（阶段 A）；`xlings-lock.md`、`diagnostics.md`（码表 `docs/generated/diagnostic-codes.md`）、`interface-ndjson-v1.md`、`operation-journal.md` 随各自的任务完成 |
 | DC1、DC2、DC3 | 完成（阶段 A） | 读取器、`env` 一个词、`[policy]` 并入；base 的 kit 增 `net`、`mounts`、`preset`、`grants`、`no_degrade`（base PR #4）；`env.grant_not_allowed`；`scope.base_not_overlay` 退役 |
 | DC4、DC5、DC6 | 完成（阶段 B） | 约束与 `xlings.lock`；保留格式的写入器；`install`、`remove` 写声明与 `--no-declare`、`--locked`；`update <包>` 在约束内移动；作用域句式与 `declared`、`lock` 字段。与设计的差异：`doctor` 修复的子进程安装带 `--no-declare`（修复不改意图）；二进制 `install` 之外的库 `install::apply` 不写声明（XL-8）；`inspect_binding_state` 的 INV-1 按约束解析声明的值 |
 | DC7 | 完成（阶段 C） | §5.13 的码都有码表行、触发它们的场景与每条出路的运行（`test_diag_actions`）；`scope.declaration_pending` 沿用 `[envs]`、`[policy]` 的判断，`[dependencies]` 的改动由 `xvm.pinned_version_missing` 说出（版本没有装）。`not_in_environment` 随 DC10 |
@@ -513,7 +513,7 @@ DC2、DC7、DC8、DC11 ─► DC12 ─► RV        DE3 ─► RV
 | DE2 | 完成（阶段 E） | `xlings.<名>.toml` 靠命名发现（`subos list` 列出，不在主文件登记）；`--subos <名>` 在项目里先于 home 的同名 SubOS，`subos use <名>` 进入（`XLINGS_PROJECT_SUBOS`），`subos new <名> --project` 写出变体文件，`subos info [名]` 说出它建立在哪些文件上，`subos remove <名>` 拒绝（文件是项目的）。与设计的差异：**状态共用**——变体与默认共用项目的 `.xlings/`（存储与记录），不另设 `.xlings/subos/<名>/`，因为 GC 的根、取得的 `[envs]` 与 `[policy]` 的记录都按项目的状态文件读，分开会让一个变体独占的载荷被当作无人使用；每个 SubOS 运行的是它声明的，没有声明的程序按 XT-34；**锁各自一份**——`xlings.<名>.lock`，而不是一份带 `environment` 列的 `xlings.lock`：一个文件一个 SubOS，提交时的差异也只在自己的文件里，变体的锁从它所建立其上者的锁里的行出发 |
 | DE3 | 完成（阶段 E） | `env.dependency_conflict` 有码表行、场景与出路的运行（`test_diag_actions`）；`remove` 一个只由它所建立其上的文件声明的包是 `scope.declaration_not_writable`，什么都不改；sheet（根、install、subos、subos new、subos use）、`docs/04-projects.md`（en、zh）、`docs/specs/xlings-toml.md` XT-40 到 XT-47、`xlings-lock.md`；单元 `test_view_compose`，e2e `test_project_variants`；台账 `SCOPE-VARIANT` |
 | 仓库根的 `.xlings.json` | 保留 | 它声明 xlings 自己的构建工具，目录不是项目（`projectScope: false`，XT-28：没有 toml 形式）。试过换成根的 `xlings.toml`：仓库根成了项目，所有以它为工作目录的测试（`mtest` 的程序与脚本）的 `install` 都改写仓库自己的声明与锁（实测：fixture 包写进了 `xlings.toml`、生成了 `xlings.lock`），CI 的引导 xlings 也读不到它。换掉它要先有两件事：测试的工作目录离开仓库根，或"只声明、不是项目"的写法；两者都不在本设计内 |
-| RV | 未开始 | |
+| RV | 完成 | 综合自检按附录 A 的十五个角度（架构、稳定性、简洁、用户体验、agent 语义、兼容、跨平台、一致性、无感升级、测试覆盖、复现与观察、输出与配色、诊断、记录与历史、agent 的入口）逐项复核；xlings PR #768、base PR #4、luban PR #1、opensubos PR #2 各自一个 PR；`release.yml` 的 `channel=draft` 在最终的头上构建 `v2026.12.15.1` 的五个平台产物并验证；PR 说明与综合报告随之更新 |
 
 ## 附录 A：多角度检查
 
