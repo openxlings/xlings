@@ -845,7 +845,13 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
 
     // Under a supervisor wherever there is a session host (Linux, macOS):
     // join, --timeout, exit codes and the audit are the same (part 3 §6.3).
-    if (luban::platform::on_posix()) {
+    // An ok image has no session host of its own on macOS and Windows; it takes
+    // the home-redirect branch there, as the image always did.
+    const bool posix_route = [] {
+        if constexpr (luban::platform::is_posix) return true;
+        else return luban::platform::on_linux();
+    }();
+    if (posix_route) {
         // image/tmpfs storage requires bwrap (mount namespace needed)
         if (storage != StorageMode::Shared && preferred_backend == "proot") {
             stream.emit(ErrorEvent{
