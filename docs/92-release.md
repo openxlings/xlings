@@ -12,6 +12,19 @@ in two places that must agree — `mcpp.toml` and `libxlings/src/core/config.cpp
 luban-os, xdesk) is released from its own repositories (luban-os/*): an xlings archive carries
 xlings alone.
 
+## Two release forms
+
+- **Platform single-file archives** — `xlings-<version>-<os>-<arch>.tar.gz`, `.zip` on Windows.
+  The archive's `bin/xlings` (`bin/xlings.exe`) is one file carrying that architecture's ok image,
+  the initial home files and the contentless entry. The first run in a cold home bootstraps the
+  store and the home; later runs use the store.
+- **Cross-platform okb archive** — `xlings-<version>-okb.tar.gz`: both architectures' ok images and
+  the native entry doors of Linux x86_64, Linux aarch64, macOS arm64 and Windows x86_64. One archive
+  runs on every supported system and needs no external `okrun`.
+
+Both forms are built from the same ok images (built once on Linux) and checked by the release
+workflow's candidate jobs on every system.
+
 ## Steps
 
 1. The change is merged (squash) to `main`.

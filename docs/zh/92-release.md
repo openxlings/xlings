@@ -9,6 +9,17 @@ xlings 的一个版本怎样到达用户。release 工作流变绿并不代表�
 `YYYY.M.D.N`，`N` 从 1 开始；`.0` 保留给正式版本。版本号写在两处且必须一致——`mcpp.toml` 与 `libxlings/src/core/config.cppm`。Luban OS（luban、luban-os、xdesk）由它自己的仓库
 （luban-os/*）发布：xlings 的包里只有 xlings。
 
+## 两种发布形态
+
+- **各平台的单文件归档**——`xlings-<version>-<os>-<arch>.tar.gz`，Windows 为 `.zip`。归档中的
+  `bin/xlings`（`bin/xlings.exe`）是一个文件，带该架构的 ok 镜像、初始 home 文件与不带内容的入口；
+  在空 home 上第一次运行即完成 store 与 home 的引导，此后从 store 运行。
+- **跨平台的 okb 归档**——`xlings-<version>-okb.tar.gz`：两种架构的 ok 镜像与 Linux x86_64、
+  Linux aarch64、macOS arm64、Windows x86_64 的原生入口门。一份归档可在所有支持的平台上运行，
+  不需要外部 `okrun`。
+
+两种形态共用同一批 ok 镜像（在 Linux 上构建一次），并由发布工作流在各系统的候选作业中检查。
+
 ## 步骤
 
 1. 变更 squash 合入 `main`。
