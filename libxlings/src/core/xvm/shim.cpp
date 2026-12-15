@@ -1,6 +1,7 @@
 module xlings.core.xvm.shim;
 
 import std;
+import xlings.core.utils;
 import xlings.core.view.envs;
 import xlings.core.view.isolation;
 import xlings.core.view.declaration;
@@ -114,7 +115,7 @@ resolve_owner_home(const std::filesystem::path& invoked) {
         // not the entry's -- is the owner: a user's view runs the system's
         // xlings through shims of its own (part 2 J48), and the entry's home
         // answered with the system's choice.
-        const auto path = std::getenv("PATH") ? std::string(std::getenv("PATH")) : std::string();
+        const auto path = utils::get_env_or_default("PATH");
         for (std::size_t start = 0; start <= path.size();) {
             auto end = path.find(luban::platform::path_separator(), start);
             if (end == std::string::npos) end = path.size();
@@ -260,8 +261,7 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
     namespace fs = std::filesystem;
 
     auto env_or_empty = [](const char* key) -> std::string {
-        const char* v = std::getenv(key);
-        return v ? std::string(v) : std::string();
+        return utils::get_env_or_default(key);
     };
 
     auto mode = env_or_empty("XLINGS_SHIM_ANCHOR");
@@ -542,7 +542,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
         if (auto vanishing = vanishing_xlings_reference(expanded)) {
             return vanishing;
         }
-        auto existing = std::string(std::getenv(key.c_str()) ? std::getenv(key.c_str()) : "");
+        auto existing = utils::get_env_or_default(key);
         // An unset list that means something (XDG_DATA_DIRS: /usr/share)
         // keeps its meaning behind what is put in front (J28).
         if (existing.empty()) existing = luban::platform::list_default(key);
@@ -553,7 +553,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
     // Prepend resolved program's directory to PATH
     if (!resolved_path.empty()) {
         auto dir = std::filesystem::path(resolved_path).parent_path().string();
-        auto existing_path = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
+        auto existing_path = utils::get_env_or_default("PATH");
         auto bin_dir = Config::paths().binDir.string();
         std::string new_path;
         if (!dir.empty()) new_path = dir;
@@ -679,8 +679,8 @@ bool invoked_as_routing_entry_(const char* argv0,
 // The first executable on PATH with this name that is not one of ours.
 std::filesystem::path find_host_passthrough_(const std::string& program_name,
                                              const std::string& xlings_home) {
-    const char* rawPath = std::getenv("PATH");
-    if (rawPath == nullptr || *rawPath == '\0') return {};
+    const auto raw_path = utils::get_env_or_default("PATH");
+    if (raw_path.empty()) return {};
 
     std::filesystem::path home(xlings_home);
     auto entry = home / "bin" / (luban::platform::os_name() == "windows"
@@ -688,7 +688,7 @@ std::filesystem::path find_host_passthrough_(const std::string& program_name,
 
     const auto exts = executable_extensions_();
 
-    std::string_view search(rawPath);
+    std::string_view search(raw_path);
     std::size_t start = 0;
     while (start <= search.size()) {
         auto end = search.find(luban::platform::path_separator(), start);
@@ -1448,7 +1448,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // Env alias fallback: prepend bindir to PATH, run alias via system
         auto expanded_path = expand_path(vdata->path, xlings_home);
         auto bin_path = (std::filesystem::path(expanded_path) / "bin").string();
-        auto existing_path = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
+        auto existing_path = utils::get_env_or_default("PATH");
         auto cfg_bin = Config::paths().binDir.string();
 
         std::string new_path;
@@ -1515,7 +1515,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             auto expanded_pkg = expand_path(vdata->path, xlings_home);
             log::debug("shim alias fallback (depth={}): program={}, alias='{}'", depth, program_name, alias_cmd);
             log::debug("  package path: {}", expanded_pkg);
-            log::debug("  PATH: {}", std::getenv("PATH") ? std::getenv("PATH") : "(null)");
+            log::debug("  PATH: {}", utils::get_env_or_default("PATH"));
 
             auto first_space = alias_cmd.find(' ');
             std::string alias_prog = (first_space != std::string::npos)
@@ -1671,7 +1671,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // The versions this one is bound to come first on the PATH its program starts with (design
     // 2026-12-14, E4): the caller's PATH does not decide them.
     if (const auto view = bound_view(Config::paths().homeDir, payload_root_of_(exe_path), Config::bindings())) {
-        const auto existing = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
+        const auto existing = utils::get_env_or_default("PATH");
         luban::platform::set_env_variable("PATH", existing.empty() ? view->string()
                                                                    : view->string() + luban::platform::path_separator() + existing);
     }

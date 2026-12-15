@@ -1,18 +1,43 @@
 module xlings.core.utils;
 
 import std;
+import luban.platform;
 
 namespace xlings::utils {
 
-[[nodiscard]] std::string get_env_or_default(std::string_view name, std::string_view defaultValue) {
-    if (const char* value = std::getenv(name.data()); value != nullptr) {
-        return value;
+namespace {
+
+std::optional<std::string> env_lookup_(std::string_view name) {
+    const std::string key(name);
+    if (const char* value = std::getenv(key.c_str()); value != nullptr) return std::string(value);
+    if (!luban::platform::on_windows()) return std::nullopt;
+    for (const auto& [candidate, value] : luban::platform::environment()) {
+        if (candidate.size() != name.size()) continue;
+        bool same = true;
+        for (std::size_t i = 0; i < candidate.size(); ++i) {
+            const auto upper = [](char c) {
+                return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+            };
+            if (upper(candidate[i]) != upper(name[i])) { same = false; break; }
+        }
+        if (same) return value;
     }
+    return std::nullopt;
+}
+
+}  // namespace
+
+[[nodiscard]] std::string get_env_or_default(std::string_view name, std::string_view defaultValue) {
+    if (auto value = env_lookup_(name)) return *value;
     return std::string{defaultValue};
 }
 
 [[nodiscard]] bool env_is_set(const std::string& name) {
-    return std::getenv(name.c_str()) != nullptr;
+    return env_lookup_(name).has_value();
+}
+
+[[nodiscard]] std::optional<std::string> env_value(std::string_view name) {
+    return env_lookup_(name);
 }
 
 [[nodiscard]] std::string strip_ansi(const std::string& str) {

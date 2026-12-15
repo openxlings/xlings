@@ -156,8 +156,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
     // "resolves to nothing", never the reverse. That direction is the safe
     // one to be wrong in: it over-reports in a sandbox instead of staying
     // silent on a real break.
-    const std::string hostPath =
-        std::getenv("PATH") ? std::getenv("PATH") : std::string{};
+    const std::string hostPath = utils::get_env_or_default("PATH");
 
     // Checks 1 and 2 were here: "does every active program have a shim" and
     // "does every shim have an active program". They were opposite halves of

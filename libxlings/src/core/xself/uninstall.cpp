@@ -1,6 +1,7 @@
 module xlings.core.xself.uninstall;
 
 import std;
+import xlings.core.utils;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xself.shell_profile;
@@ -81,7 +82,8 @@ bool home_dir_safe_to_remove_(const fs::path& home) {
 fs::path chdir_to_safe_() {
     std::error_code ec;
     fs::path safe = luban::platform::on_windows() ? "C:\\" : "/";
-    if (auto* tmp = std::getenv(luban::platform::on_windows() ? "TEMP" : "TMPDIR")) safe = tmp;
+    if (auto tmp = utils::get_env_or_default(luban::platform::on_windows() ? "TEMP" : "TMPDIR"); !tmp.empty())
+        safe = tmp;
     fs::current_path(safe, ec);
     return safe;
 }
@@ -95,8 +97,8 @@ bool windows_self_displace_(const fs::path& xlingsExe) {
 
     // Compute pending-delete path in %TEMP%
     fs::path tempDir;
-    if (auto* t = std::getenv("TEMP")) tempDir = t;
-    else if (auto* t = std::getenv("TMP")) tempDir = t;
+    if (auto t = utils::get_env_or_default("TEMP"); !t.empty()) tempDir = t;
+    else if (auto t = utils::get_env_or_default("TMP"); !t.empty()) tempDir = t;
     else tempDir = "C:\\Windows\\Temp";
 
     auto pid = static_cast<unsigned>(luban::platform::get_pid());

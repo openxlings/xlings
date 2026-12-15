@@ -2,6 +2,7 @@ module xlings.core.xim.installer;
 
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
+import xlings.core.utils;
 import std;
 import luban.journal;
 import mcpplibs.xpkg;
@@ -1183,7 +1184,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // PATH for the duration of the hook. The hook (and any
             // subprocess it spawns) sees both forms; xpkg-side
             // pkginfo.build_dep() picks the env path first.
-            std::string oldPath = std::getenv("PATH") ? std::getenv("PATH") : "";
+            std::string oldPath = utils::get_env_or_default("PATH");
             std::vector<std::string> setEnvKeys;
             std::string newPath = oldPath;
             for (auto& bd : node.build_deps) {
@@ -1439,7 +1440,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // routing table is rebuilt after each node rather than once at the
             // end of the plan (measured 2026-09-29, #632 §1).
             auto binDir = ctx.bin_dir.string();
-            auto curPath = std::string(std::getenv("PATH") ? std::getenv("PATH") : "");
+            auto curPath = utils::get_env_or_default("PATH");
             if (!binDir.empty() && curPath.find(binDir) == std::string::npos) {
                 luban::platform::set_env_variable("PATH",
                     binDir + std::string(1, luban::platform::path_separator()) + curPath);

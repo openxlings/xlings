@@ -6,6 +6,10 @@ export namespace xlings::utils {
 
 [[nodiscard]] std::string get_env_or_default(std::string_view name, std::string_view defaultValue = "");
 
+// A variable of this process's environment, asked as the running system compares names: without
+// regard to case on Windows, where the C library of an ok image is case-sensitive.
+[[nodiscard]] std::optional<std::string> env_value(std::string_view name);
+
 // Whether the variable EXISTS in the environment -- empty or not.
 //
 // `get_env_or_default` cannot answer this: it returns "" both for a variable

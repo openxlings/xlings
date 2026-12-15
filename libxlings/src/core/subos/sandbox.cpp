@@ -1361,8 +1361,8 @@ int repair_wsl_(const luban::subos::HomeView& home, bool yes, EventStream& strea
                                 .recoverable = false });
         return 1;
     }
-    const char* root = std::getenv("SystemRoot");
-    const fs::path system32 = fs::path(root && *root ? root : "C:\\Windows") / "System32";
+    const auto root = utils::get_env_or_default("SystemRoot");
+    const fs::path system32 = fs::path(root.empty() ? "C:\\Windows" : root) / "System32";
     bool restart = false;
     for (const auto& step : luban::subos::carrier::wsl2::setup_steps(*msi, system32)) {
         std::string line;
