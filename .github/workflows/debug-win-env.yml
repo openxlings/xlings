@@ -1,0 +1,49 @@
+name: debug-win-env
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/debug-win-env.yml'
+jobs:
+  win:
+    runs-on: windows-2022
+    steps:
+      - name: Probe image environment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49740033791 -R openxlings/xlings -n xlings-windows-x86_64 -D candidate
+          ls -l candidate
+      - name: Probe
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem candidate\*.zip | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath work -Force
+          $pkg = Get-ChildItem work -Directory | Select-Object -First 1
+          Write-Host "PKG=$($pkg.FullName)"
+          $env:XLINGS_HOME = "$($pkg.FullName)\home"
+          $env:XLINGS_NON_INTERACTIVE = "1"
+          function Set-Path { $env:Path = "$($pkg.FullName)\subos\current\bin;$($pkg.FullName)\bin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:ProgramFiles\Git\usr\bin;$env:ProgramFiles\Git\cmd" }
+          Set-Path
+          & "$($pkg.FullName)\bin\xlings.exe" self init
+          Set-Path
+          $probe = "$env:RUNNER_TEMP\probe.lua"
+          @'
+          import("xim.libxpkg.system")
+          function xpkg_main()
+            print("LUA_GETENV_PATH=" .. tostring(os.getenv("PATH")) .. " Path=" .. tostring(os.getenv("Path")))
+            local r = system.run("set", { capture = true })
+            print("== set ==")
+            print(r.out or "")
+            print("ERR=" .. tostring(r.error))
+            local w = system.run("where cscript", { capture = true })
+            print("== where cscript ==")
+            print(w.out or "")
+            print("ERR=" .. tostring(w.error))
+            local e = system.run({ "C:\\Windows\\System32\\cmd.exe", "/d", "/s", "/c", "echo PATHSTART=%PATH%" }, { capture = true })
+            print("== argv cmd ==")
+            print(e.out or "")
+            print("ERR=" .. tostring(e.error))
+          end
+          '@ | Set-Content -Encoding UTF8 $probe
+          & "$($pkg.FullName)\bin\xlings.exe" script $probe
