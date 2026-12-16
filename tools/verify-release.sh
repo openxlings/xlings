@@ -55,7 +55,7 @@ if [ -z "$REC" ]; then bad "could not read pkgs/x/xlings.lua"; else
   for plat in linux macosx windows; do
     line=$(printf '%s' "$REC" | awk -v p="$plat" '
       $0 ~ "^[[:space:]]*"p"[[:space:]]*=" {inb=1}
-      inb && /latest/ {print; exit}')
+      inb && /\["latest"\][[:space:]]*=/ {print; exit}')
     if printf '%s' "$line" | grep -q "$V"; then ok "$plat latest -> $V"
     else bad "$plat latest does not name $V: ${line:-<not found>}"; fi
     url=$(printf '%s' "$REC" | awk -v p="$plat" -v v="$V" '
