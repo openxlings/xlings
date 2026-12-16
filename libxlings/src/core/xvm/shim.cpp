@@ -929,9 +929,10 @@ std::optional<LddDelegation> ldd_delegation_(int argc, char* argv[]) {
 // The payload root a registration's path is beneath: `.../data/xpkgs/<package>/<version>`.
 std::filesystem::path payload_root_of_(const std::filesystem::path& path) {
     const auto normal = path.lexically_normal();
-    // Start from the root path: rebuilding a Windows volume element by element (`D:`, then `/`)
-    // drops the volume under an openkal runtime (design 2026-12-16, Windows single-file home).
-    std::filesystem::path root = normal.root_path();
+    // Start from the volume and its root directory: `root_path()` and element-wise rebuilding
+    // both drop a Windows volume under an openkal runtime (design 2026-12-16, Windows
+    // single-file home).
+    std::filesystem::path root = normal.root_name().string() + normal.root_directory().string();
     int after = -1;
     for (const auto& part : normal.relative_path()) {
         if (after >= 2) break;
