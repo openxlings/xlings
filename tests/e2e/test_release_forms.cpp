@@ -47,10 +47,13 @@ fs::path write_bundle_(const fs::path& root, std::string_view version, bool brok
     tk::write_file(bundle / "lib" / "x86_64" / "xlings.oke", "image-v1");
     tk::write_file(bundle / "lib" / "aarch64" / "xlings.oke", "image-arm");
     if (!broken) {
-        const auto door = bundle / "libexec" / "xlings" / "linux-x86_64" / "xlings-door";
-        tk::write_file(door, kEntryScript);
-        fs::permissions(door, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                                  | fs::perms::others_read | fs::perms::others_exec);
+        for (const auto& system : {"linux-x86_64", "linux-aarch64", "macos-aarch64", "windows-x86_64"}) {
+            const auto door = bundle / "libexec" / "xlings" / system
+                / (std::string_view(system).starts_with("windows") ? "xlings-door.exe" : "xlings-door");
+            tk::write_file(door, kEntryScript);
+            fs::permissions(door, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
+                                      | fs::perms::others_read | fs::perms::others_exec);
+        }
     }
     return bundle;
 }
