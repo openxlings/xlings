@@ -27,28 +27,18 @@ jobs:
           Set-Path
           & "$($pkg.FullName)\bin\xlings.exe" self init
           Set-Path
+          & "$($pkg.FullName)\bin\xlings.exe" update
           & "$($pkg.FullName)\bin\xlings.exe" install xim:shortcut-tool@0.0.1 -y
-          Write-Host "=== PowerShell Path ==="
-          Write-Host $env:Path
-          $rec = "$($pkg.FullName)\subos\default\shim-records\shortcut-tool.json"
-          if (Test-Path $rec) { Write-Host "=== record ==="; Get-Content $rec -Raw }
           $lua = "$($pkg.FullName)\data\xpkgs\xim-x-shortcut-tool\0.0.1\shortcut-tool.lua"
-          if (-not (Test-Path $lua)) { $lua = Get-ChildItem "$($pkg.FullName)\data\xpkgs" -Recurse -Filter shortcut-tool.lua | Select-Object -First 1 -ExpandProperty FullName }
-          Write-Host "LUA=$lua"
           $text = [IO.File]::ReadAllText($lua)
           $needle = 'system.exec("cscript //Nologo //B " .. vbs_path)'
           $inject = 'system.run("set > D:\\a\\_temp\\shim-env.txt")' + [char]10 + 'system.run("where cscript > D:\\a\\_temp\\shim-where.txt 2>&1")' + [char]10 + 'system.run("echo %PATH% > D:\\a\\_temp\\shim-path.txt")'
           if (-not $text.Contains($needle)) { Write-Host "NEEDLE MISSING" }
           $text = $text.Replace($needle, $inject + [char]10 + "  " + $needle)
           [IO.File]::WriteAllText($lua, $text)
-          Write-Host "=== subos current bin ==="
-          Get-ChildItem "$($pkg.FullName)\subos\current\bin" | ForEach-Object { Write-Host $_.Name }
-          Write-Host "=== records dir ==="
-          Get-ChildItem "$($pkg.FullName)\subos\default\shim-records" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Name }
-          $shim = Get-ChildItem "$($pkg.FullName)\subos\current\bin" -Filter "shortcut-tool*" | Select-Object -First 1 -ExpandProperty FullName
-          Write-Host "SHIM=$shim"
-          if ($shim) { & $shim create --name "Git Bash" --target "$($pkg.FullName)\bin\xlings.exe" --icon "$($pkg.FullName)\bin\xlings.exe" --args "--cd-to-home" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\shim-out.txt" }
-          Write-Host "SHIM_RC=$LASTEXITCODE"
+          Write-Host "=== running git install (expect failure after dumps) ==="
+          & "$($pkg.FullName)\bin\xlings.exe" install xim:git@2.51.1 -y 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\git-out.txt"
+          Write-Host "GIT_RC=$LASTEXITCODE"
           foreach ($f in @("D:\a\_temp\shim-env.txt", "D:\a\_temp\shim-where.txt", "D:\a\_temp\shim-path.txt", "$env:RUNNER_TEMP\shim-out.txt")) {
             Write-Host "=== $f ==="
             if (Test-Path $f) { Get-Content $f -Raw } else { Write-Host "missing" }
