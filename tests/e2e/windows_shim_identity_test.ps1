@@ -174,16 +174,19 @@ try {
   Assert-SameAsEntry $s2Xlings "S2 self init"
 
   # ---------------------------------------------------------------------
-  # S3: upgrading through the FIXED client re-points every shim as part of
-  # replacing the entry -- this is the actual regression #615 describes.
+  # S3: upgrading through the FIXED client keeps the contentless door as
+  # the entry (design 2026-12-16 D139) and every shim stays linked to it.
+  # #615 (stale shims after an entry replacement) is structurally avoided:
+  # the entry is not replaced, and S1/S2 cover healing leftover stale shims.
   # ---------------------------------------------------------------------
-  Write-Host "S3: upgrading through the fixed client re-points every shim"
+  Write-Host "S3: upgrading through the fixed client keeps the entry and every shim"
   $payloadDir = Join-Path $work "payload"
   New-Item -ItemType Directory -Force -Path $payloadDir | Out-Null
   $payload = Join-Path $payloadDir "xlings.exe"
   Copy-Item $entry $payload
   Add-DistinguishingBytes $payload
   if ((Hash $payload) -eq (Hash $entry)) { throw "S3: payload is identical to the entry; the test proves nothing" }
+  $entryBeforeUpgrade = Hash $entry
 
   $fixtureRecipe = Join-Path $work "xlings-fixture.lua"
 @'
@@ -246,10 +249,9 @@ end
     Remove-Item Env:XLINGS_FIXTURE_PAYLOAD -ErrorAction SilentlyContinue
   }
 
-  if ((Hash $entry) -ne (Hash $payload)) {
-    throw "S3: the entry binary was not replaced by the upgrade"
+  if ((Hash $entry) -ne $entryBeforeUpgrade) {
+    throw "S3: the contentless entry was replaced by the native upgrade"
   }
-  # The regression: before the fix these three kept the PREVIOUS content.
   Assert-SameAsEntry $defaultXlings "S3 upgrade"
   Assert-SameAsEntry $candidateShim "S3 upgrade"
   Assert-SameAsEntry $s2Xlings "S3 upgrade"
