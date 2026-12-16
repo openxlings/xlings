@@ -41,10 +41,7 @@ std::string resolve_ca_bundle(const std::function<bool(const std::string&)>& exi
 namespace detail_ {
 
 inline std::string env_or_empty_(std::string_view name) {
-    if (auto* value = std::getenv(std::string(name).c_str())) {
-        return value;
-    }
-    return {};
+    return utils::get_env_or_default(name);
 }
 
 inline bool env_flag_(std::string_view name) {
