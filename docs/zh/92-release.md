@@ -41,8 +41,8 @@ bundle 与原始 ok 包共用 Linux 上构建一次的 ok 镜像，并由发布�
 
 1. 变更 squash 合入 `main`。
 2. release 工作流构建 Linux（x86_64、aarch64）、macOS 和 Windows，用共享镜像装配 bundle 与原始 `.okb`，
-   在各系统上检查每个候选（`candidate-bundle`、`candidate-okb` 与过渡期的平台归档候选），发布 GitHub release，
-   每个资产附 `.sha256`。
+   在各系统上检查每个候选（`candidate-bundle`、`candidate-okb`、`candidate-old-upgrade` 与过渡期的平台归档候选），
+   发布 GitHub release，每个资产附 `.sha256`。
 3. **中国大陆镜像**：从中国大陆的机器把资产推到 GitCode（`tools/mirror-latest.sh xlings`），每个都下载（GET，不是 HEAD）并核对 sha256。
 4. **索引**：`tools/bump_index.py <版本> <索引>` 只读 `xlings-<version>.okb.sha256`，为每个平台块写入 okb-only 条目
    （显式的 GLOBAL/CN `.okb` URL 模板，各架构记录同一摘要）与 `latest`。这个包不由索引的机器人更新：它的版本归发布流程。

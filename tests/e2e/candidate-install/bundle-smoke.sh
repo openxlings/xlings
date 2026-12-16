@@ -33,13 +33,21 @@ version=${name#xlings-}
 version=${version%-bundle.tar.gz}
 [[ "$version" != "$name" && -n "$version" ]] || fail "cannot read the version from $name"
 
-command -v python3 >/dev/null 2>&1 || fail "python3 is needed for the local asset server"
+py=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 \
+      && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)' >/dev/null 2>&1; then
+    py=$(command -v "$candidate")
+    break
+  fi
+done
+[[ -n "$py" ]] || fail "python 3 is needed for the local asset server"
 serve="$work/serve"
 mkdir -p "$serve" "$work/fakehome"
 cp "$bundle" "$serve/$name"
 cp "$sidecar" "$serve/$name.sha256"
 port=$((24000 + $$ % 12000))
-python3 -m http.server "$port" --bind 127.0.0.1 --directory "$serve" >"$work/server.log" 2>&1 &
+"$py" -m http.server "$port" --bind 127.0.0.1 --directory "$serve" >"$work/server.log" 2>&1 &
 server_pid=$!
 for _ in $(seq 1 50); do
   curl -fsS "http://127.0.0.1:$port/$name.sha256" -o /dev/null 2>/dev/null && break

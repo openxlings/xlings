@@ -52,8 +52,8 @@ release workflow's candidate jobs on every system.
 1. The change is merged (squash) to `main`.
 2. The release workflow builds Linux (x86_64, aarch64), macOS and Windows, assembles the bundle
    and the raw `.okb` from the shared images, checks every candidate on its system
-   (`candidate-bundle`, `candidate-okb` and the transition platform-archive candidates) and
-   publishes the GitHub release with a `.sha256` per asset.
+   (`candidate-bundle`, `candidate-okb`, `candidate-old-upgrade` and the transition
+   platform-archive candidates) and publishes the GitHub release with a `.sha256` per asset.
 3. **The China mirror**: the assets are pushed to GitCode from a machine in
    China (`tools/mirror-latest.sh xlings`), and each is verified by downloading it (GET, not HEAD)
    and comparing its sha256.

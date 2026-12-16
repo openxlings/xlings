@@ -31,8 +31,15 @@ if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum "$okb" | awk '{
 else actual=$(shasum -a 256 "$okb" | awk '{print $1}'); fi
 [[ "$actual" == "$expected" ]] || fail "$(basename "$okb") is $actual; $(basename "$sidecar") says $expected"
 
-py=$(command -v python3 || command -v python || true)
-[[ -n "$py" ]] || fail "python is needed for the old-client smoke"
+py=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 \
+      && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)' >/dev/null 2>&1; then
+    py=$(command -v "$candidate")
+    break
+  fi
+done
+[[ -n "$py" ]] || fail "python 3 is needed for the old-client smoke"
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) os=windows ;;
