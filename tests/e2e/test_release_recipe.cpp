@@ -140,7 +140,8 @@ E2E ReleaseRecipe__TheOkbAndArchivePayloadsEachTakeTheirBranch{"ReleaseRecipe.Th
     expect(fs::exists(first / "bin" / "okbprobe"));
     auto doc = nlohmann::json::parse(tk::read_file(home.dir() / ".xlings.json"), nullptr, false);
     auto& oldData = doc["versions"]["okbprobe"]["versions"]["fixture:1.0.0"];
-    expect(eq(oldData.value("path", std::string{}).ends_with("/bin"), true)) << doc.dump();
+    expect(eq(fs::path(oldData.value("path", std::string{})).filename().string(), std::string("bin")))
+        << doc.dump();
     expect(eq(oldData.value("format", std::string{}), std::string{}));
 
     // The .okb release: the capability probe is true on this client, so the payload keeps
