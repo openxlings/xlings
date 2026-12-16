@@ -3,6 +3,7 @@ import std;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
+import mcpplibs.xpkg.shell;
 import xlings.core.xim.elf_port;
 import nlohmann.json;
 import mcpplibs.os;
@@ -39,19 +40,199 @@ namespace xpkg = mcpplibs::xpkg;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace {
+// A hook's commands in an image (libxpkg's HostPorts.spawn, design 2026-12-15):
+// the image runs upon any system its loader is on, and the system's shell and
+// process interface is chosen when it is loaded. One layer over mcpplibs.os for
+// every host; the program, its working directory and the child's environment
+// are the command's, with this process's live environment beneath its overrides.
+using Sink = xpkg::shell::Sink;
+using Status = xpkg::shell::Status;
+using Run = xpkg::shell::Run;
+namespace os = mcpplibs::os;
+enum class Gather { None, Output, Log };
+struct Route {
+    os::process::stdio where = os::process::stdio::null;
+    bool pipe = false;
+    Gather gather = Gather::None;
+};
+xpkg::shell::HostSpawn image_spawn_port() {
+    return [](const xpkg::shell::Command& command, const xpkg::shell::Streams& streams,
+              const std::function<void(std::string_view)>& log) -> Run {
+        Run result;
+        Status& status = result.status;
+        const bool windows = luban::platform::on_windows();
+        os::process::spawn_options lookup;
+        luban::platform_impl::with_live_environment(lookup);
+        for (const auto& [name, value] : command.env)
+            lookup.env.emplace_back(name, std::optional<std::string>(value));
+
+        std::filesystem::path program_path;
+        std::string argv0;
+        std::vector<std::string> args;
+        bool one_string = false;
+        if (!command.argv.empty()) {
+            const auto& shown = command.argv.front();
+            auto program = luban::platform_impl::program_on_path(lookup, shown);
+            if (!program) {
+                status.kind = Status::Kind::Failed;
+                status.code = 2;
+                status.message = "no program named " + shown + " on PATH";
+                return result;
+            }
+            if (windows) {
+                const auto text = program->string();
+                const auto slash = text.find_last_of("/\\");
+                const auto dot = text.find_last_of('.');
+                std::string extension = dot == std::string::npos || (slash != std::string::npos && dot < slash)
+                                            ? std::string{}
+                                            : text.substr(dot);
+                for (auto& c : extension)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (extension == ".bat" || extension == ".cmd") {
+                    status.kind = Status::Kind::Refused;
+                    status.message = shown +
+                        " is a batch file, and cmd parses a batch file's arguments again: "
+                        "pass the command as one string instead of a list";
+                    return result;
+                }
+            }
+            program_path = *program;
+            argv0 = shown;
+            args.assign(command.argv.begin() + 1, command.argv.end());
+        } else if (windows) {
+            std::string comspec;
+            for (const auto& entry : luban::platform_impl::live_environment()) {
+                const auto eq = entry.find('=');
+                if (eq == std::string::npos) continue;
+                const std::string_view name(entry.data(), eq);
+                const auto upper = [](char c) {
+                    return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+                };
+                if (name.size() == 7 && std::ranges::equal(name, std::string_view("COMSPEC"),
+                                                           [&](char a, char b) { return upper(a) == b; }))
+                    comspec = entry.substr(eq + 1);
+            }
+            if (comspec.empty()) {
+                auto program = luban::platform_impl::program_on_path(lookup, "cmd.exe");
+                if (!program) {
+                    status.kind = Status::Kind::Failed;
+                    status.code = 2;
+                    status.message = "no program named cmd.exe on PATH";
+                    return result;
+                }
+                program_path = *program;
+                argv0 = "cmd.exe";
+            } else {
+                program_path = std::filesystem::path(comspec);
+                argv0 = comspec;
+            }
+            one_string = true;
+            args = {"/d /s /c \"" + command.line + "\""};
+        } else {
+            program_path = std::filesystem::path("/bin/sh");
+            argv0 = "sh";
+            args = {"-c", command.line};
+        }
+
+        std::filesystem::path cwd;
+        if (!command.cwd.empty()) {
+            std::error_code ec;
+            if (!std::filesystem::is_directory(command.cwd, ec)) {
+                status.kind = Status::Kind::Failed;
+                status.code = windows ? 267 : 20;
+                status.message = "the working directory " + command.cwd.string() + " is not a directory";
+                return result;
+            }
+            cwd = command.cwd;
+        }
+
+        const auto route = [&](Sink sink) -> Route {
+            if (sink == Sink::Inherit) return {.where = os::process::stdio::inherit};
+            if (sink == Sink::Null) return {.where = os::process::stdio::null};
+            if (sink == Sink::File && !log) return {.where = os::process::stdio::null};
+            return {.where = os::process::stdio::pipe, .pipe = true,
+                    .gather = sink == Sink::Capture ? Gather::Output : Gather::Log};
+        };
+        const auto out_route = route(streams.out);
+        const auto err_route = route(streams.err);
+        const bool combined = out_route.pipe && err_route.pipe && out_route.gather == err_route.gather;
+
+        os::process::spawn_options options;
+        luban::platform_impl::with_live_environment(options);
+        for (const auto& [name, value] : command.env)
+            options.env.emplace_back(name, std::optional<std::string>(value));
+        options.program = program_path;
+        options.argv0 = argv0;
+        options.args = std::move(args);
+        options.one_string = one_string;
+        options.cwd = cwd;
+        options.out = out_route.where;
+        options.err = combined ? os::process::stdio::output : err_route.where;
+        auto started = os::process::process::spawn(options);
+        if (!started) {
+            status.kind = Status::Kind::Failed;
+            status.code = started.error().native != 0 ? started.error().native : 1;
+            status.message = started.error().message();
+            return result;
+        }
+        auto& child = *started;
+        const auto gather = [&](Gather how, std::string_view chunk) {
+            if (how == Gather::Output) result.output.append(chunk);
+            else if (how == Gather::Log && log) log(chunk);
+        };
+        const auto drain = [&](bool error, Gather how) {
+            for (;;) {
+                auto chunk = error ? child.read_error() : child.read_output();
+                if (!chunk || chunk->empty()) break;
+                gather(how, *chunk);
+            }
+        };
+        os::result<os::process::exit_status> ended;
+        if (out_route.pipe && err_route.pipe && !combined) {
+            std::thread out_reader(drain, false, out_route.gather);
+            std::thread err_reader(drain, true, err_route.gather);
+            ended = child.wait();
+            out_reader.join();
+            err_reader.join();
+        } else if (out_route.pipe || err_route.pipe) {
+            const bool through_output = out_route.pipe || combined;
+            drain(!through_output, out_route.pipe ? out_route.gather : err_route.gather);
+            ended = child.wait();
+        } else {
+            ended = child.wait();
+        }
+        if (!ended) {
+            status.kind = Status::Kind::Failed;
+            status.code = ended.error().native != 0 ? ended.error().native : 1;
+            status.message = ended.error().message();
+            return result;
+        }
+        if (windows || !ended->by_environment) {
+            status.kind = Status::Kind::Exit;
+            status.code = ended->code;
+        } else {
+            status.kind = Status::Kind::Signal;
+            status.code = ended->code >= 128 ? ended->code - 128 : ended->code;
+        }
+        return result;
+    };
+}
 // What the host does for a hook (libxpkg's HostPorts): `fs.extract` is this
 // client's extractor, the one that lands a download (design 2026-11-27
 // §9.7); `elf` is luban.okelf, the reader and writer `elfpatch` stamps a
 // payload with (design 2026-12-14, E13) -- in this process or in the worker,
-// which is this binary too.
+// which is this binary too; `spawn` is the process layer of the system the
+// image runs upon (design 2026-12-15).
 xpkg::HostPorts host_ports() {
-    return {.extract = [](const fs::path& archive, const fs::path& dir, int strip) -> std::optional<std::string> {
+    xpkg::HostPorts ports{.extract = [](const fs::path& archive, const fs::path& dir, int strip) -> std::optional<std::string> {
         ExtractOptions options;
         options.strip = strip;
         auto extracted = extract_archive_detailed(archive, dir, options);
         if (!extracted) return extracted.error().message;
         return std::nullopt;
     }, .elf = elf_port()};
+    if constexpr (mcpplibs::os::is_openkal) ports.spawn = image_spawn_port();
+    return ports;
 }
 // What a recipe is read for: the install's platform and architecture, which
 // its top level is told as the loader tells it, and the index whose libs a

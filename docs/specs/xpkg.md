@@ -591,6 +591,15 @@ the written file before it replaces the original, a failure leaves the original 
 and raises, and an ok image (an openkal image, whose signature covers its bytes) is read and
 never written. A host that lent no port gives names that raise, saying so.
 
+### 6.6 Processes (libxpkg 0.0.75)
+
+`os.execute`, `os.iorun`, `system.exec` and `system.run` run through the host's
+process layer when the host lends one (`HostPorts.spawn`): a program built for
+an image runs on whichever system loads it, and the shell or process interface
+is that system's. The port starts the command, routes captured output into the
+result and hands the hook log's output to a callback as written. A host that
+lends none keeps this library's own layer for the system it was built for.
+
 ## 7. Declarations
 
 | Name | Declares | Since |
