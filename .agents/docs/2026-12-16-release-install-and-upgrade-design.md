@@ -1,6 +1,6 @@
 # xlings 的发布、安装与升级：bundle、okb 与单配方钩子（补充八）
 
-- 日期：2026-12-16。状态：D131 到 D142 已定并已实现；四系统 CI 已通过（提交 `a600e59d`）；预发布 `v2026.12.16.1` 的发布流程与打包验证见 PR #768 说明；验证项 V78 到 V87 见 §6；实施计划与任务依赖在 §7。
+- 日期：2026-12-16。状态：D131 到 D142 已定并已实现；四系统 CI 与预发布 `v2026.12.17.1` 的发布流程及打包验证见 PR #768；验证项 V78 到 V87 见 §6；实施计划与任务依赖在 §7。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充八**。修订补充五
   `2026-12-14-version-graph-and-native-entry-design.md` 的 E9、E10、R1 与补充六
   `2026-12-14-subos-service-and-layering-design.md` §5.10 的发布物形态：发布由"平台单文件归档 + 跨平台
@@ -507,19 +507,19 @@ quick_install.sh/.ps1
 **本地验证（Linux，2026-12-16，隔离 home，未触碰真实 home）。**
 
 1. **bundle、okb 与安装脚本。** `bundle_package.sh` 从展开的 ok 包、四个宿主门与公共 home 种子装配
-   `xlings-2026.12.16.1-bundle.tar.gz` 与 `xlings-2026.12.16.1.okb`；`.okb` 成员为 `okb.json`、
+   `xlings-2026.12.17.1-bundle.tar.gz` 与 `xlings-2026.12.17.1.okb`；`.okb` 成员为 `okb.json`、
    `x86_64/xlings.oke` 与四个 `libexec/xlings/<os>-<arch>/xlings-door[.exe]`，镜像成员数据不变。用本发布门
-   `xlings-door --argv0=xlings -- xlings-2026.12.16.1.okb --version` 输出 `xlings 2026.12.16.1`，`self doctor`
+   `xlings-door --argv0=xlings -- xlings-2026.12.17.1.okb --version` 输出 `xlings 2026.12.17.1`，`self doctor`
    在该 home 上为 `OK`。`bundle-smoke.sh` 以本地 HTTP 源跑 `quick_install.sh`：校验 sidecar、解压、`self install`
    冷 home、`--version`、`self doctor`、home 中无 `libexec`、store 有镜像、主题与索引快照齐备，输出
    `candidate-bundle: ok`。
 2. **旧客户端 `v2026.12.5.3`（libxpkg 0.0.69）自升级。** 隔离旧 home 与 okb-only 本地索引（配方取自本分支
-   `xim-pkgindex/pkgs/x/xlings.lua`，最新条目为显式本地 URL、`latest = 2026.12.16.1`），`.okb` 为带四个宿主门成员的
-   发布文件。旧客户端 `xlings self update` 只安装 `xim:xlings@2026.12.16.1` 一个包（无 `okrun` 依赖）；配方旧分支把
+   `xim-pkgindex/pkgs/x/xlings.lua`，最新条目为显式本地 URL、`latest = 2026.12.17.1`），`.okb` 为带四个宿主门成员的
+   发布文件。旧客户端 `xlings self update` 只安装 `xim:xlings@2026.12.17.1` 一个包（无 `okrun` 依赖）；配方旧分支把
    `.okb` 复制为 payload 根的 `xlings.okb` 并解出宿主门为 payload 根的 `xlings`；旧客户端 `use` 把 `<home>/bin/xlings`
-   替换为该门（sha256 与发布门一致）；下一次 `xlings --version` 输出 `xlings 2026.12.16.1`；`xlings self doctor --fix`
+   替换为该门（sha256 与发布门一致）；下一次 `xlings --version` 输出 `xlings 2026.12.17.1`；`xlings self doctor --fix`
    处理旧 home 的派生文件后 `self doctor` 为 `OK`。早先候选 `2026.12.15.1` 的本地手工核对还验证了已装用户包
-   `hello@1.0.1` 仍可运行与第二次 `self update` 为最新；`2026.12.16.1` 的四系统旧客户端候选见 `candidate-old-upgrade`。
+   `hello@1.0.1` 仍可运行与第二次 `self update` 为最新；`2026.12.17.1` 的四系统旧客户端候选见 `candidate-old-upgrade`。
 3. **能力探测。** 旧客户端 `pcall(import, "xim.libxpkg.elf")` 返回 stub：`type(elf) == "table"` 且
    `type(elf.read) == "table"`，`supports_ok_format()` 为假；新 libxpkg 0.0.75 的 `elf.read` 为 `function`，探测为真。
    配方静态测试 `tests/x/test_xlings.py -m static` 通过（6 例），覆盖 okb URL 模板、同摘要、无 `res_versioned`、
@@ -530,7 +530,7 @@ quick_install.sh/.ps1
    `old-upgrade-smoke.sh`（Linux 本地用发布 `.okb` 与 fixture 配方运行通过）、
    `bundle-smoke.sh`（无 `XLINGS_HOME`，安装到 `$HOME/.xlings`，断言不触发子索引抓取）与全部
    `tools/lint_*.sh` 在本地通过；Windows PowerShell 脚本用 `pwsh` 解析检查通过。
-5. **跨平台与发布流程核对。** 四系统 CI 与预发布 `v2026.12.16.1` 的 `candidate-bundle`、`candidate-okb`、
+5. **跨平台与发布流程核对。** 四系统 CI 与预发布 `v2026.12.17.1` 的 `candidate-bundle`、`candidate-okb`、
    `candidate-old-upgrade` 覆盖 Windows/macOS 上的 `quick_install.ps1`、旧客户端 `self update` 与真实双架构 `.okb`；
    预发布结果与脚本一键安装核对记录见 PR #768。镜像 GET/sha256 与索引 PR 合入后的验收在发布步骤执行；V86 的
    floor 退役流程本期不启用。

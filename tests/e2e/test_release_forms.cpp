@@ -25,10 +25,10 @@ std::string host_arch_() {
 constexpr auto kEntryScript = R"SH(#!/bin/sh
 # XLINGS_DOOR_LOADER_V1
 case "${1:-}" in
-  --version) echo "xlings 2026.12.16.1" ;;
+  --version) echo "xlings 2026.12.17.1" ;;
   -h|--help) echo "usage: xlings subos"; exit 0 ;;
   __entry-loader)
-    case "${4:-}" in *2026.12.16.2*) echo "xlings 2026.12.16.2" ;; *) echo "xlings 2026.12.16.1" ;; esac
+    case "${4:-}" in *2026.12.17.2*) echo "xlings 2026.12.17.2" ;; *) echo "xlings 2026.12.17.1" ;; esac
     exit 0 ;;
   *) exit 0 ;;
 esac
@@ -81,7 +81,7 @@ tk::RunResult self_install_(const tk::Home& home, const fs::path& bundle) {
 E2E ReleaseForms__BundleBootstrapMigratesAnOldNativeHomeAndKeepsItsPackages{"ReleaseForms.BundleBootstrapMigratesAnOldNativeHomeAndKeepsItsPackages", tag{"area:xself"}, tag{"medium"}, clause{"BUNDLE-BOOTSTRAP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("release-bundle");
     const auto root = home.root();
-    const auto version = "2026.12.16.1";
+    const auto version = "2026.12.17.1";
     const auto bundle = write_bundle_(root, version);
 
     // An existing home from an old native client: version record, a user package, an active
@@ -181,13 +181,13 @@ E2E ReleaseForms__BundleBootstrapMigratesAnOldNativeHomeAndKeepsItsPackages{"Rel
 
 E2E ReleaseForms__ABrokenBundleChangesNothing{"ReleaseForms.ABrokenBundleChangesNothing", tag{"area:xself"}, tag{"medium"}, clause{"BUNDLE-BOOTSTRAP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("release-broken-bundle");
-    const auto version = "2026.12.16.1";
+    const auto version = "2026.12.17.1";
     const auto bundle = write_bundle_(home.root(), version, /*broken=*/true);
     const auto before = tk::read_file(home.dir() / ".xlings.json");
     const auto installed = self_install_(home, bundle);
     expect(ne(installed.exit_code, 0)) << installed.transcript();
     const auto output = installed.transcript();
-    expect(ne(output.find("xlings-2026.12.16.1-bundle"), std::string::npos)) << output;
+    expect(ne(output.find("xlings-2026.12.17.1-bundle"), std::string::npos)) << output;
     expect(ne(output.find("libexec/xlings/linux-" + host_arch_() + "/xlings-door"), std::string::npos))
         << output;
     expect(eq(tk::read_file(home.dir() / ".xlings.json"), before));
@@ -195,7 +195,7 @@ E2E ReleaseForms__ABrokenBundleChangesNothing{"ReleaseForms.ABrokenBundleChanges
 }};
 
 E2E ReleaseForms__BundleAndCarriedFirstRunRegisterTheSameOkHome{"ReleaseForms.BundleAndCarriedFirstRunRegisterTheSameOkHome", tag{"area:xself"}, tag{"medium"}, clause{"BUNDLE-BOOTSTRAP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
-    const auto version = "2026.12.16.1";
+    const auto version = "2026.12.17.1";
     // A cold home from the bundle.
     auto bundleHome = tk::Home::isolated("release-bundle-fresh");
     const auto bundle = write_bundle_(bundleHome.root(), version);
@@ -256,9 +256,9 @@ E2E ReleaseForms__BundleAndCarriedFirstRunRegisterTheSameOkHome{"ReleaseForms.Bu
 }};
 
 E2E ReleaseForms__SwitchingBetweenOkAndNativeVersionsKeepsTheDoorAndUpdatesTheRecord{"ReleaseForms.SwitchingBetweenOkAndNativeVersionsKeepsTheDoorAndUpdatesTheRecord", tag{"area:xself"}, tag{"medium"}, clause{"ROLLBACK-FORMATS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
-    const auto v1 = "2026.12.16.1";
-    const auto v2 = "2026.12.16.2";
-    const auto v3 = "2026.12.16.3";
+    const auto v1 = "2026.12.17.1";
+    const auto v2 = "2026.12.17.2";
+    const auto v3 = "2026.12.17.3";
     auto home = tk::Home::isolated("release-rollback");
     const auto bundle = write_bundle_(home.root(), v1);
     expect(fatal(eq(self_install_(home, bundle).exit_code, 0)));
@@ -334,7 +334,7 @@ E2E ReleaseForms__SwitchingBetweenOkAndNativeVersionsKeepsTheDoorAndUpdatesTheRe
 
 E2E ReleaseForms__BundleInstallFromThePackageRootWithoutXlingsHome{"ReleaseForms.BundleInstallFromThePackageRootWithoutXlingsHome", tag{"area:xself"}, tag{"medium"}, clause{"BUNDLE-BOOTSTRAP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("release-bundle-default-home");
-    const auto version = "2026.12.16.1";
+    const auto version = "2026.12.17.1";
     const auto bundle = write_bundle_(home.root(), version);
     // The install script runs the release package's own `bin/xlings self install` from the
     // unpacked bundle with no XLINGS_HOME: the package root is the process's apparent home and
