@@ -1,0 +1,53 @@
+name: debug-win
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  debug:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: xlings-windows-x86_64
+          path: cand
+          run-id: 49706742769
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: xlings-release-sidecars
+          path: sidecars
+          run-id: 49706742769
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: |
+          . "$env:GITHUB_WORKSPACE\tests\e2e\release_test_lib.ps1"
+          $ARCHIVE_PATH = Require-ReleaseArchive (Get-ChildItem cand\*.zip | Select-Object -First 1).FullName
+          Require-FixtureIndex
+          $PKG_DIR = Expand-ReleaseArchive $ARCHIVE_PATH 'debug_wsl2'
+          Write-FixtureReleaseConfig $PKG_DIR
+          $env:XLINGS_HOME = $PKG_DIR
+          $env:Path = "$PKG_DIR\bin;$(Get-MinimalSystemPath)"
+          Write-Host "== xlings version"
+          & "$PKG_DIR\bin\xlings.exe" --version
+          Write-Host "== self init"
+          & "$PKG_DIR\bin\xlings.exe" self init
+          Write-Host "== wsl status"
+          $env:WSL_UTF8 = '1'
+          wsl.exe --status
+          Write-Host "== subos new carrierbox (verbose, 120s timeout)"
+          $out = "$env:RUNNER_TEMP\xout.txt"; $err = "$env:RUNNER_TEMP\xerr.txt"
+          $p = Start-Process -FilePath "$PKG_DIR\bin\xlings.exe" -ArgumentList @("-v","subos","new","carrierbox","--carrier","wsl2") -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+          if (-not $p.WaitForExit(120000)) {
+            Write-Host "HUNG after 120s"
+            taskkill /T /F /PID $p.Id 2>&1 | Out-Host
+          } else {
+            Write-Host "EXIT $($p.ExitCode)"
+          }
+          Write-Host "--- stdout"
+          if (Test-Path $out) { Get-Content $out -Tail 150 }
+          Write-Host "--- stderr"
+          if (Test-Path $err) { Get-Content $err -Tail 150 }
