@@ -1,6 +1,6 @@
 name: debug-win
 on:
-  workflow_dispatch:
+  pull_request:
 permissions:
   actions: read
   contents: read
