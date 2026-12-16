@@ -18,6 +18,10 @@ using Json = nlohmann::json;
 
 namespace {
 
+std::string host_arch_() {
+    return mcpplibs::os::ARCH == mcpplibs::os::architecture::aarch64 ? "aarch64" : "x86_64";
+}
+
 constexpr auto kEntryScript = R"SH(#!/bin/sh
 # XLINGS_DOOR_LOADER_V1
 case "${1:-}" in
@@ -45,7 +49,7 @@ fs::path write_bundle_(const fs::path& root, std::string_view version, bool brok
     tk::write_file(bundle / "data" / "xim-pkgindex" / "pkgs" / "x" / "x.lua", "-- seed index\n");
     tk::write_file(bundle / "data" / "xim-index-repos" / "xim-indexrepos.json", "{}\n");
     tk::write_file(bundle / "lib" / "x86_64" / "xlings.oke", "image-v1");
-    tk::write_file(bundle / "lib" / "aarch64" / "xlings.oke", "image-arm");
+    tk::write_file(bundle / "lib" / "aarch64" / "xlings.oke", "image-v1");
     if (!broken) {
         for (const auto& system : {"linux-x86_64", "linux-aarch64", "macos-aarch64", "windows-x86_64"}) {
             const auto door = bundle / "libexec" / "xlings" / system
@@ -145,7 +149,7 @@ E2E ReleaseForms__BundleBootstrapMigratesAnOldNativeHomeAndKeepsItsPackages{"Rel
     for (const auto theme : {"mono.json", "high-contrast.json"})
         expect(fs::exists(home.dir() / "config" / "themes" / theme));
     expect(eq(tk::read_file(home.dir() / "data" / "xpkgs" / "xim-x-xlings" / version
-                            / "lib" / "x86_64" / "xlings.oke"), "image-v1"));
+                            / "lib" / host_arch_() / "xlings.oke"), "image-v1"));
 
     // The entry is the contentless host door, the payload carries a copy, and the shim record
     // names the ok image.
@@ -184,7 +188,8 @@ E2E ReleaseForms__ABrokenBundleChangesNothing{"ReleaseForms.ABrokenBundleChanges
     expect(ne(installed.exit_code, 0)) << installed.transcript();
     const auto output = installed.transcript();
     expect(ne(output.find("xlings-2026.12.16.1-bundle"), std::string::npos)) << output;
-    expect(ne(output.find("libexec/xlings/linux-x86_64/xlings-door"), std::string::npos)) << output;
+    expect(ne(output.find("libexec/xlings/linux-" + host_arch_() + "/xlings-door"), std::string::npos))
+        << output;
     expect(eq(tk::read_file(home.dir() / ".xlings.json"), before));
     expect(!fs::exists(home.dir() / "data" / "xpkgs" / "xim-x-xlings" / version));
 }};
@@ -234,7 +239,7 @@ E2E ReleaseForms__BundleAndCarriedFirstRunRegisterTheSameOkHome{"ReleaseForms.Bu
         expect(tk::read_file(home->dir() / "bin" / "xlings").find("XLINGS_DOOR_LOADER_V1") != std::string::npos);
         expect(fs::exists(home->dir() / "data" / "xpkgs" / "xim-x-xlings" / version / "bin" / "xlings"));
         expect(eq(tk::read_file(home->dir() / "data" / "xpkgs" / "xim-x-xlings" / version
-                                / "lib" / "x86_64" / "xlings.oke"), "image-v1"));
+                                / "lib" / host_arch_() / "xlings.oke"), "image-v1"));
         expect(fs::exists(home->dir() / "config" / "themes" / "mono.json"));
         expect(fs::exists(home->dir() / "data" / "xim-pkgindex" / "pkgs"));
         const auto rec = read_json_(home->dir() / "subos" / "default" / "shim-records" / "xlings.json");
@@ -261,7 +266,7 @@ E2E ReleaseForms__SwitchingBetweenOkAndNativeVersionsKeepsTheDoorAndUpdatesTheRe
 
     // A second ok version and a native (platform archive) version registered in the home.
     const auto payload2 = home.dir() / "data" / "xpkgs" / "xim-x-xlings" / v2;
-    tk::write_file(payload2 / "lib" / "x86_64" / "xlings.oke", "image-v2");
+    tk::write_file(payload2 / "lib" / host_arch_() / "xlings.oke", "image-v2");
     tk::write_file(payload2 / "bin" / "xlings", "#!/bin/sh\necho v2\n");
     const auto payload3 = home.dir() / "data" / "xpkgs" / "xim-x-xlings" / v3;
     tk::write_file(payload3 / "bin" / "xlings", "#!/bin/sh\necho native\n");
@@ -346,7 +351,7 @@ E2E ReleaseForms__BundleInstallFromThePackageRootWithoutXlingsHome{"ReleaseForms
         return;
     fs::copy_file(binary, bundle / "bin" / "xlings",
                   fs::copy_options::overwrite_existing);
-    fs::copy_file(binary, bundle / "libexec" / "xlings" / "linux-x86_64" / "xlings-door",
+    fs::copy_file(binary, bundle / "libexec" / "xlings" / ("linux-" + host_arch_()) / "xlings-door",
                   fs::copy_options::overwrite_existing);
     const auto source_marker = bundle / "data" / "xim-index-repos" / "xim-indexrepos.json";
     auto env = home.env();
@@ -364,7 +369,7 @@ E2E ReleaseForms__BundleInstallFromThePackageRootWithoutXlingsHome{"ReleaseForms
         << installed.out;
     expect(fs::exists(home.dir() / "bin" / "xlings"));
     expect(fs::exists(home.dir() / "data" / "xpkgs" / "xim-x-xlings" / version / "lib"
-                      / "x86_64" / "xlings.oke"));
+                      / host_arch_() / "xlings.oke"));
     expect(!fs::exists(home.dir() / "data" / "xim-index-repos" / "xim-indexrepos.json"))
         << "the target's temporary marker was left behind";
     expect(fs::exists(source_marker)) << "the source bundle's marker was removed";
