@@ -26,7 +26,7 @@ jobs:
           function Set-Path { $env:Path = "$($pkg.FullName)\subos\current\bin;$($pkg.FullName)\bin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:ProgramFiles\Git\usr\bin;$env:ProgramFiles\Git\cmd" }
           Set-Path
           @'
-{"version":"0.4.0","mirror":"GLOBAL","activeSubos":"default","subos":{"default":{"dir":""}},"index_repos":[{"name":"xim","url":"https://github.com/openxlings/xim-pkgindex.git"}]}
+          {"version":"0.4.0","mirror":"GLOBAL","activeSubos":"default","subos":{"default":{"dir":""}},"index_repos":[{"name":"xim","url":"https://github.com/openxlings/xim-pkgindex.git"}]}
           '@ | Set-Content -Path "$($pkg.FullName)\.xlings.json" -Encoding ascii
           $min = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:ProgramFiles\Git\usr\bin;$env:ProgramFiles\Git\cmd"
           $env:Path = "$($pkg.FullName)\bin;$min"
