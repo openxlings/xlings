@@ -51,7 +51,24 @@ jobs:
           if (Test-Path $out) { Get-Content $out -Tail 150 }
           Write-Host "--- stderr"
           if (Test-Path $err) { Get-Content $err -Tail 150 }
-          Write-Host "--- carriers tree"
-          if (Test-Path "$PKG_DIR\carriers") {
-            Get-ChildItem "$PKG_DIR\carriers" -Recurse -File | ForEach-Object { "$($_.Length) $($_.FullName)" } | Select-Object -First 80
+          Write-Host "--- carriers summary"
+          if (Test-Path "$PKG_DIR\carriers\linux-xlings") {
+            $files = Get-ChildItem "$PKG_DIR\carriers\linux-xlings" -Recurse -File
+            Write-Host "extracted files: $($files.Count)"
+            $files | Sort-Object LastWriteTime -Descending | Select-Object -First 15 | ForEach-Object { "$($_.LastWriteTime.ToString('HH:mm:ss.fff')) $($_.Length) $($_.FullName)" }
+            Write-Host "subos entries:"
+            Get-ChildItem "$PKG_DIR\carriers\linux-xlings\2026.12.15.1\xlings-2026.12.5.3-linux-x86_64\subos" -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Mode) $($_.FullName)" }
           }
+          Write-Host "== second run (60s timeout)"
+          $out2 = "$env:RUNNER_TEMP\xout2.txt"; $err2 = "$env:RUNNER_TEMP\xerr2.txt"
+          $p2 = Start-Process -FilePath "$PKG_DIR\bin\xlings.exe" -ArgumentList @("-v","subos","new","carrierbox","--carrier","wsl2") -PassThru -NoNewWindow -RedirectStandardOutput $out2 -RedirectStandardError $err2
+          if (-not $p2.WaitForExit(60000)) {
+            Write-Host "HUNG2 after 60s"
+            taskkill /T /F /PID $p2.Id 2>&1 | Out-Host
+          } else {
+            Write-Host "EXIT2 $($p2.ExitCode)"
+          }
+          Write-Host "--- stdout2"
+          if (Test-Path $out2) { Get-Content $out2 -Tail 120 }
+          Write-Host "--- stderr2"
+          if (Test-Path $err2) { Get-Content $err2 -Tail 80 }
