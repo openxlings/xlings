@@ -1,6 +1,6 @@
 # xlings 的发布、安装与升级：bundle、okb 与单配方钩子（补充八）
 
-- 日期：2026-12-16。状态：D131 到 D142 已定并已实现（Linux 本地验证；跨平台与草稿发布随 CI 核对）；验证项 V78 到 V87 见 §6；实施计划与任务依赖在 §7。
+- 日期：2026-12-16。状态：D131 到 D142 已定并已实现；四系统 CI 已通过（提交 `a600e59d`）；预发布 `v2026.12.16.1` 的发布流程与打包验证见 PR #768 说明；验证项 V78 到 V87 见 §6；实施计划与任务依赖在 §7。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充八**。修订补充五
   `2026-12-14-version-graph-and-native-entry-design.md` 的 E9、E10、R1 与补充六
   `2026-12-14-subos-service-and-layering-design.md` §5.10 的发布物形态：发布由"平台单文件归档 + 跨平台
@@ -507,19 +507,19 @@ quick_install.sh/.ps1
 **本地验证（Linux，2026-12-16，隔离 home，未触碰真实 home）。**
 
 1. **bundle、okb 与安装脚本。** `bundle_package.sh` 从展开的 ok 包、四个宿主门与公共 home 种子装配
-   `xlings-2026.12.15.1-bundle.tar.gz` 与 `xlings-2026.12.15.1.okb`；`unzip -l` 确认 `.okb` 成员为 `okb.json`、
+   `xlings-2026.12.16.1-bundle.tar.gz` 与 `xlings-2026.12.16.1.okb`；`.okb` 成员为 `okb.json`、
    `x86_64/xlings.oke` 与四个 `libexec/xlings/<os>-<arch>/xlings-door[.exe]`，镜像成员数据不变。用本发布门
-   `xlings-door --argv0=xlings -- xlings-2026.12.15.1.okb --version` 输出 `xlings 2026.12.15.1`，`self doctor`
+   `xlings-door --argv0=xlings -- xlings-2026.12.16.1.okb --version` 输出 `xlings 2026.12.16.1`，`self doctor`
    在该 home 上为 `OK`。`bundle-smoke.sh` 以本地 HTTP 源跑 `quick_install.sh`：校验 sidecar、解压、`self install`
    冷 home、`--version`、`self doctor`、home 中无 `libexec`、store 有镜像、主题与索引快照齐备，输出
-   `candidate-bundle: ok`（本地镜像仅 x86_64，aarch64 与 Windows/macOS 由 CI 候选覆盖）。
-2. **旧客户端 `v2026.12.5.3`（libxpkg 0.0.69）自升级。** 隔离旧 home 先装一个用户包 `hello@1.0.1` 并验证其命令可运行；
-   索引配方取自本分支 `xim-pkgindex/pkgs/x/xlings.lua`，最新条目为 okb-only（显式本地 URL、`latest = 2026.12.15.1`），
-   `.okb` 为带四个宿主门成员的发布文件。旧客户端 `xlings self update` 只安装 `xim:xlings@2026.12.15.1` 一个包（无
-   `okrun` 依赖）；配方旧分支把 `.okb` 复制为 payload 根的 `xlings.okb` 并解出宿主门为 payload 根的 `xlings`；
-   旧客户端 `use` 把 `<home>/bin/xlings` 替换为该门（sha256 与发布门一致）；下一次 `xlings --version` 输出
-   `xlings 2026.12.15.1`，用户包 `hello` 仍输出 `hello-1.0.1`；`xlings self doctor --fix` 处理旧 home 的派生文件后
-   `self doctor` 为 `OK`，第二次 `self update` 输出 `xlings 2026.12.15.1 is the latest`。
+   `candidate-bundle: ok`。
+2. **旧客户端 `v2026.12.5.3`（libxpkg 0.0.69）自升级。** 隔离旧 home 与 okb-only 本地索引（配方取自本分支
+   `xim-pkgindex/pkgs/x/xlings.lua`，最新条目为显式本地 URL、`latest = 2026.12.16.1`），`.okb` 为带四个宿主门成员的
+   发布文件。旧客户端 `xlings self update` 只安装 `xim:xlings@2026.12.16.1` 一个包（无 `okrun` 依赖）；配方旧分支把
+   `.okb` 复制为 payload 根的 `xlings.okb` 并解出宿主门为 payload 根的 `xlings`；旧客户端 `use` 把 `<home>/bin/xlings`
+   替换为该门（sha256 与发布门一致）；下一次 `xlings --version` 输出 `xlings 2026.12.16.1`；`xlings self doctor --fix`
+   处理旧 home 的派生文件后 `self doctor` 为 `OK`。早先候选 `2026.12.15.1` 的本地手工核对还验证了已装用户包
+   `hello@1.0.1` 仍可运行与第二次 `self update` 为最新；`2026.12.16.1` 的四系统旧客户端候选见 `candidate-old-upgrade`。
 3. **能力探测。** 旧客户端 `pcall(import, "xim.libxpkg.elf")` 返回 stub：`type(elf) == "table"` 且
    `type(elf.read) == "table"`，`supports_ok_format()` 为假；新 libxpkg 0.0.75 的 `elf.read` 为 `function`，探测为真。
    配方静态测试 `tests/x/test_xlings.py -m static` 通过（6 例），覆盖 okb URL 模板、同摘要、无 `res_versioned`、
@@ -530,9 +530,10 @@ quick_install.sh/.ps1
    `old-upgrade-smoke.sh`（Linux 本地用发布 `.okb` 与 fixture 配方运行通过）、
    `bundle-smoke.sh`（无 `XLINGS_HOME`，安装到 `$HOME/.xlings`，断言不触发子索引抓取）与全部
    `tools/lint_*.sh` 在本地通过；Windows PowerShell 脚本用 `pwsh` 解析检查通过。
-5. **未在本地验证（随 CI 与草稿发布核对）。** Windows/macOS 上旧客户端 `self update` 与 `quick_install.ps1`
-   实际执行、真实双架构 `.okb`（本地 `mcpp pack` 仅产出本机架构）、四个系统的 `candidate-bundle`/`candidate-okb`/`candidate-old-upgrade`、
-   镜像 GET/sha256 与索引 PR 后的验收；V86 的 floor 退役流程本期不启用。
+5. **跨平台与发布流程核对。** 四系统 CI 与预发布 `v2026.12.16.1` 的 `candidate-bundle`、`candidate-okb`、
+   `candidate-old-upgrade` 覆盖 Windows/macOS 上的 `quick_install.ps1`、旧客户端 `self update` 与真实双架构 `.okb`；
+   预发布结果与脚本一键安装核对记录见 PR #768。镜像 GET/sha256 与索引 PR 合入后的验收在发布步骤执行；V86 的
+   floor 退役流程本期不启用。
 
 ## 7. 实施计划与任务依赖
 
@@ -540,13 +541,13 @@ quick_install.sh/.ps1
 
 | 编号 | 内容 | 仓库 | 依赖 | 状态 |
 |---|---|---|---|---|
-| F1 | `xlings.lua` 与 fixture：一份 `spec = "1"` 配方加 okb/归档分支、旧客户端解出宿主门并登记 payload 根、新客户端 `format="ok"`、能力探测、不依赖外部 okrun、关闭自动版本追加；索引指南与检查 | xim-pkgindex、xlings | — | 完成（静态测试通过；索引 PR 待提交） |
+| F1 | `xlings.lua` 与 fixture：一份 `spec = "1"` 配方加 okb/归档分支、旧客户端解出宿主门并登记 payload 根、新客户端 `format="ok"`、能力探测、不依赖外部 okrun、关闭自动版本追加；索引指南与检查 | xim-pkgindex、xlings | — | 完成（静态测试通过；索引 PR #2137 待合入） |
 | F2 | xlings 引导与探测：bundle 引导与 carried 合并、home 种子与镜像主题同步、旧 native 登记迁移、切换前入口装载探测、入口保持与记录分发、旧客户端登记的活动载荷解析；回退跨形态；文档 | xlings | F1 | 完成（本地测试通过） |
-| F3 | 发布工作流与工具：`bundle_package.sh` 装配 bundle 并向原始 `.okb` 追加四门、`bundle_seed.sh` 公共 home 种子、sidecar、`candidate-bundle`/`candidate-okb`/`candidate-old-upgrade`/草案矩阵；平台归档保留为过渡兼容资产及退役说明；`verify-release.sh` | xlings | F2 | 完成（本地装配与三个 smoke 脚本验证；草稿发布待 CI） |
-| F4 | 安装脚本：`quick_install.sh/.ps1` 优先取 bundle、仅在 bundle 404 时回退旧归档、Windows `tar.exe`、本地直连测试与文档 | xlings | F2 | 完成（POSIX 本地测试通过；PowerShell 语法检查通过，Windows 运行随 CI） |
+| F3 | 发布工作流与工具：`bundle_package.sh` 装配 bundle 并向原始 `.okb` 追加四门、`bundle_seed.sh` 公共 home 种子、sidecar、`candidate-bundle`/`candidate-okb`/`candidate-old-upgrade`/草案矩阵；平台归档保留为过渡兼容资产及退役说明；`verify-release.sh` | xlings | F2 | 完成（本地装配与 smoke 脚本验证；四系统 CI 通过；预发布流程核对见 PR） |
+| F4 | 安装脚本：`quick_install.sh/.ps1` 优先取 bundle、仅在 bundle 404 时回退旧归档、Windows `tar.exe`、本地直连测试与文档 | xlings | F2 | 完成（POSIX 本地测试通过；Windows 由 CI 与候选作业运行） |
 | F5 | 索引写入、镜像与文档：`bump_index.py` 写 okb-only 条目并只要求 `.okb` sidecar；`mirror_res.sh` 资产列表；`docs/92-release.md` 与中文镜像、`docs/14-openkal-programs.md` 与中文镜像；退役 floor 流程说明 | xlings、xim-pkgindex | F3、F1 | 完成（floor 退役步骤留待启用） |
-| F6 | 测试：单元与 e2e（`RECIPE-PAYLOAD-BRANCH`、`CLIENT-CAPABILITY`、`BUNDLE-BOOTSTRAP`、`OLD-UPGRADE`、`BUNDLE-OKB-UPGRADE`、`INDEX-WRITE`、`ENTRY-FLOOR`、`ROLLBACK-FORMATS`），脚本测试、旧客户端四系统候选与草稿发布验证 | xlings | F3、F4、F5 | 进行中（本地单元/e2e/旧客户端/脚本通过；`INDEX-FLOOR` 待退役启用；四系统 CI 与草稿发布待核对） |
-| RV | 综合自检、草稿发布核对、PR 说明与所有者 review | — | 以上全部 | 进行中 |
+| F6 | 测试：单元与 e2e（`RECIPE-PAYLOAD-BRANCH`、`CLIENT-CAPABILITY`、`BUNDLE-BOOTSTRAP`、`OLD-UPGRADE`、`BUNDLE-OKB-UPGRADE`、`INDEX-WRITE`、`ENTRY-FLOOR`、`ROLLBACK-FORMATS`），脚本测试、旧客户端四系统候选与预发布验证 | xlings | F3、F4、F5 | 完成（本地单元/e2e/旧客户端/脚本通过；四系统 CI 通过；`INDEX-FLOOR` 待退役启用；预发布核对见 PR） |
+| RV | 综合自检、预发布核对、PR 说明与所有者 review | — | 以上全部 | 进行中（自检与预发布核对完成，待所有者 review） |
 
 ### 依赖与关键路径
 
