@@ -327,8 +327,11 @@ namespace detail_ {
 // repetition; a link that names nothing is left as it is.
 void settle_directory_links_(const std::vector<std::filesystem::path>& links) {
     namespace fs = std::filesystem;
-    for (bool settled = true; settled;) {
-        settled = false;
+    // A chain settles from its end, so a pass can make another link settle; a
+    // volume that reports a directory link made but still cannot traverse it
+    // stops instead of recreating the same link forever.
+    for (std::size_t pass = 0; pass <= links.size(); ++pass) {
+        bool settled = false;
         for (auto const& link : links) {
             std::error_code ec;
             if (!fs::is_symlink(link, ec)) continue;
@@ -339,11 +342,26 @@ void settle_directory_links_(const std::vector<std::filesystem::path>& links) {
             // over a directory may still answer `is_directory`.
             if (fs::directory_iterator(link, ec); !ec) continue;
             if (!fs::remove(link, ec) || ec) continue;
-            fs::create_directory_symlink(text, link, ec);
-            // Not to be left without the link the archive holds.
-            if (ec) { fs::create_symlink(text, link, ec); continue; }
-            settled = true;
+            if constexpr (mcpplibs::os::is_image) {
+                // The image's C library expresses a link as the one POSIX
+                // operation and drops the directory flag Windows fixes at
+                // creation: ask the platform for the directory link itself.
+                if (auto made = mcpplibs::os::fs::create_link(text, link, true); !made) {
+                    // Not to be left without the link the archive holds.
+                    std::error_code fallback;
+                    fs::create_symlink(text, link, fallback);
+                    continue;
+                }
+            } else {
+                fs::create_directory_symlink(text, link, ec);
+                // Not to be left without the link the archive holds.
+                if (ec) { fs::create_symlink(text, link, ec); continue; }
+            }
+            std::error_code traversable;
+            (void)fs::directory_iterator(link, traversable);
+            if (!traversable) settled = true;
         }
+        if (!settled) break;
     }
 }
 } // namespace detail_
