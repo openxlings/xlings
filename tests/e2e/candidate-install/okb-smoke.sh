@@ -29,6 +29,7 @@ pkg=$(find "$work/package" -mindepth 1 -maxdepth 1 -type d | head -1)
 for arch in x86_64 aarch64; do
   [[ -f "$pkg/lib/$arch/xlings.oke" ]] || fail "no $arch image in the package"
 done
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=1 ;; *) windows=0 ;; esac
 # The doors of the four systems the release is for: one archive, every system.
 for system in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
   door=$(ls "$pkg/libexec/xlings/$system"/xlings-door* 2>/dev/null | head -1)
@@ -38,7 +39,6 @@ for system in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
   fi
 done
 
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=1 ;; *) windows=0 ;; esac
 case "$native" in
   *.zip)
     if command -v unzip >/dev/null 2>&1; then
