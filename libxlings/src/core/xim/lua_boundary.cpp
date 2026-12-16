@@ -1306,9 +1306,18 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
                     return std::unexpected(refreshed.error());
             }
             Json env = Json::object();
-            for (const auto& [name, value] : luban::platform::environment())
-                if (name == "PATH" || name.starts_with("XLINGS_BUILDDEP_"))
+            for (const auto& [name, value] : luban::platform::environment()) {
+                if (name.starts_with("XLINGS_BUILDDEP_")) {
                     env[name] = value;
+                } else if (name.size() == 4 && std::ranges::equal(name, std::string_view("PATH"), [](char a, char b) {
+                               const auto upper = [](char c) {
+                                   return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+                               };
+                               return upper(a) == upper(b);
+                           })) {
+                    env["PATH"] = value;
+                }
+            }
             auto cwd = worker->scratch;
             if (invocation.action == xpkg::HookAction::RunHook &&
                 invocation.hook == xpkg::HookType::Install &&

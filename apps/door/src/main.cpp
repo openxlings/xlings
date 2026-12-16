@@ -154,9 +154,29 @@ std::string program_name_of(const char* argv0) {
     return fs::path(argv0 ? argv0 : "xlings").stem().string();
 }
 
+// A variable of this process's environment, asked as the running system
+// compares names: without regard to case on Windows, where the C library is
+// case-sensitive without an ok image's fallback.
+std::optional<std::string> env_find(const char* key) {
+    if (const char* v = std::getenv(key)) return std::string(v);
+    if (!luban::platform::on_windows()) return std::nullopt;
+    const std::string_view wanted(key);
+    for (const auto& [name, value] : luban::platform::environment()) {
+        if (name.size() != wanted.size()) continue;
+        bool same = true;
+        for (std::size_t i = 0; i < name.size(); ++i) {
+            const auto upper = [](char c) {
+                return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+            };
+            if (upper(name[i]) != upper(wanted[i])) { same = false; break; }
+        }
+        if (same) return value;
+    }
+    return std::nullopt;
+}
+
 std::string env_or(const char* key) {
-    const char* v = std::getenv(key);
-    return v ? std::string(v) : std::string();
+    return env_find(key).value_or(std::string{});
 }
 
 int serve_door() {
@@ -386,12 +406,12 @@ void apply_env(const rec::Record& r) {
     for (const auto* source : {"package", "user"})
         for (const auto& e : r.envs) {
             if (e.source != source) continue;
-            const char* now = std::getenv(e.name.c_str());
+            const auto now = env_find(e.name.c_str());
             if (e.op == "prepend") {
                 luban::platform::set_env_variable(e.name,
-                    luban::platform::prepend_to_list(e.name, e.value, now ? std::string(now) : std::string{},
+                    luban::platform::prepend_to_list(e.name, e.value, now ? *now : std::string{},
                                                      luban::platform::path_separator()));
-            } else if (e.source == std::string_view("user") || now == nullptr) {
+            } else if (e.source == std::string_view("user") || !now) {
                 luban::platform::set_env_variable(e.name, e.value);
             }
         }
