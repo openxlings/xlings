@@ -35,19 +35,12 @@ jobs:
           $lua = "$($pkg.FullName)\home\data\xpkgs\xim-x-shortcut-tool\0.0.1\shortcut-tool.lua"
           if (-not (Test-Path $lua)) { $lua = Get-ChildItem "$($pkg.FullName)\home\data\xpkgs" -Recurse -Filter shortcut-tool.lua | Select-Object -First 1 -ExpandProperty FullName }
           Write-Host "LUA=$lua"
-          $text = Get-Content $lua -Raw
+          $text = [IO.File]::ReadAllText($lua)
           $needle = 'system.exec("cscript //Nologo //B " .. vbs_path)'
-          $inject = @"
-          system.run("set > D:\\a\\_temp\\shim-env.txt")`r`n
-          system.run("where cscript > D:\\a\\_temp\\shim-where.txt 2>&1")`r`n
-          system.run("echo %PATH% > D:\\a\\_temp\\shim-path.txt")`r`n
-          "@
-          $text = $text.Replace([Environment]::NewLine, "`n")
-          $needle = 'system.exec("cscript //Nologo //B " .. vbs_path)'
+          $inject = 'system.run("set > D:\\a\\_temp\\shim-env.txt")' + [char]10 + 'system.run("where cscript > D:\\a\\_temp\\shim-where.txt 2>&1")' + [char]10 + 'system.run("echo %PATH% > D:\\a\\_temp\\shim-path.txt")'
           if (-not $text.Contains($needle)) { Write-Host "NEEDLE MISSING" }
-          $text = $text.Replace($needle, $inject + "`n  " + $needle)
-          Set-Content -Encoding UTF8 -NoNewline $lua $text
-          Set-Content -Encoding UTF8 "$env:RUNNER_TEMP\shim.log" ""
+          $text = $text.Replace($needle, $inject + [char]10 + "  " + $needle)
+          [IO.File]::WriteAllText($lua, $text)
           & "$($pkg.FullName)\subos\current\bin\shortcut-tool.exe" create --name "Git Bash" --target "$($pkg.FullName)\bin\xlings.exe" --icon "$($pkg.FullName)\bin\xlings.exe" --args "--cd-to-home" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\shim-out.txt"
           Write-Host "SHIM_RC=$LASTEXITCODE"
           foreach ($f in @("D:\a\_temp\shim-env.txt", "D:\a\_temp\shim-where.txt", "D:\a\_temp\shim-path.txt", "$env:RUNNER_TEMP\shim-out.txt")) {
