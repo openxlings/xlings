@@ -343,11 +343,20 @@ struct Worker {
             fs::remove_all(target, ec);
             if (ec)
                 return std::unexpected(ec.message());
-            if (status.type() == fs::file_type::directory)
-                fs::copy(payload, target,
-                         fs::copy_options::recursive | fs::copy_options::copy_symlinks);
-            else
+            if (status.type() == fs::file_type::directory) {
+                if constexpr (mcpplibs::os::is_image) {
+                    // A hook's shadow copy keeps the payload's executable property: the image's
+                    // std::filesystem copy does not carry it, and publication restores what the
+                    // shadow holds.
+                    if (auto copied = luban::platform::copy_tree(payload, target); !copied)
+                        return std::unexpected(copied.error());
+                } else {
+                    fs::copy(payload, target,
+                             fs::copy_options::recursive | fs::copy_options::copy_symlinks);
+                }
+            } else {
                 fs::create_directories(target);
+            }
             return {};
         } catch (const std::exception& e) {
             return std::unexpected(e.what());
